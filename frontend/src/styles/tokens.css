@@ -1,0 +1,410 @@
+/* Design tokens, named by purpose rather than by value.
+   A theme is exactly one [data-theme="x"] block supplying these names and
+   nothing else - that is the whole theming mechanism.
+
+   Dark is the base and light is the override. :root carries the dark values,
+   so a document that has not run its script yet, or has no script to run,
+   paints dark on its first frame instead of flashing white and correcting
+   itself.
+
+   The dark theme is DESIGNED, not derived. A shadow on a dark ground reads as
+   nothing, so elevation there is surface lift plus a hairline, and every tint
+   is re-tuned rather than reused at the same alpha. */
+
+:root,
+[data-theme='dark'] {
+	/* --- Surfaces -------------------------------------------------------
+	   The page is darker than the card that sits on it, and the raised
+	   surface is lighter again. On a dark ground that lift IS the elevation,
+	   because a shadow there reads as nothing. */
+	--color-bg: #0b0e14;
+	--color-surface: #141922;
+	--color-surface-raised: #1b2230;
+	--color-surface-sunken: #0f131b;
+	--color-rule: #232b39;
+	--color-rule-strong: #333d4f;
+
+	--color-text: #e6edf5;
+	--color-text-secondary: #a3aec0;
+	--color-text-tertiary: #78859a;
+	--color-accent: #8b8bf5;
+	--color-accent-strong: #a5a5ff;
+	--color-on-accent: #0b0e14;
+	--color-focus: #8b8bf5;
+	/* The ground under a word the reader's own field matched. The accent at about
+	   a fifth, mixed into --color-surface rather than laid over it, so a card and
+	   a mark are one paint. Tuned per theme and never one alpha over both: this
+	   ground is dark and the light theme's is white, so the same share reads as a
+	   whisper on one and a block on the other. --color-text stays the ink on top. */
+	--color-mark: #2e3250;
+
+	--band-high: #4bbd84;
+	--band-medium: #d6a743;
+	--band-low: #f0836c;
+
+	/* --- Fill ramp -------------------------------------------------------
+	   Written out rather than pointed at the three above, even though they
+	   agree here. The three above are TEXT colours and stay text colours: a
+	   chip, a table cell and a card all read them as type. A 16px filled
+	   square is a different job, and a later change made for the sake of text
+	   must not silently repaint every fill. On a dark ground a fill sits
+	   lighter than its ground and cannot become ink, which is why the two
+	   ramps agree here and part company in the light theme below.
+	   design-system.md owns the band a value has to land in. */
+	--fill-high: #4bbd84;
+	--fill-medium: #d6a743;
+	--fill-low: #f0836c;
+
+	/* --- Movement pair ---------------------------------------------------
+	   Did a number go the right way. Not the confidence ramp and never equal
+	   to it: health says a thing is broken, movement says a figure moved the
+	   way we wanted. A summary that got 3 percent slower is not broken, and
+	   painting it in --band-low trains an operator to ignore --band-low.
+
+	   Same meaning, quieter voice. Measured 2026-08-31 these two sit at 40.7
+	   and 57.9 percent saturation against the dark confidence ramp's 46.3 and
+	   81.5, so a movement reads as a direction beside a status chip rather
+	   than as a second status. Both are TEXT colours - a card foot prints a
+	   percentage in them - so both clear 4.5:1 on --color-surface: 9.118:1 and
+	   8.344:1. config/appearance.json overrides them per theme and
+	   frame.generated.css carries the override.  */
+	--movement-good: #7fc9ae;
+	--movement-bad: #e3a396;
+
+	/* --- Chart ramp ------------------------------------------------------
+	   Categorical, eight stops, and it holds no green, no amber and no red -
+	   a chart that borrowed the confidence ramp once told a reader the
+	   slowest stage was the failing one. */
+	--chart-1: #5b95f5;
+	--chart-2: #b79bf0;
+	--chart-3: #4fc7dd;
+	--chart-4: #f08cc4;
+	--chart-5: #8b93ff;
+	--chart-6: #3fc3e0;
+	--chart-7: #e07ce8;
+	--chart-8: #94a3b8;
+
+	--series-1: var(--chart-1);
+	--series-2: var(--chart-2);
+	--series-3: var(--chart-3);
+	--series-4: var(--chart-4);
+
+	--chart-grid: #1f2632;
+	--chart-axis: #5c6a7e;
+	--chart-marker: #cbd5e1;
+	/* The rule where the summarizing pipeline changed. Its own token because it
+	   marks an event rather than a value: --chart-marker is a target a series is
+	   read against, and the furniture tokens above are the things a reader is
+	   meant to look past. */
+	--chart-change: #f0a868;
+	--chart-readout-bg: rgba(230, 237, 245, 0.95);
+	--chart-readout-text: #0b0e14;
+
+	/* --- Semantic tints --------------------------------------------------
+	   A panel takes the hue of what it means. --tint-warn, --tint-bad and
+	   --tint-good ARE the confidence hues, and that is correct: a tinted
+	   status card carries a word as well. What may never borrow them is the
+	   chart ramp above, which carries no word. The alphas are roughly twice
+	   the light theme's, because the same alpha over a dark ground is
+	   invisible. */
+	--tint-accent: rgba(139, 139, 245, 0.14);
+	--tint-info: rgba(91, 149, 245, 0.13);
+	--tint-good: rgba(75, 189, 132, 0.14);
+	--tint-warn: rgba(214, 167, 67, 0.15);
+	--tint-bad: rgba(240, 131, 108, 0.14);
+	--tint-neutral: rgba(230, 237, 245, 0.06);
+
+	/* The lit band that crosses a reserved block while its payload is in the
+	   air. It is a highlight over --color-surface-sunken and it has to stay
+	   under text weight: this says "still working", not "read me". */
+	--shimmer-band: rgba(230, 237, 245, 0.07);
+
+	/* --- Source swatches -------------------------------------------------
+	   Eight tints, one per publication, indexed from the source id. The hue is
+	   decoration - the publication is named in words on the same line - but
+	   whether the ring is filled at all is the read mark, so the fill has to be
+	   on screen. Every one reads at least 1.5:1 against --color-surface, which
+	   frontend/tests/tokens.spec.ts recomputes from these hex values.
+	   design-system.md owns where that bound comes from. */
+	--source-swatch-0: #283b59;
+	--source-swatch-1: #3b3562;
+	--source-swatch-2: #553035;
+	--source-swatch-3: #46391d;
+	--source-swatch-4: #1e4136;
+	--source-swatch-5: #203e4a;
+	--source-swatch-6: #4e304b;
+	--source-swatch-7: #363b44;
+
+	/* --- Gradients -------------------------------------------------------
+	   Chrome and identity only: the wordmark, a panel wash, an empty state.
+	   Never on an item, never inside a chart. These encode nothing, which is
+	   what makes them decoration rather than semantic colour - and decorative
+	   colour is unconstrained.
+
+	   Decorative is not the same as unreadable. The wordmark is the site's
+	   name, so every one of its stops is read as type and every one clears the
+	   4.5:1 that WCAG 2.2 SC 1.4.3 sets for normal text against --color-bg.
+	   Five stops rather than seven: across roughly 200px of glyphs, seven puts
+	   a stop every 28px and the middle three read as one band. Dark carries
+	   its own set because dark is what most readers now see.
+	   frontend/tests/tokens.spec.ts recomputes all ten ratios from these hex
+	   values, so the spread is zero by construction. */
+	--gradient-wordmark: linear-gradient(
+		135deg,
+		#6ea8ff 0%,
+		#8f93ff 25%,
+		#b98cf5 50%,
+		#e58ad4 75%,
+		#ff96c2 100%
+	);
+	--gradient-wash: linear-gradient(168deg, #141a27 0%, #17141f 100%);
+	--gradient-panel: linear-gradient(180deg, #171d28 0%, #131820 100%);
+
+	/* --- Elevation -------------------------------------------------------
+	   A shadow on a dark ground reads as nothing, so elevation here is carried
+	   by the hairline and by the raised surface colour above. The shadow is
+	   still present for depth under a floating element, but it is never the
+	   only cue. */
+	--shadow-sm: 0 0 0 1px rgba(255, 255, 255, 0.04);
+	--shadow-md: 0 2px 8px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.05);
+	--shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.07);
+	--shadow-panel: 0 0 0 1px rgba(255, 255, 255, 0.07);
+	--shadow-focus: 0 0 0 3px rgba(139, 139, 245, 0.35);
+}
+
+/* The override. It comes after the base and matches at the same specificity,
+   so source order is what makes a chosen light theme win. Move it above and a
+   reader who asked for light gets dark. */
+[data-theme='light'] {
+	/* --- Surfaces -------------------------------------------------------
+	   The page is cooler and darker than the card that sits on it. The gap
+	   used to be #fbfbfa on #ffffff, and at that delta a card does not read
+	   as a card - there is no figure and no ground, only a sheet with lines
+	   on it. */
+	--color-bg: #f4f6fb;
+	--color-surface: #ffffff;
+	--color-surface-raised: #ffffff;
+	--color-surface-sunken: #eef1f8;
+	--color-rule: #e1e6f0;
+	--color-rule-strong: #cdd5e4;
+
+	--color-text: #101828;
+	--color-text-secondary: #475467;
+	--color-text-tertiary: #667085;
+	--color-accent: #4f46e5;
+	--color-accent-strong: #3f37c9;
+	--color-on-accent: #ffffff;
+	--color-focus: #4f46e5;
+	/* A smaller share than the dark theme's, because this ground is white: the
+	   same fifth that reads as a whisper on #141922 reads as a block here. */
+	--color-mark: #dfdefa;
+
+	--band-high: #1a7f4b;
+	--band-medium: #8a6300;
+	--band-low: #b4331f;
+
+	/* --- Fill ramp -------------------------------------------------------
+	   The three above are TEXT colours and stay text colours: a chip, a table
+	   cell and a card all read them as type, so lightening them to suit a
+	   solid would fail text contrast everywhere else they are used. A 16px
+	   filled square is a different job, and at text weight these hues do it
+	   badly - measured 2026-08-30 against --color-surface, --band-medium is
+	   5.43:1 and --band-low 6.12:1, which is above the 4.5:1 that makes a
+	   colour text weight, and on screen they read as olive and brick.
+
+	   So the ramp is parallel rather than a replacement: lighter here, and
+	   the band values themselves in the dark theme, where a fill sits lighter
+	   than its ground and cannot become ink. design-system.md owns the band a
+	   value has to land in and where each bound comes from. */
+	--fill-high: #2e9e63;
+	--fill-medium: #c08200;
+	--fill-low: #e0523a;
+
+	/* --- Movement pair ---------------------------------------------------
+	   40.5 and 44.2 percent saturation against the light confidence ramp's 66
+	   and 70.6, and 5.905:1 and 6.544:1 on --color-surface. */
+	--movement-good: #2f6f5e;
+	--movement-bad: #96453a;
+
+	/* --- Chart ramp ------------------------------------------------------
+	   Categorical, eight stops, and it holds no green, no amber and no red -
+	   a chart that borrowed the confidence ramp once told a reader the
+	   slowest stage was the failing one. The first four are the values
+	   --series-1 through --series-4 already had, so no existing chart changes
+	   colour when it moves onto this ramp. */
+	--chart-1: #2c5fa8;
+	--chart-2: #7e4bc4;
+	--chart-3: #0e7c8e;
+	--chart-4: #b03a86;
+	--chart-5: #6366f1;
+	--chart-6: #0891b2;
+	--chart-7: #c026d3;
+	--chart-8: #64748b;
+
+	--series-1: var(--chart-1);
+	--series-2: var(--chart-2);
+	--series-3: var(--chart-3);
+	--series-4: var(--chart-4);
+
+	--chart-grid: #e6eaf3;
+	--chart-axis: #98a2b3;
+	--chart-marker: #344054;
+	--chart-change: #a35200;
+	--chart-readout-bg: rgba(16, 24, 40, 0.92);
+	--chart-readout-text: #f9fafb;
+
+	/* --- Semantic tints --------------------------------------------------
+	   A panel takes the hue of what it means. --tint-warn, --tint-bad and
+	   --tint-good ARE the confidence hues, and that is correct: a tinted
+	   status card carries a word as well, so the second signal the colour
+	   rule asks for is already there. What may never borrow them is the
+	   chart ramp above, which carries no word. */
+	--tint-accent: rgba(79, 70, 229, 0.07);
+	--tint-info: rgba(44, 95, 168, 0.07);
+	--tint-good: rgba(26, 127, 75, 0.08);
+	--tint-warn: rgba(138, 99, 0, 0.09);
+	--tint-bad: rgba(180, 51, 31, 0.08);
+	--tint-neutral: rgba(16, 24, 40, 0.04);
+
+	/* The lit band that crosses a reserved block while its payload is in the
+	   air. White over the sunken surface here, where the dark theme lifts with
+	   a pale wash - the same move in both directions, not one value flipped. */
+	--shimmer-band: rgba(255, 255, 255, 0.85);
+
+	/* --- Source swatches -------------------------------------------------
+	   Deeper than the pale tints these replaced, for the reason above: on white
+	   the old set read 1.18:1 to 1.28:1, so a filled ring and a hollow one were
+	   the same ring. The letters still read about 4.9:1 on every one of them. */
+	--source-swatch-0: #b9d1f7;
+	--source-swatch-1: #d3caf3;
+	--source-swatch-2: #f7c2c2;
+	--source-swatch-3: #efc98f;
+	--source-swatch-4: #a5dbbc;
+	--source-swatch-5: #a7d7e9;
+	--source-swatch-6: #e7c5e1;
+	--source-swatch-7: #cdcfd6;
+
+	/* --- Gradients -------------------------------------------------------
+	   Chrome and identity only: the wordmark, a panel wash, an empty state.
+	   Never on an item, never inside a chart. These encode nothing, which is
+	   what makes them decoration rather than semantic colour - and decorative
+	   colour is unconstrained.
+
+	   Darker than the dark theme's set and not a tint of it, for the same
+	   reason the fill ramp parts company from the confidence ramp here: on a
+	   light ground a stop has to go DOWN to be read. The three hues that
+	   served this gradient before read 3.9803:1, 4.0195:1 and 2.9318:1
+	   against --color-bg, so the wordmark failed its own bound in this theme
+	   from the day it shipped. Every stop below clears 4.5:1. */
+	--gradient-wordmark: linear-gradient(
+		135deg,
+		#2f5bd0 0%,
+		#4b46c8 25%,
+		#7b3fb8 50%,
+		#a52f9e 75%,
+		#b32573 100%
+	);
+	--gradient-wash: linear-gradient(168deg, #f2f5ff 0%, #faf7fd 100%);
+	--gradient-panel: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
+
+	/* --- Elevation -------------------------------------------------------
+	   A page with one surface colour is a page where nothing is in front of
+	   anything. Each step pairs a soft shadow with a hairline, so a panel
+	   still has an edge on a screen that renders shadows badly. */
+	--shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
+	--shadow-md: 0 4px 8px -2px rgba(16, 24, 40, 0.08), 0 2px 4px -2px rgba(16, 24, 40, 0.04);
+	--shadow-lg: 0 12px 24px -6px rgba(16, 24, 40, 0.1), 0 4px 8px -3px rgba(16, 24, 40, 0.05);
+	--shadow-panel: 0 1px 3px rgba(16, 24, 40, 0.06), 0 0 0 1px rgba(16, 24, 40, 0.05);
+	--shadow-focus: 0 0 0 3px rgba(79, 70, 229, 0.2);
+}
+
+/* --- Scales that do not change with the theme ---------------------------
+   Space, type, radius, motion and the frame are the same in both themes, so
+   they are declared once outside the theme blocks. That keeps a theme block
+   what it says it is: a set of colours and nothing else. A scale left inside a
+   theme block reads as something a theme could change, and the next theme has
+   to restate it or lose it. */
+:root {
+	--radius-sm: 0.25rem;
+	--radius-md: 0.5rem;
+	--radius-lg: 0.75rem;
+	--radius-xl: 1rem;
+	--radius-full: 9999px;
+
+	--dur-fast: 120ms;
+	--dur-base: 200ms;
+	/* One sweep of a reserved block. Long enough that a dozen of them read as
+	   one slow page rather than a dozen flashing boxes, and slow enough to sit
+	   under the eye rather than in front of it. */
+	--dur-shimmer: 1600ms;
+	--ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+	/* A 4px base. On a page that is mostly text the space scale does more work
+	   than any component will. */
+	--space-0: 0;
+	--space-1: 0.25rem;
+	--space-2: 0.5rem;
+	--space-3: 0.75rem;
+	--space-4: 1rem;
+	--space-5: 1.5rem;
+	--space-6: 2rem;
+	--space-7: 3rem;
+	--space-8: 4rem;
+	--space-9: 6rem;
+
+	--text-xs: 0.75rem;
+	--leading-xs: 1rem;
+	--text-sm: 0.875rem;
+	--leading-sm: 1.3rem;
+	--text-base: 1rem;
+	--leading-base: 1.6rem;
+	--text-lg: 1.125rem;
+	--leading-lg: 1.75rem;
+	--text-xl: 1.375rem;
+	--leading-xl: 1.85rem;
+	--text-2xl: 1.75rem;
+	--leading-2xl: 2.15rem;
+	--text-3xl: 2.25rem;
+	--leading-3xl: 2.6rem;
+
+	/* --- The wordmark ----------------------------------------------------
+	   Its own step rather than a rung of the type scale. Nothing else on the
+	   site is set at this size, and a --text-4xl minted for one string is a
+	   step every other element may then reach for.
+
+	   28px at 360px, 44px from 1127px up, against the 20px it was. Not 52px:
+	   the header sits on every route, and 52px is 8 percent of a 640px phone
+	   screen spent before the first story. The tracking is a ratio and not a
+	   pixel count, so it holds at both ends - a fixed 4px is 0.14em at 28px and
+	   breaks the word into separate letters. A size without a leading is half a
+	   decision, so the leading is here too, unitless so it follows the clamp. */
+	--wordmark-size: clamp(1.75rem, 1.2rem + 2.2vw, 2.75rem);
+	--wordmark-leading: 1.1;
+	--wordmark-tracking: 0.06em;
+
+	/* --- Frame -----------------------------------------------------------
+	   Defaults only. `config/appearance.json` overrides these at build time
+	   through the style block the layout emits, so a frame width never arrives
+	   after first paint. A page built without that block still renders
+	   correctly on these values.
+
+	   --measure is the reading measure and it belongs on a TEXT element. Put
+	   it on the shell and the whole application inherits a paragraph's width:
+	   measured 2026-08-28, one max-w-2xl on the root layout capped every page
+	   at 624px and left 912px of a 1536px screen empty. */
+	--frame-reading: 1280px;
+	--frame-console: 1600px;
+	--measure: 68ch;
+	--gutter-min: 16px;
+	--gutter-max: 32px;
+	--gutter: clamp(var(--gutter-min), 4vw, var(--gutter-max));
+
+	/* The column zones the reading page draws beside its prose. In rem,
+	   never pixels: a reader who set their browser text larger needs the
+	   furniture beside the text to grow with it, and `14rem` and `224px` are
+	   the same number at the default font size, so only a check at two root
+	   sizes can tell them apart (frontend/tests/item-zones.spec.ts). */
+	--zone-mark: 1.75rem;
+	--zone-rail: 14rem;
+	--zone-aside: 18rem;
+}

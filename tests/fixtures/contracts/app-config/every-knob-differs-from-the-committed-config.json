@@ -1,0 +1,470 @@
+{
+  "assemble": {
+    "group_identical_titles": false,
+    "same_story": {
+      "adaptive_dedup_threshold": {
+        "applied_lookback_days": 14,
+        "band_high": 0.99,
+        "band_low": 0.87,
+        "bin_width": 0.002,
+        "dead_zone_bins": 2,
+        "disagreement_max": 0.2,
+        "discard_share": 0.02,
+        "enabled": true,
+        "fall_weight": 0.6,
+        "flush_every_pairs": 5,
+        "judge_temperature": 0.7,
+        "max_down_bins": 12,
+        "max_up_bins": 4,
+        "minimum_above_line": 40,
+        "minimum_days": 20,
+        "minimum_negatives": 300,
+        "pair_budget": 100,
+        "rise_weight": 0.2,
+        "settled_delta": 0.002,
+        "settled_window_days": 14,
+        "step_change_guard_enforced": true,
+        "step_change_multiple": 6.0,
+        "step_change_window_rows": 21,
+        "unclear_max": 0.4
+      },
+      "cosine_weight": 1.0,
+      "floor_min": 0.91
+    },
+    "same_story_window_hours": 18.0
+  },
+  "assist": {
+    "eval_corpus_through": "2026-08-26",
+    "max_tokens": 320,
+    "min_readable_letter_share": 0.6,
+    "model_base_url": "https://hf.example.test/other/encoder",
+    "model_cdn_origins": [
+      "https://cdn.example.test"
+    ],
+    "model_digests": {
+      "weights.bin": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    "model_fetch_deadline_ms": 90000,
+    "model_revision": "0123456789abcdef0123456789abcdef01234567",
+    "recall_min": 0.9,
+    "result_limit": 8,
+    "search_min_days": 14,
+    "search_months": 3,
+    "similarity_floor": 0.4
+  },
+  "bench": {
+    "corpus_items": 7,
+    "repeats": 4,
+    "run_model_speed_case": false
+  },
+  "collect": {
+    "availability_rest_runs": 3,
+    "availability_strikes_before_rest": 3,
+    "blocked_url_markers": [],
+    "carriage_step": 0.22,
+    "dedup_enforce": true,
+    "dedup_similarity_min": 0.9,
+    "feed_http_410_runs_before_retirement": 4,
+    "max_age_hours": 24.0,
+    "max_future_hours": 6.0,
+    "max_per_source": 2,
+    "max_source_share_per_day": 0.08,
+    "published_window_days": 365,
+    "recency_half_life_hours": 18.0,
+    "recency_weight": 0.6,
+    "reliability_floor": 0.6,
+    "reliability_window_days": 45,
+    "robots_denied_recheck_runs": 2,
+    "robots_unreachable_recheck_runs": 1,
+    "seen_window_days": 90,
+    "settled_failure_codes": [
+      "robots_denied",
+      "robots_unreachable",
+      "blocked_address",
+      "http_client_error",
+      "paywalled",
+      "no_text",
+      "not_prose",
+      "boilerplate",
+      "too_short",
+      "unsupported_form"
+    ],
+    "source_quality_auto_retire": true,
+    "source_quality_dwell_days": 21,
+    "source_yield_alarm_min_decisions": 20,
+    "source_yield_alarm_point": 0.4,
+    "source_yield_min_complete_days": 45,
+    "tier_weights": {
+      "community": 0.2,
+      "institution": 1.0,
+      "trade_press": 0.5
+    },
+    "watchlist_bonus": 0.75,
+    "watchlist_max_entities": 24
+  },
+  "console": {
+    "band_outlier_rows": 6,
+    "bandwidth_min_kinds": 4,
+    "chart_coverage_pct": 5.0,
+    "chart_height": 160,
+    "chart_minutes_target": 6.0,
+    "chart_rule_days": 14,
+    "chart_width": 520,
+    "completeness_grace_days": 2,
+    "context_cut_off_reason": "max_tokens",
+    "context_high_percentile": 95.0,
+    "default_window_days": 21,
+    "doubt_rows": 6,
+    "failure_list_max": 10,
+    "faithfulness_axis_floor_max": 60,
+    "faithfulness_axis_step": 10,
+    "feed_rows": 6,
+    "fleet_min_rows": 80,
+    "fleet_top_kinds": 2,
+    "judged_panel_ids": [
+      "platform-mix",
+      "run-health"
+    ],
+    "machine_colour_stops": 5,
+    "max_window_days": 180,
+    "min_attempts_for_rate": 3,
+    "min_window_days": 7,
+    "model_disk_reads_marked": 3,
+    "model_disk_reads_named": 9,
+    "pan_days": 3,
+    "panel_groups": {
+      "machine": [
+        {
+          "id": "tuned-machine",
+          "panels": [
+            "counterfactual-cost",
+            "read-against-written",
+            "tail-trend",
+            "outside-the-model-call",
+            "context-headroom",
+            "prompt-cache",
+            "platform-mix",
+            "reading-against-writing",
+            "machine-cards",
+            "newest-run-tail",
+            "memory-board",
+            "shard-board",
+            "two-clocks"
+          ],
+          "title": ""
+        }
+      ],
+      "pipelines": [
+        {
+          "id": "tuned-pipelines",
+          "panels": [
+            "extraction",
+            "chart-drawing",
+            "run-timeline",
+            "item-cost",
+            "stage-timings",
+            "throughput-viewport",
+            "item-time-split",
+            "failure-mix",
+            "site-cost-per-item",
+            "at-a-glance",
+            "run-health"
+          ],
+          "title": ""
+        }
+      ]
+    },
+    "plot_min_fill_share": 0.9,
+    "precision_axis_multiple": 10.0,
+    "processor_lost_pct_marked": 2.0,
+    "processor_lost_pct_named": 25.0,
+    "shimmer_after_ms": 400,
+    "source_rows": 4,
+    "timeline_bars": 60,
+    "today_anchor": "centre",
+    "window_presets": [
+      7,
+      21,
+      60,
+      180
+    ],
+    "zoom_factor": 2.0
+  },
+  "council": {
+    "first_night": "2026-09-20",
+    "repair_dates_a_night": 3,
+    "repair_window_nights": 14,
+    "shard_preamble_minutes": 7,
+    "shard_timeout_minutes": 120,
+    "shard_wrap_up_minutes": 9,
+    "shards": 8,
+    "tenants": [
+      "a-paper-tenant"
+    ]
+  },
+  "drift": {
+    "extractiveness_rise": 0.2,
+    "min_domain_rows": 8,
+    "min_window_rows": 12,
+    "month_over_month_pct": 8.0,
+    "quarterly_refresh_fraction": 0.25,
+    "source_word_count_drop": 0.45,
+    "year_over_year_pct": 4.0
+  },
+  "elements": {
+    "max_per_article": 64
+  },
+  "evaluation": {
+    "band_high_min": 0.85,
+    "band_medium_min": 0.55,
+    "brief_compression_ceiling": 0.5,
+    "chunk_overlap_words": 120,
+    "chunk_words": 800,
+    "golden_set_size": 40,
+    "label_draw_per_decile": 6,
+    "label_min_run_days": 10,
+    "labellers": [],
+    "qualification_min_brief": 4,
+    "qualification_min_over_cap": 5,
+    "qualification_min_per_band": 7,
+    "qualification_pool_multiple": 6,
+    "spot_checks_per_week": 15,
+    "validation_articles": 20,
+    "validation_drop_max": 0.1,
+    "validation_switch_margin": 0.05,
+    "verbatim_reject_ceiling": 0.6
+  },
+  "extract": {
+    "backoff_initial_seconds": 2.0,
+    "backoff_multiplier": 3.0,
+    "boilerplate_ratio_max": 0.35,
+    "corroboration_min_words": 150,
+    "corroboration_ratio_max": 2.5,
+    "max_body_bytes": 1000000,
+    "max_retries": 2,
+    "min_source_words": 60,
+    "paywall_markers": [
+      "isaccessibleforfree\":false",
+      "isaccessibleforfree\": false",
+      "subscribe to continue reading",
+      "register or subscribe to continue"
+    ],
+    "prose_line_count_min": 12,
+    "prose_line_ratio_min": 0.5,
+    "prose_sentence_min": 3,
+    "prose_sentence_words_min": 8,
+    "reject_boilerplate": false,
+    "reject_contaminated": true,
+    "reject_not_prose": false,
+    "reject_too_short": false,
+    "request_timeout_seconds": 15.0,
+    "truncation_cap_tokens": 4000,
+    "user_agent": "yen-idhazh-test/1.0 (+https://example.org/contact)"
+  },
+  "finetune": {
+    "corpus_rows": 2000,
+    "epochs": 2,
+    "harvest_every_days": 7,
+    "holdout_days": 14,
+    "min_rows": 500,
+    "prompt_iterations": 5,
+    "reference_rows": 300,
+    "reference_test_rows": 100,
+    "sequence_length": 4096,
+    "teacher": "summarizer",
+    "train_rows": 1000
+  },
+  "ledger": {
+    "compression_compact": "snappy",
+    "compression_raw": "zstd",
+    "engine_extension_repository": "https://mirror.example/duckdb",
+    "format": "json",
+    "published": [
+      "item-health"
+    ]
+  },
+  "lens_weights": {
+    "counterfactual_multiplier": 1.6,
+    "counterfactual_refused_per_desk": 5,
+    "window_days": 7
+  },
+  "logging": {
+    "capture_prompts": false,
+    "capture_replies": false,
+    "item_lines": false,
+    "level": "DEBUG",
+    "stage_lines": false,
+    "waiting_heartbeat_seconds": 5
+  },
+  "model_server": {
+    "base_url": "http://10.0.0.5:9001"
+  },
+  "models_file": "models/qwen3-8b-q4km.json",
+  "observability": {
+    "cost_currency": "EUR",
+    "cost_input_per_million": 1.5,
+    "cost_output_per_million": 7.5,
+    "evaluation_enabled": false,
+    "host_fingerprint": false,
+    "host_fingerprint_bandwidth_cache_multiple": 3,
+    "host_fingerprint_bandwidth_floor_mib": 256,
+    "public_day_metrics_keep_months": 21,
+    "public_machine_keep_months": 22,
+    "public_run_days_keep_months": 19,
+    "public_run_timeline_keep_months": 5,
+    "public_span_rollup_keep_months": 23,
+    "sample_rate": 0.25,
+    "telemetry_publish": false,
+    "tracing_enabled": true,
+    "visual_aggregate_keep_months": 42,
+    "visuals_full_grain_months": 26
+  },
+  "page_weight": {
+    "ceilings_bytes": {
+      "/404": 2048,
+      "/archive/": 1500000,
+      "/console/": 150000,
+      "/evals/": 4096
+    },
+    "cold_console_load_bytes": 900000,
+    "payload_ceilings_bytes": {
+      "console/band.json": 4096,
+      "telemetry/": 500000
+    }
+  },
+  "placement": {
+    "freshness_decay_at_scale": 0.25,
+    "freshness_offset_hours": 3.0,
+    "freshness_scale_hours": 12.0,
+    "head_items": 24,
+    "head_no_repeat": 12,
+    "max_desk_in_head": 7
+  },
+  "reference_dataset": {
+    "article_words_min": 90,
+    "domains_per_split_min": 15,
+    "request_delay_seconds": 2.5,
+    "rows_per_domain_max": 5,
+    "rows_per_split_min": 150
+  },
+  "retention": {
+    "image_months": 12,
+    "pages_hard_cap_mb": 900,
+    "site_budget_mb": 600
+  },
+  "run": {
+    "max_parallel": 2,
+    "push_deadline_seconds": 45,
+    "qualification_repeats": 5,
+    "qualify_on_the_production_path": false,
+    "safety_ceiling_per_day": 640,
+    "safety_ceiling_per_run": 120,
+    "shard_size": 3,
+    "shard_timeout_minutes": 90,
+    "shard_wrap_up_minutes": 7,
+    "success_floor_pct": 80,
+    "trial_state_dirname": "a-trial-nobody-runs"
+  },
+  "summarize": {
+    "asks_for_a_visual_plan": false,
+    "bands": [
+      {
+        "min_source_words": 0,
+        "over_length_action": "trim",
+        "target_words_max": 45,
+        "target_words_min": 30
+      },
+      {
+        "min_source_words": 60,
+        "over_length_action": "trim",
+        "target_words_max": 90,
+        "target_words_min": 50
+      },
+      {
+        "min_source_words": 700,
+        "over_length_action": "trim",
+        "target_words_max": 150,
+        "target_words_min": 70
+      },
+      {
+        "min_source_words": 2000,
+        "over_length_action": "publish",
+        "target_words_max": 200,
+        "target_words_min": 110
+      }
+    ],
+    "length_policy": {
+      "absolute_floor_words": 20,
+      "floor_applies_above_source_words": 500,
+      "overshoot_ratio": 0.15,
+      "overshoot_words": 30,
+      "undershoot_ratio": 0.25
+    },
+    "max_verbatim_words": 15,
+    "paragraphs_max": 3,
+    "second_paragraph_from_words": 70,
+    "title_words_max": 12,
+    "title_words_min": 5
+  },
+  "ui": {
+    "archive_page_size": 40,
+    "archive_recent_days": 14,
+    "archive_window_days": 21,
+    "desk_thin_max": 12,
+    "draw_same_story": true,
+    "filter_min_chars": 3,
+    "filter_settle_ms": 200,
+    "items_per_topic": 5,
+    "lead_also_covered_weight": 0.05,
+    "lead_cluster_floor": 2,
+    "lead_max_yesterday": 0,
+    "lead_rank_weight": 0.8,
+    "lead_shared_subject_weight": 0.15,
+    "leading_min": 2,
+    "leading_per_desk": 1,
+    "leading_stories": 4,
+    "offline_bytes_kept": 8000000,
+    "offline_days_kept": 14,
+    "offline_retired_through": 0,
+    "offline_version": 1,
+    "payload_slow_ms": 900,
+    "pill_move_min": 3,
+    "read_mark_days": 3,
+    "repo_url": "https://github.com/miztiik/yen-idhazh",
+    "sections": [
+      "notice",
+      "leads",
+      "topics",
+      "items"
+    ],
+    "shell_seed_items": 7,
+    "show_filter": true,
+    "site_title": "yen-idhazh",
+    "source_mark": true,
+    "tagline": "A daily digest that checks its own work.",
+    "theme_default": "dark",
+    "topic_pills_max": 6,
+    "visual_side": "above"
+  },
+  "version": "2026-08-26T10:10",
+  "visuals": {
+    "asset_base_url": "",
+    "downgrade_floor_percentiles": [
+      25,
+      60,
+      90
+    ],
+    "enabled_kinds": [
+      "chart"
+    ],
+    "histogram_bins": 4,
+    "lead_words": 120,
+    "max_chart_points": 8,
+    "max_diagram_steps": 6,
+    "max_facts": 16,
+    "max_output_tokens": 400,
+    "min_chart_points": 3,
+    "min_diagram_steps": 3,
+    "request_timeout_minutes": 1.5
+  }
+}

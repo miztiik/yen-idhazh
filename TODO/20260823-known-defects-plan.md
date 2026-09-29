@@ -1,0 +1,706 @@
+# Known defects
+
+**Last Updated**: 2026-09-28
+
+**Twenty-four defects are open.** Two of them need evidence or a ruling before any code
+is worth writing, and two more wait on one design ruling; the rest are known fixes
+with named blast radiuses.
+Defect 2 needed three repairs before a person could label anything, and all three
+shipped. The owner settled the counting rule on 2026-08-27, which took the
+draw from 32 of 60 to 60 of 60. What is left is **60 human labels** and eight
+more run-days at one scorer, and neither is code. Defect 18 is the opposite
+shape: the code now works and the measurement it produces still cannot fire, so
+what it needs is a ruling on which instrument to keep. Defects 23 and 24 were
+filed on 2026-09-21 by the plan that rebuilt the Hardware route; each is a known
+fix with a named blast radius rather than an open question. Defect 36 was filed on
+2026-09-27 by the row that closed defect 33: the band above every console route
+reads the same machine ledger raw, and calls every run written in two halves
+unreadable. Defect 37 came from the same row's browser check: in the dark theme
+two of the chart colours look the same, and that row put them side by side.
+Defects 38 to 47 were filed on 2026-09-28 from what plan 51's rows found outside
+their own files: 38 and 39 wait on one Susan ruling about which machines get a
+colour, and each of the other eight names the change or the plan row that fixes
+it. Defect 48 was filed the same day, while plan 51's row 5 merged: GitHub stamps
+its squash merges in local time, and one account setting is the first thing to
+try.
+**This file cannot
+be deleted by writing more of it.**
+
+Defects 15, 16 and 17 closed on 2026-08-27. Defects 19 and 20 were filed later,
+on 2026-09-12, by two rows that found them and declined to widen into them. Both
+closed on 2026-09-13. Defect 20 got its ruling and the ruling moved the fix: the
+fingerprint was right and the producer was wrong. Defect 21 came from plan 24,
+which ruled it a row on 2026-09-12 and never cut one; it closed on 2026-09-13.
+Defect 22 was reported from the published days on 2026-09-14 and closed the same
+day; like defect 20, the symptom pointed at a number and the fault was upstream
+of it.
+
+Closed rows are removed after checking their current production code, regression
+tests and canonical docs. Git history holds their execution record; the living
+docs hold the rules they established.
+
+Non-authoritative working material (CLAUDE.md section 3). Nothing here is a
+decision. Current project behaviour belongs in `docs/` (Guardrail #4).
+
+| # | Defect | Level | Status |
+| --- | --- | --- | --- |
+| 2 | The faithfulness thresholds have no labelled error rate | 5 | **OPEN - queue repaired, counting rule settled; 0 of 60 labels; 2 of 10 run-days** |
+| 15 | A stage that did not run and a stage that took no time arrive as the same zero | 3 | CLOSED 2026-08-27 (PR #180) |
+| 16 | The truncation-gap detector has never been fed, and the run pays twice for the answer | 5 | CLOSED 2026-08-27 |
+| 17 | Two different word counters share one string and read as truncation | 5 | CLOSED 2026-08-27 |
+| 18 | The truncation flag still cannot fire, now for a different reason | 5 | **OPEN - not measurable without the scorer weights** |
+| 19 | A summarize call that failed on its reply reports no cost at all | 2 | CLOSED 2026-09-13 (PR #657) |
+| 20 | The `publishing` group dirties a file the build fingerprint hashes, so it can never certify its own build | 2 | CLOSED 2026-09-13 (PR #660) |
+| 21 | A test walked every published telemetry shard, and it was the only thing reading them back | 2 | CLOSED 2026-09-13 |
+| 22 | The same story publishes several times in one day, and each copy says only one source carried it | 3 | CLOSED 2026-09-14 |
+| 23 | The canary day records no settings, so nothing renders the rules that say a setting moved | 2 | **OPEN - the pure module is tested; the page is not** |
+| 24 | `failed_field` costs a cell on every row and answers nobody | 5 | **OPEN - draw it or migrate it out** |
+| 25 | `host_model` is a column nothing fills, and two rulings disagree about whether it should | 5 | **OPEN - a person settles which ruling holds** |
+| 26 | The settlement-key check reads one constant twice, so it cannot see a key lose a cell | 2 | **OPEN - every keyed ledger is exposed** |
+| 27 | The decode stamp excludes the grammar but not the schema | 3 | **OPEN - changing it moves every summariser digest** |
+| 28 | The one-at-a-time guard tells the operator the wrong verb | 1 | **OPEN - about four lines across three call sites** |
+| 29 | A shard is called a `unit` in the council's workflow and its tests | 1 | **OPEN - one borrowed word replaced by another** |
+| 30 | A third spelling of the vector norm lives in the canary builder | 1 | **OPEN - the one it duplicates is now public** |
+| 31 | The council's selection artifact is named for one date and carries several | 1 | **OPEN - cosmetic today, wrong the day somebody reads the name** |
+| 32 | The console reads the score ledger raw, so the newest day counts twice | 2 | CLOSED 2026-09-23 |
+| 33 | The console reads the machine ledger raw, so every job counts twice and one copy has no machine | 3 | CLOSED 2026-09-27 |
+| 34 | `donut_thickness_px` is a knob nothing reads | 1 | CLOSED 2026-09-27 |
+| 35 | The chart loading flag flips at import, so the waiting sentence goes while the box is still empty | 2 | CLOSED 2026-09-27 |
+| 36 | The band above every console route calls every run written in two halves unreadable | 2 | **OPEN - merge or settle is the one ruling it needs** |
+| 37 | Two colours of the dark chart ramp look the same, so two machines read as one | 2 | **OPEN - one colour to pick, then every pair measured again** |
+| 38 | The machine colours go to the first machines by an arbitrary key, not to the most-placed ones | 2 | **OPEN - a Susan ruling first: do the most-placed machines get the colours?** |
+| 39 | The run-counter records name no machine, so the Hardware route counts 10 machines where there are 8 | 3 | **OPEN - rides on defect 38's ruling** |
+| 40 | The canary never writes a job in two halves, so no built page tests the merge | 2 | **OPEN - the canary builder writes one job in two halves** |
+| 41 | Span sentences print "in these 1 days" at the one-day window | 1 | **OPEN - one rule for a count and its noun** |
+| 42 | The processor-share tiles print "under 1%" past their own bottom edge | 1 | **OPEN - one panel's tiles** |
+| 43 | A section that follows the days control changes height and moves the page under the reader | 2 | **OPEN - one layout rule, not a fix per panel** |
+| 44 | One hatch means two things on the console: no reading, and time counted twice | 2 | **OPEN - plan 51's row 8 and a plan 52 row take one half each** |
+| 45 | A change to `Panel.svelte` does not buy the console tests on a pull request | 2 | **OPEN - one pattern in the selector and a truth-table case** |
+| 46 | `DateSeries` cannot draw the settings-change rule that gate 6 asks of every trend | 2 | **OPEN - plan 52's row 26, before a date series is judged** |
+| 47 | The Pipelines route draws no panel ids, so the pictures and gates reach 15 panels, not 26 | 2 | **OPEN - a plan 52 route row gives each section an id** |
+| 48 | GitHub stamps its squash merges in local time, `+02:00`, not UTC | 1 | **OPEN - one account setting to try, then one merge to read** |
+
+## 48 - GitHub stamps its squash merges in local time, `+02:00`, not UTC (OPEN)
+
+**Every squash merge GitHub writes on `main` carries a `+02:00` offset**, for its
+author and its committer time alike. All 39 of GitHub's commits among `main`'s
+last 200 read that way on 2026-09-28, while every commit the pipeline's runner
+writes ends in `Z`. The instant is right and only its offset is wrong, but
+CLAUDE.md section 2 says a commit time is UTC, and two such times compared as text
+rather than as instants sort a merge and a pipeline commit in the wrong order.
+The one program here that reads commit dates, `backend/utilities/corpus_history.py`,
+decides by `%at`, which carries no offset, so no decision reads it today; its
+dry-run line prints the boundary's author time with whatever offset that commit
+carries.
+
+**The home is outside the repository, and it is not yet known where.** A commit
+made on this machine takes `TZ=UTC` for the commit
+([`docs/reference/agent-notes/git-and-github.md`](../docs/reference/agent-notes/git-and-github.md)),
+and a merge GitHub writes takes no such switch. The likeliest source is the
+time-zone setting of the account that merges - an estimate, not measured. One
+merge settles it: set that zone to UTC, merge one pull request, and read
+`git log -1 --format=%cI` on the merge. If the offset stays, the remaining choice
+is between living with it and merging on this machine under `TZ=UTC`, which
+changes how every row merges. Level 1 - a wrong offset is visible on the commit
+that carries it, and nothing depends on it.
+
+Found on 2026-09-28 by plan 51's owner, while merging that plan's row 5.
+
+## 47 - The Pipelines route draws no panel ids, so the pictures and gates reach 15 panels, not 26 (OPEN)
+
+**The panel pictures and the sufficiency gates reach only a panel that carries
+an id, and the Pipelines route (`/console/`) gives none.** Of its eleven sections
+one draws three panels, four draw no panel frame, and none carries a
+`data-console-panel-id`, so `frontend/tests/panel-captures.spec.ts` pictures the
+Hardware route's 15 panels and nothing else. Plan 51 counted 26 panels on two
+routes; the row that built the pictures corrected it to 15 on one route on
+2026-09-28. Its capture spec names the Pipelines route and fails the day that
+route starts drawing ids, so the count cannot go stale without a red.
+
+**The home is a plan 52 route row that gives each Pipelines section a panel
+id.** Plan 52 already plans the same for the three routes that draw no id
+(`/console/model/`, `/console/voices/`, `/console/judgement/`), and it still says
+the gates reach 26 panels on two routes; that row, or one beside it, takes the
+Pipelines route too. Level 2 - each section's id, its `console.panel_groups`
+entry and its pictures move together.
+
+Found on 2026-09-28 by plan 51's row 6, which built the pictures.
+
+## 46 - `DateSeries` cannot draw the settings-change rule that gate 6 asks of every trend (OPEN)
+
+**Gate 6 asks every trend over days to carry its confounders**: the trend
+declares `data-model-rule`, and `yes` either draws the settings-change rule or
+says in visible words that no setting changed inside the span
+([`docs/concepts/design-system.md`](../docs/concepts/design-system.md#sufficiency-is-a-gate-not-a-taste)).
+`DateSeries`, the d3 trend in `frontend/src/lib/charts/d3/`, draws no rule and
+takes no settings - neither `DateSeries.svelte` nor `dateSeries.ts` carries
+one. The witness panel the gates are proven against passes gate 6 only by
+printing the no-change sentence beside the chart. So a real date series can pass
+gate 6 only on that sentence, and it cannot pass at all over a span in which a
+setting did change.
+
+**The home is plan 52's row 26, the settings-change rule on every
+`dateSeries`**, and it has to land before plan 52's first date-series panel
+joins `console.judged_panel_ids`. Level 2 - one component, and every panel that
+draws it.
+
+Filed on 2026-09-28 from plan 51's rows.
+
+## 45 - A change to `Panel.svelte` does not buy the console tests on a pull request (OPEN)
+
+**On a pull request, CI runs the console's own specs only when the change is
+the console's own**, and `CONSOLE_OWNED` in `frontend/scripts/test-scope.ts`
+counts a shared component as the console's only when its name starts with
+`Console`. `frontend/src/lib/components/Panel.svelte` is every console panel's
+frame - the 22 files that import it are all under a console path, counted
+2026-09-28 - so a change to it defers the console specs to the merge push, and a
+break is found on `main` rather than on the pull request that caused it. The
+local selector is not affected: it reads the file as a shared frontend input and
+selects every frontend group. Since #1144 a change to it does buy the panel
+pictures and the sufficiency gates, through `PANELS_DRAWN`; it still does not
+buy the console specs.
+
+**The home is `test-scope.ts`**: name `Panel.svelte` in `CONSOLE_OWNED`, and add
+the case to the truth table in `frontend/scripts/tests/test-scope.test.mjs`.
+Level 2 - the truth table is the dependant to check.
+
+Filed on 2026-09-28 from plan 51's rows.
+
+## 44 - One hatch means two things on the console: no reading, and time counted twice (OPEN)
+
+**A hatch means "no reading" on one console panel and "time counted twice" on
+another.** `MemoryBoard.svelte` hatches the bar of an item that carries no kernel
+reading. `RunTimelinePanel.svelte` hatches the notch where a job's steps add up
+to more than its own clock, keyed "overclaimed - two steps counted over it". A
+reader who learns the texture on one panel reads the other wrong. The chart
+vocabulary page
+([`the-mark-shapes-a-panel-may-reach-for.md`](../docs/concepts/console-design/the-mark-shapes-a-panel-may-reach-for.md))
+names the clash, and plan 51's row 4 made the absent hatch one builder,
+`absentHatch` in `frontend/src/lib/charts/d3/ordered-colour.ts`, for a known
+thing with no reading.
+
+**Two rows take one half each.** Plan 51's final panel row, row 8, moves
+`MemoryBoard.svelte` onto `absentHatch`, so "no reading" has one texture. The
+plan 52 row that redraws `RunTimelinePanel.svelte` resolves what its overrun is
+drawn with instead. Level 2 - two panels, each checked by name in both themes.
+
+Found on 2026-09-27 by plan 51's row 4, which built the hatch builder.
+
+## 43 - A section that follows the days control changes height and moves the page under the reader (OPEN)
+
+**When the reader changes the span, a section that follows it can redraw at a
+new height, and everything below it moves.** A reader looking at a panel further
+down loses their place, for a reason they did not cause and cannot see. Jony
+raised it in review of plan 51's rows. The console already holds this rule for
+one surface: `frontend/src/lib/console/strip.ts` keeps the page still when the
+tab strip sticks and gets shorter.
+
+**The home is the console layout**, as one rule for every section that follows
+the window, not a fix inside each panel. Level 2 - every windowed section on the
+five routes, each checked by name.
+
+Filed on 2026-09-28 from Jony's review.
+
+## 42 - The processor-share tiles print "under 1%" past their own bottom edge (OPEN)
+
+**On the Hardware route, the "By day" tiles of the processor-share panel - "How
+much of the processor went to somebody else" - print their "under 1%" label past
+the tile's bottom edge**, so the words sit outside the box they describe. Seen at
+1440 px in the light theme by plan 51's row 2, whose files do not draw it. The
+label is `under ${marked}%` from `processor-lost.ts`, drawn by
+`ProcessorLostPanel.svelte`, both in `frontend/src/lib/console/machine/`.
+
+**The home is that panel.** Level 1 - one panel's tiles, checked at every width
+in both themes.
+
+## 41 - Span sentences print "in these 1 days" at the one-day window (OPEN)
+
+**At the one-day preset, a panel's sentence reads "in these 1 days".** The
+sentences put the window's number straight in front of a literal `days`. A text
+search on 2026-09-28 finds 102 lines in 25 files under `frontend/src` that
+splice a day count in front of `days`, so each is a candidate. Seen on the
+console by plan 51's row 2, which changes no panel.
+
+**The home is the console sentence helpers**: one rule for a count and its
+noun, used by every sentence that names the span. Level 1 - wording, and a wrong
+version is obvious on the page.
+
+## 40 - The canary never writes a job in two halves, so no built page tests the merge (OPEN)
+
+**Every job now writes its machine record in two halves** - the first names the
+machine, the second what the job cost - and both build-time readers of
+`state/host-fingerprint/` merge the two by the settlement key. The canary day's
+machine rows, written by `frontend/scripts/build-canary.mjs`, never hold a job in
+two halves, so no built page and no browser spec ever reads one. Only the
+readers' fixture tests prove the merge, and a page that stopped merging would
+pass every browser spec.
+
+**The home is the canary builder**: write at least one job as its two halves.
+Level 2 - every browser spec shares the canary, so the specs that count machine
+rows are checked by name.
+
+Found on 2026-09-27 by plan 51's row 1, which built the merge.
+
+## 39 - The run-counter records name no machine, so the Hardware route counts 10 machines where there are 8 (OPEN)
+
+**A job's counter records carry no machine identifier**, so the Hardware route
+cannot tie them to the machine record of the job that wrote them, and it counts
+10 machine identities for 8 machines. The extra identities feed the ramp's
+`Other machines` group, which is where defect 38 bites.
+
+**The home is the same ruling as defect 38.** Either the reader ties each
+counter record to its job's machine record, or the writer stamps the machine on
+each counter record; the second changes a persisted ledger and is a Level 5 on
+its own. Level 3 as filed - two ledgers meet on one page.
+
+Found on 2026-09-27 by plan 51's row 1.
+
+## 38 - The machine colours go to the first machines by an arbitrary key, not to the most-placed ones (OPEN)
+
+**The Hardware route hands out its machine colours in key order, and the key is
+arbitrary on purpose** (`frontend/src/lib/charts/machine-colour.ts`): the machine
+record's fingerprint, or the processor's model name where no record reached the
+run. When the ramp runs out of colours, the machines left over are folded into
+`Other machines`, so which machine gets a bar of its own is decided by how its
+key happens to sort, not by how often it ran. Plan 51's row 1 found that inside
+`Other machines` the other AMD EPYC 9V74 records hold 27 placements, more than
+the 25 on the named AMD EPYC 9V74 bar.
+
+**The home is a Susan ruling, then the machine colour code.** The question is
+whether the most-placed machines take the colours first. Plan 51's row 8 already
+rules that the machine ramp becomes ordered by speed on the panel it redraws
+(its decision 5), so the ruling also says whether speed or placements decides
+which machines are left without a colour. Level 2 - the three panels that draw or
+count machines take their colours from `machine-colour.ts`, so each is checked by
+name.
+
+Found on 2026-09-27 by plan 51's row 1.
+
+## 37 - Two colours of the dark chart ramp look the same, so two machines read as one (OPEN)
+
+**The chart ramp is meant to tell eight series apart, and in the dark theme it
+tells six.** Its third and sixth colours - stops 3 and 6 in
+`frontend/src/styles/tokens.css`, `#4fc7dd` and `#3fc3e0` - are 2.3 apart on the
+CIEDE2000 scale. That scale measures how different two colours look: about 2 is
+the smallest difference most people can see with the colours touching, and about
+10 reads as clearly different. Every other pair of the first seven dark stops is
+9.3 or more apart, and the same pair in the light theme is 9.2 apart. Measured
+2026-09-27.
+
+**A reader meets it first on the Hardware route's machine-kinds chart.** The
+colour ramp hands out its stops by sorting on each machine's key, which is
+arbitrary on purpose, and AMD EPYC 7763 and AMD EPYC 9V74 landed on stops 3
+and 6. Plan 51's row 1 moved the ramp's own `Other machines` group from second
+place to last, and that put those two bars next to each other: over the 30-day
+window both draw in 8 of the 11 day groups, and at a glance the second reads as
+part of the first. The readout under the plot names every bar and the order is the same
+on every day, so a reader who looks can tell them apart. A reader who glances
+cannot, so the panel fails the two-second check on the dark theme, which is the
+default. Any chart that draws both stops has the same fault, wherever they land.
+
+**The fix is one colour, then every pair measured again.** Pick a new dark
+`--chart-6` that is at least 10 from every other stop and from `--chart-change`,
+is not green, amber or red, and reaches at least 3:1 on `--color-surface`
+(`#141922`). Then measure every pair in both themes again: dark stops 1 and 5
+(9.3) and light stops 3 and 6 (9.2) are also under 10. Level 2 - every chart that
+draws stop 6 changes colour, so each one is checked by name, in both themes.
+Susan rules the colour.
+
+Found on 2026-09-27 by plan 51's row 1, in its browser check. Susan ruled it out
+of that row: the fault is in the colours the whole site shares, so it takes its
+own change and its own browser check, and it is the next thing to fix on that
+chart.
+
+## 36 - The band above every console route calls every run written in two halves unreadable (OPEN)
+
+**This is defect 33's backend twin.** `console_band._machine_rows` in
+`backend/idhazh/telemetry/publish/console_band.py` reads `state/host-fingerprint/`
+raw, on purpose: refusing a run is the band's point, and `_one_run` refuses a run
+when two rows for one shard differ in any cell but the key and `version`, because
+that is two hosts answering for one shard. The rule is older than the two halves.
+A job's probe half and its clock half fill different cells, so the band reads them
+as two hosts.
+
+Measured 2026-09-27 over the 90 days the band reads: **24 of 47 runs are refused,
+and they are exactly the runs written in two halves** - every run filed from
+2026-09-23 on, when each job's halves began landing in one file. None of the 23 it
+keeps has a clock-only half. The committed `frontend/public/console/band.json`,
+written at 21:31 UTC that day, names the Hardware route's worst line as
+`24 runs cannot be read`, and its sentence says no figure on that route counts
+them. That is not true: the route merges the halves and counts every one. The
+band's newest-run figures come from the newest run it did not refuse, which is a
+run from 2026-09-22.
+
+**The fix is the frontend's rule, on this side.** Merge a shard's rows by
+`ledger.HOST_FINGERPRINT_KEY` before `_one_run` compares them, and go on refusing a
+key whose rows fill one cell two different ways. `day_shards.settled_day` unions
+the halves already, but it settles a contested cell by attempt order rather than
+refusing it, so it is not a drop-in: whether the band refuses a retried shard or
+reads its newest attempt is the one ruling this needs. Level 2 - one reader and the
+band's own tests.
+
+Found on 2026-09-27 by plan 51's row 1, which closed defect 33 and was scoped to no
+backend change.
+
+## 32 - The console reads the score ledger raw, so the newest day counts twice (CLOSED 2026-09-23)
+
+`evalRows` in `frontend/src/lib/server/payload.ts` opened `state/scores/`
+through `readDayShards` and handed the rows straight to the panels. That ledger
+declares a settlement - `ledger.OBSERVATION_KEY` is `(url_key, output_digest,
+scorer_version)` - and every backend reader applied it. This one did not.
+
+Two jobs write a score row for one observation, so the day a run is publishing
+held both. Measured 2026-09-23 over the committed ledger: the day being
+published held **441 rows over 237 distinct keys**, and every one of the
+thirty-two days before it held 0 repeats. An older day has been folded into one
+settled file, which is why no fixture built from folded days could reach this.
+
+Filed and closed the same day. The fix is the one `itemHealthRows` took beside
+it: settle at the shared read door. Both now go through `settledDayShards`,
+which settles **within each recorded day** rather than over the cover - the part
+that needed measuring, because `OBSERVATION_KEY` carries no date and exactly one
+key of 12,463 legitimately spans two days. Collapsing the cover would have
+deleted it.
+
+The rule is written up in `docs/architecture/publishing/console-payloads.md`: a
+reader function that opens a `state/` ledger settles it, settles it once, and
+settles it per day.
+
+## 31 - The council's selection artifact is named for one date and carries several (OPEN)
+
+`.github/workflows/llm-council.yml:243` names the upload
+`council-selection-${{ steps.decide.outputs.date }}`, and the collecting job
+downloads it on `council-selection-*`. Since the night plan landed, that one
+artifact carries **every** date the night covers, as directory levels inside it.
+
+Nothing collides, because a run makes exactly one of them. So this costs nothing
+until somebody reads the artifact list to find out what a night did, and the
+name tells them one date when the contents hold three.
+
+Found 2026-09-21 by the row that built the night plan, which left it rather than
+churn a test it did not otherwise touch.
+
+## 30 - A third spelling of the vector norm lives in the canary builder (OPEN)
+
+`backend/utilities/build_canary_day.py:1104` declares its own `_vector_norm`.
+`idhazh.assemble` has carried the same rule all along and its helper became
+public on 2026-09-21, so the duplicate now has a callable original sitting next
+to it.
+
+It is an operator tool rather than a pipeline stage, which is why it was left.
+The cost is the ordinary cost of two spellings of one rule: the autotune page
+already records one occasion where a second word reduction drifted from the
+first and moved a measured line.
+
+## 29 - A shard is called a `unit` in the council's workflow and its tests (OPEN)
+
+The scrub that deleted `leg` on 2026-09-21 replaced it with `unit` across
+`backend/tests/workflows/test_llm_council_workflow.py` and
+`.github/workflows/llm-council.yml` - six test names and about forty comments,
+`test_one_server_per_unit`, `Run this unit of the tenant's work`.
+
+**`unit` is a second name for `shard`, which is already the column, the knob and
+the count.** `CLAUDE.md` section 0b says a borrowed second name is deleted
+rather than replaced, so the scrub swapped one for another and is not done. The
+guard test was renamed at the time; nothing else was.
+
+A rename of test names and comments, no behaviour. What makes it worth writing
+down is that this is the **fifth** borrowed word this repository has had to
+remove, and the first one removed by substituting a sixth.
+
+## 28 - The one-at-a-time guard tells the operator the wrong verb (OPEN)
+
+`backend/idhazh/gardener/one_at_a_time.refuse_by_name` spells the word "prune" into
+the message it refuses with. The helper is general - it is what stops any verb
+running over two members at once - so the first other verb to reuse it refuses
+an operator in the name of a verb they did not run.
+
+About four lines across three call sites, plus the assertions that read the
+wording. Level 1: a wrong word in an operator message, with nothing depending on
+it today because nothing else uses the helper yet.
+
+## 27 - The decode stamp excludes the grammar but not the schema (OPEN)
+
+`UNSTAMPED_REQUEST_KEYS` at `backend/idhazh/llm/server.py:127` leaves `grammar`
+out of the decode digest and leaves `json_schema` in. A caller on the grammar
+route therefore stamps a digest with no grammar in it, and a caller on the
+schema route stamps its whole schema with no column beside it saying so.
+
+**The schema route is the summariser's**, so correcting the exclusions changes
+every summariser digest on every row written after the change - which is the
+reason it was left rather than fixed in passing. It is a persisted-contract
+change with a reset behind it, the same shape as the one the judge's record
+took on 2026-09-21 and recorded in
+`docs/reference/benchmarks/what-the-margin-rule-changes.md`.
+
+## 26 - The settlement-key check reads one constant twice, so it cannot see a key lose a cell (OPEN)
+
+`backend/tests/workflows/test_ledger_staging.py` checks that a ledger's writer
+and the settlement registry agree on the key a row is settled by. Both sides
+read the **same constant**, so the check compares a value with itself and passes
+whatever that value is.
+
+What it cannot catch is the failure it exists for: a key that loses a cell. Drop
+a column from the key and both sides drop it together, the check stays green,
+and two rows that differ only in the dropped cell start settling as one.
+
+**Every keyed ledger is exposed to this**, not just the one it was found on. The
+fix is for one side to be derived from something other than the constant - the
+committed header, or the contract's own field list.
+
+## 25 - `host_model` is a column nothing fills, and two rulings disagree (OPEN)
+
+`backend/idhazh/contracts/council_shard_outcome.py` declares `host_model`. No
+writer fills it.
+
+It is open rather than obvious because **two rulings point opposite ways and
+both are written down**. The contract's own argument is that a venue recording
+what a unit cost should say what ran it. The council row that files the outcome
+rejected recording the machine per shard, on the grounds that the digest
+pipeline already characterises the same runner pool and the probe wants 1.9 GiB
+on a job whose two processes already hold up to 9.02 GiB in 16 GB.
+
+Both cannot be right. A person settles which, and then the column is either
+filled or migrated out the way defect 24 describes.
+
+Found 2026-09-21, while the council's own record was being built.
+
+## 24 - `failed_field` costs a cell on every row and answers nobody (OPEN)
+
+`backend/utilities/empty_column_census.py` exits non-zero naming one column.
+`failed_field` on the item row is empty on all **14,026 committed rows**,
+measured 2026-09-21, and nothing under `frontend/src` draws it - so it has
+neither a reader nor a writer that has ever written. `two_calls.py` can fill it,
+with the field a refused reply failed on, and no refused reply has yet named one.
+
+**It is not deleted yet because removing a published column is a migration, not
+an edit.** The shape is the one that removed `cgroup_peak_bytes`: add the name to
+`DROPPED_CELLS` in `backend/idhazh/contracts/item_health.py`, stamp the schema
+`version` and append its changelog entry, write the read-side migration in the
+same commit so a row an earlier run wrote still loads, and update the canary
+builder. The contract refuses a silent removal, which is what makes this four
+edits rather than one, and it is Level 5 because it changes a persisted contract.
+
+**The other half of the census's verdict is to draw it**, and that needs a panel
+somebody wants. `failed_rule` sits beside it under the same heading and does
+carry values, so a reader for the pair is not obviously worthless - which is the
+choice this defect is open on.
+
+Found on 2026-09-21 by the census that shipped with the reader annotations, which
+declined to widen into it.
+
+## 23 - The canary day records no settings, so nothing renders the rules (OPEN)
+
+Four Hardware panels draw a dotted rule on every date a run recorded a changed
+setting, with a readout naming what moved. No test renders one. The canary day
+carries **22 run entries and not one has an `inputs` block**, so every panel that
+reads the record draws its named absent state instead, and a browser check
+asserting a rule would assert nothing.
+
+What is covered is the pure module: `frontend/tests/settings-moved.spec.ts`
+drives `frontend/src/lib/console/settings-moved.ts` from a six-day fixture that
+carries states the committed archive has never produced. That holds the
+arithmetic and the words. It cannot hold the page - whether the rule draws
+behind the data marks rather than over them, whether the readout reaches the
+reader, or whether a date with a rule and no reading draws both, which is the
+state the panel exists for.
+
+**The fix is a canary change, and the blast radius is why this is filed rather
+than done.** `backend/utilities/build_canary_day.py` writes those run records and
+four other panels' specs read the tree it builds, so a widened record is a change
+every browser spec on that route runs against. The smallest version gives one
+canary date an `inputs` block and leaves the rest without one, because that
+mixture is the state the committed archive is actually in.
+
+Found on 2026-09-21 by the row that shipped the rules, which declined to widen
+into it.
+
+## 22 - The same story publishes several times in one day (CLOSED 2026-09-14)
+
+On 2026-08-25 Dolly Parton's death ran five times from five feeds. On 2026-09-03
+one acquisition ran five times under two spellings of its price. Across the 25
+committed days, 42 groups of items from **different** sources published under one
+headline and the pass grouped 15 of them.
+
+**The threshold was not the fault.** `collapse_same_story` scores vectors built
+by `embed.text_for` over `f"{title}. {summary}"`, and the summary is our own
+model's prose about one article - a median 16 tokens of headline in a median
+121, so 87 percent of what the encoder reads, measured 2026-09-14 with the
+committed tokenizer over 75 items of the 2026-09-13 day. Two outlets writing the
+same story give our summariser two different articles, so the comparison is
+dominated by the one part guaranteed to differ. The 53 cross-source pairs whose
+headlines match score a median of
+**0.9177** against a floor of **0.94**, and the pair a person has already marked
+as two stories sits at **0.9317** - above that median. No floor separates the two
+populations, so lowering one would have traded this defect for a worse one.
+
+**What shipped is a second joiner, not a new number.** Two items are also the
+same story when their reduced headlines say the same thing - threshold-free,
+still vector-gated, still across sources, still all-pairs.
+`assemble.duplicate_similarity_min` is untouched at 0.94. The words must match
+exactly; the numbers only have to agree to the coarser of the two precisions
+they were written with, so `$12.9 billion`, `$12.93 billion` and `$13 billion`
+are one acquisition while `25 percent` and `50 percent` are two figures. That
+tolerance admits twelve cross-source pairs the exact-digit rule refused and
+every one is the same acquisition - no false merge. Owner ruling 2026-09-14,
+over Andre's narrower stop-at-punctuation. Replayed through the shipped pass
+over every committed day: **27 of the 42 were apart before, 1 after**. The
+reasoning, the flowchart of the whole rule, the two headline classes that would
+break it, and the guard measurements that say neither fires today are in
+[../docs/architecture/publishing/layout.md](../docs/architecture/publishing/layout.md).
+
+**What is still unmeasured is recall** - every number above starts from pairs
+found *by* matching headlines, so none of them says anything about same-story
+pairs whose headlines differ. Andre named the measurement that would settle it
+and it is not code: a blind hand-label of same-day cross-source pairs drawn
+without consulting titles.
+
+## 21 - A test walked every published telemetry shard (CLOSED 2026-09-13)
+
+`backend/tests/test_publish_telemetry.py` copied **every** file under
+`frontend/public/telemetry/` and ran the migration over all of them, on every
+run. Two files and 1,516,467 bytes on 2026-09-13, gaining one file a month.
+`CLAUDE.md` section 13 refuses a test that walks a collection the pipeline
+appends to.
+
+**It could not simply be bounded, which is why it survived two plans.** The loop
+was the only thing in the build that opened every published telemetry file and
+checked it still loaded through its contract: `cli._console_payload_faults`
+named six producers and `publish_telemetry` was not one of them. Deleting the
+loop would have traded a broken rule for a coverage hole.
+
+So the check moved to the producer's own gate, which is where section 13 says
+data hygiene belongs, and the test was rebuilt on a projection it writes itself -
+carrying an empty month and a one-row month, neither of which the committed
+archive has ever produced. The gate's own docstring now names the one directory
+whose `keep_months` is declared and not enforced, because a sentence that said
+all seven were bounded would have been wrong.
+
+Found by plan 24 row #4 on 2026-09-12 and ruled a row rather than a gap by
+Fowler the same day. No row was cut, and
+[`20260910-24-day-sharded-ledgers-plan.md`](20260910-24-day-sharded-ledgers-plan.md)
+closed with it outstanding.
+
+## 18 - The truncation flag still cannot fire, now for a different reason (OPEN)
+
+Row 16 fed the scorer the real pre-cap body, so `hhem_full` now reads a
+different text from `hhem`. The flag built on the gap between them still cannot
+fire, and the reason is the aggregation rather than the input.
+
+`score_over_chunks` takes the **maximum** over 900-word windows at a step of
+750. The seen text is a prefix of the full text, so the full pass sees the same
+first windows, one of them lengthened, plus every window after the cut. A
+maximum over a superset cannot be smaller than a maximum over the subset. So
+`hhem_full >= hhem` in almost every case, `hhem_delta = hhem - hhem_full` is
+zero or negative, and `truncation_flagged = delta > evaluation.truncation_gap_max`
+never clears a positive threshold.
+
+Two consequences follow, and only the first is certain:
+
+- The run pays a second cross-encoder pass on every truncated item for a number
+  that is negative by construction. At the measured 6.1 percent truncation rate
+  that is small, and it is not the argument for changing anything.
+- The console's "Article read only in part" counter reads `truncation_flagged`.
+  It said **1** when the committed ledger held **157** rows sitting on the cap.
+  `Article.truncated` is already persisted and answers that question exactly.
+
+**Why this is not closed by measurement.** No test may fetch the HHEM weights
+(Guardrail #7), so the monotonicity claim above is an argument about the aggregation
+rather than an observation of the scorer. Confirming it needs a run with the
+weights present, and the honest first step is to look at `hhem_delta` on the
+rows written since row 16 shipped rather than to reason further.
+
+**The decision, when the evidence exists.** Either the second pass earns its
+place under a different comparison, or `truncation_flagged` reads
+`Article.truncated`, `evaluation.truncation_gap_max` is deleted as a knob
+nothing reads, and the console counter is pointed at the flag that moved. The
+second changes what a committed column means and what an operator page reports,
+so it is Level 5 and needs an owner ruling before any of it is written.
+
+## 2 - The faithfulness thresholds have no labelled error rate (OPEN)
+
+No current threshold has a measured human error rate. Re-cutting the bands is a
+Level-5 reader-facing decision, so no threshold moves until the evidence exists
+(Guardrail #10).
+
+### The three queue repairs shipped on 2026-08-27
+
+A person could not use the queue. All three gaps are now closed.
+
+- **The labeller was never shown the article.** `state/scores.csv` carries no
+  summary text and no source text, so the CLI printed a fallback string on every
+  row. The run now writes the exact premise the scorer read, plus the summary,
+  to `backend/var/evidence/<date>/`, and the work job uploads it. The CLI shows
+  both, and refuses any row whose text does not match its recorded digest. A row
+  scored before that column existed is marked not labellable rather than guessed
+  at. PR #178 added the `source_digest` column; PR #182 added the package.
+- **The draw leaked the score stratum through its order.** `draw()` returned
+  rows decile block by decile block, so a labeller working down the queue was
+  handed the confidence gradient in order. It now returns one global `label_id`
+  sort. Measured over the 38 rows at `draw_id=d1`: 9 runs of equal decile
+  before, 28 after. PR #179.
+- **A draw could silently mix pipelines.** `eligible()` filtered on
+  `scorer_version` only, and warned about mixed fingerprints instead of refusing
+  them. Both halves are now required. An empty pool exits non-zero and prints
+  every `(scorer_version, pipeline_fingerprint)` pair in the ledger with its row
+  count and date range. PR #179.
+
+Measurement corrected one design note. A global hash shuffle removes the
+ordering leak but **does not balance a prefix**. Over the same 38 rows the first
+ten deciles run 9, 9, 8, 9, 9, 9, 5, 8, 9, 7. Balance holds in expectation, not
+per draw, so stopping early gives a roughly balanced sample rather than a
+guaranteed one.
+
+### What is left is not engineering
+
+**0 of 60 labels.** No `state/labels.csv` is committed.
+
+**2 of 10 run-days.** The owner settled the counting rule on 2026-08-27: count
+run-days at one `scorer_version`, and carry `pipeline_fingerprint` as a reported
+stratum rather than a disqualification. The pair rule it replaced was
+unreachable - the stamp digests seventeen inputs, so a reworded prompt or a
+sanitizer fix reset the count, and no pair ever held for more than three
+consecutive run-days. Measured effect on the same ledger: the drawable sample
+went from 32 of 60 with seven deciles short to **60 of 60**, over 450 eligible
+rows at `hhem-2.1-open@8e4a2e6e`. What it gives up is stated wherever a result
+prints: a rate over a pooled draw is a prior with wide bounds, and a stratum
+under `evaluation.label_min_stratum_rows` may not move a threshold. The rule,
+the rejected freeze and the measured reset rate are stated once, in
+[`docs/concepts/evaluation.md`](../docs/concepts/evaluation.md#design-rationale).
+
+**The evidence packages are not on this machine.** `label_queue.py` reports
+`labellable 0 of 60`: 34 rows have no package here, and 26 predate the
+`source_digest` column and can never be proved against their article. The run
+writes packages to `backend/var/evidence/<date>/` and the `work` job uploads
+them, so a labeller downloads that artifact before starting. Nothing is broken;
+the evidence simply lives where the run put it.
+
+Remaining steps, in order:
+
+1. Download the evidence artifact for the run-days in the draw.
+2. Draw and label 60 rows, six per HHEM decile. Keep the score, band,
+   counterweights, model identity, fingerprint and running tally hidden.
+3. Collect the remaining run-days at `hhem-2.1-open@8e4a2e6e`.
+4. Re-test the cuts by stratum. Move a threshold only when the labels support
+   the new cut, and never on a stratum under the floor.
+
+The canonical measurement contract lives in
+[`docs/concepts/evaluation.md`](../docs/concepts/evaluation.md).
+
+## What closed, and where it went
+
+| # | Defect | Fix |
+| --- | --- | --- |
+| 15 | `median()` returned `0` for an empty sample, so all four stage timings lost the difference between "not measured" and "measured as zero" before the chart saw them. `StageTimings.svelte` reconstructed absence from the value, which is a repair on top of a lost fact. | 2026-08-27, PR #180. `median()` returns `null`, `StageTimingDay` carries `number | null`, and the console reads the null directly. Both a missing timing and a real zero are pinned in `frontend/tests/console.spec.ts`. Recorded in [`docs/architecture/publishing/frontend.md`](../docs/architecture/publishing/frontend.md). |
+| 16 | `dual_score` exists to tell "the model invented something" from "the model faithfully summarized the half we gave it", and its only production caller handed it `article.text` twice. Measured over the whole committed ledger: `hhem_delta` exactly 0.0 on **2,232 of 2,232 rows**. The run also paid for the duplicate pass - about 2 s an item, 21 to 24 minutes of runner wall-clock a day. | 2026-08-27. `extract.to_article_with_source` returns the payload beside the untruncated body; the body stays in the process that extracted it and is never persisted or republished (Guardrail #1). The work stage scores against it, and `dual_score` scores identical texts once. About 97 percent of items are never cut, so most now pay one pass instead of two. Stamped `2026-08-27T20:30` with the read-side rule: a row older than that stamp recorded two scores of one text, so its zero means "never measured". Recorded in [`docs/concepts/evaluation.md`](../docs/concepts/evaluation.md). |
+| 17 | `source_word_count` came from `metrics.word_count(full_text)` and `source_seen_word_count` from `article.word_count` - the **same post-cap string** through two different counters. Read as a truncation signal the pair said 87 percent of items were truncated; the real rate is 6.3 percent. The proof is the impossible direction: `source_seen_word_count` was larger on **590 of 2,232 rows**, which cannot happen when one string is a cut of the other. | 2026-08-27. The column is `Article.source_word_count`, the pre-cap count the payload already carried, so one counter produces both numbers and the difference between them is the cut. An article written before that field existed reports its post-cap count rather than inventing a source length. Stamped `2026-08-27T20:00`. Proved by a test that builds its article through the real extractor, so the pair is a genuine cut. Recorded in [`docs/concepts/evaluation.md`](../docs/concepts/evaluation.md). |
+| 19 | `summarize._failed` never received the `Completion`, so a reply the stage refused wrote a `Summary` whose five cost cells were the model's defaults of zero - and `telemetry`'s failed-summarize branch then passed the three stage timings and none of the five model cells, so the census row carried blanks. `reconcile_prefill.pool_ledger` skips a blank rather than pooling it, so the model server counted those requests and the ledger counted none of them. Measured on the committed ledger 2026-09-13: **93 of 93 failed summarize rows carried no cost at all**, and on run `2026-09-12-34717684802` one refused reply is the whole of that run's disagreement with the server - 72,739 tokens over 3,918.41 s against 73,616 over 3,936.07 s, **0.746 percent apart, one article consuming 15 percent of the 5 percent tolerance.** The two neighbouring runs carry no refused reply and match the server to the token, at 0.051 and 0.070 percent. | 2026-09-13. `_failed` takes the `Completion` and records a `CallCost` from it at all six sites in `to_summary` that hold one; the two that do not - the article never extracted, the model never answered - leave the slot empty, because that null is the real zero and is what a pooled read skips rather than averages in. The census row carries the same five cells and call slots a passing row does. No lenient path: the sum rule on `Summary` and on `ItemHealthRow` binds a failed row exactly as it binds an ok one. Both contracts stamped `2026-09-13T14:20` with the read-side rule - on a failed payload written earlier, a zero or an empty cost cell means never recorded, not free. Recorded in [`docs/architecture/summarize/throughput.md`](../docs/architecture/summarize/throughput.md) and [`docs/architecture/sources/item-health.md`](../docs/architecture/sources/item-health.md). The same sweep found the symptom on the flagged two-call path, in a different function; Fowler refused the widening and it is plan 11 row #3h. |
+| 20 | Filed as a fingerprint problem: `npm run test:changed -- --group publishing` passed 72 of 72 tests and exited 1 with `The canary build has stale inputs`, because `frontend/tests/malformed-day.spec.ts` ran `idhazh validate-days` with `--digest-root` at a scratch tree and no `--state-root`, so receipts about those scratch trees landed in the tracked `state/day-validations.csv` that `inputFingerprint` hashes. **Both candidate fixes in the original filing were built on a wrong premise.** The message comes from `assertBuild`, which hashes the **build** fingerprint, so excluding `state/` from the **checks** fingerprint would not have changed the failure at all; and `validate-days` already had the flag the second one proposed to add. The exclusion list has no stated rule but is not arbitrary - read against the code it holds exactly two kinds, a tree the tooling itself writes and prose no program reads, and a ledger the console prerenders from is neither. **The real defect was a correctness one and the dirty file was its shadow.** A receipt records a payload's LENGTH and a day is settled on that length, never on a re-read, so the committed receipts settle a same-length day in any other tree without opening it: measured 2026-09-13, a copy of the newest committed day with `"items"` overwritten by `"itemz"`, one byte for one byte, passed against the committed ledger reporting `0 of them opened`, and was refused against an empty one. The spec's `unbroken` check - which exists because a guard that only ever refuses proves nothing - had stopped proving anything. | 2026-09-13. Neither candidate: the fingerprint was telling the truth and the producer was fixed (Fowler). `validate-days` refuses a `--digest-root` that is not the committed tree unless `--state-root` is named too, so the pairing is enforced rather than remembered, and the spec names a scratch ledger beside each scratch tree. `inputFingerprint`'s list is unchanged and now carries the rule it was always following, in writing, including why a `state/` ledger stays in. Caught next time by an argument-level test in `backend/tests/contracts/` - one fabricated day under `tmp_path`, no archive walk, nothing to age out - and by `changedInputNote`, which makes both stale-input failures name the paths that moved instead of saying only that something did. Recorded in [`docs/concepts/growing-reads.md`](../docs/concepts/growing-reads.md) and [`docs/reference/agent-notes/gates-and-builds.md`](../docs/reference/agent-notes/gates-and-builds.md). Base-tree re-measurement, 2026-09-13: the reported symptom no longer reproduces - 72 of 72 pass and the launcher exits **0** in 269.3 s - because every committed day now has a current receipt, which makes the dirty file latent and the silent skip live. |
+
+## See also
+
+- [`docs/concepts/evaluation.md`](../docs/concepts/evaluation.md) - the label and calibration contract.
+- [`docs/architecture/publishing/frontend.md`](../docs/architecture/publishing/frontend.md) - the console timing surface defect 15 repaired.
+- [`docs/concepts/growing-reads.md`](../docs/concepts/growing-reads.md) - the validation receipt defect 20 pinned to the tree it is about.
+- [`docs/reference/agent-notes/gates-and-builds.md`](../docs/reference/agent-notes/gates-and-builds.md) - what a stale-input failure says now that defect 20 is closed.
+- [`docs/how-to/distill-a-plan.md`](../docs/how-to/distill-a-plan.md) - how closed rows leave this file.

@@ -1,0 +1,473 @@
+{
+  "date": "2026-08-31",
+  "runs": [
+    {
+      "charts_drafted": 10,
+      "commit_sha": "b805dcb84d130f6baeb4d95e94f7336c08fab586",
+      "completed_at": "2026-08-31T10:39:38Z",
+      "config_digests": [
+        {
+          "path": "config/idhazh.json",
+          "sha256": "fd468c032ff22d060635a1e6d3ddbd3fe0a4e4556bdd864058b28e503bad83ef"
+        },
+        {
+          "path": "config/sources.json",
+          "sha256": "3425bfd5a072baa75f0a5362383b34f8417f27cc6aa30a6cd700e7c41144e483"
+        },
+        {
+          "path": "config/taxonomy.json",
+          "sha256": "ec1000ff9d74204737aa1571e1e2fef995ba30fcaf6ab0c091bde9a54591e341"
+        },
+        {
+          "path": "config/watchlist.json",
+          "sha256": "def45f958dab41168aa4bf4ee5e9c85087c2d72270d26a50a32063aeda9d31a3"
+        }
+      ],
+      "determinism_violations": 0,
+      "evaluation_enabled": true,
+      "evaluation_sample_rate": 1.0,
+      "evaluation_sampled": true,
+      "items_failed": 6,
+      "items_planned": 117,
+      "items_prefiltered": 48,
+      "items_routed": 111,
+      "items_skipped": 0,
+      "items_succeeded": 111,
+      "models": [
+        {
+          "model_ref": {
+            "file": "Qwen3.5-9B-Q4_K_M.gguf",
+            "hf_base_repo": "Qwen/Qwen3.5-9B",
+            "id": "qwen3-5-9b-q4-k-m",
+            "quantisation": "Q4_K_M",
+            "repo": "unsloth/Qwen3.5-9B-GGUF",
+            "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
+            "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
+          },
+          "role": "summarize"
+        }
+      ],
+      "n": 1,
+      "note": null,
+      "pipeline_fingerprints": [
+        "5e60871742749500a1a8a90f863d6b3d1b0941abeff627e1e0ccd955de8b08dc"
+      ],
+      "route_ms": 1369643,
+      "run_id": "2026-08-31-33374118069",
+      "runner": "ubuntu-latest",
+      "scorer_version": "hhem-2.1-open@8e4a2e6e;weights-841b70e0;metrics-3;window=900/150/anchored;bands=0.80/0.50;lead=0.30",
+      "site_bytes": 11660434,
+      "site_files": 199,
+      "source_list_stale": false,
+      "started_at": "2026-08-31T08:42:14Z",
+      "status": "partial",
+      "verticals": [
+        {
+          "below_feed_floor": false,
+          "id": "ai",
+          "planned": 7,
+          "published": 6
+        },
+        {
+          "below_feed_floor": false,
+          "id": "energy",
+          "planned": 13,
+          "published": 13
+        },
+        {
+          "below_feed_floor": false,
+          "id": "business-economy",
+          "planned": 21,
+          "published": 21
+        },
+        {
+          "below_feed_floor": false,
+          "id": "world",
+          "planned": 33,
+          "published": 29
+        },
+        {
+          "below_feed_floor": false,
+          "id": "india",
+          "planned": 43,
+          "published": 42
+        }
+      ]
+    },
+    {
+      "charts_drafted": 8,
+      "commit_sha": "e0d67248d461fa6d3bb45006fe2ef33bdc2be2b8",
+      "completed_at": "2026-08-31T16:25:39Z",
+      "config_digests": [
+        {
+          "path": "config/idhazh.json",
+          "sha256": "8a0b4ac50e91e47684ecd20825ec2bed88a33955046b408ea6a41115b79e969d"
+        },
+        {
+          "path": "config/sources.json",
+          "sha256": "3425bfd5a072baa75f0a5362383b34f8417f27cc6aa30a6cd700e7c41144e483"
+        },
+        {
+          "path": "config/taxonomy.json",
+          "sha256": "ec1000ff9d74204737aa1571e1e2fef995ba30fcaf6ab0c091bde9a54591e341"
+        },
+        {
+          "path": "config/watchlist.json",
+          "sha256": "3155c26724f0d86a4159367e8e7a6ff93fb339a75a3cf22e1d787a2d5ab4bce8"
+        }
+      ],
+      "determinism_violations": 0,
+      "evaluation_enabled": true,
+      "evaluation_sample_rate": 1.0,
+      "evaluation_sampled": true,
+      "items_failed": 8,
+      "items_planned": 145,
+      "items_prefiltered": 36,
+      "items_routed": 86,
+      "items_skipped": 0,
+      "items_succeeded": 137,
+      "models": [
+        {
+          "model_ref": {
+            "file": "Qwen3.5-9B-Q4_K_M.gguf",
+            "hf_base_repo": "Qwen/Qwen3.5-9B",
+            "id": "qwen3-5-9b-q4-k-m",
+            "quantisation": "Q4_K_M",
+            "repo": "unsloth/Qwen3.5-9B-GGUF",
+            "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
+            "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
+          },
+          "role": "summarize"
+        }
+      ],
+      "n": 2,
+      "note": null,
+      "pipeline_fingerprints": [
+        "5e60871742749500a1a8a90f863d6b3d1b0941abeff627e1e0ccd955de8b08dc"
+      ],
+      "route_ms": 2416397,
+      "run_id": "2026-08-31-33399830093",
+      "runner": "ubuntu-latest",
+      "scorer_version": "hhem-2.1-open@8e4a2e6e;weights-841b70e0;metrics-3;window=900/150/anchored;bands=0.80/0.50;lead=0.30",
+      "site_bytes": 12127742,
+      "site_files": 207,
+      "source_list_stale": false,
+      "started_at": "2026-08-31T13:57:51Z",
+      "status": "partial",
+      "verticals": [
+        {
+          "below_feed_floor": false,
+          "id": "ai",
+          "planned": 15,
+          "published": 15
+        },
+        {
+          "below_feed_floor": false,
+          "id": "energy",
+          "planned": 22,
+          "published": 22
+        },
+        {
+          "below_feed_floor": false,
+          "id": "business-economy",
+          "planned": 23,
+          "published": 20
+        },
+        {
+          "below_feed_floor": false,
+          "id": "world",
+          "planned": 41,
+          "published": 37
+        },
+        {
+          "below_feed_floor": false,
+          "id": "india",
+          "planned": 44,
+          "published": 43
+        }
+      ]
+    },
+    {
+      "charts_drafted": 12,
+      "commit_sha": "bb7fd4a2a94c61be2283c4bdae2cf7e6537d5739",
+      "completed_at": "2026-08-31T19:48:38Z",
+      "config_digests": [
+        {
+          "path": "config/idhazh.json",
+          "sha256": "5d840ebc0ace3051453fde9096253a17290571647888e54aead1db929c6a8ffb"
+        },
+        {
+          "path": "config/sources.json",
+          "sha256": "3425bfd5a072baa75f0a5362383b34f8417f27cc6aa30a6cd700e7c41144e483"
+        },
+        {
+          "path": "config/taxonomy.json",
+          "sha256": "ec1000ff9d74204737aa1571e1e2fef995ba30fcaf6ab0c091bde9a54591e341"
+        },
+        {
+          "path": "config/watchlist.json",
+          "sha256": "3155c26724f0d86a4159367e8e7a6ff93fb339a75a3cf22e1d787a2d5ab4bce8"
+        }
+      ],
+      "determinism_violations": 0,
+      "evaluation_enabled": true,
+      "evaluation_sample_rate": 1.0,
+      "evaluation_sampled": true,
+      "items_failed": 6,
+      "items_planned": 133,
+      "items_prefiltered": 76,
+      "items_routed": 127,
+      "items_skipped": 0,
+      "items_succeeded": 127,
+      "models": [
+        {
+          "model_ref": {
+            "file": "Qwen3.5-9B-Q4_K_M.gguf",
+            "hf_base_repo": "Qwen/Qwen3.5-9B",
+            "id": "qwen3-5-9b-q4-k-m",
+            "quantisation": "Q4_K_M",
+            "repo": "unsloth/Qwen3.5-9B-GGUF",
+            "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
+            "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
+          },
+          "role": "summarize"
+        }
+      ],
+      "n": 3,
+      "note": null,
+      "pipeline_fingerprints": [
+        "5e60871742749500a1a8a90f863d6b3d1b0941abeff627e1e0ccd955de8b08dc"
+      ],
+      "route_ms": 1379596,
+      "run_id": "2026-08-31-33420639886",
+      "runner": "ubuntu-latest",
+      "scorer_version": "hhem-2.1-open@8e4a2e6e;weights-841b70e0;metrics-3;window=900/150/anchored;bands=0.80/0.50;lead=0.30",
+      "site_bytes": 12576825,
+      "site_files": 215,
+      "source_list_stale": false,
+      "started_at": "2026-08-31T17:38:34Z",
+      "status": "partial",
+      "verticals": [
+        {
+          "below_feed_floor": false,
+          "id": "ai",
+          "planned": 19,
+          "published": 19
+        },
+        {
+          "below_feed_floor": false,
+          "id": "energy",
+          "planned": 18,
+          "published": 18
+        },
+        {
+          "below_feed_floor": false,
+          "id": "business-economy",
+          "planned": 21,
+          "published": 19
+        },
+        {
+          "below_feed_floor": false,
+          "id": "world",
+          "planned": 37,
+          "published": 33
+        },
+        {
+          "below_feed_floor": false,
+          "id": "india",
+          "planned": 38,
+          "published": 38
+        }
+      ]
+    },
+    {
+      "charts_drafted": 14,
+      "commit_sha": "48b204af9f02bcae505dc12ba2cdee655a4d6a5a",
+      "completed_at": "2026-08-31T22:23:53Z",
+      "config_digests": [
+        {
+          "path": "config/idhazh.json",
+          "sha256": "c753eb70f99ae7b4d6ae5f7e835dbcc91df85b4388ffa89fb3c034ba6cd241aa"
+        },
+        {
+          "path": "config/sources.json",
+          "sha256": "3425bfd5a072baa75f0a5362383b34f8417f27cc6aa30a6cd700e7c41144e483"
+        },
+        {
+          "path": "config/taxonomy.json",
+          "sha256": "ec1000ff9d74204737aa1571e1e2fef995ba30fcaf6ab0c091bde9a54591e341"
+        },
+        {
+          "path": "config/watchlist.json",
+          "sha256": "3155c26724f0d86a4159367e8e7a6ff93fb339a75a3cf22e1d787a2d5ab4bce8"
+        }
+      ],
+      "determinism_violations": 0,
+      "evaluation_enabled": true,
+      "evaluation_sample_rate": 1.0,
+      "evaluation_sampled": true,
+      "items_failed": 12,
+      "items_planned": 130,
+      "items_prefiltered": 70,
+      "items_routed": 118,
+      "items_skipped": 0,
+      "items_succeeded": 118,
+      "models": [
+        {
+          "model_ref": {
+            "file": "Qwen3.5-9B-Q4_K_M.gguf",
+            "hf_base_repo": "Qwen/Qwen3.5-9B",
+            "id": "qwen3-5-9b-q4-k-m",
+            "quantisation": "Q4_K_M",
+            "repo": "unsloth/Qwen3.5-9B-GGUF",
+            "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
+            "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
+          },
+          "role": "summarize"
+        }
+      ],
+      "n": 4,
+      "note": null,
+      "pipeline_fingerprints": [
+        "0000000000000000000000000000000000000000000000000000000000000000",
+        "5e60871742749500a1a8a90f863d6b3d1b0941abeff627e1e0ccd955de8b08dc"
+      ],
+      "route_ms": 2371280,
+      "run_id": "2026-08-31-33434587836",
+      "runner": "ubuntu-latest",
+      "scorer_version": "hhem-2.1-open@8e4a2e6e;weights-841b70e0;metrics-3;window=900/150/anchored;bands=0.80/0.50;lead=0.30",
+      "site_bytes": 13013888,
+      "site_files": 226,
+      "source_list_stale": false,
+      "started_at": "2026-08-31T20:11:01Z",
+      "status": "partial",
+      "verticals": [
+        {
+          "below_feed_floor": false,
+          "id": "ai",
+          "planned": 15,
+          "published": 14
+        },
+        {
+          "below_feed_floor": false,
+          "id": "energy",
+          "planned": 14,
+          "published": 13
+        },
+        {
+          "below_feed_floor": false,
+          "id": "business-economy",
+          "planned": 21,
+          "published": 17
+        },
+        {
+          "below_feed_floor": false,
+          "id": "world",
+          "planned": 39,
+          "published": 34
+        },
+        {
+          "below_feed_floor": false,
+          "id": "india",
+          "planned": 41,
+          "published": 40
+        }
+      ]
+    },
+    {
+      "charts_drafted": 9,
+      "commit_sha": "f7a992b893c10c13f057b24bcf237bb598ad9b3c",
+      "completed_at": "2026-09-01T00:54:38Z",
+      "config_digests": [
+        {
+          "path": "config/idhazh.json",
+          "sha256": "a45585eb78883433b0e8cc5aa63ab1b5e0f6a6be65f3d895f6c40ec02cccdb9d"
+        },
+        {
+          "path": "config/sources.json",
+          "sha256": "3425bfd5a072baa75f0a5362383b34f8417f27cc6aa30a6cd700e7c41144e483"
+        },
+        {
+          "path": "config/taxonomy.json",
+          "sha256": "ec1000ff9d74204737aa1571e1e2fef995ba30fcaf6ab0c091bde9a54591e341"
+        },
+        {
+          "path": "config/watchlist.json",
+          "sha256": "3155c26724f0d86a4159367e8e7a6ff93fb339a75a3cf22e1d787a2d5ab4bce8"
+        }
+      ],
+      "determinism_violations": 0,
+      "evaluation_enabled": true,
+      "evaluation_sample_rate": 1.0,
+      "evaluation_sampled": true,
+      "items_failed": 6,
+      "items_planned": 114,
+      "items_prefiltered": 61,
+      "items_routed": 108,
+      "items_skipped": 0,
+      "items_succeeded": 108,
+      "models": [
+        {
+          "model_ref": {
+            "file": "Qwen3.5-9B-Q4_K_M.gguf",
+            "hf_base_repo": "Qwen/Qwen3.5-9B",
+            "id": "qwen3-5-9b-q4-k-m",
+            "quantisation": "Q4_K_M",
+            "repo": "unsloth/Qwen3.5-9B-GGUF",
+            "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
+            "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
+          },
+          "role": "summarize"
+        }
+      ],
+      "n": 5,
+      "note": null,
+      "pipeline_fingerprints": [
+        "0000000000000000000000000000000000000000000000000000000000000000",
+        "5e60871742749500a1a8a90f863d6b3d1b0941abeff627e1e0ccd955de8b08dc"
+      ],
+      "route_ms": 2136144,
+      "run_id": "2026-08-31-33448379177",
+      "runner": "ubuntu-latest",
+      "scorer_version": "hhem-2.1-open@8e4a2e6e;weights-841b70e0;metrics-3;window=900/150/anchored;bands=0.80/0.50;lead=0.30",
+      "site_bytes": 13392838,
+      "site_files": 234,
+      "source_list_stale": false,
+      "started_at": "2026-08-31T22:55:14Z",
+      "status": "partial",
+      "verticals": [
+        {
+          "below_feed_floor": false,
+          "id": "ai",
+          "planned": 12,
+          "published": 12
+        },
+        {
+          "below_feed_floor": false,
+          "id": "energy",
+          "planned": 9,
+          "published": 9
+        },
+        {
+          "below_feed_floor": false,
+          "id": "business-economy",
+          "planned": 20,
+          "published": 19
+        },
+        {
+          "below_feed_floor": false,
+          "id": "world",
+          "planned": 35,
+          "published": 30
+        },
+        {
+          "below_feed_floor": false,
+          "id": "india",
+          "planned": 38,
+          "published": 38
+        }
+      ]
+    }
+  ],
+  "version": "2026-08-31"
+}

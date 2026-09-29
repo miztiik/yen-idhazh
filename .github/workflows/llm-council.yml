@@ -1,0 +1,414 @@
+name: LLM-COUNCIL
+
+# The council, once a night, on its own clock. It asks every tenant registered
+# in `council.tenants` to pick its work for the day, fans out over one job a
+# tenant a shard, and settles what came back.
+#
+# **Council, not judges, and the name is about where this goes** (owner,
+# 2026-09-18). Today the units shard a list and never confer, so on today's
+# shape `judges` would be the more literal word. What is coming is not one
+# question: autotune argues a case and needs something to adjudicate it - a
+# judge, a jury or a plain heuristic - and some of those paths will put a person
+# in the loop. One roof for all of them, named for the room rather than for the
+# one job being done in it this month.
+#
+# **The venue names no tenant.** Every verb below is the council's own and every
+# ledger it commits is named by the tenants themselves, so a repository with no
+# judge in it runs this file end to end and judges nothing.
+#
+# It is not part of `digest.yml`, and the reason is the budget the design
+# permits rather than the day the pipeline usually has. At the `pair_budget` cap
+# of 200 pairs, one job doing all of them is 5 h 15 m of model time at the
+# measured average pair of 94.53 s, and 6 h 10 m at the worst pair measured of
+# 110.98 s - against a 6 h ceiling, where GitHub kills the job and nothing is
+# written (Guardrail #2). Measured 2026-09-18 over 82 pairs on four stock
+# runners: docs/reference/benchmarks/what-a-judge-pair-costs.md. So one job is a
+# coin toss against the ceiling before `digest.yml`'s own work is added to it.
+# Today's median day would fit comfortably, which is exactly why sizing the
+# shape off the median is the wrong move.
+
+on:
+  schedule:
+    # 22:00 UTC. The last digest cron is 20 18 * * *, and a scheduled run there
+    # starts 40-70 minutes late and then takes 164-184 minutes (ubuntu-latest,
+    # 2026-08-23/24, n=3), so it normally finishes between 21:44 and 22:34. The
+    # first 34 minutes of a council run can therefore land inside the tail of a
+    # publish. Both push to `main` and the settle's commit call already handles
+    # that; what the overlap costs is a queued cache restore, never a failed run.
+    - cron: '0 22 * * *'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Digest date to judge (YYYY-MM-DD). Defaults to yesterday, UTC.'
+        default: ''
+
+permissions:
+  contents: write
+  # Reading an artifact an EARLIER run wrote needs this scope, and a declared
+  # block sets every scope it does not list to none. Read-only, and no stored
+  # token: the default credential carries it. Nothing in this file crosses a run
+  # today - a dead night is repaired by judging its date again, which is what
+  # the night plan below is for - so this is the scope that keeps the cheaper
+  # recovery open rather than one a step here already uses.
+  actions: read
+
+concurrency:
+  group: llm-council
+  cancel-in-progress: false
+
+env:
+  # Where this job's own probes ask, for the reason `digest.yml` gives: the
+  # server is on this runner, and where a unit posts is `model_server.base_url`.
+  MODEL_SERVER_PROBE: 'http://127.0.0.1:8080'
+
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      date: ${{ steps.decide.outputs.date }}
+      run_id: ${{ steps.identity.outputs.run_id }}
+      matrix: ${{ steps.fanout.outputs.matrix }}
+      max_parallel: ${{ steps.fanout.outputs.max_parallel }}
+      dates: ${{ steps.fanout.outputs.dates }}
+      committed_paths: ${{ steps.fanout.outputs.committed_paths }}
+      shard_timeout_minutes: ${{ steps.bounds.outputs.shard_timeout_minutes }}
+      llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: pip install -e .
+
+      - id: decide
+        env:
+          # Through `env`, not pasted into the program below. A value read by
+          # name is a value, whatever it contains.
+          DISPATCH_DATE: ${{ inputs.date }}
+        run: |
+          set -euo pipefail
+          DATE="${DISPATCH_DATE:-}"
+          # Yesterday, because a day publishes five times and the last slot can
+          # still be running at 22:00. Judging a day that is still being written
+          # would draw from a day the next run replaces.
+          [ -n "$DATE" ] || DATE=$(date -u -d 'yesterday' +%F)
+          # The same anchored pattern `digest.yml` uses, for the same reason: a
+          # typo files rows at an address no reader ever looks at, silently,
+          # after a run of about two hours. The month and the day are bounded as
+          # well as counted, because 2026-13-45 files as readily as 2026-08-27.
+          if ! [[ "$DATE" =~ ^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$ ]]; then
+            echo "date must be YYYY-MM-DD, and it becomes the address these rows file under" >&2
+            exit 1
+          fi
+          echo "date=$DATE" >> "$GITHUB_OUTPUT"
+
+      # Which dates tonight covers: tonight, plus the older nights the tenants
+      # say they are behind on, inside a window the council owns. The council
+      # ASKS - it opens no tenant's ledger - so a night with nobody registered
+      # plans tonight and nothing else, and every step below still runs.
+      #
+      # This is how a dead night is repaired, and it needs nobody to notice: the
+      # next run finds the gap because finding the gap is how it picks its work.
+      # A dispatched date replaces the plan outright, because a person naming a
+      # date is asserting something the plan cannot know.
+      - id: plan
+        name: Say which dates tonight judges
+        env:
+          TONIGHT: ${{ steps.decide.outputs.date }}
+          # Through `env`, not pasted into the command. A value read by name is
+          # a value, whatever it contains.
+          DISPATCH_DATE: ${{ inputs.date }}
+        run: |
+          set -euo pipefail
+          python -m idhazh.council.night_plan \
+            --tonight "$TONIGHT" \
+            --dispatched "${DISPATCH_DATE:-}" \
+            | tee /dev/stderr >> "$GITHUB_OUTPUT"
+
+      # The name every row this night writes is filed under, minted once here.
+      # A job output for the same reason the bound is: the later jobs read it
+      # through `needs`, and a name minted per job would compute the date prefix
+      # once a job - so a run crossing midnight would file one night's rows
+      # under two addresses.
+      #
+      # The council mints its own rather than borrowing the digest run's, which
+      # claims a machine and a clock this night never drew and carries a date
+      # prefix a day stale. The prefix is the day the COUNCIL runs, because a
+      # reader takes a run id's first ten characters as the day its run opened.
+      - id: identity
+        name: Mint the name this night files its rows under
+        env:
+          # Through `env`, not pasted into the command. The platform's run id
+          # and not its run number: the number starts again in the next workflow
+          # and would collide with a digest run's id.
+          PLATFORM_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          python -m idhazh.council.run_identity --platform-run-id "$PLATFORM_RUN_ID" \
+            | tee /dev/stderr >> "$GITHUB_OUTPUT"
+
+      # The build every unit is about to install, asked once of the file that
+      # decides it. A job OUTPUT because `needs` resolves before a unit's first
+      # step and `steps` does not, and the weights cache key names the build.
+      #
+      # The model's own refs used to travel the same way, read here and relayed
+      # through seven job outputs to the step that downloaded them. The download
+      # reads the file itself now, so there is nothing left to relay.
+      - id: runtime
+        name: Say which llama.cpp build this run installs
+        run: |
+          set -euo pipefail
+          python3 backend/utilities/model_runtime.py print-pinned-build \
+            | tee /dev/stderr >> "$GITHUB_OUTPUT"
+
+      # How long one unit may take, read from the one file that says so. A job
+      # OUTPUT because `timeout-minutes` resolves from `needs` before the job's
+      # first step, and `steps` is not readable there.
+      #
+      # Asserted to be a bare positive whole number at the one point that writes
+      # it. `timeout-minutes` takes whatever it is handed, so a value Actions
+      # cannot read as a number leaves the unit with no bound at all and the run
+      # finds out at the 6 h ceiling, where GitHub kills it with nothing
+      # written.
+      - id: bounds
+        run: |
+          set -euo pipefail
+          python3 backend/utilities/shard_bound.py --key council.shard_timeout_minutes \
+            >> "$GITHUB_OUTPUT"
+
+      # What tonight fans out to, asked of the tenants rather than computed
+      # here. A cell is flat - a tenant, a date, a shard and that tenant's own
+      # width - because a per-tenant width is not a third axis: a cross product
+      # would hand every tenant the widest tenant's width and pay a weights
+      # restore for work that runs no model.
+      #
+      # `max_parallel` is the cell count under the platform's own ceiling, never
+      # the shard width. Bound to the width, two tenants over two dates would
+      # run sixteen cells in four waves and finish across two other schedules.
+      - id: fanout
+        name: Say what tonight fans out to and what it will commit
+        env:
+          NIGHT_DATES: ${{ steps.plan.outputs.dates }}
+        run: |
+          set -euo pipefail
+          # Built as an array rather than by word splitting: the plan's answer
+          # is a list and it stays one, so a date can never arrive as two.
+          asked=()
+          while read -r judged; do
+            asked+=(--date "$judged")
+          done < <(echo "$NIGHT_DATES" | jq -r '.[]')
+          python3 backend/utilities/council_matrix.py "${asked[@]}" \
+            | tee /dev/stderr >> "$GITHUB_OUTPUT"
+
+      # Every tenant picks its own work, once a date, before any unit runs. It
+      # reads committed files and scores what they already carry - no model, no
+      # socket, no fetcher.
+      - name: Pick the work for each date
+        env:
+          COUNCIL_DATES: ${{ steps.fanout.outputs.dates }}
+          COUNCIL_RUN_ID: ${{ steps.identity.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          echo "$COUNCIL_DATES" | jq -r '.[]' | while read -r judged; do
+            python -m idhazh council-prepare --date "$judged" --run-id "$COUNCIL_RUN_ID"
+          done
+
+      # The whole council scratch root rather than one file inside it, so the
+      # date and the tenant survive as directory levels. Two tenants' selections
+      # then land beside each other in the merged download rather than on top of
+      # each other, which an artifact named for neither could not prevent.
+      #
+      # Nothing writes this directory until a tenant is registered, so an empty
+      # upload is the no-tenant case rather than a failure.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: council-selection-${{ steps.decide.outputs.date }}
+          path: backend/var/council
+          if-no-files-found: warn
+          # Three nights, so what a night wrote is still reachable while the
+          # plan can still name that night's date. One day expired before the
+          # next scheduled run even started, which threw away the work of a run
+          # that died between judging and committing. A shard file is about
+          # 27 KB, so a week of four shards is under a megabyte.
+          retention-days: 3
+
+  judge:
+    needs: draw
+    # An empty matrix is a strategy-evaluation failure, and the run reds on it
+    # rather than skipping quietly. No tenant registered is a legal night, and
+    # the guard is what makes it one; a tenant registered whose cells did not
+    # build is not, and the difference has to be visible from the run list.
+    if: needs.draw.outputs.matrix != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(needs.draw.outputs.shard_timeout_minutes) }}
+    strategy:
+      # A unit that runs out of clock costs its own work for that day and
+      # nothing else. The settle still runs, still appends every row the other
+      # units produced, and a partial day is not counted into a record.
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.draw.outputs.max_parallel) }}
+      matrix:
+        # A flat list of cells, so a tenant's own shard width travels on the
+        # cell that uses it. `include` with no base keys is one job per entry.
+        include: ${{ fromJSON(needs.draw.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: pip install -e .
+
+      # Before the unit reads it. Without the selection a unit has nothing to
+      # work on. By pattern rather than by name, and every date at once: the
+      # artifact carries its own date as a directory level, so a merged download
+      # reassembles the tree and this unit reads the one date it was given.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: council-selection-*
+          merge-multiple: true
+          path: backend/var/council
+          # Passed rather than inherited. The `permissions` block above names
+          # what this credential may do, and an artifact read is one of them.
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # The cache, the fetch, the digest check, the server and the health probe.
+      # One action, shared with `digest.yml`, which ran the same five steps as a
+      # second copy. Two things follow from sharing it: the two runs cannot key
+      # the cache differently, so the daily run has already created the entry
+      # and this restores rather than downloads and adds ZERO bytes to the 10 GB
+      # allowance; and the repository's own throughput reading transfers to this
+      # workload, because it was taken on these weights.
+      #
+      # The probe address is handed over rather than inherited: it has one home,
+      # the workflow `env` above, and this is the line that carries it in.
+      - uses: ./.github/actions/model-server
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          probe_url: ${{ env.MODEL_SERVER_PROBE }}
+          llama_cpp_build: ${{ needs.draw.outputs.llama_cpp_build }}
+
+      # One cell is one tenant, so the in-process deadline the verb computes is
+      # about this tenant's span and nobody else's. Two tenants in one job would
+      # each be handed the whole span the venue meant for one of them.
+      - name: Run this unit of the tenant's work
+        env:
+          COUNCIL_RUN_ID: ${{ needs.draw.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          python -m idhazh council-shard \
+            --tenant "${{ matrix.tenant }}" \
+            --date "${{ matrix.date }}" \
+            --run-id "$COUNCIL_RUN_ID" \
+            --shard ${{ matrix.shard }} \
+            --shards ${{ matrix.shards }}
+
+      # The unit commits nothing, and an artifact is the only way its rows get
+      # across. Every checkout here names no ref, so each job is pinned to the
+      # commit the run was triggered at: a row pushed at 22:40 is invisible to
+      # the collecting job, which checked out at 22:00 and decides whether every
+      # unit reported by counting what it downloaded. One settle is one push.
+      #
+      # `always()`, because the exposure was never the collecting job dying - it
+      # is a unit dying. A unit that stopped on its own clock, or was killed on
+      # the platform's, has still done every piece of work it reached, and
+      # without this that work goes in the bin however much of the bound it
+      # cost. The selection is excluded because this job downloaded it rather
+      # than wrote it.
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: council-metrics-${{ matrix.tenant }}-${{ matrix.date }}-${{ matrix.shard }}
+          path: |
+            backend/var/council
+            !backend/var/council/*/selection
+          if-no-files-found: warn
+          # The same three nights the selection keeps, and for the same reason:
+          # a unit's verdicts outlive the run that produced them.
+          retention-days: 3
+
+  collect:
+    needs: [draw, judge]
+    # A unit that died still leaves the others' work worth keeping, and a date
+    # still owes whatever its tenants settle.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: pip install -e .
+
+      # Every unit's output, merged into one tree. Each upload carries the date
+      # and the tenant as directory levels, so two tenants' first unit land
+      # beside each other rather than on top of each other.
+      #
+      # Every council artifact and not only the units': the planning job records
+      # its own selection unit the same way a judging unit records a shard, and
+      # that row travels in the selection artifact. Collecting only the units'
+      # uploads would leave the night's record short by one row a tenant.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: council-*
+          merge-multiple: true
+          path: backend/var/council
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # One job looping the dates rather than one job a date. Two jobs of one
+      # run pushing `main` would race each other, and the workflow-level
+      # `concurrency` group does not serialise jobs inside a run.
+      - name: Settle each date
+        env:
+          COUNCIL_DATES: ${{ needs.draw.outputs.dates }}
+          COUNCIL_RUN_ID: ${{ needs.draw.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          echo "$COUNCIL_DATES" | jq -r '.[]' | while read -r judged; do
+            python -m idhazh council-settle --date "$judged" --run-id "$COUNCIL_RUN_ID"
+          done
+
+      # One call and one push, over every path the night's tenants named. The
+      # venue spells none of them: a list of one tenant's paths is a list that
+      # never commits a second tenant's output.
+      #
+      # No `REGENERATE_COMMAND`, because the council is the only writer of a
+      # tenant's own ledger and `concurrency` runs one council at a time - so a
+      # lost race is a race against a digest run, which writes none of these
+      # paths, and replaying what this run wrote onto the new base is the whole
+      # of what is needed.
+      #
+      # Skipped when no tenant is registered: `git add` with no path is an error
+      # rather than a no-op, and a night that judged nothing has nothing to say.
+      - name: Commit what the night's tenants wrote
+        if: needs.draw.outputs.committed_paths != ''
+        env:
+          # Every date the night settled, not just the one it opened on. A
+          # message naming one date on a two-date commit sends a reader looking
+          # for the other night's rows in a commit that does not mention it.
+          COMMIT_MESSAGE: "council: ${{ join(fromJSON(needs.draw.outputs.dates), ' ') }}"
+          NOTHING_STAGED_MESSAGE: "the night's tenants wrote nothing"
+          PUSH_FAILED_MESSAGE: "could not push what the night judged"
+          COMMITTED_PATHS: ${{ needs.draw.outputs.committed_paths }}
+        run: |
+          set -euo pipefail
+          # Word splitting is the point: the paths arrive as one space-separated
+          # value and the program takes them as separate arguments.
+          # shellcheck disable=SC2086
+          python backend/utilities/commit_and_push.py $COMMITTED_PATHS

@@ -1,0 +1,519 @@
+@import 'tailwindcss';
+@import './tokens.css';
+/* Generated from config/appearance.json at build time. It carries the frame
+   tokens, which have to be right on the first painted frame - so they are in
+   CSS rather than injected from the layout, which cost 397 to 700 gzipped
+   bytes of JavaScript on every route to do the same job. */
+@import './frame.generated.css';
+
+/* Class strategy, not media: a reader on a dark-defaulted phone who wants to
+   read in bed needs a way to say so. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* One source of truth: bg-surface and var(--color-surface) resolve to the same
+   value, so a token cannot drift from its utility. Every non-exempt token in
+   tokens.css has a mirror here, and frontend/tests/tokens.spec.ts asserts it. */
+@theme inline {
+	--color-bg: var(--color-bg);
+	--color-surface: var(--color-surface);
+	--color-surface-raised: var(--color-surface-raised);
+	--color-surface-sunken: var(--color-surface-sunken);
+	--color-rule: var(--color-rule);
+	--color-rule-strong: var(--color-rule-strong);
+	--color-text: var(--color-text);
+	--color-text-secondary: var(--color-text-secondary);
+	--color-text-tertiary: var(--color-text-tertiary);
+	--color-accent: var(--color-accent);
+	--color-accent-strong: var(--color-accent-strong);
+	--color-on-accent: var(--color-on-accent);
+	--color-mark: var(--color-mark);
+	--color-band-high: var(--band-high);
+	--color-band-medium: var(--band-medium);
+	--color-band-low: var(--band-low);
+	--color-fill-high: var(--fill-high);
+	--color-fill-medium: var(--fill-medium);
+	--color-fill-low: var(--fill-low);
+	--color-movement-good: var(--movement-good);
+	--color-movement-bad: var(--movement-bad);
+
+	--color-chart-1: var(--chart-1);
+	--color-chart-2: var(--chart-2);
+	--color-chart-3: var(--chart-3);
+	--color-chart-4: var(--chart-4);
+	--color-chart-5: var(--chart-5);
+	--color-chart-6: var(--chart-6);
+	--color-chart-7: var(--chart-7);
+	--color-chart-8: var(--chart-8);
+	--color-chart-grid: var(--chart-grid);
+	--color-chart-axis: var(--chart-axis);
+	--color-chart-marker: var(--chart-marker);
+	--color-chart-change: var(--chart-change);
+
+	--color-tint-accent: var(--tint-accent);
+	--color-tint-info: var(--tint-info);
+	--color-tint-good: var(--tint-good);
+	--color-tint-warn: var(--tint-warn);
+	--color-tint-bad: var(--tint-bad);
+	--color-tint-neutral: var(--tint-neutral);
+
+	/* The lit band that crosses a reserved block while its payload is in the
+	   air. Mirrored like every other colour so a utility and the token cannot
+	   drift apart. */
+	--color-shimmer-band: var(--shimmer-band);
+
+	/* The type scale, each step carrying the leading it was paired with in
+	   tokens.css. Without the `--line-height` half, `text-sm` takes the utility
+	   framework's own default leading and the pair silently comes apart - which
+	   is the "a size without a leading is half a decision" rule failing in the
+	   one place a diff does not show it. */
+	--text-xs: var(--text-xs);
+	--text-xs--line-height: var(--leading-xs);
+	--text-sm: var(--text-sm);
+	--text-sm--line-height: var(--leading-sm);
+	--text-base: var(--text-base);
+	--text-base--line-height: var(--leading-base);
+	--text-lg: var(--text-lg);
+	--text-lg--line-height: var(--leading-lg);
+	--text-xl: var(--text-xl);
+	--text-xl--line-height: var(--leading-xl);
+	--text-2xl: var(--text-2xl);
+	--text-2xl--line-height: var(--leading-2xl);
+	--text-3xl: var(--text-3xl);
+	--text-3xl--line-height: var(--leading-3xl);
+
+	--radius-sm: var(--radius-sm);
+	--radius-md: var(--radius-md);
+	--radius-lg: var(--radius-lg);
+	--radius-xl: var(--radius-xl);
+
+	--shadow-sm: var(--shadow-sm);
+	--shadow-md: var(--shadow-md);
+	--shadow-lg: var(--shadow-lg);
+	--shadow-panel: var(--shadow-panel);
+
+	--font-display: var(--font-display);
+	--font-reading:
+		ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+		sans-serif;
+	--font-data: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* The display face carries headings - the wordmark and an item's title. The
+   body keeps the system stack: it renders on the first frame at zero bytes, and
+   the body is what the reader came for. Self-hosted rather than fetched -
+   Guardrail #1 permits a third-party static asset, but the HTTP cache is
+   partitioned per site so the shared-cache argument is dead, and script-src is
+   'self' only.
+
+   `swap` because a heading a reader cannot see is worse than one in the
+   fallback face for 40ms. The rule is here rather than inline in app.html so it
+   is bytes in one cached stylesheet instead of in every prerendered page; the
+   preload link stays in the head, where it has to be to start the fetch early.
+
+   The URL is relative to this file, which is what makes it correct under the
+   GitHub Pages project path without knowing what that path is.
+
+   `--font-display` itself is NOT declared here. It is generated into
+   frame.generated.css from `theme.display_face_enabled`, so turning the knob
+   off puts every heading back on the reading stack without a source edit. */
+@font-face {
+	font-family: 'InterVariable';
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url('/fonts/inter-latin-variable.woff2') format('woff2');
+}
+
+:root {
+	/* The reading item's hairline, which is the item's whole edge now that it
+	   sits on the page ground rather than under a rule.
+
+	   On a dark ground the weaker rule is not an edge: measured by arithmetic
+	   over the committed values, --color-rule reads 1.36:1 against --color-bg
+	   and --color-rule-strong reads 1.77:1, while the surface lift itself is
+	   only 1.10:1. So dark is the branch this takes when the document names no
+	   theme, and light is named explicitly below - which keeps the item right
+	   whichever theme is the base. */
+	--item-edge: var(--color-rule-strong);
+}
+
+[data-theme='light'] {
+	--item-edge: var(--color-rule);
+}
+
+html {
+	background-color: var(--color-bg);
+	color: var(--color-text);
+	font-family: var(--font-reading);
+	-webkit-text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	min-height: 100dvh;
+}
+
+/* --- The frame ----------------------------------------------------------
+   The shell is fluid to a named maximum. The reading measure is NOT here; it
+   sits on the text elements that need it, because a measure on the shell gives
+   the whole application a paragraph's width (design-system.md). */
+.frame {
+	width: 100%;
+	margin-inline: auto;
+	padding-inline: var(--gutter);
+	max-width: var(--frame-reading);
+}
+
+/* An instrument has tables and charts where a digest has sentences, so it is
+   allowed the screen it is on - measured 2026-08-28, the console rendered a
+   ten-column table at 627px with 582px empty beside it.
+
+   The page declares what it is and CSS reads it from the frame. Deriving this
+   from the route in the layout instead cost 649 to 953 gzipped bytes of
+   JavaScript on EVERY route, including two that render nothing, to answer a
+   question the markup already knows. Unsupported `:has()` falls back to the
+   reading frame, which is narrower but correct. */
+.frame:has([data-surface='operator']) {
+	max-width: var(--frame-console);
+}
+
+/* The reading measure, applied where prose actually is.
+
+   `overflow-wrap` because the text comes off the open web: one unbroken token -
+   a URL, a chemical name, a German compound - is wider than the measure and
+   pushes a scrollbar under the whole column. Breaking the word is the lesser
+   harm, and it is the only thing on this page allowed to break one.
+
+   One class per text element only works while those elements are the same size.
+   `--measure` is `68ch` and a `ch` belongs to the element it lands on, so a
+   heading and its paragraph both wearing this class get two different widths.
+   Where a heading and prose stack and the cap actually binds, the measure goes
+   on the block once, at the prose size - see `.prose` in DigestItem.svelte. */
+.measure {
+	max-width: var(--measure);
+	overflow-wrap: break-word;
+}
+
+/* --- The reading page's columns -----------------------------------------
+   A day is a stream, and from the wide breakpoint it is a stream with an aside
+   beside it. What goes in the aside is the day's leading stories: they are five
+   anchors into the stream, so they are furniture rather than reading, and above
+   the stream they took the whole first screen.
+
+   Why here and not a breakpoint earlier: measured 2026-09-02 at 1536px, the
+   frame's content box is 1216 px and the summary is 659.81, so 230.19 px stood
+   empty beside the prose on every item. An 18rem aside plus a 2rem gap spends
+   288 of that and leaves the measure untouched. It does NOT fit beside the
+   item's own trailing rail as well - that arrangement leaves the summary
+   570 px - so the item gives its rail back at the same width
+   (DigestItem.svelte).
+
+   The aside stands beside the STREAM and never beside the day's controls. The
+   filter panel sticks only where it is one band, and one band needs the whole
+   content box: at 896 px its pills wrap under its field and a two-band panel
+   then follows the reader down the page.
+
+   Below the breakpoint these are plain blocks, so the parts stack in
+   `digest.sections` order and the leads are exactly where config put them. */
+.day > .day-head,
+.day > .day-stream,
+.day > .day-aside {
+	display: block;
+}
+
+@media (min-width: 1400px) {
+	.day:has(> .day-aside) {
+		display: grid;
+		/* Three rows, whatever `digest.sections` holds: the day's controls before
+		   the leads, the ones after them, and the stream. A row count that
+		   tracked the section list could not be written here, because `repeat()`
+		   will not read a custom property. */
+		grid-template-columns: minmax(0, 1fr) var(--zone-aside);
+		grid-template-rows: min-content min-content 1fr;
+		column-gap: var(--space-6);
+		align-items: start;
+	}
+
+	.day:has(> .day-aside) > .day-head {
+		grid-column: 1 / -1;
+	}
+
+	.day:has(> .day-aside) > .day-stream {
+		grid-column: 1;
+		grid-row: 3;
+		min-width: 0;
+	}
+
+	.day:has(> .day-aside) > .day-aside {
+		position: sticky;
+		top: var(--space-5);
+		grid-column: 2;
+		grid-row: 3 / -1;
+		/* A day with five long leads can outgrow a short window. The column
+		   scrolls itself rather than being cut off, and only ever downward - no
+		   reader-facing surface scrolls sideways. */
+		max-block-size: calc(100dvh - var(--space-8));
+		overflow-y: auto;
+	}
+}
+
+/* A grid splits on the width it HAS, never on the width of the window. Asking
+   the viewport a question only the container could answer is what drew three
+   console charts at 164px each inside a 624px column.
+
+   `min(..., 100%)` is the guard, and it belongs here rather than at each call
+   site. A bare `minmax(22rem, 1fr)` builds a 352px track inside the 328px a
+   360px screen leaves after its gutters, and the page then scrolls sideways -
+   measured 2026-08-31 on `/archive/`, 368px of document in a 360px viewport.
+   The minimum is a floor for a track that HAS the room, not a demand for room
+   that is not there. */
+.auto-grid {
+	display: grid;
+	gap: var(--space-4);
+	grid-template-columns: repeat(auto-fit, minmax(min(var(--auto-grid-min, 20rem), 100%), 1fr));
+}
+
+.panel {
+	background: var(--color-surface);
+	border-radius: var(--radius-lg);
+	box-shadow: var(--shadow-panel);
+}
+
+/* --- Console chrome ------------------------------------------------------
+   The console is three routes now, and decision 7 of the split is that their
+   identity is identical - type scale, space scale, radius, elevation, frame
+   width, both ramps. Scoped copies in three page components would be three
+   identities that happen to agree today, so the shared shapes live here and
+   each route's own <style> block keeps only what is route-specific.
+
+   The console is instrumentation, so it takes tint and elevation and no
+   display face, no gradient and no illustration. What it was missing was an
+   edge: headings and tables on bare background give the eye nothing to group
+   by, and every section ends up weighing the same as every other. */
+.console-h2 {
+	margin-top: var(--space-8);
+	font-size: var(--text-lg);
+	line-height: var(--leading-lg);
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.console-table {
+	overflow-x: auto;
+	padding: var(--space-4);
+	border: 1px solid var(--color-rule);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+	box-shadow: var(--shadow-sm);
+}
+
+/* The rows are on demand, and the control that opens them is a native
+   disclosure - so it works with no script, takes keyboard focus for free, and
+   says which state it is in without a second label. */
+.console-panel,
+.console-disclosure {
+	padding: var(--space-4);
+	border: 1px solid var(--color-rule);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+	box-shadow: var(--shadow-sm);
+}
+
+/* Shut, a disclosure is one line of link text. A bordered, shadowed, rounded
+   card around it gave a footnote the visual weight of a section, and that is
+   what made it read as something hanging off the bottom of the page rather
+   than as the last line of the section above. Open it holds a table, so it
+   takes the frame back. */
+.console-disclosure:not([open]) {
+	padding: 0;
+	border-width: 0;
+	background: none;
+	box-shadow: none;
+}
+
+.console-summary {
+	cursor: pointer;
+	min-block-size: 1.75rem;
+	font-size: var(--text-sm);
+	line-height: var(--leading-sm);
+	color: var(--color-accent);
+}
+
+.console-summary:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}
+
+/* The table brings its own frame everywhere else on the page. Inside the
+   disclosure it would be a box in a box. */
+.console-disclosure .console-table {
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+}
+
+/* The header row stays put while the body scrolls, which is what makes a
+   thirty-row table readable without a second glance at the top. */
+.console-table thead th {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	background: var(--color-surface);
+}
+
+/* Which of the three settled nothings the fetched panels are holding, said once
+   for the whole page and beside the control that governs the window. Neutral by
+   default, because an empty window and a real gap are answers rather than
+   faults - a page that tints an answer like a fault teaches its operator to stop
+   reading the tint. Only a failed fetch takes a hue. */
+.console-standing {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-3);
+	margin-top: var(--space-4);
+	padding: var(--space-3) var(--space-4);
+	border: 1px solid var(--color-rule);
+	border-radius: var(--radius-md);
+	background: var(--tint-neutral);
+	font-size: var(--text-sm);
+	line-height: var(--leading-sm);
+	color: var(--color-text-secondary);
+}
+
+.console-standing[data-tone='warn'] {
+	background: var(--tint-warn);
+}
+
+/* Scoped to the months that failed. Nothing else on the page moves when it is
+   pressed, and it names its own subject so it is still true read out of the
+   sentence beside it. */
+.console-standing .standing-retry {
+	min-block-size: 2.75rem;
+	padding: 0 var(--space-4);
+	border: 1px solid var(--color-rule-strong);
+	border-radius: var(--radius-full);
+	background: var(--color-surface);
+	font-size: var(--text-sm);
+	color: var(--color-text);
+	cursor: pointer;
+}
+
+.console-standing .standing-retry:hover {
+	border-color: var(--color-accent);
+}
+
+/* One sentence pointing at the panel another route owns. Not a chart and not a
+   card: it is a signpost, and a signpost that looks like a figure gets read as
+   one. */
+.console-carry {
+	margin-top: var(--space-4);
+	font-size: var(--text-sm);
+	line-height: var(--leading-sm);
+	color: var(--color-text-secondary);
+}
+
+.console-carry .carry-link {
+	color: var(--color-accent);
+	white-space: nowrap;
+}
+
+.console-carry .carry-link:hover {
+	text-decoration: underline;
+}
+
+:focus-visible {
+	outline: 2px solid var(--color-focus);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}
+
+/* --- The reserved block ------------------------------------------------
+   `loading` is one of the five state classes design-system.md names, and this
+   is where it lives. A block wearing it is holding a place: it is in the
+   document from the first frame, it is exactly the size of the thing it
+   reserves, and it never changes that size. Nothing under it moves when the
+   payload lands.
+
+   `--color-rule-strong` rather than the sunken surface, and that was measured
+   rather than picked. On a panel the sunken surface reads 1.06:1 in dark and
+   1.13:1 in light - a block nobody can see is not a block, and in light it was
+   gone until the sweep crossed it. Rule-strong reads 1.61:1 and 1.48:1: plainly
+   there, and still well under the weight of a drawn mark, which is what a
+   placeholder owes. Every ratio here is arithmetic over the committed token
+   values, so the spread is zero by construction; taken 2026-09-09. */
+.loading {
+	background-color: var(--color-rule-strong);
+	border-radius: var(--radius-sm);
+}
+
+/* ONE timeline for every reserved block on the surface, and hanging the switch
+   on an ancestor is the whole reason it is one. A dozen blocks each starting
+   its own sweep at the moment it happened to mount reads as a dozen broken
+   things; a dozen starting in the same frame reads as one page waiting.
+   The switch also arrives late - `console.shimmer_after_ms` - so a fetch that
+   lands first never animates at all. */
+[data-shimmer='on'] .loading {
+	background-image: linear-gradient(
+		90deg,
+		transparent 0%,
+		var(--shimmer-band) 50%,
+		transparent 100%
+	);
+	background-size: 200% 100%;
+	background-repeat: no-repeat;
+	animation: shimmer var(--dur-shimmer) linear infinite;
+}
+
+@keyframes shimmer {
+	from {
+		background-position: -100% 0;
+	}
+	to {
+		background-position: 100% 0;
+	}
+}
+
+/* A reading surface that animates is a reading surface that interrupts. This
+   sits ABOVE the motion switch in config/appearance.json on purpose: a reader
+   who asked their operating system for stillness is not overridden by a file. */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		transition-duration: 0.01ms !important;
+	}
+
+	/* A zeroed duration makes a movement instant. It does not remove it, and a
+	   2px rise that happens in one frame is still a rise. So a transform an
+	   interaction brings on is removed outright rather than shortened.
+
+	   The subject list is elements that take an interaction, not `*`: a
+	   transform that POSITIONS something - a rotated axis title, a chart
+	   readout centred on its own width - is not motion, and a blanket reset
+	   would drop both on the floor. */
+	:where(a, button, summary, label, article, li, [tabindex]):is(
+		:hover,
+		:focus-within,
+		:focus-visible,
+		:active
+	) {
+		transform: none !important;
+	}
+
+	/* The blanket rule two blocks up does NOT stop a moving gradient - it
+	   freezes one mid-sweep, and a frozen sweep is a bright band across the
+	   block that nobody chose and that says nothing. So a reserved block loses
+	   the gradient outright here and stays a flat tint. It still says "this is
+	   holding a place"; what it stops saying is "and it is moving".
+	   This wins on specificity, not on order: (0,2,0) against the blanket's
+	   (0,0,0), with both marked important. */
+	[data-shimmer='on'] .loading {
+		background-image: none !important;
+		animation: none !important;
+	}
+}

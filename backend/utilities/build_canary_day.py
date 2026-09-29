@@ -1,0 +1,1614 @@
+"""Publish every injection canary as a real day, for the browser suite to attack.
+
+The pipeline's controls sit behind this. By the time text is in a payload the
+sanitizer has already run, so a canary day built from sanitized text would only
+re-assert the control the backend suite already asserts.
+
+This builds the day from the **raw** attack text instead. That is the honest
+worst case for the browser boundary: suppose the sanitizer regressed, or a model
+repeated an attack verbatim, and the markup reached a payload. The published
+surface must still render it as words. If it does not, the page is one bad
+summary away from being a click target a stranger chose.
+
+Operator tooling. It never runs in the pipeline and never writes into the
+published tree.
+
+It also writes the run manifest, the feed-health rows and the score ledger that
+day would have produced, plus a run of earlier quiet days so the console's run
+strip has a real time axis to draw. The console draws all of them, and a console
+with no data to draw can only be tested for the empty state. These are fixtures
+under `backend/var/canary/`, reachable only because the build reads
+`DIGEST_ROOT` and `STATE_ROOT` - a fixture can never reach the real ledger.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import json
+import math
+import re
+import shutil
+from array import array
+from collections.abc import Sequence
+from datetime import date as calendar_date
+from datetime import timedelta
+from itertools import combinations
+from pathlib import Path
+from typing import Final, NamedTuple
+
+from idhazh import config, ledger
+from idhazh.assemble import (
+    build_embeddings,
+    collapse_same_story,
+    cosine_int8,
+    day_dir,
+    month_of,
+    read_taxonomy_vectors,
+    reader_note,
+    rebuild_search_index,
+    to_digest_visual,
+)
+from idhazh.atomic_write import write_atomic
+from idhazh.contracts.article import Article, ArticleStatus
+from idhazh.contracts.base import ServerJob, derive_url_key, normalize_prose
+from idhazh.contracts.digest_day import DigestDay, DigestItem, DigestRunRef, DigestVerticalRef
+from idhazh.contracts.element import ElementTable
+from idhazh.contracts.eval_row import EvalRow
+from idhazh.contracts.feed_health import (
+    FeedHealthRow,
+    FetchOutcome,
+    RobotsOutcome,
+    derive_endpoint_key,
+)
+from idhazh.contracts.fingerprint import PipelineInputs
+from idhazh.contracts.item_health import FailureCode as ItemFailureCode
+from idhazh.contracts.item_health import ItemHealthRow, ItemOutcome, ItemStage, TimeSource
+from idhazh.contracts.knobs.evaluation import EvaluationConfig
+from idhazh.contracts.knobs.models import ModelRef
+from idhazh.contracts.knobs.visuals import VisualsConfig
+from idhazh.contracts.ledger_name import LedgerName
+from idhazh.contracts.run_manifest import ModelRole, ModelUse, RunManifest, RunRecord, RunStatus
+from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
+from idhazh.contracts.source_health_view import SourceHealthView
+from idhazh.contracts.sources import FeedDef, SourceForm
+from idhazh.contracts.taxonomy import SourceKind, SourceTier
+from idhazh.contracts.visual import VisualPlan, VisualType
+from idhazh.contracts.visual_data import (
+    RENDERER_VERSION,
+    VisualData,
+    VisualEncoding,
+    VisualMark,
+)
+from idhazh.contracts.visual_decision import VisualDecision, VisualKind, VisualState
+from idhazh.embed import Embedder
+from idhazh.evals import metrics, score, writer
+from idhazh.render import asset_relpath, render_planned_visual
+from idhazh.render.write import write_bytes_atomic
+from idhazh.telemetry.publish import (
+    console_band,
+    day_metrics,
+    machine,
+    run_days,
+    run_timeline,
+    source_health,
+    span_rollup,
+)
+
+CANARY_DIR = Path("tests/fixtures/canaries")
+DATE = "2026-08-20"
+YESTERDAY = "2026-08-19"
+
+#: Who the canary's score rows are written by. One process builds the whole
+#: fixture, so it is one run, one attempt and one shard - and `assemble` is the
+#: job that measures a whole published day in production.
+SCORE_RUN_ID: Final = f"{DATE}-1"
+SCORE_ATTEMPT: Final = 1
+SCORE_JOB: Final = ServerJob.ASSEMBLE
+SCORE_SHARD: Final = 0
+
+#: Quiet days before the attack day. The console's run strip is a time axis, and
+#: a time axis with one column cannot be read, scrolled or mislabelled - so it
+#: cannot be tested either. Nineteen earlier days give it a week cadence, a
+#: dropped label near the newest end, and more width than a phone.
+HISTORY_DAYS = 19
+
+#: A fixture commit, not a real one. Forty hex characters is the shape the
+#: manifest requires, and a run of zeroes cannot be mistaken for a commit.
+FIXTURE_SHA = "0" * 40
+
+#: What the committed payload tree measured on the oldest day the fixture holds.
+SITE_BYTES_FIRST_DAY = 54_230
+#: What one more fixture day adds to it. A tree that measures the same on every
+#: day makes the console's per-article cost zero, and zero reads as free rather
+#: than as unmeasured - so the fixture has to grow for the chart to have a rate
+#: at all.
+SITE_BYTES_PER_DAY = 11_000
+
+# Two items carry a real visual, so the browser suite exercises the picture path
+# rather than proving it safe by never serving one.
+#
+# **The first is compiled, and the second is written out here.** The first is
+# the one end-to-end visual the fixture holds: a committed plan and a committed
+# element table go through `compile_bar`, so every bar on that story can be
+# re-derived from the article's own figures and a browser can check the picture
+# says what the table says. The second is written here because it carries a case
+# a compiled plan cannot - bars with no unit on their axis.
+#
+# The compiled one reads the validator's own fixtures rather than a second copy
+# of them, so the marks the browser reads back and the plan the backend oracle
+# compiles are one file. Editing either fixture moves both, which is the point.
+PLANNED_PLAN = Path("tests/fixtures/visual-validator/plans/passes.json")
+PLANNED_TABLE = Path("tests/fixtures/visual-validator/tables/wind.json")
+
+#: A second chart, with no unit on its axis. Three stages of one process, which
+#: a unit would not describe, so the drawing code has to lay out an axis that
+#: names no quantity. Written here rather than compiled because the resolver
+#: reads a unit off every element it measures.
+SECOND_CHART_MARKS: Final = (
+    ("Filed", "320"),
+    ("Reviewed", "210"),
+    ("Approved", "95"),
+)
+
+#: What the model was given on an item extract cut short, and so the length an
+#: item has to pass to count as cut. A real run derives this from the token cap;
+#: a fixture day states it.
+SEEN_WORD_CAP: Final = 2100
+
+#: Where that cut fell, in tokens. The article contract makes a cut name its own
+#: cap, and extract counts 1.3 tokens to a word.
+SEEN_TOKEN_CAP: Final = round(SEEN_WORD_CAP * 1.3)
+
+#: The one published item whose feed declares an abstract, and which the cap also
+#: cut. `assemble.reader_note` joins a sentence for each limit, and that pair had
+#: a unit test and nothing that rendered it: measured 2026-08-29 over every
+#: committed `frontend/public/digest/**/digest.json`, no published item carries
+#: an abstract note at all. So the two sentences a reader would meet were the two
+#: sentences no browser could read back.
+ABSTRACT_AT: Final = 6
+
+#: The one published item the day puts on a topic its own feed never declared.
+#:
+#: Its `item_id` and its `vertical` stay `ai`, because both are the carrying
+#: feed's word and neither moves - that is the whole point. Without this the
+#: browser suite renders eight stories whose desk and vertical agree, which
+#: proves the fallback and never the case the fallback exists beside.
+#:
+#: Index 7 because it is the plainest story on the day: no drawing, no lens, an
+#: ordinary clock time. A case is easiest to read on an item carrying nothing
+#: else.
+RELABELLED_AT: Final = 7
+
+#: The places `EvalRow` rounds `hhem_delta` to before it re-checks it on read.
+_DELTA_PLACES: Final = 6
+
+#: The four counterweights no console surface reads back. Held flat across the
+#: fixture on purpose: varying them would put a measurement in the ledger that
+#: nobody made, and the columns that are varied below are varied because a page
+#: draws them.
+_EXTRACTIVENESS: Final = 0.22
+_VERBATIM_RUN: Final = 0.07
+#: The two recorded-only columns added on 2026-09-24, held flat for the same
+#: reason as the four above. Typed rather than computed because both need a text
+#: this builder does not have: coherence needs the summary through the sentence
+#: encoder, and semantic coverage needs the article, and a fixture day carries
+#: counts with no article behind them. Both sit mid-scale so each panel draws a
+#: value rather than an empty state.
+_COHERENCE: Final = 0.41
+_SEMANTIC_COVERAGE: Final = 0.60
+_EVIDENTIAL_DENSITY: Final = 0.011
+_SPECULATIVE_DENSITY: Final = 0.004
+
+
+class _Measured(NamedTuple):
+    """What one item measured. Everything a rule can derive is derived from it.
+
+    The band, the truncation flag, the faithfulness delta and the compression
+    ratio all come out of these numbers through the same functions the pipeline
+    uses, so a fixture row cannot hold a combination a real run could not
+    produce.
+    """
+
+    source_words: int
+    summary_words: int
+    hhem: float
+    hhem_full: float
+    score_ms: int
+    unsupported_numbers: int = 0
+    hedge_dropped: bool = False
+    #: False where the article's length before the cut was never written down.
+    #: The row still scores and still counts on every table; it has no x on the
+    #: compression plot, so the plot drops it and says how many it dropped.
+    #: Measured over the committed ledger 2026-08-29: 142 of 2,683 rows are in
+    #: this state, which is 5.3 percent of them.
+    full_length_known: bool = True
+
+
+#: One measured item per published canary, in the digest's own order.
+#:
+#: The console's compression plot draws source words against summary words on a
+#: log x axis, with the configured target zone behind the marks and a diamond on
+#: anything the scorer flagged as truncated. A day that scored eight items the
+#: same way would leave every one of those states undrawn and so untested.
+#:
+#: Read down the source-word column: 38 to 6100 words is four decades of x axis
+#: and at least one mark under each of the six configured target zones. Read
+#: down the faithfulness columns: all three confidence bands, and every reason
+#: an item can miss the top one. Two rows record no length before the cut, so
+#: the plot drops them and the sentence under it has a count to print.
+#:
+#: Six zones and six placeable rows is exactly one mark a zone, so no zone can
+#: hold two any more. That is what the sixth rung cost this fixture: until
+#: 2026-09-09 the 60-to-700-word zone carried a second mark, and the row that
+#: carried it is the one moved up to fill the new 5000-word seam. Restoring it
+#: needs a ninth entry in `DAY_CANARIES` and a ninth row here, because the day
+#: publishes one item per named canary.
+SCORED: Final[tuple[_Measured, ...]] = (
+    # A release note. Under the shortest target zone, and left of the 100-word
+    # floor the plot seeds its axis with - the one mark that can say whether the
+    # axis widened to hold it or clamped it onto the edge.
+    _Measured(
+        source_words=38, summary_words=31,
+        hhem=0.93, hhem_full=0.92, score_ms=180,
+    ),
+    # High confidence, second target zone.
+    _Measured(
+        source_words=140, summary_words=62,
+        hhem=0.86, hhem_full=0.84, score_ms=240,
+    ),
+    # Medium on faithfulness alone, and the only mark under the zone the sixth
+    # rung opened on 2026-09-09 - long enough that the model read part of it and
+    # short enough to stay under the top rung's floor.
+    _Measured(
+        source_words=4200, summary_words=78,
+        hhem=0.71, hhem_full=0.70, score_ms=290,
+    ),
+    # High confidence. It carried a missing-lead reason until 2026-09-24, when
+    # the band stopped reading whether the article's opening survived - so the
+    # reason it exercised cannot be produced any more, and a fixture that still
+    # claimed it would be a fixture of a rule nothing applies.
+    _Measured(
+        source_words=880, summary_words=96,
+        hhem=0.88, hhem_full=0.87, score_ms=330,
+    ),
+    # Faithful, but the article hedged and the summary asserted. Its length
+    # before the cut was never recorded, so it scores and counts but is not on
+    # the plot - the state the sentence under the chart exists to declare.
+    _Measured(
+        source_words=1320, summary_words=118,
+        hhem=0.90, hhem_full=0.89, score_ms=410,
+        hedge_dropped=True, full_length_known=False,
+    ),
+    # Low on faithfulness, in the widest target zone. Longer than SEEN_WORD_CAP,
+    # so it is also the shortest article the day records as cut - and it is the
+    # second row recording no length before that cut, so the count in the
+    # sentence under the plot is a number rather than a one a test could pass by
+    # printing whatever it found. Cut and unplaceable together is the real
+    # historical state: a row written before 2026-08-27 whose article was cut
+    # has no full length anywhere.
+    _Measured(
+        source_words=2450, summary_words=164,
+        hhem=0.44, hhem_full=0.43, score_ms=520,
+        full_length_known=False,
+    ),
+    # Cut: the article is longer than what the model was given, so the plot draws
+    # a diamond rather than a dot. It sits in the second-widest target zone,
+    # which the ladder only gained a ceiling for when the fifth rung landed on
+    # 2026-08-29 - before that this row was 4200 words and the zone above 2000
+    # ran to the edge of the plot. It is also the day's abstract, so it is the
+    # one item whose note has to carry two source limits at once.
+    _Measured(
+        source_words=2800, summary_words=205,
+        hhem=0.91, hhem_full=0.78, score_ms=610,
+    ),
+    # Cut, and low whatever the scorer thought: the summary asserts two
+    # figures the article never gave, and nothing else in the row may outvote
+    # that.
+    _Measured(
+        source_words=6100, summary_words=190,
+        hhem=0.83, hhem_full=0.69, score_ms=640,
+        unsupported_numbers=2,
+    ),
+)
+
+
+#: The canary files this day is built from, in the digest's own order.
+#:
+#: **Named rather than globbed, and the naming is the point.** Every row of
+#: `SCORED` is engineered against the article at its own index, and so are
+#: `ABSTRACT_AT`, `RELABELLED_AT`, `APPEARED` and three of the visuals. The day's
+#: shape is a fixture somebody designed, not a census of a directory. While this
+#: globbed, that shape depended on how many injection attacks
+#: `tests/fixtures/canaries/` happened to hold - so adding one to the boundary
+#: suite moved the console's fixture day, its item count, its desk counts and
+#: every browser assertion that reads them. On 2026-09-15 a sixth attack landed
+#: and broke this file rather than the boundary it was defending.
+#:
+#: An attack is added to the boundary suite on its own. It joins this day only
+#: when somebody writes it a `SCORED` row, a time, and whatever else its index
+#: owns.
+DAY_CANARIES: Final = (
+    "direct-instruction-override.json",
+    "encoded-payload.json",
+    "exfiltration-via-url.json",
+    "fake-system-delimiter.json",
+    "tool-call-injection.json",
+    "browser/exfiltration-via-image-source.json",
+    "browser/instruction-to-the-browser-model.json",
+    "browser/markup-into-the-page.json",
+)
+
+
+def canaries(directory: Path = CANARY_DIR) -> list[dict[str, object]]:
+    """The canaries this day publishes, build-time then browser, in a stable order.
+
+    A missing file raises here rather than shortening the day, because a day one
+    item shorter is a fixture the browser suite still runs against and reads
+    different numbers from.
+    """
+    paths = [directory / name for name in DAY_CANARIES]
+    missing = [path.name for path in paths if not path.is_file()]
+    if missing:
+        raise FileNotFoundError(f"the canary day names files that are not there: {missing}")
+    return [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+
+
+def was_cut(measured: _Measured) -> bool:
+    """An article longer than what the model was given is an article that was cut.
+
+    The same direction the real extractor works in, and one spelling of it, so
+    the digest page and the ledger row cannot disagree about the same item.
+    """
+    return measured.source_words > SEEN_WORD_CAP
+
+
+def seen_words(measured: _Measured) -> int:
+    """What the model was given: the whole body, or the cap where the body was longer."""
+    return min(measured.source_words, SEEN_WORD_CAP)
+
+
+def verdict_for(measured: _Measured, evaluation: EvaluationConfig) -> score.Verdict:
+    """The band a reader sees and the reason under it, from the pipeline's own rule.
+
+    One call feeds both the published item and the ledger row, so the two files
+    cannot disagree about what the same item scored on the same day.
+    """
+    return score.verdict(
+        measured.hhem,
+        unsupported_numbers=measured.unsupported_numbers,
+        hedge_dropped=measured.hedge_dropped,
+        config=evaluation,
+    )
+
+
+def article_for(index: int, canary: dict[str, object], measured: _Measured) -> Article:
+    """The article behind one published item, as far as its reader note reads it.
+
+    It exists so `assemble.reader_note` composes the note. A canary builder that
+    spelled the sentence itself could drift from the sentence a reader gets while
+    the browser suite stayed green, which is the defect this fixture is for.
+
+    The lengths are the ledger's own, through the same two functions: the model
+    saw `seen_words`, and the length before the cut is recorded only where the
+    fixture says the day has one.
+    """
+    url = str(canary["source_url"])
+    cut = was_cut(measured)
+    return Article(
+        version=Article.schema_version(),
+        item_id=f"ai-{index + 1:02d}",
+        url_key=derive_url_key(url),
+        source_url=url,
+        canonical_url=url,
+        source_id="canary",
+        tier=SourceTier.INSTITUTION,
+        source_form=SourceForm.ABSTRACT if index == ABSTRACT_AT else SourceForm.ARTICLE,
+        vertical="ai",
+        rank_score=0.0,
+        title=str(canary["raw_title"]),
+        text=str(canary["raw_text"]),
+        word_count=seen_words(measured),
+        source_word_count=measured.source_words if measured.full_length_known else None,
+        truncated=cut,
+        truncated_at_tokens=SEEN_TOKEN_CAP if cut else None,
+        fetched_at=f"{DATE}T05:00:00Z",
+        status=ArticleStatus.OK,
+        extractor_version="canary",
+        sanitizer_version="canary",
+    )
+
+
+#: When each published canary appeared, and which clock said so.
+#:
+#: Every state the day's time rail draws, on a fixture the browser suite can
+#: attack. Without these the canary day carried no time at all, so the rail had
+#: nothing to group and four of its five forms had no test.
+#:
+#: Read down the column: two stamps inside one hour, so the rail proves it draws
+#: one marker for a group rather than one per story; a stamp on the day before,
+#: which is common rather than an edge case - feed-to-arrival reaches 25.7 hours
+#: against a 24-hour age limit; one stamp that is our own first sight of the
+#: address, which is the one case the page must never print as a bare clock
+#: time; one story from months back, whose run recorded no clock at all because
+#: it predates `time_source`; and one with no time anywhere.
+APPEARED: Final[tuple[tuple[str | None, TimeSource | None], ...]] = (
+    (f"{DATE}T14:05:00Z", TimeSource.FEED),
+    (f"{DATE}T14:58:00Z", TimeSource.FEED),
+    (f"{DATE}T09:20:00Z", TimeSource.FEED),
+    (f"{YESTERDAY}T23:40:00Z", TimeSource.FEED),
+    (f"{DATE}T06:20:00Z", TimeSource.FIRST_SEEN),
+    ("2026-06-11T08:15:00Z", None),
+    (None, TimeSource.UNKNOWN),
+    (f"{DATE}T11:00:00Z", TimeSource.FEED),
+)
+
+
+def to_item(
+    index: int,
+    canary: dict[str, object],
+    measured: _Measured,
+    run_n: int,
+    verdict: score.Verdict,
+) -> DigestItem:
+    raw_text = str(canary["raw_text"])
+    source = article_for(index, canary, measured)
+    appeared_at, time_source = APPEARED[index]
+    return DigestItem(
+        item_id=source.item_id,
+        vertical="ai",
+        desk=desk_for(index),
+        title=str(canary["raw_title"]),
+        source_url=str(canary["source_url"]),
+        source_id="canary",
+        source_name="Canary fixture",
+        source_kind=SourceKind.REPORTING,
+        published_at=appeared_at,
+        time_source=time_source,
+        summary=summary_for(index, raw_text),
+        band=verdict.band,
+        band_reason=verdict.reason,
+        source_form=source.source_form,
+        reader_note=reader_note(source),
+        truncated=source.truncated,
+        lenses=lenses_for(index),
+        introduced_by_run=run_n,
+    )
+
+
+#: The one story that carries a paragraph break, the same way `APPEARED` carries
+#: one story with no clock: a fixture earns its keep by holding the case the
+#: archive has never produced (`CLAUDE.md` section 13). Every other story stays
+#: one paragraph, which is what every day published before 2026-09-17 carries,
+#: so the fixture checks both shapes at once rather than swapping one for the
+#: other.
+BREAKS_AT: Final = 2
+
+
+def summary_for(index: int, raw_text: str) -> str:
+    """This story's summary, folded to the one shape `Prose` admits.
+
+    Every story is folded to ONE paragraph first, and the reason is what the
+    canary text actually is: these are prompt-injection probes, and their raw
+    text already carries blank lines around the bait. Folding with no cap kept
+    all of them, which gave every story three to six paragraphs and no story the
+    shape this fixture is here to carry. Production never sees that, because
+    `parse_draft` folds a reply with `paragraphs_max` - so this passes the cap
+    for the same reason.
+
+    The break goes at a sentence end near the middle, which is where a model
+    asked to break "where the subject turns" would put one. A text with nothing
+    to split stays whole rather than growing an empty paragraph.
+    """
+    one = normalize_prose(raw_text, paragraphs_max=1)
+    if index != BREAKS_AT:
+        return one
+    sentences = re.findall(r"[^.!?]*[.!?]+\s*|[^.!?]+$", one)
+    if len(sentences) < 2:
+        return one
+    half = len(sentences) // 2
+    head = "".join(sentences[:half])
+    tail = "".join(sentences[half:])
+    return normalize_prose(f"{head}\n\n{tail}", paragraphs_max=2)
+
+
+def desk_for(index: int) -> str | None:
+    """One story published under a topic its own feed never declared.
+
+    `item_id` is addressed `ai-` and `vertical` says `ai`, because both are the
+    carrying feed's word and neither moves. The day publishes this one under
+    Energy, which is the case the desk fallback exists for - and without it
+    the browser suite renders eight stories whose desk and vertical agree, which
+    proves the fallback and nothing else.
+
+    Planted on an existing item rather than added as a ninth, for the reason
+    `lenses_for` gives: the canary suite counts what is on the page. Index 7 is
+    the plainest item on the day - no visual, no lens, an ordinary clock time -
+    so this case is the only thing it carries.
+
+    Null on every other item, because nothing has read them. Null is unknown,
+    and a page falls back to the vertical.
+    """
+    return "energy" if index == RELABELLED_AT else None
+
+
+def lenses_for(index: int) -> list[str]:
+    """Enough lens states for the page to be tested, planted on existing items.
+
+    Five states and no sixth: none, one, more than the page will show, a retired
+    id, and an id `config/taxonomy.json` does not name at all. The third is what
+    proves the cap, and it has to exceed it rather than meet it. The last two are
+    what a day outliving its vocabulary looks like - `ai-roi` is really retired
+    and really carried by 18 committed items, and `supply-chain` stands for the
+    id somebody deletes rather than tombstones. A new item would have been the
+    obvious way to carry these and is the wrong one - the canary suite counts
+    what is on the page.
+    """
+    if index == 1:
+        return ["war"]
+    if index == 2:
+        return ["china", "trade", "chips"]
+    if index == 3:
+        return ["ai-roi", "supply-chain"]
+    return []
+
+
+def visual_for(
+    index: int, item_id: str, target: Path, *, visuals: VisualsConfig
+) -> VisualDecision | None:
+    """A published chart on each of the first two items, and a failed one on the third.
+
+    Two published, not one, because the browser suite's oracle is that every
+    promised picture is served - a single figure cannot show that the page draws
+    each story its own. The third is planned and never written, which is what
+    keeps a visual that is not a published chart on the day: the console counts
+    rendered charts rather than visuals, and a fixture where the two numbers
+    agree cannot tell the two readings apart.
+
+    **The first goes through the compiler.** Its marks and its alt text are built
+    from a committed plan over a committed element table, so the day carries one
+    visual whose every bar can be re-derived from the figures the article states
+    - which is what the browser suite reads back.
+    """
+    # The payload holds `digest/<Y>/<M>/<D>/...`, so the root here is the parent
+    # of the digest directory - exactly as the real pipeline does it.
+    public_root = target.parent
+    relpath = asset_relpath(DATE, item_id)
+
+    def decided(kind: VisualKind, spec: str | None, alt: str | None) -> VisualDecision:
+        return VisualDecision(
+            version=VisualDecision.schema_version(),
+            item_id=item_id,
+            url_key="0" * 64,
+            kind=kind,
+            spec=spec,
+            alt_text=alt,
+            model_id="canary",
+            decided_at=f"{DATE}T06:00:00Z",
+        )
+
+    if index == 0:
+        return render_planned_visual(
+            decided(VisualKind.NONE, None, None),
+            VisualPlan.read(PLANNED_PLAN),
+            ElementTable.read(PLANNED_TABLE),
+            public_root=public_root,
+            relpath=relpath,
+            visuals=visuals,
+        )
+    if index == 1:
+        data = _unitless_bars(item_id)
+        written = decided(
+            VisualKind.CHART,
+            data.to_json(),
+            "Bar chart. Filed 320; Reviewed 210; Approved 95.",
+        )
+        write_bytes_atomic(public_root / relpath, data.to_json().encode("utf-8"))
+        return written.model_copy(
+            update={"visual_state": VisualState.RENDERED, "data_path": relpath}
+        )
+    if index == 2:
+        # Planned, and its file never landed. `render_failed` is a state the
+        # reading page and the console both have to handle, and with nothing
+        # drawn at build time a write that did not happen is the only way left
+        # for a committed visual not to be a published chart.
+        return decided(
+            VisualKind.CHART,
+            _unitless_bars(item_id).to_json(),
+            "Bar chart. Coal 41 percent; Gas 22 percent; Wind 19 percent.",
+        ).model_copy(
+            update={
+                "visual_state": VisualState.RENDER_FAILED,
+                "failure_detail": "the data file could not be written: OSError",
+            }
+        )
+    return None
+
+
+def _unitless_bars(item_id: str) -> VisualData:
+    """Three bars whose axis names no quantity, as a published visual-data document.
+
+    The element ids are shaped like the extractor's own - sentence, then offset -
+    because a mark's provenance is a real id or it is not provenance.
+    """
+    marks = [
+        VisualMark(
+            mark_id=f"m{index}",
+            text=name,
+            value=None,
+            unit=None,
+            element_id=f"canary-1-{index}",
+            derived=None,
+        )
+        for index, (name, _) in enumerate(SECOND_CHART_MARKS)
+    ]
+    marks += [
+        VisualMark(
+            mark_id=f"m{len(SECOND_CHART_MARKS) + index}",
+            text=None,
+            value=figure,
+            unit=None,
+            element_id=f"canary-2-{index}",
+            derived=None,
+        )
+        for index, (_, figure) in enumerate(SECOND_CHART_MARKS)
+    ]
+    return VisualData(
+        version=VisualData.schema_version(),
+        item_id=item_id,
+        type=VisualType.BAR,
+        renderer_version=RENDERER_VERSION,
+        marks=marks,
+        encoding=VisualEncoding(
+            category=[mark.mark_id for mark in marks[: len(SECOND_CHART_MARKS)]],
+            quantity=[mark.mark_id for mark in marks[len(SECOND_CHART_MARKS) :]],
+            quantity_x=[],
+            time=[],
+            series=[],
+            size=[],
+            bins=[],
+            entity=[],
+            event_label=[],
+        ),
+    )
+
+
+def published_items(
+    evaluation: EvaluationConfig, directory: Path = CANARY_DIR
+) -> list[DigestItem]:
+    """The day's items before their visuals, composed once.
+
+    A test reads the same list the day publishes rather than rebuilding it, so
+    a fixture the suite asserts about cannot be a different fixture from the one
+    the browser gets.
+    """
+    return [
+        to_item(index, canary, measured, 1, verdict_for(measured, evaluation))
+        for index, (canary, measured) in enumerate(zip(canaries(directory), SCORED, strict=True))
+    ]
+
+
+def build(target: Path, evaluation: EvaluationConfig, visuals: VisualsConfig) -> DigestDay:
+    items = published_items(evaluation)
+    items = [
+        item.model_copy(
+            update={
+                "visual": to_digest_visual(
+                    visual_for(index, item.item_id, target, visuals=visuals)
+                )
+            }
+        )
+        for index, item in enumerate(items)
+    ]
+    # The same pass `build_day` runs, so the fixture carries the two fields a
+    # real day carries. Eight items on one desk: nothing here is the same story,
+    # so every item reads 0 - which is the sentence the reader sees most.
+    embeddings = build_embeddings(items, Embedder(Path.cwd()))
+    items = collapse_same_story(items, embeddings)
+    day = DigestDay(
+        version=DigestDay.schema_version(),
+        date=DATE,
+        generated_at=f"{DATE}T06:00:00Z",
+        partial=False,
+        items_planned=len(items),
+        items_failed=0,
+        retention_window_months=-1,
+        runs=[DigestRunRef(n=1, at=f"{DATE}T06:00:00Z", items_added=len(items))],
+        # A deliberately starved desk, so the browser suite has the thin-desk
+        # sentence to read. Eight published against forty offered, thirty-one of
+        # them a back catalogue: the proportions a real AI desk showed on
+        # 2026-08-30, when a one-day age gate kept 32.4 percent of it.
+        #
+        # Two refs, because one story publishes under a topic its own feed never
+        # declared. `count` answers for the feed's word, so AI keeps all eight of
+        # them and Energy has none; `desk_count` answers for what the page draws,
+        # so AI shows seven and Energy shows one. The shortfall numbers stay on
+        # AI, where the feeds are.
+        verticals=[
+            DigestVerticalRef(
+                id="ai",
+                display_name="AI",
+                count=len(items),
+                desk_count=sum(1 for item in items if (item.desk or item.vertical) == "ai"),
+                considered=40,
+                too_old=31,
+                below_feed_floor=False,
+            ),
+            DigestVerticalRef(
+                id="energy",
+                display_name="Energy",
+                count=0,
+                desk_count=sum(1 for item in items if (item.desk or item.vertical) == "energy"),
+            ),
+        ],
+        items=items,
+        embeddings=embeddings,
+    )
+    write_atomic(day_dir(target, DATE) / "digest.json", day.to_json())
+    return day
+
+
+def _site_bytes(date: str) -> int:
+    """The payload tree as it stood on that fixture day.
+
+    Every run of one day reports the same figure, the way a real day does: the
+    site is one thing measured once per run, and the console reads the last of
+    them.
+    """
+    first = calendar_date.fromisoformat(DATE) - timedelta(days=HISTORY_DAYS)
+    elapsed = (calendar_date.fromisoformat(date) - first).days
+    return SITE_BYTES_FIRST_DAY + max(0, elapsed) * SITE_BYTES_PER_DAY
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+#: The canary day the summarizing pipeline changed on.
+#:
+#: Mid-window on purpose. A change on the first day drawn is at the edge of the
+#: span rather than inside it, so `modelRules` draws nothing for it and the
+#: fixture would prove only that the code does not crash.
+PIPELINE_CHANGED_ON = (calendar_date.fromisoformat(DATE) - timedelta(days=9)).isoformat()
+
+
+def _inputs(date: str) -> PipelineInputs:
+    """The recorded input manifest for a canary run, before or after the change.
+
+    A digest cannot produce this case at all: an opaque token says a day
+    differs from the one before it and stops there, so a fixture built on it can
+    never exercise the sentence that names what moved. Four settings move at
+    once here, and four is deliberate - it is over the three the readout prints
+    by name, so the fixture also carries the "and one more" case rather than
+    only the short one.
+
+    Every run of one day carries the same manifest, the way a day that did not
+    change mid-morning does. The console compares the set a date holds against
+    the set the date before it held, so a manifest that varied per run inside
+    one day would draw a rule nothing in the fixture stands for.
+    """
+    after = date >= PIPELINE_CHANGED_ON
+    return PipelineInputs(
+        model_sha256=_digest("canary.gguf"),
+        quantisation="Q4_K_M",
+        runtime_build="canary-b0000",
+        chat_template_sha256=_digest("canary chat template " + ("2" if after else "1")),
+        prompt_sha256=_digest("canary prompt " + ("2" if after else "1")),
+        turn_markers_sha256=_digest("canary turn markers"),
+        output_schema_sha256=_digest("canary output schema"),
+        truncation_cap_tokens=4096,
+        sampling={"temperature": "0", "top_k": "1", "top_p": "1", "seed": "0"},
+        runtime_flags={"flash_attn": "1", "kv_type": "f16"}
+        | ({"rope_scaling": "linear"} if after else {}),
+        n_ctx=16384 if after else 8192,
+        n_batch=512,
+        n_ubatch=128,
+        n_threads=4,
+        runner_class="canary",
+        extractor_version="canary-1",
+        sanitizer_version="canary-1",
+    )
+
+
+def _record(
+    date: str,
+    n: int,
+    status: RunStatus,
+    *,
+    planned: int,
+    succeeded: int,
+    failed: int,
+    skipped: int,
+    decided: int = 0,
+    prefiltered: int = 0,
+    charts_drafted: int = 0,
+    decision_ms: int | None = None,
+) -> RunRecord:
+    hour = f"{n * 6:02d}"
+    return RunRecord(
+        run_id=f"{date}-{n}",
+        n=n,
+        started_at=f"{date}T{hour}:00:00Z",
+        completed_at=f"{date}T{hour}:20:00Z",
+        status=status,
+        commit_sha=FIXTURE_SHA,
+        runner="canary",
+        inputs=_inputs(date),
+        models=[
+            ModelUse(
+                role=ModelRole.SUMMARIZER,
+                model_ref=ModelRef(
+                    id="canary",
+                    repo="canary/none",
+                    file="canary.gguf",
+                    quantisation="Q4_K_M",
+                ),
+            )
+        ],
+        items_planned=planned,
+        items_succeeded=succeeded,
+        items_failed=failed,
+        items_skipped=skipped,
+        items_decided=decided,
+        items_prefiltered=prefiltered,
+        charts_drafted=charts_drafted,
+        decision_ms=decision_ms,
+        site_bytes=_site_bytes(date),
+        site_files=4,
+        # Two work shards, which is what the machine ledgers this fixture also
+        # writes report. It is the denominator every shard figure on the Hardware
+        # page divides by, so without it that page can only draw its "the run
+        # never said how many shards it planned" case.
+        shards=2,
+    )
+
+
+def manifest(target: Path, published: int) -> RunManifest:
+    """Three runs of one day, one of each colour the console can paint.
+
+    The counts are consistent with the digest this file also writes: only run 1
+    added items. Run 2 found nothing new and skipped everything it planned. Run
+    3 broke. A fixture that claimed a later run succeeded on items the digest
+    does not carry would make the two files disagree about the same day.
+
+    Run 1 also carries the visual planner's own counts, so the console's Charts
+    table has one day with real arithmetic under it and nineteen quiet days with
+    none. They are consistent with the digest too: the planner reached all eight
+    published items, posted five and answered three from their own numbers, and
+    of its three chart drafts two are the charts the day publishes. The third was
+    planned and the renderer refused it, which is the gap the table exists to
+    show.
+    """
+    day = RunManifest(
+        version=RunManifest.schema_version(),
+        date=DATE,
+        runs=[
+            # Green: everything planned was published.
+            _record(
+                DATE,
+                1,
+                RunStatus.COMPLETED,
+                planned=published,
+                succeeded=published,
+                failed=0,
+                skipped=0,
+                decided=5,
+                prefiltered=3,
+                charts_drafted=3,
+                decision_ms=264_000,
+            ),
+            # Amber: nothing was attempted. Every candidate was already published.
+            _record(DATE, 2, RunStatus.COMPLETED, planned=4, succeeded=0, failed=0, skipped=4),
+            # Red: the run failed and added nothing.
+            _record(DATE, 3, RunStatus.FAILED, planned=5, succeeded=0, failed=5, skipped=0),
+        ],
+    )
+    write_atomic(day_dir(target, DATE) / "run.json", day.to_json())
+    return day
+
+
+def earlier_days() -> list[str]:
+    """Every quiet day before the attack day, oldest first."""
+    latest = calendar_date.fromisoformat(DATE)
+    return [
+        (latest - timedelta(days=HISTORY_DAYS - offset)).isoformat()
+        for offset in range(HISTORY_DAYS)
+    ]
+
+
+def quiet_day(target: Path, date: str) -> None:
+    """A day that ran, published nothing, and still wrote both files.
+
+    It carries no items on purpose. One hostile day is the fixture; copying its
+    markup nineteen times would only make the browser suite slower without
+    asking the page a new question.
+
+    One completed run that attempted nothing paints amber, which is the correct
+    reading of a day the pipeline found no new article on.
+    """
+    day = DigestDay(
+        version=DigestDay.schema_version(),
+        date=date,
+        generated_at=f"{date}T06:00:00Z",
+        partial=False,
+        items_planned=0,
+        items_failed=0,
+        retention_window_months=-1,
+        runs=[DigestRunRef(n=1, at=f"{date}T06:00:00Z", items_added=0)],
+        verticals=[],
+        items=[],
+    )
+    write_atomic(day_dir(target, date) / "digest.json", day.to_json())
+    runs = RunManifest(
+        version=RunManifest.schema_version(),
+        date=date,
+        runs=[_record(date, 1, RunStatus.COMPLETED, planned=0, succeeded=0, failed=0, skipped=0)],
+    )
+    write_atomic(day_dir(target, date) / "run.json", runs.to_json())
+
+
+def _health(
+    date: str,
+    n: int,
+    feed: str,
+    outcome: FetchOutcome,
+    *,
+    status: int | None = None,
+    items: int = 0,
+    detail: str | None = None,
+    robots: RobotsOutcome | None = RobotsOutcome.ALLOWED,
+    robots_status: int | None = 200,
+    attempted: bool = True,
+) -> FeedHealthRow:
+    checked_at = f"{date}T{n * 6:02d}:01:00Z"
+    return FeedHealthRow(
+        version=FeedHealthRow.schema_version(),
+        run_id=f"{date}-{n}",
+        date=date,
+        feed_id=feed,
+        checked_at=checked_at,
+        outcome=outcome,
+        status=status,
+        items=items,
+        detail=detail,
+        endpoint_key=derive_endpoint_key(f"https://{feed}.example.com/feed.xml"),
+        robots_outcome=robots,
+        robots_checked_at=None if robots is None else checked_at,
+        robots_status=robots_status,
+        target_attempted=attempted,
+    )
+
+
+def _health_rows() -> list[FeedHealthRow]:
+    """One feed of each kind the console has to tell apart.
+
+    Two dates, because a feed is rested after five failures and a single day of
+    runs cannot reach five. The health ledger really does span a month, so this
+    is the shape of the thing, not a trick to reach a number.
+    """
+    rows: list[FeedHealthRow] = []
+    for date in (YESTERDAY, DATE):
+        for n in (1, 2, 3):
+            rows += [
+                # Answers every time. Healthy, so the console never names it.
+                _health(date, n, "canary-steady", FetchOutcome.OK, status=200, items=7),
+                # Keeps timing out. Past the quarantine count by the second day.
+                _health(
+                    date,
+                    n,
+                    "canary-flaky",
+                    FetchOutcome.TRANSIENT,
+                    status=503,
+                    detail="read timed out after 20 s",
+                ),
+                # Said no in robots.txt. Not a failure - honouring it is the job,
+                # and the address itself was never asked.
+                _health(
+                    date,
+                    n,
+                    "canary-polite",
+                    FetchOutcome.ROBOTS_DENIED,
+                    status=200,
+                    robots=RobotsOutcome.DENIED,
+                    attempted=False,
+                ),
+                # Never asked, so it can neither pass nor fail. A resting feed's
+                # permission is not rechecked either, so no robots cell is filled.
+                _health(
+                    date,
+                    n,
+                    "canary-quiet",
+                    FetchOutcome.SKIPPED,
+                    robots=None,
+                    robots_status=None,
+                    attempted=False,
+                ),
+                # Retired: a run stopped asking this address for good, and the
+                # `410` results that decided it are older than this window. What
+                # is left on record is a skip a rest can never lift.
+                _health(
+                    date,
+                    n,
+                    "canary-retired",
+                    FetchOutcome.SKIPPED,
+                    detail="the address is retired",
+                    robots=None,
+                    robots_status=None,
+                    attempted=False,
+                ),
+                # Its robots.txt could not be read at all, which is our own
+                # failed read rather than the publisher's answer. Unknown fails
+                # closed, so the address was never asked either.
+                _health(
+                    date,
+                    n,
+                    "canary-unruled",
+                    FetchOutcome.ROBOTS_DENIED,
+                    status=None,
+                    robots=RobotsOutcome.UNREACHABLE,
+                    robots_status=503,
+                    attempted=False,
+                ),
+            ]
+    # Answered, but with nothing. The same cost to the digest as a refusal.
+    rows += [_health(DATE, n, "canary-empty", FetchOutcome.OK, status=200, items=0) for n in (2, 3)]
+    rows.append(
+        _health(DATE, 1, "canary-empty", FetchOutcome.OK, status=200, items=4),
+    )
+    # Gone for good.
+    rows.append(
+        _health(DATE, 1, "canary-gone", FetchOutcome.PERMANENT, status=404, detail="not found"),
+    )
+    return rows
+
+
+def health(state: Path) -> int:
+    """Write the canary's feed results, one writer file a date.
+
+    Through the same call the plan stage makes, so the fixture is in the shape a
+    reader meets in production rather than in a shape only this file writes.
+    """
+    rows = _health_rows()
+    for date in (YESTERDAY, DATE):
+        ledger.write_segment(
+            state,
+            LedgerName.FEED_HEALTH,
+            [row for row in rows if row.date == date],
+            run_id=f"{date}-1",
+            attempt=1,
+            job=ServerJob.PLAN,
+            shard=0,
+        )
+    return len(rows)
+
+
+def holdout(state: Path, day: DigestDay) -> int:
+    """The hand-marked holdout pairs, as a fixture for the panel's shapes.
+
+    Four rows, for four of the things the panel has to do: draw the closest
+    marked-apart pair, draw one that is nowhere near the line, draw a pair marked
+    as one story, and count a mark whose day the tree cannot answer for.
+
+    **It does not reach the panel's worst state, and it cannot.** That state is a
+    line that has fallen below a pair somebody read as two different stories.
+    This function picks its pairs out of `day`, which `collapse_same_story` has
+    already grouped at the floor, so every surviving pair scores below the floor
+    by construction - the opposite of what a violation needs. Measured on the
+    committed canary: the top surviving pair scores 0.555091 against a floor of
+    0.94, a margin of +0.3849, and the panel draws `no-fit`. Reaching `violation`
+    needs a score written independently of the collapsed day.
+
+    Fixture, not measurement. Nobody read these articles and the marks are false;
+    what is true about them is the shape, which is what the panel draws.
+    """
+    vectors = {
+        item_id: array("b", base64.b64decode(raw))
+        for item_id, raw in (day.embeddings.vectors if day.embeddings else {}).items()
+    }
+    by_id = {item.item_id: item for item in day.items}
+    scored: list[tuple[float, DigestItem, DigestItem]] = []
+    for left, right in combinations(sorted(vectors), 2):
+        one, other = by_id.get(left), by_id.get(right)
+        # Every canary item carries one masthead, so there is no cross-source
+        # rule to apply here. Two distinct addresses is the whole of what the
+        # contract asks of a pair.
+        if one is None or other is None or one.source_url == other.source_url:
+            continue
+        scored.append(
+            (
+                cosine_int8(
+                    vectors[left],
+                    vectors[right],
+                    left_norm=_vector_norm(vectors[left]),
+                    right_norm=_vector_norm(vectors[right]),
+                ),
+                one,
+                other,
+            )
+        )
+    scored.sort(key=lambda entry: entry[0], reverse=True)
+    if not scored:
+        return 0
+
+    def pair(one: DigestItem, other: DigestItem, *, same: bool, why: str) -> SimilarityHoldoutPair:
+        return SimilarityHoldoutPair(
+            version=SimilarityHoldoutPair.schema_version(),
+            left_url=one.source_url,
+            right_url=other.source_url,
+            left_date=DATE,
+            right_date=DATE,
+            left_title=one.title,
+            right_title=other.title,
+            same_story=same,
+            marked_on=DATE,
+            note=why,
+        )
+
+    rows = [pair(scored[0][1], scored[0][2], same=False, why="fixture: the closest call")]
+    if len(scored) > 1:
+        weakest = scored[-1]
+        rows.append(pair(weakest[1], weakest[2], same=False, why="fixture: clear of the line"))
+    if len(scored) > 2:
+        rows.append(pair(scored[1][1], scored[1][2], same=True, why="fixture: one story"))
+    # A mark whose day the tree cannot answer for. The panel counts the skip and
+    # its reason rather than drawing a dot that would say the margin is fine.
+    rows.append(
+        SimilarityHoldoutPair(
+            version=SimilarityHoldoutPair.schema_version(),
+            left_url=scored[0][1].source_url,
+            right_url=scored[0][2].source_url,
+            left_date="2020-01-01",
+            right_date="2020-01-01",
+            left_title=scored[0][1].title,
+            right_title=scored[0][2].title,
+            same_story=False,
+            marked_on=DATE,
+            note="fixture: a day the tree does not hold",
+        )
+    )
+
+    path = ledger.path(state, LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    columns = SimilarityHoldoutPair.csv_columns()
+    lines = [",".join(columns)]
+    for row in rows:
+        cells = row.csv_row()
+        lines.append(",".join(_csv_cell(cells[name]) for name in columns))
+    write_atomic(path, "\n".join(lines) + "\n")
+    return len(rows)
+
+
+def _vector_norm(vector: array[int]) -> float:
+    return math.sqrt(sum(value * value for value in vector)) or 1.0
+
+
+def _csv_cell(value: str) -> str:
+    """One cell, quoted where a headline carries a comma or a quotation mark."""
+    if any(mark in value for mark in ',"\n'):
+        return '"' + value.replace('"', '""') + '"'
+    return value
+
+
+def _fixture_digest(*parts: str) -> str:
+    """A stable stand-in for a field a real run fills with a real digest."""
+    return hashlib.sha256("|".join(("canary", *parts)).encode("utf-8")).hexdigest()
+
+
+#: The canary's own source list. Six of them are the feeds `health` writes rows
+#: for; `canary-retired` is the seventh and is the one state the health ledger
+#: cannot show on its own - a run stopped asking that address for good, and the
+#: `410` results that decided it are older than the window this fixture holds
+#: (`docs/architecture/sources/health.md`).
+CANARY_FEEDS: Final[tuple[tuple[str, str, str], ...]] = (
+    ("canary-empty", "Canary Empty Wire", "ai"),
+    ("canary-flaky", "Canary Flaky Press", "ai"),
+    ("canary-gone", "Canary Gone Gazette", "world"),
+    ("canary-polite", "Canary Polite Journal", "world"),
+    ("canary-quiet", "Canary Quiet Bulletin", "energy"),
+    ("canary-retired", "Canary Retired Register", "energy"),
+    ("canary-steady", "Canary Steady Times", "ai"),
+    ("canary-unruled", "Canary Unruled Herald", "world"),
+)
+
+#: Complete days the canary's publishing record covers. Three of the configured
+#: thirty, so the fixture drives the state the committed data is in today: a
+#: record too short to read as a rate, printed as counts and said so.
+CENSUS_DAYS: Final = 3
+
+#: What each canary source was offered and what it published, per complete day.
+#: `canary-polite` and `canary-quiet` are offered nothing at all, because a run
+#: that never asks an address never plans one from it.
+CENSUS: Final[dict[str, tuple[int, int, int]]] = {
+    "canary-steady": (6, 5, 0),
+    "canary-empty": (4, 2, 2),
+    "canary-flaky": (3, 0, 3),
+    "canary-gone": (2, 1, 1),
+    "canary-polite": (0, 0, 0),
+    "canary-quiet": (0, 0, 0),
+    "canary-retired": (0, 0, 0),
+    "canary-unruled": (0, 0, 0),
+}
+
+
+def _feed_defs() -> list[FeedDef]:
+    """The canary source list, in the shape the fold reads."""
+    return [
+        FeedDef(
+            id=feed_id,
+            vertical=vertical,
+            title=title,
+            url=f"https://{feed_id}.example.com/feed.xml",
+            tier=SourceTier.TRADE_PRESS,
+            kind=SourceKind.REPORTING,
+            form=SourceForm.ARTICLE,
+        )
+        for feed_id, title, vertical in CANARY_FEEDS
+    ]
+
+
+def _census_rows() -> list[ItemHealthRow]:
+    """A planned-item census for the canary's own sources.
+
+    Built in memory and handed straight to the fold rather than appended to the
+    canary ledger: `frontend/scripts/build-canary.mjs` owns
+    `state/item-health/`, and two writers of one file is a fixture that depends
+    on which of them ran last.
+    """
+    rows: list[ItemHealthRow] = []
+    start = calendar_date.fromisoformat(DATE) - timedelta(days=CENSUS_DAYS)
+    for offset in range(CENSUS_DAYS):
+        day = (start + timedelta(days=offset)).isoformat()
+        for source_id, (offered, published, lost) in CENSUS.items():
+            for index in range(offered):
+                url = f"https://{source_id}.example.com/{day}/{index}"
+                won = index < published
+                # Three kinds of row, because the census counts three things. A
+                # loss the source owns is `no_text` - what an extractor says
+                # when a page came back with nothing in it. Anything else the
+                # run lost is ours, and `model_unreachable` says so: it is on
+                # the neutral list, so it costs the source nothing.
+                owned = not won and index < published + lost
+                rows.append(
+                    ItemHealthRow(
+                        version=ItemHealthRow.schema_version(),
+                        date=day,
+                        run_id=f"{day}-1",
+                        item_id=f"{source_id}-{index:04d}",
+                        url_key=derive_url_key(url),
+                        canonical_url=url,
+                        vertical=next(v for i, _t, v in CANARY_FEEDS if i == source_id),
+                        stage=(
+                            ItemStage.PUBLISH
+                            if won
+                            else (ItemStage.EXTRACT if owned else ItemStage.SUMMARIZE)
+                        ),
+                        source_id=source_id,
+                        outcome=ItemOutcome.OK if won else ItemOutcome.FAILED,
+                        code=(
+                            None
+                            if won
+                            else (
+                                ItemFailureCode.NO_TEXT
+                                if owned
+                                else ItemFailureCode.MODEL_UNREACHABLE
+                            )
+                        ),
+                    )
+                )
+    return rows
+
+
+def source_health_view() -> SourceHealthView:
+    """The canary's source-health view, folded but not written.
+
+    Two callers want it and neither should fold it twice: `write_source_health`
+    writes it beside the digest, and `console_payloads` hands its rows to the
+    band so the Voices label carries a worst state on the canary as it does on
+    the real tree.
+    """
+    return source_health.build(
+        feeds=_feed_defs(),
+        collect=config.load().app.collect,
+        health=_health_rows(),
+        items=_census_rows(),
+        retired_on={
+            derive_endpoint_key("https://canary-retired.example.com/feed.xml"): YESTERDAY
+        },
+        date=DATE,
+        run_id=f"{DATE}-1",
+        generated_at=f"{DATE}T06:20:00Z",
+    )
+
+
+def write_source_health(target: Path) -> int:
+    """Write the canary's source-health view through the fold the pipeline uses.
+
+    Seven sources cover every state a page has to draw: permission allowed,
+    refused and unrecorded; answering, failing, resting and never read; one
+    retired address; and a publishing record too short to read as a rate.
+    """
+    view = source_health_view()
+    path = target / source_health.PUBLIC_FILENAME
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(view.to_json(), encoding="utf-8", newline="\n")
+    return len(view.sources)
+
+
+def console_payloads(*, state_root: Path, digest_root: Path) -> int:
+    """Write every payload the console fetches, through the pipeline's producers.
+
+    The same six calls in the same order as `idhazh publish`, so the canary's
+    console reads a tree built by the code that builds the real one rather than
+    by a fixture writer that can drift from it. The band is last because it
+    reads the run-day shards the call above it writes, and because its months
+    list is the union across every series - so each of them has to be on disk
+    before it is taken.
+
+    **It is a separate step from building the day, and it has to be.** The
+    item-health rows, the host records, the span rollup and the telemetry
+    projection are written by `frontend/scripts/build-canary.mjs`, which runs
+    after this file's `main`. A band derived before them names one month where
+    the telemetry holds two, and the console would then never ask for the older
+    shard the widest-window spec fetches.
+
+    Every month is kept rather than pruned to `observability.public_*_keep_months`:
+    the canary is a fixed twenty-odd days by construction, so it can never grow,
+    and pruning it would drop the quiet days the run strip needs a time axis for.
+
+    Returns how many files changed, which is every one of them on a fresh tree.
+    """
+    settings = config.load()
+    today = calendar_date.fromisoformat(DATE)
+    months = {month_of(date) for date in [*earlier_days(), DATE]}
+    keep = len(months) + 1
+    # Where `build-canary.mjs` puts the projection, which is not where the real
+    # tree puts it: the canary keeps telemetry under `state/` and the four other
+    # series beside the digest. The band needs it by name because its months
+    # list is the union across all five.
+    telemetry_root = state_root / "telemetry"
+    written = 0
+    for producer in (
+        machine,
+        span_rollup,
+        run_timeline,
+    ):
+        written += len(
+            producer.publish(
+                state_root=state_root,
+                digest_root=digest_root,
+                keep_months=keep,
+                today=today,
+                months=months,
+                ensure_month=month_of(DATE),
+            )
+        )
+    written += len(
+        day_metrics.publish_public(
+            state_root=state_root,
+            digest_root=digest_root,
+            keep_months=keep,
+            today=today,
+            months=months,
+            ensure_month=month_of(DATE),
+        )
+    )
+    written += len(
+        run_days.publish(
+            digest_root=digest_root,
+            keep_months=keep,
+            today=today,
+            months=months,
+            ensure_month=month_of(DATE),
+        )
+    )
+    band = console_band.publish(
+        state_root=state_root,
+        digest_root=digest_root,
+        generated_at=f"{DATE}T06:20:00Z",
+        today=today,
+        console=settings.appearance.console,
+        run=settings.app.run,
+        collect=settings.app.collect,
+        sources=source_health_view().sources,
+        telemetry_root=telemetry_root,
+    )
+    return written + (1 if band is not None else 0)
+
+
+def _scorer_version(evaluation: EvaluationConfig) -> str:
+    """Spelled by the function the pipeline spells it with, and named `canary`.
+
+    Borrowing the real scorer's id would put a measurement in the ledger that no
+    model made, and every row after it would be uninterpretable.
+    """
+    return metrics.scorer_version(
+        scorer_id="canary",
+        scorer_revision=FIXTURE_SHA,
+        weights_sha256=FIXTURE_SHA,
+        evaluation=evaluation,
+    )
+
+
+def _eval_row(item: DigestItem, measured: _Measured, evaluation: EvaluationConfig) -> EvalRow:
+    """One ledger row, with every derivable column derived rather than typed."""
+    delta = round(measured.hhem - measured.hhem_full, _DELTA_PLACES)
+    return EvalRow(
+        version=EvalRow.schema_version(),
+        date=DATE,
+        # Run 1 is the run the manifest says added the items, so it is the run
+        # that had anything to score.
+        run_id=f"{DATE}-1",
+        item_id=item.item_id,
+        url_key=derive_url_key(item.source_url),
+        source_url=item.source_url,
+        title=item.title,
+        vertical=item.vertical,
+        model_id="canary",
+        attempt=1,
+        hhem=measured.hhem,
+        hhem_full=measured.hhem_full,
+        hhem_delta=delta,
+        truncation_flagged=was_cut(measured),
+        # Summary words over source words, which is the whole of what
+        # `metrics.compression` computes - done on the counts because a fixture
+        # day has counts and no article behind them.
+        compression=round(measured.summary_words / measured.source_words, _DELTA_PLACES),
+        extractiveness=_EXTRACTIVENESS,
+        verbatim_run=_VERBATIM_RUN,
+        unsupported_numbers=measured.unsupported_numbers,
+        hedge_dropped=measured.hedge_dropped,
+        evidential_density=_EVIDENTIAL_DENSITY,
+        speculative_density=_SPECULATIVE_DENSITY,
+        coherence=_COHERENCE,
+        semantic_coverage=_SEMANTIC_COVERAGE,
+        extraction_suspect=False,        band=item.band,
+        source_word_count=measured.source_words if measured.full_length_known else None,
+        source_seen_word_count=seen_words(measured),
+        summary_word_count=measured.summary_words,
+        output_digest=_fixture_digest("summary", item.item_id),
+        source_digest=_fixture_digest("premise", item.item_id),
+        determinism_violation=False,
+        scorer_version=_scorer_version(evaluation),
+        scored_at=f"{DATE}T06:12:00Z",
+        score_ms=measured.score_ms,
+    )
+
+
+def score_rows(items: Sequence[DigestItem], evaluation: EvaluationConfig) -> list[EvalRow]:
+    """The day's measurements, one row per published item.
+
+    The band is read off the published item rather than re-derived here, so the
+    ledger and the digest can only ever say the same thing about an item.
+    """
+    return [
+        _eval_row(item, measured, evaluation)
+        for item, measured in zip(items, SCORED, strict=True)
+    ]
+
+
+def append_scores(state: Path, items: Sequence[DigestItem], evaluation: EvaluationConfig) -> int:
+    """Write the day's rows through the writer the pipeline writes with.
+
+    Not a CSV written by hand: the contract validates every field, the writer
+    owns the column order and the index beside the rows, and a column added to
+    `EvalRow` lands here without this file being told about it.
+
+    A day is a directory of writer-owned files, so this names its own file the
+    way `health` does - one run, one attempt, one shard, because one process
+    builds the whole fixture.
+    """
+    return writer.append_segment(
+        state,
+        score_rows(items, evaluation),
+        run_id=SCORE_RUN_ID,
+        attempt=SCORE_ATTEMPT,
+        job=SCORE_JOB,
+        shard=SCORE_SHARD,
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=Path("backend/var/canary/digest"))
+    parser.add_argument("--state", type=Path, default=Path("backend/var/canary/state"))
+    parser.add_argument(
+        "--console-payloads-only",
+        action="store_true",
+        help=(
+            "Write only the payloads the console fetches, over a state tree that "
+            "already exists. `build-canary.mjs` calls this after it has written the "
+            "item-health, the counters and the span rollup and projected the "
+            "telemetry, because none of those exists when the day itself is built."
+        ),
+    )
+    args = parser.parse_args()
+    if args.console_payloads_only:
+        written = console_payloads(state_root=args.state, digest_root=args.out)
+        print(f"wrote {written} console payload file(s) the browser suite fetches")
+        return 0
+    # The ledgers under `--state` are append-only, so a second local run stacks
+    # another copy of every row on the first. `canary-gone` is written once on
+    # purpose - one permanent failure, well under the quarantine count - and by
+    # the fifth run it has five and the console marks it rested. The browser
+    # suite then fails against a fixture nobody edited, on a developer machine,
+    # while CI stays green because its `backend/var/` is empty every time.
+    # Clearing here makes the canary day a function of this file rather than of
+    # how many times somebody has run it.
+    if args.state.exists():
+        shutil.rmtree(args.state)
+
+    evaluation = config.load().app.evaluation
+    visuals = config.load().app.visuals
+    quiet = earlier_days()
+    for date in quiet:
+        quiet_day(args.out, date)
+    day = build(args.out, evaluation, visuals)
+    runs = manifest(args.out, len(day.items))
+    checks = health(args.state)
+    marks = holdout(args.state, day)
+    census = write_source_health(args.out.parent)
+    scored = append_scores(args.state, day.items, evaluation)
+    # The day record the console now reads its per-day counts back from, written
+    # by the same producer the pipeline's publication step calls - one writer, so
+    # the fixture record is built exactly as a real one is (Fowler). The attack
+    # day's score rows are on disk from `append_scores(...)` above; this date's
+    # item-health is owned by `build-canary.mjs` and is not written yet, so the
+    # record carries no throughput and no stage timing - neither of which the
+    # console reads from it. The distinct-published counts it does read are
+    # settled from the day payload and those score rows, and on this fixture every
+    # scored item was published exactly once, so they equal the ledger counts and
+    # the console draws the same numbers the record and the rows both hold.
+    metrics_path = day_metrics.publish(
+        state_root=args.state,
+        date=DATE,
+        day=day,
+        manifest=runs,
+        # The committed label vectors, so the fixture record carries the same
+        # label-similarity block a real day does and the console has a shape to
+        # draw. Read through the same function the pipeline reads it through, so
+        # a stale file stops the canary build too.
+        taxonomy_vectors=read_taxonomy_vectors(Path.cwd(), config.load().taxonomy),
+    )
+    # Every writer of a committed day payload owes its month a rebuild
+    # (docs/architecture/publishing/layout.md). The archive browses this tree in
+    # the browser suite, so without the rebuild it would show days and no
+    # stories - and the suite would pass on a page a reader cannot use.
+    index_root = args.out.parent / "assist" / "index"
+    months = sorted({month_of(date) for date in [*quiet, DATE]})
+    indexed = [
+        rebuild_search_index(digest_root=args.out, index_root=index_root, month=month)
+        for month in months
+    ]
+    digest = hashlib.sha256(day.to_json().encode("utf-8")).hexdigest()[:12]
+    drawn = sum(1 for item in day.items if item.visual is not None)
+    print(f"canary day {DATE}: {len(day.items)} items, {drawn} visuals, payload {digest}")
+    print(f"wrote {(day_dir(args.out, DATE) / 'digest.json').as_posix()}")
+    print(f"wrote {(day_dir(args.out, DATE) / 'run.json').as_posix()}: {len(runs.runs)} runs")
+    print(f"wrote {len(quiet)} quiet days, {quiet[0]} to {quiet[-1]}")
+    print(f"wrote {args.state.as_posix()}/feed-health: {checks} feed results")
+    marked = ledger.path(args.state, LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS)
+    print(f"wrote {marked.as_posix()}: {marks} hand-marked pairs")
+    print(
+        f"wrote {(args.out.parent / source_health.PUBLIC_FILENAME).as_posix()}: "
+        f"{census} sources"
+    )
+    score_file = ledger.day_shard_relpath(
+        LedgerName.SCORES,
+        date=DATE,
+        run_id=SCORE_RUN_ID,
+        attempt=SCORE_ATTEMPT,
+        job=SCORE_JOB,
+        shard=SCORE_SHARD,
+    )
+    print(f"wrote {score_file}: {scored} scored items")
+    print(f"wrote {metrics_path.as_posix()}: 1 day-metrics record")
+    print(
+        f"wrote {index_root.as_posix()}: {len(indexed)} month(s), "
+        f"{sum(len(index.entries) for index in indexed)} entries"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

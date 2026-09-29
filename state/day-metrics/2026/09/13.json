@@ -1,0 +1,535 @@
+{
+  "addresses_considered": 9829,
+  "bands": {
+    "high": 46,
+    "low": 6,
+    "medium": 23
+  },
+  "date": "2026-09-13",
+  "determinism_violations": 0,
+  "extraction": {
+    "chartable": 123,
+    "chartable_charted": 4,
+    "chartable_published": 29,
+    "elements_found": 3369,
+    "items": 296,
+    "narrative": 28,
+    "span_integrity_pass": 296,
+    "unclassified": 145
+  },
+  "extraction_suspect": 0,
+  "instruments": [
+    {
+      "column": "compression",
+      "stat": {
+        "count": 255,
+        "maximum": 1.2777777777777777,
+        "minimum": 0.008968609865470852,
+        "p25": 0.11945392491467577,
+        "p50": 0.15796703296703296,
+        "p75": 0.29107981220657275,
+        "total": 65.87731707018803
+      }
+    },
+    {
+      "column": "coverage",
+      "stat": {
+        "count": 255,
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "p25": 0.46153846153846156,
+        "p50": 0.6363636363636364,
+        "p75": 0.8333333333333334,
+        "total": 161.04311544036943
+      }
+    },
+    {
+      "column": "evidential_density",
+      "stat": {
+        "count": 255,
+        "maximum": 0.043243243243243246,
+        "minimum": 0.0,
+        "p25": 0.0,
+        "p50": 0.0,
+        "p75": 0.0020242914979757085,
+        "total": 0.45227851476783504
+      }
+    },
+    {
+      "column": "extractiveness",
+      "stat": {
+        "count": 255,
+        "maximum": 0.8673469387755102,
+        "minimum": 0.0,
+        "p25": 0.06896551724137931,
+        "p50": 0.1566265060240964,
+        "p75": 0.25862068965517243,
+        "total": 48.3146356270296
+      }
+    },
+    {
+      "column": "hhem",
+      "stat": {
+        "count": 255,
+        "maximum": 0.9872413873672485,
+        "minimum": 0.011482670903205872,
+        "p25": 0.889083743095398,
+        "p50": 0.9405126571655273,
+        "p75": 0.9641989469528198,
+        "total": 219.89869097340852
+      }
+    },
+    {
+      "column": "hhem_delta",
+      "stat": {
+        "count": 255,
+        "maximum": 0.0,
+        "minimum": 0.0,
+        "p25": 0.0,
+        "p50": 0.0,
+        "p75": 0.0,
+        "total": 0.0
+      }
+    },
+    {
+      "column": "hhem_full",
+      "stat": {
+        "count": 255,
+        "maximum": 0.9872413873672485,
+        "minimum": 0.011482670903205872,
+        "p25": 0.889083743095398,
+        "p50": 0.9405126571655273,
+        "p75": 0.9641989469528198,
+        "total": 219.89869097340852
+      }
+    },
+    {
+      "column": "new_fact_rate",
+      "stat": {
+        "count": 255,
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "p25": 1.0,
+        "p50": 1.0,
+        "p75": 1.0,
+        "total": 206.5
+      }
+    },
+    {
+      "column": "score_ms",
+      "stat": {
+        "count": 255,
+        "maximum": 55995.0,
+        "minimum": 91.0,
+        "p25": 558.0,
+        "p50": 1201.0,
+        "p75": 2051.0,
+        "total": 560726.0
+      }
+    },
+    {
+      "column": "self_repetition",
+      "stat": {
+        "count": 255,
+        "maximum": 0.017241379310344862,
+        "minimum": 0.0,
+        "p25": 0.0,
+        "p50": 0.0,
+        "p75": 0.0,
+        "total": 0.07910066848055841
+      }
+    },
+    {
+      "column": "source_seen_word_count",
+      "stat": {
+        "count": 255,
+        "maximum": 5190.0,
+        "minimum": 35.0,
+        "p25": 278.0,
+        "p50": 510.0,
+        "p75": 760.0,
+        "total": 151586.0
+      }
+    },
+    {
+      "column": "source_word_count",
+      "stat": {
+        "count": 255,
+        "maximum": 5190.0,
+        "minimum": 35.0,
+        "p25": 278.0,
+        "p50": 510.0,
+        "p75": 760.0,
+        "total": 151586.0
+      }
+    },
+    {
+      "column": "speculative_density",
+      "stat": {
+        "count": 255,
+        "maximum": 0.06,
+        "minimum": 0.0,
+        "p25": 0.0,
+        "p50": 0.0038560411311053984,
+        "p75": 0.009283819628647215,
+        "total": 1.51785977359224
+      }
+    },
+    {
+      "column": "summary_word_count",
+      "stat": {
+        "count": 255,
+        "maximum": 145.0,
+        "minimum": 27.0,
+        "p25": 66.0,
+        "p50": 81.0,
+        "p75": 98.0,
+        "total": 21060.0
+      }
+    },
+    {
+      "column": "verbatim_run",
+      "stat": {
+        "count": 255,
+        "maximum": 0.45544554455445546,
+        "minimum": 0.0,
+        "p25": 0.06741573033707865,
+        "p50": 0.09836065573770492,
+        "p75": 0.14754098360655737,
+        "total": 30.30487096374735
+      }
+    }
+  ],
+  "items_failed": 85,
+  "items_planned": 160,
+  "items_published": 75,
+  "items_truncated": 0,
+  "label_similarity": {
+    "encoder_ref": "all-minilm-l6-v2-quantized/2026-08-22",
+    "nearest": {
+      "count": 75,
+      "maximum": 0.4407470391521032,
+      "minimum": 0.05737822259191474,
+      "p25": 0.14557294071316296,
+      "p50": 0.21782957903331765,
+      "p75": 0.29706462160571945,
+      "total": 16.851676226393877
+    },
+    "taxonomy_digest": "364e4557f4b0c60cc3b4dc8c9a8c4a33eb5312b785fe732e92e0592031765edc"
+  },
+  "model_id": "qwen3-5-9b-q4-k-m",
+  "reasons": {
+    "faithfulness": 10,
+    "hedge_dropped": 11,
+    "lead_missing": 7,
+    "not_scored": 0,
+    "unattributed": 0,
+    "unsupported_number": 1
+  },
+  "revision": 2,
+  "runs": 2,
+  "sources": [
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "abc-au-world",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 1,
+      "source_id": "africanews",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "anadolu-world",
+      "truncated": 0
+    },
+    {
+      "doubted": 2,
+      "published": 2,
+      "source_id": "bbc-business",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "bbc-tech",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "business-today-in",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "cgtn-business",
+      "truncated": 0
+    },
+    {
+      "doubted": 2,
+      "published": 2,
+      "source_id": "cgtn-china",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 1,
+      "source_id": "cleantechnica",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "cna-business",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "cna-world",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "conversation-africa",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "deccan-chronicle",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "dna-india",
+      "truncated": 0
+    },
+    {
+      "doubted": 2,
+      "published": 2,
+      "source_id": "economic-times",
+      "truncated": 0
+    },
+    {
+      "doubted": 2,
+      "published": 2,
+      "source_id": "elpais-en",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "et-default",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "euronews",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "france24",
+      "truncated": 0
+    },
+    {
+      "doubted": 2,
+      "published": 2,
+      "source_id": "free-press-journal",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "frontline",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "guardian-ai",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 1,
+      "source_id": "guardian-business",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "guardian-world",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "hindustan-times",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "independent-world",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "india-today",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "japan-times",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 1,
+      "source_id": "lemonde-en",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "livemint",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "marginal-revolution",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 1,
+      "source_id": "quartz",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "scroll-in",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 1,
+      "source_id": "semafor",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "simon-willison",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "straitstimes-business",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "the-federal",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "the-hindu-national",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "thehindu-all",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "thehindu-biz",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "thehindu-business",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 1,
+      "source_id": "thehindu-intl",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "toi-india",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "toi-top",
+      "truncated": 0
+    }
+  ],
+  "sources_present": 44,
+  "stage_timing": [
+    {
+      "max_ms": 5847,
+      "p50_ms": 636,
+      "p90_ms": 1750,
+      "stage": "fetch",
+      "sum_ms": 261075,
+      "timed": 296
+    },
+    {
+      "max_ms": 928,
+      "p50_ms": 51,
+      "p90_ms": 96,
+      "stage": "extract",
+      "sum_ms": 19083,
+      "timed": 296
+    },
+    {
+      "max_ms": 2155856,
+      "p50_ms": 206378,
+      "p90_ms": 1212067,
+      "stage": "summarize",
+      "sum_ms": 118986296,
+      "timed": 296
+    }
+  ],
+  "summaries_scored": 75,
+  "throughput": {
+    "cached_tokens": 877340,
+    "decode_ms": 72736495,
+    "input_tokens": 1316135,
+    "items": 296,
+    "output_tokens": 347014,
+    "prefill_ms": 32947388
+  },
+  "version": "2026-09-14T01:30",
+  "visuals_rendered": 4
+}

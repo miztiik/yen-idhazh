@@ -1,0 +1,125 @@
+# 13 - Deletion switched on
+
+**Last Updated**: 2026-09-05
+**Level**: 4 (structural: the first configuration in this repository that deletes committed files on a schedule)
+
+**Chain**: previous [`20260905-12-readable-visuals-plan.md`](20260905-12-readable-visuals-plan.md) | next [`20260905-14-sufficiency-bar-plan.md`](20260905-14-sufficiency-bar-plan.md).
+**Reference**: [`20260902-visual-planner-pseudo-plan.md`](20260902-visual-planner-pseudo-plan.md) - O8, O9, section 9 whole, rows 59, 61, 62, E3, E4.
+
+Execute per docs/how-to/execute-a-plan.md: one owner carries the plan and delegates a row where delegation pays; keep parallel N = 4 rows in flight, refilling a slot as soon as a worker returns and never waiting on a merge; consult a persona only where two answers would lead to different code; AUTO-merge on green gates; honor the ESCALATE triggers in section 0. AUTHOR-AND-STOP until the user authorizes.
+
+---
+
+## 0. Operating contract
+
+| Field | Value |
+| --- | --- |
+| Why this plan exists | Plan 04 measured the growth, moved the cap into config and made the cleanup report its backlog - and left the fuse in. This plan takes it out. It sits **here** rather than at the end because the Pages cap is the first budget the group breaches: plan 12 changed the renderer and plans 15 to 18 each add a visual family, so from here the drawings pile up faster than anything removes them |
+| Hard scope - in | The adaptive-pruning concept doc and its compliance register, written against deletion that runs; `retention.image_months` given a value derived from plan 04's measurement; `retention.dry_run` set to false; the first real deletion watched |
+| Hard scope - out | Any change to what is drawn. Any ledger fold beyond what already exists. Deleting anything that is not a rendered visual - the day payload, the eval ledger and the labels are never deleted by age |
+| ESCALATE triggers | 1. A dry run's candidate list contains any path that is not a rendered visual. 2. The candidate count on the first real run exceeds `max_deletes_per_run`, meaning the backlog is larger than one run can clear and the window needs re-deriving before the fuse comes out. 3. The measured rate says the alarm is under 30 published days away - that is an incident, and deletion by age is the wrong instrument for it |
+| Chosen strategy | Write the doc against behaviour that runs, set the window, then flip the fuse and watch one real run. **The new renderer must already have shipped**, or flipping the fuse deletes a year of drawings from an engine that has been replaced, with a 200-item cap the only bound |
+| Execution | `autonomous orchestrator per docs/how-to/execute-a-plan.md. Parallel N = 4.` |
+
+**Age-based deletion is an archive policy, not a cap defence, and this plan does not pretend otherwise.** The defences that act on the cap's timescale are the coverage rate, the per-visual byte cap in plan 14, and the off-bundle base URL plan 04 built. Thirteen months of retention is about published day 395; the console page crosses its own ceiling on published day 16. The two problems only look related.
+
+---
+
+## 1. Status Reckoner
+
+| # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | The rules, and which rule governs every file this project writes | - | A | DONE #643 | p13-1 | #643 | worker |
+| 2 | The window takes a value, and nothing is deleted yet | 1 | B | DONE #651 | p13-2 | #651 | worker |
+| 3 | The fuse comes out, and one run is watched | 2, plan 12 row #1b | C | PENDING | - | - | - |
+
+**Row #3's `Depends-on` was `2` alone until 2026-09-13, and its own decision 1 contradicted that.** "This lands after the new renderer. Flipping the fuse while the old drawings are the only assets on disk deletes a year of visuals with `max_deletes_per_run: 200` the only bound." The new renderer is [`20260905-12-readable-visuals-plan.md`](20260905-12-readable-visuals-plan.md) row #1, which is PENDING - so the queue reader was offering row #3 as ready while the row's own text refused it. The dependency is now written where a tool can read it. Corrected by the orchestrator before dispatch.
+
+---
+
+## 2. Row #1 - The rules, and which rule governs every file this project writes
+
+- **Scope:** `docs/concepts/adaptive-pruning.md`: the five properties, the four policies, the rule that decides which applies, and the register naming every artefact this project writes.
+- **Files touched:** `docs/concepts/adaptive-pruning.md` (new), `docs/reference/documentation-structure.md`, `docs/concepts/config.md`, `backend/idhazh/retention.py` (docstrings only)
+- **Acceptance gates:** the full suite; a docs cross-link check on every page this one links to.
+- **Oracle:** Every artefact the register names carries exactly one of the four policies, and the page prints the one command that lists what the register does not name - so the gap between the table and the tree is a line to run rather than an act of memory.
+- **Oracle, corrected 2026-09-12:** it used to say "asserted by a test that walks the tree and compares it to the register". That shape can assert a name appears and never that `fold` is still right beside it, so it is green on exactly the column that rots; `CLAUDE.md` section 13 gained an owner ruling on 2026-09-06, the day after this plan was written, giving such a check three fates of which a pytest module is not one. Fowler ruled the replacement above. Rows #2 and #3 inherit the corrected line, not the old one.
+
+### Decisions
+
+| # | Decision | Authority |
+| --- | --- | --- |
+| 1 | The module keeps the name `retention.py`. The **design concept** is documented as adaptive pruning. "Intelligent" claims a property the code does not have when it merely reads a date, and "compaction" is borrowed from log-structured storage where it means something else | O9, section 0b |
+| 2 | One rule decides everything: **a ledger folds, an asset deletes, a lookup deletes** | Section 9.2, Q9 |
+| 3 | **`observability.keep_months` and `hard_delete_after_months` no longer exist.** Six named per-ledger windows replaced them, and a config still spelling either old name fails validation. Any sentence naming them is naming nothing | Section 9.2 correction, verified 2026-09-05 |
+| 4 | The definition of a ledger narrows to what the folds actually do: **append-only within its window, folding to a durable aggregate, never edited in place at full grain.** The glossary's "never edited in place" was false as written | Section 9.2, 15.4a |
+| 5 | `state/labels.csv` is the only ground truth and is **never deleted**. The day payload records that a day happened and is never deleted | Section 9.3 |
+| 6 | Sharding is what makes a fold a single-file atomic operation, and an atomic fold is what makes deletion safe enough to enable at all. That relationship is the reason this row precedes row 3 | Section 9.4 |
+
+### Rejected alternatives
+
+| # | Option | Why rejected | Authority |
+| --- | --- | --- | --- |
+| 1 | Write this doc in plan 04 | A doc describing a switched-off policy is the stale clutter this repository already deletes on sight | Fowler |
+| 2 | A new module rather than widening `retention.py` | It already reasons about all four policies: the alarm, the visual prune, the ledger fold and the lookup prune | Row 59 |
+
+---
+
+## 3. Row #2 - The window takes a value, and nothing is deleted yet
+
+- **Scope:** `retention.image_months` moves from `-1` to a real window derived from plan 04's measurement, with `dry_run` still `true`.
+- **Files touched:** `config/idhazh.json`, `backend/idhazh/contracts/app_config.py`, `schemas/app-config.schema.json`, `tests/fixtures/contracts/app-config/every-knob-differs-from-the-committed-config.json`, `backend/tests/retention/`, `docs/concepts/adaptive-pruning.md`, `docs/reference/pipeline-cost.md`
+
+  **The fixture is `every-knob-differs-from-the-committed-config.json`, and the `tuned.json` this row named until 2026-09-12 does not exist.** It is the only file under `tests/fixtures/contracts/app-config/`; corrected before dispatch.
+
+  **The rate this row derives its window from is not written down anywhere, re-measured 2026-09-12 before dispatch.** `docs/reference/pipeline-cost.md` carries no images-per-day figure, and plan 04's hard scope says outright that `image_months` stays `-1` until this plan - so plan 04 never took it. What exists is one total on [`../docs/concepts/adaptive-pruning.md`](../docs/concepts/adaptive-pruning.md) line 181: **488 visuals weighing 6,213,480 bytes against 24,348,280 bytes of day payload in the same tree, 2026-09-12.** A total is not a rate. **So this row takes the rate itself** - one bounded, once-off read over the dated directories under `frontend/public/digest/`, off the daily path, its cost written beside it, per `CLAUDE.md` Guardrail #12's escape hatch and the way row #1 of plan 26 took its own number. Decision 2 below still binds: the derivation is committed beside the number.
+- **Acceptance gates:** `ruff`; `mypy --strict`; export + drift; the full suite; one dispatch producing a dry-run report.
+- **Oracle:** The dry run lists candidates and **every listed path is a rendered visual under a dated directory older than the window** - asserted by pattern over the whole candidate list, with the list's length printed. A dry run that lists nothing proves nothing, so a non-empty list is part of the oracle.
+
+### Decisions
+
+| # | Decision | Authority |
+| --- | --- | --- |
+| 1 | **The committed value is `-1`, not 13.** So this is the first time an age window exists at all, not a tightening from one window to another | C20, verified 2026-09-05 |
+| 2 | The window is derived from a measured rate, and the derivation is committed beside the number. **The rate is taken by this row** - plan 04 never took it, and its hard scope says why | Guardrail #10; corrected 2026-09-12 |
+| 3 | Age only, never size. **A size-triggered prune deletes most on the day the reader has most to read** | Section 9.2 |
+
+### Rejected alternatives
+
+| # | Option | Why rejected | Authority |
+| --- | --- | --- | --- |
+| 1 | Set the window and flip the fuse together | Then the first evidence of what the window selects arrives after the deletion | Fowler |
+
+---
+
+## 4. Row #3 - The fuse comes out, and one run is watched
+
+- **Scope:** `retention.dry_run` becomes `false`; one scheduled run is watched end to end and its numbers recorded.
+- **Files touched:** `config/idhazh.json`, `tests/fixtures/contracts/app-config/tuned.json`, `docs/concepts/adaptive-pruning.md`, `docs/reference/pipeline-cost.md`
+- **Acceptance gates:** the full suite; one dispatch; `idhazh site-weight` before and after; `idhazh check-publication`.
+- **Oracle:** After the run, **every published day still validates and every item that names a visual still has one** - the existing published-assets test, run over the whole corpus. Deletion that orphans a reference is the failure this row exists to avoid, and the site-size delta is the evidence it did something.
+
+### Decisions
+
+| # | Decision | Authority |
+| --- | --- | --- |
+| 1 | This lands **after** the new renderer. Flipping the fuse while the old drawings are the only assets on disk deletes a year of visuals with `max_deletes_per_run: 200` the only bound. **Amended 2026-09-13 by the owner ruling that the reader's browser draws the chart** ([`../docs/architecture/publishing/visuals.md`](../docs/architecture/publishing/visuals.md)). Plan 12 row #1b deletes all 495 committed drawings itself, in one reviewed commit, so by the time this row runs **there is no visual asset left for the prune to select**. The dependency is unchanged and it is now a correctness dependency rather than a safety one: run this row first and the fuse eats a year of drawings that row #1b was going to delete anyway, with the 200-per-run cap the only bound and no record of which day lost what. What this row watches after #1b is a prune whose visual branch has nothing to do, which is a real reading and worth taking - it is the first run where `skipped_by_fuse` means the window rather than the backlog | Row 61, O8; owner ruling 2026-09-13 |
+| 2 | It lands **here** rather than at the end of the group, because the Pages cap is the first budget the chain breaches and every plan from 15 to 18 adds a family of drawings | Carmack, 2026-09-05 |
+| 3 | `skipped_by_fuse` is watched, not `deleted`. `deleted` is capped at 200, so it reads the same on a healthy run and a runaway one | Row 62 |
+| 4 | Both figures are re-measured after the run and written into `docs/reference/pipeline-cost.md` with the date and the corpus they were taken over | Guardrail #10 |
+
+### Rejected alternatives
+
+| # | Option | Why rejected | Authority |
+| --- | --- | --- | --- |
+| 1 | Leave `dry_run` true indefinitely | Then the whole retention subsystem is a report nobody acts on, and the cap arrives anyway | Carmack |
+| 2 | Raise `max_deletes_per_run` to clear the backlog in one run | The fuse exists so that an off-by-one in a date parse cannot eat the archive. Clearing a backlog over several runs is the fuse working | Carmack |
+
+---
+
+## See also
+
+- [`20260902-visual-planner-pseudo-plan.md`](20260902-visual-planner-pseudo-plan.md) - the decision record this group executes.
+- [`20260905-12-readable-visuals-plan.md`](20260905-12-readable-visuals-plan.md) - the previous plan.
+- [`20260905-14-sufficiency-bar-plan.md`](20260905-14-sufficiency-bar-plan.md) - the next plan.
+- [`20260905-04-site-cap-defence-plan.md`](20260905-04-site-cap-defence-plan.md) - where the measurement and the reporting were built.

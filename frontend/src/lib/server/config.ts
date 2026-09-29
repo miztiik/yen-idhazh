@@ -1,0 +1,1077 @@
+/** The published surface's knobs, read at build time.
+ *
+ * Nothing in a component is hardcoded that an operator might reasonably want
+ * different (Guardrail #6).
+ *
+ * Two files, and the split is along who edits them and how often.
+ * `config/appearance.json` owns everything the surface is DRAWN from - the
+ * frame, the tokens, the charts, the icons, the digest and console knobs.
+ * `config/idhazh.json` owns the pipeline, and this module still reads the two
+ * blocks the console needs from it to say whether a run went well.
+ *
+ * The appearance blocks moved on 2026-08-29 and the move is backwards
+ * compatible: a reader prefers `appearance.json` and falls back to the legacy
+ * `ui`, `console` and `assist` blocks in `idhazh.json`, so a checkout that has
+ * not been migrated still resolves (CLAUDE.md section 11).
+ *
+ * Each reader mirrors one block and is named after it. A single reader
+ * returning a mixture would hide which knob came from where, and the next
+ * person to move a knob would have to read this file to find out.
+ */
+
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { REPO_ROOT } from './payload';
+
+export interface UiConfig {
+	sections: string[];
+	theme_default: 'light' | 'dark';
+	/** Where a story's figure sits relative to its text. Nothing reads it yet;
+	 * `trailing` is what `DigestItem.svelte` renders. Declared once, in
+	 * `config/appearance.json` as `digest.visual_side`. */
+	visual_side: 'above' | 'leading' | 'trailing';
+	source_mark: boolean;
+	/** Whether the page folds a group of the same story into one card. On, a story
+	 * that names another as its story is not drawn as its own card and the anchor
+	 * prints the other newsrooms by name. Off restores one card per story, which is
+	 * the revert path. Nothing is unpublished either way. */
+	draw_same_story: boolean;
+	show_filter: boolean;
+	/** How many characters a reader types before an in-place filter narrows a
+	 * list. The day page and the archive share one panel, so they share this. */
+	filter_min_chars: number;
+	/** How long the count beside the field waits before it catches up with the
+	 * list. Zero on the narrowing, a settle on the count: a list redrawing is the
+	 * answer the reader asked for, and a count re-wrapping its own line on every
+	 * letter moves the text under the hand that is typing. */
+	filter_settle_ms: number;
+	/** How many topic pills stay on the row before an auto-created one goes in a
+	 * disclosure. A soft cap: a desk a person put in `config/taxonomy.json` is
+	 * never folded away, so it bounds only the model-proposed desks beside them. */
+	topic_pills_max: number;
+	/** How many stories ahead a desk must be before it takes another desk's place
+	 * on the topic row. The row is redrawn at every publish, so without a margin a
+	 * one-story lead moves a control the reader is pointing at. */
+	pill_move_min: number;
+	/** The most stories a desk may publish and still be called thin. A thin desk
+	 * prints one sentence saying what its sources offered and how much of it was
+	 * too old; every other desk prints nothing. */
+	desk_thin_max: number;
+	/** How long a reader may wait for the rest of a day before the page says one
+	 * sentence about it. The one knob in this block ONLY a browser reads, which
+	 * is why it travels in the prerendered document and `shell_seed_items` does
+	 * not. */
+	payload_slow_ms: number;
+	repo_url: string;
+	site_title: string;
+	tagline: string;
+	read_mark_days: number;
+	archive_page_size: number;
+}
+
+/** What the console needs to say whether a run went well. */
+export interface RunConfig {
+	success_floor_pct: number;
+	/** The most articles one run may publish. The console divides the site's
+	 * headroom by this rather than by an average of the days on disk: a quiet
+	 * day is not evidence the next one will be quiet, and a runway has to be the
+	 * worst case to be worth printing (Guardrail #10). */
+	safety_ceiling_per_run: number;
+	/** When the platform stops a work shard. The ceiling the machine page reads
+	 * `job_seconds` against - 4,208 seconds means nothing until 200 minutes sits
+	 * beside it. */
+	shard_timeout_minutes: number;
+}
+
+/** What the console needs to say how much room a prompt had left.
+ *
+ * One flag of the summarizer entry's `server` block, not the whole of it:
+ * the machine page reads the longest sequence any item recorded against the
+ * window, and a counter
+ * without its ceiling is not a measurement. It is the summarizer's window
+ * because the summarizer is what those shards ran; the visual planner carries
+ * its own block and nothing here draws it.
+ */
+export interface InferenceConfig {
+	n_ctx: number;
+}
+
+/** What the console needs to say how much room the site has left. */
+export interface RetentionConfig {
+	/** Where the build starts warning, below the platform's own ceiling.
+	 * `backend/idhazh/site_weight.py` reads the same number. */
+	site_budget_mb: number;
+}
+
+/** The rate the Machine route prices a run's tokens at, and what was recorded.
+ *
+ * Part of the pipeline's `observability` block, not the whole of it. The price
+ * is here because Guardrail #6 forbids a literal in a component and CLAUDE.md Guardrail
+ * #10's one carve-out requires the figure to say where its rate came from.
+ *
+ * The two switches and the rate are here for the opposite reason: a page whose
+ * ledger is empty has to say **why** it is empty, and "the measurement is
+ * switched off" and "nothing happened" are different facts an operator acts on
+ * differently. Without them every off state reads as a broken pipeline.
+ *
+ * The cache margin is here for a third reason again: the probe sizes its buffer
+ * by it and a machine card decides by it whether a committed copy rate can be
+ * trusted, so a second copy of the number could let the page refuse a row the
+ * probe wrote correctly.
+ *
+ * **Nothing bills us.** These are a hosted provider's prices, and the number the
+ * page draws from them is a counterfactual - what the run would have cost
+ * somewhere else - never an amount owed.
+ */
+export interface ObservabilityConfig {
+	/** ISO 4217, so the page names the currency rather than assuming a symbol. */
+	cost_currency: string;
+	cost_input_per_million: number;
+	cost_output_per_million: number;
+	/** Whether the faithfulness scorer runs at all. */
+	evaluation_enabled: boolean;
+	/** Whether a job records what machine it drew. False is why three panels have
+	 * nothing, and each says so in words that never name the setting. */
+	host_fingerprint: boolean;
+	/** How many times a machine's cache the bandwidth probe's buffer has to be
+	 * before its copy rate is a memory reading. The probe sizes its buffer by it
+	 * and a machine card grades a committed row by it, so it has to be the same
+	 * number in both languages. */
+	host_fingerprint_bandwidth_cache_multiple: number;
+	/** The share of runs the scorer is drawn for. 1.0 measures every run. */
+	sample_rate: number;
+}
+
+/** What the console needs to say how close a feed is to being rested. */
+export interface CollectConfig {
+	availability_strikes_before_rest: number;
+}
+
+/** The two scores a published summary is banded on.
+ *
+ * Only the two the console draws a rule at. The block carries the scorer's own
+ * settings beside them and none of those is a number a chart puts on screen.
+ *
+ * They are here rather than written into the chart because they decide what a
+ * published item says about itself: a reader is told a story matches its source
+ * at or above `band_high_min` and may not match below `band_medium_min`, so an
+ * operator panel that drew its own line would be drawing a threshold no run
+ * applied.
+ */
+export interface EvaluationConfig {
+	band_high_min: number;
+	band_medium_min: number;
+}
+
+export interface SummaryBand {
+	min_source_words: number;
+	target_words_min: number;
+	target_words_max: number;
+}
+
+export interface SummarizeConfig {
+	bands: SummaryBand[];
+}
+
+/** The one visuals knob a console panel prints.
+ *
+ * How many separate figures of one unit an article has to state before a chart
+ * could be drawn from it. The extraction panel names it, and the same value
+ * decides the `chartable` class in `backend/idhazh/elements.py`, so a reader of
+ * the panel and the pass being reported cannot disagree about the floor.
+ */
+export interface VisualsConfig {
+	min_chart_points: number;
+}
+
+/** The band the merge line may move in, and the clamps that shape how it moves.
+ *
+ * Only the keys a console panel draws. The block carries sixteen more - the
+ * gates, the judge's own limits, the pair budget, the daily caps - and none of
+ * them is a number a chart puts on screen, so none of them is declared here.
+ * `band_low` and `band_high` are the score axis; `step_change_multiple` is what
+ * the guard fires against. The envelope behind the applied line is drawn from
+ * the fitted ROW rather than from config, because it is the cap the run used
+ * and not the cap the file holds today.
+ */
+export interface SimilarityConfig {
+	/** The lowest score the record holds a slot for. The bottom of the axis. */
+	band_low: number;
+	/** The top of the band. 1.00, because a cosine goes no higher. */
+	band_high: number;
+	/** The furthest the line may fall in one day, as a count of slots, and the
+	 * width of a slot. The fall cap is the product: the contract derives it the
+	 * same way rather than storing it, so the slot count is the only number set. */
+	max_down_bins: number;
+	bin_width: number;
+	/** What share of judged two-story pairs the fit leaves above the line. The
+	 * target the precision line is drawn against. */
+	discard_share: number;
+	/** How many times the typical daily shift a day has to beat before the guard
+	 * holds the line. On the row rather than on the chart, so a reader comparing
+	 * two days is comparing one question. */
+	step_change_multiple: number;
+	/** How often the two orders may disagree before the run holds. The lower of
+	 * the two markers on the agreement plot. */
+	disagreement_max: number;
+	/** What share of readings may be UNCLEAR before the run holds. The top of the
+	 * agreement axis, so a rate cannot leave the chart. */
+	unclear_max: number;
+	/** The three gates, as the counts the record has to reach. */
+	minimum_negatives: number;
+	minimum_above_line: number;
+	minimum_days: number;
+}
+
+export interface ConsoleConfig {
+	default_window_days: number;
+	/** The spans the window control offers, ascending. `default_window_days` is
+	 * one of them - the contract refuses a config where it is not. */
+	window_presets: number[];
+	today_anchor: 'right' | 'centre';
+	/** Whole UTC days the record's day may trail the reader's before the
+	 * sentence under the strip stops saying how complete the record is and says
+	 * how many days are missing. It decides when the count is said, never what
+	 * it counts. */
+	completeness_grace_days: number;
+	pan_days: number;
+	zoom_factor: number;
+	min_window_days: number;
+	max_window_days: number;
+	min_attempts_for_rate: number;
+	/** How many times the discard share the precision axis reaches. A bare 10 in
+	 * a component is a hard-coded axis, and this one has a reason worth writing
+	 * down: the fit aims for the discard share, and ten times it shows the target
+	 * and a tenfold overshoot on one fixed scale. */
+	precision_axis_multiple: number;
+	/** The grain the faithfulness plot's value axis floor rounds down to, and the
+	 * headroom it leaves under the lowest point drawn. A floor sitting exactly on
+	 * the lowest point puts that day's mark on the axis line, where it reads as a
+	 * missing day rather than as the worst one. */
+	faithfulness_axis_step: number;
+	/** The highest that floor may rise to. Without it a fortnight that never left
+	 * the nineties fills the panel with a three-point wobble and teaches an
+	 * operator that a normal day is an incident. The floor's LOWER bound is not a
+	 * knob: it is the doubt threshold, because below that every summary carries
+	 * the same band and there is nothing left to zoom into. */
+	faithfulness_axis_floor_max: number;
+	/** The size a console chart is drawn at on the server, before a script
+	 * re-measures the container. Declared once, in `config/appearance.json`. */
+	chart_height: number;
+	chart_width: number;
+	/** How long a reserved console block stays still before it shimmers, in
+	 * milliseconds. A fetch that lands inside it never animates at all. 400 is a
+	 * declared estimate and not a measurement - see `design-system.md`. */
+	shimmer_after_ms: number;
+	failure_list_max: number;
+	/** How many sources the failure section ranks by articles lost, before the
+	 * tail sentence. */
+	source_rows: number;
+	/** How many failing feeds the feed section lists, before the tail sentence. */
+	feed_rows: number;
+	/** How many summaries the band section names before the tail sentence. */
+	band_outlier_rows: number;
+	/** How many sources the Summaries route ranks by the summaries its checker
+	 * doubted, before the tail sentence. */
+	doubt_rows: number;		/** How many items the run timeline draws as bars, in start order, before the
+		 * tail sentence. A cap on the drawing and never on the arithmetic. */
+		timeline_bars: number;	/** The span the chart retirement rule is stated over. Under it the
+	 * section prints the rule's own span and no median. */
+	chart_rule_days: number;
+	/** Router minutes per published chart that retires chart drawing. */
+	chart_minutes_target: number;
+	/** The share of a day's published items that must carry a chart, in whole percent. */
+	chart_coverage_pct: number;
+	/** Recorded job placements needed before the machine counts are drawn as bars.
+	 * Under it the panel lists them in words rather than drawing a distribution
+	 * that is not one. A declared estimate - see `console.py`. */
+	fleet_min_rows: number;
+	/** Machine kinds that keep a bar of their own on the fleet trend before the
+	 * rest fold into one named row. Four, because a fifth bar in a day band goes
+	 * under a pixel at the widest span the control offers - see `console.py`. */
+	fleet_top_kinds: number;
+	/** Distinct machine kinds that must carry a bandwidth reading before bandwidth
+	 * may be plotted against decode speed. Nothing plots it today. */
+	bandwidth_min_kinds: number;
+	/** Machines that get a colour of their own before the rest fold into one row
+	 * named in words. The eighth chart stop is reserved for an unrecorded machine. */
+	machine_colour_stops: number;
+	/** The share of an interval the host gave to another tenant's machine at which
+	 * that day is drawn as a filled tile. A declared estimate - see `console.py`. */
+	processor_lost_pct_marked: number;
+	/** The share at which the headline sentence names that day as its worst case.
+	 * Anchored on a tenth of a work shard's timeout - see `console.py`. */
+	processor_lost_pct_named: number;
+	/** Times the model server went to disk for memory it expected to be resident,
+	 * away from the first item of a shard, before that day's tile fills. */
+	model_disk_reads_marked: number;
+	/** The same count that puts the day in the headline sentence. Equal to the
+	 * mark, because a signal whose expected value is zero has no spread to split. */
+	model_disk_reads_named: number;
+	/** Which percentile of an article's context use a run draws beside its largest. */
+	context_high_percentile: number;
+	/** The word the model server uses for a reply that ran out of room. */
+	context_cut_off_reason: string;
+}
+
+/** One heading on a console route, and the panels under it, in drawn order.
+ *
+ * Not a field of `ConsoleConfig`, and the omission is the point: whatever
+ * `consoleConfig()` returns is inlined into all five prerendered console
+ * documents, and a route has no use for another route's running order. Each
+ * route reads its own list through `panelGroupsFor`.
+ *
+ * `ConsolePanelGroup` in `backend/idhazh/contracts/appearance_config.py`, which
+ * is where what each key means is written.
+ */
+export interface ConsolePanelGroup {
+	id: string;
+	title: string;
+	panels: string[];
+}
+
+type PanelGroups = Record<string, ConsolePanelGroup[]>;
+
+/** What on-device archive search reads, keeps and shows.
+ *
+ * **Four fields, and the `assist` block in `config/` holds eight.** Whatever
+ * `assistConfig()` returns is inlined into the prerendered `/archive/`
+ * document, so a knob no component opens would ride to every reader who ever
+ * loads that page. The four that are not here belong to the pipeline:
+ * `recall_min` and `eval_corpus_through` are the retrieval gate's, read by
+ * `backend/tests/test_retrieval_eval.py`; `max_tokens` and
+ * `min_readable_letter_share` are the encoder's, read by
+ * `backend/idhazh/embed.py`.
+ *
+ * The browser needs its own token cap and holds one in `$lib/assist/loader.ts`,
+ * hardcoded. That is a second copy of one number and it is a real defect, but
+ * it is not this one: nothing on the page reads `assist.max_tokens`, so the
+ * copy that ships in the document today is dead weight either way.
+ *
+ * `assistConfig()` keeps exactly the fields declared here and drops the rest.
+ * A keep-list rather than a strip-list, because the two fail in opposite
+ * directions: a strip-list has to be extended every time a backend knob lands
+ * in the block, and when somebody forgets, the knob ships to every reader in
+ * silence. A keep-list forgets the other way - a new browser knob added to
+ * `config/appearance.json` and not declared here is dropped - and TypeScript
+ * refuses the component that tries to read it. One failure is caught by the
+ * compiler; the other is caught by nobody.
+ *
+ * The five `model_` keys added on 2026-09-10 are the case that keep-list was
+ * written for. They are read at BUILD time by `vite.config.ts` and
+ * `svelte.config.js`, and one of them is roughly 600 bytes of hex. Declared
+ * here they would ride in the prerendered `/archive/` document and its
+ * `__data.json` twin, twice, against a page-weight ceiling of 7,553 gzipped
+ * bytes - for a value no component reads. Undeclared, they are dropped without
+ * anybody having to remember to drop them.
+ */
+export interface AssistConfig {
+	similarity_floor: number;
+	result_limit: number;
+	search_months: number;
+	search_min_days: number;
+}
+
+/** How wide the page is, and where the reading measure lives.
+ *
+ * The measure is a property of a text element and never of the shell. Putting
+ * it on the shell is the defect behind the 2026-08-28 measurement: one
+ * `max-w-2xl` on the root layout gave the whole application a paragraph's
+ * width, and the page used 40.6 percent of a 1536px screen.
+ */
+export interface FrameConfig {
+	reading_max_px: number;
+	console_max_px: number;
+	measure_ch: number;
+	gutter_min_px: number;
+	gutter_max_px: number;
+	/** Exactly three, ascending. A breakpoint must earn a structural change. */
+	breakpoints_px: [number, number, number];
+	/** The three column zones the reading page draws beside its prose, in rem so
+	 * every one of them grows with the reader's own font size. Read by
+	 * `scripts/build-frame-css.mjs`, not by a component: a column width has to be
+	 * right on the first painted frame. */
+	zone_mark_rem: number;
+	zone_rail_rem: number;
+	zone_aside_rem: number;
+}
+
+/** What the surface is allowed to draw with. */
+export interface ThemeConfig {
+	gradient_enabled: boolean;
+	elevation_enabled: boolean;
+	display_face_enabled: boolean;
+	surface_tint_alpha: number;
+	/** `--movement-good` and `--movement-bad`, one value per theme. Read by
+	 * `scripts/build-frame-css.mjs`, not by a component: a colour that has to be
+	 * right on the first painted frame cannot be injected from a layout. */
+	movement_good_light: string;
+	movement_bad_light: string;
+	movement_good_dark: string;
+	movement_bad_dark: string;
+}
+
+/** How a chart is drawn, and what it does when a pointer reaches it. */
+export interface ChartConfig {
+	height_px: number;
+	/** The width the SERVER draws at. The client re-measures once a script runs. */
+	width_px: number;
+	hover_readout: boolean;
+	/** The widest the readout strip under a plot may be, as a share of that plot. */
+	readout_max_share: number;
+	palette: 'categorical' | 'sequential';
+	tick_density: number;
+	sparkline_height_px: number;
+}
+
+export interface IconsConfig {
+	size_px: number;
+	tint_mode: 'semantic' | 'mono';
+	topic_icons_enabled: boolean;
+}
+
+export interface MotionConfig {
+	enabled: boolean;
+	duration_fast_ms: number;
+	duration_base_ms: number;
+}
+
+const DEFAULTS: UiConfig = {
+	sections: ['notice', 'leads', 'topics', 'items'],
+	theme_default: 'dark',
+	visual_side: 'trailing',
+	source_mark: true,
+	draw_same_story: true,
+	show_filter: true,
+	filter_min_chars: 2,
+	filter_settle_ms: 120,
+	topic_pills_max: 5,
+	pill_move_min: 2,
+	desk_thin_max: 12,
+	payload_slow_ms: 1200,
+	repo_url: 'https://github.com/miztiik/yen-idhazh',
+	site_title: 'yen-idhazh',
+	tagline: 'A daily digest that checks its own work.',
+	read_mark_days: 14,
+	archive_page_size: 25
+};
+
+const RUN_DEFAULTS: RunConfig = {
+	success_floor_pct: 70,
+	safety_ceiling_per_run: 80,
+	shard_timeout_minutes: 200
+};
+const VISUALS_DEFAULTS: VisualsConfig = { min_chart_points: 3 };
+// The same four values `SimilarityThresholdConfig` declares in the contract, so
+// a checkout with no config file draws the axis the pipeline would have fitted
+// against rather than an axis this file invented.
+const SIMILARITY_DEFAULTS: SimilarityConfig = {
+	band_low: 0.88,
+	band_high: 1.0,
+	max_down_bins: 10,
+	bin_width: 0.001,
+	discard_share: 0.03,
+	step_change_multiple: 5,
+	disagreement_max: 0.15,
+	unclear_max: 0.35,
+	minimum_negatives: 200,
+	minimum_above_line: 30,
+	minimum_days: 10
+};
+// `SameStoryConfig.floor_min`'s own default, for a checkout with no config file.
+const SAME_STORY_FLOOR = 0.94;
+// `SameStoryConfig`'s own default for the one term of the score. The whole of
+// it on the cosine, which is how the floor above was measured and now the only
+// legal value.
+const SAME_STORY_WEIGHTS = { cosine_weight: 1.0 };
+// The value a checkout with no config file runs on. `config/models/` pins
+// `--ctx-size` at 65536 and every real page reads that; this only fires for a
+// checkout with no model file at all, and such a checkout summarizes nothing.
+// Naming the committed window here would have the console state a window the
+// unconfigured pipeline does not use.
+const INFERENCE_DEFAULTS: InferenceConfig = { n_ctx: 8192 };
+const RETENTION_DEFAULTS: RetentionConfig = { site_budget_mb: 800 };
+// The same three values `ObservabilityConfig` declares in the contract, so a
+// checkout with no config file prices a run at the documented starting rate
+// rather than at nothing (section 1a).
+const OBSERVABILITY_DEFAULTS: ObservabilityConfig = {
+	cost_currency: 'USD',
+	cost_input_per_million: 0.2,
+	cost_output_per_million: 0.6,
+	evaluation_enabled: true,
+	host_fingerprint: true,
+	host_fingerprint_bandwidth_cache_multiple: 2,
+	sample_rate: 1
+};
+const COLLECT_DEFAULTS: CollectConfig = { availability_strikes_before_rest: 5 };
+const EVALUATION_DEFAULTS: EvaluationConfig = { band_high_min: 0.8, band_medium_min: 0.5 };
+const SUMMARIZE_DEFAULTS: SummarizeConfig = {
+	bands: [
+		{ min_source_words: 0, target_words_min: 30, target_words_max: 45 },
+		{ min_source_words: 60, target_words_min: 45, target_words_max: 80 },
+		{ min_source_words: 700, target_words_min: 70, target_words_max: 130 },
+		{ min_source_words: 2000, target_words_min: 95, target_words_max: 160 },
+		{ min_source_words: 4000, target_words_min: 120, target_words_max: 200 }
+	]
+};
+const CONSOLE_DEFAULTS: ConsoleConfig = {
+	default_window_days: 30,
+	window_presets: [1, 7, 14, 30, 90],
+	today_anchor: 'right',
+	completeness_grace_days: 1,
+	pan_days: 7,
+	zoom_factor: 1.5,
+	min_window_days: 1,
+	max_window_days: 366,
+	min_attempts_for_rate: 5,
+	precision_axis_multiple: 10,
+	faithfulness_axis_step: 5,
+	faithfulness_axis_floor_max: 75,
+	chart_height: 220,
+	chart_width: 760,
+	shimmer_after_ms: 400,
+	failure_list_max: 25,
+	source_rows: 10,
+	feed_rows: 10,
+	band_outlier_rows: 10,
+	doubt_rows: 10,
+	timeline_bars: 120,
+	chart_rule_days: 14,
+	chart_minutes_target: 6,
+	chart_coverage_pct: 5,
+	fleet_min_rows: 160,
+	fleet_top_kinds: 4,
+	bandwidth_min_kinds: 3,
+	machine_colour_stops: 7,
+	processor_lost_pct_marked: 1.0,
+	processor_lost_pct_named: 10.0,
+	model_disk_reads_marked: 1,
+	model_disk_reads_named: 1,
+	context_high_percentile: 99.0,
+	context_cut_off_reason: 'length'
+};
+/** The running order a fresh clone draws, and the one the committed config
+ * repeats. Four headings on Hardware, each naming a decision an operator takes
+ * rather than a time grain, because a grain is a fact about one panel and the
+ * panel says it; one untitled group on Pipelines, because what that route
+ * needed was an order rather than headings. The first panel of the first group
+ * is the one that verdicts the rest. */
+const PANEL_GROUP_DEFAULTS: PanelGroups = {
+	pipelines: [
+		{
+			id: 'pipelines',
+			title: '',
+			panels: [
+				'at-a-glance',
+				'run-health',
+				'site-cost-per-item',
+				'failure-mix',
+				'item-time-split',
+				'throughput-viewport',
+				'stage-timings',
+				'item-cost',
+				'run-timeline',
+				'chart-drawing',
+				'extraction'
+			]
+		}
+	],
+	machine: [
+		{
+			id: 'what-the-machine-was-doing',
+			title: 'What the machine was doing',
+			panels: [
+				'two-clocks',
+				'processor-lost',
+				'disk-reads',
+				'machine-cards',
+				'reading-against-writing',
+				'platform-mix'
+			]
+		},
+		{
+			id: 'where-the-time-went',
+			title: 'Where the time went',
+			panels: ['shard-board', 'tail-trend']
+		},
+		{
+			id: 'how-close-to-the-limits',
+			title: 'How close we are to the limits',
+			panels: ['memory-board', 'memory-held', 'context-headroom']
+		},
+		{
+			id: 'what-the-model-spends',
+			title: 'What the model spends',
+			panels: ['article-cost', 'prompt-reuse', 'read-against-written', 'counterfactual-cost']
+		}
+	]
+};
+const ASSIST_DEFAULTS: AssistConfig = {
+	similarity_floor: 0.35,
+	result_limit: 10,
+	search_months: 1,
+	search_min_days: 7
+};
+const FRAME_DEFAULTS: FrameConfig = {
+	reading_max_px: 1280,
+	console_max_px: 1600,
+	measure_ch: 68,
+	gutter_min_px: 16,
+	gutter_max_px: 32,
+	breakpoints_px: [640, 1024, 1400],
+	zone_mark_rem: 1.75,
+	zone_rail_rem: 14,
+	zone_aside_rem: 18
+};
+const THEME_DEFAULTS: ThemeConfig = {
+	gradient_enabled: true,
+	elevation_enabled: true,
+	display_face_enabled: true,
+	surface_tint_alpha: 0.07,
+	movement_good_light: '#2f6f5e',
+	movement_bad_light: '#96453a',
+	movement_good_dark: '#7fc9ae',
+	movement_bad_dark: '#e3a396'
+};
+const CHART_DEFAULTS: ChartConfig = {
+	height_px: 220,
+	width_px: 760,
+	hover_readout: true,
+	readout_max_share: 1,
+	palette: 'categorical',
+	tick_density: 6,
+	sparkline_height_px: 36
+};
+const ICONS_DEFAULTS: IconsConfig = {
+	size_px: 16,
+	tint_mode: 'semantic',
+	topic_icons_enabled: true
+};
+const MOTION_DEFAULTS: MotionConfig = {
+	enabled: true,
+	duration_fast_ms: 120,
+	duration_base_ms: 200
+};
+
+interface RawConfig {
+	ui?: DigestBlock;
+	run?: Partial<RunConfig>;
+	retention?: Partial<RetentionConfig>;
+	collect?: Partial<CollectConfig>;
+	summarize?: Partial<SummarizeConfig>;
+	console?: ConsoleBlock;
+	assist?: Partial<AssistConfig>;
+	evaluation?: Partial<EvaluationConfig>;
+	observability?: Partial<ObservabilityConfig>;
+	visuals?: Partial<VisualsConfig>;
+	/** The one `ledger` knob the site reads. */
+	ledger?: { engine_extension_repository?: string };
+	/** Where the merge line's own block sits. Nested under `same_story` rather
+	 * than flat, because a knob whose legal value depends on another knob's value
+	 * belongs where a validator can see both. */
+	assemble?: {
+		same_story?: {
+			floor_min?: number;
+			cosine_weight?: number;
+			adaptive_dedup_threshold?: Partial<SimilarityConfig>;
+		};
+	};
+	/** Which file under `config/models/` holds the active model. The whole
+	 * model left `idhazh.json` on 2026-09-14; this names where it went. */
+	models_file?: string;
+}
+
+/** The active model's own file. Only the one flag a console panel reads.
+ *
+ * The key is llama-server's own spelling, because that is what the file
+ * carries: an entry's `server` block is the flags the binary is started with,
+ * emitted verbatim. */
+interface RawModels {
+	summarizer?: { server?: Record<string, unknown> };
+}
+
+/** Keys the `digest` block carries that no page reads.
+ *
+ * Whatever `uiConfig()` returns is inlined into every prerendered document, so
+ * a number no component opens would ride to every reader on every page for
+ * ever. `shell_seed_items` is read by the build alone, and so is
+ * `archive_recent_days` - the archive's day list is decided in its `load` and
+ * the page draws what it is handed. `archive_window_days` is the span the
+ * archive's window control opens on, read the same way in the archive's `load`
+ * so it never rides to a page that has no such control. The six
+ * leading-block
+ * knobs are read by the pipeline, which decides the block at assemble and
+ * publishes the answer on the day - the page draws what it is handed and
+ * re-decides nothing. The four `offline_` knobs are read by
+ * `scripts/build-worker-switch.mjs`, which bakes them into the service worker
+ * and into the file that retires it.
+ * `items_per_topic` is retired and read by nothing at all.
+ */
+const BUILD_ONLY_KEYS = [
+	'shell_seed_items',
+	'archive_recent_days',
+	'archive_window_days',
+	'items_per_topic',
+	'leading_stories',
+	'leading_per_desk',
+	'leading_min',
+	'lead_cluster_floor',
+	'lead_shared_subject_weight',
+	'lead_max_yesterday',
+	'offline_version',
+	'offline_retired_through',
+	'offline_days_kept',
+	'offline_bytes_kept'
+] as const;
+
+/** The `digest` block: everything `UiConfig` holds, plus the knobs
+ * `uiConfig()` deliberately leaves out of what it hands a browser. */
+type DigestBlock = Partial<UiConfig> &
+	Partial<Record<(typeof BUILD_ONLY_KEYS)[number], number>>;
+
+/** The `console` block: everything `ConsoleConfig` holds, plus the running
+ * order, which `consoleConfig()` deliberately leaves out of what it inlines.
+ * The block also carries `judged_panel_ids` and `plot_min_fill_share`, which
+ * only the sufficiency specs read, straight from the file - so no type here
+ * names them and `consoleConfig()` leaves them out too. */
+type ConsoleBlock = Partial<ConsoleConfig> & { panel_groups?: PanelGroups };
+
+interface RawAppearance {
+	digest?: DigestBlock;
+	console?: ConsoleBlock;
+	assist?: Partial<AssistConfig>;
+	frame?: Partial<FrameConfig>;
+	theme?: Partial<ThemeConfig>;
+	chart?: Partial<ChartConfig>;
+	icons?: Partial<IconsConfig>;
+	motion?: Partial<MotionConfig>;
+}
+
+function readJson<T>(...segments: string[]): T | null {
+	const path = join(REPO_ROOT, ...segments);
+	if (!existsSync(path)) return null;
+	return JSON.parse(readFileSync(path, 'utf8')) as T;
+}
+
+/** Freeze a parsed file whole, not just its top level.
+ *
+ * A block the merge hands out by reference - `summarize.bands`,
+ * `frame.breakpoints_px`, `digest.sections` - is now the same object on every
+ * call. A caller that sorted or pushed in place would move a knob for every
+ * later reader on the same build, and nothing on the page would look wrong.
+ * Freezing turns that into a throw at the line that does it.
+ */
+function frozen<T>(value: T): T {
+	if (value !== null && typeof value === 'object') {
+		for (const held of Object.values(value as Record<string, unknown>)) frozen(held);
+		Object.freeze(value);
+	}
+	return value;
+}
+
+/** Read, parse and freeze one config file the first time it is asked for.
+ *
+ * A build reads a file nothing rewrites while it runs, so parsing it again for
+ * every accessor buys an answer already held: `config/idhazh.json` is opened by
+ * ten accessors and every route's `load` asks one of them something.
+ *
+ * What that costs, stated rather than hidden: the parse is held for the life of
+ * the process, so a config file edited part-way through a build is not seen by
+ * the rest of it. That is the same rule the build already runs under - a source
+ * edit during compilation cannot certify the output either.
+ */
+function once<T extends object>(...segments: string[]): () => T {
+	let held: T | undefined;
+	return () => {
+		if (held === undefined) held = frozen(readJson<T>(...segments) ?? ({} as T));
+		return held;
+	};
+}
+
+/** The pipeline file, or nothing. A fresh clone runs on the defaults (section 1a). */
+const raw = once<RawConfig>('config', 'idhazh.json');
+
+/** The appearance file, or nothing.
+ *
+ * Absent on a checkout taken before 2026-08-29, which is exactly the case the
+ * fallback below exists for.
+ */
+const appearance = once<RawAppearance>('config', 'appearance.json');
+
+/** The active model's file, found by following the pointer and never by name.
+ *
+ * Read the same way `once` reads a fixed path, but the path is a value rather
+ * than a literal: a build that spelled the filename would keep reading the old
+ * model on the day somebody swapped the pointer, and would show a context
+ * window the run never used.
+ */
+let heldModels: RawModels | undefined;
+function models(): RawModels {
+	if (heldModels === undefined) {
+		const pointer = raw().models_file;
+		const read =
+			pointer === undefined ? null : readJson<RawModels>('config', ...pointer.split('/'));
+		heldModels = frozen(read ?? ({} as RawModels));
+	}
+	return heldModels;
+}
+
+/** Three layers, most specific last: defaults, the legacy block, the new file.
+ *
+ * The legacy block sits in the middle rather than being ignored, so a knob a
+ * migrated file does not mention still resolves to whatever `idhazh.json` said
+ * rather than snapping back to a default nobody chose. That is the whole of the
+ * read-side migration (CLAUDE.md section 11), and it is exported so a test can
+ * drive it in both directions without touching the disk.
+ */
+export function mergeLayers<T extends object>(
+	defaults: T,
+	legacy: Partial<T> | undefined,
+	current: Partial<T> | undefined
+): T {
+	return { ...defaults, ...(legacy ?? {}), ...(current ?? {}) };
+}
+
+export function uiConfig(): UiConfig {
+	const ui = mergeLayers(DEFAULTS, raw().ui, appearance().digest) as DigestBlock;
+	// These share the block and must not ride along - see BUILD_ONLY_KEYS.
+	for (const key of BUILD_ONLY_KEYS) delete ui[key];
+	return ui as UiConfig;
+}
+
+/** How many of a day's stories a prerendered document carries.
+ *
+ * Read on its own rather than through `uiConfig()`, because it is the one knob
+ * in the `digest` block no browser reads: whatever `uiConfig()` returns is
+ * inlined into every prerendered document, so a build-only number put there
+ * would ride to every reader on every page for ever.
+ *
+ * The fallback is the same number `UiConfig.shell_seed_items` defaults to, and
+ * `backend/tests/contracts/` fails if the two copies drift.
+ */
+const SHELL_SEED_ITEMS = 15;
+
+export function shellSeedItems(): number {
+	return appearance().digest?.shell_seed_items ?? raw().ui?.shell_seed_items ?? SHELL_SEED_ITEMS;
+}
+
+/** How many stories the day's leading block draws.
+ *
+ * Read on its own for the same reason `shell_seed_items` is: the pipeline
+ * decides the block at assemble and publishes the answer on the day, so no
+ * browser is ever told the number.
+ *
+ * The day route's seed is the head of the day UNION its leads, because a lead
+ * is chosen across the whole day and need not sit inside a prefix. So this is
+ * the second term of what a dated document may carry, and
+ * `frontend/tests/payload-weight.spec.ts` is the guard that reads it.
+ *
+ * The fallback is the same number `UiConfig.leading_stories` defaults to, and
+ * `backend/tests/contracts/` fails if the two copies drift.
+ */
+const LEADING_STORIES = 5;
+
+export function leadingStories(): number {
+	return appearance().digest?.leading_stories ?? raw().ui?.leading_stories ?? LEADING_STORIES;
+}
+
+/** How many of the newest published days the archive lists as rows of their own.
+ *
+ * Read on its own for the same reason `shell_seed_items` is: the archive's
+ * `load` decides the day list at build time and hands the page the answer, so
+ * a browser is never told the number. Every other day is inside its month.
+ *
+ * The fallback is the same number `UiConfig.archive_recent_days` defaults to,
+ * and `backend/tests/contracts/` fails if the two copies drift.
+ */
+const ARCHIVE_RECENT_DAYS = 14;
+
+export function archiveRecentDays(): number {
+	return (
+		appearance().digest?.archive_recent_days ??
+		raw().ui?.archive_recent_days ??
+		ARCHIVE_RECENT_DAYS
+	);
+}
+
+/** How many days back the archive's browse list opens on.
+ *
+ * The window the reader can widen or narrow over `console.window_presets`.
+ * Read on its own like `archive_recent_days`, so a browser is never told the
+ * number on a page that has no window control - only the archive's `load`
+ * reads it, and only the archive draws the control.
+ *
+ * The fallback is the same number `UiConfig.archive_window_days` defaults to,
+ * and the contract refuses a value that is not one of `console.window_presets`.
+ */
+const ARCHIVE_WINDOW_DAYS = 30;
+
+export function archiveWindowDays(): number {
+	return (
+		appearance().digest?.archive_window_days ??
+		raw().ui?.archive_window_days ??
+		ARCHIVE_WINDOW_DAYS
+	);
+}
+
+export function runConfig(): RunConfig {
+	return { ...RUN_DEFAULTS, ...(raw().run ?? {}) };
+}
+
+/** The band and the clamps the merge-line chart draws against.
+ *
+ * Read off the committed config rather than off the data, because the axis is
+ * the point: after the first fortnight the line moves under 0.002 a day, and an
+ * axis fitted to the data would fill the panel with a two-thousandth move and
+ * teach an operator that a normal day is an incident.
+ */
+export function similarityConfig(): SimilarityConfig {
+	return {
+		...SIMILARITY_DEFAULTS,
+		...(raw().assemble?.same_story?.adaptive_dedup_threshold ?? {})
+	};
+}
+
+/** The committed merge line, before any fit has moved it.
+ *
+ * What the chart draws a rule at on a day nothing has been fitted: a panel that
+ * opened with a blank box would say the line does not exist, when in fact every
+ * published day so far was grouped at this number.
+ */
+export function committedFloor(): number {
+	return raw().assemble?.same_story?.floor_min ?? SAME_STORY_FLOOR;
+}
+
+/** What the one term of the score is worth, before any fit has moved it.
+ *
+ * The fallback the holdout panel scores under on a day no fit has run. A fitted
+ * row carries its own weight and it wins, because the margin has to be read
+ * under the ruler the line was set with rather than under the one the config
+ * happens to hold today.
+ */
+export function committedWeights(): { cosine_weight: number } {
+	const block = raw().assemble?.same_story;
+	return {
+		cosine_weight: block?.cosine_weight ?? SAME_STORY_WEIGHTS.cosine_weight
+	};
+}
+
+/** The visual planner's floor, and only that.
+ *
+ * One knob rather than the whole `visuals` block, because whatever this returns
+ * is inlined into the prerendered console: `min_chart_points` is the only
+ * visuals value a panel prints, and it prints it because a threshold stated in
+ * prose and set in config drifts apart the first time the config moves.
+ */
+export function visualsConfig(): VisualsConfig {
+	return { min_chart_points: raw().visuals?.min_chart_points ?? VISUALS_DEFAULTS.min_chart_points };
+}
+
+/** Where the query engine downloads its add-ons; `''` leaves the engine's built-in address.
+ *  The page's `connect-src` reads the same key in `asset-base.js`, so one edit moves both. */
+export function engineExtensionRepository(): string {
+	const value = raw().ledger?.engine_extension_repository;
+	return typeof value === 'string' ? value : '';
+}
+
+export function inferenceConfig(): InferenceConfig {
+	const declared = models().summarizer?.server?.['--ctx-size'];
+	return typeof declared === 'number' ? { n_ctx: declared } : { ...INFERENCE_DEFAULTS };
+}
+
+export function retentionConfig(): RetentionConfig {
+	return { ...RETENTION_DEFAULTS, ...(raw().retention ?? {}) };
+}
+
+export function observabilityConfig(): ObservabilityConfig {
+	return { ...OBSERVABILITY_DEFAULTS, ...(raw().observability ?? {}) };
+}
+
+export function collectConfig(): CollectConfig {
+	return { ...COLLECT_DEFAULTS, ...(raw().collect ?? {}) };
+}
+
+/** The two band thresholds, and only those.
+ *
+ * One knob pair rather than the whole `evaluation` block, for the reason
+ * `visualsConfig()` takes one knob: whatever this returns is inlined into the
+ * prerendered console, and these two are the only values in the block a panel
+ * draws.
+ */
+export function evaluationConfig(): EvaluationConfig {
+	return { ...EVALUATION_DEFAULTS, ...(raw().evaluation ?? {}) };
+}
+
+export function summarizeConfig(): SummarizeConfig {
+	return { ...SUMMARIZE_DEFAULTS, ...(raw().summarize ?? {}) };
+}
+
+export function consoleConfig(): ConsoleConfig {
+	const merged = mergeLayers(CONSOLE_DEFAULTS, raw().console, appearance().console);
+	// Whatever this returns is inlined into all five prerendered console
+	// documents, so it keeps the declared interface and nothing else. The block
+	// also holds the running order, which each route reads for itself - see the
+	// note on `ConsolePanelGroup` - and a knob no page reads would otherwise ride
+	// to every one of them. `CONSOLE_DEFAULTS` names every field of the
+	// interface, so there is no second list here to forget to update.
+	const kept = {} as Record<keyof ConsoleConfig, unknown>;
+	for (const key of Object.keys(CONSOLE_DEFAULTS) as (keyof ConsoleConfig)[]) {
+		kept[key] = merged[key];
+	}
+	return kept as ConsoleConfig;
+}
+
+/** The groups one console route draws, in order, refusing a list it cannot draw.
+ *
+ * `drawn` is the route's own set of panel ids. A config that names a panel the
+ * route does not implement, or leaves one out, fails the build here rather than
+ * dropping a panel off the page in silence - a missing panel renders as nothing
+ * at all, and nothing is exactly what an empty window looks like.
+ */
+export function panelGroupsFor(route: string, drawn: readonly string[]): ConsolePanelGroup[] {
+	const configured = appearance().console?.panel_groups ?? raw().console?.panel_groups;
+	const groups = (configured ?? PANEL_GROUP_DEFAULTS)[route] ?? [];
+	const named = groups.flatMap((group) => group.panels);
+	const missing = drawn.filter((panel) => !named.includes(panel));
+	const unknown = named.filter((panel) => !drawn.includes(panel));
+	if (missing.length > 0 || unknown.length > 0) {
+		throw new Error(
+			`console.panel_groups.${route} does not match the route: ` +
+				`${missing.length} panel(s) it draws are unplaced [${missing.join(', ')}], ` +
+				`${unknown.length} named panel(s) it does not draw [${unknown.join(', ')}]`
+		);
+	}
+	return groups;
+}
+
+export function assistConfig(): AssistConfig {
+	const merged = mergeLayers(ASSIST_DEFAULTS, raw().assist, appearance().assist);
+	// The declared interface IS the list - see the note on AssistConfig for why
+	// this keeps rather than strips. `ASSIST_DEFAULTS` names every field of it,
+	// so there is no second list here to forget to update.
+	const kept = {} as AssistConfig;
+	for (const key of Object.keys(ASSIST_DEFAULTS) as (keyof AssistConfig)[]) {
+		kept[key] = merged[key];
+	}
+	return kept;
+}
+
+export function frameConfig(): FrameConfig {
+	return { ...FRAME_DEFAULTS, ...(appearance().frame ?? {}) };
+}
+
+export function themeConfig(): ThemeConfig {
+	return { ...THEME_DEFAULTS, ...(appearance().theme ?? {}) };
+}
+
+export function chartConfig(): ChartConfig {
+	return { ...CHART_DEFAULTS, ...(appearance().chart ?? {}) };
+}
+
+export function iconsConfig(): IconsConfig {
+	return { ...ICONS_DEFAULTS, ...(appearance().icons ?? {}) };
+}
+
+export function motionConfig(): MotionConfig {
+	return { ...MOTION_DEFAULTS, ...(appearance().motion ?? {}) };
+}

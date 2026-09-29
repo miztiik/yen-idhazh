@@ -1,0 +1,24 @@
+{
+  "version": "2026-08-29",
+  "source": "lucide",
+  "licence": "ISC",
+  "icons": [
+    "archive",
+    "band-high",
+    "band-low",
+    "band-medium",
+    "clock-alert",
+    "console",
+    "external",
+    "read-aloud",
+    "search",
+    "theme-dark",
+    "topic-ai",
+    "topic-business-economy",
+    "topic-climate",
+    "topic-energy",
+    "topic-india",
+    "topic-science",
+    "topic-world"
+  ]
+}
