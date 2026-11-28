@@ -145,24 +145,28 @@ export function councilOutcomeLabel(value: Outcome | null): string {
 }
 
 /** Each step counts on its own execution day. Silence is never an explicit no-work result. */
-export function councilActivity(attempts: readonly CouncilAttempt[], calendar: readonly string[]) {
-	type Activity = 'reported' | 'checked';
-	const byStep = new Map<Step, Map<string, Activity>>(COUNCIL_STEPS.map((step) => [step, new Map()]));
+export function councilActivity(attempts: readonly CouncilAttempt[], calendar: readonly string[], partial = false) {
+	const byStep = new Map<Step, Map<string, Set<Outcome>>>(COUNCIL_STEPS.map((step) => [step, new Map()]));
 	const inWindow = new Set(calendar);
 	for (const { steps } of attempts) {
 		for (const step of steps) {
 			const day = step.startedAt.slice(0, 10);
 			if (!inWindow.has(day)) continue;
 			const days = byStep.get(step.step)!;
-			if (step.outcome !== 'nothing_to_do') days.set(day, 'reported');
-			else if (!days.has(day)) days.set(day, 'checked');
+			const outcomes = days.get(day) ?? new Set<Outcome>();
+			outcomes.add(step.outcome);
+			days.set(day, outcomes);
 		}
 	}
 	return [...byStep].map(([step, days]) => ({
 		name: STEP_LABEL[step],
 		cells: calendar.map((date) => {
-			const state = days.get(date) ?? 'unreported';
-			return { state, text: state === 'reported' ? 'Step reported' : state === 'checked' ? 'No work assigned' : 'No report' } as const;
+			const outcomes = days.get(date);
+			if (outcomes === undefined) return { state: 'unreported', text: partial ? 'No report returned; evidence is incomplete' : 'No report' } as const;
+			const state = outcomes.has('failed') ? 'failed' : outcomes.has('stopped_on_deadline') ? 'stopped'
+				: outcomes.has('completed') ? 'reported' : 'checked';
+			const names = COUNCIL_OUTCOMES.filter((outcome) => outcomes.has(outcome)).map((outcome) => OUTCOME_LABEL[outcome]);
+			return { state, text: state === 'checked' ? 'No work assigned' : `Reported: ${names.join(', ')}` } as const;
 		})
 	}));
 }

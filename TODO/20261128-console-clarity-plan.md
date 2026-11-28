@@ -39,7 +39,7 @@ Table C - Proposed PRs
 | C1 | 1 | Publish shared chart loading and fix Operations first paint | - | A | DONE | urban-train | - | - |
 | C2 | 2 | Finish loading adoption in the workbench and trial charts | 1 | B | DONE | urban-train | - | - |
 | C3 | 3 | Draw visual-flow shares and dated chart-type counts | 1 | C | DONE | urban-train | - | - |
-| C4 | 4 | Name LLM Console and distinguish reported outcomes | 1 | D | PENDING | - | - | - |
+| C4 | 4 | Name LLM Console and distinguish reported outcomes | 1 | D | DONE | urban-train | - | - |
 | C5 | 5 | Make Hardware comparisons visible and readable | 1, 3 | E | PENDING | - | - | - |
 
 - Dispatch in table order when ready. Row 2 uses row 1's shared status and frame. Row 3 uses its pending/ready behavior for browser-drawn plots without changing private data provenance. Row 4 updates the Council panel and state tests changed in row 1. Row 5 reuses the loading and dated bar/readout surfaces from rows 1 and 3. Every row updates only its own Reckoner line.

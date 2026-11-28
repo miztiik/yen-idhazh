@@ -129,7 +129,7 @@
 			{/if}
 		</div>
 	</div>
-	<p class="key"><span><i data-outcome="completed"></i> Completed</span>
+	<p class="key"><span><i data-outcome="completed"></i> Completed part or combine</span>
 		<span><i data-outcome="unreported"></i> Not reported</span>
 		<span><i data-outcome="nothing_to_do"></i> No work</span>
 		<span><i data-outcome="stopped_on_deadline"></i> Stopped at deadline</span>
