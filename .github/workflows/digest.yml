@@ -309,7 +309,7 @@ jobs:
         env:
           FINALIZATION_OPERATION: prepare-artifacts
           METADATA_RECOVERY_ONLY: 'true'
-          RUN_CANCELLED: ${{ cancelled() }}
+          RUN_CANCELLED: ${{ job.status == 'cancelled' }}
         run: bun run services/feed-ingest-plan/scripts/finalize-run-output.ts
 
       - name: Upload unconfirmed planner metadata
