@@ -41,7 +41,7 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 		return {
 			viewport: innerWidth, frame: frame.width,
 			content: node.querySelector('.console-main')!.getBoundingClientRect().width,
-			available: frame.width - 2 * parseFloat(getComputedStyle(node).paddingInlineStart) -
+			available: shell.getBoundingClientRect().width -
 				rail.getBoundingClientRect().width - parseFloat(getComputedStyle(shell).columnGap)
 		};
 	});

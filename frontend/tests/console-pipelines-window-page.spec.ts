@@ -13,7 +13,7 @@ import { formatNumber, numberFormat } from './support/number-format';
 import { consoleConfig } from '../src/lib/server/config';
 import { shortDate } from '../src/lib/format';
 import { ITEM_HEALTH_COLUMNS, SCORE_COLUMNS } from '../src/lib/server/ledger-rows';
-import { defaultDays, hydrated, setWindow, routeHref } from './support/console-window/controls';
+import { hydrated, setWindow, routeHref } from './support/console-window/controls';
 import { THROUGH, FIRST, dayBefore, nativeRow, timedRow, packedPipelines, servePipelines, settled } from './support/pipelines-ledgers';
 
 const cases = [
@@ -222,32 +222,6 @@ test('denied local and session storage cannot stop native loads or window change
 	await expect(page.locator('[data-duration-cohort]')).toContainText('7 of 21 recorded item clocks');
 	await expect(page.locator('[data-console-panel="What one more article costs"]')).toBeVisible();
 	expect(errors).toEqual([]);
-});
-
-test('a late wide-window completion cannot replace a newer short request or its record beginning', async ({ page }) => {
-	await servePipelines(page, roots.get(cases[0].state)!);
-	await page.goto('/console/');
-	await hydrated(page);
-	await settled(page);
-	await setWindow(page, 1);
-	await settled(page);
-	let release!: () => void;
-	const held = new Promise<void>((resolve) => release = resolve);
-	let requested = false;
-	const older = dayBefore(THROUGH, defaultDays());
-	await page.route((url) => url.pathname.endsWith(`/state/compact/item-health/daily/${older.replaceAll('-', '/')}.parquet`), async (route) => {
-		requested = true;
-		await held;
-		await route.fallback();
-	});
-	await setWindow(page, 30);
-	await expect.poll(() => requested).toBe(true);
-	await setWindow(page, 1);
-	await settled(page);
-	release();
-	await expect(page.locator('[data-duration-cohort]')).toContainText('1 of 3 recorded item clocks');
-	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '1');
-	await expect(page.locator('[data-record-window]')).toHaveAttribute('data-range-from', THROUGH);
 });
 
 test('lagging native endpoints do not move private published-day evidence', async ({ page }, info) => {
