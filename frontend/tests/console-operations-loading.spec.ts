@@ -44,10 +44,13 @@ function servePack(route: Route, bytes: Buffer) {
 
 test('slow pack and report reads leave ready evidence visible and reuse settled windows', async ({ page }, info) => {
 	const root = info.outputPath('operations-inputs');
-	await buildRows(root, 'council-run-records', [{ covers: DAY, footer: footer('council-run-records'), rows: [{
+	const prepare = {
 		date: DAY, run_id: RUN, attempt: 1, judge_id: 'example-judge', started_at: `${DAY}T09:00:00Z`,
 		evaluation_step: 'select_judge_work', work_part_index: null, work_part_count: 1, outcome: 'completed'
-	}]}]);
+	};
+	await buildRows(root, 'council-run-records', [{ covers: DAY, footer: footer('council-run-records'), rows: [
+		prepare, { ...prepare, evaluation_step: 'evaluate_work_part', work_part_index: 0, outcome: 'failed' }
+	]}]);
 	await buildRows(root, 'gardener', [{ covers: DAY, footer: footer('gardener'), rows: [{
 		date: DAY, run_id: RUN, attempt: 1, job: 'run-tasks', shard: 0, task: 'compact-gardener',
 		work_ended_at: `${DAY}T08:00:00Z`, dry_run: false, selected: 0, deleted: 0, bytes_freed: 0,
@@ -116,6 +119,11 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	councilAvailable = true;
 	await retry.click();
 	await expect(overview).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'LLM Console', exact: true })).toBeVisible();
+	await expect(overview.locator('[data-tile-state="reported"]')).toBeVisible();
+	await expect(overview.locator('[data-tile-state="failed"]')).toBeVisible();
+	await expect(overview.locator('[data-tile-state="written"]')).toHaveCount(0);
+	await expect(page.getByRole('region', { name: 'Work reported by example-judge' })).toBeVisible();
 	await expect(reserved).toBeVisible();
 
 	packPlan.release();

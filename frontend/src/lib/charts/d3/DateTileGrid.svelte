@@ -11,7 +11,7 @@
 	let { days, lanes, activityNotes, name, label, chosen, onPick, width, density, maxShare }: {
 		days: readonly string[];
 		lanes: readonly { name: string; cells: readonly {
-			state: 'written' | 'reported' | 'checked' | 'unreported' | 'unavailable' | 'failed' | 'deferred' | 'limit' | 'recovered';
+			state: 'written' | 'reported' | 'checked' | 'unreported' | 'unavailable' | 'failed' | 'stopped' | 'deferred' | 'limit' | 'recovered';
 			text: string; draw?: boolean;
 		}[] }[];
 		activityNotes?: readonly (readonly ReadoutLine[])[];
@@ -109,12 +109,12 @@
 		background: repeating-linear-gradient(135deg, transparent 0 2px, var(--color-rule-strong) 2px 3px);
 	}
 	[data-tile-state='failed'] { background: var(--operation-failed); }
-	[data-tile-state='deferred'] { background: var(--operation-deferred); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+	[data-tile-state='deferred'], [data-tile-state='stopped'] { background: var(--operation-deferred); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 	[data-tile-state='limit'] { border: 1px solid var(--chart-axis); border-radius: var(--radius-full); }
 	[data-tile-state='recovered'] { background: var(--chart-1); scale: .65; rotate: 45deg; }
 	.dense [data-tile-state] { max-block-size: var(--space-2); }
 	.dense [data-tile-state]:not([data-tile-state='unreported']) { block-size: var(--space-2); }
-	.dense [data-tile-state]:is([data-tile-state='deferred'], [data-tile-state='failed'], [data-tile-state='limit']) {
+	.dense [data-tile-state]:is([data-tile-state='deferred'], [data-tile-state='stopped'], [data-tile-state='failed'], [data-tile-state='limit']) {
 		inline-size: min(var(--square-size), var(--space-2)); block-size: auto; aspect-ratio: 1;
 	}
 	.dense .check { display: none; }
