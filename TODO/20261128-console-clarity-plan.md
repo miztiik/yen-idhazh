@@ -37,7 +37,7 @@ Table C - Proposed PRs
 | Id | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
 | C1 | 1 | Publish shared chart loading and fix Operations first paint | - | A | DONE | urban-train | - | - |
-| C2 | 2 | Finish loading adoption in the workbench and trial charts | 1 | B | PENDING | - | - | - |
+| C2 | 2 | Finish loading adoption in the workbench and trial charts | 1 | B | DONE | urban-train | - | - |
 | C3 | 3 | Draw visual-flow shares and dated chart-type counts | 1 | C | PENDING | - | - | - |
 | C4 | 4 | Name LLM Console and distinguish reported outcomes | 1 | D | PENDING | - | - | - |
 | C5 | 5 | Make Hardware comparisons visible and readable | 1, 3 | E | PENDING | - | - | - |
@@ -100,11 +100,18 @@ Table E - Rejected alternatives
 - **Scope:** Adopt the shared state and frame in the Data explorer workbench and the optional Judgement trial charts without changing when they query or what the controls do.
 - **Files touched:**
   - `TODO/20261128-console-clarity-plan.md`
+  - `frontend/src/lib/components/Reserved.svelte`
+  - `frontend/src/lib/components/RouteStatus.svelte`
+  - `frontend/src/lib/console/waiting.ts`
+  - `frontend/src/lib/console/judge-trial-read.svelte.ts`
+  - `frontend/src/styles/app.css`
   - `frontend/src/routes/console/data-explorer/+page.svelte`
   - `frontend/src/lib/console/explorer/RunStatus.svelte`
   - `frontend/src/routes/console/judgement/JudgeDrawIntervals.svelte`
   - `frontend/src/routes/console/judgement/JudgePairEvidence.svelte`
   - `frontend/src/routes/console/judgement/JudgePoolHistogram.svelte`
+  - `frontend/src/routes/console/judgement/JudgeVerdictHeatmaps.svelte`
+  - `frontend/src/routes/console/judgement/JudgeCutoffDiagnostics.svelte`
   - `frontend/tests/console-data-explorer-still.spec.ts`
   - `frontend/tests/console-judge-visual-trial.spec.ts`
   - `docs/architecture/publishing/data-explorer-state.md`

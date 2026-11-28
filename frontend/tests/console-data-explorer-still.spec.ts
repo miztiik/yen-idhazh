@@ -18,9 +18,12 @@ const PINNED = '2026-10-23';
 
 test('the static fallback opens a bookmarked question and reloads without server layout data', async ({ page, context }) => {
 	const origin = ledgerArchiveBaseUrl();
-	await context.route(`${origin}/**`, (route) => route.fulfill({
-		status: 200, contentType: 'application/json', body: JSON.stringify({ families: [] })
-	}));
+	let releaseRegistry!: () => void;
+	const registryReady = new Promise<void>((ready) => { releaseRegistry = ready; });
+	await context.route(`${origin}/**`, async (route) => {
+		await registryReady;
+		await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ families: [] }) });
+	});
 	const serverData: string[] = [];
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
@@ -37,13 +40,21 @@ test('the static fallback opens a bookmarked question and reloads without server
 	const statement = "SELECT * FROM (VALUES ('a', 20, 3), ('b', 10, 5)) AS grouped(name, ms, jobs)";
 	const address = await explorerAddress({ basePath: '/console/data-explorer/', ledgers: [], days: 14, statement });
 	await page.clock.setFixedTime(`${PINNED}T12:00:00Z`);
-	await page.goto(address.href);
+	await page.goto(address.href, { waitUntil: 'domcontentloaded' });
+	await expect(page.locator('[data-explorer-action-line]')).toContainText('Loading the table registry.');
+	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
+	await page.getByRole('tab', { name: 'Chart', exact: true }).click();
+	await expect(page.getByText('Run a question, and its answer can be drawn here.')).toBeVisible();
+	await expect(page.locator('[data-reserved="data-explorer-shape"]')).toHaveCount(0);
+	await page.getByRole('tab', { name: 'Table', exact: true }).click();
+	releaseRegistry();
 	await expect(page.locator('#explorer-sql')).toHaveValue(statement);
 	await expect(page.locator('[data-explorer-answer]')).toHaveCount(0);
 	await runExplorer(page);
 	await expectAnswer(page, 'table');
 	expect(await tableRows(page)).toEqual([['a', '20', '3'], ['b', '10', '5']]);
 	await page.getByRole('tab', { name: 'Chart', exact: true }).click();
+	await expect(page.locator('[data-reserved="data-explorer-shape"]')).toHaveCount(0);
 	await expect(page.locator('[data-shape-choice="rankedList"] input')).toBeChecked();
 	await expect(page.locator('[data-ranked-list="Ranked by ms"]')).toBeVisible();
 	await page.locator('[data-shape-choice="pairedScatter"]').click();
@@ -212,16 +223,17 @@ test('the throughput example uses the staged rows and still reads legacy pairs b
 	const counts = async () => Object.fromEntries((await tableRows(page)).map(([cpu, rate, jobs]) =>
 		[cpu, { rate: Number(rate), jobs }]));
 	const legacy = await counts();
-	const primary = Object.keys(legacy).find((cpu) => legacy[cpu].jobs === '3')!;
-	expect(legacy[primary].rate).toBeCloseTo((1700 + 1300 + 860) / (73.72 + 117.74 + 78.18), 3);
-	expect(Object.values(legacy).map((reading) => reading.jobs).sort()).toEqual(['1', '1', '3']);
+	const primary = Object.keys(legacy).find((cpu) => legacy[cpu].jobs === '2');
+	expect(primary, 'only the two retained Intel rows can supply a legacy rate').toBeDefined();
+	expect(legacy[primary!].rate).toBeCloseTo((1300 + 860) / (117.74 + 78.18), 3);
+	expect(Object.values(legacy).map((reading) => reading.jobs).sort()).toEqual(['1', '1', '2']);
 
 	packed = true;
 	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
 	await runExplorer(page);
 	await expectAnswer(page, 'table');
 	const mixed = await counts();
-	expect(mixed[primary].rate).toBeCloseTo((2400 + 1300 + 860) / (80 + 117.74 + 78.18), 3);
+	expect(mixed[primary!].rate).toBeCloseTo((2400 + 1300 + 860) / (80 + 117.74 + 78.18), 3);
 	expect(Object.values(mixed).map((reading) => reading.jobs).sort()).toEqual(['1', '3']);
 	await expect(page.getByRole('button', { name: 'p99 job time by machine kind' })).toHaveCount(0);
 });

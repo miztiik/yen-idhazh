@@ -149,6 +149,11 @@ stay on Hardware.
 
 ## Judgement draws the published merges and the holdout labels
 
+Optional trial charts keep their own reserved waiting frames after their read
+starts. A deferred chart does not make the route busy. The saved eligible-pair
+histogram stays visible while its independently checked reference is pending;
+the reference reports preparation only while its asynchronous check is active.
+
 The tab separates **Published grouping** and **Judge: Content Similarity**.
 Published grouping has two full-width panels,
 in this order:

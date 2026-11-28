@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import DiagnosticGrid from '$lib/charts/d3/DiagnosticGrid.svelte';
 	import { diagnosticGrid, type GridDiagnostic } from '$lib/charts/d3/diagnosticGrid';
@@ -11,10 +12,11 @@
 	import type { ChartConfig } from '$lib/server/config';
 	import { OUTCOME_STYLE } from './judge-trial-style';
 
-	let { dates, bands, days, selected, status, thin, chart, noteFor, onPick }: {
+	let { dates, bands, days, selected, status, thin, chart, noteFor, onPick, waiting }: {
 		dates: readonly string[]; bands: readonly ScoreBand[]; days: ReadonlyMap<string, PairDay>; selected: string;
 		status: string | null; thin: number; chart: ChartConfig;
 		noteFor: (date: string) => string; onPick: (date: string) => void;
+		waiting?: Snippet<[string, string]>;
 	} = $props();
 
 	const views = [
@@ -74,7 +76,9 @@
 	<div data-panel-question="Which scores and dates had repeatable verdicts?" data-model-rule="no"
 		data-model-rule-name="judge-verdict-heatmaps" data-model-rule-none="The annotations describe recorded judge and scorer settings.">
 		<p data-lede>These heatmaps count recorded verdicts, not every pair drawn or the eligible pairs score pool. Hatched cells have no evidence for the plotted measure.</p>
-		{#if status}
+		{#if waiting}
+			{@render waiting('judge-verdict-heatmaps', 'Judge outcomes over time')}
+		{:else if status}
 			<p>{status}</p>
 		{:else if dates.length}
 			<p data-comparison="Recorded scores and outcomes compared on fixed bands over UTC dates.">

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Panel from '$lib/components/Panel.svelte';
+	import Reserved from '$lib/components/Reserved.svelte';
 	import ScoreIntervals from '$lib/charts/d3/ScoreIntervals.svelte';
 	import { scoreIntervals } from '$lib/charts/d3/scoreIntervals';
 	import { chartWidth, observeWidth } from '$lib/charts/frame';
@@ -84,7 +85,12 @@
 			{/each}
 		</ul>
 		<p data-comparison="Bounds used against bounds decided after the draw.">Dashed lower and solid upper lines are bounds used. Open diamonds are changes decided after the draw.</p>
-		{#if drawing !== null}
+		{#if answer === 'pending'}
+			<Reserved panelState="loading" height={knobs.chart_height} width={knobs.chart_width}
+				{name} label="Draw ranges and bounds by date" localShimmerAfterMs={knobs.shimmer_after_ms}>
+				{#snippet children()}{/snippet}
+			</Reserved>
+		{:else if drawing !== null}
 			{#if drawing.axis.focus !== null}<p>Scores below {value(drawing.axis.focus)} use a compressed scale.</p>{/if}
 			<ScoreIntervals {drawing} {selected} {facts} {tokens} format={value} maxShare={chart.readout_max_share} {onPick} />
 		{:else}
