@@ -55,7 +55,10 @@ test('the visual flow and dated bars retain exact counts, shares and missing day
 	const proposed = bar.locator('[data-chart-name="chart-types-bar-proposed"]');
 	await expect(bar).toContainText('3 recorded in 2 of 3 UTC days');
 	await expect(proposed.locator('[data-series-day="2030-06-02"]')).toHaveCount(0);
-	await expect(page.locator('[data-chart-name="chart-types-dot-published"] [data-series-zero="2030-06-02"]')).toBeVisible();
+	const knownZero = page.locator('[data-chart-name="chart-types-dot-published"] [data-series-zero="2030-06-02"]');
+	await expect(knownZero).toHaveCount(1);
+	expect(await knownZero.evaluate((line) => Number(line.getAttribute('x2')) > Number(line.getAttribute('x1')) &&
+		Number(getComputedStyle(line).strokeWidth.replace('px', '')) > 0)).toBe(true);
 	await proposed.press('Home');
 	await proposed.press('ArrowRight');
 	const strip = bar.locator('[data-readout="chart-types-bar"]');
