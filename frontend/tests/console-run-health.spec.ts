@@ -91,6 +91,7 @@ test('a run manifest reads into the facts its square and its line are built from
             decided: 5,
             prefiltered: 3,
             chartsDrafted: 2,
+            chartCountsRecorded: { prefiltered: true, drafted: true },
             chartEvidence: {
                 displayed_values: 7,
                 derived_values: 1,
@@ -115,6 +116,7 @@ test('a run manifest reads into the facts its square and its line are built from
             decided: null,
             prefiltered: 0,
             chartsDrafted: 0,
+            chartCountsRecorded: { prefiltered: false, drafted: false },
             chartEvidence: null,
             // Nothing timed the planner, and the manifest says so with a null: a zero
             // here would be a measurement nobody took.

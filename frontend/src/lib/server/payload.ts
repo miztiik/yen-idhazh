@@ -859,6 +859,8 @@ export interface RunRecord {
 	prefiltered: number;
 	/** Items whose planner reply asked for a chart, whatever the decision became. */
 	chartsDrafted: number;
+	/** Legacy arithmetic keeps its original defaults; the flow needs to know what was recorded. */
+	chartCountsRecorded?: { prefiltered: boolean; drafted: boolean };
 	chartEvidence: ChartEvidence | null;
 	/** What the planner spent, or null where the run wrote no time down at all.
 	 *
@@ -925,6 +927,10 @@ export function loadManifests(
 					run.items_routed >= 0 ? run.items_routed : null,
 				prefiltered: Number(run.items_prefiltered ?? 0) || 0,
 				chartsDrafted: Number(run.charts_drafted ?? 0) || 0,
+				chartCountsRecorded: {
+					prefiltered: typeof run.items_prefiltered === 'number' && Number.isSafeInteger(run.items_prefiltered) && run.items_prefiltered >= 0,
+					drafted: typeof run.charts_drafted === 'number' && Number.isSafeInteger(run.charts_drafted) && run.charts_drafted >= 0
+				},
 				chartEvidence: readChartEvidence(run.chart_evidence),
 				// The manifest writes an integer or a literal null. `Number(null)` is 0,
 				// so coercing here would turn "never measured" into "measured zero".

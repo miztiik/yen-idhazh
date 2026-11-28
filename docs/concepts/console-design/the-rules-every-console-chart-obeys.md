@@ -307,6 +307,11 @@ no invented measurement; a selectable unmeasured column names its absence.
 Long tooltip contents stay a preview, with the full reading retained on the
 page. Tooltip text is text, never markup.
 
+Small multiples with the same day columns can share one standing readout. Each
+plot keeps its own focus and hover target; its selected column updates the
+shared reading. A dated count bar may explicitly mark an observed zero on the
+baseline without turning unavailable values into marks.
+
 The bounded renderer inventory is the native DateSeries, RunSeries,
 Distribution, PairedScatter, PartsOfOne, Flow and TileStrip components; shared
 Sparkline, RunYield/RunSquares, RunLengths, StageTimings, ThroughputTrend,

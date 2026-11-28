@@ -5,6 +5,7 @@
 
 import { tallyChartTypes, visualAttemptTypes } from '../console/pipelines/visual-attempts';
 import type { ChartTypeDay } from '../console/pipelines/chart-drawing';
+import type { FlowDay } from '../console/pipelines/drawing-flow';
 import type { DayVisuals, PublishedDayCharts, RunRecord, RunSummary } from './payload';
 import type { LedgerTable } from './ledger-rows';
 
@@ -70,6 +71,7 @@ export function chartTypeDays(
 		if (rows) rows.push(row);
 		else rowsByDate.set(row.date, [row]);
 	}
+
 	return [...days].map(([date, day]) => {
 		const tracked = day.assets === null ? null :
 			visualAttemptTypes(date, rowsByDate.get(date) ?? [], attempts.read, runsByDate.get(date) ?? [], day.assets);
@@ -78,6 +80,26 @@ export function chartTypeDays(
 			proposed: tracked?.proposed ?? null,
 			saved: tracked?.saved ?? null,
 			published: day.assets === null ? null : tallyChartTypes(day.assets.map((asset) => asset.type))
+		};
+	});
+}
+
+/** Count only fields the manifest or final digest actually recorded. */
+export function chartFlowDays(manifests: readonly RunSummary[], charts: ReadonlyMap<string, DayVisuals>): FlowDay[] {
+	const byDate = new Map(manifests.map((day) => [day.date, day.records]));
+	const dates = [...new Set([...byDate.keys(), ...charts.keys()])].sort();
+	return dates.map((date) => {
+		const runs = byDate.get(date) ?? [];
+		const asked = runs.length > 0 && runs.every((run) => run.decided !== null)
+			? runs.reduce((sum, run) => sum + run.decided!, 0) : null;
+		return {
+			date,
+			reached: asked !== null && runs.every((run) => run.chartCountsRecorded?.prefiltered)
+				? asked + runs.reduce((sum, run) => sum + run.prefiltered, 0) : null,
+			asked,
+			drafted: runs.length > 0 && runs.every((run) => run.chartCountsRecorded?.drafted)
+				? runs.reduce((sum, run) => sum + run.chartsDrafted, 0) : null,
+			published: charts.get(date)?.charts ?? null
 		};
 	});
 }

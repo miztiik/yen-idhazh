@@ -67,6 +67,8 @@ export interface DateSeriesOptions {
 	stacked?: boolean;
 	/** Rank each day's parts independently; other charts retain their declared series order. */
 	stackOrder?: 'series' | 'descending';
+	/** Discrete counts may mark a true baseline zero without drawing missing days. */
+	markBarZeros?: boolean;
 	/** `chart.tick_density` - the most dates the axis may carry. */
 	density: number;
 	/** How many ticks the value axis aims for. */
@@ -387,7 +389,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	const bars = layers.flatMap((layer, index) =>
 		layer.flatMap((span, at) => {
 			const value = table[at][layer.key];
-			if (value === null || value === 0) return [];
+			if (value === null || (value === 0 && !opts.markBarZeros)) return [];
 			const placed = ranked === null ? span : ranked[at].get(layer.key)!;
 			const top = axis.scale(placed[1]);
 			const entry = series[index];

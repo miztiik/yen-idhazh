@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chartDays, chartTypeDays } from '../src/lib/server/chart-days';
+import { chartDays, chartFlowDays, chartTypeDays } from '../src/lib/server/chart-days';
 import { loadManifests, publishedCharts, type RunRecord, type RunSummary } from '../src/lib/server/payload';
 import { readChartEvidence } from '../src/lib/chart-evidence';
 import type { PublicationInventory } from '../src/lib/server/publication';
@@ -116,4 +116,10 @@ test('publication reads the digest, inventory and actual chart without depending
 	expect(tracking()[0].published).toBeNull();
 	writeFileSync(asset, JSON.stringify(bar));
 	expect(tracking()).toEqual([{ date, proposed: null, saved: null, published: { bar: 1 } }]);
+	const flow = () => chartFlowDays(loadManifests(digest, 1), publishedCharts(digest, 1));
+	expect(flow()).toEqual([{ date, reached: null, asked: 1, drafted: null, published: 1 }]);
+	writeFileSync(join(folder, 'run.json'), JSON.stringify({ runs: [{
+		run_id: `${date}-1`, n: 1, items_routed: 1, items_prefiltered: 0, charts_drafted: 1
+	}] }));
+	expect(flow()).toEqual([{ date, reached: 1, asked: 1, drafted: 1, published: 1 }]);
 });

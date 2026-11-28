@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { chartFlow, type FlowDay } from '../src/lib/console/pipelines/drawing-flow';
+import { chartFlow, flowShare, type FlowDay } from '../src/lib/console/pipelines/drawing-flow';
 /** A flow whose four stages fall and whose three losses are all non-zero. */
 const DAYS: FlowDay[] = [
     { reached: 1000, asked: 700, drafted: 100, published: 80 },
@@ -11,7 +11,7 @@ test('the stepped list is the same flow the diagram draws', () => {
     const { steps } = chartFlow(DAYS);
     expect(steps.map((step) => step.label)).toEqual([
         'Reached',
-        'Asked the model',
+        'Decisions received',
         'Drafted',
         'Published'
     ]);
@@ -21,8 +21,8 @@ test('the stepped list is the same flow the diagram draws', () => {
     expect(steps.map((step) => step.share)).toEqual([100, 67, 10, 8]);
     expect(steps.map((step) => step.lost?.label ?? null)).toEqual([
         'Answered without a visual',
-        'The model drew nothing',
-        'Did not survive the checks',
+        'No chart intent counted',
+        'Drafts minus published',
         null
     ]);
     // What leaves a stage is what arrived at it. The list has to conserve for
@@ -43,7 +43,7 @@ test('a branch of zero is no branch in the list either', () => {
     const { steps } = chartFlow([{ reached: 10, asked: 10, drafted: 4, published: 4 }]);
     expect(steps.map((step) => step.lost?.label ?? null)).toEqual([
         null,
-        'The model drew nothing',
+        'No chart intent counted',
         null,
         null
     ]);
@@ -57,4 +57,18 @@ test('a window with no flow to draw has no list to draw either', () => {
     const gained = chartFlow([{ reached: 100, asked: 60, drafted: 5, published: 9 }]);
     expect(gained.empty).toBe(true);
     expect(gained.steps).toEqual([]);
+});
+
+test('complete common days alone supply the denominator and rounded terminal shares conserve it', () => {
+    const flow = chartFlow([
+        { date: '2030-06-01', reached: 6, asked: 5, drafted: 4, published: 3 },
+        { date: '2030-06-02', reached: 500, asked: 400, drafted: null, published: 12 }
+    ]);
+    expect(flow.completeDays).toEqual(['2030-06-01']);
+    expect(flow.steps.map((step) => [step.value, step.share])).toEqual([[6, 100], [5, 83], [4, 66], [3, 50]]);
+    expect(flow.steps.flatMap((step) => step.lost ? [step.lost.share] : [step.share])).toEqual([17, 17, 16, 50]);
+    expect(flow.independent[3]).toMatchObject({ label: 'Published', count: 15, days: 2 });
+    const small = chartFlow([{ reached: 1000, asked: 999, drafted: 999, published: 999 }]);
+    expect(flowShare(small.steps[0].lost!.value, small.steps[0].lost!.share, 1000)).toBe('under 1%');
+    expect(flowShare(small.steps[1].value, small.steps[1].share, 1000)).toBe('over 99%');
 });
