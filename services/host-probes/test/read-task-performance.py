@@ -13,11 +13,12 @@ from idhazh.ledger.keys import door_key
 
 def main() -> None:
     state = Path(sys.argv[1])
-    results = json.load(sys.stdin)
+    evidence = json.load(sys.stdin)
+    results = evidence["results"]
     receipts = [result["files"][0] for result in results]
     paths = [state.joinpath(*receipt["path"].split("/")) for receipt in receipts]
     envelopes = [ledger.read_envelope(path) for path in paths]
-    for receipt, envelope in zip(receipts, envelopes, strict=True):
+    for result, receipt, envelope in zip(results, receipts, envelopes, strict=True):
         assert envelope.writer == "idhazh_typescript.ledger.parquet"
         assert envelope.identity.producer == "host-probes"
         assert envelope.identity.job is None
@@ -25,12 +26,25 @@ def main() -> None:
         assert str(envelope.unit_id) == receipt["unit_id"]
         assert envelope.content_sha256 == receipt["content_sha256"]
         assert envelope.covers == receipt["covers"]
+        assert envelope.row_schema_version == result["row"]["version"]
 
     kind = LedgerName.TASK_PERFORMANCE
     files = [ledger.load_stored([path], model=TaskPerformanceRow) for path in paths]
     expected = [TaskPerformanceRow.model_validate(result["row"]) for result in results]
     assert [row.row for group in files for row in group] == expected
     assert [len(group) for group in files] == [receipt["row_count"] for receipt in receipts]
+
+    historical_pack = evidence["historical_pack"]
+    historical_path = state.joinpath(*historical_pack["path"].split("/"))
+    (historical,) = ledger.load_stored([historical_path], model=TaskPerformanceRow)
+    expected_by_task = {row.task_name: row for row in expected}
+    assert historical.row == expected_by_task[historical.row.task_name]
+    assert historical.row.server_generation_tokens is None
+    assert historical.row.server_generation_seconds is None
+    historical_envelope = ledger.read_envelope(historical_path)
+    assert historical_envelope.row_schema_version == historical.row.version
+    assert historical_envelope.content_sha256 == historical_pack["content_sha256"]
+
     settled = ledger.settle_rows(files, door_key(kind))
     packed = ledger.persist_period(
         state,
@@ -43,7 +57,6 @@ def main() -> None:
         built_from=len(paths),
     )
     read_back = ledger.load_stored([packed], model=TaskPerformanceRow)
-    expected_by_task = {row.task_name: row for row in expected}
     assert {row.row.task_name: row.row for row in read_back} == expected_by_task
 
 

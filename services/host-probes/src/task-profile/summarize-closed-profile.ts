@@ -1,12 +1,7 @@
 /** Which cells from a closed task profile are safe to file as performance evidence? */
-import type { TaskPerformanceRow } from "@idhazh/common-contracts";
 import type { TaskProfile } from "./profile-schema";
 
-type ClosedProfileSummary = Pick<TaskPerformanceRow,
-  "outcome" | "started_at" | "finished_at" | "elapsed_ms" | "machine_cpu_busy_pct" | "machine_cpu_steal_pct"
-  | "machine_memory_available_min_kib" | "worker_rss_peak_kib" | "worker_cpu_time_ms">;
-
-export function summarizeClosedTaskProfile(profile: TaskProfile): ClosedProfileSummary {
+export function summarizeClosedTaskProfile(profile: TaskProfile) {
   const machineCpu = profile.cpu.value;
   return {
     outcome: profile.outcome,

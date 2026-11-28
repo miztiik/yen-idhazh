@@ -1,7 +1,10 @@
 /** Which validated controls govern one host sampling service? */
 import { z } from "zod";
 import { constants as bufferConstants } from "node:buffer";
-import { CompressionSchema, JobNameSchema, TaskPerformanceRowSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
+import {
+  AccountingDaySchema, CommitShaSchema, CompressionSchema, CountSchema, JobNameSchema,
+  PositiveCountSchema, RunIdSchema,
+} from "@idhazh/common-contracts";
 import { CacheProbeConfigSchema } from "./cache-probe/cache-config";
 
 // Bun timers use a signed 32-bit millisecond delay; larger values overflow.
@@ -45,12 +48,12 @@ export type ProbeConfig = z.infer<typeof ProbeConfigSchema>;
 export type TaskProfileConfig = z.infer<typeof TaskProfileConfigSchema>;
 
 export const TaskPerformanceExecutionSchema = z.strictObject({
-  run_id: WriterIdentitySchema.shape.run_id,
-  attempt: WriterIdentitySchema.shape.attempt,
-  pipeline_name: TaskPerformanceRowSchema.shape.pipeline_name,
-  shard: WriterIdentitySchema.shape.shard,
-  git_sha: WriterIdentitySchema.shape.git_sha,
-  accounting_days: z.array(TaskPerformanceRowSchema.shape.date).min(1)
+  run_id: RunIdSchema,
+  attempt: PositiveCountSchema,
+  pipeline_name: JobNameSchema,
+  shard: CountSchema,
+  git_sha: CommitShaSchema,
+  accounting_days: z.array(AccountingDaySchema).min(1)
     .refine(days => new Set(days).size === days.length, "accounting days must be distinct"),
   runner_job: JobNameSchema.optional(),
 });

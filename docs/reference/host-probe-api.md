@@ -1,6 +1,6 @@
 # Measure and record a completed task
 
-**Last Updated**: 2026-11-26
+**Last Updated**: 2026-11-28
 
 Which local HTTP commands measure and record an operator-owned task?
 The Bun host probe includes PID CPU and optional process and machine RAM.
@@ -175,9 +175,10 @@ listener at a time for that private root. Without a trusted execution the
 record route refuses writes; existing commands keep their defaults.
 
 The JSON body contains `date`, `writer` (the execution identity without
-`accounting_days`, plus `task_name`), and `measurement` (the row's measurement
-fields, including `task_kind` and `outcome`). The request cannot name the
-destination or set `version`, `producer`, `job` or substitute row identity.
+`accounting_days`, plus `task_name`), and `measurement`, including `task_kind`
+and `outcome`. The service owns the HTTP schema and maps admitted fields
+explicitly into the separately validated saved row. The request cannot name
+the destination or set `version`, `producer`, `job` or substitute row identity.
 The writer stamps `producer: "host-probes"` and `job: null`. Use only the
 flat summary of a closed profile, not its samples, PIDs or handle. TypeScript
 callers can use `summarizeClosedTaskProfile` to select the whole-interval CPU,
@@ -185,6 +186,10 @@ RAM and elapsed readings. Independently measured phases or model-serving
 sessions can send their typed evidence without a profile or handle. If supplied,
 `host_unit_id` must match a verified native hardware capture in the same
 private root, admitted days and execution; omit it when no capture was available.
+Model-serving measurements can also include the optional
+`server_generation_tokens` and `server_generation_seconds` pair. Omit both or
+send both as null when unavailable. The [counter definitions](host-metrics.md#retained-model-readings)
+state what the shared closing capture measures.
 
 When the launched job enables the master `observability.host_telemetry_enabled`
 switch, the existing task profiler is enabled and both profile memory settings
@@ -195,6 +200,10 @@ readings, not independently measured elapsed time or model counters. Request
 bodies cannot change these settings.
 
 `written` returns the validated `row` and its one completed `files` receipt.
+The row's `version` names the saved format, not the command URL. A replay of
+an original-format row keeps that stamp and does not add generation keys to
+the response. Digest and Council launch the caller and listener from the
+same checkout so both can read newly written row formats.
 Master off returns `disabled` / `configured_off`; a paused or retired family
 returns `skipped` / `ledger_not_active`. Both have `row: null` and `files: []`.
 The writer verifies the exact raw UTC day in the private root before writing.
@@ -325,6 +334,9 @@ Item mode shares that lifecycle but keeps only the two endpoints and the
 running extrema; generic rolling samples answer a different question.
 The resource handle and the profile operation remain separate: the handle
 addresses retained control state, while the operation identifies the measurement.
+The record command has its own schema so an added saved column cannot
+silently become a caller input. A verified retry compares the actual
+measurements, not the format stamp, so it can return the original file.
 The existing common-contracts package supplies validation and the W3C codec.
 Its pinned OpenTelemetry API and core libraries affect tool installation only;
 they add no tracing provider, exporter or published-site bytes.
