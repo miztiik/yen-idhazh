@@ -218,7 +218,7 @@ The default window is a viewport; it never deletes rows. The mounted Console
 starts with the configured preset, and an operator can widen it to include
 more days. [The window contract](../../architecture/publishing/which-console-surfaces-follow-the-window-and-which-say-why-not.md)
 owns the lifetime and exceptions. `failure_list_max` is
-the same idea one level down: the identity-free failed-rule ranking shows a page
+the same idea one level down: the identity-free failure reasons show a page
 at a time and offers the rest, so the charts above it stay reachable.
 `source_rows` bounds Voices' source census, ranking discount, fetch-time,
 truncation and retirement lists. `feed_rows` bounds the failed-feed list.

@@ -33,7 +33,8 @@ test('the actual native panel names its recorded-row divisor, not an inferred st
 	await expect(surface).toContainText(`${formatNumber(9 / 20 * 100, { si: false })}% of recorded rows failed.`);
 	await expect(surface).toContainText('this counts rows, not distinct articles');
 	await expect(surface.locator('[data-failed-rule-divisor]')).toContainText('5 recorded failures at fetch');
-	await expect(surface.locator('[data-failed-rule-unknown]')).toContainText('5 of 5 failures at fetch have no recorded failed rule.');
+	await expect(surface.locator('[data-failed-rule-unknown]')).toContainText('Reason not recorded: 0 of 5 failures at fetch.');
+	await expect(surface.locator('[data-failure-ledger]')).toContainText('Error code: fetch_failed');
 	await expect(surface.locator('[data-source-losses], [data-failure-rows]')).toHaveCount(0);
 	await setWindow(page, 1);
 	await expect(surface).toHaveAttribute('data-window-days', '1');

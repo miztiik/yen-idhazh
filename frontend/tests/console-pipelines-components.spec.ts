@@ -98,7 +98,7 @@ test('every card names its rule and a caller may name its range', async ({ page 
 	await expect(page.locator('[data-model-rule]')).toHaveAttribute('data-model-rule-to', '2030-06-02');
 });
 
-test('the stage choices change only the identity-free rule ranking', async ({ page }) => {
+test('the stage choices change only the identity-free failure reasons', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
 	await drawClient(page, code, 'FailureList', {
@@ -111,7 +111,8 @@ test('the stage choices change only the identity-free rule ranking', async ({ pa
 		max: 20, readoutMaxShare: 1
 	});
 	await expect(page.locator('[data-failed-rule-divisor]')).toContainText('2 recorded failures at fetch');
-	await expect(page.locator('[data-failed-rule-unknown]')).toContainText('1 of 2');
+	await expect(page.locator('[data-failed-rule-unknown]')).toContainText('0 of 2');
+	await expect(page.locator('[data-failure-ledger]')).toContainText('Error code: network');
 	await page.getByRole('radio', { name: 'extract', exact: true }).check();
 	await expect(page.locator('[data-failed-rule-divisor]')).toContainText('1 recorded failure at extract');
 	await expect(page.locator('[data-failure-ledger]')).toContainText('Empty body');

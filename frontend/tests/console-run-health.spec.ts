@@ -51,6 +51,7 @@ test('a run manifest reads into the facts its square and its line are built from
                 n: 2,
                 status: 'failed',
                 started_at: '2030-06-15T12:00:00Z',
+                completed_at: '2030-06-15T12:10:00Z',
                 items_planned: 3,
                 items_succeeded: 0,
                 items_failed: 3,
@@ -71,6 +72,7 @@ test('a run manifest reads into the facts its square and its line are built from
         planned: 12,
         failed: 5,
         siteBytes: 2500000,
+        siteMeasuredAt: '2030-06-15T12:10:00Z',
         siteFiles: 40,
         models: ['model-a']
     });
