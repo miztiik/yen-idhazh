@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Rule counts and their daily trend, over the identity-free query's recorded rows. */
+	/** Reason counts and daily trends from the failure rows the stage returned. */
 	import { failureRules, type FailureRuleRow } from '$lib/console/failure-rules';
 	import type { TimeWindow } from '$lib/charts/viewport';
 	import { rank, tailSentence, type RankedDisplay } from '$lib/charts/rank';
@@ -24,23 +24,23 @@
 	const grouped = (value: number) => formatGrouped(value, numberFormat);
 
 	const counts = $derived(failureRules(rows, window, stage));
-	const ranked = $derived(rank(counts.rules.map((rule) => ({
-		key: rule.label, value: rule.count, tiebreak: Date.parse(`${rule.last}T00:00:00Z`),
+	const ranked = $derived(rank(counts.reasons.map((reason) => ({
+		key: reason.key, value: reason.count, tiebreak: Date.parse(`${reason.last}T00:00:00Z`),
 		row: {
-			label: rule.label,
-			value: `${grouped(rule.count)} of ${plural(counts.failed, 'failure', 'failures')}`,
-			context: `at ${stage}; last ${rule.last}`
+			label: reason.label,
+			value: `${grouped(reason.count)} of ${plural(counts.failed, 'failure', 'failures')}`,
+			context: `at ${stage}; last ${reason.last}`
 		} satisfies RankedDisplay
 	})), max));
-	const tail = $derived(tailSentence(ranked, { one: 'rule', many: 'rules', unitOne: 'failure', unitMany: 'failures' }));
-	const trends = $derived(new Map(counts.rules.map((rule) => [
-		rule.label, sparklineMarks(rule.daily.map((value, index) => ({ date: counts.dates[index], value })))
+	const tail = $derived(tailSentence(ranked, { one: 'reason', many: 'reasons', unitOne: 'failure', unitMany: 'failures' }));
+	const trends = $derived(new Map(counts.reasons.map((reason) => [
+		reason.key, sparklineMarks(reason.daily.map((value, index) => ({ date: counts.dates[index], value })))
 	])));
 	let picked = $state<GridPick | null>(null);
 	const active = $derived(ranked.rows[picked?.row ?? 0]);
 	const marks = $derived(active === undefined ? undefined : trends.get(active.key));
 	const readout = $derived(marks === undefined || marks.empty ? null : sparklineReadout(
-		marks, { label: active.key, format: (value) => plural(value, 'failure', 'failures') }, []
+		marks, { label: active.row.label, format: (value) => plural(value, 'failure', 'failures') }, []
 	));
 	$effect(() => {
 		void window.start;
@@ -63,18 +63,18 @@
 	These are failure rows, not distinct articles. The query contains no item or source identities.
 </p>
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<div class="mt-3" data-failure-ledger data-failure-ranking="rules"
-	role="group" aria-label="Daily failures for each rule" tabindex={ranked.rows.length > 0 ? 0 : undefined}
+<div class="mt-3" data-failure-ledger data-failure-ranking="reasons"
+	role="group" aria-label="Daily failures by reason" tabindex={ranked.rows.length > 0 ? 0 : undefined}
 	onkeydown={step} data-readout-columns={readout === null ? undefined : counts.dates.length}>
-	<RankedList geometry={rankedGeometry(ranked)} caption="Rules with most recorded failures at this stage"
+	<RankedList geometry={rankedGeometry(ranked)} caption="Most recorded failures by reason"
 		maxText="{grouped(ranked.max)} failures" measured={counts.rows > 0}
 		unmeasuredNote="Nothing was recorded for this stage in this window."
-		emptyNote={counts.failed > 0 ? 'No failure at this stage names a rule.' : 'No reply failed at this stage in this window.'}
+		emptyNote={counts.failed > 0 ? 'No failure at this stage names a reason.' : 'No row failed at this stage in this window.'}
 		{tail}>
 		{#snippet trend(row)}
 			<Sparkline marks={trends.get(row.key) ?? sparklineMarks([])}
-				label="Daily failures for {row.key}"
-				series={{ label: row.key, format: (value) => plural(value, 'failure', 'failures') }}
+				label="Daily failures for {row.row.label}"
+				series={{ label: row.row.label, format: (value) => plural(value, 'failure', 'failures') }}
 				strip={{ selected: picked !== null && ranked.rows[picked.row]?.key === row.key ? picked.column : null,
 					onSelect: (column) => picked = column === null ? null : { row: ranked.rows.findIndex((entry) => entry.key === row.key), column } }} />
 		{/snippet}
@@ -82,10 +82,9 @@
 	{#if readout !== null}
 		<ChartReadout {readout} at={picked?.column ?? null} name="failed-rule-trends"
 			maxShare={readoutMaxShare}
-			hint="Point at a rule's line to read a day. Up and Down step rules, Left and Right step days, Escape returns to the first rule." />
+			hint="Point at a line to read a day. Up and Down step through reasons; Left and Right step through days." />
 	{/if}
 </div>
 <p class="mt-2 text-[0.8125rem] text-text-tertiary" data-failed-rule-unknown>
-	{grouped(counts.unknown)} of {plural(counts.failed, 'failure', 'failures')} at {stage}
-	{counts.unknown === 1 ? 'has' : 'have'} no recorded failed rule.
+	Reason not recorded: {grouped(counts.unknown)} of {plural(counts.failed, 'failure', 'failures')} at {stage}.
 </p>

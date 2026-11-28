@@ -31,17 +31,6 @@ export function nativeFailureMix(rows: readonly Row[], calendar?: readonly strin
 	return {
 		series, failures: failures.length, recorded: rows.length,
 		share: rows.length === 0 ? null : failures.length / rows.length,
-		stages, chosenStage: stages[0] ?? null,
-		rules: stages.map((stage) => {
-			const stageRows = failures.filter((row) => row.stage === stage);
-			const counts = new Map<string, number>();
-			let unknown = 0;
-			for (const row of stageRows) {
-				if (typeof row.failed_rule !== 'string' || row.failed_rule === '') { unknown += 1; continue; }
-				counts.set(row.failed_rule, (counts.get(row.failed_rule) ?? 0) + 1);
-			}
-			return { stage, failures: stageRows.length, unknown,
-				rules: [...counts].map(([rule, count]) => ({ rule, count })).sort((a, b) => b.count - a.count || a.rule.localeCompare(b.rule)) };
-		})
+		stages, chosenStage: stages[0] ?? null
 	};
 }

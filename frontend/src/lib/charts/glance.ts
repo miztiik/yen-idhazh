@@ -119,6 +119,7 @@ export function chartRule(
 export interface SiteCostDay {
 	date: string;
 	bytesPerItem: number;
+	articles: number;
 	flagged: boolean;
 }
 
@@ -137,17 +138,19 @@ export function siteCost(
 	window: { start: string; end: string } | null = null
 ): SiteCost {
 	const ordered = [...manifests].sort((a, b) => a.date.localeCompare(b.date));
-	const measured: { date: string; bytesPerItem: number }[] = [];
+	const measured: Omit<SiteCostDay, 'flagged'>[] = [];
 	for (let i = 1; i < ordered.length; i += 1) {
 		const day = ordered[i];
 		if (window !== null && (day.date < window.start || day.date > window.end)) continue;
 		const published = items.get(day.date) ?? 0;
 		// A day that published nothing has no rate. Zero here would say its
 		// articles were free, and there were none.
-		if (published <= 0) continue;
+		const previous = ordered[i - 1].siteBytes;
+		if (!Number.isSafeInteger(published) || published <= 0 || day.siteBytes === null || previous === null) continue;
 		measured.push({
 			date: day.date,
-			bytesPerItem: (day.siteBytes - ordered[i - 1].siteBytes) / published
+			bytesPerItem: (day.siteBytes - previous) / published,
+			articles: published
 		});
 	}
 	const middle = middleOf(measured.map((d) => d.bytesPerItem));
@@ -170,28 +173,28 @@ export function siteCost(
 	};
 }
 
-const DAYS_A_YEAR = 365.25;
+export interface PayloadSizeReading {
+	bytes: number;
+	measuredAt: string;
+}
 
 export interface PublishingHorizon {
 	articles: number;
 	articlesPerDay: number;
-	years: number;
+	publishingDays: number;
 }
 
 /** Both measured rates use the same published days; neither assumes runs per day. */
 export function publishingHorizon(
-	bytesUsed: number | null,
+	baseline: PayloadSizeReading | null,
 	cost: SiteCost,
-	items: ReadonlyMap<string, number>,
 	capBytes: number = PAGES_CAP_BYTES
 ): PublishingHorizon | null {
-	if (bytesUsed === null || cost.median === null || cost.median <= 0) return null;
-	const perDay = middleOf(
-		cost.days.map((day) => items.get(day.date) ?? 0).filter((count) => count > 0)
-	);
+	if (baseline === null || baseline.bytes >= capBytes || cost.median === null || cost.median <= 0) return null;
+	const perDay = middleOf(cost.days.map((day) => day.articles));
 	if (perDay === null || perDay <= 0) return null;
-	const articles = (capBytes - bytesUsed) / cost.median;
-	return { articles, articlesPerDay: perDay, years: articles / perDay / DAYS_A_YEAR };
+	const articles = (capBytes - baseline.bytes) / cost.median;
+	return { articles, articlesPerDay: perDay, publishingDays: articles / perDay };
 }
 
 export function horizonRate(
@@ -262,5 +265,5 @@ export function sizeGain(manifests: readonly RunSummary[]): number | null {
 		if (run.date.localeCompare(earliest.date) < 0) earliest = run;
 		if (run.date.localeCompare(latest.date) >= 0) latest = run;
 	}
-	return latest.siteBytes - earliest.siteBytes;
+	return latest.siteBytes === null || earliest.siteBytes === null ? null : latest.siteBytes - earliest.siteBytes;
 }

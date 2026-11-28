@@ -229,7 +229,7 @@ recording note remains visible. The
 own the wording and inspection behavior. Throughput keeps its
 candles and adds the window-median rule; call endings skip empty cells and put
 length endings at the bottom. Writing and checking keep `TimeHistogram` and its
-domains. Failed-rule readings live only on Pipelines, through the shared
+domains. Failure reasons live only on Pipelines, through the shared
 identity-free `failedRuleQuery`, `failureRuleRows` and `FailureList.ranking`.
 Its stage control retains the model-stage readings in the native record. Summaries
 mounts no refusal chart and starts no second failed-rule query.

@@ -198,7 +198,7 @@
 					<RunHealth yieldDays={data.runYieldDays} grid={data.grid} window={viewport} days={windowDays} floorPct={data.floorPct}
 						height={knobs.chart_height} width={knobs.chart_width} tickDensity={data.chart.tick_density} readoutMaxShare={data.chart.readout_max_share} />
 				{:else}
-					<Panel {id} title={titles[id]} wide={['run-timeline', 'chart-drawing', 'visual-refusals'].includes(id)}>
+					<Panel {id} title={titles[id]} wide={['failure-mix', 'run-timeline', 'chart-drawing', 'visual-refusals'].includes(id)}>
 						<div data-windowed={['run-timeline', 'slowest-articles', 'chart-drawing'].includes(id) ? undefined : id} data-window-days={['run-timeline', 'slowest-articles', 'chart-drawing'].includes(id) ? undefined : windowDays}
 							data-window-exempt={id === 'slowest-articles' ? 'newest-run' : undefined}
 							aria-label={['run-timeline', 'slowest-articles', 'chart-drawing'].includes(id) ? undefined : `${titles[id]}, selected window ${countDays(windowDays)}`}
