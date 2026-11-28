@@ -18,7 +18,7 @@ Table A - Delivery contract
 | A7 | Execution | Autonomous orchestrator per `docs/how-to/execute-a-plan.md`. Parallel N = 1: the rows share this plan's Reckoner, and successive changes reuse the loading, dated-chart and test surfaces. Each row is a mergeable PR; a retained outcome is not a separate dispatch. |
 | A8 | Common gates | **Local:** from `frontend/`, inspect `npm run test:changed -- --list`, run `npm run check` and the row's named `--spec` selection with the shared launcher. Record input, revision and result. Use the [production preview and integrated browser smoke](../docs/how-to/run-the-gates.md#smoke-test-a-published-site-change-by-hand): changed surface and one cross-page smoke, no new console errors or unexpected 404s, screenshot changed layout, and confirm missing or empty data does not blank the page. Judge one representative view and only the narrow, theme or data state the change can affect. **CI:** require `scope`, `gates` and `site` on the merge candidate. `site` checks selected frontend logic, the real build, the size limit, published columns and the reader smoke; it does not run the named Console browser specs. No live workflow dispatch or new browser matrix. Update the cited owning docs with each row. |
 
-Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and delegates a row where delegation pays; keep parallel N = 1 rows in flight, refilling a slot as soon as a worker returns and never waiting on a merge; consult a persona only where two answers would lead to different code; AUTO-merge on green gates; honor the ESCALATE triggers in section 0. AUTHOR-AND-STOP until the user authorizes.
+Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and delegates a row where delegation pays; keep parallel N = 1 rows in flight, refilling a slot as soon as a worker returns and never waiting on a merge; consult a persona only where two answers would lead to different code; AUTO-merge on green gates; honor the ESCALATE triggers in section 0.
 
 Table B - Scope boundaries
 
@@ -36,7 +36,7 @@ Table C - Proposed PRs
 
 | Id | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
-| C1 | 1 | Publish shared chart loading and fix Operations first paint | - | A | PENDING | - | - | - |
+| C1 | 1 | Publish shared chart loading and fix Operations first paint | - | A | DONE | urban-train | - | - |
 | C2 | 2 | Finish loading adoption in the workbench and trial charts | 1 | B | PENDING | - | - | - |
 | C3 | 3 | Draw visual-flow shares and dated chart-type counts | 1 | C | PENDING | - | - | - |
 | C4 | 4 | Name LLM Console and distinguish reported outcomes | 1 | D | PENDING | - | - | - |
@@ -65,10 +65,13 @@ Table C - Proposed PRs
   - `frontend/tests/console-waiting.spec.ts`
   - `frontend/tests/console-panel-queries.spec.ts`
   - `frontend/tests/console-operations-loading.spec.ts` (new)
+  - `frontend/tests/console-pipelines-window-page.spec.ts`
+  - `frontend/tests/support/ledger-lifecycle.ts`
   - `frontend/scripts/test-groups.ts`
+  - `frontend/scripts/tests/test-scope.test.mjs`
   - `docs/concepts/console-design/how-a-console-chart-gets-its-data.md`
   - `docs/architecture/publishing/what-operations-draws.md`
-- **Acceptance gates:** **Local:** A8; `npm run test:changed -- --spec console-waiting.spec.ts --spec console-panel-queries.spec.ts --spec console-operations-loading.spec.ts --spec console-pipelines-lifecycle.spec.ts --spec console-pipelines-window-page.spec.ts`. Register the one Operations journey in the Console group. Use local staged canary packs or the existing `frontend/tests/support/ledger-lifecycle.ts` writer with ephemeral rows. Hold named task and footer **data** responses after the indexes; an empty yearly check must be able to finish first. Release Council before Gardener, then the task and footer independently; leave and return via a Console link with the same window and retained answers. Observe the first painted frame and status text, not just the final DOM. Check a deliberate failure and retry once without blanking the ready chart. Exercise reduced motion while the read is held, not a device matrix. **CI:** A8, including status and read-session logic; run the new Console browser case locally.
+- **Acceptance gates:** **Local:** A8; `npm run test:changed -- --spec console-waiting.spec.ts --spec console-panel-queries.spec.ts --spec console-operations-loading.spec.ts --spec console-pipelines-lifecycle.spec.ts --spec console-pipelines-window-page.spec.ts`. Register one Operations journey in the Console group. Use staged canary packs or the existing writer with ephemeral rows. Hold the pack plan on an independent index while Council fails and retries. Then release that index and hold named task and footer data: an empty yearly check must be able to finish before the held checks. Release footer reads before the task transfer, then leave and return via a Console link with the same window and retained answers. Observe painted frames and reduced motion while the read is held. Do not expect a second SQL read to finish while a ranged footer request occupies the same worker. **CI:** A8, including status and read-session logic; run the new Console browser case locally.
 - **Oracle:** For each rendered first-load stage and warm return, reconcile the named pending parts, visible loading frames and drawn/checked evidence to the exact held or released inputs. The test establishes real panel readiness and reuse, not network throughput or completion of the underlying workflows.
 
 Table D - Decisions and focused outcome checks

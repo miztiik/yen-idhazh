@@ -81,16 +81,34 @@ export interface PanelDoor {
 export interface QueryWindow {
 	routeReach(ledgers: readonly LedgerName[]): Promise<RouteReach>;
 	sliceOnce(query: PanelQuery, range: Range): Promise<SliceResult>;
+	heldSlice(query: PanelQuery, range: Range): SliceResult | null;
 	/** Forget selected answers before retry; the door retries failed fetches itself. */
 	retryAsks(queries?: readonly PanelQuery[]): void;
+}
+
+interface HeldSlice {
+	promise: Promise<SliceResult>;
+	answer: SliceResult | null;
 }
 
 /** Keep a bounded set of recent windows per declared query for this read session. */
 export function createQueryWindow(door: PanelDoor, rangeLimit = 1): QueryWindow {
 	positiveDays(rangeLimit, 'rangeLimit');
-	const held = new Map<string, Map<string, Promise<SliceResult>>>();
+	const held = new Map<string, Map<string, HeldSlice>>();
 	const identity = (query: PanelQuery) => JSON.stringify([query.name, query.ledger, query.columns, query.where ?? []]);
+	const sliceKey = (range: Range) => JSON.stringify([range.from, range.to]);
 	let session = door.currentSession?.();
+	function syncSession() {
+		const current = door.currentSession?.();
+		if (current !== session) {
+			held.clear();
+			session = current;
+		}
+	}
+	function reuse(windows: Map<string, HeldSlice>, key: string, value: HeldSlice) {
+		windows.delete(key);
+		windows.set(key, value);
+	}
 	return {
 		async routeReach(ledgers) {
 			const entries = await Promise.all([...new Set(ledgers)].map(async (ledger) =>
@@ -98,38 +116,46 @@ export function createQueryWindow(door: PanelDoor, rangeLimit = 1): QueryWindow 
 			const days = entries.flatMap(([, reach]) => reach.state === 'ok' ? [reach.through] : []);
 			return { through: days.sort()[0] ?? null, ledgers: Object.fromEntries(entries) };
 		},
+		heldSlice(query, range) {
+			syncSession();
+			const windows = held.get(identity(query));
+			const key = sliceKey(range);
+			const entry = windows?.get(key);
+			if (windows === undefined || entry === undefined || entry.answer === null) return null;
+			reuse(windows, key, entry);
+			return entry.answer;
+		},
 		sliceOnce(query, range) {
-			const current = door.currentSession?.();
-			if (current !== session) {
-				held.clear();
-				session = current;
-			}
+			syncSession();
 			const key = identity(query);
-			const window = JSON.stringify([range.from, range.to]);
-			const windows = held.get(key) ?? new Map<string, Promise<SliceResult>>();
+			const window = sliceKey(range);
+			const windows = held.get(key) ?? new Map<string, HeldSlice>();
 			const previous = windows.get(window);
 			if (previous !== undefined) {
-				windows.delete(window);
-				windows.set(window, previous);
-				return previous;
+				reuse(windows, window, previous);
+				return previous.promise;
 			}
 			const forget = (answer: Promise<SliceResult>) => {
-				if (windows.get(window) === answer) windows.delete(window);
+				if (windows.get(window)?.promise === answer) windows.delete(window);
 			};
-			const answer: Promise<SliceResult> = door.rows(query.ledger, {
-				columns: query.columns, from: range.from, to: range.to,
-				...(query.where === undefined ? {} : { where: query.where })
-			}).then(
-				(result) => {
-					if (result.state === 'missing' || result.state === 'unreachable') forget(answer);
-					return result;
-				},
-				(error: Error) => { forget(answer); throw error; }
-			);
-			windows.set(window, answer);
+			const entry: HeldSlice = {
+				answer: null,
+				promise: door.rows(query.ledger, {
+					columns: query.columns, from: range.from, to: range.to,
+					...(query.where === undefined ? {} : { where: query.where })
+				}).then(
+					(result) => {
+						if (result.state === 'missing' || result.state === 'unreachable') forget(entry.promise);
+						else entry.answer = result;
+						return result;
+					},
+					(error: Error) => { forget(entry.promise); throw error; }
+				)
+			};
+			windows.set(window, entry);
 			held.set(key, windows);
 			while (windows.size > rangeLimit) windows.delete(windows.keys().next().value!);
-			return answer;
+			return entry.promise;
 		},
 		retryAsks(queries) {
 			if (queries === undefined) held.clear();
@@ -149,6 +175,7 @@ const page = createQueryWindow({
 
 export const routeReach = page.routeReach;
 export const sliceOnce = page.sliceOnce;
+export const heldSlice = page.heldSlice;
 export const retryAsks = page.retryAsks;
 
 export { tallyAsks, type RouteState } from '../query-state';

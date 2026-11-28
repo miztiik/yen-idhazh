@@ -11,21 +11,21 @@
 	import CouncilJudgeChart from './CouncilJudgeChart.svelte';
 
 	let { viewport, knobs, chart, reading }: {
-		viewport: TimeWindow; knobs: ConsoleConfig; chart: Pick<ChartConfig, 'tick_density' | 'readout_max_share'>;
+		viewport: TimeWindow | null; knobs: ConsoleConfig; chart: Pick<ChartConfig, 'tick_density' | 'readout_max_share'>;
 		reading: OperationReading;
 	} = $props();
 	let picked = $state<string | null>(null);
 	const history = $derived(councilHistory(rowsOf(reading.answer)));
-	const byJudge = $derived(new Map(councilJudges(history.attempts, viewport).map(({ judge, days }) => [judge, days])));
+	const byJudge = $derived(new Map((viewport === null ? [] : councilJudges(history.attempts, viewport)).map(({ judge, days }) => [judge, days])));
 	const judges = $derived([...new Set<string>([
 		...__OPERATIONS_JUDGE_NAMES__, ...history.attempts.flatMap(({ steps }) => steps.map(({ judge }) => judge))
 	])].sort((a, b) => a.localeCompare(b)));
-	const calendar = $derived(daysInWindow(viewport));
+	const calendar = $derived(viewport === null ? [] : daysInWindow(viewport));
 	const lanes = $derived(councilActivity(history.attempts, calendar));
-	const panelState = $derived(stateOf(reading.answer));
+	const panelState = $derived(viewport === null ? 'loading' : stateOf(reading.answer));
 	const readable = $derived(panelState === 'ready' || panelState === 'quiet');
 	const reported = $derived(lanes.some(({ cells }) => cells.some(({ state }) => state !== 'unreported')));
-	const chosen = $derived(picked !== null && calendar.includes(picked) ? picked : viewport.end);
+	const chosen = $derived(picked !== null && calendar.includes(picked) ? picked : calendar.at(-1) ?? '');
 	const notes = $derived(evidenceOf(reading.answer, reading.range));
 	$effect(() => {
 		if (history.ignored) console.warn(`[council] ${history.ignored} invalid step reports were not drawn.`);
@@ -36,28 +36,28 @@
 	<div data-readout-fetched data-panel-question="Which judges reported their parts and combined results?"
 		data-model-rule-name="council-runs" data-model-rule="no"
 		data-model-rule-none="These are reported workflow steps, not changes to model settings.">
-		<Reserved {panelState} height={knobs.chart_height} width={knobs.chart_width}
-			name="council-activity" label="Council workflow timeline" record={!readable}>
-			{#if readable}
-				{#if !reported}<p class="note">No Council step reports were returned for this window.</p>{/if}
-				<DateTileGrid days={calendar} {lanes} name="council-activity" label="Council workflow by UTC execution day"
-					chosen={calendar.indexOf(chosen)} onPick={(at) => { picked = calendar[at] ?? null; }}
-					width={knobs.chart_width} density={chart.tick_density} maxShare={chart.readout_max_share} />
-				<p class="key">
-					<span><i class="reported"></i> Step reported</span>
-					<span><i class="checked"></i> No work assigned</span>
-					<span><i class="unreported"></i> No report</span>
-				</p>
-				<p class="note">A report shows activity, not necessarily success. No report does not mean the workflow did not run.</p>
-			{:else}
-				<p class="note">Council step reports are unavailable.</p>
-			{/if}
-			{#if history.ignored}<p class="note">Some step reports could not be read.</p>{/if}
-			{#each notes as note (note)}<p class="note">{note}</p>{/each}
-		</Reserved>
+		<div style:min-block-size={`${knobs.chart_height}px`}>
+			<Reserved {panelState} height={knobs.chart_height} width={knobs.chart_width}
+				name="council-activity" label="Council workflow timeline" record={!readable}>
+				{#if readable}
+					{#if !reported}<p class="note">No Council step reports were returned for this window.</p>{/if}
+					<DateTileGrid days={calendar} {lanes} name="council-activity" label="Council workflow by UTC execution day"
+						chosen={calendar.indexOf(chosen)} onPick={(at) => { picked = calendar[at] ?? null; }}
+						width={knobs.chart_width} density={chart.tick_density} maxShare={chart.readout_max_share} />
+					<p class="key">
+						<span><i class="reported"></i> Step reported</span>
+						<span><i class="checked"></i> No work assigned</span>
+						<span><i class="unreported"></i> No report</span>
+					</p>
+					<p class="note">A report shows activity, not necessarily success. No report does not mean the workflow did not run.</p>
+				{/if}
+				{#if history.ignored}<p class="note">Some step reports could not be read.</p>{/if}
+				{#each notes as note (note)}<p class="note">{note}</p>{/each}
+			</Reserved>
+		</div>
 		{#each judges as judge (judge)}
 			<CouncilJudgeChart {judge} days={byJudge.get(judge)} {calendar} {panelState} width={knobs.chart_width}
-				density={chart.tick_density} maxShare={chart.readout_max_share} />
+				height={knobs.chart_height} density={chart.tick_density} maxShare={chart.readout_max_share} />
 		{/each}
 	</div>
 </Panel>

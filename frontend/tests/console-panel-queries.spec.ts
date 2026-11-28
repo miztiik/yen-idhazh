@@ -34,7 +34,7 @@ import { PANEL_QUERIES } from '../src/lib/console/machine/records';
 import { rankedList } from '../src/lib/charts/d3/rankedList';
 import { numberFormat } from './support/number-format';
 import { councilActivity, councilJudges, councilHistory, councilPartCounts } from '../src/lib/console/council-runs';
-import { compactActivity } from '../src/lib/console/operations/gardener-activity';
+import { compactActivity, gardenerWait } from '../src/lib/console/operations/gardener-activity';
 import { gardenerOutcomes, gardenerReports } from '../src/lib/console/operations/gardener-reports';
 import type { CompactWriteTrack } from '../src/lib/data/compact-file-writes';
 
@@ -146,6 +146,24 @@ test('Gardener reconciles each day to distinct reported stops, grouped by task a
 	expect(failed.cells[2].draw).toBe(false);
 	expect(byDay.get('2026-11-15')).toMatchObject([{ dryRun: true, checked: 33, selected: 25, deleted: 10 }]);
 	expect(recovery.cells[4].draw).toBe(true);
+});
+
+test('a finished empty pack check does not end the wait for usable Gardener evidence', () => {
+	const day = '2026-11-17';
+	const window = { start: day, end: day };
+	const empty: CompactWriteTrack = { period: 'yearly', candidates: 0, days: 1, spans: [], omitted: false, issues: [], writes: [] };
+	const first = { yearly: empty };
+	expect(gardenerWait(first, 'pending', compactActivity(first, window, 1))).toEqual({
+		parts: ['daily pack check', 'monthly pack check', 'task reports'], reserve: true
+	});
+
+	const next = { ...first, daily: { ...empty, period: 'daily' as const } };
+	expect(gardenerWait(next, 'pending', compactActivity(next, window, 1))).toEqual({
+		parts: ['monthly pack check', 'task reports'], reserve: false
+	});
+	expect(gardenerWait(first, { state: 'quiet' }, compactActivity(first, window, 1))).toEqual({
+		parts: ['daily pack check', 'monthly pack check'], reserve: false
+	});
 });
 
 test('Judgement intersects the displayed digest window with packed history and opens only the selected run and attempt', async ({}, info) => {
@@ -608,10 +626,13 @@ test('an explicit new read session invalidates same-endpoint answers and preserv
 		}
 	});
 	const first = reader.sliceOnce(slowerOnSameWorkQuery, range);
+	expect(reader.heldSlice(slowerOnSameWorkQuery, range)).toBeNull();
 	expect((await first).rows[0].cpu_model).toBe('machine-b');
+	expect(reader.heldSlice(slowerOnSameWorkQuery, range)).toBe(await first);
 	currentRoot = refreshedRoot;
 	expect(reader.sliceOnce(slowerOnSameWorkQuery, range)).toBe(first);
 	renewReadSession();
+	expect(reader.heldSlice(slowerOnSameWorkQuery, range)).toBeNull();
 	const refreshed = reader.sliceOnce(slowerOnSameWorkQuery, range);
 	expect(refreshed).not.toBe(first);
 	expect((await refreshed).rows[0].cpu_model).toBe('refreshed-machine');

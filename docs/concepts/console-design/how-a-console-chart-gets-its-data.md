@@ -135,11 +135,13 @@ count of panels would name blank panels that may not exist.
 Existing month-based callers retain their settled-state treatment; waiting uses
 the shared frame.
 
-The standing immediately says `Loading chart data. Previously loaded windows
-are reused.` Each reserved chart also says `Loading chart data...`; a pending
-read is never described as absent evidence. The standing is a polite live status.
-Size and timing studies are suspended by maintainer direction; the UI prints no
-guessed engine-download figure and no absent reading holds the functionality.
+The first frame reserves the plot's space. A chart whose read is still pending
+at the next paint says `Loading chart data...`; a synchronous or already held
+answer can settle without a visible loading state. `Preparing chart data`
+names separately observable work after a read, not a phase invented for
+synchronous drawing. The route has one polite live status. It names a failed
+part even while another part waits. Do not print a guessed size, time or
+percentage. When a part can draw without its pending siblings, draw it.
 
 The standing's state tally is pure. It imports no query engine, and completing
 one answer does not restart the route's wait while another is pending. All
