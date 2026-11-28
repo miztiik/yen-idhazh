@@ -4,19 +4,20 @@ import { CloudEventSchema, createCloudEvent, readCloudEvent } from "@idhazh/comm
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { PIPELINE_API_EVENT_SOURCE } from "./declare-event-source";
 
-export const REQUEST_FAILURE_EVENT_VERSION = "2026-11-05";
+export const REQUEST_FAILURE_EVENT_VERSION = "2026-11-28";
 const diagnosticContract = {
   version: REQUEST_FAILURE_EVENT_VERSION,
-  readCompatibility: "current_only; diagnostic readers and writers change together",
+  readCompatibility: "accept the previous shared source for request failures without rewriting it",
   changelog: [
-    { version: REQUEST_FAILURE_EVENT_VERSION, change: "Declare safe native API request failures." },
+    { version: REQUEST_FAILURE_EVENT_VERSION, change: "Identify the shared listener as the request failure source." },
+    { version: "2026-11-05", change: "Declare safe native API request failures." },
   ],
 };
 const RequestFailureDataSchema = z.strictObject({
   code: z.literal("API_OPERATION_FAILED"),
 }).meta(diagnosticContract);
 export const RequestFailureEventSchema = CloudEventSchema.safeExtend({
-  source: z.literal(PIPELINE_API_EVENT_SOURCE),
+  source: z.enum([PIPELINE_API_EVENT_SOURCE, "/services/typescript-api"]),
   type: z.literal("typescript_api_request_failed"), data: RequestFailureDataSchema,
 }).meta(diagnosticContract);
 export type RequestFailureEvent = z.infer<typeof RequestFailureEventSchema>;
