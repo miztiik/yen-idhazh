@@ -120,7 +120,7 @@ its fixed token workload and the estimated time in seconds. The ranking
 requires comparable rows with the reference CPU in the same run and groups by
 CPU, not L3.
 
-**Measured time by CPU and L3 cache** is a disclosure in that panel. One stacked
+**Measured time by CPU and L3 cache** is visible beneath the adjusted estimates. One stacked
 bar per full CPU model and reported L3 cache size combines shards with
 measurable paired phases, even without a reference CPU in the same run.
 Each phase is its total measured seconds divided by the group's qualifying
@@ -135,7 +135,7 @@ so both phases remain distinguishable in the Hardware and Summaries views.
 Each phase shows its mean seconds per article, share of the group's paired phase time,
 and summed tokens divided by summed phase seconds in matching phase-coloured
 text. Each group's article and distinct shard counts, full CPU model and
-reported L3 size in MiB are printed beside the bars once opened.
+reported L3 size in MiB are printed beside the bars.
 The host join uses the same dated
 run, generic pipeline/task (or legacy job) and shard identity as article cost,
 never a CPU-name lookup. Group only after that join: the same CPU with a
@@ -147,7 +147,8 @@ An overlay would make a run-adjusted median and an observed mean look like
 readings from the same population. Even within one CPU, an article can qualify
 for one view and not the other. Per-article means remove article-count
 differences, but differing token workloads make them unsuitable as CPU speed
-rankings. The disclosure keeps that separate question one action away.
+rankings. A separately headed chart keeps that different question visible
+without making the estimates and observed means look interchangeable.
 Missing shard identities and incomplete or non-positive paired timings are
 excluded and counted, never converted to zero. The item query includes machine
 identity cells and the existing host query includes L3 bytes. No persisted

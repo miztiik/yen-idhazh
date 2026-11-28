@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Panel from '$lib/components/Panel.svelte';
 	import RankedList from '$lib/components/RankedList.svelte';
+	import Reserved from '$lib/components/Reserved.svelte';
 	import MachinePhases from './MachinePhases.svelte';
 	import { rankedList } from '$lib/charts/d3/rankedList';
 	import { formatNumber } from '$lib/number-format';
@@ -8,10 +9,11 @@
 	import { closestToMemory, slowerMachines } from './records';
 	import type { Row } from '$lib/data/ledger';
 	import type { ChartConfig } from '$lib/server/config';
+	import type { PanelState } from '$lib/console/waiting';
 
-	let { id, title, rows, hostRows = [], chart, knobs }: {
+	let { id, title, rows, hostRows = [], hostState = 'ready', chart, knobs }: {
 		id: string; title: string; rows: readonly Row[];
-		hostRows?: readonly Row[];
+		hostRows?: readonly Row[]; hostState?: PanelState;
 		chart: ChartConfig; knobs: Readonly<Record<string, number>>;
 	} = $props();
 	const numberFormat = $derived(chart.number_format);
@@ -81,7 +83,16 @@
 				<p>{#if slower.withoutReference > 0}Runs excluded without reference timings: {count(slower.withoutReference)}. {/if}
 					{#if slower.reference.unqualified > 0}Article rows without comparable timings or token counts: {count(slower.reference.unqualified)}.{/if}</p>
 			{/if}
-			<MachinePhases {rows} hosts={hostRows} {numberFormat} />
+			{#if hostState === 'loading'}
+				<h4>Measured time by CPU and L3 cache</h4>
+				<Reserved panelState="loading" height={chart.height_px} width={chart.width_px}
+					name="machine-phases" label="Measured time by CPU and L3 cache">
+					{#snippet children()}{/snippet}
+				</Reserved>
+			{:else}
+				<MachinePhases {rows} hosts={hostRows} {numberFormat}
+					hostUnavailable={hostState === 'unreachable' || hostState === 'missing'} />
+			{/if}
 		{:else if id === 'closest-to-memory'}
 			{#if tightest}<p class="lede" data-lede>{tightest.row.value} available at the lowest recorded point</p>{/if}
 			<p data-comparison="Lowest recorded available memory per article">Least available first. The scale ends at the largest recorded machine capacity.</p>

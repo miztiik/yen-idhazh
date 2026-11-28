@@ -7,8 +7,8 @@
 	import { SERIES_TOKENS } from '$lib/console/series-tokens';
 	import { machinePhases } from '$lib/console/machine/machine-phases';
 
-	let { rows, hosts, numberFormat }: {
-		rows: readonly Row[]; hosts: readonly Row[]; numberFormat: NumberFormatConfig;
+	let { rows, hosts, numberFormat, hostUnavailable = false }: {
+		rows: readonly Row[]; hosts: readonly Row[]; numberFormat: NumberFormatConfig; hostUnavailable?: boolean;
 	} = $props();
 	/** A MiB is a binary unit, independent of display preferences. */
 	const BYTES_PER_MIB = 1024 * 1024;
@@ -21,7 +21,7 @@
 	const label = (machine: (typeof work.machines)[number]) => {
 		const cpu = machine.cpuModels.length === 0 ? 'CPU not recorded'
 			: `${machine.cpuModels.length > 1 ? 'CPU readings disagree: ' : ''}${machine.cpuModels.join(', ')}`;
-		const cache = machine.l3CacheBytes.length === 0 ? 'L3 not recorded'
+		const cache = machine.l3CacheBytes.length === 0 ? (hostUnavailable ? 'L3 record unavailable' : 'L3 not recorded')
 			: `${machine.l3CacheBytes.length > 1 ? 'L3 readings disagree: ' : 'L3 '}${machine.l3CacheBytes.map((bytes) => `${print(bytes / BYTES_PER_MIB)} MiB`).join(', ')}`;
 		return `${cpu}; ${cache}`;
 	};
@@ -41,10 +41,11 @@
 	});
 </script>
 
-<details class="console-disclosure machine-phases" data-machine-phases>
-	<summary class="console-summary">Measured time by CPU and L3 cache</summary>
-	<p>Mean model-processing seconds per article, split into prefill and decode. Article lengths differ, so these bars show time spent, not which CPU is faster at the same work.</p>
-	<RankedList {geometry} caption="Mean prefill and decode by CPU and L3" hover={false}
+<section class="machine-phases" data-machine-phases>
+	<h4>Measured time by CPU and L3 cache</h4>
+	<p>Observed mean model seconds per article, without adjusting for article length. Compare time spent here, not CPU speed for the same work.</p>
+	{#if hostUnavailable}<p>Host metadata did not arrive. The available article timings are still shown.</p>{/if}
+	<RankedList {geometry} caption="Mean prefill and decode by CPU and L3"
 		maxText={`${print(comparison?.max ?? 0)} seconds per article`}
 		emptyNote="No article has a recorded shard identity and complete positive phase timings."
 		unmeasuredNote="Phase timings were not recorded.">
@@ -63,9 +64,10 @@
 	{#if work.excluded > 0}
 		<p>{count(work.excluded)} rows lack a shard identity or complete positive phase timings; excluded, not counted as zero.</p>
 	{/if}
-</details>
+</section>
 
 <style>
-	.machine-phases { margin-block-start: var(--console-group-gap); }
+	.machine-phases { margin-block-start: var(--console-group-gap); border-block-start: 1px solid var(--color-rule-strong); padding-block-start: var(--console-panel-gap); }
+	h4 { margin: 0 0 var(--space-2); font-size: var(--console-body-size); line-height: var(--console-body-leading); }
 	.phase-reading { display: block; overflow-wrap: anywhere; }
 </style>

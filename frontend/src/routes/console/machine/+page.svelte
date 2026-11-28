@@ -8,7 +8,7 @@
 	import WindowStatus from '$lib/components/WindowStatus.svelte';
 	import RouteStatus from '$lib/components/RouteStatus.svelte';
 	import { consoleKnobs, readWriteMetricDefault, routeConsole, routeKnobs, tokenDeviationRules } from '$lib/console/route-console';
-	import { routeReach, rangeFor, sliceOnce, retryAsks, tallyAsks, windowRange, type Range, type PanelQuery, type RouteReach } from '$lib/console/queries/window';
+	import { heldSlice, routeReach, rangeFor, sliceOnce, retryAsks, tallyAsks, windowRange, type Range, type PanelQuery, type RouteReach } from '$lib/console/queries/window';
 	import type { LedgerReach, Row, SliceResult } from '$lib/data/ledger';
 	import * as queries from '$lib/console/queries/machine';
 	import { tokenDeviationsOnce, type TokenHistory } from '$lib/console/queries/token-deviations';
@@ -26,6 +26,7 @@
 	import { daysInWindow } from '$lib/charts/viewport';
 	import { recordWindowBounds } from '$lib/console/waiting';
 	import { rangeBounds, sameBounds } from '$lib/console/window-coverage';
+	import { evidenceOf, stateOf } from '$lib/console/voices/record';
 	import RecordFrame from '$lib/console/machine/RecordFrame.svelte';
 	import MachineCharts from '$lib/console/machine/MachineCharts.svelte';
 	import ContextHeadroomPanel from '$lib/console/machine/ContextHeadroomPanel.svelte';
@@ -60,7 +61,7 @@
 	let reaches = $state.raw<Record<string, RouteReach>>({});
 	const reach = $derived(reaches.native ?? null);
 	let ranges = $state.raw<Record<string, Range>>({});
-	let answers = $state.raw<Record<string, SliceResult | LedgerReach>>({});
+	let answers = $state.raw<Partial<Record<string, SliceResult | LedgerReach>>>({});
 	let countFault = $state<string | null>(null);
 	let tokenHistory = $state<TokenHistory | null>(null);
 	let tokenHistoryRange = $state<Range | null>(null);
@@ -103,12 +104,18 @@
 		const previous = untrack(() => reaches);
 		const retryWindow = requestedDays === days;
 		requestedDays = days;
-		answers = {};
-		reaches = {};
-		ranges = {};
-		countFault = null;
-		tokenHistory = null;
-		tokenHistoryRange = null;
+		const retained = retryWindow ? untrack(() => Object.fromEntries(
+			Object.entries(answers).filter(([, answer]) => answer?.state === 'ok' || answer?.state === 'quiet')
+		)) : {};
+		const keepHistory = retryWindow && untrack(() => tokenHistory?.state === 'ok' || tokenHistory?.state === 'quiet');
+		answers = retained;
+		reaches = retryWindow ? previous : {};
+		ranges = untrack(() => Object.fromEntries(Object.entries(ranges).filter(([name]) => name in retained)));
+		if (!('runShardsQuery' in retained)) countFault = null;
+		if (!keepHistory) {
+			tokenHistory = null;
+			tokenHistoryRange = null;
+		}
 		void Promise.all(MACHINE_QUERY_GROUPS.map(async (group) => {
 			try {
 				const refreshed = await routeReach(group.ledgers);
@@ -116,7 +123,7 @@
 				const found = retryWindow ? retryReach(previous[group.id] ?? null, refreshed) : refreshed;
 				reaches = { ...reaches, [group.id]: found };
 				const readHistory = async () => {
-					if (group.id !== 'native') return;
+					if (group.id !== 'native' || keepHistory) return;
 					const range = rangeFor({ ...queries.readAgainstWrittenQuery, span: 'widest' }, days, found, presets);
 					if ('state' in range) {
 						if (current) tokenHistory = { state: range.state, readings: [], incomplete: false };
@@ -133,7 +140,7 @@
 					}
 				};
 				const readServing = async () => {
-					if (group.id !== 'native' || found.through === null) return;
+					if (group.id !== 'native' || found.through === null || queries.servingSpeedQuery.name in retained) return;
 					const query = queries.servingSpeedQuery;
 					try {
 						const serving = await routeReach([query.ledger]);
@@ -148,8 +155,9 @@
 					}
 				};
 				await Promise.all([readHistory(), readServing(), ...group.queries.map(async (query) => {
+					if (query.name in retained) return;
 					const range = rangeFor(query, days, found, presets);
-					let result: SliceResult | LedgerReach = 'state' in range ? range : await ask(query, range);
+					let result: SliceResult | LedgerReach = 'state' in range ? range : heldSlice(query, range) ?? await ask(query, range);
 					if (current && query.name === 'runShardsQuery' && 'rows' in result) {
 						try { shardCounts(result.rows); } catch (error) {
 							countFault = error instanceof Error ? error.message : 'The count record could not be read.';
@@ -164,8 +172,9 @@
 			} catch (error) {
 				if (!current) return;
 				console.warn('[machine] The published record did not arrive.', group.id, error);
-				if (group.id === 'native') tokenHistory = { state: 'unreachable', readings: [], incomplete: false };
-				answers = { ...answers, ...Object.fromEntries(group.queries.map((query) => [query.name, { state: 'unreachable', fault: 'engine' }])) };
+				if (group.id === 'native' && !keepHistory) tokenHistory = { state: 'unreachable', readings: [], incomplete: false };
+				answers = { ...answers, ...Object.fromEntries(group.queries.filter((query) => !(query.name in retained))
+					.map((query) => [query.name, { state: 'unreachable', fault: 'engine' }])) };
 			}
 		}));
 		return () => { current = false; };
@@ -184,11 +193,16 @@
 		const answer = answers[name];
 		return answer !== undefined && 'rows' in answer ? answer.rows : [];
 	}
-	function panelState(id: string) { return tallyAsks(PANEL_QUERIES[id].map((query) => answers[query.name] ?? 'pending')).state; }
-	const panelAnswers = $derived(groups.flatMap((group) => group.panels.map((id) => {
-		const state = panelState(id); return state === 'loading' ? 'pending' as const : { state } as LedgerReach;
-	})));
-	const routeAnswers = $derived([...panelAnswers, answers.runShardsQuery ?? 'pending']);
+	function panelState(id: string) {
+		const needed = id === 'article-cost' ? [queries.articleCostQuery] : PANEL_QUERIES[id];
+		return tallyAsks(needed.map((query) => answers[query.name] ?? 'pending')).state;
+	}
+	const routeAnswers = $derived(asked.filter((query) => query.name !== queries.servingSpeedQuery.name)
+		.map((query) => answers[query.name] ?? 'pending' as const));
+	const articleCostNotes = $derived([
+		...evidenceOf(answers.articleCostQuery ?? 'pending', ranges.articleCostQuery ?? null),
+		...evidenceOf(answers.articleCostHostsQuery ?? 'pending', ranges.articleCostHostsQuery ?? null)
+	]);
 	function complete(names: string[]) { return names.every((name) => ['ok', 'quiet'].includes(answers[name]?.state ?? 'loading')); }
 	const counterReady = $derived(complete(['platformMixQuery', 'articleCostQuery', 'runShardsQuery']));
 	const counters = $derived(countersFrom(counterReady ? rows('platformMixQuery') : [], counterReady ? rows('articleCostQuery') : [], counterReady ? rows('runShardsQuery') : []));
@@ -257,7 +271,7 @@
 <RouteStatus route="machine" answers={routeAnswers} days={windowDays} {through} shimmerAfterMs={shared.shimmer_after_ms} onRetry={retry}
 	settledSuffix={counterReady ? `${formatNumber(countedRuns, cfg.chart.number_format, { exact: true })} ${countedRuns === 1 ? 'run' : 'runs'} counted.` : ''}>
 <div data-machine-start={start} data-machine-end={end} data-machine-run-count={counterReady ? countedRuns : undefined}>
-	<WindowControlSource route="machine" days={windowDays} {presets} {ready} onChange={show} busy={panelAnswers.includes('pending')} />
+	<WindowControlSource route="machine" days={windowDays} {presets} {ready} onChange={show} busy={routeAnswers.includes('pending')} />
 	<WindowStatus record={counterReady ? record : null} label="Packed machine record" />
 	{#if evidence}
 	<details class="machine-evidence" data-machine-evidence>
@@ -297,7 +311,8 @@
 							chart={cfg.chart} knobs={shared} />
 					{:else if id === 'article-cost'}
 						<ArticleCostPanel cost={articleCost(textRows(rows('articleCostQuery')), processors(rows('articleCostHostsQuery')))}
-							days={windowDays} {windowDays} chart={cfg.chart} />
+							days={windowDays} {windowDays} chart={cfg.chart} hostState={stateOf(answers.articleCostHostsQuery ?? 'pending')}
+							notes={[...new Set(articleCostNotes)]} />
 					{:else if id === 'memory-held'}
 						<MemoryHeldPanel record={memoryHeld(textRows(rows('memoryHeldQuery')), cfg.chart.number_format)} start={end} {end} days={1} />
 					{:else if id === 'context-headroom'}
@@ -325,6 +340,7 @@
 					{:else}
 						<MachineCharts {id} title={titles[id]} rows={rows(PANEL_QUERIES[id][0].name)}
 							hostRows={id === 'slower-machines' ? rows('platformMixQuery') : []}
+							hostState={stateOf(answers.platformMixQuery ?? 'pending')}
 							chart={cfg.chart} {knobs} />
 					{/if}
 				</RecordFrame>

@@ -115,13 +115,13 @@ Membership and order live in `config/console/machine.json`.
 
 | Group | Panel id | Drawing and grain |
 | --- | --- | --- |
-| What the machine was doing | `slower-machines` | Separate prefill and decode rankings for the same estimated workload by CPU; measured phase means by CPU and L3 in a disclosure |
+| What the machine was doing | `slower-machines` | Separate prefill and decode rankings for the same estimated workload by CPU; observed phase means by CPU and L3 below them |
 | | `platform-mix` | Recorded jobs grouped across vendors by exact reported L3 capacity: one square a job below the configured floor, otherwise stacked day bars; never unique physical-machine counts or a probability of the next draw |
 | Where the time went | `slower-on-same-work` | One dated seconds reading for a fixed typical article on one reference machine |
 | How close we are to the limits | `closest-to-memory` | Dated articles ranked by minimum available memory, least GiB first |
 | | `memory-held` | Existing memory split and overlapping process brackets, for the newest day |
-| | `context-headroom` | Daily summary-prompt p90 and stepped configured slot capacity, with the space before the reply between them |
-| What the model spends | `article-cost` | Existing processor-time, model-time and incremental-memory tracks over the chosen window |
+| | `context-headroom` | Largest observed prompt share and daily p90 capacity bars, separated by configured slot size |
+| What the model spends | `article-cost` | Three measured ranges over the chosen window, each with its own unit and sample |
 | | `prompt-reuse` | Summary and label calls on the same UTC calendar, with cached and fresh prompt tokens as shares and dashed settings changes on their actual dates |
 | | `read-against-written` | Two run-sequence token lines; Run total or actual Median per article over one paired cohort, with measured/recorded coverage |
 
@@ -188,17 +188,17 @@ memory held or process resident memory. Only valid available/total pairs rank.
 Repeated readings of one dated article contribute its lowest available reading,
 with the larger total breaking ties. Capacity is printed beside each article.
 
-The summary prompt chart compares positive `summary_input_tokens` with
-`n_ctx_configured / n_parallel` from the same item-health row. Its headline
-is the highest paired share across the selected window. For each UTC day and
-slot size, the prompt trace uses the observed p90 (rank `ceil(0.9 * count)`).
-The dashed capacity trace steps at the first observed day with a new slot
-size. A mixed day breaks the traces and shows separate dots and paired
-readings, not an average capacity or an implied order. Missing settings
-leave gaps, with matched and recorded counts in the chart readout.
+The summary prompt chart pairs positive `summary_input_tokens` with
+`n_ctx_configured / n_parallel` from the same item-health row. The first bar
+shows the highest individual share, its UTC date and capacity. Each distinct
+slot size gets dated bars on the same token scale. On each UTC day the
+nearest-rank p90 (`ceil(0.9 * count)`) is computed within that capacity. The
+stack shows prompt used inside the slot, neutral room before reply, and any
+excess beyond the dashed capacity line. Multiple slot sizes on one day are
+never averaged. Matched and recorded prompt counts qualify gaps; a prompt
+whose settings are absent still counts as a recorded prompt.
 
-The shaded gap is the slot size minus prompt use, before reply tokens. It is
-not evidence of extraction cuts or completed replies. The disclosure retains
+Capacity does not establish extraction cuts or completed replies. The disclosure retains
 the logarithmic distribution of positive summary prompt counts (even when
 capacity is unavailable) and the count of explicitly recorded extraction cuts.
 Too few readings leave the distribution empty instead of inventing marks.
@@ -299,9 +299,15 @@ counts withhold cost, not the eligible item's coverage; recorded busy zero stays
 zero. A runner-hour supplies the smallest distinct measured logical count times
 3600, or remains unknown.
 Model time is `prefill_ms + decode_ms`. Incremental model memory is the step
-between neighbouring item indexes of the same shard, never across a restart or
-a missing index. Its signed track keeps zero. It cannot attribute memory to
-read versus written tokens without a call-boundary measurement.
+between neighbouring item indexes of the same dated run, task, shard and
+attempt, never across a restart or a missing index. Unstamped records do not
+join a stamped attempt. Its signed track keeps zero. It cannot attribute
+memory to read versus written tokens without a call-boundary measurement.
+The three ranges display minimum, median and maximum without pooling units.
+The processor range names matched vs eligible clocks; the model range names
+timed vs returned item rows; memory names adjacent transitions and contributing
+shard records. Host-only delay or refusal does not block the model or memory
+reading.
 Both joins retain `date`, `run_id`, machine job and machine shard. An unknown
 shard is unmatched, never shard zero. Missing historical item machine job means
 work only. Per-item costs remain independent of run-level clock refusal.
