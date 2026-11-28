@@ -114,6 +114,7 @@ class AppConfig(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "additive; absent archive controls use defaults; "
+                "absent summarize length-guide fields use the declared defaults; "
                 "absent visual evidence bounds use the declared defaults; "
                 "absent prompt_files uses the declared task paths; "
                 "absent text_analysis and elements.label_kinds use the declared defaults; "
@@ -129,6 +130,11 @@ class AppConfig(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-11-28",
+            change="Add config-driven soft length and paragraph-band guides to summarize.",
+            why="Absent summarize guide fields use the declared defaults.",
+        ),
+        ChangelogEntry(
             version="2026-11-25",
             change="Bound chart evidence passages and selectable source occurrences.",
             why="Absent evidence bounds use the declared defaults.",
@@ -142,11 +148,6 @@ class AppConfig(Contract):
             version="2026-11-17",
             change="Add the text-analysis service block and the label map for its mentions.",
             why="Absent blocks use the declared defaults, so an older config reads unchanged.",
-        ),
-        ChangelogEntry(
-            version="2026-11-16",
-            change="Standalone summaries default to the shared generation prompt.",
-            why="Absent prompt selections use the same title/summary instructions as the API.",
         ),
         ChangelogEntry(
             version="2026-09-28",

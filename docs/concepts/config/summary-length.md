@@ -1,12 +1,14 @@
 # What gets summarized
 
-**Last Updated**: 2026-11-18
+**Last Updated**: 2026-11-28
 
 The knobs that decide how much of an article is read, whether it is summarized
-at all, and which length ratio a training candidate must clear. Nothing here
-asks the model for a length: the truncation cap bounds what the model sees, and
-the summary and the headline publish exactly as the model wrote them. What a
-knob is, and what is not one, is [../config.md](../config.md).
+at all, what soft conciseness guides the digest prompt carries, and which
+length ratio a training candidate must clear. Nothing here trims or refuses a
+summary for length: the truncation cap bounds what the model sees, the prompt's
+`summarize.*` guides stay advisory, and the summary and headline publish
+exactly as the model wrote them. What a knob is, and what is not one, is
+[../config.md](../config.md).
 
 ## What extraction records, and what it refuses
 
@@ -65,10 +67,10 @@ preserving its value; a current name takes precedence when both are present.
 
 ## No length decides what publishes
 
-A reply is published exactly as the model wrote it. The prompt states no length,
-nothing trims a reply, nothing fails one for being short or long, and the
-decoder's grammar bounds neither the summary nor the headline. A reply ends
-early only at the model file's response limit
+A reply is published exactly as the model wrote it. Nothing trims a reply,
+nothing fails one for being short or long, and the decoder's grammar bounds
+neither the summary nor the headline. A reply ends early only at the model
+file's response limit
 ([../../architecture/summarize/prompt.md](../../architecture/summarize/prompt.md#a-reply-is-published-as-the-model-wrote-it)).
 
 The published console draws how long summaries came out as a plain
@@ -77,12 +79,16 @@ distribution, per run, with no target to measure it against
 
 ## What the prompt states
 
-The one number the summary prompt states is `summarize.max_verbatim_words`, the
-longest quotation it allows. It is an instruction to the model, not a measurement
-of copied text and not a rejection threshold. Whether the call asks for a plan at
-all is `visuals.enabled_kinds`: a pipeline-test case that runs the summary-only
-path sets that list empty, and an empty list is what takes the plan fields off the
-call's grammar.
+The `summarize` block in `config/idhazh.json` holds the soft prompt numbers
+substituted into `config/prompts/write-digest-summary.txt` at render time:
+`max_verbatim_words` (longest quoted phrase), `max_title_words` (headline word
+guide), `max_paragraphs` (soft paragraph ceiling), `min_sentences_per_paragraph`
+and `max_sentences_per_paragraph` (sentence band per paragraph), and
+`target_max_words` (soft total word guide). All six are advisory prompt
+instructions, never post-decode cuts or rejection gates. Whether the call asks
+for a plan at all is `visuals.enabled_kinds`: a pipeline-test case that runs
+the summary-only path sets that list empty, and an empty list is what takes the
+plan fields off the call's grammar.
 
 ## Design rationale
 

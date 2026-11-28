@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-11-27
+**Last Updated**: 2026-11-28
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -57,7 +57,7 @@ Keep editorial wording shared across models. Model-specific turn markers and tem
 
 ## A reply is published as the model wrote it
 
-No length decides whether a reply publishes, and nothing shortens one. The prompt sets no hard word ceiling; instead it gives soft paragraph-and-sentence depth guides (1 paragraph of 2 to 4 sentences for a brief update, 2 paragraphs of 3 to 5 sentences for a standard report, 3 to 4 paragraphs of 3 to 5 sentences for a long or multi-part report, with no padding). A reply that holds its shape - a non-empty `title` and a non-empty `summary` string - is published word for word, however long or short. Its words meet one check, the [address rule](#the-shape-is-not-the-whole-check); its whitespace is tidied as [the next section](#paragraphs-follow-the-models-prose) says. A summary that is empty once that tidying is done fails the item as `bad_shape`.
+No length decides whether a reply publishes, and nothing shortens one. The prompt sets no hard code-side cutoff; instead `config/idhazh.json`'s `summarize` block supplies config-driven soft guides substituted into `config/prompts/write-digest-summary.txt` at render time (`target_max_words`, `max_paragraphs`, `min_sentences_per_paragraph`, `max_sentences_per_paragraph`, `max_title_words`, and `max_verbatim_words`). By default it guides the model to at most 180 words across 1 to 3 paragraphs of 2 to 4 direct sentences each, without padding short sources. A reply that holds its shape - a non-empty `title` and a non-empty `summary` string - is published word for word, however long or short. Its words meet one check, the [address rule](#the-shape-is-not-the-whole-check); its whitespace is tidied as [the next section](#paragraphs-follow-the-models-prose) says. A summary that is empty once that tidying is done fails the item as `bad_shape`.
 
 The decoder's grammar bounds neither field above, so a long reply is neither cut off mid-field nor refused. Only the call's response limit ([below](#the-output-budget)) ends one early. There is no automatic retry.
 
@@ -77,14 +77,15 @@ when `summary` is absent.
 
 Preserve every nonempty paragraph.
 
-The digest prompt (`config/prompts/write-digest-summary.txt`) asks for cohesive
+The digest prompt (`config/prompts/write-digest-summary.txt`) asks for concise
 continuous prose with explicit `\n\n` breaks between paragraphs inside the
-`"summary"` JSON string, anchored to 2 to 5 sentences per paragraph across
-three soft depth bands so summaries avoid both single-block walls of text and
-one-sentence fragments. It forbids straight double quotes (`"`) inside `title`
-and `summary` (paraphrase speech; use single quotes `'...'` when a short term
-must be quoted) so constrained JSON decoding does not close a string
-mid-sentence.
+`"summary"` JSON string, substituting its paragraph, sentence, title, and soft
+word targets from `config/idhazh.json` (`summarize.*`, defaulting to 1 to 3
+paragraphs of 2 to 4 sentences and at most 180 words) so summaries avoid both
+single-block walls of text and verbose multi-paragraph sprawl. It forbids
+straight double quotes (`"`) inside `title` and `summary` (paraphrase speech;
+use single quotes `'...'` when a short term must be quoted) so constrained JSON
+decoding does not close a string mid-sentence.
 
 If extraction read only part of the article, state that limitation on the item. Asking for fewer summary words does not tell the reader that part of the source was missing.
 
