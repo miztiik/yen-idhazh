@@ -98,5 +98,64 @@
     }
   ],
   "default_source_kind": "zeta-note",
-  "default_entity_tier": 7
+  "default_entity_tier": 7,
+  "article_kinds": [
+    {
+      "id": "zeta-opinion",
+      "display_name": "Zeta opinion",
+      "definition": "A named author arguing a viewpoint.",
+      "opens_stance_gate": true,
+      "stance_gate_source_kinds": [],
+      "status": "active",
+      "retired_on": null
+    },
+    {
+      "id": "alpha-notice",
+      "display_name": "Alpha notice",
+      "definition": "",
+      "opens_stance_gate": false,
+      "stance_gate_source_kinds": ["zeta-note"],
+      "status": "retired",
+      "retired_on": "2026-09-11"
+    }
+  ],
+  "sentiments": [
+    {
+      "id": "zeta-gain",
+      "display_name": "Zeta gain",
+      "definition": "Clear gain for the main subject.",
+      "status": "active",
+      "retired_on": null
+    },
+    {
+      "id": "alpha-flat",
+      "display_name": "Alpha flat",
+      "definition": "",
+      "status": "draft",
+      "retired_on": null
+    }
+  ],
+  "stance_axes": [
+    {
+      "id": "zeta-axis",
+      "display_name": "Zeta vs Alpha",
+      "question": "Keep Zeta or shift to Alpha?",
+      "decline_id": "not-applicable",
+      "decline_definition": "No clear position.",
+      "poles": [
+        {
+          "id": "zeta-pole",
+          "display_name": "Zeta",
+          "definition": "Preserve Zeta rules."
+        },
+        {
+          "id": "alpha-pole",
+          "display_name": "Alpha",
+          "definition": "Adopt Alpha rules."
+        }
+      ],
+      "status": "active",
+      "retired_on": null
+    }
+  ]
 }
