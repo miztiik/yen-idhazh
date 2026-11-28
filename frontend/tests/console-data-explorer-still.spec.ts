@@ -101,8 +101,12 @@ test('a reader loads real ledgers, queries them, and draws the answer', async ({
 	const span = page.locator('#data-explorer-rows').getByText(/Read from \d+ UTC days/);
 	const executed = (await span.innerText()).match(/Read from \d+ UTC days[^.]+\./)?.[0];
 	expect(executed).toBeDefined();
-	await page.getByLabel('From (UTC)').fill('2026-10-19');
-	await page.getByLabel('To (UTC)').fill('2026-10-20');
+	const from = page.getByLabel('From (UTC)');
+	const to = page.getByLabel('To (UTC)');
+	const originalFrom = await from.inputValue();
+	const originalTo = await to.inputValue();
+	await from.fill('2026-10-19');
+	await to.fill('2026-10-20');
 	await expect(span).toContainText(executed!);
 	expect(await tableRows(page)).toEqual([
 		['2026-10-19', '1', '4', 'Caf\u00e9 \u6771\u4eac'],
@@ -121,6 +125,8 @@ test('a reader loads real ledgers, queries them, and draws the answer', async ({
 
 	await page.getByRole('tab', { name: 'Chart' }).click();
 	await expect(page.locator('[data-answer-span]')).toHaveText(executed!);
+	await to.fill(originalTo);
+	await from.fill(originalFrom);
 	await page.locator('[data-shape-choice="partsOfOne"]').click();
 	await expect(page.locator('[data-shape-choice="partsOfOne"] input')).toBeChecked();
 	const chart = page.locator('[data-chart-type="partsOfOne"][data-chart-name="data-explorer-shape"]');
@@ -163,7 +169,6 @@ test('a reader loads real ledgers, queries them, and draws the answer', async ({
 		pinned: '2026-10-22', days: [{ ago: 0, rows: 3 }], columns: { status: 'new packed rows' }
 	});
 	await page.setViewportSize({ width: 1280, height: 900 });
-	await page.locator('#data-explorer-ask [data-window-preset="14"]').click();
 	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
 	await expect(page.locator('[data-ledger-name="runtime-report"]')).toBeVisible();
 	await expect(page.locator('[data-explorer-answer]')).toHaveCount(0);
