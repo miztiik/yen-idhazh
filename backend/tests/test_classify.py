@@ -46,6 +46,7 @@ from idhazh.contracts.article import UNTRUSTED_LINE_MAX, Article
 from idhazh.contracts.element import ElementKind
 from idhazh.contracts.item_health import FailureCode
 from idhazh.contracts.knobs.models import ModelEntry
+from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.summary import SummaryStatus
 from idhazh.contracts.visual import TITLE_MAX_LENGTH, VisualType
@@ -103,6 +104,25 @@ class TestThePromptBytes:
 
         assert markers.turn("user", "hello").endswith(markers.turn_closing)
         assert moved.turn("user", "hello").endswith("<<END>>")
+
+    def test_digest_prompt_substitutes_configured_soft_length_guides(self) -> None:
+        custom = SummarizeConfig(
+            max_verbatim_words=12,
+            max_title_words=11,
+            max_paragraphs=2,
+            min_sentences_per_paragraph=2,
+            max_sentences_per_paragraph=3,
+            target_max_words=140,
+        )
+        default_text = summary_system_prompt(SummarizeConfig())
+        custom_text = summary_system_prompt(custom)
+
+        assert default_text != custom_text
+        assert "at most 140 words" in custom_text
+        assert "1 to 2 paragraphs" in custom_text
+        assert "2 to 3 sentences" in custom_text
+        assert "at most 12 words" in custom_text
+        assert "at most 11 words" in custom_text
 
 
 #: Five figures, two sentences apart, one of them a date. Small enough that a

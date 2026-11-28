@@ -28,6 +28,7 @@ from idhazh.contracts.knobs.model_server import ModelServerConfig, is_loopback, 
 from idhazh.contracts.knobs.observability import LoggingConfig, ObservabilityConfig
 from idhazh.contracts.knobs.retention import PAGES_HARD_CAP_MB, RetentionConfig
 from idhazh.contracts.knobs.similarity import SimilarityConfig
+from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.text_analysis import TextAnalysisConfig
 from idhazh.contracts.knobs.ui import UiConfig, VisualSide
 from idhazh.contracts.knobs.visuals import VisualsConfig
@@ -119,6 +120,23 @@ def test_legacy_config_without_evidence_bounds_uses_defaults() -> None:
     assert legacy.visuals.evidence_max_readings == defaults.evidence_max_readings
     assert legacy.visuals.max_facts == 8
     assert AppConfig.from_json(legacy.to_json()).visuals == legacy.visuals
+
+
+def test_legacy_summarize_config_uses_length_guide_defaults_and_rejects_inverted_band() -> None:
+    legacy = AppConfig.model_validate({
+        "version": "2026-11-25",
+        "models_file": "models/test.json",
+        "summarize": {"max_verbatim_words": 15},
+    })
+    defaults = SummarizeConfig()
+    assert legacy.summarize.max_verbatim_words == 15
+    assert legacy.summarize.max_paragraphs == defaults.max_paragraphs
+    assert legacy.summarize.target_max_words == defaults.target_max_words
+    assert legacy.summarize.min_sentences_per_paragraph == defaults.min_sentences_per_paragraph
+    assert legacy.summarize.max_sentences_per_paragraph == defaults.max_sentences_per_paragraph
+    assert legacy.summarize.max_title_words == defaults.max_title_words
+    with pytest.raises(ValidationError, match="max_sentences_per_paragraph"):
+        SummarizeConfig(min_sentences_per_paragraph=4, max_sentences_per_paragraph=3)
 
 
 def test_source_code_does_not_select_a_model_when_the_pointer_is_missing() -> None:

@@ -360,7 +360,12 @@
     "holdout_reach_days": 365
   },
   "summarize": {
-    "max_verbatim_words": 15
+    "max_paragraphs": 2,
+    "max_sentences_per_paragraph": 5,
+    "max_title_words": 12,
+    "max_verbatim_words": 15,
+    "min_sentences_per_paragraph": 3,
+    "target_max_words": 140
   },
   "text_analysis": {
     "base_url": "http://localhost:3999",

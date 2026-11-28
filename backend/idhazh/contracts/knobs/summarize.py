@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Any, Final
+from typing import Any, Final, Self
 
 from pydantic import Field, model_validator
 
@@ -23,11 +23,9 @@ SUPERSEDED_SUMMARIZE_NAMES: Final[Mapping[str, str]] = MappingProxyType(
 class SummarizeConfig(Model):
     """What the prompt may say to the model.
 
-    A reply is published exactly as the model wrote it, so nothing here asks for
-    a length, accepts a reply or trims one.
-
-    Every number here is substituted into the prompt text at render time, so a
-    prompt that states one cannot drift from the config (Guardrail #6).
+    A reply is published exactly as the model wrote it: these values are soft
+    prompt guides substituted into the system instructions at render time, never
+    post-decode truncation or rejection thresholds (Guardrail #6).
     """
 
     max_verbatim_words: int = Field(
@@ -40,8 +38,57 @@ class SummarizeConfig(Model):
             "measurement or rejection threshold."
         ),
     )
+    max_title_words: int = Field(
+        default=15,
+        ge=1,
+        description=(
+            "Soft headline word guide substituted into the digest summary prompt. "
+            "Never trims or rejects a generated title."
+        ),
+    )
+    max_paragraphs: int = Field(
+        default=3,
+        ge=1,
+        description=(
+            "Soft maximum paragraph count substituted into the digest summary prompt "
+            "so multi-part stories stay concise instead of sprawling into five or more blocks."
+        ),
+    )
+    min_sentences_per_paragraph: int = Field(
+        default=2,
+        ge=2,
+        description=(
+            "Soft minimum sentences per paragraph substituted into the digest summary "
+            "prompt to discourage choppy single-sentence paragraphs."
+        ),
+    )
+    max_sentences_per_paragraph: int = Field(
+        default=4,
+        ge=2,
+        description=(
+            "Soft maximum sentences per paragraph substituted into the digest summary "
+            "prompt to keep each paragraph scannable."
+        ),
+    )
+    target_max_words: int = Field(
+        default=180,
+        ge=40,
+        description=(
+            "Soft upper word target substituted into the digest summary prompt to keep "
+            "summaries concise without code-side truncation or rejection."
+        ),
+    )
 
     @model_validator(mode="before")
     @classmethod
     def _a_removed_knob_is_refused_by_name(cls, data: Any) -> Any:
         return refuse_a_removed_knob("summarize", data, SUPERSEDED_SUMMARIZE_NAMES)
+
+    @model_validator(mode="after")
+    def _sentence_bounds_are_ordered(self) -> Self:
+        if self.max_sentences_per_paragraph < self.min_sentences_per_paragraph:
+            raise ValueError(
+                "summarize.max_sentences_per_paragraph must be at least "
+                "summarize.min_sentences_per_paragraph"
+            )
+        return self

@@ -356,7 +356,12 @@
     "holdout_reach_days": 730
   },
   "summarize": {
-    "max_verbatim_words": 20
+    "max_paragraphs": 3,
+    "max_sentences_per_paragraph": 4,
+    "max_title_words": 15,
+    "max_verbatim_words": 20,
+    "min_sentences_per_paragraph": 2,
+    "target_max_words": 180
   },
   "text_analysis": {
     "base_url": "http://127.0.0.1:3020",
@@ -387,7 +392,7 @@
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark"
   },
-  "version": "2026-11-25",
+  "version": "2026-11-28",
   "visuals": {
     "asset_base_url": "",
     "downgrade_enabled": false,
