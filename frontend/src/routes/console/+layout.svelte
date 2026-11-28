@@ -4,7 +4,6 @@
 	import { page } from '$app/state';
 	import ConsoleNav from '$lib/components/ConsoleNav.svelte';
 	import WindowControl from '$lib/components/WindowControl.svelte';
-	import WindowStatus from '$lib/components/WindowStatus.svelte';
 	import ChartTooltip from '$lib/console/ChartTooltip.svelte';
 	import BackToTop from '$lib/components/BackToTop.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
@@ -15,13 +14,11 @@
 	import { consoleHoverReadout, consoleKnobs, routeConsole } from '$lib/console/route-console';
 	import { completenessOf, completenessSentence, untilNextUtcDay } from '$lib/console/completeness';
 	import { provideWindowSlot, type WindowSource } from '$lib/console/window-slot';
-	import { recordWindowBounds } from '$lib/console/waiting';
-	import { sameBounds, utcSpan } from '$lib/console/window-coverage';
 	import { createWindowPreference } from '$lib/console/window-preference';
 	import { provideNumberFormat } from '$lib/number-format-context';
 	import { provideChartLabels, measureChartLabels } from '$lib/charts/label-context';
 	import type { ChartLabels } from '$lib/charts/frame';
-	import { shortDate, clockUtc } from '$lib/format';
+	import { shortDate, clockUtc, plural } from '$lib/format';
 
 	let { data, children } = $props();
 	// svelte-ignore state_referenced_locally
@@ -45,10 +42,8 @@
 	}, () => now === null ? null : dayKey(new Date(now)));
 	const windowSource = $derived<WindowSource>(handed !== null && handed.route === active ? handed : {
 		route: active, days: chosen, presets: configured.window_presets, busy: false, ready: false,
-		statusLine: null, monthsFor: () => 0, onChange: preference.select
+		onChange: preference.select
 	});
-	const combined = $derived(windowSource.ready &&
-		sameBounds(windowSource.publishedWindow ?? null, recordWindowBounds(windowSource.record ?? null)));
 	let labels = $state.raw<ChartLabels | null>(null);
 	provideChartLabels(() => labels);
 
@@ -71,7 +66,6 @@
 		};
 	});
 	onMount(() => {
-		preference.mount(() => window.localStorage);
 		let timer: ReturnType<typeof setTimeout>;
 		const look = () => {
 			clearTimeout(timer);
@@ -99,30 +93,25 @@
 			</h1>
 			{#if !workbench}
 				<WindowControl days={windowSource.days} presets={windowSource.presets}
-					busy={windowSource.busy} ready={windowSource.ready} onChange={windowSource.onChange} compact />
+					busy={windowSource.busy} ready={windowSource.ready} onChange={windowSource.onChange} statusId="console-window-line" compact />
 			{/if}
 			<BackToTop {heading} />
 		</header>
+		<p class="console-window-line" id="console-window-line" data-console-window-line>Window: {plural(chosen, 'day', 'days')} (UTC)</p>
+		</div>
 		{#if !workbench}
-			<div class="console-window-evidence">
-				<div class="console-date-readings">
-					{#if windowSource.publishedWindow && !combined}
-						{@const span = windowSource.publishedWindow}
-						<p data-private-window data-range-from={span.start} data-range-to={span.end}>
-							Published charts: {utcSpan(span)}.
-						</p>
-					{/if}
-					{#if windowSource.record || windowSource.statusLine || !windowSource.publishedWindow}
-						<WindowStatus days={windowSource.days} presets={windowSource.presets}
-							monthsFor={windowSource.monthsFor} busy={windowSource.busy} ready={windowSource.ready}
-							statusLine={windowSource.statusLine ?? null} record={windowSource.record ?? null}
-							recordLabel={combined ? 'Published charts and packed records' : 'Main packed window'} />
-					{/if}
-				</div>
+			<noscript><p class="console-noscript" data-console-noscript>Published-record charts need JavaScript. Their headings and reserved frames remain below.</p></noscript>
+		{/if}
+		<div class="console-route-content">{@render children()}</div>
+		{#if !workbench}
+			<div class="console-evidence">
+				{#if completeness.kind !== 'complete'}
+					<p class="console-completeness" data-console-completeness={completeness.kind}>{completenessSentence(completeness)}</p>
+				{/if}
 				<details class="console-data-dates" data-console-data-dates>
-					<summary>Data sources</summary>
+					<summary>Data sources and build time</summary>
 					<div class="console-date-readings">
-						<p>Published charts use data included at build time. Browser-loaded charts read packed records, not live raw files. A panel names dates only when they differ from its shared window.</p>
+						<p>Some panels use published-day data included at build time. Browser-loaded panels read packed records, not live raw files.</p>
 						{#each windowSource.sourceNotes ?? [] as note (note)}<p>{note}</p>{/each}
 						{#if completeness.kind !== 'unread'}
 							{@const finished = new Date(completeness.finished).toISOString()}
@@ -132,16 +121,6 @@
 				</details>
 			</div>
 		{/if}
-		</div>
-		{#if !workbench}
-			{#if completeness.kind !== 'complete'}
-				<div class="console-evidence">
-					<p class="console-completeness" data-console-completeness={completeness.kind}>{completenessSentence(completeness)}</p>
-				</div>
-			{/if}
-			<noscript><p class="console-noscript" data-console-noscript>Published-record charts need JavaScript. Their headings and reserved frames remain below.</p></noscript>
-		{/if}
-		<div class="console-route-content">{@render children()}</div>
 	</div>
 	<ChartTooltip enabled={hoverEnabled} />
 </section>
@@ -169,22 +148,11 @@
 		background: var(--color-bg);
 	}
 	[data-console-chrome='workbench'] .console-route-head { grid-template-columns: minmax(0, 1fr) auto; }
-	.console-window-evidence {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: var(--console-control-gap) var(--console-panel-gap);
-		margin-block-start: var(--console-control-padding-block);
+	.console-window-line {
+		margin: var(--console-control-padding-block) 0 0;
 		color: var(--color-text-secondary);
 		font-size: var(--console-small-size);
 		line-height: var(--console-small-leading);
-	}
-	.console-window-evidence > .console-date-readings {
-		display: flex;
-		flex-wrap: wrap;
-		flex-grow: 1;
-		gap: var(--console-control-padding-block) var(--console-panel-gap);
-		padding: 0;
 	}
 	.console-data-dates {
 		color: var(--color-text-secondary);

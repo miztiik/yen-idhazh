@@ -5,6 +5,7 @@
 	import Panel from '$lib/components/Panel.svelte';
 	import WindowControlSource from '$lib/components/WindowControlSource.svelte';
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
+	import WindowStatus from '$lib/components/WindowStatus.svelte';
 	import RouteStatus from '$lib/components/RouteStatus.svelte';
 	import { consoleKnobs, readWriteMetricDefault, routeConsole, routeKnobs, tokenDeviationRules } from '$lib/console/route-console';
 	import { routeReach, rangeFor, sliceOnce, retryAsks, tallyAsks, windowRange, type Range, type PanelQuery, type RouteReach } from '$lib/console/queries/window';
@@ -93,7 +94,6 @@
 			default: throw new Error(`Hardware has no declared question named ${query.name}.`);
 		}
 	}
-	function monthsFor() { return 0; }
 	$effect(() => {
 		const days = windowDays;
 		const attempt = generation;
@@ -257,9 +257,8 @@
 <RouteStatus route="machine" answers={routeAnswers} days={windowDays} {through} shimmerAfterMs={shared.shimmer_after_ms} onRetry={retry}
 	settledSuffix={counterReady ? `${formatNumber(countedRuns, cfg.chart.number_format, { exact: true })} ${countedRuns === 1 ? 'run' : 'runs'} counted.` : ''}>
 <div data-machine-start={start} data-machine-end={end} data-machine-run-count={counterReady ? countedRuns : undefined}>
-	<WindowControlSource route="machine" days={windowDays} {presets} {monthsFor} {ready} onChange={show}
-		busy={panelAnswers.includes('pending')}
-		{record} />
+	<WindowControlSource route="machine" days={windowDays} {presets} {ready} onChange={show} busy={panelAnswers.includes('pending')} />
+	<WindowStatus record={counterReady ? record : null} label="Packed machine record" />
 	{#if evidence}
 	<details class="machine-evidence" data-machine-evidence>
 		<summary>

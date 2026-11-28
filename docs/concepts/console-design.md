@@ -379,8 +379,8 @@ history; scorer changes stay with the faithfulness plot. Retired diagnostics
 leave the declarations, readers and queries rather than remaining hidden.
 
 **At a glance is two named counts, not a narrated comparison.** Keep the total
-first and the dated bars second. Both cards use `--chart-1`, the primary
-categorical ink, rather than the pale/dulled third category. Each card already
+first and the dated bars second. Both cards use the ordinary measurement ink
+and equal visual weight under an unboxed heading. Each card already
 names its series, so its readout has no colour key: date, measure and exact count
 share one wrapping row below the plot. The tooltip keeps the same named reading.
 Do not restore the sentence explaining that articles and visuals cover the same

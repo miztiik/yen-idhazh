@@ -2,15 +2,18 @@
 	import { atAGlance } from '$lib/console/pipelines/at-a-glance';
 	import KpiCard from '$lib/components/KpiCard.svelte';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
+	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
 	import { pointerReadout, readoutMarks, readoutOf } from '$lib/charts/readout';
 	import { AXIS_LABEL_GAP_PX, chartWidth, dayTicks, observeWidth } from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import { shortDate } from '$lib/format';
+	import { countDays } from '$lib/console/span-words';
 	import type { ChartDay } from '$lib/server/chart-days';
 	import type { TimeWindow } from '$lib/charts/viewport';
 	import type { ConsoleConfig, ChartConfig } from '$lib/server/config';
-	let { days, publishedItems, window, knobs, chart }: {
+	let { days, publishedItems, window, publishedWindow = null, requestedDays, knobs, chart }: {
 		days: ChartDay[]; publishedItems: Readonly<Record<string, number>>; window: TimeWindow; knobs: ConsoleConfig; chart: ChartConfig;
+		publishedWindow?: TimeWindow | null; requestedDays?: number;
 	} = $props();
 	const counts = $derived(atAGlance(days, window, publishedItems));
 	const noRule = { declined: 'counts of what published, not how it was written' };
@@ -23,11 +26,17 @@
 	]);
 	const measured = $derived(counts.articles.bars.some((bar) => bar.measured));
 </script>
+<section class="glance" id="at-a-glance"
+	data-console-panel="At a glance" data-console-panel-id="at-a-glance"
+	data-windowed="at-a-glance" data-window-days={requestedDays}
+	aria-label={requestedDays === undefined ? 'At a glance' : `At a glance, selected window ${countDays(requestedDays)}`}>
+<h3>At a glance</h3>
+<WindowCoverage span={publishedWindow} standalone />
 {#if !measured}
 	<p data-empty="missing">The private published-day record is unavailable in this window.</p>
 {:else}
 	<div class="auto-grid" data-glance data-range-from={window.start} data-range-to={window.end}>
-		{#each cards as card, index (card.name)}
+		{#each cards as card (card.name)}
 			{#snippet trend()}
 				{@const strip = card.strip}
 				{@const width = chartWidth(widths[card.name] ?? null, knobs.chart_width)}
@@ -63,15 +72,35 @@
 							{/if}
 						{/each}
 					</svg>
-					<ChartReadout {readout} at={selected[card.name]} name="published-{card.name}" maxShare={chart.readout_max_share} compact hint="" />
+					<ChartReadout {readout} at={selected[card.name]} name="published-{card.name}" maxShare={chart.readout_max_share} compact hint="" touchHint={false} />
 				</div>
 			{/snippet}
-			<KpiCard label={card.label} value={String(card.strip.total)} lede={index === 0} rule={noRule} {trend} />
+			<KpiCard label={card.label} value={String(card.strip.total)} rule={noRule} {trend} />
 		{/each}
 	</div>
+	{#if counts.articles.bars.length > 1}<p class="tap-hint">Tap a day to read its count.</p>{/if}
 {/if}
+</section>
 <style>
-	.auto-grid :global(.kpi) { background: var(--color-surface); }
+	.glance { grid-column: 1 / -1; }
+	h3 {
+		margin: 0 0 var(--console-control-gap);
+		font-family: var(--font-display);
+		font-size: var(--console-panel-title-size);
+		line-height: var(--console-panel-title-leading);
+		font-weight: var(--console-panel-title-weight);
+	}
+	.auto-grid :global(.kpi) {
+		padding: var(--console-panel-padding);
+		border: 1px solid var(--color-rule);
+		border-radius: var(--console-panel-radius);
+		background: var(--color-surface);
+		box-shadow: var(--shadow-sm);
+	}
+	.tap-hint { display: none; }
+	@media (hover: none) and (pointer: coarse) {
+		.tap-hint { display: block; color: var(--color-text-secondary); margin-top: var(--console-control-gap); }
+	}
 	svg { inline-size: 100%; max-inline-size: 100%; block-size: auto; }
 	text { font-family: var(--font-data); letter-spacing: var(--console-small-tracking); }
 </style>

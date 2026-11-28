@@ -104,7 +104,7 @@ Reading topic and search controls flow with the page at every width. Their
 variable-height topics and query actions must not obscure the stories. Other
 sticky controls occupy one band at the width where they stick. Console
 navigation uses a persistent labelled left rail, or a labelled native menu
-below its breakpoint. Its title, compact window control and dated evidence may
+below its breakpoint. Its title, compact window control and preset line may
 share one measured sticky band; use the native days select where radio tiles
 would wrap. The brand scrolls away rather than adding a second fixed layer.
 This does not permit

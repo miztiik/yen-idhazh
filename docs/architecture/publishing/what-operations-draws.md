@@ -10,8 +10,8 @@ change the interval or fetch raw data.
 
 Operations uses the Console's shared loading status, delayed shimmer and
 retry as the two report reads and the pack checks settle. Changing the visible
-window reuses the bounded reads. **Data sources** names their packed date spans
-separately from the window: a read begins no earlier than the first indexed
+window reuses the bounded reads. **Data sources and build time** follows the panels and
+names their packed date spans separately from the window: a read begins no earlier than the first indexed
 coverage in the widest preset, even when a monthly file covers earlier dates
 than its first row. Council files by digest date; Gardener files by pass day.
 

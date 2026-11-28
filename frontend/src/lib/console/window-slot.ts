@@ -1,7 +1,5 @@
-/** Share the mounted window choice and the active route's record reach. */
+/** Share one mounted preset and the active route's control and provenance. */
 import { getContext, onDestroy, setContext } from 'svelte';
-import type { TimeWindow } from '../charts/viewport';
-import type { RecordWindow } from './waiting';
 import type { WindowChoice } from './window-preference';
 import type { ConsoleDestinationId } from './console-destinations';
 
@@ -19,15 +17,8 @@ export interface WindowSource {
 	readonly busy: boolean;
 	/** False until a browser has run the route. */
 	readonly ready: boolean;
-	/** Optional replacement for the window's evidence sentence. */
-	readonly statusLine?: string | null;
 	/** Additional source context, separate from the window on display. */
 	readonly sourceNotes?: readonly string[];
-	readonly record?: RecordWindow | null;
-	/** Private evidence keeps its published-day endpoint, independent of the native record. */
-	readonly publishedWindow?: TimeWindow | null;
-	/** Month files a preset would fetch that the route does not hold yet. */
-	monthsFor(days: number): number;
 	onChange(days: number): void;
 }
 

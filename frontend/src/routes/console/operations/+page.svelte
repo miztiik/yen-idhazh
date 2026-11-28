@@ -41,9 +41,8 @@
 	<title>Operations &mdash; Console &mdash; {data.ui.site_title}</title>
 </svelte:head>
 
-<WindowControlSource route="operations" {days} presets={knobs.window_presets} monthsFor={() => 0}
-	busy={reads.busy} {sourceNotes}
-	ready={viewport !== null} statusLine={viewport === null ? null : `Window: ${utcSpan(viewport)}.`}
+<WindowControlSource route="operations" {days} presets={knobs.window_presets}
+	busy={reads.busy} {sourceNotes} ready={viewport !== null}
 	onChange={choice.select} />
 {#if viewport}
 	<RouteStatus route="operations" answers={reads.answers} {days} shimmerAfterMs={knobs.shimmer_after_ms} onRetry={reads.retry}>

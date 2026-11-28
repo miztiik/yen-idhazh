@@ -19,13 +19,11 @@ export function items(date: string, prefix: string, stage: string, outcome: stri
 
 let code: Promise<string> | undefined;
 export async function openRetained(
-	page: Page, build: (window: TimeWindow) => readonly (TelemetryRow & { failed_rule?: string | null })[], panelState: PanelState = 'ready',
-	monthInputs: { months?: string[]; held?: string[] } = {}
+	page: Page, build: (window: TimeWindow) => readonly (TelemetryRow & { failed_rule?: string | null })[], panelState: PanelState = 'ready'
 ): Promise<{ window: TimeWindow }> {
 	const appearance = JSON.parse(readFileSync(resolve('..', 'config', 'appearance.json'), 'utf8'));
 	await page.goto('/');
-	const stored = Number(await page.evaluate(() => localStorage.getItem('idhazh:console-window')));
-	const initialDays = appearance.console.window_presets.includes(stored) ? stored : appearance.console.default_window_days;
+	const initialDays = appearance.console.default_window_days;
 	const pinned = '2026-08-24';
 	const window = windowOfDays(pinned, initialDays, appearance.console.today_anchor);
 	const rows = build(window);
@@ -33,7 +31,7 @@ export async function openRetained(
 	const html = readFileSync(resolve('build', 'index.html'), 'utf8');
 	const styles = [...html.matchAll(/href="([^"]+\.css)"/g)].map((match) => match[1]);
 	await drawClient(page, await code, 'RetainedTelemetry', {
-		rows, config: appearance.console, chart: chartConfig(), pinned, initialDays, panelState, ...monthInputs
+		rows, config: appearance.console, chart: chartConfig(), pinned, initialDays, panelState
 	}, styles);
 	await expect(page.locator('[data-telemetry-rows]')).toHaveAttribute('data-telemetry-rows', String(rows.length));
 	return { window };

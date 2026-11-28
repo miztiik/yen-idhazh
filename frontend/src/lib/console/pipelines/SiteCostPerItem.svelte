@@ -75,4 +75,4 @@
 		{/each}
 	</ul>
 </div>
-<style>.lede { font-size: var(--text-2xl); font-variant-numeric: tabular-nums; }</style>
+<style>.lede { font-size: var(--console-value-size); line-height: var(--console-value-leading); font-variant-numeric: tabular-nums; }</style>
