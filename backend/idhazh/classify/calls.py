@@ -199,7 +199,7 @@ def summary_system_prompt(
     ask = prompt_config or SummarizeConfig()
     files = prompt_files or PromptFilesConfig()
     return Template(load_prompt_text(config_dir, files.write_digest_summary)).substitute(
-        max_verbatim_words=ask.max_verbatim_words,
+        ask.model_dump()
     ) + chart_addendum(
         forms, prompt_files=files, config_dir=config_dir,
     )
