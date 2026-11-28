@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** Draw one judge's reported cohorts and inspect the work behind each date. */
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
+	import Reserved from '$lib/components/Reserved.svelte';
 	import { daySlots } from '$lib/charts/day-slots';
 	import { chartWidth, observeWidth } from '$lib/charts/frame';
 	import { useChartLabels } from '$lib/charts/label-context';
@@ -10,9 +11,9 @@
 	import { longDate } from '$lib/format';
 	import type { PanelState } from '$lib/console/waiting';
 
-	let { judge, days = new Map(), calendar, panelState, width, density, maxShare }: {
+	let { judge, days = new Map(), calendar, panelState, width, height, density, maxShare }: {
 		judge: string; days?: ReadonlyMap<string, readonly CouncilWork[]>; calendar: readonly string[]; panelState: PanelState;
-		width: number; density: number; maxShare: number;
+		width: number; height: number; density: number; maxShare: number;
 	} = $props();
 	const labels = useChartLabels();
 	let measured = $state<number | null>(null);
@@ -79,8 +80,12 @@
 
 <section class="judge-chart" aria-label={`Work reported by ${judge}`}>
 	<h3>{judge.replaceAll('-', ' ')}</h3>
-	{#if days.size === 0}
-		<p class="note">{panelState === 'loading' ? 'Loading judge reports...' : panelState === 'missing' || panelState === 'unreachable'
+	{#if panelState === 'loading'}
+		<Reserved {panelState} {height} {width} name={`council-${judge}`} label={`Work reported by ${judge}`}>
+			{#snippet children()}{/snippet}
+		</Reserved>
+	{:else if days.size === 0}
+		<p class="note">{panelState === 'missing' || panelState === 'unreachable'
 			? 'Judge reports are unavailable.' : 'No work was reported for this judge in the selected window.'}</p>
 	{:else}
 	<div class="grid-layout" class:fits>

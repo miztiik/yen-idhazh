@@ -8,9 +8,14 @@ UTC interval, anchored on the mounted UTC clock. Neither chart moves that
 interval when its packed evidence ends earlier. Inspecting a mark does not
 change the interval or fetch raw data.
 
-Operations uses the Console's shared loading status, delayed shimmer and
-retry as the two report reads and the pack checks settle. Changing the visible
-window reuses the bounded reads. **Data sources and build time** follows the panels and
+Operations reserves the headings and chart space before its UTC clock is ready.
+It uses the [shared chart loading status](../../concepts/console-design/how-a-console-chart-gets-its-data.md#6-a-panel-degrades-it-never-white-screens)
+as the two report reads and the pack checks settle. An empty yearly check
+does not end the wait for daily packs or task reports. A verified receipt or
+readable report can appear while the other parts are still pending. The
+remaining checks are named beside the calendar; a check that has not answered
+does not draw a no-write mark. Retry asks only for the failed parts.
+Changing the visible window reuses the bounded reads. **Data sources and build time** follows the panels and
 names their packed date spans separately from the window: a read begins no earlier than the first indexed
 coverage in the widest preset, even when a monthly file covers earlier dates
 than its first row. Council files by digest date; Gardener files by pass day.

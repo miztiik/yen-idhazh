@@ -15,9 +15,9 @@
 	 * who cannot act; the console has a dozen waits and an operator who can act
 	 * from the first frame.
 	 */
-	import type { Snippet } from 'svelte';
+	import { getContext, type Snippet } from 'svelte';
 	import { skeletonFrame } from '$lib/charts/skeleton';
-	import { STATE_WORDS, type PanelState } from '$lib/console/waiting';
+	import { chartWaitText, chartWaitVisible, STATE_WORDS, type ChartLoadPhase, type PanelState } from '$lib/console/waiting';
 
 	let {
 		panelState: state,
@@ -25,6 +25,7 @@
 		width,
 		name,
 		label,
+		phase = 'reading',
 		record = false,
 		children
 	}: {
@@ -44,12 +45,14 @@
 		name: string;
 		/** What the panel is, for anyone who cannot see it. */
 		label: string;
+		phase?: ChartLoadPhase;
 		/** Ledger callers own their state words; month-based callers keep their old treatment until migration. */
 		record?: boolean;
 		children: Snippet;
 	} = $props();
 
 	const skeleton = $derived(skeletonFrame(width, height));
+	const waitVisible = getContext<(() => boolean) | undefined>(chartWaitVisible) ?? (() => true);
 	/** Warn only where something failed. */
 	const tone = $derived(state === 'unreachable' ? 'warn' : 'neutral');
 	/** Month callers retain their own settled words. Ledger callers use the
@@ -70,7 +73,7 @@
 		style="block-size: {height}px"
 		role="img"
 		aria-label={state === 'loading'
-			? `${label} - waiting for its rows`
+			? `${label}${waitVisible() ? ` - ${chartWaitText(phase)}` : ''}`
 			: settledWord === null ? `${label} - its rows did not arrive, and the sentence above the panels says which months` : `${label} - ${settledWord}`}
 		aria-busy={state === 'loading'}
 	>
@@ -125,8 +128,8 @@
 
 		{#if settledWord !== null}
 			<p class="record-state">{settledWord}</p>
-		{:else if state === 'loading'}
-			<p class="record-state">Loading chart data...</p>
+		{:else if state === 'loading' && waitVisible()}
+			<p class="record-state">{chartWaitText(phase)}...</p>
 		{/if}
 	</div>
 {/if}

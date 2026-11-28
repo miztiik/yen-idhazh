@@ -2,6 +2,7 @@
 	/** Draw task stops and repairs without confusing previews with work that landed. */
 	import type { Snippet } from 'svelte';
 	import { evidenceOf, rowsOf } from '$lib/console/voices/record';
+	import { chartWaitText } from '$lib/console/waiting';
 	import { longDate } from '$lib/format';
 	import { gardenerFaultLabel, gardenerOutcomes, gardenerReports } from './gardener-reports';
 	import type { OperationReading } from './operation-reads.svelte';
@@ -18,7 +19,7 @@
 	const unavailable = $derived(reading.answer !== 'pending' &&
 		(reading.answer.state === 'unreachable' || reading.answer.state === 'missing'));
 	const outcomes = $derived(gardenerOutcomes(calendar, reports.byDay,
-		reading.answer === 'pending' ? 'Checking reports' : unavailable ? 'Reports unavailable' : 'No task report'));
+		reading.answer === 'pending' ? chartWaitText('reading') : unavailable ? 'Reports unavailable' : 'No task report'));
 	const unreadablePack = $derived(exceptions.some((task) => task.fault === 'packed-file-unreadable'));
 	$effect(() => {
 		if (reports.ignored || reports.partial) console.warn('[gardener] Some published task or recovery reports could not be read.');

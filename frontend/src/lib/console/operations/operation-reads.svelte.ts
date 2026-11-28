@@ -6,7 +6,7 @@ import { compactWrites } from '../../data/ledger';
 import { readSession } from '../../data/read-session';
 import type { QueryStanding } from '../query-state';
 import { councilRunsQuery, gardenerWakeQuery } from '../queries/operations';
-import { rangeFor, retryAsks, routeReach, sliceOnce, type Range } from '../queries/window';
+import { heldSlice, rangeFor, retryAsks, routeReach, sliceOnce, type Range } from '../queries/window';
 import type { Answer } from '../voices/record';
 
 export interface OperationReading { answer: Answer; range: Range | null }
@@ -42,7 +42,10 @@ export function useOperationReads(request: CompactWriteRequest) {
 			const reach = await routeReach([query.ledger]);
 			if (!mounted || session !== readSession()) return null;
 			const requestRange = rangeFor(query, request.days, reach, request.presets);
-			if ('from' in requestRange) return { range: requestRange, answer: await reportReaders[query.name](requestRange) };
+			if ('from' in requestRange) {
+				const held = heldSlice(query, requestRange);
+				return { range: requestRange, answer: held ?? await reportReaders[query.name](requestRange) };
+			}
 			return { range: null, answer: requestRange };
 		}
 		void read().then((reading) => {
@@ -97,10 +100,9 @@ export function useOperationReads(request: CompactWriteRequest) {
 		get answers() { return answers; },
 		get busy() { return busy; },
 		retryPacks() {
-			if (!busy) readPacks(COMPACT_PERIODS.filter((period) => (tracks[period]?.issues.length ?? 0) > 0));
+			readPacks(COMPACT_PERIODS.filter((period) => (tracks[period]?.issues.length ?? 0) > 0));
 		},
 		retry() {
-			if (busy) return;
 			if (council.answer !== 'pending' && council.answer.state === 'unreachable') {
 				retryAsks([councilRunsQuery]);
 				readCouncil();

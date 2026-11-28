@@ -25,17 +25,18 @@ const cases = [
 const roots = new Map<string, string>();
 test.beforeAll(async () => {
 	for (const one of cases) {
-		const days = [{ covers: FIRST, rows: [] }, ...Array.from({ length: 15 }, (_, at) => {
-			const date = dayBefore(THROUGH, 14 - at);
-			const rows = one.state === 'no item was planned' ? [] : Array.from({ length: 3 }, (_, index) =>
+		const measuredFrom = dayBefore(THROUGH, 14);
+		const days = daysInWindow({ start: FIRST, end: THROUGH }).map((date) => {
+			const rows = date < measuredFrom || one.state === 'no item was planned' ? [] : Array.from({ length: 3 }, (_, index) =>
 				index < one.timed ? timedRow(date, { item_id: `${date}-${index}` }) :
 				nativeRow(date, { item_id: `${date}-${index}`, ...(index < one.timed + one.failures
 					? { stage: index % 2 === 0 ? 'extract' : 'fetch', outcome: 'failed', code: 'timeout' }
 					: { fetch_ms: 100 }) }));
 			return { covers: date, rows };
-		})];
+		});
 		roots.set(one.state, await packedPipelines(`window-${one.timed}-${one.failures}`, days,
-			days.map((day) => ({ covers: day.covers, rows: [{ date: day.covers, url_key: 'checked', extraction_suspect: false }] }))));
+			days.map(({ covers }) => ({ covers, rows: covers < measuredFrom ? [] :
+				[{ date: covers, url_key: 'checked', extraction_suspect: false }] }))));
 	}
 });
 
@@ -57,7 +58,7 @@ for (const one of cases) {
 					await expect(section.locator(`[data-reserved="${name}"]`)).toHaveAttribute('data-panel-state', 'quiet');
 					await expect(section.locator('[data-chart-type="dateSeries"]')).toHaveCount(0);
 				} else if (name === 'item-time-split' && one.timed === 0) {
-					await expect(section).toContainText('No whole item clock was measured.');
+					await expect(section.locator('[data-duration-cohort]')).toContainText(`0 of ${3 * preset} recorded item clocks used.`);
 					await expect(section).toContainText('No complete reconciling item clock was measured.');
 					await expect(section.locator('[data-chart-type="dateSeries"]')).toHaveCount(0);
 				} else {

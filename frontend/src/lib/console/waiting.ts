@@ -11,6 +11,13 @@ import { utcSpan } from './window-coverage';
 
 export type PanelState = 'ready' | 'loading' | 'quiet' | 'missing' | 'unreachable' | 'refused';
 export type ChartState = PanelState | 'too-few';
+export type ChartLoadPhase = 'reading' | 'preparing';
+
+export const chartWaitVisible = Symbol('console chart wait visibility');
+
+export function chartWaitText(phase: ChartLoadPhase) {
+	return phase === 'reading' ? 'Loading chart data' : 'Preparing chart data';
+}
 
 export const STATE_WORDS = {
 	quiet: 'Nothing recorded.',
@@ -36,7 +43,7 @@ function partsOfTheRecord(count: number): string {
 
 export function routeStanding(reading: RouteStanding): string {
 	if (!Number.isInteger(reading.days) || reading.days < 1) throw new Error('A route standing needs a positive day count.');
-	if (reading.state === 'loading') return 'Loading chart data. Previously loaded windows are reused.';
+	if (reading.state === 'loading') return `${chartWaitText('reading')}. Previously loaded windows are reused.`;
 	if (reading.state === 'unreachable') return `${partsOfTheRecord(reading.unreachable)} did not arrive.`;
 	if (reading.state === 'missing') {
 		return `${partsOfTheRecord(reading.missing)} ${reading.missing === 1 ? 'is' : 'are'} not published yet.`;
