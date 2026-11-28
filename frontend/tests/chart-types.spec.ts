@@ -116,7 +116,7 @@ test('each CPU and L3 group draws one mean-time bar with visible shares, weighte
 	expect(rows[1]).toContain('inline-size: 20.0000%');
 	expect(rows[1]).toContain('--chart-filled-width: 40.0000%');
 	expect(html.match(/data-ranked-max="5"/g)).toHaveLength(1);
-	expect(html).toContain('<details');
+	expect(html).not.toContain('<details');
 	expect(html).toContain('Measured time by CPU and L3 cache');
 	expect(await draw('MachinePhases', { ...props, rows: [] })).toContain('No article has a recorded shard identity and complete positive phase timings.');
 });

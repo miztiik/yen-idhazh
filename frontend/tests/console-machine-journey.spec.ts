@@ -222,12 +222,20 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 
 	const context = page.locator('[data-console-panel-id="context-headroom"]');
-	const contextPlot = context.locator('svg[data-chart-name="summary-context"]');
-	const contextReadout = context.locator('[data-readout="summary-context"]');
-	await expect(contextPlot.locator('[data-series-line="Slot capacity"]')).toHaveAttribute('stroke-dasharray', '3 3');
-	await expect(contextPlot.locator('[data-series-spread="Prompt used (p90)"]')).toBeVisible();
+	const contextPlot = context.locator('svg[data-chart-name^="summary-context-"]');
+	const contextReadout = context.locator('[data-readout^="summary-context-"]').first();
+	await expect(context.getByText('Largest measured prompt share', { exact: true })).toBeVisible();
+	await expect(contextPlot.first().locator('[data-series-guide]')).toHaveAttribute('stroke-dasharray', '3 3');
+	await expect(contextPlot.first().locator('[data-series-bar="Within slot (p90)"]').first()).toBeVisible();
 	await expect(contextReadout).toContainText('Room before reply');
 	await expect(contextReadout).toContainText('Matched prompts');
+	const phases = page.locator('[data-machine-phases]');
+	await expect(phases.getByRole('heading', { name: 'Measured time by CPU and L3 cache' })).toBeVisible();
+	await expect(phases.locator('[data-ranked-row]').first()).toBeVisible();
+	const cost = page.locator('[data-console-panel-id="article-cost"]');
+	await expect(cost.locator('[data-article-cost="processor"]')).toContainText('processor-seconds per article');
+	await expect(cost.locator('[data-article-cost="model"]')).toContainText('returned item rows');
+	await expect(cost.locator('[data-article-cost="memory"]')).toContainText('signed MiB per transition');
 	const contextDetails = context.getByText('Token counts and extraction cuts', { exact: true });
 	await expect(context.locator('svg[data-chart-name="context-summary"]')).toHaveCount(0);
 	await contextDetails.click();
@@ -352,12 +360,17 @@ test('a failed host index alone is retried while successful article and count fi
 	await page.goto('/console/machine/');
 	await expect(page.locator('[data-console-panels="machine"]')).toHaveAttribute('data-route-state', 'unreachable');
 	await expect(page.locator('[data-panel-query="memory-held"]')).toHaveAttribute('data-machine-panel-state', 'ok');
+	await expect(page.locator('[data-article-cost="processor"]')).toContainText('Host counts are unavailable.');
+	const modelRange = page.locator('[data-article-cost="model"] [data-article-cost-value]');
+	await expect(modelRange).toBeVisible();
+	const readyModel = await modelRange.textContent();
 	await expect(page.locator('[data-console-retry]')).toBeVisible();
 	const before = [...successfulRequests];
 	expect(before.some((url) => url.includes('/run-shards/') && new URL(url).pathname.endsWith('.parquet'))).toBe(true);
 	expect(before.some((url) => url.includes('/item-health/') && new URL(url).pathname.endsWith('.parquet'))).toBe(true);
 	await page.unroute(/\/state\/compact\/host-fingerprint\/index\/[^/]+\.json/);
 	await page.locator('[data-console-retry]').click();
+	await expect(modelRange).toHaveText(readyModel!);
 	await settled(page);
 	await expect(page.locator('[data-fleet-shape]')).toHaveCount(1);
 	expect(successfulRequests).toEqual(before);
@@ -394,7 +407,7 @@ test('an unpublished serving ledger leaves the host count, legacy speed and arti
 	const newest = page.locator('[data-fleet-jobs="2026-08-20"]');
 	await expect(newest.locator('[data-fleet-job]')).toHaveCount(7);
 	await expect(newest.getByRole('row').filter({ hasText: 'digest/work' }).locator('.speed'))
-		.toHaveText(/^23[.,]1 tokens a second$/);
+		.toHaveText('Speed not recorded');
 });
 
 test('unpublished native indexes keep a named absence, not a lost record or invented drawing', async ({ page }) => {
