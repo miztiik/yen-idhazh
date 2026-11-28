@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { siteCost, siteCostPoints, publishingHorizon, sizeGain, newestSize } from './site-cost-per-item';
-	import { horizonRate } from '$lib/charts/glance';
+	import { siteCostPoints, newestSize } from './site-cost-per-item';
+	import { PAGES_CAP_BYTES, horizonRate, publishingHorizon, siteCost, sizeGain } from '$lib/charts/glance';
 	import { daysInWindow } from '$lib/charts/viewport';
 	import { countDays } from '$lib/console/span-words';
 	import { shortDate } from '$lib/format';
@@ -14,16 +14,17 @@
 	import type { ModelRule } from '$lib/charts/d3/model-rule';
 	import type { ConsoleConfig, ChartConfig } from '$lib/server/config';
 	import { formatNumber } from '$lib/number-format';
-	let { manifests, publishedItems, window, knobs, chart, rule, sizeBytes }: {
+	let { manifests, publishedItems, window, knobs, chart, rule }: {
 		manifests: RunSummary[]; publishedItems: Record<string, number>; window: TimeWindow;
-		knobs: ConsoleConfig; chart: ChartConfig; rule: ModelRule; sizeBytes?: number | null;
+		knobs: ConsoleConfig; chart: ChartConfig; rule: ModelRule;
 	} = $props();
 	const frame = useChartFrame(() => chart);
 	let measured = $state<number | null>(null);
 	const width = $derived(chartWidth(measured, knobs.chart_width));
 	const articles = $derived(new Map(Object.entries(publishedItems)));
 	const cost = $derived(siteCost(manifests, articles, window));
-	const horizon = $derived(publishingHorizon(sizeBytes === undefined ? newestSize(manifests) : sizeBytes, cost, articles));
+	const baseline = $derived(newestSize(manifests));
+	const horizon = $derived(publishingHorizon(baseline, cost));
 	const gain = $derived(sizeGain(manifests.filter((day) => day.date >= window.start && day.date <= window.end)));
 	const signed = $derived(cost.days.filter((day) => day.bytesPerItem < 0));
 	const windowDays = $derived(daysInWindow(window).length);
@@ -56,13 +57,23 @@
 			{/each}
 		</ul>
 	{/if}
-	{#if horizon}
+	{#if baseline !== null}
+		<p class="size-note">Digest payload: {whole(baseline.bytes)} bytes recorded on
+			<time datetime={baseline.measuredAt}>{shortDate(baseline.measuredAt.slice(0, 10))} UTC</time>.</p>
+	{/if}
+	{#if horizon !== null}
 		<p data-cost-horizon>
-			1 GB cap estimate: up to {whole(horizon.articles)} more articles, or about
-			{formatNumber(horizon.years, chart.number_format, { si: false })} years at
-			{horizonRate(horizon.articlesPerDay, windowDays, chart.number_format)}.
-			The built site is larger than the payload.
+			{horizon.publishingDays < 1 ? 'Less than one publishing day' : `About ${formatNumber(horizon.publishingDays, chart.number_format, { si: false })} publishing ${horizon.publishingDays === 1 ? 'day' : 'days'}`}
+			for the digest payload to reach the 1 GiB reference, at {horizonRate(horizon.articlesPerDay, windowDays, chart.number_format)}.
+			That is roughly {whole(horizon.articles)} more articles.
+			This does not estimate when the deployed site will reach its limit.
 		</p>
+	{:else if baseline === null}
+		<p class="size-note">No publishing-day estimate: a dated digest size is not available.</p>
+	{:else if baseline.bytes >= PAGES_CAP_BYTES}
+		<p class="size-note">The recorded digest payload is already at or above the 1 GiB reference.</p>
+	{:else}
+		<p class="size-note">No publishing-day estimate: the paired days do not show positive median growth.</p>
 	{/if}
 	{#if gain !== null}
 		<p>Payload {gain >= 0 ? 'up' : 'down'} {formatNumber(Math.abs(gain) / 1024 / 1024, chart.number_format, { si: false })} MB over {countDays(windowDays)}.</p>
@@ -75,4 +86,7 @@
 		{/each}
 	</ul>
 </div>
-<style>.lede { font-size: var(--text-2xl); font-variant-numeric: tabular-nums; }</style>
+<style>
+	.lede { font-size: var(--console-value-size); line-height: var(--console-value-leading); font-variant-numeric: tabular-nums; }
+	.size-note { color: var(--color-text-secondary); }
+</style>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Panel from '$lib/components/Panel.svelte';
+	import Reserved from '$lib/components/Reserved.svelte';
 	import Distribution from '$lib/charts/d3/Distribution.svelte';
 	import { binnedDistribution } from '$lib/charts/d3/distribution';
 	import { emptyState } from '$lib/charts/d3/empty';
@@ -12,6 +13,7 @@
 	import { judgePoolTrialQuery } from '$lib/console/queries/judgement';
 	import { sliceOnce } from '$lib/console/queries/window';
 	import { rowsOf } from '$lib/console/voices/record';
+	import { chartWaitText } from '$lib/console/waiting';
 	import type { LedgerReach, Row } from '$lib/data/ledger';
 	import { longDate } from '$lib/format';
 	import { numberFormatter } from '$lib/number-format';
@@ -34,10 +36,13 @@
 		? judgeTrialRange({ start: selected, end: selected }, knobs.default_window_days, reach) : null,
 		(range) => sliceOnce(judgePoolTrialQuery, range));
 	const answer = $derived(inWindow || identity === null ? history.answer : day.answer);
+	const reading = $derived((inWindow || identity === null ? history.requested : day.requested) && answer === 'pending');
 	const row = $derived(identity ? exactJudgeDay(rowsOf(answer), identity) : null);
 	const pool = $derived(judgePool(row?.score_pool_histogram));
 	const baseline = $derived(reference?.pool === pool ? reference?.compared ?? null : null);
 	const showReference = $derived(detail?.score_drift_status === 'measured');
+	const readingReference = $derived(showReference && pool !== null && history.requested && history.answer === 'pending');
+	const preparingReference = $derived(showReference && pool !== null && rowsOf(history.answer).length > 0 && reference?.pool !== pool);
 	const number = $derived(numberFormatter(chart.number_format));
 	const box = $derived.by(() => {
 		const probe = frame(width, knobs.chart_height);
@@ -77,14 +82,21 @@
 				{/if}
 			</p>
 		{/if}
-		{#if near && answer !== 'pending'}
+		{#if reading}
+			<Reserved panelState="loading" height={knobs.chart_height} {width} {name}
+				label="All eligible pairs score pool" localShimmerAfterMs={knobs.shimmer_after_ms}>
+				{#snippet children()}{/snippet}
+			</Reserved>
+		{:else if near && answer !== 'pending'}
 			<Distribution geometry={plot} empty={emptyState('quiet', note)} {name} label="Score histogram of all eligible cross-outlet pairs"
 				{width} height={knobs.chart_height} binLabel="Eligible pairs" readoutMaxShare={chart.readout_max_share} />
 		{:else}
-			<p>{note}</p>
+			<p>{near ? 'No eligible score pool is available for the selected digest.' : 'This chart loads when it comes into view.'}</p>
 		{/if}
 		{#if showReference && pool}
-			{#if !rowsOf(history.answer).length || (reference?.pool === pool && !baseline)}
+			{#if readingReference || preparingReference}
+				<p>{chartWaitText(readingReference ? 'reading' : 'preparing')}: reference histogram.</p>
+			{:else if !baseline}
 				<p>The saved PSI reading is available below. Its reference histogram could not be verified in this window.</p>
 			{/if}
 		{:else if detail}

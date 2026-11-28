@@ -4,6 +4,7 @@ import { COMPACT_PERIODS, type Period } from '../../data/compact-index';
 import type { CompactWriteTrack } from '../../data/compact-file-writes';
 import type { CompactWrite } from '../../data/compact-write-footer';
 import { clockUtc, longDate, MONTHS } from '../../format';
+import type { Answer } from '../voices/record';
 
 export const PERIOD_LABEL: Record<Period, string> = { daily: 'Daily', monthly: 'Monthly', yearly: 'Yearly' };
 type Tracks = Partial<Record<Period, CompactWriteTrack>>;
@@ -35,6 +36,7 @@ export function compactActivity(tracks: Tracks, window: TimeWindow, requestedDay
 		onDay.push(write);
 		byDay.set(day, onDay);
 	}
+
 	return {
 		monthly, monthlyGroup, calendar, byDay, latest: writes[0] ?? null,
 		lanes: COMPACT_PERIODS.map((period) => {
@@ -54,4 +56,13 @@ export function compactActivity(tracks: Tracks, window: TimeWindow, requestedDay
 			return { name: PERIOD_LABEL[period], cells };
 		})
 	};
+}
+
+export function gardenerWait(tracks: Tracks, reports: Answer, activity: ReturnType<typeof compactActivity> | null) {
+	const parts = COMPACT_PERIODS.filter((period) => tracks[period] === undefined).map((period) => `${period} pack check`);
+	if (reports === 'pending') parts.push('task reports');
+	const usableReports = reports !== 'pending' && (reports.state === 'ok' || reports.state === 'quiet');
+	const usablePack = activity?.lanes.some(({ cells }) =>
+		cells.some(({ draw, state }) => draw && (state === 'written' || state === 'checked'))) ?? false;
+	return { parts, reserve: parts.length > 0 && !usableReports && !usablePack };
 }

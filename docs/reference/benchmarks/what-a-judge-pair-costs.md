@@ -70,13 +70,12 @@ by up to that much before any article is read.
 
 ## What this settles
 
-**A shard's own budget.** At the committed cap of 150 pairs over four shards, one
-shard draws at most 38 pairs. That is 59.9 minutes of model time at the average pair
-and 70.3 minutes at the slowest one, against the 175 minutes a unit has to work in -
+**A shard's budget under the benchmarked model.** At the then-current cap of 150 pairs
+over four shards, one shard drew at most 38 pairs. That is 59.9 minutes of model time
+at the average pair and 70.3 minutes at the slowest one, against the 175-minute work window:
 the 200-minute bound less the 13 the venue spends before the judging process
-starts and the 12 it keeps back for the records and the upload. So the committed
-budget uses 34 percent of its window at the average pair and 40 percent at the
-slowest, and the clock is not what limits how many pairs a night may judge.
+starts and the 12 it keeps back for the records and the upload. That used an
+estimated 34 percent of the window at the average pair and 40 percent at the slowest.
 
 **Why the judging night is a workflow of its own.** All 150 pairs in one job is
 3 hours 56 minutes at the average pair and 4 hours 37 minutes at the slowest, which

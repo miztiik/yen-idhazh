@@ -53,7 +53,7 @@ const FILES: Record<FrontendGroup, readonly string[]> = {
 	reader: ['payload-state', 'reading-page', 'visual-legibility'],
 	offline: ['service-worker'],
 	console: [
-		'console-data-explorer-still', 'console-machine-journey', 'console-model-builder', 'console-model-ledgers',
+		'console-data-explorer-still', 'console-machine-journey', 'console-model-builder', 'console-model-ledgers', 'console-operations-loading',
 		'console-telemetry-heal', 'console-voices-journey',
 		'console-pipelines-lifecycle', 'console-pipelines-components',
 		'console-pipelines-cold', 'console-pipelines-days', 'console-pipelines-reserved',

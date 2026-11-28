@@ -16,18 +16,8 @@ name: LLM-COUNCIL
 # ledger it commits is named by the tenants themselves, so a repository with no
 # judge in it runs this file end to end and judges nothing.
 #
-# It is not part of `digest.yml`, and the reason is the budget the design
-# permits rather than the day the pipeline usually has. At the `draw.pair_budget`
-# cap of 150 pairs, one job doing all of them is 3 h 56 m of model time at the
-# measured average pair of 94.53 s, and 4 h 37 m at the worst pair measured of
-# 110.98 s - against the 175 minutes one unit has to work in and a 6 h ceiling,
-# where GitHub kills the job and nothing is written (Guardrail #2). Measured
-# 2026-09-18 over 82 pairs on four stock runners:
-# docs/reference/benchmarks/what-a-judge-pair-costs.md. So the draw is split over
-# the council's four units, 38 pairs each, before `digest.yml`'s own work is added
-# to any of them. The draw takes its whole budget on any night whose scores
-# between the thresholds hold enough pairs, which is exactly why sizing the shape
-# off the median day is the wrong move.
+# Judging runs separately from digest.yml to split model work over its own
+# runners. See docs/architecture/publishing/llm-council.md for the budget.
 
 on:
   schedule:
@@ -284,8 +274,7 @@ jobs:
           # Three nights, so what a night wrote is still reachable while the
           # plan can still name that night's date. One day expired before the
           # next scheduled run even started, which threw away the work of a run
-          # that died between judging and committing. A shard file is about
-          # 27 KB, so a week of four shards is under a megabyte.
+          # that died between judging and committing.
           retention-days: 3
 
   judge:

@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** Draw one judge's reported cohorts and inspect the work behind each date. */
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
+	import Reserved from '$lib/components/Reserved.svelte';
 	import { daySlots } from '$lib/charts/day-slots';
 	import { chartWidth, observeWidth } from '$lib/charts/frame';
 	import { useChartLabels } from '$lib/charts/label-context';
@@ -8,10 +9,11 @@
 	import { axisLabels, slotCellFor } from '$lib/charts/run-history';
 	import { councilOutcomeLabel, councilPartCounts, type CouncilWork } from '$lib/console/council-runs';
 	import { longDate } from '$lib/format';
+	import type { PanelState } from '$lib/console/waiting';
 
-	let { judge, days, calendar, width, density, maxShare }: {
-		judge: string; days: ReadonlyMap<string, readonly CouncilWork[]>; calendar: readonly string[];
-		width: number; density: number; maxShare: number;
+	let { judge, days = new Map(), calendar, panelState, width, height, density, maxShare }: {
+		judge: string; days?: ReadonlyMap<string, readonly CouncilWork[]>; calendar: readonly string[]; panelState: PanelState;
+		width: number; height: number; density: number; maxShare: number;
 	} = $props();
 	const labels = useChartLabels();
 	let measured = $state<number | null>(null);
@@ -21,7 +23,6 @@
 	const chosen = $derived(picked !== null && calendar.includes(picked) ? picked : newest);
 	const hoverAt = $derived(pointed === null ? -1 : calendar.indexOf(pointed));
 	const at = $derived(hoverAt === -1 ? calendar.indexOf(chosen) : hoverAt);
-	const selected = $derived(days.get(chosen) ?? []);
 	const plotSlots = $derived(daySlots(chartWidth(measured, width), calendar.length, { left: 0, right: 0 }));
 	const ticks = $derived(axisLabels([...calendar], { density, pitch: plotSlots.slot, labels: labels() }));
 	const marks = $derived(readoutMarks(plotSlots.centres));
@@ -35,9 +36,8 @@
 			label: 'Reported work', swatch: null, values: calendar.map((date) => days.get(date)?.length ?? null), format: String
 		}],
 		events: { lines: calendar.map((date) => (days.get(date) ?? []).map((one) => ({
-			label: longDate(one.digest),
-			value: one.noWork ? 'No work assigned' : `${one.parts.size} parts reported` +
-				`${one.expected === null ? '; total unknown' : ` of ${one.expected} expected`}; combine: ${councilOutcomeLabel(one.combine)}`,
+			label: `${longDate(one.digest)} UTC`,
+			value: workReading(one),
 			swatch: null
 		}))), none: 'No recorded work' },
 		notMeasured: 'No recorded work', resting: 'last'
@@ -55,8 +55,24 @@
 	}
 
 	function combine(work: CouncilWork): string {
-		if (work.combine !== null) return work.combine;
-		return work.noWork ? 'nothing_to_do' : 'unreported';
+		return work.combine ?? 'unreported';
+	}
+
+	function workReading(work: CouncilWork): string {
+		const combined = `Combine: ${councilOutcomeLabel(work.combine)}`;
+		if (work.noWork) return `No work assigned. ${combined}.`;
+		const counts = councilPartCounts(work);
+		const expected = work.expected === null ? '; total unknown' : ` of ${work.expected} expected`;
+		const details = [
+			`${counts.reported} ${counts.reported === 1 ? 'part' : 'parts'} reported${expected}`,
+			`${counts.completed} completed`,
+			counts.failed ? `${counts.failed} failed` : '',
+			counts.stopped_on_deadline ? `${counts.stopped_on_deadline} stopped at deadline` : '',
+			counts.nothing_to_do ? `${counts.nothing_to_do} with no work` : '',
+			counts.unreported ? `${counts.unreported} not reported` : '',
+			combined
+		];
+		return `${details.filter(Boolean).join('; ')}.`;
 	}
 
 	function pick(index: number) { picked = calendar[index] ?? null; }
@@ -64,6 +80,14 @@
 
 <section class="judge-chart" aria-label={`Work reported by ${judge}`}>
 	<h3>{judge.replaceAll('-', ' ')}</h3>
+	{#if panelState === 'loading'}
+		<Reserved {panelState} {height} {width} name={`council-${judge}`} label={`Work reported by ${judge}`}>
+			{#snippet children()}{/snippet}
+		</Reserved>
+	{:else if days.size === 0}
+		<p class="note">{panelState === 'missing' || panelState === 'unreachable'
+			? 'Judge reports are unavailable.' : 'No work was reported for this judge in the selected window.'}</p>
+	{:else}
 	<div class="grid-layout" class:fits>
 		<div class="labels" aria-hidden="true"><span>Combine</span><span>Parts</span></div>
 		<div class="plot" use:observeWidth={(next) => measured = next}>
@@ -105,32 +129,13 @@
 			{/if}
 		</div>
 	</div>
-	<p class="key"><span><i data-outcome="completed"></i> Completed</span>
+	<p class="key"><span><i data-outcome="completed"></i> Completed part or combine</span>
 		<span><i data-outcome="unreported"></i> Not reported</span>
 		<span><i data-outcome="nothing_to_do"></i> No work</span>
-		<span><i data-outcome="stopped_on_deadline"></i> Deadline</span>
+		<span><i data-outcome="stopped_on_deadline"></i> Stopped at deadline</span>
 		<span><i data-outcome="failed"></i> Failed</span></p>
 	<ChartReadout {readout} {at} name={`council-${judge}`} {maxShare}
-		hint={fits ? 'Use Left and Right to read a day. Press Enter to inspect its work.' : ''} />
-	{#if selected.length}
-		<details>
-			<summary>Judged digests on {longDate(chosen)} UTC</summary>
-			<ul>
-				{#each selected as work (work.key)}
-					{@const counts = councilPartCounts(work)}
-					<li>
-						<strong>{longDate(work.digest)} UTC</strong> / Attempt {work.attempt.attempt}
-						{#if work.noWork}/ No work assigned
-						{:else}/ {counts.reported} parts reported{work.expected === null ? '; total unknown' : ` of ${work.expected} expected`}
-							/ {counts.completed} completed
-							{#if counts.stopped_on_deadline} / {counts.stopped_on_deadline} stopped at deadline{/if}
-							{#if counts.failed} / {counts.failed} failed{/if}
-							/ Combine: {councilOutcomeLabel(work.combine)}
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		</details>
+		hint={fits ? 'Use Left and Right to read a day.' : ''} touchHint={fits} />
 	{/if}
 </section>
 
@@ -166,7 +171,7 @@
 	}
 	[data-outcome='nothing_to_do'] { border: 1px solid var(--color-rule-strong); }
 	[data-outcome='unreported'], [data-outcome='unknown'] { background: repeating-linear-gradient(135deg, transparent 0 2px, var(--color-rule-strong) 2px 3px); }
-	.axis, .key, details, .compact-days { color: var(--color-text-secondary); font-size: var(--console-small-size); }
+	.axis, .key, .note, .compact-days { color: var(--color-text-secondary); font-size: var(--console-small-size); }
 	.axis span { white-space: nowrap; justify-self: center; }
 	.axis .start { justify-self: start; }
 	.axis .end { justify-self: end; }
@@ -175,6 +180,4 @@
 	.key i { inline-size: var(--space-3); block-size: var(--space-3); }
 	.compact-days { display: grid; gap: var(--space-1); }
 	.compact-days input { accent-color: var(--color-accent); }
-	summary { cursor: pointer; }
-	ul { margin-block: var(--space-1); padding-inline-start: var(--space-4); }
 </style>

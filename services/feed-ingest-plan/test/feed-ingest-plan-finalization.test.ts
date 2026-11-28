@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { finalizeRunOutput } from "../scripts/finalize-run-output";
 import { finishRunOutput } from "../scripts/finish-run-output";
 import { MetadataDeliveryResultSchema } from "../scripts/feed-ingest-plan-delivery-result";
-import { publicationRecording } from "./publication-recordings";
+import { publicationGitRecording, publicationRecording } from "./publication-recordings";
 import { fixtureGit } from "./fixture-git";
 import { publishUploadInventory } from "../scripts/feed-ingest-plan-upload-inventory";
 import { readCloudEvent, writeTraceContext } from "@idhazh/common-contracts";
@@ -15,6 +15,10 @@ import type { FeedIngestEvent } from "@idhazh/common-contracts";
 import { DeliveryCompletionDiagnosticSchema } from "../scripts/safe-persist-http-diagnostic";
 import { readMachineServerEvidence as readServerEvidence } from "@idhazh/host-probes/machine-evidence";
 import { ServerEventDataSchema } from "../../serve-pipeline-apis/src/server-evidence";
+import { runFeedPlan, summarizePlan } from "../src/run-feed-plan";
+import { recordedWorkflowHost } from "./host-recordings";
+import { collectWorkflowFiles } from "../scripts/feed-ingest-plan-current-files";
+import { deliverPlannerFiles } from "../scripts/feed-ingest-plan-deliver";
 
 async function recording(failCollection = false) {
   const fixture = await publicationRecording(failCollection);
@@ -28,12 +32,12 @@ async function recording(failCollection = false) {
       finalize: {
         root: fixture.repository, directory: fixture.directory, currentRunFiles: JSON.stringify(fixture.paths),
         runNumber: "700", attempt: 3, cancelled: false, runId: fixture.identity.run_id,
-        gitSha: fixture.identity.git_sha,
+        gitSha: fixture.identity.git_sha, job: fixture.identity.job,
         summaryPath: join(fixture.repository, "job-summary.md"), outputPath: join(fixture.directory, "step-outputs"),
       },
       finish: {
         root: fixture.repository, temporaryRoot: dirname(fixture.directory), runNumber: "700", attempt: 3,
-        gitSha: fixture.identity.git_sha,
+        gitSha: fixture.identity.git_sha, job: fixture.identity.job,
         collectionOutcome: "success", planningComplete: "true", finalizationOutcome: "success",
         uploadOutcome: "success", artifactId: "123",
       },
@@ -60,7 +64,7 @@ test("one Git delivery precedes the report and prepares only the selected handof
     const indexBefore = await readFile(join(f.repository, ".git", "index"));
     const controls = {
       RUNNER_TEMP: dirname(f.directory), GITHUB_RUN_ID: "700", GITHUB_RUN_ATTEMPT: "3",
-      GITHUB_SHA: f.identity.git_sha,
+      GITHUB_SHA: f.identity.git_sha, GITHUB_JOB: f.identity.job,
       CURRENT_RUN_FILES: f.finalize.currentRunFiles, RUN_CANCELLED: "false",
       GITHUB_STEP_SUMMARY: f.finalize.summaryPath, GITHUB_OUTPUT: f.finalize.outputPath,
       DUMP_RAW_DOCUMENT_CONTENTS: "false", RUN_ID: f.identity.run_id,
@@ -135,6 +139,10 @@ test("one Git delivery precedes the report and prepares only the selected handof
     expect((await stat(f.directory)).isDirectory()).toBe(true);
     await expect(finishRunOutput({ ...f.finish, artifactId: "" })).rejects.toThrow("Run output is incomplete");
     expect((await stat(f.directory)).isDirectory()).toBe(true);
+    await expect(finishRunOutput({
+      ...f.finish, job: "plan-typescript", commitOutcome: "success", reportOutcome: "skipped", writeReport: false,
+    })).rejects.toThrow("Run output is incomplete");
+    expect((await stat(f.directory)).isDirectory()).toBe(true);
     await finishRunOutput({ ...f.finish, commitOutcome: "success", reportOutcome: "skipped", writeReport: false });
     await expect(stat(f.directory)).rejects.toMatchObject({ code: "ENOENT" });
     expect(await readFile(f.finalize.summaryPath, "utf8")).toBe(summary);
@@ -165,6 +173,70 @@ test("a refused Git delivery still writes the report and prepares exact metadata
   } finally { await f.close(); }
 });
 
+test("scheduled recovery retains only verified metadata and re-delivers the original sealed bytes", async () => {
+  const f = await publicationGitRecording();
+  try {
+    const identity = { ...f.identity, job: "plan-typescript" };
+    f.runtime.attempt = identity.attempt;
+    f.inputs.harvest.config.harvest.request_headers.secondary = null;
+    const unavailable = "https://news.example/not-found";
+    const available = "https://news.example/second";
+    f.transport.recordings.responses["https://news.example/feed.xml"] = [{ status: 200, body: `
+      <rss version="2.0"><channel><title>Recovery input</title>
+        <item><title>Unavailable article</title><link>${unavailable}</link></item>
+        <item><title>Available article</title><link>${available}</link></item>
+      </channel></rss>` }];
+    const summary = summarizePlan(await runFeedPlan({}, f.inputs, f.runtime));
+    expect(summary.planning_complete).toBe(true);
+    expect(f.transport.requests.map(request => request.url.href)).toContain(unavailable);
+    expect(summary.selected_count).toBeGreaterThan(0);
+    expect(summary.files.rejected_articles).toMatchObject({ status: "written", files: [{ row_count: 1 }] });
+    expect(await Bun.file(join(f.repository, summary.selected_articles_artifact!)).exists()).toBe(true);
+    await recordedWorkflowHost(f.directory, identity);
+    await writeFile(join(f.directory, "response.json"), JSON.stringify(summary));
+    const verified = await collectWorkflowFiles({ root: f.repository, directory: f.directory, identity, registrations: f.registrations });
+    expect(verified.failures).toEqual([]);
+    const paths = verified.paths;
+    const input = {
+      root: f.repository, directory: f.directory, currentRunFiles: JSON.stringify(paths),
+      runNumber: "700", attempt: identity.attempt, gitSha: identity.git_sha, job: identity.job,
+      cancelled: false, outputPath: join(f.directory, "step-outputs"),
+    };
+    const commit = () => finalizeRunOutput({ ...input, operation: "commit-ledgers" });
+    const receipt = () => Bun.file(join(f.directory, "delivery-result.json")).json()
+      .then(value => MetadataDeliveryResultSchema.parse(value));
+    const requests = f.transport.requests.length;
+    await fixtureGit(f.repository, ["remote", "set-url", "origin", join(dirname(f.directory), "missing-origin.git")]);
+    await expect(commit()).rejects.toThrow("Run finalization failed");
+    expect((await receipt()).status).toBe("failed");
+    await finalizeRunOutput({ ...input, operation: "prepare-artifacts", metadataRecoveryOnly: true });
+    const artifacts = join(f.directory, "artifacts");
+    const recovery = join(artifacts, "uncommitted-metadata-700-3");
+    expect(await Bun.file(join(recovery, "current-run-files.json")).json()).toEqual(paths);
+    expect(await Bun.file(join(artifacts, "700-3-selected-articles.json")).exists()).toBe(false);
+    expect(await Bun.file(join(artifacts, "700-3-response.json")).exists()).toBe(false);
+    expect(await fixtureGit(f.origin, ["--git-dir", f.origin, "rev-parse", "main"])).toBe(f.head);
+    for (const path of paths) {
+      expect(await readFile(join(recovery, path))).toEqual(await readFile(join(f.directory, "state", path)));
+    }
+
+    await fixtureGit(f.repository, ["remote", "set-url", "origin", f.origin]);
+    const retry = () => deliverPlannerFiles({
+      ...f.commit, identity, stateRoot: recovery, paths,
+      committer: { name: "Fixture", email: "fixture@example.test" },
+    });
+    const delivered = await retry();
+    expect(delivered).toMatchObject({ status: "landed", paths });
+    for (const path of paths) {
+      expect(await fixtureGit(f.origin, ["--git-dir", f.origin, "rev-parse", `main:state/${path}`]))
+        .toBe(await fixtureGit(f.repository, ["hash-object", "--no-filters", "--", join(recovery, path)]));
+    }
+    expect(await retry()).toMatchObject({ status: "already-on-main", commit: delivered.commit, paths });
+    expect(await fixtureGit(f.origin, ["--git-dir", f.origin, "rev-parse", "main"])).toBe(delivered.commit!);
+    expect(f.transport.requests).toHaveLength(requests);
+  } finally { await f.close(); }
+});
+
 test("a job-summary write failure cannot prevent an already-rendered report or selected text from being uploaded", async () => {
   const f = await recording();
   try {
@@ -189,7 +261,7 @@ test("cancelled finalization preserves recovery and a report without creating a 
       .toEqual(f.paths);
     const finished = await runScript("finish-run-output.ts", f.repository, {
       RUNNER_TEMP: dirname(f.directory), GITHUB_RUN_ID: "700", GITHUB_RUN_ATTEMPT: "3",
-      GITHUB_SHA: f.identity.git_sha,
+      GITHUB_SHA: f.identity.git_sha, GITHUB_JOB: f.identity.job,
       COLLECTION_OUTCOME: "cancelled", PLANNING_COMPLETE: "false", FINALIZATION_OUTCOME: "success",
       UPLOAD_OUTCOME: "success", UPLOAD_ARTIFACT_ID: "123",
     });
@@ -205,6 +277,9 @@ test("completed diagnostics can land and be cleaned while a partial collection s
   const f = await recording(true);
   try {
     expect(f.summary.planning_complete).toBe(false);
+    expect(f.summary.files.rejected_articles?.status).toBe("written");
+    expect(f.paths).toContain(f.summary.files.plan_runs!.files[0]!.path);
+    expect(f.paths).not.toContain(f.summary.files.rejected_articles!.files[0]!.path);
     await finalizeRunOutput({ ...f.finalize, operation: "commit-ledgers" });
     await finalizeRunOutput({ ...f.finalize, operation: "prepare-artifacts" });
     expect(MetadataDeliveryResultSchema.parse(await Bun.file(join(f.directory, "delivery-result.json")).json()).status).toBe("landed");
@@ -233,7 +308,7 @@ test("cleanup refuses a repository directory and a temporary-directory junction"
     for (const temporaryRoot of [repository, runner]) {
       await expect(finishRunOutput({
         root: repository, temporaryRoot, runNumber: "700", attempt: 1,
-        gitSha: "a".repeat(40),
+        gitSha: "a".repeat(40), job: "isolated-plan",
         collectionOutcome: "success", planningComplete: "true", finalizationOutcome: "success",
         uploadOutcome: "success", artifactId: "123",
       })).rejects.toThrow("Run output is incomplete");
@@ -252,7 +327,7 @@ test("missing collection output still produces a report artifact without inventi
     const outputPath = join(root, "step-outputs");
     await expect(finalizeRunOutput({
       root, directory, runNumber: "700", attempt: 1, cancelled: false, runId: "2026-10-21-700",
-      gitSha: "a".repeat(40),
+      gitSha: "a".repeat(40), job: "isolated-plan",
       summaryPath: join(root, "summary.md"), outputPath,
     })).rejects.toThrow("Run finalization failed");
     expect(await readFile(join(directory, "artifacts", "feed-ingest-report-2026-10-21-700.md"), "utf8")).toContain("Planning result unavailable");

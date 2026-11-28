@@ -7,7 +7,7 @@ import {
   SELECTED_ARTICLE_VERSION, FEED_HEALTH_STATE_VERSION,
 } from "../version";
 import { RecordedInstantSchema } from "./recorded-instant.schema";
-import { CommitShaSchema, CountSchema, DateStampSchema, JobNameSchema, MonthStampSchema, NonEmptySchema, PositiveCountSchema, RunIdSchema, SchemaVersionSchema, ServerJobSchema, Sha256Schema, YearStampSchema, reject } from "./primitives";
+import { CommitShaSchema, CountSchema, DateStampSchema, JobNameSchema, MonthStampSchema, NonEmptySchema, PositiveCountSchema, RunIdSchema, SchemaVersionSchema, ServerJobSchema, Sha256Schema, UnitIdSchema, YearStampSchema, reject } from "./primitives";
 
 export const LedgerNameSchema = z.enum([
   "seen", "feed-health", "item-health", "host-fingerprint", "task-performance", "summary-quality-evals",
@@ -53,7 +53,7 @@ export const WriterIdentitySchema = z.strictObject({
 });
 export const RowIdentitySchema = z.strictObject({
   ledger: LedgerNameSchema, covers: DateStampSchema, ...IdentityFields,
-  unit_id: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
+  unit_id: UnitIdSchema,
 }).superRefine((value, ctx) => {
   checkIdentity(value, ctx);
   if (distinctJob(value) && value.ledger !== "host-fingerprint") reject(ctx, "only a host fingerprint may name a distinct job");

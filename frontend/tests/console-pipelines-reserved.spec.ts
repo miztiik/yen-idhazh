@@ -128,7 +128,7 @@ const FETCHED_PANEL = FETCHED_PANELS[0];
  */
 async function columnBoxes(page: Page): Promise<Record<string, [number, number, number, number]>> {
 	return page
-		.locator('[data-console-rail], #console-route-title, [data-window-control], [data-console-data-dates], [data-console-completeness], [data-console-panels] > *, [data-console-panel]')
+		.locator('[data-console-rail], #console-route-title, [data-window-control], [data-console-window-line], [data-console-panels] > *, [data-console-panel]')
 		.evaluateAll((nodes, fetchedPanels) => {
 			const fetched = fetchedPanels
 				.map((title) => document.querySelector(`[data-console-panel="${title}"]`))
@@ -226,7 +226,7 @@ test('THE ORACLE: nothing above the first panel moves when the payload lands', a
 		(name) => first[name][3] < firstPanelTop && first[name][2] > 0
 	);
 	expect(chrome).toEqual(expect.arrayContaining([
-		'data-console-rail', 'console-route-title', 'data-window-control', 'data-console-data-dates'
+		'data-console-rail', 'console-route-title', 'data-window-control', 'console-window-line'
 	]));
 
 	await settled(page);

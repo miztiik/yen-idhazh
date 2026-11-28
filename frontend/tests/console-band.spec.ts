@@ -40,8 +40,9 @@ test('no rate of runs a day can move the answer', () => {
     const items = new Map(dates.map((date) => [date, 100]));
     const once = dates.map((date, i) => summary(date, bytes[i], 1));
     const thrice = dates.map((date, i) => summary(date, bytes[i], 3));
-    const a = publishingHorizon(used, siteCost(once, items), items);
-    const b = publishingHorizon(used, siteCost(thrice, items), items);
+    const baseline = { bytes: used, measuredAt: '2026-08-02T12:00:00Z' };
+    const a = publishingHorizon(baseline, siteCost(once, items));
+    const b = publishingHorizon(baseline, siteCost(thrice, items));
     expect(a).not.toBeNull();
     expect(a?.articles, 'the horizon moved when only the run count did').toBe(b?.articles);
     // 3,000 bytes an article, by construction, so the expected answer is a

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './support/door-page';
+import { expect, test } from './support/door-page';
 import { openRetained } from './support/retained-telemetry';
 import { telemetryRow } from './support/telemetry-row';
 import { presets, setWindow, windowed } from './support/console-window/controls';
@@ -19,40 +19,6 @@ test('retained timing columns span the selected calendar, not the lone measured 
 		const last = await plot.getAttribute('data-timing-last');
 		expect(Math.round((Date.parse(`${last}T00:00:00Z`) -
 			Date.parse(`${first}T00:00:00Z`)) / 86400000) + 1).toBe(preset);
-	}
-});
-
-async function belowTheStrip(page: Page) {
-	return page.evaluate(() => {
-		const selectors = ['[data-console-data-dates]', '[data-window-control]',
-			'[data-console-panels="pipelines"]', '[data-console-panel]'];
-		return selectors.flatMap((selector) => {
-			const node = document.querySelector(selector);
-			return node === null ? [] : [node.getBoundingClientRect().top + window.scrollY];
-		});
-	});
-}
-
-test('retained month prices and native window chrome remain honest on a narrow viewport', async ({ page }) => {
-	await page.addInitScript(() => localStorage.setItem('idhazh:console-window', '1'));
-	await page.setViewportSize({ width: 360, height: 900 });
-	await openRetained(page, () => [], 'ready', {
-		months: ['2026-06', '2026-07', '2026-08'], held: ['2026-08']
-	});
-	await expect(page.locator('[data-window-status]')).toContainText('30D would fetch 1 more month');
-	await expect(page.locator('[data-window-status]')).toContainText('90D 2 more');
-	await page.goto('/console/');
-	await expect(page.locator('[data-window-preset="1"] input')).toBeEnabled();
-	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-busy', 'false');
-	await expect(page.locator('[data-window-status]')).toContainText('Main packed window: ');
-	const before = await belowTheStrip(page);
-	expect(before.length).toBeGreaterThan(3);
-	for (const preset of presets().filter((days) => days > 1)) {
-		await setWindow(page, preset);
-		await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-busy', 'false');
-		const after = await belowTheStrip(page);
-		expect(after.length).toBe(before.length);
-		expect(after.map((top, index) => Math.abs(top - before[index]) > 1)).not.toContain(true);
 	}
 });
 

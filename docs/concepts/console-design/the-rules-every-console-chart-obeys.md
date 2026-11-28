@@ -300,10 +300,17 @@ action resolves actual columns, `markReadout` resolves marked records and
 visible tile offsets, and `hoverReadout` supplies printed tracks without adding
 a duplicate strip. All send the same typed reading event to that surface.
 `chart.hover_readout: false` disables only the tooltip. Touch selects the
-standing reading without raising an overlay. Empty and reserved drawings send
+standing reading without raising an overlay. An inspectable touch chart shows
+a short tap hint and emphasizes the selected date in its standing strip.
+Related cards can share one hint. Empty and reserved drawings send
 no invented measurement; a selectable unmeasured column names its absence.
 Long tooltip contents stay a preview, with the full reading retained on the
 page. Tooltip text is text, never markup.
+
+Small multiples with the same day columns can share one standing readout. Each
+plot keeps its own focus and hover target; its selected column updates the
+shared reading. A dated count bar may explicitly mark an observed zero on the
+baseline without turning unavailable values into marks.
 
 The bounded renderer inventory is the native DateSeries, RunSeries,
 Distribution, PairedScatter, PartsOfOne, Flow and TileStrip components; shared

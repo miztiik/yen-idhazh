@@ -214,12 +214,11 @@ The shared console knobs are:
 - `console.absent_hatch_degrees`
 - `console.fleet_dot_max_px`
 
-The 14-day setting is a viewport. It never deletes rows. It is fourteen on every
-route, so two routes always open on the same span and a reader can compare
-them. It was thirty until 2026-10-02, chosen because a page that states a
-fourteen-day rule shows that rule with no margin either side of it at fourteen;
-that is the cost of the change, and thirty is one press away. `failure_list_max` is
-the same idea one level down: the identity-free failed-rule ranking shows a page
+The default window is a viewport; it never deletes rows. The mounted Console
+starts with the configured preset, and an operator can widen it to include
+more days. [The window contract](../../architecture/publishing/which-console-surfaces-follow-the-window-and-which-say-why-not.md)
+owns the lifetime and exceptions. `failure_list_max` is
+the same idea one level down: the identity-free failure reasons show a page
 at a time and offers the rest, so the charts above it stay reachable.
 `source_rows` bounds Voices' source census, ranking discount, fetch-time,
 truncation and retirement lists. `feed_rows` bounds the failed-feed list.

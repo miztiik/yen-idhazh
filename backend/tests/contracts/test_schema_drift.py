@@ -94,6 +94,8 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
             }
         elif contract.__schema_stem__ == "host-fingerprint-row":
             expected = {"machine_memory_total_mib": None, **original}
+        elif contract.__schema_stem__ == "task-performance-row":
+            expected = {"server_generation_tokens": None, "server_generation_seconds": None, **original}
         elif contract.__schema_stem__ == "story-similarity-threshold-history-row":
             expected = original | dict.fromkeys(contract.model_fields.keys() - original.keys())
         elif contract.__schema_stem__ == "item-health-row":

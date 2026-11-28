@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Rank recorded failed rules at an explicitly selected stage, without item identities. */
+	/** Rank recorded failure reasons at the selected stage, without item identities. */
 	import FailureRuleRanking from './FailureRuleRanking.svelte';
 	import type { FailureRuleRow } from '$lib/console/failure-rules';
 	import type { TimeWindow } from '$lib/charts/viewport';
@@ -31,11 +31,11 @@
 	});
 </script>
 
-<section class="mt-8">
-	<h3>Failure rule ranking</h3>
+<section>
+	<h3>Failure reasons</h3>
 	{#if stages.options.length > 1}
 		<fieldset data-failure-stages>
-			<legend>Show rules for stage</legend>
+			<legend>Show reasons for stage</legend>
 			<div class="stage-choices">
 				{#each stages.options as option (option)}
 					<label><input type="radio" name={stageName} value={option} checked={stage === option}

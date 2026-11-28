@@ -34,8 +34,8 @@ import { PANEL_QUERIES } from '../src/lib/console/machine/records';
 import { rankedList } from '../src/lib/charts/d3/rankedList';
 import { numberFormat } from './support/number-format';
 import { councilActivity, councilJudges, councilHistory, councilPartCounts } from '../src/lib/console/council-runs';
-import { compactActivity } from '../src/lib/console/operations/gardener-activity';
-import { gardenerOutcomeLanes, gardenerReports } from '../src/lib/console/operations/gardener-reports';
+import { compactActivity, gardenerWait } from '../src/lib/console/operations/gardener-activity';
+import { gardenerOutcomes, gardenerReports } from '../src/lib/console/operations/gardener-reports';
 import type { CompactWriteTrack } from '../src/lib/data/compact-file-writes';
 
 const PRESETS = [3, 7, 30] as const;
@@ -78,17 +78,22 @@ test('Council activity distinguishes reported steps, explicit no work, and silen
 	const history = councilHistory([
 		prep,
 		{ ...prep, started_at: '2026-11-25T00:01:00Z', evaluation_step: 'evaluate_work_part', work_part_index: 0, outcome: 'failed' },
+		{ ...prep, started_at: '2026-11-25T00:01:00Z', evaluation_step: 'evaluate_work_part', work_part_index: 1, outcome: 'completed' },
+		{ ...prep, started_at: '2026-11-24T23:59:00Z', evaluation_step: 'evaluate_work_part', work_part_index: 0, outcome: 'stopped_on_deadline' },
+		{ ...prep, date: '2026-11-21', started_at: '2026-11-25T00:02:00Z', evaluation_step: 'combine_judge_results', work_part_count: 0, outcome: 'nothing_to_do' },
 		{ ...prep, date: '2026-11-21', work_part_count: 0, outcome: 'nothing_to_do' },
 		{ ...prep, judge_id: 'quiet-judge', work_part_count: 0, outcome: 'nothing_to_do' },
 		{ ...prep, judge_id: 'historic-judge', started_at: '2026-11-23T23:57:00Z' }
 	]);
-	const lanes = councilActivity(history.attempts, ['configured-judge'], ['2026-11-24', '2026-11-25']);
+	const lanes = councilActivity(history.attempts, ['2026-11-24', '2026-11-25']);
 	expect(lanes.map(({ name, cells }) => [name, ...cells.map(({ state }) => state)])).toEqual([
-		['configured judge', 'unreported', 'unreported'],
-		['example judge', 'reported', 'reported'],
-		['historic judge', 'unreported', 'unreported'],
-		['quiet judge', 'checked', 'unreported']
+		['Prepare work', 'reported', 'unreported'],
+		['Judge parts', 'stopped', 'failed'],
+		['Combine results', 'unreported', 'checked']
 	]);
+	expect(lanes[1].cells[1].text).toBe('Reported: Completed, Failed');
+	expect(councilActivity(history.attempts, ['2026-11-25'], true)[0].cells[0].text)
+		.toBe('No report returned; evidence is incomplete');
 });
 
 test('the compaction grid keeps the full UTC window and clips milestones by write date', () => {
@@ -115,7 +120,7 @@ test('the compaction grid keeps the full UTC window and clips milestones by writ
 	expect(compactActivity({}, narrow, 2).calendar).toEqual([narrow.start, narrow.end]);
 });
 
-test('Gardener links only observed consecutive deferrals and does not plot a cleanup preview as a stop', () => {
+test('Gardener reconciles each day to distinct reported stops, grouped by task and reason', () => {
 	const artifact: Row = {
 		date: '2026-11-15', run_id: '2026-11-15-43688487431', attempt: 1, job: 'run-tasks', shard: 4,
 		task: 'workflow-artifacts', dry_run: true, stopped_because: 'ceiling', selected: 25, deleted: 10,
@@ -124,19 +129,46 @@ test('Gardener links only observed consecutive deferrals and does not plot a cle
 	const compact = { ...artifact, task: 'compact-gardener', dry_run: false,
 		stopped_because: 'deferred', fault: 'packed-file-unreadable', resume_from: '2026-11-08',
 		work_ended_at: '2026-11-16T00:01:00Z' };
-	const { byDay } = gardenerReports([artifact, compact,
+	const { byDay } = gardenerReports([artifact, compact, { ...compact, shard: 5 },
 		{ ...compact, work_ended_at: '2026-11-17T00:01:00Z' },
+		{ ...compact, task: 'prune-reports', stopped_because: 'ceiling', fault: null },
+		{ ...compact, task: 'compact-articles', stopped_because: 'failed', fault: 'raised' },
 		{ ...compact, work_ended_at: '2026-11-19T00:01:00Z', stopped_because: 'exhausted',
-			recovered: '[{"note":"index-rebuilt","subject":"2026-09"}]' }
+			fault: null, resume_from: null, recovered: '[{"note":"index-rebuilt","subject":"2026-09"}]' }
 	]);
-	const [, deferred, recovery] = gardenerOutcomeLanes(
+	const { lanes: [failed, deferred, limit, recovery], activityNotes } = gardenerOutcomes(
 		['2026-11-15', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'], byDay);
-	expect(deferred.cells.map(({ draw, links }) => [draw, links?.after])).toEqual([
-		[false, false], [true, true], [true, false], [false, false], [false, false]
+	expect(deferred.cells.map(({ draw }) => draw)).toEqual([false, true, true, false, false]);
+	expect(deferred.cells[1]).toEqual({ state: 'deferred', draw: true, text: '2 task reports' });
+	expect(failed.cells[1]).toEqual({ state: 'failed', draw: true, text: '1 task report' });
+	expect(limit.cells[1]).toEqual({ state: 'limit', draw: true, text: '1 task report' });
+	expect(activityNotes[1]).toEqual([
+		{ label: 'Failed', value: 'compact articles: raised (1)', swatch: null },
+		{ label: 'Deferred', value: 'compact gardener: Pack unreadable (2)', swatch: null },
+		{ label: 'Limit reached', value: 'prune reports (1)', swatch: null }
 	]);
-	expect(deferred.cells[1].caption).toBe('Pack unreadable');
+	expect(activityNotes[0]).toEqual([]);
+	expect(failed.cells[2].draw).toBe(false);
 	expect(byDay.get('2026-11-15')).toMatchObject([{ dryRun: true, checked: 33, selected: 25, deleted: 10 }]);
 	expect(recovery.cells[4].draw).toBe(true);
+});
+
+test('a finished empty pack check does not end the wait for usable Gardener evidence', () => {
+	const day = '2026-11-17';
+	const window = { start: day, end: day };
+	const empty: CompactWriteTrack = { period: 'yearly', candidates: 0, days: 1, spans: [], omitted: false, issues: [], writes: [] };
+	const first = { yearly: empty };
+	expect(gardenerWait(first, 'pending', compactActivity(first, window, 1))).toEqual({
+		parts: ['daily pack check', 'monthly pack check', 'task reports'], reserve: true
+	});
+
+	const next = { ...first, daily: { ...empty, period: 'daily' as const } };
+	expect(gardenerWait(next, 'pending', compactActivity(next, window, 1))).toEqual({
+		parts: ['monthly pack check', 'task reports'], reserve: false
+	});
+	expect(gardenerWait(first, { state: 'quiet' }, compactActivity(first, window, 1))).toEqual({
+		parts: ['daily pack check', 'monthly pack check'], reserve: false
+	});
 });
 
 test('Judgement intersects the displayed digest window with packed history and opens only the selected run and attempt', async ({}, info) => {
@@ -201,7 +233,7 @@ test('only Pipelines asks the shared failed-rule question and retains every reco
 	for (const stage of mix.stages) {
 		const ranking = failureRules(failureRuleRows(rows), { start: '2030-06-14', end: '2030-06-14' }, stage);
 		expect(ranking.failed).toBe(1);
-		expect(ranking.rules).toEqual([{ label: `${stage}-shape`, count: 1, daily: [1], last: '2030-06-14' }]);
+		expect(ranking.reasons).toEqual([{ key: `rule:${stage}-shape`, label: `Rule: ${stage}-shape`, count: 1, daily: [1], last: '2030-06-14' }]);
 	}
 });
 
@@ -599,10 +631,13 @@ test('an explicit new read session invalidates same-endpoint answers and preserv
 		}
 	});
 	const first = reader.sliceOnce(slowerOnSameWorkQuery, range);
+	expect(reader.heldSlice(slowerOnSameWorkQuery, range)).toBeNull();
 	expect((await first).rows[0].cpu_model).toBe('machine-b');
+	expect(reader.heldSlice(slowerOnSameWorkQuery, range)).toBe(await first);
 	currentRoot = refreshedRoot;
 	expect(reader.sliceOnce(slowerOnSameWorkQuery, range)).toBe(first);
 	renewReadSession();
+	expect(reader.heldSlice(slowerOnSameWorkQuery, range)).toBeNull();
 	const refreshed = reader.sliceOnce(slowerOnSameWorkQuery, range);
 	expect(refreshed).not.toBe(first);
 	expect((await refreshed).rows[0].cpu_model).toBe('refreshed-machine');

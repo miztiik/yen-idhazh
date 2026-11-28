@@ -47,20 +47,16 @@ test('the route standing waits without giving an answer and counts missing and f
 	expect(() => routeStanding({ ...reading, state: 'ok', through: null })).toThrow(/day/);
 });
 
-test('record freshness names the data day and when a short window fills, in UTC', () => {
-	expect(recordWindowSentence({ asked: 14, first: null, through: null })).toBe('');
-	expect(recordWindowSentence({ asked: 14, first: '2026-10-01', through: '2026-10-09' })).toBe(
-		'Showing 9 days, to 9 Oct 2026. The record starts on 1 Oct 2026; the 14-day window fills on 14 Oct 2026.'
-	);
-	expect(recordWindowSentence({ asked: 7, first: '2026-09-01', through: '2026-10-09' })).toBe('Showing 7 days, to 9 Oct 2026.');
+test('record reach names its UTC bounds and the available share of a short window', () => {
+	expect(recordWindowSentence({ asked: 14, first: null, through: null }, 'Packed record')).toBe('');
 	expect(recordWindowSentence({ asked: 14, first: '2026-10-01', through: '2026-11-11' }, 'Main packed window'))
 		.toBe('Main packed window: 29 Oct 2026 - 11 Nov 2026 UTC.');
 	expect(recordWindowSentence({ asked: 14, first: '2026-11-09', through: '2026-11-11' }, 'Main packed window'))
 		.toBe('Main packed window: 9 Nov 2026 - 11 Nov 2026 UTC. 3 of 14 requested days are available.');
 	expect(recordWindowSentence({ asked: 1, first: '2026-10-01', through: '2026-11-11' }, 'Main packed window'))
 		.toBe('Main packed window: 11 Nov 2026 UTC.');
-	expect(() => recordWindowSentence({ asked: 0, first: '2026-10-01', through: '2026-10-09' })).toThrow(/preset/);
-	expect(() => recordWindowSentence({ asked: 7, first: '2026-02-30', through: '2026-03-09' })).toThrow(/UTC days/);
+	expect(() => recordWindowSentence({ asked: 0, first: '2026-10-01', through: '2026-10-09' }, 'Packed record')).toThrow(/preset/);
+	expect(() => recordWindowSentence({ asked: 7, first: '2026-02-30', through: '2026-03-09' }, 'Packed record')).toThrow(/UTC days/);
 });
 
 test('the real server frame stays loading and empty even when settled answers are supplied', async ({}, testInfo) => {
@@ -88,17 +84,13 @@ test('the real server frame stays loading and empty even when settled answers ar
 	expect(body).not.toContain('reserved-bar');
 });
 
-test('the real window status does not print a supplied record day before the browser is ready', async ({}, testInfo) => {
+test('local record status prints settled reach without inventing dates for absent evidence', async ({}, testInfo) => {
 	const compile = serverCompiler(resolve(testInfo.outputPath('components')));
 	const module = await compile('src/lib/components/WindowStatus.svelte', 'WindowStatus', []);
 	const component = (await import(pathToFileURL(module).href)).default;
-	const props = { days: 14, presets: [7, 14], monthsFor: () => 0, record: { asked: 14, first: '2026-10-01', through: '2026-10-09' } };
-	const pending = render(component, { props }).body;
-	expect(pending).not.toContain('9 Oct');
-	expect(pending).not.toContain('Showing');
-	const ready = render(component, { props: { ...props, ready: true } }).body;
-	expect(ready).toContain('Showing 9 days, to 9 Oct 2026.');
-	const scoped = render(component, { props: { ...props, ready: true, recordLabel: 'Main packed window' } }).body;
-	expect(scoped).toContain('Main packed window: 1 Oct 2026 - 9 Oct 2026 UTC.');
-	expect(scoped).not.toContain('Showing');
+	const label = 'Packed article record';
+	const absent = render(component, { props: { label, record: null } }).body;
+	expect(absent).not.toContain(label);
+	const scoped = render(component, { props: { label, record: { asked: 14, first: '2026-10-01', through: '2026-10-09' } } }).body;
+	expect(scoped).toContain('Packed article record: 1 Oct 2026 - 9 Oct 2026 UTC. 9 of 14 requested days are available.');
 });

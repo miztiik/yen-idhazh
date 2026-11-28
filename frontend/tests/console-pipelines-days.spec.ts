@@ -48,7 +48,7 @@ test('THE ORACLE: one-day identity-free rules name their actual stage and record
 	page
 }) => {
 	await draw(page, 'FailureList', failureProps(1));
-	expect(await said(page, '[data-ranked-row="Fetch rule"] [data-ranked-cell="context"]')).toBe(`at fetch; last ${JUDGED_THROUGH}`);
+	expect(await said(page, '[data-ranked-row="rule:Fetch rule"] [data-ranked-cell="context"]')).toBe(`at fetch; last ${JUDGED_THROUGH}`);
 	await expect(page.locator('[data-source-losses], [data-failure-rows]')).toHaveCount(0);
 	// One dated count is not a trend; the native sparkline requires two points.
 	await expect(page.locator('[data-failure-ranking] [data-sparkline="empty"]')).toHaveCount(1);
@@ -60,7 +60,7 @@ test('a seven-day identity-free ranking retains the same last measured date and 
 	page
 }) => {
 	await draw(page, 'FailureList', failureProps(7));
-	expect(await said(page, '[data-ranked-row="Fetch rule"] [data-ranked-cell="context"]')).toBe(`at fetch; last ${JUDGED_THROUGH}`);
+	expect(await said(page, '[data-ranked-row="rule:Fetch rule"] [data-ranked-cell="context"]')).toBe(`at fetch; last ${JUDGED_THROUGH}`);
 	await expect(page.locator('[data-failure-ranking]')).toHaveAttribute('data-readout-columns', '7');
 });
 test.describe("remaining one-day words and keys on generated records", () => {

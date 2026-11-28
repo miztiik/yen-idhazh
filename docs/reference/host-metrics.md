@@ -45,21 +45,27 @@ operator console, not on the news-reading pages.
 recorder or leave host telemetry out. Existing historical readings and recovery
 backups are not rewritten.
 
-The manual feed planner workflow starts the
+The digest and manual TypeScript feed planner jobs start the
 [independent machine API server](serve-pipeline-apis.md) on the same
-runner, verifies that exact child through HTTP, and submits the date, writer
-identity and an optional process pin before planning. The caller is pipeline `feed-ingest-plan`, task
-`isolated-plan`, shard 0. It uses the committed instrument, placement and
-task-selected copy controls without overriding the copy-task list. A
-disabled instrument is an explicit skip with no host write or machine listener.
+runner as their planner, verify that child through HTTP, and submit the date,
+writer identity and an optional process pin before planning. Both use pipeline
+`feed-ingest-plan` and shard 0. The validated `GITHUB_JOB` supplies both `job`
+and `task_name`: `plan-typescript` for digest and `isolated-plan` for manual
+runs. A missing or invalid job fails the workflow adapter. The caller uses the
+committed instrument, placement and task-selected copy controls without
+overriding the copy-task list. A disabled instrument is an explicit skip with
+no host write or machine listener.
 The finite machine task stops after success or failure; the planning task
 uses its own server and retains its independently completed output.
 
 The API writes its raw Parquet under the caller's run state root.
 `host-fingerprint.json` retains the request identity, validated row, unavailable
-reasons and completed file receipts. The caller checks those receipts against
-actual Parquet before adding the host file to the planner metadata commit and
-recovery path. Host persistence or validation failure remains failed evidence,
+reasons and completed file receipts. Capture, delivery, recovery and cleanup
+verify the request and original Parquet against the workflow job, independently
+of the receipt. The delivery child receives the expected job over its private
+startup pipe, never in the HTTP request. A retained file with a null job is
+readable for delivery only when its task matches that invocation. Host
+persistence or validation failure remains failed evidence,
 not a fabricated row. Missing hardware stays unavailable. The Markdown report
 shows L3 and total machine RAM capacity in MiB; stored `l3_cache_bytes` and the
 hardware hash do not change. The manual workflow does not collect a live
@@ -98,7 +104,7 @@ Table A - collected measurements
 | A1 | Hardware identity | Core | CPU model/vendor/family/stepping, microcode, watched flags, L3 and versioned fingerprint. A fingerprint groups reported characteristics; it is not a machine serial number. |
 | A2 | CPU topology | Core | Visible logical processors and fully validated physical cores. Unknown or contradictory source data stays null. See [CPU capability fields](#what-the-processor-can-do). |
 | A3 | CPU capacity and frequency | Optional | Affinity/cpuset, quota and frequency observations. Frequency reads are off by default. |
-| A4 | Task timing and model counters | Optional, separate ledger | Task Performance keeps measured task duration, model load and server prompt counters where observed. |
+| A4 | Task timing and model counters | Optional, separate ledger | Task Performance keeps task duration, model load, and server prompt and generation counters where observed. |
 | A5 | CPU and load over an item window | Optional | Whole-window busy/steal share, busy extrema and closing one-minute load. |
 | A6 | Memory and page faults | Optional | Selected process RAM, machine RAM/swap, available-memory minimum and major page-fault delta. |
 | A7 | Memory artifacts and copy speed | Optional | Process/sample files, server RSS, cgroup peak and an opt-in copy benchmark. The copy probe allocates two buffers and competes for memory bandwidth. |
@@ -867,17 +873,31 @@ A machine that does not answer records nothing, which is every developer machine
 
 Older host records may contain model observations from the runner's server
 startup log or its final `GET /metrics` body. New serving observations live
-in Task Performance, not in hardware captures.
+in Task Performance, not in hardware captures. Digest and Council file one
+model-serving row per owned llama-server lifetime. Each lifetime serves one
+worker shard in one attempt. The producer uses the verified closing loopback
+`/metrics` response from that process, not per-request output or logs.
 
 | Column | Type | What it is | What it is for |
 | --- | --- | --- | --- |
 | `model_load_ms` | float? | Milliseconds between the server's legacy `loading model` and `model loaded` markers; includes context setup | The startup cost `run.shard_size` exists to amortise. Not an exact weights-load time |
 | `server_prompt_tokens` | int? | Prompt tokens llama-server itself counted reading, cached tokens excluded | **The second instrument.** The item ledger's own answer is `sum(input_tokens) - sum(cached_tokens)`, and arithmetic over that ledger cannot check that ledger |
 | `server_prompt_seconds` | float? | Seconds llama-server itself counted reading prompts | The other half. A rate is a ratio, and the 80 percent defect this check caught in August 2026 was in the numerator, so one cell alone could not see it |
+| `server_generation_tokens` | int? | Exact token count from `llamacpp:tokens_predicted_total` | Numerator for measured generation throughput |
+| `server_generation_seconds` | float? | Seconds from `llamacpp:tokens_predicted_seconds_total` | Generation time, not the elapsed lifetime or a request stopwatch |
+
+Generation totals are finite, nonnegative and recorded as a pair on
+model-serving rows only. A missing, incomplete or invalid pair stays null
+without discarding a valid prompt pair. Zero is a reading; it is not a
+substitute for missing data. No generation rate is stored. To derive tokens
+per second, use a complete pair from the same capture with positive generation
+seconds. For a selected run, attempt and model, sum the tokens and seconds
+over the usable shards and divide total tokens by total seconds. Do not
+average shard rates, take cells from different captures, or add retries.
 
 The [Hardware publication contract](../architecture/publishing/console-machine.md#what-may-not-be-pooled)
-defines when the retained counter pair can supply Speed. The old broad
-startup interval is not an exact weights-load value; see the
+defines when a prompt pair with positive seconds can supply Speed. The old
+broad startup interval is not an exact weights-load value; see the
 [model boundary](../architecture/summarize/model-boundary.md#what-proves-the-two-sides-agree).
 
 ## Identity names

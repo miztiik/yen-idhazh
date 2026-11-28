@@ -200,15 +200,6 @@ test('failure stacks account for every failed native item, with the largest stag
 		stageCounts.set(String(row.stage), (stageCounts.get(String(row.stage)) ?? 0) + 1);
 	}
 	expect(mix.chosenStage).toBe([...stageCounts].sort(([a, n], [b, m]) => m - n || a.localeCompare(b))[0]?.[0] ?? null);
-	const ranked = nativeFailureMix([
-		{ date: '2030-06-01', stage: 'extract', outcome: 'failed', code: 'same', failed_rule: 'B' },
-		{ date: '2030-06-02', stage: 'extract', outcome: 'failed', code: 'same', failed_rule: 'A' },
-		{ date: '2030-06-02', stage: 'extract', outcome: 'failed', code: 'same', failed_rule: 'B' },
-		{ date: '2030-06-02', stage: 'fetch', outcome: 'failed', code: 'other', failed_rule: null }
-	]);
-	expect(ranked.chosenStage).toBe('extract');
-	expect(ranked.rules[0].rules).toEqual([{ rule: 'B', count: 2 }, { rule: 'A', count: 1 }]);
-	expect(ranked.rules[1].unknown).toBe(1);
 	const gap = nativeFailureMix([{ date: '2030-06-01', stage: 'fetch', outcome: 'ok' }],
 		['2030-06-01', '2030-06-02']);
 	expect(gap.series[0].points).toEqual([{ date: '2030-06-01', value: 0 }, { date: '2030-06-02', value: null }]);

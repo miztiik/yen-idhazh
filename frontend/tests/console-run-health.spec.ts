@@ -51,6 +51,7 @@ test('a run manifest reads into the facts its square and its line are built from
                 n: 2,
                 status: 'failed',
                 started_at: '2030-06-15T12:00:00Z',
+                completed_at: '2030-06-15T12:10:00Z',
                 items_planned: 3,
                 items_succeeded: 0,
                 items_failed: 3,
@@ -71,6 +72,7 @@ test('a run manifest reads into the facts its square and its line are built from
         planned: 12,
         failed: 5,
         siteBytes: 2500000,
+        siteMeasuredAt: '2030-06-15T12:10:00Z',
         siteFiles: 40,
         models: ['model-a']
     });
@@ -89,6 +91,7 @@ test('a run manifest reads into the facts its square and its line are built from
             decided: 5,
             prefiltered: 3,
             chartsDrafted: 2,
+            chartCountsRecorded: { prefiltered: true, drafted: true },
             chartEvidence: {
                 displayed_values: 7,
                 derived_values: 1,
@@ -113,6 +116,7 @@ test('a run manifest reads into the facts its square and its line are built from
             decided: null,
             prefiltered: 0,
             chartsDrafted: 0,
+            chartCountsRecorded: { prefiltered: false, drafted: false },
             chartEvidence: null,
             // Nothing timed the planner, and the manifest says so with a null: a zero
             // here would be a measurement nobody took.

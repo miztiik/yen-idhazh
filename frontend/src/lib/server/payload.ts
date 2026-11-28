@@ -26,6 +26,7 @@ import { isVisualData, publishedVisualData } from '../payload/drawing';
 import { dropVectors, coverageOf, isChartKind } from '../payload/project';
 import type { DigestDay, DigestItem } from '$lib/payload/types';
 import { feedHealthRows } from './ledger-rows';
+import { isDay } from '../data/slice-shapes';
 
 /** The build runs from `frontend/`, so the repo root is one level up. */
 export const REPO_ROOT = resolve(process.cwd(), '..');
@@ -858,6 +859,8 @@ export interface RunRecord {
 	prefiltered: number;
 	/** Items whose planner reply asked for a chart, whatever the decision became. */
 	chartsDrafted: number;
+	/** Legacy arithmetic keeps its original defaults; the flow needs to know what was recorded. */
+	chartCountsRecorded?: { prefiltered: boolean; drafted: boolean };
 	chartEvidence: ChartEvidence | null;
 	/** What the planner spent, or null where the run wrote no time down at all.
 	 *
@@ -877,7 +880,8 @@ export interface RunSummary {
 	runs: number;
 	planned: number;
 	failed: number;
-	siteBytes: number;
+	siteBytes: number | null;
+	siteMeasuredAt?: string | null;
 	siteFiles: number;
 	models: string[];
 	records: RunRecord[];
@@ -923,6 +927,10 @@ export function loadManifests(
 					run.items_routed >= 0 ? run.items_routed : null,
 				prefiltered: Number(run.items_prefiltered ?? 0) || 0,
 				chartsDrafted: Number(run.charts_drafted ?? 0) || 0,
+				chartCountsRecorded: {
+					prefiltered: typeof run.items_prefiltered === 'number' && Number.isSafeInteger(run.items_prefiltered) && run.items_prefiltered >= 0,
+					drafted: typeof run.charts_drafted === 'number' && Number.isSafeInteger(run.charts_drafted) && run.charts_drafted >= 0
+				},
 				chartEvidence: readChartEvidence(run.chart_evidence),
 				// The manifest writes an integer or a literal null. `Number(null)` is 0,
 				// so coercing here would turn "never measured" into "measured zero".
@@ -933,6 +941,8 @@ export function loadManifests(
 						: null
 			}));
 			const last = runs.at(-1) ?? {};
+			const bytes = last.site_bytes;
+			const completed = last.completed_at;
 			const models = runs.flatMap((run) =>
 				((run.models ?? []) as { model_ref?: { id?: string } }[]).map((use) => use.model_ref?.id ?? '?')
 			);
@@ -941,7 +951,10 @@ export function loadManifests(
 				runs: records.length,
 				planned: records.reduce((total, run) => total + run.planned, 0),
 				failed: records.reduce((total, run) => total + run.failed, 0),
-				siteBytes: Number(last.site_bytes ?? 0) || 0,
+				siteBytes: typeof bytes === 'number' && Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : null,
+				siteMeasuredAt: typeof completed === 'string' &&
+					/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\dZ$/.test(completed) &&
+					isDay(completed.slice(0, 10)) ? completed : null,
 				siteFiles: Number(last.site_files ?? 0) || 0,
 				models: [...new Set(models)],
 				records

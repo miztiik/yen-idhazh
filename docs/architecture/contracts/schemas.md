@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-11-26
+**Last Updated**: 2026-11-28
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -290,9 +290,13 @@ The remaining native copies are bound by
 
 `backend/idhazh/contracts/task_performance.py` owns `TaskPerformanceRow`. Its
 strict Zod copy in `packages/common-contracts/src/schemas/task-performance.schema.ts`
-uses the same field types, null defaults, vocabularies and explicit version.
-This is the first format: the reader requires the declared stamp, and there
-is no older, unstamped or host-fingerprint representation to convert.
+uses the same field types, null defaults, vocabularies and explicit versions.
+Host Probes validates its [HTTP command](../../reference/host-probe-api.md#record)
+separately before building a saved row. New writes carry the current stamp.
+Original raw and packed rows without generation totals read those cells as
+null and retain their original row stamp. Raw retries verify the file against
+its original physical layout before comparing evidence. Reading or replaying
+these files does not rewrite, backfill or restamp them.
 
 Every terminal row carries its trusted UTC accounting `date`, `run_id`,
 `pipeline_name`, `task_name`, `shard`, `task_kind` and `outcome`. The kinds are
@@ -306,10 +310,10 @@ the capture belongs to the same run and attempt before including the link.
 Workflow and judge rows require elapsed milliseconds. They can include model
 call counts, input and output token counts, and aggregate model seconds.
 Model-serving rows carry none of those phase fields. They require at least
-one observed value among model load milliseconds, server prompt seconds and
-server prompt tokens. A reader may calculate prompt tokens per second only
-from a same-row pair with positive seconds. Serving and judge rows both
-require a bounded `subject_id`.
+one observed serving measurement: model load milliseconds, prompt totals, or
+the complete generation pair. Serving and judge rows both require a bounded
+`subject_id`. See [model measurements](../../reference/host-metrics.md#retained-model-readings)
+for the counters, their capture boundary and how a reader can derive rates.
 
 Any kind can report whole-interval CPU busy and steal percentages, minimum
 available machine memory and peak sampled worker RSS in KiB, and worker CPU

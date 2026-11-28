@@ -15,23 +15,21 @@
 	 * who cannot act; the console has a dozen waits and an operator who can act
 	 * from the first frame.
 	 */
-	import type { Snippet } from 'svelte';
+	import { getContext, type Snippet } from 'svelte';
 	import { skeletonFrame } from '$lib/charts/skeleton';
-	import { STATE_WORDS, type PanelState } from '$lib/console/waiting';
+	import { chartWaitText, chartWaitVisible, scheduleChartWait, STATE_WORDS, type ChartLoadPhase, type PanelState } from '$lib/console/waiting';
 
 	let {
-		panelState: state,
+		panelState,
 		height,
 		width,
 		name,
 		label,
+		phase = 'reading',
+		localShimmerAfterMs,
 		record = false,
 		children
 	}: {
-		/** Named `panelState` rather than `state` because a prop called `state`
-		 * shadows the `$state` rune inside the component that takes it, and the
-		 * error that produces names an auto-subscription rather than the
-		 * shadowing. */
 		panelState: PanelState;
 		/** The drawn height of the panel's chart - `console.chart_height`. The
 		 * reserved box is exactly this, in every state it is in. */
@@ -44,18 +42,32 @@
 		name: string;
 		/** What the panel is, for anyone who cannot see it. */
 		label: string;
+		phase?: ChartLoadPhase;
+		/** A demand-driven read not included in the route's initial loading status. */
+		localShimmerAfterMs?: number;
 		/** Ledger callers own their state words; month-based callers keep their old treatment until migration. */
 		record?: boolean;
 		children: Snippet;
 	} = $props();
 
 	const skeleton = $derived(skeletonFrame(width, height));
+	const sharedWait = getContext<(() => boolean) | undefined>(chartWaitVisible) ?? (() => true);
+	let localWait = $state(false);
+	let localShimmer = $state(false);
+	const waitVisible = () => localShimmerAfterMs === undefined ? sharedWait() : localWait;
+	$effect(() => {
+		localWait = false;
+		localShimmer = false;
+		if (localShimmerAfterMs !== undefined && panelState === 'loading') {
+			return scheduleChartWait(localShimmerAfterMs, () => { localWait = true; }, () => { localShimmer = true; });
+		}
+	});
 	/** Warn only where something failed. */
-	const tone = $derived(state === 'unreachable' ? 'warn' : 'neutral');
+	const tone = $derived(panelState === 'unreachable' ? 'warn' : 'neutral');
 	/** Month callers retain their own settled words. Ledger callers use the
 	 * shared words inside this frame; loading prints progress, not an answer. */
-	const settledWord = $derived(record && (state === 'quiet' || state === 'missing' || state === 'unreachable') ? STATE_WORDS[state] : null);
-	const passthrough = $derived(state !== 'loading' && state !== 'unreachable' && settledWord === null);
+	const settledWord = $derived(record && (panelState === 'quiet' || panelState === 'missing' || panelState === 'unreachable') ? STATE_WORDS[panelState] : null);
+	const passthrough = $derived(panelState !== 'loading' && panelState !== 'unreachable' && settledWord === null);
 </script>
 
 {#if passthrough}
@@ -63,16 +75,17 @@
 {:else}
 	<div
 		class="reserved"
-		class:loading={state === 'loading'}
+		class:loading={panelState === 'loading'}
 		data-reserved={name}
-		data-panel-state={state}
+		data-panel-state={panelState}
 		data-tone={tone}
+		data-shimmer={localShimmer ? 'on' : undefined}
 		style="block-size: {height}px"
 		role="img"
-		aria-label={state === 'loading'
-			? `${label} - waiting for its rows`
+		aria-label={panelState === 'loading'
+			? `${label}${waitVisible() ? ` - ${chartWaitText(phase)}` : ''}`
 			: settledWord === null ? `${label} - its rows did not arrive, and the sentence above the panels says which months` : `${label} - ${settledWord}`}
-		aria-busy={state === 'loading'}
+		aria-busy={panelState === 'loading'}
 	>
 		<!-- The frame, and only the frame. Ticks are marks; a tick LABEL needs a
 		     value, and there is no value here. -->
@@ -125,8 +138,8 @@
 
 		{#if settledWord !== null}
 			<p class="record-state">{settledWord}</p>
-		{:else if state === 'loading'}
-			<p class="record-state">Loading chart data...</p>
+		{:else if panelState === 'loading' && waitVisible()}
+			<p class="record-state">{chartWaitText(phase)}...</p>
 		{/if}
 	</div>
 {/if}

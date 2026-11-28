@@ -74,7 +74,7 @@ legible, tables must fit their container, and titles must use plain words.
 | Path | Label | What it answers |
 | --- | --- | --- |
 | `/console/` | **Pipelines** | Did the runs work, and what did each stage cost? |
-| `/console/operations/` | **Operations** | Which judges finished work, and what did Gardener write, defer or repair? |
+| `/console/operations/` | **Operations** | What steps did Council report, and what did Gardener write, defer or repair? |
 | `/console/machine/` | **Hardware** | Which hardware ran the work, and how much did it vary? |
 | `/console/model/` | **Summaries** | What was written, how long did it take, and what went wrong? |
 | `/console/judgement/` | **Judgement** | Which stories did the day merge, and where is the merge line relative to pairs marked as separate stories? |
@@ -142,12 +142,17 @@ Copy changes keep stable addresses. Summaries' retained section is
 
 ## Operations separates judging from data upkeep
 
-[Operations](what-operations-draws.md) keeps Council completion and the
-Gardener write calendar separate under the same UTC preset. Judge results stay
+[Operations](what-operations-draws.md) keeps Council's workflow timeline and
+the Gardener write calendar separate under the same UTC preset. Judge results stay
 on Judgement, digest production stays on Pipelines, and resource measurements
 stay on Hardware.
 
 ## Judgement draws the published merges and the holdout labels
+
+Optional trial charts keep their own reserved waiting frames after their read
+starts. A deferred chart does not make the route busy. The saved eligible-pair
+histogram stays visible while its independently checked reference is pending;
+the reference reports preparation only while its asynchronous check is active.
 
 The tab separates **Published grouping** and **Judge: Content Similarity**.
 Published grouping has two full-width panels,

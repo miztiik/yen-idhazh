@@ -45,7 +45,8 @@
 		hint = 'Point at a column to read it. Left and Right step through them, Escape returns to the newest.',
 		hintOne = '',
 		eventRoom = false,
-		compact = false
+		compact = false,
+		touchHint = true
 	}: {
 		/** What `readoutOf` or `factsOf` built. Null draws nothing at all. */
 		readout: Readout | ReadoutFacts | null;
@@ -75,12 +76,14 @@
 		/** A named, single-series card already identifies its marks. Keep its
 		 * date beside the reading and omit the repeated series label and key. */
 		compact?: boolean;
+		touchHint?: boolean;
 	} = $props();
 
 	const view = $derived(readoutView(readout, at, resting, eventRoom));
 	const compactSeries = $derived(compact && readout !== null && 'series' in readout && readout.series.length === 1);
 	/** The hint line's words: the keys, what one column still offers, or none. */
 	const said = $derived(view?.one ? hintOne : hint);
+	const tap = $derived(touchHint && view?.shape === 'columns' && !view.one);
 </script>
 
 {#if view}
@@ -93,6 +96,7 @@
 		style={readoutCapStyle(maxShare)}
 		data-readout={name}
 		data-readout-shape={view.shape}
+		data-readout-selected={view.shape === 'columns' && !view.resting ? '' : undefined}
 		aria-live="polite"
 	>
 		<!-- Multi-series readings keep their own heading line. A compact card
@@ -129,7 +133,7 @@
 		{/each}
 	</dl>
 	{#if said !== ''}
-		<p class="readout-hint mt-2 text-text-tertiary" data-readout-hint={name}>{said}</p>
+		<p class="readout-hint mt-2 text-text-tertiary" class:alternate={tap} data-readout-hint={name}>{said}</p>
 	{:else if view.one && hint !== ''}
 		<!-- The room the keys took, kept blank and unread, so the panel is the
 		     same height at one column as at seven. -->
@@ -141,6 +145,7 @@
 			{'\u00a0'}
 		</p>
 	{/if}
+	{#if tap}<p class="readout-hint tap-hint mt-2 text-text-tertiary">Tap a point to read its value.</p>{/if}
 {/if}
 
 <style>
@@ -151,6 +156,12 @@
 		letter-spacing: var(--console-small-tracking, normal);
 	}
 	.chart-readout { padding-block-start: var(--console-control-gap, var(--space-2)); border-block-start: 1px solid var(--color-rule); }
+	[data-readout-selected] > dt { color: var(--color-text); }
+	.tap-hint { display: none; }
+	@media (hover: none) and (pointer: coarse) {
+		.tap-hint { display: block; }
+		.alternate { display: none; }
+	}
 	.compact > dt { min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; }
 	.readout-value { font-family: var(--font-data); color: var(--color-text); }
 	.readout-entry {

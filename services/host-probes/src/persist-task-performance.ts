@@ -2,10 +2,11 @@
 import { resolve } from "node:path";
 import { z } from "zod";
 import {
+  CurrentTaskPerformanceRowSchema, LEGACY_TASK_PERFORMANCE_VERSION, LegacyTaskPerformanceRowSchema,
   HOST_FINGERPRINT_PRODUCER, HOST_HARDWARE_VERSION, HostHardwareRowSchema,
   TASK_PERFORMANCE_VERSION, TaskPerformanceRowSchema,
 } from "@idhazh/common-contracts";
-import type { TaskPerformanceRow, WriterIdentity } from "@idhazh/common-contracts";
+import type { CurrentTaskPerformanceRow, StoredTaskPerformanceRow, WriterIdentity } from "@idhazh/common-contracts";
 import { persistLedger, readPrivateRawDay } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import { TaskPerformanceExecutionSchema } from "./config";
@@ -15,7 +16,8 @@ const TASK_LEDGER = "task-performance";
 const HOST_LEDGER = "host-fingerprint";
 // This producer is part of the shared writer's work-unit identity.
 const PRODUCER = "host-probes";
-const taskContract = { schema: TaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION };
+const taskContract = { schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION };
+const legacyTaskContract = { schema: LegacyTaskPerformanceRowSchema, schemaVersion: LEGACY_TASK_PERFORMANCE_VERSION };
 const hostContract = { schema: HostHardwareRowSchema, schemaVersion: HOST_HARDWARE_VERSION };
 const registrySchema = z.object({ families: z.array(z.object({
   name: z.string(), lifecycle_status: z.enum(["active", "paused", "retired"]),
@@ -28,12 +30,12 @@ export type TaskPerformanceRecordingOptions = {
   execution: TaskPerformanceExecution;
   settings: TaskPerformanceSettings;
 };
-export type TaskPerformanceRecorded = { status: "written"; row: TaskPerformanceRow; files: [PersistedLedgerFile] };
+export type TaskPerformanceRecorded = { status: "written"; row: StoredTaskPerformanceRow; files: [PersistedLedgerFile] };
 export type TaskPerformanceResult = TaskPerformanceRecorded
   | { status: "disabled"; reason: "configured_off"; row: null; files: [] }
   | { status: "skipped"; reason: "ledger_not_active"; row: null; files: [] };
 export type TaskPerformanceWriter = Pick<WriterIdentity, "run_id" | "attempt" | "shard" | "git_sha">
-  & Pick<TaskPerformanceRow, "pipeline_name" | "task_name">;
+  & Pick<CurrentTaskPerformanceRow, "pipeline_name" | "task_name">;
 
 export class TaskPerformanceRequestError extends Error {
   constructor(readonly status: 400 | 403 | 409 | 503, message: string) { super(message); }
@@ -56,11 +58,18 @@ function sameExecution(held: WriterIdentity, expected: TaskPerformanceWriter): b
     && held.shard === expected.shard && held.attempt === expected.attempt;
 }
 
+function taskEvidence(row: StoredTaskPerformanceRow): string {
+  const { version: _version, ...cells } = TaskPerformanceRowSchema.parse(row);
+  return JSON.stringify(cells);
+}
+
 async function findRecordedTask(
-  root: string, entry: LedgerRegistration, writer: TaskPerformanceWriter, row: TaskPerformanceRow,
+  root: string, entry: LedgerRegistration, writer: TaskPerformanceWriter, row: CurrentTaskPerformanceRow,
 ): Promise<TaskPerformanceRecorded | undefined> {
   let recorded: TaskPerformanceRecorded | undefined;
-  for await (const file of readPrivateRawDay(root, entry, row.date, taskContract)) {
+  for await (const file of readPrivateRawDay<StoredTaskPerformanceRow>(
+    root, entry, row.date, [taskContract, legacyTaskContract],
+  )) {
     const identity = file.envelope.identity;
     if (!sameExecution(identity, writer) || identity.task_name !== writer.task_name) continue;
     const held = file.rows[0];
@@ -68,7 +77,7 @@ async function findRecordedTask(
       throw new Error("A task attempt must have exactly one recorded row");
     }
     if (identity.producer !== PRODUCER || identity.job !== null || identity.git_sha !== writer.git_sha
-      || JSON.stringify(held.row) !== JSON.stringify(row)) {
+      || taskEvidence(held.row) !== taskEvidence(row)) {
       throw new TaskPerformanceRequestError(409, "Task performance was already recorded with different evidence");
     }
     recorded = { status: "written", row: held.row, files: [file.receipt] };
@@ -101,7 +110,7 @@ export function createTaskPerformanceRecorder(options: TaskPerformanceRecordingO
   const pending = new Map<string, Promise<void>>();
   let closing = false;
 
-  async function persist(row: TaskPerformanceRow, writer: TaskPerformanceWriter): Promise<TaskPerformanceResult> {
+  async function persist(row: CurrentTaskPerformanceRow, writer: TaskPerformanceWriter): Promise<TaskPerformanceResult> {
     const registry = registrySchema.parse(await Bun.file(registryPath).json());
     const registryEntry = registration(registry, TASK_LEDGER);
     if (registryEntry.lifecycle_status !== "active") {
@@ -125,7 +134,7 @@ export function createTaskPerformanceRecorder(options: TaskPerformanceRecordingO
   }
 
   return {
-    async record(row: TaskPerformanceRow, writer: TaskPerformanceWriter): Promise<TaskPerformanceResult> {
+    async record(row: CurrentTaskPerformanceRow, writer: TaskPerformanceWriter): Promise<TaskPerformanceResult> {
       if (closing) throw new TaskPerformanceRequestError(503, "Task performance recorder is closing");
       if (execution.run_id !== writer.run_id || execution.attempt !== writer.attempt
         || execution.pipeline_name !== writer.pipeline_name || execution.shard !== writer.shard

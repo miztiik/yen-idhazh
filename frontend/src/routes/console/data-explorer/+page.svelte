@@ -1,9 +1,10 @@
 
 <script lang="ts">
-	import { onMount, tick, untrack } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { useWindowChoice } from '$lib/console/window-slot';
 	import { createLedgerReader, explorerBaseUrl, type AskResult, type Column, type DateStamp, type FetchCost, type LedgerName, type LedgerReader, type Row, type SpanCost, type SpanGap } from '$lib/data/ledger';
 	import Panel from '$lib/components/Panel.svelte';
+	import Reserved from '$lib/components/Reserved.svelte';
 	import ChoiceTiles from '$lib/components/ChoiceTiles.svelte';
 	import WindowControl from '$lib/components/WindowControl.svelte';
 	import Notice from '$lib/components/Notice.svelte';
@@ -64,14 +65,6 @@
 	let sql = $state('SELECT count(*) AS rows FROM "published"');
 	let costing = $state(false);
 	let initializing = $state(true);
-	$effect(() => {
-		const days = choice.days;
-		if (ready && initializing) untrack(() => {
-			windowDays = days;
-			toDay = todayUtc();
-			fromDay = addDays(toDay, 1 - days);
-		});
-	});
 	let running = $state(false);
 	let refreshing = $state(false);
 	let cost = $state<SpanCost>({ files: 0, bytes: 0, readFrom: null, readTo: null, cut: [], through: {} });
@@ -214,10 +207,11 @@
 
 	function statusLine(): string {
 		const currentAnswer = sql === answeredSql;
+		if (running) return 'Preparing the SQL tables and running the question.';
+		if (refreshing && registry === null && registryError === null) return 'Loading the table registry.';
 		if (keepNotice !== null) return statusSentence({ state: 'notice', notice: keepNotice }, data.number_format);
 		if (linkNotices.length > 0) return statusSentence({ state: 'link', linkNotices }, data.number_format);
 		if (importing) return 'Inspecting the local Parquet file. Nothing is uploaded.';
-		if (running) return 'Preparing the SQL tables and running the question.';
 		if (costing) return statusSentence({ state: 'costing' }, data.number_format);
 		if (currentAnswer && result?.state === 'ok' && lastRead !== null) {
 			return statusSentence({ state: 'answered', ms: lastMs, read: lastRead }, data.number_format);
@@ -252,8 +246,12 @@
 		if (result === null || (result.state !== 'ok' && result.state !== 'quiet') || span === null) return '';
 		return result.cut.map((one) => describeCutDays(one, span.to)).join(' ');
 	}
-	function answerDates(from: DateStamp, to: DateStamp): string {
-		return from === fromDay && to === toDay ? '' : describeDaysRead(from, to);
+	function answerDates(answer: AskResult): string {
+		if (answer.state !== 'ok' && answer.state !== 'quiet') return '';
+		if (localAnswer) return 'Local files or expressions; ledger dates do not filter local rows.';
+		const dates = answer.state === 'ok' ? describeDaysRead(answer.readFrom, answer.readTo) :
+			runSpan === null ? '' : `Requested window: ${shortDate(runSpan.from)}${runSpan.from === runSpan.to ? '' : ` to ${shortDate(runSpan.to)}`} UTC.`;
+		return [dates, mixedAnswer ? 'Local rows are not date-filtered.' : ''].filter(Boolean).join(' ');
 	}
 	function selectResultTab(tab: 'table' | 'chart') {
 		activeResultTab = tab;
@@ -605,7 +603,7 @@
 			answeredSql = asked.statement;
 			localAnswer = currentReader.question.lastScope().ledgers.length === 0;
 			mixedAnswer = currentReader.question.lastScope().locals.length > 0 && !localAnswer;
-			if (answer.state === 'ok') chartNoteCount = countChartNotes(answer.columns, answer.rows as Row[], shapeBounds, answer.capped);
+			if (answer.state === 'ok') chartNoteCount = 1 + countChartNotes(answer.columns, answer.rows as Row[], shapeBounds, answer.capped);
 			else if (answer.state === 'quiet') chartNoteCount = 0;
 			if ((answer.state === 'ok' || answer.state === 'quiet') && 'read' in answer) {
 				lastMs = answer.read.ms;
@@ -674,8 +672,6 @@
 				linkNotices = [...parsed.notices, ...(parsed.statement ? ['This question came from a link. Read it before you press Run.'] : [])];
 			} else if (recentRuns[0] !== undefined) {
 				selectConsented(recentRuns[0].ledgers);
-				if (recentRuns[0].from !== undefined && recentRuns[0].end !== undefined) setSpan(recentRuns[0].from, recentRuns[0].end);
-				else setWindow(choice.days);
 				sql = recentRuns[0].statement;
 			} else {
 				const first = examples[0];
@@ -761,7 +757,8 @@
 					</div>
 					<QueryEditor value={sql} maxChars={config.query_max_chars} lines={editorLines} onInput={(value) => { sql = value; if (linkNotices.some((notice) => notice.includes('came from a link'))) linkNotices = []; void updateCost(); }} onRun={run} />
 				</div>
-				<RunStatus text={statusText} lines={readoutLines} tone={statusTone} href={answerLink} files={lastRead?.files ?? cost.files} bytes={lastRead?.bytes ?? cost.bytes} />
+				<RunStatus text={statusText} lines={readoutLines} tone={statusTone} href={answerLink}
+					files={lastRead?.files ?? cost.files} bytes={lastRead?.bytes ?? cost.bytes} />
 			</div>
 			<details data-workbench-region="columns" class="rail-region" bind:open={columnsOpen}>
 				<summary>{columnLabel} ({ledgerColumns.length})</summary>
@@ -814,13 +811,13 @@
 		<h2 class="sr-only">The answer</h2>
 		{#key running ? 'loading' : result?.state ?? 'idle'}
 			{#if running}
-				<div class="answer-state shimmer" data-state="loading"></div>
+				<div class="answer-state" data-state="loading" aria-busy="true">Running the question...</div>
 			{:else if result === null}
 				<div class="answer-state" data-explorer-idle>{explorerIdleSentence()}</div>
 			{:else if result.state === 'ok'}
-				<AnswerTable columns={result.columns} rows={result.rows as Row[]} capped={result.capped} maxRows={config.max_rows} pageSize={config.row_page} cellMaxCh={config.cell_max_ch} barSpreadShare={config.bar_spread_share} spanText={localAnswer ? 'Local files or expressions; ledger dates do not filter local rows.' : `${answerDates(result.readFrom, result.readTo)}${mixedAnswer ? ' Local rows are not date-filtered.' : ''}`.trim()} siteFromText={siteFromText()} gapLines={explorerGapLines(result.gaps)} onOrderChange={(rows) => (orderedRows = rows)} />
+				<AnswerTable columns={result.columns} rows={result.rows as Row[]} capped={result.capped} maxRows={config.max_rows} pageSize={config.row_page} cellMaxCh={config.cell_max_ch} barSpreadShare={config.bar_spread_share} spanText={answerDates(result)} siteFromText={siteFromText()} gapLines={explorerGapLines(result.gaps)} onOrderChange={(rows) => (orderedRows = rows)} />
 			{:else if result.state === 'quiet'}
-				<div class="answer-state" data-state="quiet">{explorerQuietSentence()}{#if runSpan}{@render startNotes(result.cut, runSpan.to)}{/if}{@render gapNotes(result.gaps)}</div>
+				<div class="answer-state" data-state="quiet">{explorerQuietSentence()} {answerDates(result)}{#if runSpan}{@render startNotes(result.cut, runSpan.to)}{/if}{@render gapNotes(result.gaps)}</div>
 			{:else if result.state === 'missing'}
 				<div class="answer-state" data-state="missing">{explorerMissingSentence(result.ledger)}</div>
 			{:else if result.state === 'unreachable'}
@@ -840,6 +837,7 @@
 			bounds={shapeBounds}
 			floorHeight={data.console.chart_height}
 			noteCount={chartNoteCount}
+			spanText={drawnAnswer === null ? '' : answerDates(drawnAnswer)}
 			slotsPerLine={roleSlots}
 			capped={drawnAnswer?.capped ?? false}
 			maxRows={config.max_rows}
@@ -856,11 +854,14 @@
 {#snippet chartState()}
 	{#key running ? 'loading' : result?.state ?? 'idle'}
 		{#if running}
-			<div class="answer-state shimmer" data-state="loading"></div>
+			<Reserved panelState="loading" height={data.console.chart_height} width={data.console.chart_width}
+				name="data-explorer-shape" label="The answer, drawn" localShimmerAfterMs={data.console.shimmer_after_ms}>
+				{#snippet children()}{/snippet}
+			</Reserved>
 		{:else if result === null}
 			<div class="answer-state" data-explorer-idle>Run a question, and its answer can be drawn here.</div>
 		{:else if result.state === 'quiet'}
-			<div class="answer-state" data-state="quiet">No rows, so nothing to draw.</div>
+			<div class="answer-state" data-state="quiet">No rows, so nothing to draw. {answerDates(result)}</div>
 		{:else if result.state === 'refused'}
 			<div class="answer-state" data-state="refused">The question did not run, so nothing to draw.</div>
 		{:else if result.state !== 'ok'}
@@ -1045,7 +1046,6 @@
 	.warn { color: var(--band-low); }
 	.answer-state { min-block-size: 0; block-size: 100%; display: grid; place-items: center; padding: var(--space-6); color: var(--color-text-secondary); background: var(--tint-neutral); }
 	.answer-state pre { max-inline-size: 100%; overflow-x: auto; white-space: pre; font-family: var(--font-data); color: var(--code-string); }
-	.shimmer { background: linear-gradient(90deg, var(--color-surface) 0%, var(--color-surface-raised) 50%, var(--color-surface) 100%); }
 	.question-grid.wide { grid-template-columns: minmax(12rem, 1fr) minmax(0, 4fr) minmax(12rem, 1fr); grid-template-rows: 1fr; }
 
 	/* A region's content never sets its size: a long ledger list, a long

@@ -8,8 +8,8 @@ not zero, so a settings change on a day without a reading still has its place.
 Private published-count panels keep their published-day window while native reads are pending.
 Native reads start independently; request epochs prevent late windows replacing
 the current one.
-Native record limitations sit after the failure plot. Source windows remain
-separate in the shared date line, without repeated introductory prose.
+Native record limitations sit after the failure plot. Published and packed
+reach are named beside the evidence that uses them.
 The retained run-square cut wording is tested on that actual component with
 independent capped and uncapped records; no item-ledger cut identities cross
 the native page's private manifest boundary.
@@ -20,8 +20,7 @@ compression and identity-list oracles mount the actual retained components,
 not retired route UI. There is no restored cross-route panels/capture matrix.
 
 The retained timing and histogram plots name their actual drawing elements for
-the shared chart checks. Timeline rows name their actual bar frames. The first published-count card is the route verdict;
-its date axis names the same calendar that its bars draw.
+the shared chart checks. Timeline rows name their actual bar frames.
 
 `/console/` answers two questions: did the runs work, and what each stage cost.
 This page holds its native stage and cost readings and its private run figures.
@@ -61,14 +60,15 @@ remain private BUILD_TIME readings of manifests,
 published-chart counts and day metrics. They are not newly published datasets
 and are not reconstructed from native queries. Their drawn window ends on
 their own published dates, never on a native ledger's endpoint or a clock.
-`ChartDrawing.svelte` retains its private `chartFlow` diagram or stepped list,
-target cards and sparklines. Those use published-day records, not inferred
-item failure populations.
+`ChartDrawing.svelte` keeps its count-and-share diagram or stepped list, target
+cards and sparklines. The browser draws proposed and published type counts
+by UTC day from the existing private per-day projections. The
+[drawing owner](how-chart-drawing-is-reported-and-the-rule-it-is-judged-against.md)
+defines the complete flow days and the separate coverage of each type series.
 
 The private refusal view ends on its own newest recorded attempt date, keeping
 internal missing days rather than padding to the published-count endpoint.
-Its visible packed-attempt bounds qualify the chart. The source-labelled
-date line does not claim that every panel ends on the main item-health date.
+Its visible packed-attempt bounds qualify the chart.
 
 **Article age at processing start** measures the source's feed-stated publication time
 to the successful item's recorded work start, not to publication by this site.
@@ -85,11 +85,11 @@ a new preset starts a new window. The record notice uses the ledger's actual
 first day, not the first plotted day. Lost days, set-aside files, unknown cells,
 and recorded zero remain distinct.
 
-The approved A1 contracts are wired: FailureList accepts identity-free rule rows
+The approved A1 contracts are wired: FailureList accepts identity-free failure rows
 with stage radios, StageTimings retains the complete settings/checker rule, and
 the writing-cost histogram uses the named summary-call token. The independent
 reading-prompt and writing-reply histograms belong to Summaries.
-The rule ranking makes no source, detail or distinct-article claim. Failure
+The reason ranking makes no source, detail or distinct-article claim. Failure
 percentages divide failed rows by recorded rows, since the declared slice carries
 no article identity. Private payload shrinkage is a signed reading, not a zero
 bar. No unavailable value is filled with zero to get a gate through.
@@ -102,8 +102,9 @@ inferred article timestamp is not treated as a measured age. With scripts
 disabled, native frames explicitly say the article record needs JavaScript;
 private published-day marks remain in the document.
 
-At a glance is the sole route verdict; run health remains its own comparison.
-Both published-count cards print a measured UTC date axis, using `dayTicks` and
+At a glance is an unboxed heading above two equal publication cards. Articles
+comes first when there is room for only one card per row. Both cards print a
+measured UTC date axis, using `dayTicks` and
 the actual bar centers, configured density and label metrics. Tick space is
 reserved below the unchanged bar area. Multi-day windows retain their real
 endpoints; a one-day window has one centered date. The cards have no `in these
@@ -116,11 +117,11 @@ check keeps the four-hop ceiling on independent ledger/data/engine branches,
 with real held responses and planted serial requests proving the distinction.
 
 Native readout headings spell dates for readers and declare that their inputs
-are fetched. Private strips remain prerendered. The site-cost horizon states
-both measured rates and the Pages cap; its signed size delta names the selected
-span. Shared legacy month-price and reserved-tint contracts are still tested on
-their retained real components, while the route's waiting and retry tests hold
-its declared native index. A clipped native calendar is not widened with
+are fetched. Private strips remain prerendered. The
+[digest payload estimate](console-site-size.md) names the paired rates and
+recorded size; its signed size delta names the selected span. The route's
+waiting and retry tests hold its declared native index.
+A clipped native calendar is not widened with
 invented pre-record days to satisfy a legacy telemetry oracle.
 
 Private payload-size rates require the immediately preceding manifest and the
@@ -241,14 +242,12 @@ second card. The fixed-reference daily speed comparison belongs to
 
 ## Run health is one panel: the day's articles, and every run under them
 
-`At a glance` is the route's first panel and its verdict. Its private count cards
-compare articles published with visuals published over the same days. `Run health`
+The publication cards compare articles and visuals published over the same days. `Run health`
 follows it and compares the day's delivery with the runs that tried it. It
 draws two figures on one day axis, and they answer one question between them -
 did each day's runs deliver.
 
-1. **`Articles published against planned`**, a heading and a caption over a chart:
-   three bars a day - planned, published, failed - on the left axis, and the
+1. **The daily bars** show planned, published, and failed on the left axis, and the
    share published as a line on a right axis fixed at 0 to 100 percent. A day
    nothing was planned on is tinted. Under 480 px of drawing the chart keeps the
    planned bar and the line.
@@ -256,8 +255,9 @@ did each day's runs deliver.
    bottom. A day's squares stand directly under that day's bars, 8 px
    (`--space-2`) below the chart's date row, with nothing between.
 
-One readout sits under both. The keyboard instructions and square scoring
-rules are accessible descriptions on the figures, not visible paragraphs.
+One heading and explanation introduce both figures. One readout sits under
+both. Keyboard instructions and square scoring rules remain accessible on the
+figures; a touch hint points to the standing reading.
 
 - **Both figures take their x from one function.** `daySlots` in
   [../../../frontend/src/lib/charts/day-slots.ts](../../../frontend/src/lib/charts/day-slots.ts)
@@ -352,11 +352,11 @@ over the declared item-health cells.
 - **Every failed stage is conserved.** Fetch, extract and summarize have named
   bands. Failed rows at any other stage form `Other stages`; they are not dropped
   to make the three named bands add up.
-- **Rule rankings are separate, identity-free readings.** Stage radios rank the
-  chosen stage's failed rows from `failedRuleQuery`. Each printed rule count is
-  out of that stage's failed rows; unnamed rules are counted separately.
-  The configured rule cap has a tail count, not article or source details. The mix and
-  rule ranking keep independent loading, failure and returned-window states.
+- **Failure reasons are separate, identity-free readings.** The stage picker
+  ranks that stage's failed rows once each: named rule first, otherwise error
+  code, otherwise `Reason not recorded`. The cap retains a tail count. The
+  reasons sit beside the chart when both fit and below it otherwise. The
+  mix and reasons keep independent loading, failure and returned-window states.
 - **No stage glyph beside the stage name.** The icon set is one generated module
   that reaches every route, so three stage marks would move six reader routes
   that cannot show this section at all. An icon that needs a caption is a label

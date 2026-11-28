@@ -41,23 +41,21 @@
 	<title>Operations &mdash; Console &mdash; {data.ui.site_title}</title>
 </svelte:head>
 
-<WindowControlSource route="operations" {days} presets={knobs.window_presets} monthsFor={() => 0}
-	busy={reads.busy} {sourceNotes}
-	ready={viewport !== null} statusLine={viewport === null ? null : `Window: ${utcSpan(viewport)}.`}
+<WindowControlSource route="operations" {days} presets={knobs.window_presets}
+	busy={reads.busy} {sourceNotes} ready={viewport !== null}
 	onChange={choice.select} />
-{#if viewport}
-	<RouteStatus route="operations" answers={reads.answers} {days} shimmerAfterMs={knobs.shimmer_after_ms} onRetry={reads.retry}>
-		{#each panel_groups as group (group.id)}
-			<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
-				{#each group.panels as id (id)}
-					{#if id === 'council-runs'}
-						<CouncilRunsPanel {viewport} {knobs} {chart} reading={reads.council} />
-					{:else if id === 'gardener-activity'}
-						<GardenerActivity {viewport} {days} {knobs} {chart} tracks={reads.tracks} reading={reads.gardener}
-							busy={reads.busy} onRetryPacks={reads.retryPacks} />
-					{/if}
-				{/each}
-			</PanelGroup>
-		{/each}
-	</RouteStatus>
-{/if}
+<RouteStatus route="operations" answers={reads.answers} {days} shimmerAfterMs={knobs.shimmer_after_ms} onRetry={reads.retry}
+	clientOnly retryWhileLoading>
+	{#each panel_groups as group (group.id)}
+		<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
+			{#each group.panels as id (id)}
+				{#if id === 'council-runs'}
+					<CouncilRunsPanel {viewport} {knobs} {chart} reading={reads.council} />
+				{:else if id === 'gardener-activity'}
+					<GardenerActivity {viewport} {days} {knobs} {chart} tracks={reads.tracks} reading={reads.gardener}
+						onRetryPacks={reads.retryPacks} />
+				{/if}
+			{/each}
+		</PanelGroup>
+	{/each}
+</RouteStatus>

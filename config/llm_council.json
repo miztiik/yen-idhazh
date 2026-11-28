@@ -8,5 +8,5 @@
   "shard_preamble_minutes": 13,
   "shard_timeout_minutes": 200,
   "shard_wrap_up_minutes": 12,
-  "shards": 4
+  "shards": 8
 }

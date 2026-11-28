@@ -84,9 +84,11 @@ test.describe('the published cards draw their calendar, not just the selected da
         const compile = serverCompiler(info.outputPath('published-cards'));
         const rewrites = [
             ['$lib/components/KpiCard.svelte', './KpiCard.server.mjs'],
-            ['$lib/components/ChartReadout.svelte', './ChartReadout.server.mjs']
+            ['$lib/components/ChartReadout.svelte', './ChartReadout.server.mjs'],
+            ['$lib/components/WindowCoverage.svelte', './WindowCoverage.server.mjs']
         ] as const;
         await compile('src/lib/components/KpiCard.svelte', 'KpiCard', rewrites);
+        await compile('src/lib/components/WindowCoverage.svelte', 'WindowCoverage', rewrites);
         const readoutModule = await compile('src/lib/components/ChartReadout.svelte', 'ChartReadout', rewrites);
         readoutComponent = (await import(pathToFileURL(readoutModule).href)).default;
         const module = await compile('src/lib/console/pipelines/AtAGlance.svelte', 'AtAGlance', rewrites);
@@ -195,12 +197,12 @@ test('the horizon needs both rates, and prints nothing without either', () => {
     ]);
     const cost = siteCost(runs, items);
     expect(cost.median).toBe(3000);
-    const horizon = publishingHorizon(1600000, cost, items, 10000000);
+    const baseline = { bytes: 1600000, measuredAt: '2026-08-03T12:00:00Z' };
+    const horizon = publishingHorizon(baseline, cost, 10000000);
     expect(horizon).not.toBeNull();
     expect(horizon?.articles).toBe((10000000 - 1600000) / 3000);
     expect(horizon?.articlesPerDay).toBe(100);
-    expect(horizon?.years).toBeCloseTo((10000000 - 1600000) / 3000 / 100 / 365.25, 6);
-    expect(publishingHorizon(null, cost, items, 10000000)).toBeNull();
-    expect(publishingHorizon(1600000, { ...cost, median: null }, items, 10000000)).toBeNull();
-    expect(publishingHorizon(1600000, cost, new Map(), 10000000)).toBeNull();
+    expect(horizon?.publishingDays).toBeCloseTo((10000000 - 1600000) / 3000 / 100, 6);
+    expect(publishingHorizon(null, cost, 10000000)).toBeNull();
+    expect(publishingHorizon(baseline, { ...cost, median: null }, 10000000)).toBeNull();
 });

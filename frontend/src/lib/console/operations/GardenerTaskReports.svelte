@@ -2,28 +2,34 @@
 	/** Draw task stops and repairs without confusing previews with work that landed. */
 	import type { Snippet } from 'svelte';
 	import { evidenceOf, rowsOf } from '$lib/console/voices/record';
+	import { chartWaitText } from '$lib/console/waiting';
 	import { longDate } from '$lib/format';
-	import { gardenerFaultLabel, gardenerOutcomeLanes, gardenerReports } from './gardener-reports';
+	import { gardenerFaultLabel, gardenerOutcomes, gardenerReports } from './gardener-reports';
 	import type { OperationReading } from './operation-reads.svelte';
 
 	let { calendar, day, reading, plot }: {
 		calendar: readonly string[]; day: string; reading: OperationReading;
-		plot: Snippet<[ReturnType<typeof gardenerOutcomeLanes>]>;
+		plot: Snippet<[ReturnType<typeof gardenerOutcomes>]>;
 	} = $props();
 	const reports = $derived(gardenerReports(rowsOf(reading.answer)));
 	const tasks = $derived(reports.byDay.get(day) ?? []);
 	const exceptions = $derived(tasks.filter((task) => !task.dryRun && (task.stop !== 'exhausted' || task.recovery.length > 0)));
 	const cleanup = $derived(tasks.filter(({ task }) => task === 'workflow-artifacts' || task === 'workflow-runs'));
 	const notes = $derived(evidenceOf(reading.answer, reading.range));
-	const unavailable = $derived(reading.answer !== 'pending' && reading.answer.state === 'unreachable');
-	const lanes = $derived(gardenerOutcomeLanes(calendar, reports.byDay,
-		reading.answer === 'pending' ? 'Checking reports' : unavailable ? 'Reports unavailable' : 'No task report'));
+	const unavailable = $derived(reading.answer !== 'pending' &&
+		(reading.answer.state === 'unreachable' || reading.answer.state === 'missing'));
+	const outcomes = $derived(gardenerOutcomes(calendar, reports.byDay,
+		reading.answer === 'pending' ? chartWaitText('reading') : unavailable ? 'Reports unavailable' : 'No task report'));
+	const unreadablePack = $derived(exceptions.some((task) => task.fault === 'packed-file-unreadable'));
 	$effect(() => {
 		if (reports.ignored || reports.partial) console.warn('[gardener] Some published task or recovery reports could not be read.');
 	});
 </script>
 
-{@render plot(lanes)}
+{@render plot(outcomes)}
+{#if unreadablePack}
+	<p class="note">Pack unreadable: a needed pack could not be found or read, so this task deferred its work. This is not a job failure.</p>
+{/if}
 {#if reports.partial || reports.ignored}<p class="note">Task and recovery evidence is partial.</p>{/if}
 {#each notes as note (note)}<p class="note">{note}</p>{/each}
 {#if exceptions.length || cleanup.length}
@@ -41,9 +47,6 @@
 					</li>
 				{/each}
 			</ul>
-			{#if exceptions.some((task) => task.fault === 'packed-file-unreadable')}
-				<p class="note">A pack needed for a retry or late input was missing or could not be read, so Gardener deferred that work.</p>
-			{/if}
 		{/if}
 		{#each cleanup as task (`${task.runId}/${task.attempt}/${task.job}/${task.shard}/${task.task}`)}
 			{@const label = task.task === 'workflow-artifacts' ? 'Workflow artifacts' : 'Workflow runs'}

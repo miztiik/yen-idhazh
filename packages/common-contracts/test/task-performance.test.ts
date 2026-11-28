@@ -17,8 +17,10 @@ test("retains an observed zero without inventing its other serving total", () =>
   });
 });
 
-test("refuses nonfinite measurements before the record can be written", () => {
+test("refuses nonfinite generation seconds before the record can be written", () => {
   for (const seconds of [Infinity, -Infinity, NaN]) {
-    expect(TaskPerformanceRowSchema.safeParse({ ...terminal, server_prompt_seconds: seconds }).success).toBe(false);
+    expect(TaskPerformanceRowSchema.safeParse({
+      ...terminal, server_generation_tokens: 1, server_generation_seconds: seconds,
+    }).success).toBe(false);
   }
 });

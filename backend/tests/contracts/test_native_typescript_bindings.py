@@ -11,7 +11,7 @@ import pytest
 from pydantic import ValidationError
 from support.paths import REPO_ROOT
 
-from idhazh.contracts.task_performance import TaskPerformanceRow
+from idhazh.contracts.task_performance import LEGACY_TASK_PERFORMANCE_VERSION, TaskPerformanceRow
 
 pytestmark = pytest.mark.contract
 
@@ -24,10 +24,21 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
     phase = identity | {"task_kind": "workflow-task", "outcome": "cancelled", "elapsed_ms": 0}
     judge = phase | {"task_kind": "judge", "subject_id": "quality"}
     serving = identity | {"task_kind": "model-serving", "outcome": "error", "subject_id": "summary"}
+    legacy_serving = serving | {
+        "version": LEGACY_TASK_PERFORMANCE_VERSION, "server_prompt_tokens": 0,
+    }
+    generation = {"server_generation_tokens": 0, "server_generation_seconds": 0.25}
     return {
         "phase with measurements missing": (phase, True),
         "judge with a measured zero": (judge | {"model_calls": 0}, True),
         "serving with only one observed zero": (serving | {"server_prompt_tokens": 0}, True),
+        "serving generation without a prompt reading": (serving | generation, True),
+        "serving without generation in the original format": (legacy_serving, True),
+        "generation not supported in the original format": (legacy_serving | generation, False),
+        "only one generation total": (serving | {"server_generation_tokens": 1}, False),
+        "generation on a judge": (judge | generation, False),
+        "negative generation time": (serving | generation | {"server_generation_seconds": -1}, False),
+        "unsafe generation count": (serving | generation | {"server_generation_tokens": 1 << 53}, False),
         "same instant at distinct precisions": (phase | {
             "started_at": "2026-11-25T00:00:00Z", "finished_at": "2026-11-25T00:00:00.000Z",
         }, True),
@@ -161,9 +172,9 @@ def test_native_typescript_shapes_match_the_python_owned_contracts(
         typescript = typescript_schemas[name]
         assert normalized_shape(typescript, typescript) == normalized_shape(native, native)
 
-    task_fields = typescript_schemas["TaskPerformanceRow"]["properties"]
-    assert list(task_fields) == list(TaskPerformanceRow.model_fields)
-    assert task_fields["version"]["const"] == TaskPerformanceRow.schema_version()
+    assert list(typescript_schemas["TaskPerformanceRow"]["properties"]) == list(
+        TaskPerformanceRow.model_fields
+    )
     assert typescript_schemas["__footer_keys"] == list(file_envelope._KEYS)
     assert set(typescript_schemas["__optional_footer_keys"]) == file_envelope._OPTIONAL_KEYS
     versions = typescript_schemas["__envelope_versions"]

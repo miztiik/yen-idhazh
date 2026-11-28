@@ -14,6 +14,7 @@
 	import RouteStatus from '$lib/components/RouteStatus.svelte';
 	import WindowControlSource from '$lib/components/WindowControlSource.svelte';
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
+	import WindowStatus from '$lib/components/WindowStatus.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
 	import Cards from '$lib/console/model/Cards.svelte';
@@ -88,10 +89,12 @@
 </svelte:head>
 
 <WindowControlSource route="model" days={windowDays} presets={knobs.window_presets} {ready} busy={tally.state === 'loading'}
-	{record} {publishedWindow} monthsFor={() => 0} onChange={show} />
+	onChange={show} />
 <RouteStatus route="model" answers={allAnswers} days={windowDays} through={reach?.through ?? null}
 	recordScope="Native record"
 	shimmerAfterMs={knobs.shimmer_after_ms} onRetry={retryFailed}>
+	<WindowStatus record={ready && allAnswers.some((answer) => answer !== 'pending' &&
+		(answer.state === 'ok' || answer.state === 'quiet')) ? record : null} label="Packed summary record" />
 	<div data-recording-lines>
 		{#if measurementOff != null}<p data-recording="off">{measurementOff}</p>{/if}
 		{#if recording?.sampled != null}<p data-recording="sampled">{recording.sampled}</p>{/if}
@@ -107,6 +110,7 @@
 					note={id === 'model-cards' ? "Model work and summary checks for each recorded day's articles." : null}>
 					<div data-panel-question={titles[id]}>
 					{#if id === 'model-cards'}
+						<WindowCoverage span={publishedWindow} standalone />
 						<WindowCoverage span={cardCoverage} common={publishedWindow} />
 						<Cards days={data.cardDays} reads={data.cardReads} instruments={data.instruments} start={cardSpan.start} end={cardSpan.end}
 							rule={cardRule} chart={data.chart} {windowDays} />

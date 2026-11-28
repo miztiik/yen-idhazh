@@ -7,7 +7,7 @@ import { renderConfigured as render } from './support/server-render';
 import { numberFormat } from './support/number-format';
 import { serverCompiler, type Rewrite } from './support/server-render';
 import { BUILD_TIME } from './support/panel-drivers/pipelines';
-import { chartTypeCounts } from '../src/lib/console/pipelines/chart-drawing';
+import { chartTypeHistory } from '../src/lib/console/pipelines/chart-drawing';
 
 const FRONTEND = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DAY = { date: '2030-06-01', reached: 0, asked: 0, drafted: 0, published: 0, items: 0, plannerMinutes: null, minutesPerChart: null };
@@ -28,7 +28,7 @@ for (const [id, name] of PANELS) {
 		const rewrite: Rewrite[] = [
 			'charts/frame', 'charts/readout', 'charts/viewport', 'charts/indexed-runs', 'charts/series', 'charts/glance',
 			'charts/theme', 'charts/run-yield', 'charts/day-slots', 'charts/d3/dateSeries', 'charts/d3/empty',
-			'charts/d3/model-rule', 'charts/d3/flow', 'charts/d3/rankedList',
+			'charts/d3/model-rule', 'charts/d3/flow', 'charts/d3/rankedList', 'charts/d3/axis',
 			'console/daily-figures', 'console/run-square', 'console/span-words', 'format'
 		].map((file) => [`$lib/${file}`, lib(file)] as const);
 		for (const pure of ['at-a-glance', 'site-cost-per-item', 'chart-drawing']) {
@@ -48,6 +48,7 @@ for (const [id, name] of PANELS) {
 			['src/lib/charts/d3/EmptyState.svelte', 'EmptyState'],
 			['src/lib/charts/d3/DateSeries.svelte', 'DateSeries'],
 			['src/lib/charts/d3/Flow.svelte', 'Flow'],
+			['src/lib/console/pipelines/ChartTypeHistory.svelte', 'ChartTypeHistory'],
 			['src/routes/console/RunHealthPanel.svelte', 'RunHealthPanel']
 		] as const) {
 			const module = await compiled(file, child, [
@@ -77,14 +78,14 @@ for (const [id, name] of PANELS) {
 				absent: { yieldDays: [], grid: [] }
 			},
 			'site-cost-per-item': {
-				quiet: { manifests: [{ date: DAY.date, records: [], siteBytes: null }], publishedItems: { [DAY.date]: 0 }, sizeBytes: null },
-				absent: { manifests: [], publishedItems: {}, sizeBytes: null }
+				quiet: { manifests: [{ date: DAY.date, records: [], siteBytes: null }], publishedItems: { [DAY.date]: 0 } },
+				absent: { manifests: [], publishedItems: {} }
 			},
 			'chart-drawing': {
-				quiet: { days: [DAY], typeCounts: chartTypeCounts([
+				quiet: { days: [DAY], flowDays: [DAY], typeHistory: chartTypeHistory([
 					{ date: DAY.date, proposed: {}, saved: {}, published: {} }
 				], common.window) },
-				absent: { days: [], typeCounts: chartTypeCounts([], common.window) }
+				absent: { days: [], flowDays: [], typeHistory: chartTypeHistory([], common.window) }
 			},
 			'visual-refusals': {
 				quiet: { days: [], read: { state: 'read', first: DAY.date, through: DAY.date, lastRows: null, lostDays: [], setAside: {} } },
@@ -111,14 +112,15 @@ for (const [id, name] of PANELS) {
 			expect(absent).toContain('data-comparison=');
 		}
 		if (name === 'ChartDrawing') {
-			expect(words(quiet)).toContain('bar 0 0 0');
-			expect(words(absent)).toContain('bar Missing Missing Missing');
+			expect(words(quiet)).toMatch(/bar\s*:\s*Proposed:\s*0 charts/);
+			expect(words(absent)).toMatch(/bar\s*:\s*Proposed:\s*Unavailable/);
 		}
 		if (name === 'SiteCostPerItem') {
 			expect(quiet).toContain('data-empty-state="quiet"');
 			expect(absent).toContain('data-empty-state="missing"');
 			expect(quiet).not.toContain('data-cost-summary');
 			expect(absent).not.toContain('data-cost-summary');
+			expect(words(quiet)).toContain('a dated digest size is not available');
 			const shrank = render(component, { props: {
 				...common,
 				manifests: [{ date: '2030-05-31', siteBytes: 4_500 }, { date: DAY.date, siteBytes: 1_750 }],

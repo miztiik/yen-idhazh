@@ -44,6 +44,9 @@
 		hatch = null,
 		hover = undefined,
 		picked = null,
+		outlineBars = false,
+		sharedReadout = false,
+		onInspect,
 		onPick
 	}: {
 		geometry: SeriesGeometry | null;
@@ -69,6 +72,9 @@
 		hover?: HoverReadout;
 		/** The day a caller holds open, outlined on the plot. */
 		picked?: number | null;
+		outlineBars?: boolean;
+		sharedReadout?: boolean;
+		onInspect?: (column: number | null) => void;
 		/** Told of a day a click or Enter picked. */
 		onPick?: (column: number) => void;
 	} = $props();
@@ -153,7 +159,7 @@
 			data-chart-type="dateSeries"
 			data-chart-name={name}
 			use:pointerReadout={{ marks, width: box.width, selected: picked === null ? undefined : shown,
-				hover: hover ?? { name, readout: withEvents }, onSelect: (index) => (selected = index) }}
+				hover: hover ?? { name, readout: withEvents }, onSelect: (index) => { selected = index; onInspect?.(index); } }}
 			use:columnPick={{ marks, width: box.width, showing, onPick: (index) => onPick?.(index) }}
 		>
 			{#if hatch !== null && geometry.bars.some((bar) => bar.hatched)}
@@ -209,16 +215,22 @@
 			<g data-lede={lede ? '' : undefined} data-date-series-marks={name}>
 				{#if geometry.stacked}
 					{#each geometry.bars as bar (`${bar.label} ${bar.date}`)}
-						<rect
-							x={bar.x}
-							y={bar.y}
-							width={bar.width}
-							height={bar.height}
-							style:fill={bar.hatched && hatch !== null ? `url(#${pattern})` : bar.fill}
-							data-series-bar={bar.label}
-							data-series-day={bar.date}
-							data-readout-key={bar.label}
-						/>
+						{#if bar.value === 0}
+							<line x1={bar.x} x2={bar.x + bar.width} y1={bar.y} y2={bar.y}
+								stroke={bar.fill} stroke-width={LINE} data-series-zero={bar.date} data-readout-key={bar.label} />
+						{:else}
+							<rect
+								x={bar.x}
+								y={bar.y}
+								width={bar.width}
+								height={bar.height}
+								style:fill={outlineBars ? 'none' : bar.hatched && hatch !== null ? `url(#${pattern})` : bar.fill}
+								stroke={outlineBars ? bar.fill : undefined}
+								data-series-bar={bar.label}
+								data-series-day={bar.date}
+								data-readout-key={bar.label}
+							/>
+						{/if}
 					{/each}
 					{#each geometry.joins as join, at (at)}
 						<line
@@ -310,7 +322,7 @@
 				Bracket beside the stack: {geometry.reconciliation.overlap.label}, deducted from the full stage durations.
 			</p>
 		{/if}
-		{#if withEvents !== null}
+		{#if withEvents !== null && !sharedReadout}
 			<!-- Below the plot, never over it, and the same strip every chart on this
 			     console prints: it is the key as well, so no second key is drawn. -->
 			<ChartReadout
