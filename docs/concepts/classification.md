@@ -1,6 +1,6 @@
 # Classification
 
-**Last Updated**: 2026-11-18
+**Last Updated**: 2026-11-28
 
 Every label this project puts on an article: what the word means, who decided
 it, and whether a reader ever sees it.
@@ -43,6 +43,9 @@ encoding fails.
 | `lenses` | active entries in `config/taxonomy.json` | the article classifier, with phrase tags as the encoder-failure fallback | a tinted chip the item earned, in one wrapper |
 | `events` | active entries in `config/taxonomy.json` | the article classifier, with phrase tags as the encoder-failure fallback | **nothing** |
 | `entities` | active organisation entries in `config/watchlist.json` | the article classifier, requiring a configured name or alias as evidence | **nothing** |
+| `article_kinds` | active entries in `config/taxonomy.json` | configured vocabulary for story format classification and stance-gate rules | wired in the digest classifier stage |
+| `sentiments` | active entries in `config/taxonomy.json` | configured vocabulary for main-subject outcome sentiment (`positive`, `negative`, `mixed`, `neutral`) | wired in the digest classifier stage |
+| `stance_axes` | active axes in `config/taxonomy.json` | configured vocabulary for five independent political stance axes with human-facing labels and questions | wired in the digest classifier stage |
 
 The article classifier uses a local encoder and configured comparison text; it
 does not ask a prompt to name a lens or event. The article's sanitized title and

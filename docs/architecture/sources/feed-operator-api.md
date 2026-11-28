@@ -347,12 +347,16 @@ The [shared identity contract](../contracts/identity.md#4-native-typescript-even
 defines that context and its carrier.
 
 [`DeliveryCompletionDiagnosticSchema`](../../../services/feed-ingest-plan/scripts/safe-persist-http-diagnostic.ts)
-owns this strict current-only payload and derives request/result field
+owns the strict payload for new events and derives request/result field
 validators from their native authorities. The handler constructs its CloudEvent
 from the native run number, attempt, result and receiving context before any
 supervisor reads it, without importing a server lifecycle contract. Process
-IDs and arbitrary fields are not diagnostic fields. `DeliveryEventSchema` accepts native
-completion and failure envelopes. A completion carrier must exactly match
+IDs and arbitrary fields are not diagnostic fields. `DeliveryEventSchema`
+accepts native completion and failure envelopes under the
+[data delivery source and its read-compatibility rule](../contracts/identity.md#native-api-support).
+Earlier completion events without paths are accepted unchanged, not given an
+empty path list.
+A completion carrier must exactly match
 `writeTraceContext(data.context)`; failure data contains only the native
 planner error code. Accepted native envelopes retain their original
 occurrence and source. The old plain completion packet and its translator are

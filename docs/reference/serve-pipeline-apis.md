@@ -136,8 +136,10 @@ not the planner's date-prefixed business identity or the startup nonce.
 Local callers use their existing invocation identity and attempt one.
 Restarting a group in the same run appends a fresh start event. Different
 groups never share a current mirror.
-`src/declare-event-source.ts` supplies the unchanged `/services/typescript-api`
-protocol identity, without a source registry.
+`src/declare-event-source.ts` supplies `/services/serve-pipeline-apis` for new
+listener lifecycle and request-failure events. Delivery has its own source.
+The [identity contract](../architecture/contracts/identity.md#native-api-support)
+defines which historical sources the readers accept.
 The existing common-contracts helpers allocate and validate event and operation
 metadata without a tracing provider, exporter or global active context.
 
@@ -183,10 +185,8 @@ required input links under the
 Missing or invalid context and unknown relay fields emit
 `CHILD_DIAGNOSTIC_INVALID`; they never fall back to supervision.
 Lifecycle diagnostics keep their supervision operation and exclude
-`operation_completed`. Both diagnostic readers accept only their current
-shapes; saved task evidence is unchanged. The local API source, native
-completion event type and server name are unchanged. Process IDs remain
-outside completion data.
+`operation_completed`. Saved task evidence, event types and the server name
+are unchanged. Process IDs remain outside completion data.
 
 Native packages supply typed, validated events to the shared mirror. The feed
 decoder validates delivery completion/failure and terminal article events,

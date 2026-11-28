@@ -4,14 +4,16 @@ Source kinds and authority tiers are separate from article labels. Their
 configuration and history rules live in
 [../architecture/sources/source-classification.md](../architecture/sources/source-classification.md).
 
-**Last Updated**: 2026-09-23
+**Last Updated**: 2026-11-28
 
 The words this project puts on a story, and which word answers which question.
 
 > A **vertical** says which feed carried the story. A **desk** says where the
 > day published it. A **lens** says what else it is about. An **event** says
-> what happened. One vertical an item, one desk, any number of lenses, any
-> number of events.
+> what happened. An **article kind** says what format the piece is, **sentiment**
+> says whether the news is favorable or unfavorable for the main subject, and
+> **stance axes** record explicit arguments on five independent political
+> questions.
 
 That sentence is the whole page in short. The rest says who decides each word,
 what changing one costs, and what a model is told each word means.
@@ -19,9 +21,12 @@ what changing one costs, and what a model is told each word means.
 | Word | How many an item | Who decides | What it changes | Where the list lives |
 | --- | --- | --- | --- | --- |
 | Vertical | exactly one | the feed that carried the item (`FeedDef.vertical`) | the item's address, and whether that vertical's feeds are asked at all | `verticals` in [`../../config/taxonomy.json`](../../config/taxonomy.json) |
-| Desk | exactly one | nothing yet - it falls back to the vertical | the heading, the pill and the topic route a reader finds the story under | the same list |
-| Lens | zero or more | the item's own words, against curated terms | a rank bonus, and a chip on the item | `lenses` in the same file |
-| Event | zero or more | the item's own words, against curated terms | nothing a reader sees | `events` in the same file |
+| Desk | exactly one | local semantic classifier, falling back to vertical | the heading, the pill and the topic route a reader finds the story under | the same list |
+| Lens | zero or more | local semantic classifier with curated phrase fallback | a rank bonus, and a chip on the item | `lenses` in the same file |
+| Event | zero or more | local semantic classifier with curated phrase fallback | nothing a reader sees | `events` in the same file |
+| Article kind | zero or one | digest model classification, gated against config | format label and whether political stances open | `article_kinds` in the same file |
+| Sentiment | zero or one | digest model classification | main-subject outcome label (`positive`, `negative`, `mixed`, `neutral`) | `sentiments` in the same file |
+| Stance axes | five independent axes | digest model classification, filtered by `stance_gate_opens()` | directional stance labels or `not-applicable` per axis | `stance_axes` in the same file |
 
 ## A vertical is a partition, and it is the only one
 
@@ -125,11 +130,14 @@ pattern, the sentence's length - and never the words. Enumerating the members in
 the schema would make adding a word a schema change and a release, which is the
 state this vocabulary spent weeks in.
 
-`Taxonomy.definition_block()` renders the sentences, and it is the only thing
-that does - so a prompt built from it cannot carry a word this file does not.
-The vocabulary's own order is kept: a model asked to pick from a list is not
-indifferent to the list's order, so the order is a committed fact rather than
-whatever a dictionary iterated to that day.
+`Taxonomy.definition_block()` renders the desk, lens, and event sentences, and
+`Taxonomy.classification_definition_block()` renders the active `article_kinds`,
+`sentiments`, and `stance_axes` (including each axis's plain-English `question`,
+directional `poles`, and `decline_definition`). Both render from config in
+committed list order so a prompt cannot carry a word this file does not declare.
+`Taxonomy.stance_gate_opens(article_kind, source_kind)` reads
+`opens_stance_gate` and `stance_gate_source_kinds` directly from
+`article_kinds` so gating policy stays config-driven.
 
 **Two bounds, and both have a reason rather than a taste behind them.**
 

@@ -6,7 +6,6 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext, PLANNER_API_PATHS, DELIVERY_API_PATHS, PLANNER_API_PREFIX, PlannerErrorResponseSchema, readCloudEvent, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
 import { PIPELINE_API_EVENT_SOURCE } from "../../serve-pipeline-apis/src/declare-event-source";
-import { DELIVERY_EVENT_SOURCE } from "../src/declare-event-source";
 import { SafePersistDataCommitterSchema } from "@idhazh/data-delivery";
 import { createSafePersistApp } from "../scripts/safe-persist-http-api";
 import { createDeliveryCompletionEvent, DeliveryCompletionDiagnosticSchema, readDeliveryEvent } from "../scripts/safe-persist-http-diagnostic";
@@ -108,7 +107,7 @@ test("native completion payloads reuse request, result and operation field valid
   });
   const context = createRootContext({ traceState: "diagnostics=retained" });
   const diagnostic = createDeliveryCompletionEvent({
-    source: DELIVERY_EVENT_SOURCE, runNumber: request.runNumber, attempt: request.attempt, result, context,
+    runNumber: request.runNumber, attempt: request.attempt, result, context,
   }).data;
   expect(DeliveryCompletionDiagnosticSchema.parse(diagnostic)).toEqual(diagnostic);
   for (const invalid of [
@@ -250,7 +249,8 @@ test("two actual delivery request operations survive native stderr, the completi
     const nativeText = await errorsRead;
     const nativeLines = nativeText.trim().split("\n");
     const diagnostics = nativeLines.map(line => readDeliveryEvent(JSON.parse(line)))
-      .flatMap(event => event.type === "safe_persist_http_completed" ? [event] : []);
+      .flatMap(event => event.type === "safe_persist_http_completed"
+        ? [{ ...event, data: DeliveryCompletionDiagnosticSchema.parse(event.data) }] : []);
     expect(diagnostics).toHaveLength(2);
     expect(diagnostics[0]!.data.context.spanId).not.toBe(diagnostics[1]!.data.context.spanId);
     const mirror = Bun.spawn([process.execPath, fileURLToPath(new URL(
@@ -271,7 +271,6 @@ test("two actual delivery request operations survive native stderr, the completi
       .map(event => readCloudEvent(event, value => DeliveryCompletionDiagnosticSchema.parse(value)));
     expect(completions).toHaveLength(2);
     expect(completions).toEqual(diagnostics);
-    expect(DELIVERY_EVENT_SOURCE).toBe(PIPELINE_API_EVENT_SOURCE);
     const requests = [firstRequest, secondRequest];
     const results = [firstResult, secondResult];
     for (const [index, diagnostic] of diagnostics.entries()) {
@@ -291,12 +290,13 @@ test("two actual delivery request operations survive native stderr, the completi
         status: result.status, commit: result.commit, files: result.files, paths: result.paths, context,
         severity: "info", duration_ms: null, exit_code: null, code: null,
       });
-      expect(completions[index]).toMatchObject({ source: DELIVERY_EVENT_SOURCE, ...writeTraceContext(context) });
+      expect(completions[index]).toMatchObject({ source: "/services/data-delivery", ...writeTraceContext(context) });
     }
     const lifecycle = events.filter(event => event.type === "hono.server")
       .map(event => readCloudEvent(event, value => ServerEventDataSchema.parse(value)));
     expect(lifecycle.map(event => event.data.phase)).toEqual(["starting", "ready", "stopped"]);
     for (const event of lifecycle) {
+      expect(event.source).toBe("/services/serve-pipeline-apis");
       expect(event.traceparent).toBe(lifecycle[0]!.traceparent);
       expect(event.traceparent).toContain(`-${run.context.traceId}-`);
       expect(event.tracestate).toBe(run.context.traceState);
@@ -322,7 +322,7 @@ test("HTTP rejects malformed controls and retains the adapter's existing identit
     expect(events).toHaveLength(before + 1);
     const event = readDeliveryEvent(events.at(-1));
     expect(event).toMatchObject({
-      source: DELIVERY_EVENT_SOURCE, type: "safe_persist_http_failed", data: { code: body.code },
+      source: "/services/data-delivery", type: "safe_persist_http_failed", data: { code: body.code },
     });
     const operation = readTraceContext({ traceparent: event.traceparent, tracestate: event.tracestate });
     expect(operation).toMatchObject({ traceId: parent.traceId, traceState: parent.traceState });

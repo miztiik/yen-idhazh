@@ -24,7 +24,7 @@ import {
 } from "../scripts/safe-persist-http-diagnostic";
 import { createFingerprintCompletionEvent, createFingerprintFailureEvent } from "@idhazh/host-fingerprints/diagnostic";
 import { createProbeCompletionEvent, createProbeFailureEvent } from "@idhazh/host-probes/diagnostic";
-import { DELIVERY_EVENT_SOURCE, PLANNER_EVENT_SOURCE } from "../src/declare-event-source";
+import { PLANNER_EVENT_SOURCE } from "../src/declare-event-source";
 import { readReportFailureEvidence } from "../scripts/feed-ingest-plan-report-evidence";
 import { renderWorkflowPlanMarkdown } from "../scripts/feed-ingest-plan-report";
 import { createStageLogger, prepareProgressEvent } from "../src/logging/structured-logger";
@@ -230,10 +230,7 @@ test("completion and lifecycle shapes remain strict while native statuses and an
     { status: "failed", commit: null, files: 1, paths },
   ].map(result => MetadataDeliveryResultSchema.parse(result));
   for (const result of nativeResults) {
-    const input = {
-      source: "/fixtures/typescript-api", runNumber: "701", attempt: 4,
-      result, context: createRootContext(),
-    };
+    const input = { runNumber: "701", attempt: 4, result, context: createRootContext() };
     const event = createDeliveryCompletionEvent(input);
     expect(readCloudEvent(event, value => DeliveryCompletionDiagnosticSchema.parse(value))).toEqual(event);
     expect(event.data).toMatchObject({ ...result,
@@ -267,11 +264,18 @@ test("native delivery and machine events retain their exact producer envelopes t
   const linked = createRootContext();
   const context = createChildContext(parent, { links: [{ traceId: linked.traceId, spanId: linked.spanId }] });
   const completion = createDeliveryCompletionEvent({
-    source: DELIVERY_EVENT_SOURCE, runNumber: "701", attempt: 4, context,
-    result: { status: "no-changes", commit: null, files: 0, paths: [] },
+    runNumber: "701", attempt: 4, context,
+    result: { status: "landed", commit: "a".repeat(40), files: 1, paths: ["raw/generated.parquet"] },
   });
+  const failure = createDeliveryFailureEvent({ context, code: "INVALID_REQUEST" });
+  const { paths: _paths, ...previousData } = DeliveryCompletionDiagnosticSchema.parse(completion.data);
+  const previousDeliveryEvents = [
+    { ...completion, id: crypto.randomUUID(), data: previousData },
+    { ...completion, id: crypto.randomUUID(), source: "/services/typescript-api" as const, data: previousData },
+    { ...failure, source: "/services/typescript-api" as const },
+  ];
   const events = [
-    completion, createDeliveryFailureEvent({ context, code: "INVALID_REQUEST" }),
+    completion, failure, ...previousDeliveryEvents,
     createDeliveryFailureEvent({ context, code: "CHILD_DIAGNOSTIC_INVALID" }),
     createFingerprintCompletionEvent({ context, status: "written" }), createFingerprintFailureEvent({ context }),
     createProbeCompletionEvent({ context, operation: "sample", outcome: "handled" }),
@@ -279,6 +283,9 @@ test("native delivery and machine events retain their exact producer envelopes t
       .map(type => createProbeFailureEvent({ context, type })),
   ];
   expect(readDeliveryEvent(JSON.parse(JSON.stringify(completion)))).toEqual(completion);
+  for (const event of previousDeliveryEvents) {
+    expect(readDeliveryEvent(JSON.parse(JSON.stringify(event)))).toEqual(event);
+  }
   try {
     const projected = await writeEvents(directory, run, undefined, events.map(event => JSON.stringify(event)), "delivery");
     const readback = projected.error.trim().split("\n").map(line => JSON.parse(line));
@@ -307,17 +314,20 @@ test("native delivery carrier conflicts and unsafe extra fields yield warnings w
   const run = { run_id: "700", attempt: 3, started_at: "2026-11-05T00:00:00Z", context: createRootContext() };
   const context = createRootContext({ traceState: "delivery=retained" });
   const completion = createDeliveryCompletionEvent({
-    source: DELIVERY_EVENT_SOURCE, runNumber: "701", attempt: 4, context,
+    runNumber: "701", attempt: 4, context,
     result: { status: "no-changes", commit: null, files: 0, paths: [] },
   });
   const invalid = [
     { ...completion, traceparent: writeTraceContext(createRootContext()).traceparent },
     { ...completion, tracestate: "different=state" }, { ...completion, source: "has spaces" },
+    { ...completion, source: "/services/serve-pipeline-apis" },
     { ...completion, data: { ...completion.data, context: undefined } },
     { ...completion, data: { ...completion.data, context: { ...context, spanId: "0".repeat(16) } } },
     { ...completion, data: { ...completion.data, context: { ...context, links: undefined } } },
+    { ...completion, data: { ...completion.data, paths: ["raw/unconfirmed.parquet"] } },
     { ...completion, data: { ...completion.data, headers: { authorization: "PRIVATE_HEADER" } } },
     { ...createDeliveryFailureEvent({ context, code: "INVALID_REQUEST" }), data: { code: "PRIVATE_EXCEPTION text" } },
+    { ...createDeliveryFailureEvent({ context, code: "INVALID_REQUEST" }), source: "/services/serve-pipeline-apis" },
     { ...completion, type: "unknown" },
   ];
   try {

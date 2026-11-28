@@ -148,7 +148,7 @@ test("shared hosting awaits cancelled work, application close and the final diag
     const { evidence, log, events, requestFailures } = await retained(fixture);
     expect(requestFailures).toHaveLength(1);
     expect(requestFailures[0]).toMatchObject({
-      source: "/services/typescript-api", data: { code: "API_OPERATION_FAILED" },
+      source: "/services/serve-pipeline-apis", data: { code: "API_OPERATION_FAILED" },
     });
     const failureOperation = readTraceContext({
       traceparent: requestFailures[0]?.traceparent, tracestate: requestFailures[0]?.tracestate,
@@ -166,7 +166,7 @@ test("shared hosting awaits cancelled work, application close and the final diag
     });
     expect(events.some(event => event.data.code === "HOST_CLOSED")).toBe(true);
     expect(events.some(event => event.data.phase === "ready")).toBe(true);
-    expect(events.every(event => event.source === "/services/typescript-api")).toBe(true);
+    expect(events.every(event => event.source === "/services/serve-pipeline-apis")).toBe(true);
     for (const secret of ["PRIVATE_REQUEST_BODY", "PRIVATE_HEADER", "PRIVATE_OPERATION_FAILURE"]) {
       expect(log).not.toContain(secret);
     }

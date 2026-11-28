@@ -9,14 +9,14 @@ import { MetadataDeliveryResultSchema, SafePersistHttpRequestSchema } from "./fe
 
 const diagnosticContract = {
   version: "2026-11-28",
-  readCompatibility: "current_only; diagnostic readers and writers change together",
+  readCompatibility: "preserve delivery events with the previous shared source or without paths",
   changelog: [
-    { version: "2026-11-28", change: "Include verified receipt paths in delivery completion events." },
+    { version: "2026-11-28", change: "Identify the delivery producer and retain verified receipt paths on completion." },
     { version: "2026-11-05", change: "Declare native delivery events and require the receiving-operation carrier." },
   ],
 };
 
-export const DeliveryCompletionDiagnosticSchema = MetadataDeliveryResultSchema.safeExtend({
+const PreviousDeliveryCompletionDiagnosticSchema = z.strictObject({
   server_name: z.literal("hono-server"),
   severity: z.enum(["info", "warning", "error"]),
   duration_ms: z.number().finite().nonnegative().nullable(),
@@ -26,19 +26,24 @@ export const DeliveryCompletionDiagnosticSchema = MetadataDeliveryResultSchema.s
   run_id: SafePersistHttpRequestSchema.shape.runNumber,
   attempt: SafePersistHttpRequestSchema.shape.attempt,
   phase: z.literal("operation_completed"),
+  status: MetadataDeliveryResultSchema.shape.status,
+  commit: MetadataDeliveryResultSchema.shape.commit,
+  files: MetadataDeliveryResultSchema.shape.files,
   context: OperationMetadataSchema,
-}).meta(diagnosticContract);
+});
+export const DeliveryCompletionDiagnosticSchema = MetadataDeliveryResultSchema
+  .safeExtend(PreviousDeliveryCompletionDiagnosticSchema.shape).meta(diagnosticContract);
 
 type Completion = z.infer<typeof DeliveryCompletionDiagnosticSchema>;
 type CompletionAncillary = Partial<Pick<Completion, "severity" | "duration_ms" | "exit_code" | "code">>;
 
 export function createDeliveryCompletionEvent(input: {
-  source: string; runNumber: z.infer<typeof SafePersistHttpRequestSchema>["runNumber"];
+  runNumber: z.infer<typeof SafePersistHttpRequestSchema>["runNumber"];
   result: z.infer<typeof MetadataDeliveryResultSchema>;
 } & Pick<Completion, "attempt" | "context"> & CompletionAncillary) {
   const { status, commit, files, paths } = input.result;
-  return CompletionEventSchema.parse(createCloudEvent({
-    source: input.source, type: "safe_persist_http_completed", context: input.context,
+  return CurrentCompletionEventSchema.parse(createCloudEvent({
+    source: DELIVERY_EVENT_SOURCE, type: "safe_persist_http_completed", context: input.context,
     data: {
       server_name: "hono-server", group: "delivery", phase: "operation_completed",
       run_id: input.runNumber, attempt: input.attempt,
@@ -50,10 +55,13 @@ export function createDeliveryCompletionEvent(input: {
   }));
 }
 
+const DeliveryEventSourceSchema = z.enum([DELIVERY_EVENT_SOURCE, "/services/typescript-api"]);
 // Native optional operation fields retain their own model and the complete shared JSON checks.
 const CompletionEventSchema = z.strictObject({
   ...CloudEventSchema.shape,
-  type: z.literal("safe_persist_http_completed"), data: DeliveryCompletionDiagnosticSchema,
+  source: DeliveryEventSourceSchema,
+  type: z.literal("safe_persist_http_completed"),
+  data: z.union([DeliveryCompletionDiagnosticSchema, PreviousDeliveryCompletionDiagnosticSchema]),
 }).refine(event => CloudEventSchema.safeParse(event).success, {
   message: "Delivery must match the shared CloudEvents JSON profile",
 }).refine(event => {
@@ -62,11 +70,14 @@ const CompletionEventSchema = z.strictObject({
   const carrier = writeTraceContext(operation.data);
   return event.traceparent === carrier.traceparent && event.tracestate === carrier.tracestate;
 }, { path: ["traceparent"], message: "Delivery carrier must match its receiving context" });
+const CurrentCompletionEventSchema = CompletionEventSchema.safeExtend({
+  data: DeliveryCompletionDiagnosticSchema,
+});
 const FailureDataSchema = z.strictObject({
   code: PlannerErrorResponseSchema.shape.code,
 }).meta(diagnosticContract);
 const FailureEventSchema = CloudEventSchema.safeExtend({
-  source: z.literal(DELIVERY_EVENT_SOURCE),
+  source: DeliveryEventSourceSchema,
   type: z.literal("safe_persist_http_failed"), data: FailureDataSchema,
 });
 export const DeliveryEventSchema = z.union([CompletionEventSchema, FailureEventSchema]).meta(diagnosticContract);
