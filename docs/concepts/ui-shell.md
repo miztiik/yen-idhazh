@@ -67,11 +67,9 @@ for panel titles and "the visual planner" for that actor.
 - **Reader preferences:** read marks and theme choice use `localStorage`, never cookies. Bound reading history and tolerate unavailable or full storage.
 
 The operator layout keeps the window choice in memory across console routes.
-Only that mounted boundary reads or writes its optional stored preset; a
-storage failure warns locally but cannot delay queries or leave controls and
-charts on different windows. The
+A new mount opens on the configured default. The
 [console shell](../architecture/publishing/what-sits-above-every-console-route.md)
-owns its labelled glyph rail, homepage wordmark, sticky title/window evidence,
+owns its labelled glyph rail, homepage wordmark, sticky title and preset line,
 footer theme control and back-to-top behavior.
 
 A storage permission or quota refusal must not stop page hydration or the

@@ -6,8 +6,8 @@ One control at the top of the console sets the span for the whole page. This pag
 is the control, and the list of every surface that does not simply follow it -
 which is the question asked far more often than how the control is drawn.
 
-Which panel sits on which route is [console.md](console.md). The control stands beside the active route heading, with compact source-labelled UTC ranges below it.
-`Data sources` holds provenance and build time. Labelled route navigation occupies a separate left rail or narrow menu;
+Which panel sits on which route is [console.md](console.md). The toolbar names
+the requested span, not a source range. Labelled route navigation occupies a separate left rail or narrow menu;
 the shell it stands in is
 [what-sits-above-every-console-route.md](what-sits-above-every-console-route.md).
 
@@ -58,10 +58,8 @@ oldest available `through` among its ledgers. Each query clamps its first day
 to its own ledger's first day. Neither the browser clock nor the build clock
 supplies a data day. A reach that did not arrive supplies no day at all.
 
-The typed record reach passes through the existing route-to-layout window
-slot. `WindowStatus` names `Main packed window: START - END UTC.`, not an
-unqualified page-wide endpoint. If the record is shorter than the requested
-preset, it names the available day count. A first frame with no record yet
+The affected reading names its packed or published reach locally. A short
+packed record names the available day count. A first frame with no record
 prints no data date. Published counts retain their newer endpoint when packing
 lags; source labels make that difference explicit.
 
@@ -80,10 +78,9 @@ article and score record coverage. Bounded publication dates retain the shared
 published-day window without reading retired reason or confidence aggregates,
 so a newer publication cannot hide older measured cards.
 Native panels retain the common record endpoint,
-their own first-day clamp and any declared widest-span comparison. The header
-combines published and packed dates only when both bounds match. Otherwise,
-it names the two sources separately. Panels print a UTC span only when it
-differs from their source's header span; the note says why. Fixed-run panels
+their own first-day clamp and any declared widest-span comparison. The cards
+name the published reach and native readings name the packed reach; a panel
+with different coverage says why. Fixed-run panels
 name the run they draw rather than echoing a calendar range. Neither
 an empty private window nor an unavailable native read moves either clock.
 Successful native reads add no standing summary. Quiet, missing and failed
@@ -120,12 +117,8 @@ Older route payloads without this additive coverage metadata also leave an
 empty card window unavailable; they do not supply a fabricated record read.
 This route metadata is not another persisted telemetry payload or data export.
 
-After browser readiness, the status slot reserves the largest sentence for
-the configured presets, using the actual record reach and current typography.
-Hidden, aria-hidden copies share one grid cell; no fixed line count assumes a font or width.
-During a fetch, the previous reach is retained only for sizing. The visible
-line claims no date until the current answer arrives, and switching presets
-does not move the readings beneath the date line.
+The toolbar line uses only the requested preset, so no resolved answer can
+resize it. A loading panel reserves its own space without claiming a date.
 
 ### Build-time window space and control behavior
 
@@ -140,27 +133,19 @@ or downloads the retired telemetry mirror. The control shows a busy state while
 its answer is pending. Private build-time values already in the page are selected
 without a fetch.
 
-**The mounted layout owns one in-memory choice.** It reads the optional
-`idhazh:console-window` value once on mount, never during prerender, and writes
-the same numeric preset encoding on selection. A stored value must be one of
-the configured presets. Read/write failures warn locally; neither can block
-queries or discard the selected in-memory window. The first frame uses the
-configured choice, and native panels claim no data date before their reach
-arrives.
-
-**Every route uses the layout's shared choice.** Published-ledger routes hand
-back typed record reach, readiness and fetch state through the existing window
-slot. Routes do not each read storage. A span selected on Pipelines remains
-selected on Hardware even when storage is denied. Explorer presets share the
-choice; explicit linked or custom UTC spans retain their existing precedence.
+**The mounted layout owns one in-memory choice.** Direct entry, a new tab
+and a full reload start at `console.default_window_days`, with no stored
+preset. A choice made on Pipelines carries to Hardware through client
+navigation while the layout stays mounted. Routes hand back control readiness
+and state, not measured endpoints for the toolbar. Explorer presets share the
+choice; explicit linked or custom UTC spans retain their precedence in the editor.
 The representative console journey checks shared navigation; deterministic
 window and query rules use lower-tier tests.
 
 **A route click carries the span with no page load.** Each window source names
 its owning route. The layout reads its getters only while that route is active:
 an outgoing route's data can already have been replaced before its teardown.
-This keeps a private published-day getter from reading another route's payload
-or inventing a replacement endpoint. The source-identity check in
+The source-identity check in
 [window-slot.ts](../../../frontend/src/lib/console/window-slot.ts) separately
 prevents the outgoing teardown from clearing its replacement.
 
@@ -264,7 +249,7 @@ inputs. Each query and build-time read still names a fixed-size input under
 ## Design rationale
 
 **One preset can cover sources with different endpoints.** A newer published
-count is not discarded because packing is behind. Source-labelled bounds and
+count is not discarded because packing is behind. Local source labels and
 each panel's own dates distinguish those spans, without an unqualified
 page-wide date claim. Neither clock invents a data date, and an unavailable
 source never borrows another source's date as a measured axis.

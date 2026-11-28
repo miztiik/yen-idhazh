@@ -1,20 +1,18 @@
 <script lang="ts">
 	import WindowControl from '$lib/components/WindowControl.svelte';
-	import WindowStatus from '$lib/components/WindowStatus.svelte';
 	import StageTimings from '$lib/console/pipelines/StageTimings.svelte';
 	import FailureMix from '$lib/console/pipelines/FailureMix.svelte';
 	import ItemTimeSplit from '$lib/console/pipelines/ItemTimeSplit.svelte';
 	import ItemCost from '$lib/console/model/ItemCost.svelte';
-	import { daysInWindow, monthsToFetch, windowOfDays } from '$lib/charts/viewport';
+	import { daysInWindow, windowOfDays } from '$lib/charts/viewport';
 	import { nameSpan } from '$lib/console/span-words';
 	import type { TelemetryRow } from '../../support/telemetry-row';
 	import type { ConsoleConfig, ChartConfig } from '$lib/server/config';
 	import type { PanelState } from '$lib/console/waiting';
-	let { rows, config, chart, pinned, initialDays, panelState, months = [], held = [] }: {
+	let { rows, config, chart, pinned, initialDays, panelState }: {
 		rows: (TelemetryRow & { failed_rule?: string | null })[];
 		config: ConsoleConfig; chart: ChartConfig;
 		pinned: string; initialDays: number; panelState: PanelState;
-		months?: string[]; held?: string[];
 	} = $props();
 	const initial = (() => ({ days: initialDays, window: windowOfDays(pinned, initialDays, config.today_anchor) }))();
 	let days = $state(initial.days);
@@ -38,8 +36,6 @@
 </script>
 <div data-telemetry-rows={rows.length} data-telemetry-fetching="no">
 	<WindowControl {days} presets={config.window_presets} ready onChange={show} />
-	<WindowStatus {days} presets={config.window_presets} ready
-		monthsFor={(next) => monthsToFetch(windowOfDays(pinned, next, config.today_anchor), months, held).length} />
 	<div data-windowed="stage-timings" data-window-days={days}>
 		<p>{nameSpan(days)}</p>
 		<StageTimings rows={clocks} knobs={config} {chart} {window} {rule} />

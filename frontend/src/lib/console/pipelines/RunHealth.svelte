@@ -25,8 +25,7 @@
 <section data-windowed="run-health" data-window-days={days} aria-label="Run health, over {countDays(days)}">
 	<Panel id="run-health" title="Run health">
 		<div data-panel-state={windowPending ? 'loading' : undefined}>
-		<p data-lede style="font-size: var(--text-2xl)">The published day beside the runs that tried it.</p>
-		<p data-comparison="Planned against published articles, and each run's own recorded outcome.">Planned against published articles, and each run's own recorded outcome.</p>
+		<p class="comparison" data-comparison="Day totals and individual runs.">Bars show planned and failed totals across runs and count each published article once. The line shows the share of planned articles published; each square is one run.</p>
 		{#if yieldDays.length === 0 && grid.length === 0}
 			<p data-empty="missing">The private run and published-day records are unavailable in this window.</p>
 		{:else}
@@ -35,3 +34,7 @@
 		</div>
 	</Panel>
 </section>
+
+<style>
+	.comparison { color: var(--color-text-secondary); font-size: var(--console-small-size); line-height: var(--console-small-leading); }
+</style>

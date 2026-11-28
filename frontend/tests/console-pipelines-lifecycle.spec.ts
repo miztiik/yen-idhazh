@@ -1,6 +1,6 @@
 /** Real native request epochs, refused preferences and integrated canary smoke. */
 import { expect, test } from './support/door-page';
-import { hydrated, setWindow } from './support/console-window/controls';
+import { defaultDays, hydrated, setWindow } from './support/console-window/controls';
 import { FIRST, THROUGH, dayBefore, nativeRow, timedRow, packedPipelines, servePipelines, settled } from './support/pipelines-ledgers';
 import { routeConsoles } from '../src/lib/server/config';
 import { buildRows, serveToPage } from './support/ledger-lifecycle';
@@ -10,28 +10,18 @@ test.beforeAll(async () => {
 	const days = Math.round((Date.parse(`${THROUGH}T00:00:00Z`) - Date.parse(`${FIRST}T00:00:00Z`)) / 86_400_000);
 	const dates = Array.from({ length: days + 1 }, (_, index) => dayBefore(THROUGH, days - index));
 	root = await packedPipelines('lifecycle', [
-		...dates.map((date) => ({ covers: date, rows: date < dayBefore(THROUGH, 7) ? [] : [timedRow(date, {
+		...dates.map((date) => ({ covers: date, rows: date < dayBefore(THROUGH, 7) && date !== dayBefore(THROUGH, defaultDays()) ? [] : [timedRow(date, {
 			url_key: `url-${date}`, element_class: 'narrative', elements_found: 0, span_integrity: true
 		}), nativeRow(date, { item_id: 'failed', url_key: `failed-${date}`, stage: 'fetch',
 			outcome: 'failed', code: 'timeout', failed_rule: 'timeout' })] }))
 	], dates.map((date) => ({ covers: date, rows: date < dayBefore(THROUGH, 7) ? [] : [{ date, url_key: `url-${date}`, extraction_suspect: false }] })));
 });
 
-test('denied window preferences and session storage do not prevent native loads', async ({ page }) => {
+test('denied session storage does not prevent native loads', async ({ page }) => {
 	await servePipelines(page, root);
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(String(error)));
 	await page.addInitScript(() => {
-		const get = Storage.prototype.getItem;
-		const set = Storage.prototype.setItem;
-		Storage.prototype.getItem = function (key) {
-			if (key === 'idhazh:console-window') throw new DOMException('Preference denied', 'SecurityError');
-			return get.call(this, key);
-		};
-		Storage.prototype.setItem = function (key, value) {
-			if (key === 'idhazh:console-window') throw new DOMException('Preference denied', 'SecurityError');
-			return set.call(this, key, value);
-		};
 		Object.defineProperty(window, 'sessionStorage', {
 			configurable: true, get() { throw new DOMException('Session denied', 'SecurityError'); }
 		});
@@ -48,20 +38,21 @@ test('denied window preferences and session storage do not prevent native loads'
 
 test('a late wide response cannot replace a short request or fabricate a short record', async ({ page }) => {
 	await servePipelines(page, root);
-	await page.addInitScript(() => localStorage.setItem('idhazh:console-window', '1'));
+	await page.goto('/console/');
+	await hydrated(page);
+	await settled(page);
+	await setWindow(page, 1);
+	await settled(page);
 	let release!: () => void;
 	const held = new Promise<void>((resolve) => release = resolve);
 	let requested = false;
-	const older = dayBefore(THROUGH, 6).replaceAll('-', '/');
+	const older = dayBefore(THROUGH, defaultDays()).replaceAll('-', '/');
 	await page.route((url) => url.pathname.endsWith(`/state/compact/item-health/daily/${older}.parquet`), async (route) => {
 		requested = true;
 		await held;
 		await route.fallback();
 	});
-	await page.goto('/console/');
-	await hydrated(page);
-	await settled(page);
-	await setWindow(page, 7);
+	await setWindow(page, 30);
 	await expect.poll(() => requested).toBe(true);
 	await setWindow(page, 1);
 	await settled(page);
@@ -70,10 +61,10 @@ test('a late wide response cannot replace a short request or fabricate a short r
 	await arrived;
 	await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 	await expect(page.locator('[data-duration-cohort]')).toContainText('1 of 2 recorded item clocks');
-	await expect(page.locator('[data-window-status]')).toHaveText('Main packed window: 15 Jun 2030 UTC.');
+	await expect(page.locator('[data-record-window]')).toHaveAttribute('data-range-from', THROUGH);
 	await setWindow(page, 90);
 	await settled(page);
-	await expect(page.locator('[data-window-status]')).toHaveText('Main packed window: 18 Mar 2030 - 15 Jun 2030 UTC.');
+	await expect(page.locator('[data-record-window]')).toContainText('18 Mar 2030 - 15 Jun 2030 UTC.');
 });
 
 test('removed visual diagnostics neither mount nor ask for evaluator data', async ({ page }) => {
@@ -129,7 +120,7 @@ test('article timing panels follow the newest item record despite lagging host/c
 	await expect(ranking).toHaveCount(1);
 	await expect(ranking.locator('[data-slowest-run]')).toHaveAttribute('data-slowest-run', `${THROUGH}-1`);
 	await expect(ranking.locator('[data-coverage-exception]')).toHaveCount(0);
-	await expect(page.locator('[data-window-status]')).toHaveAttribute('data-range-to', THROUGH);
+	await expect(page.locator('[data-record-window]')).toHaveAttribute('data-range-to', THROUGH);
 	await expect(page.locator('[data-console-panel-id="stage-timings"] [data-coverage-exception]')).toHaveCount(0);
 	await expect(page.locator('[data-console-panel-id="tail-trend"] [data-coverage-exception]')).toHaveCount(0);
 	await expect(ranking.locator('[data-ranked-row]').first()).toContainText('latest-clock');
@@ -148,9 +139,11 @@ test('integrated actual canary smoke: narrow viewport, with cross-page navigatio
 	page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 	page.on('response', (response) => { if (response.status() === 404) missing.push(response.url()); });
 	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.addInitScript(() => localStorage.setItem('idhazh:console-window', '30'));
 	await page.goto('/console/');
 	await hydrated(page);
 	await settled(page);
+	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', String(defaultDays()));
 	const panelCount = routeConsoles().pipelines.panel_groups.reduce((total, group) => total + group.panels.length, 0);
 	await expect(page.locator('[data-console-panel]')).toHaveCount(panelCount);
 	await expect(page.locator('[data-console-panels="pipelines"]')).toHaveAttribute('data-route-state', 'ok');
@@ -162,6 +155,12 @@ test('integrated actual canary smoke: narrow viewport, with cross-page navigatio
 		nodes.map((node) => Number(node.getAttribute('data-published-total'))));
 	for (const width of [1440, 390]) {
 		await page.setViewportSize({ width, height: 900 });
+		const cards = await page.locator('#at-a-glance [data-kpi]').evaluateAll((nodes) =>
+			nodes.map((node) => ({ ...node.getBoundingClientRect().toJSON(), name: node.getAttribute('data-kpi') })));
+		expect(cards.map(({ name }) => name)).toEqual(['Articles published', 'Visuals published']);
+		expect(cards[0].width).toBeCloseTo(cards[1].width, 0);
+		if (width === 1440) expect(cards[0].top).toBeCloseTo(cards[1].top, 0);
+		else expect(cards[0].bottom).toBeLessThan(cards[1].top);
 		await expect.poll(async () => page.locator('[data-published-measure="articles"]').evaluate((node) =>
 			Math.abs(Number(node.getAttribute('width')) - node.getBoundingClientRect().width) < 1)).toBe(true);
 		const axes = await page.locator('[data-chart="published-counts"]').evaluateAll((nodes) => nodes.map((node) => {
@@ -206,9 +205,6 @@ test('integrated actual canary smoke: narrow viewport, with cross-page navigatio
 		if (!newest) throw new Error('The measured published-day bar must be visible.');
 		await page.mouse.move(newest.x + newest.width / 2, newest.y + newest.height / 2);
 		await expect(page.locator(`[data-chart-tooltip="published-${measure}"] dd`)).toHaveText(String(totals[index]));
-		await plot.dispatchEvent('pointerdown', { pointerType: 'touch', clientX: newest.x + newest.width / 2, clientY: newest.y });
-		await plot.dispatchEvent('pointerleave', { pointerType: 'touch' });
-		await expect(strip.locator('.readout-value')).toHaveText(String(totals[index]));
 	}
 	await setWindow(page, 1);
 	await settled(page);
@@ -224,10 +220,33 @@ test('integrated actual canary smoke: narrow viewport, with cross-page navigatio
 	await page.locator('[data-console-rail] > details > summary').click();
 	await page.locator('[data-console-tab="model"]').click();
 	await expect(page.locator('[data-console-route="model"]')).toBeVisible();
+	await expect(page.locator('[data-console-window-line]')).toHaveText('Window: 1 day (UTC)');
 	await expect(page.locator('[data-console-band], [data-console-route-issue], [data-console-carry]')).toHaveCount(0);
 	await page.goBack();
 	await settled(page);
 	await expect(page.locator('[data-console-panels="pipelines"]')).toBeVisible();
+	await page.reload();
+	await hydrated(page);
+	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', String(defaultDays()));
 	expect(errors).toEqual([]);
 	expect(missing).toEqual([]);
+});
+
+test.describe('touch publication readings', () => {
+	test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+	test('a tap on an older day keeps its standing reading without a hover overlay', async ({ page }) => {
+		await page.goto('/console/');
+		const card = page.locator('[data-kpi="Articles published"]');
+		const plot = card.locator('[data-published-measure="articles"]');
+		const strip = card.locator('[data-readout="published-articles"]');
+		const newest = await strip.locator('[data-readout-day]').textContent();
+		const first = await plot.locator('rect').first().getAttribute('data-published-bar');
+		expect(first).not.toBeNull();
+		expect(shortDate(first!)).not.toBe(newest);
+		await plot.tap({ position: { x: 2, y: 10 } });
+		await expect(strip.locator('[data-readout-day]')).toHaveText(shortDate(first!));
+		await expect(strip).toHaveAttribute('data-readout-selected', '');
+		await expect(page.locator('[data-chart-tooltip]')).toHaveCount(0);
+		await expect(page.getByText('Tap a day to read its count.')).toBeVisible();
+	});
 });

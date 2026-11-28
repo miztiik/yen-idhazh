@@ -50,6 +50,10 @@ queries or shared server state. The configured saved-question and history caps
 bound each list. If storage fails, the page says so and does not present Save or
 History as working.
 
+On ordinary entry, recent SQL and table hints can fill the editor, but the
+dates begin with the mounted Console preset. Choosing a History entry or
+opening a shared address can still supply an explicit custom span.
+
 Examples come from `console.explorer_examples`. An example is offered only when
 every ledger it names has consent in the validated registry. Choosing an example or saved question replaces the
 SQL, table-browsing hint and span without running it. You can clear the loaded SQL

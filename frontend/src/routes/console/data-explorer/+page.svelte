@@ -1,6 +1,6 @@
 
 <script lang="ts">
-	import { onMount, tick, untrack } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { useWindowChoice } from '$lib/console/window-slot';
 	import { createLedgerReader, explorerBaseUrl, type AskResult, type Column, type DateStamp, type FetchCost, type LedgerName, type LedgerReader, type Row, type SpanCost, type SpanGap } from '$lib/data/ledger';
 	import Panel from '$lib/components/Panel.svelte';
@@ -64,14 +64,6 @@
 	let sql = $state('SELECT count(*) AS rows FROM "published"');
 	let costing = $state(false);
 	let initializing = $state(true);
-	$effect(() => {
-		const days = choice.days;
-		if (ready && initializing) untrack(() => {
-			windowDays = days;
-			toDay = todayUtc();
-			fromDay = addDays(toDay, 1 - days);
-		});
-	});
 	let running = $state(false);
 	let refreshing = $state(false);
 	let cost = $state<SpanCost>({ files: 0, bytes: 0, readFrom: null, readTo: null, cut: [], through: {} });
@@ -252,8 +244,12 @@
 		if (result === null || (result.state !== 'ok' && result.state !== 'quiet') || span === null) return '';
 		return result.cut.map((one) => describeCutDays(one, span.to)).join(' ');
 	}
-	function answerDates(from: DateStamp, to: DateStamp): string {
-		return from === fromDay && to === toDay ? '' : describeDaysRead(from, to);
+	function answerDates(answer: AskResult): string {
+		if (answer.state !== 'ok' && answer.state !== 'quiet') return '';
+		if (localAnswer) return 'Local files or expressions; ledger dates do not filter local rows.';
+		const dates = answer.state === 'ok' ? describeDaysRead(answer.readFrom, answer.readTo) :
+			runSpan === null ? '' : `Requested window: ${shortDate(runSpan.from)}${runSpan.from === runSpan.to ? '' : ` to ${shortDate(runSpan.to)}`} UTC.`;
+		return [dates, mixedAnswer ? 'Local rows are not date-filtered.' : ''].filter(Boolean).join(' ');
 	}
 	function selectResultTab(tab: 'table' | 'chart') {
 		activeResultTab = tab;
@@ -605,7 +601,7 @@
 			answeredSql = asked.statement;
 			localAnswer = currentReader.question.lastScope().ledgers.length === 0;
 			mixedAnswer = currentReader.question.lastScope().locals.length > 0 && !localAnswer;
-			if (answer.state === 'ok') chartNoteCount = countChartNotes(answer.columns, answer.rows as Row[], shapeBounds, answer.capped);
+			if (answer.state === 'ok') chartNoteCount = 1 + countChartNotes(answer.columns, answer.rows as Row[], shapeBounds, answer.capped);
 			else if (answer.state === 'quiet') chartNoteCount = 0;
 			if ((answer.state === 'ok' || answer.state === 'quiet') && 'read' in answer) {
 				lastMs = answer.read.ms;
@@ -674,8 +670,6 @@
 				linkNotices = [...parsed.notices, ...(parsed.statement ? ['This question came from a link. Read it before you press Run.'] : [])];
 			} else if (recentRuns[0] !== undefined) {
 				selectConsented(recentRuns[0].ledgers);
-				if (recentRuns[0].from !== undefined && recentRuns[0].end !== undefined) setSpan(recentRuns[0].from, recentRuns[0].end);
-				else setWindow(choice.days);
 				sql = recentRuns[0].statement;
 			} else {
 				const first = examples[0];
@@ -818,9 +812,9 @@
 			{:else if result === null}
 				<div class="answer-state" data-explorer-idle>{explorerIdleSentence()}</div>
 			{:else if result.state === 'ok'}
-				<AnswerTable columns={result.columns} rows={result.rows as Row[]} capped={result.capped} maxRows={config.max_rows} pageSize={config.row_page} cellMaxCh={config.cell_max_ch} barSpreadShare={config.bar_spread_share} spanText={localAnswer ? 'Local files or expressions; ledger dates do not filter local rows.' : `${answerDates(result.readFrom, result.readTo)}${mixedAnswer ? ' Local rows are not date-filtered.' : ''}`.trim()} siteFromText={siteFromText()} gapLines={explorerGapLines(result.gaps)} onOrderChange={(rows) => (orderedRows = rows)} />
+				<AnswerTable columns={result.columns} rows={result.rows as Row[]} capped={result.capped} maxRows={config.max_rows} pageSize={config.row_page} cellMaxCh={config.cell_max_ch} barSpreadShare={config.bar_spread_share} spanText={answerDates(result)} siteFromText={siteFromText()} gapLines={explorerGapLines(result.gaps)} onOrderChange={(rows) => (orderedRows = rows)} />
 			{:else if result.state === 'quiet'}
-				<div class="answer-state" data-state="quiet">{explorerQuietSentence()}{#if runSpan}{@render startNotes(result.cut, runSpan.to)}{/if}{@render gapNotes(result.gaps)}</div>
+				<div class="answer-state" data-state="quiet">{explorerQuietSentence()} {answerDates(result)}{#if runSpan}{@render startNotes(result.cut, runSpan.to)}{/if}{@render gapNotes(result.gaps)}</div>
 			{:else if result.state === 'missing'}
 				<div class="answer-state" data-state="missing">{explorerMissingSentence(result.ledger)}</div>
 			{:else if result.state === 'unreachable'}
@@ -840,6 +834,7 @@
 			bounds={shapeBounds}
 			floorHeight={data.console.chart_height}
 			noteCount={chartNoteCount}
+			spanText={drawnAnswer === null ? '' : answerDates(drawnAnswer)}
 			slotsPerLine={roleSlots}
 			capped={drawnAnswer?.capped ?? false}
 			maxRows={config.max_rows}
@@ -860,7 +855,7 @@
 		{:else if result === null}
 			<div class="answer-state" data-explorer-idle>Run a question, and its answer can be drawn here.</div>
 		{:else if result.state === 'quiet'}
-			<div class="answer-state" data-state="quiet">No rows, so nothing to draw.</div>
+			<div class="answer-state" data-state="quiet">No rows, so nothing to draw. {answerDates(result)}</div>
 		{:else if result.state === 'refused'}
 			<div class="answer-state" data-state="refused">The question did not run, so nothing to draw.</div>
 		{:else if result.state !== 'ok'}

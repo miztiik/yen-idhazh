@@ -21,6 +21,7 @@
 	import RouteStatus from '$lib/components/RouteStatus.svelte';
 	import WindowControlSource from '$lib/components/WindowControlSource.svelte';
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
+	import WindowStatus from '$lib/components/WindowStatus.svelte';
 	import AtAGlance from '$lib/console/pipelines/AtAGlance.svelte';
 	import RunHealth from '$lib/console/pipelines/RunHealth.svelte';
 	import SiteCostPerItem from '$lib/console/pipelines/SiteCostPerItem.svelte';
@@ -151,7 +152,7 @@
 		return [lost, aside].filter((note): note is string => note !== null);
 	}));
 	const titles: Record<string, string> = {
-		'at-a-glance': 'At a glance', 'run-health': 'Run health', 'site-cost-per-item': 'What one more article costs',
+		'site-cost-per-item': 'What one more article costs',
 		'failure-mix': 'What is failing, by stage', 'item-time-split': "Where an item's time went",
 		'stage-timings': 'Time per item by stage',
 		'write-cost': 'What one summary cost', 'run-timeline': 'Article timings by recorded shard',
@@ -171,9 +172,7 @@
 
 <svelte:head><title>Pipelines — Console — {data.ui.site_title}</title><meta name="robots" content="noindex" /></svelte:head>
 <noscript><p data-native-script-required>The article record needs JavaScript to load. Private published-day panels remain available below.</p></noscript>
-<WindowControlSource route="pipelines" days={windowDays} presets={knobs.window_presets} monthsFor={() => 0}
-	ready={mounted} {busy} record={recordReady ? record : null} {publishedWindow}
-	statusLine={recordReady ? null : 'Packed chart dates are not ready.'} onChange={show} />
+<WindowControlSource route="pipelines" days={windowDays} presets={knobs.window_presets} ready={mounted} {busy} onChange={show} />
 <RouteStatus route="pipelines" answers={allAnswers} days={windowDays} through={recordReady ? reach?.through : null}
 	recordScope="Native record"
 	shimmerAfterMs={knobs.shimmer_after_ms} onRetry={retry}>
@@ -192,18 +191,19 @@
 								{windowDays} floor={knobs.min_attempts_for_rate} />
 						{/if}
 					</RecordFrame>
+				{:else if id === 'at-a-glance'}
+					<AtAGlance days={data.charts} publishedItems={data.publishedItems} window={viewport} {publishedWindow}
+						{knobs} chart={data.chart} requestedDays={windowDays} />
 				{:else if id === 'run-health'}
 					<RunHealth yieldDays={data.runYieldDays} grid={data.grid} window={viewport} days={windowDays} floorPct={data.floorPct}
 						height={knobs.chart_height} width={knobs.chart_width} tickDensity={data.chart.tick_density} readoutMaxShare={data.chart.readout_max_share} />
 				{:else}
-					<Panel {id} title={titles[id]} wide={['at-a-glance', 'run-timeline', 'chart-drawing', 'visual-refusals'].includes(id)} verdict={id === 'at-a-glance'}>
+					<Panel {id} title={titles[id]} wide={['run-timeline', 'chart-drawing', 'visual-refusals'].includes(id)}>
 						<div data-windowed={['run-timeline', 'slowest-articles', 'chart-drawing'].includes(id) ? undefined : id} data-window-days={['run-timeline', 'slowest-articles', 'chart-drawing'].includes(id) ? undefined : windowDays}
 							data-window-exempt={id === 'slowest-articles' ? 'newest-run' : undefined}
 							aria-label={['run-timeline', 'slowest-articles', 'chart-drawing'].includes(id) ? undefined : `${titles[id]}, selected window ${countDays(windowDays)}`}
 							data-readout-fetched={panelQueries[id] !== undefined || id === 'run-timeline' ? '' : undefined}>
-						{#if id === 'at-a-glance'}
-							<AtAGlance days={data.charts} publishedItems={data.publishedItems} window={viewport} {knobs} chart={data.chart} />
-						{:else if id === 'site-cost-per-item'}
+						{#if id === 'site-cost-per-item'}
 							<SiteCostPerItem manifests={data.manifests} publishedItems={data.publishedItems} window={viewport} {knobs} chart={data.chart} rule={settings} />
 						{:else if id === 'chart-drawing'}
 							<ChartDrawing days={charts} {typeCounts} {windowDays} {knobs} />
@@ -212,6 +212,7 @@
 						{:else if id === 'run-timeline'}
 							<RunTimeline {knobs} chart={data.chart} answer={answers[queries.runTimelineQuery.name]} />
 						{:else if id === 'failure-mix'}
+							<WindowStatus record={recordReady && coverage(queries.failureMixQuery) !== null ? record : null} label="Packed article record" />
 							<WindowCoverage span={coverage(queries.failureMixQuery)} common={packedWindow} />
 							<FailureMix rows={rows(queries.failureMixQuery)} ruleRows={rows(queries.failedRuleQuery)}
 								nativeState={panelState(queries.failureMixQuery)} rulesState={panelState(queries.failedRuleQuery)}

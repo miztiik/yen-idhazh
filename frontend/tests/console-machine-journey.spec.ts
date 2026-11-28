@@ -1,7 +1,6 @@
 /** One shipped Hardware journey and its independent native transport/publication boundaries. */
 import { expect, test, type Page } from './support/browser';
 import { renderFrameCss } from '../scripts/build-frame-css.mjs';
-import { WINDOW_PREFERENCE_KEY } from '../src/lib/console/window-preference';
 
 const PANELS = [
 	'slower-machines',
@@ -18,23 +17,7 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	const arrived: string[] = [];
 	const privateRequests: string[] = [];
 	const errors: string[] = [];
-	const storageWarnings: string[] = [];
 	const nativeRequests: string[] = [];
-	page.on('console', (message) => {
-		if (message.type() === 'warning' && message.text().includes('Window preference could not')) storageWarnings.push(message.text());
-	});
-	await page.addInitScript((key) => {
-		const read = Storage.prototype.getItem;
-		const write = Storage.prototype.setItem;
-		Storage.prototype.getItem = function (name) {
-			if (name === key) throw new DOMException('Storage read denied.', 'SecurityError');
-			return read.call(this, name);
-		};
-		Storage.prototype.setItem = function (name, value) {
-			if (name === key) throw new DOMException('Storage write denied.', 'QuotaExceededError');
-			return write.call(this, name, value);
-		};
-	}, WINDOW_PREFERENCE_KEY);
 	page.on('response', (response) => {
 		if (NATIVE.test(response.url()) && response.status() === 200) arrived.push(response.url());
 		if (response.status() === 404) errors.push(`404: ${new URL(response.url()).pathname}`);
@@ -49,7 +32,7 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await page.goto('/console/machine/');
 	await settled(page);
 	await expect(page.locator('#console-route-title')).toHaveText('Hardware');
-	await expect(page.locator('[data-window-status]')).toContainText('20 Aug 2026');
+	await expect(page.locator('[data-record-window]')).toContainText('20 Aug 2026');
 	await expect(page.locator('[data-console-rail]')).toHaveCSS('position', 'sticky');
 	const shellWidth = await page.locator('.frame').evaluate((node) => {
 		const shell = node.querySelector('.console-shell')!;
@@ -58,7 +41,7 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 		return {
 			viewport: innerWidth, frame: frame.width,
 			content: node.querySelector('.console-main')!.getBoundingClientRect().width,
-			available: frame.width - 2 * parseFloat(getComputedStyle(node).paddingInlineStart) -
+			available: shell.getBoundingClientRect().width -
 				rail.getBoundingClientRect().width - parseFloat(getComputedStyle(shell).columnGap)
 		};
 	});
@@ -307,10 +290,13 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(page.locator('.console-toolbar')).toBeInViewport();
 	expect((await page.locator('.console-toolbar').boundingBox())!.y).toBeCloseTo(0, 0);
 	const dates = page.locator('[data-console-data-dates] > summary');
-	await expect(dates).toBeInViewport();
+	await expect(dates).not.toBeInViewport();
+	await expect(page.locator('[data-console-window-line]')).toBeInViewport();
+	await expect(page.locator('[data-console-window-line]')).toHaveText('Window: 7 days (UTC)');
+	await dates.scrollIntoViewIfNeeded();
 	await dates.focus();
 	await page.keyboard.press('Enter');
-	await expect(page.locator('[data-window-status]')).toBeInViewport();
+	await expect(page.locator('[data-console-data-dates]')).toHaveAttribute('open', '');
 	await page.keyboard.press('Enter');
 	await expect(page.locator('[data-console-data-dates]')).not.toHaveAttribute('open', '');
 	await page.screenshot({ path: test.info().outputPath('console-sticky-narrow-light.png') });
@@ -329,8 +315,6 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
 	await expect(page).toHaveTitle(/Hardware/);
 	expect(nativeRequests, 'returning to Hardware reuses the loaded native files').toEqual(beforeHardwareReturn);
-	expect(storageWarnings.some((message) => message.includes('could not be read'))).toBe(true);
-	expect(storageWarnings.some((message) => message.includes('could not be saved'))).toBe(true);
 
 	const before = Number(await plot.locator('line[stroke="var(--chart-grid)"]').first().getAttribute('x1'));
 	const substitution = await page.addStyleTag({ content: await renderFrameCss({
@@ -404,7 +388,7 @@ test('an unpublished serving ledger leaves the host count, legacy speed and arti
 	await page.goto('/console/machine/');
 	await missing;
 	await settled(page);
-	await expect(page.locator('[data-window-status]')).toContainText('20 Aug 2026');
+	await expect(page.locator('[data-record-window]')).toContainText('20 Aug 2026');
 	await expect(page.locator('[data-panel-query="article-cost"]')).toHaveAttribute('data-machine-panel-state', 'ok');
 	await page.locator('[data-fleet-square]').last().click();
 	const newest = page.locator('[data-fleet-jobs="2026-08-20"]');

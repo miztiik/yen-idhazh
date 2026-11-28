@@ -104,16 +104,20 @@
 			needChosen ? ('from' in y ? sliceOnce(whyChosenQuery, y) : Promise.resolve(y)).then((answer) => { if (turn === generation) chosenAnswer = answer; }) : null
 		]);
 	}
-	function monthsFor(): number { return 0; }
+	const record = $derived({
+		asked: windowDays,
+		first: reach?.ledgers['item-health']?.state === 'ok' ? reach.ledgers['item-health'].first : null,
+		through: reach?.through ?? null
+	});
 </script>
 
 <svelte:head><title>Voices &mdash; Console &mdash; {data.ui.site_title}</title></svelte:head>
 <RouteStatus route="voices" {answers} days={windowDays} through={reach?.through ?? null} shimmerAfterMs={console.shimmer_after_ms} onRetry={() => void ask(true)}>
-	<WindowControlSource route="voices" days={windowDays} presets={console.window_presets} {monthsFor} {busy} {ready}
-		record={{ asked: windowDays, first: reach?.ledgers['item-health']?.state === 'ok' ? reach.ledgers['item-health'].first : null, through: reach?.through ?? null }} onChange={show}/>
+	<WindowControlSource route="voices" days={windowDays} presets={console.window_presets} {busy} {ready} onChange={show}/>
 	<PanelGroup id={config.panel_groups[0].id} title={config.panel_groups[0].title} panels={config.panel_groups[0].panels.length}>
 		<SourceHealthPanel {census} width={console.chart_width} height={console.chart_height}/>
 		<FeedsFailedPanel days={windowDays} view={failed} {fallback} panelState={feedPanelState} articleState={stateOf(feedsAnswer)}
+			record={feedsAnswer !== 'pending' && (feedsAnswer.state === 'ok' || feedsAnswer.state === 'quiet') ? record : null}
 			width={console.chart_width} height={console.chart_height} tileMinPx={console.tile_min_px} readoutMaxShare={data.chart.readout_max_share} minAttempts={console.min_attempts_for_rate} notes={evidenceOf(feedsAnswer, span)} feedNotes={feedReadNotes(data.feedInput, span)}/>
 		<FetchTimePanel days={windowDays} view={times} panelState={stateOf(fetchAnswer)} width={console.chart_width} height={console.chart_height} readoutMaxShare={data.chart.readout_max_share} notes={evidenceOf(fetchAnswer, fetchSpan)}/>
 		<RetiringPanel strip={data.retiring} drawing={retirement} cap={console.source_rows} readoutMaxShare={data.chart.readout_max_share} width={console.chart_width} height={console.chart_height}/>
