@@ -45,6 +45,12 @@ expressions still run, but SQL naming unavailable repository tables fails.
 
 ## Browser questions
 
+The reserved workbench names registry startup separately from running a
+question. Before Run, the result stays idle, including when a link filled the
+editor. While a question is running, Table names the query and Chart uses the
+[shared waiting frame](../../concepts/console-design/how-a-console-chart-gets-its-data.md#6-a-panel-degrades-it-never-white-screens).
+Switching tabs on a settled answer uses its held rows, without a new read.
+
 Saved questions and recent runs stay in this browser. They are not committed
 queries or shared server state. The configured saved-question and history caps
 bound each list. If storage fails, the page says so and does not present Save or

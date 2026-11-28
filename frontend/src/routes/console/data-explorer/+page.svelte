@@ -4,6 +4,7 @@
 	import { useWindowChoice } from '$lib/console/window-slot';
 	import { createLedgerReader, explorerBaseUrl, type AskResult, type Column, type DateStamp, type FetchCost, type LedgerName, type LedgerReader, type Row, type SpanCost, type SpanGap } from '$lib/data/ledger';
 	import Panel from '$lib/components/Panel.svelte';
+	import Reserved from '$lib/components/Reserved.svelte';
 	import ChoiceTiles from '$lib/components/ChoiceTiles.svelte';
 	import WindowControl from '$lib/components/WindowControl.svelte';
 	import Notice from '$lib/components/Notice.svelte';
@@ -206,10 +207,11 @@
 
 	function statusLine(): string {
 		const currentAnswer = sql === answeredSql;
+		if (running) return 'Preparing the SQL tables and running the question.';
+		if (refreshing && registry === null && registryError === null) return 'Loading the table registry.';
 		if (keepNotice !== null) return statusSentence({ state: 'notice', notice: keepNotice }, data.number_format);
 		if (linkNotices.length > 0) return statusSentence({ state: 'link', linkNotices }, data.number_format);
 		if (importing) return 'Inspecting the local Parquet file. Nothing is uploaded.';
-		if (running) return 'Preparing the SQL tables and running the question.';
 		if (costing) return statusSentence({ state: 'costing' }, data.number_format);
 		if (currentAnswer && result?.state === 'ok' && lastRead !== null) {
 			return statusSentence({ state: 'answered', ms: lastMs, read: lastRead }, data.number_format);
@@ -755,7 +757,8 @@
 					</div>
 					<QueryEditor value={sql} maxChars={config.query_max_chars} lines={editorLines} onInput={(value) => { sql = value; if (linkNotices.some((notice) => notice.includes('came from a link'))) linkNotices = []; void updateCost(); }} onRun={run} />
 				</div>
-				<RunStatus text={statusText} lines={readoutLines} tone={statusTone} href={answerLink} files={lastRead?.files ?? cost.files} bytes={lastRead?.bytes ?? cost.bytes} />
+				<RunStatus text={statusText} lines={readoutLines} tone={statusTone} href={answerLink}
+					files={lastRead?.files ?? cost.files} bytes={lastRead?.bytes ?? cost.bytes} />
 			</div>
 			<details data-workbench-region="columns" class="rail-region" bind:open={columnsOpen}>
 				<summary>{columnLabel} ({ledgerColumns.length})</summary>
@@ -808,7 +811,7 @@
 		<h2 class="sr-only">The answer</h2>
 		{#key running ? 'loading' : result?.state ?? 'idle'}
 			{#if running}
-				<div class="answer-state shimmer" data-state="loading"></div>
+				<div class="answer-state" data-state="loading" aria-busy="true">Running the question...</div>
 			{:else if result === null}
 				<div class="answer-state" data-explorer-idle>{explorerIdleSentence()}</div>
 			{:else if result.state === 'ok'}
@@ -851,7 +854,10 @@
 {#snippet chartState()}
 	{#key running ? 'loading' : result?.state ?? 'idle'}
 		{#if running}
-			<div class="answer-state shimmer" data-state="loading"></div>
+			<Reserved panelState="loading" height={data.console.chart_height} width={data.console.chart_width}
+				name="data-explorer-shape" label="The answer, drawn" localShimmerAfterMs={data.console.shimmer_after_ms}>
+				{#snippet children()}{/snippet}
+			</Reserved>
 		{:else if result === null}
 			<div class="answer-state" data-explorer-idle>Run a question, and its answer can be drawn here.</div>
 		{:else if result.state === 'quiet'}
@@ -1040,7 +1046,6 @@
 	.warn { color: var(--band-low); }
 	.answer-state { min-block-size: 0; block-size: 100%; display: grid; place-items: center; padding: var(--space-6); color: var(--color-text-secondary); background: var(--tint-neutral); }
 	.answer-state pre { max-inline-size: 100%; overflow-x: auto; white-space: pre; font-family: var(--font-data); color: var(--code-string); }
-	.shimmer { background: linear-gradient(90deg, var(--color-surface) 0%, var(--color-surface-raised) 50%, var(--color-surface) 100%); }
 	.question-grid.wide { grid-template-columns: minmax(12rem, 1fr) minmax(0, 4fr) minmax(12rem, 1fr); grid-template-rows: 1fr; }
 
 	/* A region's content never sets its size: a long ledger list, a long

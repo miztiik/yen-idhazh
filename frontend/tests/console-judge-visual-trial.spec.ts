@@ -53,6 +53,38 @@ test('draws exact intervals and proportions without confusing a new bound with t
 	expect(drawing.guides[0].at(-1)).toMatchObject({ y: drawing.axis.scale(0.7), decision: drawing.axis.scale(0.68) });
 });
 
+test('a pending draw query reserves the plot without pretending to have recorded bounds', async ({}, info) => {
+	const compile = serverCompiler(info.outputPath('draw-wait'));
+	const href = (file: string) => pathToFileURL(resolve(file)).href;
+	const rewrites: Rewrite[] = ['charts/frame', 'charts/label-context', 'charts/readout', 'charts/readout-view',
+		'charts/skeleton', 'charts/d3/scoreIntervals', 'console/judge-draw', 'console/judge-observations', 'console/waiting',
+		'format', 'number-format'].map((file) => [`$lib/${file}`, href(`src/lib/${file}.ts`)]);
+	for (const file of ['components/Panel', 'components/Reserved', 'components/ChartReadout', 'charts/d3/ScoreIntervals']) {
+		const name = file.split('/').at(-1)!;
+		rewrites.push([`$lib/${file}.svelte`, href(await compile(`src/lib/${file}.svelte`, name, [
+			...rewrites, ['./axis', href('src/lib/charts/d3/axis.ts')]
+		]))]);
+	}
+	const route = 'src/routes/console/judgement';
+	const module = await compile(`${route}/JudgeDrawIntervals.svelte`, 'JudgeDrawIntervals', [
+		...rewrites, ['./judge-trial-style', href(`${route}/judge-trial-style.ts`)]
+	]);
+	const { default: chart } = await import(href(module));
+	const plot = (answer: unknown) => renderConfigured(chart, { props: {
+		calendar: [now.date], selected: now.date, rows: new Map(), fit: null, answer, reach: { state: 'missing' },
+		knobs: { chart_width: 520, chart_height: 220, shimmer_after_ms: 400 },
+		chart: { number_format: numberFormat, tick_density: 6 }, contextShare: null,
+		onPick: () => undefined, onRetry: () => undefined
+	} }).body;
+	const waiting = plot('pending');
+	expect(waiting).toContain('data-reserved="judge-draw-intervals"');
+	expect(waiting).toContain('aria-busy="true"');
+	expect(waiting).not.toContain('data-chart-type="scoreIntervals"');
+	const failed = plot({ state: 'unreachable', fault: null });
+	expect(failed).not.toContain('aria-busy="true"');
+	expect(failed).toContain('Retry draw history');
+});
+
 test('daily coverage uses recorded outcomes, and never paints a refusal or unknown return as MAYBE', () => {
 	const summary = { pairs_drawn: 10, pairs_returned: 8, sample_tp: 2, sample_fp: 1, sample_fn: 1, sample_tn: 0 };
 	const draw = { ...summary, sample_status: 'measured', slice_outcomes: JSON.stringify({ slices: [

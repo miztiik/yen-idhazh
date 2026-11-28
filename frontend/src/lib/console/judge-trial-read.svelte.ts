@@ -3,7 +3,7 @@ import { daysBetween, windowOfDays, type TimeWindow } from '../charts/viewport';
 import type { LedgerReach, SliceResult } from '../data/ledger';
 import { readSession } from '../data/read-session';
 import { whenNear } from '../reveal';
-import { retryAsks, type PanelQuery, type Range } from './queries/window';
+import { heldSlice, retryAsks, type PanelQuery, type Range } from './queries/window';
 
 type Request = Range | LedgerReach | null;
 
@@ -40,6 +40,11 @@ export function useJudgeTrialAnswer(query: PanelQuery, select: () => Request, as
 		if (range === null || !('from' in range) || current === null) return;
 		let active = true;
 		const session = readSession();
+		const cached = heldSlice(query, range);
+		if (cached !== null) {
+			read = { key: current, answer: cached };
+			return;
+		}
 		read = null;
 		void ask(range).then((answer) => {
 			if (active && session === readSession()) read = { key: current, answer };
@@ -52,6 +57,7 @@ export function useJudgeTrialAnswer(query: PanelQuery, select: () => Request, as
 	});
 
 	return {
+		get requested() { return request !== null; },
 		get answer() {
 			if (request === null) return 'pending' as const;
 			if (!('from' in request)) return request;

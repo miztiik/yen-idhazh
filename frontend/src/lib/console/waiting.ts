@@ -19,6 +19,16 @@ export function chartWaitText(phase: ChartLoadPhase) {
 	return phase === 'reading' ? 'Loading chart data' : 'Preparing chart data';
 }
 
+export function scheduleChartWait(delay: number, show: () => void, shimmer: () => void) {
+	if (!Number.isFinite(delay) || delay < 0) throw new RangeError('The chart shimmer delay must be a nonnegative duration.');
+	const frame = requestAnimationFrame(show);
+	const timer = setTimeout(shimmer, delay);
+	return () => {
+		cancelAnimationFrame(frame);
+		clearTimeout(timer);
+	};
+}
+
 export const STATE_WORDS = {
 	quiet: 'Nothing recorded.',
 	missing: 'Not published yet.',
