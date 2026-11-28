@@ -64,18 +64,11 @@ export function recordWindowBounds(record: RecordWindow | null) {
 }
 
 /** Freshness is anchored on the returned record, never on the current clock. */
-export function recordWindowSentence(record: RecordWindow, label?: string): string {
+export function recordWindowSentence(record: RecordWindow, label: string): string {
 	const bounds = recordWindowBounds(record);
 	if (bounds === null) return '';
 	const days = daysBetween(bounds.start, bounds.end);
-	if (label !== undefined) {
-		return `${label}: ${utcSpan(bounds)}.${days < record.asked ? ` ${days} of ${record.asked} requested days are available.` : ''}`;
-	}
-	const start = Date.parse(`${record.first}T00:00:00Z`);
-	const shown = `Showing ${days} ${days === 1 ? 'day' : 'days'}, to ${shortDate(bounds.end)}.`;
-	if (days >= record.asked) return shown;
-	const fills = new Date(start + (record.asked - 1) * 86_400_000).toISOString().slice(0, 10);
-	return `${shown} The record starts on ${shortDate(bounds.start)}; the ${record.asked}-day window fills on ${shortDate(fills)}.`;
+	return `${label}: ${utcSpan(bounds)}.${days < record.asked ? ` ${days} of ${record.asked} requested days are available.` : ''}`;
 }
 
 export function quietSentence(days: number, widen: number | null): string {

@@ -8,8 +8,8 @@ not zero, so a settings change on a day without a reading still has its place.
 Private published-count panels keep their published-day window while native reads are pending.
 Native reads start independently; request epochs prevent late windows replacing
 the current one.
-Native record limitations sit after the failure plot. Source windows remain
-separate in the shared date line, without repeated introductory prose.
+Native record limitations sit after the failure plot. Published and packed
+reach are named beside the evidence that uses them.
 The retained run-square cut wording is tested on that actual component with
 independent capped and uncapped records; no item-ledger cut identities cross
 the native page's private manifest boundary.
@@ -20,8 +20,7 @@ compression and identity-list oracles mount the actual retained components,
 not retired route UI. There is no restored cross-route panels/capture matrix.
 
 The retained timing and histogram plots name their actual drawing elements for
-the shared chart checks. Timeline rows name their actual bar frames. The first published-count card is the route verdict;
-its date axis names the same calendar that its bars draw.
+the shared chart checks. Timeline rows name their actual bar frames.
 
 `/console/` answers two questions: did the runs work, and what each stage cost.
 This page holds its native stage and cost readings and its private run figures.
@@ -67,8 +66,7 @@ item failure populations.
 
 The private refusal view ends on its own newest recorded attempt date, keeping
 internal missing days rather than padding to the published-count endpoint.
-Its visible packed-attempt bounds qualify the chart. The source-labelled
-date line does not claim that every panel ends on the main item-health date.
+Its visible packed-attempt bounds qualify the chart.
 
 **Article age at processing start** measures the source's feed-stated publication time
 to the successful item's recorded work start, not to publication by this site.
@@ -102,8 +100,9 @@ inferred article timestamp is not treated as a measured age. With scripts
 disabled, native frames explicitly say the article record needs JavaScript;
 private published-day marks remain in the document.
 
-At a glance is the sole route verdict; run health remains its own comparison.
-Both published-count cards print a measured UTC date axis, using `dayTicks` and
+At a glance is an unboxed heading above two equal publication cards. Articles
+comes first when there is room for only one card per row. Both cards print a
+measured UTC date axis, using `dayTicks` and
 the actual bar centers, configured density and label metrics. Tick space is
 reserved below the unchanged bar area. Multi-day windows retain their real
 endpoints; a one-day window has one centered date. The cards have no `in these
@@ -118,9 +117,8 @@ with real held responses and planted serial requests proving the distinction.
 Native readout headings spell dates for readers and declare that their inputs
 are fetched. Private strips remain prerendered. The site-cost horizon states
 both measured rates and the Pages cap; its signed size delta names the selected
-span. Shared legacy month-price and reserved-tint contracts are still tested on
-their retained real components, while the route's waiting and retry tests hold
-its declared native index. A clipped native calendar is not widened with
+span. The route's waiting and retry tests hold its declared native index.
+A clipped native calendar is not widened with
 invented pre-record days to satisfy a legacy telemetry oracle.
 
 Private payload-size rates require the immediately preceding manifest and the
@@ -241,14 +239,12 @@ second card. The fixed-reference daily speed comparison belongs to
 
 ## Run health is one panel: the day's articles, and every run under them
 
-`At a glance` is the route's first panel and its verdict. Its private count cards
-compare articles published with visuals published over the same days. `Run health`
+The publication cards compare articles and visuals published over the same days. `Run health`
 follows it and compares the day's delivery with the runs that tried it. It
 draws two figures on one day axis, and they answer one question between them -
 did each day's runs deliver.
 
-1. **`Articles published against planned`**, a heading and a caption over a chart:
-   three bars a day - planned, published, failed - on the left axis, and the
+1. **The daily bars** show planned, published, and failed on the left axis, and the
    share published as a line on a right axis fixed at 0 to 100 percent. A day
    nothing was planned on is tinted. Under 480 px of drawing the chart keeps the
    planned bar and the line.
@@ -256,8 +252,9 @@ did each day's runs deliver.
    bottom. A day's squares stand directly under that day's bars, 8 px
    (`--space-2`) below the chart's date row, with nothing between.
 
-One readout sits under both. The keyboard instructions and square scoring
-rules are accessible descriptions on the figures, not visible paragraphs.
+One heading and explanation introduce both figures. One readout sits under
+both. Keyboard instructions and square scoring rules remain accessible on the
+figures; a touch hint points to the standing reading.
 
 - **Both figures take their x from one function.** `daySlots` in
   [../../../frontend/src/lib/charts/day-slots.ts](../../../frontend/src/lib/charts/day-slots.ts)

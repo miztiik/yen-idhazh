@@ -1,8 +1,7 @@
 <script lang="ts">
 	/** Choose the shared console window from the configured radio presets.
 	 * Null leaves every tile unchecked for a custom span. The visible D suffix
-	 * is expanded in each accessible name; WindowStatus holds reach and fetch
-	 * costs so changing that text cannot resize a control.
+	 * is expanded in each accessible name.
 	 */
 	import { plural } from '$lib/format';
 	import ChoiceTiles from './ChoiceTiles.svelte';
@@ -12,7 +11,7 @@
 		presets,
 		busy = false,
 		ready = false,
-		statusId = 'window-control-status',
+		statusId = null,
 		compact = false,
 		onChange
 	}: {

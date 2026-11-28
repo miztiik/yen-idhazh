@@ -82,6 +82,7 @@ test('a reader loads real ledgers, queries them, and draws the answer', async ({
 	});
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await openExplorer(page, PINNED);
+	await expect(page.locator('[data-console-window-line]')).toHaveText('Window: 14 days (UTC)');
 	await chooseExplorerQuestion(
 		page,
 		['selected-articles', 'host-fingerprint'],
@@ -97,6 +98,12 @@ test('a reader loads real ledgers, queries them, and draws the answer', async ({
 	await expect(page.locator('[data-explorer-columns]')).toContainText('"published"');
 	await runExplorer(page);
 	await expectAnswer(page, 'table');
+	const span = page.locator('#data-explorer-rows').getByText(/Read from \d+ UTC days/);
+	const executed = (await span.innerText()).match(/Read from \d+ UTC days[^.]+\./)?.[0];
+	expect(executed).toBeDefined();
+	await page.getByLabel('From (UTC)').fill('2026-10-19');
+	await page.getByLabel('To (UTC)').fill('2026-10-20');
+	await expect(span).toContainText(executed!);
 	expect(await tableRows(page)).toEqual([
 		['2026-10-19', '1', '4', 'Caf\u00e9 \u6771\u4eac'],
 		['2026-10-20', '1', '4', 'Caf\u00e9 \u6771\u4eac']
@@ -113,6 +120,7 @@ test('a reader loads real ledgers, queries them, and draws the answer', async ({
 	await expect(page.locator('html')).toHaveAttribute('data-theme', themeBefore === 'light' ? 'dark' : 'light');
 
 	await page.getByRole('tab', { name: 'Chart' }).click();
+	await expect(page.locator('[data-answer-span]')).toHaveText(executed!);
 	await page.locator('[data-shape-choice="partsOfOne"]').click();
 	await expect(page.locator('[data-shape-choice="partsOfOne"] input')).toBeChecked();
 	const chart = page.locator('[data-chart-type="partsOfOne"][data-chart-name="data-explorer-shape"]');

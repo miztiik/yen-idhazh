@@ -33,12 +33,6 @@
 		choice.select(days);
 	}
 
-	/** The built-in grouping evidence has no month-file cost. Judge reads use
-	 * the ledger's existing bounded query door, not priced month shards. */
-	function monthsFor(): number {
-		return 0;
-	}
-
 	const publishedWindow = $derived(windowFromDates(data.merges.map((day) => day.date), windowDays));
 	const viewport = $derived(publishedWindow ?? windowOfDays(data.windowDay, windowDays, 'right'));
 	const markNotes = $derived(judgementEvidence(data.holdout.read, data.holdout.reach, data.holdout.reach));
@@ -57,12 +51,11 @@
 
 <JudgeObservations {viewport} {windowDays} group={observations} {rules} knobs={console} chart={data.chart}>
 	{#snippet published()}
-		<WindowControlSource route="judgement" days={windowDays} {presets} {monthsFor} {ready}
-			{publishedWindow} onChange={show} />
+		<WindowControlSource route="judgement" days={windowDays} {presets} {ready} onChange={show} />
 		<PanelGroup id={grouping.id} title={grouping.title} panels={grouping.panels.length}>
 			{#each grouping.panels as id (id)}
 				{#if id === 'merged-stories'}
-					<MergedStoriesPanel days={data.merges} {viewport}
+					<MergedStoriesPanel days={data.merges} {viewport} {publishedWindow}
 						height={console.chart_height} width={console.chart_width}
 						tickDensity={data.chart.tick_density} readoutMaxShare={data.chart.readout_max_share} />
 				{:else if id === 'holdout-margin'}

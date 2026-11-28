@@ -13,7 +13,7 @@ import { formatNumber, numberFormat } from './support/number-format';
 import { consoleConfig } from '../src/lib/server/config';
 import { shortDate } from '../src/lib/format';
 import { ITEM_HEALTH_COLUMNS, SCORE_COLUMNS } from '../src/lib/server/ledger-rows';
-import { hydrated, setWindow, routeHref } from './support/console-window/controls';
+import { defaultDays, hydrated, setWindow, routeHref } from './support/console-window/controls';
 import { THROUGH, FIRST, dayBefore, nativeRow, timedRow, packedPipelines, servePipelines, settled } from './support/pipelines-ledgers';
 
 const cases = [
@@ -46,7 +46,7 @@ for (const one of cases) {
 		await hydrated(page);
 		await setWindow(page, 90);
 		await settled(page);
-		await expect(page.locator('[data-window-status]')).toHaveText('Main packed window: 18 Mar 2030 - 15 Jun 2030 UTC.');
+		await expect(page.locator('[data-record-window]')).toContainText('18 Mar 2030 - 15 Jun 2030 UTC.');
 		for (const preset of [1, 7]) {
 			await setWindow(page, preset);
 			await settled(page);
@@ -226,27 +226,28 @@ test('denied local and session storage cannot stop native loads or window change
 
 test('a late wide-window completion cannot replace a newer short request or its record beginning', async ({ page }) => {
 	await servePipelines(page, roots.get(cases[0].state)!);
-	await page.addInitScript(() => localStorage.setItem('idhazh:console-window', '1'));
+	await page.goto('/console/');
+	await hydrated(page);
+	await settled(page);
+	await setWindow(page, 1);
+	await settled(page);
 	let release!: () => void;
 	const held = new Promise<void>((resolve) => release = resolve);
 	let requested = false;
-	const older = dayBefore(THROUGH, 6);
+	const older = dayBefore(THROUGH, defaultDays());
 	await page.route((url) => url.pathname.endsWith(`/state/compact/item-health/daily/${older.replaceAll('-', '/')}.parquet`), async (route) => {
 		requested = true;
 		await held;
 		await route.fallback();
 	});
-	await page.goto('/console/');
-	await hydrated(page);
-	await settled(page);
-	await setWindow(page, 7);
+	await setWindow(page, 30);
 	await expect.poll(() => requested).toBe(true);
 	await setWindow(page, 1);
 	await settled(page);
 	release();
 	await expect(page.locator('[data-duration-cohort]')).toContainText('1 of 3 recorded item clocks');
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '1');
-	await expect(page.locator('[data-window-status]')).toHaveText('Main packed window: 15 Jun 2030 UTC.');
+	await expect(page.locator('[data-record-window]')).toHaveAttribute('data-range-from', THROUGH);
 });
 
 test('lagging native endpoints do not move private published-day evidence', async ({ page }, info) => {
@@ -278,9 +279,9 @@ test('lagging native endpoints do not move private published-day evidence', asyn
 	await expect(page.locator('[data-glance]')).toHaveAttribute('data-range-to', publishedDay);
 	await expect(page.locator('[data-console-standing]')).toHaveText('');
 	await page.locator('[data-console-data-dates] > summary').click();
-	await expect(page.locator('[data-window-status]')).toHaveText(`Main packed window: ${shortDate(nativeWeek.start)} - ${shortDate(nativeThrough)} UTC.`);
+	await expect(page.locator('[data-record-window]')).toContainText(`${shortDate(nativeWeek.start)} - ${shortDate(nativeThrough)} UTC.`);
 	await expect(page.locator('[data-private-window]')).toHaveAttribute('data-range-to', publishedDay);
-	await expect(page.locator('[data-private-window]')).toContainText('Published charts:');
+	await expect(page.locator('[data-private-window]')).toContainText('Published days:');
 	await expect(page.locator('[data-console-data-dates]')).toContainText('not live raw files');
 	await expect(page.locator('[data-windowed="item-time-split"] [data-coverage-exception]')).toHaveCount(0);
 	const writeCoverage = page.locator('[data-console-panel-id="write-cost"] [data-coverage-exception]');
@@ -309,14 +310,14 @@ test('lagging native endpoints do not move private published-day evidence', asyn
 	await settled(page);
 	await expect(page.locator('[data-private-window]')).toHaveAttribute('data-range-from', publishedDay);
 	await expect(page.locator('[data-private-window]')).toHaveAttribute('data-range-to', publishedDay);
-	await expect(page.locator('[data-window-status]')).toHaveText(`Main packed window: ${shortDate(nativeThrough)} UTC.`);
+	await expect(page.locator('[data-record-window]')).toHaveAttribute('data-range-to', nativeThrough);
 	await expect(page.locator('[data-windowed="item-time-split"] [data-coverage-exception]')).toHaveCount(0);
 	await expect(page.locator('[data-console-panel-id="article-age"] h2')).toHaveText('Article age at processing start');
 	await page.locator('a[href*="/console/model/"]').first().click();
 	await expect(page.locator('[data-console-panels="model"]')).not.toHaveAttribute('data-route-state', 'loading');
 	await expect(page.locator('[data-private-window]')).toHaveAttribute('data-range-from', publishedDay);
 	await expect(page.locator('[data-private-window]')).toHaveAttribute('data-range-to', publishedDay);
-	await expect(page.locator('[data-window-status]')).toHaveAttribute('data-range-to', scoreThrough);
+	await expect(page.locator('[data-record-window]')).toHaveAttribute('data-range-to', scoreThrough);
 	await expect(page.locator('[data-model-query="model-throughput"] [data-coverage-exception]')).toHaveCount(0);
 	const itemCoverage = page.locator('[data-model-query="item-cost"] [data-coverage-exception]');
 	await expect(itemCoverage).toHaveCount(1);

@@ -116,18 +116,10 @@
 	let squares = $state<{ reveal: (index: number) => void } | undefined>();
 </script>
 
-<h3 class="run-health-heading">Articles published against planned</h3>
-<p class="run-health-caption">
-	Planned and failed are totals across the day's runs. Published counts each article once, and
-	only if it reached readers. So the line can be lower than the run squares suggest.
-	{#if coverageNote}
-		<span
-			data-coverage-note="run-yield"
-			data-coverage-days={covered.days}
-			data-coverage-measured={covered.measured}>{coverageNote}</span
-		>
-	{/if}
-</p>
+{#if coverageNote}
+	<p class="run-health-caption" data-coverage-note="run-yield"
+		data-coverage-days={covered.days} data-coverage-measured={covered.measured}>{coverageNote}</p>
+{/if}
 
 <div data-readout-columns={readout.columns.length} data-run-health-figures
 	data-chart={!load.empty || runs > 0 ? 'run-health' : undefined}>
@@ -188,14 +180,6 @@
 </div>
 
 <style>
-	.run-health-heading {
-		margin: 0;
-		font-size: var(--text-base);
-		line-height: var(--leading-base);
-		font-weight: 600;
-		color: var(--color-text);
-	}
-
 	.run-health-caption {
 		margin-block-start: var(--space-1);
 		font-size: var(--text-sm);
