@@ -1,7 +1,8 @@
-"""Which load and prompt readings did one model server actually report?"""
+"""Which serving measurements did one model server actually report?"""
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 from dataclasses import dataclass
@@ -19,6 +20,9 @@ _LOADING: Final = "load_model: loading model "
 _LOADED: Final = "llama_server: model loaded"
 PROMPT_TOKENS: Final = "llamacpp:prompt_tokens_total"
 PROMPT_SECONDS: Final = "llamacpp:prompt_seconds_total"
+GENERATION_TOKENS: Final = "llamacpp:tokens_predicted_total"
+GENERATION_SECONDS: Final = "llamacpp:tokens_predicted_seconds_total"
+LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,34 +56,55 @@ def legacy_model_load_ms(text: str | None) -> float | None:
     return None
 
 
-def server_prompt_totals(text: str | None) -> tuple[int | None, float | None]:
-    """Decode the original wire totals without rounding a count or inventing a zero."""
+def _read_totals(
+    text: str | None, token_series: str, second_series: str,
+) -> tuple[int | None, float | None]:
     found: dict[str, str] = {}
     for line in (text or "").splitlines():
         series, _, value = line.strip().partition(" ")
-        if series in (PROMPT_TOKENS, PROMPT_SECONDS):
+        if series in (token_series, second_series):
             if series in found:
                 raise ValueError(f"duplicate {series}")
             found[series] = value.strip()
     tokens = None
-    if PROMPT_TOKENS in found:
+    if token_series in found:
         try:
-            count = Decimal(found[PROMPT_TOKENS])
+            count = Decimal(found[token_series])
         except InvalidOperation:
-            raise ValueError(f"invalid {PROMPT_TOKENS}") from None
-        if not count.is_finite() or not 0 <= count <= (1 << 53) - 1 or count % 1:
-            raise ValueError(f"invalid {PROMPT_TOKENS}: expected a nonnegative safe integer")
+            raise ValueError(f"invalid {token_series}") from None
+        if (
+            not count.is_finite()
+            or not 0 <= count <= (1 << 53) - 1
+            or count != count.to_integral_value()
+        ):
+            raise ValueError(f"invalid {token_series}: expected a nonnegative safe integer")
         tokens = int(count)
-    seconds = float(found[PROMPT_SECONDS]) if PROMPT_SECONDS in found else None
+    try:
+        seconds = float(found[second_series]) if second_series in found else None
+    except ValueError:
+        raise ValueError(f"invalid {second_series}") from None
     if seconds is not None and (not math.isfinite(seconds) or seconds < 0):
-        raise ValueError(f"invalid {PROMPT_SECONDS}")
+        raise ValueError(f"invalid {second_series}")
     return tokens, seconds
 
 
-def _prompt_pair(text: str) -> PromptTotals | None:
-    """A pair is usable only when this one response contains both raw counters."""
-    tokens, seconds = server_prompt_totals(text)
-    return PromptTotals(tokens, seconds) if tokens is not None and seconds is not None else None
+def server_prompt_totals(text: str | None) -> tuple[int | None, float | None]:
+    """Keep the original prompt readings available separately for legacy diagnostics."""
+    return _read_totals(text, PROMPT_TOKENS, PROMPT_SECONDS)
+
+
+def _complete_pair(
+    tokens: int | None, seconds: float | None,
+) -> tuple[int | None, float | None]:
+    return (tokens, seconds) if tokens is not None and seconds is not None else (None, None)
+
+
+def _generation_pair(text: str) -> tuple[int | None, float | None]:
+    try:
+        return _complete_pair(*_read_totals(text, GENERATION_TOKENS, GENERATION_SECONDS))
+    except ValueError as error:
+        LOG.warning("Model serving generation counters unavailable: %s", error)
+        return None, None
 
 
 def serving_measurement(
@@ -87,8 +112,9 @@ def serving_measurement(
     started_at: str | None = None, finished_at: str | None = None,
 ) -> dict[str, object] | None:
     """The pinned server reports no weights-only close marker or timer."""
-    totals = _prompt_pair(text)
-    if totals is None:
+    prompt_tokens, prompt_seconds = _complete_pair(*server_prompt_totals(text))
+    generation_tokens, generation_seconds = _generation_pair(text)
+    if prompt_tokens is None and generation_tokens is None:
         return None
     return {
         "task_kind": "model-serving",
@@ -97,8 +123,10 @@ def serving_measurement(
         "started_at": started_at,
         "finished_at": finished_at,
         "model_load_ms": None,
-        "server_prompt_tokens": totals.tokens,
-        "server_prompt_seconds": totals.seconds,
+        "server_prompt_tokens": prompt_tokens,
+        "server_prompt_seconds": prompt_seconds,
+        "server_generation_tokens": generation_tokens,
+        "server_generation_seconds": generation_seconds,
     }
 
 

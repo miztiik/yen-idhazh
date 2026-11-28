@@ -449,7 +449,7 @@ def capture_serving_observation(
         observation_unavailable("prompt_pair_invalid")
         return None
     if measurement is None:
-        observation_unavailable("prompt_pair_incomplete")
+        observation_unavailable("serving_pairs_incomplete")
     return measurement
 
 
