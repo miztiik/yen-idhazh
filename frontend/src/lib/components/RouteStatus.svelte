@@ -3,7 +3,7 @@
 	import { onMount, setContext, type Snippet } from 'svelte';
 	import type { ConsoleDestinationId } from '$lib/console/console-destinations';
 	import { tallyAsks, type QueryStanding } from '$lib/console/query-state';
-	import { chartWaitVisible, routeStanding } from '$lib/console/waiting';
+	import { chartWaitVisible, routeStanding, scheduleChartWait } from '$lib/console/waiting';
 
 	let {
 		route,
@@ -45,13 +45,7 @@
 			shimmer = false;
 			return;
 		}
-		if (!Number.isFinite(shimmerAfterMs) || shimmerAfterMs < 0) throw new Error('The route shimmer delay must be a nonnegative duration.');
-		const frame = requestAnimationFrame(() => { showWait = true; });
-		const timer = setTimeout(() => { shimmer = true; }, shimmerAfterMs);
-		return () => {
-			cancelAnimationFrame(frame);
-			clearTimeout(timer);
-		};
+		return scheduleChartWait(shimmerAfterMs, () => { showWait = true; }, () => { shimmer = true; });
 	});
 	const standing = $derived(tally.state === 'ok' ? settledSuffix : routeStanding({ ...tally, days, through, shimmer }));
 	const failedWhileLoading = $derived(loading && tally.unreachable > 0

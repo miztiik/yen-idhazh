@@ -16,6 +16,7 @@
 	data-workbench-region="status"
 	data-files={files}
 	data-bytes={bytes}
+	role="status"
 	aria-live="polite"
 	style={`--readout-lines:${lines}`}
 >

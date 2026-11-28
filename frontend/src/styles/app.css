@@ -529,7 +529,8 @@ html:has([data-surface='operator']) { scroll-padding-block-start: var(--console-
 	animation: shimmer var(--dur-shimmer) linear infinite;
 }
 
-[data-shimmer='on'] .loading {
+[data-shimmer='on'] .loading,
+[data-shimmer='on'].loading {
 	background-image: linear-gradient(
 		90deg,
 		transparent 0%,
@@ -592,7 +593,8 @@ html:has([data-surface='operator']) { scroll-padding-block-start: var(--console-
 	   holding a place"; what it stops saying is "and it is moving".
 	   This wins on specificity, not on order: (0,2,0) against the blanket's
 	   (0,0,0), with both marked important. */
-	[data-shimmer='on'] .loading {
+	[data-shimmer='on'] .loading,
+	[data-shimmer='on'].loading {
 		background-image: none !important;
 		animation: none !important;
 	}

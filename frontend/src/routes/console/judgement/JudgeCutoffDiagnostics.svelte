@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import DiagnosticGrid from '$lib/charts/d3/DiagnosticGrid.svelte';
 	import { diagnosticGrid } from '$lib/charts/d3/diagnosticGrid';
@@ -17,9 +18,10 @@
 	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
 	import { OUTCOME_STYLE } from './judge-trial-style';
 
-	let { selected, day, status, detail, ranking, chart, knobs }: {
+	let { selected, day, status, detail, ranking, chart, knobs, waiting }: {
 		selected: string; day: PairDay | undefined; status: string; detail: Row | null;
 		ranking: Row | null; chart: ChartConfig; knobs: ConsoleConfig;
+		waiting?: Snippet<[string, string]>;
 	} = $props();
 	let measured = $state<number | null>(null);
 	const frame = useChartFrame(() => chart);
@@ -80,6 +82,9 @@
 		data-model-rule="no" data-model-rule-name="judge-cutoff-trial" data-model-rule-none="The cutoffs follow the saved scorer and judge."
 		data-judge-digest={selected}>
 		<p class="intro" data-lede>{longDate(selected)} UTC. These readings compare the recorded sample with judge answers, not human labels or published merges.</p>
+		{#if waiting}
+			{@render waiting('judge-cutoff-trial', 'Judge and pipeline score decisions')}
+		{:else}
 		<section>
 			<h4>Judge outcome vs pipeline score zone</h4>
 			<p data-comparison="Two-order judge outcome against pipeline score zone.">Rows are judge outcomes. Columns are pipeline score zones.</p>
@@ -123,6 +128,7 @@
 				{/if}
 			{/if}
 		</section>
+		{/if}
 	</div>
 </Panel>
 

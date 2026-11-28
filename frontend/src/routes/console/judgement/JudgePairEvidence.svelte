@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Reserved from '$lib/components/Reserved.svelte';
 	import { datesOf, evidenceOf, rowsOf } from '$lib/console/voices/record';
 	import type { TimeWindow } from '$lib/charts/viewport';
 	import { judgeDayAbsence, type JudgeReading } from '$lib/console/judge-observations';
@@ -46,6 +47,9 @@
 		(range) => sliceOnce(judgePairTrialQuery, range));
 	const historyDays = $derived(judgePairDays(rowsOf(history.answer), readings));
 	const selectedAnswer = $derived(inWindow || !readings.has(selected) ? history.answer : day.answer);
+	const historyWaiting = $derived(near && (pairReach === null || (history.requested && history.answer === 'pending')));
+	const selectedWaiting = $derived(near && (pairReach === null ||
+		((inWindow || !readings.has(selected) ? history.requested : day.requested) && selectedAnswer === 'pending')));
 	const exactDay = $derived(inWindow ? historyDays.get(selected) : judgePairDays(rowsOf(day.answer), readings).get(selected));
 	const dates = $derived(span === null ? [] : datesOf(span));
 	const bands = $derived(judgeScoreBands(binCount));
@@ -53,25 +57,37 @@
 	const invalid = (outcome: PairDay | undefined) => outcome?.state === 'invalid' ? 'Did not arrive as a valid exact-attempt pair set.'
 		: outcome?.state === 'incomplete' ? 'Did not arrive: recorded pairs do not match the saved return count.' : null;
 	const dayNote = (date: string) => invalid(historyDays.get(date)) ?? judgeDayAbsence(date, history.answer, pairReach);
-	const status = $derived(history.answer === 'pending' ? 'Loading recorded pair verdicts...'
+	const status = $derived(!near ? 'This chart loads when it comes into view.'
+		: history.answer === 'pending' ? 'No dates are available for this comparison.'
 		: history.answer.state === 'ok' ? null : history.answer.state === 'quiet' ? 'No recorded pair verdicts in this span.'
 			: judgeDayAbsence(selected, history.answer, pairReach));
-	const selectedStatus = $derived(invalid(exactDay) ?? judgeDayAbsence(selected, selectedAnswer, pairReach));
+	const selectedStatus = $derived(!near ? 'This comparison loads when it comes into view.'
+		: selectedAnswer === 'pending' ? 'No recorded pair verdicts for the selected digest.'
+			: invalid(exactDay) ?? judgeDayAbsence(selected, selectedAnswer, pairReach));
 	const failed = $derived([history.answer, day.answer].some((answer) => answer !== 'pending' && answer.state === 'unreachable'));
 
 	function retry() {
 		if (pairReach?.state === 'unreachable') reachRetry++;
-		history.retry();
-		day.retry();
+		if (history.answer !== 'pending' && history.answer.state === 'unreachable') history.retry();
+		if (day.answer !== 'pending' && day.answer.state === 'unreachable') day.retry();
 	}
 </script>
 
 <div class="pair-trial" use:revealJudgeTrial={() => near = true}>
-	<JudgeVerdictHeatmaps {dates} {bands} days={historyDays} {selected} {status} {thin} {chart} {onPick} noteFor={dayNote} />
+	<JudgeVerdictHeatmaps {dates} {bands} days={historyDays} {selected} {status} {thin} {chart} {onPick} noteFor={dayNote}
+		waiting={historyWaiting ? wait : undefined} />
 	{#each notes as note}<p>{note}</p>{/each}
 	{#if failed}<button type="button" onclick={retry}>Retry recorded pair verdicts</button>{/if}
-	<JudgeCutoffDiagnostics {selected} day={exactDay} status={selectedStatus} {detail} {ranking} {chart} {knobs} />
+	<JudgeCutoffDiagnostics {selected} day={exactDay} status={selectedStatus} {detail} {ranking} {chart} {knobs}
+		waiting={selectedWaiting ? wait : undefined} />
 </div>
+
+{#snippet wait(name: string, label: string)}
+	<Reserved panelState="loading" height={knobs.chart_height} width={knobs.chart_width} {name} {label}
+		localShimmerAfterMs={knobs.shimmer_after_ms}>
+		{#snippet children()}{/snippet}
+	</Reserved>
+{/snippet}
 
 <style>
 	.pair-trial { grid-column: 1 / -1; min-inline-size: 0; }
