@@ -36,7 +36,7 @@ Table C - Proposed PRs
 | Id | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
 | C1 | 1 | Share the mounted window and clarify Console readings | - | A | DONE | shiny-enigma | - | - |
-| C2 | 2 | Explain Pipelines payload growth and failure reasons | 1 | B | PENDING | - | - | - |
+| C2 | 2 | Explain Pipelines payload growth and failure reasons | 1 | B | DONE | shiny-enigma | - | - |
 | C3 | 3 | Show Council steps and Gardener outcomes by UTC day | 1, 2 | C | PENDING | - | - | - |
 
 - Row 2 uses row 1's Pipelines route, cost-value styling and local coverage placement; both edit `frontend/src/routes/console/+page.svelte`, `frontend/src/lib/console/pipelines/SiteCostPerItem.svelte` and the Pipelines owning page.

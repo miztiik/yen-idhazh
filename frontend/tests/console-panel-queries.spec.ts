@@ -201,7 +201,7 @@ test('only Pipelines asks the shared failed-rule question and retains every reco
 	for (const stage of mix.stages) {
 		const ranking = failureRules(failureRuleRows(rows), { start: '2030-06-14', end: '2030-06-14' }, stage);
 		expect(ranking.failed).toBe(1);
-		expect(ranking.rules).toEqual([{ label: `${stage}-shape`, count: 1, daily: [1], last: '2030-06-14' }]);
+		expect(ranking.reasons).toEqual([{ key: `rule:${stage}-shape`, label: `Rule: ${stage}-shape`, count: 1, daily: [1], last: '2030-06-14' }]);
 	}
 });
 

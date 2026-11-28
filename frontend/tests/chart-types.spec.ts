@@ -273,7 +273,7 @@ test('cards require their semantic rule and explicit failure stages keep the nat
 	expect(picked).not.toContain('Fetch rule');
 	expect(picked).not.toContain('old-extract');
 	expect(picked.match(/type="radio"/g)?.length).toBe(2);
-	expect(picked).toContain('>Show rules for stage</legend>');
+	expect(picked).toContain('>Show reasons for stage</legend>');
 	const single = await draw('FailureList', { ...failure, ranking, stages: { options: ['extract'], chosen: 'extract' } });
 	expect(single).not.toContain('type="radio"');
 	expect(single).toContain('Extract rule');
@@ -310,31 +310,36 @@ test('kept time histograms share an optional positive domain and refuse one that
 	await expect(draw('TimeHistogram', { ...props, domain: [0.5, 1] })).rejects.toThrow(/contain/);
 });
 
-test('identity-free rule rankings count rows and unknown rules, never sources or invented item identities', async () => {
+test('identity-free reasons show rules, known codes and missing counts without inventing identities', async () => {
 	const rows = failureRuleRows([
 		{ date: '2026-09-01', stage: 'fetch', outcome: 'failed', code: 'network', failed_rule: 'Retry limit' },
 		{ date: '2026-09-01', stage: 'fetch', outcome: 'failed', code: 'network', failed_rule: 'Retry limit' },
 		{ date: '2026-09-02', stage: 'fetch', outcome: 'failed', code: 'blocked', failed_rule: 'Source permission' },
-		{ date: '2026-09-02', stage: 'fetch', outcome: 'failed', code: 'Retry limit', failed_rule: null },
+		{ date: '2026-09-02', stage: 'fetch', outcome: 'failed', code: 'network_error', failed_rule: null },
+		{ date: '2026-09-03', stage: 'fetch', outcome: 'failed', code: '', failed_rule: null },
 		{ date: '2026-09-03', stage: 'fetch', outcome: 'ok', code: null, failed_rule: '' },
 		{ date: '2026-09-03', stage: 'extract', outcome: 'failed', code: 'blank', failed_rule: 'Empty body' }
 	]);
 	const window = { start: '2026-09-01', end: '2026-09-03' };
-	expect(rows[4].code).toBeNull();
+	expect(rows[5].code).toBeNull();
 	expect(() => failureRuleRows([{ date: '2026-09-01', stage: 'fetch', outcome: 'ok', failed_rule: null }])).toThrow(/code string or null/);
 	expect(() => failureRuleRows([{ date: '2026-09-01', stage: 'fetch', outcome: 'ok', code: 0, failed_rule: null }])).toThrow(/code string or null/);
 	expect(failureRules(rows, window, 'fetch')).toEqual({
-		dates: ['2026-09-01', '2026-09-02', '2026-09-03'], rows: 5, failed: 4, unknown: 1,
-		rules: [
-			{ label: 'Retry limit', count: 2, daily: [2, 0, 0], last: '2026-09-01' },
-			{ label: 'Source permission', count: 1, daily: [0, 1, 0], last: '2026-09-02' }
+		dates: ['2026-09-01', '2026-09-02', '2026-09-03'], rows: 6, failed: 5, unknown: 1,
+		reasons: [
+			{ key: 'rule:Retry limit', label: 'Rule: Retry limit', count: 2, daily: [2, 0, 0], last: '2026-09-01' },
+			{ key: 'rule:Source permission', label: 'Rule: Source permission', count: 1, daily: [0, 1, 0], last: '2026-09-02' },
+			{ key: 'code:network_error', label: 'Error code: Network error', count: 1, daily: [0, 1, 0], last: '2026-09-02' }
 		]
 	});
 	const props = { ranking: rows, window, stages: { options: ['fetch', 'extract'], chosen: 'fetch' },
 		max: 20, readoutMaxShare: 1 };
 	const html = await draw('FailureList', props);
-	expect(html).toContain('2 of 4 failures');
-	expect(html).toMatch(/1 of 4 failures at fetch\s+has no recorded failed rule\./);
+	expect(html).toContain('2 of 5 failures');
+	expect(html).toContain('Reason not recorded: 1 of 5 failures at fetch.');
+	expect(html).toContain('Error code: Network error');
+	const capped = await draw('FailureList', { ...props, max: 1 });
+	expect(capped).toContain('2 more reasons');
 	expect(html).not.toContain('Empty body');
 	expect(html).not.toMatch(/data-failure-(item|source|rows)=|data-source-losses/);
 	expect(html).toContain('not distinct articles');
@@ -342,8 +347,8 @@ test('identity-free rule rankings count rows and unknown rules, never sources or
 	const extracted = await draw('FailureList', { ...props, stages: { options: ['fetch', 'extract'], chosen: 'extract' } });
 	expect(extracted).toContain('Empty body');
 	expect(extracted).not.toContain('Retry limit');
-	const unnamed = await draw('FailureList', { ...props, ranking: rows.map((row) => ({ ...row, failed_rule: '' })) });
-	expect(unnamed).toMatch(/4 of 4 failures at fetch\s+have no recorded failed rule\./);
+	const unnamed = await draw('FailureList', { ...props, ranking: rows.map((row) => ({ ...row, failed_rule: '', code: null })) });
+	expect(unnamed).toContain('Reason not recorded: 5 of 5 failures at fetch.');
 	expect(unnamed).not.toContain('data-readout="failed-rule-trends"');
 	expect(() => failureRuleRows([{ date: '2026-02-30', stage: 'fetch', outcome: 'failed', code: '', failed_rule: null }])).toThrow(/UTC date/);
 	expect(() => failureRuleRows([{ date: '2026-09-01', stage: 'fetch', outcome: 'failed', code: '' }])).toThrow(/failed_rule/);

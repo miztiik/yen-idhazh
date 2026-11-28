@@ -37,6 +37,7 @@
 		valueTicks: 5, padding: 0.2, rule, stacked: true, number_format: chart.number_format
 	}));
 </script>
+<div class="auto-grid failure-layout">
 <div use:observeWidth={(next) => measured = next}>
 <p data-comparison="Each failed stage against the other stages in the same day's stack.">Each failed stage against the other stages in the same day's stack, not a rate against another day's volume.</p>
 <p data-lede class="lede">{nativeState === 'loading' ? 'The failure record is still loading.' : mix.recorded === 0 ? 'No recorded row supplies a failure divisor.' : `${formatNumber(100 * mix.failures / mix.recorded, numberFormat, { si: false })}% of recorded rows failed.`}</p>
@@ -47,8 +48,10 @@
 	name="failure-mix" label="One stack a recorded day, split by failed stage"
 	{width} height={knobs.chart_height} readout={geometry === null ? null : { ...geometry.readout, columns: geometry.dates.map(shortDate) }} readoutMaxShare={chart.readout_max_share} />
 </Reserved>
-<Reserved record panelState={rulesState} height={knobs.chart_height} width={knobs.chart_width} name="failed-rule" label="Native failed-rule readings">
-<WindowCoverage span={ruleCoverage} common={commonCoverage} source="Failure rule ranking" />
+</div>
+<section aria-label="Failure reasons">
+<Reserved record panelState={rulesState} height={knobs.chart_height} width={knobs.chart_width} name="failed-rule" label="Failure reasons">
+<WindowCoverage span={ruleCoverage} common={commonCoverage} source="Failure reasons" />
 {#if failed.stages.length > 0}
 	<FailureList {ranking} stages={{ options: failed.stages, chosen: failed.chosenStage! }}
 		window={rulesWindow} max={knobs.failure_list_max}
@@ -57,5 +60,10 @@
 	<p>No recorded failures to rank.</p>
 {/if}
 </Reserved>
+</section>
 </div>
-<style>.lede { font-size: var(--text-2xl); font-variant-numeric: tabular-nums; }</style>
+<style>
+	.failure-layout { align-items: start; }
+	.failure-layout > * { min-inline-size: 0; overflow-wrap: anywhere; }
+	.lede { font-size: var(--console-value-size); line-height: var(--console-value-leading); font-variant-numeric: tabular-nums; }
+</style>

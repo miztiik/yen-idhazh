@@ -65,27 +65,24 @@ test('a complete calendar preserves missing days without suppressing a small mea
 	expect(mix.share).toBe(1 / 9);
 });
 
-test('failed rules belong to their selected stage, with unknown failures kept in its divisor', () => {
+test('each failed row contributes one reason in its selected stage and window', () => {
 	const date = '2026-08-20';
 	const rows = [
 		row(date, 'fetch', 'failed', 'b'), row(date, 'fetch', 'failed', 'a'),
 		row(date, 'fetch'), row(date, 'fetch', 'ok', 'not-a-failure'),
+		{ ...row(date, 'fetch', 'failed', 'Paywall'), code: 'paywalled' },
+		{ ...row(date, 'fetch', 'failed'), code: 'paywalled' },
 		row(date, 'extract', 'failed', 'b'), row(date, 'extract', 'failed', 'b'),
 		row(date, 'extract', 'failed', 'b'),
 		row('2026-08-19', 'fetch', 'failed', 'outside')
 	];
 	const mix = nativeFailureMix(rows.filter((entry) => entry.date === date));
-	expect(mix.stages).toEqual(['extract', 'fetch']);
-	expect(mix.chosenStage).toBe('extract');
-	expect(mix.rules).toEqual([
-		{ stage: 'extract', failures: 3, unknown: 0, rules: [{ rule: 'b', count: 3 }] },
-		{ stage: 'fetch', failures: 3, unknown: 1, rules: [{ rule: 'a', count: 1 }, { rule: 'b', count: 1 }] }
-	]);
-	expect(nativeFailureMix([...rows.filter((entry) => entry.date === date)].reverse()).rules).toEqual(mix.rules);
+	expect(mix.stages).toEqual(['fetch', 'extract']);
 	const chosen = failureRules(failureRuleRows(rows), { start: date, end: date }, 'fetch');
-	expect(chosen).toMatchObject({ dates: [date], rows: 4, failed: 3, unknown: 1 });
-	expect(chosen.rules.map((rule) => [rule.label, rule.count, rule.daily, rule.last])
-		.sort(([a], [b]) => String(a).localeCompare(String(b)))).toEqual([
-		['a', 1, [1], date], ['b', 1, [1], date]
+	expect(chosen).toMatchObject({ dates: [date], rows: 6, failed: 5, unknown: 1 });
+	expect(chosen.reasons.map((reason) => [reason.key, reason.label, reason.count])).toEqual([
+		['rule:b', 'Rule: b', 1], ['rule:a', 'Rule: a', 1],
+		['rule:Paywall', 'Rule: Paywall', 1], ['code:paywalled', 'Error code: Paywall', 1]
 	]);
+	expect(chosen.reasons.reduce((total, reason) => total + reason.count, chosen.unknown)).toBe(chosen.failed);
 });

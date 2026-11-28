@@ -161,7 +161,8 @@ function dayISO(index: number): string {
 const sortEndpointsGain: GainFn = (manifests) => {
 	const ordered = [...manifests].sort((a, b) => a.date.localeCompare(b.date));
 	if (ordered.length < 2) return null;
-	return ordered[ordered.length - 1].siteBytes - ordered[0].siteBytes;
+	const first = ordered[0].siteBytes, last = ordered[ordered.length - 1].siteBytes;
+	return first === null || last === null ? null : last - first;
 };
 
 test.describe('the size gain reads the ends without a full sort', () => {

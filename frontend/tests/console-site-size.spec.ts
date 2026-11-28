@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { PAGES_CAP_BYTES, siteCost, publishingHorizon, type SiteCost } from '../src/lib/charts/glance';
 import type { RunSummary } from '../src/lib/server/payload';
+import { newestSize } from '../src/lib/console/pipelines/site-cost-per-item';
 function manifest(date: string, siteBytes: number): RunSummary {
     return { date, runs: 1, planned: 0, failed: 0, siteBytes, siteFiles: 1, models: [], records: [] };
 }
@@ -76,15 +77,34 @@ test('one day is not a spread, and a window with no published day has no cost', 
     expect(none.median).toBeNull();
 });
 test('the runway is headroom over one article, and absent where there is no rate', () => {
-    const used = 100000000;
+    const used = { bytes: 100000000, measuredAt: '2026-08-09T12:00:00Z' };
     const alarm = 800 * 1024 * 1024;
     const cost = siteCost(MANIFESTS, ITEMS);
-    const runway = publishingHorizon(used, cost, ITEMS, PAGES_CAP_BYTES);
+    const runway = publishingHorizon(used, cost, PAGES_CAP_BYTES);
     expect(runway).not.toBeNull();
-    expect(Math.round(runway?.articles ?? 0)).toBe(Math.round((PAGES_CAP_BYTES - used) / 3000));
-    expect(Math.round(publishingHorizon(used, cost, ITEMS, alarm)?.articles ?? 0)).toBe(Math.round((alarm - used) / 3000));
+    expect(Math.round(runway?.articles ?? 0)).toBe(Math.round((PAGES_CAP_BYTES - used.bytes) / 3000));
+    expect(Math.round(publishingHorizon(used, cost, alarm)?.articles ?? 0)).toBe(Math.round((alarm - used.bytes) / 3000));
     for (const median of [null, 0, -2000]) {
         const absent: SiteCost = { ...cost, median };
-        expect(publishingHorizon(used, absent, ITEMS)).toBeNull();
+        expect(publishingHorizon(used, absent)).toBeNull();
     }
+});
+
+test('publishing days use both medians on the same measurement days and the latest dated size', () => {
+    const records = [
+        { ...manifest('2026-08-01', 400), siteMeasuredAt: '2026-08-05T00:01:00Z' },
+        { ...manifest('2026-08-02', 440), siteMeasuredAt: '2026-08-02T12:00:00Z' },
+        { ...manifest('2026-08-03', 500), siteMeasuredAt: '2026-08-03T12:00:00Z' },
+        { ...manifest('2026-08-04', 1), siteBytes: null }
+    ];
+    const items = new Map([['2026-08-02', 4], ['2026-08-03', 2], ['2026-08-04', 1000]]);
+    const window = { start: '2026-08-02', end: '2026-08-04' };
+    const baseline = newestSize(records);
+    const cost = siteCost(records, items, window);
+    expect(cost.days.map(({ date, bytesPerItem }) => [date, bytesPerItem]))
+        .toEqual([['2026-08-02', 10], ['2026-08-03', 30]]);
+    expect(baseline).toEqual({ bytes: 400, measuredAt: '2026-08-05T00:01:00Z' });
+    expect(publishingHorizon(baseline, cost, 1000)).toEqual({ articles: 30, articlesPerDay: 3, publishingDays: 10 });
+    expect(publishingHorizon(newestSize(records.map((row) => ({ ...row, siteMeasuredAt: null }))), cost, 1000)).toBeNull();
+    expect(publishingHorizon(baseline, cost, 400)).toBeNull();
 });

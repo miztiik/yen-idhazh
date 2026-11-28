@@ -77,8 +77,8 @@ for (const [id, name] of PANELS) {
 				absent: { yieldDays: [], grid: [] }
 			},
 			'site-cost-per-item': {
-				quiet: { manifests: [{ date: DAY.date, records: [], siteBytes: null }], publishedItems: { [DAY.date]: 0 }, sizeBytes: null },
-				absent: { manifests: [], publishedItems: {}, sizeBytes: null }
+				quiet: { manifests: [{ date: DAY.date, records: [], siteBytes: null }], publishedItems: { [DAY.date]: 0 } },
+				absent: { manifests: [], publishedItems: {} }
 			},
 			'chart-drawing': {
 				quiet: { days: [DAY], typeCounts: chartTypeCounts([
@@ -119,6 +119,7 @@ for (const [id, name] of PANELS) {
 			expect(absent).toContain('data-empty-state="missing"');
 			expect(quiet).not.toContain('data-cost-summary');
 			expect(absent).not.toContain('data-cost-summary');
+			expect(words(quiet)).toContain('a dated digest size is not available');
 			const shrank = render(component, { props: {
 				...common,
 				manifests: [{ date: '2030-05-31', siteBytes: 4_500 }, { date: DAY.date, siteBytes: 1_750 }],

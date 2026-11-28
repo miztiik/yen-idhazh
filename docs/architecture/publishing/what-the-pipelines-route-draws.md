@@ -83,11 +83,11 @@ a new preset starts a new window. The record notice uses the ledger's actual
 first day, not the first plotted day. Lost days, set-aside files, unknown cells,
 and recorded zero remain distinct.
 
-The approved A1 contracts are wired: FailureList accepts identity-free rule rows
+The approved A1 contracts are wired: FailureList accepts identity-free failure rows
 with stage radios, StageTimings retains the complete settings/checker rule, and
 the writing-cost histogram uses the named summary-call token. The independent
 reading-prompt and writing-reply histograms belong to Summaries.
-The rule ranking makes no source, detail or distinct-article claim. Failure
+The reason ranking makes no source, detail or distinct-article claim. Failure
 percentages divide failed rows by recorded rows, since the declared slice carries
 no article identity. Private payload shrinkage is a signed reading, not a zero
 bar. No unavailable value is filled with zero to get a gate through.
@@ -115,9 +115,10 @@ check keeps the four-hop ceiling on independent ledger/data/engine branches,
 with real held responses and planted serial requests proving the distinction.
 
 Native readout headings spell dates for readers and declare that their inputs
-are fetched. Private strips remain prerendered. The site-cost horizon states
-both measured rates and the Pages cap; its signed size delta names the selected
-span. The route's waiting and retry tests hold its declared native index.
+are fetched. Private strips remain prerendered. The
+[digest payload estimate](console-site-size.md) names the paired rates and
+recorded size; its signed size delta names the selected span. The route's
+waiting and retry tests hold its declared native index.
 A clipped native calendar is not widened with
 invented pre-record days to satisfy a legacy telemetry oracle.
 
@@ -349,11 +350,11 @@ over the declared item-health cells.
 - **Every failed stage is conserved.** Fetch, extract and summarize have named
   bands. Failed rows at any other stage form `Other stages`; they are not dropped
   to make the three named bands add up.
-- **Rule rankings are separate, identity-free readings.** Stage radios rank the
-  chosen stage's failed rows from `failedRuleQuery`. Each printed rule count is
-  out of that stage's failed rows; unnamed rules are counted separately.
-  The configured rule cap has a tail count, not article or source details. The mix and
-  rule ranking keep independent loading, failure and returned-window states.
+- **Failure reasons are separate, identity-free readings.** The stage picker
+  ranks that stage's failed rows once each: named rule first, otherwise error
+  code, otherwise `Reason not recorded`. The cap retains a tail count. The
+  reasons sit beside the chart when both fit and below it otherwise. The
+  mix and reasons keep independent loading, failure and returned-window states.
 - **No stage glyph beside the stage name.** The icon set is one generated module
   that reaches every route, so three stage marks would move six reader routes
   that cannot show this section at all. An icon that needs a caption is a label
