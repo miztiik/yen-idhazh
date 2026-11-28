@@ -1,38 +1,69 @@
 <script lang="ts">
 	/** Show retained pack writes and task outcomes under one UTC calendar. */
+	import { getContext } from 'svelte';
 	import DateTileGrid from '$lib/charts/d3/DateTileGrid.svelte';
 	import type { TimeWindow } from '$lib/charts/viewport';
 	import Panel from '$lib/components/Panel.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
 	import { COMPACT_PERIODS } from '$lib/data/compact-index';
+	import { chartWaitText, chartWaitVisible, STATE_WORDS } from '$lib/console/waiting';
 	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
 	import { longDate } from '$lib/format';
-	import { compactActivity, PERIOD_LABEL, periodLabel, utcTime, writeInstant } from './gardener-activity';
+	import { compactActivity, gardenerWait, PERIOD_LABEL, periodLabel, utcTime, writeInstant } from './gardener-activity';
 	import { GARDENER_OUTCOME_LABELS } from './gardener-reports';
 	import type { OperationReading, PackTracks } from './operation-reads.svelte';
 	import GardenerTaskReports from './GardenerTaskReports.svelte';
 
-	let { viewport, days, knobs, chart, tracks, reading, busy, onRetryPacks }: {
-		viewport: TimeWindow; days: number; knobs: ConsoleConfig;
+	let { viewport, days, knobs, chart, tracks, reading, onRetryPacks }: {
+		viewport: TimeWindow | null; days: number; knobs: ConsoleConfig;
 		chart: Pick<ChartConfig, 'tick_density' | 'readout_max_share'>;
-		tracks: PackTracks; reading: OperationReading; busy: boolean; onRetryPacks: () => void;
+		tracks: PackTracks; reading: OperationReading; onRetryPacks: () => void;
 	} = $props();
+	const waitVisible = getContext<(() => boolean) | undefined>(chartWaitVisible) ?? (() => true);
 	let picked = $state<string | null>(null);
-	const view = $derived(compactActivity(tracks, viewport, days));
-	const chosen = $derived(picked !== null && view.calendar.includes(picked) ? picked : viewport.end);
-	const selected = $derived(view.byDay.get(chosen) ?? []);
-	const latest = $derived(selected[0] ?? (picked === null || picked !== chosen ? view.latest : null));
+	const view = $derived(viewport === null ? null : compactActivity(tracks, viewport, days));
+	const chosen = $derived(picked !== null && view?.calendar.includes(picked) ? picked : viewport?.end ?? '');
+	const selected = $derived(view?.byDay.get(chosen) ?? []);
+	const latest = $derived(selected[0] ?? (picked === null || picked !== chosen ? view?.latest ?? null : null));
 	const limited = $derived(tracks.daily !== undefined && !tracks.daily.omitted && tracks.daily.days < days);
 	const errors = $derived(COMPACT_PERIODS.flatMap((period) => tracks[period]?.issues ?? []));
-	const pending = $derived(reading.answer === 'pending' && COMPACT_PERIODS.every((period) => tracks[period] === undefined));
+	const waiting = $derived(gardenerWait(tracks, reading.answer, view));
+	const pending = $derived(view === null || waiting.reserve);
+	const taskState = $derived(reading.answer === 'pending' ? 'pending' : reading.answer.state);
 </script>
 
 <Panel id="gardener-activity" title="Gardener" wide>
 	<div class="maintenance" data-panel-question="When were the indexed packs written?"
 		data-model-rule-name="gardener-activity" data-model-rule="no"
 		data-model-rule-none="The record shows dated maintenance writes, not model settings.">
-		<Reserved panelState={pending ? 'loading' : 'ready'} height={knobs.chart_height} width={knobs.chart_width}
-			name="gardener-writes" label="Gardener writes and reported task outcomes">
+		{#if waiting.parts.length > 0 && waitVisible()}
+		<p class="note" data-gardener-pending>{pending ? 'Waiting for ' : `${chartWaitText('reading')}: `}{waiting.parts.join(', ')}.</p>
+		{/if}
+		{#if taskState === 'missing' || taskState === 'unreachable'}
+			<p class="note">Task reports: {STATE_WORDS[taskState]}</p>
+		{/if}
+		<div style:min-block-size={`${knobs.chart_height}px`}>
+			<Reserved panelState={pending ? 'loading' : 'ready'} height={knobs.chart_height} width={knobs.chart_width}
+				name="gardener-writes" label="Gardener writes and reported task outcomes">
+				{#if view !== null}{@render calendar(view)}{/if}
+			</Reserved>
+		</div>
+		{#if errors.length || COMPACT_PERIODS.some((period) => tracks[period]?.omitted)}
+			<details>
+				<summary>Incomplete pack evidence</summary>
+				<ul>
+					{#each COMPACT_PERIODS.filter((period) => tracks[period]?.omitted) as period (period)}
+						<li>{PERIOD_LABEL[period]} files exceed the read limit.</li>
+					{/each}
+					{#each errors as error (error)}<li>{error}</li>{/each}
+				</ul>
+				{#if errors.length}<button type="button" onclick={onRetryPacks}>Retry pack check</button>{/if}
+			</details>
+		{/if}
+	</div>
+</Panel>
+
+{#snippet calendar(view: ReturnType<typeof compactActivity>)}
 		<div class="lead">
 			{#if view.monthly}
 				<p class="milestone" data-monthly-write>
@@ -85,21 +116,7 @@
 				</ul>
 			</details>
 		{/if}
-		{#if errors.length || COMPACT_PERIODS.some((period) => tracks[period]?.omitted)}
-			<details>
-				<summary>Incomplete pack evidence</summary>
-				<ul>
-					{#each COMPACT_PERIODS.filter((period) => tracks[period]?.omitted) as period (period)}
-						<li>{PERIOD_LABEL[period]} files exceed the read limit.</li>
-					{/each}
-					{#each errors as error (error)}<li>{error}</li>{/each}
-				</ul>
-				{#if errors.length}<button type="button" disabled={busy} onclick={onRetryPacks}>Retry pack check</button>{/if}
-			</details>
-		{/if}
-		</Reserved>
-	</div>
-</Panel>
+{/snippet}
 
 <style>
 	.maintenance { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); overflow-wrap: anywhere; }

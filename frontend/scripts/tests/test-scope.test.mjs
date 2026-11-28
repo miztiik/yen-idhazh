@@ -163,7 +163,7 @@ test('Voices panel inputs keep narrow route consumers and unknown-path broad cov
 	assert.deepEqual(selectPaths(['frontend/src/lib/console/unmapped/panel.ts']).groups, [...FRONTEND_GROUPS]);
 	assert.deepEqual(groupedSpecs(join(FRONTEND, 'tests')).console,
 		['console-data-explorer-still.spec.ts', 'console-machine-journey.spec.ts', 'console-model-builder.spec.ts',
-			'console-model-ledgers.spec.ts',
+			'console-model-ledgers.spec.ts', 'console-operations-loading.spec.ts',
 			'console-pipelines-cold.spec.ts', 'console-pipelines-components.spec.ts', 'console-pipelines-days.spec.ts',
 			'console-pipelines-lifecycle.spec.ts', 'console-pipelines-reserved.spec.ts',
 			'console-pipelines-retained-compression.spec.ts', 'console-pipelines-retained-failure.spec.ts',

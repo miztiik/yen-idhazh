@@ -214,6 +214,7 @@ export interface BuiltRowsDay {
 	/** Every row of the day, each naming the same columns, none of them `covers`. A day of no
 	 *  row is packed as the compaction packs a quiet day: an `empty` entry with no file. */
 	rows: readonly Readonly<Record<string, BuiltCell>>[];
+	footer?: Readonly<Record<string, string>>;
 }
 
 /** Write a packed ledger under `root` whose rows carry no `date` cell, the way the hand marks of
@@ -240,8 +241,10 @@ export async function buildRows(root: string, ledger: LedgerName, days: readonly
 		const target = path.join(ledgerRoot, 'daily', year!, month!, `${date}.parquet`);
 		mkdirSync(path.dirname(target), { recursive: true });
 		const to = target.replaceAll('\\', '/').replaceAll("'", "''");
+		const metadata = day.footer === undefined ? '' : `, KV_METADATA {${Object.entries(day.footer)
+			.map(([key, value]) => `${quoted(key)}: ${literal(value)}`).join(', ')}}`;
 		await engine.rows(
-			`COPY (SELECT * FROM (VALUES ${values.join(', ')}) AS rows(covers, ${names.map(quoted).join(', ')})) TO '${to}' (FORMAT parquet)`,
+			`COPY (SELECT * FROM (VALUES ${values.join(', ')}) AS rows(covers, ${names.map(quoted).join(', ')})) TO '${to}' (FORMAT parquet${metadata})`,
 			[]
 		);
 		daily.push({ covers: day.covers, rows: day.rows.length, bytes: statSync(target).size });
