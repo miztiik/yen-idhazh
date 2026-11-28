@@ -163,6 +163,7 @@ test('a reader loads real ledgers, queries them, and draws the answer', async ({
 		pinned: '2026-10-22', days: [{ ago: 0, rows: 3 }], columns: { status: 'new packed rows' }
 	});
 	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.locator('#data-explorer-ask [data-window-preset="14"]').click();
 	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
 	await expect(page.locator('[data-ledger-name="runtime-report"]')).toBeVisible();
 	await expect(page.locator('[data-explorer-answer]')).toHaveCount(0);
