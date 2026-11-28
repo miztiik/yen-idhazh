@@ -34,7 +34,7 @@ class TaskPerformanceRow(Contract):
             why="Generation throughput needs a count and a clock from the same server lifetime.",
         ),
         ChangelogEntry(
-            version=LEGACY_TASK_PERFORMANCE_VERSION,
+            version="2026-11-25",
             change="Declare terminal task outcomes and their measured costs.",
             why="Task costs belong outside the hardware fingerprint.",
         ),
