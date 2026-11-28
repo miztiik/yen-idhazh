@@ -1,7 +1,7 @@
 /** Deterministic machine data rules over bounded fixtures; no browser, build, or layout matrix. */
 import { expect, test } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { summaryContext, summaryContextSeries } from '../src/lib/console/machine/summary-context';
+import { summaryContext, summaryContextBands } from '../src/lib/console/machine/summary-context';
 import { machineCounters } from '../src/lib/console/machine/counters';
 import type { Row } from '../src/lib/data/ledger';
 import { itemHealthRows } from '../src/lib/server/ledger-rows';
@@ -156,13 +156,13 @@ test.describe('summary prompts against their own recorded slots', () => {
         ], [first, next]);
         expect(reading.days[0].slots).toEqual([{ capacity: 2048, used: 900, room: 1148, measured: 10 }]);
         expect(reading.days[1]).toMatchObject({ recorded: 2, measured: 1, slots: [{ capacity: 1024, used: 512, room: 512 }] });
-        expect(reading.peak).toEqual({ capacity: 1024, used: 512, share: 0.5 });
+        expect(reading.peak).toEqual({ date: next, capacity: 1024, used: 512, share: 0.5 });
         expect(reading.prompts).toHaveLength(12);
         expect(reading.prompts.at(-1)).toBe(9_000);
         expect(reading.cut).toBe(1);
-        const [limit, used] = summaryContextSeries(reading.days);
-        expect(limit.points.map((point) => point.value)).toEqual([2048, 1024]);
-        expect(used.points[1].spread).toEqual({ low: 512, high: 1024 });
+        const [small, large] = summaryContextBands(reading.days);
+        expect(small.days.map(({ used, left }) => [used, left])).toEqual([[null, null], [512, 512]]);
+        expect(large.days.map(({ used, left }) => [used, left])).toEqual([[900, 1148], [null, null]]);
     });
 
     test('mixed slots stay separate; exact zero room, overage and a missing slot differ', () => {
@@ -176,12 +176,21 @@ test.describe('summary prompts against their own recorded slots', () => {
         ]);
         expect(reading.days[1]).toMatchObject({ recorded: 0, slots: [] });
         expect(reading.days[3]).toMatchObject({ recorded: 1, measured: 0, slots: [] });
-        const [limit, used, ...variants] = summaryContextSeries(reading.days);
-        expect(limit.points.map((point) => point.value)).toEqual([256, null, null, null]);
-        expect(used.points.map((point) => point.value)).toEqual([128, null, null, null]);
-        expect(variants.flatMap((trace) => trace.points)).toEqual([
-            { date: mixed, value: 256 }, { date: mixed, value: 256 },
-            { date: mixed, value: 1024 }, { date: mixed, value: 1025 }
+        const [small, large] = summaryContextBands(reading.days);
+        expect(small.days.map(({ used, left, excess }) => [used, left, excess])).toEqual([
+            [128, 128, 0], [null, null, null], [256, 0, 0], [null, null, null]
         ]);
+        expect(large.days[2]).toMatchObject({ date: mixed, used: 1024, left: 0, excess: 1 });
+        expect(small.days[3]).toMatchObject({ recorded: 1, measured: 0, slot: null });
+    });
+
+    test('an individual overage does not turn its capacity group p90 into an overage', () => {
+        const reading = summaryContext([
+            ...Array.from({ length: 9 }, () => summary(first, 60, 100)),
+            summary(first, 140, 100), summary(first, 210, 200)
+        ], [first]);
+        expect(reading.peak).toMatchObject({ date: first, used: 140, capacity: 100, share: 1.4 });
+        expect(summaryContextBands(reading.days).map(({ capacity, days }) => [capacity, days[0].used, days[0].left, days[0].excess]))
+            .toEqual([[100, 60, 40, 0], [200, 200, 0, 10]]);
     });
 });
