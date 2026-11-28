@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-11-26
+**Last Updated**: 2026-11-28
 
 Start here when a workflow delivers generated files. Python jobs use
 [`backend/utilities/publish_to_repo.py`](../../../backend/utilities/publish_to_repo.py)
@@ -196,7 +196,7 @@ Output verification compares the saved writer metadata with the supplied
 initial checkout identity, not a queried `HEAD`.
 The gardener remains a separate final shard publisher: planner compact
 replacements and deletions retain original-source collision checks, permission
-checks and retries. They do not enter the immutable-append-only TypeScript API.
+checks and retries. They do not enter the append-only data delivery API.
 
 The manual planner test workflow is a consumer, not an application publishing
 stage. Finalization calls the
@@ -285,7 +285,7 @@ enable the expensive memory copy. Only jobs selected by its config knob copy.
 
 ## Design rationale
 
-The TypeScript API request exists only during one call, so its Zod schema and
+The data delivery API request exists only during one call, so its Zod schema and
 inferred types live beside the delivery code rather than in the persisted
 contract collection. The API does not know planner registrations or ledger
 formats. A caller must first validate its completed output and provide
