@@ -22,7 +22,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Annotated, ClassVar, Final, Self
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import ConfigDict, Field, StringConstraints, model_validator
 
 from idhazh.contracts.base import (
     ChangelogEntry,
@@ -224,11 +224,99 @@ class EventDef(VocabularyEntry, Lifecycled):
     )
 
 
+class ArticleKindDef(VocabularyEntry, Lifecycled):
+    """One story format classification and whether it opens the political stance gate."""
+
+    id: Slug
+    opens_stance_gate: bool = Field(
+        default=False,
+        description=(
+            "True when this story format always opens the political stance gate. "
+            "False for straight reporting and research so neutral coverage keeps "
+            "all stance fields at their decline value."
+        ),
+    )
+    stance_gate_source_kinds: list[SourceKind] = Field(
+        default_factory=list,
+        description=(
+            "Publisher source kinds that open the stance gate for this format when "
+            "opens_stance_gate is false (for example government announcements, while "
+            "company press releases remain closed)."
+        ),
+    )
+
+
+class SentimentDef(VocabularyEntry, Lifecycled):
+    """One main-subject outcome sentiment label and its plain-English definition."""
+
+    id: Slug
+
+
+class StancePoleDef(VocabularyEntry):
+    """One directional pole on a political stance axis."""
+
+    id: Slug
+
+
+class StanceAxisDef(Lifecycled):
+    """One independent political stance axis with human-intuitive display copy and two poles."""
+
+    id: Slug
+    display_name: str = Field(
+        min_length=1,
+        description="Short human-facing axis label for UI and console displays.",
+    )
+    question: DefinitionText = Field(
+        default="",
+        description=(
+            "Plain-English question this axis asks about the article. Rendered in "
+            "the classification prompt beside the poles."
+        ),
+    )
+    decline_id: Slug = Field(
+        default="not-applicable",
+        description=(
+            "Wire identifier emitted when the article takes no clear position on this axis."
+        ),
+    )
+    decline_definition: DefinitionText = Field(
+        default="The piece takes no clear position on this question.",
+        description="Plain-English rule explaining when to choose decline_id.",
+    )
+    poles: list[StancePoleDef] = Field(
+        min_length=2,
+        description="Directional stance poles offered on this axis.",
+    )
+
+    @model_validator(mode="after")
+    def _poles_are_distinct(self) -> Self:
+        pole_ids = [pole.id for pole in self.poles]
+        if len(set(pole_ids)) != len(pole_ids):
+            raise ValueError(f"stance axis {self.id} pole ids must be distinct")
+        if self.decline_id in pole_ids:
+            raise ValueError(f"stance axis {self.id} decline_id must not duplicate a pole id")
+        return self
+
+
 class Taxonomy(Contract):
     """`config/taxonomy.json` - the vocabulary every payload indexes against."""
 
     __schema_stem__: ClassVar[str] = "taxonomy"
+    model_config = ConfigDict(
+        json_schema_extra={
+            "readCompatibility": (
+                "additive; absent article_kinds, sentiments, stance_axes, source_kinds, "
+                "source_tiers, default_source_kind, and default_entity_tier keep older "
+                "taxonomy files readable"
+            )
+        }
+    )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-11-28",
+            change="Add article_kinds, sentiments, and stance_axes classification vocabularies.",
+            why="Absent classification lists default empty so older taxonomy files still read.",
+        ),
         ChangelogEntry(
             version="2026-10-20",
             change="Added source-kind and source-tier registries and configured defaults.",
@@ -245,11 +333,6 @@ class Taxonomy(Contract):
             why="Retire, never delete is the rule the other two vocabularies follow.",
         ),
         ChangelogEntry(
-            version="2026-09-12T03:55",
-            change="LensDef.id and EventDef.id are Slug rather than the closed LensId.",
-            why="Adding or retiring a lens was a source edit where it should be a config edit.",
-        ),
-        ChangelogEntry(
             version="2026-08-21",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
@@ -263,6 +346,9 @@ class Taxonomy(Contract):
     source_tiers: list[SourceTierDefinition] = Field(default_factory=list)
     default_source_kind: SourceKind | None = None
     default_entity_tier: SourceTier | None = None
+    article_kinds: list[ArticleKindDef] = Field(default_factory=list)
+    sentiments: list[SentimentDef] = Field(default_factory=list)
+    stance_axes: list[StanceAxisDef] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _vocabulary_ids_are_distinct(self) -> Self:
@@ -283,6 +369,9 @@ class Taxonomy(Contract):
             ("event", [item.id for item in self.events]),
             ("source kind", [item.id for item in self.source_kinds]),
             ("source tier", [item.id for item in self.source_tiers]),
+            ("article kind", [item.id for item in self.article_kinds]),
+            ("sentiment", [item.id for item in self.sentiments]),
+            ("stance axis", [item.id for item in self.stance_axes]),
         ):
             if len(set(ids)) != len(ids):
                 raise ValueError(f"{kind} ids must be distinct")
@@ -329,6 +418,32 @@ class Taxonomy(Contract):
                     for item in self.events
                     if item.status is LifecycleStatus.ACTIVE
                 ),
+                *(
+                    ("article_kind", item.id, bool(item.definition))
+                    for item in self.article_kinds
+                    if item.status is LifecycleStatus.ACTIVE
+                ),
+                *(
+                    ("sentiment", item.id, bool(item.definition))
+                    for item in self.sentiments
+                    if item.status is LifecycleStatus.ACTIVE
+                ),
+                *(
+                    ("stance_axis", axis.id, bool(axis.question))
+                    for axis in self.stance_axes
+                    if axis.status is LifecycleStatus.ACTIVE
+                ),
+                *(
+                    ("stance_axis_decline", axis.id, bool(axis.decline_definition))
+                    for axis in self.stance_axes
+                    if axis.status is LifecycleStatus.ACTIVE
+                ),
+                *(
+                    (f"stance_pole({axis.id})", pole.id, bool(pole.definition))
+                    for axis in self.stance_axes
+                    if axis.status is LifecycleStatus.ACTIVE
+                    for pole in axis.poles
+                ),
             )
             if not defined
         ]
@@ -348,8 +463,63 @@ class Taxonomy(Contract):
             "source_tiers",
             "default_source_kind",
             "default_entity_tier",
+            "article_kinds",
+            "sentiments",
+            "stance_axes",
         } - self.model_fields_set
         return records_json(self.model_dump(mode="json", exclude=historical_fields))
+
+    def active_article_kinds(self) -> list[ArticleKindDef]:
+        return [item for item in self.article_kinds if item.status is LifecycleStatus.ACTIVE]
+
+    def active_sentiments(self) -> list[SentimentDef]:
+        return [item for item in self.sentiments if item.status is LifecycleStatus.ACTIVE]
+
+    def active_stance_axes(self) -> list[StanceAxisDef]:
+        return [axis for axis in self.stance_axes if axis.status is LifecycleStatus.ACTIVE]
+
+    def stance_gate_opens(self, article_kind: str, source_kind: str | None = None) -> bool:
+        """Whether political stances are kept for this story format and publisher kind."""
+        entry = next((item for item in self.article_kinds if item.id == article_kind), None)
+        if entry is None:
+            return False
+        if entry.opens_stance_gate:
+            return True
+        return source_kind is not None and source_kind in entry.stance_gate_source_kinds
+
+    def classification_definition_block(self) -> str:
+        """Render active article_kind, sentiment, and stance_axes rules for the prompt."""
+        sections: list[str] = []
+        kinds = self.active_article_kinds()
+        if kinds:
+            sections.append(
+                "\n".join(
+                    [
+                        "Story format (article_kind):",
+                        *(f"- {item.id}: {item.definition}" for item in kinds),
+                    ]
+                )
+            )
+        sentiments = self.active_sentiments()
+        if sentiments:
+            sections.append(
+                "\n".join(
+                    [
+                        "Main-subject outcome (sentiment, not writer mood):",
+                        *(f"- {item.id}: {item.definition}" for item in sentiments),
+                    ]
+                )
+            )
+        axes = self.active_stance_axes()
+        if axes:
+            lines = [
+                "Political stances (independent; pick decline ID if no clear position):"
+            ]
+            for axis in axes:
+                poles = "; ".join(f"{pole.id}: {pole.definition}" for pole in axis.poles)
+                lines.append(f"- {axis.id} ({axis.question}): {poles} (else {axis.decline_id})")
+            sections.append("\n".join(lines))
+        return "\n\n".join(sections)
 
     def definition_block(self) -> str:
         """The definition sentences a labelling prompt is built from.
