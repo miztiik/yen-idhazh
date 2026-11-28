@@ -98,18 +98,12 @@ Four invariants hold regardless of how the batches are sized:
 **`LLM-COUNCIL` is a second loop, once a night at 22:00 UTC, and it reads
 yesterday.** It draws a weighted sample of the day's new same-story pairs by score
 slice, asks a model which of them are one story, and files each answer with the
-chance its slice gave it. Four shards judge in parallel, one `llama-server` each, and
+chance its slice gave it. Shards judge in parallel, one `llama-server` each, and
 none of them commits anything: a `collect` job downloads every shard's verdicts
 and makes the writes, so two processes never share a path.
 
-**It is a separate workflow because of the budget the design permits, not the
-day the pipeline usually has.** At the configured cap of 150 pairs, judged in
-both orders, a measured worst pair of 110.98 seconds is 4 hours 37 minutes of
-model time serially - over the 175 minutes one shard has to work in, and 1 hour
-23 minutes under the 6 h job ceiling where GitHub kills the job and nothing is
-written (Guardrail #2), before `digest.yml`'s own work is added. The draw takes
-its whole budget on any night whose scores between the thresholds hold enough
-pairs, which is exactly why sizing the shape off a median day is the wrong move.
+**It is a separate workflow because of the budget.** See
+[how Council splits the draw across runners](../architecture/publishing/llm-council.md#it-is-a-separate-workflow-because-of-the-budget-not-the-schedule).
 
 **A shard that dies costs its own pairs and nothing else.** `fail-fast` is off and
 the collecting job runs anyway, filing every row the surviving shards produced.

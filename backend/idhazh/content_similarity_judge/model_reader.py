@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from functools import partial
 
 from idhazh import config
+from idhazh.content_similarity_judge import settings as judge_settings
 from idhazh.llm.server import (
     TurnMarkers,
     completion_url,
@@ -31,13 +32,14 @@ class ModelReader:
     ) -> ModelReader:
         base_url = base_url or resolve_endpoint(settings.app.model_server.base_url)
         entry = judge.entry_of(settings)
-        timeout = request_timeout_seconds(entry)
-        prompt.first_token_openings(partial(token_pieces, base_url, timeout=timeout))
-        markers = derive_turn_markers(base_url, entry=entry, timeout=timeout)
+        override_minutes = judge_settings.load(settings.config_dir).request_timeout_minutes
+        preset_timeout = request_timeout_seconds(entry)
+        prompt.first_token_openings(partial(token_pieces, base_url, timeout=preset_timeout))
+        markers = derive_turn_markers(base_url, entry=entry, timeout=preset_timeout)
         client = partial(
             post,
             endpoint=completion_url(base_url),
-            timeout=timeout,
+            timeout=preset_timeout if override_minutes is None else override_minutes * 60,
             reasoning_delimiters=entry.reasoning_delimiters,
         )
         return cls(client, markers)
