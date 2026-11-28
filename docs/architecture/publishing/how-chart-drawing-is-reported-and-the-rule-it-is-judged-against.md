@@ -2,8 +2,8 @@
 
 **Last Updated**: 2026-11-24
 
-`Visuals drawn for articles` is a Pipelines section with a flow of where items
-go, the two figures the retirement rule names, a table by chart type, and a
+`Visuals drawn for articles` is a Pipelines section with a flow of recorded
+counts, the two figures the retirement rule names, daily bars by chart type, and a
 daily table behind a disclosure. Two cards beside it count what was published.
 
 It is the only console section carrying a written decision rule in its own prose,
@@ -24,93 +24,36 @@ the rule's stated span prints its widening sentence and no rule verdict.
 Native item-health/evaluator failures cannot erase these independent private
 readings.
 
-## The chart drawing is a flow, and every drop leaves it as a named branch
+## The flow compares counts across complete common days
 
-The section opens with one diagram of where items go between the work stage
-reaching one and a visual reaching a page. It is drawn left to right, the
-direction the page reads and the order the pipeline runs its stages in, and it
-totals the whole open window rather than one day - a single day's four numbers
-are already legible in the table under it, and "where do items go" is a question
-about the window.
+The Sankey names each stage and branch rather than tapering them into one loss.
+Assembly's `run.json` supplies reach (decisions received plus legacy prefilters),
+decisions received and chart intents. The final `digest.json` supplies rendered
+chart references. These are counts, not a match of article identities. A chart
+can have been drafted earlier than its edition. `Drafts minus published` does
+not prove why any draft did not appear.
 
-**A funnel cannot answer the question this section asks.** A funnel draws a
-monotonic sequence as a taper, so it says how much is left at each step and
-nothing about where the rest went. The three drops here have three different
-causes and three different fixes: an item can be answered without the model being
-asked at all, the model can be asked and draw nothing, and a drafted chart can
-fail the checks that run after it. A taper shows all three as one slope. Every
-loss leaves the flow as its own branch, labelled `Answered without a visual`,
-`The model drew nothing` and `Did not survive the checks`, and the branch is as
-wide as the number of items in it.
+Each included UTC day has a readable final digest and explicit nonnegative
+values for the three counts in every run of a nonempty manifest. Missing
+fields cannot borrow the legacy zero defaults used by other readings. The
+figure prints how many selected days meet those conditions and the total
+recorded reach they contribute. Every stage and branch uses that denominator.
+The retirement coverage rule below has a different denominator: published
+articles.
 
-**The widths conserve, and that is asserted rather than assumed.** What leaves a
-stage is what arrived at it: the branch that carries on plus the branch that was
-lost. `frontend/tests/charts.spec.ts` recomputes the four stage totals from the
-fixture and checks every node against them, so a layout that drew a plausible
-shape from the wrong numbers fails. A flow whose widths do not conserve is
-drawing a picture, not the data.
+Terminal branches and the final carried count receive whole percentage points
+by largest remainder, in stage order for ties. Carried shares sum those points.
+This keeps a complete split at 100%; a small positive share is not printed as
+zero and a nearly full share is not printed as all. Geometry and inspected
+fractions retain the original counts. Zero-width losses do not draw.
 
-**A branch of zero is not drawn.** A stage that lost nothing has no loss to show,
-and a zero-width branch with a label beside it reads as a loss too small to see
-rather than as no loss at all.
-
-**A window that gains items prints a sentence instead of a diagram.** The four
-counts are not guaranteed to fall: a chart published inside the window can have
-been drafted before the window opened, and the committed ledger holds exactly
-that - 2026-08-25 recorded 23 drafted and 27 published. Over a whole window the
-totals came back monotonic (2,121 reached, 1,425 asked, 144 drafted, 124
-published on 2026-08-30), but a narrower window need not, and the drop would be
-negative. The diagram steps aside and says which stage gained, because a negative
-branch cannot be drawn and a clamped one would be a lie about the count. The
-table below it still holds the numbers. Zero reached is the other empty state and
-keeps its own sentence, so the two nothings are never one blank panel.
-
-**Colour is the categorical ramp, and a loss keeps the hue of the stage it
-left.** Reached, Asked the model, Drafted and Published use their already assigned
-`--chart-1` through `--chart-4` tokens. The typed token travels with its stage
-through shared flow geometry; it is not assigned again by column in the renderer.
-Stage nodes use full opacity. A carried ribbon uses its source stage's hue at
-the existing 0.55 opacity; a loss ribbon and its terminal node both keep the
-stage they left at the existing 0.28 opacity, even in the next column.
-Text retains its normal colour and opacity. There are no gradients, new palette
-values or semantic verdict colours.
-
-The narrow ordered list keeps its counts, shares and nested losses. Decorative
-solid square swatches use `--space-2` before stage labels and source-stage loss
-labels; loss swatches retain the loss opacity. Words, position and exact counts
-carry the meaning without hue. Tokenless shared-flow callers retain their
-monochrome diagram and unmarked list.
-
-**Every label sits outside its node, on two lines, carrying the count and the
-share of everything reached.** The narrowest node on the committed ledger is
-under three pixels tall, so a label inside it would be unreadable. Three
-measurements set the geometry, all taken in the browser on 2026-08-30:
-
-- **Two lines, not one.** `Answered without a chart 696 (33%)` ran 280px into a
- 246px column pitch and printed over the next stage's label. Split, the widest
- line is the name alone.
-- **The right margin is 170 pixels, not a share of the width.** A label does not
- shrink with the frame, so a percentage leaves too little on a narrow screen - a
- reserved 30 percent still clipped `Did not survive the checks`, which measures
- 151px at 12px type.
-- **The node gap is 34 pixels, against the engine's default of 14.** `Published`
- and `Did not survive the checks` are 13.8px and 2.2px tall over the committed
- ledger, so at 14px their two-line labels shared nine pixels of one line. A
- two-line label is 31px and the gap has to carry it.
-
-`depth` is set on every node rather than inferred, because an inferred layout
-justifies dead ends to the far edge - it would draw the first stage's loss beside
-the last stage's.
-
-**The flow layout costs 5,672 gzipped bytes of lazy chart chunk**, measured
-2026-08-30 by registering `SankeyChart` in place of `FunnelChart` - the whole of
-the difference, with both cases byte-identical on every build. That leaves
-**2,439 bytes under the 200,000-byte line** the chart vocabulary is held to,
-which is 1.2 percent: **the next chart type registered crosses it**, and the
-answer then is to measure what the current set costs before adding to it.
-**Re-measure the registration list whenever it is edited** - it is a file
-somebody has to edit, and a recorded figure taken before six chart types were
-added once sat 25 percent under the truth.
+Measured outside labels give count and share on two lines, and the narrow
+ordered list uses the same readings. Tap or use the keyboard to read the exact
+count and denominator. Each branch retains the hue of the stage it left.
+No eligible days, zero reach, or a later count greater than its predecessor
+means no Sankey: the section names the reason and shows independent counts with
+their own coverage. A taper, clamped branch, or tooltip-only percentage would
+hide a distinction the operator needs.
 
 ## The rule is judged first, and the daily rows come second
 
@@ -174,7 +117,17 @@ not move for it at all. What every route weighs is
 
 ## Chart types are counted at three different points
 
-The table follows the selected UTC window. **Proposed** counts `planned_type`
+The bar pairs follow the selected UTC calendar, one column per day. Each type
+has a labelled row for Proposed and Published, drawn with outline and solid
+marks. Type order comes from the declared chart vocabulary, not today's
+most frequent types. Each pair shares a count scale unless the
+[scale rule](../../concepts/console-design/the-rules-every-console-chart-obeys.md#thirteen-rules-hold-for-every-chart-on-this-console)
+requires distinct labelled scales so both readings remain visible.
+An observed zero has a baseline mark. Unavailable data has no bar. The
+standing readout gives the exact values, including Saved by worker, for the
+selected date. Compact notes retain zero-only and unavailable types.
+
+**Proposed** counts `planned_type`
 and **Saved by worker** counts `rendered_type` from the packed
 `state/compact/visual-design-attempts/` record. A replacement can count under
 one type when proposed and another when saved. These columns cover only
@@ -183,9 +136,8 @@ For each run in the day's `run.json`, distinct settled decisions must match
 assembly's `items_routed`. An explicit validation refusal before a typed plan
 settles a decision without adding a chart. Older attempts without type evidence,
 unexplained blanks, lost or unread inputs and unpacked days leave a coverage
-gap. An incomplete window shows **Missing** for its attempt totals and labels
-positive recorded subtotals with the number of complete UTC days they cover
-out of the selected days. The newest day can still be waiting for packing.
+gap. Recorded subtotals name their complete UTC days out of the selected
+days. The newest day can still be waiting for packing.
 
 **Published** counts the types actually readable from the final `digest.json`
 references and the matching assets named in `publication.json`. It does not

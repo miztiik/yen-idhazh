@@ -36,7 +36,7 @@ test('what leaves a stage is what arrived at it', () => {
 	const value = (name: string) => nodes.find((node) => node.label === name)?.value;
 	const stages = [
 		['Reached', TOTAL.reached, TOTAL.asked],
-		['Asked the model', TOTAL.asked, TOTAL.drafted],
+		['Decisions received', TOTAL.asked, TOTAL.drafted],
 		['Drafted', TOTAL.drafted, TOTAL.published]
 	] as const;
 	for (const [name, arrived, onward] of stages) {
@@ -47,7 +47,7 @@ test('what leaves a stage is what arrived at it', () => {
 	}
 	expect(value('Published')).toBe(TOTAL.published);
 	expect(out('Published')).toBe(0);
-	for (const loss of ['Answered without a visual', 'The model drew nothing', 'Did not survive the checks']) {
+	for (const loss of ['Answered without a visual', 'No chart intent counted', 'Drafts minus published']) {
 		expect(out(loss)).toBe(0);
 		expect(ribbons.filter((link) => link.to === loss).reduce((sum, link) => sum + link.value, 0)).toBe(value(loss));
 	}
@@ -61,9 +61,9 @@ test('a loss sits beside the stage it left on the same count scale', () => {
 		return found;
 	};
 	for (const [loss, next] of [
-		['Answered without a visual', 'Asked the model'],
-		['The model drew nothing', 'Drafted'],
-		['Did not survive the checks', 'Published']
+		['Answered without a visual', 'Decisions received'],
+		['No chart intent counted', 'Drafted'],
+		['Drafts minus published', 'Published']
 	]) {
 		expect(node(loss).column).toBe(node(next).column);
 	}
@@ -101,7 +101,7 @@ test('the narrow list carries the same counts and independently expected shares'
 test('nothing reached says so and draws no zeros', () => {
 	const days = [{ reached: 0, asked: 0, drafted: 0, published: 0 }];
 	expect(chartFlow(days)).toMatchObject({ empty: true, steps: [] });
-	expect(chartFlow(days).reason).toContain('Nothing committed says what the visual planner did');
+	expect(chartFlow(days).reason).toContain('No reach was recorded');
 	expect(nativeFlow(days)).toBeNull();
 });
 
@@ -118,7 +118,7 @@ test('a gained stage is refused in words rather than drawing a negative branch',
 test('a drop of zero has no branch or loss label', () => {
 	const { nodes, ribbons } = diagram([{ reached: 10, asked: 10, drafted: 4, published: 4 }]);
 	expect(nodes.map((node) => node.label)).not.toContain('Answered without a visual');
-	expect(nodes.map((node) => node.label)).not.toContain('Did not survive the checks');
+	expect(nodes.map((node) => node.label)).not.toContain('Drafts minus published');
 	expect(ribbons.every((link) => link.value > 0)).toBe(true);
 	expect(ribbons.filter((link) => link.drop).map((link) => link.value)).toEqual([6]);
 });

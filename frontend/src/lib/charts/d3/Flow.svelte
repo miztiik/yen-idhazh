@@ -24,6 +24,7 @@
 		width,
 		height,
 		readout = null,
+		labelDetails,
 		readoutMaxShare = 1
 	}: {
 		geometry: FlowGeometry | SteppedGeometry | null;
@@ -33,6 +34,7 @@
 		width: number;
 		height: number;
 		readout?: readonly ReadoutFacts[] | null;
+		labelDetails?: ReadonlyMap<string, string>;
 		readoutMaxShare?: number;
 	} = $props();
 	const numberFormat = useNumberFormat();
@@ -69,11 +71,11 @@
 			{#each geometry.stages as stage, index (stage.label)}
 				<li data-readout-at={index}>
 					<span class="stepped-name">{#if stage.token}<span class="stage-swatch" style:background="var({stage.token})" aria-hidden="true"></span>{/if}{stage.label}</span>
-					<span class="stepped-count">{grouped(stage.arrived)} ({stage.share}%)</span>
+					<span class="stepped-count">{labelDetails?.get(stage.label) ?? `${grouped(stage.arrived)} (${stage.share}%)`}</span>
 					{#if stage.drops.length > 0}
 						<ul class="stepped-drops">
 							{#each stage.drops as drop (drop.label)}
-								<li>{#if drop.token}<span class="stage-swatch" style:background="var({drop.token})" style:opacity={LOST} aria-hidden="true"></span>{/if}{drop.label}: {grouped(drop.count)} ({drop.share}%)</li>
+								<li data-readout-at={index}>{#if drop.token}<span class="stage-swatch" style:background="var({drop.token})" style:opacity={LOST} aria-hidden="true"></span>{/if}{drop.label}: {labelDetails?.get(drop.label) ?? `${grouped(drop.count)} (${drop.share}%)`}</li>
 							{/each}
 						</ul>
 					{/if}
@@ -104,6 +106,9 @@
 			</path>
 		{/each}
 		{#each geometry.nodes as node, index (index)}
+			{@const flip = labelDetails === undefined && readout !== null && geometry.columns > 1 && node.column === geometry.columns - 1}
+			{@const x = flip ? node.x - LABEL_GAP : node.x + node.width + LABEL_GAP}
+			{@const details = labelDetails?.get(node.label)}
 			<rect
 				data-readout-at={readout === null ? index : node.drop ? node.column - 1 : node.column}
 				x={node.x}
@@ -115,12 +120,13 @@
 			/>
 			<text
 				data-readout-at={readout === null ? index : node.drop ? node.column - 1 : node.column}
-				x={readout !== null && geometry.columns > 1 && node.column === geometry.columns - 1 ? node.x - LABEL_GAP : node.x + node.width + LABEL_GAP}
-				y={node.y + node.height / 2}
-				text-anchor={readout !== null && geometry.columns > 1 && node.column === geometry.columns - 1 ? 'end' : undefined}
+				{x}
+				y={node.y + node.height / 2 - (details ? box.labels.leading / 2 : 0)}
+				text-anchor={flip ? 'end' : undefined}
 				dy="0.32em"
 				fill="var(--color-text)"
-				font-size={box.labels.fontSize}>{node.label} {grouped(node.value)}</text
+				font-size={box.labels.fontSize}>{#if details}<tspan {x}>{node.label}</tspan><tspan {x} dy={box.labels.leading}>{details}</tspan>
+				{:else}{node.label} {grouped(node.value)}{/if}</text
 			>
 		{/each}
 	</svg>

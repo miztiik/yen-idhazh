@@ -4,11 +4,12 @@ import { clientCode, drawClient } from './support/console-window/client-render';
 import { numberFormat } from './support/number-format';
 import { failureRuleRows } from '../src/lib/console/failure-rules';
 import { SERIES_TOKENS } from '../src/lib/console/series-tokens';
-import { chartTypeCounts } from '../src/lib/console/pipelines/chart-drawing';
+import { chartTypeHistory } from '../src/lib/console/pipelines/chart-drawing';
 import { visualAttemptDays } from '../src/lib/console/pipelines/visual-attempts';
-import { chartConfig, consoleConfig } from '../src/lib/server/config';
+import { chartConfig, consoleConfig, explorerConfig } from '../src/lib/server/config';
 
 let code: string;
+test.use({ hasTouch: true });
 test.beforeAll(async () => {
 	code = await clientCode([
 		['FailureList', './src/lib/components/FailureList.svelte'],
@@ -21,35 +22,52 @@ test.beforeAll(async () => {
 	]);
 });
 
-test('the actual visual overview retains its stage colours in the diagram and narrow list', async ({ page }) => {
+test('the visual flow and dated bars retain exact counts, shares and missing days', async ({ page }, info) => {
 	await page.setViewportSize({ width: 1200, height: 900 });
+	const days = [{ date: '2030-06-01', reached: 100, asked: 70, drafted: 20, published: 10,
+		items: 100, plannerMinutes: 10, minutesPerChart: 1 }];
 	await drawClient(page, code, 'ChartDrawing', {
-		days: [{ date: '2030-06-01', reached: 100, asked: 70, drafted: 20, published: 10,
-			items: 100, plannerMinutes: 10, minutesPerChart: 1 }],
-		typeCounts: chartTypeCounts([
-			{ date: '2030-06-01', proposed: { bar: 2 }, saved: { bar: 1 }, published: { bar: 1 } },
-			{ date: '2030-06-02', proposed: null, saved: null, published: { bar: 9 } }
-		], { start: '2030-06-01', end: '2030-06-02' }),
-		windowDays: 2, knobs: consoleConfig()
+		days, flowDays: days, typeHistory: chartTypeHistory([
+			{ date: '2030-06-01', proposed: { bar: 2, dot: 1 }, saved: { bar: 1 }, published: { bar: 1 } },
+			{ date: '2030-06-02', proposed: null, saved: null, published: { bar: 9 } },
+			{ date: '2030-06-03', proposed: { bar: 1 }, saved: {}, published: null }
+		], { start: '2030-06-01', end: '2030-06-03' }),
+		windowDays: 3, knobs: consoleConfig(), chart: chartConfig(), seriesFloorShare: explorerConfig().series_floor_share
 	});
 	const expected = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-1', '--chart-2', '--chart-3'];
 	await expect(page.locator('[data-flow-shape="diagram"]')).toBeVisible();
 	expect(await page.locator('[data-flow-shape="diagram"] rect').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('fill'))))
 		.toEqual(expected.map((token) => `var(${token})`));
+	await expect(page.locator('[data-flow-shape="diagram"]')).toContainText('70 (70%)');
+	await expect(page.locator('[data-flow-shares]')).toContainText('100 recorded items reached on 1 of 3');
+	await page.locator('[data-flow-shape="diagram"]').press('End');
+	await expect(page.locator('[data-readout="chart-drawing"]')).toContainText('10 of 100 reached (10%, rounded)');
+	await page.locator('[data-flow-shape="diagram"] text').filter({ hasText: 'Drafts minus published' }).tap();
+	await expect(page.locator('[data-readout="chart-drawing"]')).toContainText('Drafts minus published');
+	await expect(page.locator('[data-chart-tooltip]')).toHaveCount(0);
+	await page.locator('[data-flow="chart"]').screenshot({ path: info.outputPath('visual-flow-wide.png') });
 	await page.setViewportSize({ width: 390, height: 900 });
 	await expect(page.locator('[data-flow-shape="stepped"]')).toBeVisible();
 	expect(await page.locator('.stage-swatch').evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).style.background)))
 		.toEqual(['--chart-1', '--chart-1', '--chart-2', '--chart-2', '--chart-3', '--chart-3', '--chart-4'].map((token) => `var(${token})`));
-	await expect(page.locator('[data-flow-shape="stepped"]')).toContainText('Did not survive the checks: 10 (10%)');
-	const types = page.getByRole('table', { name: 'Charts by type' });
-	await expect(types).toHaveAccessibleDescription('Recorded subtotals use complete tracking from 1 of 2 selected UTC days.');
-	const bar = types.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'bar', exact: true }) });
-	await expect(bar.getByRole('cell')).toHaveText([/Missing\s*Recorded: 2/, /Missing\s*Recorded: 1/, '10']);
-	await expect(types.getByRole('row', { name: 'dot Missing Missing 0' })).toBeVisible();
+	await expect(page.locator('[data-flow-shape="stepped"]')).toContainText('Drafts minus published: 10 (10%)');
+	const bar = page.locator('[data-chart-type-history="bar"]');
+	const proposed = bar.locator('[data-chart-name="chart-types-bar-proposed"]');
+	await expect(bar).toContainText('3 recorded in 2 of 3 UTC days');
+	await expect(proposed.locator('[data-series-day="2030-06-02"]')).toHaveCount(0);
+	await expect(page.locator('[data-chart-name="chart-types-dot-published"] [data-series-zero="2030-06-02"]')).toBeVisible();
+	await proposed.press('Home');
+	await proposed.press('ArrowRight');
+	const strip = bar.locator('[data-readout="chart-types-bar"]');
+	await expect(strip.locator('[data-readout-row="Proposed"]')).toContainText('Not available');
+	await expect(strip.locator('[data-readout-row="Published"]')).toContainText('9');
+	await bar.locator('[data-chart-name="chart-types-bar-published"] [data-series-day="2030-06-02"]').tap();
+	await expect(strip.locator('[data-readout-day]')).toContainText('2 June 2030 UTC');
+	await expect(page.locator('[data-chart-tooltip]')).toHaveCount(0);
+	await bar.screenshot({ path: info.outputPath('chart-type-narrow.png') });
 });
 
 test.describe('daily refusal inspection', () => {
-	test.use({ hasTouch: true });
 	test('a keyboard or tap reads exact daily counts, including a zero and an unknown day', async ({ page }) => {
 		await drawClient(page, code, 'VisualRefusals', {
 			days: visualAttemptDays([

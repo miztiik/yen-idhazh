@@ -1,21 +1,22 @@
-/** Where the private drawing record's items went, conserving each named loss. */
+/** Which recorded drawing counts can be compared on the same UTC days? */
 import type { ChartToken } from '../../charts/theme';
 
 export interface FlowDay {
-	reached: number;
-	asked: number;
-	drafted: number;
-	published: number;
+	date?: string;
+	reached: number | null;
+	asked: number | null;
+	drafted: number | null;
+	published: number | null;
 }
 
 const STAGES = [
 	{ key: 'reached', label: 'Reached', token: '--chart-1' },
-	{ key: 'asked', label: 'Asked the model', token: '--chart-2' },
+	{ key: 'asked', label: 'Decisions received', token: '--chart-2' },
 	{ key: 'drafted', label: 'Drafted', token: '--chart-3' },
 	{ key: 'published', label: 'Published', token: '--chart-4' }
-] as const satisfies readonly { key: keyof FlowDay; label: string; token: ChartToken }[];
+] as const satisfies readonly { key: Exclude<keyof FlowDay, 'date'>; label: string; token: ChartToken }[];
 
-const LOSSES = ['Answered without a visual', 'The model drew nothing', 'Did not survive the checks'];
+const LOSSES = ['Answered without a visual', 'No chart intent counted', 'Drafts minus published'];
 
 export interface FlowStep {
 	label: string;
@@ -31,21 +32,48 @@ export interface ChartFlow {
 	empty: boolean;
 	reason: string | null;
 	steps: FlowStep[];
+	completeDays: string[];
+	completeCount: number;
+	independent: { label: string; count: number | null; days: number }[];
+}
+
+function roundedSplit(parts: readonly number[], total: number) {
+	const exact = parts.map((value) => value / total * 100);
+	const shares = exact.map(Math.floor);
+	const ranked = exact.map((value, index) => ({ index, fraction: value - shares[index] }))
+		.sort((a, b) => b.fraction - a.fraction || a.index - b.index);
+	const remaining = 100 - shares.reduce((sum, value) => sum + value, 0);
+	for (const { index } of ranked.slice(0, remaining)) shares[index]++;
+	return shares;
+}
+
+export function flowShare(value: number, share: number, total: number): string {
+	if (value > 0 && share === 0) return 'under 1%';
+	if (value < total && share === 100) return value / total > 0.99 ? 'over 99%' : 'under 100%';
+	return `${share}%`;
 }
 
 export function chartFlow(days: readonly FlowDay[]): ChartFlow {
+	const complete = days.filter((day) => STAGES.every(({ key }) => day[key] !== null));
+	const coverage = {
+		completeCount: complete.length,
+		completeDays: complete.flatMap((day) => day.date === undefined ? [] : [day.date]),
+		independent: STAGES.map(({ label, key }) => {
+			const seen = days.flatMap((day) => day[key] === null ? [] : [day[key]]);
+			return { label, count: seen.length ? seen.reduce((sum, value) => sum + value, 0) : null, days: seen.length };
+		})
+	};
 	const total = STAGES.map((stage) => ({
 		...stage,
-		value: days.reduce((sum, day) => sum + day[stage.key], 0)
+		value: complete.reduce((sum, day) => sum + day[stage.key]!, 0)
 	}));
 	const reached = total[0].value;
 	if (reached === 0) {
 		return {
 			empty: true,
-			steps: [],
-			reason:
-				'Nothing committed says what the visual planner did over this window, so there is ' +
-				'no flow to draw.'
+			steps: [], ...coverage,
+			reason: complete.length === 0 ? 'No selected day has all the recorded counts needed to draw the flow.'
+				: 'No reach was recorded on days with all four counts, so there is no percentage to draw.'
 		};
 	}
 
@@ -55,7 +83,7 @@ export function chartFlow(days: readonly FlowDay[]): ChartFlow {
 	if (gained > 0) {
 		return {
 			empty: true,
-			steps: [],
+			steps: [], ...coverage,
 			reason:
 				`This window counts more items at ${total[gained].label.toLowerCase()} than at ` +
 				`${total[gained - 1].label.toLowerCase()}, so the counts are not one flow. A visual ` +
@@ -64,18 +92,19 @@ export function chartFlow(days: readonly FlowDay[]): ChartFlow {
 		};
 	}
 
-	const share = (value: number) => Math.round((value / reached) * 100);
+	const terminals = total.map((stage, index) => stage.value - (total[index + 1]?.value ?? 0));
+	const shares = roundedSplit(terminals, reached);
 	return {
 		empty: false,
-		reason: null,
+		reason: null, ...coverage,
 		steps: total.map((stage, i) => {
 			const dropped = i === total.length - 1 ? 0 : stage.value - total[i + 1].value;
 			return {
 				label: stage.label,
 				value: stage.value,
-				share: share(stage.value),
+				share: shares.slice(i).reduce((sum, share) => sum + share, 0),
 				token: stage.token,
-				lost: dropped > 0 ? { label: LOSSES[i], value: dropped, share: share(dropped) } : null
+				lost: dropped > 0 ? { label: LOSSES[i], value: dropped, share: shares[i] } : null
 			};
 		})
 	};

@@ -60,9 +60,11 @@ remain private BUILD_TIME readings of manifests,
 published-chart counts and day metrics. They are not newly published datasets
 and are not reconstructed from native queries. Their drawn window ends on
 their own published dates, never on a native ledger's endpoint or a clock.
-`ChartDrawing.svelte` retains its private `chartFlow` diagram or stepped list,
-target cards and sparklines. Those use published-day records, not inferred
-item failure populations.
+`ChartDrawing.svelte` keeps its count-and-share diagram or stepped list, target
+cards and sparklines. The browser draws proposed and published type counts
+by UTC day from the existing private per-day projections. The
+[drawing owner](how-chart-drawing-is-reported-and-the-rule-it-is-judged-against.md)
+defines the complete flow days and the separate coverage of each type series.
 
 The private refusal view ends on its own newest recorded attempt date, keeping
 internal missing days rather than padding to the published-count endpoint.
