@@ -5,8 +5,12 @@ import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  LEGACY_TASK_PERFORMANCE_VERSION, LegacyTaskPerformanceRowSchema, TASK_PERFORMANCE_VERSION,
+} from "@idhazh/common-contracts";
 import { FINGERPRINT_PATH } from "@idhazh/host-fingerprints/api";
 import { FingerprintResponseSchema } from "@idhazh/host-fingerprints/response";
+import { persistLedger } from "@idhazh/ledger-file-writer";
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { fixture as fingerprintFixture } from "../../host-fingerprints/test/fixture";
@@ -32,6 +36,7 @@ const work = {
   writer: { ...execution, task_name: "work" },
   measurement: { task_kind: "workflow-task", outcome: "success", elapsed_ms: 10.5, model_calls: 0 },
 };
+const generation = { server_generation_tokens: 43, server_generation_seconds: 1.25 };
 const settings = {
   observability: { host_telemetry_enabled: true, memory_profiling_enabled: true },
   ledger: { format: "parquet", compression_raw: "snappy", compression_compact: "zstd" },
@@ -59,6 +64,40 @@ async function written(response: Response) {
   return result;
 }
 
+async function writeLegacyServing(outputRoot: string) {
+  const task_name = "serve-existing";
+  const measurement = {
+    task_kind: "model-serving", outcome: "success", subject_id: "summary",
+    server_prompt_tokens: 120, server_prompt_seconds: 0.5,
+  };
+  const row = LegacyTaskPerformanceRowSchema.parse({
+    version: LEGACY_TASK_PERFORMANCE_VERSION, date: DAY, task_name, ...measurement,
+    run_id: execution.run_id, pipeline_name: execution.pipeline_name, shard: execution.shard,
+  });
+  const ledger = "task-performance" as const;
+  const writer = { ...execution, task_name };
+  const writerContext = { ...writer, job: null, producer: "host-probes" };
+  const context = {
+    ledger, outputRoot, writerContext, ledgerSettings: settings.ledger,
+    rowContract: { schema: LegacyTaskPerformanceRowSchema, schemaVersion: LEGACY_TASK_PERFORMANCE_VERSION },
+    registryEntry: { name: ledger, family: ledger, grain: "raw-and-compact", prefix: [ledger], lifecycle_status: "active" },
+  } as const;
+  const raw = await persistLedger({ ...context, rows: [row], period: { tier: "raw", covers: DAY } });
+  const file = raw.status === "written" ? raw.files[0] : undefined;
+  if (file?.unit_id === undefined) throw new Error("Expected the original raw receipt");
+  const identity = {
+    ledger, covers: DAY, unit_id: file.unit_id, run_id: writer.run_id, attempt: writer.attempt,
+    job: null, pipeline_name: writer.pipeline_name, task_name, shard: writer.shard,
+  };
+  const packed = await persistLedger({
+    ...context, rows: [{ identity, row }],
+    period: { tier: "compact", period: "monthly", covers: DAY.slice(0, 7), builtFrom: 1 },
+  });
+  const pack = packed.status === "written" ? packed.files[0] : undefined;
+  if (pack === undefined) throw new Error("Expected an original-format packed file");
+  return { request: { date: DAY, writer, measurement }, row, file, pack };
+}
+
 test("the native probe refuses foreign commands and fails closed on damaged evidence", async () => {
   const outputRoot = await mkdtemp(join(tmpdir(), "idhazh-task-recording-"));
   const config = await loadConfig();
@@ -72,7 +111,13 @@ test("the native probe refuses foreign commands and fails closed on damaged evid
       command({ ...work, writer: { ...work.writer, producer: "other", job: null } }),
       command({ ...work, outputRoot: "PRIVATE_DESTINATION" }),
       command({ ...work, measurement: { ...work.measurement, run_id: execution.run_id, samples: [] } }),
+      command({ ...work, measurement: { ...work.measurement, version: TASK_PERFORMANCE_VERSION } }),
       command({ ...work, measurement: { ...work.measurement, server_prompt_seconds: 4 } }),
+      command({ ...work, measurement: { ...work.measurement, ...generation } }),
+      command({ ...work, measurement: {
+        task_kind: "model-serving", outcome: "success", subject_id: "summary",
+        model_load_ms: 1, server_generation_tokens: generation.server_generation_tokens,
+      } }),
       command({ ...work, measurement: { ...work.measurement, elapsed_ms: "10.5" } }),
       new Request(`http://localhost${PATH}`, {
         ...json(work), body: JSON.stringify(work).replace('"elapsed_ms":10.5', '"elapsed_ms":1e309'),
@@ -152,7 +197,9 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
   const post = (body: unknown) => fetch(new URL(PATH, standalone.url), json(body));
   const serving = {
     ...work, writer: { ...work.writer, task_name: "serve-summarizer" },
-    measurement: { task_kind: "model-serving", outcome: "success", subject_id: "summary", model_load_ms: 125.5 },
+    measurement: {
+      task_kind: "model-serving", outcome: "success", subject_id: "summary", model_load_ms: 125.5, ...generation,
+    },
   };
   try {
     const sample = await fetch(new URL(SAMPLE_PATH, standalone.url));
@@ -178,8 +225,14 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
         json({ handle: randomUUID(), outcome: "success" }))).status).toBe(404);
     }
 
+    const legacy = await writeLegacyServing(outputRoot);
+    const legacyPath = join(outputRoot, legacy.file.path);
+    const legacyBytes = await readFile(legacyPath);
+    const packedPath = join(outputRoot, legacy.pack.path);
+    const packedBytes = await readFile(packedPath);
     const [first, concurrent, sibling] = await Promise.all([post(work).then(written), post(work).then(written), post(serving).then(written)]);
     expect(concurrent).toEqual(first);
+    expect(sibling.row).toMatchObject(generation);
     expect(sibling.files[0].unit_id).not.toBe(first.files[0].unit_id);
     const firstPath = join(outputRoot, first.files[0].path);
     const originalBytes = await readFile(firstPath);
@@ -231,6 +284,16 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
       expect((await record({ ...work, measurement: { ...work.measurement, elapsed_ms: 10.75 } })).status).toBe(409);
       expect(await readFile(firstPath)).toEqual(originalBytes);
       expect(await written(await record(serving))).toEqual(sibling);
+      expect((await record({ ...serving, measurement: {
+        ...serving.measurement, server_generation_seconds: generation.server_generation_seconds + 1,
+      } })).status).toBe(409);
+      const historical = await written(await record({ ...legacy.request, measurement: {
+        ...legacy.request.measurement, server_generation_tokens: null, server_generation_seconds: null,
+      } }));
+      expect(historical).toEqual({ status: "written", row: legacy.row, files: [legacy.file] });
+      expect((await record({ ...legacy.request, measurement: { ...legacy.request.measurement, ...generation } })).status)
+        .toBe(409);
+      expect(await readFile(legacyPath)).toEqual(legacyBytes);
 
       const fingerprint = FingerprintResponseSchema.parse(await (await fetch(`${origin}${FINGERPRINT_PATH}`, json({
         date: DAY, writer: { ...execution, job: null, task_name: "capture-runner", producer: "telemetry.silicon" },
@@ -264,9 +327,12 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
       const python = Bun.spawnSync([process.env.IDHAZH_PYTHON ?? "python",
         fileURLToPath(new URL("./read-task-performance.py", import.meta.url)), outputRoot], {
         cwd: root, env: { ...process.env, PYTHONPATH: join(root, "backend") }, timeout: 15000,
-        stdin: new TextEncoder().encode(JSON.stringify([first, sibling, closed, higherAttempt])),
+        stdin: new TextEncoder().encode(JSON.stringify({
+          results: [first, sibling, closed, historical, higherAttempt], historical_pack: legacy.pack,
+        })),
       });
       expect(python.exitCode, python.stderr.toString()).toBe(0);
+      expect(await readFile(packedPath)).toEqual(packedBytes);
     } finally { await composed.stop(true); }
   } finally {
     await standalone.stop(true);

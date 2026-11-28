@@ -19,6 +19,7 @@ _Percent = Annotated[_Reading, Field(le=100)]
 
 TaskPerformanceKind = Literal["workflow-task", "model-serving", "judge"]
 TaskPerformanceOutcome = Literal["success", "error", "cancelled"]
+LEGACY_TASK_PERFORMANCE_VERSION: Final = "2026-11-25"
 
 
 class TaskPerformanceRow(Contract):
@@ -28,13 +29,18 @@ class TaskPerformanceRow(Contract):
     __require_explicit_version__: ClassVar[bool] = True
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
-            version="2026-11-25",
+            version="2026-11-28",
+            change="Record the closing server's generation token and second totals.",
+            why="Generation throughput needs a count and a clock from the same server lifetime.",
+        ),
+        ChangelogEntry(
+            version=LEGACY_TASK_PERFORMANCE_VERSION,
             change="Declare terminal task outcomes and their measured costs.",
             why="Task costs belong outside the hardware fingerprint.",
         ),
     )
 
-    version: Literal["2026-11-25"]
+    version: Literal["2026-11-25", "2026-11-28"]
     date: DateStamp = Field(description="Trusted UTC accounting day used to file the row.")
     run_id: RunId
     pipeline_name: PipelineName
@@ -67,6 +73,8 @@ class TaskPerformanceRow(Contract):
     tokens_in: _Count | None = None
     tokens_out: _Count | None = None
     model_seconds: _Reading | None = None
+    server_generation_tokens: _Count | None = None
+    server_generation_seconds: _Reading | None = None
 
     @field_validator("date")
     @classmethod
@@ -85,7 +93,14 @@ class TaskPerformanceRow(Contract):
         if self.task_kind != "workflow-task" and self.subject_id is None:
             raise ValueError("model-serving and judge tasks require subject_id")
 
-        serving = (self.model_load_ms, self.server_prompt_seconds, self.server_prompt_tokens)
+        generation = (self.server_generation_tokens, self.server_generation_seconds)
+        if (generation[0] is None) != (generation[1] is None):
+            raise ValueError("server generation totals must be reported together")
+        if self.version == LEGACY_TASK_PERFORMANCE_VERSION and generation[0] is not None:
+            raise ValueError("legacy task rows cannot report server generation totals")
+        serving = (
+            self.model_load_ms, self.server_prompt_seconds, self.server_prompt_tokens, *generation,
+        )
         if self.task_kind == "model-serving":
             phase = (
                 self.elapsed_ms,
