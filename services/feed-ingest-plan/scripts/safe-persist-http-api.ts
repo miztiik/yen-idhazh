@@ -10,7 +10,6 @@ import { deliverWorkflowMetadata } from "./feed-ingest-plan-deliver";
 import { SafePersistHttpRequestSchema } from "./feed-ingest-plan-delivery-result";
 import { createDeliveryCompletionEvent, createDeliveryFailureEvent } from "./safe-persist-http-diagnostic";
 import type { DeliveryEventOutput } from "./safe-persist-http-diagnostic";
-import { DELIVERY_EVENT_SOURCE } from "../src/declare-event-source";
 import type { SafePersistHttpReadySchema } from "./feed-ingest-plan-delivery-result";
 import { withPlannerFailure } from "../src/api/plan-failure";
 import type { FailureCaptureLimits } from "../src/config/service-settings";
@@ -66,7 +65,7 @@ export function createSafePersistApp(input: {
       });
     }
     writeEvent(createDeliveryCompletionEvent({
-      source: DELIVERY_EVENT_SOURCE, runNumber: request.runNumber, attempt: request.attempt,
+      runNumber: request.runNumber, attempt: request.attempt,
       status: result.status, commit: result.commit, files: result.files, context,
     }));
     return c.json(result);

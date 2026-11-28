@@ -1,6 +1,6 @@
 # Feed planning operator APIs
 
-**Last Updated**: 2026-11-07
+**Last Updated**: 2026-11-28
 
 How do local requests fetch, parse, select, partition and persist content?
 These are build-time operator APIs, not a server for the static site.
@@ -351,7 +351,9 @@ validators from their native authorities. The handler constructs its CloudEvent
 from the native run number, attempt, result and receiving context before any
 supervisor reads it, without importing a server lifecycle contract. Paths, process IDs and arbitrary
 fields are not diagnostic fields. `DeliveryEventSchema` accepts native
-completion and failure envelopes. A completion carrier must exactly match
+completion and failure envelopes under the
+[data delivery source and its read-compatibility rule](../contracts/identity.md#native-api-support).
+A completion carrier must exactly match
 `writeTraceContext(data.context)`; failure data contains only the native
 planner error code. Accepted native envelopes retain their original
 occurrence and source. The old plain completion packet and its translator are
