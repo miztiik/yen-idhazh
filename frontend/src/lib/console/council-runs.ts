@@ -6,6 +6,11 @@ export const COUNCIL_STEPS = ['select_judge_work', 'evaluate_work_part', 'combin
 export const COUNCIL_OUTCOMES = ['completed', 'stopped_on_deadline', 'nothing_to_do', 'failed'] as const;
 type Step = typeof COUNCIL_STEPS[number];
 type Outcome = typeof COUNCIL_OUTCOMES[number];
+const STEP_LABEL: Record<Step, string> = {
+	select_judge_work: 'Prepare work',
+	evaluate_work_part: 'Judge parts',
+	combine_judge_results: 'Combine results'
+};
 const OUTCOME_LABEL: Record<Outcome, string> = {
 	completed: 'Completed', stopped_on_deadline: 'Stopped at deadline', nothing_to_do: 'No work', failed: 'Failed'
 };
@@ -140,22 +145,21 @@ export function councilOutcomeLabel(value: Outcome | null): string {
 }
 
 /** Each step counts on its own execution day. Silence is never an explicit no-work result. */
-export function councilActivity(attempts: readonly CouncilAttempt[], roster: readonly string[], calendar: readonly string[]) {
+export function councilActivity(attempts: readonly CouncilAttempt[], calendar: readonly string[]) {
 	type Activity = 'reported' | 'checked';
-	const byJudge = new Map<string, Map<string, Activity>>(roster.map((judge) => [judge, new Map()]));
+	const byStep = new Map<Step, Map<string, Activity>>(COUNCIL_STEPS.map((step) => [step, new Map()]));
 	const inWindow = new Set(calendar);
 	for (const { steps } of attempts) {
 		for (const step of steps) {
-			const days = byJudge.get(step.judge) ?? new Map<string, Activity>();
-			byJudge.set(step.judge, days);
 			const day = step.startedAt.slice(0, 10);
 			if (!inWindow.has(day)) continue;
+			const days = byStep.get(step.step)!;
 			if (step.outcome !== 'nothing_to_do') days.set(day, 'reported');
 			else if (!days.has(day)) days.set(day, 'checked');
 		}
 	}
-	return [...byJudge].sort(([a], [b]) => a.localeCompare(b)).map(([judge, days]) => ({
-		name: judge.replaceAll('-', ' '),
+	return [...byStep].map(([step, days]) => ({
+		name: STEP_LABEL[step],
 		cells: calendar.map((date) => {
 			const state = days.get(date) ?? 'unreported';
 			return { state, text: state === 'reported' ? 'Step reported' : state === 'checked' ? 'No work assigned' : 'No report' } as const;

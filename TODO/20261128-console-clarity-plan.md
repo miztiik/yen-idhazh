@@ -37,7 +37,7 @@ Table C - Proposed PRs
 | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
 | C1 | 1 | Share the mounted window and clarify Console readings | - | A | DONE | shiny-enigma | - | - |
 | C2 | 2 | Explain Pipelines payload growth and failure reasons | 1 | B | DONE | shiny-enigma | - | - |
-| C3 | 3 | Show Council steps and Gardener outcomes by UTC day | 1, 2 | C | PENDING | - | - | - |
+| C3 | 3 | Show Council steps and Gardener outcomes by UTC day | 1, 2 | C | DONE | shiny-enigma | - | - |
 
 - Row 2 uses row 1's Pipelines route, cost-value styling and local coverage placement; both edit `frontend/src/routes/console/+page.svelte`, `frontend/src/lib/console/pipelines/SiteCostPerItem.svelte` and the Pipelines owning page.
 - Row 3 follows row 1's Operations coverage placement and owning-page edit, and row 2's changes to `frontend/tests/console-panel-queries.spec.ts`. Do not dispatch two writers to that spec or to the same Reckoner line.
