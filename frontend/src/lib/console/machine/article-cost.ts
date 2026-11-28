@@ -217,7 +217,7 @@ function addedMemory(health: readonly Record<string, string>[]): {
 		if (index === null || rss === null) continue;
 		const key = shardKey(
 			row.date ?? '', row.run_id ?? '', row.machine_job, row.machine_shard ?? '',
-			row.machine_pipeline_name, row.machine_task_name
+			row.machine_pipeline_name, row.machine_task_name, row.attempt
 		);
 		if (key === null) continue;
 		const held = byShard.get(key);

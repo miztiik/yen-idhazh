@@ -143,6 +143,17 @@ test.describe('the three costs, as arithmetic', () => {
 		expect(cost.addedBytes.mid).toBeNull();
 		expect(cost.shards).toBe(0);
 	});
+	test('a memory step cannot cross attempts even when item indexes are adjacent', () => {
+		const key = { date: '2026-08-20', run_id: 'r1', machine_shard: 0 };
+		const cost = articleCost([
+			itemRow({ ...key, attempt: 1, item_index: 0, llama_rss_bytes: 100 }),
+			itemRow({ ...key, attempt: 2, item_index: 1, llama_rss_bytes: 190 }),
+			itemRow({ ...key, attempt: 2, item_index: 2, llama_rss_bytes: 190 }),
+			itemRow({ ...key, item_index: 3, llama_rss_bytes: 200 })
+		], []);
+		expect(cost.addedBytes).toEqual({ low: 0, mid: 0, high: 0, from: 1, outOf: 1 });
+		expect(cost.shards).toBe(1);
+	});
 	test('the track holds zero, so returned memory is on the giving side', () => {
 		const track = costTrack({ low: -100, mid: -50, high: 300, from: 3, outOf: 3 }, 400);
 		expect(track).not.toBeNull();
