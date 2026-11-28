@@ -35,7 +35,7 @@ import { rankedList } from '../src/lib/charts/d3/rankedList';
 import { numberFormat } from './support/number-format';
 import { councilActivity, councilJudges, councilHistory, councilPartCounts } from '../src/lib/console/council-runs';
 import { compactActivity } from '../src/lib/console/operations/gardener-activity';
-import { gardenerOutcomeLanes, gardenerReports } from '../src/lib/console/operations/gardener-reports';
+import { gardenerOutcomes, gardenerReports } from '../src/lib/console/operations/gardener-reports';
 import type { CompactWriteTrack } from '../src/lib/data/compact-file-writes';
 
 const PRESETS = [3, 7, 30] as const;
@@ -78,16 +78,16 @@ test('Council activity distinguishes reported steps, explicit no work, and silen
 	const history = councilHistory([
 		prep,
 		{ ...prep, started_at: '2026-11-25T00:01:00Z', evaluation_step: 'evaluate_work_part', work_part_index: 0, outcome: 'failed' },
+		{ ...prep, date: '2026-11-21', started_at: '2026-11-25T00:02:00Z', evaluation_step: 'combine_judge_results', work_part_count: 0, outcome: 'nothing_to_do' },
 		{ ...prep, date: '2026-11-21', work_part_count: 0, outcome: 'nothing_to_do' },
 		{ ...prep, judge_id: 'quiet-judge', work_part_count: 0, outcome: 'nothing_to_do' },
 		{ ...prep, judge_id: 'historic-judge', started_at: '2026-11-23T23:57:00Z' }
 	]);
-	const lanes = councilActivity(history.attempts, ['configured-judge'], ['2026-11-24', '2026-11-25']);
+	const lanes = councilActivity(history.attempts, ['2026-11-24', '2026-11-25']);
 	expect(lanes.map(({ name, cells }) => [name, ...cells.map(({ state }) => state)])).toEqual([
-		['configured judge', 'unreported', 'unreported'],
-		['example judge', 'reported', 'reported'],
-		['historic judge', 'unreported', 'unreported'],
-		['quiet judge', 'checked', 'unreported']
+		['Prepare work', 'reported', 'unreported'],
+		['Judge parts', 'unreported', 'reported'],
+		['Combine results', 'unreported', 'checked']
 	]);
 });
 
@@ -115,7 +115,7 @@ test('the compaction grid keeps the full UTC window and clips milestones by writ
 	expect(compactActivity({}, narrow, 2).calendar).toEqual([narrow.start, narrow.end]);
 });
 
-test('Gardener links only observed consecutive deferrals and does not plot a cleanup preview as a stop', () => {
+test('Gardener reconciles each day to distinct reported stops, grouped by task and reason', () => {
 	const artifact: Row = {
 		date: '2026-11-15', run_id: '2026-11-15-43688487431', attempt: 1, job: 'run-tasks', shard: 4,
 		task: 'workflow-artifacts', dry_run: true, stopped_because: 'ceiling', selected: 25, deleted: 10,
@@ -124,17 +124,26 @@ test('Gardener links only observed consecutive deferrals and does not plot a cle
 	const compact = { ...artifact, task: 'compact-gardener', dry_run: false,
 		stopped_because: 'deferred', fault: 'packed-file-unreadable', resume_from: '2026-11-08',
 		work_ended_at: '2026-11-16T00:01:00Z' };
-	const { byDay } = gardenerReports([artifact, compact,
+	const { byDay } = gardenerReports([artifact, compact, { ...compact, shard: 5 },
 		{ ...compact, work_ended_at: '2026-11-17T00:01:00Z' },
+		{ ...compact, task: 'prune-reports', stopped_because: 'ceiling', fault: null },
+		{ ...compact, task: 'compact-articles', stopped_because: 'failed', fault: 'raised' },
 		{ ...compact, work_ended_at: '2026-11-19T00:01:00Z', stopped_because: 'exhausted',
-			recovered: '[{"note":"index-rebuilt","subject":"2026-09"}]' }
+			fault: null, resume_from: null, recovered: '[{"note":"index-rebuilt","subject":"2026-09"}]' }
 	]);
-	const [, deferred, recovery] = gardenerOutcomeLanes(
+	const { lanes: [failed, deferred, limit, recovery], activityNotes } = gardenerOutcomes(
 		['2026-11-15', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'], byDay);
-	expect(deferred.cells.map(({ draw, links }) => [draw, links?.after])).toEqual([
-		[false, false], [true, true], [true, false], [false, false], [false, false]
+	expect(deferred.cells.map(({ draw }) => draw)).toEqual([false, true, true, false, false]);
+	expect(deferred.cells[1]).toEqual({ state: 'deferred', draw: true, text: '2 task reports' });
+	expect(failed.cells[1]).toEqual({ state: 'failed', draw: true, text: '1 task report' });
+	expect(limit.cells[1]).toEqual({ state: 'limit', draw: true, text: '1 task report' });
+	expect(activityNotes[1]).toEqual([
+		{ label: 'Failed', value: 'compact articles: raised (1)', swatch: null },
+		{ label: 'Deferred', value: 'compact gardener: Pack unreadable (2)', swatch: null },
+		{ label: 'Limit reached', value: 'prune reports (1)', swatch: null }
 	]);
-	expect(deferred.cells[1].caption).toBe('Pack unreadable');
+	expect(activityNotes[0]).toEqual([]);
+	expect(failed.cells[2].draw).toBe(false);
 	expect(byDay.get('2026-11-15')).toMatchObject([{ dryRun: true, checked: 33, selected: 25, deleted: 10 }]);
 	expect(recovery.cells[4].draw).toBe(true);
 });
