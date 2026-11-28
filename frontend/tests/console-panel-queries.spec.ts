@@ -78,6 +78,8 @@ test('Council activity distinguishes reported steps, explicit no work, and silen
 	const history = councilHistory([
 		prep,
 		{ ...prep, started_at: '2026-11-25T00:01:00Z', evaluation_step: 'evaluate_work_part', work_part_index: 0, outcome: 'failed' },
+		{ ...prep, started_at: '2026-11-25T00:01:00Z', evaluation_step: 'evaluate_work_part', work_part_index: 1, outcome: 'completed' },
+		{ ...prep, started_at: '2026-11-24T23:59:00Z', evaluation_step: 'evaluate_work_part', work_part_index: 0, outcome: 'stopped_on_deadline' },
 		{ ...prep, date: '2026-11-21', started_at: '2026-11-25T00:02:00Z', evaluation_step: 'combine_judge_results', work_part_count: 0, outcome: 'nothing_to_do' },
 		{ ...prep, date: '2026-11-21', work_part_count: 0, outcome: 'nothing_to_do' },
 		{ ...prep, judge_id: 'quiet-judge', work_part_count: 0, outcome: 'nothing_to_do' },
@@ -86,9 +88,12 @@ test('Council activity distinguishes reported steps, explicit no work, and silen
 	const lanes = councilActivity(history.attempts, ['2026-11-24', '2026-11-25']);
 	expect(lanes.map(({ name, cells }) => [name, ...cells.map(({ state }) => state)])).toEqual([
 		['Prepare work', 'reported', 'unreported'],
-		['Judge parts', 'unreported', 'reported'],
+		['Judge parts', 'stopped', 'failed'],
 		['Combine results', 'unreported', 'checked']
 	]);
+	expect(lanes[1].cells[1].text).toBe('Reported: Completed, Failed');
+	expect(councilActivity(history.attempts, ['2026-11-25'], true)[0].cells[0].text)
+		.toBe('No report returned; evidence is incomplete');
 });
 
 test('the compaction grid keeps the full UTC window and clips milestones by write date', () => {

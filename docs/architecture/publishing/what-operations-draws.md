@@ -20,25 +20,30 @@ names their packed date spans separately from the window: a read begins no earli
 coverage in the widest preset, even when a monthly file covers earlier dates
 than its first row. Council files by digest date; Gardener files by pass day.
 
-## Council workflow and reports by judge
+## LLM Console and reports by judge
 
 The Council collector files the steps in `council-run-records`. The browser asks
 for their named columns over the widest staged digest span. An older digest
 can be judged later. This bounded read is not a full census of backfills.
 
-The workflow timeline starts Operations. Its rows are Prepare work, Judge
-parts and Combine results; each reported step belongs to its own UTC start
-day. A filled mark means activity was reported, including failure or a
-deadline stop. An outline is explicit no work without another activity report
-in the same cell. A dash means no report was returned, not a missed,
-cancelled or unscheduled run. A readable empty window differs from an
-unavailable read. Narrow plots retain the timeline and one day control.
+LLM Console starts Operations. Its rows are Prepare work, Judge parts and
+Combine results; each reported step belongs to its own UTC start day. A
+reported failure takes the red square, otherwise a deadline stop takes the
+amber triangle. Completed steps without either get a neutral filled mark.
+Inspection names all outcomes returned for the cell. An outline is explicit
+no work without another activity report. A dash means no report was returned,
+not a missed, cancelled or unscheduled run. Partial reads qualify silence.
+A readable empty window differs from an unavailable read. Narrow plots
+retain the timeline and one day control.
 
 Separate, always-visible judge panels follow the timeline. Their parts and
 combine charts group work by the first recorded step of each digest and
 reported attempt. They retain completed, failed and deadline-stopped parts,
 explicit no-work, missing parts, and combine outcomes without linking to
 attempts or workflows. A part cannot satisfy another judge, digest or retry.
+Green names an explicitly completed part or combine in the judge panel only.
+No overview tile certifies a workflow or publication: the producer records
+individual steps, not the invocation's final state.
 
 ## Gardener's write calendar
 

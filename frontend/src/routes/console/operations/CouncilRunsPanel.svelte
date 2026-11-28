@@ -21,35 +21,37 @@
 		...__OPERATIONS_JUDGE_NAMES__, ...history.attempts.flatMap(({ steps }) => steps.map(({ judge }) => judge))
 	])].sort((a, b) => a.localeCompare(b)));
 	const calendar = $derived(viewport === null ? [] : daysInWindow(viewport));
-	const lanes = $derived(councilActivity(history.attempts, calendar));
+	const notes = $derived(evidenceOf(reading.answer, reading.range));
+	const lanes = $derived(councilActivity(history.attempts, calendar, history.ignored > 0 || notes.length > 0));
 	const panelState = $derived(viewport === null ? 'loading' : stateOf(reading.answer));
 	const readable = $derived(panelState === 'ready' || panelState === 'quiet');
 	const reported = $derived(lanes.some(({ cells }) => cells.some(({ state }) => state !== 'unreported')));
 	const chosen = $derived(picked !== null && calendar.includes(picked) ? picked : calendar.at(-1) ?? '');
-	const notes = $derived(evidenceOf(reading.answer, reading.range));
 	$effect(() => {
 		if (history.ignored) console.warn(`[council] ${history.ignored} invalid step reports were not drawn.`);
 	});
 </script>
 
-<Panel id="council-runs" title="Council workflow timeline" note="Reported steps by UTC execution day" wide>
+<Panel id="council-runs" title="LLM Console" note="Reported steps by UTC execution day" wide>
 	<div data-readout-fetched data-panel-question="Which judges reported their parts and combined results?"
 		data-model-rule-name="council-runs" data-model-rule="no"
 		data-model-rule-none="These are reported workflow steps, not changes to model settings.">
 		<div style:min-block-size={`${knobs.chart_height}px`}>
 			<Reserved {panelState} height={knobs.chart_height} width={knobs.chart_width}
-				name="council-activity" label="Council workflow timeline" record={!readable}>
+				name="council-activity" label="LLM Console" record={!readable}>
 				{#if readable}
 					{#if !reported}<p class="note">No Council step reports were returned for this window.</p>{/if}
-					<DateTileGrid days={calendar} {lanes} name="council-activity" label="Council workflow by UTC execution day"
+					<DateTileGrid days={calendar} {lanes} name="council-activity" label="LLM Console steps by UTC execution day"
 						chosen={calendar.indexOf(chosen)} onPick={(at) => { picked = calendar[at] ?? null; }}
 						width={knobs.chart_width} density={chart.tick_density} maxShare={chart.readout_max_share} />
 					<p class="key">
-						<span><i class="reported"></i> Step reported</span>
+						<span><i class="reported"></i> Step reported complete</span>
+						<span><i class="failed"></i> Failure reported</span>
+						<span><i class="stopped"></i> Deadline stop reported</span>
 						<span><i class="checked"></i> No work assigned</span>
 						<span><i class="unreported"></i> No report</span>
 					</p>
-					<p class="note">A report shows activity, not necessarily success. No report does not mean the workflow did not run.</p>
+					<p class="note">A step report does not establish workflow success or publication. No report does not mean the workflow did not run.</p>
 				{/if}
 				{#if history.ignored}<p class="note">Some step reports could not be read.</p>{/if}
 				{#each notes as note (note)}<p class="note">{note}</p>{/each}
@@ -68,6 +70,8 @@
 	.key span { display: inline-flex; gap: var(--space-1); align-items: center; }
 	.key i { inline-size: var(--space-2); block-size: var(--space-2); }
 	.reported { background: var(--chart-measure); }
+	.failed { background: var(--operation-failed); }
+	.stopped { background: var(--operation-deferred); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 	.checked { border: 1px solid var(--chart-axis); }
 	.key .unreported { background: var(--color-rule-strong); block-size: var(--console-chart-line-width); }
 </style>
