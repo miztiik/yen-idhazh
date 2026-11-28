@@ -117,6 +117,47 @@ def test_an_offered_entry_without_a_definition_is_refused(collection: str) -> No
         Taxonomy.model_validate(payload)
 
 
+def test_classification_vocabularies_render_from_config_and_enforce_status_and_gate() -> None:
+    """Editing config classification wording moves the block; drafts stay out; gate follows config."""
+    committed = Taxonomy.from_json(read_text(CONTRACT_FIXTURES_DIR.parents[2] / "config" / "taxonomy.json"))
+    block = committed.classification_definition_block()
+    assert "Story format (article_kind):" in block
+    assert "Main-subject outcome (sentiment" in block
+    assert "Political stances (independent;" in block
+    assert "stance-on-personal-sphere (Private life off-limits to states and companies?)" in block
+    assert "- mixed:" in block
+
+    # Config-driven stance gate rules
+    assert not committed.stance_gate_opens("report", "reporting")
+    assert not committed.stance_gate_opens("research", "research")
+    assert not committed.stance_gate_opens("announcement", "announcement")
+    assert committed.stance_gate_opens("announcement", "government")
+    assert committed.stance_gate_opens("analysis", "reporting")
+    assert committed.stance_gate_opens("opinion", "reporting")
+
+    # Substitution: editing one definition changes the prompt block without code changes
+    edited = json.loads(committed.to_json())
+    edited["sentiments"][0]["definition"] = "Updated favorable outcome rule."
+    assert Taxonomy.model_validate(edited).classification_definition_block() != block
+
+    # Draft/retired classification entries never enter the prompt block
+    edited_status = json.loads(committed.to_json())
+    edited_status["sentiments"][2]["status"] = LifecycleStatus.DRAFT.value
+    draft_block = Taxonomy.model_validate(edited_status).classification_definition_block()
+    assert "- mixed:" not in draft_block
+
+    # Active classification entries with empty definitions or questions fail validation
+    missing_def = json.loads(committed.to_json())
+    missing_def["article_kinds"][0]["definition"] = ""
+    with pytest.raises(ValueError, match="offered with no definition"):
+        Taxonomy.model_validate(missing_def)
+
+    missing_question = json.loads(committed.to_json())
+    missing_question["stance_axes"][0]["question"] = ""
+    with pytest.raises(ValueError, match="offered with no definition"):
+        Taxonomy.model_validate(missing_question)
+
+
 def test_recorded_item_health_codes_never_count_against_a_source() -> None:
     assert len(SOURCE_NEUTRAL_FAILURE_CODES) == 19
     assert FailureCode.NOT_ATTEMPTED in SOURCE_NEUTRAL_FAILURE_CODES
