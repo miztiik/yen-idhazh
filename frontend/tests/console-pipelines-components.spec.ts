@@ -3,7 +3,6 @@ import { test, expect } from './support/browser';
 import { clientCode, drawClient } from './support/console-window/client-render';
 import { numberFormat } from './support/number-format';
 import { failureRuleRows } from '../src/lib/console/failure-rules';
-import { SERIES_TOKENS } from '../src/lib/console/series-tokens';
 import { chartTypeHistory } from '../src/lib/console/pipelines/chart-drawing';
 import { visualAttemptDays } from '../src/lib/console/pipelines/visual-attempts';
 import { chartConfig, consoleConfig, explorerConfig } from '../src/lib/server/config';
@@ -169,17 +168,16 @@ test('timing-rule inspection keeps both events on a changed day', async ({ page 
 	await expect(page.locator('[data-readout="timings"]')).toContainText('The score checker changed.');
 });
 
-test('histogram bars and inspection swatches use the same named quantity', async ({ page }) => {
-	const barToken = SERIES_TOKENS['reading-prompt'];
+test('histogram bars and inspection swatches agree on the measurement color', async ({ page }) => {
 	await drawClient(page, code, 'TimeHistogram', {
 		times: { n: 2, median: 1000, p95: 2000, fastest: 500, slowest: 2000,
 			bins: [{ from: 0, to: 1, n: 1, throughPct: 50 }, { from: 1, to: 2, n: 1, throughPct: 100 }] },
 		name: 'reading', subject: 'Seconds to read a prompt', verb: 'read', noun: 'prompt', nouns: 'prompts',
-		noRuleReason: 'This pooled window has no date axis.', width: 390, height: 220,
-		barToken
+		noRuleReason: 'This pooled window has no date axis.', width: 390, height: 220
 	});
-	await expect(page.locator('[data-hist-bin] rect').first()).toHaveAttribute('fill', `var(${barToken})`);
-	expect(await page.locator('[data-readout-row="Read in this band"] .readout-swatch').evaluate((node) => (node as HTMLElement).style.background)).toBe(`var(${barToken})`);
+	const ink = 'var(--chart-measure)';
+	await expect(page.locator('[data-hist-bin] rect').first()).toHaveAttribute('fill', ink);
+	expect(await page.locator('[data-readout-row="Read in this band"] .readout-swatch').evaluate((node) => (node as HTMLElement).style.background)).toBe(ink);
 	await expect(page.locator('[data-histogram="cumulative"]')).toHaveAttribute('stroke', 'var(--color-text)');
 	await expect(page.locator('svg[data-chart="time-histogram"]')).toHaveAttribute('data-chart-name', 'reading');
 });

@@ -19,7 +19,7 @@
 	const stages = ['proposed', 'published'] as const;
 	const measurement = '--chart-measure';
 	let mounted = $state(false);
-	let picked = $state<{ type: string; column: number } | null>(null);
+	let picked = $state<{ type: string; stage: typeof stages[number]; column: number } | null>(null);
 	let measured = $state<number | null>(null);
 	onMount(() => { mounted = true; });
 	const width = $derived(chartWidth(measured, chart.width_px));
@@ -70,6 +70,11 @@
 		return reading.days === history.dates.length ? `${count} charts`
 			: `${count} recorded in ${counts(reading.days)} of ${counts(history.dates.length)} UTC days`;
 	}
+
+	function inspect(type: string, stage: typeof stages[number], column: number | null) {
+		if (column !== null) picked = { type, stage, column };
+		else if (picked?.type === type && picked.stage === stage) picked = null;
+	}
 </script>
 
 <section aria-labelledby="chart-type-counts">
@@ -89,7 +94,8 @@
 								<DateSeries {geometry} {width} {height} {readout} empty={emptyState('missing', 'No counts available.')}
 									name={`chart-types-${row.type}-${stage}`} label={`${name(row.type)} ${TYPE_STAGE_LABELS[stage]}: charts per UTC day`}
 									readoutMaxShare={chart.readout_max_share} outlineBars={stage === 'proposed'} sharedReadout
-									onInspect={(column) => { picked = column === null ? null : { type: row.type, column }; }} />
+									onInspect={(column) => inspect(row.type, stage, column)}
+									onPick={(column) => inspect(row.type, stage, column)} />
 							{/if}
 						</div>
 					{/each}
