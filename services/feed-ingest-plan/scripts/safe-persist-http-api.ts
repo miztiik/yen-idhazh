@@ -67,7 +67,7 @@ export function createSafePersistApp(input: {
     }
     writeEvent(createDeliveryCompletionEvent({
       source: DELIVERY_EVENT_SOURCE, runNumber: request.runNumber, attempt: request.attempt,
-      status: result.status, commit: result.commit, files: result.files, context,
+      result, context,
     }));
     return c.json(result);
   });

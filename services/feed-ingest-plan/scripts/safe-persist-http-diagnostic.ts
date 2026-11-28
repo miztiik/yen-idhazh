@@ -7,7 +7,16 @@ import type { OperationMetadata } from "@idhazh/common-contracts";
 import { DELIVERY_EVENT_SOURCE } from "../src/declare-event-source";
 import { MetadataDeliveryResultSchema, SafePersistHttpRequestSchema } from "./feed-ingest-plan-delivery-result";
 
-export const DeliveryCompletionDiagnosticSchema = z.strictObject({
+const diagnosticContract = {
+  version: "2026-11-28",
+  readCompatibility: "current_only; diagnostic readers and writers change together",
+  changelog: [
+    { version: "2026-11-28", change: "Include verified receipt paths in delivery completion events." },
+    { version: "2026-11-05", change: "Declare native delivery events and require the receiving-operation carrier." },
+  ],
+};
+
+export const DeliveryCompletionDiagnosticSchema = MetadataDeliveryResultSchema.safeExtend({
   server_name: z.literal("hono-server"),
   severity: z.enum(["info", "warning", "error"]),
   duration_ms: z.number().finite().nonnegative().nullable(),
@@ -17,30 +26,23 @@ export const DeliveryCompletionDiagnosticSchema = z.strictObject({
   run_id: SafePersistHttpRequestSchema.shape.runNumber,
   attempt: SafePersistHttpRequestSchema.shape.attempt,
   phase: z.literal("operation_completed"),
-  status: MetadataDeliveryResultSchema.shape.status,
-  commit: MetadataDeliveryResultSchema.shape.commit,
-  files: MetadataDeliveryResultSchema.shape.files,
   context: OperationMetadataSchema,
-}).meta({
-  version: "2026-11-05",
-  readCompatibility: "current_only; completion payloads are separate from server lifecycle payloads",
-  changelog: [
-    { version: "2026-11-05", change: "Preserve native delivery facts and the complete request context in completion events." },
-  ],
-});
+}).meta(diagnosticContract);
 
 type Completion = z.infer<typeof DeliveryCompletionDiagnosticSchema>;
 type CompletionAncillary = Partial<Pick<Completion, "severity" | "duration_ms" | "exit_code" | "code">>;
 
 export function createDeliveryCompletionEvent(input: {
   source: string; runNumber: z.infer<typeof SafePersistHttpRequestSchema>["runNumber"];
-} & Pick<Completion, "attempt" | "status" | "commit" | "files" | "context"> & CompletionAncillary) {
+  result: z.infer<typeof MetadataDeliveryResultSchema>;
+} & Pick<Completion, "attempt" | "context"> & CompletionAncillary) {
+  const { status, commit, files, paths } = input.result;
   return CompletionEventSchema.parse(createCloudEvent({
     source: input.source, type: "safe_persist_http_completed", context: input.context,
     data: {
       server_name: "hono-server", group: "delivery", phase: "operation_completed",
       run_id: input.runNumber, attempt: input.attempt,
-      status: input.status, commit: input.commit, files: input.files, context: input.context,
+      status, commit, files, paths, context: input.context,
       severity: input.severity ?? "info", duration_ms: input.duration_ms ?? null,
       exit_code: input.exit_code ?? null, code: input.code ?? null,
     },
@@ -48,13 +50,6 @@ export function createDeliveryCompletionEvent(input: {
   }));
 }
 
-const diagnosticContract = {
-  version: "2026-11-05",
-  readCompatibility: "current_only; diagnostic readers and writers change together",
-  changelog: [
-    { version: "2026-11-05", change: "Declare native delivery events and require the receiving-operation carrier." },
-  ],
-};
 // Native optional operation fields retain their own model and the complete shared JSON checks.
 const CompletionEventSchema = z.strictObject({
   ...CloudEventSchema.shape,

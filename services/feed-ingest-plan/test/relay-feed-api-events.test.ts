@@ -232,16 +232,16 @@ test("completion and lifecycle shapes remain strict while native statuses and an
   for (const result of nativeResults) {
     const input = {
       source: "/fixtures/typescript-api", runNumber: "701", attempt: 4,
-      status: result.status, commit: result.commit, files: result.files, context: createRootContext(),
+      result, context: createRootContext(),
     };
     const event = createDeliveryCompletionEvent(input);
     expect(readCloudEvent(event, value => DeliveryCompletionDiagnosticSchema.parse(value))).toEqual(event);
-    expect(event.data).toMatchObject({ status: result.status, commit: result.commit, files: result.files,
+    expect(event.data).toMatchObject({ ...result,
       context: input.context, severity: "info", duration_ms: null, exit_code: null, code: null });
     expect(ServerEventDataSchema.safeParse(event.data).success).toBe(false);
     for (const invalid of [
       { phase: "ready" }, { group: "planning" }, { run_id: "local-run" }, { context: undefined },
-      { context: null }, { paths }, { pid: process.pid }, { status: "completed" }, { commit: "A".repeat(40) },
+      { context: null }, { paths: undefined }, { pid: process.pid }, { status: "completed" }, { commit: "A".repeat(40) },
       { files: -1 }, { severity: "debug" }, { duration_ms: -1 }, { duration_ms: Infinity },
       { exit_code: 0.5 }, { code: "unsafe text" },
     ]) expect(DeliveryCompletionDiagnosticSchema.safeParse({ ...event.data, ...invalid }).success).toBe(false);
@@ -267,7 +267,8 @@ test("native delivery and machine events retain their exact producer envelopes t
   const linked = createRootContext();
   const context = createChildContext(parent, { links: [{ traceId: linked.traceId, spanId: linked.spanId }] });
   const completion = createDeliveryCompletionEvent({
-    source: DELIVERY_EVENT_SOURCE, runNumber: "701", attempt: 4, status: "no-changes", commit: null, files: 0, context,
+    source: DELIVERY_EVENT_SOURCE, runNumber: "701", attempt: 4, context,
+    result: { status: "no-changes", commit: null, files: 0, paths: [] },
   });
   const events = [
     completion, createDeliveryFailureEvent({ context, code: "INVALID_REQUEST" }),
@@ -306,7 +307,8 @@ test("native delivery carrier conflicts and unsafe extra fields yield warnings w
   const run = { run_id: "700", attempt: 3, started_at: "2026-11-05T00:00:00Z", context: createRootContext() };
   const context = createRootContext({ traceState: "delivery=retained" });
   const completion = createDeliveryCompletionEvent({
-    source: DELIVERY_EVENT_SOURCE, runNumber: "701", attempt: 4, status: "no-changes", commit: null, files: 0, context,
+    source: DELIVERY_EVENT_SOURCE, runNumber: "701", attempt: 4, context,
+    result: { status: "no-changes", commit: null, files: 0, paths: [] },
   });
   const invalid = [
     { ...completion, traceparent: writeTraceContext(createRootContext()).traceparent },

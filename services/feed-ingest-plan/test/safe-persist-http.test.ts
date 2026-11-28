@@ -108,17 +108,16 @@ test("native completion payloads reuse request, result and operation field valid
   });
   const context = createRootContext({ traceState: "diagnostics=retained" });
   const diagnostic = createDeliveryCompletionEvent({
-    source: DELIVERY_EVENT_SOURCE, runNumber: request.runNumber, attempt: request.attempt,
-    status: result.status, commit: result.commit, files: result.files, context,
+    source: DELIVERY_EVENT_SOURCE, runNumber: request.runNumber, attempt: request.attempt, result, context,
   }).data;
   expect(DeliveryCompletionDiagnosticSchema.parse(diagnostic)).toEqual(diagnostic);
   for (const invalid of [
     { run_id: 700 }, { run_id: "2026-11-05-700" }, { attempt: 0 }, { attempt: 1.5 },
     { status: "completed" }, { commit: "A".repeat(40) }, { commit: "a".repeat(39) }, { commit: "a".repeat(65) },
-    { files: -1 }, { files: 1.5 }, { context: undefined }, { context: null },
+    { files: -1 }, { files: 1.5 }, { files: 2 }, { context: undefined }, { context: null },
     { context: { ...context, links: undefined } }, { context: { ...context, spanId: "0".repeat(16) } },
     { context: { ...context, parentSpanId: context.spanId } }, { context: { ...context, traceState: "invalid" } },
-    { paths: request.paths }, { pid: process.pid }, { headers: { authorization: "PRIVATE_HEADER" } },
+    { paths: ["../outside.parquet"] }, { pid: process.pid }, { headers: { authorization: "PRIVATE_HEADER" } },
   ]) expect(DeliveryCompletionDiagnosticSchema.safeParse({ ...diagnostic, ...invalid }).success).toBe(false);
   expect(DeliveryCompletionDiagnosticSchema.shape.status).toBe(MetadataDeliveryResultSchema.shape.status);
   expect(DeliveryCompletionDiagnosticSchema.shape.commit).toBe(MetadataDeliveryResultSchema.shape.commit);
@@ -289,7 +288,7 @@ test("two actual delivery request operations survive native stderr, the completi
       expect(completions[index]!.data).toEqual({
         server_name: "hono-server", group: "delivery", phase: "operation_completed",
         run_id: request.runNumber, attempt: request.attempt,
-        status: result.status, commit: result.commit, files: result.files, context,
+        status: result.status, commit: result.commit, files: result.files, paths: result.paths, context,
         severity: "info", duration_ms: null, exit_code: null, code: null,
       });
       expect(completions[index]).toMatchObject({ source: DELIVERY_EVENT_SOURCE, ...writeTraceContext(context) });
@@ -303,7 +302,6 @@ test("two actual delivery request operations survive native stderr, the completi
       expect(event.tracestate).toBe(run.context.traceState);
       expect(completions.every(completion => completion.traceparent !== event.traceparent)).toBe(true);
     }
-    expect(emittedText).not.toContain('"paths"');
     expect(emittedText).not.toContain('"pid"');
     await assertReleased(settings.listener.port);
   } finally {
