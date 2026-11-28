@@ -462,10 +462,9 @@ An explicit `published` origin requires both sides to name their sources. An exp
 How a run uses them:
 
 - **Each pair is judged once a run, on one runner.** The pair at position `i` of the file
-  goes to runner `(i + the date's ordinal) mod the runners`. With eight pairs and four
-  runners, each gets two; with six pairs, two runners get two and the others one. The
-  pairs move one runner a night, so over four nights each has run on every runner. A
-  night with no draw runs no runner and judges none.
+  goes to runner `(i + the date's ordinal) mod the runners`. With eight pairs and eight
+  runners, each gets one. The pairs move one runner a night, so each reaches every runner
+  in eight nights. A night with no draw runs no runner and judges none.
 - **The request is a drawn pair's.** The same prompt, fence, grammar and sampler, with nothing
   marking the pair, so the judge cannot tell it from the night's own. Only the two summary
   texts go to the judge, in file order and then swapped. The text is never presented as an
@@ -486,11 +485,11 @@ How a run uses them:
   answers in its reading, and the review gathers them.
 
 The plan-time guard counts them. The busiest runner judges
-`ceil(draw / runners) + ceil(known-answer pairs / runners)` pairs at the measured 110.98 seconds
-a pair. With 150 drawn pairs and eight known-answer pairs on four runners, that is 38 + 2 = 40
-pairs, 4,439 seconds against the 10,500 a runner has to work in. The cost a pair was measured at
-is from 2026-09-18 on another model file, so the figure is an estimate. A file that does not
-load stops the night in the planning job, before any runner restores its weights.
+`ceil(draw / runners) + ceil(known-answer pairs / runners)` pairs. With 150 drawn pairs
+and eight known-answer pairs on eight runners, that is 19 + 1 = 20 pairs. The guard still
+uses 110.98 seconds per pair from the earlier benchmark: an estimate of 2,220 seconds
+against the 10,500-second work window, not a measurement of current Qwen fit. A file that
+does not load stops the night in the planning job, before any runner restores its weights.
 
 The judge had never answered UNCLEAR on a real pair when the original set was chosen
 (2026-11-17). The aggregate agreement can move across revisions just because the case
@@ -803,6 +802,7 @@ below 0.88 had been judged, so they are provisional until the first seven real n
 | `draw.slice_overflow_factor` | 1.5 | Multiplier on each bucket's average per-slice share (`ceil((B / k) * factor)`) capping sibling absorption inside a bucket |
 | `draw.min_pairs_per_slice` | 3 | Target minimum planned pairs per slice in funded multi-slice buckets; smaller budgets coarsen slice steps automatically while keeping thresholds on exact edges |
 | `draw.thresholds_lookback_days` | 14 | How old the newest threshold-history row may be |
+| `request_timeout_minutes` | 30 (preset if omitted) | Wait per inference POST, including a reasoning or verdict request. Template and tokenizer probes keep the preset's wait |
 | `diagnostics.cutoff` | 0.87 | Score compared with the sampled judge answers; does not change the draw or publication |
 | `diagnostics.score_bins` | 40 | Equal-width bins over the full pre-draw score pool |
 | `diagnostics.score_baseline_days`, `diagnostics.score_baseline_lookback_days` | 7, 28 | Comparable digest dates required for drift, and the most earlier days considered |
@@ -872,7 +872,7 @@ Each is left out on purpose. None is a gap to fill unasked.
 | Using a judge threshold to decide what publishes | The site groups stories at its [separate configured floor](autotune-content-similarity.md#the-score-and-the-figure-veto) while the judge tracks the evidence, so the two can disagree | A request naming which threshold the site follows and which mistake costs more, merging two stories or publishing a duplicate; then a plan |
 | A trend of threshold moves or known-answer results | Read the full threshold history and known-answer records in Data explorer. [Judgement](console.md#judgement-draws-the-published-merges-and-the-holdout-labels) shows known-answer results for the selected digest. | A request naming the question a trend would answer; then a design consult |
 | Remembering judged pairs from earlier nights | A pair drawn again is judged again. In the old design's 14 nights, none of the 767 pairs that held a story of the night's own day had been judged on an earlier night | Repeats counted by `pair_key` over the first 10 nights of `pair-verdicts`. A bounded read of two nights plus a match on the meaning stamp prices it ([the reason](autotune-content-similarity.md#design-rationale)) |
-| Re-measuring the seconds a pair is budgeted at (`SECONDS_A_JUDGED_PAIR`, 110.98 s) | The guard stays conservative: at 150 pairs it expects 4,439 s of a runner's 10,500 s (42 percent), from a figure measured on 2026-09-18 on another model file | 14 nights of `decode_seconds_total` in `threshold-history` ([the reading](../../reference/benchmarks/what-a-judge-pair-costs.md#how-to-take-this-reading-again)) |
+| Re-measuring the seconds a pair is budgeted at (`SECONDS_A_JUDGED_PAIR`) | The [fit check](#the-known-answer-pairs) still uses a different model's measured cost | 14 nights of `decode_seconds_total` in `threshold-history` ([the reading](../../reference/benchmarks/what-a-judge-pair-costs.md#how-to-take-this-reading-again)) |
 | Dating the other config files | A night's rows name the judge's own two files and no other tuning | A plan that gives every config file a `version` and a bump rule ([the rule so far](../../concepts/config.md#judge-config-files-carry-a-revision-date)) |
 
 Three more are stated with their reasons under [Design rationale](#design-rationale): reacting
@@ -880,6 +880,11 @@ to a wrong known answer, accuracy evidence from people, and a re-run that judges
 lacks.
 
 ## Design rationale
+
+**The judge owns how long it waits for inference.** Qwen started normally but a
+completion exceeded the preset's 22.1-minute read timeout. The judge allows 30
+minutes per inference request without changing the shared preset, startup probes,
+or [Council's job deadline](llm-council.md#design-rationale-the-preamble-is-a-clock-not-a-bigger-bound).
 
 **Slices, because the judge's answer changes where it is read.** A single sample of the
 night would spend most of its pairs far below the lower threshold, where the answer is
@@ -936,10 +941,9 @@ id stand, and a foreign row would skew its slice's chance unseen.
 
 **A re-run judges the whole night again, and a re-run that judges only what it lacks is not
 built.** A second run of a night draws the same pairs and puts all of them to the judge
-again: 150 drawn pairs and the configured known-answer pairs, shared over four runners.
-[The guard](#the-known-answer-pairs) prices the busiest runner's share, 40 pairs (38 drawn
-and 2 known-answer), at 4,439 s of its 10,500 s. The thresholds are not harmed, because the
-evidence counts each pair once, by its newest row; what a re-run costs is model time.
+again, along with the configured known-answer pairs. The thresholds are not harmed,
+because the evidence counts each pair once, by its newest row; what a re-run costs is
+model time.
 Resuming would save the share of a night's rows that a later run files again. That share was
 24 percent over the old design's 14 nights, at a budget of 200 pairs, and the budget is now
 150. It is measured from `pair-verdicts` by `run_id`, and resuming is built when the share is

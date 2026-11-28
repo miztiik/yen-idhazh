@@ -1,16 +1,23 @@
 """Does the judge read its own required settings and revision date without changing its model?"""
 
 import dataclasses
+import io
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import Request
 
 import pytest
 from support.config import canary_config
+from support.judge_reader import native_reply
 from support.paths import CONFIG_DIR
+from support.server import render_template_response
 
 from idhazh import config
 from idhazh.content_similarity_judge import settings as judge_settings
+from idhazh.content_similarity_judge.model_reader import ModelReader
+from idhazh.llm import server
 from idhazh.similarity import judge, stamps
 
 pytestmark = pytest.mark.contract
@@ -82,6 +89,47 @@ def test_a_written_judge_file_changes_the_sampler_and_the_stamp_together(tmp_pat
     assert stamps.judge_inputs(settings).judge_temperature == 0.4
     assert sampling["seed"] == judge.entry_of(settings).sampling["seed"]
     assert sampling["top_p"] == judge.entry_of(settings).sampling["top_p"]
+
+
+@pytest.mark.parametrize("override", [True, False], ids=["judge-override", "preset-fallback"])
+def test_only_judge_completions_use_the_timeout_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, override: bool,
+) -> None:
+    settings = dataclasses.replace(judge_settings.load_runtime(CONFIG_DIR), config_dir=tmp_path)
+    preset_minutes = judge.entry_of(settings).request_timeout_minutes
+    override_minutes = preset_minutes + 1
+    path = declaration(tmp_path, request_timeout_minutes=override_minutes)
+    if not override:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        del raw["request_timeout_minutes"]
+        path.write_text(json.dumps(raw), encoding="utf-8", newline="\n")
+
+    timeouts: dict[str, set[float]] = {}
+
+    def open_reply(outbound: Request, *, timeout: float) -> io.BytesIO:
+        assert outbound.get_method() == "POST"
+        route = urlsplit(outbound.full_url).path
+        timeouts.setdefault(route, set()).add(timeout)
+        if route == "/completions":
+            return io.BytesIO(native_reply("YES"))
+        data = outbound.data
+        assert isinstance(data, bytes)
+        payload = json.loads(data)
+        if route == "/tokenize":
+            return io.BytesIO(json.dumps({"tokens": [{"piece": payload["content"]}]}).encode())
+        assert route == "/apply-template"
+        return io.BytesIO(render_template_response(payload))
+
+    monkeypatch.setattr(server, "open_without_proxy", open_reply)
+    host = tmp_path.name.replace("_", "-")
+    reader = ModelReader.from_settings(settings, base_url=f"http://{host}.invalid:8080")
+
+    assert reader.client({"prompt": "Two reports."}).content == "YES"
+    assert timeouts == {
+        "/apply-template": {preset_minutes * 60},
+        "/tokenize": {preset_minutes * 60},
+        "/completions": {(override_minutes if override else preset_minutes) * 60},
+    }
 
 
 def test_the_legacy_judge_file_acquires_diagnostic_defaults_without_a_new_stamp(
