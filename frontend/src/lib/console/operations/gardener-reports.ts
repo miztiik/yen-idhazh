@@ -1,5 +1,6 @@
 /** Place Gardener stops and recovery notes on the UTC day the work was reported. */
 import { isDay, type Row } from '../../data/slice-shapes';
+import type { ReadoutLine } from '../../charts/readout';
 
 export const GARDENER_STOPS = ['exhausted', 'ceiling', 'failed', 'deferred'] as const;
 export const GARDENER_RECOVERIES = [
@@ -12,6 +13,11 @@ const RECOVERY_LABEL = {
 } as const;
 const count = (value: Row[string] | undefined) =>
 	typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+
+export const GARDENER_OUTCOME_LABELS = {
+	failed: 'Failed', deferred: 'Deferred', limit: 'Limit reached', recovered: 'Recovery'
+} as const;
+const MARKS = ['failed', 'deferred', 'limit', 'recovered'] as const;
 
 export function gardenerFaultLabel(fault: string): string {
 	return fault === 'packed-file-unreadable' ? 'Pack unreadable' : fault.replaceAll('-', ' ');
@@ -84,31 +90,42 @@ interface TaskReport {
 	resume: string | null;
 }
 
-export function gardenerOutcomeLanes(calendar: readonly string[], byDay: ReadonlyMap<string, readonly TaskReport[]>, noReport = 'No task report') {
+export function gardenerOutcomes(calendar: readonly string[], byDay: ReadonlyMap<string, readonly TaskReport[]>, noReport = 'No task report') {
 	const tracks = calendar.map((day) => {
-		const tasks = byDay.get(day)?.filter((task) => !task.dryRun);
+		const tasks = (byDay.get(day) ?? []).filter((task) => !task.dryRun);
 		return {
-			reported: (tasks?.length ?? 0) > 0,
-			failed: tasks?.filter(({ stop }) => stop === 'failed') ?? [],
-			deferred: tasks?.filter(({ stop }) => stop === 'deferred' || stop === 'ceiling') ?? [],
-			recovered: tasks?.flatMap(({ recovery }) => recovery) ?? []
+			reported: tasks.length > 0,
+			failed: tasks.filter(({ stop }) => stop === 'failed'),
+			deferred: tasks.filter(({ stop }) => stop === 'deferred'),
+			limit: tasks.filter(({ stop }) => stop === 'ceiling'),
+			recovered: tasks.flatMap(({ recovery }) => recovery)
 		};
 	});
-	const sharedReason = (a: readonly TaskReport[], b: readonly TaskReport[]) => a.find((left) =>
-		left.fault !== null && b.some((right) => right.fault === left.fault && right.task === left.task))?.fault ?? null;
-	return (['failed', 'deferred', 'recovered'] as const).map((state) => ({
-		name: { failed: 'Failed', deferred: 'Deferred', recovered: 'Recovery' }[state],
-		cells: tracks.map((track, index) => {
+	const lanes = MARKS.map((state) => ({
+		name: GARDENER_OUTCOME_LABELS[state],
+		cells: tracks.map((track) => {
 			const reports = track[state];
-			const before = state === 'deferred' ? sharedReason(tracks[index - 1]?.deferred ?? [], track.deferred) : null;
-			const after = state === 'deferred' ? sharedReason(track.deferred, tracks[index + 1]?.deferred ?? []) : null;
+			const n = reports.length;
 			return {
-				state, draw: reports.length > 0,
-				links: state === 'deferred' ? { before: before !== null, after: after !== null } : undefined,
-				caption: after !== null && before !== after ? gardenerFaultLabel(after) : undefined,
-				text: reports.length === 0 ? (track.reported ? 'None in reported tasks' : noReport) :
-					`${reports.length} ${state === 'recovered' ? 'recovery notes' : 'task reports'}`
+				state, draw: n > 0,
+				text: !track.reported ? noReport :
+					`${n} ${state === 'recovered' ? (n === 1 ? 'recovery note' : 'recovery notes') : (n === 1 ? 'task report' : 'task reports')}`
 			};
 		})
 	}));
+	const activityNotes = tracks.map((track): ReadoutLine[] => MARKS.flatMap((state) => {
+		if (state === 'recovered') return [];
+		const counts = new Map<string, { task: string; fault: string | null; n: number }>();
+		for (const { task, fault } of track[state]) {
+			const key = `${task}/${fault ?? ''}`;
+			const previous = counts.get(key);
+			counts.set(key, { task, fault, n: (previous?.n ?? 0) + 1 });
+		}
+		return [...counts.values()].map(({ task, fault, n }) => ({
+			label: GARDENER_OUTCOME_LABELS[state],
+			value: `${task.replaceAll('-', ' ')}${fault === null ? (state === 'limit' ? '' : ': reason not recorded') : `: ${gardenerFaultLabel(fault)}`} (${n})`,
+			swatch: null
+		}));
+	}));
+	return { lanes, activityNotes };
 }

@@ -8,6 +8,7 @@
 	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
 	import { longDate } from '$lib/format';
 	import { compactActivity, PERIOD_LABEL, periodLabel, utcTime, writeInstant } from './gardener-activity';
+	import { GARDENER_OUTCOME_LABELS } from './gardener-reports';
 	import type { OperationReading, PackTracks } from './operation-reads.svelte';
 	import GardenerTaskReports from './GardenerTaskReports.svelte';
 
@@ -51,8 +52,8 @@
 			{/if}
 		</div>
 		<GardenerTaskReports calendar={view.calendar} day={chosen} {reading}>
-			{#snippet plot(outcomes)}
-				<DateTileGrid days={view.calendar} lanes={[...view.lanes, ...outcomes]} name="gardener-writes"
+			{#snippet plot({ lanes, activityNotes })}
+				<DateTileGrid days={view.calendar} lanes={[...view.lanes, ...lanes]} {activityNotes} name="gardener-writes"
 					label="Gardener writes and reported task outcomes by UTC day" chosen={view.calendar.indexOf(chosen)}
 					onPick={(at) => { picked = view.calendar[at] ?? null; }} width={knobs.chart_width}
 					density={chart.tick_density} maxShare={chart.readout_max_share} />
@@ -60,9 +61,9 @@
 		</GardenerTaskReports>
 		<p class="note">
 			<span class="legend"><i data-key="write"></i> Pack written</span>
-			<span class="legend"><i data-key="failed"></i> Failed</span>
-			<span class="legend"><i data-key="deferred"></i> Deferred or limited</span>
-			<span class="legend"><i data-key="recovered"></i> Recovery</span>
+			{#each Object.entries(GARDENER_OUTCOME_LABELS) as [key, label] (key)}
+				<span class="legend"><i data-key={key} aria-hidden="true"></i> {label}</span>
+			{/each}
 		</p>
 		<details>
 			<summary>What the write marks mean</summary>
@@ -110,7 +111,8 @@
 	.legend { display: inline-flex; gap: var(--space-1); align-items: center; margin-inline-end: var(--space-3); }
 	.legend i { inline-size: var(--space-2); block-size: var(--space-2); background: var(--operation-written); }
 	.legend [data-key='failed'] { background: var(--operation-failed); }
-	.legend [data-key='deferred'] { background: var(--operation-deferred); block-size: var(--console-chart-line-width); }
+	.legend [data-key='deferred'] { background: var(--operation-deferred); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+	.legend [data-key='limit'] { background: transparent; border: 1px solid var(--chart-axis); border-radius: var(--radius-full); }
 	.legend [data-key='recovered'] { background: var(--chart-1); scale: .7; rotate: 45deg; }
 	.receipt { background: var(--color-surface-raised); border: 1px solid var(--color-rule); border-radius: var(--console-control-radius); padding: var(--space-2) var(--space-3); }
 	dt { font-weight: 600; color: var(--color-text); }
