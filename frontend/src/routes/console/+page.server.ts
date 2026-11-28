@@ -1,8 +1,8 @@
 import { windowOfDays } from '$lib/charts/viewport';
 import type { RunYieldSource } from '$lib/charts/run-yield';
 import { runHealthGrid } from '$lib/console/pipelines/run-health';
-import { chartDays, chartTypeDays } from '$lib/server/chart-days';
-import { chartConfig, consoleConfig, runConfig } from '$lib/server/config';
+import { chartDays, chartFlowDays, chartTypeDays } from '$lib/server/chart-days';
+import { chartConfig, consoleConfig, explorerConfig, runConfig } from '$lib/server/config';
 import { dayMetrics, loadManifests, publishedCharts } from '$lib/server/payload';
 import { windowDay } from '$lib/server/window-day';
 import { visualAttemptRows } from '$lib/server/ledger-rows';
@@ -30,9 +30,10 @@ export async function load() {
 	const floorPct = runConfig().success_floor_pct;
 	return {
 		manifests, charts, publishedItems: Object.fromEntries([...visuals].map(([date, counts]) => [date, counts.items])),
+		flowDays: chartFlowDays(manifests, visuals),
 		chartTypes: chartTypeDays(manifests, visuals, attempts),
 		grid: runHealthGrid(manifests, floorPct), floorPct, runYieldDays,
-		chart: chartConfig(), windowDay: day,
+		chart: chartConfig(), seriesFloorShare: explorerConfig().series_floor_share, windowDay: day,
 		visualAttempts: { days: visualAttemptDays(attempts.rows), read: attempts.read }
 	};
 }

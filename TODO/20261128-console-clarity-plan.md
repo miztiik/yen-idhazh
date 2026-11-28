@@ -38,7 +38,7 @@ Table C - Proposed PRs
 | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
 | C1 | 1 | Publish shared chart loading and fix Operations first paint | - | A | DONE | urban-train | - | - |
 | C2 | 2 | Finish loading adoption in the workbench and trial charts | 1 | B | DONE | urban-train | - | - |
-| C3 | 3 | Draw visual-flow shares and dated chart-type counts | 1 | C | PENDING | - | - | - |
+| C3 | 3 | Draw visual-flow shares and dated chart-type counts | 1 | C | DONE | urban-train | - | - |
 | C4 | 4 | Name LLM Console and distinguish reported outcomes | 1 | D | PENDING | - | - | - |
 | C5 | 5 | Make Hardware comparisons visible and readable | 1, 3 | E | PENDING | - | - | - |
 
@@ -147,7 +147,6 @@ Table G - Rejected alternatives
   - `frontend/src/lib/console/pipelines/chart-drawing.ts`
   - `frontend/src/lib/console/pipelines/ChartDrawing.svelte`
   - `frontend/src/lib/console/pipelines/ChartTypeHistory.svelte` (new)
-  - `frontend/src/lib/charts/d3/flow.ts`
   - `frontend/src/lib/charts/d3/Flow.svelte`
   - `frontend/src/lib/charts/d3/dateSeries.ts`
   - `frontend/src/lib/charts/d3/DateSeries.svelte`
@@ -157,6 +156,7 @@ Table G - Rejected alternatives
   - `frontend/tests/console-charts-rule.spec.ts`
   - `frontend/tests/console-pipelines-components.spec.ts`
   - `frontend/tests/console-pipelines-nothings.spec.ts`
+  - `frontend/tests/console-run-health.spec.ts`
   - `frontend/tests/support/console-sources.ts`
   - `docs/architecture/publishing/how-chart-drawing-is-reported-and-the-rule-it-is-judged-against.md`
   - `docs/architecture/publishing/what-the-pipelines-route-draws.md`

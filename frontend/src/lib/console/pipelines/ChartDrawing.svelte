@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { chartRule, chartFlow, visualsPublished, minutesText, coverageText, type ChartTypeWindow } from './chart-drawing';
+	import { chartRule, chartFlow, flowShare, visualsPublished, minutesText, coverageText, type ChartTypeHistory as TypeHistory } from './chart-drawing';
+	import type { FlowDay } from './drawing-flow';
+	import ChartTypeHistory from '$lib/console/pipelines/ChartTypeHistory.svelte';
 	import TargetBar from '$lib/components/TargetBar.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
 	import { movementVerdict } from '$lib/charts/theme';
@@ -7,35 +9,60 @@
 	import { flow as placeFlow } from '$lib/charts/d3/flow';
 	import Flow from '$lib/charts/d3/Flow.svelte';
 	import { emptyState } from '$lib/charts/d3/empty';
-	import { MARGIN, observeWidth } from '$lib/charts/frame';
+	import { AXIS_LABEL_GAP_PX, MARGIN, labelWidth, observeWidth } from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
+	import { factsOf } from '$lib/charts/readout';
 	import { dailyFiguresSummary, dailyFiguresRows } from '$lib/console/daily-figures';
 	import type { ChartDay } from '$lib/server/chart-days';
-	import type { ConsoleConfig } from '$lib/server/config';
+	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
+	import { shortDate } from '$lib/format';
 	import { formatNumber } from '$lib/number-format';
 	import { useNumberFormat } from '$lib/number-format-context';
-	let { days, typeCounts, windowDays, knobs }: {
-		days: ChartDay[]; typeCounts: ChartTypeWindow; windowDays: number; knobs: ConsoleConfig
+	let { days, flowDays, typeHistory, windowDays, knobs, chart, seriesFloorShare }: {
+		days: ChartDay[]; flowDays: readonly FlowDay[]; typeHistory: TypeHistory; windowDays: number;
+		knobs: ConsoleConfig; chart: ChartConfig; seriesFloorShare: number;
 	} = $props();
 	const numberFormat = useNumberFormat();
 	const frame = useChartFrame();
 	let measured = $state<number | null>(null);
 	const thresholds = $derived({ ruleDays: knobs.chart_rule_days, minutesTarget: knobs.chart_minutes_target, coveragePct: knobs.chart_coverage_pct });
 	const rule = $derived(chartRule(days, thresholds, windowDays, numberFormat));
-	const flow = $derived(chartFlow(days));
-	const geometry = $derived(placeFlow(flow.steps.map((step, index) => ({
-		label: step.label, token: step.token, arrived: step.value, left: flow.steps[index + 1]?.value ?? step.value,
-		drops: step.lost === null ? [] : [{ label: step.lost.label, count: step.lost.value }]
-	})), { narrow: measured !== null && measured < 700, frame: frame(measured ?? knobs.chart_width, 260, { ...MARGIN, right: 170 }), nodeWidth: 12, nodeGap: 34, number_format: numberFormat }));
+	const flow = $derived(chartFlow(flowDays));
+	const total = $derived(flow.steps[0]?.value ?? 0);
 	const minutes = (value: number | null) => value === null ? '-' : formatNumber(value, numberFormat, { si: false });
-	const count = (value: number | null) => value === null ? 'Missing' : formatNumber(value, numberFormat, { exact: true });
-	const hasSubtotals = $derived(typeCounts.rows.some((row) => row.recordedProposed !== null || row.recordedSaved !== null));
+	const count = (value: number) => formatNumber(value, numberFormat, { exact: true });
+	const size = (step: { value: number; share: number }) => `${count(step.value)} (${flowShare(step.value, step.share, total)})`;
+	const exact = (step: { value: number; share: number }) => `${count(step.value)} of ${count(total)} reached (${flowShare(step.value, step.share, total)}, rounded)`;
+	const detail = $derived(new Map(flow.steps.flatMap((step) =>
+		[[step.label, size(step)] as const, ...(step.lost === null ? [] : [[step.lost.label, size(step.lost)] as const])])));
+	const readout = $derived(flow.steps.map((step, at) => factsOf(step.label, [
+		{ label: 'Count and share', value: exact(step) },
+		...(flow.steps[at + 1] ? [{ label: `To ${flow.steps[at + 1].label}`, value: exact(flow.steps[at + 1]) }] : []),
+		...(step.lost === null ? [] : [{ label: step.lost.label, value: exact(step.lost) }])
+	], 'No recorded stage.')));
+	const geometry = $derived.by(() => {
+		const width = measured ?? knobs.chart_width;
+		const height = knobs.chart_height;
+		const box = frame(width, height);
+		const nodeWidth = 12;
+		const right = Math.ceil(Math.max(0, ...[...detail].flat().map((line) => labelWidth(line, box.labels))) + nodeWidth + AXIS_LABEL_GAP_PX);
+		return placeFlow(flow.steps.map((step, index) => ({
+			label: step.label, token: step.token, arrived: step.value, left: flow.steps[index + 1]?.value ?? step.value,
+			drops: step.lost === null ? [] : [{ label: step.lost.label, count: step.lost.value }]
+		})), {
+			narrow: width < MARGIN.left + flow.steps.length * right,
+			frame: frame(width, height, { ...MARGIN, right }), nodeWidth,
+			nodeGap: Math.ceil(2 * box.labels.leading + AXIS_LABEL_GAP_PX), number_format: numberFormat
+		});
+	});
+	const covered = $derived(flow.completeDays.length > 0
+		? `${shortDate(flow.completeDays[0])}${flow.completeDays.length > 1 ? ` to ${shortDate(flow.completeDays.at(-1)!)}` : ''} UTC`
+		: null);
 </script>
 <div use:observeWidth={(width) => measured = width} data-windowed="chart-drawing" data-window-days={windowDays}>
 	{#if days.length > 0}<p data-lede class="lede">{visualsPublished(days)} visuals published.</p>{/if}
 	{#if !rule.narrow}<p data-charts-verdict>{rule.verdict}</p>{/if}
-	{#if days.length === 0}<p data-empty="missing">The private chart-drawing day records are unavailable.</p>
-	{:else if flow.empty}<p data-empty="quiet">{flow.reason}</p>{/if}
+	{#if days.length === 0}<p data-empty="missing">The private chart-drawing day records are unavailable.</p>{/if}
 	<p data-comparison="Visuals published against articles that reached drawing.">Visuals published against articles that reached drawing.</p>
 	<p data-charts-rule>Over {thresholds.ruleDays} days with the chart-only gate on, chart drawing is retired above {thresholds.minutesTarget} minutes per published visual or below {thresholds.coveragePct}% of the items carrying a published visual.</p>
 	<div data-charts="rule">
@@ -58,29 +85,23 @@
 			</div>
 		{/if}
 	</div>
-	<div data-flow="chart"><Flow {geometry} empty={emptyState('quiet', flow.reason ?? 'No visual-planner counts are recorded.')}
-		name="chart-drawing" label="Where the visual planner's items went" width={knobs.chart_width} height={260} />
-	</div>
-	<p data-flow-shares>Every share is of the items the visual planner reached.</p>
-	<h3 id="chart-type-counts">Charts by type</h3>
-	<p>Proposed and saved counts cover decisions received by assembly. Published counts come from the final edition and its asset inventory.</p>
-	{#if typeCounts.rows.some((row) => row.proposed === null || row.saved === null || row.published === null)}
-		<p>Missing means there is not enough evidence for the selected window. It does not mean zero.</p>
+	{#if flow.empty}
+		<p data-empty={flow.completeCount ? 'quiet' : 'missing'}>{flow.reason}</p>
+		<dl class="independent">
+			{#each flow.independent as stage (stage.label)}
+				<div><dt>{stage.label}</dt><dd>{stage.count === null ? 'Unavailable' : `${count(stage.count)} recorded in ${count(stage.days)} of ${count(windowDays)} selected UTC days`}</dd></div>
+			{/each}
+		</dl>
+	{:else}
+		<p data-flow-shares>All shares are out of {count(total)} recorded items reached on
+			{count(flow.completeCount)} of {count(windowDays)} selected UTC days{covered ? ` (${covered})` : ''}. Percentages are rounded.</p>
+		<div data-flow="chart"><Flow {geometry} empty={emptyState('quiet', 'No visual-planner counts are recorded.')}
+			name="chart-drawing" label="Recorded counts and shares through chart drawing" width={knobs.chart_width} height={knobs.chart_height}
+			{readout} labelDetails={detail} readoutMaxShare={chart.readout_max_share} />
+		</div>
+		<p class="scope-note">Decisions received is an assembly count, not a model-call count. Drafts minus published compares recorded counts; a chart in the edition may have been drafted earlier.</p>
 	{/if}
-	{#if hasSubtotals}
-		<p id="chart-type-coverage">Recorded subtotals use complete tracking from {count(typeCounts.coveredDays)} of {count(typeCounts.selectedDays)} selected UTC days.</p>
-	{/if}
-	<div class="console-table">
-		<table class="chart-types" aria-labelledby="chart-type-counts" aria-describedby={hasSubtotals ? 'chart-type-coverage' : undefined}>
-			<thead><tr><th scope="col">Chart type</th><th scope="col">Proposed</th><th scope="col">Saved by worker</th><th scope="col">Published</th></tr></thead>
-			<tbody>{#each typeCounts.rows as row (row.type)}<tr>
-				<th scope="row">{row.type.replaceAll('_', ' ')}</th>
-				<td>{@render attemptCount(row.proposed, row.recordedProposed)}</td>
-				<td>{@render attemptCount(row.saved, row.recordedSaved)}</td>
-				<td>{count(row.published)}</td>
-			</tr>{/each}</tbody>
-		</table>
-	</div>
+	<ChartTypeHistory history={typeHistory} {chart} {seriesFloorShare} />
 	<details data-charts="daily" data-daily-figures="pipelines" data-daily-rows={days.length}>
 		<summary data-charts-toggle>{dailyFiguresSummary(windowDays)}</summary>
 		<p>{dailyFiguresRows(windowDays)} A dash means no minutes are on record.</p>
@@ -93,9 +114,6 @@
 		</table></div>
 	</details>
 </div>
-{#snippet attemptCount(total: number | null, recorded: number | null)}
-	{count(total)}{#if recorded !== null}<br />Recorded: {count(recorded)}{/if}
-{/snippet}
 {#snippet movement(value: number | null, sense: TargetSense, name: string)}
 	{#if value !== null}<p data-rule-move={name}><span data-movement={value.toFixed(4)} data-polarity={sense}
 		data-movement-verdict={movementVerdict(value, sense)} data-movement-paint="color">{value >= 0 ? '+' : ''}{formatNumber(value * 100, numberFormat, { si: false })}%</span> across this window</p>{/if}
@@ -103,8 +121,10 @@
 <style>
 	.lede { font-size: var(--text-2xl); }
 	[data-flow="chart"] :global(svg) { inline-size: 100%; max-inline-size: 100%; block-size: auto; }
-	.chart-types { inline-size: 100%; border-collapse: collapse; font-size: var(--console-small-size); font-variant-numeric: tabular-nums; }
-	.chart-types th, .chart-types td { padding: var(--space-1) var(--space-2); text-align: start; vertical-align: top; border-block-end: 1px solid var(--color-rule); }
+	.scope-note, .independent { color: var(--color-text-secondary); font-size: var(--console-small-size); line-height: var(--console-small-leading); }
+	.independent { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+	.independent dt { font-weight: 600; }
+	.independent dd { margin: 0; }
 	details { margin-block-start: var(--space-6); font-size: var(--text-sm); }
 	details[open] { padding: var(--space-5); border: 1px solid var(--color-rule); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-sm); }
 </style>
