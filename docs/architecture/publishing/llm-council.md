@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-11-20
+**Last Updated**: 2026-11-28
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -18,22 +18,19 @@ the room, and that judge is the one case being heard in it today.
 
 ## It is a separate workflow because of the budget, not the schedule
 
-At the cap the same-story draw permits - 150 pairs, judged in both orders -
-that is 300 model calls. A pair costs a measured 110.98 seconds at its worst,
-so the cap is **4 hours 37 minutes of model time run serially**, against the
-175 minutes one unit has to work in (below) and the 6 hours at which a GitHub
-job is killed with nothing written (`CLAUDE.md` Guardrail #2). At the average
-pair, 94.53 seconds, it is 3 hours 56 minutes. One unit cannot hold either, so
-the draw is split over the council's four units, 38 pairs and 70 minutes at the
-worst pair cost each, and a bound has to survive a bad night rather than an
-average one
-([what a judge pair costs](../../reference/benchmarks/what-a-judge-pair-costs.md)).
+At the same-story draw's cap of 150 pairs, judging both orders takes 300
+readings. An [earlier benchmark](../../reference/benchmarks/what-a-judge-pair-costs.md)
+put a serial draw at 3 hours 56 minutes at the measured average pair cost,
+longer than a shard's 175-minute work window. That benchmark does not measure the
+current Qwen preset.
 
-**The draw takes its whole budget on any night whose scores between the thresholds
-hold enough pairs, so there is no quiet night to size the shape from.** All eight
-nights replayed from 2026-11-09 to 2026-11-16 took the full 150, out of 330 to 6,208
-pairs between the thresholds, and a shape that only fits on a median day is a shape
-that finds out on a busy one.
+**The same draw is split across eight shards instead of four.** When Qwen
+shards missed their work deadline, widening the split reduced the largest
+share of the full draw from 38 to 19 pairs without changing the model, draw,
+or 200-minute job limit. It costs up to four more runner starts per date. This
+reduces the work per shard; it does not guarantee that Qwen finishes within
+the window. The [inference timeout](how-the-content-similarity-judge-follows-its-thresholds.md#design-rationale)
+is a separate per-request clock.
 
 ### Design rationale: planning and collection keep separate total deadlines
 
@@ -484,8 +481,7 @@ The default credential reaches each download by hand; there is no stored token.
 **The uploads keep three nights instead of one**. One day expired
 before the next scheduled run had even started, so a run that judged a whole
 night and then died before committing left its verdicts where nothing could
-reach them. A shard file is about 27 KB, so a week of four shards is under a
-megabyte. Nothing in the workflow reads across a run today - a dead night is
+reach them. Nothing in the workflow reads across a run today - a dead night is
 repaired by judging its date again.
 
 ## The matrix is a flat list of cells

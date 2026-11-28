@@ -52,5 +52,6 @@
   },
   "flush_every_pairs": 1,
   "judge_temperature": 0.0,
+  "request_timeout_minutes": 30,
   "version": "2026-11-28"
 }

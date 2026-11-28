@@ -462,6 +462,17 @@ class ContentSimilarityJudgeConfig(Model):
             "without adding sampling noise; the summarizer's temperature stays separate."
         ),
     )
+    request_timeout_minutes: float | None = Field(
+        default=None,
+        strict=True,
+        gt=0,
+        allow_inf_nan=False,
+        exclude_if=lambda value: value is None,
+        description=(
+            "Wait per judge inference POST. Omission uses the model preset's timeout; "
+            "template and tokenizer probes always use the preset."
+        ),
+    )
     version: DateStamp = Field(
         description=(
             "UTC date (YYYY-MM-DD) of the last edit to this file that changed a value, "
