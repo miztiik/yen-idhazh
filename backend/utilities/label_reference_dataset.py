@@ -36,7 +36,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from datetime import date
 from pathlib import Path
 from typing import Final
@@ -54,24 +54,6 @@ REPO_ROOT: Final = Path(__file__).resolve().parents[2]
 DATASET_RELPATH: Final = "corpus/reference-dataset-1"
 TAXONOMY_RELPATH: Final = "config/taxonomy.json"
 WATCHLIST_RELPATH: Final = "config/watchlist.json"
-
-#: The three labelling vocabularies `config/taxonomy.json` does not carry yet.
-#: This block is deleted once the taxonomy declares all three.
-ARTICLE_KINDS: Final = ("report", "analysis", "research", "announcement", "opinion")
-SENTIMENTS: Final = ("positive", "negative", "neutral")
-STANCES: Final[Mapping[str, tuple[str, ...]]] = {
-    "stance-on-change": ("conservatism", "progressivism"),
-    "stance-on-economic-power": ("socialism", "libertarianism"),
-    "stance-on-state-power": ("statism", "constitutionalism"),
-    "stance-on-borders": ("nationalism", "internationalism"),
-    "stance-on-personal-sphere": ("civil-libertarianism", "communitarianism"),
-}
-DECLINE: Final = "not-applicable"
-
-#: Which article kinds let the political gate open. A company announcement is
-#: never one of them, and this file cannot tell a government announcement from a
-#: company one - so `announcement` is admitted and the labeller carries that half.
-GATE_OPENS_ON: Final = ("opinion", "analysis", "announcement")
 
 #: Why a row leaves the set. Four defects a builder's shape checks cannot see,
 #: because each is about meaning: the file carries no story, a different story
@@ -104,19 +86,17 @@ def read_splits(root: Path) -> dict[str, ReferenceSplit]:
     return where
 
 
-def active_vocabulary(root: Path) -> tuple[frozenset[str], frozenset[str], str]:
-    """The desks and lenses a label may name, and the taxonomy version it is taken against.
+def active_vocabulary(root: Path) -> tuple[frozenset[str], frozenset[str], Taxonomy]:
+    """The desks, lenses, and taxonomy contract a labelling pass checks against.
 
-    A **draft** entry counts. It is a word somebody committed and defined but has
-    not let the pipeline publish - no feed declares it, or nobody has chosen its
-    keywords - and a labeller reading an article needs it precisely then. What a
-    draft may not do is reach a reader, and nothing here does.
+    A **draft** entry counts for desks and lenses so a labeller can annotate
+    against pending taxonomy terms before publication.
     """
     taxonomy = Taxonomy.from_json((root / TAXONOMY_RELPATH).read_text(encoding="utf-8"))
     usable = {"active", "draft"}
     desks = frozenset(entry.id for entry in taxonomy.verticals if entry.status in usable)
     lenses = frozenset(entry.id for entry in taxonomy.lenses if entry.status in usable)
-    return desks, lenses, taxonomy.version
+    return desks, lenses, taxonomy
 
 
 def watchlist_ids(root: Path) -> frozenset[str]:
@@ -131,13 +111,25 @@ def check(
     *,
     desks: frozenset[str],
     lenses: frozenset[str],
-    version: str,
+    taxonomy: Taxonomy,
     where: str,
 ) -> None:
     """Refuse anything the committed vocabulary does not name. Raises on the first fault."""
 
     def refuse(what: str) -> None:
         raise RefusedError(f"{where}: {what}")
+
+    article_kinds = [entry.id for entry in taxonomy.active_article_kinds()]
+    sentiments = [entry.id for entry in taxonomy.active_sentiments()]
+    stances = {
+        axis.id: (axis.decline_id, tuple(pole.id for pole in axis.poles))
+        for axis in taxonomy.active_stance_axes()
+    }
+    gate_kinds = {
+        entry.id
+        for entry in taxonomy.active_article_kinds()
+        if entry.opens_stance_gate or bool(entry.stance_gate_source_kinds)
+    }
 
     if labels.desk not in desks:
         refuse(f"desk {labels.desk!r} is not an active vertical")
@@ -146,23 +138,31 @@ def check(
         refuse(f"lenses {unknown} are not active")
     if len(set(labels.lenses)) != len(labels.lenses):
         refuse("a lens is listed twice")
-    if labels.article_kind not in ARTICLE_KINDS:
-        refuse(f"article_kind {labels.article_kind!r} is not one of {list(ARTICLE_KINDS)}")
-    if set(labels.stances) != set(STANCES):
-        refuse(f"stances must carry exactly {sorted(STANCES)}")
+    if labels.article_kind not in article_kinds:
+        refuse(f"article_kind {labels.article_kind!r} is not one of {article_kinds}")
+    if set(labels.stances) != set(stances):
+        refuse(f"stances must carry exactly {sorted(stances)}")
     for axis, value in labels.stances.items():
-        if value != DECLINE and value not in STANCES[axis]:
+        decline_id, poles = stances[axis]
+        if value != decline_id and value not in poles:
             refuse(f"{axis} may not be {value!r}")
-    if labels.article_kind not in GATE_OPENS_ON:
-        live = [axis for axis, value in labels.stances.items() if value != DECLINE]
+    if labels.article_kind not in gate_kinds:
+        live = [
+            axis
+            for axis, value in labels.stances.items()
+            if value != stances[axis][0]
+        ]
         if live:
             refuse(f"the gate is shut on a {labels.article_kind}, so {live} may not carry a stance")
-    if labels.sentiment is not None and labels.sentiment not in SENTIMENTS:
-        refuse(f"sentiment {labels.sentiment!r} is not one of {list(SENTIMENTS)}")
+    if labels.sentiment is not None and labels.sentiment not in sentiments:
+        refuse(f"sentiment {labels.sentiment!r} is not one of {sentiments}")
     if labels.labelled_by != "human":
         refuse(f"labelled_by is {labels.labelled_by!r}, and a label is a person's")
-    if labels.definition_version != version:
-        refuse(f"definition_version {labels.definition_version!r} is not the committed {version!r}")
+    if labels.definition_version != taxonomy.version:
+        refuse(
+            f"definition_version {labels.definition_version!r} is not the committed "
+            f"{taxonomy.version!r}"
+        )
 
 
 def _summary_faults(labels: ReferenceLabels, where: str) -> list[str]:
@@ -180,7 +180,7 @@ def _summary_faults(labels: ReferenceLabels, where: str) -> list[str]:
 def apply(root: Path, source: Path) -> int:
     rows = read_rows(root)
     by_key = {row.url_key: index for index, row in enumerate(rows)}
-    desks, lenses, version = active_vocabulary(root)
+    desks, lenses, taxonomy = active_vocabulary(root)
 
     incoming = [
         json.loads(line) for line in source.read_text(encoding="utf-8").splitlines() if line.strip()
@@ -197,12 +197,12 @@ def apply(root: Path, source: Path) -> int:
         except ValidationError as error:
             raise RefusedError(f"{key[:12]}: {error}") from error
 
-        check(first, desks=desks, lenses=lenses, version=version, where=f"{key[:12]} labels")
+        check(first, desks=desks, lenses=lenses, taxonomy=taxonomy, where=f"{key[:12]} labels")
         for fault in _summary_faults(first, f"{key[:12]} labels"):
             raise RefusedError(fault)
         if second is not None:
             check(
-                second, desks=desks, lenses=lenses, version=version, where=f"{key[:12]} second"
+                second, desks=desks, lenses=lenses, taxonomy=taxonomy, where=f"{key[:12]} second"
             )
             if second.model_dump() == first.model_dump():
                 raise RefusedError(f"{key[:12]}: second_labels repeats labels, so it tests nothing")

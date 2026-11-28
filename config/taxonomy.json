@@ -1,7 +1,13 @@
 {
+  "article_kinds": [
+    {"definition": "Reports events with attributed claims.","display_name": "News report","id": "report","opens_stance_gate": false,"retired_on": null,"stance_gate_source_kinds": [],"status": "active"},
+    {"definition": "Explains why events happened without direct stake.","display_name": "Explainer","id": "analysis","opens_stance_gate": true,"retired_on": null,"stance_gate_source_kinds": [],"status": "active"},
+    {"definition": "Reports a study or benchmark with a checkable method.","display_name": "Study","id": "research","opens_stance_gate": false,"retired_on": null,"stance_gate_source_kinds": [],"status": "active"},
+    {"definition": "Organisation or government announcing its own news.","display_name": "Official / PR","id": "announcement","opens_stance_gate": false,"retired_on": null,"stance_gate_source_kinds": ["government"],"status": "active"},
+    {"definition": "Named author or editorial board arguing a viewpoint.","display_name": "Opinion","id": "opinion","opens_stance_gate": true,"retired_on": null,"stance_gate_source_kinds": [],"status": "active"}
+  ],
   "default_entity_tier": 1,
   "default_source_kind": "reporting",
-  "version": "2026-10-20",
   "events": [
     {"definition": "Something was made available to use or buy for the first time, or a new version of it was.","display_name": "Release","id": "release","keywords": ["released","launch","launched","unveiled","now available","general availability","rolled out","new version"],"retired_on": null,"status": "active"},
     {"definition": "One organisation bought another, or a controlling share of it.","display_name": "Acquisition","id": "acquisition","keywords": ["acquired","acquisition","takeover","buyout","merger","to buy"],"retired_on": null,"status": "active"},
@@ -19,6 +25,12 @@
     {"definition": "The story turns on armed conflict - the fighting, the weapons, the people it displaces, or the talks to stop it.","display_name": "War","id": "war","is_auto_discovered": false,"keywords": ["at war","war in","war crimes","ceasefire","truce","invasion","troops","airstrike","air strike","missile strike","drone strike","military strike","shelling","peace talks","civilians killed"],"retired_on": null,"status": "active","weight": 0.0},
     {"definition": "","display_name": "Return on AI investment","id": "ai-roi","is_auto_discovered": false,"keywords": [],"retired_on": "2026-08-30","status": "retired","weight": 0.0}
   ],
+  "sentiments": [
+    {"definition": "Clear gain, win, growth, or relief for main subject.","display_name": "Favorable","id": "positive","retired_on": null,"status": "active"},
+    {"definition": "Clear loss, setback, harm, risk, or decline for main subject.","display_name": "Unfavorable","id": "negative","retired_on": null,"status": "active"},
+    {"definition": "Material gains and setbacks balanced for main subject.","display_name": "Mixed","id": "mixed","retired_on": null,"status": "active"},
+    {"definition": "Routine or descriptive with no clear gain or loss.","display_name": "Neutral","id": "neutral","retired_on": null,"status": "active"}
+  ],
   "source_kinds": [
     {"counts_as_reporting": true,"display_name": "Reporting","id": "reporting","requires_reporting_for_lead": false,"retired_on": null,"show_on_item": false,"status": "active"},
     {"counts_as_reporting": false,"display_name": "Announcement","id": "announcement","requires_reporting_for_lead": true,"retired_on": null,"show_on_item": true,"status": "active"},
@@ -32,6 +44,14 @@
     {"display_name": "Trade press","id": 2,"retired_on": null,"status": "active","weight": 0.6},
     {"display_name": "Community","id": 3,"retired_on": null,"status": "active","weight": 0.3}
   ],
+  "stance_axes": [
+    {"decline_definition": "No clear position on keeping or reforming institutions.","decline_id": "not-applicable","display_name": "Keep vs Reform","id": "stance-on-change","poles": [{"definition": "Preserve or restore existing rules or norms.","display_name": "Keep / Restore","id": "conservatism"},{"definition": "Reform rules to expand rights or access.","display_name": "Reform / Expand","id": "progressivism"}],"question": "Keep old way or overhaul?","retired_on": null,"status": "active"},
+    {"decline_definition": "No clear position on public versus market control.","decline_id": "not-applicable","display_name": "Public vs Market","id": "stance-on-economic-power","poles": [{"definition": "Public ownership, taxes, or state rules steer economy.","display_name": "Public control","id": "socialism"},{"definition": "Private ownership, competition, and deregulation work best.","display_name": "Free market","id": "libertarianism"}],"question": "State-steered or private markets?","retired_on": null,"status": "active"},
+    {"decline_definition": "No clear position on checking state authority.","decline_id": "not-applicable","display_name": "Strong State vs Checks","id": "stance-on-state-power","poles": [{"definition": "Central government needs broad authority to act.","display_name": "Strong state","id": "statism"},{"definition": "State power must stay checked by courts and laws.","display_name": "Checks and limits","id": "constitutionalism"}],"question": "Strong central power or tight checks?","retired_on": null,"status": "active"},
+    {"decline_definition": "No clear position on domestic priority versus global cooperation.","decline_id": "not-applicable","display_name": "National vs Global","id": "stance-on-borders","poles": [{"definition": "Borders, sovereignty, or local industry come first.","display_name": "Domestic priority","id": "nationalism"},{"definition": "Open trade, treaties, and alliances beat going alone.","display_name": "Global cooperation","id": "internationalism"}],"question": "Domestic priority or global rules?","retired_on": null,"status": "active"},
+    {"decline_definition": "No clear position on personal privacy versus community standards.","decline_id": "not-applicable","display_name": "Personal Freedom vs Community Rules","id": "stance-on-personal-sphere","poles": [{"definition": "Data, body, speech, and beliefs stay off-limits.","display_name": "Personal freedom","id": "civil-libertarianism"},{"definition": "Public safety or shared norms justify restricting choices.","display_name": "Community standards","id": "communitarianism"}],"question": "Private life off-limits to states and companies?","retired_on": null,"status": "active"}
+  ],
+  "version": "2026-11-28",
   "verticals": [
     {"ceiling": 0.35,"definition": "The story is mainly about artificial intelligence - the models, the people and companies building or selling them, the machines and data centres they run on, or the rules being written for them.","display_name": "AI","floor": 6,"id": "ai","is_auto_discovered": false,"retired_on": null,"status": "active"},
     {"ceiling": 0.25,"definition": "The story is mainly about how energy is made, moved, stored or paid for - electricity, oil, gas, renewables, nuclear power and the grids that carry them.","display_name": "Energy","floor": 6,"id": "energy","is_auto_discovered": false,"retired_on": null,"status": "active"},
