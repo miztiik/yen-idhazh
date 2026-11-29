@@ -11,7 +11,11 @@
     {"covers": "2026-11-03","state": "lost"},
     {"covers": "2026-11-04","state": "lost"}
   ],
-  "entries": [],
+  "entries": [
+    {"bytes": 284169,"covers": "2026-11-05","file_sha256": "b7ab01df0defed9a83cf4d7ff3af16b72f2b21d4718b638acd63bc8e1280fb78","rows": 7900},
+    {"bytes": 86429,"covers": "2026-11-08","file_sha256": "54f91d2781c29da49d4f72e0f696635e58ca6068ee42a5784f06d2024d6cbc51","rows": 2367},
+    {"bytes": 79918,"covers": "2026-11-10","file_sha256": "77d2c5ad77c066250afa1cc020389fb2c2d7f42c9a24452954075f5fd146d937","rows": 2173}
+  ],
   "ledger": "discovered-articles",
   "period": "daily",
   "version": "2026-11-25"
