@@ -41,7 +41,7 @@ from utilities import gardener_publish, publication_git
 from utilities.gardener_publish import PushOutcome
 
 from ._garden import (
-    OriginBlobs,
+    OriginTrees,
     a_hook,
     a_partial_clone,
     an_origin,
@@ -622,9 +622,9 @@ def test_a_period_a_step_names_as_the_shard_runs_is_listed_from_the_same_commit(
     september, october = "state/raw/x/2026/09/01/a.csv", "state/raw/x/2026/10/01/b.csv"
     origin, _ = an_origin(tmp_path, {september: "a\n", october: "bb\n"})
     shard = a_partial_clone(tmp_path, origin, "config")
-    blobs = OriginBlobs(origin)
+    trees = OriginTrees(origin)
     listing = gardener_publish.read_the_listing(
-        gardener_publish.Checkout(shard), shard, ["state/raw/x"], ["state/raw/x/2026/09"], blobs
+        gardener_publish.Checkout(shard), shard, ["state/raw/x"], ["state/raw/x/2026/09"], trees
     )
     assert dict(listing.sizes) == {september: 2}
 
@@ -632,7 +632,7 @@ def test_a_period_a_step_names_as_the_shard_runs_is_listed_from_the_same_commit(
     named.fetch(["state/raw/x/2026/10"])
 
     assert named.size_of(october) == 3
-    assert len(blobs.asked) == 2, "each file the clone lacked was sized by its blob, once"
+    assert len(trees.asked) == 2, "each named day's metadata was fetched once"
     assert (shard / october).read_text(encoding="ascii") == "bb\n"
     assert listing.listed() == {september, october}
 

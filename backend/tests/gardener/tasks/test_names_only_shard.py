@@ -21,7 +21,7 @@ from idhazh.gardener.outcome import EXIT_TASK_FAILED, Outcome
 from utilities import gardener_publish
 
 from .._garden import (
-    OriginBlobs,
+    OriginTrees,
     a_config,
     a_partial_clone,
     git,
@@ -106,7 +106,7 @@ def landed(
         attempt=1,
         shard=0,
         git_sha=git(checkout, "rev-parse", "HEAD").strip(),
-        trees=OriginBlobs(origin),
+        trees=OriginTrees(origin),
         package=package,
         clock=lambda: WAKE,
         say=said.append,

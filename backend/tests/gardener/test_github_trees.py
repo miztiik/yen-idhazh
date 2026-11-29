@@ -1,7 +1,6 @@
-"""Does a shard size a file it never downloaded from GitHub's named blob endpoint?
+"""Does a shard size files it never downloaded with one request per parent tree?
 
-The fixture records names and blob ids for a small test tree. The fake API
-returns only the size of the requested blob, with no network.
+The origin answers tree metadata requests using real Git objects, without network.
 """
 
 from __future__ import annotations
@@ -10,13 +9,13 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 import pytest
 
 from utilities import gardener_publish
 
-from ._garden import GARDENER_FIXTURES, a_partial_clone, an_origin, quiet_git
+from ._garden import GARDENER_FIXTURES, OriginTrees, a_partial_clone, an_origin, git, quiet_git
 
 #: The folder GitHub was asked about, and what it said.
 LISTED: Final = GARDENER_FIXTURES / "trees-api" / "listed"
@@ -26,24 +25,7 @@ REPLY: Final = GARDENER_FIXTURES / "trees-api" / "reply.json"
 FOLDER: Final = "state/listed"
 
 
-class RecordedBlobs:
-    """GitHub's blob API as it answers for the named files in the fixture."""
-
-    def __init__(self) -> None:
-        self.reply: dict[str, Any] = json.loads(REPLY.read_text(encoding="utf-8"))
-        self.sizes = {
-            item["sha"]: {"size": item["size"]}
-            for item in self.reply["tree"]
-            if item.get("type") == "blob"
-        }
-        self.asked: list[str] = []
-
-    def read(self, path: str) -> dict[str, Any]:
-        self.asked.append(path)
-        return self.sizes[path.rsplit("/", 1)[-1]]
-
-
-def test_a_file_the_shard_never_downloaded_is_sized_from_githubs_reply(
+def test_missing_blobs_are_sized_once_per_named_parent_without_downloading(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     quiet_git(tmp_path, monkeypatch)
@@ -51,18 +33,28 @@ def test_a_file_the_shard_never_downloaded_is_sized_from_githubs_reply(
         f"{FOLDER}/{name}": LISTED.joinpath(*name.split("/")).read_text(encoding="ascii")
         for name in ("2026-09-01.txt", "nested/2026-09-02.txt")
     }
-    origin, _ = an_origin(tmp_path, files)
+    sibling = f"{FOLDER}/another.txt"
+    files[sibling] = "another blob\n"
+    origin, seed = an_origin(tmp_path, files)
     shard = a_partial_clone(tmp_path, origin, "config")
     checkout = gardener_publish.Checkout(shard)
-    blobs = RecordedBlobs()
+    trees = OriginTrees(origin)
 
     listing = gardener_publish.read_the_listing(
-        checkout, shard, [FOLDER], [FOLDER], blobs
+        checkout, shard, [FOLDER], [FOLDER], trees
     )
 
-    assert blobs.asked == [f"git/blobs/{blob}" for blob in sorted(blobs.sizes)]
-    assert dict(listing.sizes) == {name: len(text.encode("ascii")) for name, text in files.items()}
-    assert not (shard / "state").exists(), "a file was downloaded to be sized"
+    assert trees.asked == sorted(
+        git(seed, "rev-parse", f"HEAD:{parent}").strip()
+        for parent in (FOLDER, f"{FOLDER}/nested")
+    )
+    expected = {
+        f"{FOLDER}/{entry['path']}": entry["size"]
+        for entry in json.loads(REPLY.read_text(encoding="utf-8"))["tree"]
+        if entry["type"] == "blob"
+    }
+    assert dict(listing.sizes) == {**expected, sibling: len(files[sibling].encode("ascii"))}
+    assert all(entry.size is None for entry in checkout.list_files([FOLDER]))
 
 
 def test_a_full_clone_is_sized_by_git_and_never_asks_github(
@@ -70,15 +62,15 @@ def test_a_full_clone_is_sized_by_git_and_never_asks_github(
 ) -> None:
     """Every file is in the clone, so git prints every size and nothing is asked."""
     quiet_git(tmp_path, monkeypatch)
-    _, checkout = an_origin(tmp_path, {f"{FOLDER}/a.txt": "abc\n"})
-    blobs = RecordedBlobs()
+    origin, checkout = an_origin(tmp_path, {f"{FOLDER}/a.txt": "abc\n"})
+    trees = OriginTrees(origin)
 
     listing = gardener_publish.read_the_listing(
-        gardener_publish.Checkout(checkout), checkout, [FOLDER], [FOLDER], blobs
+        gardener_publish.Checkout(checkout), checkout, [FOLDER], [FOLDER], trees
     )
 
     assert dict(listing.sizes) == {f"{FOLDER}/a.txt": 4}
-    assert blobs.asked == []
+    assert trees.asked == []
 
 
 def test_named_members_survive_pathspec_batches_larger_than_the_process_limit(

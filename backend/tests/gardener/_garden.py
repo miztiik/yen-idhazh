@@ -115,8 +115,8 @@ SEED_IDENTITY: Final = (
 #: it: a fetch handed the ids of the files it lacks on its input.
 LAZY_FETCH: Final = re.compile(r"run_command: .*fetch.*--filter=blob:none --stdin")
 
-#: How GitHub's blob API is asked for the size of one named file.
-_BLOB_ROUTE: Final = re.compile(r"git/blobs/([0-9a-f]{40})")
+#: How GitHub's tree API is asked for metadata from one named directory.
+_TREE_ROUTE: Final = re.compile(r"git/trees/([0-9a-f]{40})")
 
 
 def a_config(root: Path, *declarations: Path) -> Path:
@@ -396,20 +396,26 @@ def lazy_fetches(trace: Path) -> int:
     return sum(1 for line in logged if LAZY_FETCH.search(line))
 
 
-class OriginBlobs:
-    """GitHub's blob size endpoint, answered by the origin's own git.
-
-    The origin holds the same blob objects GitHub holds, so git's byte count is
-    the size endpoint's answer without returning any sibling names.
-    """
+class OriginTrees:
+    """GitHub's nonrecursive tree metadata, answered by the origin's own Git."""
 
     def __init__(self, origin: Path) -> None:
         self._origin = origin
-        #: Every blob asked about, in order.
+        #: Every directory tree asked about, in order.
         self.asked: list[str] = []
 
     def read(self, path: str) -> dict[str, Any]:
-        found = _BLOB_ROUTE.fullmatch(path)
-        assert found is not None, f"only a named blob is asked for, not {path}"
-        self.asked.append(found[1])
-        return {"size": int(git(self._origin, "cat-file", "-s", found[1]))}
+        found = _TREE_ROUTE.fullmatch(path)
+        assert found is not None, f"only a named tree is asked for, not {path}"
+        oid = found[1]
+        self.asked.append(oid)
+        members: list[dict[str, Any]] = []
+        for row in git(self._origin, "ls-tree", "-l", "-z", oid).split("\0"):
+            if row:
+                metadata, name = row.split("\t", 1)
+                mode, kind, child, size = metadata.split()
+                member: dict[str, Any] = {"mode": mode, "type": kind, "sha": child, "path": name}
+                if kind == "blob":
+                    member["size"] = int(size)
+                members.append(member)
+        return {"sha": oid, "tree": members, "truncated": False}

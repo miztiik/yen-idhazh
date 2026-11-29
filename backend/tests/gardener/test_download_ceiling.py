@@ -33,7 +33,7 @@ from utilities import gardener_publish
 from ._events import the_event
 from ._garden import (
     GARDENER_FIXTURES,
-    OriginBlobs,
+    OriginTrees,
     a_config,
     a_partial_clone,
     an_origin,
@@ -97,7 +97,7 @@ def landed(
         attempt=1,
         shard=0,
         package=a_package("garden_tasks_ok", monkeypatch),
-        trees=OriginBlobs(origin),
+        trees=OriginTrees(origin),
         clock=lambda: WAKE,
         say=said.append,
     )

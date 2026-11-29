@@ -52,20 +52,21 @@ def relpath(run_id: str) -> str:
     return telemetry.committed_trace_relpath(run_id=run_id, attempt=1, job=ServerJob.WORK, shard=0)
 
 
-def test_a_trace_past_the_window_goes_and_a_recent_one_stays(tmp_path: Path) -> None:
-    """Across the boundary itself: six days back is kept, seven days back goes."""
+def test_daily_expiry_takes_the_backlog_but_keeps_recent_traces(tmp_path: Path) -> None:
     newest = a_trace(tmp_path, "2026-08-20-1")
     edge_kept = a_trace(tmp_path, "2026-08-14-1")
     edge_gone = a_trace(tmp_path, "2026-08-13-1")
-    oldest = a_trace(tmp_path, "2026-07-30-1")
+    backlog = a_trace(tmp_path, "2026-06-11-1")
+    outside_lookback = a_trace(tmp_path, "2026-04-30-1")
 
-    outcome = run_task("traces", tmp_path, today=TRACE_TODAY, dry_run=False)
+    outcome = run_task("traces", tmp_path, today=TRACE_TODAY, wake=True)
 
     assert newest.exists()
     assert edge_kept.exists()
-    assert not edge_gone.exists(), "a trace seven days back was inside the window"
-    assert not oldest.exists()
-    assert sorted(outcome.taken) == [relpath("2026-07-30-1"), relpath("2026-08-13-1")]
+    assert not edge_gone.exists()
+    assert not backlog.exists()
+    assert outside_lookback.exists()
+    assert outcome.taken == (relpath("2026-06-11-1"), relpath("2026-08-13-1"))
 
 
 def test_the_window_bounds_the_tree_by_construction(tmp_path: Path) -> None:
@@ -92,9 +93,9 @@ def test_a_tree_tracing_never_wrote_is_walked_as_nothing(tmp_path: Path) -> None
 def test_a_dry_run_names_the_trace_and_leaves_it(tmp_path: Path) -> None:
     stale = a_trace(tmp_path, "2026-07-30-1")
 
-    outcome = run_task("traces", tmp_path, today=TRACE_TODAY)
+    outcome = run_task("traces", tmp_path, today=TRACE_TODAY, dry_run=True)
 
-    assert outcome.dry_run, "traces ships in dry run"
+    assert outcome.dry_run
     assert outcome.taken == (relpath("2026-07-30-1"),)
     assert stale.exists()
 
