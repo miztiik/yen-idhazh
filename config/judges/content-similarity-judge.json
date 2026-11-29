@@ -21,10 +21,10 @@
   "thresholds": {
     "lower_start": 0.7,
     "upper_start": 0.93,
-    "lower_share_level": 0.05,
+    "lower_share_level": 0.25,
     "upper_share_level": 0.9,
     "window_nights": 7,
-    "max_window_nights": 28,
+    "max_window_nights": 14,
     "near_threshold_width": 0.06,
     "minimum_usable_pairs": 240,
     "ignore_range": 0.01,
@@ -53,5 +53,5 @@
   "flush_every_pairs": 1,
   "judge_temperature": 0.0,
   "request_timeout_minutes": 30,
-  "version": "2026-11-28"
+  "version": "2026-11-29"
 }

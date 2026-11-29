@@ -221,8 +221,8 @@ class ThresholdsConfig(Model):
         lt=1.0,
         description=(
             "The same-story share that defines the lower bound threshold: the score where the "
-            "fitted curve reaches it. Low, because below the lower threshold pairs are fully "
-            "dissimilar and almost none should be called the same story."
+            "fitted curve reaches it. This marks the entry to the ambiguous range, not a "
+            "similarity score or a share of the draw budget."
         ),
     )
     upper_share_level: float = Field(
