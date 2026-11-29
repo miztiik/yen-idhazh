@@ -237,6 +237,8 @@ does not validate output.
    measure, validate and vector backfill,
    [`record_pages_publication.py`](../../../backend/utilities/record_pages_publication.py)
    for Pages publication run outcomes,
+   [`record_live_telemetry_run.py`](../../../backend/utilities/record_live_telemetry_run.py)
+   for Live telemetry run outcomes,
    [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py),
    or [`encoder_publish.py`](../../../backend/utilities/encoder_publish.py) for
    a comparison's replaceable files.

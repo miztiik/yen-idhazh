@@ -24,6 +24,7 @@ import logging
 import os
 import subprocess
 import tempfile
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -31,9 +32,11 @@ from pathlib import Path
 from typing import Final, Literal
 from uuid import uuid4
 
+from idhazh import atomic_write
 from idhazh.command_logging import configure_command_logging
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.base import StalePayloadError
+from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.live_index import LiveIndex
 from idhazh.ledger import live_snapshot, paths
 
@@ -73,6 +76,15 @@ class LivePublishResult:
     previous_tip: str | None
     commit_sha: str | None
     tree_sha: str | None
+    duration_ms: int = 0
+    consented_ledger_count: int = 0
+    ledgers_packed: int = 0
+    ledgers_changed: int = 0
+    files_packed: int = 0
+    rows_packed: int = 0
+    bytes_packed: int = 0
+    set_aside_count: int = 0
+    failed_ledger_count: int = 0
 
 
 def _run_git(
@@ -166,62 +178,92 @@ def _remote_blob(repo_root: Path, commit_sha: str, relpath: str) -> bytes | None
     return done.stdout
 
 
+def _ledger_matches_remote(
+    repo_root: Path,
+    remote_tip: str,
+    ledger_name: LedgerName,
+    snapshot: live_snapshot.LiveSnapshotResult,
+    remote_index: LiveIndex,
+    files_by_key: dict[tuple[LedgerName, str], live_snapshot.LiveSnapshotFile],
+) -> bool:
+    """Whether one ledger's live entries match the remote tip semantically."""
+    new_record = snapshot.index.ledgers[ledger_name]
+    remote_record = remote_index.ledgers[ledger_name]
+    if remote_record.compact_through != new_record.compact_through:
+        return False
+    if len(remote_record.days) != len(new_record.days):
+        return False
+    for new_day, remote_day in zip(new_record.days, remote_record.days, strict=True):
+        if (
+            new_day.covers != remote_day.covers
+            or new_day.rows != remote_day.rows
+            or new_day.set_aside != remote_day.set_aside
+        ):
+            return False
+        if new_day.file_sha256 == remote_day.file_sha256 and new_day.bytes == remote_day.bytes:
+            continue
+        if not paths.is_planner_ledger(ledger_name):
+            return False
+        built_file = files_by_key[(ledger_name, new_day.covers)]
+        remote_parquet = _remote_blob(repo_root, remote_tip, built_file.relpath)
+        if remote_parquet is None:
+            return False
+        try:
+            remote_content_sha256 = live_snapshot.parquet_content_sha256(remote_parquet)
+        except ValueError:
+            return False
+        if remote_content_sha256 != built_file.content_sha256:
+            return False
+    return True
+
+
+def _compare_snapshot_against_remote(
+    repo_root: Path,
+    remote_tip: str | None,
+    snapshot: live_snapshot.LiveSnapshotResult,
+) -> tuple[bool, int]:
+    """Compare non-self ledgers against `remote_tip`.
+
+    Returns `(is_unchanged, changed_ledger_count)`. Excludes
+    `live_snapshot.SELF_TELEMETRY_LEDGER` (`live-telemetry-runs`) so recording a
+    run row to `main` never triggers an infinite hourly push loop.
+    """
+    excluded = live_snapshot.SELF_TELEMETRY_LEDGER
+    new_names = {name for name in snapshot.index.ledgers if name is not excluded}
+    if remote_tip is None:
+        return False, len(new_names)
+
+    raw_index = _remote_blob(repo_root, remote_tip, live_snapshot.LIVE_INDEX_RELPATH)
+    if raw_index is None:
+        return False, len(new_names)
+    try:
+        remote_index = LiveIndex.from_json(raw_index.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, StalePayloadError):
+        return False, len(new_names)
+
+    if remote_index.max_tail_days != snapshot.index.max_tail_days:
+        return False, len(new_names)
+
+    remote_names = {name for name in remote_index.ledgers if name is not excluded}
+    files_by_key = {(item.ledger, item.covers): item for item in snapshot.files}
+    any_removed = bool(remote_names - new_names)
+    changed_present = 0
+    for ledger_name in new_names:
+        if ledger_name not in remote_names or not _ledger_matches_remote(
+            repo_root, remote_tip, ledger_name, snapshot, remote_index, files_by_key
+        ):
+            changed_present += 1
+    return (not any_removed and changed_present == 0), changed_present
+
+
 def _snapshot_is_unchanged(
     repo_root: Path,
     remote_tip: str,
     snapshot: live_snapshot.LiveSnapshotResult,
 ) -> bool:
-    """Whether the newly built snapshot matches the remote tip semantically.
-
-    Compares `max_tail_days` and `ledgers` (ignoring only `generated_at_utc`).
-    For TypeScript planner ledgers, whose Parquet writer stamps a random UUIDv8
-    `file_id` on every invocation, falls back to comparing the settled-row
-    `content_sha256` recorded in the remote Parquet footer when `rows`, `covers`,
-    and `set_aside` match.
-    """
-    raw_index = _remote_blob(repo_root, remote_tip, live_snapshot.LIVE_INDEX_RELPATH)
-    if raw_index is None:
-        return False
-    try:
-        remote_index = LiveIndex.from_json(raw_index.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError, StalePayloadError):
-        return False
-
-    new_index = snapshot.index
-    if remote_index.max_tail_days != new_index.max_tail_days:
-        return False
-    if set(remote_index.ledgers) != set(new_index.ledgers):
-        return False
-
-    files_by_key = {(item.ledger, item.covers): item for item in snapshot.files}
-    for ledger_name, new_record in new_index.ledgers.items():
-        remote_record = remote_index.ledgers[ledger_name]
-        if remote_record.compact_through != new_record.compact_through:
-            return False
-        if len(remote_record.days) != len(new_record.days):
-            return False
-        for new_day, remote_day in zip(new_record.days, remote_record.days, strict=True):
-            if (
-                new_day.covers != remote_day.covers
-                or new_day.rows != remote_day.rows
-                or new_day.set_aside != remote_day.set_aside
-            ):
-                return False
-            if new_day.file_sha256 == remote_day.file_sha256 and new_day.bytes == remote_day.bytes:
-                continue
-            if not paths.is_planner_ledger(ledger_name):
-                return False
-            built_file = files_by_key[(ledger_name, new_day.covers)]
-            remote_parquet = _remote_blob(repo_root, remote_tip, built_file.relpath)
-            if remote_parquet is None:
-                return False
-            try:
-                remote_content_sha256 = live_snapshot.parquet_content_sha256(remote_parquet)
-            except ValueError:
-                return False
-            if remote_content_sha256 != built_file.content_sha256:
-                return False
-    return True
+    """Whether the newly built snapshot matches the remote tip semantically."""
+    unchanged, _ = _compare_snapshot_against_remote(repo_root, remote_tip, snapshot)
+    return unchanged
 
 
 def _build_orphan_commit(
@@ -304,8 +346,10 @@ def publish_live_telemetry(
     dry_run: bool = False,
     branch_override: str | None = None,
     generated_at: datetime | None = None,
+    result_file: Path | None = None,
 ) -> LivePublishResult:
     """Build the live snapshot and force-push a single parentless commit to `live_branch`."""
+    started = time.monotonic()
     resolved_root = repo_root.resolve()
     config_dir = resolved_root / "config"
     state_dir = resolved_root / "state"
@@ -325,6 +369,13 @@ def publish_live_telemetry(
     )
     today_str = today_date.isoformat()
 
+    def _emit(outcome: LivePublishResult) -> LivePublishResult:
+        serialized = json.dumps(dataclasses.asdict(outcome), sort_keys=True, separators=(",", ":"))
+        logger.info("%s", serialized)
+        if result_file is not None:
+            atomic_write.write_atomic(result_file, serialized + "\n")
+        return outcome
+
     with tempfile.TemporaryDirectory(prefix="idhazh-live-publish-") as temp_name:
         temp_dir = Path(temp_name)
         output_dir = temp_dir / "snapshot"
@@ -338,12 +389,22 @@ def publish_live_telemetry(
         )
         ledger_count = len(snapshot.index.ledgers)
         file_count = len(snapshot.files)
+        excluded = live_snapshot.SELF_TELEMETRY_LEDGER
+        non_self_files = [item for item in snapshot.files if item.ledger is not excluded]
+        ledgers_packed = sum(1 for name in snapshot.index.ledgers if name is not excluded)
+        files_packed = len(non_self_files)
+        rows_packed = sum(item.rows for item in non_self_files)
+        bytes_packed = sum(item.bytes for item in non_self_files)
 
         old_tip = _remote_branch_tip(resolved_root, remote, target_branch)
         if old_tip is not None:
             _fetch_remote_tip(resolved_root, remote, target_branch)
-            if _snapshot_is_unchanged(resolved_root, old_tip, snapshot):
-                outcome = LivePublishResult(
+        unchanged, ledgers_changed = _compare_snapshot_against_remote(
+            resolved_root, old_tip, snapshot
+        )
+        if old_tip is not None and unchanged:
+            return _emit(
+                LivePublishResult(
                     event="live-telemetry-publish",
                     status="unchanged",
                     branch=target_branch,
@@ -355,32 +416,43 @@ def publish_live_telemetry(
                     previous_tip=old_tip,
                     commit_sha=None,
                     tree_sha=None,
+                    duration_ms=max(0, int((time.monotonic() - started) * 1000)),
+                    consented_ledger_count=snapshot.consented_ledger_count,
+                    ledgers_packed=ledgers_packed,
+                    ledgers_changed=0,
+                    files_packed=files_packed,
+                    rows_packed=rows_packed,
+                    bytes_packed=bytes_packed,
+                    set_aside_count=snapshot.set_aside_count,
+                    failed_ledger_count=snapshot.failed_ledger_count,
                 )
-                logger.info(
-                    "%s",
-                    json.dumps(dataclasses.asdict(outcome), sort_keys=True, separators=(",", ":")),
-                )
-                return outcome
+            )
 
         if dry_run:
-            outcome = LivePublishResult(
-                event="live-telemetry-publish",
-                status="dry-run",
-                branch=target_branch,
-                remote=remote,
-                today=today_str,
-                max_tail_days=max_tail_days,
-                ledger_count=ledger_count,
-                file_count=file_count,
-                previous_tip=old_tip,
-                commit_sha=None,
-                tree_sha=None,
+            return _emit(
+                LivePublishResult(
+                    event="live-telemetry-publish",
+                    status="dry-run",
+                    branch=target_branch,
+                    remote=remote,
+                    today=today_str,
+                    max_tail_days=max_tail_days,
+                    ledger_count=ledger_count,
+                    file_count=file_count,
+                    previous_tip=old_tip,
+                    commit_sha=None,
+                    tree_sha=None,
+                    duration_ms=max(0, int((time.monotonic() - started) * 1000)),
+                    consented_ledger_count=snapshot.consented_ledger_count,
+                    ledgers_packed=ledgers_packed,
+                    ledgers_changed=ledgers_changed,
+                    files_packed=files_packed,
+                    rows_packed=rows_packed,
+                    bytes_packed=bytes_packed,
+                    set_aside_count=snapshot.set_aside_count,
+                    failed_ledger_count=snapshot.failed_ledger_count,
+                )
             )
-            logger.info(
-                "%s",
-                json.dumps(dataclasses.asdict(outcome), sort_keys=True, separators=(",", ":")),
-            )
-            return outcome
 
         tree_sha, commit_sha = _build_orphan_commit(
             resolved_root,
@@ -399,24 +471,30 @@ def publish_live_telemetry(
             remote,
             f"{commit_sha}:refs/heads/{target_branch}",
         )
-        outcome = LivePublishResult(
-            event="live-telemetry-publish",
-            status="pushed",
-            branch=target_branch,
-            remote=remote,
-            today=today_str,
-            max_tail_days=max_tail_days,
-            ledger_count=ledger_count,
-            file_count=file_count,
-            previous_tip=old_tip,
-            commit_sha=commit_sha,
-            tree_sha=tree_sha,
+        return _emit(
+            LivePublishResult(
+                event="live-telemetry-publish",
+                status="pushed",
+                branch=target_branch,
+                remote=remote,
+                today=today_str,
+                max_tail_days=max_tail_days,
+                ledger_count=ledger_count,
+                file_count=file_count,
+                previous_tip=old_tip,
+                commit_sha=commit_sha,
+                tree_sha=tree_sha,
+                duration_ms=max(0, int((time.monotonic() - started) * 1000)),
+                consented_ledger_count=snapshot.consented_ledger_count,
+                ledgers_packed=ledgers_packed,
+                ledgers_changed=ledgers_changed,
+                files_packed=files_packed,
+                rows_packed=rows_packed,
+                bytes_packed=bytes_packed,
+                set_aside_count=snapshot.set_aside_count,
+                failed_ledger_count=snapshot.failed_ledger_count,
+            )
         )
-        logger.info(
-            "%s",
-            json.dumps(dataclasses.asdict(outcome), sort_keys=True, separators=(",", ":")),
-        )
-        return outcome
 
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -444,6 +522,12 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=DEFAULT_REMOTE,
         help="Git remote name to query and push the orphan branch to. Defaults to origin.",
     )
+    parser.add_argument(
+        "--result-file",
+        type=Path,
+        default=None,
+        help="Optional path to write the JSON LivePublishResult payload.",
+    )
     return parser.parse_args(argv)
 
 
@@ -456,6 +540,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         remote=args.remote,
         today=args.today,
         dry_run=args.dry_run,
+        result_file=args.result_file,
     )
     return 0
 
