@@ -16,8 +16,8 @@ call runs with lazy fetching
 off but the one that widens the checkout for a task, so a call that would have
 downloaded a file the clone lacks fails instead of paying for it quietly. A
 file's size is git's where the clone holds the file. For one it never
-downloaded, git prints no size, so GitHub's blob API is asked for that named
-file and its size is matched by blob id.
+downloaded, git prints no size. One GitHub request per named parent tree gives
+the sizes, matched by blob id, without downloading file contents.
 
 The work happens once, before `publish` is called. What is left is to build a
 commit of exactly what the shard wrote and deleted, and push it - and to do that
@@ -268,6 +268,22 @@ class Checkout:
         )
         return frozenset(listed.split("\0")) - {""}
 
+    def tree_ids(self, paths: Sequence[str]) -> dict[str, str]:
+        """The commit's tree ids at these paths, without listing their children."""
+        if not paths:
+            return {}
+        queries = ("HEAD^{tree}" if path == "." else f"HEAD:{path}" for path in paths)
+        printed = self.git(
+            "cat-file", "-Z", "--batch-check=%(objectname) %(objecttype)",
+            stdin="".join(f"{query}\0" for query in queries),
+        )
+        found: dict[str, str] = {}
+        for path, row in zip(paths, printed.split("\0")[:-1], strict=True):
+            oid, _, kind = row.rpartition(" ")
+            if kind == "tree":
+                found[path] = oid
+        return found
+
     def list_files(self, paths: Sequence[str]) -> list[TreeEntry]:
         """Every file under these named period paths, with git's size where it has one.
 
@@ -466,8 +482,8 @@ def read_the_listing(
     folders that none of them names. Planner folders use already-acquired local
     files and never enter Git listing, size lookup or widening callbacks.
     Other folders use Git's size where the clone holds the
-    file. For one it never downloaded, GitHub's blob API is asked for that
-    named file and its size is matched by blob id. `trees` stands in for that
+    file. For one it never downloaded, GitHub's tree API supplies its size
+    from the immediate parent, matched by blob id. `trees` stands in for that
     API, and None reaches it for this repo. A step that names a period as it
     runs has it listed the same way, from the same commit. `budget` is the most
     bytes the shard may download, which a step that chooses its periods by it
@@ -503,12 +519,13 @@ def read_the_listing(
     above: set[str] = set()
 
     def asked_of_github(entries: Sequence[TreeEntry]) -> dict[str, int]:
-        """The size GitHub gives each blob git printed no size for, by blob id."""
-        unsized = [entry.blob for entry in entries if entry.size is None]
+        """Size the missing blobs using the commit's named parent directories."""
+        unsized = [entry for entry in entries if entry.size is None]
         if not unsized:
             return {}
         api = trees if trees is not None else github_collections.api_of_this_repository()
-        return sizes_from_github(api, unsized)
+        parents = sorted({PurePosixPath(entry.path).parent.as_posix() for entry in unsized})
+        return sizes_from_github(api, unsized, checkout.tree_ids(parents))
 
     def remember(entries: Sequence[TreeEntry]) -> None:
         listed.update(entry.path for entry in entries)

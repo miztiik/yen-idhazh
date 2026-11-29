@@ -35,7 +35,7 @@ from utilities import gardener_publish
 
 from ._garden import (
     GARDENER_FIXTURES,
-    OriginBlobs,
+    OriginTrees,
     a_config,
     a_partial_clone,
     an_origin,
@@ -106,7 +106,7 @@ def landed(
         attempt=1,
         shard=0,
         package=a_package("garden_tasks_ok", monkeypatch),
-        trees=OriginBlobs(origin),
+        trees=OriginTrees(origin),
         clock=lambda: WAKE,
         say=said.append,
     )
@@ -167,9 +167,12 @@ def test_a_listing_github_cannot_size_runs_no_task_and_exits_1(
     """A size nobody can give is refused rather than read as nothing, so no task runs on it."""
     origin, shard, settings = a_shard(tmp_path, monkeypatch)
 
-    class MissingSize(OriginBlobs):
+    class MissingSize(OriginTrees):
         def read(self, path: str) -> dict[str, Any]:
-            return {}
+            reply = super().read(path)
+            for entry in reply["tree"]:
+                entry.pop("size", None)
+            return reply
 
     said: list[str] = []
     outcome = gardener_publish.run_and_land(
@@ -322,7 +325,7 @@ def test_a_month_the_step_names_as_it_runs_is_closed_and_its_deletions_land(
         run_id=RUN_ID,
         attempt=1,
         shard=0,
-        trees=OriginBlobs(origin),
+        trees=OriginTrees(origin),
         clock=lambda: CLOSING_WAKE,
         say=said.append,
     )
@@ -407,7 +410,7 @@ def test_mixed_shard_reads_planner_input_locally_and_preserves_legacy_acquisitio
     outcome = gardener_publish.run_and_land(
         (name, "compact-visual-prunes"), settings=settings, repo_root=shard,
         run_id="2026-11-15-700", attempt=1, shard=0, git_sha=sha,
-        trees=OriginBlobs(origin), clock=lambda: CLOSING_WAKE, say=said.append,
+        trees=OriginTrees(origin), clock=lambda: CLOSING_WAKE, say=said.append,
     )
     assert outcome.exit_code == EXIT_OK, said
     assert outcome.record is not None

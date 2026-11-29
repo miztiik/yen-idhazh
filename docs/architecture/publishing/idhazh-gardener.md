@@ -68,10 +68,10 @@ with lazy fetching off, the name and size of every file under the folders the
 shard's tasks own or read - and under the folders the complement task sweeps,
 which only the commit can name - and downloads none of them. A file's size is
 git's where the clone holds the file. For one it never downloaded git prints no
-size, so GitHub's trees API is asked once for each listed folder, and its sizes
-are matched to git's names by blob id; a name left with no size is refused, and
-no task runs. So what a shard's listing costs grows with the number of names,
-not with what the files weigh.
+size, so the shard asks GitHub once for metadata from each such file's immediate
+parent tree at that commit. It matches sizes by blob id. An incomplete reply or
+a file left unsized stops the shard before any task runs. The shard reads no
+file contents just to size or delete a file.
 
 **A non-planner task decides from those names and fetches only what it reads.** A task that
 decides from the date in a path downloads nothing, and its deletions land from

@@ -62,9 +62,10 @@ Each kind adds its own keys, and a key on the wrong kind is refused by name:
 ## The retention declarations that ship
 
 Each deletes what it owns past its window when its own `dry_run` is false.
-`visual-prune` is live; the other retention declarations remain dry runs. The
-windows were keys in `config/idhazh.json` until 2026-09-28 and moved here with
-no value changed, because each task is the only thing that reads its number.
+`traces` and `visual-prune` are live; the other retention declarations remain
+dry runs. The windows were keys in `config/idhazh.json` until 2026-09-28 and
+moved here with no value changed, because each task is the only thing that
+reads its number.
 Why each tree gets the age it has is
 [retention-ages.md](retention-ages.md#every-tree-names-its-own-cleanup-age).
 
@@ -72,10 +73,15 @@ Why each tree gets the age it has is
 | --- | --- | --- | --- |
 | `telemetry-aggregate` | no owned tree; appends `item-health-summary` | 14 months: `full-grain` 14 months, `aggregate` forever | a 366-day console read can open 14 month files; summaries are written from the native item-health ledger through the ledger door. It `reads` `state/raw/item-health`, `state/compact/item-health` and `state/raw/item-health-summary`, so it finds due and already summarised months whichever shard it lands in. It does not delete native rows or public copies |
 | `compact-item-health-summary` | `state/raw/item-health-summary`, `state/compact/item-health-summary` | 36 calendar months after year-end | the summary follows the same reviewed yearly policy as the other ledgers |
-| `traces` | `state/traces` | 7 days | an item inspection reads recent trace detail; item health keeps its stage measurements |
+| `traces` | `state/traces` | 7 days, at most 500 files a pass | an item inspection reads recent trace detail; item health keeps its stage measurements |
 | `trials` | everything under `state` that no other task owns and no ledger claims | 90 days | nothing reads a trial's rows, and 90 days is the artifact retention used everywhere else |
 | `digest-fragments` | `state/digest-fragments` | 390 days | 30 days times `retention.image_months`, the window the archive page states; past it a run's block of a day is a second copy nothing reads |
 | `visual-prune` | `frontend/public/digest` | 390 days, at most 200 files a pass | the same stated window. It deletes rendered charts only, and files a report of every pass into `visual-prunes` |
+
+The trace task checks the newly expired UTC day and the preceding 90 days,
+oldest first. This fixed window catches delayed writes and missed wakes without
+scanning all trace history. The deletion ceiling spreads large backlogs across
+daily runs. It does not change item-health compaction or the history squash.
 
 ## The compaction declarations that ship
 
@@ -243,7 +249,8 @@ fold's as well as the task's own; every compaction's `month_deletes_dry_run`,
 which is live only while its task's own `dry_run` is `false` too; and every
 `yearly_prune_enable`, which is live only when it is `true` and its task's own
 `dry_run` is `false`. It names the live ones as its exceptions, each with the
-decision beside it: `corpus-squash`'s `dry_run`; the `dry_run` and the
+decision beside it: `corpus-squash`'s `dry_run`; `dry_run` for the two live
+retention tasks above; the `dry_run` and the
 `yearly_prune_enable` of all fourteen compactions, `compact-gardener` among
 them, under the maintainer's approval of 2026-10-07; the same two of each compaction
 for a ledger moved onto the door since, under that approval and the maintainer's

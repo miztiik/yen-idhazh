@@ -10,7 +10,7 @@ what is there.
 given.** `from_paths` weighs only supplied files and never discovers siblings.
 `from_commit` takes what `git ls-tree -r -l` printed for named period paths in
 the commit the shard checked out. A file's size is git's own where the clone
-holds the file, and GitHub's blob API's where the clone never downloaded it.
+holds the file, and GitHub's parent tree metadata where the clone never downloaded it.
 `backend/utilities/gardener_publish.py` runs git and calls it, because nothing
 under `backend/idhazh/` starts a process. `from_disk` walks only the named day,
 month, or run-directory paths passed to it, for `idhazh gardener run-task` and
@@ -122,10 +122,10 @@ class OverBudgetError(Exception):
 
 
 class TreeReader(Protocol):
-    """The one call the size reader makes of GitHub: a GET for one blob."""
+    """The one call the size reader makes of GitHub: a GET for one tree."""
 
     def read(self, path: str) -> dict[str, Any]:
-        """One GET under the repository, such as `git/blobs/<id>`."""
+        """One GET under the repository, such as `git/trees/<id>`."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,20 +152,38 @@ def parse_tree(printed: str) -> list[TreeEntry]:
     return entries
 
 
-def sizes_from_github(api: TreeReader, blobs: Iterable[str]) -> dict[str, int]:
-    """The size of each named blob, without reading any sibling paths."""
+def sizes_from_github(
+    api: TreeReader, entries: Iterable[TreeEntry], parent_ids: Mapping[str, str],
+) -> dict[str, int]:
+    """Size the named blobs from one nonrecursive request per parent tree."""
+    by_tree: dict[str, set[str]] = {}
+    for entry in entries:
+        parent = PurePosixPath(entry.path).parent.as_posix()
+        oid = parent_ids.get(parent)
+        if oid is None or not _OBJECT_ID.fullmatch(oid):
+            raise ValueError(f"{parent} has no valid Git tree id for {entry.path}")
+        by_tree.setdefault(oid, set()).add(entry.blob)
+
     sizes: dict[str, int] = {}
-    for blob in sorted(set(blobs)):
-        if not _OBJECT_ID.fullmatch(blob):
-            raise ValueError(f"{blob!r} is not a git blob id, and it would go into an API address")
-        reply = api.read(f"git/blobs/{blob}")
-        try:
-            size = int(reply["size"])
-        except (KeyError, TypeError, ValueError) as refusal:
-            raise ValueError(f"GitHub did not report a size for blob {blob}") from refusal
-        if size < 0:
-            raise ValueError(f"GitHub reported a negative size for blob {blob}")
-        sizes[blob] = size
+    for oid, blobs in sorted(by_tree.items()):
+        reply = api.read(f"git/trees/{oid}")
+        children = reply.get("tree")
+        if (
+            reply.get("sha") != oid
+            or reply.get("truncated") is not False
+            or not isinstance(children, list)
+        ):
+            raise ValueError(f"GitHub did not return the complete tree {oid}")
+        for child in children:
+            if not isinstance(child, dict):
+                raise ValueError(f"GitHub returned an invalid entry in tree {oid}")
+            blob = child.get("sha")
+            if child.get("type") != "blob" or not isinstance(blob, str) or blob not in blobs:
+                continue
+            size = child.get("size")
+            if type(size) is not int or size < 0:
+                raise ValueError(f"GitHub did not report a valid size for blob {blob}")
+            sizes[blob] = size
     return sizes
 
 
@@ -181,7 +199,7 @@ def sizes_of(entries: Iterable[TreeEntry], github_sizes: Mapping[str, int]) -> d
         if size is None:
             raise ValueError(
                 f"{entry.path} has no size: this clone never downloaded blob {entry.blob}, "
-                "and GitHub's blob API did not report it"
+                "and GitHub's tree metadata did not report it"
             )
         sizes[entry.path] = size
     return sizes
