@@ -79,11 +79,19 @@ They now split by what they are a claim about.
 
 | Above the title | Below the summary |
 | --- | --- |
-| the source monogram, in the item's own leading column | the coverage sentence |
-| the desk, as a tinted chip | the confidence sentence |
-| the lens chips the item's words earned, in one wrapper | `Listen` |
-| who is speaking, and its kind where the kind is worth saying | `Read the original`, at the trailing edge |
-| when - the story's own published time on a dated page, and the day it was found on in a search result | |
+| the source monogram, in the item's own leading column | editorial classification pills (`article_kind`, `sentiment`, and live post-gate `stances`), mapped from `config/taxonomy.json` |
+| the desk, as a tinted chip | the coverage sentence |
+| the lens chips the item's words earned, in one wrapper | the confidence sentence |
+| who is speaking, and its kind where the kind is worth saying | `Listen` |
+| when - the story's own published time on a dated page, and the day it was found on in a search result | `Read the original`, at the trailing edge |
+
+Editorial classification pills sit directly below the summary prose as inert
+neutral-tinted labels (`--tint-neutral`) so the eyebrow keeps its four-child cap
+and no pill invents status colours or pretends to be a clickable filter. Stories
+published without Turn 1 classification render no classifier row and reserve no
+vertical space. Declined (`not-applicable`) stance axes are omitted; live axes
+appear in configured taxonomy order with screen-reader group prefixes and
+plain-English definitions in `title`.
 
 **The cap is four child elements above the title.** The count is of elements, not of facts: an item that earned three lens chips still spends one slot, because they arrive inside one wrapper, and the kind sits inside the source element it qualifies. An element count does not change with width - CSS wraps a line but never adds an element to it, and no item component renders differently by width - so `frontend/tests/item-meta.spec.ts` checks it once, at 360.
 
