@@ -1,5 +1,9 @@
-/** Derive reader CSS tokens for curated classifiers and procedural OKLCH label/source ramps. */
-import { clampChroma, formatHex, wcagContrast } from 'culori';
+/** Derive reader CSS tokens for curated classifiers and procedural OKLCH label/source ramps.
+ *
+ * Uses standard CSS Color 4 OKLCH-to-sRGB conversion and WCAG 2.2 relative
+ * luminance with no external npm imports so backend contract checks can run
+ * `build-frame-css.mjs` under bare Node without installing frontend packages.
+ */
 
 export interface PillTone {
 	bg: string;
@@ -184,19 +188,66 @@ export function resolveReaderPalette(input?: ReaderPaletteInput): ReaderPaletteC
 	};
 }
 
+function oklchToLinearSrgb(l: number, c: number, hueDeg: number): [number, number, number] {
+	const radians = (hueDeg * Math.PI) / 180;
+	const a = c * Math.cos(radians);
+	const b = c * Math.sin(radians);
+	const lPrime = l + 0.3963377774 * a + 0.2158037573 * b;
+	const mPrime = l - 0.1055613458 * a - 0.0638541728 * b;
+	const sPrime = l - 0.0894841775 * a - 1.291485548 * b;
+	const lCube = lPrime * lPrime * lPrime;
+	const mCube = mPrime * mPrime * mPrime;
+	const sCube = sPrime * sPrime * sPrime;
+	return [
+		4.0767416621 * lCube - 3.3077115913 * mCube + 0.2309699292 * sCube,
+		-1.2684380046 * lCube + 2.6097574011 * mCube - 0.3413193965 * sCube,
+		-0.0041960863 * lCube - 0.7034186147 * mCube + 1.707614701 * sCube
+	];
+}
+
+function inSrgbGamut([r, g, b]: [number, number, number]): boolean {
+	return r >= 0 && r <= 1 && g >= 0 && g <= 1 && b >= 0 && b <= 1;
+}
+
+function linearToSrgbByte(value: number): number {
+	const clamped = Math.max(0, Math.min(1, value));
+	const gamma = clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+	return Math.round(Math.max(0, Math.min(1, gamma)) * 255);
+}
+
 function oklchToHex(l: number, c: number, h: number): string {
-	const clamped = clampChroma(
-		{
-			mode: 'oklch',
-			l: Math.max(0.01, Math.min(0.99, l)),
-			c: Math.max(0, c),
-			h: ((h % 360) + 360) % 360
-		},
-		'oklch'
-	);
-	const hex = formatHex(clamped);
-	if (!hex) throw new Error(`Failed to serialize OKLCH (${l}, ${c}, ${h}) to hex`);
-	return hex.toLowerCase();
+	const safeL = Math.max(0.01, Math.min(0.99, l));
+	const safeC = Math.max(0, c);
+	const safeH = ((h % 360) + 360) % 360;
+	let rgb = oklchToLinearSrgb(safeL, safeC, safeH);
+	if (!inSrgbGamut(rgb)) {
+		let lo = 0;
+		let hi = safeC;
+		for (let step = 0; step < 20; step += 1) {
+			const mid = (lo + hi) / 2;
+			if (inSrgbGamut(oklchToLinearSrgb(safeL, mid, safeH))) lo = mid;
+			else hi = mid;
+		}
+		rgb = oklchToLinearSrgb(safeL, lo, safeH);
+	}
+	const bytes = rgb.map(linearToSrgbByte);
+	return `#${bytes.map((byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function relativeLuminance(hex: string): number {
+	const linear = (channel: number): number => {
+		const srgb = channel / 255;
+		return srgb <= 0.04045 ? srgb / 12.92 : Math.pow((srgb + 0.055) / 1.055, 2.4);
+	};
+	const r = parseInt(hex.slice(1, 3), 16);
+	const g = parseInt(hex.slice(3, 5), 16);
+	const b = parseInt(hex.slice(5, 7), 16);
+	return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+}
+
+function wcagContrast(first: string, second: string): number {
+	const [high, low] = [relativeLuminance(first), relativeLuminance(second)].sort((a, b) => b - a);
+	return (high + 0.05) / (low + 0.05);
 }
 
 /** Generate N perceptually spaced `{ bg, text }` pairs meeting surface and text contrast floors. */
