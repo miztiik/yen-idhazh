@@ -63,6 +63,8 @@ LIVE_INDEX_FILENAME: Final = "index.json"
 LIVE_INDEX_RELPATH: Final = f"{LIVE_DIRNAME}/{LIVE_INDEX_FILENAME}"
 #: Producer tag recorded in the Parquet footer envelope of live Python snapshots.
 LIVE_PRODUCER: Final = "ledger.live_snapshot"
+#: Self-telemetry ledger excluded from snapshot change diffs and packed totals to avoid loops.
+SELF_TELEMETRY_LEDGER: Final = LedgerName.LIVE_TELEMETRY_RUNS
 #: Filename grammar for native TypeScript planner raw files (`<uuidv8>.parquet`).
 _PLANNER_RAW_FILENAME: Final = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.parquet$"
@@ -92,6 +94,20 @@ class LiveSnapshotResult:
     index: LiveIndex
     index_path: Path
     files: tuple[LiveSnapshotFile, ...]
+    consented_ledger_count: int = 0
+    failed_ledger_count: int = 0
+    set_aside_count: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class _DaySettlement:
+    """Outcome of settling one candidate raw day, preserving partial-fault counters."""
+
+    data: bytes | None
+    rows: int
+    content_sha256: str
+    set_aside: int
+    failed: bool = False
 
 
 def parquet_content_sha256(data: bytes) -> str | None:
@@ -216,11 +232,11 @@ def _settle_python_day(
     day: str,
     *,
     registry: paths.DoorRegistry,
-) -> tuple[bytes, int, str, int] | None:
+) -> _DaySettlement | None:
     """Settle one candidate raw day for a Python-owned ledger into Parquet bytes.
 
-    Returns `(parquet_bytes, row_count, content_sha256, set_aside)` or `None`
-    when the day holds zero settled rows.
+    Returns `_DaySettlement` with bytes or partial-fault counts, or `None` when
+    the day folder has no files and no unreadable entries.
     """
     folder = raw_files.read_registered_day_folder(state_dir, ledger_name, day, registry=registry)
     if not folder.files and not folder.unreadable:
@@ -235,7 +251,7 @@ def _settle_python_day(
             reason,
         )
     if not folder.files:
-        return None
+        return _DaySettlement(data=None, rows=0, content_sha256="", set_aside=set_aside)
 
     model = keys.door_contract(ledger_name)
     key = keys.door_key(ledger_name)
@@ -256,7 +272,11 @@ def _settle_python_day(
         taken.append((held, rows))
 
     if not taken:
-        return None
+        return (
+            _DaySettlement(data=None, rows=0, content_sha256="", set_aside=set_aside)
+            if set_aside > 0
+            else None
+        )
 
     try:
         settled = raw_files.settle_registered_rows(
@@ -272,9 +292,15 @@ def _settle_python_day(
             day,
             refusal,
         )
-        return None
+        return _DaySettlement(
+            data=None, rows=0, content_sha256="", set_aside=set_aside, failed=True
+        )
     if not settled:
-        return None
+        return (
+            _DaySettlement(data=None, rows=0, content_sha256="", set_aside=set_aside)
+            if set_aside > 0
+            else None
+        )
 
     latest_written_at_ms = max(held.envelope.written_at_ms for held, _rows in taken)
     latest_git_sha = taken[-1][0].envelope.identity.git_sha
@@ -307,13 +333,17 @@ def _settle_python_day(
             day,
             refusal,
         )
-        return None
+        return _DaySettlement(
+            data=None, rows=0, content_sha256="", set_aside=set_aside, failed=True
+        )
     content_digest = parquet_content_sha256(built.data)
     if content_digest is None:
         raise ValueError(
             f"rendered live parquet for {ledger_name.value} {day} lacks content_sha256"
         )
-    return built.data, built.rows, content_digest, set_aside
+    return _DaySettlement(
+        data=built.data, rows=built.rows, content_sha256=content_digest, set_aside=set_aside
+    )
 
 
 def _run_planner_maintenance_isolated(
@@ -351,7 +381,7 @@ def _settle_planner_day(
     day: str,
     *,
     registry: paths.DoorRegistry,
-) -> tuple[bytes, int, str, int] | None:
+) -> _DaySettlement | None:
     """Settle one candidate raw day for a TypeScript planner ledger into Parquet bytes.
 
     Copies only that day's candidate raw files into an isolated temporary
@@ -387,7 +417,11 @@ def _settle_planner_day(
         candidates.append(member)
 
     if not candidates:
-        return None
+        return (
+            _DaySettlement(data=None, rows=0, content_sha256="", set_aside=set_aside)
+            if set_aside > 0
+            else None
+        )
 
     result: PlannerPeriodResult | None = None
     try:
@@ -402,7 +436,7 @@ def _settle_planner_day(
                 candidates[0].name,
                 refusal.reason,
             )
-            return None
+            return _DaySettlement(data=None, rows=0, content_sha256="", set_aside=set_aside + 1)
         valid: list[Path] = []
         single_result: PlannerPeriodResult | None = None
         for candidate in candidates:
@@ -424,7 +458,7 @@ def _settle_planner_day(
             valid.append(candidate)
             single_result = probed
         if not valid:
-            return None
+            return _DaySettlement(data=None, rows=0, content_sha256="", set_aside=set_aside)
         result = (
             single_result
             if len(valid) == 1
@@ -437,13 +471,19 @@ def _settle_planner_day(
         or result.data is None
         or result.row_count < 1
     ):
-        return None
+        return (
+            _DaySettlement(data=None, rows=0, content_sha256="", set_aside=set_aside)
+            if set_aside > 0
+            else None
+        )
     content_digest = result.content_sha256 or parquet_content_sha256(result.data)
     if content_digest is None:
         raise ValueError(
             f"rendered planner live parquet for {entry.name.value} {day} lacks content_sha256"
         )
-    return result.data, result.row_count, content_digest, set_aside
+    return _DaySettlement(
+        data=result.data, rows=result.row_count, content_sha256=content_digest, set_aside=set_aside
+    )
 
 
 def build_live_snapshot(
@@ -486,6 +526,11 @@ def build_live_snapshot(
 
     records: dict[LedgerName, LiveLedgerRecord] = {}
     built_files: list[LiveSnapshotFile] = []
+    consented_ledger_count = sum(
+        1 for entry in consented if entry.name is not SELF_TELEMETRY_LEDGER
+    )
+    failed_ledgers: set[LedgerName] = set()
+    total_set_aside = 0
 
     with paths.use_registry(registry):
         for entry in consented:
@@ -504,7 +549,16 @@ def build_live_snapshot(
                 )
                 if settled is None:
                     continue
-                data, row_count, content_digest, set_aside = settled
+                if entry.name is not SELF_TELEMETRY_LEDGER:
+                    total_set_aside += settled.set_aside
+                    if settled.failed:
+                        failed_ledgers.add(entry.name)
+                if settled.data is None:
+                    continue
+                data = settled.data
+                row_count = settled.rows
+                content_digest = settled.content_sha256
+                set_aside = settled.set_aside
                 relpath = live_day_relpath(entry.prefix, day)
                 target = output_dir.joinpath(*relpath.split("/"))
                 atomic_write.write_atomic_bytes(target, data)
@@ -548,4 +602,7 @@ def build_live_snapshot(
         index=index,
         index_path=index_path,
         files=tuple(built_files),
+        consented_ledger_count=consented_ledger_count,
+        failed_ledger_count=len(failed_ledgers),
+        set_aside_count=total_set_aside,
     )

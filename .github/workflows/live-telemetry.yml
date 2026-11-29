@@ -49,5 +49,15 @@ jobs:
       - name: Install Python package
         run: pip install -e .
 
-      - name: Build and publish live telemetry snapshot
-        run: python backend/utilities/publish_live_telemetry.py
+      - id: snapshot
+        name: Build and publish live telemetry snapshot
+        run: python backend/utilities/publish_live_telemetry.py --result-file backend/var/live-telemetry-result.json
+
+      - name: Record live telemetry run
+        if: always()
+        env:
+          LIVE_WORKFLOW_RUN_ID: ${{ github.run_id }}
+          LIVE_WORKFLOW_RUN_ATTEMPT: ${{ github.run_attempt }}
+          LIVE_TRIGGER_EVENT: ${{ github.event_name }}
+          LIVE_PUBLISH_OUTCOME: ${{ steps.snapshot.outcome }}
+        run: python backend/utilities/record_live_telemetry_run.py --result-file backend/var/live-telemetry-result.json

@@ -271,10 +271,10 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     ),
     LedgerName.LIVE_TELEMETRY_RUNS: LedgerStaging(
         writer=(
-            "Live telemetry workflow records each snapshot run through the ledger door "
-            "outside digest.yml; writer lands with the live-telemetry.yml record step"
+            "utilities.record_live_telemetry_run.record_live_telemetry_run, called by "
+            "live-telemetry.yml after publishing through the ledger door"
         ),
-        symbol=None,
+        symbol="utilities.record_live_telemetry_run.record_live_telemetry_run",
         job_labels=frozenset(),
     ),
 }

@@ -49,11 +49,18 @@ branch.
    - Reads `ledger.live_branch` (default `live-telemetry`) and refuses `main`,
      `refs/heads/main`, or any branch matching the remote default branch.
    - Compares the freshly built snapshot against the current remote branch tip
-     before writing a commit: if `max_tail_days`, ledger watermarks, day lists,
-     row counts, `set_aside` counts, and file digests match (falling back to
-     the Parquet footer `content_sha256` for TypeScript planner ledgers whose
-     writer mints a random UUIDv8 `file_id` per run), the publisher logs
-     `unchanged` and skips pushing.
+     before writing a commit, excluding `live-telemetry-runs` itself from the
+     change diff so recording each run to `main` never creates a push loop: if
+     `max_tail_days`, ledger watermarks, day lists, row counts, `set_aside`
+     counts, and file digests match (falling back to the Parquet footer
+     `content_sha256` for TypeScript planner ledgers whose writer mints a
+     random UUIDv8 `file_id` per run), the publisher logs `unchanged` and skips
+     pushing.
+   - Writes the JSON publish summary to `backend/var/live-telemetry-result.json`
+     when `--result-file` is passed, then `record_live_telemetry_run.py` runs
+     under `if: always()` to append one `LiveTelemetryRunRow` (`pushed`,
+     `partial_failure`, `unchanged`, `failed`, or `cancelled`) to
+     `state/raw/live-telemetry-runs/` via `publish_to_repo.py`.
    - Otherwise, writes blobs and a parentless commit tree using a private
      `GIT_INDEX_FILE` and pushes with `--no-thin --force-with-lease`. Keeping
      the branch parentless bounds its history to exactly one commit. The
