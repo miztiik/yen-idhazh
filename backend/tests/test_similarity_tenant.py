@@ -203,8 +203,11 @@ def test_settlement_refuses_a_bad_declared_draw_before_filing(
         sidecar = tenant._draw_sampling_path(day)
         sidecar.parent.mkdir(parents=True)
         sidecar.write_text(json.dumps(payload | changes), encoding="utf-8")
+        draw = tenant._draw_path(day)
+        draw.write_text(",".join(StorySimilarityPairVerdict.csv_columns()) + "\n", encoding="utf-8")
         files = work_files.evidence(
-            session.invocation_root(selected, tenant.JUDGE_ID), (session.artifact_path(sidecar),),
+            session.invocation_root(selected, tenant.JUDGE_ID),
+            (session.artifact_path(draw), session.artifact_path(sidecar)),
             day=day, judge_id=tenant.JUDGE_ID,
         )
         receipt = PreparationReceipt(

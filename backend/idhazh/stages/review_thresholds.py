@@ -7,7 +7,7 @@ It calls no model and opens no socket. It runs in the collecting job right after
 `file_pair_verdicts`, reads the last few nights of `pair-verdicts`, finds where each
 threshold's same-story share crosses its level, decides what the night may do about it, and
 files one `threshold-history` row holding every number of that computation. The next night's
-draw reads the row's `threshold_after` columns.
+draw follows the learned lower threshold, but not the learned upper one.
 
 The arithmetic is four small modules, and this one only joins them: which pairs are
 evidence (`threshold_evidence`), where the curve through them crosses a level
@@ -19,7 +19,6 @@ and nothing else.
 
 from __future__ import annotations
 
-import csv
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date as date_type
@@ -37,9 +36,9 @@ from idhazh.content_similarity_judge.ledger_reads import (
 )
 from idhazh.contracts.base import StalePayloadError
 from idhazh.contracts.file_envelope import WriterIdentity
-from idhazh.contracts.knobs.content_similarity_judge import ThresholdsConfig
+from idhazh.contracts.knobs.content_similarity_judge import GRID_NOISE, ThresholdsConfig
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.story_similarity_diagnostics import ScorePoolHistogram
+from idhazh.contracts.story_similarity_diagnostics import ScorePoolHistogram, diagnostic_text
 from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDrawSampling
 from idhazh.contracts.story_similarity_pair_verdict import (
     RECOMPUTED_TOLERANCE,
@@ -52,6 +51,7 @@ from idhazh.contracts.story_similarity_threshold_history_row import (
 )
 from idhazh.council import metrics_sink
 from idhazh.similarity.canary_diagnostics import canary_columns
+from idhazh.similarity.draw_verification import PreparedDraw, read_draw_rows
 from idhazh.similarity.night_totals import end_columns, pool_sizes, runner_columns
 from idhazh.similarity.probability_diagnostics import probability_columns, upper_fit_text
 from idhazh.similarity.sample_diagnostics import sample_columns
@@ -67,6 +67,7 @@ from idhazh.similarity.threshold_evidence import (
     MeaningStamp,
     Side,
     adaptive_evidence_near,
+    support_at_merge_floor,
     tonights_stamp,
 )
 from idhazh.similarity.threshold_move import PreviousNight, ThresholdMove, decide_move
@@ -87,22 +88,6 @@ class ReviewReport:
     row: StorySimilarityThresholdHistoryRow | None
     #: Whether the ledger door took the row.
     filed: bool
-
-
-def _draw_rows(draw_path: Path) -> list[StorySimilarityPairVerdict]:
-    """The draw file's rows through the contract.
-
-    The planning job writes the file for every night it prepares, with a header and no rows
-    when the day drew nothing, so a missing file is an incomplete artifact and not a quiet
-    night: the pool of a lightly sampled end whose rows were all lost would be filed as zero.
-    """
-    if not draw_path.is_file():
-        raise FileNotFoundError(
-            f"{draw_path} does not exist, so the pairs the night drew are unknown and the "
-            "pool of each lightly sampled end would be filed as empty"
-        )
-    with draw_path.open("r", encoding="utf-8", newline="") as handle:
-        return [StorySimilarityPairVerdict.from_csv_row(cells) for cells in csv.DictReader(handle)]
 
 
 def _prepared_histogram(
@@ -126,19 +111,6 @@ def _prepared_histogram(
         reason,
     )
     return None
-
-
-def read_prepared_draw_sampling(
-    path: Path, *, date: str, run_id: str, attempt: int
-) -> ContentSimilarityDrawSampling:
-    """Read the named declaration only after the Council verified its file evidence."""
-    try:
-        draw = ContentSimilarityDrawSampling.read(path)
-    except (OSError, ValueError, StalePayloadError):
-        raise ValueError("the declared draw_sampling document is missing or invalid") from None
-    if draw.key() != (date, run_id, attempt):
-        raise ValueError("the declared draw_sampling document names another date, run or attempt")
-    return draw
 
 
 def _readings_of_this_night(
@@ -288,7 +260,7 @@ def _one_threshold(
 def _the_thresholds_the_draw_followed(
     rows: Sequence[StorySimilarityPairVerdict], followed: ThresholdsInForce
 ) -> None:
-    """The rows say the draw followed the thresholds this stage reads from the history, or stop.
+    """A legacy draw must agree with both learned thresholds this stage reads, or stop.
 
     Every row of a draw names the two thresholds the draw followed. This stage works them out
     again from the threshold history it read, by the same rule. They differ when the history
@@ -343,6 +315,7 @@ def build_threshold_row(
     lookback_days_of_the_draw: int,
     versions: str,
     fit_pair_limit: int | None = None,
+    draw_sampling: ContentSimilarityDrawSampling | None = None,
 ) -> StorySimilarityThresholdHistoryRow | None:
     """The night's row, worked out from the rows the night read and from nothing else.
 
@@ -357,10 +330,10 @@ def build_threshold_row(
     judged: the evidence is then empty, both thresholds are held for want of it, and the row
     says how many runners reported.
 
-    The thresholds the night starts from are the ones the draw followed, by the same rule
-    (`thresholds_in_force`), and the rows are checked against it. The second threshold is
-    limited by where the first ends up, so the two never close in on each other past the
-    smallest gap.
+    The learned thresholds start from `thresholds_in_force`. A new draw follows only its
+    lower threshold; the upper reference for that draw came from Assembly. A lower move
+    inward respects both upper references, and a learned upper move respects the resulting
+    lower threshold.
     """
     tonight = list(
         {
@@ -377,7 +350,22 @@ def build_threshold_row(
         lower_start=rules.lower_start,
         upper_start=rules.upper_start,
     )
-    _the_thresholds_the_draw_followed(tonight or draw_rows, followed)
+    nearest_upper = followed.upper
+    if draw_sampling is None:
+        _the_thresholds_the_draw_followed(tonight or draw_rows, followed)
+    else:
+        sampling_lower = draw_sampling.lower_threshold
+        noise = sampling_lower - followed.lower
+        # A lower edge may absorb tick-level arithmetic noise, not an actual change of prior.
+        if sampling_lower != followed.lower and not (
+            sampling_lower == draw_sampling.lower_anchor
+            and 0 < noise <= GRID_NOISE * draw_sampling.half_width
+        ):
+            raise ValueError(
+                f"the draw followed lower threshold {sampling_lower}, but the "
+                f"threshold history this stage read puts it at {followed.lower}; nothing is filed"
+            )
+        nearest_upper = min(nearest_upper, draw_sampling.merge_floor)
     lower_columns, lower, _ = _one_threshold(
         "lower",
         followed=followed,
@@ -385,7 +373,7 @@ def build_threshold_row(
         stamp=stamp,
         history=history,
         night=date,
-        nearest_other=followed.upper,
+        nearest_other=nearest_upper,
         rules=rules,
     )
     upper_columns, _, upper_evidence = _one_threshold(
@@ -439,6 +427,7 @@ def stage_review_thresholds(
     state_dir: Path,
     config_dir: Path,
     score_pool_path: Path | None = None,
+    prepared_draw: PreparedDraw | None = None,
 ) -> ReviewReport:
     """Read the last nights of pair-verdicts, move or hold both thresholds, and file the night.
 
@@ -448,9 +437,10 @@ def stage_review_thresholds(
     such a night. The nights before it are read the ordinary way, and its own rows go last, so
     they are the newest of each pair.
 
-    **The sample and probability diagnostics do not reread those rows.** A retry that filed
-    no verdicts can still see an earlier attempt in the fit window. Only `filed_rows` says what
-    this attempt actually returned. The known-answer readings come from its reports.
+    **Sample, probability and merge-floor readings use exact returns for the reviewed digest.**
+    A retry that filed no verdicts can still see an earlier attempt in the learned fit window.
+    Only `filed_rows` says what this attempt actually returned. The known-answer readings come
+    from its reports.
 
     **The read is bounded by named settings and never by the archive** (Guardrail #12): the days
     `review_days` names, which the collecting job's sparse checkout is told too. The loaders do
@@ -477,7 +467,8 @@ def stage_review_thresholds(
     ]
     history = load_threshold_history(state_dir, days.threshold_history)
     fit_dates = set(days.fit_history)
-    draw_rows = _draw_rows(draw_path)
+    draw_rows = read_draw_rows(draw_path) if prepared_draw is None else prepared_draw.rows
+    draw_sampling = None if prepared_draw is None else prepared_draw.sampling
     row = build_threshold_row(
         date,
         run_id=run_id,
@@ -492,12 +483,21 @@ def stage_review_thresholds(
         lookback_days_of_the_draw=execution.draw.thresholds_lookback_days,
         versions=judge_settings.config_versions(config_dir),
         fit_pair_limit=execution.diagnostics.fit_pair_limit,
+        draw_sampling=draw_sampling,
     )
     if row is None:
         LOG.info("review-thresholds date=%s run=%s dealt no pair, so no row is filed", date, run_id)
         return ReviewReport(date=date, run_id=run_id, row=None, filed=False)
+    support = None if draw_sampling is None else support_at_merge_floor(
+        window, filed_rows, night=date, merge_floor=draw_sampling.merge_floor,
+        rules=execution.thresholds,
+    )
     row = StorySimilarityThresholdHistoryRow.model_validate(
         row.model_dump()
+        | {
+            "draw_sampling": None if draw_sampling is None else diagnostic_text(draw_sampling),
+            "merge_floor_support": None if support is None else diagnostic_text(support),
+        }
         | sample_columns(
             draw_rows,
             filed_rows,

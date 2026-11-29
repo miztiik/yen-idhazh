@@ -186,16 +186,22 @@ class ContentSimilarityJudge:
         settings = replace(settings, council=settings.council.model_copy(update={"shards": shards}))
         draw_path = _draw_path(date)
         score_pool_path = _score_pool_path(date)
+        draw_sampling_path = _draw_sampling_path(date)
         picked = pick_item_pairs.stage_pick_item_pairs(
             date,
             run_id=run_id,
             settings=settings,
             draw_path=draw_path,
+            draw_sampling_path=draw_sampling_path,
             digest_root=common.PUBLIC_ROOT,
             state_dir=common.STATE_ROOT,
             score_pool_path=score_pool_path,
         )
-        paths = (draw_path, score_pool_path) if picked.score_pool_written else (draw_path,)
+        paths = [draw_path]
+        if picked.score_pool_written:
+            paths.append(score_pool_path)
+        if picked.draw.taken:
+            paths.append(draw_sampling_path)
         return ShardResult(
             outcome=ShardOutcome.COMPLETED if picked.draw.taken else ShardOutcome.NOTHING_TO_DO,
             files=tuple(session.artifact_path(path) for path in paths),
@@ -224,6 +230,7 @@ class ContentSimilarityJudge:
         from idhazh.stages import common, judge_item_pairs
         from idhazh.stages.common import LOG
 
+        draw_path, _ = _declared_draw_paths(date, prepared)
         settings = load_admitted_settings()
         report = judge_item_pairs.stage_judge_item_pairs(
             date,
@@ -232,7 +239,7 @@ class ContentSimilarityJudge:
             shards=shards,
             settings=settings,
             digest_root=common.PUBLIC_ROOT,
-            draw_path=_draw_path(date),
+            draw_path=draw_path,
             verdict_path=_verdict_path(date, shard=shard),
             deadline=deadline,
             canary_pairs=judge_settings.load_canaries(settings.config_dir).pairs,
@@ -280,20 +287,22 @@ class ContentSimilarityJudge:
         their rows through the ledger door under the council's writer identity,
         each naming itself as the producer.
         """
+        from idhazh.similarity.draw_verification import read_prepared_draw
         from idhazh.stages import file_pair_verdicts, review_thresholds
 
-        draw_sampling_path = _draw_sampling_path(date)
-        draw_sampling_artifact = session.artifact_path(draw_sampling_path)
-        if any(file.path == draw_sampling_artifact for file in prepared.files):
-            if (
-                (prepared.date, prepared.run_id, prepared.attempt, prepared.git_sha)
-                != (date, run_id, identity.attempt, identity.git_sha)
-                or identity.run_id != run_id
-            ):
-                raise ValueError("the draw_sampling receipt belongs to a different invocation")
-            review_thresholds.read_prepared_draw_sampling(
-                draw_sampling_path, date=date, run_id=run_id, attempt=identity.attempt
+        if (
+            (prepared.judge_id, prepared.date, prepared.run_id, prepared.attempt, prepared.git_sha)
+            != (JUDGE_ID, date, run_id, identity.attempt, identity.git_sha)
+            or identity.run_id != run_id
+        ):
+            raise ValueError("the draw receipt belongs to a different invocation")
+        draw_path, sampling_path = _declared_draw_paths(date, prepared)
+        prepared_draw = (
+            None if sampling_path is None else read_prepared_draw(
+                draw_path, sampling_path,
+                date=date, run_id=run_id, attempt=identity.attempt, shards=prepared.shards,
             )
+        )
         filed = file_pair_verdicts.stage_file_pair_verdicts(
             date,
             run_id=run_id,
@@ -303,6 +312,7 @@ class ContentSimilarityJudge:
             identity=identity,
             expected_shards=prepared.shards,
             state_dir=state_dir,
+            prepared_draw=prepared_draw,
         )
         score_pool_path = _score_pool_path(date)
         score_pool_artifact = session.artifact_path(score_pool_path)
@@ -312,13 +322,14 @@ class ContentSimilarityJudge:
             run_id=run_id,
             judge_id=JUDGE_ID,
             shipped_root=_shipping_dir(date),
-            draw_path=_draw_path(date),
+            draw_path=draw_path,
             filed_rows=filed.filed_rows,
             identity=identity,
             expected_shards=prepared.shards,
             state_dir=state_dir,
             config_dir=config.DEFAULT_CONFIG_DIR,
             score_pool_path=score_pool_path if score_pool_declared else None,
+            prepared_draw=prepared_draw,
         )
         return ShardResult(
             outcome=(
@@ -329,7 +340,7 @@ class ContentSimilarityJudge:
         )
 
 
-def _draw_path(date: DateStamp) -> Path:
+def _draw_path(date: DateStamp, *, legacy: bool = False) -> Path:
     """The one file this judge's selection unit writes and every judging unit reads.
 
     Asked of the venue rather than spelled here, because the draw crosses two
@@ -337,7 +348,35 @@ def _draw_path(date: DateStamp) -> Path:
     others that never met it. Only a path inside the root the council carries
     makes that trip.
     """
-    return session.unit_file(date, slot=session.SELECTION_DIRNAME, judge_id=JUDGE_ID)
+    return session.unit_file(
+        date, slot=session.SELECTION_DIRNAME, judge_id=JUDGE_ID,
+        suffix=".csv" if legacy else ".merge-floor.csv",
+    )
+
+
+def _declared_draw_paths(
+    date: DateStamp, prepared: PreparationReceipt,
+) -> tuple[Path, Path | None]:
+    # The task filename distinguishes the producers even when the two upper scores happen to
+    # equal each other. A missing sidecar cannot turn the new task into a legacy draw.
+    declared = {file.path for file in prepared.files}
+    draw = _draw_path(date)
+    legacy = _draw_path(date, legacy=True)
+    sampling = _draw_sampling_path(date)
+    has_draw = session.artifact_path(draw) in declared
+    has_legacy = session.artifact_path(legacy) in declared
+    has_sampling = session.artifact_path(sampling) in declared
+    if has_draw == has_legacy:
+        raise ValueError("the preparation receipt must declare exactly one draw CSV")
+    if has_legacy:
+        if has_sampling:
+            raise ValueError("a legacy draw cannot declare draw_sampling")
+        return legacy, None
+    if prepared.state == "ready" and not has_sampling:
+        raise ValueError("a ready merge-floor draw must declare draw_sampling")
+    if prepared.state != "ready" and has_sampling:
+        raise ValueError("a merge-floor draw without work cannot declare draw_sampling")
+    return draw, sampling if has_sampling else None
 
 
 def _score_pool_path(date: DateStamp) -> Path:
@@ -348,7 +387,7 @@ def _score_pool_path(date: DateStamp) -> Path:
 
 
 def _draw_sampling_path(date: DateStamp) -> Path:
-    """The optional declaration shipped beside the draw's CSV."""
+    """The declaration shipped beside a ready merge-floor draw."""
     return session.unit_file(
         date, slot=session.SELECTION_DIRNAME, judge_id=JUDGE_ID, suffix=".draw-sampling.json"
     )

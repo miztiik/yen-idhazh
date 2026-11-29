@@ -14,7 +14,7 @@ from support.paths import CONFIG_DIR
 from idhazh.content_similarity_judge import settings as judge_settings
 from idhazh.contracts.knobs.content_similarity_judge import DrawConfig
 from idhazh.contracts.story_similarity_pair_verdict import PairBucket
-from idhazh.similarity.slices import slice_grid
+from idhazh.similarity.slices import merge_floor_grid, slice_grid
 
 DRAW = judge_settings.load(CONFIG_DIR).draw
 
@@ -64,6 +64,53 @@ def test_a_threshold_off_the_grid_rounds_the_lower_down_and_the_upper_up() -> No
 
 
 @pytest.mark.parametrize(
+    ("floor", "band_start", "band_end"), [(0.85, 0.79, 0.91), (0.855, 0.795, 0.915)],
+    ids=["on-grid", "off-grid"],
+)
+def test_the_active_floor_centers_the_upper_slices_without_moving_the_lower_grid(
+    floor: float, band_start: float, band_end: float,
+) -> None:
+    grid = merge_floor_grid(0.705, floor, draw=DRAW)
+    lower = [one for one in grid.slices if one.bucket is PairBucket.LOWER_THIN]
+    middle = [one for one in grid.slices if one.bucket is PairBucket.MIDDLE_COARSE]
+    upper = [one for one in grid.slices if one.bucket is PairBucket.UPPER_THIN]
+    assert (grid.lower_anchor, lower[0].low, lower[-1].high) == (0.70, 0.64, 0.76)
+    assert [(one.low, one.high) for one in middle] == [(0.76, band_start)]
+    assert (upper[0].low, upper[-1].high) == (band_start, band_end)
+    assert len(upper) == 12  # The configured upper ceiling funds all twelve 0.01 slices.
+    assert grid.slices[grid.index_of(floor)].low == floor
+    assert grid.slices[grid.index_of(1.0)].low == band_end
+    assert all(left.high == right.low for left, right in itertools.pairwise(grid.slices))
+
+
+def test_touching_bands_have_no_middle_even_when_their_budget_only_funds_one_slice() -> None:
+    tiny = DRAW.model_copy(update={"pair_budget": 1})
+    grid = merge_floor_grid(0.70, 0.82, draw=tiny)
+    assert [(one.bucket, one.low, one.high) for one in grid.slices] == [
+        (PairBucket.FULLY_DISSIMILAR, -1.0, 0.64),
+        (PairBucket.LOWER_THIN, 0.64, 0.76),
+        (PairBucket.UPPER_THIN, 0.76, 0.88),
+        (PairBucket.FULLY_SIMILAR, 0.88, 1.0),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("lower", "floor", "reason"),
+    [
+        (0.70, 0.8199, "overlap"),
+        (0.70, 0.69, "not above"),
+        (-0.94, 0.85, "fully dissimilar tail"),
+        (0.70, 0.9301, "fully similar tail"),
+    ],
+)
+def test_the_exact_floor_does_not_move_to_fit_invalid_geometry(
+    lower: float, floor: float, reason: str,
+) -> None:
+    with pytest.raises(ValueError, match=reason):
+        merge_floor_grid(lower, floor, draw=DRAW)
+
+
+@pytest.mark.parametrize(
     ("threshold", "grid_line"),
     [(0.58, 0.58), (0.70 - 0.02, 0.68), (0.57, 0.57), (0.29, 0.29)],
 )
@@ -80,6 +127,7 @@ def test_a_threshold_a_rounding_error_below_a_grid_line_sits_on_it(
     lower_edges = {edge for bucket, low, high in cut if bucket == "lower_thin" for edge in (low, high)}
     assert cut[0][2] == round(grid_line - DRAW.thin_band_half_width, 2)
     assert grid_line in lower_edges
+    assert merge_floor_grid(threshold, 0.85, draw=DRAW).lower_anchor == grid_line
 
 
 def test_the_remainder_of_the_middle_is_the_last_coarse_slice() -> None:

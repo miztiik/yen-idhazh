@@ -60,6 +60,7 @@ from idhazh.similarity.selection import (
     pair_key,
     select,
 )
+from idhazh.similarity.slices import SamplingGeometryError, merge_floor_grid
 from idhazh.similarity.stamps import ScorerStamp, scorer_inputs
 from idhazh.similarity.thresholds_in_force import (
     ThresholdsInForce,
@@ -80,6 +81,7 @@ COUNCIL_RUN: Final = "2026-08-22-35534060762"
 #: The committed draw settings and starts, which the hand-worked numbers below follow.
 JUDGE: Final = judge_settings.load(CONFIG_DIR)
 DRAW: Final = JUDGE.draw
+GRID = merge_floor_grid(0.70, 0.93, draw=DRAW)
 
 #: Digits spelled as letters, so a built item's headline carries no figure - a
 #: pair of headlines around two different numbers is vetoed before it is scored,
@@ -236,9 +238,7 @@ def test_each_slice_gives_the_number_the_allocation_names_and_the_row_says_what_
     straddling lower, coarse and straddling upper slices, and 7 to the similar end. Each pair
     says how many its slice held and how many the draw took.
     """
-    drawn = select(
-        a_night_of_pairs(), lower=0.70, upper=0.93, draw=DRAW, date=DATE, stamp=stamp()
-    )
+    drawn = select(a_night_of_pairs(), grid=GRID, draw=DRAW, date=DATE, stamp=stamp())
 
     expected = [8, *[5] * 6, *[5] * 3, *[8] * 6, *[7] * 6, 7]
     assert [taken_by_slice(drawn)[edges] for edges in SLICE_EDGES] == expected
@@ -257,7 +257,7 @@ def test_select_leaves_unspent_budget_unused_and_auto_coarsens_small_budgets() -
     """Sparse buckets draw fewer than pair_budget pairs, and small budgets select without error."""
     sparse_held = [5000, *[30] * 6, *[0] * 3, *[0] * 12, 0]
     sparse = select(
-        a_night_of_pairs(sparse_held), lower=0.70, upper=0.93, draw=DRAW, date=DATE, stamp=stamp()
+        a_night_of_pairs(sparse_held), grid=GRID, draw=DRAW, date=DATE, stamp=stamp()
     )
     by_bucket = Counter(one.slice.bucket for one in sparse.taken)
     assert by_bucket == {PairBucket.FULLY_DISSIMILAR: 8, PairBucket.LOWER_THIN: 30}
@@ -265,7 +265,8 @@ def test_select_leaves_unspent_budget_unused_and_auto_coarsens_small_budgets() -
 
     small = DRAW.model_copy(update={"pair_budget": 7})
     coarsened = select(
-        a_night_of_pairs(), lower=0.70, upper=0.93, draw=small, date=DATE, stamp=stamp()
+        a_night_of_pairs(), grid=merge_floor_grid(0.70, 0.93, draw=small),
+        draw=small, date=DATE, stamp=stamp(),
     )
     assert len(coarsened.taken) == 7
 
@@ -274,7 +275,7 @@ def test_a_pair_scoring_below_zero_is_drawn() -> None:
     """The draw reaches down to -1, where the lightly sampled end is the check on the judge."""
     below = [scored(f"a-{n}", f"z-{n}", score=-0.9 + n / 10) for n in range(3)]
 
-    drawn = select(below, lower=0.70, upper=0.93, draw=DRAW, date=DATE, stamp=stamp())
+    drawn = select(below, grid=GRID, draw=DRAW, date=DATE, stamp=stamp())
 
     assert len(drawn.taken) == len(below)
     assert {one.slice.bucket for one in drawn.taken} == {PairBucket.FULLY_DISSIMILAR}
@@ -285,10 +286,8 @@ def test_the_same_night_drawn_twice_gives_the_same_pairs_in_any_input_order() ->
     """The order is the hash of the pair's own contents and there is no seed."""
     pairs = a_night_of_pairs()
 
-    once = select(pairs, lower=0.70, upper=0.93, draw=DRAW, date=DATE, stamp=stamp())
-    again = select(
-        list(reversed(pairs)), lower=0.70, upper=0.93, draw=DRAW, date=DATE, stamp=stamp()
-    )
+    once = select(pairs, grid=GRID, draw=DRAW, date=DATE, stamp=stamp())
+    again = select(list(reversed(pairs)), grid=GRID, draw=DRAW, date=DATE, stamp=stamp())
 
     assert [one.pair for one in once.taken] == [one.pair for one in again.taken]
 
@@ -302,7 +301,7 @@ def test_a_changed_date_or_scorer_stamp_draws_different_pairs() -> None:
         return [
             one.pair
             for one in select(
-                pairs, lower=0.70, upper=0.93, draw=DRAW, **arguments  # type: ignore[arg-type]
+                pairs, grid=GRID, draw=DRAW, **arguments  # type: ignore[arg-type]
             ).taken
         ]
 
@@ -346,9 +345,7 @@ def test_the_shards_are_even_to_within_one_and_every_slice_is_dealt_round_them()
     A slice of two pairs or more reaches two shards, so one lost runner can never take a
     whole slice of them, and the counts a shard holds differ by no more than one.
     """
-    drawn = select(
-        a_night_of_pairs(), lower=0.70, upper=0.93, draw=DRAW, date=DATE, stamp=stamp()
-    )
+    drawn = select(a_night_of_pairs(), grid=GRID, draw=DRAW, date=DATE, stamp=stamp())
 
     dealt = assign_shards(drawn.taken, shards=4)
 
@@ -372,9 +369,7 @@ def test_the_file_lists_every_slice_in_proportion_so_a_cut_off_tail_takes_a_shar
     end of a file is a similar share of every slice. A file ordered by the hash alone would
     put the small slices last, because a big pool gives the pairs with the smallest hashes.
     """
-    drawn = select(
-        a_night_of_pairs(), lower=0.70, upper=0.93, draw=DRAW, date=DATE, stamp=stamp()
-    )
+    drawn = select(a_night_of_pairs(), grid=GRID, draw=DRAW, date=DATE, stamp=stamp())
 
     places = [one.slice_rank / one.slice_pairs_judged for one in drawn.taken]
     tail = drawn.taken[-30:]
@@ -389,7 +384,7 @@ def test_the_file_lists_every_slice_in_proportion_so_a_cut_off_tail_takes_a_shar
 def test_the_shards_stay_even_whatever_the_count(count: int) -> None:
     """Index modulo the shard count, so a draw the budget cut short still spreads."""
     pairs = [scored(f"left-{n:03d}", f"right-{n:03d}", score=0.90) for n in range(count)]
-    drawn = select(pairs, lower=0.70, upper=0.93, draw=DRAW, date=DATE, stamp=stamp())
+    drawn = select(pairs, grid=GRID, draw=DRAW, date=DATE, stamp=stamp())
 
     counts = Counter(shard for shard, _ in assign_shards(drawn.taken, shards=4))
 
@@ -547,6 +542,7 @@ def draw_the_night(
         settings=settings or config.load(CONFIG_DIR),
         digest_root=digest_root,
         draw_path=path,
+        draw_sampling_path=path.with_suffix(".draw-sampling.json"),
         state_dir=state or tmp_path / "state",
     )
     return picked.draw, drawn_rows(path)
@@ -649,7 +645,7 @@ def test_the_draw_round_trips_through_the_contract(
     ), "this step judges nothing, and the collecting job fills the chance"
     assert {row.config_versions for row in rows} == {judge_settings.config_versions(CONFIG_DIR)}
     assert {(row.lower_threshold_in_force, row.upper_threshold_in_force) for row in rows} == {
-        (JUDGE.thresholds.lower_start, JUDGE.thresholds.upper_start)
+        (JUDGE.thresholds.lower_start, config.load(CONFIG_DIR).app.assemble.same_story.floor_min)
     }
     headline = [row for row in rows if row.headline]
     assert len(headline) == 1, "one pair of mastheads ran the same headline"
@@ -694,52 +690,70 @@ def a_filed_history(state: Path, row: StorySimilarityThresholdHistoryRow) -> Non
     )
 
 
-def test_the_draw_follows_the_thresholds_the_newest_filed_row_set(
+def test_the_draw_follows_only_the_learned_lower_from_the_newest_filed_row(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """With a row dated before the night, its `threshold_after` columns decide the slices."""
+    """The prior's learned upper is not the upper sampling reference."""
     a_published_day(tmp_path / "digest")
     state = tmp_path / "state"
-    a_filed_history(state, a_history_row("2026-08-20", lower=0.65, upper=0.95))
+    a_filed_history(state, a_history_row("2026-08-20", lower=0.70 - 0.06, upper=0.95))
 
     _, rows = draw_the_night(tmp_path, monkeypatch, state=state)
 
+    floor = config.load(CONFIG_DIR).app.assemble.same_story.floor_min
     assert {(row.lower_threshold_in_force, row.upper_threshold_in_force) for row in rows} == {
-        (0.65, 0.95)
+        (0.64, floor)
     }
-    assert all(row.slice_low >= 0.95 - 1e-9 for row in rows if row.bucket is PairBucket.FULLY_SIMILAR)
 
 
-def test_a_written_judge_file_moves_the_thresholds_the_draw_starts_from(
+def _settings_at_floor(floor: float) -> config.Settings:
+    original = config.load(CONFIG_DIR)
+    assemble_config = original.app.assemble
+    moved = assemble_config.model_copy(
+        update={"same_story": SameStoryConfig(
+            floor_min=floor, cosine_weight=assemble_config.same_story.cosine_weight,
+        )}
+    )
+    return replace(original, app=original.app.model_copy(update={"assemble": moved}))
+
+
+def test_changing_only_the_applied_floor_reassigns_the_same_scored_pair(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The starts are config, so a changed start changes the slice a pair is filed under.
-
-    A pair 12 degrees apart scores 0.978: inside the straddling upper thin band [0.87, 0.99)
-    under the committed 0.93, and in the similar end [0.96, 1.00] under an upper start of 0.90.
-    """
+    """A pair near 0.81 moves from the upper band into the middle, not out of the pool."""
     publish(
         tmp_path / "digest",
         DATE,
         [item("world-01", outlet="The Wire"), item("world-02", outlet="The Paper")],
-        [0.0, 12.0],
+        [0.0, 36.0],
     )
-    raw = json.loads(read_text(CONFIG_DIR / "judges" / "content-similarity-judge.json"))
-    raw["thresholds"]["upper_start"] = 0.90
-    target = tmp_path / "config" / "judges" / "content-similarity-judge.json"
-    atomic_write.write_atomic(target, json.dumps(raw))
-    atomic_write.write_atomic(
-        target.with_name("content-similarity-canaries.json"),
-        read_text(CONFIG_DIR / "judges" / "content-similarity-canaries.json"),
+    settings = _settings_at_floor(0.885)
+
+    committed, (old_row,) = draw_the_night(tmp_path, monkeypatch, out="committed")
+    redrawn, (new_row,) = draw_the_night(tmp_path, monkeypatch, settings=settings, out="moved")
+
+    assert committed.pairs_available == redrawn.pairs_available == 1
+    assert (old_row.pair_key, old_row.similarity_score) == (
+        new_row.pair_key, new_row.similarity_score
     )
-    settings = replace(config.load(CONFIG_DIR), config_dir=target.parent.parent)
+    assert old_row.bucket is PairBucket.UPPER_THIN
+    assert new_row.bucket is PairBucket.MIDDLE_COARSE
+    assert new_row.upper_threshold_in_force == 0.885
+    assert new_row.slice_high == 0.825
 
-    _, committed_rows = draw_the_night(tmp_path, monkeypatch, out="committed")
-    _, moved_rows = draw_the_night(tmp_path, monkeypatch, settings=settings, out="moved")
 
-    assert [row.bucket for row in committed_rows] == [PairBucket.UPPER_THIN]
-    assert [row.bucket for row in moved_rows] == [PairBucket.FULLY_SIMILAR]
-    assert moved_rows[0].upper_threshold_in_force == 0.90
+def test_preparation_reports_invalid_floor_geometry_without_leaving_a_draw(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    a_published_day(tmp_path / "digest")
+
+    with pytest.raises(SamplingGeometryError, match="fully similar tail"):
+        draw_the_night(tmp_path, monkeypatch, settings=_settings_at_floor(0.9301))
+
+    assert "refused sampling geometry" in caplog.text
+    assert "fully similar tail" in caplog.text
+    assert not (tmp_path / "draw" / "draw.csv").exists()
+    assert not (tmp_path / "draw" / "draw.draw-sampling.json").exists()
 
 
 def test_a_day_that_is_not_on_disk_writes_an_empty_draw(tmp_path: Path) -> None:
@@ -757,6 +771,7 @@ def test_a_day_that_is_not_on_disk_writes_an_empty_draw(tmp_path: Path) -> None:
         settings=config.load(CONFIG_DIR),
         digest_root=tmp_path / "nothing-here",
         draw_path=out_dir / "draw.csv",
+        draw_sampling_path=out_dir / "draw.draw-sampling.json",
         state_dir=tmp_path / "state",
     )
 

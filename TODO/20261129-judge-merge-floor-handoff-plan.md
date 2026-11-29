@@ -35,7 +35,7 @@ Table C - Pull requests and outcomes
 | C1 | 1 | Land the local Judge tuning | - | A | DONE | miniature-succotash | - | Judge tuning |
 | C2 | 2 | Recommend bounds from evidence instead of a pair quota | 1 | B | DONE | fictional-winner | - | Judge bound replay |
 | C3 | 3 | Separate draw evidence and show one histogram | 1 | C | DONE #2238 | fuzzy-happiness | #2238 | Judge draw histogram |
-| C4 | 4 | Sample around the active merge floor | 3 | D | PENDING | - | - | - |
+| C4 | 4 | Sample around the active merge floor | 3 | D | DONE | crispy-fortnight | - | Judge merge floor sampling |
 | C5 | 5 | Prefer slices close to the lower sampling center | 4 | E | PENDING | - | - | - |
 | C6 | 6 | Run the Judge feedback loop without manual inputs | 2, 5 | F | PENDING | - | - | - |
 
@@ -179,19 +179,25 @@ Table I - Rejected alternatives
 - **Files touched:**
   - `TODO/20261129-judge-merge-floor-handoff-plan.md`
   - `backend/idhazh/content_similarity_judge/tenant.py`
+  - `backend/idhazh/similarity/draw_verification.py` (new)
+  - `backend/idhazh/similarity/sample_diagnostics.py`
+  - `backend/idhazh/similarity/selection.py`
+  - `backend/idhazh/similarity/slices.py`
+  - `backend/idhazh/similarity/threshold_evidence.py`
+  - `backend/idhazh/stages/file_pair_verdicts.py`
   - `backend/idhazh/stages/pick_item_pairs.py`
   - `backend/idhazh/stages/review_thresholds.py`
-  - `backend/idhazh/similarity/slices.py`
-  - `backend/idhazh/similarity/selection.py`
-  - `backend/idhazh/similarity/threshold_evidence.py`
-  - `backend/tests/test_similarity_slices.py`
-  - `backend/tests/test_similarity_selection.py`
-  - `backend/tests/test_similarity_handoff.py`
-  - `backend/tests/test_similarity_tenant.py`
   - `backend/tests/test_review_thresholds.py`
   - `backend/tests/test_review_thresholds_stage.py`
-  - `docs/architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md`
+  - `backend/tests/test_similarity_handoff.py`
+  - `backend/tests/test_similarity_sampling_chance.py`
+  - `backend/tests/test_similarity_selection.py`
+  - `backend/tests/test_similarity_slices.py`
+  - `backend/tests/test_similarity_tenant.py`
+  - `backend/tests/test_similarity_threshold_evidence.py`
+  - `docs/architecture/contracts/schemas.md`
   - `docs/architecture/publishing/autotune-content-similarity.md`
+  - `docs/architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md`
 - **Acceptance gates:** Local: select the slice, selection and picker-to-settlement tests with the shared launcher. CI: full backend suite, lint and types. Observe the first scheduled attempt after merge: compare the recorded floor, realized upper edges and drawn/usable support; surface discrepancies rather than dispatching a writing workflow as a test.
 - **Oracle:** The same scored pool and unchanged quota pick different upper slices when only the Assembly floor moves; settlement reproduces the prepared geometry and includes usable evidence on both sides of that floor, even where an old learned upper window would miss it. This does not show which floor should be adopted or guarantee the planned share on a sparse night.
 
