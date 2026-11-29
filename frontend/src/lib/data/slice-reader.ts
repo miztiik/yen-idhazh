@@ -71,7 +71,8 @@
  */
 
 import { COMPACT_INDEX_STAMP, compactPeriods, readIndex, type CompactEntry, type IndexReading, type IndexRefusal, type Period } from './compact-index';
-import type { FileShortfall, PageKeeper, WantedFile } from './page-keeper';
+import { eligibleLiveDays, wantedLiveFile } from './live-overlay';
+import type { FileShortfall, Holding, PageKeeper, WantedFile } from './page-keeper';
 import { filesFor, firstNamed, newestNamed, type ChosenFile } from './slice';
 import { rowsFor } from './slice-query';
 import { checkedTokenDeviationOptions, type TokenDeviationOptions } from './token-deviation-query';
@@ -211,7 +212,11 @@ export function explainShortfall(
 /** Answer one request: the four states above, or a `SliceRequestError` for a
  *  request the door refuses before it fetches anything. */
 export async function readSlice(
-	keeper: PageKeeper, ledger: LedgerName, options: SliceOptions, tokenHistory?: TokenDeviationOptions
+	keeper: PageKeeper,
+	ledger: LedgerName,
+	options: SliceOptions,
+	tokenHistory?: TokenDeviationOptions,
+	liveKeeper?: PageKeeper
 ): Promise<SliceResult> {
 	if (keeper.catalog.get(ledger) === undefined) {
 		throw new SliceRequestError(`${JSON.stringify(ledger)} is not a ledger the console may query`);
@@ -231,16 +236,12 @@ export async function readSlice(
 	};
 
 	const daily = await readIndexFrom(keeper, ledger, 'daily');
-	if (daily === null) {
-		keeper.warn(faultLine(keeper.catalog, ledger, { fault: 'not-packed' }));
-		return { state: 'missing', rows: [], fault: 'not-packed' };
-	}
-	if ('refused' in daily) return unreachable(request.from, explainRefusal('daily', daily.refused));
-	const days = compactPeriods(daily.index);
+	if (daily !== null && 'refused' in daily) return unreachable(request.from, explainRefusal('daily', daily.refused));
+	const days = daily === null ? [] : compactPeriods(daily.index);
 
 	let months: CompactEntry[] = [];
 	let years: CompactEntry[] = [];
-	if (days.length === 0 || request.from < days[0].covers) {
+	if (daily !== null && (days.length === 0 || request.from < days[0].covers)) {
 		const monthly = await readIndexFrom(keeper, ledger, 'monthly');
 		if (monthly === null) return faulted(request.from, { fault: 'index-missing', period: 'monthly' });
 		if ('refused' in monthly) return unreachable(request.from, explainRefusal('monthly', monthly.refused));
@@ -253,48 +254,93 @@ export async function readSlice(
 		}
 	}
 
-	const through = newestNamed(days, months, years);
+	const compactThrough = daily === null ? null : newestNamed(days, months, years);
+	const allLive = await eligibleLiveDays(liveKeeper, ledger, compactThrough);
+	if (daily === null && allLive.length === 0) {
+		keeper.warn(faultLine(keeper.catalog, ledger, { fault: 'not-packed' }));
+		return { state: 'missing', rows: [], fault: 'not-packed' };
+	}
+	const through = allLive.length > 0 ? allLive.at(-1)!.covers : compactThrough;
 	if (through === null || request.from > through) {
 		return { state: 'quiet', rows: [], first: request.from, through, lostDays: [], setAside: {} };
 	}
-	const began = firstNamed(days, months, years);
+	const began = compactThrough !== null ? firstNamed(days, months, years) : allLive[0].covers;
 	const first = request.from < began ? began : request.from;
 	const until = request.to < through ? request.to : through;
 	if (first > until) return { state: 'quiet', rows: [], first, through, lostDays: [], setAside: {} };
 
-	const selection = filesFor(first, until, days, months, years);
-	if ('hole' in selection) return faulted(selection.hole, { fault: 'day-missing', day: selection.hole });
-	const { lostDays, setAside } = selection;
-	const holding = selection.files.filter((file) => file.entry.rows > 0);
-	if (holding.length === 0) return { state: 'quiet', rows: [], first, through, lostDays, setAside };
+	let holding: ChosenFile[] = [];
+	let lostDays: DateStamp[] = [];
+	let setAside: Record<string, number> = {};
+	if (compactThrough !== null && first <= compactThrough) {
+		const compactUntil = until < compactThrough ? until : compactThrough;
+		const selection = filesFor(first, compactUntil, days, months, years);
+		if ('hole' in selection) return faulted(selection.hole, { fault: 'day-missing', day: selection.hole });
+		lostDays = selection.lostDays;
+		setAside = { ...selection.setAside };
+		holding = selection.files.filter((file) => file.entry.rows > 0);
+	}
+	const liveInSpan = allLive.filter((entry) => entry.covers >= first && entry.covers <= until);
+	for (const entry of liveInSpan) {
+		if ((entry.set_aside ?? 0) > 0) setAside[entry.covers] = entry.set_aside!;
+	}
+	if (holding.length === 0 && liveInSpan.length === 0) {
+		return { state: 'quiet', rows: [], first, through, lostDays, setAside };
+	}
 
-	const wanted: WantedFile[] = holding.map((file) => ({
+	const wantedCompact: WantedFile[] = holding.map((file) => ({
 		path: dataPath(keeper.catalog, ledger, file.period, file.entry.covers),
 		version: dataVersion(file.entry),
 		bytes: file.entry.bytes,
 		byRange: RANGED_PERIODS.has(file.period)
 	}));
+	const wantedLive: WantedFile[] = liveKeeper === undefined
+		? []
+		: liveInSpan.map((entry) => wantedLiveFile(liveKeeper.catalog, ledger, entry));
+
 	let rows: Row[];
+	let compactHeld: Holding | null = null;
+	let liveHeld: Holding | null = null;
 	try {
-		const held = await keeper.hold(wanted);
-		if ('failed' in held) {
-			const file: ChosenFile = holding[held.failed];
-			if (held.shortfall.reason === 'absent') {
-				return faulted(file.firstDay, { fault: 'file-missing', period: file.period, covers: file.entry.covers });
+		if (wantedCompact.length > 0) {
+			const held = await keeper.hold(wantedCompact);
+			if ('failed' in held) {
+				const file: ChosenFile = holding[held.failed];
+				if (held.shortfall.reason === 'absent') {
+					return faulted(file.firstDay, { fault: 'file-missing', period: file.period, covers: file.entry.covers });
+				}
+				return unreachable(file.firstDay, explainShortfall(wantedCompact[held.failed], held.shortfall));
 			}
-			return unreachable(file.firstDay, explainShortfall(wanted[held.failed], held.shortfall));
+			compactHeld = held;
 		}
-		try {
-			rows = await rowsFor(held.engine, held.names, { ...request, from: first }, until, (message) =>
-				keeper.warn(`${LOG_PREFIX} ${ledger}: ${message}`),
-				tokenHistory === undefined ? undefined : {
-					options: tokenHistory, complete: lostDays.length === 0 && Object.keys(setAside).length === 0
-				}, ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined);
-		} finally {
-			await held.done();
+		if (wantedLive.length > 0 && liveKeeper !== undefined) {
+			const held = await liveKeeper.hold(wantedLive);
+			if ('failed' in held) {
+				const missed = liveInSpan[held.failed];
+				const detail = held.shortfall.reason === 'absent'
+					? `${wantedLive[held.failed].path} is not there`
+					: explainShortfall(wantedLive[held.failed], held.shortfall);
+				if (compactHeld === null) return unreachable(missed.covers, detail);
+				liveKeeper.warn(`${LOG_PREFIX} ${ledger}: live overlay skipped (${detail}); showing compact history only`);
+			} else {
+				liveHeld = held;
+			}
 		}
+		const engine = compactHeld?.engine ?? liveHeld?.engine;
+		const names = [...(compactHeld?.names ?? []), ...(liveHeld?.names ?? [])];
+		if (engine === undefined || names.length === 0) {
+			return { state: 'quiet', rows: [], first, through, lostDays, setAside };
+		}
+		rows = await rowsFor(engine, names, { ...request, from: first }, until, (message) =>
+			keeper.warn(`${LOG_PREFIX} ${ledger}: ${message}`),
+			tokenHistory === undefined ? undefined : {
+				options: tokenHistory, complete: lostDays.length === 0 && Object.keys(setAside).length === 0
+			}, ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined);
 	} catch (error) {
 		return unreachable(first, `the query engine could not answer (${reason(error)})`);
+	} finally {
+		await compactHeld?.done();
+		await liveHeld?.done();
 	}
 	return rows.length === 0
 		? { state: 'quiet', rows: [], first, through, lostDays, setAside }

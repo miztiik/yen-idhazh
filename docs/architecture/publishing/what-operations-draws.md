@@ -1,16 +1,43 @@
 # What Operations draws
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-11-29
 
-Operations shows reported Council work and retained Gardener writes without
-combining them into a workflow health score. The top Console preset sets one
-UTC interval, anchored on the mounted UTC clock. Neither chart moves that
-interval when its packed evidence ends earlier. Inspecting a mark does not
-change the interval or fetch raw data.
+Operations shows Pages publication runs, Live telemetry snapshot runs, reported
+Council work, and retained Gardener writes under one UTC interval without
+combining them into a single workflow health score. The top Console preset sets
+one UTC interval, anchored on the mounted UTC clock. No panel moves that
+interval when its evidence ends earlier. Inspecting a mark does not change the
+interval or fetch raw data.
+
+## Pages publication and Live telemetry
+
+Both delivery panels use the `statusBlocks` chart type (`StatusBlocks.svelte`),
+packing every visible UTC day into equal sub-columns so vertical height compares
+daily run volume honestly inside a compact plot across all window presets and
+narrow viewports. Both read compacted history from staged `state/compact/` plus
+intraday tail days (`covers > compact_through`) from the configured
+`live-telemetry` branch via `live-overlay.ts`, degrading cleanly to staged
+compact data when the live branch is absent or offline.
+
+- **Pages publication (`pages-publication`)** reads `pages-publications` and
+  draws every recorded workflow run (deployed, gate-skipped `publish=false`,
+  cancelled, and stage failures) as a discrete square box: solid green for
+  deployed, hollow outline for skipped, amber vertical stripe for cancelled, and
+  rose diagonal stripe for failures. Selecting a day lists each run's UTC clock,
+  outcome, gate reason, and trigger.
+- **Live telemetry (`live-telemetry`)** reads `live-telemetry-runs` (ledger
+  counts and fault totals only; no byte or file-size series) and shades each
+  packed run along the non-violet `--chart-1` ocean cyan-teal gradient across
+  whole-record integer ledger buckets so changing presets never shifts a run's
+  colour. Unchanged runs draw hollow, partial failures (set-aside raw files or
+  failed ledgers) draw amber vertical stripes, and hard failures draw rose
+  diagonal stripes.
+
+## Route readiness and loading
 
 Operations reserves the headings and chart space before its UTC clock is ready.
 It uses the [shared chart loading status](../../concepts/console-design/how-a-console-chart-gets-its-data.md#6-a-panel-degrades-it-never-white-screens)
-as the two report reads and the pack checks settle. An empty yearly check
+as the report reads and the pack checks settle. An empty yearly check
 does not end the wait for daily packs or task reports. A verified receipt or
 readable report can appear while the other parts are still pending. The
 remaining checks are named beside the calendar; a check that has not answered
@@ -18,7 +45,8 @@ does not draw a no-write mark. Retry asks only for the failed parts.
 Changing the visible window reuses the bounded reads. **Data sources and build time** follows the panels and
 names their packed date spans separately from the window: a read begins no earlier than the first indexed
 coverage in the widest preset, even when a monthly file covers earlier dates
-than its first row. Council files by digest date; Gardener files by pass day.
+than its first row. Council files by digest date; Gardener, Pages publication,
+and Live telemetry file by UTC execution day.
 
 ## LLM Console and reports by judge
 
@@ -26,7 +54,7 @@ The Council collector files the steps in `council-run-records`. The browser asks
 for their named columns over the widest staged digest span. An older digest
 can be judged later. This bounded read is not a full census of backfills.
 
-LLM Console starts Operations. Its rows are Prepare work, Judge parts and
+LLM Console follows Pages publication and Live telemetry on Operations. Its rows are Prepare work, Judge parts and
 Combine results; each reported step belongs to its own UTC start day. A
 reported failure takes the red square, otherwise a deadline stop takes the
 amber triangle. Completed steps without either get a neutral filled mark.

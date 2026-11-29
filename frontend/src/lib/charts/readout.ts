@@ -63,7 +63,7 @@ export type ReadoutResting = 'newest' | 'first' | 'last' | number;
 /** What a column chart hands the builder. Only the column types call this;
  * a chart whose hover is one record at a time calls `factsOf`. */
 export interface ReadoutInput {
-	type: 'dateSeries' | 'runSeries' | 'distribution' | 'tileStrip' | 'stackedCountColumns';
+	type: 'dateSeries' | 'runSeries' | 'distribution' | 'tileStrip' | 'stackedCountColumns' | 'statusBlocks';
 	/** The label of each hoverable column, in draw order and reader spelling. */
 	columns: readonly string[];
 	series: readonly ReadoutInputSeries[];

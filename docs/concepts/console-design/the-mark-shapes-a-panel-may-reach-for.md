@@ -20,6 +20,7 @@ What a figure may say in words is [../console-design.md](../console-design.md).
 | Two-named-ends mark | two different measurements of one thing | when inside the item either end fell |
 | Span track | one reading against the window it sits in | when in the window each end fell |
 | Tile strip | a reading that is quiet on most days | how big the reading was on the day it fired |
+| Status blocks | many discrete runs per UTC day, stacked by status or count band | continuous trend magnitude or exact sub-minute overlap |
 | Reserved box | a panel whose rows have not arrived | which of the four nothings it is holding - the page says that once, above |
 
 ## The chart types a panel is built from
@@ -48,6 +49,7 @@ a listed type with no module both fail the build.
 | 11 | `scoreIntervals` | where a saved draw sat on the score scale, and what its draw contained | interval edges, support or the applied bounds have been inferred from returns | Susan | `ScoreIntervals.svelte` |
 | 12 | `diagnosticGrid` | which intersections have the most of a measured outcome | rows or columns do not share their declared denominator, or missing cells look like a measured zero | Susan | `DiagnosticGrid.svelte` |
 | 13 | `precisionRecall` | which trade-offs the observed scores support at a cutoff | pooled cohorts or interpolated points would be mistaken for observed cutoffs | Susan | `PrecisionRecall.svelte` |
+| 14 | `statusBlocks` | how each UTC day's discrete runs ended, and where volume or faults clustered | runs are continuous measures needing a value axis (use `dateSeries` or `runSeries`), or each day has at most one boolean reading (use `tileStrip`) | Susan, 2026-11-29 | `StatusBlocks.svelte` |
 | 14 | `drawSliceDistribution` | where one attempt actually drew its pairs | unequal score widths are given unadjusted count heights, or selected-attempt counts have not been verified | Saved draw geometry | `frontend/src/routes/console/judgement/JudgeDrawHistogram.svelte` |
 
 A drawn-score histogram uses the saved interval widths and divides each share by its

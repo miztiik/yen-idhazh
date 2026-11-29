@@ -2,7 +2,8 @@
 
 import { COMPACT_PERIODS, compactPeriods, type CompactEntry, type Period } from './compact-index';
 import type { LedgerCatalog } from './ledger-catalog';
-import { explainLiveRefusal, liveDataVersion, readLiveIndex, type LiveDayEntry, type LiveIndex, type LiveIndexReading, type LiveLedgerRecord } from './live-index';
+import { explainLiveRefusal, liveDataVersion, type LiveDayEntry, type LiveIndex, type LiveLedgerRecord } from './live-index';
+import { liveDataPath, readLiveIndexFrom } from './live-overlay';
 import type { FileShortfall, Holding, PageKeeper, WantedFile } from './page-keeper';
 import { coveredDays, filesFor, firstNamed, newestFile, newestNamed } from './slice';
 import { listOf, type QueryEngine } from './slice-query';
@@ -28,36 +29,12 @@ type LedgerPlan = {
 };
 export type QuestionPlan = { ledgers: LedgerPlan[]; files: PlannedFile[]; cost: SpanCost };
 
-const LIVE_INDEX_FILE = 'index.json';
 let queue: Promise<void> = Promise.resolve();
 const ownedViews = new WeakMap<QueryEngine, Set<LedgerName>>();
 
 function fileKey(one: PlannedFile): string { return `${one.tier}:${one.file.path}`; }
 
-/** Where one live daily Parquet file sits under `<prefix>/live/`. */
-export function liveDataPath(catalog: LedgerCatalog, ledger: LedgerName, covers: DateStamp): string {
-	const [year, month, day] = covers.split('-');
-	return `${ledgerFolder(catalog, ledger)}/${year}/${month}/${day}.parquet`;
-}
-
-/** Read and validate `live/index.json` once per session, or `null` when absent (404). */
-export async function readLiveIndexFrom(keeper: PageKeeper): Promise<LiveIndexReading | null> {
-	let bytes: Uint8Array | null;
-	try {
-		bytes = await keeper.index(LIVE_INDEX_FILE);
-	} catch (error) {
-		const detail = error instanceof Error ? error.message : String(error);
-		return { refused: { reason: 'unreadable', detail: `it could not be fetched (${detail})` } };
-	}
-	if (bytes === null) return null;
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(new TextDecoder().decode(bytes));
-	} catch {
-		return { refused: { reason: 'unreadable', detail: 'it is not JSON' } };
-	}
-	return readLiveIndex(parsed);
-}
+export { liveDataPath, readLiveIndexFrom };
 
 /** Serialize all users of the engine's single connection, including Refresh. */
 export async function serial<T>(work: () => Promise<T>): Promise<T> {
