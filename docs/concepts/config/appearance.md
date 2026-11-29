@@ -24,6 +24,7 @@ Its blocks:
 | `theme` | Whether gradients, elevation and the display face are drawn, and how strongly a panel takes a tint. |
 | `chart` | Console chart dimensions, readout width, tick density, sparkline height, additive hover tooltips, console category palette and bounded story geometry. `hover_readout` switches only console tooltips; standing, keyboard and touch readings remain usable. |
 | `story_comparison_colors` | Light and dark fills for ordinary reader comparisons and for bars on either side of zero. It does not change category colours or the Console. |
+| `reader_palette` | Light and dark curated sentiment and opposing stance-pair pill tones plus procedural OKLCH ramp parameters for desk/lens labels and source monograms. |
 | `icons` | Icon size, whether an icon takes the hue of what it means, and whether a topic carries a mark. |
 | `motion` | The two durations, and one switch. `prefers-reduced-motion` sits above the switch and is deliberately not configurable. |
 
@@ -107,6 +108,20 @@ Older configs and partial overrides inherit the missing defaults. The
 validated build emits the fills into the stylesheet, not the digest data.
 The [story drawing rules](../../architecture/publishing/how-a-story-chart-is-drawn-and-what-refuses-one.md#design-rationale)
 decide which role a mark takes.
+
+`reader_palette` owns reading-card pill, label, and source-mark colors for both
+themes in `backend/idhazh/contracts/knobs/reader_palette.py`. Sentiment roles
+(`positive`, `negative`, `neutral`) and opposing `stance_pairs` are curated
+lowercase six-digit hex triplets (`bg`, `text`, `border`), validated to stay
+distinct across opposing poles and separate from the confidence ramp. Open-ended
+`label_ramp` (desks and lenses) and `source_ramp` (source monograms) declare
+perceptual OKLCH geometry (`count`, `hue_start_deg`, `hue_step_deg`, ground and
+ink lightness/chroma, and minimum surface and text contrast floors) so
+`frontend/scripts/build-frame-css.mjs` generates readable, theme-tuned CSS
+tokens into `frame.generated.css` at build time without hardcoded hex lists.
+Both themes must declare equal slot counts so flipping themes never leaves a
+half-declared token. Older appearance files without `reader_palette` inherit
+declared defaults.
 
 ## Console surface
 
