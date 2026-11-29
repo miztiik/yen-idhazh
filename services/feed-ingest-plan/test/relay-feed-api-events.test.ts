@@ -230,18 +230,15 @@ test("completion and lifecycle shapes remain strict while native statuses and an
     { status: "failed", commit: null, files: 1, paths },
   ].map(result => MetadataDeliveryResultSchema.parse(result));
   for (const result of nativeResults) {
-    const input = {
-      runNumber: "701", attempt: 4,
-      status: result.status, commit: result.commit, files: result.files, context: createRootContext(),
-    };
+    const input = { runNumber: "701", attempt: 4, result, context: createRootContext() };
     const event = createDeliveryCompletionEvent(input);
     expect(readCloudEvent(event, value => DeliveryCompletionDiagnosticSchema.parse(value))).toEqual(event);
-    expect(event.data).toMatchObject({ status: result.status, commit: result.commit, files: result.files,
+    expect(event.data).toMatchObject({ ...result,
       context: input.context, severity: "info", duration_ms: null, exit_code: null, code: null });
     expect(ServerEventDataSchema.safeParse(event.data).success).toBe(false);
     for (const invalid of [
       { phase: "ready" }, { group: "planning" }, { run_id: "local-run" }, { context: undefined },
-      { context: null }, { paths }, { pid: process.pid }, { status: "completed" }, { commit: "A".repeat(40) },
+      { context: null }, { paths: undefined }, { pid: process.pid }, { status: "completed" }, { commit: "A".repeat(40) },
       { files: -1 }, { severity: "debug" }, { duration_ms: -1 }, { duration_ms: Infinity },
       { exit_code: 0.5 }, { code: "unsafe text" },
     ]) expect(DeliveryCompletionDiagnosticSchema.safeParse({ ...event.data, ...invalid }).success).toBe(false);
@@ -267,11 +264,16 @@ test("native delivery and machine events retain their exact producer envelopes t
   const linked = createRootContext();
   const context = createChildContext(parent, { links: [{ traceId: linked.traceId, spanId: linked.spanId }] });
   const completion = createDeliveryCompletionEvent({
-    runNumber: "701", attempt: 4, status: "no-changes", commit: null, files: 0, context,
+    runNumber: "701", attempt: 4, context,
+    result: { status: "landed", commit: "a".repeat(40), files: 1, paths: ["raw/generated.parquet"] },
   });
   const failure = createDeliveryFailureEvent({ context, code: "INVALID_REQUEST" });
-  const previousDeliveryEvents = [completion, failure]
-    .map(event => ({ ...event, source: "/services/typescript-api" as const }));
+  const { paths: _paths, ...previousData } = DeliveryCompletionDiagnosticSchema.parse(completion.data);
+  const previousDeliveryEvents = [
+    { ...completion, id: crypto.randomUUID(), data: previousData },
+    { ...completion, id: crypto.randomUUID(), source: "/services/typescript-api" as const, data: previousData },
+    { ...failure, source: "/services/typescript-api" as const },
+  ];
   const events = [
     completion, failure, ...previousDeliveryEvents,
     createDeliveryFailureEvent({ context, code: "CHILD_DIAGNOSTIC_INVALID" }),
@@ -312,7 +314,8 @@ test("native delivery carrier conflicts and unsafe extra fields yield warnings w
   const run = { run_id: "700", attempt: 3, started_at: "2026-11-05T00:00:00Z", context: createRootContext() };
   const context = createRootContext({ traceState: "delivery=retained" });
   const completion = createDeliveryCompletionEvent({
-    runNumber: "701", attempt: 4, status: "no-changes", commit: null, files: 0, context,
+    runNumber: "701", attempt: 4, context,
+    result: { status: "no-changes", commit: null, files: 0, paths: [] },
   });
   const invalid = [
     { ...completion, traceparent: writeTraceContext(createRootContext()).traceparent },
@@ -321,6 +324,7 @@ test("native delivery carrier conflicts and unsafe extra fields yield warnings w
     { ...completion, data: { ...completion.data, context: undefined } },
     { ...completion, data: { ...completion.data, context: { ...context, spanId: "0".repeat(16) } } },
     { ...completion, data: { ...completion.data, context: { ...context, links: undefined } } },
+    { ...completion, data: { ...completion.data, paths: ["raw/unconfirmed.parquet"] } },
     { ...completion, data: { ...completion.data, headers: { authorization: "PRIVATE_HEADER" } } },
     { ...createDeliveryFailureEvent({ context, code: "INVALID_REQUEST" }), data: { code: "PRIVATE_EXCEPTION text" } },
     { ...createDeliveryFailureEvent({ context, code: "INVALID_REQUEST" }), source: "/services/serve-pipeline-apis" },
