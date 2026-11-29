@@ -8,7 +8,8 @@ import {
 	assetBaseUrl,
 	connectSources,
 	encoderOrigins,
-	engineOrigins
+	engineOrigins,
+	liveOrigins
 } from './asset-base.js';
 
 /** The CSP hash of every inline script `src/app.html` carries.
@@ -124,7 +125,8 @@ export default {
 				'connect-src': connectSources(assetBaseUrl(), [
 					...encoderOrigins(),
 					...engineOrigins(),
-					...archiveOrigins()
+					...archiveOrigins(),
+					...liveOrigins()
 				]),
 				// The encoder is WebAssembly, which needs its own compile permission.
 				// It does NOT need 'unsafe-eval'.

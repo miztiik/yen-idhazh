@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 import council from '../config/llm_council.json';
 import { assetBaseUrl, encoderSource } from './asset-base.js';
-import { assistConfig, chartConfig, consoleConfig, engineExtensionRepository, explorerConfig, frameConfig, iconsConfig, ledgerArchiveBaseUrl, routeConsoles, uiConfig } from './src/lib/server/config';
+import { assistConfig, chartConfig, consoleConfig, engineExtensionRepository, explorerConfig, frameConfig, iconsConfig, ledgerArchiveBaseUrl, ledgerLiveBaseUrl, routeConsoles, uiConfig } from './src/lib/server/config';
 import { queryEngineAssetModule } from './scripts/query-engine-assets';
 
 const chart = chartConfig();
@@ -63,6 +63,8 @@ export default defineConfig({
 		__ENGINE_EXTENSION_REPOSITORY__: JSON.stringify(engineExtensionRepository()),
 		// Where Records reads older packed ledgers; the page fetches whole files and hands buffers to the engine.
 		__ARCHIVE_BASE_URL__: JSON.stringify(ledgerArchiveBaseUrl()),
+		// Where Data explorer reads uncompacted live telemetry snapshots; empty disables live reads.
+		__LIVE_BASE_URL__: JSON.stringify(ledgerLiveBaseUrl()),
 		__CONSOLE__: JSON.stringify({ shared: consoleConfig(), routes: routeConsoles(), hover_readout: chart.hover_readout }),
 		__OPERATIONS_CHART__: JSON.stringify({ tick_density: chart.tick_density, readout_max_share: chart.readout_max_share }),
 		__OPERATIONS_JUDGE_NAMES__: JSON.stringify(council.judge_names),

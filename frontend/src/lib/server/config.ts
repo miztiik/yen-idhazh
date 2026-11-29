@@ -775,6 +775,7 @@ type ConsoleBlock = Partial<ConsoleConfig> & Partial<Record<`explorer_${string}`
 type LedgerBlock = {
 	engine_extension_repository?: string;
 	archive_base_url?: string;
+	live_base_url?: string;
 };
 
 interface RawAppearance {
@@ -1019,6 +1020,12 @@ export function engineExtensionRepository(): string {
 /** Where Data explorer reads packed ledgers older than this site carries; empty means site only. */
 export function ledgerArchiveBaseUrl(): string {
 	const value = raw().ledger?.archive_base_url;
+	return typeof value === 'string' ? value : '';
+}
+
+/** Where Data explorer reads uncompacted live telemetry snapshots; empty disables live reads. */
+export function ledgerLiveBaseUrl(): string {
+	const value = raw().ledger?.live_base_url;
 	return typeof value === 'string' ? value : '';
 }
 

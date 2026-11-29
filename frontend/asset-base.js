@@ -191,3 +191,37 @@ export function archiveOrigins() {
 		return [];
 	}
 }
+
+/**
+ * The optional public prefix for uncompacted live telemetry snapshots, or `''` when disabled.
+ *
+ * @returns {string}
+ */
+export function liveBaseUrl() {
+	if (!existsSync(CONFIG_FILE)) return '';
+	try {
+		const value = JSON.parse(readFileSync(CONFIG_FILE, 'utf8'))?.ledger?.live_base_url;
+		return typeof value === 'string' ? value : '';
+	} catch {
+		return '';
+	}
+}
+
+/**
+ * The origin the data explorer may use for uncompacted live telemetry snapshots.
+ *
+ * `ledger.live_base_url` ships empty by default. When set, the live byte source
+ * fetches whole files from that committed prefix and hands buffers to the engine;
+ * the engine never receives repository addresses.
+ *
+ * @returns {string[]}
+ */
+export function liveOrigins() {
+	const value = liveBaseUrl();
+	if (!value) return [];
+	try {
+		return [new URL(value).origin];
+	} catch {
+		return [];
+	}
+}

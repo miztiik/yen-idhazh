@@ -29,12 +29,14 @@ from support.paths import REPO_ROOT, read_text
 from idhazh.contracts.file_envelope import Period
 from idhazh.contracts.ledger_fault import LedgerFault
 from idhazh.contracts.ledger_index import CompactIndex, CoverageState, EntryState
+from idhazh.contracts.live_index import LiveIndex
 from idhazh.ledger.keys import DATE_CELL
 
 pytestmark = pytest.mark.contract
 
 DOOR: Final[Path] = REPO_ROOT / "frontend" / "src" / "lib" / "data"
 COPY: Final[Path] = DOOR / "compact-index.ts"
+LIVE_COPY: Final[Path] = DOOR / "live-index.ts"
 
 SCALARS: Final[dict[str, str]] = {
     "string": "string",
@@ -65,12 +67,16 @@ def ts_type(node: dict[str, Any]) -> str:
     kind = node.get("type")
     if kind == "array" and isinstance(node.get("items"), dict):
         return f"{ts_type(node['items'])}[]"
+    if kind == "object" and isinstance(node.get("additionalProperties"), dict):
+        key_node = node.get("propertyNames")
+        key_type = ts_type(key_node) if isinstance(key_node, dict) else "string"
+        return f"Record<{key_type}, {ts_type(node['additionalProperties'])}>"
     if isinstance(kind, str) and kind in SCALARS:
         return SCALARS[kind]
     raise AssertionError(
         f"this check cannot read the schema node {node!r}. It covers a $ref, an anyOf, an "
-        f"array and the scalars {sorted(SCALARS)}; widen it in the same change that adds "
-        "the field, or the frontend copy is unchecked for that field."
+        f"array, a Record map and the scalars {sorted(SCALARS)}; widen it in the same change "
+        "that adds the field, or the frontend copy is unchecked for that field."
     )
 
 
@@ -83,16 +89,16 @@ def contract_cells(schema: dict[str, Any]) -> dict[str, str]:
     }
 
 
-def copied_cells(text: str, interface: str) -> dict[str, str]:
+def copied_cells(text: str, interface: str, where: Path = COPY) -> dict[str, str]:
     """Each field one hand-written TypeScript interface declares."""
     _, opened, rest = text.partition(f"export interface {interface} {{\n")
-    assert opened, f"{COPY.name} no longer declares an interface {interface}"
+    assert opened, f"{where.name} no longer declares an interface {interface}"
     body, closed, _ = rest.partition("\n}")
-    assert closed, f"{COPY.name} leaves {interface} unclosed"
+    assert closed, f"{where.name} leaves {interface} unclosed"
     cells: dict[str, str] = {}
     for line in body.split("\n"):
         found = _CELL.match(line)
-        assert found, f"{COPY.name} declares a field this check cannot read: {line!r}"
+        assert found, f"{where.name} declares a field this check cannot read: {line!r}"
         cells[found["name"]] = f"{found['name']}{found['mark']}: {found['type']}"
     return cells
 
@@ -121,13 +127,36 @@ def schemas() -> dict[str, dict[str, Any]]:
     }
 
 
+def live_schemas() -> dict[str, dict[str, Any]]:
+    """The live telemetry index and its record shapes from its own definitions."""
+    index = LiveIndex.json_schema()
+    return {
+        "LiveIndex": index,
+        "LiveLedgerRecord": index["$defs"]["LiveLedgerRecord"],
+        "LiveDayEntry": index["$defs"]["LiveDayEntry"],
+    }
+
+
 @pytest.mark.parametrize("interface", ["CompactIndex", "CompactEntry", "CompactCoverage"])
 def test_the_copy_names_every_field_with_the_contract_s_type_in_its_order(interface: str) -> None:
     """No field more, none fewer, none retyped, none moved."""
-    theirs = copied_cells(read_text(COPY), interface)
+    theirs = copied_cells(read_text(COPY), interface, COPY)
     ours = contract_cells(schemas()[interface])
     assert list(theirs.items()) == list(ours.items()), (
         f"{COPY.name} copies {interface} as {list(theirs.values())}, "
+        f"and the contract declares {list(ours.values())}"
+    )
+
+
+@pytest.mark.parametrize("interface", ["LiveIndex", "LiveLedgerRecord", "LiveDayEntry"])
+def test_the_live_copy_names_every_field_with_the_contract_s_type_in_its_order(
+    interface: str,
+) -> None:
+    """No field more, none fewer, none retyped, none moved in live-index.ts."""
+    theirs = copied_cells(read_text(LIVE_COPY), interface, LIVE_COPY)
+    ours = contract_cells(live_schemas()[interface])
+    assert list(theirs.items()) == list(ours.items()), (
+        f"{LIVE_COPY.name} copies {interface} as {list(theirs.values())}, "
         f"and the contract declares {list(ours.values())}"
     )
 
@@ -138,6 +167,15 @@ def test_the_stamp_the_door_reads_is_the_one_the_contract_declares() -> None:
     assert stamp == CompactIndex.schema_version(), (
         f"{COPY.name} reads compact indexes stamped {stamp} or older, and the contract is at "
         f"{CompactIndex.schema_version()}"
+    )
+
+
+def test_the_live_stamp_the_door_reads_is_the_one_the_contract_declares() -> None:
+    """A live stamp behind the contract would refuse every published live snapshot."""
+    stamp = constant(read_text(LIVE_COPY), "LIVE_INDEX_STAMP", LIVE_COPY)
+    assert stamp == LiveIndex.schema_version(), (
+        f"{LIVE_COPY.name} reads live indexes stamped {stamp}, and the contract is at "
+        f"{LiveIndex.schema_version()}"
     )
 
 
