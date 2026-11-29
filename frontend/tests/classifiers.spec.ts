@@ -38,6 +38,17 @@ test.describe('editorial classifier pills, without a browser', () => {
 			['stance', personalPole]
 		]);
 		expect(pills.some((pill) => pill.id === 'not-applicable')).toBe(false);
+		expect(pills[0].definition).toBe(
+			taxonomy.article_kinds.find((k) => k.id === 'opinion')?.definition
+		);
+		expect(pills[2].question).toBe(
+			taxonomy.stance_axes.find((a) => a.id === 'stance-on-change')?.question
+		);
+		expect(pills[2].definition).toBe(
+			taxonomy.stance_axes
+				.find((a) => a.id === 'stance-on-change')
+				?.poles.find((p) => p.id === 'progressivism')?.definition
+		);
 	});
 
 	test('returns no pills for unclassified older items and retains unknown historical ids', () => {

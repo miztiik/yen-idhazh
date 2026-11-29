@@ -121,11 +121,12 @@ runs up to two turns on the same model slot:
     `classification` keeps prose independent of chosen labels, and omitting all
     `ev`/`dt` snippets makes inline evidence-ID leaks structurally impossible.
   - **Code stance gate and logging:** `backend/idhazh/classify/editorial.py`
-    validates closed vocabulary IDs from `config/taxonomy.json`, applies
-    `Taxonomy.stance_gate_opens(article_kind, source_kind)` to clear stances on
-    straight news reports, studies, and company PR, logs both raw and post-gate
-    stances in `item-health`, and stores effective `article_kind`, `sentiment`,
-    and `stances` on `Summary`, `DigestItem`, and `DigestViewItem`.
+    validates closed vocabulary IDs from `config/taxonomy.json`, evaluates
+    `Taxonomy.stance_gate_opens(article_kind, source_kind)` (open across all
+    active article kinds in committed config so model stances persist and render
+    on every story format), logs both raw and post-gate stances in `item-health`,
+    and stores effective `article_kind`, `sentiment`, and `stances` on `Summary`,
+    `DigestItem`, and `DigestViewItem`.
 - **Turn 2 (visual plan, chart-eligible items only after Turn 1 succeeds):**
   - **Exact prefix continuity:** starts byte-for-byte with Turn 1's rendered
     prompt plus Turn 1's assistant reply and turn-closing marker so `llama-server`

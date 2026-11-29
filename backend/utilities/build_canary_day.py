@@ -512,7 +512,7 @@ def classification_for(
             [
                 DigestStance(axis="stance-on-change", value="not-applicable"),
                 DigestStance(axis="stance-on-economic-power", value="not-applicable"),
-                DigestStance(axis="stance-on-state-power", value="not-applicable"),
+                DigestStance(axis="stance-on-state-power", value="constitutionalism"),
                 DigestStance(axis="stance-on-borders", value="not-applicable"),
                 DigestStance(axis="stance-on-personal-sphere", value="not-applicable"),
             ],

@@ -4,7 +4,7 @@ Source kinds and authority tiers are separate from article labels. Their
 configuration and history rules live in
 [../architecture/sources/source-classification.md](../architecture/sources/source-classification.md).
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-11-29
 
 The words this project puts on a story, and which word answers which question.
 
@@ -24,9 +24,9 @@ what changing one costs, and what a model is told each word means.
 | Desk | exactly one | local semantic classifier, falling back to vertical | the heading, the pill and the topic route a reader finds the story under | the same list |
 | Lens | zero or more | local semantic classifier with curated phrase fallback | a rank bonus, and a chip on the item | `lenses` in the same file |
 | Event | zero or more | local semantic classifier with curated phrase fallback | nothing a reader sees | `events` in the same file |
-| Article kind | zero or one | digest model classification, gated against config | format label and whether political stances open | `article_kinds` in the same file |
+| Article kind | zero or one | digest model classification, gated against config | format label and whether political stances open (`opens_stance_gate` is true on all active kinds) | `article_kinds` in the same file |
 | Sentiment | zero or one | digest model classification | main-subject outcome label (`positive`, `negative`, `mixed`, `neutral`) | `sentiments` in the same file |
-| Stance axes | five independent axes | digest model classification, filtered by `stance_gate_opens()` | directional stance labels or `not-applicable` per axis | `stance_axes` in the same file |
+| Stance axes | five independent axes | digest model classification, gated via `stance_gate_opens()` | directional stance labels or `not-applicable` per axis, kept across all active story formats | `stance_axes` in the same file |
 
 ## A vertical is a partition, and it is the only one
 

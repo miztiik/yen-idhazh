@@ -127,13 +127,19 @@ def test_classification_vocabularies_render_from_config_and_enforce_status_and_g
     assert "stance-on-personal-sphere (Private life off-limits to states and companies?)" in block
     assert "- mixed:" in block
 
-    # Config-driven stance gate rules
-    assert not committed.stance_gate_opens("report", "reporting")
-    assert not committed.stance_gate_opens("research", "research")
-    assert not committed.stance_gate_opens("announcement", "announcement")
+    # Config-driven stance gate rules: all committed active article kinds open the gate.
+    assert committed.stance_gate_opens("report", "reporting")
+    assert committed.stance_gate_opens("research", "research")
+    assert committed.stance_gate_opens("announcement", "announcement")
     assert committed.stance_gate_opens("announcement", "government")
     assert committed.stance_gate_opens("analysis", "reporting")
     assert committed.stance_gate_opens("opinion", "reporting")
+
+    # Closing opens_stance_gate in config closes the gate without code changes
+    closed = json.loads(committed.to_json())
+    closed["article_kinds"][0]["opens_stance_gate"] = False
+    closed_taxonomy = Taxonomy.model_validate(closed)
+    assert not closed_taxonomy.stance_gate_opens("report", "reporting")
 
     # Substitution: editing one definition changes the prompt block without code changes
     edited = json.loads(committed.to_json())
