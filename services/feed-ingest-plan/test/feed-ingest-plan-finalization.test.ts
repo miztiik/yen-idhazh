@@ -80,7 +80,7 @@ test("one Git delivery precedes the report and prepares only the selected handof
     const completion = completions[0]!;
     const receipt = MetadataDeliveryResultSchema.parse(await Bun.file(join(f.directory, "delivery-result.json")).json());
     expect(completion.data).toMatchObject({
-      run_id: "700", attempt: 3, status: receipt.status, commit: receipt.commit, files: receipt.files,
+      run_id: "700", attempt: 3, ...receipt,
     });
     expect(receipt.paths).toEqual(f.paths);
     expect(completion).toMatchObject(writeTraceContext(completion.data.context));

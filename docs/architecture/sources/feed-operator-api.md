@@ -338,21 +338,24 @@ after success, failure or cancellation. Cancellation known before finalization
 skips new Git delivery.
 
 After native result validation, `safe_persist_http_completed` records the
-request's run number, attempt, native status, nullable commit and file count,
-plus its complete receiving-operation `context`. The handler emits the same
-context it allocated from the incoming trace headers; it does not allocate
-another operation for logging or use the server's supervision operation.
+request's run number and attempt, the delivery receipt's status, commit, file
+count and verified paths relative to `state/`, and its receiving-operation
+`context`. The paths come from the verified receipt, not the submitted list.
+The handler uses the context it allocated from the incoming trace headers,
+not a new operation or the server's supervision operation.
 The [shared identity contract](../contracts/identity.md#4-native-typescript-event-and-operation-metadata)
 defines that context and its carrier.
 
 [`DeliveryCompletionDiagnosticSchema`](../../../services/feed-ingest-plan/scripts/safe-persist-http-diagnostic.ts)
-owns this strict current-only payload and derives request/result field
+owns the strict payload for new events and derives request/result field
 validators from their native authorities. The handler constructs its CloudEvent
 from the native run number, attempt, result and receiving context before any
-supervisor reads it, without importing a server lifecycle contract. Paths, process IDs and arbitrary
-fields are not diagnostic fields. `DeliveryEventSchema` accepts native
-completion and failure envelopes under the
+supervisor reads it, without importing a server lifecycle contract. Process
+IDs and arbitrary fields are not diagnostic fields. `DeliveryEventSchema`
+accepts native completion and failure envelopes under the
 [data delivery source and its read-compatibility rule](../contracts/identity.md#native-api-support).
+Earlier completion events without paths are accepted unchanged, not given an
+empty path list.
 A completion carrier must exactly match
 `writeTraceContext(data.context)`; failure data contains only the native
 planner error code. Accepted native envelopes retain their original
