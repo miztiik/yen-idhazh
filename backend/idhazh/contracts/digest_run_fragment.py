@@ -55,6 +55,11 @@ class DigestRunFragment(Contract):
     __sort_key__: ClassVar[tuple[str, str]] = ("completed_at", "run_id")
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-11-28",
+            change="Embedded DigestItem carries optional article_kind, sentiment, and stances.",
+            why="Fragments carry Turn 1 classifications while older fragments stay readable.",
+        ),
+        ChangelogEntry(
             version="2026-11-15",
             change="New confidence uses faithfulness alone; replay retains sealed decisions.",
             why="A changed confidence policy must not invalidate unchanged completed work.",

@@ -258,6 +258,26 @@ GROUPS: Final[tuple[Group, ...]] = (
             "temperature",
         ),
     ),
+    Group(
+        "Editorial classification",
+        "What Turn 1 classified for story format, main-subject outcome, and both "
+        "raw and post-gate political stances.",
+        (
+            "article_kind",
+            "sentiment",
+            "stance_gate_open",
+            "stance_on_change",
+            "stance_on_economic_power",
+            "stance_on_state_power",
+            "stance_on_borders",
+            "stance_on_personal_sphere",
+            "raw_stance_on_change",
+            "raw_stance_on_economic_power",
+            "raw_stance_on_state_power",
+            "raw_stance_on_borders",
+            "raw_stance_on_personal_sphere",
+        ),
+    ),
 )
 
 

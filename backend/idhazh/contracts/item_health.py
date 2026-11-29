@@ -349,6 +349,21 @@ UNREAD_CELLS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
             "label_decode_tokens_per_s",
             "summary_decode_tokens_per_s",
         ),
+        "what Turn 1 classified and how the stance filter gated it, queried in Data Explorer": (
+            "article_kind",
+            "sentiment",
+            "stance_gate_open",
+            "stance_on_change",
+            "stance_on_economic_power",
+            "stance_on_state_power",
+            "stance_on_borders",
+            "stance_on_personal_sphere",
+            "raw_stance_on_change",
+            "raw_stance_on_economic_power",
+            "raw_stance_on_state_power",
+            "raw_stance_on_borders",
+            "raw_stance_on_personal_sphere",
+        ),
     }
 )
 
@@ -640,6 +655,11 @@ class ItemHealthRow(Contract):
     __schema_stem__: ClassVar[str] = "item-health-row"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-11-28",
+            change="Append editorial classification, stance_gate_open, gated and raw stances.",
+            why="Item ledger records both raw model stances and post-filter values for audit.",
+        ),
+        ChangelogEntry(
             version="2026-11-17",
             change="Append analyze_ms; a summary call may be recorded without a label call.",
             why="The analysis step is a named stage, and an item may make one model call.",
@@ -653,11 +673,6 @@ class ItemHealthRow(Contract):
             version="2026-10-25",
             change="Append requested and delivered visual types, replacement depth and marks.",
             why="The existing item ledger retains visual refusals and fallback evidence.",
-        ),
-        ChangelogEntry(
-            version="2026-10-20",
-            change="Source classification accepts open kind and numeric tier identifiers.",
-            why="Registry membership can change without invalidating recorded payloads.",
         ),
         ChangelogEntry(
             version="2026-09-21",
@@ -1374,6 +1389,58 @@ class ItemHealthRow(Contract):
             "existed and wherever the call never ran, which is not zero."
         ),
     )
+    article_kind: Slug | None = Field(
+        default=None,
+        description="Story format slug assigned in Turn 1, or null when unrecorded.",
+    )
+    sentiment: Slug | None = Field(
+        default=None,
+        description="Main-subject outcome sentiment slug assigned in Turn 1, or null.",
+    )
+    stance_gate_open: bool | None = Field(
+        default=None,
+        description="Whether the config-driven stance gate kept raw stances on this item.",
+    )
+    stance_on_change: Slug | None = Field(
+        default=None,
+        description="Post-gate stance on stance-on-change axis, or null when unrecorded.",
+    )
+    stance_on_economic_power: Slug | None = Field(
+        default=None,
+        description="Post-gate stance on stance-on-economic-power axis, or null.",
+    )
+    stance_on_state_power: Slug | None = Field(
+        default=None,
+        description="Post-gate stance on stance-on-state-power axis, or null.",
+    )
+    stance_on_borders: Slug | None = Field(
+        default=None,
+        description="Post-gate stance on stance-on-borders axis, or null.",
+    )
+    stance_on_personal_sphere: Slug | None = Field(
+        default=None,
+        description="Post-gate stance on stance-on-personal-sphere axis, or null.",
+    )
+    raw_stance_on_change: Slug | None = Field(
+        default=None,
+        description="Pre-gate raw stance emitted on stance-on-change axis, or null.",
+    )
+    raw_stance_on_economic_power: Slug | None = Field(
+        default=None,
+        description="Pre-gate raw stance emitted on stance-on-economic-power axis, or null.",
+    )
+    raw_stance_on_state_power: Slug | None = Field(
+        default=None,
+        description="Pre-gate raw stance emitted on stance-on-state-power axis, or null.",
+    )
+    raw_stance_on_borders: Slug | None = Field(
+        default=None,
+        description="Pre-gate raw stance emitted on stance-on-borders axis, or null.",
+    )
+    raw_stance_on_personal_sphere: Slug | None = Field(
+        default=None,
+        description="Pre-gate raw stance emitted on stance-on-personal-sphere axis, or null.",
+    )
 
     @model_validator(mode="after")
     def _visual_outcome_is_complete(self) -> Self:
@@ -1556,3 +1623,34 @@ class ItemHealthRow(Contract):
             if payload[name] == "" and field.default is None:
                 payload[name] = None
         return cls.model_validate(payload)
+
+
+#: Active political stance axis slug -> flat ItemHealthRow column stem.
+STANCE_COLUMNS: Final[tuple[tuple[str, str], ...]] = (
+    ("stance-on-change", "stance_on_change"),
+    ("stance-on-economic-power", "stance_on_economic_power"),
+    ("stance-on-state-power", "stance_on_state_power"),
+    ("stance-on-borders", "stance_on_borders"),
+    ("stance-on-personal-sphere", "stance_on_personal_sphere"),
+)
+
+
+def editorial_classification_cells(
+    *,
+    article_kind: str | None,
+    sentiment: str | None,
+    stance_gate_open: bool | None,
+    stances: Mapping[str, str] | None,
+    raw_stances: Mapping[str, str] | None,
+) -> dict[str, Any]:
+    """Flatten effective and raw classification values into ItemHealthRow columns."""
+    cells: dict[str, Any] = {
+        "article_kind": article_kind,
+        "sentiment": sentiment,
+        "stance_gate_open": stance_gate_open,
+    }
+    for axis_id, column in STANCE_COLUMNS:
+        cells[column] = None if stances is None else stances.get(axis_id)
+    for axis_id, column in STANCE_COLUMNS:
+        cells[f"raw_{column}"] = None if raw_stances is None else raw_stances.get(axis_id)
+    return cells

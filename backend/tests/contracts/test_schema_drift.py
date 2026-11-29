@@ -99,7 +99,46 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
         elif contract.__schema_stem__ == "story-similarity-threshold-history-row":
             expected = original | dict.fromkeys(contract.model_fields.keys() - original.keys())
         elif contract.__schema_stem__ == "item-health-row":
-            expected = {"visual_id": None, "analyze_ms": None, **original}
+            expected = {
+                "visual_id": None,
+                "analyze_ms": None,
+                "article_kind": None,
+                "sentiment": None,
+                "stance_gate_open": None,
+                "stance_on_change": None,
+                "stance_on_economic_power": None,
+                "stance_on_state_power": None,
+                "stance_on_borders": None,
+                "stance_on_personal_sphere": None,
+                "raw_stance_on_change": None,
+                "raw_stance_on_economic_power": None,
+                "raw_stance_on_state_power": None,
+                "raw_stance_on_borders": None,
+                "raw_stance_on_personal_sphere": None,
+                **original,
+            }
+        elif contract.__schema_stem__ == "summary":
+            expected = {
+                "article_kind": None,
+                "sentiment": None,
+                "stances": None,
+                "raw_stances": None,
+                "stance_gate_open": None,
+                **original,
+            }
+        elif contract.__schema_stem__ in ("digest-day", "digest-run-fragment", "digest-view"):
+            expected = {
+                **original,
+                "items": [
+                    {
+                        "article_kind": None,
+                        "sentiment": None,
+                        "stances": None,
+                        **item,
+                    }
+                    for item in original["items"]
+                ],
+            }
         elif contract.__schema_stem__ == "visual-attempt-row":
             expected = {
                 "visual_id": None,

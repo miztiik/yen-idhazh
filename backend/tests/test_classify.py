@@ -512,8 +512,29 @@ class TestTheOneCallRequest:
             assert "at most 20 words" in request["prompt"]
 
 
-def a_summary_reply(title: str = "Wind capacity", summary: str = "Four countries approved wind.") -> str:
-    return json.dumps({"title": title, "summary": summary})
+def a_summary_reply(
+    title: str = "Wind capacity",
+    summary: str = "Four countries approved wind.",
+    *,
+    article_kind: str = "report",
+    sentiment: str = "neutral",
+    stances: dict[str, str] | None = None,
+) -> str:
+    return json.dumps({
+        "title": title,
+        "summary": summary,
+        "classification": {
+            "article_kind": article_kind,
+            "sentiment": sentiment,
+            "stances": stances or {
+                "stance-on-change": "not-applicable",
+                "stance-on-economic-power": "not-applicable",
+                "stance-on-state-power": "not-applicable",
+                "stance-on-borders": "not-applicable",
+                "stance-on-personal-sphere": "not-applicable",
+            },
+        },
+    })
 
 
 def a_visual_reply(decline: bool = False, /, **changed: object) -> str:
@@ -1189,18 +1210,189 @@ def test_two_turn_split_isolates_turn1_from_evidence_ids_and_reuses_prefix_in_tu
     turn1, turn2 = server.sent[0], server.sent[1]
     assert "Source evidence (" not in turn1["prompt"]
     assert "ev1:" not in turn1["prompt"]
-    assert set(turn1["json_schema"]["properties"]) == {"title", "summary"}
+    assert list(turn1["json_schema"]["properties"]) == ["title", "summary", "classification"]
     assert turn2["prompt"].startswith(turn1["prompt"] + turn1_text)
     assert turn2["cache_prompt"] is True
     assert "ev1:" in turn2["prompt"]
     assert list(turn2["json_schema"]["properties"]) == ["visual", "model_reason"]
     assert result.summary.status is SummaryStatus.OK
+    assert result.summary.article_kind == "report"
+    assert result.summary.sentiment == "neutral"
+    assert result.summary.stance_gate_open is False
     assert result.summary.call_2 is not None and result.summary.call_2.kind is CallKind.SUMMARIZE
     assert result.summary.call_1 is not None and result.summary.call_1.kind is CallKind.VISUAL_PLAN
     assert result.summary.output_tokens == 70
     assert result.decision is not None and result.decision.visual_state is VisualState.RENDERED
     assert recorder.get("visual_plan_ms_is_estimate") is False
     assert recorder.get("visual_plan_tokens_written") == 30
+    assert recorder.get("article_kind") == "report"
+    assert recorder.get("sentiment") == "neutral"
+    assert recorder.get("stance_gate_open") is False
+
+
+def test_turn1_classification_gates_stances_and_logs_both_raw_and_effective_values(
+    article_ok: Article, tmp_path: Path,
+) -> None:
+    """Reports clear raw political guesses while logging them; opinions keep live stances."""
+    from idhazh.stages.summarize_one_item import _silent_recorder
+
+    live_stances = {
+        "stance-on-change": "progressivism",
+        "stance-on-economic-power": "socialism",
+        "stance-on-state-power": "not-applicable",
+        "stance-on-borders": "nationalism",
+        "stance-on-personal-sphere": "civil-libertarianism",
+    }
+    report_reply = json.dumps({
+        "content": a_summary_reply(
+            article_kind="report", sentiment="negative", stances=live_stances
+        ),
+        "stop": True,
+    }).encode()
+    opinion_reply = json.dumps({
+        "content": a_summary_reply(
+            article_kind="opinion", sentiment="mixed", stances=live_stances
+        ),
+        "stop": True,
+    }).encode()
+    bogus_reply = json.dumps({
+        "content": a_summary_reply(article_kind="not-a-kind", sentiment="neutral"),
+        "stop": True,
+    }).encode()
+
+    settings = config.load(CONFIG_DIR)
+    rec_report = _silent_recorder()
+    with RecordedEndpoint(200, report_reply) as server:
+        report_res = summarize_one_item(
+            article_ok, settings, date="2026-11-28",
+            endpoint=server.endpoint, recorder=rec_report, render_root=tmp_path,
+        )
+    assert report_res.summary.status is SummaryStatus.OK
+    assert report_res.summary.article_kind == "report"
+    assert report_res.summary.sentiment == "negative"
+    assert report_res.summary.stance_gate_open is False
+    assert report_res.summary.raw_stances == live_stances
+    assert report_res.summary.stances == dict.fromkeys(live_stances, "not-applicable")
+    assert rec_report.get("stance_gate_open") is False
+    assert rec_report.get("stance_on_borders") == "not-applicable"
+    assert rec_report.get("raw_stance_on_borders") == "nationalism"
+
+    rec_opinion = _silent_recorder()
+    with RecordedEndpoint(200, opinion_reply) as server:
+        opinion_res = summarize_one_item(
+            article_ok, settings, date="2026-11-28",
+            endpoint=server.endpoint, recorder=rec_opinion, render_root=tmp_path,
+        )
+    assert opinion_res.summary.status is SummaryStatus.OK
+    assert opinion_res.summary.article_kind == "opinion"
+    assert opinion_res.summary.sentiment == "mixed"
+    assert opinion_res.summary.stance_gate_open is True
+    assert opinion_res.summary.stances == live_stances
+    assert opinion_res.summary.raw_stances == live_stances
+    assert rec_opinion.get("stance_gate_open") is True
+    assert rec_opinion.get("stance_on_borders") == "nationalism"
+    assert rec_opinion.get("raw_stance_on_borders") == "nationalism"
+
+    with RecordedEndpoint(200, bogus_reply) as server:
+        refused = summarize_one_item(
+            article_ok, settings, date="2026-11-28",
+            endpoint=server.endpoint, render_root=tmp_path,
+        )
+    assert refused.summary.status is SummaryStatus.FAILED
+    assert refused.summary.failure_code is FailureCode.BAD_SHAPE
+    assert refused.decision is None
+
+
+def test_classification_propagates_to_digest_view_and_census_with_government_gate(
+    article_ok: Article,
+) -> None:
+    """Government announcements keep stances; DigestView and census carry classification."""
+    from idhazh import assemble
+    from idhazh.classify.editorial import apply_stance_gate
+    from idhazh.contracts.base import derive_output_digest
+    from idhazh.contracts.digest_day import DigestStance
+    from idhazh.contracts.digest_view import DigestView
+    from idhazh.contracts.eval_row import ConfidenceBand
+    from idhazh.contracts.run_plan import PlannedItem
+    from idhazh.contracts.summary import Summary
+    from idhazh.contracts.taxonomy import Taxonomy
+    from idhazh.telemetry.census import classify_item
+
+    settings = config.load(CONFIG_DIR)
+    taxonomy: Taxonomy = settings.taxonomy
+    raw_payload = {
+        "article_kind": "announcement",
+        "sentiment": "positive",
+        "stances": {
+            "stance-on-change": "progressivism",
+            "stance-on-economic-power": "not-applicable",
+            "stance-on-state-power": "statism",
+            "stance-on-borders": "internationalism",
+            "stance-on-personal-sphere": "not-applicable",
+        },
+    }
+    gov = apply_stance_gate(raw_payload, taxonomy=taxonomy, source_kind="government")
+    co = apply_stance_gate(raw_payload, taxonomy=taxonomy, source_kind="company-blog")
+    assert gov.stance_gate_open is True and gov.stances["stance-on-state-power"] == "statism"
+    assert co.stance_gate_open is False
+    assert all(v == "not-applicable" for v in co.stances.values())
+    assert co.raw_stances["stance-on-state-power"] == "statism"
+
+    article = article_ok
+    title = "Policy launch"
+    summary_text = "The ministry announced new grid rules."
+    summary = Summary(
+        version=Summary.schema_version(),
+        item_id=article.item_id,
+        url_key=article.url_key,
+        status=SummaryStatus.OK,
+        title=title,
+        summary=summary_text,
+        article_kind=gov.article_kind,
+        sentiment=gov.sentiment,
+        stances=gov.stances,
+        raw_stances=gov.raw_stances,
+        stance_gate_open=gov.stance_gate_open,
+        model_id="qwen-test",
+        generated_at="2026-11-28T06:00:00Z",
+        output_digest=derive_output_digest(summary_text, title=title),
+    )
+    digest_item = assemble.to_digest_item(
+        article=article,
+        summary=summary,
+        band=ConfidenceBand.HIGH,
+        source_name="Gov Feed",
+        source_kind="government",
+        run_n=1,
+    )
+    view = DigestView.project({"items": [digest_item.model_dump(mode="json")]})
+    served = view.items[0]
+    assert served.article_kind == "announcement"
+    assert served.sentiment == "positive"
+    assert served.stances == [
+        DigestStance(axis=axis, value=value) for axis, value in gov.stances.items()
+    ]
+
+    planned = PlannedItem(
+        item_id=article.item_id,
+        url_key=article.url_key,
+        canonical_url=article.canonical_url,
+        source_url=article.canonical_url,
+        vertical=article.vertical,
+        source_id=article.source_id,
+        tier=1,
+        rank_score=0.5,
+        title="Policy launch",
+    )
+    row = classify_item(
+        planned=planned, article=article, summary=summary,
+        date="2026-11-28", run_id="2026-11-28-1",
+    )
+    assert row.article_kind == "announcement"
+    assert row.sentiment == "positive"
+    assert row.stance_gate_open is True
+    assert row.stance_on_state_power == "statism"
+    assert row.raw_stance_on_state_power == "statism"
 
 
 def test_legacy_value_unit_and_cross_kind_references_are_not_accepted() -> None:

@@ -38,6 +38,7 @@ from idhazh.contracts.digest_day import (
     DigestItem,
     DigestLead,
     DigestRunRef,
+    DigestStance,
     DigestVerticalRef,
     DigestVisual,
     EarlierStory,
@@ -159,6 +160,13 @@ def to_digest_item(
         # so this label describes the time above and not a second one.
         time_source=planned.time_source if planned is not None else None,
         summary=summary.summary or "",
+        article_kind=summary.article_kind,
+        sentiment=summary.sentiment,
+        stances=(
+            [DigestStance(axis=axis, value=value) for axis, value in summary.stances.items()]
+            if summary.stances is not None
+            else None
+        ),
         lenses=article.lenses,
         events=article.events,
         entities=article.entities,

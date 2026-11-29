@@ -502,6 +502,7 @@ def test_a_summarize_failure_carries_stage_timings() -> None:
 _BY_PATTERN: Final[Mapping[str, str]] = {
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$": "2026-08-21T06:00:00Z",
     r"^[a-z0-9][a-z0-9_.+-]*$": "fixture",
+    r"^[a-z0-9]+(?:-[a-z0-9]+)*$": "fixture",
     r"^[a-z][a-z0-9_-]*$": "fixture",
     r"^[ -~]+$": "a value this column accepts",
 }

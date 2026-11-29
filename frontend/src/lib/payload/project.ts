@@ -54,7 +54,7 @@ export interface CoverageSource {
  * file and fails if it and the contract disagree, which is what stops the two
  * halves of one payload drifting across two languages.
  */
-export const VIEW_VERSION = '2026-11-11';
+export const VIEW_VERSION = '2026-11-28';
 
 /** How many publisher names a served item may carry.
  *
@@ -149,7 +149,10 @@ export const ITEM_FIELDS: readonly string[] = [
 	'lenses',
 	'same_story_as',
 	'covered_by',
-	'also_ran_earlier'
+	'also_ran_earlier',
+	'article_kind',
+	'sentiment',
+	'stances'
 ];
 
 // The four `ItemVisual` reads. Missing kinds preserve the legacy chart path.
