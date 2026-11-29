@@ -234,7 +234,9 @@ does not validate output.
    [`council_publish.py`](../../../backend/utilities/council_publish.py),
    [`digest_publish.py`](../../../backend/utilities/digest_publish.py),
    [`record_publish.py`](../../../backend/utilities/record_publish.py) for
-   measure, validate and vector backfill, and
+   measure, validate and vector backfill,
+   [`record_pages_publication.py`](../../../backend/utilities/record_pages_publication.py)
+   for Pages publication run outcomes,
    [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py),
    or [`encoder_publish.py`](../../../backend/utilities/encoder_publish.py) for
    a comparison's replaceable files.

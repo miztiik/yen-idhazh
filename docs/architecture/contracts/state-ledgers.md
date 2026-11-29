@@ -1,6 +1,6 @@
 # The ledgers under state/
 
-**Last Updated**: 2026-10-29
+**Last Updated**: 2026-11-29
 
 `state/` is the only memory this pipeline has. Every run starts on a fresh machine with a fresh checkout, so anything one run needs to tell the next is committed (CLAUDE.md Guardrail #1). This page says what each committed ledger answers and why it files at the grain it does.
 
@@ -37,6 +37,8 @@ A window lets the reader name the files it wants and skip the rest. Without one 
 | `state/raw/feed-ingest-plan/selected-articles/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which metadata, scores and assignments did one selection produce? No article bodies | raw and compact | named run/day |
 | `state/raw/feed-ingest-plan/feed-health-state/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What actual work did one run/attempt/feed do on this UTC day? | raw and compact | independent lifecycle, reliability and request windows |
 | `state/raw/feed-ingest-plan/plan-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did one execution finish, including empty or partial results? | raw and compact | named run/day |
+| `state/raw/pages-publications/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did each Pages publication run decide, build, and deploy (including skips, cancellations, and failures)? | raw and compact | Operations window (31d daily + 3m monthly) |
+| `state/raw/live-telemetry-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How many ledgers did each Live telemetry run pack, skip, or set aside? | raw and compact | Operations window (31d daily + 3m monthly) |
 
 The seen ledger has no published mirror at all, so unlike the two health ledgers there is no second grain anywhere near it.
 

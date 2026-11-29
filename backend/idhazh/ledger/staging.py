@@ -261,6 +261,22 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         symbol="idhazh.council.session._collect",
         job_labels=frozenset(),
     ),
+    LedgerName.PAGES_PUBLICATIONS: LedgerStaging(
+        writer=(
+            "utilities.record_pages_publication.record_pages_publication, called by the "
+            "final record job in pages.yml through the ledger door"
+        ),
+        symbol="utilities.record_pages_publication.record_pages_publication",
+        job_labels=frozenset(),
+    ),
+    LedgerName.LIVE_TELEMETRY_RUNS: LedgerStaging(
+        writer=(
+            "Live telemetry workflow records each snapshot run through the ledger door "
+            "outside digest.yml; writer lands with the live-telemetry.yml record step"
+        ),
+        symbol=None,
+        job_labels=frozenset(),
+    ),
 }
 
 

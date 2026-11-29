@@ -148,6 +148,19 @@ def test_the_legacy_judge_file_acquires_diagnostic_defaults_without_a_new_stamp(
     assert legacy.thresholds.model_dump() == raw["thresholds"]
 
 
+@pytest.mark.parametrize("explicit_null", [False, True], ids=["missing", "null"])
+def test_legacy_judge_configs_leave_the_lower_taper_disabled(
+    tmp_path: Path, explicit_null: bool,
+) -> None:
+    draw = committed("draw")
+    del draw["lower_slice_edge_ratio"]
+    if explicit_null:
+        draw["lower_slice_edge_ratio"] = None
+    declaration(tmp_path, draw=draw)
+
+    assert judge_settings.load(tmp_path).draw.lower_slice_edge_ratio is None
+
+
 @pytest.mark.parametrize(
     "key", ["draw", "thresholds", "flush_every_pairs", "judge_temperature", "version"]
 )
@@ -168,6 +181,9 @@ def test_a_missing_owned_knob_is_refused_at_the_judge_reader(tmp_path: Path, key
         ("draw", {"thin_band_half_width": 0.005}, "whole number of"),
         ("draw", {"thin_slices_each_end": 6}, "thin_slices_each_end"),
         ("draw", {"coarse_slice_width": 0.035}, "whole number of"),
+        ("draw", {"lower_slice_edge_ratio": 0.0}, "lower_slice_edge_ratio"),
+        ("draw", {"lower_slice_edge_ratio": 1.01}, "lower_slice_edge_ratio"),
+        ("draw", {"lower_slice_edge_ratio": True}, "lower_slice_edge_ratio"),
         ("draw", {"slice_overflow_factor": 0.99}, "slice_overflow_factor"),
         ("draw", {"min_pairs_per_slice": 0}, "min_pairs_per_slice"),
         (

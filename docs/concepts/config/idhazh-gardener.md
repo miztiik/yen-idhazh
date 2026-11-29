@@ -221,7 +221,7 @@ matrix.
 
 | Key | Committed | What it decides |
 | --- | --- | --- |
-| `window` | `{unit: days, value: 60}` | How many days of history a squash keeps |
+| `window` | `{unit: days, value: 7}` | How many days of history a squash keeps |
 | `every_days` | `30` | How many whole days apart two squashes may run |
 | `push_attempts` | `3` | How many pushes one run makes in all. Git refuses a push when `main` moved after the run read it, and each refusal is followed by the whole squash again on the new tip. After the last refusal the run is not recorded, so the squash is due again at the next daily wake |
 | `push_retry_delay_seconds` | `60` | How long a run waits after a refused push before it fetches `main` and squashes again |
@@ -236,7 +236,7 @@ and a copy left in `config/idhazh.json` is now refused by name, pointing here.
 fits.** A run pays for its clone and its install once, then for one whole squash
 a push and one wait before each push after the first. So three pushes fit the
 history job's 30 minutes only while one squash takes under about 8 minutes on
-the runner. A squash replays every commit after its boundary - about 4,800 when
+the runner. A squash replays every commit after its boundary - about 560 when
 the window is full, at September 2026's rate of about 80 commits a day - and that
 replay has not been timed on a runner. The first due run's step time is the
 measurement that settles it. A job stopped at its timeout has pushed nothing and

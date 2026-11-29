@@ -130,7 +130,7 @@ def select(
     for pair in pairs:
         held[grid.index_of(pair.score)].append(pair)
         available += 1
-    takes = allocate(grid.slices, [len(pool) for pool in held], draw=draw)
+    takes = allocate(grid, [len(pool) for pool in held], draw=draw)
     order = draw_order_of(date=date, stamp=stamp)
     chosen: list[DrawnPair] = []
     for one, pool, count in zip(grid.slices, held, takes, strict=True):
