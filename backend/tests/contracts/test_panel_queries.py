@@ -22,6 +22,8 @@ from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.item_health import COLUMN_READERS as ITEM_READERS
 from idhazh.contracts.item_health import MACHINE_CELLS_RENAMED, UNREAD_CELLS, ItemHealthRow
 from idhazh.contracts.ledgers import LedgersConfig
+from idhazh.contracts.live_telemetry_run import LiveTelemetryRunRow
+from idhazh.contracts.pages_publication import PagesPublicationRow
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.story_similarity_diagnostics import (
     MAX_SCORE_BINS,
@@ -79,7 +81,12 @@ EXPECTED_NAMES: Final = {
         "judgeHistoryQuery", "judgeDayQuery", "judgeDrawTrialQuery", "judgePairTrialQuery", "judgeCutoffTrialQuery",
         "judgePoolTrialQuery",
     ),
-    "operations": ("councilRunsQuery", "gardenerWakeQuery"),
+    "operations": (
+        "councilRunsQuery",
+        "gardenerWakeQuery",
+        "pagesPublicationsQuery",
+        "liveTelemetryRunsQuery",
+    ),
     "window": (),
 }
 
@@ -138,6 +145,16 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     "councilRunsQuery": (
         "date", "run_id", "attempt", "judge_id", "started_at", "evaluation_step",
         "work_part_index", "work_part_count", "outcome",
+    ),
+    "pagesPublicationsQuery": (
+        "date", "workflow_run_id", "workflow_run_attempt", "trigger_event", "recorded_at_utc",
+        "publish_decided", "decision_reason", "outcome", "decide_conclusion",
+        "build_conclusion", "deploy_conclusion", "site_bytes", "site_files",
+    ),
+    "liveTelemetryRunsQuery": (
+        "date", "workflow_run_id", "workflow_run_attempt", "trigger_event", "recorded_at_utc",
+        "status", "consented_ledger_count", "ledgers_packed", "ledgers_changed",
+        "set_aside_count", "failed_ledger_count",
     ),
     "judgeDayQuery": (
         "date", "run_id", "attempt", "pairs_drawn", "pairs_returned",
@@ -244,6 +261,8 @@ def row_columns() -> dict[str, tuple[str, ...]]:
     return {
         "council-run-records": tuple(dict.fromkeys((*CouncilRunRecord.model_fields, *RowIdentity.model_fields))),
         "gardener": tuple(CollectionPruneRow.model_fields),
+        "pages-publications": tuple(PagesPublicationRow.model_fields),
+        "live-telemetry-runs": tuple(LiveTelemetryRunRow.model_fields),
         "run-shards": tuple(RunShards.model_fields),
         "item-health": (*ItemHealthRow.csv_columns(), "attempt"),
         "host-fingerprint": (*HostFingerprintRow.csv_columns(), "attempt", "unit_id"),
@@ -457,7 +476,13 @@ def test_word_and_machine_renames_are_the_actual_contract_mappings() -> None:
 def test_query_span_and_fetch_predicate_match_the_panel_contracts() -> None:
     queries = load_queries()
     assert {query.name for query in queries if query.span == "widest"} == {
-        "runShardsQuery", "platformMixQuery", "servingSpeedQuery", "councilRunsQuery", "gardenerWakeQuery"
+        "runShardsQuery",
+        "platformMixQuery",
+        "servingSpeedQuery",
+        "councilRunsQuery",
+        "gardenerWakeQuery",
+        "pagesPublicationsQuery",
+        "liveTelemetryRunsQuery",
     }
     assert {query.name for query in queries if query.span == "newest-day"} == {
         "runTimelineQuery",

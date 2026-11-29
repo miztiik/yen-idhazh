@@ -58,7 +58,7 @@ export interface OrderedRamp {
  * lightness, which is what makes a rank readable by eye. The shares rise evenly
  * from `floor` at the weakest step to the whole token at the strongest.
  */
-function stepColour(token: ChartToken, step: number, stops: number, floor: number): string {
+export function stepColour(token: ChartToken, step: number, stops: number, floor: number): string {
 	const share = stops === 1 ? 100 : Math.round((floor + ((1 - floor) * (step - 1)) / (stops - 1)) * 100);
 	return share === 100
 		? `var(${token})`

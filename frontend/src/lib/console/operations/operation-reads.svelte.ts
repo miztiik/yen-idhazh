@@ -5,7 +5,12 @@ import type { CompactWriteRequest, CompactWriteTrack } from '../../data/compact-
 import { compactWrites } from '../../data/ledger';
 import { readSession } from '../../data/read-session';
 import type { QueryStanding } from '../query-state';
-import { councilRunsQuery, gardenerWakeQuery } from '../queries/operations';
+import {
+	councilRunsQuery,
+	gardenerWakeQuery,
+	liveTelemetryRunsQuery,
+	pagesPublicationsQuery
+} from '../queries/operations';
 import { heldSlice, rangeFor, retryAsks, routeReach, sliceOnce, type Range } from '../queries/window';
 import type { Answer } from '../voices/record';
 
@@ -16,13 +21,21 @@ interface PackReading {
 	state: 'ok' | 'unreachable';
 	track: CompactWriteTrack;
 }
-type ReportQuery = typeof councilRunsQuery | typeof gardenerWakeQuery;
+type ReportQuery =
+	| typeof councilRunsQuery
+	| typeof gardenerWakeQuery
+	| typeof pagesPublicationsQuery
+	| typeof liveTelemetryRunsQuery;
 const reportReaders = {
 	[councilRunsQuery.name]: (range: Range) => sliceOnce(councilRunsQuery, range),
-	[gardenerWakeQuery.name]: (range: Range) => sliceOnce(gardenerWakeQuery, range)
+	[gardenerWakeQuery.name]: (range: Range) => sliceOnce(gardenerWakeQuery, range),
+	[pagesPublicationsQuery.name]: (range: Range) => sliceOnce(pagesPublicationsQuery, range),
+	[liveTelemetryRunsQuery.name]: (range: Range) => sliceOnce(liveTelemetryRunsQuery, range)
 };
 
 export function useOperationReads(request: CompactWriteRequest) {
+	let pages = $state.raw(pending);
+	let liveTelemetry = $state.raw(pending);
 	let council = $state.raw(pending);
 	let gardener = $state.raw(pending);
 	let packs = $state.raw<Partial<Record<Period, PackReading>>>({});
@@ -32,14 +45,14 @@ export function useOperationReads(request: CompactWriteRequest) {
 		return reading ? [[period, reading.track] as const] : [];
 	})));
 	const writeAnswers = $derived(COMPACT_PERIODS.map((period): QueryStanding => packs[period] ?? 'pending'));
-	const answers = $derived([council.answer, gardener.answer, ...writeAnswers]);
+	const answers = $derived([pages.answer, liveTelemetry.answer, council.answer, gardener.answer, ...writeAnswers]);
 	const busy = $derived(answers.includes('pending'));
 
 	function readReport(query: ReportQuery, publish: (next: OperationReading) => void) {
 		const session = readSession();
 		publish(pending);
 		async function read(): Promise<OperationReading | null> {
-			const reach = await routeReach([query.ledger]);
+			const reach = await routeReach([query.ledger], 'live' in query && query.live === true);
 			if (!mounted || session !== readSession()) return null;
 			const requestRange = rangeFor(query, request.days, reach, request.presets);
 			if ('from' in requestRange) {
@@ -83,10 +96,14 @@ export function useOperationReads(request: CompactWriteRequest) {
 		}
 	}
 
+	const readPages = () => readReport(pagesPublicationsQuery, (next) => { pages = next; });
+	const readLiveTelemetry = () => readReport(liveTelemetryRunsQuery, (next) => { liveTelemetry = next; });
 	const readCouncil = () => readReport(councilRunsQuery, (next) => { council = next; });
 	const readGardener = () => readReport(gardenerWakeQuery, (next) => { gardener = next; });
 	onMount(() => {
 		mounted = true;
+		readPages();
+		readLiveTelemetry();
 		readCouncil();
 		readGardener();
 		readPacks(COMPACT_PERIODS);
@@ -94,6 +111,8 @@ export function useOperationReads(request: CompactWriteRequest) {
 	});
 
 	return {
+		get pages() { return pages; },
+		get liveTelemetry() { return liveTelemetry; },
 		get council() { return council; },
 		get gardener() { return gardener; },
 		get tracks() { return tracks; },
@@ -103,6 +122,14 @@ export function useOperationReads(request: CompactWriteRequest) {
 			readPacks(COMPACT_PERIODS.filter((period) => (tracks[period]?.issues.length ?? 0) > 0));
 		},
 		retry() {
+			if (pages.answer !== 'pending' && pages.answer.state === 'unreachable') {
+				retryAsks([pagesPublicationsQuery]);
+				readPages();
+			}
+			if (liveTelemetry.answer !== 'pending' && liveTelemetry.answer.state === 'unreachable') {
+				retryAsks([liveTelemetryRunsQuery]);
+				readLiveTelemetry();
+			}
 			if (council.answer !== 'pending' && council.answer.state === 'unreachable') {
 				retryAsks([councilRunsQuery]);
 				readCouncil();

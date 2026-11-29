@@ -43,9 +43,9 @@ export interface LedgerReader {
 	question: ReturnType<typeof questionReader>;
 	compactWrites(request: CompactWriteRequest): ReturnType<ReturnType<typeof compactWriteReader>['activity']>;
 	compactPeriod(ledger: LedgerName, period: Period, covers: string, limits: Pick<CompactWriteRequest, 'maxFiles' | 'maxBytes'>): ReturnType<ReturnType<typeof compactWriteReader>['period']>;
-	slice(ledger: LedgerName, options: SliceOptions): Promise<SliceResult>;
+	slice(ledger: LedgerName, options: SliceOptions, live?: boolean): Promise<SliceResult>;
 	tokenDeviations(from: DateStamp, to: DateStamp, options: TokenDeviationOptions): Promise<SliceResult>;
-	ledgerReach(ledger: LedgerName): Promise<LedgerReach>;
+	ledgerReach(ledger: LedgerName, live?: boolean): Promise<LedgerReach>;
 	ask(options: AskOptions): Promise<AskResult>;
 	askCost(ledgers: readonly LedgerName[], from: DateStamp, to: DateStamp): Promise<SpanCost>;
 	askColumns(ledgers: readonly LedgerName[], from: DateStamp, to: DateStamp, maxFetchBytes: number, maxFiles: number): Promise<Column[]>;
@@ -97,11 +97,11 @@ export function createLedgerReader(
 		question,
 		compactWrites: (request) => writeReader().activity(request),
 		compactPeriod: (ledger, period, covers, limits) => writeReader().period(ledger, period, covers, limits),
-		slice: (ledger, options) => readSlice(keeper(), ledger, options),
+		slice: (ledger, options, live = false) => readSlice(keeper(), ledger, options, undefined, live ? liveKeeper() : undefined),
 		tokenDeviations: (from, to, options) => readSlice(keeper(), 'item-health', {
 			columns: TOKEN_HISTORY_COLUMNS, from, to
 		}, options),
-		ledgerReach: (ledger) => readReach(keeper(), ledger),
+		ledgerReach: (ledger, live = false) => readReach(keeper(), ledger, live ? liveKeeper() : undefined),
 		ask: (options) => readAsk(compactKeeper(), options, liveKeeper()),
 		askCost: (ledgers, from, to) => readAskCost(compactKeeper(), ledgers, from, to, false, liveKeeper()),
 		askColumns: (ledgers, from, to, maxFetchBytes, maxFiles) => readColumns(compactKeeper(), ledgers, from, to, maxFetchBytes, maxFiles, liveKeeper()),
@@ -126,7 +126,9 @@ export function createLedgerReader(
 
 let configuredReader: LedgerReader | null = null;
 function panelReader(): LedgerReader { return configuredReader ??= createLedgerReader(configuredCatalog); }
-export function slice(ledger: LedgerName, options: SliceOptions): Promise<SliceResult> { return panelReader().slice(ledger, options); }
+export function slice(ledger: LedgerName, options: SliceOptions, live = false): Promise<SliceResult> {
+	return panelReader().slice(ledger, options, live);
+}
 export function compactWrites(request: CompactWriteRequest) { return panelReader().compactWrites(request); }
 export function compactPeriod(ledger: LedgerName, period: Period, covers: string, limits: Pick<CompactWriteRequest, 'maxFiles' | 'maxBytes'>) {
 	return panelReader().compactPeriod(ledger, period, covers, limits);
@@ -134,7 +136,9 @@ export function compactPeriod(ledger: LedgerName, period: Period, covers: string
 export function tokenDeviations(from: DateStamp, to: DateStamp, options: TokenDeviationOptions): Promise<SliceResult> {
 	return panelReader().tokenDeviations(from, to, options);
 }
-export function ledgerReach(ledger: LedgerName): Promise<LedgerReach> { return panelReader().ledgerReach(ledger); }
+export function ledgerReach(ledger: LedgerName, live = false): Promise<LedgerReach> {
+	return panelReader().ledgerReach(ledger, live);
+}
 export function ask(options: AskOptions): Promise<AskResult> { return panelReader().ask(options); }
 export function askCost(ledgers: readonly LedgerName[], from: DateStamp, to: DateStamp): Promise<SpanCost> { return panelReader().askCost(ledgers, from, to); }
 export function askColumns(ledgers: readonly LedgerName[], from: DateStamp, to: DateStamp, maxFetchBytes: number, maxFiles: number): Promise<Column[]> { return panelReader().askColumns(ledgers, from, to, maxFetchBytes, maxFiles); }

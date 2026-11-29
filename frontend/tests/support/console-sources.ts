@@ -33,7 +33,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'empty.ts', 'EmptyState.svelte', 'Flow.svelte', 'flow.ts', 'model-rule.ts', 'motion.ts', 'ordered-colour.ts',
 		'overlapTimeline.ts', 'paired.ts', 'PairedScatter.svelte', 'pairedScatter.ts',
 		'PartsOfOne.svelte', 'partsOfOne.ts', 'PrecisionRecall.svelte', 'precisionRecall.ts', 'rankedList.ts',
-		'RunSeries.svelte', 'runSeries.ts', 'scale.ts', 'ScoreIntervals.svelte', 'scoreIntervals.ts', 'TileStrip.svelte', 'tileStrip.ts'
+		'RunSeries.svelte', 'runSeries.ts', 'scale.ts', 'ScoreIntervals.svelte', 'scoreIntervals.ts', 'StatusBlocks.svelte', 'statusBlocks.ts', 'TileStrip.svelte', 'tileStrip.ts'
 	],
 	'src/lib/components': [
 		'ArchiveSearch.svelte', 'ChartReadout.svelte', 'ChoiceTiles.svelte',
@@ -68,7 +68,10 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'item-time-split.ts', 'query-groups.ts', 'record-window.ts', 'run-health.ts', 'slowest-articles.ts',
 		'run-timeline.ts', 'site-cost-per-item.ts', 'stage-timings.ts', 'visual-attempts.ts', 'visual-refusals.ts'
 	],
-	'src/lib/console/operations': ['GardenerActivity.svelte', 'GardenerTaskReports.svelte', 'gardener-activity.ts', 'gardener-reports.ts', 'operation-reads.svelte.ts'],
+	'src/lib/console/operations': [
+		'GardenerActivity.svelte', 'GardenerTaskReports.svelte', 'LiveTelemetryPanel.svelte', 'PagesPublicationPanel.svelte',
+		'gardener-activity.ts', 'gardener-reports.ts', 'live-telemetry.ts', 'operation-reads.svelte.ts', 'pages-publication.ts', 'status-block-rules.ts'
+	],
 	'src/lib/console/model': [
 		'rows.ts', 'call-ending.ts', 'faithfulness.ts', 'summary-length.ts',
 		'model-throughput.ts', 'model-rule.ts', 'cost.ts', 'item-cost.ts', 'ItemCost.svelte', 'Query.svelte', 'Series.svelte',
@@ -97,7 +100,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	],
 	'src/lib/data': [
 		'ask-reader.ts', 'compact-file-writes.ts', 'compact-index.ts', 'compact-write-footer.ts', 'configured-catalog.ts', 'engine.ts', 'fetched-bytes.ts', 'host-fingerprint.ts', 'ledger-catalog.ts', 'ledger-columns.ts',
-		'ledger-reach.ts', 'ledger.ts', 'page-keeper.ts', 'read-session.ts', 'site-window.ts',
+		'ledger-reach.ts', 'ledger.ts', 'live-index.ts', 'live-overlay.ts', 'page-keeper.ts', 'read-session.ts', 'site-window.ts',
 		'slice-query.ts', 'slice-reader.ts', 'slice-shapes.ts', 'slice.ts', 'statement.ts'
 	],
 	'src/lib/icons': ['generated.ts', 'Icon.svelte'],

@@ -3,9 +3,22 @@
     {
       "id": "workflow-and-upkeep",
       "title": "",
-      "panels": ["council-runs", "gardener-activity"]
+      "panels": ["pages-publication", "live-telemetry", "council-runs", "gardener-activity"]
     }
   ],
-  "judged": ["council-runs", "gardener-activity"],
-  "knobs": {}
+  "judged": ["pages-publication", "live-telemetry", "council-runs", "gardener-activity"],
+  "knobs": {
+    "status_blocks_box_max_px": 8,
+    "status_blocks_box_min_px": 4,
+    "status_blocks_micro_box_min_px": 3,
+    "status_blocks_max_sub_cols": 8,
+    "status_blocks_min_block_slot_px": 5,
+    "status_blocks_max_plot_height_px": 168,
+    "status_blocks_min_plot_height_px": 80,
+    "status_blocks_slider_below_slot_px": 12,
+    "status_blocks_top_pad_px": 8,
+    "status_blocks_axis_band_px": 26,
+    "live_colour_stops": 4,
+    "live_colour_floor_share": 0.45
+  }
 }

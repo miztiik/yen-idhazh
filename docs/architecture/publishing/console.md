@@ -74,7 +74,7 @@ legible, tables must fit their container, and titles must use plain words.
 | Path | Label | What it answers |
 | --- | --- | --- |
 | `/console/` | **Pipelines** | Did the runs work, and what did each stage cost? |
-| `/console/operations/` | **Operations** | What steps did Council report, and what did Gardener write, defer or repair? |
+| `/console/operations/` | **Operations** | When did Pages publish, how many ledgers did Live telemetry pack, what did Council report, and what did Gardener write, defer or repair? |
 | `/console/machine/` | **Hardware** | Which hardware ran the work, and how much did it vary? |
 | `/console/model/` | **Summaries** | What was written, how long did it take, and what went wrong? |
 | `/console/judgement/` | **Judgement** | Which stories did the day merge, and where is the merge line relative to pairs marked as separate stories? |

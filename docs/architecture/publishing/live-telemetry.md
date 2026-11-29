@@ -67,10 +67,14 @@ branch.
      workflow uses the default `GITHUB_TOKEN`, so pushes to the live branch
      never trigger CI or site workflows.
 
-3. **Data explorer live overlay (`frontend/src/lib/data/`)**:
+3. **Data explorer and Operations live overlay (`frontend/src/lib/data/`)**:
    - `frontend/src/lib/data/live-index.ts` mirrors `LiveIndex`,
      `LiveLedgerRecord`, `LiveDayEntry`, and `LIVE_INDEX_STAMP`, held in step
      by `backend/tests/contracts/test_frontend_index_shapes.py`.
+   - `frontend/src/lib/data/live-overlay.ts` shares `readLiveIndexFrom`,
+     `liveDataPath`, and `eligibleLiveDays` across Data explorer (`ask-reader.ts`)
+     and opt-in panel slices (`ledger-reach.ts`, `slice-reader.ts`, used by
+     Operations' `pages-publications` and `live-telemetry-runs` panels).
    - `fetched-bytes.ts` (`liveBytes`) fetches `live/index.json` and live
      Parquet files from `ledger.live_base_url` with `cache: 'no-store'` and no
      direct range address; only fetched buffers reach DuckDB-Wasm.
