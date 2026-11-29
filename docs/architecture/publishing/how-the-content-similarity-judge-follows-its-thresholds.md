@@ -238,11 +238,22 @@ night's pairs in each slice and the budget, and gives each slice a whole number.
    that holds fewer pairs than its ceiling - including a short lightly sampled end or a
    sparse interior bucket - never hands leftover pairs to another bucket. Sparse nights
    therefore draw fewer than `draw.pair_budget` pairs rather than padding busier buckets.
-3. **Inside a bucket, slices share the ceiling evenly up to a relative per-slice cap.**
+3. **Each slice is limited by its pool and a relative per-slice cap.**
    Before sharing ceiling `B` across `k` slices, each slice pool is capped at
    `ceil((B / k) * draw.slice_overflow_factor)`. At the committed `1.5`, a sibling slice
    can absorb up to 1.5x the bucket's average share when neighbors are sparse (12 in
    `upper_thin` and 8 in `lower_thin` at 150 pairs) without exceeding `B`.
+4. **Only the lower bucket can favor its center.** When the ratio is set, reserve
+   one draw for each nonempty slice in the funded bucket. Measure each slice
+   midpoint's distance from the realized lower center and divide by the span from
+   that center to the outer edge on the midpoint's side. Start at weight 1 and
+   subtract that fraction of the drop from 1 to `draw.lower_slice_edge_ratio`,
+   then multiply by the actual slice width. Divide the remaining draws in
+   proportion to those weights; give leftover whole draws to the largest
+   fractional shares first, lowest score first on a tie. Reapportion draws a
+   slice could not take only among lower slices with room. With an absent or
+   null ratio, the lower bucket uses the legacy even split. The other buckets
+   always use the even split.
 
 At the committed settings, on a night where every slice holds at least its share, the 150
 pairs fall like this:
@@ -250,7 +261,7 @@ pairs fall like this:
 | Bucket | Pairs a slice, lowest slice first | Pairs |
 | --- | --- | ---: |
 | `fully_dissimilar` | 8 | 8 |
-| `lower_thin` | 5, 5, 5, 5, 5, 5 | 30 |
+| `lower_thin` | 3, 5, 7, 7, 5, 3 (previously 5 each) | 30 |
 | `middle_coarse` | 15 | 15 |
 | `upper_thin` | 8, 8, 8, 8, 8, 8, 7, 7, 7, 7, 7, 7 | 90 |
 | `fully_similar` | 7 | 7 |
@@ -909,8 +920,9 @@ The numbers live in
 [config/judges/content-similarity-judge.json](../../../config/judges/content-similarity-judge.json),
 declared and checked by
 [the knobs contract](../../../backend/idhazh/contracts/knobs/content_similarity_judge.py),
-and changed only by an edit that bumps the file's `version` to the UTC date of the
-edit. The `draw` defaults are labelled estimates: a replay of the eight nights from
+and changed only by an edit that sets the file's `version` to the UTC date of the
+edit. Edits on the same UTC day share a revision date. The `draw` defaults are labelled
+estimates: a replay of the eight nights from
 2026-11-09 to 2026-11-16 showed each one spends its whole budget of 150, and only real
 nights show how much evidence each threshold needs. The original `thresholds` settings
 beyond the starts came from a simulation over the replayed pools of those nights, when
@@ -923,6 +935,7 @@ nothing below 0.88 had been judged.
 | `draw.thin_band_half_width` | 0.06 | Half-width either side of each sampling center, a whole number of thin slices |
 | `draw.coarse_slice_width` | 0.04 | Coarse slice width, a whole number of thin slices |
 | `draw.bucket_weights` | 5, 20, 10, 60, 5 | Relative weights for `fully_dissimilar`, `lower_thin`, `middle_coarse`, `upper_thin` and `fully_similar` |
+| `draw.lower_slice_edge_ratio` | 0.25 (even split if omitted or null) | Lower band's edge weight relative to its center, greater than zero and at most one; changes no bucket's budget |
 | `draw.slice_overflow_factor` | 1.5 | Multiplier on each bucket's average per-slice share (`ceil((B / k) * factor)`) capping sibling absorption inside a bucket |
 | `draw.min_pairs_per_slice` | 3 | Target minimum planned pairs per slice in funded multi-slice buckets; smaller budgets coarsen slice steps while retaining the centers as edges when two slices fit |
 | `draw.thresholds_lookback_days` | 14 | How old the newest threshold-history row may be |
@@ -1040,6 +1053,15 @@ helper (`DrawConfig.bucket_budgets()`), leaving unspent bucket capacity unused, 
 each slice at `ceil((B / k) * draw.slice_overflow_factor)`, and auto-coarsening funded
 multi-slice buckets from `draw.min_pairs_per_slice` make every ceiling and slice count
 scale from config with no fixed pair floor or crash at small budgets.
+
+**Closer lower slices give more evidence about the current boundary, not a larger draw.**
+Moving draws from the outer lower slices toward the current center gives the Judge more
+observations where a nearby lower move would change the verdict evidence. The outer
+slices give up some coverage, but still contribute when populated and funded. Computing
+the [split](#how-many-pairs-each-slice-gives) from the realized grid makes it follow a
+moving center or a coarser slice layout without changing pool scoring, the Assembly floor
+or the shape of the saved draw. This changes planned observations, not how many usable
+verdicts will actually come back.
 
 **The upper band measures the score at which Assembly acts.** Rounding its center to
 the old grid would move observations away from a real publication decision whenever

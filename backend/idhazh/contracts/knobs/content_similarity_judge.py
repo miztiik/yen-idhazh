@@ -107,6 +107,18 @@ class DrawConfig(Model):
         ),
     )
     bucket_weights: DrawBucketWeights
+    lower_slice_edge_ratio: float | None = Field(
+        default=None,
+        strict=True,
+        gt=0.0,
+        le=1.0,
+        allow_inf_nan=False,
+        exclude_if=lambda value: value is None,
+        description=(
+            "Lower-band weight at either outer edge relative to the center, before weighting "
+            "by slice width. Omission or null keeps the even per-slice allocation."
+        ),
+    )
     slice_overflow_factor: float = Field(
         default=1.0,
         ge=1.0,

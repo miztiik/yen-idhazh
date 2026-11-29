@@ -1,18 +1,17 @@
 """How many pairs does each slice give tonight's budget?
 
-Pure integer arithmetic over the slices and how many pairs each one held. Nothing here sees
-a pair, a score or a file, so the same pools and the same settings always give the same
-takes.
+Exact arithmetic over the slice grid and how many pairs each slice held. Nothing here sees
+a pair or a file, so the same grid, pools and settings always give the same takes.
 
 **Every bucket has a strict planned ceiling.** `draw.bucket_budgets()` splits `pair_budget`
 across all five buckets by largest remainder. A bucket that holds fewer pairs than its
 ceiling leaves the unspent pairs unused rather than padding other buckets, so sparse nights
 cleanly draw fewer than `pair_budget` pairs.
 
-**Inside a bucket, slices share the ceiling evenly up to a relative per-slice cap.** Before
-sharing a bucket's ceiling `B` across its `k` slices, each slice pool is capped at
-`ceil((B / k) * slice_overflow_factor)` so sibling slices cannot absorb unbounded excess
-when neighbors are sparse.
+**Inside a bucket, slices share the ceiling up to a relative per-slice cap.** Before sharing
+a bucket's ceiling `B` across its `k` slices, each slice pool is capped at
+`ceil((B / k) * slice_overflow_factor)`. Slices share evenly except when a configured taper
+gives more of the lower bucket's ceiling to slices near its center.
 """
 
 from __future__ import annotations
@@ -23,7 +22,7 @@ from fractions import Fraction
 
 from idhazh.contracts.knobs.content_similarity_judge import DrawConfig
 from idhazh.contracts.story_similarity_pair_verdict import PairBucket
-from idhazh.similarity.slices import Slice
+from idhazh.similarity.slices import Slice, SliceGrid
 
 
 def per_slice_cap(budget: int, slice_count: int, *, overflow_factor: float) -> int:
@@ -33,14 +32,15 @@ def per_slice_cap(budget: int, slice_count: int, *, overflow_factor: float) -> i
     return math.ceil(Fraction(budget, slice_count) * Fraction(str(overflow_factor)))
 
 
-def allocate(slices: Sequence[Slice], pools: Sequence[int], *, draw: DrawConfig) -> tuple[int, ...]:
-    """How many pairs to take from each slice, one number per slice in the order given.
+def allocate(grid: SliceGrid, pools: Sequence[int], *, draw: DrawConfig) -> tuple[int, ...]:
+    """How many pairs to take from each slice, one number per slice in score order.
 
     `pools` is how many pairs each slice held tonight. An unfunded bucket (`budget == 0`)
     takes zero pairs. A funded bucket refuses a slice list whose non-empty slices exceed its
     ceiling, because a slice that quietly took zero would be filed under no chance; grids
     built by `slice_grid(..., draw=draw)` auto-coarsen so that refusal cannot occur.
     """
+    slices = grid.slices
     if len(slices) != len(pools):
         raise ValueError("one pool is needed for each slice")
     members = {
@@ -48,6 +48,7 @@ def allocate(slices: Sequence[Slice], pools: Sequence[int], *, draw: DrawConfig)
         for bucket in PairBucket
     }
     budgets = draw.bucket_budgets()
+    edge_ratio = draw.lower_slice_edge_ratio
     takes = [0] * len(slices)
 
     for bucket in PairBucket:
@@ -67,9 +68,58 @@ def allocate(slices: Sequence[Slice], pools: Sequence[int], *, draw: DrawConfig)
             )
         cap = per_slice_cap(budget, len(indices), overflow_factor=draw.slice_overflow_factor)
         effective_pools = [min(pool, cap) for pool in bucket_pools]
-        for index, count in zip(indices, share_out(budget, effective_pools), strict=True):
+        if bucket is PairBucket.LOWER_THIN and edge_ratio is not None:
+            weights = _lower_slice_weights(
+                [slices[index] for index in indices],
+                anchor=grid.lower_anchor, slice_width=draw.slice_width, edge_ratio=edge_ratio,
+            )
+            bucket_takes = _share_weighted(budget, effective_pools, weights)
+        else:
+            bucket_takes = share_out(budget, effective_pools)
+        for index, count in zip(indices, bucket_takes, strict=True):
             takes[index] = count
     return tuple(takes)
+
+
+def _lower_slice_weights(
+    slices: Sequence[Slice], *, anchor: float, slice_width: float, edge_ratio: float,
+) -> list[Fraction]:
+    """Weight each width by the linear taper at its midpoint on that side of the anchor."""
+    # Lower edges are fixed-grid ticks. Recover the ticks before computing remainders
+    # so mirror slices tie even when their edges cannot be represented exactly as floats.
+    per_unit = round(1.0 / slice_width)
+    center = round(anchor * per_unit)
+    edges = [(round(one.low * per_unit), round(one.high * per_unit)) for one in slices]
+    below_span, above_span = center - edges[0][0], edges[-1][1] - center
+    fade = 1 - Fraction(str(edge_ratio))
+    weights = []
+    for low, high in edges:
+        twice_offset = low + high - 2 * center
+        span = below_span if twice_offset < 0 else above_span
+        distance = Fraction(abs(twice_offset), 2 * span)
+        weights.append((high - low) * (1 - fade * distance))
+    return weights
+
+
+def _share_weighted(budget: int, pools: Sequence[int], weights: Sequence[Fraction]) -> list[int]:
+    """Reserve one per populated slice, then split by largest remainder within capacity."""
+    takes = [int(pool > 0) for pool in pools]
+    remaining = min(budget, sum(pools)) - sum(takes)
+    while remaining:
+        open_slices = [index for index, pool in enumerate(pools) if takes[index] < pool]
+        weight_sum = sum(weights[index] for index in open_slices)
+        quotas = {index: remaining * weights[index] / weight_sum for index in open_slices}
+        shares = {index: math.floor(quota) for index, quota in quotas.items()}
+        by_remainder = sorted(open_slices, key=lambda index: (shares[index] - quotas[index], index))
+        for index in by_remainder[:remaining - sum(shares.values())]:
+            shares[index] += 1
+
+        remaining = 0
+        for index, share in shares.items():
+            taken = min(share, pools[index] - takes[index])
+            takes[index] += taken
+            remaining += share - taken
+    return takes
 
 
 def share_out(budget: int, pools: Sequence[int]) -> list[int]:

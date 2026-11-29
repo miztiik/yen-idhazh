@@ -238,9 +238,10 @@ def test_each_slice_gives_the_number_the_allocation_names_and_the_row_says_what_
     straddling lower, coarse and straddling upper slices, and 7 to the similar end. Each pair
     says how many its slice held and how many the draw took.
     """
-    drawn = select(a_night_of_pairs(), grid=GRID, draw=DRAW, date=DATE, stamp=stamp())
+    pairs = a_night_of_pairs()
+    drawn = select(pairs, grid=GRID, draw=DRAW, date=DATE, stamp=stamp())
 
-    expected = [8, *[5] * 6, *[5] * 3, *[8] * 6, *[7] * 6, 7]
+    expected = [8, 3, 5, 7, 7, 5, 3, *[5] * 3, *[8] * 6, *[7] * 6, 7]
     assert [taken_by_slice(drawn)[edges] for edges in SLICE_EDGES] == expected
     assert len(drawn.taken) == DRAW.pair_budget
     assert drawn.pairs_available == sum(HELD)
@@ -251,6 +252,15 @@ def test_each_slice_gives_the_number_the_allocation_names_and_the_row_says_what_
         (edges, held, given)
         for edges, held, given in zip(SLICE_EDGES, HELD, expected, strict=True)
     }
+
+    legacy = DRAW.model_copy(update={"lower_slice_edge_ratio": None})
+    unweighted = select(pairs, grid=GRID, draw=legacy, date=DATE, stamp=stamp())
+    assert [taken_by_slice(unweighted)[edges] for edges in SLICE_EDGES[1:7]] == [5] * 6
+    assert [
+        one for one in drawn.taken if one.slice.bucket is not PairBucket.LOWER_THIN
+    ] == [
+        one for one in unweighted.taken if one.slice.bucket is not PairBucket.LOWER_THIN
+    ]
 
 
 def test_select_leaves_unspent_budget_unused_and_auto_coarsens_small_budgets() -> None:
