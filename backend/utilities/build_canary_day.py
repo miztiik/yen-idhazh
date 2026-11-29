@@ -86,6 +86,18 @@ from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.knobs.models import ModelRef
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.ledger_name import LedgerName
+from idhazh.contracts.live_telemetry_run import (
+    LiveTelemetryRunRow,
+    LiveTelemetryRunStatus,
+    LiveTelemetryTrigger,
+)
+from idhazh.contracts.pages_publication import (
+    PagesDecisionReason,
+    PagesJobConclusion,
+    PagesOutcome,
+    PagesPublicationRow,
+    PagesTrigger,
+)
 from idhazh.contracts.run_manifest import ModelRole, ModelUse, RunManifest, RunRecord, RunStatus
 from idhazh.contracts.seen import PublishedRow, SeenRow
 from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
@@ -1792,6 +1804,82 @@ def file_published_fixture_rows(state: Path) -> dict[LedgerName, int]:
                 published_on=DATE,
                 item_id="ai-01",
             )
+        ],
+        LedgerName.PAGES_PUBLICATIONS: [
+            PagesPublicationRow(
+                version=PagesPublicationRow.schema_version(),
+                date=DATE,
+                workflow_run_id=1001,
+                workflow_run_attempt=1,
+                trigger_event=PagesTrigger.SCHEDULE,
+                target_sha=FIXTURE_SHA,
+                recorded_at_utc=f"{DATE}T08:32:00Z",
+                publish_decided=True,
+                decision_reason=PagesDecisionReason.SAME_AS_DEPLOYED,
+                outcome=PagesOutcome.DEPLOYED,
+                decide_conclusion=PagesJobConclusion.SUCCESS,
+                build_conclusion=PagesJobConclusion.SUCCESS,
+                deploy_conclusion=PagesJobConclusion.SUCCESS,
+                site_bytes=4210000,
+                site_files=184,
+            ),
+            PagesPublicationRow(
+                version=PagesPublicationRow.schema_version(),
+                date=DATE,
+                workflow_run_id=1002,
+                workflow_run_attempt=1,
+                trigger_event=PagesTrigger.SCHEDULE,
+                target_sha=FIXTURE_SHA,
+                recorded_at_utc=f"{DATE}T09:02:00Z",
+                publish_decided=False,
+                decision_reason=PagesDecisionReason.CI_BLOCKED,
+                outcome=PagesOutcome.SKIPPED_BY_DECIDE,
+                decide_conclusion=PagesJobConclusion.SUCCESS,
+                build_conclusion=PagesJobConclusion.SKIPPED,
+                deploy_conclusion=PagesJobConclusion.SKIPPED,
+                site_bytes=None,
+                site_files=None,
+            ),
+        ],
+        LedgerName.LIVE_TELEMETRY_RUNS: [
+            LiveTelemetryRunRow(
+                version=LiveTelemetryRunRow.schema_version(),
+                date=DATE,
+                workflow_run_id=2001,
+                workflow_run_attempt=1,
+                trigger_event=LiveTelemetryTrigger.SCHEDULE,
+                source_git_sha=FIXTURE_SHA,
+                recorded_at_utc=f"{DATE}T08:50:15Z",
+                duration_ms=14200,
+                status=LiveTelemetryRunStatus.PUSHED,
+                consented_ledger_count=16,
+                ledgers_packed=12,
+                ledgers_changed=3,
+                files_packed=24,
+                rows_packed=4820,
+                bytes_packed=612400,
+                set_aside_count=0,
+                failed_ledger_count=0,
+            ),
+            LiveTelemetryRunRow(
+                version=LiveTelemetryRunRow.schema_version(),
+                date=DATE,
+                workflow_run_id=2002,
+                workflow_run_attempt=1,
+                trigger_event=LiveTelemetryTrigger.SCHEDULE,
+                source_git_sha=FIXTURE_SHA,
+                recorded_at_utc=f"{DATE}T09:50:10Z",
+                duration_ms=6100,
+                status=LiveTelemetryRunStatus.UNCHANGED,
+                consented_ledger_count=16,
+                ledgers_packed=12,
+                ledgers_changed=0,
+                files_packed=24,
+                rows_packed=4820,
+                bytes_packed=612400,
+                set_aside_count=0,
+                failed_ledger_count=0,
+            ),
         ],
     }
     filed: dict[LedgerName, int] = {}

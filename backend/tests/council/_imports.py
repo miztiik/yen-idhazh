@@ -64,6 +64,8 @@ MODULE_NAMES = (
     "idhazh.contracts.ledger_fault",
     "idhazh.contracts.ledger_index",
     "idhazh.contracts.ledger_name",
+    "idhazh.contracts.live_telemetry_run",
+    "idhazh.contracts.pages_publication",
     "idhazh.contracts.recorded_instant",
     "idhazh.contracts.publication_receipt",
     "idhazh.contracts.run_plan",

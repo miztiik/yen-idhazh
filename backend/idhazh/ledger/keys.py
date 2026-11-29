@@ -30,6 +30,8 @@ from idhazh.contracts.host_fingerprint import HostFingerprintRow, HostHardwareRo
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.item_health_summary import ItemHealthSummaryRow
 from idhazh.contracts.ledger_name import LedgerName
+from idhazh.contracts.live_telemetry_run import LiveTelemetryRunRow
+from idhazh.contracts.pages_publication import PagesPublicationRow
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.seen import PublishedRow, SeenRow
@@ -165,6 +167,12 @@ COUNCIL_RUN_RECORD_KEY: Final = (
 
 # One plan is the settled planning answer for one execution of one UTC day.
 RUN_PLAN_KEY: Final = ("date", "run_id")
+
+#: One Pages publication record per workflow run attempt on its recorded UTC day.
+PAGES_PUBLICATIONS_KEY: Final = ("date", "workflow_run_id", "workflow_run_attempt")
+
+#: One Live telemetry snapshot record per workflow run attempt on its execution UTC day.
+LIVE_TELEMETRY_RUNS_KEY: Final = ("date", "workflow_run_id", "workflow_run_attempt")
 
 # Planning settlement retains each run/attempt before applying these row keys.
 # Dispatch identity stays inside content rather than copying persisted fields.
@@ -311,6 +319,12 @@ _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
     LedgerName.RUN_SHARDS: _DoorShape(("date", "run_id"), RunShards),
     LedgerName.COUNCIL_RUN_RECORDS: _DoorShape(
         COUNCIL_RUN_RECORD_KEY, CouncilRunRecord
+    ),
+    LedgerName.PAGES_PUBLICATIONS: _DoorShape(
+        PAGES_PUBLICATIONS_KEY, PagesPublicationRow
+    ),
+    LedgerName.LIVE_TELEMETRY_RUNS: _DoorShape(
+        LIVE_TELEMETRY_RUNS_KEY, LiveTelemetryRunRow
     ),
 }
 

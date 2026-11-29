@@ -1,0 +1,19 @@
+{
+  "bytes_packed": 1245600,
+  "consented_ledger_count": 16,
+  "date": "2026-11-29",
+  "duration_ms": 18420,
+  "failed_ledger_count": 0,
+  "files_packed": 37,
+  "ledgers_changed": 3,
+  "ledgers_packed": 16,
+  "recorded_at_utc": "2026-11-29T20:36:26Z",
+  "rows_packed": 14210,
+  "set_aside_count": 0,
+  "source_git_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "status": "pushed",
+  "trigger_event": "workflow_run",
+  "version": "2026-11-29",
+  "workflow_run_attempt": 1,
+  "workflow_run_id": 46307373220
+}

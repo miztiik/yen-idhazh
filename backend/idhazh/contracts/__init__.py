@@ -64,7 +64,19 @@ from idhazh.contracts.label_row import LabelRow
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, RawDayIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.live_index import LiveDayEntry, LiveIndex, LiveLedgerRecord
+from idhazh.contracts.live_telemetry_run import (
+    LiveTelemetryRunRow,
+    LiveTelemetryRunStatus,
+    LiveTelemetryTrigger,
+)
 from idhazh.contracts.machine_panels import MachinePanels
+from idhazh.contracts.pages_publication import (
+    PagesDecisionReason,
+    PagesJobConclusion,
+    PagesOutcome,
+    PagesPublicationRow,
+    PagesTrigger,
+)
 from idhazh.contracts.pipeline_tests import PipelineTestsConfig
 from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.publication_receipt import PublicationReceipt
@@ -174,7 +186,9 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     JudgeFeedback,
     LabelRow,
     LiveIndex,
+    LiveTelemetryRunRow,
     MachinePanels,
+    PagesPublicationRow,
     PipelineTestsConfig,
     PinnedEncoderCandidate,
     PublicationInventory,
@@ -252,9 +266,17 @@ __all__ = [
     "LiveDayEntry",
     "LiveIndex",
     "LiveLedgerRecord",
+    "LiveTelemetryRunRow",
+    "LiveTelemetryRunStatus",
+    "LiveTelemetryTrigger",
     "Model",
     "ModelRole",
     "ModelUse",
+    "PagesDecisionReason",
+    "PagesJobConclusion",
+    "PagesOutcome",
+    "PagesPublicationRow",
+    "PagesTrigger",
     "PipelineInputs",
     "PlannedItem",
     "PublicationInventory",

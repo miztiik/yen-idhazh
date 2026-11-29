@@ -166,7 +166,12 @@ def test_every_ledger_uses_the_approved_live_retention_chain() -> None:
         for name, policy in tasks.items()
         if isinstance(policy, CompactionPolicy) and name.startswith("compact-")
         and not name.startswith("compact-trial-")
-    } == {*retained, "compact-visual-design-attempts"}
+    } == {
+        *retained,
+        "compact-visual-design-attempts",
+        "compact-pages-publications",
+        "compact-live-telemetry-runs",
+    }
     for name in retained:
         policy = tasks[name]
         assert isinstance(policy, CompactionPolicy), name
@@ -181,6 +186,19 @@ def test_every_ledger_uses_the_approved_live_retention_chain() -> None:
     assert attempts.monthly_window == MonthsWindow(unit="months", value=14)
     assert attempts.monthly_keep_days is None
     assert not attempts.dry_run and not attempts.month_deletes_dry_run
+    for name in ("compact-pages-publications", "compact-live-telemetry-runs"):
+        short_lived = tasks[name]
+        assert isinstance(short_lived, CompactionPolicy), name
+        assert (
+            short_lived.dry_run,
+            short_lived.compact_after_days,
+            short_lived.daily_keep_days,
+            short_lived.monthly_window,
+            short_lived.month_deletes_dry_run,
+            short_lived.monthly_keep_days,
+            short_lived.yearly_keep_months,
+            short_lived.yearly_prune_enable,
+        ) == (False, 1, 31, MonthsWindow(unit="months", value=3), False, None, None, False), name
 
 
 def test_trial_compactions_keep_only_their_declared_roots_and_the_trial_window() -> None:
