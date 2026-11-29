@@ -315,8 +315,9 @@ test(journey, async ({ page }) => {
 		const opinionRow = page.locator(`article.item[id="${opinionCard.item_id}"] [data-item-classifiers]`);
 		await expect(opinionRow).toBeVisible();
 		await expect(opinionRow.locator('[data-classifier-group="article_kind"]')).toContainText('Opinion');
-		await expect(opinionRow.locator('[data-classifier-group="sentiment"]')).toContainText('Mixed');
+		await expect(opinionRow.locator('[data-classifier-group="sentiment"]')).toContainText('Negative');
 		await expect(opinionRow.locator('[data-classifier-group="stance"]')).toHaveCount(2);
+		await expect(opinionRow.locator('[data-classifier-id="globalism"]')).toContainText('Globalism');
 		await expect(opinionRow).not.toContainText('not-applicable');
 		const reportRow = page.locator(`article.item[id="${reportCard.item_id}"] [data-item-classifiers]`);
 		await expect(reportRow.locator('[data-classifier-group="article_kind"]')).toContainText('Report');

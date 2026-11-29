@@ -25,7 +25,7 @@ what changing one costs, and what a model is told each word means.
 | Lens | zero or more | local semantic classifier with curated phrase fallback | a rank bonus, and a chip on the item | `lenses` in the same file |
 | Event | zero or more | local semantic classifier with curated phrase fallback | nothing a reader sees | `events` in the same file |
 | Article kind | zero or one | digest model classification, gated against config | format label and whether political stances open (`opens_stance_gate` is true on all active kinds) | `article_kinds` in the same file |
-| Sentiment | zero or one | digest model classification | main-subject outcome label (`positive`, `negative`, `mixed`, `neutral`) | `sentiments` in the same file |
+| Sentiment | zero or one | digest model classification | main-subject outcome label (`positive`, `negative`, `neutral`; `mixed` retired 2026-11-29) | `sentiments` in the same file |
 | Stance axes | five independent axes | digest model classification, gated via `stance_gate_opens()` | directional stance labels or `not-applicable` per axis, kept across all active story formats | `stance_axes` in the same file |
 
 ## A vertical is a partition, and it is the only one

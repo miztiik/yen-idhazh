@@ -113,7 +113,10 @@ runs up to two turns on the same model slot:
 - **Turn 1 (summary + editorial classification, every item):**
   - **System turn:** `write-digest-summary.txt` plus the active classification
     definitions rendered from `config/taxonomy.json` (`article_kinds`,
-    `sentiments`, `stance_axes`), with zero chart instructions.
+    `sentiments` with `positive`/`negative`/`neutral`, and `stance_axes`
+    instructing the model to judge overall article content across all story
+    formats, including quoted speakers, parties, policies, and actions), with
+    zero chart instructions.
   - **User turn:** one sanitized, fenced block containing the headline and
     article body, with zero `ev`/`dt` evidence lines.
   - **Reply schema:** `title`, `summary`, then `classification`

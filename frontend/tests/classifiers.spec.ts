@@ -9,7 +9,7 @@ test.describe('editorial classifier pills, without a browser', () => {
 			article_kind: 'opinion',
 			sentiment: 'mixed',
 			stances: [
-				{ axis: 'stance-on-borders', value: 'nationalism' },
+				{ axis: 'stance-on-borders', value: 'globalism' },
 				{ axis: 'stance-on-change', value: 'progressivism' },
 				{ axis: 'stance-on-economic-power', value: 'not-applicable' },
 				{ axis: 'stance-on-state-power', value: 'not-applicable' },
@@ -24,7 +24,7 @@ test.describe('editorial classifier pills, without a browser', () => {
 			?.poles.find((p) => p.id === 'progressivism')?.display_name;
 		const borderPole = taxonomy.stance_axes
 			.find((a) => a.id === 'stance-on-borders')
-			?.poles.find((p) => p.id === 'nationalism')?.display_name;
+			?.poles.find((p) => p.id === 'globalism')?.display_name;
 		const personalPole = taxonomy.stance_axes
 			.find((a) => a.id === 'stance-on-personal-sphere')
 			?.poles.find((p) => p.id === 'civil-libertarianism')?.display_name;
