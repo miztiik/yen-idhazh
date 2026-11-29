@@ -96,6 +96,60 @@ def test_story_comparison_signs_need_distinct_paint() -> None:
         AppearanceConfig.model_validate({"story_comparison_colors": colors})
 
 
+def test_reader_palette_defaults_load_and_refuse_invalid_palettes() -> None:
+    legacy = AppearanceConfig.model_validate({"version": "2026-11-27"})
+    assert len(legacy.reader_palette.dark.stance_pairs) == 5
+    assert legacy.reader_palette.dark.source_ramp.count == 12
+    assert legacy.reader_palette.light.label_ramp.count == 8
+
+    with pytest.raises(ValidationError, match="confidence ramp"):
+        AppearanceConfig.model_validate(
+            {
+                "reader_palette": {
+                    "dark": {
+                        "sentiment": {
+                            "positive": {
+                                "bg": "#153028",
+                                "text": DARK_CONFIDENCE_RAMP["--band-high"],
+                                "border": "#235c47",
+                            }
+                        }
+                    }
+                }
+            }
+        )
+
+    with pytest.raises(ValidationError, match="distinct bg and text"):
+        AppearanceConfig.model_validate(
+            {
+                "reader_palette": {
+                    "light": {
+                        "stance_pairs": [
+                            {
+                                "a": {"bg": "#f8ecd4", "text": "#6e4b08", "border": "#e2c88d"},
+                                "b": {"bg": "#f8ecd4", "text": "#0f4c81", "border": "#a3cdf5"},
+                            },
+                            *[
+                                pair.model_dump()
+                                for pair in legacy.reader_palette.light.stance_pairs[1:]
+                            ],
+                        ]
+                    }
+                }
+            }
+        )
+
+    with pytest.raises(ValidationError, match="equal source_ramp counts"):
+        AppearanceConfig.model_validate(
+            {
+                "reader_palette": {
+                    "dark": {"source_ramp": {"count": 10}},
+                    "light": {"source_ramp": {"count": 12}},
+                }
+            }
+        )
+
+
 @pytest.mark.parametrize(
     "style",
     [

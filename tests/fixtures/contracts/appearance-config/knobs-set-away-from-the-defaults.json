@@ -317,6 +317,134 @@
     "duration_fast_ms": 120,
     "enabled": true
   },
+  "reader_palette": {
+    "dark": {
+      "label_ramp": {
+        "bg_chroma": 0.04,
+        "bg_lightness": 0.28,
+        "count": 10,
+        "hue_start_deg": 210.0,
+        "hue_step_deg": 36.0,
+        "min_surface_contrast": 1.2,
+        "min_text_contrast": 5.0,
+        "text_chroma": 0.06,
+        "text_lightness": 0.85
+      },
+      "sentiment": {
+        "negative": {
+          "bg": "#3a1d24",
+          "border": "#743040",
+          "text": "#fbb4be"
+        },
+        "neutral": {
+          "bg": "#222938",
+          "border": "#39455c",
+          "text": "#c4cfe0"
+        },
+        "positive": {
+          "bg": "#17342b",
+          "border": "#286650",
+          "text": "#7aecc1"
+        }
+      },
+      "source_ramp": {
+        "bg_chroma": 0.06,
+        "bg_lightness": 0.35,
+        "count": 10,
+        "hue_start_deg": 220.0,
+        "hue_step_deg": 36.0,
+        "min_surface_contrast": 1.6,
+        "min_text_contrast": 5.0,
+        "text_chroma": 0.05,
+        "text_lightness": 0.9
+      },
+      "stance_pairs": [
+        {
+          "a": { "bg": "#362b18", "border": "#6d5528", "text": "#f2cc7c" },
+          "b": { "bg": "#183047", "border": "#2a5a85", "text": "#86cafb" }
+        },
+        {
+          "a": { "bg": "#3b231d", "border": "#754132", "text": "#f9ac8c" },
+          "b": { "bg": "#15343b", "border": "#26636e", "text": "#68eedb" }
+        },
+        {
+          "a": { "bg": "#342140", "border": "#643d7b", "text": "#e3b0fc" },
+          "b": { "bg": "#1d2b4e", "border": "#385296", "text": "#9dbeff" }
+        },
+        {
+          "a": { "bg": "#3b2616", "border": "#724826", "text": "#f7b878" },
+          "b": { "bg": "#153242", "border": "#266080", "text": "#73daf5" }
+        },
+        {
+          "a": { "bg": "#29254d", "border": "#504794", "text": "#c2baff" },
+          "b": { "bg": "#3b2033", "border": "#753b63", "text": "#f6a4cf" }
+        }
+      ]
+    },
+    "light": {
+      "label_ramp": {
+        "bg_chroma": 0.03,
+        "bg_lightness": 0.93,
+        "count": 10,
+        "hue_start_deg": 210.0,
+        "hue_step_deg": 36.0,
+        "min_surface_contrast": 1.18,
+        "min_text_contrast": 5.0,
+        "text_chroma": 0.07,
+        "text_lightness": 0.34
+      },
+      "sentiment": {
+        "negative": {
+          "bg": "#fce1e6",
+          "border": "#efaab8",
+          "text": "#8e1931"
+        },
+        "neutral": {
+          "bg": "#ebeff5",
+          "border": "#c8d0de",
+          "text": "#3f4a5e"
+        },
+        "positive": {
+          "bg": "#daf2e6",
+          "border": "#94d4b4",
+          "text": "#0d5536"
+        }
+      },
+      "source_ramp": {
+        "bg_chroma": 0.065,
+        "bg_lightness": 0.84,
+        "count": 10,
+        "hue_start_deg": 220.0,
+        "hue_step_deg": 36.0,
+        "min_surface_contrast": 1.6,
+        "min_text_contrast": 5.0,
+        "text_chroma": 0.075,
+        "text_lightness": 0.26
+      },
+      "stance_pairs": [
+        {
+          "a": { "bg": "#f6e8ce", "border": "#dec182", "text": "#654407" },
+          "b": { "bg": "#daecfc", "border": "#99c6f2", "text": "#0d4678" }
+        },
+        {
+          "a": { "bg": "#f8e2d7", "border": "#e7b49c", "text": "#812e12" },
+          "b": { "bg": "#d4f1ee", "border": "#90d3cb", "text": "#0a5252" }
+        },
+        {
+          "a": { "bg": "#eee0f8", "border": "#cea9e8", "text": "#562070" },
+          "b": { "bg": "#dde7fb", "border": "#a6bdf2", "text": "#1b3984" }
+        },
+        {
+          "a": { "bg": "#f9e6d2", "border": "#e8ba8e", "text": "#7a3708" },
+          "b": { "bg": "#d6eff8", "border": "#93cde6", "text": "#094c66" }
+        },
+        {
+          "a": { "bg": "#e6e4fb", "border": "#b9b3f2", "text": "#36298c" },
+          "b": { "bg": "#f8dfed", "border": "#e7abcd", "text": "#7c1c51" }
+        }
+      ]
+    }
+  },
   "story_comparison_colors": {
     "dark": {
       "above_zero": "#70bd94",

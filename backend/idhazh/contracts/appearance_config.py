@@ -33,6 +33,7 @@ from idhazh.contracts.base import ChangelogEntry, Contract, Model
 from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.knobs.console import ConsoleConfig
 from idhazh.contracts.knobs.console_style import ConsoleStyleConfig
+from idhazh.contracts.knobs.reader_palette import ReaderPaletteConfig
 from idhazh.contracts.knobs.ui import UiConfig
 
 #: The measure, in characters, outside which a line stops being comfortable to
@@ -617,7 +618,7 @@ class AppearanceConfig(Contract):
                 "additive; absent archive controls and console_style blocks/leaves use "
                 "declared defaults, including measurement, memory scale, Operations and "
                 "draw colors; "
-                "absent story comparison color settings use declared defaults; "
+                "absent story comparison color and reader_palette settings use declared defaults; "
                 "style arrays replace whole; numeric console frame "
                 "maxima retain their caps and null selects the full window; "
                 "chart.palette adds spectral and piyg while prior choices remain accepted; "
@@ -628,8 +629,8 @@ class AppearanceConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-11-29",
-            change="Add theme fills for the Judge's drawn-score bands.",
-            why="Older appearance files inherit the fills without changing other charts.",
+            change="Add Judge draw-band fills and reader pill, label, and source palette settings.",
+            why="Older appearance files inherit the defaults without changing existing surfaces.",
         ),
         ChangelogEntry(
             version="2026-11-27",
@@ -670,6 +671,7 @@ class AppearanceConfig(Contract):
     theme: ThemeConfig = Field(default_factory=ThemeConfig)
     chart: ChartConfig = Field(default_factory=ChartConfig)
     story_comparison_colors: StoryComparisonColors = Field(default_factory=StoryComparisonColors)
+    reader_palette: ReaderPaletteConfig = Field(default_factory=ReaderPaletteConfig)
     icons: IconsConfig = Field(default_factory=IconsConfig)
     motion: MotionConfig = Field(default_factory=MotionConfig)
 
