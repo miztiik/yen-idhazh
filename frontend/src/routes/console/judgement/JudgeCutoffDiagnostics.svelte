@@ -55,8 +55,8 @@
 		});
 	})));
 	const cutoffs = $derived(([
-		{ shape: 'lower', label: 'Lower draw bound', glyph: '\u25bc', value: reading?.bounds?.lower ?? null },
-		{ shape: 'upper', label: 'Upper draw bound', glyph: '\u25b2', value: reading?.bounds?.upper ?? null },
+		{ shape: 'lower', label: 'Lower sampling threshold', glyph: '\u25bc', value: reading?.bounds?.lower ?? null },
+		{ shape: 'upper', label: 'Upper sampling reference', glyph: '\u25b2', value: reading?.bounds?.upper ?? null },
 		{ shape: 'reporting', label: 'Reporting cutoff', glyph: '\u25a0', value: judgeScore(detail?.evaluated_cutoff) },
 		{ shape: 'target', label: 'First cutoff reaching 90% recall', glyph: '\u25c6', value: judgeScore(ranking?.sample_recall_90_cutoff) }
 	] as const).map(({ value, ...key }) => ({ ...key, value, reading: value !== null ? sweep?.atCutoff(value) ?? null : null })) satisfies
@@ -86,12 +86,12 @@
 			{@render waiting('judge-cutoff-trial', 'Judge and pipeline score decisions')}
 		{:else}
 		<section>
-			<h4>Judge outcome vs pipeline score zone</h4>
-			<p data-comparison="Two-order judge outcome against pipeline score zone.">Rows are judge outcomes. Columns are pipeline score zones.</p>
+			<h4>Judge outcome vs sampling score zone</h4>
+			<p data-comparison="Two-order judge outcome against sampling score zone.">Rows are judge outcomes. Columns are score zones from the saved pair thresholds.</p>
 			{#if grid !== null && matrix !== null && reading?.bounds}
 				<p>NO below {score(reading.bounds.lower)}; YES at or above {score(reading.bounds.upper)}; MAYBE between. Judge MAYBE includes
 					{exact(matrix.unclear)} agreed UNCLEAR and {exact(matrix.split)} split. {exact(matrix.refused)} refused excluded.</p>
-				<DiagnosticGrid drawing={grid} name="judge-score-matrix" label="Judge outcomes by pipeline score zone"
+				<DiagnosticGrid drawing={grid} name="judge-score-matrix" label="Judge outcomes by sampling score zone"
 					corner="Judge / score" labels maxShare={chart.readout_max_share} />
 			{:else}
 				<p>{reading === null ? status : 'Not measured: the saved pair rows do not agree on the draw bounds.'}</p>

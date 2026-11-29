@@ -22,6 +22,7 @@
 	import JudgeCanaryChart from './JudgeCanaryChart.svelte';
 	import JudgeCoverage from './JudgeCoverage.svelte';
 	import JudgeDigestDetails from './JudgeDigestDetails.svelte';
+	import JudgeDrawHistogram from './JudgeDrawHistogram.svelte';
 	import JudgePoolHistogram from './JudgePoolHistogram.svelte';
 	import JudgeScoreRanges from './JudgeScoreRanges.svelte';
 	import JudgeVisualTrial from './JudgeVisualTrial.svelte';
@@ -183,6 +184,7 @@
 				<JudgeCoverage {calendar} {windowDays} {readings} {selected} {detail} {historyState} rule={modelRule}
 					trialDraws={rules.trialBins == null ? null : drawRows} {dayNote} {noteFor} {knobs} {chart} onPick={pick} />
 			{:else if id === 'judge-score-ranges'}
+				<JudgeDrawHistogram {detail} {detailState} {dayNote} {knobs} {chart} />
 				<JudgeScoreRanges {selected} {detail} {detailState} {dayNote} thin={rules.thin} {knobs} {chart}
 					trial={rules.trialBins != null} />
 				{#if rules.trialBins != null && reach !== null}

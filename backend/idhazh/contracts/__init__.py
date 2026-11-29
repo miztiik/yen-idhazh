@@ -98,6 +98,8 @@ from idhazh.contracts.story_encoder_candidate import (
     CandidateVectorUnit,
     PinnedEncoderCandidate,
 )
+from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDrawSampling
+from idhazh.contracts.story_similarity_judge_feedback import JudgeFeedback
 from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
 from idhazh.contracts.story_similarity_runner_report import StorySimilarityRunnerReport
 from idhazh.contracts.story_similarity_score_pool import ContentSimilarityScorePool
@@ -142,6 +144,7 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     CollectionPruneRow,
     CompactIndex,
     ConsoleBand,
+    ContentSimilarityDrawSampling,
     ContentSimilarityScorePool,
     CorpusMeta,
     CorpusRow,
@@ -168,6 +171,7 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     HostFingerprintRow,
     ItemHealthRow,
     ItemHealthSummaryRow,
+    JudgeFeedback,
     LabelRow,
     LiveIndex,
     MachinePanels,

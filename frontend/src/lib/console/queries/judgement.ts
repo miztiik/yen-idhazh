@@ -20,9 +20,9 @@ export const judgeDayQuery = {
 		'date', 'run_id', 'attempt', 'pairs_drawn', 'pairs_returned',
 		'runners_reported', 'runners_expected', 'pairs_dealt', 'pairs_valid', 'pairs_agreed',
 		'disagreement_rate', 'pairs_refused', 'pairs_unreadable', 'pairs_abandoned', 'unclear_rate',
-		'slice_outcomes', 'sample_status', 'evaluated_cutoff',
+		'slice_outcomes', 'sample_status', 'draw_sampling', 'evaluated_cutoff',
 		'sample_tp', 'sample_fp', 'sample_fn', 'sample_tn', 'sample_precision', 'sample_recall',
-		'upper_threshold_before', 'upper_cutoff_false_match_share', 'upper_cutoff_sample_size',
+		'lower_threshold_before', 'upper_threshold_before', 'upper_cutoff_false_match_share', 'upper_cutoff_sample_size',
 		'upper_cutoff_brier_score', 'cutoff_brier_score',
 		'score_drift_baseline', 'score_drift_status', 'score_psi', 'score_wasserstein_distance', 'score_ks_distance',
 		'judge_probability_evidence', 'judge_probability_status', 'judge_probability_brier_score',
@@ -35,7 +35,7 @@ export const judgeDrawTrialQuery = {
 	name: 'judgeDrawTrialQuery',
 	ledger: 'threshold-history',
 	columns: [
-		'date', 'run_id', 'attempt', 'pairs_drawn', 'pairs_returned', 'sample_status', 'slice_outcomes',
+		'date', 'run_id', 'attempt', 'pairs_drawn', 'pairs_returned', 'sample_status', 'slice_outcomes', 'draw_sampling',
 		'lower_threshold_before', 'upper_threshold_before', 'lower_threshold_after', 'upper_threshold_after'
 	],
 	span: 'window'

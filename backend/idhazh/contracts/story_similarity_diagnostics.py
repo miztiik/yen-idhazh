@@ -28,6 +28,7 @@ DiagnosticCount = Annotated[int, Field(strict=True, ge=0, le=MAX_SAFE_INTEGER)]
 ScoreCutoff = Annotated[float, Field(strict=True, ge=-1.0, le=1.0, allow_inf_nan=False)]
 DiagnosticShare = Annotated[float, Field(strict=True, ge=0.0, le=1.0, allow_inf_nan=False)]
 ProbabilityBins = Annotated[int, Field(strict=True, ge=2, le=50)]
+JudgeTemperature = Annotated[float, Field(strict=True, ge=0.0, le=2.0, allow_inf_nan=False)]
 
 
 def _calendar_day(day: str) -> str:
@@ -155,7 +156,7 @@ class UpperFitEvidence(Model):
     """Exact training membership and inclusive score support of a retained upper fit."""
 
     meaning_stamp: UpperFitMeaningStamp
-    judge_temperature: float = Field(strict=True, ge=0.0, le=2.0, allow_inf_nan=False)
+    judge_temperature: JudgeTemperature
     pair_keys: tuple[Sha256, ...] = Field(min_length=1, max_length=MAX_FIT_PAIRS)
     low: ScoreCutoff
     high: ScoreCutoff

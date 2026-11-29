@@ -34,7 +34,7 @@ Table C - Pull requests and outcomes
 | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
 | C1 | 1 | Land the local Judge tuning | - | A | DONE | miniature-succotash | - | Judge tuning |
 | C2 | 2 | Recommend bounds from evidence instead of a pair quota | 1 | B | DONE | fictional-winner | - | Judge bound replay |
-| C3 | 3 | Separate draw evidence and show one histogram | 1 | C | PENDING | - | - | - |
+| C3 | 3 | Separate draw evidence and show one histogram | 1 | C | DONE #2238 | fuzzy-happiness | #2238 | Judge draw histogram |
 | C4 | 4 | Sample around the active merge floor | 3 | D | PENDING | - | - | - |
 | C5 | 5 | Prefer slices close to the lower sampling center | 4 | E | PENDING | - | - | - |
 | C6 | 6 | Run the Judge feedback loop without manual inputs | 2, 5 | F | PENDING | - | - | - |
@@ -110,13 +110,17 @@ Table G - Rejected alternatives
 - **Files touched:**
   - `TODO/20261129-judge-merge-floor-handoff-plan.md`
   - `config/appearance.json`
+  - `backend/idhazh/contracts/appearance_config.py`
   - `backend/idhazh/contracts/story_similarity_draw_sampling.py` (new)
   - `backend/idhazh/contracts/story_similarity_diagnostics.py`
+  - `backend/idhazh/contracts/story_similarity_judge_feedback.py` (new)
   - `backend/idhazh/contracts/story_similarity_threshold_history_row.py`
   - `backend/idhazh/contracts/__init__.py`
   - `backend/idhazh/contracts/knobs/console_style.py`
   - `backend/idhazh/content_similarity_judge/tenant.py`
+  - `backend/idhazh/ledger/persist.py`
   - `backend/idhazh/stages/review_thresholds.py`
+  - `backend/tests/contracts/_fixtures.py`
   - `backend/tests/contracts/test_console_style_binding.py`
   - `backend/tests/contracts/test_story_similarity_threshold_history_row.py`
   - `backend/tests/contracts/test_panel_queries.py`
@@ -124,21 +128,30 @@ Table G - Rejected alternatives
   - `frontend/scripts/build-frame-css.mjs`
   - `frontend/src/styles/frame.generated.css`
   - `frontend/src/lib/charts/d3/drawSliceDistribution.ts` (new)
+  - `frontend/src/lib/charts/d3/scoreIntervals.ts`
   - `frontend/src/lib/console/console-style.ts`
   - `frontend/src/lib/console/judge-draw.ts`
+  - `frontend/src/lib/console/judge-observations.ts`
   - `frontend/src/lib/console/queries/judgement.ts`
+  - `frontend/src/routes/console/judgement/JudgeCutoffDiagnostics.svelte`
   - `frontend/src/routes/console/judgement/JudgeDrawHistogram.svelte` (new)
   - `frontend/src/routes/console/judgement/JudgeDrawIntervals.svelte`
   - `frontend/src/routes/console/judgement/JudgeObservations.svelte`
   - `frontend/src/routes/console/judgement/JudgeScoreRanges.svelte`
   - `frontend/tests/console-judge-visual-trial.spec.ts`
+  - `frontend/tests/console-judgement-nothings.spec.ts`
+  - `frontend/tests/support/console-sources.ts`
+  - `tests/fixtures/contracts/appearance-config/knobs-set-away-from-the-defaults.json`
+  - `tests/fixtures/contracts/story-similarity-draw-sampling/partition-with-an-off-grid-floor.json` (new)
+  - `tests/fixtures/contracts/story-similarity-judge-feedback/frozen-upper-proposal.json` (new)
   - `docs/architecture/contracts/schemas.md`
   - `docs/architecture/publishing/autotune-content-similarity.md`
   - `docs/architecture/publishing/console.md`
   - `docs/architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md`
+  - `docs/concepts/config/appearance.md`
   - `docs/concepts/console-design/the-mark-shapes-a-panel-may-reach-for.md`
 - **Acceptance gates:** Local: select the named contract and tenant checks; from `frontend/`, run `npm run test:changed -- --spec console-judge-visual-trial.spec.ts`. Smoke one selected draw in both themes, an absent draw and one unaffected page in the integrated browser. CI: native and frontend field-set and vocabulary bindings, compact old/new read compatibility, site build and full suites.
-- **Oracle:** The same reader rejects a wrong-attempt declaration, keeps old sampling bounds distinct from later estimates, and updates the bars, percentages and guides from the selected exact attempt. Equal counts in unequal widths produce equal area. This does not prove the new producer emitted evidence or measure Judge accuracy.
+- **Oracle:** A wrong-attempt draw declaration is refused; a future-dated hint is refused on write and dropped by itself on a stored read. Sampling bounds stay distinct from learned estimates, and the bars, percentages and guides update from the exact selected attempt. Equal counts in unequal widths produce equal area. This does not prove the new producer emitted evidence or measure Judge accuracy.
 
 Table H - Decisions
 
@@ -147,7 +160,7 @@ Table H - Decisions
 | H1 | Declare `ContentSimilarityDrawSampling` as one versioned Pydantic document. Fields: UTC `date`, `run_id`, positive `attempt`, `merge_floor` (exact score-only floor in the prepared Assembly settings), `lower_threshold` (unrounded), `lower_anchor` (grid point used), `half_width`, `pair_budget`, and ordered `slices` of `{bucket, low, high}` using `PairBucket`. The grid partitions the signed score range; interior edges go to the right, with the highest score in the last slice. At most `pair_budget + len(PairBucket)` slices: a funded bucket is bounded by its ceiling and an unfunded bucket can retain one interval. The Council receipt supplies the build revision and authenticates `.draw-sampling.json` by size and digest; no receipt authorization changes. | Native contracts; Council transport |
 | H2 | Add nullable `draw_sampling` and `merge_floor_support` compact text columns to `threshold-history`. The first stores H1 as-is. The second is a native `MergeFloorSupport` with `width`, nullable `first_date` (first contributing UTC digest), `nights_used`, `usable_below`, and `usable_at_or_above`. Its center and identity come from H1 and its last eligible date from the parent row. Missing support stays null; measured zero is explicit. Require matching H1 for populated support. Every measured positive `slice_outcomes` slice must match a declared interval and bucket and close over the existing draw/return totals. Stamp changed schemas and keep old missing fields nullable through compact reads. | Native shape and compatibility |
 | H3 | Keep `upper_threshold_before` and `upper_threshold_after` as the Judge's learned values, with upper agreement metrics at their existing learned reference. On legacy rows saved `*_before` values also identify historical sampling references. Project `draw_sampling` in the existing exact-day and draw-window queries. New readers take sampled bounds from H1 and label learned results separately. The pair fields `*_threshold_in_force` still mean raw thresholds used for sampling. Never substitute current Assembly config for a historical marker. | Saved draw semantics |
-| H4 | Declare one nullable, versioned compact `judge_feedback` cell on `threshold-history`. It holds ordered exact evidence attempts (`date`, `run_id`, `attempt`), the same meaning stamp and temperature used by `UpperFitEvidence` when present, and one result per bound: `hold` with a reason, `checking` with a frozen proposal, or `recommend` with a confirmed score and source proposal attempt. Record each reference score and target YES share. Each result can name one unresolved interval (`bucket`, `low`, `high`) for the next draw. Add an optional exact `feedback_source` attempt reference to H1 when the hint changes allocation. Readers accept absent fields on old rows and reject malformed hints without erasing the other verified history. Version and validate the shape before the writer starts. Assembly reads neither hints nor advice. | Fowler: automatic Judge feedback boundary |
+| H4 | Declare one nullable, versioned compact `judge_feedback` cell on `threshold-history`. Use the same meaning stamp and temperature as `UpperFitEvidence`; both are required for frozen results. Record one result per bound with reference score, target YES share and optional unresolved `{bucket, low, high}` interval. `hold` names a reason and ordered `evidence_attempts`; `checking` and `recommend` retain a frozen `proposal` with candidate score, affected half-open intervals, ordered `discovery_attempts` ending at `proposal_attempt`, and distinct later `confirmation_attempts`. Each attempt reference is `{date, run_id, attempt}`. `recommend` confirms the frozen candidate; `proposal_attempt` is its source. Require one `evidence_sha256` to bind the bound's reference and target, the reading identity, and the canonical typed replay inputs in order. Include the exact input identities and readings that displaced older pairs, not raw Parquet bytes or persisted article-key lists. A same-attempt rewrite can change the evidence; reconstruct only from those exact inputs and verify the digest. If unavailable, changed or incompatible, retain the record, hold with a reason and use ordinary sampling. Fresh writes reject future digest/run/attempt references; stored readers discard only malformed or future-dated hints and keep verified history. H1's `feedback_source` identifies a prior attempt only when its hint changed allocation. Version and validate before enabling the writer. Assembly reads neither hints nor advice. | Saved evidence, replay and Assembly boundary |
 | H5 | Use the selected digest's exact-attempt detail read and measured `slice_outcomes`; no pool, verdict or replay read for the histogram. Use each saved slice's actual width, including coarse slices, and width-adjusted percentage heights so area represents share of all draws. Recalculate band shares from total draws on each selection. Include exact counts in the shared readout and above bars when they fit. Show lower-tail context with its count outside the zoom. Show a reason instead of bars if the saved slice counts are unavailable. | Saved-draw chart |
 | H6 | Keep teal for the lower band, muted periwinkle for the coarse middle and pink for the upper band in both themes; use stripes on high-score checks and labels and brackets as well as color. Mark the recorded lower sampling center with a quieter dotted guide. Mark the recorded merge floor with the more prominent dotted `Similarity merge floor` guide. Use declared band extents when present; legacy rows get only saved slice geometry and the historical lower line, not an invented merge floor. Leave learned estimates, reporting cutoffs and replay out of the histogram. | Preview design and historical truth |
 

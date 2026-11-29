@@ -422,6 +422,14 @@ def persist(
                 HostHardwareRow.model_validate(cells)
                 if any(cells[name] != stamped[name] for name in ("run_id", "job", "shard")):
                     raise ValueError("hardware capture must match its original writer identity")
+        elif ledger is LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY:
+            # Feedback names exact inputs, but the row's own model has no attempt cell.
+            for cells in own:
+                try:
+                    model.model_validate(cells, context=identity)
+                except ValidationError as refusal:
+                    facts = _refusal_facts(refusal, declared=model.model_fields)
+                    raise ValueError(f"{ledger.value} {day}: refused row: {facts}") from None
         _refuse_a_row_that_names_another_try(stamped, own, where=f"{ledger.value} {day}")
         if model is RunShards:
             stamped |= RunShardsProvenance(
@@ -939,13 +947,15 @@ def load_stored[C: Contract](
                     )
                 )
                 continue
-            held.extend(
-                StoredRow(
-                    identity=RowIdentity.model_validate(
-                        {column.name: cells.get(column.name) for column in _IDENTITY_COLUMNS}
-                    ),
+            for cells in stored:
+                identity = RowIdentity.model_validate(
+                    {column.name: cells.get(column.name) for column in _IDENTITY_COLUMNS}
+                )
+                held.append(StoredRow(
+                    identity=identity,
                     row=model.model_validate(
-                        {key: value for key, value in cells.items() if key not in added}
+                        {key: value for key, value in cells.items() if key not in added},
+                        context=envelope if envelope.tier is Tier.RAW else identity,
                     ),
                     provenance=RunShardsProvenance.model_validate(
                         {
@@ -953,9 +963,7 @@ def load_stored[C: Contract](
                             for column in _COUNT_PROVENANCE_COLUMNS
                         }
                     ) if model is RunShards else None,
-                )
-                for cells in stored
-            )
+                ))
         except ValidationError as refusal:
             facts = _refusal_facts(
                 refusal, declared=host_storage.KNOWN_CELLS if host else declared

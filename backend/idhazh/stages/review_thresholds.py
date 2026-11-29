@@ -40,6 +40,7 @@ from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.knobs.content_similarity_judge import ThresholdsConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.story_similarity_diagnostics import ScorePoolHistogram
+from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDrawSampling
 from idhazh.contracts.story_similarity_pair_verdict import (
     RECOMPUTED_TOLERANCE,
     StorySimilarityPairVerdict,
@@ -125,6 +126,19 @@ def _prepared_histogram(
         reason,
     )
     return None
+
+
+def read_prepared_draw_sampling(
+    path: Path, *, date: str, run_id: str, attempt: int
+) -> ContentSimilarityDrawSampling:
+    """Read the named declaration only after the Council verified its file evidence."""
+    try:
+        draw = ContentSimilarityDrawSampling.read(path)
+    except (OSError, ValueError, StalePayloadError):
+        raise ValueError("the declared draw_sampling document is missing or invalid") from None
+    if draw.key() != (date, run_id, attempt):
+        raise ValueError("the declared draw_sampling document names another date, run or attempt")
+    return draw
 
 
 def _readings_of_this_night(

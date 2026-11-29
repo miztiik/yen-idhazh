@@ -26,7 +26,7 @@ export function judgeRange(window: TimeWindow, reach: LedgerReach): Range | null
 	return from > to ? null : { from, to, days: daysBetween(from, to), asked: daysBetween(window.start, window.end) };
 }
 
-function identityOf(row: Row): JudgeIdentity | null {
+export function judgeIdentity(row: Record<string, unknown>): JudgeIdentity | null {
 	const { date, run_id: run, attempt } = row;
 	if (typeof date !== 'string' || !isDay(date) || typeof run !== 'string' ||
 		typeof attempt !== 'number' || !Number.isSafeInteger(attempt) || attempt < 1) return null;
@@ -38,7 +38,7 @@ export function latestJudgeReadings(rows: readonly Row[]): ReadonlyMap<string, J
 	const latest = new Map<string, JudgeReading>();
 	let unidentified = 0;
 	for (const cells of rows) {
-		const identity = identityOf(cells);
+		const identity = judgeIdentity(cells);
 		if (identity === null) { unidentified++; continue; }
 		const prior = latest.get(identity.date)?.identity;
 		const order = prior === undefined ? 1 : compareRuns(identity.run, prior.run);
@@ -146,22 +146,38 @@ export function judgeStatus(cell: Row[string] | undefined, names: Readonly<Recor
 	return names[cell] ?? 'Not measured: the saved reading is unavailable.';
 }
 
-function object(value: unknown): Record<string, unknown> | null {
+export function judgeObject(value: unknown): Record<string, unknown> | null {
 	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 
 export function judgeCompact(cell: Row[string] | undefined): Record<string, unknown> | null {
 	if (typeof cell !== 'string') return null;
-	try { return object(JSON.parse(cell)); }
+	try { return judgeObject(JSON.parse(cell)); }
 	catch (error) {
 		if (!(error instanceof SyntaxError)) throw error;
 		return null; // The panel names unusable saved evidence, rather than claiming zero.
 	}
 }
 
-export interface SliceOutcome {
+export const PAIR_BUCKETS = ['fully_dissimilar', 'lower_thin', 'middle_coarse', 'upper_thin', 'fully_similar'] as const;
+export type PairBucket = (typeof PAIR_BUCKETS)[number];
+
+export interface DrawSlice {
+	bucket: PairBucket;
 	low: number;
 	high: number;
+}
+
+export function judgeSlice(value: unknown): DrawSlice | null {
+	const entry = judgeObject(value);
+	if (entry === null) return null;
+	const bucket = PAIR_BUCKETS.find((name) => name === entry.bucket);
+	const low = judgeNumber(entry.low), high = judgeNumber(entry.high);
+	return bucket !== undefined && low !== null && high !== null && low >= -1 && high <= 1 && low < high
+		? { bucket, low, high } : null;
+}
+
+export interface SliceOutcome extends DrawSlice {
 	drawn: number;
 	yes: number;
 	no: number;
@@ -175,15 +191,15 @@ export function judgeSlices(cell: Row[string] | undefined): SliceOutcome[] | nul
 	if (!Array.isArray(saved?.slices)) return null;
 	const slices: SliceOutcome[] = [];
 	for (const entry of saved.slices) {
-		const row = object(entry);
-		if (row === null) return null;
-		const low = judgeNumber(row.low), high = judgeNumber(row.high);
+		const row = judgeObject(entry), slice = judgeSlice(entry);
+		if (row === null || slice === null) return null;
 		const drawn = judgeCount(row.drawn), yes = judgeCount(row.yes), no = judgeCount(row.no);
 		const unclear = judgeCount(row.unclear), split = judgeCount(row.split), refused = judgeCount(row.refused);
-		if (low === null || high === null || low < -1 || high > 1 || low >= high ||
-			(slices.at(-1)?.high ?? -1) > low || drawn === null || yes === null || no === null ||
+		const available = judgeCount(row.available);
+		if ((slices.at(-1)?.high ?? -1) > slice.low || drawn === null || drawn === 0 ||
+			available === null || drawn > available || yes === null || no === null ||
 			unclear === null || split === null || refused === null || yes + no + unclear + split + refused > drawn) return null;
-		slices.push({ low, high, drawn, yes, no, unclear, split, refused });
+		slices.push({ ...slice, drawn, yes, no, unclear, split, refused });
 	}
 	return slices;
 }
@@ -194,7 +210,7 @@ export function judgeDriftBaseline(cell: Row[string] | undefined) {
 	const required = judgeCount(row.required_days);
 	const days: string[] = [];
 	for (const source of row.sources) {
-		const date = object(source)?.date;
+		const date = judgeObject(source)?.date;
 		if (typeof date !== 'string' || !isDay(date)) return null;
 		days.push(date);
 	}
