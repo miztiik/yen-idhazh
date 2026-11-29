@@ -45,6 +45,7 @@ from ._builders import (
     finding_the_wind_countries,
     plan,
     publish_worker_items,
+    split_two_turn_replies,
 )
 
 pytestmark = pytest.mark.visual
@@ -80,10 +81,11 @@ def test_assemble_publishes_a_chart_from_its_decision_alone(
     for row in content["visual"]["rows"]:
         row["series"] = "Offshore awards"
     message["content"] = json.dumps(content)
+    turn1_reply, turn2_reply = split_two_turn_replies(json.dumps(response).encode("utf-8"))
     with (
         completed_writes.collect() as writes,
         finding_the_wind_countries(config.load(CONFIG_DIR)) as settings,
-        RecordedEndpoint(200, json.dumps(response).encode("utf-8")) as server,
+        RecordedEndpoint(200, turn1_reply, turn2_reply) as server,
     ):
         stage_work(
             run_plan,
@@ -197,10 +199,12 @@ def test_later_duplicate_selected_as_negative_survives_fresh_publisher_handoff(
             named("Cedar", "ev3"),
         ],
     )
-    response = json.dumps({"content": content, "stop": True}).encode()
+    turn1_reply, turn2_reply = split_two_turn_replies(
+        json.dumps({"content": content, "stop": True}).encode()
+    )
     run_plan, items, server = _work_stage(
         tmp_path / "worker", monkeypatch, run_plan=plan(item_count=1),
-        fetcher=fetched, replies=(response,),
+        fetcher=fetched, replies=(turn1_reply, turn2_reply),
     )
     item_id = run_plan.items[0].item_id
     article = Article.read(items / f"{item_id}.article.json")
@@ -224,8 +228,9 @@ def test_later_duplicate_selected_as_negative_survives_fresh_publisher_handoff(
     assert excluded_id not in signed.derived.inputs
     assert signed.derived.source_unit is None and signed.derived.unit_table_version is None
     assert positive.value == "30"
-    assert server.served == 1
-    assert "ev2" in server.sent[0]["json_schema"]["$defs"]["QuantityEvidenceId"]["enum"]
+    assert server.served == 2
+    assert "ev2" not in server.sent[0]["prompt"]
+    assert "ev2" in server.sent[1]["json_schema"]["$defs"]["QuantityEvidenceId"]["enum"]
 
     publisher = tmp_path / "publisher"
     day = publish_worker_items(run_plan, items, publisher, monkeypatch)

@@ -51,6 +51,7 @@ from ._builders import (
     assert_planning_readings,
     drawable_article_fetch,
     plan,
+    split_two_turn_replies,
 )
 
 #: How long the hung-service case lets the call wait. Long enough that a millisecond
@@ -74,7 +75,7 @@ def run_one_item(
     run_plan, items, server = _work_stage(
         tmp_path,
         monkeypatch,
-        replies=(DRAWS_SUMMARIZE_AND_PLAN.read_bytes(),),
+        replies=split_two_turn_replies(DRAWS_SUMMARIZE_AND_PLAN.read_bytes()),
         fetcher=fetcher,
         run_plan=plan(item_count=1),
         settings=settings,
@@ -106,15 +107,18 @@ def test_the_model_reads_the_item_once_and_is_shown_no_address_and_nothing_of_th
             tmp_path, monkeypatch, pointed_at(config.load(CONFIG_DIR), service.base_url)
         )
 
-    prompt = str(server.sent[0]["prompt"])
+    turn1_prompt = str(server.sent[0]["prompt"])
+    turn2_prompt = str(server.sent[1]["prompt"])
     row = health(items, item_id)
 
-    assert server.served == 1
-    assert re.search(r"\[s\d+\]", prompt) is None
-    assert all(words not in prompt for words in THE_FIRST_CALLS_WORDS)
-    assert row.model_calls == 1
-    assert row.summary_kind is CallKind.SUMMARIZE_AND_PLAN and row.summary_ms is not None
-    assert row.label_kind is None and row.label_ms is None
+    assert server.served == 2
+    assert turn2_prompt.startswith(turn1_prompt)
+    assert re.search(r"\[s\d+\]", turn1_prompt) is None
+    assert all(words not in turn1_prompt for words in THE_FIRST_CALLS_WORDS)
+    assert row.model_calls == 2
+    assert row.summary_kind is CallKind.SUMMARIZE and row.summary_ms is not None
+    assert row.label_kind is CallKind.VISUAL_PLAN and row.label_ms is not None
+    assert row.visual_plan_ms_is_estimate is False
 
 
 def test_each_referenced_reading_is_cut_from_the_article_text(

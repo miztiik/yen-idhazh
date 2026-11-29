@@ -86,6 +86,8 @@ def _decoder_schemas() -> dict[str, dict[str, Any]]:
         "summarize_and_plan": calls.summarize_and_plan_schema(plan=True, readings=readings),
         "summarize_only": calls.summarize_and_plan_schema(plan=False),
         "configured_types": calls.summarize_and_plan_schema(forms=data, readings=readings),
+        "visual_plan": calls.visual_plan_schema(readings=readings),
+        "visual_plan_configured": calls.visual_plan_schema(forms=data, readings=readings),
     }
 
 
@@ -114,11 +116,16 @@ def test_every_decoder_pattern_bounds_its_own_length(name: str) -> None:
 def test_only_the_chart_grammar_offers_a_bounded_reason_after_the_visual() -> None:
     schemas = _decoder_schemas()
     assert schemas["summarize_only"] == summarize.output_schema()
-    for name in ("summarize_and_plan", "configured_types"):
+    for name, expected_props, expected_req in (
+        ("summarize_and_plan", ["summary", "visual", "model_reason"], ["summary", "visual"]),
+        ("configured_types", ["summary", "visual", "model_reason"], ["summary", "visual"]),
+        ("visual_plan", ["visual", "model_reason"], ["visual"]),
+        ("visual_plan_configured", ["visual", "model_reason"], ["visual"]),
+    ):
         schema = schemas[name]
         props = schema["properties"]
-        assert list(props) == ["summary", "visual", "model_reason"]
-        assert schema["required"] == ["summary", "visual"]
+        assert list(props) == expected_props
+        assert schema["required"] == expected_req
         allowed = props["model_reason"]["anyOf"]
         assert {"type": "null"} in allowed
         assert next(shape for shape in allowed if shape["type"] == "string")[
@@ -136,7 +143,7 @@ def test_no_schema_builder_escapes_this_check() -> None:
         and callable(value)
         and getattr(value, "__module__", None) == calls.__name__
     }
-    covered = {"summarize_and_plan_schema"}
+    covered = {"summarize_and_plan_schema", "visual_plan_schema"}
     assert built == covered, (
         f"{built - covered} builds a schema for the decoder and no check above sends it "
         "through unbounded_quantifier"

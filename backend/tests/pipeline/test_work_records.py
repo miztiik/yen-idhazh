@@ -42,11 +42,13 @@ from idhazh.telemetry.record import persist, recorded_row
 from ._builders import (
     _work_stage,
     captured_article_fetch,
-    declining_wind_reply,
+    declining_wind_replies,
     drawable_article_fetch,
     finding_the_wind_countries,
     plan,
     publish_worker_items,
+    split_two_turn_replies,
+    summary_turn_reply,
 )
 
 #: Two items prove ordering and totals across siblings.
@@ -100,7 +102,7 @@ def run_a_shard(
     run_plan, _, _ = _work_stage(
         tmp_path,
         monkeypatch,
-        replies=(SUMMARIZE_AND_PLAN_REPLY.read_bytes(),),
+        replies=split_two_turn_replies(SUMMARIZE_AND_PLAN_REPLY.read_bytes()),
         run_plan=plan(item_count=item_count),
     )
     return run_plan
@@ -173,7 +175,8 @@ def test_the_model_call_says_what_it_was_sent_without_carrying_the_text(
         record for record in named(caplog, "stage.done") if record.get("call") is not None
     ]
 
-    assert {record["call"] for record in calls_made} == {"summary"}
+    assert {record["call"] for record in calls_made} <= {"summary", "label"}
+    assert "summary" in {record["call"] for record in calls_made}
     for record in calls_made:
         assert len(record["prompt_sha256"]) == 64
         assert record["prompt_chars"] > 0
@@ -224,8 +227,8 @@ def test_the_three_cells_of_the_picture_split_move_together(
         }
         assert len(set(filled.values())) == 1, filled
         if record["visual_plan_ms"] is not None:
-            assert record["visual_plan_ms_is_estimate"] is True
-            assert record["visual_plan_ms"] <= record["summary_ms"]
+            assert record["visual_plan_ms_is_estimate"] is False
+            assert record["visual_plan_ms"] >= 0
 
 
 def test_a_passing_item_carries_no_failure_detail(
@@ -238,7 +241,7 @@ def test_a_passing_item_carries_no_failure_detail(
     with finding_the_wind_countries(config.load(CONFIG_DIR)) as settings:
         run_plan, items, server = _work_stage(
             tmp_path / "worker", monkeypatch,
-            replies=(declining_wind_reply(),),
+            replies=declining_wind_replies(),
             fetcher=drawable_article_fetch,
             run_plan=plan(item_count=1),
             settings=settings,
@@ -246,7 +249,7 @@ def test_a_passing_item_carries_no_failure_detail(
     item_id = run_plan.items[0].item_id
     decision = VisualDecision.read(items / f"{item_id}{PAYLOAD_SUFFIX}")
     recorded = recorded_row(items, item_id)
-    assert server.served == 1
+    assert server.served == 2
     assert decision.kind is VisualKind.NONE
     assert decision.none_reason is NoneReason.MODEL_DECLINED
     assert decision.rationale == "the model proposed no chart"
@@ -323,7 +326,7 @@ def test_the_fetch_split_the_socket_measured_reaches_the_record(
     _work_stage(
         tmp_path,
         monkeypatch,
-        replies=(SUMMARIZE_AND_PLAN_REPLY.read_bytes(),),
+        replies=(summary_turn_reply(SUMMARIZE_AND_PLAN_REPLY.read_bytes()),),
         fetcher=reader,
         run_plan=plan(item_count=1),
     )
@@ -410,7 +413,7 @@ def test_a_call_that_waited_is_clocked_at_more_than_the_server_claimed(
     _work_stage(
         tmp_path,
         monkeypatch,
-        replies=(SUMMARIZE_AND_PLAN_REPLY.read_bytes(),),
+        replies=(summary_turn_reply(SUMMARIZE_AND_PLAN_REPLY.read_bytes()),),
         hold_s=HELD_S,
         run_plan=plan(item_count=1),
     )
