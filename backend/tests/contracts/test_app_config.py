@@ -33,6 +33,7 @@ from idhazh.contracts.knobs.text_analysis import TextAnalysisConfig
 from idhazh.contracts.knobs.ui import UiConfig, VisualSide
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.taxonomy import Taxonomy
+from idhazh.contracts.visual import VisualType
 from idhazh.extract import TOKENS_PER_WORD
 from idhazh.llm.server import DEFAULT_MAX_TOKENS, response_limit, window
 from idhazh.measured import PROMPT_OVERHEAD_TOKENS as _PROMPT_OVERHEAD
@@ -402,7 +403,7 @@ def test_the_call_fits_the_window_at_the_cap() -> None:
     n_ctx = window(model.server)
     enabled_forms = chart_capabilities(committed.visuals)
 
-    variants: list[tuple[str, tuple[str, ...], Taxonomy | None]] = [
+    variants: list[tuple[str, tuple[VisualType, ...], Taxonomy | None]] = [
         ("summary with classification", (), loaded.taxonomy),
     ]
     if enabled_forms:

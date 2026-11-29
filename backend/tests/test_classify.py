@@ -1310,8 +1310,8 @@ def test_classification_propagates_to_digest_view_and_census_with_government_gat
     from idhazh import assemble
     from idhazh.classify.editorial import apply_stance_gate
     from idhazh.contracts.base import derive_output_digest
-    from idhazh.contracts.digest_day import ConfidenceBand
     from idhazh.contracts.digest_view import DigestView
+    from idhazh.contracts.eval_row import ConfidenceBand
     from idhazh.contracts.run_plan import PlannedItem
     from idhazh.contracts.summary import Summary
     from idhazh.contracts.taxonomy import Taxonomy
@@ -1341,6 +1341,7 @@ def test_classification_propagates_to_digest_view_and_census_with_government_gat
     title = "Policy launch"
     summary_text = "The ministry announced new grid rules."
     summary = Summary(
+        version=Summary.schema_version(),
         item_id=article.item_id,
         url_key=article.url_key,
         status=SummaryStatus.OK,
