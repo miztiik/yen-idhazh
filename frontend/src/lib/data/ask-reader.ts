@@ -1,17 +1,20 @@
-/** How does a written question read one session's consented compact ledgers? */
+/** How does a written question read one session's consented compact and live ledgers? */
 
 import { COMPACT_PERIODS, compactPeriods, type CompactEntry, type Period } from './compact-index';
-import type { FileShortfall, PageKeeper, WantedFile } from './page-keeper';
+import type { LedgerCatalog } from './ledger-catalog';
+import { explainLiveRefusal, liveDataVersion, readLiveIndex, type LiveDayEntry, type LiveIndex, type LiveIndexReading, type LiveLedgerRecord } from './live-index';
+import type { FileShortfall, Holding, PageKeeper, WantedFile } from './page-keeper';
 import { coveredDays, filesFor, firstNamed, newestFile, newestNamed } from './slice';
 import { listOf, type QueryEngine } from './slice-query';
-import { dataPath, dataVersion, explainRefusal, explainShortfall, indexPath, LOG_PREFIX, readIndexFrom } from './slice-reader';
+import { dataPath, dataVersion, explainRefusal, explainShortfall, indexPath, ledgerFolder, LOG_PREFIX, readIndexFrom } from './slice-reader';
 import { checkStatement, statementKind } from './statement';
 import { isDay, type AskOptions, type AskRefusal, type AskResult, type Column, type CutDays, type DateStamp, type LedgerName, type Row, type SetAsideFiles, type SpanCost, type SpanGap } from './slice-shapes';
 
 type Indexes = Record<Period, CompactEntry[]>;
 type IndexFailure = { failed: Period; refusal: string; absent: boolean };
 type DayWindow = { from: DateStamp; to: DateStamp } | null;
-type PlannedFile = { file: WantedFile; ledger: LedgerName; day: DateStamp; window: DayWindow };
+type SourceTier = 'compact' | 'live';
+type PlannedFile = { tier: SourceTier; file: WantedFile; ledger: LedgerName; day: DateStamp; window: DayWindow };
 type HeldSource = { name: string; window: DayWindow };
 type LedgerPlan = {
 	ledger: LedgerName;
@@ -21,11 +24,40 @@ type LedgerPlan = {
 	cutBefore: DateStamp | null;
 	lostDays: DateStamp[];
 	setAside: SetAsideFiles;
+	liveDays: DateStamp[];
 };
 export type QuestionPlan = { ledgers: LedgerPlan[]; files: PlannedFile[]; cost: SpanCost };
 
+const LIVE_INDEX_FILE = 'index.json';
 let queue: Promise<void> = Promise.resolve();
 const ownedViews = new WeakMap<QueryEngine, Set<LedgerName>>();
+
+function fileKey(one: PlannedFile): string { return `${one.tier}:${one.file.path}`; }
+
+/** Where one live daily Parquet file sits under `<prefix>/live/`. */
+export function liveDataPath(catalog: LedgerCatalog, ledger: LedgerName, covers: DateStamp): string {
+	const [year, month, day] = covers.split('-');
+	return `${ledgerFolder(catalog, ledger)}/${year}/${month}/${day}.parquet`;
+}
+
+/** Read and validate `live/index.json` once per session, or `null` when absent (404). */
+export async function readLiveIndexFrom(keeper: PageKeeper): Promise<LiveIndexReading | null> {
+	let bytes: Uint8Array | null;
+	try {
+		bytes = await keeper.index(LIVE_INDEX_FILE);
+	} catch (error) {
+		const detail = error instanceof Error ? error.message : String(error);
+		return { refused: { reason: 'unreadable', detail: `it could not be fetched (${detail})` } };
+	}
+	if (bytes === null) return null;
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(new TextDecoder().decode(bytes));
+	} catch {
+		return { refused: { reason: 'unreadable', detail: 'it is not JSON' } };
+	}
+	return readLiveIndex(parsed);
+}
 
 /** Serialize all users of the engine's single connection, including Refresh. */
 export async function serial<T>(work: () => Promise<T>): Promise<T> {
@@ -89,62 +121,149 @@ function wanted(keeper: PageKeeper, ledger: LedgerName, period: Period, entry: C
 	return { path: dataPath(keeper.catalog, ledger, period, entry.covers), version: dataVersion(entry), bytes: entry.bytes, byRange: false };
 }
 
+function wantedLive(keeper: PageKeeper, ledger: LedgerName, entry: LiveDayEntry): WantedFile {
+	return { path: liveDataPath(keeper.catalog, ledger, entry.covers), version: liveDataVersion(entry), bytes: entry.bytes, byRange: false };
+}
+
 /** Even a zero-row file supplies columns; empty and lost entries supply no file. */
 export function viewSource(keeper: PageKeeper, ledger: LedgerName, indexes: Indexes): PlannedFile[] {
 	const newest = newestFile(indexes.daily, indexes.monthly, indexes.yearly);
-	return newest === null ? [] : [{ file: wanted(keeper, ledger, newest.period, newest.entry), ledger, day: newest.firstDay, window: null }];
+	return newest === null ? [] : [{ tier: 'compact', file: wanted(keeper, ledger, newest.period, newest.entry), ledger, day: newest.firstDay, window: null }];
 }
 
-async function planLedger(keeper: PageKeeper, ledger: LedgerName, from: DateStamp, to: DateStamp, unpacked: boolean): Promise<LedgerPlan | AskResult> {
+async function planLedger(
+	keeper: PageKeeper,
+	ledger: LedgerName,
+	from: DateStamp,
+	to: DateStamp,
+	unpacked: boolean,
+	liveKeeper?: PageKeeper,
+	liveRecord?: LiveLedgerRecord
+): Promise<LedgerPlan | AskResult> {
 	const noData = (): LedgerPlan | AskResult => unpacked
-		? { ledger, through: null, files: [], emptySource: [], cutBefore: null, lostDays: [], setAside: {} }
+		? { ledger, through: null, files: [], emptySource: [], cutBefore: null, lostDays: [], setAside: {}, liveDays: [] }
 		: { state: 'missing', ledger };
 	const indexed = await readIndexes(keeper, ledger);
-	if ('failed' in indexed) {
-		keeper.warn(`${LOG_PREFIX} ${ledger}: ${indexed.refusal}; ${indexed.absent ? 'not packed yet' : 'the question did not run'}`);
-		return indexed.absent ? noData() : { state: 'unreachable', ledger, at: from, fault: 'index-missing' };
+	if ('failed' in indexed && !indexed.absent) {
+		keeper.warn(`${LOG_PREFIX} ${ledger}: ${indexed.refusal}; the question did not run`);
+		return { state: 'unreachable', ledger, at: from, fault: 'index-missing' };
 	}
-	const through = newestNamed(indexed.daily, indexed.monthly, indexed.yearly);
-	if (through === null) return noData();
-	const first = firstNamed(indexed.daily, indexed.monthly, indexed.yearly);
-	const start = first !== null && from < first ? first : from;
-	const until = through !== null && through < to ? through : to;
-	const selection = filesFor(start, until, indexed.daily, indexed.monthly, indexed.yearly);
-	if ('hole' in selection) {
-		keeper.warn(`${LOG_PREFIX} ${ledger}: no compact record for ${selection.hole}; the question did not run`);
-		return { state: 'unreachable', ledger, at: selection.hole, fault: 'day-missing' };
+	const compactThrough = 'failed' in indexed ? null : newestNamed(indexed.daily, indexed.monthly, indexed.yearly);
+	// Compact owns every day <= compactThrough; live owns strictly newer days only.
+	const eligibleLive = liveKeeper === undefined
+		? []
+		: (liveRecord?.days ?? []).filter((entry) => compactThrough === null || entry.covers > compactThrough);
+
+	if (compactThrough === null && eligibleLive.length === 0) {
+		if ('failed' in indexed) keeper.warn(`${LOG_PREFIX} ${ledger}: ${indexed.refusal}; not packed yet`);
+		return noData();
 	}
-	const files = selection.files.filter((one) => one.entry.rows > 0).map((one): PlannedFile => {
-		const covered = coveredDays(one.period, one.entry.covers);
-		const end = covered.last < until ? covered.last : until;
-		return {
-			file: wanted(keeper, ledger, one.period, one.entry), ledger, day: one.firstDay,
-			window: one.firstDay === covered.first && end === covered.last ? null : { from: one.firstDay, to: end }
-		};
-	});
-	return { ledger, through, files, emptySource: viewSource(keeper, ledger, indexed), cutBefore: first !== null && from < first ? first : null, lostDays: selection.lostDays, setAside: selection.setAside };
+
+	let compactFirst: DateStamp | null = null;
+	let compactFiles: PlannedFile[] = [];
+	let compactEmptySource: PlannedFile[] = [];
+	let lostDays: DateStamp[] = [];
+	const setAside: Record<string, number> = {};
+
+	if (compactThrough !== null && !('failed' in indexed)) {
+		compactFirst = firstNamed(indexed.daily, indexed.monthly, indexed.yearly);
+		const start = from < compactFirst ? compactFirst : from;
+		const until = compactThrough < to ? compactThrough : to;
+		const selection = filesFor(start, until, indexed.daily, indexed.monthly, indexed.yearly);
+		if ('hole' in selection) {
+			keeper.warn(`${LOG_PREFIX} ${ledger}: no compact record for ${selection.hole}; the question did not run`);
+			return { state: 'unreachable', ledger, at: selection.hole, fault: 'day-missing' };
+		}
+		compactFiles = selection.files.filter((one) => one.entry.rows > 0).map((one): PlannedFile => {
+			const covered = coveredDays(one.period, one.entry.covers);
+			const end = covered.last < until ? covered.last : until;
+			return {
+				tier: 'compact',
+				file: wanted(keeper, ledger, one.period, one.entry),
+				ledger,
+				day: one.firstDay,
+				window: one.firstDay === covered.first && end === covered.last ? null : { from: one.firstDay, to: end }
+			};
+		});
+		compactEmptySource = viewSource(keeper, ledger, indexed);
+		lostDays = selection.lostDays;
+		Object.assign(setAside, selection.setAside);
+	}
+
+	const inRangeLive = eligibleLive.filter((entry) => entry.covers >= from && entry.covers <= to);
+	for (const entry of inRangeLive) {
+		if (entry.set_aside !== undefined && entry.set_aside > 0) setAside[entry.covers] = entry.set_aside;
+	}
+	const liveSelected = inRangeLive.filter((entry) => entry.rows > 0);
+	const liveFiles: PlannedFile[] = liveKeeper === undefined
+		? []
+		: liveSelected.map((entry): PlannedFile => ({
+			tier: 'live',
+			file: wantedLive(liveKeeper, ledger, entry),
+			ledger,
+			day: entry.covers,
+			window: null
+		}));
+	const liveDays = liveSelected.map((entry) => entry.covers);
+	const newestLive = eligibleLive.at(-1);
+	const liveEmptySource: PlannedFile[] = liveKeeper !== undefined && newestLive !== undefined
+		? [{ tier: 'live', file: wantedLive(liveKeeper, ledger, newestLive), ledger, day: newestLive.covers, window: null }]
+		: [];
+
+	const first = compactFirst ?? eligibleLive[0]?.covers ?? null;
+	const through = newestLive?.covers ?? compactThrough;
+	return {
+		ledger,
+		through,
+		files: [...compactFiles, ...liveFiles],
+		emptySource: liveEmptySource.length > 0 ? liveEmptySource : compactEmptySource,
+		cutBefore: first !== null && from < first ? first : null,
+		lostDays,
+		setAside,
+		liveDays
+	};
 }
 
 /** One shared selection prices query files and automatic column reads before either fetches. */
-export async function planQuestion(keeper: PageKeeper, ledgers: readonly LedgerName[], from: DateStamp, to: DateStamp, allowUnpackedServing = false): Promise<QuestionPlan | AskResult> {
-	for (const ledger of new Set(ledgers)) {
+export async function planQuestion(
+	keeper: PageKeeper,
+	ledgers: readonly LedgerName[],
+	from: DateStamp,
+	to: DateStamp,
+	allowUnpackedServing = false,
+	liveKeeper?: PageKeeper
+): Promise<QuestionPlan | AskResult> {
+	const uniqueLedgers = [...new Set(ledgers)];
+	for (const ledger of uniqueLedgers) {
 		const entry = keeper.catalog.get(ledger);
 		if (entry === undefined) return { state: 'missing', ledger };
 		if (!entry.publish_to_data_explorer) return { state: 'refused', because: { kind: 'ledger-not-enabled', ledger } };
 	}
 	if (!isDay(from) || !isDay(to) || from > to) throw new Error('A question needs ordered UTC dates.');
-	const planned = await Promise.all([...new Set(ledgers)].map((ledger) =>
-		planLedger(keeper, ledger, from, to, allowUnpackedServing && ledger === 'task-performance')));
+
+	let liveIndex: LiveIndex | null = null;
+	if (uniqueLedgers.length > 0 && liveKeeper !== undefined) {
+		const liveReading = await readLiveIndexFrom(liveKeeper);
+		if (liveReading !== null && 'refused' in liveReading) {
+			liveKeeper.warn(`${LOG_PREFIX} ${explainLiveRefusal(liveReading.refused)}; the question did not run`);
+			return { state: 'unreachable', ledger: null, at: from, fault: null };
+		}
+		liveIndex = liveReading === null ? null : liveReading.index;
+	}
+
+	const planned = await Promise.all(uniqueLedgers.map((ledger) =>
+		planLedger(keeper, ledger, from, to, allowUnpackedServing && ledger === 'task-performance', liveKeeper, liveIndex?.ledgers[ledger])));
 	const failed = planned.find((one): one is AskResult => 'state' in one);
 	if (failed !== undefined) return failed;
 	const plans = planned.filter((one): one is LedgerPlan => !('state' in one));
 	const candidates = plans.flatMap((one) => [...one.files, ...one.emptySource]);
-	const files = [...new Map(candidates.map((one) => [one.file.path, one])).values()];
+	const files = [...new Map(candidates.map((one) => [fileKey(one), one])).values()];
 	const bounds = plans.flatMap((one) => {
 		const start = one.cutBefore ?? from;
 		const end = one.through !== null && one.through < to ? one.through : to;
 		return one.through !== null && start <= end ? [{ start, end }] : [];
 	});
+	const liveDays = [...new Set(plans.flatMap((one) => one.liveDays))].sort();
 	return {
 		ledgers: plans, files,
 		cost: {
@@ -152,7 +271,9 @@ export async function planQuestion(keeper: PageKeeper, ledgers: readonly LedgerN
 			readFrom: bounds.map((one) => one.start).sort()[0] ?? null,
 			readTo: bounds.map((one) => one.end).sort().at(-1) ?? null,
 			cut: plans.flatMap((one): CutDays[] => one.cutBefore === null ? [] : [{ ledger: one.ledger, before: one.cutBefore }]),
-			through: Object.fromEntries(plans.flatMap((one) => one.through === null ? [] : [[one.ledger, one.through]]))
+			through: Object.fromEntries(plans.flatMap((one) => one.through === null ? [] : [[one.ledger, one.through]])),
+			liveDays,
+			liveGeneratedAt: liveDays.length > 0 ? (liveIndex?.generated_at_utc ?? null) : null
 		}
 	};
 }
@@ -163,9 +284,16 @@ export function preflight(cost: SpanCost, maxFiles: number, maxFetchBytes: numbe
 	return cost.bytes > maxFetchBytes ? { kind: 'over-ceiling', bytes: cost.bytes, files: cost.files, max: maxFetchBytes } : null;
 }
 
-export async function readAskCost(keeper: PageKeeper, ledgers: readonly LedgerName[], from: DateStamp, to: DateStamp, allowUnpackedServing = false): Promise<SpanCost> {
-	const planned = await planQuestion(keeper, ledgers, from, to, allowUnpackedServing);
-	return 'state' in planned ? { files: 0, bytes: 0, readFrom: null, readTo: null, cut: [], through: {}, failure: planned } : planned.cost;
+export async function readAskCost(
+	keeper: PageKeeper,
+	ledgers: readonly LedgerName[],
+	from: DateStamp,
+	to: DateStamp,
+	allowUnpackedServing = false,
+	liveKeeper?: PageKeeper
+): Promise<SpanCost> {
+	const planned = await planQuestion(keeper, ledgers, from, to, allowUnpackedServing, liveKeeper);
+	return 'state' in planned ? { files: 0, bytes: 0, readFrom: null, readTo: null, cut: [], through: {}, liveDays: [], liveGeneratedAt: null, failure: planned } : planned.cost;
 }
 
 export function quoteIdent(name: LedgerName): string { return `"${name.replaceAll('"', '""')}"`; }
@@ -206,62 +334,114 @@ export function explainMissedFile(file: WantedFile, shortfall: FileShortfall): s
 	return shortfall.reason === 'absent' ? `${file.path} is not there` : explainShortfall(file, shortfall);
 }
 
-export async function readAsk(keeper: PageKeeper, opts: AskOptions): Promise<AskResult> {
+type HeldFiles =
+	| { engine: QueryEngine; names: Map<string, string>; fetchedFiles: number; fetchedBytes: number; alreadyHeld: number; done(): Promise<void> }
+	| { failure: AskResult };
+
+async function holdPlannedFiles(
+	keeper: PageKeeper,
+	liveKeeper: PageKeeper | undefined,
+	files: readonly PlannedFile[]
+): Promise<HeldFiles> {
+	const compactFiles = files.filter((one) => one.tier === 'compact');
+	const liveFiles = files.filter((one) => one.tier === 'live');
+	const groups: { keeper: PageKeeper; files: PlannedFile[] }[] = [];
+	if (compactFiles.length > 0 || liveFiles.length === 0) groups.push({ keeper, files: compactFiles });
+	if (liveFiles.length > 0) {
+		if (liveKeeper === undefined) throw new Error('Live files were planned without a live keeper.');
+		groups.push({ keeper: liveKeeper, files: liveFiles });
+	}
+	const settled = await Promise.allSettled(groups.map((group) => group.keeper.hold(group.files.map((one) => one.file))));
+	const okHoldings: Extract<Holding, { engine: QueryEngine }>[] = [];
+	for (const one of settled) {
+		if (one.status === 'fulfilled' && !('failed' in one.value)) okHoldings.push(one.value);
+	}
+	const releaseAll = async () => { await Promise.all(okHoldings.map((holding) => holding.done())); };
+	for (const [at, one] of settled.entries()) {
+		if (one.status === 'rejected') {
+			await releaseAll();
+			groups[at]!.keeper.warn(`${LOG_PREFIX} engine: ${String(one.reason)}`);
+			return { failure: { state: 'unreachable', ledger: null, at: null, fault: 'engine' } };
+		}
+		if ('failed' in one.value) {
+			await releaseAll();
+			const group = groups[at]!;
+			const missed = group.files[one.value.failed]!;
+			group.keeper.warn(`${LOG_PREFIX} ${missed.ledger}: ${explainMissedFile(missed.file, one.value.shortfall)}; the question did not run`);
+			return { failure: { state: 'unreachable', ledger: missed.ledger, at: missed.day, fault: one.value.shortfall.reason === 'absent' ? 'file-missing' : null } };
+		}
+	}
+	const names = new Map<string, string>();
+	let fetchedFiles = 0;
+	let fetchedBytes = 0;
+	let alreadyHeld = 0;
+	for (const [at, one] of settled.entries()) {
+		const holding = (one as PromiseFulfilledResult<Extract<Holding, { engine: QueryEngine }>>).value;
+		const groupFiles = groups[at]!.files;
+		for (const [index, planned] of groupFiles.entries()) {
+			names.set(fileKey(planned), holding.names[index]!);
+			if (holding.fetched[index]) {
+				fetchedFiles += 1;
+				fetchedBytes += planned.file.bytes;
+			} else {
+				alreadyHeld += 1;
+			}
+		}
+	}
+	return { engine: okHoldings[0]!.engine, names, fetchedFiles, fetchedBytes, alreadyHeld, done: releaseAll };
+}
+
+export async function readAsk(keeper: PageKeeper, opts: AskOptions, liveKeeper?: PageKeeper): Promise<AskResult> {
 	const checked = checkStatement(opts.sql, opts.maxChars);
 	if (checked.refusal !== null) return { state: 'refused', because: checked.refusal };
-	return serial(() => readPreparedAsk(keeper, { ...opts, sql: checked.sql }));
+	return serial(() => readPreparedAsk(keeper, { ...opts, sql: checked.sql }, false, liveKeeper));
 }
 
 /** The caller owns the engine queue and any local views for the whole question. */
-export async function readPreparedAsk(keeper: PageKeeper, opts: AskOptions, executeWithoutRows = false): Promise<AskResult> {
+export async function readPreparedAsk(
+	keeper: PageKeeper,
+	opts: AskOptions,
+	executeWithoutRows = false,
+	liveKeeper?: PageKeeper
+): Promise<AskResult> {
 	const checked = { sql: opts.sql };
-		const started = Date.now();
-		const planned = await planQuestion(keeper, opts.ledgers, opts.from, opts.to, opts.allowUnpackedServing);
-		if ('state' in planned) return planned;
-		const refusal = preflight(planned.cost, opts.maxFiles, opts.maxFetchBytes);
-		if (refusal !== null) return { state: 'refused', because: refusal };
-		const gaps: SpanGap[] = planned.ledgers.filter((one) => one.lostDays.length > 0 || Object.keys(one.setAside).length > 0).map((one) => ({ ledger: one.ledger, lostDays: one.lostDays, setAside: one.setAside }));
-		const named = { cut: planned.cost.cut, gaps };
-		if (!executeWithoutRows && planned.ledgers.every((one) => one.files.length === 0)) {
-			return { state: 'quiet', columns: [], read: { files: 0, bytes: 0, alreadyHeld: 0, ms: Date.now() - started }, ...named };
+	const started = Date.now();
+	const planned = await planQuestion(keeper, opts.ledgers, opts.from, opts.to, opts.allowUnpackedServing, liveKeeper);
+	if ('state' in planned) return planned;
+	const refusal = preflight(planned.cost, opts.maxFiles, opts.maxFetchBytes);
+	if (refusal !== null) return { state: 'refused', because: refusal };
+	const gaps: SpanGap[] = planned.ledgers.filter((one) => one.lostDays.length > 0 || Object.keys(one.setAside).length > 0).map((one) => ({ ledger: one.ledger, lostDays: one.lostDays, setAside: one.setAside }));
+	const named = { cut: planned.cost.cut, gaps, liveDays: planned.cost.liveDays ?? [], liveGeneratedAt: planned.cost.liveGeneratedAt ?? null };
+	if (!executeWithoutRows && planned.ledgers.every((one) => one.files.length === 0)) {
+		return { state: 'quiet', columns: [], read: { files: 0, bytes: 0, alreadyHeld: 0, ms: Date.now() - started }, ...named };
+	}
+	const sourceless = planned.ledgers.find((one) => one.files.length === 0 && one.emptySource.length === 0 &&
+		!(opts.allowUnpackedServing && one.ledger === 'task-performance'));
+	if (sourceless !== undefined) return { state: 'missing', ledger: sourceless.ledger };
+	const sources = planned.ledgers.map((one) => one.files.length > 0 ? one.files : one.emptySource);
+	const files = [...new Map(sources.flat().map((one) => [fileKey(one), one])).values()];
+	const holding = await holdPlannedFiles(keeper, liveKeeper, files);
+	if ('failure' in holding) return holding.failure;
+	try {
+		await dropOwnedViews(holding.engine);
+		for (const [at, one] of planned.ledgers.entries()) {
+			const held = sources[at]!.map((file) => {
+				const name = holding.names.get(fileKey(file));
+				if (name === undefined) throw new Error('A planned ledger file was not held.');
+				return { name, window: file.window };
+			});
+			await createOwnedView(holding.engine, one.ledger, held, one.files.length === 0);
 		}
-		const sourceless = planned.ledgers.find((one) => one.files.length === 0 && one.emptySource.length === 0 &&
-			!(opts.allowUnpackedServing && one.ledger === 'task-performance'));
-		if (sourceless !== undefined) return { state: 'missing', ledger: sourceless.ledger };
-		const sources = planned.ledgers.map((one) => one.files.length > 0 ? one.files : one.emptySource);
-		const files = [...new Map(sources.flat().map((one) => [one.file.path, one])).values()];
-		let holding;
-		try { holding = await keeper.hold(files.map((one) => one.file)); }
-		catch (error) {
-			keeper.warn(`${LOG_PREFIX} engine: ${String(error)}`);
-			return { state: 'unreachable', ledger: null, at: null, fault: 'engine' };
-		}
-		if ('failed' in holding) {
-			const missed = files[holding.failed];
-			keeper.warn(`${LOG_PREFIX} ${missed.ledger}: ${explainMissedFile(missed.file, holding.shortfall)}; the question did not run`);
-			return { state: 'unreachable', ledger: missed.ledger, at: missed.day, fault: holding.shortfall.reason === 'absent' ? 'file-missing' : null };
-		}
-		try {
-			await dropOwnedViews(holding.engine);
-			const names = new Map(files.map((one, at) => [one.file.path, holding.names[at]]));
-			for (const [at, one] of planned.ledgers.entries()) {
-				const held = sources[at].map((file) => {
-					const name = names.get(file.file.path);
-					if (name === undefined) throw new Error('A planned compact file was not held.');
-					return { name, window: file.window };
-				});
-				await createOwnedView(holding.engine, one.ledger, held, one.files.length === 0);
-			}
-			const columns = statementKind(checked.sql) === 'EXPLAIN'
-				? [{ name: 'explain_key', type: 'VARCHAR' }, { name: 'explain_value', type: 'VARCHAR' }]
-				: columnsOf(await holding.engine.rows(`DESCRIBE SELECT * FROM (\n${checked.sql}\n)`, []));
-			const sql = statementKind(checked.sql) === 'EXPLAIN' ? checked.sql : `SELECT COLUMNS(*)::VARCHAR FROM (\n${checked.sql}\n) LIMIT ${opts.maxRows + 1}`;
-			const rows = await holding.engine.rows(sql, []);
-			const text = rows.slice(0, opts.maxRows).map((row): Row => Object.fromEntries(columns.map((column) => [column.name, row[column.name] == null ? null : String(row[column.name])])));
-			const read = { files: holding.fetched.filter(Boolean).length, bytes: files.reduce((sum, one, at) => sum + (holding.fetched[at] ? one.file.bytes : 0), 0), alreadyHeld: holding.fetched.filter((one) => !one).length, ms: Date.now() - started };
-			return text.length === 0 ? { state: 'quiet', columns, read, ...named }
-				: { state: 'ok', columns, rows: text, capped: rows.length > opts.maxRows, read, readFrom: planned.cost.readFrom ?? opts.from, readTo: planned.cost.readTo ?? opts.to, ...named };
-		} catch (error) {
-			return { state: 'refused', because: { kind: 'engine-error', message: error instanceof Error ? error.message : String(error) } };
-		} finally { await holding.done(); }
+		const columns = statementKind(checked.sql) === 'EXPLAIN'
+			? [{ name: 'explain_key', type: 'VARCHAR' }, { name: 'explain_value', type: 'VARCHAR' }]
+			: columnsOf(await holding.engine.rows(`DESCRIBE SELECT * FROM (\n${checked.sql}\n)`, []));
+		const sql = statementKind(checked.sql) === 'EXPLAIN' ? checked.sql : `SELECT COLUMNS(*)::VARCHAR FROM (\n${checked.sql}\n) LIMIT ${opts.maxRows + 1}`;
+		const rows = await holding.engine.rows(sql, []);
+		const text = rows.slice(0, opts.maxRows).map((row): Row => Object.fromEntries(columns.map((column) => [column.name, row[column.name] == null ? null : String(row[column.name])])));
+		const read = { files: holding.fetchedFiles, bytes: holding.fetchedBytes, alreadyHeld: holding.alreadyHeld, ms: Date.now() - started };
+		return text.length === 0 ? { state: 'quiet', columns, read, ...named }
+			: { state: 'ok', columns, rows: text, capped: rows.length > opts.maxRows, read, readFrom: planned.cost.readFrom ?? opts.from, readTo: planned.cost.readTo ?? opts.to, ...named };
+	} catch (error) {
+		return { state: 'refused', because: { kind: 'engine-error', message: error instanceof Error ? error.message : String(error) } };
+	} finally { await holding.done(); }
 }

@@ -2,7 +2,7 @@
 
 import { base } from '$app/paths';
 import { configuredCatalog } from './configured-catalog';
-import { compactBytes, fetchedBytes } from './fetched-bytes';
+import { compactBytes, fetchedBytes, liveBytes } from './fetched-bytes';
 import { compactWriteReader, type CompactWriteRequest } from './compact-file-writes';
 import type { Period } from './compact-index';
 import { dropOwnedViews, readAsk, readAskCost, serial } from './ask-reader';
@@ -28,6 +28,17 @@ export function explorerBaseUrl(): string {
 	return archive || __ASSET_BASE_URL__ || base;
 }
 
+/** Optional live telemetry prefix; disabled automatically in offline fixture mode unless explicitly set. */
+export function explorerLiveBaseUrl(): string {
+	const globals = globalThis as typeof globalThis & {
+		__ARCHIVE_BASE_URL__?: unknown;
+		__LIVE_BASE_URL__?: unknown;
+	};
+	if (typeof globals.__LIVE_BASE_URL__ === 'string') return globals.__LIVE_BASE_URL__;
+	if (globals.__ARCHIVE_BASE_URL__ === '') return '';
+	return typeof __LIVE_BASE_URL__ === 'string' ? __LIVE_BASE_URL__ : '';
+}
+
 export interface LedgerReader {
 	question: ReturnType<typeof questionReader>;
 	compactWrites(request: CompactWriteRequest): ReturnType<ReturnType<typeof compactWriteReader>['activity']>;
@@ -42,10 +53,15 @@ export interface LedgerReader {
 	pageHeldBytes(): number;
 }
 
-/** One catalog and one compact source live and expire together. */
-export function createLedgerReader(catalog: LedgerCatalog, compactPrefix = explorerBaseUrl()): LedgerReader {
+/** One catalog, one compact source, and one optional live overlay live and expire together. */
+export function createLedgerReader(
+	catalog: LedgerCatalog,
+	compactPrefix = explorerBaseUrl(),
+	livePrefix = explorerLiveBaseUrl()
+): LedgerReader {
 	let kept: PageKeeper | null = null;
 	let compact: PageKeeper | null = null;
+	let live: PageKeeper | null = null;
 	let writes: ReturnType<typeof compactWriteReader> | null = null;
 	let engine: Promise<QueryEngine> | null = null;
 	let closed = false;
@@ -66,7 +82,13 @@ export function createLedgerReader(catalog: LedgerCatalog, compactPrefix = explo
 		compact ??= pageKeeper(compactBytes(compactPrefix, (url, init) => fetch(url, init)), openEngine, catalog);
 		return compact;
 	}
-	const question = questionReader(compactKeeper, openEngine);
+	function liveKeeper(): PageKeeper | undefined {
+		checkOpen();
+		if (!livePrefix) return undefined;
+		live ??= pageKeeper(liveBytes(livePrefix, (url, init) => fetch(url, init)), openEngine, catalog);
+		return live;
+	}
+	const question = questionReader(compactKeeper, openEngine, liveKeeper);
 	function writeReader() {
 		checkOpen();
 		return writes ??= compactWriteReader(keeper(), true);
@@ -80,9 +102,9 @@ export function createLedgerReader(catalog: LedgerCatalog, compactPrefix = explo
 			columns: TOKEN_HISTORY_COLUMNS, from, to
 		}, options),
 		ledgerReach: (ledger) => readReach(keeper(), ledger),
-		ask: (options) => readAsk(compactKeeper(), options),
-		askCost: (ledgers, from, to) => readAskCost(compactKeeper(), ledgers, from, to),
-		askColumns: (ledgers, from, to, maxFetchBytes, maxFiles) => readColumns(compactKeeper(), ledgers, from, to, maxFetchBytes, maxFiles),
+		ask: (options) => readAsk(compactKeeper(), options, liveKeeper()),
+		askCost: (ledgers, from, to) => readAskCost(compactKeeper(), ledgers, from, to, false, liveKeeper()),
+		askColumns: (ledgers, from, to, maxFetchBytes, maxFiles) => readColumns(compactKeeper(), ledgers, from, to, maxFetchBytes, maxFiles, liveKeeper()),
 		startAfresh() {
 			closed = true;
 			question.close();
@@ -91,12 +113,14 @@ export function createLedgerReader(catalog: LedgerCatalog, compactPrefix = explo
 				if (engine !== null) await dropOwnedViews(await engine);
 				await kept?.release();
 				await compact?.release();
+				await live?.release();
 				kept = null;
 				compact = null;
+				live = null;
 				writes = null;
 			});
 		},
-		pageHeldBytes: () => (kept?.heldBytes() ?? 0) + (compact?.heldBytes() ?? 0)
+		pageHeldBytes: () => (kept?.heldBytes() ?? 0) + (compact?.heldBytes() ?? 0) + (live?.heldBytes() ?? 0)
 	};
 }
 

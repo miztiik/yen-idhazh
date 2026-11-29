@@ -23,7 +23,7 @@
 	import { CHART_KINDS, MOST_ROLES, type RoleId } from '$lib/console/explorer/chart-roles';
 	import { roleRowLines, roleSlotsPerLine } from '$lib/console/explorer/role-row';
 	import { matchPresetSpan } from '$lib/console/explorer/preset-span';
-	import { describeCutDays, describeDaysRead } from '$lib/console/explorer/days-read';
+	import { describeCutDays, describeDaysRead, describeLiveDays } from '$lib/console/explorer/days-read';
 	import { gapLines } from '$lib/console/explorer/gaps';
 	import { size, statusSentence } from '$lib/console/explorer/status';
 	import { explorerAddress, parseExplorerAddress, LINK_TOO_LONG_NOTICE } from '$lib/console/explorer/address';
@@ -235,7 +235,7 @@
 				: 'Run will evaluate this question without reading tables.';
 		}
 		const empty = emptyLedgerLines();
-		return `${statusSentence({ state: 'idle', files: cost.files - locals.length, bytes: cost.bytes - localBytes, ledgers: cost.ledgers?.length ?? 0, readFrom: cost.readFrom, readTo: cost.readTo }, data.number_format)}${locals.length ? ` Also reads ${formatNumber(locals.length, data.number_format, { exact: true })} local ${locals.length === 1 ? 'table' : 'tables'}, ${size(localBytes, data.number_format)}, without date filtering.` : ''}${empty ? ` ${empty}` : ''}`;
+		return `${statusSentence({ state: 'idle', files: cost.files - locals.length, bytes: cost.bytes - localBytes, ledgers: cost.ledgers?.length ?? 0, readFrom: cost.readFrom, readTo: cost.readTo, liveDays: cost.liveDays }, data.number_format)}${locals.length ? ` Also reads ${formatNumber(locals.length, data.number_format, { exact: true })} local ${locals.length === 1 ? 'table' : 'tables'}, ${size(localBytes, data.number_format)}, without date filtering.` : ''}${empty ? ` ${empty}` : ''}`;
 	}
 	function explorerGapLines(gaps: readonly SpanGap[]) {
 		const catalog = registry;
@@ -251,7 +251,8 @@
 		if (localAnswer) return 'Local files or expressions; ledger dates do not filter local rows.';
 		const dates = answer.state === 'ok' ? describeDaysRead(answer.readFrom, answer.readTo) :
 			runSpan === null ? '' : `Requested window: ${shortDate(runSpan.from)}${runSpan.from === runSpan.to ? '' : ` to ${shortDate(runSpan.to)}`} UTC.`;
-		return [dates, mixedAnswer ? 'Local rows are not date-filtered.' : ''].filter(Boolean).join(' ');
+		const live = describeLiveDays(answer.liveDays);
+		return [dates, live, mixedAnswer ? 'Local rows are not date-filtered.' : ''].filter(Boolean).join(' ');
 	}
 	function selectResultTab(tab: 'table' | 'chart') {
 		activeResultTab = tab;

@@ -34,6 +34,9 @@ declare global {
 	/** `ledger.archive_base_url`: the explorer's sole registry and compact source when nonempty. */
 	const __ARCHIVE_BASE_URL__: string;
 
+	/** `ledger.live_base_url`: optional public prefix for uncompacted live telemetry snapshots. */
+	const __LIVE_BASE_URL__: string;
+
 	/** Shared knobs and each route's console file, injected by `vite.config.ts`. */
 	const __CONSOLE__: import('$lib/server/config').ConsoleDefine;
 	const __OPERATIONS_CHART__: Pick<import('$lib/server/config').ChartConfig, 'tick_density' | 'readout_max_share'>;

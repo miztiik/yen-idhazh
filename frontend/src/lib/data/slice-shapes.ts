@@ -183,6 +183,10 @@ export type SpanCost = {
 	readTo: DateStamp | null;
 	cut: readonly CutDays[];
 	through: Readonly<Partial<Record<LedgerName, DateStamp>>>;
+	/** Sorted unique UTC days read from the uncompacted live telemetry snapshot. */
+	liveDays?: readonly DateStamp[];
+	/** UTC instant when the live telemetry snapshot was built, when live days are included. */
+	liveGeneratedAt?: string | null;
 	failure?: AskResult;
 };
 
@@ -226,8 +230,8 @@ export type CutDays = { ledger: LedgerName; before: DateStamp };
  *  the earlier of the window's last day and the newest day that ledger lists, and `readTo` is the
  *  latest such end of a ledger that read a day of the window. */
 export type AskResult =
-	| { state: 'ok'; columns: readonly Column[]; rows: Row[]; capped: boolean; read: FetchCost; readFrom: DateStamp; readTo: DateStamp; cut: readonly CutDays[]; gaps: readonly SpanGap[] }
-	| { state: 'quiet'; columns: readonly Column[]; read: FetchCost; cut: readonly CutDays[]; gaps: readonly SpanGap[] }
+	| { state: 'ok'; columns: readonly Column[]; rows: Row[]; capped: boolean; read: FetchCost; readFrom: DateStamp; readTo: DateStamp; cut: readonly CutDays[]; gaps: readonly SpanGap[]; liveDays?: readonly DateStamp[]; liveGeneratedAt?: string | null }
+	| { state: 'quiet'; columns: readonly Column[]; read: FetchCost; cut: readonly CutDays[]; gaps: readonly SpanGap[]; liveDays?: readonly DateStamp[]; liveGeneratedAt?: string | null }
 	| { state: 'missing'; ledger: LedgerName }
 	| { state: 'unreachable'; ledger: LedgerName | null; at: DateStamp | null; fault: AskFault }
 	| { state: 'refused'; because: AskRefusal };

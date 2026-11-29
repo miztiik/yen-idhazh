@@ -1,0 +1,154 @@
+# Live telemetry snapshots
+
+**Last Updated**: 2026-11-29
+
+How uncompacted intraday ledger rows reach the Data explorer before daily
+compaction runs, and how the query door combines them with permanent compacted
+history without duplicating days.
+
+## Architecture and data flow
+
+Daily compaction runs once per UTC day under [Idhazh Gardener](idhazh-gardener.md)
+and leaves the current day (and any uncompacted recent days) in `state/raw/`.
+The live telemetry pipeline bridges that gap by publishing a small, read-only,
+ephemeral Parquet snapshot of uncompacted tail days to a single-commit orphan
+branch.
+
+1. **Snapshot builder (`backend/idhazh/ledger/live_snapshot.py`)**:
+   - Reads `config/ledgers.json` and selects every ledger with
+     `publish_to_data_explorer: true` and `grain: "raw-and-compact"`.
+   - For each consented ledger, reads only the three named compact indexes
+     (`daily.json`, `monthly.json`, `yearly.json`) to compute `compact_through`,
+     the newest compacted UTC calendar day (`YYYY-MM-DD`), or `null` when the
+     ledger has never been compacted.
+   - Computes the exact bounded candidate UTC days strictly after
+     `compact_through` up to UTC today, capped to at most
+     `ledger.live_max_tail_days` days (default `7`; Guardrail #12). Only those
+     exact `state/raw/<prefix>/<YYYY>/<MM>/<DD>/` folders are inspected;
+     `state/raw/` is never walked.
+   - Settles each non-empty candidate day into a daily Parquet file at
+     `live/<prefix>/<YYYY>/<MM>/<DD>.parquet`:
+     - Python-owned ledgers settle through `raw_files.settle_registered_rows`
+       and `render_period` (preserving host history) without modifying or
+       deleting any raw file.
+     - TypeScript planner ledgers delegate to
+       `planner_maintenance.maintain_period` in an isolated temporary directory
+       with no compact tier so source raw files remain untouched.
+     - Unreadable raw files are skipped and counted in `set_aside` rather than
+       failing the day.
+   - Emits `live/index.json` validated through `LiveIndex`
+     (`backend/idhazh/contracts/live_index.py`), omitting ledgers that have no
+     settled live days.
+
+2. **Single-writer orphan branch publisher (`backend/utilities/publish_live_telemetry.py`)**:
+   - Invoked by `.github/workflows/live-telemetry.yml` under concurrency group
+     `live-telemetry` (`cancel-in-progress: false`).
+   - Triggers on `workflow_run` completion of `Content refresh`, `LLM-COUNCIL`,
+     and `Idhazh Gardener` on `main`, an hourly UTC schedule (`50 * * * *`),
+     and `workflow_dispatch`.
+   - Reads `ledger.live_branch` (default `live-telemetry`) and refuses `main`,
+     `refs/heads/main`, or any branch matching the remote default branch.
+   - Compares the freshly built snapshot against the current remote branch tip
+     before writing a commit: if `max_tail_days`, ledger watermarks, day lists,
+     row counts, `set_aside` counts, and file digests match (falling back to
+     the Parquet footer `content_sha256` for TypeScript planner ledgers whose
+     writer mints a random UUIDv8 `file_id` per run), the publisher logs
+     `unchanged` and skips pushing.
+   - Otherwise, writes blobs and a parentless commit tree using a private
+     `GIT_INDEX_FILE` and pushes with `--no-thin --force-with-lease`. Keeping
+     the branch parentless bounds its history to exactly one commit. The
+     workflow uses the default `GITHUB_TOKEN`, so pushes to the live branch
+     never trigger CI or site workflows.
+
+3. **Data explorer live overlay (`frontend/src/lib/data/`)**:
+   - `frontend/src/lib/data/live-index.ts` mirrors `LiveIndex`,
+     `LiveLedgerRecord`, `LiveDayEntry`, and `LIVE_INDEX_STAMP`, held in step
+     by `backend/tests/contracts/test_frontend_index_shapes.py`.
+   - `fetched-bytes.ts` (`liveBytes`) fetches `live/index.json` and live
+     Parquet files from `ledger.live_base_url` with `cache: 'no-store'` and no
+     direct range address; only fetched buffers reach DuckDB-Wasm.
+   - `asset-base.js` (`liveOrigins()`) adds the configured origin to the
+     published page's `connect-src` CSP directive automatically.
+   - When `ledger.live_base_url` is empty, or when offline test fixture mode
+     sets `__ARCHIVE_BASE_URL__ = ''` without an explicit `__LIVE_BASE_URL__`,
+     live reads are disabled.
+
+## Day handoff and deduplication
+
+Compact indexes are always authoritative for every day they cover. When the
+Data explorer plans a query over `[from, to]` for a ledger:
+
+- Compact owns every day `<= compact_through` (the newest day named by the
+  ledger's compact indexes).
+- Live owns only days `d` in `live/index.json` where `d >= from`, `d <= to`,
+  `entry.rows > 0`, and `(compact_through === null || d > compact_through)`.
+
+Consider a UTC day rollover:
+
+1. **Intraday (12 Nov UTC):** `10 Nov` is compacted (`compact_through = 2026-11-10`).
+   `live/index.json` lists `11 Nov` and `12 Nov`. A query over `10 Nov` to
+   `12 Nov` binds one DuckDB view combining the compact `10 Nov` Parquet and
+   the live `11 Nov` and `12 Nov` Parquets via `UNION ALL BY NAME`, and labels
+   the answer with a provisional live-data note for `11 Nov` to `12 Nov`.
+2. **Compaction handoff race (13 Nov UTC):** Gardener compacts `11 Nov` on
+   `main` (`compact_through = 2026-11-11`) before the next `Live telemetry`
+   run refreshes the orphan branch, so `live/index.json` still lists `11 Nov`
+   and `12 Nov`. Because the explorer enforces `d > compact_through` against
+   the compact indexes it just read, `11 Nov` is served exclusively from
+   compact and the stale live `11 Nov` file is never fetched. `12 Nov` is
+   served from live. Zero rows are duplicated.
+3. **Uncompacted ledger (`compact_through = null`):** A newly onboarded ledger
+   with no compact indexes yet still answers queries and supplies its column
+   rail schema from its live Parquet files instead of returning `missing`.
+4. **Failure handling:** HTTP `404` on `live/index.json` degrades cleanly to
+   compact-only (the live branch may not exist yet). Malformed JSON, an
+   unsupported or newer stamp, or a non-404 fetch error logs a `[ledger]`
+   warning and returns `unreachable` so corruption is never silently masked.
+
+## Configuration
+
+All live-telemetry knobs live under `ledger` in `config/idhazh.json` and are
+validated by `LedgerConfig` (`backend/idhazh/contracts/knobs/ledger.py`):
+
+| Key | Default | Role |
+| --- | --- | --- |
+| `ledger.live_base_url` | `""` | Optional HTTPS prefix for `live/index.json` and live daily Parquet files; empty disables live reads. |
+| `ledger.live_branch` | `"live-telemetry"` | Orphan branch published with one parentless commit; refuses `main` and the remote default branch. |
+| `ledger.live_max_tail_days` | `7` | Bounded UTC lookback ceiling (`1..31`) scanned strictly after `compact_through` per ledger. |
+
+## Design rationale
+
+**Settled daily Parquet on a single-commit orphan branch avoids main-branch bloat and browser fan-out.**
+Several alternatives were weighed against static-first publication (Guardrail #1)
+and bounded reads (Guardrail #12):
+
+- *Committing live Parquet snapshots to `main`* would add hourly binary rewrites
+  to permanent Git history and create push contention with `Content refresh`,
+  `LLM-COUNCIL`, and `Idhazh Gardener`. A parentless orphan branch keeps
+  history at one commit and isolates live writes completely from `main`.
+- *Bundling all ledgers into a single SQLite file* would force the browser to
+  download unrelated tables on every query and introduce a second query path
+  alongside DuckDB-Wasm's native Parquet reader. Per-ledger daily Parquet files
+  reuse the exact `read_parquet(..., union_by_name = true)` view pipeline and
+  preflight byte/file caps already used for compacted data.
+- *Reading raw writer files directly from `state/raw/` in the browser* would
+  expose unsettled per-shard duplicates, require directory listing or a raw
+  file manifest that grows with shard count, and exceed preflight file caps.
+- *Querying the GitHub Trees or Contents API at runtime* adds an unauthenticated
+  rate-limited API dependency and widens CSP unnecessarily; a validated
+  `live/index.json` manifest fetched over the existing static raw host keeps
+  reads deterministic, schema-checked, and cache-bustable by SHA-256 prefix.
+
+**Separate architecture page from `ledger-compaction.md`.**
+Permanent compaction and ephemeral intraday live-tail publishing have separate
+writers, separate branches, separate retention rules, and answer distinct
+operational questions, so live telemetry owns its own page rather than
+expanding [ledger-compaction.md](ledger-compaction.md).
+
+## See also
+
+- [How the query door answers a written question](how-the-query-door-answers-a-written-question.md) - compact and live overlay selection, preflight caps, and view assembly.
+- [What the Data explorer keeps and shares](data-explorer-state.md) - session lifecycle, Refresh behavior, and provisional UI notes.
+- [Ledger compaction](ledger-compaction.md) - permanent daily, monthly, and yearly compaction on `main`.
+- [GitHub Actions workflows](../../reference/github-actions.md) - `Live telemetry` triggers and permissions.
+- [Contract schemas](../contracts/schemas.md) - persisted payload contracts and frontend binding tests.

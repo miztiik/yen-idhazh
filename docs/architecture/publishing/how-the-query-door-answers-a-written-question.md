@@ -1,6 +1,6 @@
 # How the query door answers a written question
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-11-29
 
 The Data explorer runs one operator-written, read-only DuckDB statement over the tables that SQL names. Repository tables use selected UTC days; local Parquet tables do not. The statement sees views, not repository addresses.
 
@@ -45,40 +45,50 @@ name can be copied without changing SQL or running a question.
 
 ## Source and session
 
-The explorer reads `config/ledgers.json` and compact output under `state/compact/` from the committed `ledger.archive_base_url` in `config/idhazh.json`. A nonempty value is its sole source, including recent packed days. An explicitly empty value chooses the site or local fixture source. A repository failure never falls back to a site copy. Ordinary [panel reads](how-the-query-door-answers-a-panel.md) keep their staged source.
+The explorer reads `config/ledgers.json` and compact output under `state/compact/` from the committed `ledger.archive_base_url` in `config/idhazh.json`. A nonempty value is its sole compact source, including recent packed days. An explicitly empty value chooses the site or local fixture source. A repository failure never falls back to a site copy. Ordinary [panel reads](how-the-query-door-answers-a-panel.md) keep their staged source.
+
+When `ledger.live_base_url` is nonempty (and offline fixture mode has not disabled remote sources via empty `__ARCHIVE_BASE_URL__`), the explorer also creates a session-scoped live keeper (`liveBytes` in `fetched-bytes.ts`) rooted at `<live_base_url>/live/`. It fetches `live/index.json` once per session and reads uncompacted daily Parquet snapshots from `live/<prefix>/<YYYY>/<MM>/<DD>.parquet` using `cache: 'no-store'` and version token `<rows>-<bytes>-<sha256[:8]>`. `asset-base.js` adds `liveOrigins()` to `connect-src`. See [live telemetry snapshots](live-telemetry.md) for the publisher and branch layout.
 
 The registry parser produces one immutable catalog per session. [Explorer consent](../contracts/ledger-registry.md#explorer-consent-and-its-runtime-catalog) controls both the offered names and every request. A registered name without consent is refused before its indexes are read. Consent does not promise packed data. Build-time publication membership does not decide explorer membership.
 
-Refresh fences old page results, ends the old reader session, drops its owned views and releases its files, imports and indexes. It then fetches a fresh registry and starts a new reader. Registry, indexes and Parquet use `cache: 'no-store'`; a changed file with unchanged row count and byte length is fetched again. Refresh may describe columns, but never runs the operator's SQL. Press Run explicitly.
+Refresh fences old page results, ends the old reader session, drops its owned views and releases its compact and live files, imports and cached indexes (including `live/index.json`). It then fetches a fresh registry and starts a new reader. Registry, compact indexes, live manifest and Parquet files use `cache: 'no-store'`; a changed file with unchanged row count and byte length is fetched again. Refresh may describe columns, but never runs the operator's SQL. Press Run explicitly.
 
-Repository files are fetched as buffers. The engine receives only names it minted for those buffers, never repository URLs. The source address comes only from committed configuration, not fetched text or an environment destination.
+Repository files (both compact and live) are fetched as buffers. The engine receives only names it minted for those buffers, never repository URLs. Source addresses come only from committed configuration, not fetched text or an environment destination.
 
-## Compact selection and failure
+## Compact selection, live overlay and failure
 
 Each selected ledger reads its daily, monthly and yearly index from its validated registry prefix. All three absent means no packed record is available. A partial set, invalid JSON, unsupported shape, wrong ledger or wrong period is a named failure. A missing named Parquet file or a byte-length mismatch is also a failure, never a quiet answer. The browser console names the index or file. Retry with Refresh, then Run.
 
 The [compact index](../contracts/persistence.md#what-an-index-entry-says) carries file membership and no-file coverage separately. If a reader refuses a newer stamp, reload the page to load the current reader before running the query again.
 
-`filesFor()` chooses the coarsest packed file covering each UTC day, once: year, month, then day. It does not probe directories, list an API or discover raw writer files. The newest data waits for packing.
+`filesFor()` chooses the coarsest packed file covering each UTC day, once: year, month, then day. It does not probe directories, list an API or discover raw writer files.
 
-A wider month or year file is filtered on `covers`, the UTC day a row was filed under. Reads join with `UNION ALL BY NAME`. This preserves date bounds even for ledgers without a `date` cell. A hole after the first named period is `day-missing`; an explicit empty or lost period is not a hole.
+When a live keeper is active and the query references at least one repository ledger, the planner fetches and validates `live/index.json` through `readLiveIndex()` (`live-index.ts`, bound to `LiveIndex` by `backend/tests/contracts/test_frontend_index_shapes.py`):
 
-Days before a ledger's first compact period are cut from that ledger's answer, not refused. A month starts on its first UTC day and a year on 1 January. The selected dates do not move. `cut` names each affected ledger and its first available day.
+- HTTP `404` on `live/index.json` degrades cleanly to compact-only with zero warning (the live branch may not exist yet).
+- Malformed JSON, an unsupported or newer stamp, schema violations or non-404 fetch errors log a `[ledger]` warning and report `unreachable` rather than hiding corruption.
+- Compact always owns every day `<= compact_through`. Live owns only days `d` in `[from, to]` where `entry.rows > 0` and `(compact_through === null || d > compact_through)`, preventing duplicate rows when compaction advances before the live branch refreshes.
+- A consented ledger with no compact folder yet (`compact_through === null`) answers queries and supplies its column schema from its live days instead of failing as `missing`.
+- Non-zero `set_aside` counts on in-range live entries merge into the ledger's `gaps.setAside` so operators see skipped raw files on live days as well.
 
-`through` is the newest day any compact index names: a daily entry's day, a month's last UTC day or 31 December for a year. The answer's `readFrom` and `readTo` cover only ledgers that read at least one selected day. A ledger that stopped before the window supplies neither bound. These bounds belong to the answer, not later editor changes.
+A wider month or year file is filtered on `covers`, the UTC day a row was filed under. Compact and live files join inside one view with `UNION ALL BY NAME`. This preserves date bounds even for ledgers without a `date` cell. A hole after the first named compact period is `day-missing`; an explicit empty or lost period is not a hole.
+
+Days before a ledger's first available period (compact or live) are cut from that ledger's answer, not refused. A month starts on its first UTC day and a year on 1 January. The selected dates do not move. `cut` names each affected ledger and its first available day.
+
+`through` is the newest day across compact indexes and eligible live days: a daily entry's day, a month's last UTC day, 31 December for a year, or the newest eligible live day strictly after `compact_through`. The answer's `readFrom` and `readTo` cover only ledgers that read at least one selected day, including live days. `SpanCost` and settled `AskResult` responses expose sorted unique `liveDays` and optional `liveGeneratedAt` so the UI displays a provisional live-data note. These bounds belong to the answer, not later editor changes.
 
 ## Views and columns
 
-`createLedgerReader()` binds the catalog and compact source. `question-reader.ts` discovers the SQL dependencies and `ask-reader.ts` prepares each repository view. Each engine tracks its owned views independently of the catalog. The question reader removes them before discovery and after execution, including failed execution. Calls, column descriptions and Refresh cleanup are serialized because the engine has one connection.
+`createLedgerReader()` binds the catalog, compact source and optional live overlay. `question-reader.ts` discovers the SQL dependencies and `ask-reader.ts` prepares each repository view. Each engine tracks its owned views independently of the catalog. The question reader removes them before discovery and after execution, including failed execution. Calls, column descriptions and Refresh cleanup are serialized because the engine has one connection.
 
-A selected ledger with no file in the span uses an empty view (`LIMIT 0`) over its newest indexed file when another ledger supplies rows. A zero-row packed file can supply columns; an empty or lost coverage record supplies no file. A ledger with no file to supply that empty view is `missing`. When no referenced ledger has a file in the span and no local table is referenced, the answer is `quiet` without executing SQL after dependency discovery.
+A selected ledger with no file in the span uses an empty view (`LIMIT 0`) over its newest available file across compact and live when another ledger supplies rows. A zero-row packed file can supply columns; an empty or lost coverage record supplies no file. A ledger with no compact or live file to supply that empty view is `missing`. When no referenced ledger has a file in the span and no local table is referenced, the answer is `quiet` without executing SQL after dependency discovery.
 
-The column rail describes the one table being browsed, not the query's dependencies. For a repository ledger it describes its newest file, even outside the dates. Columns belong to the ledger; dates bound repository answer rows. A ledger with no file lists no columns. Fetch or engine failures are named in the browser console. Local columns come from the already inspected file.
+The column rail describes the one table being browsed, not the query's dependencies. For a repository ledger it prefers the newest available file across compact and live, even outside the dates, within the same preflight bounds. Columns belong to the ledger; dates bound repository answer rows. A ledger with neither compact nor live files lists no columns. Fetch or engine failures are named in the browser console. Local columns come from the already inspected file.
 
 The repository `host-fingerprint` view omits the retired whole-job timer
-after combining the selected files. Historical hardware, model load and
-prompt counters remain selectable. Both the column rail and SQL use this
-view, with no extra fetch or changes to the retained files.
+after combining the selected compact and live files. Historical hardware,
+model load and prompt counters remain selectable. Both the column rail and SQL
+use this view, with no extra fetch or changes to the retained files.
 
 The **Prompt throughput by machine kind** example uses the
 [Hardware attribution rule](console-machine.md#what-may-not-be-pooled) before
@@ -90,7 +100,7 @@ still fail; other questions keep the usual missing-table behavior.
 
 ## Limits and pricing
 
-`console.explorer_max_files` is a positive integer, default 128 unique Parquet candidates per question. It becomes `ExplorerConfig.max_files` and `AskOptions.maxFiles`. Selection and pricing are shared by Run and the automatic column rail. Candidates include the query files and newest files needed for columns or empty views; duplicate paths count once. Preflight applies the file and byte limits before either path fetches Parquet.
+`console.explorer_max_files` is a positive integer, default 128 unique Parquet candidates per question. It becomes `ExplorerConfig.max_files` and `AskOptions.maxFiles`. Selection and pricing are shared by Run and the automatic column rail. Candidates include compact query files, eligible live daily files, and newest files needed for columns or empty views; duplicate paths count once. Preflight applies the file and byte limits before either path fetches Parquet.
 
 Above the file limit the reader returns `too-many-files` with `files` and `max`. Above `console.explorer_max_fetch_bytes` it returns `over-ceiling`. The action line shows the refusal. Existing row, SQL-length and date limits remain. The default date reach is the current UTC day and the 364 days before it, controlled by `console.explorer_reach_days`.
 
@@ -146,6 +156,7 @@ development flag or new persisted contract is needed.
 
 ## See also
 
+- [Live telemetry snapshots](live-telemetry.md) - intraday uncompacted Parquet snapshot builder, orphan branch and handoff precedence.
 - [How the query door answers a panel](how-the-query-door-answers-a-panel.md) - unchanged staged-panel delivery.
 - [Contract schemas](../contracts/schemas.md) - persisted payload ownership and binding tests.
 - [Query a ledger](../../how-to/query-a-ledger-from-the-console.md) - operator steps.

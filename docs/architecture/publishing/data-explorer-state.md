@@ -1,14 +1,18 @@
 # What the Data explorer keeps and shares
 
-**Last Updated**: 2026-11-10
+**Last Updated**: 2026-11-29
 
 Which data the Data explorer reads, keeps in this browser and carries in a shared address.
 
 ## Source data and Refresh
 
 The route reads the ledger registry from `config/ledgers.json` at the committed
-`ledger.archive_base_url`; an explicitly empty value uses site fixtures. Its panel ids are
-`data-explorer-ask`, `data-explorer-rows` and `data-explorer-shape`.
+`ledger.archive_base_url`; an explicitly empty value uses site fixtures. When
+`ledger.live_base_url` is set and fixture mode has not disabled remote reads,
+the explorer also overlays uncompacted intraday Parquet snapshots from
+`<ledger.live_base_url>/live/` (see [live telemetry snapshots](live-telemetry.md)).
+Its panel ids are `data-explorer-ask`, `data-explorer-rows` and
+`data-explorer-shape`.
 [The workbench layout](../../concepts/console-design/how-the-data-explorer-shares-the-window.md)
 owns their visible arrangement.
 
@@ -25,16 +29,20 @@ whether data is available.
 
 The SQL names the repository ledgers and local tables to query. UTC dates bound
 only repository rows. Each ledger's
-packed-through day comes from its compact indexes, not the current date; newer
-raw rows wait for compaction. The written-question reader owns the configured
-date reach, file and byte limits, and explicit repository errors. Refresh
-releases the page's immutable catalog, cached indexes, registered files and owned views through
-`startAfresh()`, then fetches the registry again. Old results cannot update the
-new session. All explorer HTTP reads use no-store, including same-size changed
-Parquet after Refresh. It does not run the question. The
+available-through day combines its compact indexes and any eligible uncompacted
+live days strictly after `compact_through`. When preflight or a settled answer
+includes uncompacted live days, the action line and answer notes state which
+UTC days carry provisional live data. When `live/index.json` returns `404`, the
+page degrades cleanly to compact-only without errors. The written-question reader
+owns the configured date reach, file and byte limits, and explicit repository
+errors. Refresh releases the page's immutable catalog, cached compact and live
+indexes (`live/index.json`), registered compact and live files, and owned views
+through `startAfresh()`, then fetches the registry again. Old results cannot
+update the new session. All explorer HTTP reads use no-store, including
+same-size changed Parquet after Refresh. It does not run the question. The
 [written-question reader](how-the-query-door-answers-a-written-question.md)
-owns compact selection, limits and explicit source failures. No repository error
-switches to a staged site copy. Newest data waits for packing.
+owns compact and live selection, limits and explicit source failures. No
+repository error switches to a staged site copy.
 
 Refresh drops every local import and names that removal in a notice. Import
 the files again before running SQL that names them. Page disposal also releases
@@ -113,6 +121,7 @@ from search results and are not access controls. Maintainer ruling:
 
 ## See also
 
+- [Live telemetry snapshots](live-telemetry.md) - intraday uncompacted snapshot builder, orphan branch and handoff rules.
 - [Query a ledger](../../how-to/query-a-ledger-from-the-console.md) - operator steps.
 - [Address-length measurement](../../reference/benchmarks/address-length-on-pages.md) - the current host limit.
 - [Console payloads](console-payloads.md) - published pipeline output.
