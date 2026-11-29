@@ -22,7 +22,7 @@
 	import type { HoverReadout } from '$lib/charts/readout-hover';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
 	import EmptyState from './EmptyState.svelte';
-	import type { SeriesGeometry } from './dateSeries';
+	import type { SeriesBar, SeriesGeometry } from './dateSeries';
 	import type { EmptyDrawing } from './empty';
 	import type { AbsentHatch } from './ordered-colour';
 	import { spreadPaint } from '$lib/charts/d3/spread-paint';
@@ -44,7 +44,6 @@
 		hatch = null,
 		hover = undefined,
 		picked = null,
-		outlineBars = false,
 		sharedReadout = false,
 		onInspect,
 		onPick
@@ -72,12 +71,22 @@
 		hover?: HoverReadout;
 		/** The day a caller holds open, outlined on the plot. */
 		picked?: number | null;
-		outlineBars?: boolean;
 		sharedReadout?: boolean;
 		onInspect?: (column: number | null) => void;
 		/** Told of a day a click or Enter picked. */
 		onPick?: (column: number) => void;
 	} = $props();
+
+	function outlinePath(bar: SeriesBar): string {
+		const s = bar.strokeWidth ?? 1.5;
+		const half = s / 2;
+		const left = bar.x + half;
+		const right = bar.x + bar.width - half;
+		const top = bar.y + half;
+		const bottom = bar.y + bar.height;
+		if (right <= left) return `M${bar.x + bar.width / 2},${bottom}V${bar.y}`;
+		return `M${left},${bottom}V${top}H${right}V${bottom}`;
+	}
 
 	/** A tick mark's length, the same as the reserved frame draws. */
 	const TICK = 4;
@@ -209,28 +218,104 @@
 				{/if}
 			{/each}
 
+			{#if geometry.overlaid && selected !== null && geometry.columns[selected] !== undefined}
+				<rect
+					x={geometry.columns[selected] - geometry.step / 2}
+					y={box.top}
+					width={geometry.step}
+					height={box.bottom - box.top}
+					fill="var(--tint-neutral)"
+					data-date-series-column-highlight
+					pointer-events="none"
+				/>
+			{/if}
 			{#each geometry.lines.filter((series) => series.spread) as series (series.label)}
 				<path d={series.spread} fill={spreadPaint(series.token)} data-series-spread={series.label} />
 			{/each}
 			<g data-lede={lede ? '' : undefined} data-date-series-marks={name}>
-				{#if geometry.stacked}
-					{#each geometry.bars as bar (`${bar.label} ${bar.date}`)}
+				{#if geometry.stacked || geometry.overlaid}
+					{#each geometry.bars.filter((bar) => bar.outline && bar.capBreak?.mode !== 'halo') as bar (`outline:${bar.label} ${bar.date}`)}
+						{#if bar.value === 0}
+							{#if bar.zeroSegments}
+								{#each bar.zeroSegments as seg, segIndex (segIndex)}
+									<line x1={seg.x1} x2={seg.x2} y1={bar.y} y2={bar.y}
+										stroke={bar.fill} stroke-width={LINE} stroke-linecap="butt"
+										data-series-zero={bar.date} data-series-zero-role="outline" data-readout-key={bar.label} />
+								{/each}
+							{:else}
+								<line x1={bar.x} x2={bar.x + bar.width} y1={bar.y} y2={bar.y}
+									stroke={bar.fill} stroke-width={LINE} stroke-linecap="butt"
+									data-series-zero={bar.date} data-series-zero-role="outline" data-readout-key={bar.label} />
+							{/if}
+						{:else}
+							<path
+								d={outlinePath(bar)}
+								fill="none"
+								stroke={bar.fill}
+								stroke-width={bar.strokeWidth ?? 1.5}
+								stroke-linecap="butt"
+								stroke-linejoin="miter"
+								data-series-bar={bar.label}
+								data-series-bar-style="outline"
+								data-series-day={bar.date}
+								data-readout-key={bar.label}
+							/>
+							{#if bar.capBreak?.mode === 'knockout'}
+								<rect
+									x={bar.capBreak.x}
+									y={bar.y - 1}
+									width={bar.capBreak.width}
+									height={(bar.strokeWidth ?? 1.5) + 2}
+									fill="var(--color-surface)"
+									data-series-cap-break={bar.date}
+									pointer-events="none"
+								/>
+							{/if}
+						{/if}
+					{/each}
+					{#each geometry.bars.filter((bar) => !bar.outline) as bar (`solid:${bar.label} ${bar.date}`)}
 						{#if bar.value === 0}
 							<line x1={bar.x} x2={bar.x + bar.width} y1={bar.y} y2={bar.y}
-								stroke={bar.fill} stroke-width={LINE} data-series-zero={bar.date} data-readout-key={bar.label} />
+								stroke={bar.fill} stroke-width={LINE} stroke-linecap="butt"
+								data-series-zero={bar.date} data-readout-key={bar.label} />
 						{:else}
 							<rect
 								x={bar.x}
 								y={bar.y}
 								width={bar.width}
 								height={bar.height}
-								style:fill={outlineBars ? 'none' : bar.hatched && hatch !== null ? `url(#${pattern})` : bar.fill}
-								stroke={outlineBars ? bar.fill : undefined}
+								style:fill={bar.hatched && hatch !== null ? `url(#${pattern})` : bar.fill}
 								data-series-bar={bar.label}
 								data-series-day={bar.date}
 								data-readout-key={bar.label}
 							/>
 						{/if}
+					{/each}
+					{#each geometry.bars.filter((bar) => bar.outline && bar.capBreak?.mode === 'halo') as bar (`halo:${bar.label} ${bar.date}`)}
+						{@const s = bar.strokeWidth ?? 1}
+						<line
+							x1={bar.x}
+							x2={bar.x + bar.width}
+							y1={bar.y + s / 2}
+							y2={bar.y + s / 2}
+							stroke="var(--color-surface)"
+							stroke-width={s + 2}
+							stroke-linecap="butt"
+							data-series-cap-halo={bar.date}
+							pointer-events="none"
+						/>
+						<path
+							d={outlinePath(bar)}
+							fill="none"
+							stroke={bar.fill}
+							stroke-width={s}
+							stroke-linecap="butt"
+							stroke-linejoin="miter"
+							data-series-bar={bar.label}
+							data-series-bar-style="outline"
+							data-series-day={bar.date}
+							data-readout-key={bar.label}
+						/>
 					{/each}
 					{#each geometry.joins as join, at (at)}
 						<line

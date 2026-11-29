@@ -20,7 +20,7 @@ import { emptyState } from '../src/lib/charts/d3/empty';
 import { readoutOf } from '../src/lib/charts/readout';
 import { SERIES_TOKENS } from '../src/lib/console/series-tokens';
 import { failureRuleRows, failureRules } from '../src/lib/console/failure-rules';
-import { dateSeries, distribution, flow, pairedScatter, numberFormat } from './support/number-format';
+import { dateSeries, distribution, flow, pairedScatter, numberFormat, valueAxis } from './support/number-format';
 
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const box = frame(390, 220);
@@ -463,4 +463,58 @@ test('scatter readout uses the same recorded facts, and tokens retain the exact 
 	const tokens = readFileSync(path.join(frontend, 'src', 'styles', 'tokens.css'), 'utf8');
 	expect(tokens).toContain('--chart-6: #1ab6ff;');
 	expect(tokens.match(/--chart-spread-mix: 0\.30;/g)?.length).toBe(2);
+});
+
+test('integer value axes keep whole-number ticks on zero and small count ranges', () => {
+	const quiet = valueAxis([0, 0], box, { along: 'y', ticks: 6, integer: true });
+	expect(quiet.domain).toEqual([0, 1]);
+	expect(quiet.ticks.map((tick) => tick.value)).toEqual([0, 1]);
+	const small = valueAxis([0, 3], box, { along: 'y', ticks: 6, integer: true });
+	expect(small.ticks.every((tick) => Number.isInteger(tick.value))).toBe(true);
+	expect(small.ticks.map((tick) => tick.value)).toEqual([0, 1, 2, 3]);
+});
+
+test('overlaid outline and solid bars keep non-additive scales, nested geometry and cap breaks across all pairings', async () => {
+	const dates = ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-05'];
+	const series: SeriesInput[] = [
+		{ label: 'Proposed', token: '--chart-measure', outline: true, points: dates.map((date, i) => ({ date, value: [10, 6, 4, null, 0][i] })) },
+		{ label: 'Published', token: '--chart-measure', points: dates.map((date, i) => ({ date, value: [4, 6, 9, 5, 0][i] })) }
+	];
+	const geometry = dateSeries(series, {
+		...options, overlaid: true, integerTicks: true, markBarZeros: true, rule: declined
+	});
+	expect(geometry?.overlaid).toBe(true);
+	expect(geometry?.stacked).toBe(false);
+	expect(geometry?.axis.domain[1]).toBe(10);
+	expect(geometry?.axis.ticks.every((tick) => Number.isInteger(tick.value))).toBe(true);
+
+	const bar = (label: string, date: string) => geometry!.bars.find((entry) => entry.label === label && entry.date === date)!;
+	expect(bar('Published', '2026-09-01').width).toBeLessThan(bar('Proposed', '2026-09-01').width);
+	expect(bar('Published', '2026-09-01').x).toBeGreaterThan(bar('Proposed', '2026-09-01').x);
+	expect(bar('Proposed', '2026-09-02').capBreak).toBeUndefined();
+	expect(bar('Proposed', '2026-09-03').capBreak?.mode).toBe('knockout');
+	expect(geometry!.bars.find((entry) => entry.label === 'Proposed' && entry.date === '2026-09-04')).toBeUndefined();
+	expect(bar('Proposed', '2026-09-05').zeroSegments).toHaveLength(2);
+	expect(geometry!.readout.series.map((entry) => [entry.label, entry.swatchStyle])).toEqual([
+		['Proposed', 'outline'], ['Published', undefined]
+	]);
+
+	const html = await draw('DateSeries', { ...common, geometry });
+	expect(html).toContain('data-series-bar="Proposed"');
+	expect(html).toContain('data-series-bar-style="outline"');
+	expect(html).toContain('data-series-cap-break="2026-09-03"');
+	expect(html).toContain('data-series-zero="2026-09-05" data-series-zero-role="outline"');
+	expect(html).toMatch(/class="readout-swatch[^"]*\boutline\b"[^>]*style="border-color: var\(--chart-measure\)"/);
+
+	const ninetyDates = Array.from({ length: 90 }, (_, index) =>
+		new Date(Date.UTC(2026, 6, 1 + index)).toISOString().slice(0, 10));
+	const narrow = dateSeries([
+		{ label: 'Proposed', token: '--chart-measure', outline: true, points: ninetyDates.map((date, i) => ({ date, value: i === 0 ? 4 : null })) },
+		{ label: 'Published', token: '--chart-measure', points: ninetyDates.map((date, i) => ({ date, value: i === 0 ? 6 : null })) }
+	], { frame: frame(260, 140), overlaid: true, integerTicks: true, density: 4, valueTicks: 4, padding: 0.25, rule: declined });
+	expect(narrow?.bars.find((entry) => entry.outline)?.capBreak?.mode).toBe('halo');
+	expect(await draw('DateSeries', { ...common, geometry: narrow })).toContain('data-series-cap-halo="2026-07-01"');
+
+	expect(() => dateSeries(series, { ...options, stacked: true, overlaid: true, rule: declined })).toThrow(/never both/);
+	expect(() => dateSeries([{ ...series[1], points: [{ date: '2026-09-01', value: -1 }] }], { ...options, overlaid: true, rule: declined })).toThrow(/negative reading/);
 });

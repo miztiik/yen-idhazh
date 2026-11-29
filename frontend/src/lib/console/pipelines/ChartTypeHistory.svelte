@@ -52,7 +52,7 @@
 				const peak = split ? row[stage].peak : larger;
 				return {
 					stage, geometry: !mounted ? null : dateSeries([{
-						label: TYPE_STAGE_LABELS[stage], token: measurement, points: row[stage].points
+						label: TYPE_STAGE_LABELS[stage], token: measurement, outline: stage === 'proposed', points: row[stage].points
 					}], {
 						frame: box, stacked: true, padding: 0.25, density: chart.tick_density, valueTicks: chart.tick_density,
 						markBarZeros: true, domain: axis(peak), number_format: chart.number_format,
@@ -93,7 +93,7 @@
 							{#if mounted}
 								<DateSeries {geometry} {width} {height} {readout} empty={emptyState('missing', 'No counts available.')}
 									name={`chart-types-${row.type}-${stage}`} label={`${name(row.type)} ${TYPE_STAGE_LABELS[stage]}: charts per UTC day`}
-									readoutMaxShare={chart.readout_max_share} outlineBars={stage === 'proposed'} sharedReadout
+									readoutMaxShare={chart.readout_max_share} sharedReadout
 									onInspect={(column) => inspect(row.type, stage, column)}
 									onPick={(column) => inspect(row.type, stage, column)} />
 							{/if}

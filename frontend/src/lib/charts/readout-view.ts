@@ -1,10 +1,11 @@
 /** Resolve the same exact reading for the standing strip and the hover tooltip. */
-import type { Readout, ReadoutFacts, ReadoutLine } from './readout';
+import type { Readout, ReadoutFacts, ReadoutLine, SwatchStyle } from './readout';
 
 export interface ReadoutEntry {
 	label: string;
 	value: string;
 	swatch: string | null;
+	swatchStyle?: SwatchStyle;
 	reserve: number;
 	held?: boolean;
 }
@@ -47,7 +48,9 @@ export function readoutView(
 		? readout.series.map((series) => ({
 			label: series.note === undefined ? series.label : `${series.label} (${series.note})`,
 			value: series.values[column] ?? readout.notMeasured,
-			swatch: series.swatch, reserve: widest(series.values, readout.notMeasured, counted)
+			swatch: series.swatch,
+			...(series.swatchStyle === undefined ? {} : { swatchStyle: series.swatchStyle }),
+			reserve: widest(series.values, readout.notMeasured, counted)
 		}))
 		: [{ label: readout.notMeasuredAt[column] ?? readout.notMeasured, value: '', swatch: null, reserve: 0 }];
 	const events = readout.events[column] ?? [];

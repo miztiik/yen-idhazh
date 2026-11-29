@@ -63,7 +63,12 @@
 		<dl>
 			{#each active.reading.entries.filter((entry) => !entry.held) as entry, index (index)}
 				<div>
-					<dt>{#if entry.swatch}<span class="swatch" style:background={entry.swatch}></span>{/if}{entry.label}</dt>
+					<dt>{#if entry.swatch}<span
+						class="swatch"
+						class:outline={entry.swatchStyle === 'outline'}
+						style:background={entry.swatchStyle === 'outline' ? 'transparent' : entry.swatch}
+						style:border-color={entry.swatchStyle === 'outline' ? entry.swatch : undefined}
+					></span>{/if}{entry.label}</dt>
 					{#if entry.value !== ''}<dd>{entry.value}</dd>{/if}
 				</div>
 			{/each}
@@ -100,5 +105,6 @@
 	dt { color: var(--color-text-secondary); }
 	dd { margin: 0; font-family: var(--font-data); font-variant-numeric: tabular-nums; }
 	.swatch { display: inline-block; inline-size: var(--console-small-size); block-size: var(--console-small-size); margin-inline-end: var(--console-control-padding-block); vertical-align: middle; border: 1px solid var(--color-rule-strong); box-sizing: border-box; }
+	.swatch.outline { border-width: 1.5px; }
 	p { margin: 0; color: var(--color-text-tertiary); }
 </style>

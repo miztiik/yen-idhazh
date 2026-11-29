@@ -118,7 +118,11 @@
 				data-readout-held={entry.held ? '' : undefined}
 			>
 				{#if !compactSeries || index !== 0 || entry.value === ''}
-					<dd class="readout-label">{#if entry.swatch && !compact}<span class="readout-swatch size-3 rounded-sm" style="background: {entry.swatch}"></span>{'\u00a0'}{/if}{entry.label}</dd>
+					<dd class="readout-label">{#if entry.swatch && !compact}<span
+						class="readout-swatch size-3 rounded-sm"
+						class:outline={entry.swatchStyle === 'outline'}
+						style={entry.swatchStyle === 'outline' ? `border-color: ${entry.swatch}` : `background: ${entry.swatch}`}
+					></span>{'\u00a0'}{/if}{entry.label}</dd>
 				{/if}
 				{#if entry.value !== ''}
 					{'\u00a0'}
@@ -178,6 +182,13 @@
 	}
 	:global([data-surface='operator']) .readout-swatch {
 		border: 1px solid var(--color-rule-strong);
+		box-sizing: border-box;
+	}
+	:global([data-surface='operator']) .readout-swatch.outline,
+	.readout-swatch.outline {
+		background: transparent;
+		border-style: solid;
+		border-width: 1.5px;
 		box-sizing: border-box;
 	}
 
