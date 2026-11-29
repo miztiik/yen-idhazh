@@ -141,6 +141,7 @@ Table G - Rejected alternatives
   - `frontend/tests/console-judge-visual-trial.spec.ts`
   - `frontend/tests/console-judgement-nothings.spec.ts`
   - `frontend/tests/support/console-sources.ts`
+  - `tests/fixtures/contracts/appearance-config/knobs-set-away-from-the-defaults.json`
   - `tests/fixtures/contracts/story-similarity-draw-sampling/partition-with-an-off-grid-floor.json` (new)
   - `tests/fixtures/contracts/story-similarity-judge-feedback/frozen-upper-proposal.json` (new)
   - `docs/architecture/contracts/schemas.md`
