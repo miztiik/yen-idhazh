@@ -61,6 +61,7 @@ from idhazh.contracts.digest_day import (
     DigestItem,
     DigestLead,
     DigestRunRef,
+    DigestStance,
     DigestVerticalRef,
 )
 from idhazh.contracts.element import ElementTable
@@ -462,6 +463,7 @@ def to_item(
     raw_text = str(canary["raw_text"])
     source = article_for(index, canary, measured)
     appeared_at, time_source = APPEARED[index]
+    article_kind, sentiment, stances = classification_for(index)
     return DigestItem(
         item_id=source.item_id,
         vertical="ai",
@@ -474,6 +476,9 @@ def to_item(
         published_at=appeared_at,
         time_source=time_source,
         summary=summary_for(index, raw_text),
+        article_kind=article_kind,
+        sentiment=sentiment,
+        stances=stances,
         band=verdict.band,
         band_reason=verdict.reason,
         source_form=source.source_form,
@@ -482,6 +487,37 @@ def to_item(
         lenses=lenses_for(index),
         introduced_by_run=run_n,
     )
+
+
+def classification_for(
+    index: int,
+) -> tuple[str | None, str | None, list[DigestStance] | None]:
+    """Give two canary cards live editorial classifications and leave older ones null."""
+    if index == 0:
+        return (
+            "opinion",
+            "mixed",
+            [
+                DigestStance(axis="stance-on-change", value="progressivism"),
+                DigestStance(axis="stance-on-economic-power", value="not-applicable"),
+                DigestStance(axis="stance-on-state-power", value="not-applicable"),
+                DigestStance(axis="stance-on-borders", value="nationalism"),
+                DigestStance(axis="stance-on-personal-sphere", value="not-applicable"),
+            ],
+        )
+    if index == 1:
+        return (
+            "report",
+            "neutral",
+            [
+                DigestStance(axis="stance-on-change", value="not-applicable"),
+                DigestStance(axis="stance-on-economic-power", value="not-applicable"),
+                DigestStance(axis="stance-on-state-power", value="not-applicable"),
+                DigestStance(axis="stance-on-borders", value="not-applicable"),
+                DigestStance(axis="stance-on-personal-sphere", value="not-applicable"),
+            ],
+        )
+    return (None, None, None)
 
 
 #: The one story that carries a paragraph break, the same way `APPEARED` carries

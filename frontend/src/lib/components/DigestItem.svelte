@@ -34,6 +34,7 @@
 	import type { NumberFormatConfig } from '$lib/number-format';
 	import type { StoryChartGeometryConfig } from '$lib/server/config';
 	import { shownLenses } from '$lib/payload/lenses';
+	import ClassifierPills from './ClassifierPills.svelte';
 	import ItemMeta from './ItemMeta.svelte';
 	import ItemVisual from './ItemVisual.svelte';
 	import LensChips from './LensChips.svelte';
@@ -221,6 +222,12 @@
 				</p>
 			{/if}
 		</div>
+
+		<ClassifierPills
+			articleKind={item.article_kind}
+			sentiment={item.sentiment}
+			stances={item.stances}
+		/>
 
 		<ItemVisual visual={item.visual} {numberFormat} {storyChartGeometry} {chartTickDensity} />
 	</div>

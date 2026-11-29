@@ -304,6 +304,27 @@ test(journey, async ({ page }) => {
 		const plainStory = page.locator(`article.item[id="${plain.item_id}"]`);
 		await expect(plainStory.locator('[data-item-summary]').first()).not.toBeEmpty();
 		await expect(plainStory.locator('figure, [role="status"]')).toHaveCount(0);
+		const opinionCard = published.items.find((item) => item.article_kind === 'opinion');
+		const reportCard = published.items.find((item) => item.article_kind === 'report');
+		const unclassifiedCard = published.items.find(
+			(item) => item.article_kind === null && item.sentiment === null && item.stances === null
+		);
+		if (!opinionCard || !reportCard || !unclassifiedCard) {
+			throw new Error('the reader canary must include opinion, report, and unclassified items');
+		}
+		const opinionRow = page.locator(`article.item[id="${opinionCard.item_id}"] [data-item-classifiers]`);
+		await expect(opinionRow).toBeVisible();
+		await expect(opinionRow.locator('[data-classifier-group="article_kind"]')).toContainText('Opinion');
+		await expect(opinionRow.locator('[data-classifier-group="sentiment"]')).toContainText('Mixed');
+		await expect(opinionRow.locator('[data-classifier-group="stance"]')).toHaveCount(2);
+		await expect(opinionRow).not.toContainText('not-applicable');
+		const reportRow = page.locator(`article.item[id="${reportCard.item_id}"] [data-item-classifiers]`);
+		await expect(reportRow.locator('[data-classifier-group="article_kind"]')).toContainText('News report');
+		await expect(reportRow.locator('[data-classifier-group="sentiment"]')).toContainText('Neutral');
+		await expect(reportRow.locator('[data-classifier-group="stance"]')).toHaveCount(0);
+		await expect(
+			page.locator(`article.item[id="${unclassifiedCard.item_id}"] [data-item-classifiers]`)
+		).toHaveCount(0);
 		chartCase = {
 			date, itemId: chart.item_id, path: chart.visual.data_path, data: chartData,
 			plainItemId: plain.item_id

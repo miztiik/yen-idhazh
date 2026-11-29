@@ -43,9 +43,9 @@ encoding fails.
 | `lenses` | active entries in `config/taxonomy.json` | the article classifier, with phrase tags as the encoder-failure fallback | a tinted chip the item earned, in one wrapper |
 | `events` | active entries in `config/taxonomy.json` | the article classifier, with phrase tags as the encoder-failure fallback | **nothing** |
 | `entities` | active organisation entries in `config/watchlist.json` | the article classifier, requiring a configured name or alias as evidence | **nothing** |
-| `article_kinds` | active entries in `config/taxonomy.json` | Turn 1 digest model classification, validated against config | persisted on `DigestItem`/`DigestViewItem` and `item-health` |
-| `sentiments` | active entries in `config/taxonomy.json` | Turn 1 digest model classification (`positive`, `negative`, `mixed`, `neutral`) | persisted on `DigestItem`/`DigestViewItem` and `item-health` |
-| `stance_axes` | active axes in `config/taxonomy.json` | Turn 1 digest model classification, filtered by `Taxonomy.stance_gate_opens()` | post-gate stances on `DigestItem`/`DigestViewItem`; both raw and post-gate logged in `item-health` |
+| `article_kinds` | active entries in `config/taxonomy.json` | Turn 1 digest model classification, validated against config | inert tinted format pill below the summary prose, mapped via `display_name` |
+| `sentiments` | active entries in `config/taxonomy.json` | Turn 1 digest model classification (`positive`, `negative`, `mixed`, `neutral`) | inert tinted outcome pill below the summary prose, mapped via `display_name` |
+| `stance_axes` | active axes in `config/taxonomy.json` | Turn 1 digest model classification, filtered by `Taxonomy.stance_gate_opens()` | inert tinted stance pills below the summary prose for non-declined axes; both raw and post-gate logged in `item-health` |
 
 The article classifier uses a local encoder and configured comparison text; it
 does not ask a prompt to name a lens or event. The article's sanitized title and
