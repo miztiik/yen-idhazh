@@ -35,7 +35,7 @@ Table C - delivery rows
 
 ## 2 - Row #1 - Open stances on all article kinds and add classification pill hover tooltips
 
-- **Scope:** Set `opens_stance_gate: true` on all active `article_kinds` in `config/taxonomy.json` so model stances persist untouched to `Summary`, `DigestItem`, `digest.json`, and `item-health`, and render live on every story format. Add a viewport-clamped hover and keyboard-focus tooltip popover to every pill in `ClassifierPills.svelte` using existing theme tokens and taxonomy definitions.
+- **Scope:** Set `opens_stance_gate: true` on all active `article_kinds` in `config/taxonomy.json` so model stances persist untouched to `Summary`, `DigestItem`, `digest.json`, and `item-health`, and render live on every story format. Use direct model-value names as UI pill labels for `article_kinds` (`Report`, `Analysis`, `Research`, `Announcement`, `Opinion`), `sentiments` (`Positive`, `Negative`, `Mixed`, `Neutral`), and `stance_axes` (`Conservatism`, `Progressivism`, `Socialism`, `Libertarianism`, `Statism`, `Constitutionalism`, `Nationalism`, `Internationalism`, `Civil libertarianism`, `Communitarianism`). Add a minimal viewport-clamped hover and keyboard-focus tooltip popover (`label` + `definition`) to every pill in `ClassifierPills.svelte` using existing theme tokens.
 - **Files touched:**
   - `TODO/20261129-editorial-classification-live-stances-plan.md`
   - `config/taxonomy.json`

@@ -149,11 +149,7 @@
 		style:left="{position.left}px"
 		style:top="{position.top}px"
 	>
-		<span class="tooltip-group">{active.pill.groupLabel}</span>
 		<strong class="tooltip-label">{active.pill.label}</strong>
-		{#if active.pill.question}
-			<p class="tooltip-question">{active.pill.question}</p>
-		{/if}
 		<p class="tooltip-definition">{active.pill.definition ?? active.pill.detail}</p>
 	</aside>
 {/if}
@@ -215,21 +211,9 @@
 		overflow-wrap: anywhere;
 	}
 
-	.tooltip-group {
-		color: var(--color-text-tertiary);
-		text-transform: uppercase;
-		letter-spacing: var(--tracking-label);
-		font-weight: 600;
-	}
-
 	.tooltip-label {
 		color: var(--color-text);
 		font-weight: 600;
-	}
-
-	.tooltip-question {
-		margin: 0;
-		color: var(--color-text-tertiary);
 	}
 
 	.tooltip-definition {
