@@ -213,10 +213,13 @@ covering the change, ordered `discovery_attempts`, the `proposal_attempt`, later
 `confirmation_attempts` on distinct UTC digests, and `evidence_sha256`. `recommend`
 means this frozen candidate is the confirmed score, not that Assembly adopted it.
 All attempt refs have `date`, `run_id`, `attempt`. The digest binds the typed replay
-inputs in exact order, including their identities, not the Parquet file bytes.
-A malformed stored hint is logged and discarded by itself; malformed or mismatched
-draw provenance is rejected, not treated as legacy. See the [Judge producer and reader
-boundary](../publishing/how-the-content-similarity-judge-follows-its-thresholds.md#saved-draw-and-feedback).
+inputs in exact order, including their identities, to the saved reference, target
+and reading identity; it does not hash the Parquet file bytes.
+A hint cannot cite a digest after its parent, a later Council run, or a later retry of
+the same run. Raw writers reject such feedback using their writer identity. Readers
+use the original raw or compact-row identity and log and discard only the bad hint.
+Malformed or mismatched draw provenance is rejected, not treated as legacy. See the
+[Judge producer and reader boundary](../publishing/how-the-content-similarity-judge-follows-its-thresholds.md#saved-draw-and-feedback).
 
 `StorySimilarityRunnerReport` lives for one run: each runner ships one in its upload and
 the collecting job reads them to build the night's threshold-history row, so it is in no

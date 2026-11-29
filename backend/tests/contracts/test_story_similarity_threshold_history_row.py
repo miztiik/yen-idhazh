@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, ClassVar
@@ -454,14 +455,26 @@ def test_draw_declaration_rejects_gaps_and_an_unfundable_grid() -> None:
         })
 
 
-def test_feedback_freezes_original_inputs_and_does_not_count_a_retry() -> None:
-    payload = json.loads(read_text(
+def _feedback_payload() -> dict[str, Any]:
+    raw: dict[str, Any] = json.loads(read_text(
         CONTRACT_FIXTURES_DIR / "story-similarity-judge-feedback" / "frozen-upper-proposal.json"
     ))
+    return raw
+
+
+def test_feedback_freezes_original_inputs_and_does_not_count_a_retry(tmp_path: Path) -> None:
+    payload = _feedback_payload()
     feedback = JudgeFeedback.model_validate(payload)
     upper = payload["upper"]
     proposal = upper["proposal"]
-    assert accepted(judge_feedback=diagnostic_text(feedback)).judge_feedback is not None
+    attempt = proposal["proposal_attempt"]
+    row = accepted(
+        date=attempt["date"], run_id=attempt["run_id"], judge_feedback=diagnostic_text(feedback)
+    )
+    saved = _file_history(
+        tmp_path, row, day=row.date, run_id=row.run_id, attempt=attempt["attempt"],
+    )
+    assert ledger.load_stored([saved], model=type(row))[0].row == row
     with pytest.raises(ValidationError, match="evidence_sha256"):
         JudgeFeedback.model_validate(payload | {"upper": upper | {
             "proposal": proposal | {"evidence_sha256": None}
@@ -694,11 +707,59 @@ def test_stored_draw_binds_original_attempt_and_drops_only_an_invalid_hint(
     bad_attempt = _file_history(state, row, day=day, run_id=run_id, attempt=1)
     with pytest.raises(ValueError, match="holds a row this build refuses"):
         ledger.load_stored([bad_attempt], model=row_type)
-    invalid_hint = row.model_copy(update={"judge_feedback": '{"invalid":true}'})
-    good_attempt = _file_history(state, invalid_hint, day=day, run_id=run_id, attempt=2)
-    (held,) = ledger.load_stored([good_attempt], model=row_type)
-    assert held.row == row and held.identity.attempt == 2
+    good_attempt = _file_history(state, row, day=day, run_id=run_id, attempt=2)
+    corrupt = row.model_dump() | {"judge_feedback": '{"invalid":true}'}
+    assert row_type.model_validate(corrupt, context=ledger.read_envelope(good_attempt)) == row
     assert "ignored invalid judge_feedback" in caplog.text
+
+
+@pytest.mark.parametrize("future", ["hold_digest", "proposal_run", "confirmation_attempt"])
+def test_future_feedback_is_refused_on_write_and_ignored_on_stored_reads(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, future: str,
+) -> None:
+    day, run_id, attempt = "2026-11-27", "2026-11-29-9", 2
+    payload = _feedback_payload()
+    proposal = payload["upper"]["proposal"]
+    if future == "hold_digest":
+        payload["lower"]["evidence_attempts"] = [
+            {"date": "2026-11-28", "run_id": run_id, "attempt": attempt}
+        ]
+    elif future == "proposal_run":
+        reference = {"date": day, "run_id": "2026-11-29-10", "attempt": 1}
+        proposal["proposal_attempt"] = proposal["discovery_attempts"][-1] = reference
+    else:
+        discovery = proposal["discovery_attempts"][:1]
+        proposal["proposal_attempt"] = discovery[0]
+        proposal["discovery_attempts"] = discovery
+        proposal["confirmation_attempts"] = [{"date": day, "run_id": run_id, "attempt": 3}]
+        payload["upper"]["status"] = "recommend"
+    hint = diagnostic_text(JudgeFeedback.model_validate(payload))
+    state = tmp_path / ledger.STATE_DIRNAME
+    row_type = StorySimilarityThresholdHistoryRow
+    row = accepted(
+        date=day, run_id=run_id, draw_sampling=_saved_draw(day, run_id, attempt), **_sample(high=0.67)
+    )
+    cells = row.model_dump() | {"judge_feedback": hint}
+    if future != "confirmation_attempt":
+        with pytest.raises(ValidationError, match="future evidence"):
+            row_type.model_validate(cells)
+    # A caller cannot use an unchecked copy to write feedback past the writer's attempt.
+    unchecked = row.model_copy(update={"judge_feedback": hint})
+    with pytest.raises(ValueError, match="judge_feedback"):
+        _file_history(state, unchecked, day=day, run_id=run_id, attempt=attempt)
+
+    raw = _file_history(state, row, day=day, run_id=run_id, attempt=attempt)
+    envelope = ledger.read_envelope(raw)
+    assert row_type.model_validate(cells, context=envelope) == row
+    (stored,) = ledger.load_stored([raw], model=row_type)
+    packed = ledger.persist_period(
+        state, [replace(stored, row=unchecked)], model=row_type, ledger=stored.identity.ledger,
+        period=Period.DAILY, covers=day,
+        identity=envelope.identity.model_copy(update={"run_id": "2026-11-30-1"}),
+        built_from=1, fmt=Format.PARQUET,
+    )
+    assert ledger.load_stored([packed], model=row_type) == [stored]
+    assert f"ignored invalid judge_feedback date={day} run={run_id} attempt={attempt}" in caplog.text
 
 
 def test_the_real_ledger_compacts_pre_diagnostics_and_populated_parquet_together(

@@ -853,8 +853,11 @@ in the support cell to drift from the draw declaration. This is evidence for rev
 not a vote to adopt a different score.
 
 When feedback writing is enabled, reconstruct frozen exclusions only from the
-named discovery and successful confirmation inputs. Discovery includes attempts
-whose newer rows displaced older readings, not just attempts with surviving pairs.
+named discovery and successful confirmation inputs. The proposal attempt ends
+discovery but is not a later confirmation. Discovery includes attempts whose
+newer rows displaced older readings, not just attempts with surviving pairs.
+The [feedback chronology check](../contracts/schemas.md#recursive-ledger-types)
+keeps any later digest, Council run or retry out of an earlier row's inputs.
 An attempt id is not a content hash: the ledger can settle a second write for the
 same unit and attempt to the later file, and compaction can drop a superseded copy.
 Check the saved digest against the canonical typed replay inputs before reusing a

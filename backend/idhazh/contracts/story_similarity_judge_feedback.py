@@ -14,16 +14,17 @@ from idhazh.contracts.story_similarity_diagnostics import (
 from idhazh.contracts.story_similarity_draw_sampling import DrawAttempt, DrawSlice, ScoreInterval
 
 
-def _invocation_key(attempt: DrawAttempt) -> tuple[str, int, str, int]:
+def _run_key(run_id: str) -> tuple[str, int, str]:
     # Compare decimal run suffixes numerically without converting arbitrary IDs to integers.
-    day, _, number = attempt.run_id.rpartition("-")
+    day, _, number = run_id.rpartition("-")
     serial = number.lstrip("0")
-    return day, len(serial), serial, attempt.attempt
+    return day, len(serial), serial
 
 
 def _check_attempt_order(attempts: tuple[DrawAttempt, ...]) -> None:
     if len({attempt.key() for attempt in attempts}) != len(attempts) or any(
-        left.date > right.date or _invocation_key(left) > _invocation_key(right)
+        left.date > right.date
+        or (_run_key(left.run_id), left.attempt) > (_run_key(right.run_id), right.attempt)
         for left, right in pairwise(attempts)
     ):
         raise ValueError("judge feedback evidence attempts must be distinct and in UTC order")
@@ -116,6 +117,22 @@ class JudgeFeedback(Contract):
     judge_temperature: JudgeTemperature | None = None
     lower: BoundResult
     upper: BoundResult
+
+    def check_evidence_through(self, *, date: str, run_id: str, attempt: int | None) -> None:
+        """A review can name its own inputs and earlier ones, but not a future repair or retry."""
+        enclosing_run = _run_key(run_id)
+        for bound in (self.lower, self.upper):
+            if bound.status == "hold":
+                inputs = bound.evidence_attempts
+            else:
+                # The discovery list already ends with the proposal attempt.
+                inputs = (*bound.proposal.discovery_attempts, *bound.proposal.confirmation_attempts)
+            for source in inputs:
+                source_run = _run_key(source.run_id)
+                if source.date > date or source_run > enclosing_run or (
+                    source_run == enclosing_run and attempt is not None and source.attempt > attempt
+                ):
+                    raise ValueError("judge_feedback names future evidence")
 
     @model_validator(mode="after")
     def _frozen_evidence_has_a_reading_identity(self) -> Self:

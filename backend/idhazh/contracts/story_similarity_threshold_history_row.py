@@ -58,7 +58,7 @@ from idhazh.contracts.base import (
     DateStamp,
     RunId,
 )
-from idhazh.contracts.file_envelope import FileEnvelope, RowIdentity
+from idhazh.contracts.file_envelope import FileEnvelope, RowIdentity, WriterIdentity
 from idhazh.contracts.story_similarity_diagnostics import (
     CanaryExpectations,
     DiagnosticCount,
@@ -399,7 +399,8 @@ class StorySimilarityThresholdHistoryRow(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "Absent diagnostics stay null. Stored draw_sampling must match the original "
-                "writer date, run and attempt. Invalid stored judge_feedback alone is ignored."
+                "writer date, run and attempt. Invalid or future-dated stored judge_feedback "
+                "alone is ignored."
             ),
         },
     )
@@ -832,12 +833,27 @@ class StorySimilarityThresholdHistoryRow(Contract):
     def _read_feedback_without_losing_history(cls, value: object, info: ValidationInfo) -> object:
         if value is None:
             return None
+        stored = _stored_attempt(info)
         try:
             if not isinstance(value, str):
                 raise ValueError("judge_feedback must be compact JSON text")
-            read_diagnostic_text(value, column="judge_feedback", model=JudgeFeedback)
+            hint = read_diagnostic_text(value, column="judge_feedback", model=JudgeFeedback)
+            cells = info.data or {}
+            day, run_id = cells.get("date"), cells.get("run_id")
+            if not isinstance(day, str) or not isinstance(run_id, str):
+                raise ValueError("judge_feedback needs the enclosing history date and run")
+            attempt = None
+            writer = info.context
+            if stored is not None:
+                if (day, run_id) != stored[:2]:
+                    raise ValueError("judge_feedback needs the matching stored date and run")
+                attempt = stored[2]
+            elif isinstance(writer, WriterIdentity):
+                if run_id != writer.run_id:
+                    raise ValueError("judge_feedback needs the matching writer run")
+                attempt = writer.attempt
+            hint.check_evidence_through(date=day, run_id=run_id, attempt=attempt)
         except ValueError:
-            stored = _stored_attempt(info)
             if stored is None:
                 raise
             LOG.warning(
