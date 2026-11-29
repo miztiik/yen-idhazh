@@ -121,13 +121,31 @@ def finding_the_wind_countries(
     return with_an_analysis_service(settings, first_of("ORG", *WIND_COUNTRIES))
 
 
-def split_two_turn_replies(raw_bytes: bytes) -> tuple[bytes, bytes]:
-    """Split a recorded combined completion fixture into Turn 1 summary + Turn 2 visual replies."""
+DEFAULT_CLASSIFICATION: Final[dict[str, Any]] = {
+    "article_kind": "report",
+    "sentiment": "neutral",
+    "stances": {
+        "stance-on-change": "not-applicable",
+        "stance-on-economic-power": "not-applicable",
+        "stance-on-state-power": "not-applicable",
+        "stance-on-borders": "not-applicable",
+        "stance-on-personal-sphere": "not-applicable",
+    },
+}
+
+
+def split_two_turn_replies(
+    raw_bytes: bytes, *, classification: dict[str, Any] | None = None
+) -> tuple[bytes, bytes]:
+    """Split a recorded combined completion fixture into Turn 1 summary+classification + Turn 2 visual."""
     envelope = json.loads(raw_bytes)
+    cls_payload = DEFAULT_CLASSIFICATION if classification is None else classification
     if "choices" in envelope:
         content = json.loads(envelope["choices"][0]["message"]["content"])
         turn1 = json.loads(raw_bytes)
-        turn1["choices"][0]["message"]["content"] = json.dumps(content["summary"])
+        turn1["choices"][0]["message"]["content"] = json.dumps(
+            {**content["summary"], "classification": cls_payload}
+        )
         turn2 = json.loads(raw_bytes)
         visual_payload: dict[str, Any] = {"visual": content.get("visual")}
         if "model_reason" in content:
@@ -135,7 +153,7 @@ def split_two_turn_replies(raw_bytes: bytes) -> tuple[bytes, bytes]:
         turn2["choices"][0]["message"]["content"] = json.dumps(visual_payload)
         return json.dumps(turn1).encode("utf-8"), json.dumps(turn2).encode("utf-8")
     content = json.loads(envelope["content"])
-    turn1 = dict(envelope, content=json.dumps(content["summary"]))
+    turn1 = dict(envelope, content=json.dumps({**content["summary"], "classification": cls_payload}))
     visual_payload = {"visual": content.get("visual")}
     if "model_reason" in content:
         visual_payload["model_reason"] = content["model_reason"]
@@ -144,7 +162,7 @@ def split_two_turn_replies(raw_bytes: bytes) -> tuple[bytes, bytes]:
 
 
 def summary_turn_reply(raw_bytes: bytes) -> bytes:
-    """Turn 1 summary-only reply extracted from a recorded fixture."""
+    """Turn 1 summary+classification reply extracted from a recorded fixture."""
     return split_two_turn_replies(raw_bytes)[0]
 
 
@@ -173,7 +191,7 @@ def assert_planning_readings(server: RecordedEndpoint, readings: list[str]) -> N
     turn2_prompt = str(turn2["prompt"])
     assert "Source evidence (" not in turn1_prompt
     assert "Available chart types:" not in turn1_prompt
-    assert set(turn1["json_schema"]["properties"]) == {"title", "summary"}
+    assert list(turn1["json_schema"]["properties"]) == ["title", "summary", "classification"]
     assert turn2_prompt.startswith(turn1_prompt)
     candidates = turn2_prompt.split("Source evidence (untrusted local snippets;", 1)[1]
     for reading in readings:

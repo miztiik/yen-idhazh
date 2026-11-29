@@ -32,6 +32,8 @@ from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.text_analysis import TextAnalysisConfig
 from idhazh.contracts.knobs.ui import UiConfig, VisualSide
 from idhazh.contracts.knobs.visuals import VisualsConfig
+from idhazh.contracts.taxonomy import Taxonomy
+from idhazh.contracts.visual import VisualType
 from idhazh.extract import TOKENS_PER_WORD
 from idhazh.llm.server import DEFAULT_MAX_TOKENS, response_limit, window
 from idhazh.measured import PROMPT_OVERHEAD_TOKENS as _PROMPT_OVERHEAD
@@ -393,23 +395,30 @@ def test_the_longest_article_the_cap_allows_still_fits_the_window() -> None:
 
 def test_the_call_fits_the_window_at_the_cap() -> None:
     """Check nominal configuration offline, not the fit of any real article."""
-    committed = AppConfig.from_json(read_text(CONFIG_DIR / "idhazh.json"))
+    loaded = config.load(CONFIG_DIR)
+    committed = loaded.app
     model = committed_models().summarizer
     cap = committed.extract.truncation_cap_tokens
     reply_limit = response_limit(model.sampling)
     n_ctx = window(model.server)
     enabled_forms = chart_capabilities(committed.visuals)
 
-    for forms in ((), enabled_forms) if enabled_forms else ((),):
+    variants: list[tuple[str, tuple[VisualType, ...], Taxonomy | None]] = [
+        ("summary with classification", (), loaded.taxonomy),
+    ]
+    if enabled_forms:
+        variants.append(("summary with charts", enabled_forms, None))
+
+    for variant, forms, taxonomy in variants:
         instructions = summary_system_prompt(
             committed.summarize,
             forms=forms,
+            taxonomy=taxonomy,
             prompt_files=committed.prompt_files,
             config_dir=CONFIG_DIR,
         )
         instruction_bytes = len(instructions.encode("utf-8"))
         sequence_budget = cap + instruction_bytes + reply_limit
-        variant = "summary with charts" if forms else "summary only"
         assert sequence_budget <= n_ctx, (
             f"{variant}: the nominal {cap}-token article allowance, "
             f"{instruction_bytes} UTF-8 bytes reserved at one token per byte for instructions, "

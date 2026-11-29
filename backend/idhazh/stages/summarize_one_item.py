@@ -28,7 +28,7 @@ from idhazh import (
 )
 from idhazh.anchor_mentions import Mention
 from idhazh.ask_text_analysis import Sentence
-from idhazh.classify import calls, dag
+from idhazh.classify import calls, dag, editorial
 from idhazh.classify.chart_candidates import (
     ChartCandidate,
     chart_candidates,
@@ -190,6 +190,31 @@ def _cost(kind: CallKind, reply: Completion) -> CallCost:
         input_tokens=reply.prompt_tokens,
         output_tokens=reply.completion_tokens,
         cached_tokens=min(reply.cached_tokens, reply.prompt_tokens),
+    )
+
+
+def _source_kind_for(article: Article, settings: config.Settings) -> str | None:
+    feed = next(
+        (entry for entry in settings.sources.known_feeds() if entry.id == article.source_id),
+        None,
+    )
+    return None if feed is None else feed.kind
+
+
+def _with_classification(
+    summary: Summary, classified: editorial.EditorialClassification | None
+) -> Summary:
+    if classified is None or summary.status is not SummaryStatus.OK:
+        return summary
+    return Summary.model_validate(
+        summary.model_dump(mode="json")
+        | {
+            "article_kind": classified.article_kind,
+            "sentiment": classified.sentiment,
+            "stances": classified.stances,
+            "raw_stances": classified.raw_stances,
+            "stance_gate_open": classified.stance_gate_open,
+        }
     )
 
 
@@ -547,13 +572,14 @@ def summarize_one_item(
                 prompt_config=settings.app.summarize,
                 prompt_files=settings.app.prompt_files,
                 config_dir=settings.config_dir,
+                taxonomy=settings.taxonomy,
             )
             rendered = str(request["prompt"])
             digest = text_digest(rendered)
             span.set(telemetry.AttrKey.PROMPT_DIGEST, digest)
             span.set(telemetry.AttrKey.PROMPT_CHARS, len(rendered))
         kept.calling(CALL_SLOT)
-        # Turn 1 writes the summary from the article alone with no evidence IDs in context.
+        # Turn 1 writes the summary and editorial classification with no evidence IDs in context.
         asked_at = time.monotonic()
         reply, no_reply = _ask_the_model(
             request,
@@ -596,17 +622,51 @@ def summarize_one_item(
 
         with trace.span(telemetry.SpanName.PARSE_REPLY) as span:
             kept.note(recovered=False)
-            summary = _recorded_calls(
-                summarize.to_summary(
+            classified: editorial.EditorialClassification | None = None
+            summary_reply = reply
+            classification_error: Exception | None = None
+            if not reply.hit_the_budget and (model.thinks or not reply.reasoned):
+                try:
+                    summary_reply, classified = calls.split_turn1_classification(
+                        reply,
+                        taxonomy=settings.taxonomy,
+                        source_kind=_source_kind_for(article, settings),
+                    )
+                except (ValueError, json.JSONDecodeError) as error:
+                    classification_error = error
+            if classification_error is not None:
+                err_name = type(classification_error).__name__
+                base_summary = summarize._failed(
                     article,
-                    reply,
                     model_id=model_id,
+                    detail=f"the reply did not hold its shape: {err_name}",
                     generated_at=generated_at,
-                    no_reply=no_reply,
-                    thinking=model.thinks,
-                ),
-                reply,
-            )
+                    completion=reply,
+                    failure_code=FailureCode.BAD_SHAPE,
+                )
+            else:
+                base_summary = _with_classification(
+                    summarize.to_summary(
+                        article,
+                        summary_reply,
+                        model_id=model_id,
+                        generated_at=generated_at,
+                        no_reply=no_reply,
+                        thinking=model.thinks,
+                    ),
+                    classified,
+                )
+            summary = _recorded_calls(base_summary, reply)
+            if classified is not None and summary.status is SummaryStatus.OK:
+                kept.note(
+                    **editorial.item_health_cells(
+                        article_kind=classified.article_kind,
+                        sentiment=classified.sentiment,
+                        stance_gate_open=classified.stance_gate_open,
+                        stances=classified.stances,
+                        raw_stances=classified.raw_stances,
+                    )
+                )
             telemetry.summary_attributes(span, summary)
         telemetry.summary_attributes(stage_span, summary)
 

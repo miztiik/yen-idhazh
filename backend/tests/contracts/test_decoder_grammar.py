@@ -13,10 +13,10 @@ import re
 from typing import Any
 
 import pytest
-from support.paths import CONTRACT_FIXTURES_DIR
+from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR
 from support.prompts import WIND_TEXT, candidates_for, chart_data_over
 
-from idhazh import summarize
+from idhazh import config, summarize
 from idhazh.classify import calls
 from idhazh.contracts.article import UNTRUSTED_LINE_MAX, Article
 
@@ -82,10 +82,12 @@ def _decoder_schemas() -> dict[str, dict[str, Any]]:
         Article.read(CONTRACT_FIXTURES_DIR / "article" / "ok.json"), WIND_TEXT
     )
     readings = candidates_for(table, WIND_TEXT)
+    taxonomy = config.load(CONFIG_DIR).taxonomy
     return {
         "summarize_and_plan": calls.summarize_and_plan_schema(plan=True, readings=readings),
         "summarize_only": calls.summarize_and_plan_schema(plan=False),
         "configured_types": calls.summarize_and_plan_schema(forms=data, readings=readings),
+        "summary_turn": calls.summary_turn_schema(taxonomy=taxonomy),
         "visual_plan": calls.visual_plan_schema(readings=readings),
         "visual_plan_configured": calls.visual_plan_schema(forms=data, readings=readings),
     }
@@ -143,7 +145,7 @@ def test_no_schema_builder_escapes_this_check() -> None:
         and callable(value)
         and getattr(value, "__module__", None) == calls.__name__
     }
-    covered = {"summarize_and_plan_schema", "visual_plan_schema"}
+    covered = {"summarize_and_plan_schema", "summary_turn_schema", "visual_plan_schema"}
     assert built == covered, (
         f"{built - covered} builds a schema for the decoder and no check above sends it "
         "through unbounded_quantifier"

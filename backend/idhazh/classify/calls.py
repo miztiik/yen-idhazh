@@ -20,6 +20,13 @@ from idhazh.classify.chart_candidates import (
     time_candidates,
 )
 from idhazh.classify.chart_reply import ChartProposal
+from idhazh.classify.editorial import (
+    EditorialClassification,
+    apply_stance_gate,
+    classification_prompt_block,
+    classification_schema,
+    has_classification_vocabulary,
+)
 from idhazh.classify.plan_visual_request import chart_capabilities
 from idhazh.config import DEFAULT_CONFIG_DIR
 from idhazh.contracts.article import Article
@@ -29,6 +36,7 @@ from idhazh.contracts.element import ElementKind
 from idhazh.contracts.knobs.prompts import PromptFilesConfig
 from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.visuals import VisualsConfig
+from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.visual import VisualType
 from idhazh.contracts.visual_decision import MODEL_REASON_MAX_WORDS, ModelReason
 from idhazh.llm.server import (
@@ -201,6 +209,18 @@ def visual_plan_schema(
     return _constrain_visual_schema(VisualPlanDraft.model_json_schema(), offered, readings)
 
 
+def summary_turn_schema(*, taxonomy: Taxonomy | None = None) -> dict[str, Any]:
+    """Turn 1 reply grammar: title, summary, then optional config-driven classification."""
+    schema = summarize.output_schema()
+    extra = classification_schema(taxonomy)
+    if extra is None:
+        return schema
+    properties = dict(schema["properties"])
+    properties["classification"] = extra
+    required = [*schema["required"], "classification"]
+    return {**schema, "properties": properties, "required": required}
+
+
 def _bind_date_ids(node: Any) -> None:
     if isinstance(node, dict):
         for key, value in node.items():
@@ -235,13 +255,18 @@ def summary_system_prompt(
     forms: tuple[VisualType, ...] = (),
     prompt_files: PromptFilesConfig | None = None,
     config_dir: Path = DEFAULT_CONFIG_DIR,
+    taxonomy: Taxonomy | None = None,
 ) -> str:
-    """Keep summary and chart instructions fixed so items share a cached prefix."""
+    """Keep summary, classification, and optional chart instructions fixed for prefix caching."""
     ask = prompt_config or SummarizeConfig()
     files = prompt_files or PromptFilesConfig()
-    return Template(load_prompt_text(config_dir, files.write_digest_summary)).substitute(
+    base = Template(load_prompt_text(config_dir, files.write_digest_summary)).substitute(
         ask.model_dump()
-    ) + chart_addendum(
+    )
+    classification_block = classification_prompt_block(taxonomy)
+    if classification_block:
+        base = f"{base}\n\n{classification_block}"
+    return base + chart_addendum(
         forms, prompt_files=files, config_dir=config_dir,
     )
 
@@ -263,22 +288,30 @@ def build_summary_request(
     prompt_config: SummarizeConfig | None = None,
     prompt_files: PromptFilesConfig | None = None,
     config_dir: Path = DEFAULT_CONFIG_DIR,
+    taxonomy: Taxonomy | None = None,
 ) -> dict[str, Any]:
     """Use the declared model budget and the reply shape for this specific item."""
     if forms and sum(entry.element.kind is ElementKind.QUANTITY for entry in candidates) < 2:
         raise ValueError("a chart request needs at least two supplied readings")
     forms = evidence_forms(forms, candidates)
+    schema = (
+        summarize_and_plan_schema(forms=forms, readings=candidates)
+        if forms
+        else summary_turn_schema(taxonomy=taxonomy)
+    )
     return completion_payload(
         model_id=model_id,
         system=summary_system_prompt(
-            prompt_config, forms=forms, prompt_files=prompt_files, config_dir=config_dir
+            prompt_config,
+            forms=forms,
+            prompt_files=prompt_files,
+            config_dir=config_dir,
+            taxonomy=taxonomy if not forms else None,
         ),
         user=summary_user_turn(article.title or "(untitled)", article.text or "") + (
             candidate_block(candidates) if forms else ""
         ),
-        output_schema=summarize_and_plan_schema(
-            forms=forms, readings=candidates,
-        ),
+        output_schema=schema,
         server=server,
         sampling=sampling,
         markers=markers,
@@ -352,13 +385,18 @@ def prompt_inputs(
     visuals: VisualsConfig | None = None,
     prompt_files: PromptFilesConfig | None = None,
     config_dir: Path = DEFAULT_CONFIG_DIR,
+    taxonomy: Taxonomy | None = None,
 ) -> str:
     """Fingerprint Turn 1 summary prompt and Turn 2 visual continuation without an article."""
     forms = chart_capabilities(visuals or VisualsConfig())
     files = prompt_files or PromptFilesConfig()
     turn1 = render_prompt(
         system=summary_system_prompt(
-            prompt_config, forms=(), prompt_files=files, config_dir=config_dir
+            prompt_config,
+            forms=(),
+            prompt_files=files,
+            config_dir=config_dir,
+            taxonomy=taxonomy,
         ),
         user=summary_user_turn("", ""),
         markers=markers,
@@ -377,12 +415,33 @@ def prompt_inputs(
     return canonical_json(variants)
 
 
-def output_schema_text(visuals: VisualsConfig) -> str:
-    """Fingerprint Turn 1 summary schema and optional Turn 2 visual plan schema."""
-    schemas = [summarize_and_plan_schema(plan=False)]
+def output_schema_text(visuals: VisualsConfig, *, taxonomy: Taxonomy | None = None) -> str:
+    """Fingerprint Turn 1 summary/classification schema and optional Turn 2 visual plan schema."""
+    schemas = [summary_turn_schema(taxonomy=taxonomy)]
     if chart_capabilities(visuals):
         schemas.append(visual_plan_schema(visuals=visuals))
     return canonical_json(schemas)
+
+
+def split_turn1_classification(
+    completion: Completion,
+    *,
+    taxonomy: Taxonomy | None,
+    source_kind: str | None = None,
+) -> tuple[Completion, EditorialClassification | None]:
+    """Validate and peel Turn 1's classification off so `to_summary` sees a plain SummaryDraft."""
+    if not has_classification_vocabulary(taxonomy):
+        return completion, None
+    assert taxonomy is not None
+    content = _reply_content(completion.content)
+    parsed = json.loads(content)
+    if not isinstance(parsed, dict) or "classification" not in parsed:
+        raise ValueError("Turn 1 reply is missing required classification")
+    classified = apply_stance_gate(
+        parsed["classification"], taxonomy=taxonomy, source_kind=source_kind
+    )
+    summary_only = {key: value for key, value in parsed.items() if key != "classification"}
+    return replace(completion, content=json.dumps(summary_only)), classified
 
 
 def _reply_content(raw: str) -> str:

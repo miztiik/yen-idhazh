@@ -110,14 +110,22 @@ grammar.
 requests, and [stages/summarize_one_item.py](../../../backend/idhazh/stages/summarize_one_item.py)
 runs up to two turns on the same model slot:
 
-- **Turn 1 (summary, every item):**
-  - **System turn:** `write-digest-summary.txt` alone, with zero chart
-    instructions.
+- **Turn 1 (summary + editorial classification, every item):**
+  - **System turn:** `write-digest-summary.txt` plus the active classification
+    definitions rendered from `config/taxonomy.json` (`article_kinds`,
+    `sentiments`, `stance_axes`), with zero chart instructions.
   - **User turn:** one sanitized, fenced block containing the headline and
     article body, with zero `ev`/`dt` evidence lines.
-  - **Reply schema:** `SummaryDraft` (`title`, `summary`). Because no transient
-    evidence IDs enter Turn 1's context, inline `(ev1)` / `(dt1)` leaks into
-    summary prose are structurally impossible.
+  - **Reply schema:** `title`, `summary`, then `classification`
+    (`article_kind`, `sentiment`, `stances`). Decoding `summary` before
+    `classification` keeps prose independent of chosen labels, and omitting all
+    `ev`/`dt` snippets makes inline evidence-ID leaks structurally impossible.
+  - **Code stance gate and logging:** `backend/idhazh/classify/editorial.py`
+    validates closed vocabulary IDs from `config/taxonomy.json`, applies
+    `Taxonomy.stance_gate_opens(article_kind, source_kind)` to clear stances on
+    straight news reports, studies, and company PR, logs both raw and post-gate
+    stances in `item-health`, and stores effective `article_kind`, `sentiment`,
+    and `stances` on `Summary`, `DigestItem`, and `DigestViewItem`.
 - **Turn 2 (visual plan, chart-eligible items only after Turn 1 succeeds):**
   - **Exact prefix continuity:** starts byte-for-byte with Turn 1's rendered
     prompt plus Turn 1's assistant reply and turn-closing marker so `llama-server`
