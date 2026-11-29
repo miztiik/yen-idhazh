@@ -1,6 +1,6 @@
 # Query a ledger from the Data explorer console
 
-**Last Updated**: 2026-10-23
+**Last Updated**: 2026-11-29
 
 Use the Data explorer page when the console has the data you need but no purpose-built panel answers your question.
 
@@ -8,12 +8,7 @@ Use the Data explorer page when the console has the data you need but no purpose
 
 Data explorer offers the ledgers with [explicit consent](../architecture/contracts/ledger-registry.md#explorer-consent-and-its-runtime-catalog). It reads the current registry and compact files from the committed repository address in `ledger.archive_base_url`. An explicitly empty address uses site fixtures. It never switches to a site copy after a repository error.
 
-The newest data waits for packing. Each ledger's answer stops at the newest
-UTC day its compact indexes name; raw rows after that day are not available yet.
-Consent does not promise data exists. A ledger without packed records says so;
-missing or invalid named files produce an error, not a zero-row answer. Refresh
-reads the registry and files afresh without a site rebuild. It clears the old
-answer but runs no question: press Run afterward.
+When `ledger.live_base_url` is set, the explorer also overlays settled intraday snapshots from `live/index.json` for UTC days strictly newer than each ledger's compact coverage (including ledgers not compacted yet). Compact files always take precedence once a day is compacted, and answers that include uncompacted live days carry a provisional note. If `live/index.json` returns 404, the page falls back cleanly to compact-only. Consent does not promise data exists. A ledger without packed or live records says so; missing or invalid named files produce an error, not a zero-row answer. Refresh reads the registry, compact indexes, and live snapshot afresh without a site rebuild. It clears the old answer but runs no question: press Run afterward.
 
 Days before a ledger's first compact period are cut from that ledger's answer and named below it. The selected dates do not move.
 
@@ -82,4 +77,5 @@ that already carry dates keep them, even when their length matches a preset.
 ## See also
 
 - [How the query door answers a written question](../architecture/publishing/how-the-query-door-answers-a-written-question.md)
+- [Live telemetry snapshots](../architecture/publishing/live-telemetry.md)
 - [What the data explorer borrowed](../concepts/console-design/what-the-data-explorer-borrowed.md)

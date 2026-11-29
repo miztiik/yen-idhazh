@@ -1,6 +1,6 @@
 # Ledger compaction
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-11-29
 
 How a ledger's daily, monthly and yearly files are packed and dropped. The
 gardener runs a compaction like any other task; how a wake runs its tasks and
@@ -1207,4 +1207,5 @@ and Fowler review, 2026-10-09).
 - [../../concepts/config/idhazh-gardener.md](../../concepts/config/idhazh-gardener.md#the-compaction-declarations-that-ship) - every compaction declaration that ships, what each one keeps, and what each key means.
 - [../contracts/persistence.md](../contracts/persistence.md) - the two roots a compaction writes under, and how a ledger is read back from every kind of file.
 - [how-the-query-door-answers-a-panel.md](how-the-query-door-answers-a-panel.md) - how a browser reads the files a compaction writes.
+- [live-telemetry.md](live-telemetry.md) - how uncompacted intraday tail days reach the Data explorer before compaction runs.
 - [../../reference/benchmarks/what-a-compaction-pass-costs.md](../../reference/benchmarks/what-a-compaction-pass-costs.md) - what one pass costs on a bounded fixture.
