@@ -174,10 +174,6 @@ body {
 	max-width: var(--frame-content-width);
 }
 
-.frame.with-source-marks {
-	--story-text-inset: calc(var(--story-card-padding) + 1px + var(--zone-mark) + var(--story-mark-gap));
-}
-
 /* Every digest address and the archive use the configured window gutters. */
 .frame:has([data-surface='reading']),
 .frame:has([data-surface='archive']) {

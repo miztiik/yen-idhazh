@@ -1,6 +1,6 @@
 # Icon provenance
 
-**Last Updated**: 2026-11-24
+**Last Updated**: 2026-11-29
 
 ## Source
 
@@ -45,8 +45,9 @@ stroke. The filename is a semantic id this project chose - `topic-ai`, not
 
 The reading page's return control uses `go-top` from Lucide
 `chevron-up`, unmodified from the same upstream version.
-The shared footer uses `previous-edition` from `chevron-left` and `source-code`
-from `code-xml` in the same version.
+The shared footer uses `previous-edition` from `chevron-left`, `archive` from
+`calendar-check` (SHA-256 `397142a6dac44158ef3dee0c575c2a81527c416a1222d87ee2ec870c96a3d110`),
+and `source-code` from `code-xml` in the same version.
 The Operations destination uses `operations` from Lucide `chart-gantt`, unmodified.
 
 ## How a new icon is added

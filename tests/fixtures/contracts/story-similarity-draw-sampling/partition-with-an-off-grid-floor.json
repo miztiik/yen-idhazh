@@ -1,0 +1,21 @@
+{
+  "version": "2026-11-29",
+  "date": "2026-11-27",
+  "run_id": "2026-11-28-101",
+  "attempt": 2,
+  "merge_floor": 0.937,
+  "lower_threshold": 0.704,
+  "lower_anchor": 0.7,
+  "half_width": 0.03,
+  "pair_budget": 10,
+  "feedback_source": null,
+  "slices": [
+    { "bucket": "fully_dissimilar", "low": -1, "high": 0.67 },
+    { "bucket": "lower_thin", "low": 0.67, "high": 0.7 },
+    { "bucket": "lower_thin", "low": 0.7, "high": 0.73 },
+    { "bucket": "middle_coarse", "low": 0.73, "high": 0.907 },
+    { "bucket": "upper_thin", "low": 0.907, "high": 0.937 },
+    { "bucket": "upper_thin", "low": 0.937, "high": 0.967 },
+    { "bucket": "fully_similar", "low": 0.967, "high": 1 }
+  ]
+}

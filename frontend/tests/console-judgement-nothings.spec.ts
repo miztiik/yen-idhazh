@@ -49,8 +49,8 @@ test('a missing ledger, an unpublished day, a legacy row and no measurement are 
 
 test('sampled ranges keep exact drawn totals and binary denominators, while a gap has no stack', () => {
 	const slices = judgeSlices(JSON.stringify({ slices: [
-		{ low: 0.7, high: 0.8, drawn: 8, yes: 2, no: 3, unclear: 1, split: 1, refused: 0 },
-		{ low: 0.9, high: 0.92, drawn: 4, yes: 0, no: 0, unclear: 0, split: 0, refused: 0 }
+		{ bucket: 'lower_thin', available: 9, low: 0.7, high: 0.8, drawn: 8, yes: 2, no: 3, unclear: 1, split: 1, refused: 0 },
+		{ bucket: 'upper_thin', available: 4, low: 0.9, high: 0.92, drawn: 4, yes: 0, no: 0, unclear: 0, split: 0, refused: 0 }
 	] }))!;
 	const { ranges, readout } = judgeSliceEvidence(slices, numberFormat);
 	const plot = judgeSliceColumns(ranges, frame(900, 220), 6, numberFormat)!;

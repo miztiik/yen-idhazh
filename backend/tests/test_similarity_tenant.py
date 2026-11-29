@@ -12,6 +12,7 @@ test that asks.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Final
 
@@ -30,7 +31,12 @@ from idhazh.content_similarity_judge.ledger_reads import (
     review_days,
 )
 from idhazh.contracts.base import ServerJob, derive_text_digest, derive_url_key
-from idhazh.contracts.council_invocation import ScheduleRequest
+from idhazh.contracts.council_invocation import (
+    PreparationReceipt,
+    ScheduleRequest,
+    SelectedJudge,
+    Selection,
+)
 from idhazh.contracts.file_envelope import Period, WriterIdentity
 from idhazh.contracts.ledger_index import CompactEntry, EntryState
 from idhazh.contracts.ledger_name import LedgerName
@@ -38,7 +44,7 @@ from idhazh.contracts.story_similarity_pair_verdict import PairBucket, StorySimi
 from idhazh.contracts.story_similarity_threshold_history_row import (
     StorySimilarityThresholdHistoryRow,
 )
-from idhazh.council import registry
+from idhazh.council import registry, session, work_files
 from idhazh.council.tenancy import Tenant
 from idhazh.ledger import staging
 
@@ -164,6 +170,56 @@ NIGHT_FIXTURE: Final = (
     / "story-similarity-threshold-history-row"
     / "a-night-that-held-both-thresholds.json"
 )
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"), [
+        ({"attempt": 1}, "another date, run or attempt"),
+        ({"slices": []}, "missing or invalid"),
+    ]
+)
+def test_settlement_refuses_a_bad_declared_draw_before_filing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changes: dict[str, object], reason: str,
+) -> None:
+    fixture = (
+        CONTRACT_FIXTURES_DIR / "story-similarity-draw-sampling" / "partition-with-an-off-grid-floor.json"
+    )
+    payload = json.loads(read_text(fixture))
+    day, run_id, attempt = payload["date"], payload["run_id"], payload["attempt"]
+    selected = Selection(
+        version=Selection.schema_version(),
+        mode="manual", anchor_date=day, window=(day,), run_id=run_id, attempt=attempt,
+        git_sha=SEED_COMMIT, judges=(SelectedJudge(
+            tenant=tenant.JUDGE_ID, status=config.load_council().declaration(tenant.JUDGE_ID).lifecycle_status,
+            dates=(day,), shards=1,
+        ),),
+    )
+    writer = WriterIdentity(
+        run_id=run_id, attempt=attempt, job=ServerJob.SAVE_COUNCIL_RESULTS,
+        shard=0, producer=HISTORY_PRODUCER, git_sha=SEED_COMMIT,
+    )
+    monkeypatch.setattr(session, "COUNCIL_ROOT", tmp_path)
+    with session._route(selected, tenant.JUDGE_ID):
+        sidecar = tenant._draw_sampling_path(day)
+        sidecar.parent.mkdir(parents=True)
+        sidecar.write_text(json.dumps(payload | changes), encoding="utf-8")
+        draw = tenant._draw_path(day)
+        draw.write_text(",".join(StorySimilarityPairVerdict.csv_columns()) + "\n", encoding="utf-8")
+        files = work_files.evidence(
+            session.invocation_root(selected, tenant.JUDGE_ID),
+            (session.artifact_path(draw), session.artifact_path(sidecar)),
+            day=day, judge_id=tenant.JUDGE_ID,
+        )
+        receipt = PreparationReceipt(
+            version=PreparationReceipt.schema_version(),
+            state="ready", date=day, judge_id=tenant.JUDGE_ID, shards=1, files=files,
+            run_id=run_id, attempt=attempt, git_sha=SEED_COMMIT,
+        )
+        with pytest.raises(ValueError, match=reason):
+            tenant.TENANT.settle(
+                date=day, run_id=run_id, state_dir=tmp_path / "state",
+                identity=writer, prepared=receipt, reports=(),
+            )
 
 
 def test_the_collecting_job_is_told_the_days_the_review_reads_and_no_others() -> None:

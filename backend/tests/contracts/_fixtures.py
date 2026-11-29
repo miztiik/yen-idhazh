@@ -134,6 +134,8 @@ FIXTURE_FILES: Final = (
     "story-candidate-vector-state/generated-new-candidate-only.json",
     "story-candidate-vector-unit/generated-float32-unit.json",
     "story-pinned-encoder-candidate/generated-unknown-legacy-control.json",
+    "story-similarity-draw-sampling/partition-with-an-off-grid-floor.json",
+    "story-similarity-judge-feedback/frozen-upper-proposal.json",
     "story-similarity-pair-verdict/a-judged-pair-with-its-slice-and-chance.json",
     "story-similarity-runner-report/a-runner-that-read-its-pairs.json",
     "story-similarity-runner-report/a-runner-that-was-dealt-nothing.json",

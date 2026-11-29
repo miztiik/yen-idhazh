@@ -32,6 +32,8 @@ from datetime import date as date_type
 from datetime import timedelta
 from typing import Literal
 
+from idhazh.contracts.knobs.content_similarity_judge import ThresholdsConfig
+from idhazh.contracts.story_similarity_draw_sampling import MergeFloorSupport
 from idhazh.contracts.story_similarity_pair_verdict import (
     SameStoryVerdict,
     StorySimilarityPairVerdict,
@@ -214,3 +216,37 @@ def adaptive_evidence_near(
         if evidence.usable_pairs_used >= minimum_usable_pairs:
             return evidence
     return evidence
+
+
+def support_at_merge_floor(
+    window: Sequence[StorySimilarityPairVerdict],
+    exact_returns: Sequence[StorySimilarityPairVerdict] | None,
+    *,
+    night: str,
+    merge_floor: float,
+    rules: ThresholdsConfig,
+) -> MergeFloorSupport | None:
+    """Count comparable evidence around the recorded floor without reusing today's retries."""
+    if not exact_returns:
+        return None
+    stamp = tonights_stamp(exact_returns)
+    if stamp is None or stamp.judge_model is None:
+        return None
+    evidence = adaptive_evidence_near(
+        [*(row for row in window if row.date < night), *exact_returns],
+        night=night,
+        threshold=merge_floor,
+        width=rules.near_threshold_width,
+        min_window_nights=rules.window_nights,
+        max_window_nights=rules.effective_max_window_nights,
+        minimum_usable_pairs=rules.minimum_usable_pairs,
+        stamp=stamp,
+    )
+    below = sum(score < merge_floor for score in evidence.scores)
+    return MergeFloorSupport(
+        width=rules.near_threshold_width,
+        first_date=evidence.first_date,
+        nights_used=evidence.nights_used,
+        usable_below=below,
+        usable_at_or_above=evidence.usable_pairs_used - below,
+    )

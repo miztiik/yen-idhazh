@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from support.judged_pairs import a_judged_pair
+from support.threshold_nights import RULES
 
 from idhazh.similarity.threshold_evidence import (
     Evidence,
@@ -19,6 +20,7 @@ from idhazh.similarity.threshold_evidence import (
     evidence_days,
     evidence_near,
     meaning_stamp,
+    support_at_merge_floor,
     tonights_stamp,
 )
 
@@ -176,6 +178,49 @@ def test_a_night_nothing_was_judged_on_has_no_stamp_and_so_no_evidence() -> None
 
     assert tonights_stamp([]) is None
     assert current_pairs([earlier], stamp=None) == []
+
+
+def test_floor_support_uses_only_exact_returns_and_the_bounded_comparable_prior_days() -> None:
+    night = "2026-11-18"
+    rules = RULES.model_copy(
+        update={"window_nights": 1, "max_window_nights": 3, "minimum_usable_pairs": 5}
+    )
+    earlier = [
+        a_judged_pair(0, score=0.84, date="2026-11-15"),
+        a_judged_pair(1, score=0.84, date="2026-11-16", answer="UNCLEAR"),
+        a_judged_pair(2, score=0.84, date="2026-11-16"),
+        a_judged_pair(2, score=0.86, date="2026-11-17", answer=("YES", "NO")),
+        a_judged_pair(3, score=0.86, date="2026-11-17", prompt_digest="c" * 64),
+        a_judged_pair(4, score=0.86, date=night),
+    ]
+    exact = [a_judged_pair(5, score=0.855, date=night)]
+
+    support = support_at_merge_floor(earlier, exact, night=night, merge_floor=0.855, rules=rules)
+
+    assert support is not None
+    assert (support.first_date, support.nights_used) == ("2026-11-16", 2)
+    assert (support.usable_below, support.usable_at_or_above) == (1, 1)
+
+
+def test_floor_support_distinguishes_unavailable_from_measured_zero() -> None:
+    night = "2026-11-18"
+    outside = [a_judged_pair(1, score=0.70, date=night)]
+    unread = [a_judged_pair(2, score=0.85, date=night, answer=None)]
+    assert support_at_merge_floor(
+        (), None, night=night, merge_floor=0.85, rules=RULES,
+    ) is None
+    assert support_at_merge_floor(
+        outside, (), night=night, merge_floor=0.85, rules=RULES,
+    ) is None
+    assert support_at_merge_floor(
+        (), unread, night=night, merge_floor=0.85, rules=RULES,
+    ) is None
+
+    support = support_at_merge_floor((), outside, night=night, merge_floor=0.85, rules=RULES)
+
+    assert support is not None
+    assert (support.first_date, support.nights_used) == (None, 0)
+    assert (support.usable_below, support.usable_at_or_above) == (0, 0)
 
 
 def test_evidence_near_excludes_identical_headline_overrides_from_cosine_fits() -> None:

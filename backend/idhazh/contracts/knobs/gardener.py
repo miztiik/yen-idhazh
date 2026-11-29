@@ -563,8 +563,8 @@ class HistoryPolicy(_Declared):
     kind: Literal[TaskKind.HISTORY]
     window: DaysWindow = Field(
         description=(
-            "How many days of history a squash keeps. At every_days 30 and 60 days the "
-            "history holds 60 to 90 days of commits, and the boundary commit and the tip "
+            "How many days of history a squash keeps. At every_days 30 and 7 days the "
+            "history holds 7 to 37 days of commits, and the boundary commit and the tip "
             "each hold a whole copy of the corpus."
         )
     )

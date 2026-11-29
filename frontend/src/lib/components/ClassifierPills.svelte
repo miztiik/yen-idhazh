@@ -3,29 +3,25 @@
 </script>
 
 <script lang="ts">
-	/** Editorial classification pills for one story: format, outcome, and live stances.
+	/** Editorial classification pills for one story: outcome sentiment and live stances.
 	 *
-	 * Tinted info pills with a viewport-clamped hover, focus, and tap tooltip
-	 * sourced from config/taxonomy.json. Older stories with no recorded
-	 * classification render nothing and reserve no vertical space.
+	 * Tinted inspectable pills rendered in the card eyebrow with a viewport-clamped
+	 * hover, focus, and tap tooltip sourced from config/taxonomy.json. Older stories
+	 * with no recorded classification render nothing and reserve no space.
 	 */
 	import { onMount } from 'svelte';
 	import { classifierPills, type ClassifierPill } from '$lib/payload/classifiers';
 	import type { DigestStance } from '$lib/payload/types';
 
 	let {
-		articleKind = null,
 		sentiment = null,
 		stances = null
 	}: {
-		articleKind?: string | null;
 		sentiment?: string | null;
 		stances?: readonly DigestStance[] | null;
 	} = $props();
 
-	const pills = $derived(
-		classifierPills({ article_kind: articleKind, sentiment, stances })
-	);
+	const pills = $derived(classifierPills({ sentiment, stances }));
 
 	interface ActiveTooltip {
 		key: string;
@@ -149,6 +145,9 @@
 		style:left="{position.left}px"
 		style:top="{position.top}px"
 	>
+		{#if active.pill.group === 'stance' && active.pill.groupLabel}
+			<span class="tooltip-axis">{active.pill.groupLabel}</span>
+		{/if}
 		<strong class="tooltip-label">{active.pill.label}</strong>
 		<p class="tooltip-definition">{active.pill.definition ?? active.pill.detail}</p>
 	</aside>
@@ -156,17 +155,17 @@
 
 <style>
 	.classifiers {
-		display: flex;
+		display: inline-flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-1) var(--space-2);
-		margin-block-start: var(--space-3);
+		gap: var(--space-1);
+		min-inline-size: 0;
 	}
 
 	.classifier-pill {
 		display: inline-block;
 		padding: var(--space-1) var(--space-2);
-		border: 0;
+		border: 1px solid var(--color-rule);
 		border-radius: var(--radius-full);
 		background: var(--tint-neutral);
 		color: var(--color-text-secondary);
@@ -177,11 +176,14 @@
 		letter-spacing: 0;
 		white-space: nowrap;
 		cursor: default;
-		transition: color var(--dur-fast) var(--ease-standard);
+		transition:
+			color var(--dur-fast) var(--ease-standard),
+			border-color var(--dur-fast) var(--ease-standard);
 	}
 
 	.classifier-pill:hover,
 	.classifier-pill:focus-visible {
+		border-color: var(--color-rule-strong);
 		color: var(--color-text);
 	}
 
@@ -209,6 +211,11 @@
 		line-height: var(--leading-xs);
 		pointer-events: none;
 		overflow-wrap: anywhere;
+	}
+
+	.tooltip-axis {
+		color: var(--color-text-tertiary);
+		font-weight: 500;
 	}
 
 	.tooltip-label {

@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-11-29
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -164,12 +164,12 @@ object, so equal content is equal text. `canary_answers` is a positional list of
 per canary id, so a seventh cell would need a new version that reads six or seven. Native and
 frontend readers accept those values before new writers emit them.
 
-Threshold history has nullable columns for sampled agreement, score drift, prior-fit
-calibration and known-answer agreement. Its key is still `(date, run_id)`; the ledger
-keeps the original writer attempt in the envelope. A legacy Parquet file has no
-diagnostic columns. A bounded read or ordinary compaction preserves the row's original
-version and treats those columns as null, never zero. A current row also accepts a
-wholly absent group so readers can ship before writers.
+Threshold history has nullable sampled agreement, drift, calibration, known-answer,
+draw provenance, merge-floor support and feedback columns. Its key remains `(date,
+run_id)`. The original attempt is in the raw writer envelope and is copied onto
+each compact row, not replaced by the compactor's attempt. Old files can omit
+diagnostic columns. Bounded reads and compaction preserve the row version and
+interpret missing columns as null, never zero. A current row can also omit them.
 
 Populated diagnostics must agree with their evidence. Slice totals close over drawn
 and returned pairs; an unavailable join can keep a known draw size but no joined
@@ -179,13 +179,47 @@ scores. A known-answer kappa score needs the saved expectations and both observe
 for every expected pair, with a nonzero chance denominator.
 
 `slice_outcomes`, `score_pool_histogram`, `score_drift_baseline`, `upper_fit_evidence`,
-`judge_probability_evidence` and `canary_expectations` are typed objects encoded as
+`judge_probability_evidence`, `canary_expectations`, `draw_sampling`,
+`merge_floor_support` and `judge_feedback` are typed objects encoded as
 canonical compact JSON text, rather than nested Parquet columns. They carry no article
 text. `ContentSimilarityScorePool` uses the same native histogram in a separate,
 versioned document for one digest date, run and attempt. It is for a named opaque file
 in the existing preparation receipt, not a ledger or a change to receipt authorization.
 The judge's `diagnostics` settings have validated defaults for older configurations;
 they do not change sampling, threshold movement or publication.
+
+`draw_sampling` is the versioned `ContentSimilarityDrawSampling` document without a
+change in shape: `date` (UTC), `run_id`, positive `attempt`, exact `merge_floor`,
+unrounded `lower_threshold`, `lower_anchor` used for the grid, `half_width`, `pair_budget`
+and ordered `slices` of `bucket`, `low`, `high`. The contiguous grid covers -1 to 1:
+an interior edge belongs to the slice to its right, and 1 belongs to the last slice.
+The cap is the pair budget plus one fallback interval per bucket: funded slices
+cannot outnumber the pairs that could fund them. `feedback_source` is absent or the
+exact prior digest, run and attempt whose hint actually changed the allocation.
+`merge_floor_support` is `MergeFloorSupport`: `width`, nullable `first_date` (first
+contributing UTC digest), `nights_used`, `usable_below` and `usable_at_or_above`.
+Its center and identity come from the matched draw declaration; its window cannot
+extend beyond the row's UTC digest. No support record is null; measured no support
+has null first date and zero counts. Every positive measured slice matches the
+declared interval and bucket and the counts close across all drawn and returned pairs.
+
+`judge_feedback` is a separately versioned `JudgeFeedback` document. It has `lower`
+and `upper` results under one optional `meaning_stamp` and `judge_temperature` with
+the same types as `UpperFitEvidence`; frozen results require both. Each result records
+`reference`, `target_yes_share` and an optional `unresolved_interval` (bucket and score
+edges). `hold` records a `reason` and ordered `evidence_attempts`. `checking` and
+`recommend` retain a `proposal` with `candidate`, score-ordered `affected_intervals`
+covering the change, ordered `discovery_attempts`, the `proposal_attempt`, later
+`confirmation_attempts` on distinct UTC digests, and `evidence_sha256`. `recommend`
+means this frozen candidate is the confirmed score, not that Assembly adopted it.
+All attempt refs have `date`, `run_id`, `attempt`. The digest binds the typed replay
+inputs in exact order, including their identities, to the saved reference, target
+and reading identity; it does not hash the Parquet file bytes.
+A hint cannot cite a digest after its parent, a later Council run, or a later retry of
+the same run. Raw writers reject such feedback using their writer identity. Readers
+use the original raw or compact-row identity and log and discard only the bad hint.
+Malformed or mismatched draw provenance is rejected, not treated as legacy. See the
+[Judge producer and reader boundary](../publishing/how-the-content-similarity-judge-follows-its-thresholds.md#saved-draw-and-feedback).
 
 `StorySimilarityRunnerReport` lives for one run: each runner ships one in its upload and
 the collecting job reads them to build the night's threshold-history row, so it is in no
@@ -270,7 +304,7 @@ backend gate; the isolated TypeScript checks do not invoke Python.
 
 **An optional field is copied optional.** Pydantic marks a field with a default as not required, so `cpu_model?: string | null` is what the contract says: the key may be absent, and present-but-null is the reading nobody took. A reader that fills every key says so by deriving from the copied type - `Required<HostFingerprintRow>` - rather than by declaring a second interface.
 
-**The query door carries a copy of the compact index.** `frontend/src/lib/data/compact-index.ts` mirrors the index, file and coverage shapes because the browser cannot import Pydantic. The planner uses the copies in `packages/common-contracts/src/schemas/ledger-index.schema.ts`. Consumers validate the current stamped shape rather than guessing. See [What an index entry says](persistence.md#what-an-index-entry-says) for the contract and [the door's read rules](../publishing/how-the-query-door-answers-a-panel.md) for its effect.
+**The query door carries copies of the compact and live indexes.** `frontend/src/lib/data/compact-index.ts` mirrors the compact index, file and coverage shapes, and `frontend/src/lib/data/live-index.ts` mirrors `LiveIndex`, `LiveLedgerRecord` and `LiveDayEntry`, because the browser cannot import Pydantic. `backend/tests/contracts/test_frontend_index_shapes.py` holds both copies and their stamps in step with the Pydantic originals. The planner uses the copies in `packages/common-contracts/src/schemas/ledger-index.schema.ts`. Consumers validate the current stamped shape rather than guessing. See [What an index entry says](persistence.md#what-an-index-entry-says) for the compact contract, [live telemetry snapshots](../publishing/live-telemetry.md) for the live contract, and [the door's read rules](../publishing/how-the-query-door-answers-a-panel.md) for its effect.
 
 **The census row's column names are spelled once, in `frontend/src/lib/server/ledger-rows.ts`.** The door answers only the columns a read asks for, so `ITEM_HEALTH_COLUMNS` names every column `ItemHealthRow` declares, in its order, and `backend/tests/contracts/test_frontend_console_lists.py` fails when the contract gains, loses or renames one. `FEED_HEALTH_COLUMNS` beside it names only the `FeedHealthRow` columns the Voices page reads, in the contract's order, and the same test fails when the contract renames or drops one of them. `SCORE_COLUMNS` is built from the keys of `frontend/src/lib/console/eval-instruments.ts`, which the same test already holds to `EvalRow`. The host questions in `console/queries/machine.ts` name only the cells each panel needs, plus its finite legacy migration inputs.
 
@@ -435,6 +469,7 @@ producer and consumers use that model directly, not a generated file.
 | `frontend/src/lib/console/machine/host-types.ts` | The hand copy of `HostFingerprintRow`, `ServerJob` and `WatchedFlag`, and the arrays the vocabulary tests bind. |
 | `frontend/src/lib/server/ledger-rows.ts` | `ITEM_HEALTH_COLUMNS` and `FEED_HEALTH_COLUMNS`, the column names of `ItemHealthRow` and `FeedHealthRow` a console route asks the door for. |
 | `frontend/src/lib/data/compact-index.ts` | The hand copy of `CompactEntry` and `CompactIndex`, the entry states, and the stamp the query door reads. |
+| `frontend/src/lib/data/live-index.ts` | The hand copy of `LiveDayEntry`, `LiveLedgerRecord` and `LiveIndex`, and the stamp the Data explorer live overlay reads. |
 | `frontend/src/lib/console/band.ts` | The hand copy of `RouteId` and `ROUTE_IDS`, the routes the console strip draws, in the order the band producer writes them. |
 | `frontend/src/lib/payload/types.ts` | The published payload's TypeScript shapes, mirroring `DigestDay`. Hand-written, and bound by nothing. |
 
@@ -466,12 +501,15 @@ The shapes, and where each one lives once written:
 | `StorySimilarityRunnerReport` | `story-similarity-runner-report` | one CSV file a judging runner ships in its upload to the collecting job - what that part of the night, `work_part_index`, dealt, validly read, agreed and lost, its two rates and its clocks, and the answers it got on the known-answer pairs it judged (`canary_answers`), which are in none of the counts or clocks. The collecting job reads the runners' reports to build the night's threshold-history row, and nothing files one |
 | `StorySimilarityPairVerdict` | `story-similarity-pair-verdict` | one row of `state/raw/content-similarity-judge/pair-verdicts/<YYYY>/<MM>/<DD>/`, in the raw file the ledger door files under the judged date, packed later under `state/compact/content-similarity-judge/pair-verdicts/` - one pair put to the judge, what it scored, the draw slice that held it, the sampling chance that follows, the two thresholds in force, and what the judge said in both orders; its part is `work_part_index`. The same shape holds the night's draw before a judging unit reads it. `stages.file_pair_verdicts` files it |
 | `ContentSimilarityScorePool` | `story-similarity-score-pool` | `stages.pick_item_pairs` writes one histogram beside the draw. The preparation receipt carries it to settlement for the same digest date, run and attempt. |
+| `ContentSimilarityDrawSampling` | `story-similarity-draw-sampling` | Required `.draw-sampling.json` beside a ready merge-floor draw; absent on legacy draws. Settlement verifies the receipt, original rows and exact attempt before saving it in `threshold-history`. |
+| `JudgeFeedback` | `story-similarity-judge-feedback` | Nullable canonical JSON in `threshold-history`, for reconstructing saved Judge proposals and later checks. Assembly does not read it. |
 | `StorySimilarityThresholdHistoryRow` | `story-similarity-threshold-history-row` | one row of `state/raw/content-similarity-judge/threshold-history/<YYYY>/<MM>/<DD>/`, in the raw file the ledger door files under the judged date, packed later under `state/compact/content-similarity-judge/threshold-history/` - one run's reading of both thresholds: for each, the evidence read, the fitted curve, the estimate, the gap, the move and the reason it held, and then the night's counts, rates and clocks. It describes a whole run and names no part. `stages.review_thresholds` files it |
 | `RunManifest` | `run-manifest` | `.../<DD>/run.json`, append-only per date |
 | `DigestDay` | `digest-day` | `.../<DD>/digest.json` and each `run-<N>.json` |
 | `SearchIndex` | `search-index` | `frontend/public/assist/index/<YYYY-MM>.json`, with its vectors in a sibling `.bin` |
 | `CorpusRow` | `corpus-row` | one line of `corpus/corpus.jsonl` |
 | `CorpusMeta` | `corpus-meta` | `corpus/corpus.meta.json` |
+| `LiveIndex` | `live-index` | `live/index.json` on the ephemeral `live-telemetry` orphan branch, listing settled daily Parquet files strictly after each ledger's compact coverage ([../publishing/live-telemetry.md](../publishing/live-telemetry.md)) |
 
 `state/` holds row-ledger contracts and whole-document contracts. Which ledgers a later run reads back, and what each answers, is [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md).
 

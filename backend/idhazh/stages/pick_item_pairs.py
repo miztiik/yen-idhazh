@@ -4,11 +4,9 @@ One stage, one module. The router does not name it: the council reaches it
 through the tenant that owns this judge (CLAUDE.md section 1a, "A router is the
 sharpest case").
 
-It calls no model and opens no socket. It reads the published days the pairs come
-from, and this judge's own threshold history through the ledger door to learn which
-two thresholds the night follows. Every verdict column it writes is empty: this step
-says which pairs are worth a model's time, and the step that judges them fills the
-rest in.
+It calls no model and opens no socket. It reads published days for pairs, threshold
+history for the lower reference and Assembly settings for the upper reference. Every
+verdict column it writes is empty: this step says which pairs are worth a model's time.
 """
 
 from __future__ import annotations
@@ -26,17 +24,15 @@ from idhazh.content_similarity_judge.ledger_reads import load_threshold_history
 from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.digest_day import DigestItem
 from idhazh.contracts.story_similarity_diagnostics import ScorePoolHistogram
+from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDrawSampling, DrawSlice
 from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
 from idhazh.contracts.story_similarity_score_pool import ContentSimilarityScorePool
 from idhazh.embed import ENCODER_DIRECTORY
 from idhazh.similarity import selection
 from idhazh.similarity.score_pool_drift import pool_recipe_stamp, score_pool_histogram
+from idhazh.similarity.slices import SamplingGeometryError, merge_floor_grid
 from idhazh.similarity.stamps import ScorerStamp, scorer_inputs
-from idhazh.similarity.thresholds_in_force import (
-    ThresholdsInForce,
-    lookback_days,
-    thresholds_in_force,
-)
+from idhazh.similarity.thresholds_in_force import lookback_days, thresholds_in_force
 from idhazh.stages.assemble import _earlier_days
 from idhazh.stages.common import LOG, _load_day
 
@@ -64,7 +60,7 @@ def _drawn_row(
     run_id: str,
     address_of: Mapping[str, str],
     stamp: ScorerStamp,
-    followed: ThresholdsInForce,
+    sampling: ContentSimilarityDrawSampling,
     versions: str,
 ) -> StorySimilarityPairVerdict:
     """One pair as the contract holds it, with nothing judged yet.
@@ -98,8 +94,8 @@ def _drawn_row(
         slice_high=drawn.slice.high,
         slice_pairs_available=drawn.slice_pairs_available,
         slice_pairs_judged=drawn.slice_pairs_judged,
-        lower_threshold_in_force=followed.lower,
-        upper_threshold_in_force=followed.upper,
+        lower_threshold_in_force=sampling.lower_threshold,
+        upper_threshold_in_force=sampling.merge_floor,
         config_versions=versions,
     )
 
@@ -148,6 +144,7 @@ def stage_pick_item_pairs(
     run_id: str,
     settings: config.Settings,
     draw_path: Path,
+    draw_sampling_path: Path,
     digest_root: Path,
     state_dir: Path,
     score_pool_path: Path | None = None,
@@ -177,11 +174,10 @@ def stage_pick_item_pairs(
     for a histogram, tally this same distinct pool before cutting any slices.
 
     **Pairs at every score are drawn**, from -1 to 1. Which ones, and how many, is
-    the slice rule in `idhazh.similarity.selection`: the budget goes mostly to
-    the scores around the two thresholds, where the judge's answers decide where the
-    thresholds sit, and lightly to the scores far from both. Each row names the slice
-    that took it and how many pairs the slice held and gave, which is what lets the
-    night's totals be weighed back up to everything the night held.
+    the slice rule in `idhazh.similarity.selection`: the budget goes mostly to the
+    learned lower threshold and the Assembly floor. The same grid goes to selection
+    and the draw declaration. Each row names the slice that took it and how many
+    pairs the slice held and gave.
 
     **`run_id` is the council's own and is handed in.** The run that scored a
     pair is the run that drew it, which is what the pair row's own column says;
@@ -238,6 +234,28 @@ def stage_pick_item_pairs(
         lower_start=execution.thresholds.lower_start,
         upper_start=execution.thresholds.upper_start,
     )
+    try:
+        grid = merge_floor_grid(followed.lower, same_story.floor_min, draw=draw)
+    except SamplingGeometryError as error:
+        LOG.error(
+            "pick-item-pairs refused sampling geometry date=%s run=%s: %s", date, run_id, error
+        )
+        raise
+    sampling = ContentSimilarityDrawSampling(
+        version=ContentSimilarityDrawSampling.schema_version(),
+        date=date,
+        run_id=run_id,
+        attempt=run_context.run_attempt(),
+        merge_floor=same_story.floor_min,
+        # A lower value snapped up by the old grid is already on that edge to its precision.
+        lower_threshold=max(followed.lower, grid.lower_anchor),
+        lower_anchor=grid.lower_anchor,
+        half_width=draw.thin_band_half_width,
+        pair_budget=draw.pair_budget,
+        slices=tuple(
+            DrawSlice(bucket=one.bucket, low=one.low, high=one.high) for one in grid.slices
+        ),
+    )
     group_identical_titles = settings.app.assemble.group_identical_titles
     pool = selection.one_pair_a_key(
         assemble.cross_source_pairs(
@@ -268,8 +286,7 @@ def stage_pick_item_pairs(
         )
     drawn = selection.select(
         pool,
-        lower=followed.lower,
-        upper=followed.upper,
+        grid=grid,
         draw=draw,
         date=date,
         stamp=stamp,
@@ -283,22 +300,24 @@ def stage_pick_item_pairs(
             run_id=run_id,
             address_of=address_of,
             stamp=stamp,
-            followed=followed,
+            sampling=sampling,
             versions=versions,
         )
         for shard, one in selection.assign_shards(drawn.taken, shards=shards)
     ]
     atomic_write.write_atomic(draw_path, _as_csv(rows))
+    if rows:
+        atomic_write.write_atomic(draw_sampling_path, sampling.to_json())
     LOG.info(
-        "pick-item-pairs date=%s run=%s available=%s drawn=%s budget=%s lower=%s upper=%s "
-        "thresholds_set_on=%s by_bucket=%s shards=%s out=%s",
+        "pick-item-pairs date=%s run=%s available=%s drawn=%s budget=%s lower=%s merge_floor=%s "
+        "lower_set_on=%s by_bucket=%s shards=%s out=%s",
         date,
         run_id,
         drawn.pairs_available,
         len(rows),
         draw.pair_budget,
         followed.lower,
-        followed.upper,
+        sampling.merge_floor,
         followed.set_on or "the configured starts",
         dict(sorted(Counter(row.bucket.value for row in rows).items())),
         shards,

@@ -27,6 +27,7 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
 from idhazh.contracts.story_similarity_runner_report import StorySimilarityRunnerReport
 from idhazh.council import metrics_sink
+from idhazh.similarity.draw_verification import PreparedDraw
 from idhazh.similarity.sampling_chance import with_sampling_chance
 from idhazh.stages.common import LOG
 
@@ -96,6 +97,7 @@ def stage_file_pair_verdicts(
     identity: WriterIdentity,
     expected_shards: int,
     state_dir: Path,
+    prepared_draw: PreparedDraw | None = None,
 ) -> FileReport:
     """File every pair the units judged, with the chance its slice gave it.
 
@@ -146,6 +148,8 @@ def stage_file_pair_verdicts(
         else []
     )
     _refuse_what_is_not_this_nights_own(rows, readings, date=date, run_id=run_id)
+    if prepared_draw is not None:
+        prepared_draw.verify_returns(rows)
 
     batch = tuple(with_sampling_chance(rows))
     filed = ledger.persist(

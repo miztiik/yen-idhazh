@@ -182,11 +182,11 @@ enough still records the run, and pushes without force.
 
 **The boundary is read off author dates.** The squash replays every later
 commit, and a replay gives each one the day of the squash as its committer date,
-so a cut read off committer dates would find nothing at the next two due wakes.
-The cut is 00:00 UTC on the day `window.value` days back, and the boundary is the
-last commit of the unbroken run from the root whose author dates are all at or
-before it, so a commit authored long before it landed can keep extra history but
-never lose any.
+so whenever `every_days` is no longer than the window, a cut read off committer
+dates would find nothing at the next due wakes. The cut is 00:00 UTC on the day
+`window.value` days back, and the boundary is the last commit of the unbroken run
+from the root whose author dates are all at or before it, so a commit authored
+long before it landed can keep extra history but never lose any.
 
 **A stamp the due check cannot read stops the job before the clone.** A missing
 key, a value that is not a day, or a file that is not JSON prints no `due` at
@@ -206,7 +206,7 @@ What it costs, said rather than implied:
 - A squash boundary is per-commit, not per-path. The range it collapses carries
  `backend/`, `docs/` and `state/` as well as `corpus/`.
 - `git blame` and `git bisect` reach back the declaration's `window` to `window`
- plus `every_days` and no further. At the committed 60 and 30 that is 60 to 90
+ plus `every_days` and no further. At the committed 7 and 30 that is 7 to 37
  days.
 - A commit SHA older than the boundary stops resolving, so a link to one dies.
 - A clone taken before a prune has to be re-fetched.
@@ -254,9 +254,9 @@ produces a root commit holding a complete copy of the tree, and the tip holds
 another - so two whole datasets are always recoverable and no `keep_generations`
 knob is needed.
 
-At 30 and 60 the history holds 9 to 13 weekly harvests: 25 MB to 38 MB, flat
-forever. Set both to 90 for "prune quarterly, keep a quarter"; the mechanism does
-not change.
+At the committed 30 and 7 the history holds 1 to 5 weekly harvests: 3 MB to 16 MB,
+flat forever. Set both to 90 for "prune quarterly, keep a quarter"; the mechanism
+does not change.
 
 ### A tag is a hole in all of that, so each one is a decision
 
@@ -499,7 +499,7 @@ because nothing else reads them:
 | Knob | Committed | What it costs |
 | --- | --- | --- |
 | `every_days` | 30 | one force-push each time it fires, or a day's delay when every push found `main` moved |
-| `window.value` | 60 | storage, and how far `git blame` reaches |
+| `window.value` | 7 | storage, and how far `git blame` reaches |
 | `push_attempts` | 3 | one whole squash each; three fit the history job's 30 minutes only while one squash takes under about 8 minutes |
 | `push_retry_delay_seconds` | 60 | job time before each squash after the first |
 

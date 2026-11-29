@@ -29,7 +29,6 @@
 	import { sourceKindCopy } from '$lib/bands';
 	import { deskOf, markParts } from '$lib/day-shape';
 	import { itemTime, paragraphsOf, shortDate } from '$lib/format';
-	import Icon from '$lib/icons/Icon.svelte';
 	import type { DigestCoverage, DigestItem } from '$lib/payload/types';
 	import type { NumberFormatConfig } from '$lib/number-format';
 	import type { StoryChartGeometryConfig } from '$lib/server/config';
@@ -132,7 +131,6 @@
 <article
 	id={item.item_id}
 	class="item"
-	class:has-mark={showMark}
 	data-band={item.band}
 	data-vertical={item.vertical}
 	data-desk={desk}
@@ -141,61 +139,46 @@
 	data-visual={item.visual?.state ?? 'absent'}
 	data-lenses={lenses.length ? lenses.join(' ') : undefined}
 >
-	{#if showMark}
-		<SourceMark name={item.source_name} sourceId={item.source_id} {read} />
-	{/if}
-
 	<div class="item-body">
-		<!-- The eyebrow. Four facts, and the cap is four at every width: the desk,
-		     the topics the item's own words earned, who is speaking, and when.
-		     The lens chips arrive inside one wrapper however many an item earned,
-		     because the cap is on this element's children and a third chip would
-		     otherwise take a slot from the source name.
+		<!-- The eyebrow sits flush with the headline and prose below: source mark,
+		     desk, lenses, publisher, and time on the leading edge, with outcome and
+		     stance classification pills on the trailing edge (wrapping flush left on
+		     narrow screens). -->
+		<div class="eyebrow" data-item-eyebrow>
+			<div class="eyebrow-provenance">
+				{#if showMark}
+					<SourceMark name={item.source_name} sourceId={item.source_id} {read} />
+				{/if}
 
-		     The monogram is the fourth thing above the title and it is not a child
-		     here. It sits in the item's own leading column, level with this line,
-		     because the read state it carries has to stay beside the title it
-		     qualifies at every width. -->
-		<p class="eyebrow" data-item-eyebrow>
-			{#if showVertical}
-				<span class="topic-chip">{verticalName}</span>
-			{/if}
+				{#if showVertical}
+					<span class="topic-chip">{verticalName}</span>
+				{/if}
 
-			{#if lenses.length}
-				<span class="lens-group"><LensChips {lenses} /></span>
-			{/if}
+				{#if lenses.length}
+					<span class="lens-group"><LensChips {lenses} /></span>
+				{/if}
 
-			<span class="source">
-				{item.source_name}
-				<!-- Only where the speaker has something to gain. A reporter who
-				     checked and a ministry announcing its own policy were arriving
-				     in the same typeface. -->
-				{#if kindCopy.showOnItem}<span class="kind">{kindCopy.label}</span>{/if}
-			</span>
+				<span class="source">
+					{item.source_name}
+					<!-- Only where the speaker has something to gain. A reporter who
+					     checked and a ministry announcing its own policy were arriving
+					     in the same typeface. -->
+					{#if kindCopy.showOnItem}<span class="kind">{kindCopy.label}</span>{/if}
+				</span>
 
-			<!-- When, and the slot holds one thing at a time. A story carries its
-			     full publication date unless both it and the edition are UTC today.
-			     A search result spans days, so the link back takes this slot instead
-			     and no clock is drawn - two dates on a line capped at four things.
+				{#if day}
+					<a href={day.href} class="when hover:underline" data-item-day={day.date}>
+						{shortDate(day.date)}
+					</a>
+				{:else if when}
+					<time class="when" datetime={item.published_at ?? undefined} data-item-time={when.form}
+						>{when.label}</time
+					>
+				{/if}
+			</div>
 
-			     The stamp is printed unattributed where the payload attributes it to
-			     nobody: 3,733 committed items predate `time_source`, and printing
-			     theirs as a feed time would be a claim the run never recorded. The
-			     mark below is the one case that needs saying - our own first sight of
-			     the address rather than the publisher's date. -->
-			{#if day}
-				<a href={day.href} class="when hover:underline" data-item-day={day.date}>
-					{shortDate(day.date)}
-				</a>
-			{:else if when}
-				<time class="when" datetime={item.published_at ?? undefined} data-item-time={when.form}
-					>{when.label}{#if when.form === 'first-seen'}&nbsp;<Icon
-							id="clock-alert"
-							size={14}
-						/>{/if}</time
-				>
-			{/if}
-		</p>
+			<ClassifierPills sentiment={item.sentiment} stances={item.stances} />
+		</div>
 
 		<div class="prose">
 			<svelte:element
@@ -222,12 +205,6 @@
 				</p>
 			{/if}
 		</div>
-
-		<ClassifierPills
-			articleKind={item.article_kind}
-			sentiment={item.sentiment}
-			stances={item.stances}
-		/>
 
 		<ItemVisual visual={item.visual} {numberFormat} {storyChartGeometry} {chartTickDensity} />
 	</div>
@@ -281,12 +258,12 @@
 		color: inherit;
 	}
 
-	/* All reading surfaces keep the footer below full-width prose. */
+	/* All reading surfaces keep the monogram, headline, prose, and footer aligned
+	   to one leading column across the full card width. */
 	.item {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		align-items: start;
-		column-gap: var(--story-mark-gap);
 		row-gap: var(--space-2);
 		margin-block-start: var(--space-4);
 		padding: var(--story-card-padding);
@@ -298,27 +275,36 @@
 			box-shadow var(--dur-fast) var(--ease-standard);
 	}
 
-	/* Wraps rather than scrolls, like every other row of labels here. Four
-	   children is the cap; what a narrow screen changes is how many lines they
-	   take, never how many there are. */
+	/* Wraps rather than scrolls. space-between puts provenance left and
+	   classification pills right when both fit on one line, and aligns a wrapped
+	   classification group flush left under the monogram on narrow screens. */
 	.eyebrow {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-1) var(--space-2);
-		margin-block-end: var(--space-1);
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-3);
+		margin-block-end: var(--space-2);
 		color: var(--color-text-tertiary);
 		font-size: var(--text-xs);
 		line-height: var(--leading-xs);
 	}
 
+	.eyebrow-provenance {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-1) var(--space-2);
+		min-inline-size: 0;
+	}
+
 	/* A tinted fill and never an outline: an outline means you can tap it, and
 	   the only thing a tap could do here is repeat the filter panel two inches
-	   above. It takes the same tint as the lens chips beside it - one tint for
-	   every member of a label family. */
+	   above. It takes a tighter corner radius than lens pills to separate desk
+	   and lens at a glance. */
 	.topic-chip {
 		padding: var(--space-1) var(--space-2);
-		border-radius: var(--radius-full);
+		border-radius: var(--radius-sm);
 		background: var(--tint-accent);
 		color: var(--color-text-secondary);
 		font-weight: 500;
@@ -326,7 +312,7 @@
 		white-space: nowrap;
 	}
 
-	/* One child of the eyebrow, whatever the item earned. */
+	/* One child of the provenance cluster, whatever the item earned. */
 	.lens-group {
 		display: inline-flex;
 		flex-wrap: wrap;
@@ -343,18 +329,6 @@
 	.kind,
 	.when {
 		color: var(--color-text-tertiary);
-	}
-
-	/* The mark leads the item at every width. It used to sit in the meta line,
-	   which moves into the right rail on a wide screen - and a read indicator
-	   14rem from the title it qualifies is paired with nothing. */
-	.item.has-mark {
-		grid-template-columns: var(--zone-mark) minmax(0, 1fr);
-	}
-
-	.item.has-mark > .item-body,
-	.item.has-mark > .item-rail {
-		grid-column: 2;
 	}
 
 	/* No shadow at rest: a page of items that all float is a page where nothing

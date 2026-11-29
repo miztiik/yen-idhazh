@@ -60,6 +60,7 @@ from idhazh.contracts.story_similarity_threshold_history_row import (
     ThresholdHoldReason,
 )
 from idhazh.council import metrics_sink
+from idhazh.similarity.draw_verification import read_draw_rows
 from idhazh.similarity.score_pool_drift import drift_columns, score_pool_histogram
 from idhazh.similarity.thresholds_in_force import thresholds_in_force
 from idhazh.stages import file_pair_verdicts, review_thresholds
@@ -424,7 +425,7 @@ def test_a_sample_shard_mismatch_does_not_change_the_fit_or_runner_readings(
 ) -> None:
     state = tmp_path / "state"
     night = lay_down_a_night(tmp_path, state, 0)
-    draw = review_thresholds._draw_rows(night.draw)
+    draw = list(read_draw_rows(night.draw))
     draw[0] = draw[0].model_copy(update={"work_part_index": 1})
     atomic_write.write_atomic(night.draw, a_verdict_file(draw))
 
