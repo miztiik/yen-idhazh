@@ -1,6 +1,6 @@
 # What a story shows, and where each fact sits
 
-**Last Updated**: 2026-10-11
+**Last Updated**: 2026-11-29
 
 One story on the page: what it prints above the title, what it prints under the
 summary, which of those facts is a claim about the article and which is a claim
@@ -59,7 +59,7 @@ warnings they could act on rather than a grade, and Jony rejected another badge.
 
 A build-time monogram plus the publication name in type. No fetched favicon - that is a runtime third-party request that announces every reader to every publisher, and its failure mode is a broken-image glyph mid-page. No per-publisher artwork either: 37 marks and growing, each one somebody's trademark at 16px.
 
-**The mark is a ring on the item's leading edge, and it carries the read state.** It was a `1.25rem` square in the meta line until 2026-08-31, and that line moves into a 14rem right rail at the side-rail breakpoint - so on a wide screen the read indicator sat 14rem from the title it qualified, paired with nothing. It is now `1.75rem`, a circle, in a leading grid column at every width, with the letters at `--text-xs` and weight 600. The size is in `rem` so the ring grows with a reader who raised their browser's text.
+**The mark is a ring flush at the start of the eyebrow, and it carries the read state.** It is sized to `--zone-mark` (`1.75rem`), a circle, with the letters at `--text-xs` and weight 600. Placing it inline at the start of the eyebrow aligns the monogram, headline, summary prose, and item footer to one leading column across the full card width at every viewport. The size stays in `rem` so the ring grows with a reader who raised their browser's text.
 
 Unread is filled with the source's own swatch and read is hollow, with a hairline in both states - `--color-rule-strong` unread, `--color-rule` read. **The border is never the swatch**: at 1px against the card a swatch reads about 1.1:1, so a coloured ring would be a ring nobody can see. The swatch bound and why it is 1.5:1 rather than 3:1 are in [../../concepts/design-system.md](../../concepts/design-system.md).
 
@@ -79,19 +79,22 @@ They now split by what they are a claim about.
 
 | Above the title | Below the summary |
 | --- | --- |
-| the source monogram, in the item's own leading column | editorial classification pills (`article_kind`, `sentiment`, and live post-gate `stances`), mapped from `config/taxonomy.json` |
-| the desk, as a tinted chip | the coverage sentence |
-| the lens chips the item's words earned, in one wrapper | the confidence sentence |
-| who is speaking, and its kind where the kind is worth saying | `Listen` |
-| when - the story's own published time on a dated page, and the day it was found on in a search result | `Read the original`, at the trailing edge |
+| the source monogram, flush left at the start of the eyebrow | the coverage sentence |
+| the desk, as a soft-rect tinted tag | the confidence sentence |
+| the lens chips the item's words earned, in one wrapper | `Listen` |
+| who is speaking, and its kind where the kind is worth saying | `Read the original`, at the trailing edge |
+| when - the story's own published time on a dated page, and the day it was found on in a search result | |
+| editorial classification pills (`sentiment` and live post-gate `stances`) on the trailing edge of the eyebrow, wrapping flush left on narrow screens | |
 
-Editorial classification pills sit directly below the summary prose as inert
-neutral-tinted labels (`--tint-neutral`) so the eyebrow keeps its four-child cap
-and no pill invents status colours or pretends to be a clickable filter. Stories
-published without Turn 1 classification render no classifier row and reserve no
-vertical space. Declined (`not-applicable`) stance axes are omitted; live axes
-appear in configured taxonomy order with screen-reader group prefixes and
-plain-English definitions in `title`.
+Editorial classification pills sit on the trailing edge of the eyebrow as
+inspectable tinted pills with a subtle border and a viewport-clamped hover,
+focus, and tap tooltip sourced from `config/taxonomy.json` (showing the axis
+name above each stance pole and its taxonomy definition). `article_kind` stays
+persisted on the payload for stance gating and console inspection rather than
+rendering a format pill on reader cards. Stories published without Turn 1
+classification render no classifier group and reserve no space. Declined
+(`not-applicable`) stance axes are omitted; live axes appear in configured
+taxonomy order with screen-reader group prefixes.
 
 **The cap is four child elements above the title.** The count is of elements, not of facts: an item that earned three lens chips still spends one slot, because they arrive inside one wrapper, and the kind sits inside the source element it qualifies. An element count does not change with width - CSS wraps a line but never adds an element to it, and no item component renders differently by width - so `frontend/tests/item-meta.spec.ts` checks it once, at 360.
 

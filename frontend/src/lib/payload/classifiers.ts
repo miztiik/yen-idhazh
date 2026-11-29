@@ -2,7 +2,7 @@
 import taxonomy from '../../../../config/taxonomy.json' with { type: 'json' };
 import type { DigestStance } from './types';
 
-export type ClassifierGroup = 'article_kind' | 'sentiment' | 'stance';
+export type ClassifierGroup = 'sentiment' | 'stance';
 
 export interface ClassifierPill {
 	group: ClassifierGroup;
@@ -27,13 +27,6 @@ interface AxisEntry {
 	decline_id: string;
 	poles: Readonly<Record<string, LabelEntry>>;
 }
-
-const ARTICLE_KINDS: Readonly<Record<string, LabelEntry>> = Object.fromEntries(
-	taxonomy.article_kinds.map((entry) => [
-		entry.id,
-		{ display_name: entry.display_name, definition: entry.definition }
-	])
-);
 
 const SENTIMENTS: Readonly<Record<string, LabelEntry>> = Object.fromEntries(
 	taxonomy.sentiments.map((entry) => [
@@ -66,28 +59,17 @@ const DEFAULT_DECLINE_ID = 'not-applicable';
 
 /** Ordered editorial classification pills for one story, skipping declined stances.
  *
+ * `article_kind` stays persisted on the payload for stance gating and console
+ * inspection rather than repeating a default format label on reader cards.
  * Older stories published without Turn 1 classification return an empty list so
  * the card renders nothing and reserves no space. Unknown historical identifiers
  * stay visible rather than disappearing silently.
  */
 export function classifierPills(input: {
-	article_kind?: string | null;
 	sentiment?: string | null;
 	stances?: readonly DigestStance[] | null;
 }): ClassifierPill[] {
 	const pills: ClassifierPill[] = [];
-
-	if (input.article_kind) {
-		const entry = ARTICLE_KINDS[input.article_kind];
-		pills.push({
-			group: 'article_kind',
-			id: input.article_kind,
-			label: entry?.display_name ?? input.article_kind,
-			groupLabel: 'Format',
-			definition: entry?.definition,
-			detail: entry ? `${entry.display_name}: ${entry.definition}` : input.article_kind
-		});
-	}
 
 	if (input.sentiment) {
 		const entry = SENTIMENTS[input.sentiment];

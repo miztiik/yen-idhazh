@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-11-27
+**Last Updated**: 2026-11-29
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -112,7 +112,7 @@ sideways scrolling on reading pages.
 
 ### The reading page spends its width in four named zones
 
-Use the source mark, prose and item footer. Zone widths are configured relative units, not pixel substitutes. Every digest route places leading stories above the stream. All reading routes, including archive results, place the item footer beneath the prose, leaving the full card width for stories.
+Use the source mark, prose and item footer. Zone widths are configured relative units, not pixel substitutes. The source mark sits inline at the leading edge of the card eyebrow so the monogram, headline, summary prose and item footer share one left edge across the full card width. Every digest route places leading stories above the stream. All reading routes, including archive results, place the item footer beneath the prose, leaving the full card width for stories.
 
 ### Story prose uses the available width
 
@@ -257,7 +257,7 @@ Use the existing Lucide-derived icon system by id. Keep glyphs monochrome and in
 The Voices glyph uses paired speech bubbles to represent multiple publication
 sources, not a radio signal or a network connection.
 
-Icons belong in controls, chrome and declared classifications. Do not invent a story type with a decorative headline icon. `clock-alert` identifies a printed fallback time that came from this pipeline, not the publisher; absence of time provenance must not manufacture that claim. Console destinations select generated `IconId` values, and `icons.spec.ts` checks that each destination renders SVG geometry. `icons.stroke_px` sets the line width in screen pixels, and `Icon.svelte` converts it to Lucide's 24-unit grid for each icon size. Susan picked 1.5 px from the comparison sheet: at 1.25 px, six 13 px lines in the dark theme were no brighter than secondary text and eight more sat just above it; at 1.5 px, no line is that dim. At density 3, a 1.5 px icon line is 1.50 px beside a weight-600 label stroke of 1.68 px, so the icon does not outweigh its label.
+Icons belong in controls, chrome and declared classifications. Do not invent a story type with a decorative headline icon. The archive link and empty-day panel use the calendar-check glyph (`archive`) to match the Archive page's date control; story timestamps print plain UTC text without an inline warning glyph. Console destinations select generated `IconId` values, and `icons.spec.ts` checks that each destination renders SVG geometry. `icons.stroke_px` sets the line width in screen pixels, and `Icon.svelte` converts it to Lucide's 24-unit grid for each icon size. Susan picked 1.5 px from the comparison sheet: at 1.25 px, six 13 px lines in the dark theme were no brighter than secondary text and eight more sat just above it; at 1.5 px, no line is that dim. At density 3, a 1.5 px icon line is 1.50 px beside a weight-600 label stroke of 1.68 px, so the icon does not outweigh its label.
 
 ## Charts render in the browser
 
