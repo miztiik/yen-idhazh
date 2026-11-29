@@ -1,6 +1,6 @@
 # The model boundary
 
-**Last Updated**: 2026-11-26
+**Last Updated**: 2026-11-29
 
 How the summarizer stays generic while the model behind it changes. This page
 owns the shape of the boundary - what crosses it, which side each fact lives
@@ -299,7 +299,8 @@ The pinned runtime logs when tensor loading starts but does not log its finish
 as a distinct event. Its reported load timer after the first evaluation
 includes later work. Neither it nor the legacy startup markers or readiness
 time supplies an exact weights-load value. The serving row leaves
-`model_load_ms` null and the launcher reports why.
+`model_load_ms` null without emitting a warning, reserving
+`Model serving observation` warnings for runtime capture faults.
 `/props` carries the path, the alias, the file type, the build and the window;
 `/v1/models` adds the vocabulary, the embedding width, the parameter count and
 the trained length. Neither carries `general.architecture`, so the probe reads

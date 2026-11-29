@@ -159,7 +159,6 @@ class OwnedNativeModel:
     def observe(self, outcome: TaskPerformanceOutcome) -> dict[str, object] | None:
         """Capture the existing serving measurement; never signal the observed child."""
         SERVING_COUNTERS_PATH.unlink(missing_ok=True)
-        observation_unavailable("weights_load_boundary_unobserved")
         return capture_serving_observation(
             self.pin, self.base_url, self.model_id, outcome, SERVING_COUNTERS_PATH,
             enabled=self.metrics_enabled, owns_port=self._owns_listener,

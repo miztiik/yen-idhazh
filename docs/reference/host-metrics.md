@@ -1,6 +1,6 @@
 # What the pipeline records about the machine it ran on
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-11-29
 
 Every host-fingerprint field, what it means and which readings are optional.
 The hardware fingerprint is reusable by any pipeline. Callers name their
@@ -16,8 +16,8 @@ when their recorded hardware and conditions match.
 
 **The operator console reads it, from 2026-09-17.** Which machines one run was
 given, whether some machines do the same work slower, what kinds of machine we
-keep being given over a window, and what a task's own clock and its weights
-load cost. Which panels draw it today is
+keep being given over a window, and what a task's own clock and serving
+throughput cost. Which panels draw it today is
 [../architecture/publishing/console-machine.md](../architecture/publishing/console-machine.md),
 because the panel list is a config file and a count repeated here would go stale
 on a config edit. What each may draw and what it may never draw is
@@ -880,7 +880,7 @@ worker shard in one attempt. The producer uses the verified closing loopback
 
 | Column | Type | What it is | What it is for |
 | --- | --- | --- | --- |
-| `model_load_ms` | float? | Milliseconds between the server's legacy `loading model` and `model loaded` markers; includes context setup | The startup cost `run.shard_size` exists to amortise. Not an exact weights-load time |
+| `model_load_ms` | float? | Historical-only: milliseconds between the server's legacy `loading model` and `model loaded` markers (included context setup); null on new model-serving rows | Preserved for older host-fingerprint records. Not an exact weights-load time, and no longer scraped from server logs |
 | `server_prompt_tokens` | int? | Prompt tokens llama-server itself counted reading, cached tokens excluded | **The second instrument.** The item ledger's own answer is `sum(input_tokens) - sum(cached_tokens)`, and arithmetic over that ledger cannot check that ledger |
 | `server_prompt_seconds` | float? | Seconds llama-server itself counted reading prompts | The other half. A rate is a ratio, and the 80 percent defect this check caught in August 2026 was in the numerator, so one cell alone could not see it |
 | `server_generation_tokens` | int? | Exact token count from `llamacpp:tokens_predicted_total` | Numerator for measured generation throughput |

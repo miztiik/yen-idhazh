@@ -6,9 +6,6 @@ import pytest
 from support.paths import FIXTURES_DIR
 
 from idhazh.llm.serving_metrics import (
-    CAPTURE_BYTES,
-    legacy_model_load_ms,
-    read_startup_log,
     retain_serving_capture,
     server_prompt_totals,
     serving_measurement,
@@ -73,25 +70,12 @@ def test_unavailable_generation_does_not_discard_prompt_totals(generation: str) 
     assert (measured["server_generation_tokens"], measured["server_generation_seconds"]) == (None, None)
 
 
-def test_legacy_startup_markers_survive_a_long_inference_log(tmp_path: Path) -> None:
-    log = tmp_path / "owned-server.log"
-    log.write_bytes(
-        b"0.00.100.000 I srv    load_model: loading model 'summary.gguf'\n"
-        b"0.01.500.000 I srv    load_model: initializing slots\n"
-        b"0.02.100.000 I srv  llama_server: model loaded\n"
-        + b"x" * CAPTURE_BYTES
-    )
-    assert legacy_model_load_ms(read_startup_log(log)) == 2000.0
-
-
-def test_recorded_server_sources_keep_load_and_prompt_values() -> None:
-    runtime = FIXTURES_DIR / "runtime"
-    startup = runtime / "2026-08-29-3-shard-0.server-head.txt"
-    scrape = runtime / "2026-08-26-5-shard-0.prom"
-    assert legacy_model_load_ms(read_startup_log(startup)) == pytest.approx(3797.640)
+def test_recorded_server_metrics_keep_prompt_and_generation_values() -> None:
+    scrape = FIXTURES_DIR / "runtime" / "2026-08-26-5-shard-0.prom"
     text = scrape.read_text(encoding="utf-8")
     assert server_prompt_totals(text) == (30538, 2795.15)
     measured = serving_measurement(text, subject_id="summary", outcome="success")
     assert measured is not None
+    assert measured["model_load_ms"] is None
     assert (measured["server_prompt_tokens"], measured["server_prompt_seconds"]) == (30538, 2795.15)
     assert (measured["server_generation_tokens"], measured["server_generation_seconds"]) == (8684, 1696.61)
