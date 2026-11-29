@@ -679,9 +679,6 @@ def close_serving_observation(
     if not alive():
         observation_unavailable("owned_process_not_live")
         return None
-    # The pinned runtime has no confirmed weights-only end marker. Its legacy
-    # startup markers and post-evaluation load timer both include other work.
-    observation_unavailable("weights_load_boundary_unobserved")
     try:
         settings = config.load(config_root)
         entry = settings.models.summarizer

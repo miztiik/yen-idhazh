@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import math
-import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -13,11 +12,8 @@ from typing import Final
 from idhazh.atomic_write import write_atomic_bytes
 from idhazh.contracts.task_performance import TaskPerformanceOutcome
 
-# The existing capture limit applies to a startup log prefix and to the final metrics body.
+# The existing capture limit applies to the final metrics body.
 CAPTURE_BYTES: Final = 1 << 20
-_STAMP: Final = re.compile(r"^(\d+)\.([0-5]\d)\.(\d{3})\.(\d{3}) [A-Z] srv +")
-_LOADING: Final = "load_model: loading model "
-_LOADED: Final = "llama_server: model loaded"
 PROMPT_TOKENS: Final = "llamacpp:prompt_tokens_total"
 PROMPT_SECONDS: Final = "llamacpp:prompt_seconds_total"
 GENERATION_TOKENS: Final = "llamacpp:tokens_predicted_total"
@@ -29,31 +25,6 @@ LOG = logging.getLogger(__name__)
 class PromptTotals:
     tokens: int
     seconds: float
-
-
-def read_startup_log(path: Path) -> str:
-    """Only startup markers are needed, even when later inference fills the log."""
-    with path.open("rb") as handle:
-        raw = handle.read(CAPTURE_BYTES)
-    # A bounded prefix may end inside a marker. Never interpret a partial line.
-    return raw[: raw.rfind(b"\n") + 1].decode("utf-8", errors="replace")
-
-
-def legacy_model_load_ms(text: str | None) -> float | None:
-    """Keep the old server setup interval, which also includes context initialization."""
-    started = None
-    for line in (text or "").splitlines():
-        stamp = _STAMP.match(line)
-        if stamp is None:
-            continue
-        minutes, seconds, milliseconds, microseconds = map(int, stamp.groups())
-        instant = (((minutes * 60) + seconds) * 1000 + milliseconds) * 1000 + microseconds
-        message = line[stamp.end() :]
-        if message.startswith(_LOADING) and started is None:
-            started = instant
-        elif message == _LOADED and started is not None:
-            return (instant - started) / 1000 if instant >= started else None
-    return None
 
 
 def _read_totals(

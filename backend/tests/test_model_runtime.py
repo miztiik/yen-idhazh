@@ -239,6 +239,7 @@ def test_owned_model_observes_recorded_counters_before_cancel_reaps_the_child(
         measurement = model.observe("cancelled")
         assert measurement is not None
         assert measurement["subject_id"] == "selected"
+        assert measurement["model_load_ms"] is None
         assert measurement["server_prompt_tokens"] == 30538
         assert own_native_model.SERVING_COUNTERS_PATH.read_bytes() == recorded.read_bytes()
         # Sampling does not close the listener or release ownership.
@@ -246,11 +247,75 @@ def test_owned_model_observes_recorded_counters_before_cancel_reaps_the_child(
         raise KeyboardInterrupt
 
     assert process_start_ticks(pin.pid) is None
-    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()
-              if line.startswith("{")]
+    stderr_lines = capsys.readouterr().err.splitlines()
+    assert not any(line.startswith("::warning") for line in stderr_lines)
+    events = [json.loads(line) for line in stderr_lines if line.startswith("{")]
     assert [event["data"]["action"] for event in events] == ["started", "ready", "stopped"]
     assert all(event["specversion"] == "1.0" and event["source"] == "/llama-server"
                for event in events)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Pinned serving teardown uses Linux process evidence.")
+def test_close_serving_observation_records_counters_without_warnings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    copy_config(tmp_path)
+    config_root = tmp_path / "config"
+    serve_metrics = dedent("""\
+        import sys
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from pathlib import Path
+
+        body = Path(sys.argv[1]).read_bytes()
+
+        class Metrics(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Metrics)
+        print(server.server_port, flush=True)
+        server.serve_forever()
+    """)
+    recorded = FIXTURES_DIR / "runtime" / "2026-08-26-5-shard-0.prom"
+    monkeypatch.chdir(tmp_path)
+    child = subprocess.Popen(
+        [sys.executable, "-c", serve_metrics, str(recorded)],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+    )
+    try:
+        assert child.stdout is not None
+        port = int(child.stdout.readline().strip())
+        pointer_path = config_root / "idhazh.json"
+        pointer = json.loads(pointer_path.read_text(encoding="utf-8"))
+        pointer["model_server"]["base_url"] = f"http://127.0.0.1:{port}"
+        pointer_path.write_text(json.dumps(pointer), encoding="utf-8")
+        ticks = process_start_ticks(child.pid)
+        assert ticks is not None
+        (tmp_path / "llama-server.pin.json").write_text(
+            ModelServerPin(
+                version=MODEL_SERVER_PIN_VERSION, pid=child.pid, start_ticks=ticks,
+                started_at="2026-11-29T00:00:00Z",
+            ).to_json(),
+            encoding="utf-8",
+        )
+        measurement = model_runtime.close_serving_observation(
+            config_root, "llama-server", "success",
+        )
+        assert child.wait(timeout=5) is not None
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait(timeout=5)
+    assert measurement is not None
+    assert measurement["model_load_ms"] is None
+    assert measurement["server_prompt_tokens"] == 30538
+    assert capsys.readouterr().err == ""
 
 
 @pytest.mark.parametrize("filename", ["mtp-model.gguf", "MTP/mtp-model.gguf"])
