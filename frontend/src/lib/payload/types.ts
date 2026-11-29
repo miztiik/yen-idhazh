@@ -184,7 +184,13 @@ export interface DigestItem {
 	/** Main-subject outcome sentiment assigned in Turn 1, absent on older days. */
 	sentiment?: string | null;
 	/** Effective post-gate political stances per active axis, absent on older days. */
-	stances?: Record<string, string> | null;
+	stances?: DigestStance[] | null;
+}
+
+/** One effective post-gate political stance assignment on a published story. */
+export interface DigestStance {
+	axis: string;
+	value: string;
 }
 
 /** One other newsroom that ran the same story, and the way in to its piece.

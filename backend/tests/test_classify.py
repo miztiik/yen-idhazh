@@ -1310,6 +1310,7 @@ def test_classification_propagates_to_digest_view_and_census_with_government_gat
     from idhazh import assemble
     from idhazh.classify.editorial import apply_stance_gate
     from idhazh.contracts.base import derive_output_digest
+    from idhazh.contracts.digest_day import DigestStance
     from idhazh.contracts.digest_view import DigestView
     from idhazh.contracts.eval_row import ConfidenceBand
     from idhazh.contracts.run_plan import PlannedItem
@@ -1368,7 +1369,9 @@ def test_classification_propagates_to_digest_view_and_census_with_government_gat
     served = view.items[0]
     assert served.article_kind == "announcement"
     assert served.sentiment == "positive"
-    assert served.stances == gov.stances
+    assert served.stances == [
+        DigestStance(axis=axis, value=value) for axis, value in gov.stances.items()
+    ]
 
     planned = PlannedItem(
         item_id=article.item_id,

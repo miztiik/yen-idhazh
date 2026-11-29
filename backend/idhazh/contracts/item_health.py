@@ -1623,3 +1623,34 @@ class ItemHealthRow(Contract):
             if payload[name] == "" and field.default is None:
                 payload[name] = None
         return cls.model_validate(payload)
+
+
+#: Active political stance axis slug -> flat ItemHealthRow column stem.
+STANCE_COLUMNS: Final[tuple[tuple[str, str], ...]] = (
+    ("stance-on-change", "stance_on_change"),
+    ("stance-on-economic-power", "stance_on_economic_power"),
+    ("stance-on-state-power", "stance_on_state_power"),
+    ("stance-on-borders", "stance_on_borders"),
+    ("stance-on-personal-sphere", "stance_on_personal_sphere"),
+)
+
+
+def editorial_classification_cells(
+    *,
+    article_kind: str | None,
+    sentiment: str | None,
+    stance_gate_open: bool | None,
+    stances: Mapping[str, str] | None,
+    raw_stances: Mapping[str, str] | None,
+) -> dict[str, Any]:
+    """Flatten effective and raw classification values into ItemHealthRow columns."""
+    cells: dict[str, Any] = {
+        "article_kind": article_kind,
+        "sentiment": sentiment,
+        "stance_gate_open": stance_gate_open,
+    }
+    for axis_id, column in STANCE_COLUMNS:
+        cells[column] = None if stances is None else stances.get(axis_id)
+    for axis_id, column in STANCE_COLUMNS:
+        cells[f"raw_{column}"] = None if raw_stances is None else raw_stances.get(axis_id)
+    return cells

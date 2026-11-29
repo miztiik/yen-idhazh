@@ -308,6 +308,13 @@ class EarlierStory(Model):
     source_name: str = Field(min_length=1, description="The masthead, as the card prints it.")
 
 
+class DigestStance(Model):
+    """One effective post-gate political stance assignment on a published story."""
+
+    axis: Slug = Field(description="Active stance-axis identifier from config/taxonomy.json.")
+    value: Slug = Field(description="Assigned pole identifier or decline identifier.")
+
+
 class DigestItem(Model):
     """One item as a reader consumes it. The link is a first-class element, not a footnote."""
 
@@ -364,7 +371,7 @@ class DigestItem(Model):
         default=None,
         description="Main-subject outcome sentiment assigned in Turn 1, or null on older days.",
     )
-    stances: dict[Slug, Slug] | None = Field(
+    stances: list[DigestStance] | None = Field(
         default=None,
         description=(
             "Effective post-gate political stances per active axis, or null on older days."

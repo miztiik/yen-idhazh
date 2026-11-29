@@ -70,7 +70,12 @@ export const ITEM_HEALTH_COLUMNS = [
 	'run_visual_decision', 'temperature', 'failed_field', 'failed_rule', 'os_mem_available_bytes',
 	'os_mem_total_bytes', 'os_mem_cached_bytes', 'os_swap_free_bytes', 'os_swap_total_bytes',
 	'os_mem_available_min_bytes', 'planned_type', 'rendered_type', 'downgrade_depth', 'marks',
-	'visual_id', 'analyze_ms'
+	'visual_id', 'analyze_ms',
+	'article_kind', 'sentiment', 'stance_gate_open',
+	'stance_on_change', 'stance_on_economic_power', 'stance_on_state_power',
+	'stance_on_borders', 'stance_on_personal_sphere',
+	'raw_stance_on_change', 'raw_stance_on_economic_power', 'raw_stance_on_state_power',
+	'raw_stance_on_borders', 'raw_stance_on_personal_sphere'
 ] as const;
 
 /** Only the drawn measurements and row identities the console reads.

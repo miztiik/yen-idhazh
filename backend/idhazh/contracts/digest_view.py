@@ -76,6 +76,7 @@ from idhazh.contracts.digest_day import (
     EARLIER_OUTLETS_MAX,
     DigestLead,
     DigestRunRef,
+    DigestStance,
     DigestVerticalRef,
     EarlierStory,
 )
@@ -343,7 +344,7 @@ class DigestViewItem(Model):
         default=None,
         description="Main-subject outcome sentiment assigned in Turn 1, or null on older days.",
     )
-    stances: dict[Slug, Slug] | None = Field(
+    stances: list[DigestStance] | None = Field(
         default=None,
         description=(
             "Effective post-gate political stances per active axis, or null on older days."
