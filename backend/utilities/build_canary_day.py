@@ -496,12 +496,12 @@ def classification_for(
     if index == 0:
         return (
             "opinion",
-            "mixed",
+            "negative",
             [
                 DigestStance(axis="stance-on-change", value="progressivism"),
                 DigestStance(axis="stance-on-economic-power", value="not-applicable"),
                 DigestStance(axis="stance-on-state-power", value="not-applicable"),
-                DigestStance(axis="stance-on-borders", value="nationalism"),
+                DigestStance(axis="stance-on-borders", value="globalism"),
                 DigestStance(axis="stance-on-personal-sphere", value="not-applicable"),
             ],
         )

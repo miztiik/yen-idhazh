@@ -30,8 +30,8 @@ Table C - delivery rows
 
 | ID | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| C1 | 1 | Open stances on all article kinds and add classification pill hover tooltips | - | A | IN_PROGRESS | cautious-broccoli | - |
-| C2 | 2 | Judge content as a whole in Turn 1 stance prompt, retire mixed sentiment, and update stance-on-borders to Nationalism or Globalism | 1 | B | PENDING | - | - |
+| C1 | 1 | Open stances on all article kinds and add classification pill hover tooltips | - | A | DONE | cautious-broccoli | #2231 |
+| C2 | 2 | Judge content as a whole in Turn 1 stance prompt, retire mixed sentiment, and update stance-on-borders to Nationalism or Globalism | 1 | B | DONE | cautious-broccoli | - |
 
 ## 2 - Row #1 - Open stances on all article kinds and add classification pill hover tooltips
 

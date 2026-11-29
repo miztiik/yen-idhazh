@@ -513,7 +513,10 @@ class Taxonomy(Contract):
         axes = self.active_stance_axes()
         if axes:
             lines = [
-                "Political stances (independent; pick decline ID if no clear position):"
+                "Political stances (judge the article content as a whole, including quoted "
+                "speakers, parties, policies, and actions across all story formats; pick the "
+                "pole that best reflects the dominant push, and use the decline ID only when "
+                "the content does not touch that axis):"
             ]
             for axis in axes:
                 poles = "; ".join(f"{pole.id}: {pole.definition}" for pole in axis.poles)

@@ -1251,8 +1251,12 @@ def test_turn1_classification_gates_stances_and_logs_both_raw_and_effective_valu
     }).encode()
     opinion_reply = json.dumps({
         "content": a_summary_reply(
-            article_kind="opinion", sentiment="mixed", stances=live_stances
+            article_kind="opinion", sentiment="positive", stances=live_stances
         ),
+        "stop": True,
+    }).encode()
+    retired_sentiment_reply = json.dumps({
+        "content": a_summary_reply(article_kind="opinion", sentiment="mixed"),
         "stop": True,
     }).encode()
     bogus_reply = json.dumps({
@@ -1285,13 +1289,21 @@ def test_turn1_classification_gates_stances_and_logs_both_raw_and_effective_valu
         )
     assert opinion_res.summary.status is SummaryStatus.OK
     assert opinion_res.summary.article_kind == "opinion"
-    assert opinion_res.summary.sentiment == "mixed"
+    assert opinion_res.summary.sentiment == "positive"
     assert opinion_res.summary.stance_gate_open is True
     assert opinion_res.summary.stances == live_stances
     assert opinion_res.summary.raw_stances == live_stances
     assert rec_opinion.get("stance_gate_open") is True
     assert rec_opinion.get("stance_on_borders") == "nationalism"
     assert rec_opinion.get("raw_stance_on_borders") == "nationalism"
+
+    with RecordedEndpoint(200, retired_sentiment_reply) as server:
+        retired_refused = summarize_one_item(
+            article_ok, settings, date="2026-11-28",
+            endpoint=server.endpoint, render_root=tmp_path,
+        )
+    assert retired_refused.summary.status is SummaryStatus.FAILED
+    assert retired_refused.summary.failure_code is FailureCode.BAD_SHAPE
 
     with RecordedEndpoint(200, bogus_reply) as server:
         refused = summarize_one_item(
@@ -1327,7 +1339,7 @@ def test_classification_propagates_to_digest_view_and_census_with_government_gat
             "stance-on-change": "progressivism",
             "stance-on-economic-power": "not-applicable",
             "stance-on-state-power": "statism",
-            "stance-on-borders": "internationalism",
+            "stance-on-borders": "globalism",
             "stance-on-personal-sphere": "not-applicable",
         },
     }

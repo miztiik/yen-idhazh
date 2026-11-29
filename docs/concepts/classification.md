@@ -44,7 +44,7 @@ encoding fails.
 | `events` | active entries in `config/taxonomy.json` | the article classifier, with phrase tags as the encoder-failure fallback | **nothing** |
 | `entities` | active organisation entries in `config/watchlist.json` | the article classifier, requiring a configured name or alias as evidence | **nothing** |
 | `article_kinds` | active entries in `config/taxonomy.json` | Turn 1 digest model classification, validated against config | tinted format pill below the summary prose with hover/focus taxonomy tooltip, mapped via `display_name` |
-| `sentiments` | active entries in `config/taxonomy.json` | Turn 1 digest model classification (`positive`, `negative`, `mixed`, `neutral`) | tinted outcome pill below the summary prose with hover/focus taxonomy tooltip, mapped via `display_name` |
+| `sentiments` | active entries in `config/taxonomy.json` | Turn 1 digest model classification (`positive`, `negative`, `neutral`; `mixed` retired 2026-11-29) | tinted outcome pill below the summary prose with hover/focus taxonomy tooltip, mapped via `display_name` |
 | `stance_axes` | active axes in `config/taxonomy.json` | Turn 1 digest model classification, gated via `Taxonomy.stance_gate_opens()` (open on all active story formats) | tinted stance pills below the summary prose for non-declined axes with hover/focus taxonomy tooltips; raw and effective stances logged in `item-health` |
 
 The article classifier uses a local encoder and configured comparison text; it
