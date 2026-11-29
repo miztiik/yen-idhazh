@@ -11,7 +11,6 @@ from typing import Literal
 from idhazh.contracts.knobs.content_similarity_judge import (
     GRID_NOISE,
     ContentSimilarityJudgeConfig,
-    threshold_ticks,
 )
 from idhazh.contracts.story_similarity_pair_verdict import (
     SameStoryVerdict,
@@ -20,6 +19,7 @@ from idhazh.contracts.story_similarity_pair_verdict import (
 from idhazh.contracts.story_similarity_threshold_history_row import (
     StorySimilarityThresholdHistoryRow,
 )
+from idhazh.similarity.slices import SamplingGeometryError, merge_floor_grid
 from idhazh.similarity.threshold_curve import fit_pulled_curve, pull_centre, steepness_by_night
 from idhazh.similarity.threshold_evidence import (
     MeaningStamp,
@@ -282,10 +282,11 @@ def _drawable(lower: float, upper: float, config: ContentSimilarityJudgeConfig) 
         or upper - lower + GRID_NOISE * draw.slice_width < rules.smallest_gap
     ):
         return False
-    lower_tick, upper_tick = threshold_ticks(lower, upper, slice_width=draw.slice_width)
-    unit = round(1 / draw.slice_width)
-    half = round(draw.thin_band_half_width / draw.slice_width)
-    return -unit < lower_tick and upper_tick < unit and upper_tick - lower_tick >= 2 * half
+    try:
+        merge_floor_grid(lower, upper, draw=draw)
+    except SamplingGeometryError:
+        return False
+    return True
 
 
 def _legal_tick(

@@ -122,6 +122,38 @@ def test_individually_supported_edges_do_not_recommend_overlapping_bands() -> No
     assert advice.upper.pending is None and advice.lower.pending is None
 
 
+@pytest.mark.parametrize(
+    ("reference", "candidate"),
+    [(0.91, 0.93), (0.905, 0.925), (0.93, None)],
+    ids=["full-upper-tail", "exact-off-grid-floor", "shortened-upper-tail"],
+)
+def test_upper_advice_requires_the_same_full_tail_as_preparation(
+    reference: float, candidate: float | None,
+) -> None:
+    # Keep the shipped grid and translate the same two-slice outward evidence.
+    # One date suffices in this test so it exercises a recommendation, not just a proposal.
+    settings = JUDGE.model_copy(update={
+        "thresholds": JUDGE.thresholds.model_copy(update={
+            "upper_share_level": 0.70, "nights_running_required": 1,
+        }),
+    })
+    pairs = [
+        (round(reference + offset, 6), "NO")
+        for offset in (-0.045, -0.025, -0.008, -0.003, 0.003, 0.007, 0.012, 0.017)
+    ] + [
+        (round(reference + 0.025 + index * 0.0002, 6), "YES") for index in range(18)
+    ]
+    returned = a_night_of_pairs(pairs, date=FIRST, lower=0.64, upper=reference)
+    advice = advise_thresholds(AdviceReview(FIRST, 0.64, reference, returned), config=settings)
+
+    upper = advice.upper.advice
+    if candidate is None:
+        assert (upper.status, upper.reason) == ("hold", "score_limits_or_band_spacing")
+    else:
+        assert upper.status == "recommend"
+    assert (upper.candidate, upper.next_step) == (candidate, candidate)
+
+
 def test_a_capped_widening_step_is_not_supported_if_it_misses_the_crossing() -> None:
     first = a_night_of_pairs(
         [(0.582 + index * 0.0004, "NO") for index in range(36)]

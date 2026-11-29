@@ -695,8 +695,13 @@ uses these checks instead:
    change in the same direction beyond `ignore_range`. Starting from the
    existing score step (`draw.slice_width`), anchor the edges on the actual
    reference. Take the lowest legal upper edge at or above every crossing, and
-   the highest legal lower edge at or below every crossing. Do not recommend
-   edges that produce overlapping bands or leave no room for an end slice.
+   the highest legal lower edge at or below every crossing. Advice keeps the
+   learned score limits and minimum gap, then checks candidates, next steps and
+   combined bounds with the same exact-floor grid as preparation. The bands may
+   touch, but each tail must be at least one configured thin slice wide. With a
+   half-width of 0.06 and a thin slice of 0.01, an upper edge of 0.93 leaves
+   exactly 0.01 for the tail; 0.95 would extend the band past 1.0 and is refused.
+   An off-grid floor is valid if its exact geometry fits.
 4. Walk the affected half-open score slices nearest to the reference first.
    Every slice a lower score would add to the duplicate range needs definitive
    YES and no NO; every slice a higher score would add to the different-story
