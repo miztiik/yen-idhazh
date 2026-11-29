@@ -332,6 +332,15 @@ test(journey, async ({ page }) => {
 		await expect(reportRow.locator('[data-classifier-group="article_kind"]')).toHaveCount(0);
 		await expect(reportRow.locator('[data-classifier-group="sentiment"]')).toContainText('Neutral');
 		await expect(reportRow.locator('[data-classifier-group="stance"]')).toHaveCount(1);
+		const [negBg, neuBg, progBg, globBg] = await Promise.all([
+			opinionRow.locator('[data-classifier-group="sentiment"]').evaluate((el) => getComputedStyle(el).backgroundColor),
+			reportRow.locator('[data-classifier-group="sentiment"]').evaluate((el) => getComputedStyle(el).backgroundColor),
+			opinionRow.locator('[data-classifier-group="stance"]').nth(0).evaluate((el) => getComputedStyle(el).backgroundColor),
+			opinionRow.locator('[data-classifier-group="stance"]').nth(1).evaluate((el) => getComputedStyle(el).backgroundColor)
+		]);
+		expect(negBg).not.toBe(neuBg);
+		expect(progBg).not.toBe(globBg);
+		expect(progBg).not.toBe(negBg);
 		const hoveredPill = reportRow.locator('[data-classifier-group="stance"]').first();
 		await expect(hoveredPill).toContainText('Constitutionalism');
 		await hoveredPill.hover();

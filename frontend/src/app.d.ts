@@ -51,6 +51,9 @@ declare global {
 	/** `icons.stroke_px`: the icon line width in screen pixels. */
 	const __ICON_STROKE_PX__: number;
 
+	/** Configured reading-card palette slot counts, injected by `vite.config.ts`. */
+	const __READER_PALETTE_COUNTS__: import('$lib/server/config').ReaderPaletteCounts;
+
 	namespace App {}
 }
 

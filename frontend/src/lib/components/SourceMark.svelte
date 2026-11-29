@@ -16,17 +16,24 @@
 	 * source name printed beside it, and the read state is a word in the
 	 * heading rather than a colour.
 	 */
-	import { monogram, swatchIndex } from '$lib/format';
+	import { monogram } from '$lib/format';
+	import { sourceTone } from '$lib/reader-tones';
 
 	let {
 		name,
 		sourceId,
 		read = false
 	}: { name: string; sourceId: string; read?: boolean } = $props();
-	const swatch = $derived(`var(--source-swatch-${swatchIndex(sourceId)})`);
+	const tone = $derived(sourceTone(sourceId));
 </script>
 
-<span class="source-mark" data-read={read} style="--mark-fill: {swatch}" aria-hidden="true">
+<span
+	class="source-mark"
+	data-read={read}
+	style:--mark-fill={tone.bg}
+	style:--mark-text={tone.text}
+	aria-hidden="true"
+>
 	{monogram(name)}
 </span>
 
@@ -43,7 +50,7 @@
 		border: 1px solid var(--color-rule-strong);
 		border-radius: var(--radius-full);
 		background: var(--mark-fill);
-		color: var(--color-text-secondary);
+		color: var(--mark-text, var(--color-text-secondary));
 		font-size: var(--text-xs);
 		line-height: var(--leading-xs);
 		font-weight: 600;
@@ -55,5 +62,6 @@
 	.source-mark[data-read='true'] {
 		background: none;
 		border-color: var(--color-rule);
+		color: var(--color-text-secondary);
 	}
 </style>

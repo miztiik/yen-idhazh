@@ -87,14 +87,17 @@ They now split by what they are a claim about.
 | editorial classification pills (`sentiment` and live post-gate `stances`) on the trailing edge of the eyebrow, wrapping flush left on narrow screens | |
 
 Editorial classification pills sit on the trailing edge of the eyebrow as
-inspectable tinted pills with a subtle border and a viewport-clamped hover,
-focus, and tap tooltip sourced from `config/taxonomy.json` (showing the axis
-name above each stance pole and its taxonomy definition). `article_kind` stays
-persisted on the payload for stance gating and console inspection rather than
-rendering a format pill on reader cards. Stories published without Turn 1
-classification render no classifier group and reserve no space. Declined
-(`not-applicable`) stance axes are omitted; live axes appear in configured
-taxonomy order with screen-reader group prefixes.
+inspectable tinted pills with a matching `1px` border and a viewport-clamped
+hover, focus, and tap tooltip sourced from `config/taxonomy.json` (showing the
+axis name above each stance pole and its taxonomy definition). Sentiment pills
+take curated polarity tones (`--pill-sentiment-*`) and opposing stance poles
+take contrasting curated pair tones (`--pill-stance-*`) from
+`config/appearance.json`, separate from pipeline confidence hues.
+`article_kind` stays persisted on the payload for stance gating and console
+inspection rather than rendering a format pill on reader cards. Stories
+published without Turn 1 classification render no classifier group and reserve
+no space. Declined (`not-applicable`) stance axes are omitted; live axes appear
+in configured taxonomy order with screen-reader group prefixes.
 
 **The cap is four child elements above the title.** The count is of elements, not of facts: an item that earned three lens chips still spends one slot, because they arrive inside one wrapper, and the kind sits inside the source element it qualifies. An element count does not change with width - CSS wraps a line but never adds an element to it, and no item component renders differently by width - so `frontend/tests/item-meta.spec.ts` checks it once, at 360.
 
@@ -150,12 +153,15 @@ nothing at all: the majority have none, the absence is a gap in our keyword list
 rather than a fact about the story, and printing it on nine items in ten would
 be printing our own homework.
 
-**The desk name beside them is a chip of the same family.** It uses
-`--tint-accent` and keeps the configured display name, without forced capitals
-or added letter spacing. Its first position identifies the desk. One
-tint for every member of a label family is the rule in
-[../../concepts/design-system.md](../../concepts/design-system.md), and it is
-what let the second of the two ship without inventing a look.
+**The desk and lens labels use distinct config-generated OKLCH tones without borders.**
+Desks use a tighter corner radius (`--radius-sm`) and lenses use rounded pills
+(`--radius-full`) so the two taxonomy layers separate by shape as well as color.
+Active desks map by configured taxonomy order into `--label-tone-*` slots
+(avoiding hash collisions across active desks), and active lenses offset half a
+ramp away so a story's desk and lenses contrast cleanly in both themes. Source
+monograms map deterministically across the configured `--source-swatch-*` count
+with paired ink (`--source-swatch-*-text`) when unread, dropping to a hollow
+ring when read.
 
 **It is not a link, and the tinted fill is what says so.** An outline would mean
 a reader can act on it, and the only thing a tap could do is what the filter

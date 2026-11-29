@@ -788,6 +788,13 @@ interface RawAppearance {
 	chart?: Partial<ChartConfig> & {
 		story_geometry?: Partial<StoryChartGeometryConfig>;
 	};
+	reader_palette?: {
+		dark?: {
+			stance_pairs?: readonly unknown[];
+			label_ramp?: { count?: number };
+			source_ramp?: { count?: number };
+		};
+	};
 	icons?: Partial<IconsConfig>;
 	motion?: Partial<MotionConfig>;
 }
@@ -1149,4 +1156,25 @@ export function iconsConfig(): IconsConfig {
 
 export function motionConfig(): MotionConfig {
 	return { ...MOTION_DEFAULTS, ...(appearance().motion ?? {}) };
+}
+
+export interface ReaderPaletteCounts {
+	stancePairs: number;
+	labelTones: number;
+	sourceSwatches: number;
+}
+
+const READER_PALETTE_COUNT_DEFAULTS: ReaderPaletteCounts = {
+	stancePairs: 5,
+	labelTones: 8,
+	sourceSwatches: 12
+};
+
+export function readerPaletteCounts(): ReaderPaletteCounts {
+	const dark = appearance().reader_palette?.dark;
+	return {
+		stancePairs: dark?.stance_pairs?.length ?? READER_PALETTE_COUNT_DEFAULTS.stancePairs,
+		labelTones: dark?.label_ramp?.count ?? READER_PALETTE_COUNT_DEFAULTS.labelTones,
+		sourceSwatches: dark?.source_ramp?.count ?? READER_PALETTE_COUNT_DEFAULTS.sourceSwatches
+	};
 }
