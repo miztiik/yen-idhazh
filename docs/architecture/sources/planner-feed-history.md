@@ -126,6 +126,10 @@ schema, native-format, index and filesystem refusals produce short body-free
 gap diagnostics and incomplete coverage. Valid sibling files remain usable.
 Unexpected programming errors propagate rather than becoming an empty day.
 
+Discovery reads the three registered compact indexes for coverage, not file
+membership. A recorded lost day inside the lookback prevents an absence
+claim without discarding readable sightings from other days.
+
 The [raw-day membership contract](../../reference/feed-planner-ledgers.md#raw-day-membership)
 defines empty membership and missing references. A live capture retains its
 missing-file diagnostics; adding a file later cannot heal the running execution.

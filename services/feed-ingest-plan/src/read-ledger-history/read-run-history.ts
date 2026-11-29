@@ -1,5 +1,4 @@
 /** Load the saved evidence one execution will reuse without reopening historical files. */
-import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { readStoredPlannerParquet, readPlannerDayFiles, regularPlannerPath, rawDayDirectory } from "@idhazh/ledger-file-writer";
 import type { FeedHealthStateRow } from "@idhazh/common-contracts";
@@ -10,13 +9,12 @@ import { plannerMemory } from "../planner-memory";
 import { createStageLogger } from "../logging/structured-logger";
 import { readFeedHistory, validateHealthDayInputs } from "./read-feed-history";
 import { readHealthCapture } from "./read-health-capture";
-import { createPlannerHistoryCache } from "./read-planner-history";
+import { createPlannerHistoryCache, readHistoryJson } from "./read-planner-history";
 import { readDiscoveredEvidence } from "./read-discovered-evidence";
 import { readExclusionEvidence } from "./read-exclusion-evidence";
 import { resolveHealthDays } from "./resolve-health-days";
 import { closedRequestDays } from "./request-summary";
 import { defaultDayInput } from "./named-days";
-import { LedgerHistoryReadError } from "./ledger-history-error";
 import { requiredUtcDays } from "../utc-instant";
 
 export type CurrentHealthWork = { context: RunContext; rows: readonly FeedHealthStateRow[] };
@@ -33,15 +31,6 @@ export function healthHistoryInput(inputs: PlanInputs, now: string, current?: Cu
       log: createStageLogger(current.context, inputs.event_source),
     }),
   };
-}
-
-async function readHistoryJson(root: string, path: string) {
-  try { return JSON.parse(await readFile(await regularPlannerPath(root, path), "utf8")) as unknown; }
-  catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
-    if (error instanceof SyntaxError) throw new LedgerHistoryReadError("Invalid named history JSON", { cause: error });
-    throw error;
-  }
 }
 
 export async function readPlanningHistory(

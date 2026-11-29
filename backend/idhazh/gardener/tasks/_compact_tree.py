@@ -527,7 +527,10 @@ class CompactTree:
         )
         lost_days = set(() if previous is None else previous.lost_days)
         if previous is None:
-            lost_days.update(day for entry in lower for day in entry.lost_days)
+            for entry in lower:
+                lost_days.update(entry.lost_days)
+                if entry.state is EntryState.LOST:
+                    lost_days.add(entry.covers)
         entry = CompactEntry(
             covers=covers,
             rows=result.row_count,
