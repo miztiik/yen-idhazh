@@ -36,7 +36,7 @@ Table C - Pull requests and outcomes
 | C2 | 2 | Recommend bounds from evidence instead of a pair quota | 1 | B | DONE | fictional-winner | - | Judge bound replay |
 | C3 | 3 | Separate draw evidence and show one histogram | 1 | C | DONE #2238 | fuzzy-happiness | #2238 | Judge draw histogram |
 | C4 | 4 | Sample around the active merge floor | 3 | D | DONE | crispy-fortnight | - | Judge merge floor sampling |
-| C5 | 5 | Prefer slices close to the lower sampling center | 4 | E | PENDING | - | - | - |
+| C5 | 5 | Prefer slices close to the lower sampling center | 4 | E | DONE | animated-spork | - | Judge lower slice weights |
 | C6 | 6 | Run the Judge feedback loop without manual inputs | 2, 5 | F | PENDING | - | - | - |
 
 ## 2. Existing local tuning
