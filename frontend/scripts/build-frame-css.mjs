@@ -5,6 +5,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveConsoleStyle } from '../src/lib/console/console-style.ts';
 import { COMPARISON_COLORS } from '../src/lib/visual/comparison-colors.ts';
+import {
+	readerPaletteCounts,
+	readerPaletteDeclarations,
+	resolveReaderPalette
+} from './reader-palette.ts';
 
 /**
  * @typedef {import('../src/lib/console/console-style.ts').ConsoleStyleConfig} ConsoleStyleConfig
@@ -16,6 +21,7 @@ import { COMPARISON_COLORS } from '../src/lib/visual/comparison-colors.ts';
  * @typedef {import('../src/lib/server/config.ts').MotionConfig} MotionConfig
  * @typedef {import('../src/lib/server/config.ts').ChartConfig} ChartConfig
  * @typedef {import('../src/lib/visual/comparison-colors.ts').StoryComparisonColors} StoryComparisonColors
+ * @typedef {import('./reader-palette.ts').ReaderPaletteInput} ReaderPaletteInput
  * @typedef {Record<string, string | number>} CssTokens
  */
 
@@ -119,13 +125,14 @@ async function consoleColors(style, mode, theme, choice) {
 
 /**
  * Callers supply repository-authored, native-validated appearance values.
- * @param {{frame?: Partial<FrameConfig>, theme?: Partial<ThemeConfig>, motion?: Partial<MotionConfig>, chart?: Partial<ChartConfig>, console_style?: ConsoleStyleInput, story_comparison_colors?: StoryComparisonColors}} raw
+ * @param {{frame?: Partial<FrameConfig>, theme?: Partial<ThemeConfig>, motion?: Partial<MotionConfig>, chart?: Partial<ChartConfig>, console_style?: ConsoleStyleInput, story_comparison_colors?: StoryComparisonColors, reader_palette?: ReaderPaletteInput}} raw
  */
 export async function renderFrameCss(raw = {}) {
 	const frame = { ...DEFAULTS, ...raw.frame };
 	const motion = { enabled: true, ...raw.motion };
 	const theme = { ...DEFAULTS, ...raw.theme };
 	const style = resolveConsoleStyle(raw.console_style);
+	const readerPalette = resolveReaderPalette(raw.reader_palette);
 	const fast = motion.enabled ? (motion.duration_fast_ms ?? DEFAULTS.duration_fast_ms) : 0;
 	const base = motion.enabled ? (motion.duration_base_ms ?? DEFAULTS.duration_base_ms) : 0;
 	/** @param {ConsoleFontFace} name */
@@ -175,17 +182,18 @@ ${declarations({
 		measure: `${frame.measure_ch}ch`, 'gutter-min': `${frame.gutter_min_px}px`, 'gutter-max': `${frame.gutter_max_px}px`,
 		'zone-mark': `${frame.zone_mark_rem}rem`, 'zone-rail': `${frame.zone_rail_rem}rem`, 'zone-aside': `${frame.zone_aside_rem}rem`,
 		'dur-fast': `${fast}ms`, 'dur-base': `${base}ms`,
-		'font-display': theme.display_face_enabled ? FACES.inter : 'var(--font-reading)'
+		'font-display': theme.display_face_enabled ? FACES.inter : 'var(--font-reading)',
+		...readerPaletteCounts(readerPalette)
 	})}
 }
 
 :root,
 [data-theme='dark'] {
-${declarations({ 'movement-good': theme.movement_good_dark, 'movement-bad': theme.movement_bad_dark })}${comparisonDeclarations(raw.story_comparison_colors?.dark)}
+${declarations({ 'movement-good': theme.movement_good_dark, 'movement-bad': theme.movement_bad_dark, ...readerPaletteDeclarations(readerPalette, 'dark') })}${comparisonDeclarations(raw.story_comparison_colors?.dark)}
 }
 
 [data-theme='light'] {
-${declarations({ 'movement-good': theme.movement_good_light, 'movement-bad': theme.movement_bad_light })}${comparisonDeclarations(raw.story_comparison_colors?.light)}
+${declarations({ 'movement-good': theme.movement_good_light, 'movement-bad': theme.movement_bad_light, ...readerPaletteDeclarations(readerPalette, 'light') })}${comparisonDeclarations(raw.story_comparison_colors?.light)}
 }
 
 /* The selector includes the outer canvas and header, never a reading route. */

@@ -52,6 +52,8 @@ export interface SeriesInput {
 	fill?: string;
 	/** Drawn as the hatch for a known thing with no reading, in place of a fill. */
 	hatched?: boolean;
+	/** Draw bar marks as open-bottom hollow frames instead of solid fills. */
+	outline?: boolean;
 	/** Printed after each of this series' readings in the readout, so a share
 	 * reads `92%` and not `92`, and after each tick of the value axis when every
 	 * series on that axis names the same unit. */
@@ -65,10 +67,14 @@ export interface SeriesInput {
 export interface DateSeriesOptions {
 	frame: Frame;
 	stacked?: boolean;
+	/** Draw non-additive series from the same zero baseline instead of stacking. */
+	overlaid?: boolean;
 	/** Rank each day's parts independently; other charts retain their declared series order. */
 	stackOrder?: 'series' | 'descending';
 	/** Discrete counts may mark a true baseline zero without drawing missing days. */
 	markBarZeros?: boolean;
+	/** Keep whole-number count bounds and ticks on the value axis. */
+	integerTicks?: boolean;
 	/** `chart.tick_density` - the most dates the axis may carry. */
 	density: number;
 	/** How many ticks the value axis aims for. */
@@ -91,8 +97,8 @@ export interface DateSeriesOptions {
 }
 
 /** Old callers keep their drawing; new chart options require a declared rule. */
-export type LegacyDateSeriesOptions = Omit<DateSeriesOptions, 'rule' | 'rules' | 'domain' | 'reconciliation' | 'valueFormat'> & {
-	rule?: never; rules?: never; domain?: never; reconciliation?: never; valueFormat?: never;
+export type LegacyDateSeriesOptions = Omit<DateSeriesOptions, 'rule' | 'rules' | 'domain' | 'reconciliation' | 'valueFormat' | 'overlaid' | 'integerTicks'> & {
+	rule?: never; rules?: never; domain?: never; reconciliation?: never; valueFormat?: never; overlaid?: never; integerTicks?: never;
 };
 
 export interface PlacedPoint {
@@ -121,6 +127,12 @@ export interface SeriesBar {
 	/** What the bar is filled with: the series' own paint, or its token. */
 	fill: string;
 	hatched: boolean;
+	outline?: boolean;
+	strokeWidth?: number;
+	/** Part an outline top cap where a taller solid bar rises through it, or halo it on ultra-narrow columns. */
+	capBreak?: { x: number; width: number; mode: 'knockout' | 'halo' };
+	/** Split baseline zero wings when an outline series flanks an inset solid slot. */
+	zeroSegments?: readonly { x1: number; x2: number }[];
 	value: number;
 	x: number;
 	y: number;
@@ -144,12 +156,15 @@ export interface SeriesGeometry {
 	columns: number[];
 	/** How wide one day's column is drawn, in the chart's own pixels. */
 	bandwidth: number;
+	/** Distance between adjacent column centres, in the chart's own pixels. */
+	step: number;
 	ticks: DayTick[];
 	axis: ValueAxis;
 	stacked: boolean;
-	/** Empty when stacked. */
+	overlaid: boolean;
+	/** Empty when stacked or overlaid. */
 	lines: SeriesLine[];
-	/** Empty when not stacked. */
+	/** Empty when lines. */
 	bars: SeriesBar[];
 	/** Empty when not stacked. */
 	joins: SeriesJoin[];
@@ -240,6 +255,11 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	const box = opts.frame;
 	const rule = checkedRule(opts.rule ?? LEGACY_MODEL_RULE);
 	const stacked = opts.stacked ?? false;
+	const overlaid = opts.overlaid ?? false;
+	if (stacked && overlaid) {
+		throw new Error('A date series is either stacked or overlaid, never both.');
+	}
+	const barsMode = stacked || overlaid;
 	const reconciliation = opts.reconciliation;
 	if (reconciliation !== undefined && (!stacked || opts.padding <= 0 || opts.padding >= 1)) {
 		throw new Error('Elapsed reconciliation needs stacked durations with space between their bars.');
@@ -258,8 +278,10 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	const dates = [...new Set(allReadings.flatMap((days) => [...days.keys()]))].sort();
 	const values = readings.flatMap((days) => [...days.values()].filter((value): value is number => value !== null));
 	if (values.length === 0) return null;
-	if (stacked && values.some((value) => value < 0)) {
-		throw new RangeError('A stacked bar adds its parts, and a negative part cannot be added to a total.');
+	if (barsMode && values.some((value) => value < 0)) {
+		throw new RangeError(stacked
+			? 'A stacked bar adds its parts, and a negative part cannot be added to a total.'
+			: 'An overlaid bar starts at zero, and a negative reading cannot draw above the baseline.');
 	}
 
 	const band = bandScale(dates, box, 'x', opts.padding);
@@ -271,7 +293,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	}
 	const spreads = series.flatMap((entry) => entry.points.flatMap((point) => {
 		if (point.spread === undefined) return [];
-		if (stacked) throw new Error(`"${entry.label}" carries a spread, and a stacked bar draws none.`);
+		if (barsMode) throw new Error(`"${entry.label}" carries a spread, and a bar chart draws none.`);
 		if (entry.spreadLabels === undefined) throw new Error(`"${entry.label}" draws a spread on ${point.date} and does not name its two edges.`);
 		const { low, high } = point.spread;
 		if (point.value === null || !Number.isFinite(low) || !Number.isFinite(high) || low > point.value || high < point.value) throw new Error(`"${entry.label}" has an invalid spread on ${point.date}.`);
@@ -289,6 +311,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 				return [{
 					label: entry.label,
 					swatch: entry.fill ?? `var(${entry.token})`,
+					...(entry.outline ? { swatchStyle: 'outline' as const } : {}),
 					values: dates.map((date) => allReadings[index].get(date) ?? null),
 					format
 				}, ...spreadRows(entry, dates, format)];
@@ -304,6 +327,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			along: 'y',
 			ticks: opts.valueTicks,
 			format: tickFormat,
+			integer: opts.integerTicks,
 			number_format: opts.number_format
 		});
 		if (opts.domain === undefined) return axis;
@@ -314,13 +338,14 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			ticks: opts.valueTicks,
 			zero: false,
 			format: tickFormat,
+			integer: opts.integerTicks,
 			number_format: opts.number_format
 		});
 		const scale = (value: number) => box.bottom - (value - low) / (high - low) * box.innerHeight;
 		return { ...placed, domain: [low, high], scale, ticks: placed.ticks.filter((tick) => tick.value >= low && tick.value <= high).map((tick) => ({ ...tick, at: scale(tick.value) })) };
 	}
 
-	if (!stacked) {
+	if (!barsMode) {
 		const axis = axisFor(values);
 		const lines = series.map((entry, index) => {
 			const row = dates.map((date) => readings[index].get(date) ?? null);
@@ -352,7 +377,82 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			return { label: entry.label, token: entry.token, path: pointsOnly ? '' : draw(row) ?? '', points,
 				spread, ...(entry.lineStyle === 'step-guide' ? { dashed: true } : {}) };
 		});
-		return { frame: box, dates, columns, bandwidth: band.bandwidth(), ticks, axis, stacked, lines, bars: [], joins: [], ...metadata, rules: rules.map((named) => ({ ...named, y: axis.scale(named.at) })) };
+		return { frame: box, dates, columns, bandwidth: band.bandwidth(), step: band.step(), ticks, axis, stacked: false, overlaid: false, lines, bars: [], joins: [], ...metadata, rules: rules.map((named) => ({ ...named, y: axis.scale(named.at) })) };
+	}
+
+	if (overlaid) {
+		const axis = axisFor([0, ...values]);
+		const bandwidth = band.bandwidth();
+		const strokeWidth = bandwidth >= 10 ? 1.5 : 1;
+		const hasOutline = series.some((entry) => entry.outline);
+		const hasSolid = series.some((entry) => !entry.outline);
+		const mixed = hasOutline && hasSolid;
+		const inset = !mixed ? 0
+			: bandwidth >= 10 ? Math.min(Math.max(3.5, Math.round(bandwidth * 0.22)), (bandwidth - 4) / 2)
+			: bandwidth >= 6 ? 2
+			: 0;
+		const innerWidth = bandwidth - 2 * inset;
+		const maxSolidByDate = new Map<string, number>();
+		if (mixed) {
+			for (let index = 0; index < series.length; index += 1) {
+				if (series[index].outline) continue;
+				for (const date of dates) {
+					const reading = readings[index].get(date);
+					if (reading !== null && reading !== undefined) {
+						maxSolidByDate.set(date, Math.max(maxSolidByDate.get(date) ?? -1, reading));
+					}
+				}
+			}
+		}
+		const gapCut = inset > strokeWidth ? Math.min(1.5, Math.max(0.5, (inset - strokeWidth) * 0.5)) : 0;
+		const bars: SeriesBar[] = series.flatMap((entry, index) => {
+			const fill = entry.fill ?? `var(${entry.token})`;
+			const outline = entry.outline ?? false;
+			return dates.flatMap((date) => {
+				const value = readings[index].get(date) ?? null;
+				if (value === null || (value === 0 && !opts.markBarZeros)) return [];
+				const colX = band(date) ?? 0;
+				if (!outline) {
+					const x = colX + inset;
+					const height = value === 0 ? 0 : Math.max(1, box.bottom - axis.scale(value));
+					return [{
+						date, label: entry.label, token: entry.token, fill, hatched: entry.hatched ?? false,
+						value, x, y: box.bottom - height, width: innerWidth, height
+					}];
+				}
+				if (value === 0) {
+					const zeroSegments = mixed && inset >= 2
+						? [
+							{ x1: colX, x2: Math.max(colX + 1, colX + inset - 1) },
+							{ x1: Math.min(colX + bandwidth - 1, colX + bandwidth - inset + 1), x2: colX + bandwidth }
+						]
+						: undefined;
+					return [{
+						date, label: entry.label, token: entry.token, fill, hatched: false, outline: true,
+						strokeWidth, ...(zeroSegments === undefined ? {} : { zeroSegments }),
+						value: 0, x: colX, y: box.bottom, width: bandwidth, height: 0
+					}];
+				}
+				const height = Math.max(strokeWidth + 1, box.bottom - axis.scale(value));
+				const y = box.bottom - height;
+				const solidHeight = maxSolidByDate.get(date) ?? -1;
+				const capBreak: SeriesBar['capBreak'] = !mixed ? undefined
+					: inset > 0 && solidHeight > value
+						? { x: colX + inset - gapCut, width: innerWidth + 2 * gapCut, mode: 'knockout' }
+					: inset === 0 && solidHeight >= value
+						? { x: colX, width: bandwidth, mode: 'halo' }
+					: undefined;
+				return [{
+					date, label: entry.label, token: entry.token, fill, hatched: false, outline: true,
+					strokeWidth, ...(capBreak === undefined ? {} : { capBreak }),
+					value, x: colX, y, width: bandwidth, height
+				}];
+			});
+		});
+		return {
+			frame: box, dates, columns, bandwidth, step: band.step(), ticks, axis, stacked: false, overlaid: true,
+			lines: [], bars, joins: [], ...metadata, rules: rules.map((named) => ({ ...named, y: axis.scale(named.at) }))
+		};
 	}
 
 	const keys = series.map((entry) => entry.label);
@@ -386,6 +486,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		return [{ date, total, elapsed, overlap }];
 	});
 	const axis = axisFor([0, ...totals, ...reconciled.map((point) => point.elapsed)]);
+	const strokeWidth = band.bandwidth() >= 10 ? 1.5 : 1;
 	const bars = layers.flatMap((layer, index) =>
 		layer.flatMap((span, at) => {
 			const value = table[at][layer.key];
@@ -400,6 +501,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 					token: entry.token,
 					fill: entry.fill ?? `var(${entry.token})`,
 					hatched: entry.hatched ?? false,
+					...(entry.outline ? { outline: true, strokeWidth } : {}),
 					value,
 					x: band(dates[at]) ?? 0,
 					y: top,
@@ -417,7 +519,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		.filter((bar) => bar.y > (highest.get(bar.date) ?? bar.y))
 		.map((bar) => ({ x: bar.x, y: bar.y, width: bar.width }));
 	return {
-		frame: box, dates, columns, bandwidth: band.bandwidth(), ticks, axis, stacked, lines: [], bars, joins,
+		frame: box, dates, columns, bandwidth: band.bandwidth(), step: band.step(), ticks, axis, stacked, overlaid: false, lines: [], bars, joins,
 		...metadata, rules: rules.map((named) => ({ ...named, y: axis.scale(named.at) })),
 		...(reconciliation === undefined ? {} : {
 			reconciliation: {

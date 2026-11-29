@@ -121,3 +121,33 @@ def test_story_comparison_fills_follow_reader_settings_without_repainting_consol
     assert f"--story-chart-below-zero: {override};" in after
     assert after == before.replace(old.dark.below_zero, override)
     assert after_operator == before_operator
+
+
+def test_reader_palette_config_generates_reader_tokens_without_repainting_console() -> None:
+    default_palette = AppearanceConfig.model_validate({"version": "2026-11-27"}).reader_palette
+    override_text = "#77f2c4"
+    tuned = AppearanceConfig.model_validate(
+        {
+            "version": "2026-11-29",
+            "reader_palette": {
+                "dark": {
+                    "sentiment": {
+                        "positive": {"bg": "#153028", "text": override_text, "border": "#235c47"}
+                    },
+                    "label_ramp": {"count": 6},
+                },
+                "light": {"label_ramp": {"count": 6}},
+            },
+        }
+    ).reader_palette
+    base_css = str(frontend({}, reader_palette=default_palette.model_dump(mode="json"))["css"])
+    tuned_css = str(frontend({}, reader_palette=tuned.model_dump(mode="json"))["css"])
+    base_reader, base_operator = base_css.split("/* The selector includes the outer canvas", 1)
+    tuned_reader, tuned_operator = tuned_css.split("/* The selector includes the outer canvas", 1)
+    assert "--reader-label-tone-count: 8;" in base_reader
+    assert "--reader-label-tone-count: 6;" in tuned_reader
+    assert f"--pill-sentiment-positive-text: {override_text};" in tuned_reader
+    assert "--source-swatch-11-text:" in tuned_reader
+    assert "--pill-stance-4-b-border:" in tuned_reader
+    assert "--pill-sentiment-" not in tuned_operator
+    assert tuned_operator == base_operator

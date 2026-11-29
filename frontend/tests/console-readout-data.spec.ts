@@ -30,6 +30,19 @@ test('column hover and standing readings preserve zeros, partial readings and da
 	expect(hoverReading({ name: 'tokens', readout }, 1)?.entries).toEqual([
 		{ label: 'No token reading.', value: '', swatch: null, reserve: 0 }
 	]);
+
+	const styled = readoutOf({
+		type: 'dateSeries', columns: ['Day 1'],
+		series: [
+			{ label: 'Proposed', swatch: 'var(--chart-measure)', swatchStyle: 'outline', values: [3], format: String },
+			{ label: 'Published', swatch: 'var(--chart-measure)', values: [2], format: String }
+		],
+		notMeasured: 'Unavailable', resting: 'last'
+	});
+	expect(readoutView(styled, 0)?.entries.map(({ label, swatch, swatchStyle }) => [label, swatch, swatchStyle])).toEqual([
+		['Proposed', 'var(--chart-measure)', 'outline'],
+		['Published', 'var(--chart-measure)', undefined]
+	]);
 });
 
 test('record hover follows a visible tile offset and never invents a missing record', () => {

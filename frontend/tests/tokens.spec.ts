@@ -361,4 +361,61 @@ test.describe('the token layer', () => {
 		expect(layout, 'the frame is being injected from the layout again').not.toContain('svelte:head');
 	});
 
+	test('every generated reader palette token clears contrast floors and stays off confidence hues', () => {
+		const generated = readFileSync(join(FRONTEND, 'src', 'styles', 'frame.generated.css'), 'utf8');
+		const readerSection = generated.split('/* The selector includes the outer canvas', 1)[0];
+		const countsRoot = block(readerSection, ':root');
+		const stanceCount = Number(/--reader-stance-pair-count:\s*(\d+);/.exec(countsRoot)?.[1]);
+		const labelCount = Number(/--reader-label-tone-count:\s*(\d+);/.exec(countsRoot)?.[1]);
+		const swatchCount = Number(/--reader-source-swatch-count:\s*(\d+);/.exec(countsRoot)?.[1]);
+		expect(stanceCount).toBeGreaterThanOrEqual(5);
+		expect(labelCount).toBeGreaterThanOrEqual(6);
+		expect(swatchCount).toBeGreaterThanOrEqual(6);
+
+		for (const [theme, selector] of [
+			['dark', BASE_SELECTOR],
+			['light', OVERRIDE_SELECTOR]
+		] as const) {
+			const baseCss = block(TOKENS, selector);
+			const surface = valueOf(baseCss, '--color-surface');
+			const bands = new Set(
+				['--band-high', '--band-medium', '--band-low'].map((token) => valueOf(baseCss, token))
+			);
+			const genCss = block(readerSection, selector);
+
+			for (const role of ['positive', 'negative', 'neutral']) {
+				const bg = valueOf(genCss, `--pill-sentiment-${role}-bg`);
+				const text = valueOf(genCss, `--pill-sentiment-${role}-text`);
+				const border = valueOf(genCss, `--pill-sentiment-${role}-border`);
+				expect(contrast(text, bg), `${theme} sentiment ${role}`).toBeGreaterThanOrEqual(4.5);
+				for (const hex of [bg, text, border]) expect(bands.has(hex)).toBe(false);
+			}
+
+			for (let i = 0; i < stanceCount; i += 1) {
+				for (const side of ['a', 'b']) {
+					const bg = valueOf(genCss, `--pill-stance-${i}-${side}-bg`);
+					const text = valueOf(genCss, `--pill-stance-${i}-${side}-text`);
+					const border = valueOf(genCss, `--pill-stance-${i}-${side}-border`);
+					expect(contrast(text, bg), `${theme} stance ${i}-${side}`).toBeGreaterThanOrEqual(4.5);
+					for (const hex of [bg, text, border]) expect(bands.has(hex)).toBe(false);
+				}
+			}
+
+			for (let i = 0; i < labelCount; i += 1) {
+				const bg = valueOf(genCss, `--label-tone-${i}-bg`);
+				const text = valueOf(genCss, `--label-tone-${i}-text`);
+				expect(contrast(text, bg), `${theme} label tone ${i}`).toBeGreaterThanOrEqual(4.5);
+				expect(bands.has(bg) || bands.has(text)).toBe(false);
+			}
+
+			for (let i = 0; i < swatchCount; i += 1) {
+				const bg = valueOf(genCss, `--source-swatch-${i}`);
+				const text = valueOf(genCss, `--source-swatch-${i}-text`);
+				expect(contrast(bg, surface), `${theme} source swatch ${i} vs card`).toBeGreaterThanOrEqual(1.5);
+				expect(contrast(text, bg), `${theme} source swatch ${i} ink`).toBeGreaterThanOrEqual(4.5);
+				expect(bands.has(bg) || bands.has(text)).toBe(false);
+			}
+		}
+	});
+
 });

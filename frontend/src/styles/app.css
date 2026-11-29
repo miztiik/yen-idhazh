@@ -253,7 +253,7 @@ body {
 	stroke-opacity: var(--console-chart-grid-opacity);
 	stroke-dasharray: var(--console-chart-grid-dash);
 }
-[data-surface='operator'] svg :is(path, polyline)[fill='none'] {
+[data-surface='operator'] svg :is(path, polyline)[fill='none']:not([data-series-bar]) {
 	stroke-width: var(--console-chart-line-width);
 	stroke-linecap: var(--console-chart-linecap);
 }
