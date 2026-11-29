@@ -1,6 +1,6 @@
 # Agent Notes - Git and GitHub
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-11-29
 
 Checks for agents using Git and GitHub. Follow the
 [PR workflow](../../how-to/ship-a-pr.md) and [git rules](../../../CLAUDE.md#7-git-hygiene).
@@ -18,6 +18,18 @@ Checks for agents using Git and GitHub. Follow the
   ```powershell
   git diff --cached --name-only
   ```
+
+## The shared object store
+
+Every worktree shares one blobless partial clone. Each fetch and each lazy blob download writes a new pack (7 to 109 a day over eleven days in late November 2026), and nothing consolidated them: the only maintenance leftovers were `tmp_pack_*` files from 2026-10-28 and `.keep` files from killed fetches. On 2026-11-29 the store held 2,201 packs and 18.15 GiB for 308,975 unique objects, so the same content was stored dozens of times over.
+
+- **The tell:** `git count-objects -vH` shows hundreds of packs and plain reads are slow. A 5,327-commit `git rev-list --count HEAD` took 12.2 seconds because the multi-pack index covered 6 of 2,199 packs.
+- **Fast, harmless fix:** `git multi-pack-index write` indexes every pack in about 18 seconds, and the same walk then took 0.7 seconds. Repeat it when the pack count climbs.
+- **The space fix:** `git --no-lazy-fetch gc` from any worktree took the store from 19.05 GiB to 1.23 GiB (2,201 packs to 12) in 51 minutes, and the same walk fell to 0.44 seconds. `git prune --expire=2.weeks.ago` then removed 261 MB of leftover temporary packs. `--no-lazy-fetch` makes a missing blob an error instead of a download of gigabytes.
+- **A loaded machine starves `gc`.** Antivirus scanning and the search indexer left the single-threaded `git repack` and `git pack-objects` about 4% of a core. Setting their `PriorityClass` to `High` raised their CPU use 2.4 times and their page-fault rate 7 times, and the repack stage then finished within about ten minutes (seen 2026-11-29).
+- **Avoid `git multi-pack-index repack` and `expire` here.** They rewrite packs without keeping the promisor marker that `gc` relies on to tolerate missing blobs. This is reasoned from how Git treats promisor packs, not tested here. Do not use `gc --prune=now` while other sessions run.
+- **Branches deleted before a `gc` stay recoverable after it.** The local-only commits move into a cruft pack, and `git cat-file -t <sha>` still reads them (8 of 8 sampled) until a later `gc` drops them under the default two-week expiry. Save each deleted branch's name and commit id first, then restore with `git branch <name> <sha>`.
+- **After a history squash,** a local branch cut before it shares no history with `main` and cannot be turned into a pull request. Delete it, or cherry-pick its commits onto a fresh branch from `origin/main`.
 
 ## The moving base
 
