@@ -10,6 +10,8 @@ export interface ClassifierPill {
 	axis?: string;
 	label: string;
 	groupLabel: string;
+	question?: string;
+	definition?: string;
 	detail: string;
 }
 
@@ -82,6 +84,7 @@ export function classifierPills(input: {
 			id: input.article_kind,
 			label: entry?.display_name ?? input.article_kind,
 			groupLabel: 'Format',
+			definition: entry?.definition,
 			detail: entry ? `${entry.display_name}: ${entry.definition}` : input.article_kind
 		});
 	}
@@ -93,6 +96,7 @@ export function classifierPills(input: {
 			id: input.sentiment,
 			label: entry?.display_name ?? input.sentiment,
 			groupLabel: 'Outcome',
+			definition: entry?.definition,
 			detail: entry ? `${entry.display_name}: ${entry.definition}` : input.sentiment
 		});
 	}
@@ -124,6 +128,8 @@ export function classifierPills(input: {
 				axis: axisId,
 				label,
 				groupLabel,
+				question: axis?.question || undefined,
+				definition: pole?.definition,
 				detail
 			});
 		}

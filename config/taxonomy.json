@@ -1,9 +1,9 @@
 {
   "article_kinds": [
-    {"definition": "Reports events with attributed claims.","display_name": "News report","id": "report","opens_stance_gate": false,"retired_on": null,"stance_gate_source_kinds": [],"status": "active"},
+    {"definition": "Reports events with attributed claims.","display_name": "News report","id": "report","opens_stance_gate": true,"retired_on": null,"stance_gate_source_kinds": [],"status": "active"},
     {"definition": "Explains why events happened without direct stake.","display_name": "Explainer","id": "analysis","opens_stance_gate": true,"retired_on": null,"stance_gate_source_kinds": [],"status": "active"},
-    {"definition": "Reports a study or benchmark with a checkable method.","display_name": "Study","id": "research","opens_stance_gate": false,"retired_on": null,"stance_gate_source_kinds": [],"status": "active"},
-    {"definition": "Organisation or government announcing its own news.","display_name": "Official / PR","id": "announcement","opens_stance_gate": false,"retired_on": null,"stance_gate_source_kinds": ["government"],"status": "active"},
+    {"definition": "Reports a study or benchmark with a checkable method.","display_name": "Study","id": "research","opens_stance_gate": true,"retired_on": null,"stance_gate_source_kinds": [],"status": "active"},
+    {"definition": "Organisation or government announcing its own news.","display_name": "Official / PR","id": "announcement","opens_stance_gate": true,"retired_on": null,"stance_gate_source_kinds": [],"status": "active"},
     {"definition": "Named author or editorial board arguing a viewpoint.","display_name": "Opinion","id": "opinion","opens_stance_gate": true,"retired_on": null,"stance_gate_source_kinds": [],"status": "active"}
   ],
   "default_entity_tier": 1,
