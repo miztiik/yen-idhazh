@@ -939,13 +939,15 @@ def load_stored[C: Contract](
                     )
                 )
                 continue
-            held.extend(
-                StoredRow(
-                    identity=RowIdentity.model_validate(
-                        {column.name: cells.get(column.name) for column in _IDENTITY_COLUMNS}
-                    ),
+            for cells in stored:
+                identity = RowIdentity.model_validate(
+                    {column.name: cells.get(column.name) for column in _IDENTITY_COLUMNS}
+                )
+                held.append(StoredRow(
+                    identity=identity,
                     row=model.model_validate(
-                        {key: value for key, value in cells.items() if key not in added}
+                        {key: value for key, value in cells.items() if key not in added},
+                        context=envelope if envelope.tier is Tier.RAW else identity,
                     ),
                     provenance=RunShardsProvenance.model_validate(
                         {
@@ -953,9 +955,7 @@ def load_stored[C: Contract](
                             for column in _COUNT_PROVENANCE_COLUMNS
                         }
                     ) if model is RunShards else None,
-                )
-                for cells in stored
-            )
+                ))
         except ValidationError as refusal:
             facts = _refusal_facts(
                 refusal, declared=host_storage.KNOWN_CELLS if host else declared

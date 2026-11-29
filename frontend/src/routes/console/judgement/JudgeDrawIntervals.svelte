@@ -41,7 +41,10 @@
 		key === 'yes' || key === 'no' || chosen?.slices?.some((slice) => sliceParts(slice)[key] > 0)));
 	const drawing = $derived(scoreIntervals(dates.map((day) => ({
 		date: day.date, used: [day.bounds?.lower ?? null, day.bounds?.upper ?? null],
-		decided: [day.decided?.lower ?? null, day.decided?.upper ?? null],
+		decided: [
+			day.decided?.lower !== day.learned?.lower ? day.decided?.lower ?? null : null,
+			day.decided?.upper !== day.learned?.upper ? day.decided?.upper ?? null : null
+		],
 		slices: (day.slices ?? []).map((slice) => {
 			const { yes, no, unclear, split, refused, missing } = sliceParts(slice);
 			return { low: slice.low, high: slice.high, parts: [yes, no, unclear + split, refused + missing] };
@@ -54,8 +57,9 @@
 	};
 	const facts = $derived(dates.map((day) => factsOf(longDate(day.date), [
 		{ label: 'Returned / drawn', value: `${count(day.returned)} / ${count(day.drawn)}` },
-		{ label: 'Bounds used', value: day.bounds && `${value(day.bounds.lower)} to ${value(day.bounds.upper)}` },
-		{ label: 'Bounds decided after the draw', value: day.decided && `${value(day.decided.lower)} to ${value(day.decided.upper)}` },
+		{ label: 'Sampling references', value: day.bounds && `${value(day.bounds.lower)} to ${value(day.bounds.upper)}` },
+		{ label: 'Learned before review', value: day.learned && `${value(day.learned.lower)} to ${value(day.learned.upper)}` },
+		{ label: 'Learned after review', value: day.decided && `${value(day.decided.lower)} to ${value(day.decided.upper)}` },
 		{ label: 'Draw intervals', value: day.slices === null ? note(day.date) : count(day.slices.length) }
 	], note(day.date))));
 	const fitNotes = { not_enough_evidence: 'not enough evidence', fit_failed: 'fit failed',
@@ -84,7 +88,7 @@
 				<li><span style:background="var({tokens[index]})" aria-hidden="true"></span>{['Agreed YES', 'Agreed NO', 'MAYBE: split or unclear', 'Refused or did not return'][index]}</li>
 			{/each}
 		</ul>
-		<p data-comparison="Bounds used against bounds decided after the draw.">Dashed lower and solid upper lines are bounds used. Open diamonds are changes decided after the draw.</p>
+		<p data-comparison="Sampling references against learned changes.">Dashed lower and solid upper lines are sampling references. Open diamonds mark changes to the learned bounds after review.</p>
 		{#if answer === 'pending'}
 			<Reserved panelState="loading" height={knobs.chart_height} width={knobs.chart_width}
 				{name} label="Draw ranges and bounds by date" localShimmerAfterMs={knobs.shimmer_after_ms}>

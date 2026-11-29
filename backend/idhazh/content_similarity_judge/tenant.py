@@ -282,6 +282,18 @@ class ContentSimilarityJudge:
         """
         from idhazh.stages import file_pair_verdicts, review_thresholds
 
+        draw_sampling_path = _draw_sampling_path(date)
+        draw_sampling_artifact = session.artifact_path(draw_sampling_path)
+        if any(file.path == draw_sampling_artifact for file in prepared.files):
+            if (
+                (prepared.date, prepared.run_id, prepared.attempt, prepared.git_sha)
+                != (date, run_id, identity.attempt, identity.git_sha)
+                or identity.run_id != run_id
+            ):
+                raise ValueError("the draw_sampling receipt belongs to a different invocation")
+            review_thresholds.read_prepared_draw_sampling(
+                draw_sampling_path, date=date, run_id=run_id, attempt=identity.attempt
+            )
         filed = file_pair_verdicts.stage_file_pair_verdicts(
             date,
             run_id=run_id,
@@ -332,6 +344,13 @@ def _score_pool_path(date: DateStamp) -> Path:
     """The optional histogram travels with the draw, under its own declaration."""
     return session.unit_file(
         date, slot=session.SELECTION_DIRNAME, judge_id=JUDGE_ID, suffix=".score-pool.json"
+    )
+
+
+def _draw_sampling_path(date: DateStamp) -> Path:
+    """The optional declaration shipped beside the draw's CSV."""
+    return session.unit_file(
+        date, slot=session.SELECTION_DIRNAME, judge_id=JUDGE_ID, suffix=".draw-sampling.json"
     )
 
 

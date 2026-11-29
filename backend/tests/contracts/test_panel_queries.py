@@ -35,7 +35,13 @@ from idhazh.contracts.story_similarity_diagnostics import (
     SliceOutcome,
     SliceOutcomes,
 )
+from idhazh.contracts.story_similarity_draw_sampling import (
+    ContentSimilarityDrawSampling,
+    DrawAttempt,
+    DrawSlice,
+)
 from idhazh.contracts.story_similarity_pair_verdict import (
+    PairBucket,
     SameStoryVerdict,
     StorySimilarityPairVerdict,
 )
@@ -137,16 +143,18 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
         "date", "run_id", "attempt", "pairs_drawn", "pairs_returned",
         "runners_reported", "runners_expected", "pairs_dealt", "pairs_valid", "pairs_agreed",
         "disagreement_rate", "pairs_refused", "pairs_unreadable", "pairs_abandoned", "unclear_rate",
-        "slice_outcomes", "sample_status", "evaluated_cutoff",
+        "slice_outcomes", "sample_status", "draw_sampling", "evaluated_cutoff",
         "sample_tp", "sample_fp", "sample_fn", "sample_tn", "sample_precision", "sample_recall",
-        "upper_threshold_before", "upper_cutoff_false_match_share", "upper_cutoff_sample_size",
+        "lower_threshold_before", "upper_threshold_before",
+        "upper_cutoff_false_match_share", "upper_cutoff_sample_size",
         "upper_cutoff_brier_score", "cutoff_brier_score",
         "score_drift_baseline", "score_drift_status", "score_psi", "score_wasserstein_distance", "score_ks_distance",
         "judge_probability_evidence", "judge_probability_status", "judge_probability_brier_score",
         "judge_probability_baseline_brier_score", "judge_probability_ece",
     ),
     "judgeDrawTrialQuery": (
-        "date", "run_id", "attempt", "pairs_drawn", "pairs_returned", "sample_status", "slice_outcomes",
+        "date", "run_id", "attempt", "pairs_drawn", "pairs_returned", "sample_status",
+        "slice_outcomes", "draw_sampling",
         "lower_threshold_before", "upper_threshold_before", "lower_threshold_after", "upper_threshold_after",
     ),
     "judgePairTrialQuery": (
@@ -272,11 +280,14 @@ def test_compact_write_projection_uses_native_fields() -> None:
 
 def test_judgement_reads_only_the_compact_diagnostic_fields_it_displays() -> None:
     source = read_text(REPO_ROOT / "frontend/src/lib/console/judge-observations.ts")
-    parsed = re.search(r"interface SliceOutcome \{(.*?)\n\}", source, re.S)
+    parsed = re.search(r"interface SliceOutcome extends DrawSlice \{(.*?)\n\}", source, re.S)
+    geometry = re.search(r"interface DrawSlice \{(.*?)\n\}", source, re.S)
     assert parsed is not None
+    assert geometry is not None
+    assert set(re.findall(r"\b(\w+):", geometry[1])) == DrawSlice.model_fields.keys()
     assert set(re.findall(r"\b(\w+):", parsed[1])) == SliceOutcome.model_fields.keys() - {
-        "bucket", "available",
-    }
+        "available",
+    } - DrawSlice.model_fields.keys()
     fields = {
         "judgeSlices": ({"slices"}, SliceOutcomes.model_fields.keys()),
         "judgeDriftBaseline": (
@@ -296,6 +307,17 @@ def test_judgement_reads_only_the_compact_diagnostic_fields_it_displays() -> Non
             assert re.search(rf"\b{field}\b", body), (name, field)
 
 
+def test_judgement_draw_sampling_reads_native_shape_and_version() -> None:
+    source = read_text(REPO_ROOT / "frontend/src/lib/console/judge-draw.ts")
+    fields = re.search(r"const \{ ([^}]+) \} = saved;", source)
+    version = re.search(r"const DRAW_SAMPLING_VERSION = '([^']+)';", source)
+    assert fields is not None and version is not None
+    assert set(fields[1].split(", ")) == (
+        ContentSimilarityDrawSampling.model_fields.keys() - DrawAttempt.model_fields.keys()
+    )
+    assert version[1] == ContentSimilarityDrawSampling.schema_version()
+
+
 def test_judgement_names_the_producers_diagnostic_statuses_and_verdicts() -> None:
     source = read_text(REPO_ROOT / "frontend/src/lib/console/judge-observations.ts")
     for name, native in (
@@ -309,6 +331,7 @@ def test_judgement_names_the_producers_diagnostic_statuses_and_verdicts() -> Non
     verdicts = re.search(r"const VERDICTS = \[(.*?)\] as const;", source)
     assert verdicts is not None
     assert set(re.findall(r"'([^']+)'", verdicts[1])) == {entry.value for entry in SameStoryVerdict}
+    assert ts_literal("frontend/src/lib/console/judge-observations.ts", "PAIR_BUCKETS") == tuple(PairBucket)
 
 
 def test_judgement_pool_reader_uses_the_native_fields_and_bound() -> None:

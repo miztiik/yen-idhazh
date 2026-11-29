@@ -123,6 +123,9 @@
 	--chart-grid: #393932;
 	--chart-label: #c1bcb1;
 	--chart-measure: #a56eff;
+	--judge-draw-lower: #5cc3b3;
+	--judge-draw-middle: #8b97c9;
+	--judge-draw-upper: #e986b8;
 	--chart-memory-low: #bb4e5a;
 	--chart-memory-high: #64bb88;
 	--operation-written: #48c99b;
@@ -191,6 +194,9 @@
 	--chart-grid: #dad6cb;
 	--chart-label: #625e55;
 	--chart-measure: #6929c4;
+	--judge-draw-lower: #267d75;
+	--judge-draw-middle: #777fad;
+	--judge-draw-upper: #c35088;
 	--chart-memory-low: #a02b43;
 	--chart-memory-high: #206e49;
 	--operation-written: #258e64;

@@ -34,7 +34,7 @@ Table C - Pull requests and outcomes
 | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
 | C1 | 1 | Land the local Judge tuning | - | A | DONE | miniature-succotash | - | Judge tuning |
 | C2 | 2 | Recommend bounds from evidence instead of a pair quota | 1 | B | DONE | fictional-winner | - | Judge bound replay |
-| C3 | 3 | Separate draw evidence and show one histogram | 1 | C | PENDING | - | - | - |
+| C3 | 3 | Separate draw evidence and show one histogram | 1 | C | IN-FLIGHT | fuzzy-happiness | - | Judge draw histogram |
 | C4 | 4 | Sample around the active merge floor | 3 | D | PENDING | - | - | - |
 | C5 | 5 | Prefer slices close to the lower sampling center | 4 | E | PENDING | - | - | - |
 | C6 | 6 | Run the Judge feedback loop without manual inputs | 2, 5 | F | PENDING | - | - | - |

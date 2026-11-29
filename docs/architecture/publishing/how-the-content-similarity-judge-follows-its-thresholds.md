@@ -723,8 +723,10 @@ a night nothing ran from one that ran and lost everything.
 | The lightly sampled ends | `above_upper_pairs_available`, `above_upper_pairs_usable`, `above_upper_same_story_estimated`, `below_lower_pairs_available`, `below_lower_pairs_usable`, `below_lower_different_story_estimated` |
 | The runners | `runners_expected`, `runners_reported`, `pairs_dealt`, `pairs_valid`, `pairs_agreed`, `pairs_unreadable`, `pairs_refused`, `pairs_abandoned`, `disagreement_rate`, `unclear_rate`, `decode_seconds_total`, `decode_seconds_slowest_runner`, `canary_answers` |
 | Attempt coverage | `sample_status`, `pairs_drawn`, `pairs_returned`, `slice_outcomes` |
+| Draw provenance and near-floor evidence | `draw_sampling`, `merge_floor_support` |
+| Optional Judge advice for a later draw | `judge_feedback` |
 | Agreement at the reporting cutoff | `evaluated_cutoff`, `sample_tp`, `sample_fp`, `sample_fn`, `sample_tn`, `sample_precision`, `sample_recall`, `cutoff_brier_score`, `sample_f0_5` |
-| Agreement at the upper bound used for the draw | `upper_cutoff_sample_size`, `upper_cutoff_false_match_share`, `upper_cutoff_brier_score` |
+| Agreement at the learned upper bound before review | `upper_cutoff_sample_size`, `upper_cutoff_false_match_share`, `upper_cutoff_brier_score` |
 | Ranked agreement | `sample_average_precision`, `sample_precision_at_recall_90`, `sample_recall_90_cutoff`, `sample_recall_at_recall_90_cutoff` |
 | Agreement with the known-answer key | `canary_expectations`, `canary_kappa_pairs`, `canary_kappa` |
 | Full-pool score drift | `score_pool_histogram`, `score_drift_baseline`, `score_drift_status`, `score_psi`, `score_wasserstein_distance`, `score_ks_distance` |
@@ -767,8 +769,9 @@ a night nothing ran from one that ran and lost everything.
 - **The cutoff and ranking readings measure agreement, not accuracy.** Only pairs with
   two YES answers or two NO answers count, once each and with both tails included. A
   score equal to the cutoff predicts YES. Hard-decision Brier is the share of these
-  binary decisions that differ from the judge. The upper bound's wrong-match share
-  divides its disagreeing YES predictions by all its YES predictions. F0.5 gives
+  binary decisions that differ from the judge. The learned upper bound's wrong-match
+  share divides its disagreeing YES predictions by all its YES predictions, always at
+  `upper_threshold_before`, even when sampling used a different score. F0.5 gives
   precision more weight than recall. Average precision and precision at 90% recall
   take whole groups of equal scores, without interpolation.
   A reading without a denominator stays empty. None of these readings moves a threshold
@@ -817,12 +820,48 @@ a night nothing ran from one that ran and lost everything.
   within one millionth, so a writer rounds none of them below six decimal places.
 
 The [Judgement Console](console.md#judgement-draws-the-published-merges-and-the-holdout-labels)
-draws the packed sample coverage, answers by drawn range, and full-pool PSI.
+draws the packed sample coverage, selected draw histogram, answers by drawn range,
+and full-pool PSI.
 Select a digest to see the cutoff comparisons, drift baseline, prior-fit
 calibration and known-answer results from its newest recorded Council run and
 attempt. A digest can have calibration or known-answer results without a PSI
 measurement. The diagnostics describe agreement with the judge and changes in
 the input mix; they neither measure human accuracy nor change published groups.
+
+### Saved draw and feedback
+
+The [schema guide](../contracts/schemas.md#recursive-ledger-types) declares the
+compact fields. The Council already checks size and SHA-256 for each named preparation
+file and binds its receipt to a digest, run, attempt and build revision. The similarity
+tenant checks the optional `.draw-sampling.json` at its fixed address against that
+receipt and the settlement writer before filing. An undeclared file is not opened.
+A declared but missing, invalid or wrong-attempt document is refused, not treated
+as an old draw. No live picker or settlement stage emits the new documents yet.
+
+The prepared Assembly settings are the source for the exact score-only merge floor,
+not the current config at settlement or in the browser. The draw declaration keeps
+this score and the lower sampling threshold distinct from the learned before and
+after bounds. The pair rows' `*_threshold_in_force` continue to mean the raw sampling
+references, not the learned after values or the grid edges. A legacy row has no
+declaration: its `*_threshold_before` values are the historical sampling references,
+but neither its original merge floor nor gaps in its grid can be recovered.
+
+Near-floor support counts comparable usable pairs strictly below and at or above
+the recorded floor, inside the saved width. The last eligible date is the row's UTC
+digest; today's evidence must be from the same attempt. There is no separate floor
+in the support cell to drift from the draw declaration. This is evidence for review,
+not a vote to adopt a different score.
+
+When feedback writing is enabled, reconstruct frozen exclusions only from the
+named discovery and successful confirmation inputs. Discovery includes attempts
+whose newer rows displaced older readings, not just attempts with surviving pairs.
+An attempt id is not a content hash: the ledger can settle a second write for the
+same unit and attempt to the later file, and compaction can drop a superseded copy.
+Check the saved digest against the canonical typed replay inputs before reusing a
+proposal. Equivalent compaction can still verify. If retention, replacement or
+incompatible readings prevent verification, preserve the saved record, hold with a
+reason and use the ordinary draw. Never substitute newer rows or infer membership
+from the totals. Assembly reads neither feedback nor recommendations.
 
 ## Which nights the judge is behind on
 

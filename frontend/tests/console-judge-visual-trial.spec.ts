@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { frame } from '../src/lib/charts/frame';
 import { binnedDistribution } from '../src/lib/charts/d3/distribution';
+import { drawSliceDistribution } from '../src/lib/charts/d3/drawSliceDistribution';
 import { scoreIntervals } from '../src/lib/charts/d3/scoreIntervals';
 import { precisionRecall } from '../src/lib/charts/d3/precisionRecall';
 import { judgeCutoffSweep, judgeZoneMatrix } from '../src/lib/console/judge-cutoff-evidence';
@@ -30,7 +31,9 @@ test('draws exact intervals and proportions without confusing a new bound with t
 	const { slices, bounds, decided } = drawOf({
 		...now, sample_status: 'measured', pairs_drawn: 10, pairs_returned: 8,
 		lower_threshold_before: 0.7, upper_threshold_before: 0.93, lower_threshold_after: 0.68, upper_threshold_after: 0.93,
-		slice_outcomes: JSON.stringify({ slices: [{ ...noReturns, low: 0.84, high: 0.87, drawn: 10, yes: 5, no: 2, split: 1 }] })
+		slice_outcomes: JSON.stringify({ slices: [
+			{ ...noReturns, bucket: 'middle_coarse', available: 12, low: 0.84, high: 0.87, drawn: 10, yes: 5, no: 2, split: 1 }
+		] })
 	});
 	expect(slices).toHaveLength(1);
 	expect(sliceParts(slices![0])).toEqual({ yes: 5, no: 2, split: 1, missing: 2, unclear: 0, refused: 0 });
@@ -51,6 +54,52 @@ test('draws exact intervals and proportions without confusing a new bound with t
 	expect(drawing.axis.scale(1)).toBe(box.top);
 	expect(drawing.columns[0].marks).toEqual([]);
 	expect(drawing.guides[0].at(-1)).toMatchObject({ y: drawing.axis.scale(0.7), decision: drawing.axis.scale(0.68) });
+});
+
+test('one exact draw keeps equal-count slices at equal area and counts the omitted tail in each share', () => {
+	const slices = [
+		{ bucket: 'fully_dissimilar', low: -1, high: 0.67 },
+		{ bucket: 'lower_thin', low: 0.67, high: 0.7 },
+		{ bucket: 'lower_thin', low: 0.7, high: 0.73 },
+		{ bucket: 'middle_coarse', low: 0.73, high: 0.907 },
+		{ bucket: 'upper_thin', low: 0.907, high: 0.967 },
+		{ bucket: 'fully_similar', low: 0.967, high: 1 }
+	];
+	const declaration = {
+		...now, version: '2026-11-29', merge_floor: 0.937, lower_anchor: 0.7,
+		lower_threshold: 0.704, pair_budget: 10, half_width: 0.03, slices
+	};
+	const counts = [1, 0, 3, 3, 2, 1];
+	const recorded = {
+		...now, pairs_drawn: 10, pairs_returned: 0, sample_status: 'measured',
+		lower_threshold_before: 0.704, upper_threshold_before: 0.93,
+		lower_threshold_after: 0.704, upper_threshold_after: 0.934,
+		slice_outcomes: JSON.stringify({ slices: slices.flatMap((slice, index) => counts[index] > 0
+			? [{ ...slice, ...noReturns, available: 50, drawn: counts[index] }] : []) })
+	};
+	const saved = drawOf({ ...recorded, draw_sampling: JSON.stringify(declaration) });
+	const plot = drawSliceDistribution(saved, frame(640, 220), 6, numberFormat)!;
+	expect(saved.bounds).toEqual({ lower: 0.704, upper: 0.937 });
+	expect(saved.learned?.upper).toBe(0.93);
+	expect(saved.decided?.upper).toBe(0.934);
+	expect(plot.omitted).toMatchObject({ high: 0.67, count: 1 });
+	expect(plot.bands.map(({ count }) => count)).toEqual([3, 3, 2, 1]);
+	const [empty, narrow, coarse] = plot.bars;
+	expect(empty).toMatchObject({ low: 0.67, high: 0.7, count: 0, height: 0 });
+	expect(narrow.count).toBe(coarse.count);
+	expect(narrow.height).toBeGreaterThan(coarse.height);
+	expect((narrow.end - narrow.start) * narrow.height).toBeCloseTo((coarse.end - coarse.start) * coarse.height);
+	expect(narrow.density * (narrow.high - narrow.low)).toBeCloseTo(30);
+	const legacy = drawOf(recorded);
+	expect(legacy.sampling).toBeNull();
+	expect(legacy.bounds?.upper).toBe(0.93);
+	expect(drawSliceDistribution(legacy, frame(640, 220), 6, numberFormat)?.bars.map(({ count }) => count))
+		.toEqual([3, 3, 2, 1]);
+	const wrongAttempt = drawOf({ ...recorded, draw_sampling: JSON.stringify({ ...declaration, attempt: 1 }) });
+	expect(wrongAttempt).toMatchObject({ bounds: null, invalidSampling: true, slices: null });
+	expect(drawSliceDistribution(wrongAttempt, frame(640, 220), 6, numberFormat)).toBeNull();
+	expect(drawOf({ ...recorded, pairs_drawn: 0, slice_outcomes: '{"slices":[]}' })).toMatchObject({ drawn: 0, slices: [] });
+	expect(drawOf({ ...recorded, sample_status: 'not_filed', pairs_returned: null })).toMatchObject({ drawn: 10, slices: null });
 });
 
 test('a pending draw query reserves the plot without pretending to have recorded bounds', async ({}, info) => {
@@ -88,7 +137,7 @@ test('a pending draw query reserves the plot without pretending to have recorded
 test('daily coverage uses recorded outcomes, and never paints a refusal or unknown return as MAYBE', () => {
 	const summary = { pairs_drawn: 10, pairs_returned: 8, sample_tp: 2, sample_fp: 1, sample_fn: 1, sample_tn: 0 };
 	const draw = { ...summary, sample_status: 'measured', slice_outcomes: JSON.stringify({ slices: [
-		{ low: 0.7, high: 0.8, drawn: 10, yes: 3, no: 1, split: 1, unclear: 1, refused: 2 }
+		{ bucket: 'lower_thin', available: 11, low: 0.7, high: 0.8, drawn: 10, yes: 3, no: 1, split: 1, unclear: 1, refused: 2 }
 	] }) };
 	expect(drawCoverageByOutcome(summary, draw)).toEqual({ yes: 3, no: 1, maybe: 2, refused: 2, missing: 2, unclassified: 0 });
 	expect(drawCoverageByOutcome(summary, null)).toEqual({ yes: 3, no: 1, maybe: null, refused: null, missing: 2, unclassified: 4 });

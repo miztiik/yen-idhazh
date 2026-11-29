@@ -22,6 +22,8 @@ from idhazh.contracts.story_similarity_diagnostics import (
     SliceOutcomes,
     diagnostic_text,
 )
+from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDrawSampling
+from idhazh.contracts.story_similarity_judge_feedback import JudgeFeedback
 from idhazh.contracts.story_similarity_score_pool import ContentSimilarityScorePool
 from idhazh.contracts.story_similarity_threshold_history_row import (
     StorySimilarityThresholdHistoryRow,
@@ -391,6 +393,88 @@ def test_slice_text_refuses_extra_cells_bad_counts_and_overlapping_edges() -> No
     assert "must not overlap" in refused(**(sample | {"slice_outcomes": overlap.rstrip()}))
 
 
+def _draw_declaration(day: str, run_id: str, attempt: int) -> dict[str, Any]:
+    return {
+        "version": ContentSimilarityDrawSampling.schema_version(),
+        "date": day,
+        "run_id": run_id,
+        "attempt": attempt,
+        "lower_threshold": 0.704,
+        "lower_anchor": 0.7,
+        "half_width": 0.03,
+        "merge_floor": 0.937,
+        "pair_budget": 10,
+        "slices": [
+            {"bucket": "fully_dissimilar", "low": -1, "high": 0.67},
+            {"bucket": "lower_thin", "low": 0.67, "high": 0.73},
+            {"bucket": "middle_coarse", "low": 0.73, "high": 0.907},
+            {"bucket": "upper_thin", "low": 0.907, "high": 0.967},
+            {"bucket": "fully_similar", "low": 0.967, "high": 1},
+        ],
+    }
+
+
+def _saved_draw(day: str, run_id: str, attempt: int) -> str:
+    return diagnostic_text(ContentSimilarityDrawSampling.model_validate(
+        _draw_declaration(day, run_id, attempt)
+    ))
+
+
+def test_draw_counts_match_saved_intervals_and_support_requires_draw() -> None:
+    night = a_night()
+    draw = _saved_draw(night["date"], night["run_id"], 2)
+    zero_support = '{"first_date":null,"nights_used":0,"usable_at_or_above":0,"usable_below":0,"width":0.03}'
+    reading = accepted(**_sample(high=0.67), draw_sampling=draw, merge_floor_support=zero_support)
+    assert reading.merge_floor_support == zero_support
+    assert reading.upper_threshold_before != 0.937  # The learned bound is not the applied floor.
+    assert "declared draw_sampling grid" in refused(**_sample(), draw_sampling=draw)
+    assert "declared draw_sampling grid" in refused(
+        **_sample(high=0.67, bucket="lower_thin"), draw_sampling=draw
+    )
+    assert "requires matching draw_sampling" in refused(merge_floor_support=zero_support)
+    assert "date and run_id must match" in refused(
+        draw_sampling=_saved_draw(night["date"], f'{night["date"]}-100', 2)
+    )
+
+
+def test_draw_declaration_rejects_gaps_and_an_unfundable_grid() -> None:
+    draw = _draw_declaration("2026-11-18", "2026-11-18-1", 1)
+    slices = draw["slices"]
+    with pytest.raises(ValidationError, match="partition"):
+        ContentSimilarityDrawSampling.model_validate(draw | {
+            "slices": [{**slices[0], "high": 0.66}, *slices[1:]]
+        })
+    with pytest.raises(ValidationError, match="within budget"):
+        ContentSimilarityDrawSampling.model_validate(draw | {
+            "pair_budget": 1,
+            "slices": [
+                *slices[:2], {**slices[2], "high": 0.8}, {**slices[2], "low": 0.8, "high": 0.9},
+                {**slices[2], "low": 0.9}, *slices[3:],
+            ],
+        })
+
+
+def test_feedback_freezes_original_inputs_and_does_not_count_a_retry() -> None:
+    payload = json.loads(read_text(
+        CONTRACT_FIXTURES_DIR / "story-similarity-judge-feedback" / "frozen-upper-proposal.json"
+    ))
+    feedback = JudgeFeedback.model_validate(payload)
+    upper = payload["upper"]
+    proposal = upper["proposal"]
+    assert accepted(judge_feedback=diagnostic_text(feedback)).judge_feedback is not None
+    with pytest.raises(ValidationError, match="evidence_sha256"):
+        JudgeFeedback.model_validate(payload | {"upper": upper | {
+            "proposal": proposal | {"evidence_sha256": None}
+        }})
+    with pytest.raises(ValidationError, match="retry cannot supply a second confirmation"):
+        JudgeFeedback.model_validate(payload | {"upper": upper | {
+            "status": "recommend",
+            "proposal": proposal | {
+                "confirmation_attempts": [proposal["proposal_attempt"] | {"attempt": 3}]
+            },
+        }})
+
+
 def _histogram(*counts: int) -> str:
     return compact_json(
         {
@@ -597,6 +681,26 @@ def _compact_history_day(root: Path, day: str) -> Path:
     return compact
 
 
+def test_stored_draw_binds_original_attempt_and_drops_only_an_invalid_hint(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    state = tmp_path / ledger.STATE_DIRNAME
+    day, run_id = "2026-11-18", "2026-11-18-1"
+    row_type = StorySimilarityThresholdHistoryRow
+    draw = _saved_draw(day, run_id, 2)
+    row = row_type.model_validate(a_night(
+        date=day, run_id=run_id, draw_sampling=draw, **_sample(high=0.67)
+    ))
+    bad_attempt = _file_history(state, row, day=day, run_id=run_id, attempt=1)
+    with pytest.raises(ValueError, match="holds a row this build refuses"):
+        ledger.load_stored([bad_attempt], model=row_type)
+    invalid_hint = row.model_copy(update={"judge_feedback": '{"invalid":true}'})
+    good_attempt = _file_history(state, invalid_hint, day=day, run_id=run_id, attempt=2)
+    (held,) = ledger.load_stored([good_attempt], model=row_type)
+    assert held.row == row and held.identity.attempt == 2
+    assert "ignored invalid judge_feedback" in caplog.text
+
+
 def test_the_real_ledger_compacts_pre_diagnostics_and_populated_parquet_together(
     tmp_path: Path,
 ) -> None:
@@ -624,6 +728,7 @@ def test_the_real_ledger_compacts_pre_diagnostics_and_populated_parquet_together
     }
     assert not set(readings).intersection(old_schema.names)
     second_run = "2026-11-19-2"
+    readings |= {"draw_sampling": _saved_draw(day, second_run, 2)}
     current = {name: value for name, value in legacy.items() if name != "version"}
     added = row_type.model_fields.keys() - legacy
     shape_only = row_type.model_validate(current)
