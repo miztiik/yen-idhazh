@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-11-29
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -83,7 +83,11 @@ which shape a panel reaches for is
   the smaller takes its own row on a shared x.** Measure before choosing. At 20:1
   the smaller draws under 5 percent of the plot and reads as zero. The threshold
   is a measurement rather than a taste, and the panel records the ratio it
-  measured beside itself.
+  measured beside itself. Non-additive count pairs (such as proposed against
+  published chart types) overlay an open-bottom outline frame and an inset solid
+  fill from the same zero baseline while under 20:1, falling back to two
+  single-series rows on distinct axes past 20:1. Whole-number count plots keep
+  integer axis bounds and ticks (`0, 1`, never fractional steps).
 - **A panel may carry a shape switch or a grain switch where ONE builder call
   returns every shape it offers.** Never two calls, never a second fetch. That is
   what preserves the reason behind the no-re-shaping rule - two derivations that
@@ -357,6 +361,9 @@ without requiring a panel, width or theme browser matrix.
 is the sample size, not a series, so it passes no colour, exactly as the
 builder's `notMeasured` word does. A swatch there would be a key to a mark that
 was never drawn, which is the one failure this whole section exists to name.
+When a series is drawn as an open-bottom hollow outline bar, its key uses a
+matching outline swatch (`swatchStyle: 'outline'`) in both the standing readout
+and the hover tooltip so key and mark agree one to one.
 
 **A shaded band is keyed by the rows for its two edges.** A band has no mark of
 its own to name, so each edge is a row in the strip and the tooltip, wearing the
