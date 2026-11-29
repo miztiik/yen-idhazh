@@ -356,6 +356,20 @@ class DigestItem(Model):
     )
 
     summary: Prose = Field(min_length=1)
+    article_kind: Slug | None = Field(
+        default=None,
+        description="Config-defined story format assigned in Turn 1, or null on older days.",
+    )
+    sentiment: Slug | None = Field(
+        default=None,
+        description="Main-subject outcome sentiment assigned in Turn 1, or null on older days.",
+    )
+    stances: dict[Slug, Slug] | None = Field(
+        default=None,
+        description=(
+            "Effective post-gate political stances per active axis, or null on older days."
+        ),
+    )
     lenses: list[Slug] = Field(default_factory=list)
     events: list[Slug] = Field(default_factory=list)
     entities: list[Slug] = Field(default_factory=list)
@@ -556,6 +570,7 @@ class DigestDay(Contract):
     model_config = ConfigDict(
         json_schema_extra={
             "readCompatibility": (
+                "additive; absent article_kind, sentiment, and stances default to null; "
                 "historical visual metadata remains readable; absent/null kinds are charts; "
                 "retired actor pointers project to no visual without rewriting stored days; "
                 "historical confidence decisions remain readable without regrading items; "
@@ -564,6 +579,11 @@ class DigestDay(Contract):
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-11-28",
+            change="Add optional article_kind, sentiment, and gated stances to DigestItem.",
+            why="Published stories carry Turn 1 classifications while older days stay valid.",
+        ),
         ChangelogEntry(
             version="2026-11-15",
             change="Fresh confidence uses faithfulness alone; historical decisions stay readable.",
@@ -578,11 +598,6 @@ class DigestDay(Contract):
             version="2026-10-28",
             change="DigestVisual.kind names the separate whowhat grid format.",
             why="Historical visuals without kind remain charts; grids need a distinct reader.",
-        ),
-        ChangelogEntry(
-            version="2026-10-20",
-            change="Source classification accepts open kind and numeric tier identifiers.",
-            why="Registry membership can change without invalidating recorded payloads.",
         ),
         ChangelogEntry(
             version="2026-08-21",

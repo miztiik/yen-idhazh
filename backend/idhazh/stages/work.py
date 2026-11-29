@@ -383,8 +383,11 @@ def stage_work(
             visuals=settings.app.visuals,
             prompt_files=settings.app.prompt_files,
             config_dir=settings.config_dir,
+            taxonomy=settings.taxonomy,
         ),
-        output_schema=calls.output_schema_text(settings.app.visuals),
+        output_schema=calls.output_schema_text(
+            settings.app.visuals, taxonomy=settings.taxonomy
+        ),
         runner_class=runner_class(),
         extractor_version=extract.EXTRACTOR_VERSION,
         sanitizer_version=SANITIZER_VERSION,

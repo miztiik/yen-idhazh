@@ -153,6 +153,19 @@ def test_the_item_health_ledger_columns_are_defined_once() -> None:
         "marks",
         "visual_id",
         "analyze_ms",
+        "article_kind",
+        "sentiment",
+        "stance_gate_open",
+        "stance_on_change",
+        "stance_on_economic_power",
+        "stance_on_state_power",
+        "stance_on_borders",
+        "stance_on_personal_sphere",
+        "raw_stance_on_change",
+        "raw_stance_on_economic_power",
+        "raw_stance_on_state_power",
+        "raw_stance_on_borders",
+        "raw_stance_on_personal_sphere",
     )
 
 

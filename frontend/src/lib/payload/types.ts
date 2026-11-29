@@ -179,6 +179,12 @@ export interface DigestItem {
 	 * `deskCount` and the page filter all answer for the topic a story is filed
 	 * under, and this is placement data the backend reads. */
 	secondary_desk?: string | null;
+	/** Config-defined story format assigned in Turn 1, absent on older days. */
+	article_kind?: string | null;
+	/** Main-subject outcome sentiment assigned in Turn 1, absent on older days. */
+	sentiment?: string | null;
+	/** Effective post-gate political stances per active axis, absent on older days. */
+	stances?: Record<string, string> | null;
 }
 
 /** One other newsroom that ran the same story, and the way in to its piece.
@@ -323,6 +329,9 @@ export type DigestViewItem = Pick<
 	| 'covered_by'
 	| 'introduced_by_run'
 	| 'lenses'
+	| 'article_kind'
+	| 'sentiment'
+	| 'stances'
 > & { visual: DigestViewVisual | null };
 
 /** `<base>/digest/<YYYY>/<MM>/<DD>/digest.json` - the day a browser fetches.

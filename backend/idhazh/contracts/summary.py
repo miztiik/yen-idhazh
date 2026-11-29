@@ -11,7 +11,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Any, ClassVar, Self
 
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from idhazh.contracts.article import UntrustedLine
 from idhazh.contracts.base import (
@@ -40,7 +40,20 @@ class Summary(Contract):
     """The Summarize stage's output payload, one per item."""
 
     __schema_stem__: ClassVar[str] = "summary"
+    model_config = ConfigDict(
+        json_schema_extra={
+            "readCompatibility": (
+                "additive; absent article_kind, sentiment, stances, raw_stances, and "
+                "stance_gate_open default to null so earlier summaries remain readable"
+            )
+        }
+    )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-11-28",
+            change="Add optional article_kind, sentiment, stances, raw_stances, stance_gate_open.",
+            why="Turn 1 records editorial classification with raw and post-gate stances.",
+        ),
         ChangelogEntry(
             version="2026-11-17",
             change="Removed length_action; the digest records its one call in call_2.",
@@ -55,11 +68,6 @@ class Summary(Contract):
             version="2026-09-15T22:10",
             change="FailureCode gained model_timed_out and shard_out_of_time.",
             why="Both were being reported under a name that sends an operator to the wrong place.",
-        ),
-        ChangelogEntry(
-            version="2026-09-15T20:00",
-            change="failure_code may now carry model_refused.",
-            why="It follows item-health-row.",
         ),
         ChangelogEntry(
             version="2026-09-15",
@@ -80,6 +88,32 @@ class Summary(Contract):
         ),
     )
     summary: Prose | None = None
+    article_kind: Slug | None = Field(
+        default=None,
+        description="Config-defined story format assigned in Turn 1, or null when unrecorded.",
+    )
+    sentiment: Slug | None = Field(
+        default=None,
+        description="Main-subject outcome sentiment assigned in Turn 1, or null when unrecorded.",
+    )
+    stances: dict[Slug, Slug] | None = Field(
+        default=None,
+        description=(
+            "Post-gate political stances per active axis (cleared to decline_id when the "
+            "story format closes the stance gate), or null when unrecorded."
+        ),
+    )
+    raw_stances: dict[Slug, Slug] | None = Field(
+        default=None,
+        description=(
+            "Untouched political stances emitted by Turn 1 before the stance gate ran, "
+            "retained for item-health audit logging."
+        ),
+    )
+    stance_gate_open: bool | None = Field(
+        default=None,
+        description="Whether the config-driven stance gate kept raw stances on this item.",
+    )
 
     output_digest: Sha256 = Field(
         description="Digest of the words only. Recomputed on read, never trusted."

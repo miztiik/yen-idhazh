@@ -159,6 +159,9 @@ def to_digest_item(
         # so this label describes the time above and not a second one.
         time_source=planned.time_source if planned is not None else None,
         summary=summary.summary or "",
+        article_kind=summary.article_kind,
+        sentiment=summary.sentiment,
+        stances=summary.stances,
         lenses=article.lenses,
         events=article.events,
         entities=article.entities,

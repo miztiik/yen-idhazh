@@ -335,6 +335,20 @@ class DigestViewItem(Model):
             "on this one. It folds nothing: the story keeps its own card."
         ),
     )
+    article_kind: Slug | None = Field(
+        default=None,
+        description="Config-defined story format assigned in Turn 1, or null on older days.",
+    )
+    sentiment: Slug | None = Field(
+        default=None,
+        description="Main-subject outcome sentiment assigned in Turn 1, or null on older days.",
+    )
+    stances: dict[Slug, Slug] | None = Field(
+        default=None,
+        description=(
+            "Effective post-gate political stances per active axis, or null on older days."
+        ),
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -364,12 +378,18 @@ class DigestView(Contract):
     model_config = ConfigDict(
         json_schema_extra={
             "readCompatibility": (
+                "additive; absent article_kind, sentiment, and stances default to null; "
                 "retired visual kinds project to null; absent/null historical kinds "
                 "retain the chart path; cached-day ingestion applies the same rule"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-11-28",
+            change="Project optional article_kind, sentiment, and gated stances to reader view.",
+            why="Reader cards render editorial classifiers while older served days keep null.",
+        ),
         ChangelogEntry(
             version="2026-11-11",
             change="Project retired visual kinds to no visual while retaining legacy charts.",
@@ -384,11 +404,6 @@ class DigestView(Contract):
             version="2026-10-20",
             change="Source classification accepts open kind and numeric tier identifiers.",
             why="Registry membership can change without invalidating recorded payloads.",
-        ),
-        ChangelogEntry(
-            version="2026-09-24",
-            change="Removed DigestViewItem.key_points. A staged view that carries it still loads.",
-            why="Nothing drew them, and the in-page filter reads title and summary instead.",
         ),
         ChangelogEntry(
             version="2026-08-31T12:00",

@@ -16,9 +16,11 @@ that item and `classify_item` rebuilds what the payloads can say.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from http.client import IncompleteRead
 from typing import Any, Final
 
+from idhazh.classify.editorial import item_health_cells
 from idhazh.contracts.article import Article, ArticleStatus
 from idhazh.contracts.base import ServerJob, fit_cell
 from idhazh.contracts.call_cost import COST_FIELDS, DERIVED_FIELDS, CallCost
@@ -326,6 +328,13 @@ def classify_item(
         output_tokens=summary.output_tokens,
         cached_tokens=summary.cached_tokens,
         calls=(summary.call_1, summary.call_2),
+        classification=item_health_cells(
+            article_kind=summary.article_kind,
+            sentiment=summary.sentiment,
+            stance_gate_open=summary.stance_gate_open,
+            stances=summary.stances,
+            raw_stances=summary.raw_stances,
+        ),
     )
 
 
@@ -381,6 +390,7 @@ def _row(
     truncation_cap_tokens: int | None = None,
     extraction: ExtractionHealth | None = None,
     calls: tuple[CallCost | None, CallCost | None] = (None, None),
+    classification: Mapping[str, Any] | None = None,
 ) -> ItemHealthRow:
     return ItemHealthRow(
         version=ItemHealthRow.schema_version(),
@@ -415,6 +425,7 @@ def _row(
         elements_found=extraction.elements_found if extraction is not None else None,
         element_class=extraction.element_class if extraction is not None else None,
         **_flatten_calls(calls),
+        **(dict(classification) if classification is not None else {}),
     )
 
 

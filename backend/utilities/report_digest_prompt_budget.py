@@ -92,16 +92,22 @@ def report_digest_budgets(settings: config.Settings) -> None:
     markers = derive_turn_markers(endpoint, entry=model, timeout=timeout)
     enabled_forms = chart_capabilities(app.visuals)
     for forms in ((), enabled_forms) if enabled_forms else ((),):
+        taxonomy = None if forms else settings.taxonomy
         request = completion_payload(
             model_id=model.id,
             system=calls.summary_system_prompt(
                 app.summarize,
                 forms=forms,
+                taxonomy=taxonomy,
                 prompt_files=app.prompt_files,
                 config_dir=settings.config_dir,
             ),
             user=calls.summary_user_turn("", "") + (candidate_block(()) if forms else ""),
-            output_schema=calls.summarize_and_plan_schema(forms=forms),
+            output_schema=(
+                calls.summarize_and_plan_schema(forms=forms)
+                if forms
+                else calls.summary_turn_schema(taxonomy=taxonomy)
+            ),
             server=model.server,
             sampling=model.sampling,
             markers=markers,
