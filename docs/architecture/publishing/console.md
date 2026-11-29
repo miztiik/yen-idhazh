@@ -1,6 +1,6 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-11-27
+**Last Updated**: 2026-11-29
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
@@ -221,6 +221,27 @@ only that exact reading. A packed period's end is not a run date. Legacy nulls,
 unavailable measurements and dates not yet published are distinct from a
 measured zero. Useful partial evidence stays visible.
 
+**Drawn pair scores** shows one histogram for the selected attempt's measured
+`slice_outcomes`. It uses the existing selected-digest detail read, not returns
+from the pair ledger, the eligible pool, or replay. Every bar keeps its actual
+score width; height is percent of draws per score unit, so equal draw counts
+occupy equal area even when their widths differ. The band shares and the
+exact counts in the shared readout use all draws, including unreturned pairs
+and draws below the plotted range. If the known lower tail is outside the zoom,
+the caption names its exact count and edge. A recorded zero produces an
+explicit zero-draw state, not an unavailable measurement.
+
+The declared lower band is teal, the coarse middle is muted periwinkle, the
+upper band is pink and high-score checks are striped. Brackets anchor the saved
+band extents, with labels and shares as well as color. The fine dotted lower
+guide uses a surface outline to stay visible on the bars and marks the saved
+grid center. The stronger dotted **Similarity merge
+floor** guide marks only the score in the attempt's verified draw declaration.
+Older attempts can show only saved slice widths and their recorded historical
+lower threshold, with no inferred band extents or merge floor. A missing or
+unverifiable sample shows a reason instead of bars. Learned bounds and reporting
+cutoffs remain in their separate views; eligible-pool drift stays independent.
+
 The digest control shows the selected reading's recorded judge model. The
 **Pairs drawn and returned** timeline uses the shared change divider and
 readout on the first displayed UTC digest with a different recorded model.
@@ -252,8 +273,9 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   draw in that band, with its exact draw count beside it. Agreed YES, NO,
   UNCLEAR, split, refused and unreturned are disjoint. An unsampled gap has
   no stack. The **draw ranges and bounds by date** plot uses actual saved
-  intervals and count-scaled composition ticks. The stepped lines show
-  bounds in force; open diamonds mark changes decided after a draw. The
+  intervals and count-scaled   composition ticks. The stepped lines show
+  sampling references; open diamonds mark changes to the learned bounds after
+  review, even when the applied sampling references are different. The
   signed scale keeps every interval, compressing scores below the lowest
   shown lower bound into the configured `judge_visual_trial_context_share`
   of the plot when that expands the range of interest. A scale mark labels

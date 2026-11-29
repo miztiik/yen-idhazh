@@ -48,7 +48,7 @@ export function scoreIntervals(
 		const y = axis.scale(value), x = xs[at] - pitch / 2, end = xs[at] + pitch / 2;
 		return [{
 			x, end, y, next: next == null ? null : axis.scale(next),
-			decision: after == null || after === value ? null : axis.scale(after)
+			decision: after == null ? null : axis.scale(after)
 		}];
 	});
 	const columns = days.map(({ slices, date }, at) => ({

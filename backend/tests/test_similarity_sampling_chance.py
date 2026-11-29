@@ -444,7 +444,7 @@ def test_settlement_files_only_this_attempts_exact_sample(
             ),
         )
         with session._route(selection, JUDGE_ID):
-            draw = tenant._draw_path(DATE)
+            draw = tenant._draw_path(DATE, legacy=True)
             document = a_verdict_file(draw_rows).encode("utf-8")
             atomic_write.write_atomic_bytes(draw, document)
             prepared = PreparationReceipt(

@@ -1,14 +1,15 @@
 # When two items are one story, and the line that decides it
 
-**Last Updated**: 2026-11-21
+**Last Updated**: 2026-11-29
 
 Which items on a published day are one story, and what line decides it? This page
 owns the grouping that runs at build time and the merge line it applies - the score
 two items must reach to be one story, `assemble.same_story.floor_min`: a configured
 value that only a person edits. The nightly judge, its draw, its two thresholds, its
 ledgers and its known-answer pairs are on
-[how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md);
-its thresholds steer which pairs it reads and decide nothing about publication.
+[how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md).
+The Judge reads the configured floor to aim its upper sample, but decides nothing about
+what Assembly publishes.
 
 The shape the decision is written into, and the addresses a reader gets, are in
 [layout.md](layout.md).
@@ -149,7 +150,16 @@ The one false merge at 0.93 is on 2026-08-30: Ontario's pushback against the lak
 
 `backend/idhazh/stages/assemble.py` reads `settings.app.assemble.same_story` from `config/idhazh.json`. The run records the value in `same_story_floor_applied`, so a committed `run.json` says which floor grouped its day; a run committed before the field existed carries none. Judgement compares the labelled pairs with the current config, not that historical run value. Changing the setting does not regroup already committed days.
 
-**The judge does not set the line.** Its two thresholds steer which pairs it reads and decide nothing about publication, and the nightly draw follows them rather than the floor a build used ([the thresholds in force](how-the-content-similarity-judge-follows-its-thresholds.md#the-thresholds-in-force)).
+**The Judge samples the configured line; it does not set it.** At preparation it reads
+`settings.app.assemble.same_story.floor_min` and centers the upper band on that exact
+score, with the learned lower threshold as its other reference. When it repairs an
+older digest, this setting can differ from `same_story_floor_applied` in that digest's
+`run.json`. The manifest describes what grouped the published digest; the verified
+[`draw_sampling` declaration](how-the-content-similarity-judge-follows-its-thresholds.md#saved-draw-and-feedback)
+describes what the Judge sampled in this attempt. `merge_floor_support` says how many
+comparable score-only pairs the Judge could read on either side. It says nothing about
+which historical pairs were folded. Assembly reads neither cell and does not apply the
+learned upper threshold, the reporting cutoff or any Judge advice.
 
 **What is not decided.** Whether the hand marks should become a live floor that refuses to apply a line at or below the highest pair marked as two stories, rather than a number copied into config. That rule would have refused the former 0.94 as well as the current 0.85, but all four marks it would rest on come from one news cluster.
 
@@ -243,6 +253,13 @@ Two passes read the finished day inside `assemble.build_day`: the grouping and t
 **What is still not a rule.** Nothing forbids a lead being a story the grouping folded, or two members of one group both leading - the source cap does not catch that, because a group is always across outlets. The first leaves no dead link: the block is resolved against the list the page holds, which is the list after the fold, so a folded lead is not in the block at all. The block is one entry shorter and the story is still behind the anchor's pill, which is the trade the fold makes everywhere else. The second would print one story twice at the top of the page, which is what the block exists to avoid, and it has never fired on a committed day. Both are rules to write when the first day produces one.
 
 ## Design rationale
+
+**The score-only merge floor is an Assembly setting, not a learned Judge bound.**
+The [saved draw declaration](how-the-content-similarity-judge-follows-its-thresholds.md#saved-draw-and-feedback)
+carries the prepared value into the Console for that attempt. Older attempts do not
+acquire a floor from the current settings. This lets a reader compare sampled scores
+with the decision the Judge was checking without mistaking it for a learned estimate
+or changing the publication rule.
 
 **Saved model identities are open: a reader checks the recorded spelling, never today's model list.** The judge's saved rows (`pair-verdicts`, `threshold-history` and the runner report) record the scorer and the judge model as a slug, the lowercase letters, digits and single separating hyphens that configured model IDs use. A valid new model configuration therefore needs no edit to a saved-data model list, and a row written under retired weights stays readable without being relabelled. A reader never loads today's selected model file to decide whether an older identity is allowed; it keeps each recorded ID and its provenance. What stays required is that a judged pair row's four stamp columns (judge model, prompt, grammar and judge policy) arrive together or not at all, and that rows read by different instruments are not mixed: [the judge page](how-the-content-similarity-judge-follows-its-thresholds.md#the-evidence) says which rows count as evidence. The judge policy version and the three verdict words stay fixed in code. The contract and cross-language checks are in [the schema guide](../contracts/schemas.md).
 

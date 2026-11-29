@@ -33,14 +33,23 @@ spelled in `idhazh.ledger`, which is where a path belongs and which this module 
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date as calendar_date
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Final, Self
 
-from pydantic import AfterValidator, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 from idhazh.contracts.base import (
     SLUG_PATTERN,
@@ -49,6 +58,7 @@ from idhazh.contracts.base import (
     DateStamp,
     RunId,
 )
+from idhazh.contracts.file_envelope import FileEnvelope, RowIdentity, WriterIdentity
 from idhazh.contracts.story_similarity_diagnostics import (
     CanaryExpectations,
     DiagnosticCount,
@@ -64,6 +74,11 @@ from idhazh.contracts.story_similarity_diagnostics import (
     UpperFitEvidence,
     read_diagnostic_text,
 )
+from idhazh.contracts.story_similarity_draw_sampling import (
+    ContentSimilarityDrawSampling,
+    MergeFloorSupport,
+)
+from idhazh.contracts.story_similarity_judge_feedback import JudgeFeedback
 from idhazh.contracts.story_similarity_pair_verdict import (
     RECOMPUTED_TOLERANCE,
     ConfigVersionsText,
@@ -72,6 +87,17 @@ from idhazh.contracts.story_similarity_pair_verdict import (
     ScorerModelId,
     canonical_compact_object,
 )
+
+LOG: Final = logging.getLogger("idhazh")
+
+
+def _stored_attempt(info: ValidationInfo) -> tuple[str, str, int] | None:
+    stored = info.context
+    if isinstance(stored, FileEnvelope):
+        return stored.covers, stored.identity.run_id, stored.identity.attempt
+    if isinstance(stored, RowIdentity):
+        return stored.covers, stored.run_id, stored.attempt
+    return None
 
 
 class ThresholdMoveLimit(StrEnum):
@@ -122,9 +148,9 @@ _REASONS_THAT_READ_A_GAP: Final = frozenset(
 _MEANING: Final[Mapping[str, str]] = MappingProxyType(
     {
         "threshold_before": (
-            "The {side} bound threshold the night started from: the threshold_after of the "
+            "The learned {side} bound the night started from: the threshold_after of the "
             "newest row dated before the night, or the configured start when none is recent "
-            "enough, so a re-run of the night starts from the same place."
+            "enough. On rows without a draw declaration it also identifies the draw reference."
         ),
         "share_level": (
             "The same-story share that defines the {side} bound: the threshold is the score "
@@ -180,8 +206,8 @@ _MEANING: Final[Mapping[str, str]] = MappingProxyType(
         "move_limited_by": "What cut the {side} move short, or none.",
         "held_because": "Why the {side} threshold did not move tonight, or none when it did.",
         "threshold_after": (
-            "The {side} bound threshold the next night starts from. Equal to the threshold "
-            "before when the threshold was held."
+            "The learned {side} bound at the end of the review. Equal to the threshold "
+            "before when the threshold was held; not a publication floor."
         ),
     }
 )
@@ -368,10 +394,24 @@ def _the_end_totals_follow_its_counts(
 class StorySimilarityThresholdHistoryRow(Contract):
     """One run's evidence, fitted thresholds, moves and optional judge diagnostics."""
 
-    model_config = ConfigDict(allow_inf_nan=False)
+    model_config = ConfigDict(
+        allow_inf_nan=False,
+        json_schema_extra={
+            "readCompatibility": (
+                "Absent diagnostics stay null. Stored draw_sampling must match the original "
+                "writer date, run and attempt. Invalid or future-dated stored judge_feedback "
+                "alone is ignored."
+            ),
+        },
+    )
 
     __schema_stem__: ClassVar[str] = "story-similarity-threshold-history-row"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-11-29",
+            change="Add nullable draw provenance, merge-floor support and Judge feedback.",
+            why="Draw references must stay separate from the bounds the Judge learned.",
+        ),
         ChangelogEntry(
             version="2026-11-21",
             change="Add nullable sample, drift, calibration and known-answer diagnostics.",
@@ -616,6 +656,15 @@ class StorySimilarityThresholdHistoryRow(Contract):
     pairs_returned: DiagnosticCount | None = None
     sample_status: SampleStatus | None = None
     slice_outcomes: str | None = Field(default=None, description="Compact JSON of drawn slices.")
+    draw_sampling: str | None = Field(
+        default=None, description="Compact prepared draw declaration for this exact attempt."
+    )
+    merge_floor_support: str | None = Field(
+        default=None, description="Compact counts near this draw's recorded merge floor."
+    )
+    judge_feedback: str | None = Field(
+        default=None, description="Compact Judge advice, not applied settings."
+    )
     evaluated_cutoff: ScoreCutoff | None = Field(
         default=None, description="The score cutoff evaluated against the judge, not publication."
     )
@@ -779,8 +828,71 @@ class StorySimilarityThresholdHistoryRow(Contract):
                 )
         return self
 
+    @field_validator("judge_feedback", mode="before")
+    @classmethod
+    def _read_feedback_without_losing_history(cls, value: object, info: ValidationInfo) -> object:
+        if value is None:
+            return None
+        stored = _stored_attempt(info)
+        try:
+            if not isinstance(value, str):
+                raise ValueError("judge_feedback must be compact JSON text")
+            hint = read_diagnostic_text(value, column="judge_feedback", model=JudgeFeedback)
+            cells = info.data or {}
+            day, run_id = cells.get("date"), cells.get("run_id")
+            if not isinstance(day, str) or not isinstance(run_id, str):
+                raise ValueError("judge_feedback needs the enclosing history date and run")
+            attempt = None
+            writer = info.context
+            if stored is not None:
+                if (day, run_id) != stored[:2]:
+                    raise ValueError("judge_feedback needs the matching stored date and run")
+                attempt = stored[2]
+            elif isinstance(writer, WriterIdentity):
+                if run_id != writer.run_id:
+                    raise ValueError("judge_feedback needs the matching writer run")
+                attempt = writer.attempt
+            hint.check_evidence_through(date=day, run_id=run_id, attempt=attempt)
+        except ValueError:
+            if stored is None:
+                raise
+            LOG.warning(
+                "threshold-history ignored invalid judge_feedback date=%s run=%s attempt=%s",
+                *stored,
+            )
+            return None
+        return value
+
+    def _checked_draw_sampling(self, info: ValidationInfo) -> ContentSimilarityDrawSampling | None:
+        draw = None if self.draw_sampling is None else read_diagnostic_text(
+            self.draw_sampling, column="draw_sampling", model=ContentSimilarityDrawSampling
+        )
+        if draw is not None:
+            if (draw.date, draw.run_id) != (self.date, self.run_id):
+                raise ValueError("draw_sampling date and run_id must match threshold-history")
+            matches = _stored_attempt(info)
+            if matches is not None and draw.key() != matches:
+                raise ValueError("draw_sampling must match the stored date, run and attempt")
+            if self.pairs_drawn is not None and self.pairs_drawn > draw.pair_budget:
+                raise ValueError("pairs_drawn cannot exceed the declared pair_budget")
+        if self.merge_floor_support is not None:
+            if draw is None:
+                raise ValueError("merge_floor_support requires matching draw_sampling")
+            support = read_diagnostic_text(
+                self.merge_floor_support, column="merge_floor_support", model=MergeFloorSupport
+            )
+            if support.first_date is not None:
+                span = (
+                    calendar_date.fromisoformat(self.date)
+                    - calendar_date.fromisoformat(support.first_date)
+                )
+                if support.nights_used > span.days + 1:
+                    raise ValueError("merge_floor_support nights must fit its UTC date span")
+        return draw
+
     @model_validator(mode="after")
-    def _sample_readings_match_the_draw_and_returns(self) -> Self:
+    def _sample_readings_match_the_draw_and_returns(self, info: ValidationInfo) -> Self:
+        draw = self._checked_draw_sampling(info)
         at_recall_90 = (
             self.sample_precision_at_recall_90,
             self.sample_recall_90_cutoff,
@@ -827,6 +939,10 @@ class StorySimilarityThresholdHistoryRow(Contract):
             or self.pairs_returned != sum(section.returned for section in slices)
         ):
             raise ValueError("slice_outcomes must account for the drawn and returned totals")
+        if draw is not None:
+            declared = {(section.bucket, section.low, section.high) for section in draw.slices}
+            if any((part.bucket, part.low, part.high) not in declared for part in slices):
+                raise ValueError("every drawn slice must match the declared draw_sampling grid")
         if tp + fn != sum(section.yes for section in slices) or (
             fp + tn != sum(section.no for section in slices)
         ):

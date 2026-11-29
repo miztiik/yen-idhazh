@@ -19,10 +19,10 @@ readings and the leave-outs each point at a setting or a column defined here, so
 too.
 
 The judge reads a small, deliberate sample of the night's pairs, never all of them.
-Where it looks hardest is where its answer decides something: around the two scores
-that mark the edges of the doubtful range. Everywhere else it looks lightly, as a
-check. Because the sample is uneven on purpose, every pair carries the chance it had of
-being read, so a night's totals can be rebuilt from the rows alone.
+It looks hardest around two scores: its learned lower threshold, where answers start
+to become mixed, and the score-only merge floor Assembly applies to publication.
+Everywhere else it looks lightly. The sample is uneven on purpose, so each filed pair
+carries its slice's chance of being selected and usable.
 
 The same rows then say where the thresholds belong. Each night the judge reads its own
 answers from a bounded adaptive window (`window_nights` = 7 up to `max_window_nights` = 14
@@ -38,16 +38,17 @@ in slowly, a step at a time, with every number behind the move written down.
 | Pair | Two stories from different outlets, at least one of them from the night's own published day, scored by the same arithmetic the grouping pass uses. A pair of addresses is one pair, however many item ids carry them |
 | Usable pair | A judged pair whose two readings, in file order and swapped, agree. Two agreed UNCLEAR readings are usable |
 | Lower bound threshold | The score at which the fitted same-story share reaches the lower target, marking the entry to the ambiguous range |
-| Upper bound threshold | A score. Above it pairs are fully similar: the judge almost always calls them the same story |
+| Upper bound threshold | A learned score where the fitted same-story share reaches the upper target. It is not the upper sampling center or a publication decision |
+| Assembly merge floor | The score-only cutoff in the prepared Assembly settings. It is the exact upper sampling center, not a learned threshold or a reporting cutoff |
 | Ambiguous range | The scores between the two thresholds, where the judge's answers are mixed |
 | Slice | A narrow range of scores that has its own sampling chance. The score range from -1 to 1 is cut into slices every night |
 | Bucket | A group of slices: `fully_dissimilar`, `lower_thin`, `middle_coarse`, `upper_thin`, `fully_similar` |
-| Thin slices | The straddling band of narrow slices within `draw.thin_band_half_width` on both sides of each threshold, clamped so each lightly sampled end keeps at least one `slice_width` slice |
+| Thin slices | Narrow slices in the two bands, each extending `draw.thin_band_half_width` either side of its center. The draw refuses bands that cannot leave each end at least one `slice_width` |
 | Coarse slices | The wider slices that fill the range between the two thin bands |
 | Lightly sampled ends | The two single-slice buckets outside the straddling thin bands (`fully_dissimilar` below the lower band, `fully_similar` above the upper band), sampled lightly as live checks on the judge |
 | Sampling chance | Usable pairs over available pairs, for one slice on one night: the chance a pair of that slice was both taken and usable |
 | Weight | One over the sampling chance. A usable pair stands for that many pairs of its slice |
-| Thresholds in force | The two thresholds a night's draw followed |
+| Thresholds in force | The raw references a draw followed: the learned lower threshold and the Assembly floor. In legacy draws, both were learned thresholds |
 | Share level | The fitted same-story share that defines a threshold. A threshold is the score where the curve reaches the configured share |
 | Evidence | The usable non-headline pairs that scored within 0.06 of a threshold over its adaptive window ending on the reviewed digest, read the way tonight's were |
 | Curve | The rise of the same-story share with the score, fitted to the evidence as a logistic curve with an intercept and a steepness |
@@ -67,8 +68,9 @@ in slowly, a step at a time, with every number behind the move written down.
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "sans-serif", "primaryColor": "#f8fafc", "primaryTextColor": "#1f2937", "primaryBorderColor": "#64748b", "lineColor": "#64748b", "textColor": "#1f2937", "clusterBkg": "#f8fafc", "clusterBorder": "#94a3b8", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart TD
   DAY[("Published day and the earlier days the window reaches")] --> PICK["pick-item-pairs<br/>Score the pairs, cut them into slices,<br/>take each slice's share, deal the shards"]
-  HIST[("threshold-history<br/>The newest recent row, else the configured starts")] --> PICK
-  PICK --> DRAW["Draw file<br/>One row a pair, judge columns empty"]
+  HIST[("threshold-history<br/>The learned lower value, else its configured start")] --> PICK
+  FLOOR["Assembly settings<br/>Exact score-only floor"] --> PICK
+  PICK --> DRAW["Draw CSV and declaration<br/>Pair rows and the exact grid"]
   KNOWN[("Known-answer pairs<br/>config/judges/content-similarity-canaries.json")] --> JUDGE
   DRAW --> JUDGE["judge-item-pairs, one job a shard<br/>Judge the known-answer pairs it was dealt, then read each drawn pair twice, summaries swapped the second time"]
   JUDGE --> VERDICTS["Verdict file<br/>The draw's rows with the judge's columns filled"]
@@ -78,9 +80,10 @@ flowchart TD
   READING --> FILE
   LEDGER --> REVIEW["review-thresholds, once a night, after the filing<br/>Fit each curve within the configured verdict window, then move or hold"]
   FILE -->|"this attempt's filed batch"| REVIEW
+  DRAW -->|"verified original draw and declaration"| FILE
   DRAW --> REVIEW
   READING --> REVIEW
-  REVIEW -->|"tomorrow's thresholds"| HIST
+  REVIEW -->|"learned thresholds and saved evidence"| HIST
 
   classDef stage fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#1f2937;
   classDef ledger fill:#eff6ff,stroke:#1d4ed8,stroke-width:1.5px,color:#1e3a8a;
@@ -94,7 +97,8 @@ Four stages, each a module that takes a file in and leaves a file out, run from
 by the judging stage and is described under [the known-answer pairs](#the-known-answer-pairs).
 
 - **Pick** ([pick_item_pairs.py](../../../backend/idhazh/stages/pick_item_pairs.py))
-  runs once a night in the planning job. It calls no model. It writes the draw file.
+  runs once in the planning job for each reviewed digest. It calls no model. It writes
+  the draw CSV and, for a ready draw, its exact sampling declaration.
 - **Judge** ([judge_item_pairs.py](../../../backend/idhazh/stages/judge_item_pairs.py))
   runs on each shard. It judges the known-answer pairs its shard was dealt, reads the rows
   its shard owns, writes the verdict file as it goes, and ships a reading of its own
@@ -103,17 +107,18 @@ by the judging stage and is described under [the known-answer pairs](#the-known-
   leaves the rows it had finished.
 - **File** ([file_pair_verdicts.py](../../../backend/idhazh/stages/file_pair_verdicts.py))
   runs once a night in the collecting job. It files the rows through the ledger door
-  and counts the readings the runners shipped. A night with a lost runner files the
-  rows the others returned.
+  and counts the readings the runners shipped. For a merge-floor draw it verifies
+  the returned rows against the original draw before filing. A lost runner is not
+  an integrity error: the rows the other runners returned still file.
 - **Review** ([review_thresholds.py](../../../backend/idhazh/stages/review_thresholds.py))
   runs in the collecting job right after the filing. It calls no model. It reads up to
   `thresholds.max_window_nights` of `pair-verdicts`. Each threshold's fit starts at
   `thresholds.window_nights` and expands separately until it reaches
-  `minimum_usable_pairs` or the cap. It uses the draw and this attempt's
-  exact filed batch for the sample readings, and the reports for runner and known-answer
-  readings. It uses the [full-pool histogram](#which-pairs-the-draw-can-take) carried by
-  preparation for drift. It files the threshold decisions and the readings in
-  `threshold-history`.
+  `minimum_usable_pairs` or the cap. It uses the verified original draw and this attempt's
+  exact filed batch for the sample and near-floor readings, and the reports for runner
+  and known-answer readings. It uses the [full-pool histogram](#which-pairs-the-draw-can-take)
+  carried by preparation for drift. It files learned threshold decisions, the sampling
+  declaration and readings in `threshold-history`.
 
 If the review fails, the night keeps its pair rows and has no threshold row. The
 scheduler reads `pair-verdicts` only, so it does not name the night again; the runners'
@@ -152,57 +157,57 @@ the fully similar end 8 to 22.
 
 ## The thresholds in force
 
-The draw follows two thresholds. It reads the days of `thresholds_lookback_days` before
-the night from `threshold-history` and takes the `threshold_after` columns of the newest
-row dated before the night. With no row in that window it follows the configured starts
-in `thresholds.lower_start` and `thresholds.upper_start`. A row of the night itself is
-never followed, so a re-run starts from where the first run started.
+The draw follows the learned lower threshold and the exact Assembly merge floor.
+It reads the days of `thresholds_lookback_days` before the night from `threshold-history`
+and takes `lower_threshold_after` from the newest row dated before the night. With no
+row it uses `thresholds.lower_start`. It never uses a row from the reviewed digest itself.
+The upper sampling reference is `settings.app.assemble.same_story.floor_min` on the
+preparing invocation, even when repairing an older digest. It is not the floor in that
+digest's `run.json`, the learned upper threshold, or `diagnostics.cutoff`.
 
 [`thresholds_in_force.py`](../../../backend/idhazh/similarity/thresholds_in_force.py)
-holds the rule, and names the days to read, so a reader of the ledger and the draw that
-follows it cannot disagree. Each pair row carries both thresholds in force, unrounded.
-The review files the row the next night follows, one a night, and it also uses the rule:
-it works out the thresholds the night should have followed and refuses to file when a
-night's rows name others, which is what a checkout that was not handed the history looks
-like ([why](#design-rationale)).
+names the days to read and resolves the learned starts for review. Review still takes the
+learned upper from `upper_threshold_after` or `thresholds.upper_start`; its fit, agreement
+at the learned upper, and `upper_threshold_before` and `upper_threshold_after` retain
+their meaning. Each pair row carries its two sampling references unrounded. Review checks
+the recorded lower reference against the same prior lookup, and refuses a mismatch instead
+of falling back to an apparently empty history ([why](#design-rationale)).
 
 ## The slices
 
-The two thresholds are rounded onto a grid of `draw.slice_width`, the lower one down and
-the upper one up, so the range between them is never narrower than they say. The grid is
-counted in whole slices, because `floor(0.58 / 0.01)` is 57 in floating point. Each
-threshold's thin band straddles `draw.thin_band_half_width` (0.06, a whole number of thin
-slices) on both sides of the rounded threshold, with outer edges clamped so each lightly
-sampled end (`fully_dissimilar` and `fully_similar`) always keeps at least one
-`slice_width` slice before -1 or 1:
+The lower threshold rounds down to the `draw.slice_width` grid. If the learned value
+is a floating-point rounding error below a grid line, that line is also its recorded
+sampling reference; other off-grid lower values stay unrounded on the pair rows. The
+learned value in history is not rewritten. The upper band has its
+own origin at the exact Assembly floor, so an off-grid floor shifts all its thin edges
+without moving the lower grid. Each band extends `draw.thin_band_half_width` on each side
+of its center. The coarse middle starts at the lower band's end and stops at the upper
+band's start, taking a shorter last slice if needed. Touching bands are legal and
+leave no middle. Preparation refuses a reversed score order, an overlap or either tail
+shorter than one `draw.slice_width`. It does not clamp, shift or switch to the learned
+upper threshold to make the draw fit.
 
-- `lower_band_start = max(-1.0 + slice_width, lower_grid - thin_band_half_width)`
-- `lower_band_end = lower_grid + thin_band_half_width`
-- `upper_band_start = upper_grid - thin_band_half_width`
-- `upper_band_end = min(1.0 - slice_width, upper_grid + thin_band_half_width)`
-
-Starts that leave the two straddling thin bands overlapping, or leave no room for a lightly
-sampled end, are refused when the file is read, by the same rounding the draw uses.
-
-At the committed starts of 0.70 and 0.93 (with `pair_budget = 150`, `bucket_weights = 5 / 20 / 10 / 60 / 5`, `thin_band_half_width = 0.06`, and `min_pairs_per_slice = 3`), the range from -1 to 1 is 23 slices:
+With the configured lower start of 0.70 and the committed Assembly floor of 0.85, the
+range from -1 to 1 has 21 slices at the configured budget of 150 and half-width of 0.06:
 
 | Bucket | Slices | Edges |
 | --- | ---: | --- |
 | `fully_dissimilar` | 1 | -1.00 to 0.64 |
 | `lower_thin` | 6 | six slices of 0.02 from 0.64 to 0.76, with 0.70 on an exact edge |
-| `middle_coarse` | 3 | 0.76 to 0.80, 0.80 to 0.84, 0.84 to 0.87 |
-| `upper_thin` | 12 | twelve slices of 0.01 from 0.87 to 0.99, with 0.93 on an exact edge |
-| `fully_similar` | 1 | 0.99 to 1.00 |
+| `middle_coarse` | 1 | 0.76 to 0.79, a remainder shorter than the configured 0.04 |
+| `upper_thin` | 12 | twelve slices of 0.01 from 0.79 to 0.91, with 0.85 on an exact edge |
+| `fully_similar` | 1 | 0.91 to 1.00 |
 
 A score on an edge belongs to the slice above it, and the top slice holds 1.0, which a
-shared headline scores outright. The last coarse slice is the remainder when the middle
-does not divide by `draw.coarse_slice_width`.
+shared headline scores outright. At an off-grid floor of 0.855, for example, the same
+0.06 half-width gives upper edges from 0.795 to 0.915, including 0.855; the lower end
+of the middle stays at 0.76.
 
 Multi-slice buckets (`lower_thin`, `middle_coarse`, `upper_thin`) auto-coarsen from their
 planned budget `B` (`DrawConfig.bucket_budgets()`) and `draw.min_pairs_per_slice`:
 
-- When a bucket's span has zero grid ticks (for example, `middle_coarse` when the
-  thresholds sit exactly two thin half-widths apart), it emits zero slices.
+- When a bucket's span is zero (for example, `middle_coarse` when the bands touch),
+  it emits zero slices.
 - When `B` is zero under a tiny `draw.pair_budget`, the bucket emits one full-span slice
   so the grid still partitions -1 to 1 contiguously, and the allocator assigns it zero
   pairs.
@@ -213,7 +218,7 @@ planned budget `B` (`DrawConfig.bucket_budgets()`) and `draw.min_pairs_per_slice
   `max_slices >= 2`, `[band_start, threshold_tick)` and `[threshold_tick, band_end)` are
   partitioned separately using the smallest divisor `step` of `half_ticks` such that
   `ceil(below_ticks / step) + ceil(above_ticks / step) <= max_slices` (falling back to one
-  full-span slice only when `B == 0` or `max_slices == 1`). Each threshold stays on an
+  full-span slice only when `B == 0` or `max_slices == 1`). Each center stays on an
   exact slice edge across budgets: with `5 / 20 / 10 / 60 / 5` and `min_pairs_per_slice = 3`,
   `upper_thin` stays `12 x 0.01` at budgets 80, 150 and 300, while `lower_thin` coarsens
   cleanly to `4 x 0.03` at 80, `6 x 0.02` at 150 and `12 x 0.01` at 300.
@@ -237,7 +242,7 @@ night's pairs in each slice and the budget, and gives each slice a whole number.
    Before sharing ceiling `B` across `k` slices, each slice pool is capped at
    `ceil((B / k) * draw.slice_overflow_factor)`. At the committed `1.5`, a sibling slice
    can absorb up to 1.5x the bucket's average share when neighbors are sparse (12 in
-   `upper_thin`, 8 in `lower_thin` and `middle_coarse` at 150 pairs) without exceeding `B`.
+   `upper_thin` and 8 in `lower_thin` at 150 pairs) without exceeding `B`.
 
 At the committed settings, on a night where every slice holds at least its share, the 150
 pairs fall like this:
@@ -246,11 +251,11 @@ pairs fall like this:
 | --- | --- | ---: |
 | `fully_dissimilar` | 8 | 8 |
 | `lower_thin` | 5, 5, 5, 5, 5, 5 | 30 |
-| `middle_coarse` | 5, 5, 5 | 15 |
+| `middle_coarse` | 15 | 15 |
 | `upper_thin` | 8, 8, 8, 8, 8, 8, 7, 7, 7, 7, 7, 7 | 90 |
 | `fully_similar` | 7 | 7 |
 
-Because `slice_grid` auto-coarsens every funded multi-slice bucket to at most `B` slices,
+Because the grid auto-coarsens every funded multi-slice bucket to at most `B` slices,
 any `draw.pair_budget >= 1` produces a drawable grid where every non-empty slice in a
 funded bucket gets at least one pair. `allocate` still refuses a mismatched, uncoarsened
 slice list whose non-empty slices exceed a funded bucket's ceiling, so a slice is never
@@ -305,7 +310,7 @@ declared in
 | Identity | `date`, `run_id`, `work_part_index`, `pair_key`, `left_url_key`, `right_url_key` |
 | The score | `similarity_score`, `cosine`, `headline`, `scorer_model`, `cosine_weight`. Both scores run from -1 to 1 |
 | The slice | `bucket`, `slice_low`, `slice_high`, `slice_pairs_available`, `slice_pairs_judged`, `slice_pairs_usable`, `sampling_chance` |
-| The thresholds in force | `lower_threshold_in_force`, `upper_threshold_in_force`, unrounded |
+| Raw sampling references | `lower_threshold_in_force`, `upper_threshold_in_force`, unrounded. The latter is the prepared Assembly floor on new draws and the learned upper threshold on legacy draws |
 | The judge | `verdict`, `verdict_swapped`, `readings_agree`, `first_token_margin`, `judge_model`, `prompt_digest`, `grammar_digest`, `decode_seconds`, `judge_temperature`, `grammar_applied`, `first_token_probabilities`, `thinking_spans`, `judge_policy_version` |
 | The tuning | `config_versions`: one JSON text naming each config file the night read and its revision date |
 
@@ -611,10 +616,12 @@ moving out, `narrowing_step` (0.01) when moving in, and `far_gap_step` (0.02) ei
 way when the gap is over `far_gap` (0.04). A gap smaller than its step is taken whole.
 
 Three limits come after the step: the lower threshold stops at `lowest_lower_threshold`
-(0.50), the upper at `highest_upper_threshold` (0.99), and neither comes closer to the
-other than `smallest_gap` (0.12), which is what keeps tomorrow's draw drawable. The lower
-threshold is limited by where the upper one stands now and the upper one by where the
-lower one ends up, so the lower threshold has first claim on the room between them.
+(0.50), the upper at `highest_upper_threshold` (0.99), and `smallest_gap` (0.12 with two
+0.06 half-widths) limits inward moves. The lower threshold stays that far from the
+stricter of the learned upper before the move and the prepared Assembly floor. The
+learned upper stays that far from the resulting lower threshold. This preserves space
+for the next draw if the floor is unchanged; it does not put the learned upper on
+the floor or change Assembly. A legacy draw uses only the learned upper for this limit.
 **A limit only ever shortens a move.** A threshold that already stands outside a limit,
 because a setting changed under it, is not pushed back: it does not move that way, and
 the move is cut to nothing. `move_limited_by` names the last limit that changed the move.
@@ -723,8 +730,10 @@ a night nothing ran from one that ran and lost everything.
 | The lightly sampled ends | `above_upper_pairs_available`, `above_upper_pairs_usable`, `above_upper_same_story_estimated`, `below_lower_pairs_available`, `below_lower_pairs_usable`, `below_lower_different_story_estimated` |
 | The runners | `runners_expected`, `runners_reported`, `pairs_dealt`, `pairs_valid`, `pairs_agreed`, `pairs_unreadable`, `pairs_refused`, `pairs_abandoned`, `disagreement_rate`, `unclear_rate`, `decode_seconds_total`, `decode_seconds_slowest_runner`, `canary_answers` |
 | Attempt coverage | `sample_status`, `pairs_drawn`, `pairs_returned`, `slice_outcomes` |
+| Draw provenance and near-floor evidence | `draw_sampling`, `merge_floor_support` |
+| Optional Judge advice for a later draw | `judge_feedback` |
 | Agreement at the reporting cutoff | `evaluated_cutoff`, `sample_tp`, `sample_fp`, `sample_fn`, `sample_tn`, `sample_precision`, `sample_recall`, `cutoff_brier_score`, `sample_f0_5` |
-| Agreement at the upper bound used for the draw | `upper_cutoff_sample_size`, `upper_cutoff_false_match_share`, `upper_cutoff_brier_score` |
+| Agreement at the learned upper bound before review | `upper_cutoff_sample_size`, `upper_cutoff_false_match_share`, `upper_cutoff_brier_score` |
 | Ranked agreement | `sample_average_precision`, `sample_precision_at_recall_90`, `sample_recall_90_cutoff`, `sample_recall_at_recall_90_cutoff` |
 | Agreement with the known-answer key | `canary_expectations`, `canary_kappa_pairs`, `canary_kappa` |
 | Full-pool score drift | `score_pool_histogram`, `score_drift_baseline`, `score_drift_status`, `score_psi`, `score_wasserstein_distance`, `score_ks_distance` |
@@ -767,8 +776,9 @@ a night nothing ran from one that ran and lost everything.
 - **The cutoff and ranking readings measure agreement, not accuracy.** Only pairs with
   two YES answers or two NO answers count, once each and with both tails included. A
   score equal to the cutoff predicts YES. Hard-decision Brier is the share of these
-  binary decisions that differ from the judge. The upper bound's wrong-match share
-  divides its disagreeing YES predictions by all its YES predictions. F0.5 gives
+  binary decisions that differ from the judge. The learned upper bound's wrong-match
+  share divides its disagreeing YES predictions by all its YES predictions, always at
+  `upper_threshold_before`, even when sampling used a different score. F0.5 gives
   precision more weight than recall. Average precision and precision at 90% recall
   take whole groups of equal scores, without interpolation.
   A reading without a denominator stays empty. None of these readings moves a threshold
@@ -817,12 +827,67 @@ a night nothing ran from one that ran and lost everything.
   within one millionth, so a writer rounds none of them below six decimal places.
 
 The [Judgement Console](console.md#judgement-draws-the-published-merges-and-the-holdout-labels)
-draws the packed sample coverage, answers by drawn range, and full-pool PSI.
+draws the packed sample coverage, selected draw histogram, answers by drawn range,
+and full-pool PSI.
 Select a digest to see the cutoff comparisons, drift baseline, prior-fit
 calibration and known-answer results from its newest recorded Council run and
 attempt. A digest can have calibration or known-answer results without a PSI
 measurement. The diagnostics describe agreement with the judge and changes in
 the input mix; they neither measure human accuracy nor change published groups.
+
+### Saved draw and feedback
+
+The [schema guide](../contracts/schemas.md#recursive-ledger-types) declares the
+compact fields. Preparation writes one `.draw-sampling.json` beside the ready
+`.merge-floor.csv`: the exact UTC digest, Council run and attempt, floor, raw lower
+threshold and grid anchor, configured half-width and budget, and all realized slice
+intervals including empty or unfunded ones. The same grid feeds selection. The Council
+checks the size and SHA-256 of both files and binds its receipt to the invocation and
+build revision. There is no sidecar for a header-only draw that has no work.
+
+Settlement opens only the declared paths. A ready `.merge-floor.csv` without the
+declaration, a changed or unreadable file, or a declaration for the wrong invocation
+is refused. Before filing pair verdicts, settlement checks the complete original CSV:
+each row names the exact raw centers, falls into its declared half-open slice and
+agrees with that slice's original draw count. Every return must match an original
+pair, score, shard, slice, counts and sampling references. Missing returns are
+allowed but cannot replace the original draw. Review checks the recorded lower
+threshold against the learned prior before filing the threshold row. It stores the
+verified declaration as `draw_sampling` rather than rebuilding the grid or rereading
+the Assembly floor.
+
+Only a receipt for the legacy `.csv` task without a sampling declaration uses the
+old two-learned-threshold check. Its saved `*_threshold_before` values identify the
+historical sampling references, not an Assembly floor. An unlisted file at the
+right address cannot make a new draw valid, and an older draw does not acquire a floor
+from current settings.
+
+`merge_floor_support` counts usable pairs strictly below and at or above the recorded
+floor, within `thresholds.near_threshold_width`. It uses the same bounded adaptive
+selector as the fits, with only the exact attempt's filed batch for the reviewed
+digest and the ordinary ledger read for prior dates in the configured window. The
+newest row per pair wins before filtering. The model, prompt, grammar, scorer, weight
+and policy must match this attempt; split readings and headline overrides do not count,
+but two agreeing UNCLEAR readings do. `first_date` and `nights_used` name the dates
+that actually contributed. With an available comparison and no qualifying pair,
+both counts are zero, `first_date` is null, and no nights contributed. Without an
+exact filed return from which to establish the comparison, the support cell is null.
+These are coverage counts, not a pass threshold, a recommendation or a measure of
+how many groups Assembly got right.
+
+When feedback writing is enabled, reconstruct frozen exclusions only from the
+named discovery and successful confirmation inputs. The proposal attempt ends
+discovery but is not a later confirmation. Discovery includes attempts whose
+newer rows displaced older readings, not just attempts with surviving pairs.
+The [feedback chronology check](../contracts/schemas.md#recursive-ledger-types)
+keeps any later digest, Council run or retry out of an earlier row's inputs.
+An attempt id is not a content hash: the ledger can settle a second write for the
+same unit and attempt to the later file, and compaction can drop a superseded copy.
+Check the saved digest against the canonical typed replay inputs before reusing a
+proposal. Equivalent compaction can still verify. If retention, replacement or
+incompatible readings prevent verification, preserve the saved record, hold with a
+reason and use the ordinary draw. Never substitute newer rows or infer membership
+from the totals. Assembly reads neither feedback nor recommendations.
 
 ## Which nights the judge is behind on
 
@@ -854,12 +919,12 @@ nothing below 0.88 had been judged.
 | Key | Default | What it sets |
 | --- | ---: | --- |
 | `draw.pair_budget` | 150 | Maximum live pairs a night. Sparse nights may draw fewer. The judge refuses a full budget its shards cannot finish inside the council's window |
-| `draw.slice_width` | 0.01 | Thin slice width, and the grid every edge sits on |
-| `draw.thin_band_half_width` | 0.06 | Half-width on each side of each threshold covered by its straddling thin band, a whole number of thin slices |
+| `draw.slice_width` | 0.01 | Thin slice width, spacing of the lower grid and the floor-relative upper grid, and the minimum width of either tail |
+| `draw.thin_band_half_width` | 0.06 | Half-width either side of each sampling center, a whole number of thin slices |
 | `draw.coarse_slice_width` | 0.04 | Coarse slice width, a whole number of thin slices |
 | `draw.bucket_weights` | 5, 20, 10, 60, 5 | Relative weights for `fully_dissimilar`, `lower_thin`, `middle_coarse`, `upper_thin` and `fully_similar` |
 | `draw.slice_overflow_factor` | 1.5 | Multiplier on each bucket's average per-slice share (`ceil((B / k) * factor)`) capping sibling absorption inside a bucket |
-| `draw.min_pairs_per_slice` | 3 | Target minimum planned pairs per slice in funded multi-slice buckets; smaller budgets coarsen slice steps automatically while keeping thresholds on exact edges |
+| `draw.min_pairs_per_slice` | 3 | Target minimum planned pairs per slice in funded multi-slice buckets; smaller budgets coarsen slice steps while retaining the centers as edges when two slices fit |
 | `draw.thresholds_lookback_days` | 14 | How old the newest threshold-history row may be |
 | `request_timeout_minutes` | 30 (preset if omitted) | Wait per inference POST, including a reasoning or verdict request. Template and tokenizer probes keep the preset's wait |
 | `diagnostics.cutoff` | 0.87 | Score compared with the sampled judge answers; does not change the draw or publication |
@@ -868,17 +933,17 @@ nothing below 0.88 had been judged.
 | `diagnostics.score_psi_share_floor` | 0.000001 | Minimum bin share before renormalizing for PSI only |
 | `diagnostics.probability_bins` | 10 | Equal-width probability bins for ECE |
 | `diagnostics.fit_pair_limit` | 1050 | Most keys kept in an exact upper fit proof; larger fits are still used normally |
-| `thresholds.lower_start`, `thresholds.upper_start` | 0.70, 0.93 | The thresholds when no recent row sets them |
+| `thresholds.lower_start`, `thresholds.upper_start` | 0.70, 0.93 | The learned thresholds when no recent row sets them; only the lower is a sampling reference |
 | `thresholds.lower_share_level`, `thresholds.upper_share_level` | 0.25, 0.90 | The fitted same-story shares at the lower and upper thresholds; neither is a draw weight or the publication floor |
 | `thresholds.window_nights`, `thresholds.max_window_nights` | 7, 14 | Minimum and maximum UTC nights of `pair-verdicts` the adaptive evidence window uses, including the reviewed digest's date (when `max_window_nights` is null, fixed at `window_nights`) |
-| `thresholds.near_threshold_width` | 0.06 | How far either side of a threshold a non-headline pair may score and still be evidence for it |
+| `thresholds.near_threshold_width` | 0.06 | How far either side of a learned threshold or recorded floor a non-headline pair may score and still be evidence for it |
 | `thresholds.minimum_usable_pairs` | 240 | The fewest usable pairs near a threshold a night may act on |
 | `thresholds.ignore_range` | 0.01 | A gap this small or smaller is not acted on |
 | `thresholds.nights_running_required` | 2 | Nights in a row a gap must stand before a threshold moves |
 | `thresholds.widening_step`, `thresholds.narrowing_step` | 0.02, 0.01 | The most a threshold moves in a night, out and in |
 | `thresholds.far_gap`, `thresholds.far_gap_step` | 0.04, 0.02 | A gap over the first takes the second, in either direction |
 | `thresholds.lowest_lower_threshold`, `thresholds.highest_upper_threshold` | 0.50, 0.99 | The furthest each threshold may go |
-| `thresholds.smallest_gap` | 0.12 | The least distance between the thresholds: twice `draw.thin_band_half_width` so the two straddling thin bands never overlap |
+| `thresholds.smallest_gap` | 0.12 | Minimum spacing for inward moves; at least twice `draw.thin_band_half_width`. The learned lower is limited by both the learned upper and the prepared floor |
 | `thresholds.pull_start_steepness`, `thresholds.pull_spread` | 24.6, 8.0 | Where the curve's steepness is pulled until history exists, and how loosely |
 | `thresholds.pull_window_nights`, `thresholds.pull_minimum_nights` | 28, 7 | The nights of steepness the pull centre is the median of, and the fewest it needs |
 
@@ -889,7 +954,8 @@ more nights than its window holds; the far gap must be above the ignore range an
 no smaller than either near step; each limit must leave the draw room for a thin slice of
 the lightly sampled end beyond it; the smallest gap must be at least twice
 `draw.thin_band_half_width`; and the starts must sit inside the limits and at least the
-smallest gap apart.
+smallest gap apart. These Judge settings are checked on load; fitting both bands to
+the actual Assembly floor and learned lower is a separate check at preparation.
 
 The known-answer pairs have a file of their own,
 [config/judges/content-similarity-canaries.json](../../../config/judges/content-similarity-canaries.json),
@@ -898,6 +964,20 @@ names both files. It holds no tunable number. The list limits and metadata rules
 under [the known-answer pairs](#the-known-answer-pairs).
 
 ## What to read after the first nights
+
+On the first ordinary scheduled Council attempt after a sampling change, open
+`council-selection-<anchor-date>` from the planning job. For the reviewed UTC digest,
+read `runs/<run-id>/<attempt>/<digest>/preparation/content-similarity-judge/receipt.json`
+and follow its declared CSV and `.draw-sampling.json`. Match the recorded floor to
+`assemble.same_story.floor_min` at the receipt's build revision. Check the realized
+upper endpoints against the saved half-width and the number of CSV rows against
+the drawn slice counts. Then read that digest, run and attempt in the
+`state/raw/content-similarity-judge/threshold-history/` ledger partition or its
+packed exact-attempt detail. Compare `draw_sampling`, `slice_outcomes` and
+`merge_floor_support` with the original draw and the returns carried by that attempt's
+shards. If support is missing or zero, check exact filed returns, their meaning
+stamp and the contributing dates before interpreting it. If preparation was refused,
+read the geometry error in the planning job; do not dispatch a writing run to test it.
 
 The first real nights settle the `draw` settings, which rest on one replay of eight nights,
 and the `thresholds` settings, which rest on a simulation. Each row is one reading, when to
@@ -961,25 +1041,22 @@ each slice at `ceil((B / k) * draw.slice_overflow_factor)`, and auto-coarsening 
 multi-slice buckets from `draw.min_pairs_per_slice` make every ceiling and slice count
 scale from config with no fixed pair floor or crash at small budgets.
 
-**The grid rounds outward and thin bands straddle both sides of each threshold.** A
-threshold between two grid lines would otherwise split a slice. Rounding the lower
-threshold down and the upper one up keeps the ambiguous range at least as wide as the
-thresholds say, while straddling `thin_band_half_width` on both sides of each threshold
-gives the logistic fitter balanced support above and below the crossing point instead of
-extrapolating outward from one side. Clamping the outer thin-band edges to `-1 + slice_width`
-and `1 - slice_width` guarantees both lightly sampled ends keep at least one slice and
-never cross their threshold, which the contract checks. Partitioning below and above the
-threshold separately during auto-coarsening keeps each threshold on an exact slice edge
-whenever the bucket funds at least two slices.
+**The upper band measures the score at which Assembly acts.** Rounding its center to
+the old grid would move observations away from a real publication decision whenever
+the floor falls between those lines. The floor is the upper origin and the lower
+band stays on its own grid. The coarse middle can shorten its last slice or disappear,
+so neither band needs to move. A complete partition with room at each end is a
+preparation requirement: changing a band to avoid a refusal would give the collector
+a different experiment from the one requested.
 
 **Upper-first budget weighting and a bounded adaptive evidence window.**
-Finding an accurate upper bound for same-story matching is the primary role of this judge,
-so `upper_thin` receives 60 percent of `draw.pair_budget` (`5 / 20 / 10 / 60 / 5`). That
-gives `upper` more chances to fill its minimum window than `lower` (20 percent).
-Either side can expand backward day by day to the [configured cap](#settings). On a sparse
-night it can still fall short. Because stopping depends only on the usable count and the
-cap is configured, sparse checkouts remain bounded (Guardrail #12) and fits never use the
-balance of YES and non-YES answers to choose their window length.
+The draw spends 60 percent of its planned budget near the Assembly floor and 20 percent
+near the lower threshold (`5 / 20 / 10 / 60 / 5` across all five buckets). These shares
+are unchanged from the legacy draw; the upper coverage now follows the publication
+question, not the learned upper estimate. The near-floor count and each learned fit
+can expand backward day by day to the [configured cap](#settings) and can still be
+short on a sparse night. Stopping depends on usable count, not the balance of YES
+and non-YES answers, and uses the same bounded ledger input (Guardrail #12).
 
 **Identical-headline overrides stay out of cosine fits.** A shared headline scores 1.0
 outright regardless of its cosine, so pooling `headline=True` rows into `evidence_near`
@@ -994,9 +1071,9 @@ Usable over available is true of the rows that exist.
 
 **A partly judged night is filed, not held.** The chance already absorbs a lost runner,
 and holding the night back would delete the evidence of the units that did run to record
-the one that did not. The collecting job refuses only a row that is not the night's own,
-because the ledger door would file a foreign row under its own date and let its own run
-id stand, and a foreign row would skew its slice's chance unseen.
+the one that did not. A foreign row or a return that changes its score, slice or
+sampling center is not a lost return: filing it would skew its slice's chance, so
+the collecting job refuses it.
 
 **A re-run judges the whole night again, and a re-run that judges only what it lacks is not
 built.** A second run of a night draws the same pairs and puts all of them to the judge
@@ -1087,24 +1164,20 @@ opening the raw files filed after it. A night the judge repairs is such a day. T
 before it are read through the door, and the scheduler opens each window day's raw files
 too, so a repaired night is not named again.
 
-**The review checks the history it read against the thresholds the draw followed.** The
-collecting job reads from a sparse checkout, and the loaders read the days they find: a
-day the checkout was not told about is a shorter window and no error. A silently short
-history would put both thresholds back at the configured starts and file the night as if
-that were where they stood. Every row of a draw names the thresholds it followed, so the
-review refuses to file when the rule, applied to the history it read, gives others. The
-declaration the sparse checkout is handed is built from the same days the loaders read,
-by one function, and a test reads the review's input from a copy that holds only the
-declared files.
+**The review checks the learned lower prior against the verified draw.** The collecting
+job reads a sparse checkout. A missing history day could silently restore the configured
+lower start, so review refuses a lower threshold that differs from preparation's
+declaration. It checks both learned centers for a genuine legacy draw. The same function
+names the bounded days for the sparse checkout and for review; a test reads the review's
+input from a copy holding only those named files.
 
 **A held night still files its row.** The newest row inside the lookback sets the
 thresholds, so a night that holds files one, and the thresholds never fall back to the
-configured starts while nights keep running. Two things follow. Editing `lower_start` or
-`upper_start` changes nothing for a judge with a row in the last 14 days. And a change to
-`thin_band_half_width` or `smallest_gap` that leaves the draw less room than the
-thresholds already in the history take makes the draw refuse every night until the history
-is cleared, which an operator does by pruning the newest 14 days of `threshold-history`
-with [the named prune](../../how-to/prune-a-collection.md#prune-a-range-of-days-out-of-a-ledger).
+configured starts while nights keep running. Editing `lower_start` or `upper_start`
+does not replace a learned value inside the configured lookback (14 days by default).
+Changing the floor or half-width can make the prepared geometry invalid even with
+valid learned history. Inspect the prepared settings and last learned lower before
+changing either; a new Judge start alone cannot repair an invalid Assembly floor.
 
 **A window whose answers are all alike holds as `fit_failed`, and nothing else is invented
 for it.** When the lower threshold starts too far below the true point, every pair beside

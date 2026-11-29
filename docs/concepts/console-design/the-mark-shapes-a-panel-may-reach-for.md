@@ -1,6 +1,6 @@
 # The mark shapes a panel may reach for
 
-**Last Updated**: 2026-11-24
+**Last Updated**: 2026-11-29
 
 Chart types, the house style they draw with, five named mark shapes and
 three panel-level controls. **A panel is built from one chart type, and a mark
@@ -48,6 +48,13 @@ a listed type with no module both fail the build.
 | 11 | `scoreIntervals` | where a saved draw sat on the score scale, and what its draw contained | interval edges, support or the applied bounds have been inferred from returns | Susan | `ScoreIntervals.svelte` |
 | 12 | `diagnosticGrid` | which intersections have the most of a measured outcome | rows or columns do not share their declared denominator, or missing cells look like a measured zero | Susan | `DiagnosticGrid.svelte` |
 | 13 | `precisionRecall` | which trade-offs the observed scores support at a cutoff | pooled cohorts or interpolated points would be mistaken for observed cutoffs | Susan | `PrecisionRecall.svelte` |
+| 14 | `drawSliceDistribution` | where one attempt actually drew its pairs | unequal score widths are given unadjusted count heights, or selected-attempt counts have not been verified | Saved draw geometry | `frontend/src/routes/console/judgement/JudgeDrawHistogram.svelte` |
+
+A drawn-score histogram uses the saved interval widths and divides each share by its
+interval width for height. A coarse interval must not look heavier than a fine one
+with the same number of draws. Zoom keeps a single linear score scale and names the
+omitted draws; it does not change the denominator. The [Judgement panel](../../architecture/publishing/console.md#judgement-draws-the-published-merges-and-the-holdout-labels)
+owns its provenance markers and availability states.
 
 Five rules hold every type.
 

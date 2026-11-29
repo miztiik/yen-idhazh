@@ -615,7 +615,8 @@ class AppearanceConfig(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "additive; absent archive controls and console_style blocks/leaves use "
-                "declared defaults, including measurement, memory scale and Operations colors; "
+                "declared defaults, including measurement, memory scale, Operations and "
+                "draw colors; "
                 "absent story comparison color settings use declared defaults; "
                 "style arrays replace whole; numeric console frame "
                 "maxima retain their caps and null selects the full window; "
@@ -625,6 +626,11 @@ class AppearanceConfig(Contract):
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-11-29",
+            change="Add theme fills for the Judge's drawn-score bands.",
+            why="Older appearance files inherit the fills without changing other charts.",
+        ),
         ChangelogEntry(
             version="2026-11-27",
             change="Add theme fills for ordinary and signed story comparisons.",
@@ -639,11 +645,6 @@ class AppearanceConfig(Contract):
             version="2026-11-22",
             change="Add light and dark endpoints for the available-memory scale.",
             why="Older configs use defaults without changing any other chart colors.",
-        ),
-        ChangelogEntry(
-            version="2026-11-20",
-            change="Separate ordinary console measurements from category colors.",
-            why="Past configs use the default measurement color and keep explicit categories.",
         ),
         ChangelogEntry(
             version="2026-09-30",

@@ -78,14 +78,14 @@
 							<dd>Hard-decision Brier: {brier(detail.cutoff_brier_score, cutoff.binary)}.</dd>
 						</div>
 						<div>
-							<dt>Upper bound used for the draw: {score(detail.upper_threshold_before)}</dt>
+							<dt>Learned upper bound before review: {score(detail.upper_threshold_before)}</dt>
 							<dd>Wrong-match share: {rate(detail.upper_cutoff_false_match_share, judgeNumber(detail.upper_cutoff_sample_size),
 								'no agreed YES or NO pairs at or above this bound')}.</dd>
 							<dd>Hard-decision Brier: {brier(detail.upper_cutoff_brier_score, cutoff.binary)}.</dd>
 						</div>
 					</dl>
 				{:else}
-					<p>{sampleNote} Upper bound used for the draw: {score(detail.upper_threshold_before)}.</p>
+					<p>{sampleNote} Learned upper bound before review: {score(detail.upper_threshold_before)}.</p>
 				{/if}
 			</section>
 		{/if}

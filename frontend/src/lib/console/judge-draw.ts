@@ -1,9 +1,13 @@
 /** What was actually drawn, and which recorded score bounds were in force? */
 import type { Row } from '../data/slice-shapes';
-import { judgeCount, judgeCoverage, judgeCutoff, judgeNumber, judgeSlices, type SliceOutcome } from './judge-observations';
+import {
+	judgeCompact, judgeCount, judgeCoverage, judgeCutoff, judgeIdentity, judgeNumber, judgeObject, judgeSlice,
+	judgeSlices, matchesJudgeAttempt, PAIR_BUCKETS, type DrawSlice, type SliceOutcome
+} from './judge-observations';
 
 export const SCORE_MIN = -1;
 export const SCORE_MAX = 1;
+const DRAW_SAMPLING_VERSION = '2026-11-29';
 
 export function judgeScore(value: unknown): number | null {
 	const n = judgeNumber(value);
@@ -25,15 +29,59 @@ export function drawBounds(lower: unknown, upper: unknown): DrawBounds | null {
 	return lo !== null && hi !== null && lo < hi ? { lower: lo, upper: hi } : null;
 }
 
+function drawSamplingOf(row: Row | null) {
+	const saved = judgeCompact(row?.draw_sampling);
+	if (row === null || saved === null) return null;
+	const { version, merge_floor, lower_threshold, lower_anchor, half_width, pair_budget, slices, feedback_source } = saved;
+	const identity = judgeIdentity(saved);
+	const bounds = drawBounds(lower_threshold, merge_floor);
+	const anchor = judgeScore(lower_anchor), half = judgeScore(half_width), budget = judgeCount(pair_budget);
+	if (version !== DRAW_SAMPLING_VERSION || identity === null || !matchesJudgeAttempt(row, identity) ||
+		identity.run.slice(0, 10) < identity.date ||
+		bounds === null || anchor === null || half === null || half <= 0 ||
+		budget === null || budget === 0 || !Array.isArray(slices) || slices.length > budget + PAIR_BUCKETS.length ||
+		feedback_source != null && !priorFeedback(feedback_source, identity.date)) return null;
+	const grid: DrawSlice[] = [];
+	for (const entry of slices) {
+		const slice = judgeSlice(entry), prior = grid.at(-1);
+		if (slice === null || prior && (prior.high !== slice.low ||
+			PAIR_BUCKETS.indexOf(prior.bucket) > PAIR_BUCKETS.indexOf(slice.bucket))) return null;
+		grid.push(slice);
+	}
+	const first = grid[0], last = grid.at(-1);
+	const lower = grid.filter((slice) => slice.bucket === 'lower_thin');
+	const upper = grid.filter((slice) => slice.bucket === 'upper_thin');
+	if (first?.low !== SCORE_MIN || last?.high !== SCORE_MAX ||
+		first.bucket !== 'fully_dissimilar' || last.bucket !== 'fully_similar' ||
+		!lower.length || !upper.length || !(lower[0].low < anchor && anchor <= bounds.lower &&
+			bounds.lower < lower[lower.length - 1].high) ||
+		!(upper[0].low < bounds.upper && bounds.upper < upper[upper.length - 1].high)) return null;
+	return { bounds, lowerAnchor: anchor, budget, slices: grid };
+}
+
+function priorFeedback(value: unknown, date: string): boolean {
+	const source = judgeObject(value);
+	const identity = source === null ? null : judgeIdentity(source);
+	return identity !== null && identity.run.slice(0, 10) >= identity.date && identity.date < date;
+}
+
 export function drawOf(row: Row | null) {
-	const bounds = drawBounds(row?.lower_threshold_before, row?.upper_threshold_before);
+	const learned = drawBounds(row?.lower_threshold_before, row?.upper_threshold_before);
 	const decided = drawBounds(row?.lower_threshold_after, row?.upper_threshold_after);
 	const drawn = judgeCount(row?.pairs_drawn), returned = judgeCount(row?.pairs_returned);
 	const saved = row?.sample_status === 'measured' ? judgeSlices(row.slice_outcomes) : null;
-	const slices = saved !== null && saved.every((slice) => slice.drawn > 0) &&
+	const sampling = drawSamplingOf(row);
+	const invalidSampling = row?.draw_sampling != null && (sampling === null || (drawn ?? 0) > sampling.budget);
+	const bounds = invalidSampling ? null : sampling?.bounds ?? learned;
+	const grid = sampling === null ? null : new Map(sampling.slices.map((slice) => [slice.low, slice]));
+	const slices = !invalidSampling && saved !== null && saved.every((slice) => {
+		if (grid === null) return true;
+		const declared = grid.get(slice.low);
+		return declared?.bucket === slice.bucket && declared.high === slice.high;
+	}) &&
 		saved.reduce((n, slice) => n + slice.drawn, 0) === drawn &&
 		saved.reduce((n, slice) => n + slice.drawn - sliceParts(slice).missing, 0) === returned ? saved : null;
-	return { bounds, decided, drawn, returned, slices };
+	return { bounds, learned, decided, drawn, returned, slices, sampling, invalidSampling };
 }
 
 export type JudgeDraw = ReturnType<typeof drawOf>;

@@ -1,6 +1,6 @@
 # Data Growth
 
-**Last Updated**: 2026-10-23
+**Last Updated**: 2026-11-29
 
 What this repository requires of work whose cost rises as the archive grows,
 where each family of that work is heading, and the shortcuts that look like an
@@ -80,15 +80,20 @@ a cached reader's compatibility without saying so is not.
 Ordinary console panels use the consented compact files staged from `state/`.
 The Data explorer reads the committed registry and selected compact indexes and
 their named files from `ledger.archive_base_url`; an explicitly empty address
-selects site fixtures. It never reads raw files or falls back to a site copy
-after a repository error. New raw rows become available to the explorer after
-compaction, and Refresh fetches that current packed state without a site rebuild.
+selects site fixtures. When `ledger.live_base_url` is set, the explorer also
+overlays settled intraday Parquet files listed in `live/index.json` from the
+single-commit `live-telemetry` orphan branch for days strictly newer than each
+ledger's compact coverage, bounded by `ledger.live_max_tail_days` (see
+[live telemetry snapshots](../architecture/publishing/live-telemetry.md)). It
+never reads `state/raw/` directly or falls back to a site copy after a
+repository error, and Refresh fetches the latest packed and live state without
+a site rebuild.
 
-The explorer reads only the selected ledgers and the files their indexes name.
-Its configured date reach, candidate-file limit and fetch-byte ceiling bound a
-question. The site copy remains bounded by the widest console window, anchored
-on each ledger's newest packed day. Neither path walks raw-day directories or
-stages raw writer files.
+The explorer reads only the selected ledgers and the files their compact and
+live indexes name. Its configured date reach, candidate-file limit and
+fetch-byte ceiling bound both tiers together. The site copy remains bounded by
+the widest console window, anchored on each ledger's newest packed day. Neither
+path walks raw-day directories or stages raw writer files.
 
 | Concern | The rule | What retires the old path |
 | --- | --- | --- |
