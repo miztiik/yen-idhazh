@@ -333,7 +333,7 @@ def test_draw_bucket_budgets_splits_by_largest_remainder_and_deterministic_ties(
     assert (defaulted.slice_overflow_factor, defaulted.min_pairs_per_slice) == (1.0, 1)
 
     raw_thresholds = committed("thresholds")
-    assert ThresholdsConfig.model_validate(raw_thresholds).effective_max_window_nights == 28
+    assert ThresholdsConfig.model_validate(raw_thresholds).effective_max_window_nights == 14
     raw_thresholds.pop("max_window_nights")
     fixed_window = ThresholdsConfig.model_validate(raw_thresholds)
     assert fixed_window.max_window_nights is None
