@@ -1,6 +1,8 @@
 /** Keep first discovery global by URL key across the named planner inputs. */
 import { resolve } from "node:path";
-import { DiscoveredArticleRowContract, DiscoveredArticleRowSchema } from "@idhazh/common-contracts";
+import {
+  CompactIndexSchema, compactPeriods, DiscoveredArticleRowContract, DiscoveredArticleRowSchema, PeriodSchema,
+} from "@idhazh/common-contracts";
 import type { DiscoveredArticleRow } from "@idhazh/common-contracts";
 import { persistLedger, regularPlannerPath } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, LedgerSettings } from "@idhazh/ledger-file-writer";
@@ -9,11 +11,12 @@ import type { LedgerDayInput } from "../config/service-settings";
 import { requiredUtcDays } from "../utc-instant";
 import type { RunContext } from "../resolve-run-context";
 import type { StageLogger } from "../logging/structured-logger";
-import { readPlannerDay, createPlannerHistoryCache } from "./read-planner-history";
+import { readPlannerDay, createPlannerHistoryCache, readHistoryJson } from "./read-planner-history";
 import { readPlannerParquet } from "./read-planner-parquet";
 import { mapPool } from "../harvest-feeds/harvest-pool";
 import { defaultDayInput } from "./named-days";
 import { classifyPlannerHistoryGap } from "./planner-history-gap";
+import { LedgerHistoryReadError } from "./ledger-history-error";
 
 export function parseDiscoveredDays(days: readonly LedgerDayInput[]): LedgerDayInput[] {
   const parsed = days.map(day => LedgerDayInputSchema.parse(day));
@@ -31,6 +34,39 @@ export function foldDiscoveryHistory(rows: readonly DiscoveredArticleRow[]) {
   }
   return [...known.values()].sort((a, b) => a.url_key.localeCompare(b.url_key));
 }
+
+async function readDiscoveryCoverage(
+  root: string, registration: LedgerRegistration, required: readonly string[], log?: StageLogger,
+): Promise<string[]> {
+  const ledger = "discovered-articles";
+  const gaps = await Promise.all(PeriodSchema.options.map(async period => {
+    const path = `state/compact/${registration.prefix.join("/")}/index/${period}.json`;
+    try {
+      const raw = await readHistoryJson(root, path);
+      if (raw === undefined) return [];
+      const index = CompactIndexSchema.parse(raw);
+      if (index.ledger !== ledger || index.period !== period) {
+        throw new LedgerHistoryReadError("Discovery index belongs to another ledger or period");
+      }
+      const lost = new Set(compactPeriods(index).flatMap(entry =>
+        entry.state === "lost" ? [entry.covers] : entry.lost_days));
+      const affected = required.filter(day => lost.has(day));
+      for (const day of affected) log?.("history", "failed", {
+        source: "planner-ledger", failed_check: "named-day-read", reason: "lost", ledger, day, path,
+      });
+      return affected.length > 0 ? ["lost"] : [];
+    } catch (error) {
+      const reason = classifyPlannerHistoryGap(error);
+      if (reason === null) throw error;
+      log?.("history", "failed", {
+        source: "planner-ledger", failed_check: "named-file-read", reason, ledger, path,
+      });
+      return [reason];
+    }
+  }));
+  return gaps.flat();
+}
+
 export async function readDiscoveredEvidence(input: {
   root: string; discovered_files: readonly string[]; discovered_days: readonly LedgerDayInput[];
   registration: LedgerRegistration; now: string; lookback_days: number; concurrency: number;
@@ -43,7 +79,7 @@ export async function readDiscoveredEvidence(input: {
   const byDay = new Map(named.map(day => [day.day, day]));
   const inventory = required.map(day => byDay.get(day) ?? defaultDayInput(input.registration.prefix, day));
   const cache = createPlannerHistoryCache<DiscoveredArticleRow>();
-  const [files, days] = await Promise.all([
+  const [files, days, coverageGaps] = await Promise.all([
     mapPool(input.discovered_files, input.concurrency, async name => {
       const path = RelativePathSchema.parse(name);
       try {
@@ -62,15 +98,16 @@ export async function readDiscoveredEvidence(input: {
     mapPool(inventory, input.concurrency, day => readPlannerDay(
       input.root, input.registration, day, DiscoveredArticleRowContract, cache, input.log,
     )),
+    readDiscoveryCoverage(input.root, input.registration, required, input.log),
   ]);
   const rows = foldDiscoveryHistory([...files.flatMap(file => file.rows), ...days.flatMap(day => day.rows), ...(input.own_rows ?? [])]);
-  const complete = files.every(file => file.complete)
+  const complete = coverageGaps.length === 0 && files.every(file => file.complete)
     && required.every(day => days.find(value => value.day === day)?.complete === true);
   return {
     discovered: rows.length > 0 || named.length > 0 || input.discovered_files.length > 0
       ? { availability: "available" as const, rows } : { availability: "unavailable" as const },
     absence_proof: complete ? "within_configured_window" as const : "unavailable" as const,
-    rows, gaps: [...new Set([...files.flatMap(file => file.gaps), ...days.flatMap(day => day.gaps)])],
+    rows, gaps: [...new Set([...files.flatMap(file => file.gaps), ...days.flatMap(day => day.gaps), ...coverageGaps])],
   };
 }
 export async function rememberDiscoveries(

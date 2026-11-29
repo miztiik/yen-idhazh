@@ -1,4 +1,5 @@
 /** Read one named planner UTC day, merging raw and compact representations of its facts. */
+import { readFile } from "node:fs/promises";
 import { resolve, relative } from "node:path";
 import { DateStampSchema, PlannerLedgerNameSchema } from "@idhazh/common-contracts";
 import type { PlannerStoredFileEnvelope } from "@idhazh/common-contracts";
@@ -24,6 +25,16 @@ export type PlannerHistoryCache<T extends object> = {
 export function createPlannerHistoryCache<T extends object>(): PlannerHistoryCache<T> {
   return { files: new Map(), days: new Map(), compact: new Map() };
 }
+
+export async function readHistoryJson(root: string, path: string): Promise<unknown | undefined> {
+  try { return JSON.parse(await readFile(await regularPlannerPath(root, path), "utf8")) as unknown; }
+  catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+    if (error instanceof SyntaxError) throw new LedgerHistoryReadError("Invalid named history JSON", { cause: error });
+    throw error;
+  }
+}
+
 export async function readPlannerDay<T extends object>(
   root: string, registration: LedgerRegistration, day: LedgerDayInput, contract: LedgerRowContract<T>,
   cache: PlannerHistoryCache<T> = createPlannerHistoryCache<T>(),

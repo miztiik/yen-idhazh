@@ -410,7 +410,8 @@ is moved aside (`set-aside`), and one that is not there has nothing to move;
 either way its day goes into `lost_days` (`recorded-lost`), and the month
 closes from the rest. A month's entry counts in `set_aside` every file
 its days moved aside and every file it moved itself, so the count survives the
-days leaving the daily index.
+days leaving the daily index. Planner month packs also carry forward days
+already recorded as lost, so folding the daily index does not erase gaps.
 
 Month files follow the pass-wide write order described above. A pass that stops
 before the monthly index lands keeps all daily sources, and the next pass adopts
