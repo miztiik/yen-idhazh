@@ -27,8 +27,8 @@ FIRST: Final = "2026-11-27"
 LATER: Final = "2026-11-28"
 UPPER: Final = (
     (0.791, "NO"), (0.793, "NO"),
-    *((0.809 + index * 0.0002, "YES") for index in range(10)),
-    *((score, "YES") for score in (0.815, 0.825, 0.835, 0.845, 0.855, 0.865)),
+    *((0.804 + index * 0.0002, "YES") for index in range(7)),
+    *((score, "YES") for score in (0.815, 0.825, 0.835, 0.837, 0.845, 0.847, 0.855, 0.865)),
 )
 LOWER: Final = (
     *((score, "NO") for score in (0.589, 0.598, 0.604, 0.61, 0.643, 0.648, 0.652, 0.658, 0.663, 0.668)),
@@ -64,12 +64,38 @@ def test_fresh_slices_confirm_frozen_edges_below_the_live_count_gate() -> None:
         [(0.645, "NO"), (0.835, "YES"), (0.845, "YES")], date=LATER, first_index=100,
     )
     confirmed = advise_thresholds(
-        AdviceReview(LATER, 0.64, 0.86, fresh, first), config=JUDGE, previous=proposal,
+        AdviceReview(LATER, 0.64, 0.85, fresh, first), config=JUDGE, previous=proposal,
     )
     assert confirmed.upper.advice.status == confirmed.lower.advice.status == "recommend"
     assert (confirmed.upper.advice.reference, confirmed.upper.advice.candidate) == (0.85, 0.83)
     assert confirmed.lower.advice.candidate == 0.65
     assert confirmed.upper.advice.supported_dates == (FIRST, LATER)
+
+
+@pytest.mark.parametrize(("reference", "target", "reason"), [
+    (0.65, JUDGE.thresholds.lower_share_level, "confirmation_reference_changed"),
+    (0.64, 0.30, "confirmation_target_changed"),
+])
+def test_fresh_pairs_cannot_confirm_a_superseded_lower_bound(
+    reference: float, target: float, reason: str,
+) -> None:
+    first = a_night_of_pairs(LOWER, date=FIRST)
+    proposal = advise_thresholds(AdviceReview(FIRST, 0.64, 0.85, first), config=JUDGE)
+    assert proposal.lower.advice.status == "checking" and proposal.lower.advice.candidate == 0.65
+    fresh = a_night_of_pairs([(0.645, "NO")], date=LATER, first_index=100)
+    config = JUDGE.model_copy(update={
+        "thresholds": JUDGE.thresholds.model_copy(update={"lower_share_level": target}),
+    })
+
+    decision = advise_thresholds(
+        AdviceReview(LATER, reference, 0.85, fresh, first), config=config, previous=proposal,
+    ).lower
+
+    assert (decision.advice.status, decision.advice.reason) == ("hold", reason)
+    assert (decision.advice.reference, decision.advice.target_yes_share) == (reference, target)
+    assert decision.advice.candidate is None and decision.advice.gap is None
+    assert decision.advice.evidence is None and not decision.advice.supported_dates
+    assert decision.pending is None
 
 
 def test_individually_supported_edges_do_not_recommend_overlapping_bands() -> None:
@@ -85,8 +111,14 @@ def test_individually_supported_edges_do_not_recommend_overlapping_bands() -> No
 
 def test_a_capped_widening_step_is_not_supported_if_it_misses_the_crossing() -> None:
     first = a_night_of_pairs(
-        [(0.582 + index * 0.0004, "NO") for index in range(24)]
-        + [(score, "YES") for score in (0.605, 0.615, 0.625, 0.635, 0.645, 0.655, 0.665, 0.675, 0.685, 0.695)],
+        [(0.582 + index * 0.0004, "NO") for index in range(36)]
+        + [
+            (score, "YES")
+            for score in (
+                0.605, 0.607, 0.615, 0.617, 0.625, 0.627, 0.635,
+                0.637, 0.645, 0.655, 0.665, 0.675, 0.685, 0.695,
+            )
+        ],
         date=FIRST,
     )
     advice = advise_thresholds(AdviceReview(FIRST, 0.64, 0.85, first), config=JUDGE).lower.advice
@@ -100,11 +132,11 @@ def test_the_newest_ineligible_reading_cannot_fill_a_missing_slice() -> None:
         "thresholds": JUDGE.thresholds.model_copy(update={"window_nights": 1}),
     })
     prior = a_night_of_pairs(UPPER, date=FIRST)
-    index = UPPER.index((0.835, "YES"))
     today = [
-        a_judged_pair(index, date=LATER, score=0.835, answer=("YES", "NO")),
-        a_judged_pair(100, date=LATER, score=0.855),
+        a_judged_pair(UPPER.index((score, "YES")), date=LATER, score=score, answer=("YES", "NO"))
+        for score in (0.835, 0.837)
     ]
+    today.append(a_judged_pair(100, date=LATER, score=0.855))
 
     advice = advise_thresholds(
         AdviceReview(LATER, 0.64, 0.85, today, prior), config=settings,
@@ -139,6 +171,27 @@ def test_a_link_outside_the_fit_can_make_the_only_no_answers_dependent() -> None
     ).upper.advice
     assert advice.status == "hold" and advice.reason == "omission_both_verdicts_required"
     assert advice.evidence is not None and advice.evidence.no == 2
+
+
+def test_a_stable_fit_cannot_jump_a_slice_supported_by_only_one_linked_group() -> None:
+    original = a_night_of_pairs(UPPER, date=FIRST)
+    keys = {row.similarity_score: row.left_url_key for row in original}
+    bridges = [
+        _linked_pair(index, keys[left], keys[right], day=FIRST, score=0.93)
+        for index, (left, right) in enumerate(((0.835, 0.837), (0.845, 0.847)), start=100)
+    ]
+
+    decision = advise_thresholds(
+        AdviceReview(FIRST, 0.64, 0.85, [*original, *bridges]), config=JUDGE,
+    ).upper
+
+    assert decision.advice.crossing_range is not None
+    assert 0.82 < decision.advice.crossing_range[1] < 0.83
+    assert (decision.advice.status, decision.advice.reason) == ("hold", "omission_unsupported_slice")
+    assert decision.advice.gap is not None
+    gap = decision.advice.gap
+    assert (gap.low, gap.high, gap.reason, gap.yes, gap.no) == (0.84, 0.85, "missing", 0, 0)
+    assert decision.advice.candidate is None and decision.pending is None
 
 
 @pytest.mark.parametrize("reuse", ["same_article", "linked_article", "rolling", "mixed"])

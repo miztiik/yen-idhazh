@@ -384,8 +384,17 @@ def _propose(
         return BoundDecision(replace(advice, reason="score_limits_or_band_spacing"))
     intervals = grid.towards(tick)
     expected = YES if tick < 0 else NO
-    if (gap := _slice_gap(intervals, window.near, expected)) is not None:
-        return BoundDecision(replace(advice, reason="unsupported_slice", gap=gap))
+    gap = _slice_gap(intervals, window.near, expected)
+    slice_reason = "unsupported_slice"
+    # Different omissions can empty different slices. Report the nearest to the reference.
+    for remaining in window.omissions():
+        missing = _slice_gap(intervals, remaining, expected)
+        if missing is not None and (
+            gap is None or abs(missing.low - grid.reference) < abs(gap.low - grid.reference)
+        ):
+            gap, slice_reason = missing, "omission_unsupported_slice"
+    if gap is not None:
+        return BoundDecision(replace(advice, reason=slice_reason, gap=gap))
     return _supported(
         _Proposal(
             replace(
@@ -401,10 +410,15 @@ def _propose(
 
 
 def _confirm(
-    proposal: _Proposal, *, review: AdviceReview, reading: _Reading | None,
+    proposal: _Proposal, current: BoundAdvice, *, review: AdviceReview, reading: _Reading | None,
     rows: Sequence[_Pair], config: ContentSimilarityJudgeConfig,
 ) -> BoundDecision:
-    advice = replace(proposal.advice, fresh_evidence=None)
+    frozen = proposal.advice
+    if current.reference != frozen.reference:
+        return BoundDecision(replace(current, reason="confirmation_reference_changed"))
+    if current.target_yes_share != frozen.target_yes_share:
+        return BoundDecision(replace(current, reason="confirmation_target_changed"))
+    advice = replace(frozen, fresh_evidence=None)
     last = date.fromisoformat(advice.supported_dates[-1])
     today = date.fromisoformat(review.date)
     if today == last:
@@ -471,12 +485,13 @@ def advise_thresholds(
     rows = [] if reading is None else _definitive([*prior, *review.returned], reading)
 
     def decide(side: Side, reference: float, target: float) -> BoundDecision:
+        advice = BoundAdvice(side, reference, target)
         prior_decision = None if previous is None else getattr(previous, side)
         if prior_decision is not None and prior_decision.pending is not None:
             return _confirm(
-                prior_decision.pending, review=review, reading=reading, rows=rows, config=config,
+                prior_decision.pending, advice, review=review, reading=reading, rows=rows,
+                config=config,
             )
-        advice = BoundAdvice(side, reference, target)
         if reading is None:
             reason = "mixed_readings" if len(identities) > 1 else "no_reading_identity"
             return BoundDecision(replace(advice, reason=reason))

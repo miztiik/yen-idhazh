@@ -681,18 +681,23 @@ its pair-count gate. Advice uses these checks instead:
    Every slice a lower score would add to the duplicate range needs definitive
    YES and no NO; every slice a higher score would add to the different-story
    range needs definitive NO and no YES. Widening the undecided range needs
-   evidence against the old assignment in each affected slice. A missing, mixed
-   or opposite slice stops the proposal. A separate bounded next step is only
-   shown if it also clears the conservative crossing, score limits and slice
-   checks. The smaller step is not a fallback for a failed proposal.
+   evidence against the old assignment in each affected slice. Check these
+   slices on the full sample and after removing each linked group. A missing,
+   mixed or opposite slice stops the proposal, even when the remaining fit
+   still agrees. Report the nearest failure across those checks; an omission
+   that blocks an otherwise supported slice is `omission_unsupported_slice`.
+   A separate bounded next step is only shown if it also clears the conservative
+   crossing, score limits and slice checks. It is not a fallback.
 5. Freeze the candidate and the affected slices. Count the proposal date once
    toward `nights_running_required`; an attempt on the same UTC digest date
    adds nothing. On the next consecutive digest, check the frozen slices with
    that attempt's own comparable verdicts, not the rolling fit rows. Exclude
    pairs touching any previously credited article or connected to it through
-   agreeing YES links. Do not refit a new candidate on a confirmation row. A
-   skipped date, changed reading settings or a missing, mixed or opposite
-   fresh slice holds the bound instead.
+   agreeing YES links. If the bound's reference or target YES share changed,
+   discard the frozen proposal and report `confirmation_reference_changed` or
+   `confirmation_target_changed` against the current values. Do not refit a new
+   candidate on a confirmation row. A skipped date, changed reading settings
+   or a missing, mixed or opposite fresh slice also holds the bound.
 
 The replay reports `checking` for a proposal still awaiting support,
 `recommend` after the configured dates support that exact edge, or `hold`
