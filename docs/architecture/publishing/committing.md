@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-11-29
 
 Start here when a workflow delivers generated files. Python jobs use
 [`backend/utilities/publish_to_repo.py`](../../../backend/utilities/publish_to_repo.py)
@@ -26,8 +26,10 @@ the fallback because the scheduler can delay or drop a run under load.
 
 Each automatic build republishes the site's committed copies.
 The Data explorer also reads consented compact data from the configured
-repository, while existing panels retain their build-time compact copies. New
-raw rows still wait for compaction before the explorer can read them.
+repository and, when `ledger.live_base_url` is set, overlays ephemeral intraday
+snapshots published by `Live telemetry` to its single-commit orphan branch (see
+[live telemetry snapshots](live-telemetry.md)). Ordinary console panels retain
+their build-time compact copies and still wait for compaction.
 
 ## Evidence is not permission
 
