@@ -1,6 +1,6 @@
 # Evaluate the content-similarity judge offline
 
-**Last Updated**: 2026-11-06
+**Last Updated**: 2026-11-29
 
 Freeze explicit published comparisons, collect independent annotations, capture
 the unchanged production judge, then score its saved replies without inference.
@@ -165,6 +165,85 @@ Each saved report snapshots all actual settings in its required
 `report_settings` field. Read interval coverage, resampling count, seed and
 input ceiling from that snapshot, not today's configuration. Different settings
 produce different report identities even when the interval bounds coincide.
+
+## Replay bound advice
+
+This is a separate read-only check of the Judge's own consistency. It takes no
+event labels, starts no model, and does not change config, thresholds or state.
+The [Judge's advice rule](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#read-only-bound-advice)
+defines which evidence can place or confirm a bound.
+
+Point `--state-root` at a frozen `state/` tree and `--config-dir` at the named
+Judge settings to use for advice. Pass each exact UTC digest date, Council run
+ID and positive attempt in decision order. Include earlier attempts explicitly
+if their evidence should be available; the command never adds unnamed dates or
+repairs. At each decision it uses only the supplied earlier prefix within the
+configured verdict window or, for the fit's slope, the separate pull window.
+Newer named retries replace the prior evidence for their date only on subsequent
+dates. They cannot change an earlier decision, contribute prior rows to their
+own decision, or count as a fresh date.
+
+The reader checks the named raw day files and uses the compact ledger door
+for attempts no longer in raw. It matches original row writer identity, not
+the compaction writer or the newest attempt. Raw settlements are checked in
+UTC write order; the compact files retain attempt identity, not original
+write time, so preserve the known filing order with the snapshot. If packing
+discarded a requested attempt, use a frozen snapshot that still has it. Do
+not substitute its retry. Missing exact history, incomplete verdicts, unreadable
+partitions and invalid input fail the command. An exact settlement that recorded
+zero returned pairs is an evidence hold instead.
+
+From the repository root with the backend development environment:
+
+```powershell
+$env:PYTHONPATH = "backend"
+python -m utilities.replay_similarity_threshold_advice `
+  --state-root state --config-dir config --legacy-upper-reference 0.85 `
+  --review 2026-11-27 2026-11-28-46104461607 1 `
+  --review 2026-11-28 2026-11-29-46217875193 1
+```
+
+For this example, `state` is the snapshot at
+`0bac6f66929e43db44ed9a92fb65953af525c891`; the advice uses Judge config
+revision `2026-11-29`. The collecting job's first attempt for the 27 Nov UTC
+digest was committed at 07:14:35 UTC on 28 Nov, before the 28 Nov digest's
+first attempt was committed at 06:17:18 UTC on 29 Nov. The former's verdicts
+and threshold history are in the two Judge compact `daily/2026/11/27.parquet`
+partitions. The latter is in the two raw `2026/11/28/` partitions:
+`pair-verdicts` file `01a225f3-6464-8398-bb0e-7cd626e5141a.parquet` and
+`threshold-history` file `01a225f3-6524-82b0-8043-e8fd99612e85.parquet`.
+Those attempts returned 35 and 65 verdicts, respectively. Neither recorded
+an Assembly merge floor: `0.85` is the explicit replay reference, not the
+recorded draw center. The saved live upper threshold was `0.92`.
+
+The command prints the selected evidence dates and definitive counts per bound,
+candidate and optional step, dates credited, any hold reason and unresolved
+interval, and the saved live decision beside it. In this example:
+
+- **27 Nov UTC:** Both bounds held. The lower reference near `0.64` and the
+  upper replay reference `0.85` lost coverage on one side when a linked group
+  was removed.
+- **28 Nov UTC:** Both bounds still held. Near the upper replay reference
+  there were 32 YES and one NO in the two-date sample. The full fit crossed the
+  90% target near `0.8244`, but omitting one group erased the only NO, and no
+  definitive pair covered `[0.83, 0.84)`. Near the lower reference the full fit
+  crossed the 25% target near `0.6580`; one omission put the crossing inside the
+  existing `0.01` ignore range. The first interval above the recorded reference
+  (about `[0.64, 0.65)`) was mixed: one YES and one NO.
+- **Recorded live comparison:** Both attempts held both learned thresholds
+  as `not_enough_evidence`. On 28 Nov the saved fits used 20 lower and 38 upper
+  usable pairs versus the live gate of 240. The saved lower target was 5%;
+  the replay used the newly configured 25%. The live decisions are what those
+  attempts recorded, not simulations fitted with the replay's reference or
+  evidence filter.
+
+The movement summary compares elapsed UTC digest days from the first review to
+the first confirmed advice or recorded live move. A reversal is a later action
+in the opposite direction relative to that action's own reference. This
+example has neither a confirmed recommendation nor a live move, so time to
+movement is unknown and there are no observed reversals. The repeat check
+cannot establish independent events, Judge accuracy or a published merge error
+rate. Use the labelled evaluation above for an accuracy claim.
 
 ## Design rationale
 

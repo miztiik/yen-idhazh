@@ -40,7 +40,7 @@ const FILES: Record<FrontendGroup, readonly string[]> = {
 		'frame', 'glance-and-rank', 'holdout', 'holdout-domain', 'icons',
 		'indexed-runs', 'item-meta', 'item-time', 'item-visual', 'judgement-evidence',
 		'layout-overflow', 'ledger-catalog', 'ledger-copy', 'ledger-door', 'ledger-lifecycle', 'ledger-rows',
-		'lenses', 'manifest', 'memory-held', 'merged-stories', 'model-cards',
+		'lenses', 'live-telemetry', 'manifest', 'memory-held', 'merged-stories', 'model-cards',
 		'number-format', 'one-pass-reductions', 'payload-ceilings',
 		'platform-mix', 'preview-port', 'prompt-reuse',
 		'publication',

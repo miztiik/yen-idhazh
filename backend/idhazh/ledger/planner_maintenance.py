@@ -109,6 +109,7 @@ class PlannerPeriodResult:
     target_path: Path | None = None
     data: bytes | None = None
     file_sha256: str | None = None
+    content_sha256: str | None = None
     input_paths: tuple[Path, ...] = ()
     delete_paths: tuple[Path, ...] = ()
     row_count: int = 0
@@ -415,7 +416,7 @@ def maintain_period(
         if type(receipt.get("target_bytes")) is not int or receipt["target_bytes"] < 1:
             raise ValueError("planner maintenance receipt contains an invalid output size")
         target_digest = _sha256(receipt.get("target_file_sha256"))
-        _sha256(receipt.get("content_sha256"))
+        content_digest = _sha256(receipt.get("content_sha256"))
         expected_digest = receipt.get("expected_target_sha256")
         if expected_digest is not None:
             _sha256(expected_digest)
@@ -457,6 +458,7 @@ def maintain_period(
             target_path=repository.joinpath(*PurePosixPath(target).parts),
             data=output_bytes,
             file_sha256=target_digest,
+            content_sha256=content_digest,
             input_paths=tuple(_local_paths),
             delete_paths=tuple(
                 repository.joinpath(*PurePosixPath(path).parts)

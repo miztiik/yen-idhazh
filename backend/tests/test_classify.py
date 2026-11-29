@@ -1218,7 +1218,7 @@ def test_two_turn_split_isolates_turn1_from_evidence_ids_and_reuses_prefix_in_tu
     assert result.summary.status is SummaryStatus.OK
     assert result.summary.article_kind == "report"
     assert result.summary.sentiment == "neutral"
-    assert result.summary.stance_gate_open is False
+    assert result.summary.stance_gate_open is True
     assert result.summary.call_2 is not None and result.summary.call_2.kind is CallKind.SUMMARIZE
     assert result.summary.call_1 is not None and result.summary.call_1.kind is CallKind.VISUAL_PLAN
     assert result.summary.output_tokens == 70
@@ -1227,13 +1227,13 @@ def test_two_turn_split_isolates_turn1_from_evidence_ids_and_reuses_prefix_in_tu
     assert recorder.get("visual_plan_tokens_written") == 30
     assert recorder.get("article_kind") == "report"
     assert recorder.get("sentiment") == "neutral"
-    assert recorder.get("stance_gate_open") is False
+    assert recorder.get("stance_gate_open") is True
 
 
 def test_turn1_classification_gates_stances_and_logs_both_raw_and_effective_values(
     article_ok: Article, tmp_path: Path,
 ) -> None:
-    """Reports clear raw political guesses while logging them; opinions keep live stances."""
+    """Committed config keeps live stances on reports and opinions; closed config clears effective stances while logging raw values."""
     from idhazh.stages.summarize_one_item import _silent_recorder
 
     live_stances = {
@@ -1251,8 +1251,12 @@ def test_turn1_classification_gates_stances_and_logs_both_raw_and_effective_valu
     }).encode()
     opinion_reply = json.dumps({
         "content": a_summary_reply(
-            article_kind="opinion", sentiment="mixed", stances=live_stances
+            article_kind="opinion", sentiment="positive", stances=live_stances
         ),
+        "stop": True,
+    }).encode()
+    retired_sentiment_reply = json.dumps({
+        "content": a_summary_reply(article_kind="opinion", sentiment="mixed"),
         "stop": True,
     }).encode()
     bogus_reply = json.dumps({
@@ -1270,11 +1274,11 @@ def test_turn1_classification_gates_stances_and_logs_both_raw_and_effective_valu
     assert report_res.summary.status is SummaryStatus.OK
     assert report_res.summary.article_kind == "report"
     assert report_res.summary.sentiment == "negative"
-    assert report_res.summary.stance_gate_open is False
+    assert report_res.summary.stance_gate_open is True
     assert report_res.summary.raw_stances == live_stances
-    assert report_res.summary.stances == dict.fromkeys(live_stances, "not-applicable")
-    assert rec_report.get("stance_gate_open") is False
-    assert rec_report.get("stance_on_borders") == "not-applicable"
+    assert report_res.summary.stances == live_stances
+    assert rec_report.get("stance_gate_open") is True
+    assert rec_report.get("stance_on_borders") == "nationalism"
     assert rec_report.get("raw_stance_on_borders") == "nationalism"
 
     rec_opinion = _silent_recorder()
@@ -1285,13 +1289,21 @@ def test_turn1_classification_gates_stances_and_logs_both_raw_and_effective_valu
         )
     assert opinion_res.summary.status is SummaryStatus.OK
     assert opinion_res.summary.article_kind == "opinion"
-    assert opinion_res.summary.sentiment == "mixed"
+    assert opinion_res.summary.sentiment == "positive"
     assert opinion_res.summary.stance_gate_open is True
     assert opinion_res.summary.stances == live_stances
     assert opinion_res.summary.raw_stances == live_stances
     assert rec_opinion.get("stance_gate_open") is True
     assert rec_opinion.get("stance_on_borders") == "nationalism"
     assert rec_opinion.get("raw_stance_on_borders") == "nationalism"
+
+    with RecordedEndpoint(200, retired_sentiment_reply) as server:
+        retired_refused = summarize_one_item(
+            article_ok, settings, date="2026-11-28",
+            endpoint=server.endpoint, render_root=tmp_path,
+        )
+    assert retired_refused.summary.status is SummaryStatus.FAILED
+    assert retired_refused.summary.failure_code is FailureCode.BAD_SHAPE
 
     with RecordedEndpoint(200, bogus_reply) as server:
         refused = summarize_one_item(
@@ -1306,7 +1318,7 @@ def test_turn1_classification_gates_stances_and_logs_both_raw_and_effective_valu
 def test_classification_propagates_to_digest_view_and_census_with_government_gate(
     article_ok: Article,
 ) -> None:
-    """Government announcements keep stances; DigestView and census carry classification."""
+    """Committed config keeps stances on all announcements; closed config still clears effective stances while keeping raw."""
     from idhazh import assemble
     from idhazh.classify.editorial import apply_stance_gate
     from idhazh.contracts.base import derive_output_digest
@@ -1327,16 +1339,26 @@ def test_classification_propagates_to_digest_view_and_census_with_government_gat
             "stance-on-change": "progressivism",
             "stance-on-economic-power": "not-applicable",
             "stance-on-state-power": "statism",
-            "stance-on-borders": "internationalism",
+            "stance-on-borders": "globalism",
             "stance-on-personal-sphere": "not-applicable",
         },
     }
     gov = apply_stance_gate(raw_payload, taxonomy=taxonomy, source_kind="government")
     co = apply_stance_gate(raw_payload, taxonomy=taxonomy, source_kind="company-blog")
     assert gov.stance_gate_open is True and gov.stances["stance-on-state-power"] == "statism"
-    assert co.stance_gate_open is False
-    assert all(v == "not-applicable" for v in co.stances.values())
-    assert co.raw_stances["stance-on-state-power"] == "statism"
+    assert co.stance_gate_open is True and co.stances["stance-on-state-power"] == "statism"
+
+    # Config override closing announcement still clears effective stances while preserving raw
+    closed_data = json.loads(taxonomy.to_json())
+    for entry in closed_data["article_kinds"]:
+        if entry["id"] == "announcement":
+            entry["opens_stance_gate"] = False
+            entry["stance_gate_source_kinds"] = ["government"]
+    closed_taxonomy = Taxonomy.model_validate(closed_data)
+    closed_co = apply_stance_gate(raw_payload, taxonomy=closed_taxonomy, source_kind="company-blog")
+    assert closed_co.stance_gate_open is False
+    assert all(v == "not-applicable" for v in closed_co.stances.values())
+    assert closed_co.raw_stances["stance-on-state-power"] == "statism"
 
     article = article_ok
     title = "Policy launch"

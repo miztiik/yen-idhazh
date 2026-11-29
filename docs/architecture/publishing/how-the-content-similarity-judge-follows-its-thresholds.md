@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-11-29
 
 Which pairs of stories does the nightly judge read, what does it keep about each, and
 where do its two thresholds sit and move? This page owns the nightly draw, the rows it
@@ -25,7 +25,7 @@ check. Because the sample is uneven on purpose, every pair carries the chance it
 being read, so a night's totals can be rebuilt from the rows alone.
 
 The same rows then say where the thresholds belong. Each night the judge reads its own
-answers from a bounded adaptive window (`window_nights` = 7 up to `max_window_nights` = 28
+answers from a bounded adaptive window (`window_nights` = 7 up to `max_window_nights` = 14
 nights ending on the night) that scored near each threshold, excluding identical-headline
 overrides (`headline=True`), fits a curve through them, and moves the threshold toward the
 score where the curve says the same-story share reaches the threshold's level: out quickly,
@@ -37,7 +37,7 @@ in slowly, a step at a time, with every number behind the move written down.
 | --- | --- |
 | Pair | Two stories from different outlets, at least one of them from the night's own published day, scored by the same arithmetic the grouping pass uses. A pair of addresses is one pair, however many item ids carry them |
 | Usable pair | A judged pair whose two readings, in file order and swapped, agree. Two agreed UNCLEAR readings are usable |
-| Lower bound threshold | A score. Below it pairs are fully dissimilar: the judge almost never calls them the same story |
+| Lower bound threshold | The score at which the fitted same-story share reaches the lower target, marking the entry to the ambiguous range |
 | Upper bound threshold | A score. Above it pairs are fully similar: the judge almost always calls them the same story |
 | Ambiguous range | The scores between the two thresholds, where the judge's answers are mixed |
 | Slice | A narrow range of scores that has its own sampling chance. The score range from -1 to 1 is cut into slices every night |
@@ -48,8 +48,8 @@ in slowly, a step at a time, with every number behind the move written down.
 | Sampling chance | Usable pairs over available pairs, for one slice on one night: the chance a pair of that slice was both taken and usable |
 | Weight | One over the sampling chance. A usable pair stands for that many pairs of its slice |
 | Thresholds in force | The two thresholds a night's draw followed |
-| Share level | The same-story share that defines a threshold: 0.05 for the lower one and 0.90 for the upper one. A threshold is the score where the fitted curve reaches it |
-| Evidence | The usable non-headline pairs that scored within 0.06 of a threshold over the threshold's adaptive window (7 to 28 nights ending on the night), read the way tonight's were |
+| Share level | The fitted same-story share that defines a threshold. A threshold is the score where the curve reaches the configured share |
+| Evidence | The usable non-headline pairs that scored within 0.06 of a threshold over its adaptive window ending on the reviewed digest, read the way tonight's were |
 | Curve | The rise of the same-story share with the score, fitted to the evidence as a logistic curve with an intercept and a steepness |
 | Pull | A soft tug that keeps the curve's steepness near its recent median, so thin evidence can shift the curve and cannot tilt it |
 | Estimate | The score where the curve reaches the threshold's share level |
@@ -76,7 +76,7 @@ flowchart TD
   FILE --> LEDGER[("pair-verdicts<br/>One row a pair, with its sampling chance")]
   JUDGE --> READING["Each runner's reading of its own instrument,<br/>with its known-answer answers beside it"]
   READING --> FILE
-  LEDGER --> REVIEW["review-thresholds, once a night, after the filing<br/>Read up to 28 nights (7-28d adaptive), fit each curve, move or hold"]
+  LEDGER --> REVIEW["review-thresholds, once a night, after the filing<br/>Fit each curve within the configured verdict window, then move or hold"]
   FILE -->|"this attempt's filed batch"| REVIEW
   DRAW --> REVIEW
   READING --> REVIEW
@@ -107,9 +107,9 @@ by the judging stage and is described under [the known-answer pairs](#the-known-
   rows the others returned.
 - **Review** ([review_thresholds.py](../../../backend/idhazh/stages/review_thresholds.py))
   runs in the collecting job right after the filing. It calls no model. It reads up to
-  `thresholds.max_window_nights` (28) nights of `pair-verdicts`, expanding each threshold
-  independently from `thresholds.window_nights` (7) up to 28 nights until it reaches
-  `minimum_usable_pairs`. It uses the draw and this attempt's
+  `thresholds.max_window_nights` of `pair-verdicts`. Each threshold's fit starts at
+  `thresholds.window_nights` and expands separately until it reaches
+  `minimum_usable_pairs` or the cap. It uses the draw and this attempt's
   exact filed batch for the sample readings, and the reports for runner and known-answer
   readings. It uses the [full-pool histogram](#which-pairs-the-draw-can-take) carried by
   preparation for drift. It files the threshold decisions and the readings in
@@ -518,7 +518,7 @@ read, so a night can be worked again from its row and `pair-verdicts` alone.
 The evidence for a threshold is selected independently for `lower` and `upper` from a
 bounded adaptive window of `pair-verdicts`: starting from the newest `window_nights` (7)
 UTC days ending on the night, and expanding backward one UTC day at a time up to
-`max_window_nights` (28) until at least `minimum_usable_pairs` (240) usable non-headline
+`max_window_nights` (14) until at least `minimum_usable_pairs` (240) usable non-headline
 pairs score within `near_threshold_width` (0.06) of where the threshold stood that night
 (edges included), or stopping at `max_window_nights` if still short. Stopping depends only
 on the usable pair count, never on the verdicts. Four rules decide which rows count:
@@ -539,13 +539,11 @@ on the usable pair count, never on the verdicts. Four rules decide which rows co
   the logistic curve fit while they remain judged and counted in `fully_similar` end
   diagnostics.
 
-Because `upper_thin` receives 60 percent of the nightly budget and `lower_thin` receives
-20 percent, `upper` ordinarily reaches 240 usable pairs inside the 7-night minimum window
-while `lower` expands cleanly (for example to about 10 nights at 150 pairs a night) to
-clear 240 without stalling. `nights_used` on the row says how many distinct nights
-contributed pairs. The review of a night reads only the days up to that night, so the
-council can settle an older night after a newer one and the older night is worked out as
-if the newer one did not exist.
+These are counts across the window, not per-night quotas. Drawn pairs can be unavailable
+to the fit, so neither band is guaranteed to reach the minimum. `nights_used` on the row
+says how many distinct dates actually contributed pairs. The review of a night reads only
+the days up to that night, so the council can settle an older night after a newer one and
+the older night is worked out as if the newer one did not exist.
 
 ### The curve
 
@@ -587,7 +585,7 @@ estimate = (ln(p / (1 - p)) - a) / b        p is the threshold's share level
 gap      = estimate - threshold_before
 ```
 
-At the default share levels `ln(p / (1 - p))` is -2.944 for the lower threshold and 2.197
+At the configured share levels `ln(p / (1 - p))` is -1.099 for the lower threshold and 2.197
 for the upper one.
 
 ### The move
@@ -625,10 +623,10 @@ A held threshold keeps its score to the last digit, and its estimate is still st
 
 ### A worked night
 
-A synthetic night from the tests, which is not a real one: six nights of a judge whose
-curve reaches 5 percent at 0.70 and 90 percent at 0.93, then two nights of a judge whose
-curve sits 0.05 lower, with 40 pairs a night beside each threshold. This is the second
-night of the change.
+A synthetic test using the former lower target: six nights of a judge whose curve
+reaches 5 percent at 0.70 and 90 percent at 0.93, then two nights of a judge whose curve
+sits 0.05 lower, with 40 pairs a night beside each threshold. This is the second night
+of the change.
 
 | | Lower threshold | Upper threshold |
 | --- | ---: | ---: |
@@ -646,6 +644,67 @@ night of the change.
 The lower threshold moves only now, on the second night it saw the gap, and by what the
 evidence shows rather than by a full step. The upper threshold's gap is smaller than the
 ignore range, so it stays exactly where it was and its estimate is still stored.
+
+### Read-only bound advice
+
+The [offline replay](../../how-to/evaluate-content-similarity-judge.md#replay-bound-advice)
+asks a different question from the nightly move: how far could the lower score
+for different stories rise and the upper score for duplicate stories fall,
+given the Judge's own evidence? It can also propose moving a bound outward if
+the evidence contradicts what the current line would classify. Neither outcome
+changes what Assembly or the next draw uses. The live rule above still applies
+its pair-count gate. Advice uses these checks instead:
+
+1. Start at the recorded lower sampling threshold. A saved upper reference must
+   be the recorded Assembly merge floor; old rows have no such field and require
+   a separately labelled replay reference. Never use the learned upper
+   threshold as a historical Assembly floor. Open only named attempts in the
+   configured UTC windows. Keep the newest reading of each canonical pair
+   before filtering: a newer refusal, disagreement or incompatible reading
+   cannot revive an earlier YES or NO. Use non-headline, two-order agreements
+   under the same model, prompt, grammar, scorer, weight, policy and temperature.
+   UNCLEAR does not count as either definitive answer.
+2. Try the shortest configured trailing window first. It must have scores
+   below and at or above the reference even after dropping any one group
+   of articles linked by agreeing YES pairs. An unlinked article forms its
+   own group. Dropping a group removes every pair touching it, including NO
+   comparisons. Links can cross score slices; NO and UNCLEAR never create links.
+3. Use the existing rising logistic fit on the full sample and again after
+   dropping each group. Each fit needs both answers, a NO score below its
+   configured crossing and a YES score above it. All crossings must place the
+   change in the same direction beyond `ignore_range`. Starting from the
+   existing score step (`draw.slice_width`), anchor the edges on the actual
+   reference. Take the lowest legal upper edge at or above every crossing, and
+   the highest legal lower edge at or below every crossing. Do not recommend
+   edges that produce overlapping bands or leave no room for an end slice.
+4. Walk the affected half-open score slices nearest to the reference first.
+   Every slice a lower score would add to the duplicate range needs definitive
+   YES and no NO; every slice a higher score would add to the different-story
+   range needs definitive NO and no YES. Widening the undecided range needs
+   evidence against the old assignment in each affected slice. Check these
+   slices on the full sample and after removing each linked group. A missing,
+   mixed or opposite slice stops the proposal, even when the remaining fit
+   still agrees. Report the nearest failure across those checks; an omission
+   that blocks an otherwise supported slice is `omission_unsupported_slice`.
+   A separate bounded next step is only shown if it also clears the conservative
+   crossing, score limits and slice checks. It is not a fallback.
+5. Freeze the candidate and the affected slices. Count the proposal date once
+   toward `nights_running_required`; an attempt on the same UTC digest date
+   adds nothing. On the next consecutive digest, check the frozen slices with
+   that attempt's own comparable verdicts, not the rolling fit rows. Exclude
+   pairs touching any previously credited article or connected to it through
+   agreeing YES links. If the bound's reference or target YES share changed,
+   discard the frozen proposal and report `confirmation_reference_changed` or
+   `confirmation_target_changed` against the current values. Do not refit a new
+   candidate on a confirmation row. A skipped date, changed reading settings
+   or a missing, mixed or opposite fresh slice also holds the bound.
+
+The replay reports `checking` for a proposal still awaiting support,
+`recommend` after the configured dates support that exact edge, or `hold`
+with the reason and the nearest unresolved interval when it can identify one.
+An estimate or a provisional step is not a recommendation. The input dates,
+counts and recorded live moves make the comparison inspectable without giving
+the replay anything to write.
 
 ## What `threshold-history` stores
 
@@ -788,9 +847,9 @@ declared and checked by
 and changed only by an edit that bumps the file's `version` to the UTC date of the
 edit. The `draw` defaults are labelled estimates: a replay of the eight nights from
 2026-11-09 to 2026-11-16 showed each one spends its whole budget of 150, and only real
-nights show how much evidence each threshold needs. The `thresholds` defaults beyond the
-starts come from a simulation over the replayed pools of those nights, when nothing
-below 0.88 had been judged, so they are provisional until the first seven real nights.
+nights show how much evidence each threshold needs. The original `thresholds` settings
+beyond the starts came from a simulation over the replayed pools of those nights, when
+nothing below 0.88 had been judged.
 
 | Key | Default | What it sets |
 | --- | ---: | --- |
@@ -810,8 +869,8 @@ below 0.88 had been judged, so they are provisional until the first seven real n
 | `diagnostics.probability_bins` | 10 | Equal-width probability bins for ECE |
 | `diagnostics.fit_pair_limit` | 1050 | Most keys kept in an exact upper fit proof; larger fits are still used normally |
 | `thresholds.lower_start`, `thresholds.upper_start` | 0.70, 0.93 | The thresholds when no recent row sets them |
-| `thresholds.lower_share_level`, `thresholds.upper_share_level` | 0.05, 0.90 | The same-story share that defines each threshold |
-| `thresholds.window_nights`, `thresholds.max_window_nights` | 7, 28 | Minimum and maximum UTC nights of `pair-verdicts` the adaptive evidence window reads, ending on the night (when `max_window_nights` is null, fixed at `window_nights`) |
+| `thresholds.lower_share_level`, `thresholds.upper_share_level` | 0.25, 0.90 | The fitted same-story shares at the lower and upper thresholds; neither is a draw weight or the publication floor |
+| `thresholds.window_nights`, `thresholds.max_window_nights` | 7, 14 | Minimum and maximum UTC nights of `pair-verdicts` the adaptive evidence window uses, including the reviewed digest's date (when `max_window_nights` is null, fixed at `window_nights`) |
 | `thresholds.near_threshold_width` | 0.06 | How far either side of a threshold a non-headline pair may score and still be evidence for it |
 | `thresholds.minimum_usable_pairs` | 240 | The fewest usable pairs near a threshold a night may act on |
 | `thresholds.ignore_range` | 0.01 | A gap this small or smaller is not acted on |
@@ -857,7 +916,7 @@ rows, and a setting changes by an edit that bumps its file's `version`
 | First council run | Older nights with no `pair-verdicts` row are named one a night, newest first, until the 7-night window has slid past the rest | A night that has rows and is named again is a fault in the scheduler's read ([which nights](#which-nights-the-judge-is-behind-on)) |
 | First gardener run | Three compaction tasks for this judge: `pair-verdicts`, `threshold-history` and `holdout-pairs` | A ledger missing from the list is never packed: its compaction declaration or its name in the gardener's task list is missing ([adding a ledger](../contracts/ledger-registry.md#onboarding-and-offboarding)) |
 | First 7 real nights | Per threshold, whether `usable_pairs_used` reached `minimum_usable_pairs` (240), and where `estimate` sits against the configured start (0.70 and 0.93) | Short of 240: raise `draw.pair_budget` (the guard has [room](#the-known-answer-pairs)) or reweight `draw.bucket_weights`. Far from its start: nothing to edit, because the threshold walks to the estimate and a start is read only while no row is in the last 14 days. A `thresholds` setting the rows contradict is re-derived from them |
-| First week | The share of usable `fully_dissimilar` pairs answered YES: 5 percent of `draw.pair_budget` a night (at most 56 pairs over 7 nights at 150) | More than 1 in 20 (3 of 56 is 5.4 percent, 2 of 56 is 3.6 percent): move `lower_share_level` from 0.05 to 0.10 ([why](#design-rationale)) |
+| First week after a lower target change | The YES share in the lightly sampled lower tail, the score span of the lower fit and its usable support | Read these together before changing the target again. A YES in the sampled tail is a reason to inspect the pairs, not a measured error rate or a command to move the line |
 | First 14 real nights | Per threshold, the nights held as `fit_failed` with `usable_pairs_used` of at least 240 | Three in a row on one threshold: the window cannot place it, so price a rule ([why none is added](#design-rationale)) |
 | First 14 real nights | Nights that have pair rows and no history row | Each is a failed review: it is not named again, and the next night follows the newest earlier row. The collecting job's log has the error |
 | First 14 real nights | By `run_id`, the share of a night's pair rows that a later run filed again for the same night. It was 24 percent over the old design's 14 nights | Above 10 percent: build a re-run that judges only what it lacks ([why not yet](#design-rationale)) |
@@ -913,14 +972,14 @@ never cross their threshold, which the contract checks. Partitioning below and a
 threshold separately during auto-coarsening keeps each threshold on an exact slice edge
 whenever the bucket funds at least two slices.
 
-**Upper-first budget weighting and a bounded adaptive evidence window (7 to 28 nights).**
+**Upper-first budget weighting and a bounded adaptive evidence window.**
 Finding an accurate upper bound for same-story matching is the primary role of this judge,
 so `upper_thin` receives 60 percent of `draw.pair_budget` (`5 / 20 / 10 / 60 / 5`). That
-keeps `upper` densely sampled inside the 7-night minimum window while `lower` (20 percent)
-and smaller future budgets expand backward day by day up to `max_window_nights` (28) until
-reaching `minimum_usable_pairs` (240). Because stopping depends only on the usable count and
-the maximum window is fixed in config, sparse checkouts remain bounded (Guardrail #12) and
-fits never peek at verdicts to choose their window length.
+gives `upper` more chances to fill its minimum window than `lower` (20 percent).
+Either side can expand backward day by day to the [configured cap](#settings). On a sparse
+night it can still fall short. Because stopping depends only on the usable count and the
+cap is configured, sparse checkouts remain bounded (Guardrail #12) and fits never use the
+balance of YES and non-YES answers to choose their window length.
 
 **Identical-headline overrides stay out of cosine fits.** A shared headline scores 1.0
 outright regardless of its cosine, so pooling `headline=True` rows into `evidence_near`
@@ -966,14 +1025,14 @@ can die having pushed half its rows.
 not the runner's, so the review folds them into one row a night, and a reading stays a
 scratch file shipped between jobs and never a ledger of its own.
 
-**One curve for each threshold, pooled over an adaptive 7-to-28-night window.** One night's
+**One curve for each threshold, pooled over a rolling window.** One night's
 pairs near a threshold are too few to place it. In a simulation over the replayed nights, a
 single night's estimate was off by more than 0.02 on about a third of nights (32 percent at
 the lower threshold and 28 at the upper), and a seven-night pool on 6 and 2 percent. These
-are estimates from replayed pools and not measurements of the real judge. Expanding day by
-day from `window_nights` (7) up to `max_window_nights` (28) when a side has fewer than
-`minimum_usable_pairs` (240) lets `upper` stay responsive at 7 nights while `lower` or
-smaller budgets still clear 240 usable pairs without stalling.
+are estimates from replayed pools and not measurements of the real judge. The shorter
+cap excludes older verdicts so the fit reflects more recent answers. A thin window may
+therefore hold its threshold more often. This cap applies to pair verdicts, not the
+separate history of fitted curve steepness.
 
 **Weights stay out of the curve.** A pair's chance depends on its score alone, so the
 curve needs none. In a simulation over the same replayed pools, the share of
@@ -1082,12 +1141,19 @@ behind it, so it is logged for that pair and the runner goes on.
 judge is right on unlike pairs. An accuracy rate against people needs human labels, run
 through [the offline evaluation](../../how-to/evaluate-content-similarity-judge.md).
 
-**What none of this settles.** Whether the real judge's answers follow a logistic curve
-below 0.88, because no pair there has been judged yet. And a judge that answers YES on
-about 3 percent of clearly different pairs, which raises the lower estimate by about 0.014
-and which no test here can see. The lower share level is a setting for that reason: it moves
-from 0.05 to 0.10 if, in the first week, the fully dissimilar end shows YES on more than 1 in
-20 of its usable pairs, which is a rate above the 0.05 the lower threshold is defined at.
+**The lower target marks entry to ambiguity, not the first YES.** A handful of YES
+answers on clearly different pairs can distort a crossing near zero. The configured
+lower target asks where the fitted rate reaches one in four, instead of the former
+one in twenty. It changes the lower estimate, not the draw budget, the band width or
+the publication floor. The fit is evidence about the judge's answers, not a measure of
+accuracy against independent labels.
+
+**A score crossing suggests where to check, not what to apply.** The range
+between the old edge and the candidate is what changes classification. Requiring
+evidence across that range prevents a fitted curve from jumping an unobserved
+slice. Removing linked articles and then checking fresh ones reduces reliance
+on repeated coverage. Neither check identifies real event boundaries or proves
+that a merge is right.
 
 **No cumulative record runs beside the draw.** A running total of every pair ever judged
 would assume one sampling chance for the whole history, and the draw's chances change every

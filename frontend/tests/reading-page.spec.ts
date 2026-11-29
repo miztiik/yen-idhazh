@@ -315,13 +315,23 @@ test(journey, async ({ page }) => {
 		const opinionRow = page.locator(`article.item[id="${opinionCard.item_id}"] [data-item-classifiers]`);
 		await expect(opinionRow).toBeVisible();
 		await expect(opinionRow.locator('[data-classifier-group="article_kind"]')).toContainText('Opinion');
-		await expect(opinionRow.locator('[data-classifier-group="sentiment"]')).toContainText('Mixed');
+		await expect(opinionRow.locator('[data-classifier-group="sentiment"]')).toContainText('Negative');
 		await expect(opinionRow.locator('[data-classifier-group="stance"]')).toHaveCount(2);
+		await expect(opinionRow.locator('[data-classifier-id="globalism"]')).toContainText('Globalism');
 		await expect(opinionRow).not.toContainText('not-applicable');
 		const reportRow = page.locator(`article.item[id="${reportCard.item_id}"] [data-item-classifiers]`);
-		await expect(reportRow.locator('[data-classifier-group="article_kind"]')).toContainText('News report');
+		await expect(reportRow.locator('[data-classifier-group="article_kind"]')).toContainText('Report');
 		await expect(reportRow.locator('[data-classifier-group="sentiment"]')).toContainText('Neutral');
-		await expect(reportRow.locator('[data-classifier-group="stance"]')).toHaveCount(0);
+		await expect(reportRow.locator('[data-classifier-group="stance"]')).toHaveCount(1);
+		const hoveredPill = reportRow.locator('[data-classifier-group="stance"]').first();
+		await expect(hoveredPill).toContainText('Constitutionalism');
+		await hoveredPill.hover();
+		const pillTooltip = page.locator('[data-classifier-tooltip="constitutionalism"]');
+		await expect(pillTooltip).toBeVisible();
+		await expect(pillTooltip).toContainText('Constitutionalism');
+		await expect(pillTooltip).toContainText('State power must stay checked by courts and laws.');
+		await page.keyboard.press('Escape');
+		await expect(page.locator('[data-classifier-tooltip]')).toHaveCount(0);
 		await expect(
 			page.locator(`article.item[id="${unclassifiedCard.item_id}"] [data-item-classifiers]`)
 		).toHaveCount(0);

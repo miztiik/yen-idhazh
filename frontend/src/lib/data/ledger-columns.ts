@@ -6,9 +6,17 @@ import { LOG_PREFIX } from './slice-reader';
 import type { Column, DateStamp, LedgerName } from './slice-shapes';
 
 /** Price the whole selection before fetching even one ledger's column source. */
-export function readColumns(keeper: PageKeeper, ledgers: readonly LedgerName[], from: DateStamp, to: DateStamp, maxFetchBytes: number, maxFiles: number): Promise<Column[]> {
+export function readColumns(
+	keeper: PageKeeper,
+	ledgers: readonly LedgerName[],
+	from: DateStamp,
+	to: DateStamp,
+	maxFetchBytes: number,
+	maxFiles: number,
+	liveKeeper?: PageKeeper
+): Promise<Column[]> {
 	return serial(async () => {
-		const planned = await planQuestion(keeper, ledgers, from, to);
+		const planned = await planQuestion(keeper, ledgers, from, to, false, liveKeeper);
 		if ('state' in planned) {
 			keeper.warn(`${LOG_PREFIX} column rail: ${JSON.stringify(planned)}`);
 			return [];
@@ -21,11 +29,14 @@ export function readColumns(keeper: PageKeeper, ledgers: readonly LedgerName[], 
 		const columns: Column[] = [];
 		for (const one of planned.ledgers) {
 			if (one.emptySource.length === 0) continue;
-			const files = one.emptySource.map((source) => source.file);
+			const source = one.emptySource[0]!;
+			const sourceKeeper = source.tier === 'live' ? liveKeeper : keeper;
+			if (sourceKeeper === undefined) continue;
+			const files = [source.file];
 			try {
-				const holding = await keeper.hold(files);
+				const holding = await sourceKeeper.hold(files);
 				if ('failed' in holding) {
-					keeper.warn(`${LOG_PREFIX} ${one.ledger}: ${explainMissedFile(files[holding.failed], holding.shortfall)}; no columns listed`);
+					sourceKeeper.warn(`${LOG_PREFIX} ${one.ledger}: ${explainMissedFile(files[holding.failed]!, holding.shortfall)}; no columns listed`);
 					continue;
 				}
 				try {
@@ -37,7 +48,7 @@ export function readColumns(keeper: PageKeeper, ledgers: readonly LedgerName[], 
 					await holding.done();
 				}
 			} catch (error) {
-				keeper.warn(`${LOG_PREFIX} ${one.ledger}: the query engine could not describe its compact file (${String(error)})`);
+				sourceKeeper.warn(`${LOG_PREFIX} ${one.ledger}: the query engine could not describe its ${source.tier} file (${String(error)})`);
 			}
 		}
 		return columns;

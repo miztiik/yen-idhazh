@@ -18,7 +18,11 @@ from idhazh.content_similarity_judge import settings as judge_settings
 from support.paths import CONFIG_DIR
 
 JUDGE: Final = judge_settings.load(CONFIG_DIR)
-RULES: Final = JUDGE.thresholds
+LOWER_SHARE: Final = 0.05
+UPPER_SHARE: Final = 0.90
+RULES: Final = JUDGE.thresholds.model_copy(
+    update={"lower_share_level": LOWER_SHARE, "upper_share_level": UPPER_SHARE}
+)
 LOOKBACK: Final = JUDGE.draw.thresholds_lookback_days
 
 #: Steepness of the curve the judge follows, the committed pull's starting steepness.
@@ -49,8 +53,8 @@ def pairs_beside(
     """
     pairs: list[tuple[float, str]] = []
     for first, share, true_point in (
-        (lower, 0.05, TRUE_LOWER_POINT + shift),
-        (upper - 0.06, 0.90, TRUE_UPPER_POINT + shift),
+        (lower, LOWER_SHARE, TRUE_LOWER_POINT + shift),
+        (upper - 0.06, UPPER_SHARE, TRUE_UPPER_POINT + shift),
     ):
         level = math.log(share / (1.0 - share))
         for j in range(each):

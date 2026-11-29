@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-11-26
+**Last Updated**: 2026-11-29
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -16,6 +16,7 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `pages.yml` | `Pages publication` | Scheduled; successful `Content refresh` or `CI` on `main`; manual dispatch; see [workflow](../../.github/workflows/pages.yml) | Static site |
 | `drift.yml` | `Drift review` | Scheduled in UTC; see [workflow](../../.github/workflows/drift.yml) | Quality drift review |
 | `idhazh-gardener.yml` | `Idhazh Gardener` | Scheduled in UTC; see [workflow](../../.github/workflows/idhazh-gardener.yml) | Retention and history maintenance |
+| `live-telemetry.yml` | `Live telemetry` | `workflow_run` on `Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener` on `main`; hourly `50 * * * *` UTC; manual dispatch | Uncompacted intraday Parquet snapshots on orphan `live-telemetry` branch |
 | `backfill.yml` | `Vector backfill` | none | Repair closed days' vectors |
 | `digest-recovery.yml` | `Digest assembly recovery` | none | Complete assembly from retained worker artifacts |
 | `idhazh-pipeline-tests.yaml` | `Pipeline tests` | none | Check a model with real articles |
@@ -269,6 +270,23 @@ ordinary required CI remains independent. See the
 - Cancel superseded builds, but let an active deployment finish. Deploy requires
   a successful build and its complete artifact. These are separate job groups.
 
+## Live telemetry
+
+`live-telemetry.yml` runs [`publish_live_telemetry.py`](../../backend/utilities/publish_live_telemetry.py)
+with concurrency group `live-telemetry` (`cancel-in-progress: false`) and
+`contents: write` using the default `GITHUB_TOKEN`. It triggers after
+`Content refresh`, `LLM-COUNCIL`, or `Idhazh Gardener` completes on `main`, on
+an hourly UTC schedule (`50 * * * *`), or via manual dispatch.
+
+The job reads `state/compact/` and bounded tail days under `state/raw/`
+(`ledger.live_max_tail_days`), builds settled daily Parquet snapshots and a
+validated `live/index.json` in a temporary directory, skips pushing when the
+remote snapshot payload is unchanged, and otherwise commits one parentless tree
+and pushes with `--no-thin --force-with-lease` to `ledger.live_branch`
+(refusing `main` and the remote default branch). Pushes with the default
+`GITHUB_TOKEN` do not trigger CI or other workflows. See
+[live telemetry snapshots](../architecture/publishing/live-telemetry.md).
+
 ## LLM council permissions
 
 `llm-council.yml` declares permissions per job, not for the whole workflow.
@@ -346,11 +364,14 @@ and [weight rules](site-weight.md).
 - Schedules are best-effort wakes, not proof a run happened or a lock between jobs.
   Separate digest cron lines identify the delayed slot. Inspect actual runs before
   changing cadence; do not infer completed work from cron expressions.
-- Only the gardener's `history` job may force-push, under
-  [CLAUDE.md section 8](../../CLAUDE.md). It checks whether a rewrite is due, and
+- Only the gardener's `history` job may force-push `main`, under
+  [CLAUDE.md section 7](../../CLAUDE.md). It checks whether a rewrite is due, and
   pushes with a lease on the tip it read, so git refuses the push if another run
   pushed meanwhile; it then squashes again on the new tip, up to `push_attempts`
-  pushes in all. A quiet cron window cannot replace that lease.
+  pushes in all. A quiet cron window cannot replace that lease. Separately,
+  `live-telemetry.yml` force-pushes a single parentless commit only to the
+  ephemeral `ledger.live_branch` snapshot branch and explicitly refuses `main`
+  and the remote default branch.
 - Share blocks that must agree, but keep different article-selection rules separate.
   Use approved external action versions; local actions use the checked-out commit.
 - The text-analysis service runs beside the model server in each job that runs
@@ -370,6 +391,7 @@ and [weight rules](site-weight.md).
 - [ci-model-runtime.md](ci-model-runtime.md) - runtime pins, downloads and model checks.
 - [ci-environment.md](ci-environment.md) - repository settings and platform limits.
 - [../architecture/publishing/idhazh-gardener.md](../architecture/publishing/idhazh-gardener.md) - maintenance tasks and history rewrites.
+- [../architecture/publishing/live-telemetry.md](../architecture/publishing/live-telemetry.md) - intraday uncompacted live telemetry snapshots and orphan branch publisher.
 - [../architecture/publishing/llm-council.md](../architecture/publishing/llm-council.md) - the nightly model judges.
 - [../how-to/analyze-a-pipeline-artifact.md](../how-to/analyze-a-pipeline-artifact.md) - inspect a run's artifacts.
 - [../how-to/run-the-pipeline.md](../how-to/run-the-pipeline.md) - production stages and where they run.

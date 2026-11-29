@@ -277,7 +277,10 @@
     "compression_compact": "snappy",
     "compression_raw": "zstd",
     "engine_extension_repository": "https://mirror.example/duckdb",
-    "format": "json"
+    "format": "json",
+    "live_base_url": "https://live.example.test/telemetry",
+    "live_branch": "staging-telemetry",
+    "live_max_tail_days": 14
   },
   "lens_weights": {
     "counterfactual_multiplier": 1.6,

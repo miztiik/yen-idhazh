@@ -526,6 +526,7 @@ def render_period[C: LedgerContract](
     built_from: int,
     fmt: Format | None = None,
     registry: paths.DoorRegistry | None = None,
+    written_at_ms: int | None = None,
 ) -> PeriodFile:
     """One compact period's file, built in memory and written nowhere.
 
@@ -562,7 +563,11 @@ def render_period[C: LedgerContract](
         built_from=built_from,
         fmt=chosen,
         compression=compression,
-        written_at_ms=int(datetime.now(UTC).timestamp() * 1000),
+        written_at_ms=(
+            int(datetime.now(UTC).timestamp() * 1000)
+            if written_at_ms is None
+            else written_at_ms
+        ),
         host_layout=host_layout,
     )
     path = compact_path(state_dir, ledger, period, covers, fmt=chosen, registry=registry)

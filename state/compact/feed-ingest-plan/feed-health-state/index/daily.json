@@ -10,7 +10,12 @@
     {"covers": "2026-11-02","state": "lost"},
     {"covers": "2026-11-03","state": "lost"}
   ],
-  "entries": [],
+  "entries": [
+    {"bytes": 32684,"covers": "2026-11-04","file_sha256": "99db2d342668dc9dd70502480ab06e8e59e2821f6b266ae05a315f6859699206","rows": 314},
+    {"bytes": 32114,"covers": "2026-11-05","file_sha256": "89f03a0a685f30a309cac3a5a20e6e99e3306c97d5ed96c73e5bfda7a104187b","rows": 314},
+    {"bytes": 27778,"covers": "2026-11-08","file_sha256": "be3cc3edfac4a4460dc43f88460a1681a9571cc938d0e63b95632edb374a08b9","rows": 157},
+    {"bytes": 27888,"covers": "2026-11-10","file_sha256": "d5d40d0339081e6ae55e6741703abc9605c4f248a1b979ca7223a7988dc98006","rows": 157}
+  ],
   "ledger": "feed-health-state",
   "period": "daily",
   "version": "2026-11-25"

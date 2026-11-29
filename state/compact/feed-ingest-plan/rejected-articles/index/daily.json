@@ -9,7 +9,11 @@
     {"covers": "2026-11-03","state": "lost"},
     {"covers": "2026-11-04","state": "lost"}
   ],
-  "entries": [],
+  "entries": [
+    {"bytes": 186675,"covers": "2026-11-05","file_sha256": "43908e87109b7252703ad7f9e8cd14a2546df5cd88bdd8503c48d104e66184e5","rows": 4404},
+    {"bytes": 94026,"covers": "2026-11-08","file_sha256": "67322cb778dec67e48c90b25c25643cbe5ab122291099b935a8f5396f43d717a","rows": 1552},
+    {"bytes": 112781,"covers": "2026-11-10","file_sha256": "8cab655cf1a7b751c88ac552cded22bfdb1597b284b223f5b3222b4ab46958cd","rows": 1910}
+  ],
   "ledger": "rejected-articles",
   "period": "daily",
   "version": "2026-11-25"

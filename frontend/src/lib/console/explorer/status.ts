@@ -3,6 +3,7 @@ import { daysBetween } from '$lib/data/slice';
 import { plural as countNoun, shortDate } from '$lib/format';
 import { explorerMissingSentence } from '$lib/console/waiting';
 import { formatNumber, type NumberFormatConfig } from '../../number-format';
+import { describeLiveDays } from './days-read';
 
 export type ExplorerStatusState =
 	| 'idle'
@@ -25,6 +26,7 @@ export type ExplorerStatusInput = {
 	ledgers?: number;
 	readFrom?: string | null;
 	readTo?: string | null;
+	liveDays?: readonly string[];
 	firstRun?: boolean;
 	ms?: number | null;
 	read?: FetchCost | null;
@@ -85,8 +87,9 @@ export function statusSentence(input: ExplorerStatusInput, numberFormat: NumberF
 			const dates = days === 1 && to ? `: ${shortDate(to)}` : days > 1 && from && to ? `, from ${shortDate(from)} through ${shortDate(to)}` : '';
 			const prefix = `Run will read ${formattedPlural(input.files ?? 0, 'file', numberFormat)}, ${size(input.bytes ?? 0, numberFormat)} from ${formattedPlural(input.ledgers ?? 0, 'ledger', numberFormat)} over ${formattedPlural(days, 'UTC day', numberFormat)}${dates}.`;
 			const engine = input.firstRun ? ' It also starts the query engine.' : '';
+			const liveNote = describeLiveDays(input.liveDays);
 			const empty = input.ledger !== undefined && input.through !== undefined ? ` Nothing in ${input.ledger} after ${shortDate(input.through)}.` : '';
-			return `${prefix}${engine}${empty}`;
+			return `${prefix}${engine}${liveNote ? ` ${liveNote}` : ''}${empty}`;
 		}
 	}
 }

@@ -3,7 +3,7 @@
  *  it a root the test built (`serveArchiveToPage` in `ledger-lifecycle.ts`): a route added later wins. */
 import { test as playwright } from '@playwright/test';
 import { cachedParquetAddon, parquetAddon, type ParquetAddon } from '../../scripts/duckdb-addon';
-import { ledgerArchiveBaseUrl } from '../../src/lib/server/config';
+import { ledgerArchiveBaseUrl, ledgerLiveBaseUrl } from '../../src/lib/server/config';
 
 export * from '@playwright/test';
 
@@ -24,6 +24,13 @@ export const test = playwright.extend<object, AddonFixtures>({
 		}));
 		const archive = ledgerArchiveBaseUrl();
 		if (archive !== '') await context.route(`${archive}/**`, (route) => route.abort('blockedbyclient'));
+		const live = ledgerLiveBaseUrl();
+		if (live !== '') {
+			await context.route(`${live}/**`, (route) => route.fulfill({
+				status: 404,
+				headers: { 'access-control-allow-origin': '*' }
+			}));
+		}
 		await use(context);
 	}
 });

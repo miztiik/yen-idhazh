@@ -1,0 +1,321 @@
+"""Does publish_live_telemetry push one parentless commit, skip unchanged data, and refuse main?"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Final
+
+import pytest
+from fixture_git import command as fixture_git_command
+from support.paths import CONFIG_DIR
+
+from idhazh import ledger
+from idhazh.contracts.base import ServerJob
+from idhazh.contracts.file_envelope import Format, Period, WriterIdentity
+from idhazh.contracts.ledger_index import CompactEntry, CompactIndex
+from idhazh.contracts.ledger_name import LedgerName
+from idhazh.contracts.live_index import LiveIndex
+from idhazh.contracts.seen import PublishedRow
+from utilities import publication_git, publish_live_telemetry
+
+pytestmark = [pytest.mark.contract, pytest.mark.slow]
+
+_SEED_IDENTITY: Final = (
+    "-c",
+    "user.name=Fixture Seed",
+    "-c",
+    "user.email=seed@example.invalid",
+)
+_GIT_SHA: Final = "b" * 40
+_SHA_ONE: Final = "1" * 64
+_SHA_TWO: Final = "2" * 64
+
+
+def _git(
+    repo: Path,
+    *args: str,
+    bare_policy: str = "explicit",
+) -> str:
+    """Run Git targeting `repo` explicitly, honoring `safe.bareRepository` policy."""
+    cmd = fixture_git_command(repo, "-c", f"safe.bareRepository={bare_policy}", *args)
+    env = dict(os.environ)
+    env.pop("GIT_INDEX_FILE", None)
+    done = subprocess.run(
+        cmd,
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, f"git {' '.join(args)} failed: {done.stderr}"
+    return done.stdout
+
+
+def _init_fixture_repo(
+    root: Path,
+    *,
+    default_branch: str = "main",
+    live_branch: str = "live-telemetry",
+) -> tuple[Path, Path]:
+    """Create a real bare origin and working clone with config/ and initial commit."""
+    root.mkdir(parents=True, exist_ok=True)
+    origin = root / "origin.git"
+    work = root / "work"
+    _git(root, "init", "--quiet", "--bare", "-b", default_branch, str(origin))
+    _git(root, "clone", "--quiet", origin.as_uri(), str(work))
+
+    config_dir = work / "config"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(CONFIG_DIR / "ledgers.json", config_dir / "ledgers.json")
+    app_payload = json.loads((CONFIG_DIR / "idhazh.json").read_text(encoding="utf-8"))
+    app_payload["ledger"]["live_branch"] = live_branch
+    (config_dir / "idhazh.json").write_text(json.dumps(app_payload), encoding="utf-8")
+
+    _git(work, *_SEED_IDENTITY, "add", "config")
+    _git(work, *_SEED_IDENTITY, "commit", "--quiet", "-m", "seed config")
+    _git(work, "push", "--quiet", "origin", f"HEAD:refs/heads/{default_branch}")
+    return origin, work
+
+
+def _write_published(state_dir: Path, day: str, url_key: str, item_id: str) -> Path:
+    written = ledger.persist(
+        state_dir,
+        [
+            PublishedRow(
+                version=PublishedRow.schema_version(),
+                url_key=url_key,
+                published_on=day,
+                item_id=item_id,
+            )
+        ],
+        ledger=LedgerName.PUBLISHED,
+        covers=day,
+        identity=WriterIdentity(
+            run_id=f"{day}-1",
+            attempt=1,
+            job=ServerJob.ASSEMBLE,
+            shard=0,
+            producer="assemble",
+            git_sha=_GIT_SHA,
+        ),
+        fmt=Format.PARQUET,
+    )
+    assert len(written) == 1
+    return written[0]
+
+
+def _write_daily_index(state_dir: Path, ledger_name: LedgerName, days: list[str]) -> None:
+    index = CompactIndex.from_period_entries(
+        ledger=ledger_name,
+        period=Period.DAILY,
+        entries=[CompactEntry(covers=day, rows=1, bytes=128) for day in days],
+    )
+    path = ledger.compact_index_path(state_dir, ledger_name, Period.DAILY)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(index.to_json(), encoding="ascii")
+
+
+def test_committer_identity_matches_publication_git() -> None:
+    assert (
+        publish_live_telemetry.COMMITTER_NAME,
+        publish_live_telemetry.COMMITTER_EMAIL,
+    ) == (
+        publication_git.COMMITTER_NAME,
+        publication_git.COMMITTER_EMAIL,
+    )
+
+
+@pytest.mark.parametrize("bare_policy", ["explicit", "all"])
+def test_orphan_push_replace_skip_unchanged_and_leave_main_untouched(
+    tmp_path: Path,
+    bare_policy: str,
+) -> None:
+    origin, work = _init_fixture_repo(tmp_path)
+    main_tip_before = _git(origin, "rev-parse", "refs/heads/main", bare_policy=bare_policy).strip()
+    work_head_before = _git(work, "rev-parse", "HEAD").strip()
+
+    state_dir = work / "state"
+    _write_daily_index(state_dir, LedgerName.PUBLISHED, ["2026-11-10"])
+    _write_published(state_dir, "2026-11-11", _SHA_ONE, "ai-001")
+    _write_published(state_dir, "2026-11-12", _SHA_TWO, "ai-002")
+
+    # Dry run does not create the remote branch.
+    dry = publish_live_telemetry.publish_live_telemetry(
+        repo_root=work,
+        today="2026-11-12",
+        dry_run=True,
+        generated_at=datetime(2026, 11, 12, 10, 0, 0, tzinfo=UTC),
+    )
+    assert dry.status == "dry-run"
+    assert dry.commit_sha is None
+    assert _git(origin, "for-each-ref", "refs/heads/live-telemetry", bare_policy=bare_policy) == ""
+
+    # First real push creates one parentless commit on live-telemetry.
+    first = publish_live_telemetry.publish_live_telemetry(
+        repo_root=work,
+        today="2026-11-12",
+        generated_at=datetime(2026, 11, 12, 10, 50, 0, tzinfo=UTC),
+    )
+    assert first.status == "pushed"
+    assert first.previous_tip is None
+    assert first.commit_sha is not None
+    assert first.ledger_count == 1
+    assert first.file_count == 2
+
+    count_1 = _git(
+        origin, "rev-list", "--count", "refs/heads/live-telemetry", bare_policy=bare_policy
+    ).strip()
+    assert count_1 == "1"
+    parents_1 = _git(
+        origin, "rev-list", "--parents", "-n", "1", "refs/heads/live-telemetry",
+        bare_policy=bare_policy,
+    ).strip().split()
+    assert parents_1 == [first.commit_sha]
+
+    ident = _git(
+        origin,
+        "show",
+        "--no-patch",
+        "--format=%an <%ae>|%cn <%ce>",
+        "refs/heads/live-telemetry",
+        bare_policy=bare_policy,
+    ).strip()
+    expected_id = f"{publication_git.COMMITTER_NAME} <{publication_git.COMMITTER_EMAIL}>"
+    assert ident == f"{expected_id}|{expected_id}"
+
+    tree_1 = set(
+        _git(
+            origin,
+            "ls-tree",
+            "-r",
+            "--name-only",
+            "refs/heads/live-telemetry",
+            bare_policy=bare_policy,
+        ).splitlines()
+    )
+    assert tree_1 == {
+        "live/index.json",
+        "live/published/2026/11/11.parquet",
+        "live/published/2026/11/12.parquet",
+    }
+
+    # Unchanged data at a later timestamp skips pushing and keeps the exact same commit.
+    unchanged = publish_live_telemetry.publish_live_telemetry(
+        repo_root=work,
+        today="2026-11-12",
+        generated_at=datetime(2026, 11, 12, 11, 50, 0, tzinfo=UTC),
+    )
+    assert unchanged.status == "unchanged"
+    assert unchanged.previous_tip == first.commit_sha
+    assert unchanged.commit_sha is None
+    tip_after_skip = _git(
+        origin, "rev-parse", "refs/heads/live-telemetry", bare_policy=bare_policy
+    ).strip()
+    assert tip_after_skip == first.commit_sha
+
+    # Compact 11Nov and advance to 13Nov -> second push replaces single commit and evicts 11Nov.
+    _write_daily_index(state_dir, LedgerName.PUBLISHED, ["2026-11-10", "2026-11-11"])
+    second = publish_live_telemetry.publish_live_telemetry(
+        repo_root=work,
+        today="2026-11-13",
+        generated_at=datetime(2026, 11, 13, 0, 50, 0, tzinfo=UTC),
+    )
+    assert second.status == "pushed"
+    assert second.previous_tip == first.commit_sha
+    assert second.commit_sha is not None and second.commit_sha != first.commit_sha
+    assert second.file_count == 1
+
+    count_2 = _git(
+        origin, "rev-list", "--count", "refs/heads/live-telemetry", bare_policy=bare_policy
+    ).strip()
+    assert count_2 == "1"
+    tree_2 = set(
+        _git(
+            origin,
+            "ls-tree",
+            "-r",
+            "--name-only",
+            "refs/heads/live-telemetry",
+            bare_policy=bare_policy,
+        ).splitlines()
+    )
+    assert tree_2 == {
+        "live/index.json",
+        "live/published/2026/11/12.parquet",
+    }
+    remote_index = LiveIndex.from_json(
+        _git(
+            origin,
+            "show",
+            "refs/heads/live-telemetry:live/index.json",
+            bare_policy=bare_policy,
+        )
+    )
+    assert remote_index.ledgers[LedgerName.PUBLISHED].compact_through == "2026-11-11"
+    assert [d.covers for d in remote_index.ledgers[LedgerName.PUBLISHED].days] == ["2026-11-12"]
+
+    # main and working checkout HEAD/staging remain completely untouched.
+    assert (
+        _git(origin, "rev-parse", "refs/heads/main", bare_policy=bare_policy).strip()
+        == main_tip_before
+    )
+    assert _git(work, "rev-parse", "HEAD").strip() == work_head_before
+    assert _git(work, "diff", "--cached", "--name-only").strip() == ""
+
+
+def test_refuses_targeting_main_or_remote_default_branch(tmp_path: Path) -> None:
+    origin_main, work_main = _init_fixture_repo(tmp_path / "main-case", default_branch="main")
+    with pytest.raises(publish_live_telemetry.RefusedBranchError, match="protected or malformed"):
+        publish_live_telemetry.publish_live_telemetry(
+            repo_root=work_main,
+            today="2026-11-12",
+            branch_override="main",
+        )
+    assert _git(origin_main, "rev-list", "--count", "refs/heads/main").strip() == "1"
+
+    # Also refuses when live_branch equals a non-main remote default branch (e.g. trunk).
+    origin_trunk, work_trunk = _init_fixture_repo(
+        tmp_path / "trunk-case",
+        default_branch="trunk",
+        live_branch="trunk",
+    )
+    with pytest.raises(publish_live_telemetry.RefusedBranchError, match="remote default branch"):
+        publish_live_telemetry.publish_live_telemetry(
+            repo_root=work_trunk,
+            today="2026-11-12",
+        )
+    assert _git(origin_trunk, "rev-list", "--count", "refs/heads/trunk").strip() == "1"
+
+
+def test_planner_unchanged_data_skips_push_despite_random_file_id(tmp_path: Path) -> None:
+    from gardener._garden import planner_raw_fixture
+
+    assert shutil.which("bun") is not None
+    origin, work = _init_fixture_repo(tmp_path)
+    planner_raw_fixture(work, LedgerName.FEED_INGEST_PLAN_PLAN_RUNS)
+
+    first = publish_live_telemetry.publish_live_telemetry(
+        repo_root=work,
+        today="2026-10-21",
+        generated_at=datetime(2026, 10, 21, 10, 50, 0, tzinfo=UTC),
+    )
+    assert first.status == "pushed"
+    assert first.commit_sha is not None
+
+    second = publish_live_telemetry.publish_live_telemetry(
+        repo_root=work,
+        today="2026-10-21",
+        generated_at=datetime(2026, 10, 21, 11, 50, 0, tzinfo=UTC),
+    )
+    assert second.status == "unchanged"
+    assert second.previous_tip == first.commit_sha
+    assert second.commit_sha is None
+    assert (
+        _git(origin, "rev-parse", "refs/heads/live-telemetry").strip() == first.commit_sha
+    )

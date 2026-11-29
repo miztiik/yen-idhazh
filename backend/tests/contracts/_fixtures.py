@@ -99,6 +99,7 @@ FIXTURE_FILES: Final = (
     "item-health-summary-row/published-day.json",
     "label-row/supported.json",
     "label-row/unsupported.json",
+    "live-index/two-ledgers.json",
     "machine-panels/nothing-recorded-this-run.json",
     "machine-panels/three-machines-one-run.json",
     "pipeline-tests-config/the-smallest-list-that-draws.json",

@@ -8,7 +8,7 @@ import type { AskOptions, AskResult, SpanCost } from './slice-shapes';
 import { checkStatement } from './statement';
 import { checkTableSchemas } from './sql-tables';
 
-export function questionReader(keeper: () => PageKeeper, openEngine: EngineOpener) {
+export function questionReader(keeper: () => PageKeeper, openEngine: EngineOpener, liveKeeper?: () => PageKeeper | undefined) {
 	const imports = localTables();
 	let closed = false;
 	let lastScope: { ledgers: string[]; locals: string[] } = { ledgers: [], locals: [] };
@@ -32,7 +32,7 @@ export function questionReader(keeper: () => PageKeeper, openEngine: EngineOpene
 		return { ledgers, locals };
 	}
 	async function costFor(ledgers: string[], locals: string[], opts: AskOptions): Promise<SpanCost> {
-		const cost = await readAskCost(keeper(), ledgers, opts.from, opts.to, opts.allowUnpackedServing);
+		const cost = await readAskCost(keeper(), ledgers, opts.from, opts.to, opts.allowUnpackedServing, liveKeeper?.());
 		const tables = imports.list().filter((table) => locals.includes(table.alias));
 		return { ...cost, ledgers, locals, files: cost.files + tables.length, bytes: cost.bytes + tables.reduce((sum, table) => sum + table.bytes, 0) };
 	}
@@ -78,7 +78,7 @@ export function questionReader(keeper: () => PageKeeper, openEngine: EngineOpene
 					if (cost.failure !== undefined) return cost.failure;
 					const refusal = preflight(cost, opts.maxFiles, opts.maxFetchBytes);
 					if (refusal !== null) return { state: 'refused', because: refusal };
-					return await imports.withViews(engine, refs.locals, () => readPreparedAsk(keeper(), { ...opts, sql: checked.sql, ledgers: refs.ledgers }, refs.locals.length > 0 || refs.ledgers.length === 0));
+					return await imports.withViews(engine, refs.locals, () => readPreparedAsk(keeper(), { ...opts, sql: checked.sql, ledgers: refs.ledgers }, refs.locals.length > 0 || refs.ledgers.length === 0, liveKeeper?.()));
 				} catch (error) {
 					if (engine === null) {
 						console.warn('Data explorer engine:', error);

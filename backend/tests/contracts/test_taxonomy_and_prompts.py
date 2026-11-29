@@ -123,17 +123,28 @@ def test_classification_vocabularies_render_from_config_and_enforce_status_and_g
     block = committed.classification_definition_block()
     assert "Story format (article_kind):" in block
     assert "Main-subject outcome (sentiment" in block
-    assert "Political stances (independent;" in block
+    assert "Political stances (judge the article content as a whole" in block
+    assert "stance-on-borders (Nationalism or Globalism?)" in block
+    assert "globalism:" in block
     assert "stance-on-personal-sphere (Private life off-limits to states and companies?)" in block
-    assert "- mixed:" in block
+    assert "- positive:" in block
+    assert "- negative:" in block
+    assert "- neutral:" in block
+    assert "- mixed:" not in block
 
-    # Config-driven stance gate rules
-    assert not committed.stance_gate_opens("report", "reporting")
-    assert not committed.stance_gate_opens("research", "research")
-    assert not committed.stance_gate_opens("announcement", "announcement")
+    # Config-driven stance gate rules: all committed active article kinds open the gate.
+    assert committed.stance_gate_opens("report", "reporting")
+    assert committed.stance_gate_opens("research", "research")
+    assert committed.stance_gate_opens("announcement", "announcement")
     assert committed.stance_gate_opens("announcement", "government")
     assert committed.stance_gate_opens("analysis", "reporting")
     assert committed.stance_gate_opens("opinion", "reporting")
+
+    # Closing opens_stance_gate in config closes the gate without code changes
+    closed = json.loads(committed.to_json())
+    closed["article_kinds"][0]["opens_stance_gate"] = False
+    closed_taxonomy = Taxonomy.model_validate(closed)
+    assert not closed_taxonomy.stance_gate_opens("report", "reporting")
 
     # Substitution: editing one definition changes the prompt block without code changes
     edited = json.loads(committed.to_json())
@@ -142,9 +153,9 @@ def test_classification_vocabularies_render_from_config_and_enforce_status_and_g
 
     # Draft/retired classification entries never enter the prompt block
     edited_status = json.loads(committed.to_json())
-    edited_status["sentiments"][2]["status"] = LifecycleStatus.DRAFT.value
+    edited_status["sentiments"][1]["status"] = LifecycleStatus.DRAFT.value
     draft_block = Taxonomy.model_validate(edited_status).classification_definition_block()
-    assert "- mixed:" not in draft_block
+    assert "- negative:" not in draft_block
 
     # Active classification entries with empty definitions or questions fail validation
     missing_def = json.loads(committed.to_json())

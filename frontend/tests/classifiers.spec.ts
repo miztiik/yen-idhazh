@@ -9,7 +9,7 @@ test.describe('editorial classifier pills, without a browser', () => {
 			article_kind: 'opinion',
 			sentiment: 'mixed',
 			stances: [
-				{ axis: 'stance-on-borders', value: 'nationalism' },
+				{ axis: 'stance-on-borders', value: 'globalism' },
 				{ axis: 'stance-on-change', value: 'progressivism' },
 				{ axis: 'stance-on-economic-power', value: 'not-applicable' },
 				{ axis: 'stance-on-state-power', value: 'not-applicable' },
@@ -24,7 +24,7 @@ test.describe('editorial classifier pills, without a browser', () => {
 			?.poles.find((p) => p.id === 'progressivism')?.display_name;
 		const borderPole = taxonomy.stance_axes
 			.find((a) => a.id === 'stance-on-borders')
-			?.poles.find((p) => p.id === 'nationalism')?.display_name;
+			?.poles.find((p) => p.id === 'globalism')?.display_name;
 		const personalPole = taxonomy.stance_axes
 			.find((a) => a.id === 'stance-on-personal-sphere')
 			?.poles.find((p) => p.id === 'civil-libertarianism')?.display_name;
@@ -38,6 +38,17 @@ test.describe('editorial classifier pills, without a browser', () => {
 			['stance', personalPole]
 		]);
 		expect(pills.some((pill) => pill.id === 'not-applicable')).toBe(false);
+		expect(pills[0].definition).toBe(
+			taxonomy.article_kinds.find((k) => k.id === 'opinion')?.definition
+		);
+		expect(pills[2].question).toBe(
+			taxonomy.stance_axes.find((a) => a.id === 'stance-on-change')?.question
+		);
+		expect(pills[2].definition).toBe(
+			taxonomy.stance_axes
+				.find((a) => a.id === 'stance-on-change')
+				?.poles.find((p) => p.id === 'progressivism')?.definition
+		);
 	});
 
 	test('returns no pills for unclassified older items and retains unknown historical ids', () => {

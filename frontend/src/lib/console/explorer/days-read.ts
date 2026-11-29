@@ -24,3 +24,15 @@ export function describeCutDays({ ledger, before }: CutDays, lastDay: DateStamp)
 	const sentence = `Days of the ${ledger} record before ${shortDate(before)} are not available in this compact record`;
 	return before > lastDay ? `${sentence}, so nothing from that record is in this answer.` : `${sentence}.`;
 }
+
+/** Plain-English provisional note when an answer or preflight includes uncompacted live days. */
+export function describeLiveDays(liveDays: readonly DateStamp[] | undefined): string {
+	if (liveDays === undefined || liveDays.length === 0) return '';
+	const first = liveDays[0]!;
+	if (liveDays.length === 1) return `Includes provisional live data for ${shortDate(first)} (not yet compacted).`;
+	const last = liveDays[liveDays.length - 1]!;
+	const span = daysBetween(first, last).length === liveDays.length
+		? `${shortDate(first)} to ${shortDate(last)}`
+		: liveDays.map(shortDate).join(', ');
+	return `Includes provisional live data for ${span} (not yet compacted).`;
+}

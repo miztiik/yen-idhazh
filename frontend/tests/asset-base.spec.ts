@@ -27,9 +27,11 @@ import {
 	connectSources,
 	encoderOrigins,
 	encoderSource,
-	engineOrigins
+	engineOrigins,
+	liveBaseUrl,
+	liveOrigins
 } from '../asset-base.js';
-import { engineExtensionRepository } from '../src/lib/server/config';
+import { engineExtensionRepository, ledgerLiveBaseUrl } from '../src/lib/server/config';
 
 const FRONTEND = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -54,14 +56,20 @@ test.describe('the asset base URL ships shut', () => {
 		// shut, and exactly the origins `config/idhazh.json` names for the encoder.
 		const config = readFileSync(join(FRONTEND, 'svelte.config.js'), 'utf8');
 		expect(config).toContain(
-			"'connect-src': connectSources(assetBaseUrl(), [\n\t\t\t\t\t...encoderOrigins(),\n\t\t\t\t\t...engineOrigins(),\n\t\t\t\t\t...archiveOrigins()\n\t\t\t\t])"
+			"'connect-src': connectSources(assetBaseUrl(), [\n\t\t\t\t\t...encoderOrigins(),\n\t\t\t\t\t...engineOrigins(),\n\t\t\t\t\t...archiveOrigins(),\n\t\t\t\t\t...liveOrigins()\n\t\t\t\t])"
 		);
-		expect(connectSources(assetBaseUrl(), [...encoderOrigins(), ...engineOrigins(), ...archiveOrigins()])).toEqual([
+		expect(connectSources(assetBaseUrl(), [...encoderOrigins(), ...engineOrigins(), ...archiveOrigins(), ...liveOrigins()])).toEqual([
 			'self',
 			...encoderOrigins(),
 			...engineOrigins(),
 			...archiveOrigins()
 		]);
+	});
+
+	test('the live telemetry origin matches config/idhazh.json and deduplicates in connect-src', () => {
+		const live = ledgerLiveBaseUrl();
+		expect(liveBaseUrl()).toBe(live);
+		expect(liveOrigins()).toEqual(live ? [new URL(live).origin] : []);
 	});
 
 	test('the engine add-on origin is the one the engine is told, and the committed config names it', () => {

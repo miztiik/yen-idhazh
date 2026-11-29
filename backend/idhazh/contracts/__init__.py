@@ -63,6 +63,7 @@ from idhazh.contracts.item_health_summary import ItemHealthSummaryRow
 from idhazh.contracts.label_row import LabelRow
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, RawDayIndex
 from idhazh.contracts.ledger_name import LedgerName
+from idhazh.contracts.live_index import LiveDayEntry, LiveIndex, LiveLedgerRecord
 from idhazh.contracts.machine_panels import MachinePanels
 from idhazh.contracts.pipeline_tests import PipelineTestsConfig
 from idhazh.contracts.publication_inventory import PublicationInventory
@@ -168,6 +169,7 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     ItemHealthRow,
     ItemHealthSummaryRow,
     LabelRow,
+    LiveIndex,
     MachinePanels,
     PipelineTestsConfig,
     PinnedEncoderCandidate,
@@ -243,6 +245,9 @@ __all__ = [
     "LensDef",
     "LifecycleStatus",
     "Lifecycled",
+    "LiveDayEntry",
+    "LiveIndex",
+    "LiveLedgerRecord",
     "Model",
     "ModelRole",
     "ModelUse",

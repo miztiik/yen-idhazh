@@ -180,8 +180,8 @@ def test_review_days_pair_verdicts_tracks_effective_max_window_nights() -> None:
     committed = judge_settings.load()
     days = review_days(night, config=committed)
 
-    assert len(days.pair_verdicts) == committed.thresholds.effective_max_window_nights == 28
-    assert (days.pair_verdicts[0], days.pair_verdicts[-1]) == ("2026-11-01", night)
+    assert len(days.pair_verdicts) == committed.thresholds.effective_max_window_nights == 14
+    assert (days.pair_verdicts[0], days.pair_verdicts[-1]) == ("2026-11-15", night)
 
     fixed = committed.model_copy(
         update={"thresholds": committed.thresholds.model_copy(update={"max_window_nights": None})}
