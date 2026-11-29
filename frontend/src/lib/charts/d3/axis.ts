@@ -41,6 +41,8 @@ export interface ValueAxisOptions {
 	zero?: boolean;
 	/** Override the shared number style when the caller has a unit to print. */
 	format?: (value: number) => string;
+	/** Whole-number counts keep integer bounds and ticks, never fractional steps. */
+	integer?: boolean;
 	number_format: NumberFormatConfig;
 }
 
@@ -91,7 +93,7 @@ export function valueAxis(
 	box: Frame,
 	options: ValueAxisOptions
 ): ValueAxis {
-	const { along, ticks: count, zero = true } = options;
+	const { along, ticks: count, zero = true, integer = false } = options;
 	let low = Number.POSITIVE_INFINITY;
 	let high = Number.NEGATIVE_INFINITY;
 	for (const value of values) {
@@ -101,12 +103,16 @@ export function valueAxis(
 	}
 	if (low > high) [low, high] = [0, 1];
 	if (zero) [low, high] = [Math.min(0, low), Math.max(0, high)];
+	if (integer) [low, high] = [Math.floor(low), Math.ceil(high)];
 	if (low === high) high = low + 1;
 
-	const scale = linearScale([low, high], box, along).nice(count);
+	const tickCount = integer ? Math.max(1, Math.min(count, Math.round(high - low))) : count;
+	const scale = linearScale([low, high], box, along).nice(tickCount);
 	const domain = scale.domain() as [number, number];
 	const format = options.format ?? ((value: number) => tickText(value, options.number_format));
-	const raw = scale.ticks(count).map((value) => ({ value, at: scale(value), text: format(value) }));
+	const stepValues = integer ? scale.ticks(tickCount).filter(Number.isInteger) : scale.ticks(tickCount);
+	const ticked = integer && stepValues.length < 2 ? [Math.floor(domain[0]), Math.ceil(domain[1])] : stepValues;
+	const raw = ticked.map((value) => ({ value, at: scale(value), text: format(value) }));
 	return {
 		domain,
 		along,

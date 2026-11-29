@@ -32,12 +32,17 @@ export interface ReadoutLine {
 	swatch: string | null;
 }
 
+/** How a readout key swatch renders when a series distinguishes filled and hollow marks. */
+export type SwatchStyle = 'solid' | 'outline';
+
 /** One series as a chart hands it to `readoutOf`. */
 export interface ReadoutInputSeries {
 	/** At most 24 characters: a label that wraps turns one entry into two. */
 	label: string;
 	/** The colour the chart draws the series in, so the strip is the key. */
 	swatch: string | null;
+	/** Defaults to a solid swatch; set `'outline'` for hollow bar marks. */
+	swatchStyle?: SwatchStyle;
 	/** One reading per column, in draw order. */
 	values: readonly ReadoutValue[];
 	/** This series' own number-to-text, so a count and a share sit in one
@@ -79,6 +84,7 @@ export interface ReadoutInput {
 export interface ReadoutSeries {
 	label: string;
 	swatch: string | null;
+	swatchStyle?: SwatchStyle;
 	/** One per column; null prints the not-measured word. */
 	values: (string | null)[];
 	note?: string;
@@ -206,6 +212,7 @@ export function readoutOf(input: ReadoutInput): Readout {
 			.map((one) => ({
 				label: one.label,
 				swatch: one.swatch,
+				...(one.swatchStyle === undefined ? {} : { swatchStyle: one.swatchStyle }),
 				values: one.values.map((value, column) =>
 					printed(value, (number) => one.format(number, column), `"${one.label}" at column ${column}`)
 				),
