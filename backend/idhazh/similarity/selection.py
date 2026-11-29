@@ -21,7 +21,7 @@ from dataclasses import asdict, dataclass
 from idhazh.assemble import ScoredPair
 from idhazh.contracts.base import canonical_json, derive_text_digest
 from idhazh.contracts.knobs.content_similarity_judge import DrawConfig
-from idhazh.similarity.draw_allocation import allocate
+from idhazh.similarity.draw_allocation import FeedbackGap, allocate, steer_allocation
 from idhazh.similarity.slices import Slice, SliceGrid
 from idhazh.similarity.stamps import ScorerStamp
 
@@ -51,6 +51,8 @@ class Draw:
     taken: list[DrawnPair]
     #: How many pairs the night held before the budget cut it, each pair of addresses once.
     pairs_available: int
+    #: Why each eligible feedback gap did or did not change allocation.
+    feedback_outcomes: tuple[str, ...] = ()
 
 
 def pair_key(left_url_key: str, right_url_key: str) -> str:
@@ -114,6 +116,7 @@ def select(
     draw: DrawConfig,
     date: str,
     stamp: ScorerStamp,
+    gaps: Sequence[FeedbackGap] = (),
 ) -> Draw:
     """Sort the pairs into slices, take each slice's number, and order what was taken.
 
@@ -130,14 +133,18 @@ def select(
     for pair in pairs:
         held[grid.index_of(pair.score)].append(pair)
         available += 1
-    takes = allocate(grid, [len(pool) for pool in held], draw=draw)
+    pools = [len(pool) for pool in held]
+    takes = allocate(grid, pools, draw=draw)
+    outcomes: tuple[str, ...] = ()
+    if gaps:
+        takes, outcomes = steer_allocation(grid, pools, takes, draw=draw, gaps=gaps)
     order = draw_order_of(date=date, stamp=stamp)
     chosen: list[DrawnPair] = []
     for one, pool, count in zip(grid.slices, held, takes, strict=True):
         for rank, pair in enumerate(heapq.nsmallest(count, pool, key=order)):
             chosen.append(DrawnPair(pair, one, len(pool), count, rank, len(chosen)))
     chosen.sort(key=lambda drawn: (drawn.slice_rank / drawn.slice_pairs_judged, order(drawn.pair)))
-    return Draw(taken=chosen, pairs_available=available)
+    return Draw(taken=chosen, pairs_available=available, feedback_outcomes=outcomes)
 
 
 def assign_shards(

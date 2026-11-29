@@ -13,8 +13,9 @@ from support.paths import CONFIG_DIR
 
 from idhazh.content_similarity_judge import settings as judge_settings
 from idhazh.contracts.knobs.content_similarity_judge import DrawBucketWeights
+from idhazh.contracts.story_similarity_draw_sampling import DrawSlice
 from idhazh.contracts.story_similarity_pair_verdict import PairBucket
-from idhazh.similarity.draw_allocation import allocate, per_slice_cap, share_out
+from idhazh.similarity.draw_allocation import allocate, per_slice_cap, share_out, steer_allocation
 from idhazh.similarity.slices import Slice, merge_floor_grid, slice_grid
 
 DRAW = judge_settings.load(CONFIG_DIR).draw
@@ -111,6 +112,29 @@ def test_equal_remainders_on_a_shifted_grid_go_to_the_lower_score() -> None:
     # One more lower draw than at 150. The outer slices tie for it, even when
     # their edges are repeating fractions that round differently as floats.
     assert takes[1:7] == (4, 5, 7, 7, 5, 3)
+
+
+def test_feedback_uses_the_nearest_overlapping_slice_and_only_unreserved_sibling_slots() -> None:
+    pools = pools_of()
+    baseline = allocate(GRID, pools, draw=DRAW)
+    tied = DrawSlice(bucket=PairBucket.LOWER_THIN, low=0.69, high=0.71)
+    touches_only = DrawSlice(bucket=PairBucket.MIDDLE_COARSE, low=0.70, high=0.76)
+    full_tail = DrawSlice(bucket=PairBucket.FULLY_SIMILAR, low=0.99, high=1.0)
+    steered, reasons = steer_allocation(
+        GRID, pools, baseline, draw=DRAW, gaps=[(tied, 0.70), (touches_only, 0.70), (full_tail, 0.93)],
+    )
+    assert reasons == ("applied", "no_eligible_target", "no_movable_slots")
+    assert steered[1:7] == (2, 5, 8, 7, 5, 3)
+    assert takes_by_bucket(steered) == takes_by_bucket(baseline)
+
+    edge = DrawSlice(bucket=PairBucket.LOWER_THIN, low=0.64, high=0.66)
+    adjusted, _ = steer_allocation(GRID, pools, baseline, draw=DRAW, gaps=[(edge, 0.70)])
+    assert adjusted[1:7] == (8, 2, 7, 7, 5, 1), "the farthest populated slice keeps its reserve"
+
+    pools[3] = 3
+    sparse = allocate(GRID, pools, draw=DRAW)
+    adjusted, reasons = steer_allocation(GRID, pools, sparse, draw=DRAW, gaps=[(tied, 0.70)])
+    assert (adjusted, reasons) == (sparse, ("no_movable_slots",))
 
 
 def test_the_taper_reserves_a_draw_even_where_the_edge_weight_would_round_to_zero() -> None:

@@ -37,7 +37,7 @@ Table C - Pull requests and outcomes
 | C3 | 3 | Separate draw evidence and show one histogram | 1 | C | DONE #2238 | fuzzy-happiness | #2238 | Judge draw histogram |
 | C4 | 4 | Sample around the active merge floor | 3 | D | DONE | crispy-fortnight | - | Judge merge floor sampling |
 | C5 | 5 | Prefer slices close to the lower sampling center | 4 | E | DONE | animated-spork | - | Judge lower slice weights |
-| C6 | 6 | Run the Judge feedback loop without manual inputs | 2, 5 | F | PENDING | - | - | - |
+| C6 | 6 | Run the Judge feedback loop without manual inputs | 2, 5 | F | DONE | congenial-guide | - | Unattended Judge feedback |
 
 ## 2. Existing local tuning
 
@@ -254,6 +254,12 @@ Table M - Rejected alternatives
 - **Scope:** Have the ordinary Council settlement write H4 and the next preparation use its gaps to choose what to examine, without a new job or publishing change.
 - **Files touched:**
   - `TODO/20261129-judge-merge-floor-handoff-plan.md`
+  - `backend/idhazh/content_similarity_judge/draw_feedback.py` (new)
+  - `backend/idhazh/content_similarity_judge/exact_attempts.py` (new)
+  - `backend/idhazh/content_similarity_judge/feedback_evidence.py` (new)
+  - `backend/idhazh/content_similarity_judge/ledger_reads.py`
+  - `backend/idhazh/content_similarity_judge/replay_threshold_advice.py`
+  - `backend/idhazh/content_similarity_judge/settle_feedback.py` (new)
   - `backend/idhazh/content_similarity_judge/tenant.py`
   - `backend/idhazh/stages/review_thresholds.py`
   - `backend/idhazh/stages/pick_item_pairs.py`
@@ -262,8 +268,12 @@ Table M - Rejected alternatives
   - `backend/idhazh/similarity/selection.py`
   - `backend/tests/test_similarity_tenant.py`
   - `backend/tests/test_similarity_draw_allocation.py`
+  - `backend/tests/test_similarity_selection.py`
+  - `backend/tests/test_similarity_threshold_advice.py`
   - `backend/tests/test_review_thresholds_stage.py`
   - `docs/architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md`
+  - `docs/concepts/growing-reads.md`
+  - `docs/how-to/evaluate-content-similarity-judge.md`
 - **Acceptance gates:** Local: select the named drawer and settlement tests. CI: full backend suite, lint and types. Observe the first scheduled attempt after merge without dispatching a separate workflow.
 - **Oracle:** On a bounded two-digest replay, a held bound names its gap and the next preparation uses it automatically without changing bucket totals or consuming extra Judge calls. Repeated replies cannot confirm the same proposal, and a bad hint results in an unchanged baseline draw with a visible reason. This does not decide which floor Assembly adopts.
 

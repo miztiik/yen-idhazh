@@ -2,11 +2,10 @@
 
 **Last Updated**: 2026-11-29
 
-Which pairs of stories does the nightly judge read, what does it keep about each, and
-where do its two thresholds sit and move? This page owns the nightly draw, the rows it
-leaves in `pair-verdicts`, the review that finds where each threshold belongs and the row
-it leaves in `threshold-history`, the known-answer pairs the judge is checked against, the
-words they use, what to read once real nights exist, and what the design leaves out. What
+Which pairs of stories does the nightly judge read, and what does it do with those
+answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
+learned moves and follow-up advice it files in `threshold-history`, the known-answer
+pairs the judge is checked against, and what to read once real nights exist. What
 makes two items one story on the published day, and the fixed
 line that decides it, is in [autotune-content-similarity.md](autotune-content-similarity.md);
 nothing this judge writes moves that line. The
@@ -68,7 +67,7 @@ in slowly, a step at a time, with every number behind the move written down.
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "sans-serif", "primaryColor": "#f8fafc", "primaryTextColor": "#1f2937", "primaryBorderColor": "#64748b", "lineColor": "#64748b", "textColor": "#1f2937", "clusterBkg": "#f8fafc", "clusterBorder": "#94a3b8", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart TD
   DAY[("Published day and the earlier days the window reaches")] --> PICK["pick-item-pairs<br/>Score the pairs, cut them into slices,<br/>take each slice's share, deal the shards"]
-  HIST[("threshold-history<br/>The learned lower value, else its configured start")] --> PICK
+  HIST[("threshold-history<br/>Learned lower value and any compatible prior gap")] --> PICK
   FLOOR["Assembly settings<br/>Exact score-only floor"] --> PICK
   PICK --> DRAW["Draw CSV and declaration<br/>Pair rows and the exact grid"]
   KNOWN[("Known-answer pairs<br/>config/judges/content-similarity-canaries.json")] --> JUDGE
@@ -83,7 +82,7 @@ flowchart TD
   DRAW -->|"verified original draw and declaration"| FILE
   DRAW --> REVIEW
   READING --> REVIEW
-  REVIEW -->|"learned thresholds and saved evidence"| HIST
+  REVIEW -->|"learned thresholds, saved evidence and advice"| HIST
 
   classDef stage fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#1f2937;
   classDef ledger fill:#eff6ff,stroke:#1d4ed8,stroke-width:1.5px,color:#1e3a8a;
@@ -98,7 +97,8 @@ by the judging stage and is described under [the known-answer pairs](#the-known-
 
 - **Pick** ([pick_item_pairs.py](../../../backend/idhazh/stages/pick_item_pairs.py))
   runs once in the planning job for each reviewed digest. It calls no model. It writes
-  the draw CSV and, for a ready draw, its exact sampling declaration.
+  the draw CSV and, for a ready draw, its exact sampling declaration. The declaration
+  names a prior settlement only if its gap changed allocation.
 - **Judge** ([judge_item_pairs.py](../../../backend/idhazh/stages/judge_item_pairs.py))
   runs on each shard. It judges the known-answer pairs its shard was dealt, reads the rows
   its shard owns, writes the verdict file as it goes, and ships a reading of its own
@@ -118,7 +118,7 @@ by the judging stage and is described under [the known-answer pairs](#the-known-
   exact filed batch for the sample and near-floor readings, and the reports for runner
   and known-answer readings. It uses the [full-pool histogram](#which-pairs-the-draw-can-take)
   carried by preparation for drift. It files learned threshold decisions, the sampling
-  declaration and readings in `threshold-history`.
+  declaration, readings and separate Judge advice in `threshold-history`.
 
 If the review fails, the night keeps its pair rows and has no threshold row. The
 scheduler reads `pair-verdicts` only, so it does not name the night again; the runners'
@@ -663,15 +663,17 @@ The lower threshold moves only now, on the second night it saw the gap, and by w
 evidence shows rather than by a full step. The upper threshold's gap is smaller than the
 ignore range, so it stays exactly where it was and its estimate is still stored.
 
-### Read-only bound advice
+### Bound advice
 
-The [offline replay](../../how-to/evaluate-content-similarity-judge.md#replay-bound-advice)
-asks a different question from the nightly move: how far could the lower score
-for different stories rise and the upper score for duplicate stories fall,
-given the Judge's own evidence? It can also propose moving a bound outward if
-the evidence contradicts what the current line would classify. Neither outcome
-changes what Assembly or the next draw uses. The live rule above still applies
-its pair-count gate. Advice uses these checks instead:
+Ordinary settlement and the
+[offline replay](../../how-to/evaluate-content-similarity-judge.md#replay-bound-advice)
+ask a different question from the learned move: how far could the lower score for
+different stories rise and the upper score for duplicate stories fall, given the
+Judge's own evidence? Advice can also move a proposed bound outward if the evidence
+contradicts the old assignment. No proposed score becomes a sampling center or a
+publication decision. A measured gap can change only how the next eligible draw divides
+its existing slots. The learned move above still applies its pair-count gate. Advice
+uses these checks instead:
 
 1. Start at the recorded lower sampling threshold. A saved upper reference must
    be the recorded Assembly merge floor; old rows have no such field and require
@@ -693,8 +695,13 @@ its pair-count gate. Advice uses these checks instead:
    change in the same direction beyond `ignore_range`. Starting from the
    existing score step (`draw.slice_width`), anchor the edges on the actual
    reference. Take the lowest legal upper edge at or above every crossing, and
-   the highest legal lower edge at or below every crossing. Do not recommend
-   edges that produce overlapping bands or leave no room for an end slice.
+   the highest legal lower edge at or below every crossing. Advice keeps the
+   learned score limits and minimum gap, then checks candidates, next steps and
+   combined bounds with the same exact-floor grid as preparation. The bands may
+   touch, but each tail must be at least one configured thin slice wide. With a
+   half-width of 0.06 and a thin slice of 0.01, an upper edge of 0.93 leaves
+   exactly 0.01 for the tail; 0.95 would extend the band past 1.0 and is refused.
+   An off-grid floor is valid if its exact geometry fits.
 4. Walk the affected half-open score slices nearest to the reference first.
    Every slice a lower score would add to the duplicate range needs definitive
    YES and no NO; every slice a higher score would add to the different-story
@@ -712,17 +719,18 @@ its pair-count gate. Advice uses these checks instead:
    that attempt's own comparable verdicts, not the rolling fit rows. Exclude
    pairs touching any previously credited article or connected to it through
    agreeing YES links. If the bound's reference or target YES share changed,
-   discard the frozen proposal and report `confirmation_reference_changed` or
+   stop checking the frozen proposal and report `confirmation_reference_changed` or
    `confirmation_target_changed` against the current values. Do not refit a new
    candidate on a confirmation row. A skipped date, changed reading settings
    or a missing, mixed or opposite fresh slice also holds the bound.
 
-The replay reports `checking` for a proposal still awaiting support,
+Advice reports `checking` for a proposal still awaiting support,
 `recommend` after the configured dates support that exact edge, or `hold`
 with the reason and the nearest unresolved interval when it can identify one.
 An estimate or a provisional step is not a recommendation. The input dates,
 counts and recorded live moves make the comparison inspectable without giving
-the replay anything to write.
+the offline replay anything to write. A recommendation shows that fresh answers from
+the same Judge support that edge, not that anyone independently verified the events.
 
 ## What `threshold-history` stores
 
@@ -886,19 +894,71 @@ exact filed return from which to establish the comparison, the support cell is n
 These are coverage counts, not a pass threshold, a recommendation or a measure of
 how many groups Assembly got right.
 
-When feedback writing is enabled, reconstruct frozen exclusions only from the
-named discovery and successful confirmation inputs. The proposal attempt ends
-discovery but is not a later confirmation. Discovery includes attempts whose
-newer rows displaced older readings, not just attempts with surviving pairs.
-The [feedback chronology check](../contracts/schemas.md#recursive-ledger-types)
-keeps any later digest, Council run or retry out of an earlier row's inputs.
-An attempt id is not a content hash: the ledger can settle a second write for the
-same unit and attempt to the later file, and compaction can drop a superseded copy.
-Check the saved digest against the canonical typed replay inputs before reusing a
-proposal. Equivalent compaction can still verify. If retention, replacement or
-incompatible readings prevent verification, preserve the saved record, hold with a
-reason and use the ordinary draw. Never substitute newer rows or infer membership
-from the totals. Assembly reads neither feedback nor recommendations.
+#### From settlement to the next preparation
+
+**Producer.** After filing, review writes `judge_feedback` for a verified ready draw.
+The lower reference is the declaration's raw lower threshold, not its grid anchor.
+The upper reference is the declaration's exact merge floor, not the learned upper
+threshold or a reread of Assembly settings. Each bound uses its configured YES-share
+target. The current batch is the exact filed return, including partial returns and
+disagreements, not another attempt of this digest. A legacy task has no advice;
+a no-work receipt writes no row. A ready draw with no usable reading identity records
+a hold without an interval rather than borrowing a stamp or verdict from another run.
+
+**Receipt and replay.** Holds name their reason and the evidence attempts; a measured
+gap records its half-open score range and the bucket containing its midpoint in the
+verified grid. A proposal keeps its candidate, affected intervals and ordered
+discovery and confirmation attempts. Discovery ends at the proposal attempt and
+includes every batch in the selected trailing window, even rows too far from the
+reference, rows with incompatible readings, and rows that displaced older pairs.
+A later confirmation uses only its own comparable new answers in the frozen slices;
+named earlier inputs recover the exclusions, not additional fresh evidence. When
+a digest is retried, its latest settlement takes precedence over yesterday's. A retry
+that still matches the original evidence does not replace or count as a second
+confirmation. Review checks that digest's raw writes too, since a quiet packed day
+may have been repaired since packing.
+
+**Evidence identity.** Before continuing a frozen check, review opens only the
+named dates still in its declared verdict window, preferring the exact raw attempt
+and accepting compact data only for the same identity. The SHA-256 is over
+canonical typed JSON: ordered batches identified by UTC digest, run and attempt;
+pair identity and address keys, shard, score, headline flag, both verdicts and
+agreement, and the reading stamp and temperature. Order within a batch is by pair
+key, independent of file layout. It also binds the bound, both raw references,
+configured target, candidate, affected intervals, advice settings and the exact
+fit pull used on discovery. That pull comes from the proposal attempt's
+`*_pull_centre`, not a newly computed median from later fit history. The legacy
+count gate is not an advice input. Parquet bytes, token diagnostics and stored
+article-key lists are not part of the proof. A later write at the same identity
+can change the proof; equivalent compact rows can still verify. The
+[chronology check](../contracts/schemas.md#recursive-ledger-types) refuses future
+inputs. Missing, changed, unreadable, expired or incompatible evidence holds the
+bound without reusing its old gap. A genuinely checked but unsupported fresh slice
+can record a new gap. Older history remains subject to ordinary ledger retention.
+
+**Consumer.** Preparation reads only the latest settled prior digest in
+`draw.thresholds_lookback_days` through the usual ledger door. It checks both
+references, the matching bound's target, the reading stamp and temperature and that
+the gap belongs to that settlement. It does not search older rows when the latest
+is missing, malformed, incompatible or has no gap. It never uses a candidate score.
+After the ordinary allocation, including the lower taper, map the gap to a
+populated, funded slice with positive overlap in the same bucket. Choose the closest
+slice midpoint to the bound's reference, then the lower score on a tie. Give it
+slots from the farthest non-target slices in that bucket, keeping at least one per
+populated donor and stopping at the target's available-pair or existing per-slice
+cap. Bucket totals, the total draw, within-slice hash order and shard rules are
+unchanged. The committed budget still allows at most 150 drawn pairs (normally
+two orders per pair, plus the same existing known-answer checks). A gap with
+no eligible target or no movable slots leaves baseline allocation and a named
+reason in the planning log. The authenticated `feedback_source` is present
+only when allocation changed; settlement copies it from the declaration, not
+from a later lookup.
+
+**Rollback.** Reverting the feedback writer and consumer restores ordinary
+allocation with the lower taper. The existing readers keep saved advice and draw
+declarations as history. Do not edit historical receipts, reset learned thresholds
+or change the Assembly floor to roll back sampling advice. Assembly reads neither
+feedback nor recommendations.
 
 ## Which nights the judge is behind on
 
@@ -992,10 +1052,23 @@ shards. If support is missing or zero, check exact filed returns, their meaning
 stamp and the contributing dates before interpreting it. If preparation was refused,
 read the geometry error in the planning job; do not dispatch a writing run to test it.
 
+For the first scheduled attempt built with feedback, also read the saved
+`judge_feedback` for that same invocation. Check each status and hold reason against
+its own batch, not a retry's; check the two references against `draw_sampling` and
+the targets against the checked-out Judge settings. A hold, or a proposal still
+checking, is an expected result. The first draw can have no `feedback_source` if
+the prior digest was settled before the writer was enabled. On the first later
+eligible draw with a saved gap, compare the planning log, declared source attempt
+and selected slice counts. If the hint is applied, the bucket totals remain those
+of the regular allocation on that pool; if it is not, read the named reason.
+Compare the two prepares against the same pool, not counts from different pools.
+Record the UTC digest, run and attempt, named source or reason, and the total drawn
+against the configured cap. No extra inference or dispatch is needed to observe this.
+
 The first real nights settle the `draw` settings, which rest on one replay of eight nights,
-and the `thresholds` settings, which rest on a simulation. Each row is one reading, when to
-take it, and what to change if it is wrong. Nothing here runs by itself: a person reads the
-rows, and a setting changes by an edit that bumps its file's `version`
+and the `thresholds` settings, which rest on a simulation. The table names each
+observation and when to take it. Advice and follow-up sampling run on their own;
+changing a setting still takes an edit that bumps its file's `version`
 ([settings](#settings)).
 
 | When | What to read | If it is wrong |
@@ -1062,6 +1135,15 @@ the [split](#how-many-pairs-each-slice-gives) from the realized grid makes it fo
 moving center or a coarser slice layout without changing pool scoring, the Assembly floor
 or the shape of the saved draw. This changes planned observations, not how many usable
 verdicts will actually come back.
+
+**Keep advice and sampling separate from a decision about publication.** A repeatable
+Judge can identify an unsupported interval even when there are too few verdicts to
+move a learned threshold. Spending existing draws on that interval can clarify it
+without paying for more readings. Confirming a proposed edge against new linked-group
+exclusions reduces repetition but cannot establish whether the Judge is right. Saving
+the exact recipe and attempts allows a later settlement to decline a check that it
+cannot reproduce. The safe fallback is the ordinary draw, not the last promising
+score and not a different set of verdicts.
 
 **The upper band measures the score at which Assembly acts.** Rounding its center to
 the old grid would move observations away from a real publication decision whenever

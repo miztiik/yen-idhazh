@@ -21,19 +21,24 @@ can read them back.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 
 from idhazh import ledger
+from idhazh.contracts.base import Contract
 from idhazh.contracts.knobs.content_similarity_judge import ContentSimilarityJudgeConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
 from idhazh.contracts.story_similarity_threshold_history_row import (
     StorySimilarityThresholdHistoryRow,
 )
+from idhazh.ledger.ledger_files import LedgerReadStatus
 from idhazh.similarity.threshold_evidence import evidence_days
 from idhazh.similarity.thresholds_in_force import lookback_days
+
+LOG = logging.getLogger("idhazh")
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +48,11 @@ class ReviewDays:
     pair_verdicts: tuple[str, ...]
     threshold_history: tuple[str, ...]
     fit_history: tuple[str, ...]
+
+    @property
+    def threshold_inputs(self) -> tuple[str, ...]:
+        """Include exact proposal history and this digest's earlier retries."""
+        return tuple(sorted(set(self.threshold_history) | set(self.pair_verdicts)))
 
 
 def review_days(night: str, *, config: ContentSimilarityJudgeConfig) -> ReviewDays:
@@ -89,6 +99,59 @@ def load_pair_verdicts(
         days,
         model=StorySimilarityPairVerdict,
     )
+
+
+def _read_stored[C: Contract](
+    state_dir: Path, which: LedgerName, days: Collection[str], *,
+    model: type[C], status: LedgerReadStatus | None,
+) -> list[ledger.StoredRow[C]]:
+    result: list[ledger.StoredRow[C]] = []
+    for held in ledger.load_stored_days(state_dir, which, days, model=model, read_status=status):
+        if not isinstance(held.row, model):
+            raise ValueError(f"{which.value} does not match the requested row model")
+        result.append(ledger.StoredRow(identity=held.identity, row=held.row))
+    return result
+
+
+def read_pair_attempts(
+    state_dir: Path, days: Collection[str], *, status: LedgerReadStatus,
+) -> list[ledger.StoredRow[StorySimilarityPairVerdict]]:
+    return _read_stored(
+        state_dir, LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS, days,
+        model=StorySimilarityPairVerdict, status=status,
+    )
+
+
+def read_threshold_attempts(
+    state_dir: Path, days: Collection[str], *, status: LedgerReadStatus,
+    retry_day: str | None = None,
+) -> list[ledger.StoredRow[StorySimilarityThresholdHistoryRow]]:
+    which = LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY
+    model = StorySimilarityThresholdHistoryRow
+    rows = _read_stored(state_dir, which, days, model=model, status=status)
+    if retry_day is None:
+        return rows
+    if retry_day not in days:
+        raise ValueError("the retry digest must be a declared history date")
+    # A packed quiet day can have been repaired since packing. This digest's previous
+    # settlement matters even then; do not overlay repairs onto the learned-prior window.
+    try:
+        raw = [
+            ledger.load_stored([held.path], model=model)
+            for held in ledger.read_day_files(state_dir, which, retry_day)
+        ]
+    except (OSError, ValueError) as error:
+        LOG.warning(
+            "Judge retry history unavailable date=%s reason=%s", retry_day, type(error).__name__,
+        )
+        status.complete = False
+        return rows
+    if not raw:
+        return rows
+    settled = ledger.settle_rows(
+        [[held for held in rows if held.day == retry_day], *raw], ledger.door_key(which),
+    )
+    return [*(held for held in rows if held.day != retry_day), *settled]
 
 
 def load_pair_verdicts_filed_on(

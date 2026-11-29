@@ -223,11 +223,10 @@ def test_settlement_refuses_a_bad_declared_draw_before_filing(
 
 
 def test_the_collecting_job_is_told_the_days_the_review_reads_and_no_others() -> None:
-    """Up to max_window_nights (14) of pairs ending on the night, and 28 days of history before it.
+    """The review can read its prior fit dates and an earlier settlement of the same digest.
 
     The edges are what is pinned. The night 13 days back is read and the one 14 back is not.
-    The history reaches the 28th day before the night, and neither the 29th nor the night
-    itself, whose own row is what the run is about to file.
+    The history reaches the 28th day before the night, but not the 29th or a later digest.
     """
     declared = set(tenant.TENANT.publication_inputs(date=NIGHT))
     pairs = "state/raw/content-similarity-judge/pair-verdicts"
@@ -235,9 +234,9 @@ def test_the_collecting_job_is_told_the_days_the_review_reads_and_no_others() ->
 
     assert {f"{pairs}/2026/12/21", f"{pairs}/2027/01/03"} <= declared
     assert f"{pairs}/2026/12/20" not in declared
-    assert {f"{history}/2026/12/06", f"{history}/2027/01/02"} <= declared
+    assert {f"{history}/2026/12/06", f"{history}/2027/01/03"} <= declared
     assert f"{history}/2026/12/05" not in declared
-    assert f"{history}/2027/01/03" not in declared
+    assert f"{history}/2027/01/04" not in declared
 
 
 def a_history_row(day: str) -> StorySimilarityThresholdHistoryRow:

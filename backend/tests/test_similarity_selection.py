@@ -23,19 +23,23 @@ import csv
 import json
 import math
 from collections import Counter
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final
 
 import pytest
 from pydantic import TypeAdapter, ValidationError
+from support.judged_pairs import a_saver, a_verdict_file
 from support.ledger import SEED_COMMIT
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh import assemble, atomic_write, config, ledger
 from idhazh.assemble import ScoredPair, cross_source_pairs
 from idhazh.content_similarity_judge import settings as judge_settings
+from idhazh.content_similarity_judge import tenant
 from idhazh.contracts.base import ServerJob, Sha256, derive_url_key
+from idhazh.contracts.council_invocation import PreparationReceipt, SelectedJudge, Selection
+from idhazh.contracts.council_run_record import ShardOutcome
 from idhazh.contracts.digest_day import (
     DigestDay,
     DigestEmbeddings,
@@ -47,10 +51,14 @@ from idhazh.contracts.eval_row import ConfidenceBand
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.knobs.placement import SameStoryConfig
 from idhazh.contracts.ledger_name import LedgerName
+from idhazh.contracts.story_similarity_diagnostics import read_diagnostic_text
+from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDrawSampling
+from idhazh.contracts.story_similarity_judge_feedback import JudgeFeedback
 from idhazh.contracts.story_similarity_pair_verdict import PairBucket, StorySimilarityPairVerdict
 from idhazh.contracts.story_similarity_threshold_history_row import (
     StorySimilarityThresholdHistoryRow,
 )
+from idhazh.council import session, work_files
 from idhazh.embed import DIMENSIONS, DTYPE, EMBEDDER_ID, to_base64
 from idhazh.similarity.selection import (
     Draw,
@@ -61,7 +69,7 @@ from idhazh.similarity.selection import (
     select,
 )
 from idhazh.similarity.slices import SamplingGeometryError, merge_floor_grid
-from idhazh.similarity.stamps import ScorerStamp, scorer_inputs
+from idhazh.similarity.stamps import ScorerStamp, judge_inputs, scorer_inputs
 from idhazh.similarity.thresholds_in_force import (
     ThresholdsInForce,
     lookback_days,
@@ -556,6 +564,152 @@ def draw_the_night(
         state_dir=state or tmp_path / "state",
     )
     return picked.draw, drawn_rows(path)
+
+
+@dataclass(frozen=True)
+class PreparedNight:
+    selection: Selection
+    receipt: PreparationReceipt
+    rows: list[StorySimilarityPairVerdict]
+    sampling: ContentSimilarityDrawSampling | None
+
+
+def _prepare_judge(day: str, run_id: str, *, attempt: int = 1) -> PreparedNight:
+    host = tenant.TENANT
+    selected = Selection(
+        version=Selection.schema_version(), mode="scheduled", anchor_date=day, window=(day,),
+        run_id=run_id, attempt=attempt, git_sha=SEED_COMMIT, judges=(SelectedJudge(
+            tenant=host.judge_id, status=config.load_council().declaration(host.judge_id).lifecycle_status,
+            dates=(day,), shards=2,
+        ),),
+    )
+    with session._route(selected, host.judge_id):
+        picked = host.prepare(date=day, run_id=run_id, shards=2)
+        assert picked.model_calls is None
+        ready = picked.outcome is ShardOutcome.COMPLETED
+        work_files.write_document(
+            work_files.preparation_path(session.COUNCIL_ROOT, selected, host.judge_id, day),
+            PreparationReceipt(
+                version=PreparationReceipt.schema_version(), date=day, run_id=run_id, attempt=attempt,
+                git_sha=SEED_COMMIT, judge_id=host.judge_id, state="ready" if ready else "no_work",
+                shards=2 if ready else 0, files=work_files.evidence(
+                    session.invocation_root(selected, host.judge_id), picked.files,
+                    day=day, judge_id=host.judge_id,
+                ),
+            ),
+        )
+        receipt = work_files.read_preparation(session.COUNCIL_ROOT, selected, host.judge_id, day)
+        assert receipt is not None
+        return PreparedNight(
+            selected, receipt, drawn_rows(tenant._draw_path(day)),
+            ContentSimilarityDrawSampling.read(tenant._draw_sampling_path(day)) if ready else None,
+        )
+
+
+def _settle_judge(
+    night: PreparedNight, state: Path, *, returns: bool = True,
+) -> ShardOutcome:
+    host = tenant.TENANT
+    day, run_id = night.receipt.date, night.receipt.run_id
+    with session._route(night.selection, host.judge_id):
+        if returns:
+            stamp = judge_inputs(judge_settings.load_runtime(CONFIG_DIR))
+            for shard in range(night.receipt.shards):
+                judged = [
+                    StorySimilarityPairVerdict.model_validate(one.model_dump() | {
+                        "verdict": "NO", "verdict_swapped": "NO", "readings_agree": True,
+                        "judge_model": stamp.judge_model, "prompt_digest": stamp.prompt_digest,
+                        "grammar_digest": stamp.grammar_digest,
+                        "judge_temperature": stamp.judge_temperature, "thinking_spans": 0,
+                        "grammar_applied": True, "judge_policy_version": stamp.judge_policy_version,
+                    })
+                    for one in night.rows if one.work_part_index == shard
+                ]
+                if judged:
+                    atomic_write.write_atomic(tenant._verdict_path(day, shard=shard), a_verdict_file(judged))
+        writer = a_saver(run_id).model_copy(update={"attempt": night.receipt.attempt})
+        result = host.settle(
+            date=day, run_id=run_id, state_dir=state, identity=writer, prepared=night.receipt, reports=(),
+        )
+        assert result.model_calls is None
+        return result.outcome
+
+
+def _stored_feedback(state: Path, day: str) -> JudgeFeedback:
+    row = ledger.load_days(
+        state, LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY, [day],
+        model=StorySimilarityThresholdHistoryRow,
+    )[-1]
+    assert row.judge_feedback is not None
+    return read_diagnostic_text(row.judge_feedback, column="judge_feedback", model=JudgeFeedback)
+
+
+def test_real_settlement_gap_steers_the_next_receipt_without_buying_calls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    digest, state = tmp_path / "digest", tmp_path / "state"
+    monkeypatch.setattr(common, "PUBLIC_ROOT", digest)
+    monkeypatch.setattr(common, "STATE_ROOT", state)
+    monkeypatch.setattr(session, "COUNCIL_ROOT", tmp_path / "council")
+    first, first_run = "2026-08-20", "2026-08-21-9"
+    publish(
+        digest, first, [item("world-01", outlet="One"), item("world-02", outlet="Two")],
+        [0.0, math.degrees(math.acos(0.675))],
+    )
+    original = _prepare_judge(first, first_run)
+    assert original.sampling is not None and original.sampling.feedback_source is None
+    assert _settle_judge(original, state) is ShardOutcome.COMPLETED
+    held = _stored_feedback(state, first).lower
+    assert held.status == "hold" and held.reason == "reference_not_bracketed"
+    assert held.unresolved_interval is not None
+    assert (held.unresolved_interval.low, held.unresolved_interval.high) == (0.69, 0.70)
+
+    scores = (0.65, 0.67, 0.695, 0.71, 0.73, 0.75)
+    publish(
+        digest, DATE, [
+            *(item(f"world-{index:02d}", outlet="Three") for index in range(10, 22)),
+            *(item(f"world-{index:02d}", outlet="Four") for index in range(22, 28)),
+        ],
+        [0.0] * 12 + [math.degrees(math.acos(score)) for score in scores],
+    )
+    baseline_state = tmp_path / "baseline-state"
+    _, baseline = draw_the_night(tmp_path, monkeypatch, state=baseline_state)
+    followup = _prepare_judge(DATE, COUNCIL_RUN)
+    assert followup.sampling is not None and followup.sampling.feedback_source is not None
+    assert followup.sampling.feedback_source.key() == (first, first_run, 1)
+    assert Counter(row.bucket for row in followup.rows) == Counter(row.bucket for row in baseline)
+    before = [row.pair_key for row in baseline if row.slice_low == 0.68]
+    after = [row.pair_key for row in followup.rows if row.slice_low == 0.68]
+    assert (len(before), len(after)) == (7, 8)
+    assert after[:len(before)] == before
+
+    caplog.set_level("INFO", logger="idhazh")
+    changed = _settings_at_floor(0.855)
+    _, new_floor = draw_the_night(tmp_path, monkeypatch, settings=changed, state=state, out="new-floor")
+    _, new_baseline = draw_the_night(
+        tmp_path, monkeypatch, settings=changed, state=baseline_state, out="new-baseline",
+    )
+    assert new_floor == new_baseline
+    assert "feedback_reference_changed" in caplog.text
+
+    # This retry drew work but filed zero exact returns. It cannot inherit the earlier gap.
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    retry = _prepare_judge(first, first_run, attempt=2)
+    assert _settle_judge(retry, state, returns=False) is ShardOutcome.COMPLETED
+    retry_hold = _stored_feedback(state, first).lower
+    assert retry_hold.status == "hold" and retry_hold.reason == "no_reading_identity"
+    assert retry_hold.unresolved_interval is None
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    unchanged = _prepare_judge(DATE, "2026-08-22-35534060763")
+    assert unchanged.sampling is not None and unchanged.sampling.feedback_source is None
+    assert [row.pair_key for row in unchanged.rows] == [row.pair_key for row in baseline]
+
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "3")
+    (assemble.day_dir(digest, first) / "digest.json").unlink()
+    empty = _prepare_judge(first, first_run, attempt=3)
+    assert empty.receipt.state == "no_work" and empty.sampling is None
+    assert _settle_judge(empty, state, returns=False) is ShardOutcome.NOTHING_TO_DO
+    assert _stored_feedback(state, first).lower == retry_hold
 
 
 @pytest.mark.parametrize("earlier_count", [0, 1, 2], ids=["same-day", "cross-day", "earlier-day"])
