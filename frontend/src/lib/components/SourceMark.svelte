@@ -38,8 +38,8 @@
 		flex: none;
 		align-items: center;
 		justify-content: center;
-		inline-size: 1.75rem;
-		block-size: 1.75rem;
+		inline-size: var(--zone-mark);
+		block-size: var(--zone-mark);
 		border: 1px solid var(--color-rule-strong);
 		border-radius: var(--radius-full);
 		background: var(--mark-fill);

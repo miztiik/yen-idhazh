@@ -1,6 +1,6 @@
 # UI Shell
 
-**Last Updated**: 2026-11-24
+**Last Updated**: 2026-11-29
 
 **Known noncompliance:** Existing prerendering does not meet [Telemetry Intent](telemetry-intent.md) and will be removed as existing pages migrate. All new designs, charts and visuals must render in the browser; none may be prerendered.
 
@@ -114,10 +114,7 @@ regains focus or returns from the browser's page cache. Before the browser clock
 is available, including without JavaScript, keep the full date rather than
 guessing that the edition is today.
 
-Mark first-sighting time as such; never present it as the feed's publication
-time. If `time_source` is unknown, show no time. If an older record has no
-attribution, do not invent one. A relative time may supplement, never replace,
-the absolute one.
+Print first-sighting timestamps as plain UTC text with no inline warning icon; `time_source` remains recorded in the payload and DOM attribute. If `time_source` is unknown, show no time. If an older record has no attribution, do not invent one. A relative time may supplement, never replace, the absolute one.
 
 Use the same type and wrapping as the other item metadata and label each clock
 `UTC`. The semantic time element retains the original timestamp in `datetime`;

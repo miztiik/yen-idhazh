@@ -45,7 +45,7 @@
 	});
 </script>
 
-<div class="frame" class:with-source-marks={data?.ui?.source_mark}>
+<div class="frame">
 	<!-- The chrome renders when this layout has its own data, and an address the
 	     site does not have is the case where it does not. A static host answers
 	     an unknown path with the fallback shell, the shell asks for that route's

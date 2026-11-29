@@ -4,9 +4,8 @@ import { classifierPills } from '../src/lib/payload/classifiers';
 import taxonomy from '../../config/taxonomy.json' with { type: 'json' };
 
 test.describe('editorial classifier pills, without a browser', () => {
-	test('maps active format, sentiment, and live stances to taxonomy display names', () => {
+	test('maps active sentiment and live stances to taxonomy display names and omits article_kind', () => {
 		const pills = classifierPills({
-			article_kind: 'opinion',
 			sentiment: 'mixed',
 			stances: [
 				{ axis: 'stance-on-borders', value: 'globalism' },
@@ -17,11 +16,9 @@ test.describe('editorial classifier pills, without a browser', () => {
 			]
 		});
 
-		const kindName = taxonomy.article_kinds.find((k) => k.id === 'opinion')?.display_name;
 		const sentimentName = taxonomy.sentiments.find((s) => s.id === 'mixed')?.display_name;
-		const changePole = taxonomy.stance_axes
-			.find((a) => a.id === 'stance-on-change')
-			?.poles.find((p) => p.id === 'progressivism')?.display_name;
+		const changeAxis = taxonomy.stance_axes.find((a) => a.id === 'stance-on-change');
+		const changePole = changeAxis?.poles.find((p) => p.id === 'progressivism')?.display_name;
 		const borderPole = taxonomy.stance_axes
 			.find((a) => a.id === 'stance-on-borders')
 			?.poles.find((p) => p.id === 'globalism')?.display_name;
@@ -31,7 +28,6 @@ test.describe('editorial classifier pills, without a browser', () => {
 
 		// Stances follow taxonomy axis order regardless of payload order, and declined axes vanish.
 		expect(pills.map((pill) => [pill.group, pill.label])).toEqual([
-			['article_kind', kindName],
 			['sentiment', sentimentName],
 			['stance', changePole],
 			['stance', borderPole],
@@ -39,24 +35,20 @@ test.describe('editorial classifier pills, without a browser', () => {
 		]);
 		expect(pills.some((pill) => pill.id === 'not-applicable')).toBe(false);
 		expect(pills[0].definition).toBe(
-			taxonomy.article_kinds.find((k) => k.id === 'opinion')?.definition
+			taxonomy.sentiments.find((s) => s.id === 'mixed')?.definition
 		);
-		expect(pills[2].question).toBe(
-			taxonomy.stance_axes.find((a) => a.id === 'stance-on-change')?.question
-		);
-		expect(pills[2].definition).toBe(
-			taxonomy.stance_axes
-				.find((a) => a.id === 'stance-on-change')
-				?.poles.find((p) => p.id === 'progressivism')?.definition
+		expect(pills[1].groupLabel).toBe(changeAxis?.display_name);
+		expect(pills[1].question).toBe(changeAxis?.question);
+		expect(pills[1].definition).toBe(
+			changeAxis?.poles.find((p) => p.id === 'progressivism')?.definition
 		);
 	});
 
 	test('returns no pills for unclassified older items and retains unknown historical ids', () => {
 		expect(classifierPills({})).toEqual([]);
-		expect(classifierPills({ article_kind: null, sentiment: null, stances: null })).toEqual([]);
+		expect(classifierPills({ sentiment: null, stances: null })).toEqual([]);
 
 		const pills = classifierPills({
-			article_kind: 'legacy-kind',
 			sentiment: 'legacy-tone',
 			stances: [
 				{ axis: 'legacy-axis', value: 'legacy-pole' },
@@ -64,7 +56,6 @@ test.describe('editorial classifier pills, without a browser', () => {
 			]
 		});
 		expect(pills.map((pill) => [pill.group, pill.id, pill.label])).toEqual([
-			['article_kind', 'legacy-kind', 'legacy-kind'],
 			['sentiment', 'legacy-tone', 'legacy-tone'],
 			['stance', 'legacy-pole', 'legacy-pole']
 		]);

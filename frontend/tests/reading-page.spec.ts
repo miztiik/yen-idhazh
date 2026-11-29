@@ -312,15 +312,24 @@ test(journey, async ({ page }) => {
 		if (!opinionCard || !reportCard || !unclassifiedCard) {
 			throw new Error('the reader canary must include opinion, report, and unclassified items');
 		}
-		const opinionRow = page.locator(`article.item[id="${opinionCard.item_id}"] [data-item-classifiers]`);
+		const opinionEyebrow = page.locator(`article.item[id="${opinionCard.item_id}"] [data-item-eyebrow]`);
+		const opinionRow = opinionEyebrow.locator('[data-item-classifiers]');
 		await expect(opinionRow).toBeVisible();
-		await expect(opinionRow.locator('[data-classifier-group="article_kind"]')).toContainText('Opinion');
+		await expect(opinionRow.locator('[data-classifier-group="article_kind"]')).toHaveCount(0);
 		await expect(opinionRow.locator('[data-classifier-group="sentiment"]')).toContainText('Negative');
 		await expect(opinionRow.locator('[data-classifier-group="stance"]')).toHaveCount(2);
 		await expect(opinionRow.locator('[data-classifier-id="globalism"]')).toContainText('Globalism');
 		await expect(opinionRow).not.toContainText('not-applicable');
-		const reportRow = page.locator(`article.item[id="${reportCard.item_id}"] [data-item-classifiers]`);
-		await expect(reportRow.locator('[data-classifier-group="article_kind"]')).toContainText('Report');
+		const flushAlignment = await page.locator(`article.item[id="${opinionCard.item_id}"]`).evaluate((article) => {
+			const mark = article.querySelector<HTMLElement>('.source-mark')!;
+			const heading = article.querySelector<HTMLElement>('.title')!;
+			return Math.abs(mark.getBoundingClientRect().left - heading.getBoundingClientRect().left);
+		});
+		expect(flushAlignment).toBeLessThanOrEqual(1);
+		const reportRow = page.locator(
+			`article.item[id="${reportCard.item_id}"] [data-item-eyebrow] [data-item-classifiers]`
+		);
+		await expect(reportRow.locator('[data-classifier-group="article_kind"]')).toHaveCount(0);
 		await expect(reportRow.locator('[data-classifier-group="sentiment"]')).toContainText('Neutral');
 		await expect(reportRow.locator('[data-classifier-group="stance"]')).toHaveCount(1);
 		const hoveredPill = reportRow.locator('[data-classifier-group="stance"]').first();
@@ -328,6 +337,7 @@ test(journey, async ({ page }) => {
 		await hoveredPill.hover();
 		const pillTooltip = page.locator('[data-classifier-tooltip="constitutionalism"]');
 		await expect(pillTooltip).toBeVisible();
+		await expect(pillTooltip).toContainText('Strong State vs Checks');
 		await expect(pillTooltip).toContainText('Constitutionalism');
 		await expect(pillTooltip).toContainText('State power must stay checked by courts and laws.');
 		await page.keyboard.press('Escape');
