@@ -263,10 +263,10 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     ),
     LedgerName.PAGES_PUBLICATIONS: LedgerStaging(
         writer=(
-            "Pages publication workflow records each run outcome through the ledger door "
-            "outside digest.yml; writer lands with the pages.yml record job"
+            "utilities.record_pages_publication.record_pages_publication, called by the "
+            "final record job in pages.yml through the ledger door"
         ),
-        symbol=None,
+        symbol="utilities.record_pages_publication.record_pages_publication",
         job_labels=frozenset(),
     ),
     LedgerName.LIVE_TELEMETRY_RUNS: LedgerStaging(
