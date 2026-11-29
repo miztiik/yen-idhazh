@@ -11,6 +11,6 @@
   "push_retry_delay_seconds": 60,
   "window": {
     "unit": "days",
-    "value": 60
+    "value": 7
   }
 }

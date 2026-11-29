@@ -26,9 +26,10 @@ whose every push was refused is left unrecorded.
 
 **The boundary is read off author dates, because a squash rewrites committer
 dates.** The replay gives every commit it moves the day of the squash as its
-committer date, so a cut read off committer dates would find nothing at the next
-two due wakes, and history would reach back 150 days rather than 60 to 90. The
-cut is 00:00 UTC on `today` minus the window, so the hour the job woke cannot
+committer date, so when `every_days` is no longer than the window, a cut read off
+committer dates would find nothing at the next due wakes, and history would reach
+back further than the window plus `every_days`.
+The cut is 00:00 UTC on `today` minus the window, so the hour the job woke cannot
 move it. The boundary is the last commit of the unbroken run, from the root
 along first parents, whose author dates are all at or before the cut - so a
 commit near the tip that was authored long before it landed cannot pull the
@@ -204,7 +205,7 @@ def boundary_commit(repo: Path, *, keep_days: int, today: date) -> str | None:
     not a failure.
 
     The walk reads the first-parent chain once, and that chain is what this
-    program keeps to 60 to 90 days of commits at the committed window.
+    program keeps to 7 to 37 days of commits at the committed window.
     """
     cut = cut_of(today, keep_days).timestamp()
     day = (today - timedelta(days=keep_days)).isoformat()
