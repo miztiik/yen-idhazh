@@ -512,6 +512,33 @@ class TestTheOneCallRequest:
             assert "at most 20 words" in request["prompt"]
 
 
+def a_summary_reply(title: str = "Wind capacity", summary: str = "Four countries approved wind.") -> str:
+    return json.dumps({"title": title, "summary": summary})
+
+
+def a_visual_reply(decline: bool = False, /, **changed: object) -> str:
+    """Turn 2 visual reply with the wind approvals as its default proposal."""
+    basis = (
+        {"comparison_basis": "Capacity approved in the same round"}
+        if changed.get("type", "bar") in ("bar", "dot", "slope") else {}
+    )
+    return json.dumps({
+        "visual": None if decline else {
+            "type": "bar",
+            "title": "Offshore wind capacity approved",
+            "axis_titles": {"x": "Capacity", "y": "Country"},
+            "rows": [
+                named("Denmark", "ev1"),
+                named("Germany", "ev2"),
+                named("Poland", "ev3"),
+                named("Ireland", "ev4"),
+            ],
+            **basis,
+            **changed,
+        },
+    })
+
+
 class TestTheChartInstructionsAreOptional:
     @staticmethod
     def read_with_room(
@@ -531,8 +558,9 @@ class TestTheChartInstructionsAreOptional:
         settings = dataclasses.replace(
             settings, models=settings.models.model_copy(update={"summarizer": narrowed})
         )
-        body = json.dumps({"content": a_reply(), "stop": True}).encode()
-        with RecordedEndpoint(200, body) as server:
+        turn1_body = json.dumps({"content": a_summary_reply(), "stop": True}).encode()
+        turn2_body = json.dumps({"content": a_visual_reply(), "stop": True}).encode()
+        with RecordedEndpoint(200, turn1_body, turn2_body) as server:
             result = summarize_one_item(
                 article,
                 settings,
@@ -554,13 +582,18 @@ class TestTheChartInstructionsAreOptional:
         room: int,
         chart_asked: bool,
     ) -> None:
-        """The article alone fits by `room`; the chart instructions may not."""
+        """Turn 1 always omits chart instructions; Turn 2 runs only when it fits."""
         caplog.set_level(logging.WARNING, logger="idhazh")
 
         result, server = self.read_with_room(article_ok, tmp_path, WIND_TEXT, WIND_NAMES, room)
 
         assert result.summary.status is SummaryStatus.OK
-        assert ("Available chart types:" in server.sent[0]["prompt"]) is chart_asked
+        assert "Available chart types:" not in server.sent[0]["prompt"]
+        assert "Source evidence (" not in server.sent[0]["prompt"]
+        assert server.served == (2 if chart_asked else 1)
+        if chart_asked:
+            assert "Available chart types:" in server.sent[1]["prompt"]
+            assert server.sent[1]["prompt"].startswith(server.sent[0]["prompt"])
         assert summary_user_turn("", WIND_TEXT).split("The item:\n", 1)[1] in server.sent[0]["prompt"]
         assert ("the chart instructions would not fit the window" in caplog.text) is not chart_asked
         if not chart_asked:
@@ -572,7 +605,7 @@ class TestTheChartInstructionsAreOptional:
         self, article_ok: Article, tmp_path: Path
     ) -> None:
         """A rare character can cost several byte-level tokens, so characters are no ceiling."""
-        from idhazh.classify.calls import chart_addendum
+        from idhazh.classify.calls import visual_user_turn
 
         settings = config.load(CONFIG_DIR)
         root = tmp_path / "config"
@@ -585,9 +618,10 @@ class TestTheChartInstructionsAreOptional:
         (root / files.plan_visual).write_text("Available chart types: $chart_types.", encoding="utf-8")
         text = WIND_TEXT + " The auction cost \u20b9100 crore."
         table, forms = chart_data_over(article_ok, text)
-        forms = evidence_forms(forms, candidates_for(table, text))
-        rendered = chart_addendum(forms, prompt_files=files, config_dir=root) + candidate_block(
-            candidates_for(table, text)
+        candidates = candidates_for(table, text)
+        forms = evidence_forms(forms, candidates)
+        rendered = a_summary_reply() + visual_user_turn(
+            forms, candidates, prompt_files=files, config_dir=root
         )
         assert len(rendered.encode("utf-8")) > len(rendered)
         result, server = self.read_with_room(
@@ -596,8 +630,9 @@ class TestTheChartInstructionsAreOptional:
         )
 
         assert result.summary.status is SummaryStatus.OK
+        assert server.served == 1
         assert "Available chart types:" not in server.sent[0]["prompt"]
-        assert "Candidate readings:" not in server.sent[0]["prompt"]
+        assert "Source evidence (" not in server.sent[0]["prompt"]
 
 
 @pytest.mark.parametrize(
@@ -749,29 +784,34 @@ def test_cut_recovery_requires_closed_ordered_top_level_members() -> None:
 def test_runner_only_recovers_a_chart_when_its_summary_and_visual_pass(
     article_ok: Article, tmp_path: Path, case: str,
 ) -> None:
-    raw = a_reply()
-    if case == "summary-refused":
-        sourced = json.loads(raw)
-        sourced["summary"]["summary"] = "It carries a link: https://example.test/path"
-        raw = json.dumps(sourced)
+    turn1_summary = a_summary_reply(
+        summary=(
+            "It carries a link: https://example.test/path"
+            if case == "summary-refused"
+            else "Four countries approved wind."
+        )
+    )
+    raw_visual = a_visual_reply()
     if case == "visual-cut":
-        content = raw[:raw.index('"rows":') + len('"rows":')]
+        visual_content = raw_visual[:raw_visual.index('"rows":') + len('"rows":')]
     else:
-        content = raw[:-1] + ', "model_reason": "The readings support a compar'
-    body = json.dumps({"content": content, "stop_type": "limit"}).encode()
+        visual_content = raw_visual[:-1] + ', "model_reason": "The readings support a compar'
+    turn1_body = json.dumps({"content": turn1_summary, "stop": True}).encode()
+    turn2_body = json.dumps({"content": visual_content, "stop_type": "limit"}).encode()
     article = article_ok.model_copy(update={"text": WIND_TEXT})
-    with RecordedEndpoint(200, body) as server:
+    with RecordedEndpoint(200, turn1_body, turn2_body) as server:
         result = summarize_one_item(
             article, config.load(CONFIG_DIR), date="2026-11-11",
             mentions=mentions_of(WIND_TEXT, WIND_NAMES), endpoint=server.endpoint,
             sentences=sentences_of(WIND_TEXT),
             render_root=tmp_path,
         )
-    assert server.served == 1
     if case == "summary-refused":
+        assert server.served == 1
         assert result.summary.failure_code is FailureCode.LEAKED_ADDRESS
         assert result.decision is None
         return
+    assert server.served == 2
     assert result.summary.status is SummaryStatus.OK
     assert result.decision is not None and result.decision.model_reason is None
     if case == "reason-cut":
@@ -1096,16 +1136,71 @@ def test_model_may_decline_ambiguous_time_categories_or_incomparable_prices(
 ) -> None:
     """Authored declines exercise the path, not a claim about a live model's judgement."""
     article = article_ok.model_copy(update={"text": text})
-    body = json.dumps({"content": a_reply(True), "stop": True}).encode()
-    with RecordedEndpoint(200, body) as server:
+    turn1_body = json.dumps({"content": a_summary_reply(), "stop": True}).encode()
+    turn2_body = json.dumps({"content": a_visual_reply(True), "stop": True}).encode()
+    with RecordedEndpoint(200, turn1_body, turn2_body) as server:
         result = summarize_one_item(
             article, config.load(CONFIG_DIR), date="2026-11-25",
             sentences=sentences_of(text), endpoint=server.endpoint, render_root=tmp_path,
         )
-    assert "visual" in server.sent[0]["json_schema"]["properties"]
+    assert server.served == 2
+    assert "visual" not in server.sent[0]["json_schema"]["properties"]
+    assert "visual" in server.sent[1]["json_schema"]["properties"]
     assert result.summary.status is SummaryStatus.OK
     assert result.decision is not None
     assert result.decision.none_reason is NoneReason.MODEL_DECLINED
+
+
+def test_two_turn_split_isolates_turn1_from_evidence_ids_and_reuses_prefix_in_turn2(
+    article_ok: Article, tmp_path: Path,
+) -> None:
+    """Turn 1 carries no ev/dt snippets; Turn 2 reuses Turn 1's exact prefix and logs measured cost."""
+    from idhazh.contracts.call_cost import CallKind
+    from idhazh.stages.summarize_one_item import _silent_recorder
+
+    article = article_ok.model_copy(update={"text": WIND_TEXT})
+    turn1_text = a_summary_reply()
+    turn1_body = json.dumps({
+        "content": turn1_text,
+        "stop": True,
+        "tokens_evaluated": 120,
+        "tokens_predicted": 40,
+        "timings": {"prompt_ms": 500.0, "predicted_ms": 800.0},
+    }).encode()
+    turn2_body = json.dumps({
+        "content": a_visual_reply(),
+        "stop": True,
+        "tokens_evaluated": 200,
+        "tokens_cached": 160,
+        "tokens_predicted": 30,
+        "timings": {"prompt_ms": 200.0, "predicted_ms": 600.0},
+    }).encode()
+    recorder = _silent_recorder()
+    with RecordedEndpoint(200, turn1_body, turn2_body) as server:
+        result = summarize_one_item(
+            article, config.load(CONFIG_DIR), date="2026-11-28",
+            mentions=mentions_of(WIND_TEXT, WIND_NAMES),
+            sentences=sentences_of(WIND_TEXT),
+            endpoint=server.endpoint,
+            recorder=recorder,
+            render_root=tmp_path,
+        )
+    assert server.served == 2
+    turn1, turn2 = server.sent[0], server.sent[1]
+    assert "Source evidence (" not in turn1["prompt"]
+    assert "ev1:" not in turn1["prompt"]
+    assert set(turn1["json_schema"]["properties"]) == {"title", "summary"}
+    assert turn2["prompt"].startswith(turn1["prompt"] + turn1_text)
+    assert turn2["cache_prompt"] is True
+    assert "ev1:" in turn2["prompt"]
+    assert list(turn2["json_schema"]["properties"]) == ["visual", "model_reason"]
+    assert result.summary.status is SummaryStatus.OK
+    assert result.summary.call_2 is not None and result.summary.call_2.kind is CallKind.SUMMARIZE
+    assert result.summary.call_1 is not None and result.summary.call_1.kind is CallKind.VISUAL_PLAN
+    assert result.summary.output_tokens == 70
+    assert result.decision is not None and result.decision.visual_state is VisualState.RENDERED
+    assert recorder.get("visual_plan_ms_is_estimate") is False
+    assert recorder.get("visual_plan_tokens_written") == 30
 
 
 def test_legacy_value_unit_and_cross_kind_references_are_not_accepted() -> None:
@@ -1124,7 +1219,7 @@ def test_missing_sentence_analysis_intentionally_requests_summary_only(
     article_ok: Article, tmp_path: Path,
 ) -> None:
     article = article_ok.model_copy(update={"text": WIND_TEXT})
-    body = json.dumps({"content": a_reply(), "stop": True}).encode()
+    body = json.dumps({"content": a_summary_reply(), "stop": True}).encode()
     with RecordedEndpoint(200, body) as server:
         result = summarize_one_item(
             article, config.load(CONFIG_DIR), date="2026-11-25",

@@ -279,7 +279,7 @@ def run_calls(
             )
             recorder.note(**project_visual_outcome(decision))
         ok = summary.status is SummaryStatus.OK
-        spent = result.reply is not None
+        spent = [call for call in (summary.call_1, summary.call_2) if call is not None]
         recorder.note(
             summarize_ms=summarize_ms,
             stage=ItemStage.SUMMARIZE.value,
@@ -287,7 +287,7 @@ def run_calls(
             code=None if ok else (summary.failure_code or FailureCode.UNKNOWN).value,
             detail=None if ok else summary.failure_detail,
             summary_words=len((summary.summary or "").split()),
-            model_calls=1 if spent else None,
+            model_calls=len(spent) or None,
             prefill_ms=summary.prefill_ms if spent else None,
             decode_ms=summary.decode_ms if spent else None,
             input_tokens=summary.input_tokens if spent else None,

@@ -628,7 +628,13 @@ def stage_work(
             # would leave this cell holding local work alone under a name that
             # says model wait.
             served = sum(
-                _ms(recorder.get(cell)) for cell in ("summary_prefill_ms", "summary_decode_ms")
+                _ms(recorder.get(cell))
+                for cell in (
+                    "label_prefill_ms",
+                    "label_decode_ms",
+                    "summary_prefill_ms",
+                    "summary_decode_ms",
+                )
             )
             recorder.note(summarize_ms=summarize_ms, model_wait_ms=max(summarize_ms - served, 0))
             recorder.stage_done(ItemStage.SUMMARIZE, summarize_ms)

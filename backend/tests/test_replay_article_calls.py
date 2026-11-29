@@ -13,10 +13,11 @@ from pathlib import Path
 import pytest
 from pipeline._builders import (
     DRAWS_SUMMARIZE_AND_PLAN,
-    declining_wind_reply,
+    declining_wind_replies,
     drawable_article_fetch,
     finding_the_wind_countries,
     plan,
+    split_two_turn_replies,
     summary,
 )
 from support.paths import CONFIG_DIR
@@ -159,14 +160,16 @@ def test_real_item_major_calls_keep_native_assets_captures_and_provenance_privat
     monkeypatch.setattr(common, "VAR_ROOT", tmp_path / "forbidden-run")
     caplog.set_level(logging.INFO, logger="idhazh")
     identity = replay_identity(saved)
+    draw_turn1, draw_turn2 = split_two_turn_replies(DRAWS_SUMMARIZE_AND_PLAN.read_bytes())
+    decline_turn1, decline_turn2 = declining_wind_replies()
     with RecordedEndpoint(
-        200, DRAWS_SUMMARIZE_AND_PLAN.read_bytes(), declining_wind_reply(), hold_s=0.01
+        200, draw_turn1, draw_turn2, decline_turn1, decline_turn2, hold_s=0.01
     ) as server:
         with finding_the_wind_countries(settings_at(server)) as knobs:
             replay.run_calls(
                 root, plan=saved, articles=articles, settings=knobs, identity=identity,
             )
-        assert server.served == 2
+        assert server.served == 4
         requests = server.sent
 
     envelope = read_registered_envelope(root / plan_file, ledger=LedgerName.RUN_PLAN)
@@ -185,7 +188,7 @@ def test_real_item_major_calls_keep_native_assets_captures_and_provenance_privat
         decision = VisualDecision.read(items / f"{article.item_id}{PAYLOAD_SUFFIX}")
         health = ItemHealthRow.read(items / f"{article.item_id}{HEALTH_SUFFIX}")
         assert health.run_id == identity.run_id
-        assert health.model_calls == 1
+        assert health.model_calls == 2
         assert health.analyze_ms is not None
         assert fresh.duration_ms == fresh.summarize_ms == health.summarize_ms
         assert fresh.summarize_ms > 0
@@ -197,7 +200,7 @@ def test_real_item_major_calls_keep_native_assets_captures_and_provenance_privat
         captured = json.loads(
             (produced / "captures" / f"{article.item_id}.summary.json").read_bytes()
         )
-        assert captured["prompt"] == requests[index]["prompt"]
+        assert captured["prompt"] == requests[index * 2]["prompt"]
         assert captured["reply"] and captured["item_id"] == article.item_id
         analysis_log = (produced / "captures" / f"{article.item_id}.text-analysis.log").read_text(
             encoding="utf-8"
@@ -214,7 +217,7 @@ def test_real_item_major_calls_keep_native_assets_captures_and_provenance_privat
         assert not (tmp_path / "forbidden-public" / "digest" / "2026" / "08" / "21" / f"{article.item_id}.json").exists()
         assert not (tmp_path / "forbidden-run" / saved.date / common.CAPTURES_DIRNAME / f"{article.item_id}.summary.json").exists()
     assert "This update carries no additional figures." not in requests[0]["prompt"]
-    assert "This update carries no additional figures." in requests[1]["prompt"]
+    assert "This update carries no additional figures." in requests[2]["prompt"]
 
 
 @pytest.mark.parametrize("defect", ["missing", "failed", "identity", "escaping"])

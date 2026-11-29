@@ -104,24 +104,36 @@ IDs (`dt<n>`). No source strings enter schema literals. A summary-only request
 has neither chart instructions nor `visual` or `model_reason` fields in its
 grammar.
 
-## One call writes the summary and plans the visual
+## Two prefix-cached turns separate summary prose from visual planning
 
-[classify/calls.py](../../../backend/idhazh/classify/calls.py) builds the one request
-each item makes, and [stages/summarize_one_item.py](../../../backend/idhazh/stages/summarize_one_item.py)
-sends it:
+[classify/calls.py](../../../backend/idhazh/classify/calls.py) builds each item's
+requests, and [stages/summarize_one_item.py](../../../backend/idhazh/stages/summarize_one_item.py)
+runs up to two turns on the same model slot:
 
-- **The system turn** is `write-digest-summary.txt`, unchanged, with a short
-  `plan-visual.txt` addendum for a chart-capable request. The addendum forbids
-  evidence IDs or parenthetical citations inside `title` and `summary`, and
-  names the exact same forms as the reply schema.
-- **The user turn** is one sanitized, fenced block containing the headline and
-  article body, unchanged and without markers. A chart-capable request adds
-  separate fenced one-line local snippets with non-prose `ev` quantity IDs and
-  `dt` date IDs, bracketing each reading inside its local context. Only those
-  bounded snippets repeat source words; no instruction follows them.
+- **Turn 1 (summary, every item):**
+  - **System turn:** `write-digest-summary.txt` alone, with zero chart
+    instructions.
+  - **User turn:** one sanitized, fenced block containing the headline and
+    article body, with zero `ev`/`dt` evidence lines.
+  - **Reply schema:** `SummaryDraft` (`title`, `summary`). Because no transient
+    evidence IDs enter Turn 1's context, inline `(ev1)` / `(dt1)` leaks into
+    summary prose are structurally impossible.
+- **Turn 2 (visual plan, chart-eligible items only after Turn 1 succeeds):**
+  - **Exact prefix continuity:** starts byte-for-byte with Turn 1's rendered
+    prompt plus Turn 1's assistant reply and turn-closing marker so `llama-server`
+    reuses the cached KV state for the system prompt and article on slot 0.
+  - **User turn:** `plan-visual.txt` naming the exact reachable chart forms,
+    followed by separate fenced one-line local snippets with non-prose `ev`
+    quantity IDs and `dt` date IDs. Only those bounded snippets repeat source
+    words; no instruction follows them.
+  - **Reply schema:** `VisualPlanDraft` (`visual`, `model_reason`). Turn 2's
+    measured wall time and output tokens are recorded directly (`visual_plan_ms`,
+    `visual_plan_ms_is_estimate = false`, `visual_plan_tokens_written`), and a
+    Turn 2 failure degrades only the visual while Turn 1's summary still
+    publishes.
 
 The prompt is rendered explicitly rather than by the model's chat template. The shared
-system text is a reusable prefix for items with the same request shape.
+Turn 1 system text is a reusable prefix across items in a shard.
 
 The [text-analysis service](../text-analysis/text-analysis-api.md) still finds
 mentions and sentence offsets in that same analysis request, and can rule out a

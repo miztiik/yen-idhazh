@@ -48,6 +48,7 @@ from ._builders import (
     a_server_that_refuses_every_completion,
     captured_article_fetch,
     plan,
+    summary_turn_reply,
     with_an_analysis_service,
 )
 from .test_degrade import headless_page_fetch, headless_plan
@@ -68,7 +69,7 @@ def worked(
     run_plan, items_dir, _ = _work_stage(
         tmp_path,
         monkeypatch,
-        replies=(SUMMARIZE_AND_PLAN_REPLY.read_bytes(),),
+        replies=(summary_turn_reply(SUMMARIZE_AND_PLAN_REPLY.read_bytes()),),
         fetcher=headless_page_fetch if degraded else captured_article_fetch,
         run_plan=headless_plan() if degraded else None,
         server_pid=server_pid,
