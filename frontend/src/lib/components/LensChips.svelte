@@ -11,6 +11,7 @@
 	 * topic pills above.
 	 */
 	import { lensLabel, shownLenses } from '$lib/payload/lenses';
+	import { lensTone } from '$lib/reader-tones';
 
 	let { lenses }: { lenses: readonly string[] | undefined } = $props();
 
@@ -22,7 +23,13 @@
 	     did not say. The relation word is for that ear only. -->
 	<span class="sr-only">Also about:</span>
 	{#each shown as id (id)}
-		<span class="lens-chip" data-lens={id}>{lensLabel(id)}</span>
+		{@const tone = lensTone(id)}
+		<span
+			class="lens-chip"
+			data-lens={id}
+			style:--chip-bg={tone.bg}
+			style:--chip-text={tone.text}>{lensLabel(id)}</span
+		>
 	{/each}
 {/if}
 
@@ -31,8 +38,8 @@
 		display: inline-block;
 		padding: var(--space-1) var(--space-2);
 		border-radius: var(--radius-full);
-		background: var(--tint-accent);
-		color: var(--color-text-secondary);
+		background: var(--chip-bg, var(--tint-accent));
+		color: var(--chip-text, var(--color-text-secondary));
 		font-size: var(--text-xs);
 		line-height: var(--leading-xs);
 		font-weight: 500;

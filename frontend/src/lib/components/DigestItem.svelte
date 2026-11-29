@@ -33,6 +33,7 @@
 	import type { NumberFormatConfig } from '$lib/number-format';
 	import type { StoryChartGeometryConfig } from '$lib/server/config';
 	import { shownLenses } from '$lib/payload/lenses';
+	import { deskTone } from '$lib/reader-tones';
 	import ClassifierPills from './ClassifierPills.svelte';
 	import ItemMeta from './ItemMeta.svelte';
 	import ItemVisual from './ItemVisual.svelte';
@@ -118,6 +119,7 @@
 	 * standing for the other, because they are two different facts - and they
 	 * agree on every story nothing relabelled. */
 	const desk = $derived(deskOf(item));
+	const deskColors = $derived(deskTone(desk));
 </script>
 
 <!-- One run of the story's own words, with the reader's needle marked where it
@@ -151,7 +153,11 @@
 				{/if}
 
 				{#if showVertical}
-					<span class="topic-chip">{verticalName}</span>
+					<span
+						class="topic-chip"
+						style:--chip-bg={deskColors.bg}
+						style:--chip-text={deskColors.text}>{verticalName}</span
+					>
 				{/if}
 
 				{#if lenses.length}
@@ -305,8 +311,8 @@
 	.topic-chip {
 		padding: var(--space-1) var(--space-2);
 		border-radius: var(--radius-sm);
-		background: var(--tint-accent);
-		color: var(--color-text-secondary);
+		background: var(--chip-bg, var(--tint-accent));
+		color: var(--chip-text, var(--color-text-secondary));
 		font-weight: 500;
 		letter-spacing: 0;
 		white-space: nowrap;

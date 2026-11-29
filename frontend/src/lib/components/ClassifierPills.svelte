@@ -11,6 +11,7 @@
 	 */
 	import { onMount } from 'svelte';
 	import { classifierPills, type ClassifierPill } from '$lib/payload/classifiers';
+	import { classifierTone } from '$lib/reader-tones';
 	import type { DigestStance } from '$lib/payload/types';
 
 	let {
@@ -110,12 +111,16 @@
 	<div class="classifiers" data-item-classifiers>
 		{#each pills as pill (pillKey(pill))}
 			{@const key = pillKey(pill)}
+			{@const tone = classifierTone(pill)}
 			<button
 				type="button"
 				class="classifier-pill"
 				data-classifier-group={pill.group}
 				data-classifier-id={pill.id}
 				data-classifier-axis={pill.axis}
+				style:--pill-bg={tone.bg}
+				style:--pill-text={tone.text}
+				style:--pill-border={tone.border}
 				aria-describedby={active?.key === key ? tooltipId : undefined}
 				onpointerenter={(event) => {
 					if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
@@ -165,10 +170,10 @@
 	.classifier-pill {
 		display: inline-block;
 		padding: var(--space-1) var(--space-2);
-		border: 1px solid var(--color-rule);
+		border: 1px solid var(--pill-border, var(--color-rule));
 		border-radius: var(--radius-full);
-		background: var(--tint-neutral);
-		color: var(--color-text-secondary);
+		background: var(--pill-bg, var(--tint-neutral));
+		color: var(--pill-text, var(--color-text-secondary));
 		font-family: inherit;
 		font-size: var(--text-xs);
 		line-height: var(--leading-xs);
@@ -183,8 +188,8 @@
 
 	.classifier-pill:hover,
 	.classifier-pill:focus-visible {
-		border-color: var(--color-rule-strong);
-		color: var(--color-text);
+		border-color: var(--pill-text, var(--color-rule-strong));
+		color: var(--pill-text, var(--color-text));
 	}
 
 	.classifier-pill:focus-visible {

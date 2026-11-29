@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 import council from '../config/llm_council.json';
 import { assetBaseUrl, encoderSource } from './asset-base.js';
-import { assistConfig, chartConfig, consoleConfig, engineExtensionRepository, explorerConfig, frameConfig, iconsConfig, ledgerArchiveBaseUrl, ledgerLiveBaseUrl, routeConsoles, uiConfig } from './src/lib/server/config';
+import { assistConfig, chartConfig, consoleConfig, engineExtensionRepository, explorerConfig, frameConfig, iconsConfig, ledgerArchiveBaseUrl, ledgerLiveBaseUrl, readerPaletteCounts, routeConsoles, uiConfig } from './src/lib/server/config';
 import { queryEngineAssetModule } from './scripts/query-engine-assets';
 
 const chart = chartConfig();
@@ -71,6 +71,8 @@ export default defineConfig({
 		__EXPLORER_CONFIG__: JSON.stringify(explorerConfig()),
 		__FRAME_CONFIG__: JSON.stringify(frameConfig()),
 		// The icon line width in screen pixels. Icon.svelte converts it to Lucide's 24-unit grid.
-		__ICON_STROKE_PX__: JSON.stringify(iconsConfig().stroke_px)
+		__ICON_STROKE_PX__: JSON.stringify(iconsConfig().stroke_px),
+		// Configured slot counts for the generated reading-card palette tokens.
+		__READER_PALETTE_COUNTS__: JSON.stringify(readerPaletteCounts())
 	}
 });

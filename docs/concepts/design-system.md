@@ -52,7 +52,10 @@ not status categories. Confidence and movement retain their own roles.
 | `--chart-measure` | Ordinary measured marks, regardless of subject |
 | `--chart-*` | Distinguishable categories, not good/bad verdicts |
 | `--movement-*` | Whether a change improved or worsened a measure |
-| `--source-swatch-*` | Source identity and the read-state ring |
+| `--source-swatch-*` | Source identity fill and paired ink (`-text`), plus the unread/read ring |
+| `--label-tone-*` | Perceptual OKLCH soft fills and paired inks for desks and lenses |
+| `--pill-sentiment-*` | Outcome polarity fills, inks, and borders (`positive`, `negative`, `neutral`) |
+| `--pill-stance-*` | Contrasting opposing-pole fills, inks, and borders for live stance axes |
 | `--tint-*` | Restrained surface treatments |
 | `--type-*` | The family of a column's data type, as readable text |
 
@@ -86,7 +89,15 @@ Decoration may use colour without encoding a fact. A decorative wordmark still h
 
 ### A label's shape says whether it can be tapped
 
-Outlined labels are links or buttons; tinted labels are non-focusable information. Give a label family one tint rather than inventing a verdict for each member. The item's desk and lens labels use the same family.
+Hollow outlined labels (`FilterBar`) are navigation links or filter buttons. On
+a story eyebrow, non-interactive taxonomy tags are borderless tinted fills
+(tighter soft-rect `--radius-sm` for desks, rounded `--radius-full` for lenses)
+drawn from config-generated OKLCH label tones (`reader_palette.label_ramp`),
+while inspectable classification pills (`sentiment` and live `stances`) pair a
+tinted fill with a matching `1px` border to signal their hover/focus/tap
+taxonomy tooltip. All reader pill, label, and source-mark colors come from
+`config/appearance.json` (`reader_palette`), pair color with words and shape,
+and never borrow pipeline confidence hues (`--band-*`).
 
 Primary controls use tap-height targets. Secondary publisher links in a compact item footer currently use the footer's line height; this is a smaller phone target, not the standard for a new control bar.
 
