@@ -170,7 +170,7 @@ produce different report identities even when the interval bounds coincide.
 
 This is a separate read-only check of the Judge's own consistency. It takes no
 event labels, starts no model, and does not change config, thresholds or state.
-The [Judge's advice rule](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#read-only-bound-advice)
+The [Judge's advice rule](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#bound-advice)
 defines which evidence can place or confirm a bound.
 
 Point `--state-root` at a frozen `state/` tree and `--config-dir` at the named

@@ -30,7 +30,7 @@ from idhazh.similarity.threshold_evidence import (
 )
 
 type _Pair = StorySimilarityPairVerdict
-type _Reading = tuple[MeaningStamp, float | None]
+type Reading = tuple[MeaningStamp, float]
 type _Interval = tuple[float, float]
 type _State = Literal["hold", "checking", "recommend"]
 
@@ -88,18 +88,22 @@ class BoundAdvice:
 
 
 @dataclass(frozen=True, slots=True)
-class _Proposal:
+class FrozenAdvice:
     advice: BoundAdvice
     intervals: tuple[_Interval, ...]
     expected: SameStoryVerdict
-    reading: _Reading
+    reading: Reading
     used_articles: frozenset[str]
 
 
 @dataclass(frozen=True, slots=True)
 class BoundDecision:
     advice: BoundAdvice
-    pending: _Proposal | None = None
+    frozen: FrozenAdvice | None = None
+
+    @property
+    def pending(self) -> FrozenAdvice | None:
+        return self.frozen if self.advice.status == "checking" else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,7 +191,7 @@ class _Window:
         return frozenset(key for key, group in self.groups.items() if group in used)
 
 
-def _definitive(rows: Sequence[_Pair], reading: _Reading) -> list[_Pair]:
+def _definitive(rows: Sequence[_Pair], reading: Reading) -> list[_Pair]:
     stamp, temperature = reading
     return sorted(
         (
@@ -318,16 +322,17 @@ def _next_step(
 
 
 def _supported(
-    proposal: _Proposal, *, config: ContentSimilarityJudgeConfig,
+    proposal: FrozenAdvice, *, config: ContentSimilarityJudgeConfig,
 ) -> BoundDecision:
-    if len(proposal.advice.supported_dates) >= config.thresholds.nights_running_required:
-        return BoundDecision(replace(proposal.advice, status="recommend"))
-    return BoundDecision(replace(proposal.advice, status="checking"), proposal)
+    reached = len(proposal.advice.supported_dates) >= config.thresholds.nights_running_required
+    status: _State = "recommend" if reached else "checking"
+    updated = replace(proposal.advice, status=status)
+    return BoundDecision(updated, replace(proposal, advice=updated))
 
 
 def _propose(
-    advice: BoundAdvice, rows: Sequence[_Pair], *, review: AdviceReview, reading: _Reading,
-    config: ContentSimilarityJudgeConfig,
+    advice: BoundAdvice, rows: Sequence[_Pair], *, review: AdviceReview, reading: Reading,
+    config: ContentSimilarityJudgeConfig, pull: float | None,
 ) -> BoundDecision:
     rules = config.thresholds
     grid = _Grid(advice.reference, Decimal(str(config.draw.slice_width)))
@@ -337,7 +342,7 @@ def _propose(
     )
     if gap is not None:
         return BoundDecision(replace(advice, reason="reference_not_bracketed", gap=gap))
-    centre = pull_centre(
+    centre = pull if pull is not None else pull_centre(
         steepness_by_night(
             review.prior_history, side=advice.side, night=review.date,
             window_nights=rules.pull_window_nights,
@@ -396,7 +401,7 @@ def _propose(
     if gap is not None:
         return BoundDecision(replace(advice, reason=slice_reason, gap=gap))
     return _supported(
-        _Proposal(
+        FrozenAdvice(
             replace(
                 advice,
                 candidate=score,
@@ -410,7 +415,7 @@ def _propose(
 
 
 def _confirm(
-    proposal: _Proposal, current: BoundAdvice, *, review: AdviceReview, reading: _Reading | None,
+    proposal: FrozenAdvice, current: BoundAdvice, *, review: AdviceReview, reading: Reading | None,
     rows: Sequence[_Pair], config: ContentSimilarityJudgeConfig,
 ) -> BoundDecision:
     frozen = proposal.advice
@@ -463,43 +468,83 @@ def _confirm(
     )
 
 
-def advise_thresholds(
-    review: AdviceReview, *, config: ContentSimilarityJudgeConfig,
-    previous: ThresholdAdvice | None = None,
-) -> ThresholdAdvice:
-    """Propose or confirm bounds without adopting them, reading state or calling the Judge."""
+@dataclass(frozen=True, slots=True)
+class AdviceInputs:
+    review: AdviceReview
+    reading: Reading | None
+    definitive: Sequence[_Pair]
+    missing_reading_reason: str
+
+
+def advice_inputs(review: AdviceReview, *, config: ContentSimilarityJudgeConfig) -> AdviceInputs:
+    """Deduplicate before filtering, so the newest reading can also remove older evidence."""
     if any(row.date != review.date for row in review.returned):
         raise ValueError("advice requires one digest's exact returned pairs")
     identities = {
         (meaning_stamp(row), row.judge_temperature)
         for row in review.returned if row.judge_model is not None
     }
-    reading = next(iter(identities)) if len(identities) == 1 else None
-    if reading is not None and reading[1] is None:
-        reading = None
+    identity = next(iter(identities)) if len(identities) == 1 else None
+    reading = None if identity is None or identity[1] is None else (identity[0], identity[1])
     days = evidence_days(review.date, window_nights=config.thresholds.effective_max_window_nights)
     prior = sorted(
         (row for row in review.prior_pairs if days[0] <= row.date < review.date),
         key=lambda row: row.date,
     )
     rows = [] if reading is None else _definitive([*prior, *review.returned], reading)
+    return AdviceInputs(
+        review, reading, rows, "mixed_readings" if len(identities) > 1 else "no_reading_identity",
+    )
 
-    def decide(side: Side, reference: float, target: float) -> BoundDecision:
-        advice = BoundAdvice(side, reference, target)
-        prior_decision = None if previous is None else getattr(previous, side)
-        if prior_decision is not None and prior_decision.pending is not None:
-            return _confirm(
-                prior_decision.pending, advice, review=review, reading=reading, rows=rows,
-                config=config,
-            )
-        if reading is None:
-            reason = "mixed_readings" if len(identities) > 1 else "no_reading_identity"
-            return BoundDecision(replace(advice, reason=reason))
-        return _propose(advice, rows, review=review, reading=reading, config=config)
 
-    rules = config.thresholds
-    lower = decide("lower", review.lower_reference, rules.lower_share_level)
-    upper = decide("upper", review.upper_reference, rules.upper_share_level)
+def bound_at(
+    side: Side, review: AdviceReview, *, config: ContentSimilarityJudgeConfig,
+) -> BoundAdvice:
+    if side == "lower":
+        return BoundAdvice(side, review.lower_reference, config.thresholds.lower_share_level)
+    return BoundAdvice(side, review.upper_reference, config.thresholds.upper_share_level)
+
+
+def advise_bound(
+    side: Side, inputs: AdviceInputs, *, config: ContentSimilarityJudgeConfig,
+    previous: FrozenAdvice | None = None, pull: float | None = None,
+) -> BoundDecision:
+    advice = bound_at(side, inputs.review, config=config)
+    if previous is not None:
+        return _confirm(
+            previous, advice, review=inputs.review, reading=inputs.reading, rows=inputs.definitive,
+            config=config,
+        )
+    if inputs.reading is None:
+        return BoundDecision(replace(advice, reason=inputs.missing_reading_reason))
+    return _propose(
+        advice, inputs.definitive, review=inputs.review, reading=inputs.reading, config=config,
+        pull=pull,
+    )
+
+
+def restore_discovery(
+    advice: BoundAdvice, intervals: tuple[_Interval, ...], inputs: AdviceInputs, *,
+    config: ContentSimilarityJudgeConfig,
+) -> FrozenAdvice | None:
+    """After verifying the saved inputs, recover the original exclusions without refitting."""
+    if inputs.reading is None or advice.candidate is None:
+        return None
+    grid = _Grid(advice.reference, Decimal(str(config.draw.slice_width)))
+    window, gap = _select_window(inputs.definitive, review=inputs.review, grid=grid, config=config)
+    if gap is not None:
+        return None
+    expected = YES if advice.candidate < advice.reference else NO
+    return FrozenAdvice(
+        replace(advice, supported_dates=(inputs.review.date,)), intervals,
+        expected, inputs.reading, window.used_articles(),
+    )
+
+
+def compatible_bounds(
+    review: AdviceReview, lower: BoundDecision, upper: BoundDecision, *,
+    config: ContentSimilarityJudgeConfig,
+) -> ThresholdAdvice:
     low = lower.advice.candidate if lower.advice.status != "hold" else None
     high = upper.advice.candidate if upper.advice.status != "hold" else None
     if (low is not None or high is not None) and not _drawable(
@@ -516,3 +561,20 @@ def advise_thresholds(
         lower = hold(lower) if low is not None else lower
         upper = hold(upper) if high is not None else upper
     return ThresholdAdvice(lower, upper)
+
+
+def advise_thresholds(
+    review: AdviceReview, *, config: ContentSimilarityJudgeConfig,
+    previous: ThresholdAdvice | None = None,
+) -> ThresholdAdvice:
+    """Propose or confirm bounds without adopting them, reading state or calling the Judge."""
+    inputs = advice_inputs(review, config=config)
+    lower = advise_bound(
+        "lower", inputs, config=config,
+        previous=None if previous is None else previous.lower.pending,
+    )
+    upper = advise_bound(
+        "upper", inputs, config=config,
+        previous=None if previous is None else previous.upper.pending,
+    )
+    return compatible_bounds(review, lower, upper, config=config)

@@ -29,11 +29,12 @@ from typing import Any, Final
 from idhazh import ledger
 from idhazh.content_similarity_judge import settings as judge_settings
 from idhazh.content_similarity_judge.ledger_reads import (
-    load_pair_verdicts,
     load_pair_verdicts_filed_on,
-    load_threshold_history,
+    read_pair_attempts,
+    read_threshold_attempts,
     review_days,
 )
+from idhazh.content_similarity_judge.settle_feedback import settle_feedback
 from idhazh.contracts.base import StalePayloadError
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.knobs.content_similarity_judge import GRID_NOISE, ThresholdsConfig
@@ -50,6 +51,7 @@ from idhazh.contracts.story_similarity_threshold_history_row import (
     StorySimilarityThresholdHistoryRow,
 )
 from idhazh.council import metrics_sink
+from idhazh.ledger.ledger_files import LedgerReadStatus
 from idhazh.similarity.canary_diagnostics import canary_columns
 from idhazh.similarity.draw_verification import PreparedDraw, read_draw_rows
 from idhazh.similarity.night_totals import end_columns, pool_sizes, runner_columns
@@ -461,14 +463,21 @@ def stage_review_thresholds(
     """
     execution = judge_settings.load(config_dir)
     days = review_days(date, config=execution)
+    draw_sampling = None if prepared_draw is None else prepared_draw.sampling
+    read_status = LedgerReadStatus()
+    pair_rows = read_pair_attempts(state_dir, days.pair_verdicts, status=read_status)
     window = [
-        *load_pair_verdicts(state_dir, days.pair_verdicts),
+        *(held.row for held in pair_rows),
         *load_pair_verdicts_filed_on(state_dir, date),
     ]
-    history = load_threshold_history(state_dir, days.threshold_history)
+    saved = read_threshold_attempts(
+        state_dir, days.threshold_history if draw_sampling is None else days.threshold_inputs,
+        status=read_status, retry_day=None if draw_sampling is None else date,
+    )
+    history_dates = set(days.threshold_history)
+    history = [held.row for held in saved if held.day in history_dates]
     fit_dates = set(days.fit_history)
     draw_rows = read_draw_rows(draw_path) if prepared_draw is None else prepared_draw.rows
-    draw_sampling = None if prepared_draw is None else prepared_draw.sampling
     row = build_threshold_row(
         date,
         run_id=run_id,
@@ -492,11 +501,16 @@ def stage_review_thresholds(
         window, filed_rows, night=date, merge_floor=draw_sampling.merge_floor,
         rules=execution.thresholds,
     )
+    feedback = None if draw_sampling is None else settle_feedback(
+        state_dir, days=days, sampling=draw_sampling, row=row, returned=filed_rows,
+        pair_rows=pair_rows, history=saved, complete=read_status.complete, config=execution,
+    )
     row = StorySimilarityThresholdHistoryRow.model_validate(
         row.model_dump()
         | {
             "draw_sampling": None if draw_sampling is None else diagnostic_text(draw_sampling),
             "merge_floor_support": None if support is None else diagnostic_text(support),
+            "judge_feedback": None if feedback is None else diagnostic_text(feedback),
         }
         | sample_columns(
             draw_rows,

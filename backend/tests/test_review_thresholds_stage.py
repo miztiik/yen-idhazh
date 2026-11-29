@@ -381,6 +381,7 @@ def test_a_night_whose_every_pair_was_lost_files_a_row_that_says_so(tmp_path: Pa
 
     row = settle_a_night(tmp_path, state, 0, lost=(0, 1), extra=ENDS)
 
+    assert row.judge_feedback is None, "legacy drawings have no authenticated sampling references"
     assert (row.runners_expected, row.runners_reported, row.pairs_dealt) == (2, 0, 0)
     assert row.sample_status is SampleStatus.MEASURED
     assert (row.pairs_drawn, row.pairs_returned) == (83, 0)

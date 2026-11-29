@@ -20,7 +20,8 @@ from pathlib import Path
 
 from idhazh import assemble, atomic_write, config, run_context
 from idhazh.content_similarity_judge import settings as judge_settings
-from idhazh.content_similarity_judge.ledger_reads import load_threshold_history
+from idhazh.content_similarity_judge.draw_feedback import draw_feedback
+from idhazh.content_similarity_judge.ledger_reads import read_threshold_attempts
 from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.digest_day import DigestItem
 from idhazh.contracts.story_similarity_diagnostics import ScorePoolHistogram
@@ -28,6 +29,7 @@ from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDra
 from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
 from idhazh.contracts.story_similarity_score_pool import ContentSimilarityScorePool
 from idhazh.embed import ENCODER_DIRECTORY
+from idhazh.ledger.ledger_files import LedgerReadStatus
 from idhazh.similarity import selection
 from idhazh.similarity.score_pool_drift import pool_recipe_stamp, score_pool_histogram
 from idhazh.similarity.slices import SamplingGeometryError, merge_floor_grid
@@ -225,10 +227,13 @@ def stage_pick_item_pairs(
         by_id.update({one.item_id: one for one in block.items if one.item_id not in by_id})
     address_of = {item_id: derive_url_key(one.source_url) for item_id, one in by_id.items()}
 
+    history_status = LedgerReadStatus()
+    history = read_threshold_attempts(
+        state_dir, lookback_days(date, within_days=draw.thresholds_lookback_days),
+        status=history_status,
+    )
     followed = thresholds_in_force(
-        load_threshold_history(
-            state_dir, lookback_days(date, within_days=draw.thresholds_lookback_days)
-        ),
+        [held.row for held in history],
         night=date,
         within_days=draw.thresholds_lookback_days,
         lower_start=execution.thresholds.lower_start,
@@ -284,13 +289,22 @@ def stage_pick_item_pairs(
         score_pool_written = _write_score_pool(
             score_pool_path, date=date, run_id=run_id, histogram=histogram
         )
+    feedback = draw_feedback(
+        history[-1] if history else None, complete=history_status.complete,
+        sampling=sampling, settings=settings, scorer=stamp, rules=execution.thresholds,
+    )
     drawn = selection.select(
         pool,
         grid=grid,
         draw=draw,
         date=date,
         stamp=stamp,
+        gaps=feedback.gaps,
     )
+    if "applied" in drawn.feedback_outcomes:
+        sampling = ContentSimilarityDrawSampling.model_validate(
+            sampling.model_dump() | {"feedback_source": feedback.source}
+        )
     versions = judge_settings.config_versions(settings.config_dir)
     rows = [
         _drawn_row(
@@ -310,7 +324,7 @@ def stage_pick_item_pairs(
         atomic_write.write_atomic(draw_sampling_path, sampling.to_json())
     LOG.info(
         "pick-item-pairs date=%s run=%s available=%s drawn=%s budget=%s lower=%s merge_floor=%s "
-        "lower_set_on=%s by_bucket=%s shards=%s out=%s",
+        "lower_set_on=%s by_bucket=%s shards=%s out=%s feedback=%s source=%s",
         date,
         run_id,
         drawn.pairs_available,
@@ -322,5 +336,7 @@ def stage_pick_item_pairs(
         dict(sorted(Counter(row.bucket.value for row in rows).items())),
         shards,
         draw_path.name,
+        drawn.feedback_outcomes or feedback.reason,
+        None if sampling.feedback_source is None else sampling.feedback_source.key(),
     )
     return PickReport(draw=drawn, score_pool_written=score_pool_written)

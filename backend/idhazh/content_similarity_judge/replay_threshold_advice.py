@@ -10,7 +10,7 @@ from datetime import date
 from itertools import pairwise
 from pathlib import Path
 
-from idhazh import ledger
+from idhazh.content_similarity_judge.exact_attempts import AttemptKey, read_attempts
 from idhazh.contracts.base import RUN_ID_PATTERN
 from idhazh.contracts.knobs.content_similarity_judge import ContentSimilarityJudgeConfig
 from idhazh.contracts.ledger_name import LedgerName
@@ -22,7 +22,6 @@ from idhazh.contracts.story_similarity_threshold_history_row import (
     StorySimilarityThresholdHistoryRow,
     ThresholdHoldReason,
 )
-from idhazh.ledger.ledger_files import LedgerReadStatus
 from idhazh.similarity.threshold_advice import (
     AdviceReview,
     BoundAdvice,
@@ -53,61 +52,8 @@ class ReplayAttempt:
         if self.attempt < 1:
             raise ValueError("an attempt must be positive")
 
-
-@dataclass(frozen=True, slots=True)
-class _AttemptRows[C: _Pair | _History]:
-    rows: tuple[C, ...]
-    written_at_ms: int | None = None
-
-
-def _read_attempts[C: _Pair | _History](
-    state_dir: Path, which: LedgerName, attempts: Sequence[ReplayAttempt], *, model: type[C],
-) -> dict[ReplayAttempt, _AttemptRows[C]]:
-    """Read only the named UTC days, selecting exact raw identities before settlement.
-
-    Settled rows alone could hide a superseded attempt. Use the compact door
-    only for named attempts not in raw and do not infer missing attempt IDs.
-    """
-    wanted = {(key.date, key.run_id, key.attempt): key for key in attempts}
-    loaded: dict[ReplayAttempt, _AttemptRows[C]] = {}
-    for day in sorted({key.date for key in attempts}):
-        raw: dict[ReplayAttempt, list[ledger.RawFile]] = {}
-        for held in ledger.read_day_files(state_dir, which, day):
-            identity = held.envelope.identity
-            key = wanted.get((day, identity.run_id, identity.attempt))
-            if key is not None:
-                raw.setdefault(key, []).append(held)
-        for key, files in raw.items():
-            batches = [ledger.load_stored([held.path], model=model) for held in files]
-            for batch in batches:
-                if any(
-                    (entry.day, entry.identity.run_id, entry.identity.attempt)
-                    != (key.date, key.run_id, key.attempt) or entry.identity.ledger != which
-                    for entry in batch
-                ):
-                    raise ValueError(
-                        f"{which.value} row identity differs from its raw attempt: {key}"
-                    )
-            settled = ledger.settle_rows(batches, ledger.door_key(which))
-            loaded[key] = _AttemptRows(
-                tuple(entry.row for entry in settled), files[-1].envelope.written_at_ms,
-            )
-    remaining = set(attempts) - loaded.keys()
-    if not remaining:
-        return loaded
-    status = LedgerReadStatus()
-    packed: dict[ReplayAttempt, list[C]] = {}
-    for entry in ledger.load_stored_days(
-        state_dir, which, {key.date for key in remaining}, model=model, packed_only=True,
-        read_status=status,
-    ):
-        key = wanted.get((entry.day, entry.identity.run_id, entry.identity.attempt))
-        if key is not None and key in remaining and isinstance(entry.row, model):
-            packed.setdefault(key, []).append(entry.row)
-    if not status.complete:
-        raise ValueError(f"{which.value} has unreadable or lost required partitions")
-    loaded.update({key: _AttemptRows(tuple(rows)) for key, rows in packed.items()})
-    return loaded
+    def key(self) -> AttemptKey:
+        return self.date, self.run_id, self.attempt
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,24 +81,25 @@ def read_saved_reviews(
     _check_order(attempts)
     if not state_dir.is_dir():
         raise ValueError("the named frozen state root is not a directory")
-    histories = _read_attempts(
-        state_dir, LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY, attempts,
+    keys = [attempt.key() for attempt in attempts]
+    histories = read_attempts(
+        state_dir, LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY, keys,
         model=StorySimilarityThresholdHistoryRow,
     )
-    verdicts = _read_attempts(
-        state_dir, LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS, attempts,
+    verdicts = read_attempts(
+        state_dir, LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS, keys,
         model=StorySimilarityPairVerdict,
     )
     reviews: list[SavedReview] = []
     last_written = 0
     for key in attempts:
-        saved = histories.get(key)
+        saved = histories.get(key.key())
         if saved is None or len(saved.rows) != 1:
             raise ValueError(f"expected one exact saved threshold-history row: {key}")
         history = saved.rows[0]
         if (history.date, history.run_id) != (key.date, key.run_id):
             raise ValueError(f"threshold-history payload does not name its attempt: {key}")
-        pairs = verdicts.get(key)
+        pairs = verdicts.get(key.key())
         rows = () if pairs is None else pairs.rows
         if saved.written_at_ms is not None:
             if saved.written_at_ms < last_written:

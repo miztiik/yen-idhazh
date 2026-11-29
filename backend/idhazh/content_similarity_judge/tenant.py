@@ -118,7 +118,7 @@ class ContentSimilarityJudge:
                     ),
                     *inputs_of_days(
                         LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY,
-                        days.threshold_history,
+                        days.threshold_inputs,
                     ),
                 }
             )
@@ -297,6 +297,8 @@ class ContentSimilarityJudge:
         ):
             raise ValueError("the draw receipt belongs to a different invocation")
         draw_path, sampling_path = _declared_draw_paths(date, prepared)
+        if prepared.state == "no_work":
+            return ShardResult(outcome=ShardOutcome.NOTHING_TO_DO)
         prepared_draw = (
             None if sampling_path is None else read_prepared_draw(
                 draw_path, sampling_path,

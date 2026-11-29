@@ -21,8 +21,11 @@ from collections.abc import Sequence
 from fractions import Fraction
 
 from idhazh.contracts.knobs.content_similarity_judge import DrawConfig
+from idhazh.contracts.story_similarity_draw_sampling import DrawSlice
 from idhazh.contracts.story_similarity_pair_verdict import PairBucket
 from idhazh.similarity.slices import Slice, SliceGrid
+
+type FeedbackGap = tuple[DrawSlice, float]
 
 
 def per_slice_cap(budget: int, slice_count: int, *, overflow_factor: float) -> int:
@@ -79,6 +82,59 @@ def allocate(grid: SliceGrid, pools: Sequence[int], *, draw: DrawConfig) -> tupl
         for index, count in zip(indices, bucket_takes, strict=True):
             takes[index] = count
     return tuple(takes)
+
+
+def steer_allocation(
+    grid: SliceGrid, pools: Sequence[int], takes: tuple[int, ...], *,
+    draw: DrawConfig, gaps: Sequence[FeedbackGap],
+) -> tuple[tuple[int, ...], tuple[str, ...]]:
+    """Spend existing draws on legal gap slices without moving a bucket's budget."""
+    budgets = draw.bucket_budgets()
+    indices = {
+        bucket: [index for index, one in enumerate(grid.slices) if one.bucket is bucket]
+        for bucket in PairBucket
+    }
+
+    def distance(index: int, reference: float) -> Fraction:
+        one = grid.slices[index]
+        midpoint = (Fraction(str(one.low)) + Fraction(str(one.high))) / 2
+        return abs(midpoint - Fraction(str(reference)))
+
+    def target_for(gap: DrawSlice, reference: float) -> int | None:
+        candidates = [
+            index for index in indices[gap.bucket]
+            if budgets[gap.bucket] and pools[index]
+            and max(gap.low, grid.slices[index].low) < min(gap.high, grid.slices[index].high)
+        ]
+        return min(candidates, key=lambda index: (distance(index, reference), index), default=None)
+
+    targets = [target_for(gap, reference) for gap, reference in gaps]
+    reserved_targets = set(targets)
+    adjusted = list(takes)
+    outcomes = []
+    for (gap, reference), target in zip(gaps, targets, strict=True):
+        if target is None:
+            outcomes.append("no_eligible_target")
+            continue
+        siblings = indices[gap.bucket]
+        cap = per_slice_cap(
+            budgets[gap.bucket], len(siblings), overflow_factor=draw.slice_overflow_factor,
+        )
+        room = min(pools[target], cap) - adjusted[target]
+        donors = sorted(
+            (index for index in siblings if index not in reserved_targets and adjusted[index] > 1),
+            key=lambda index: (-distance(index, reference), index),
+        )
+        moved = 0
+        for donor in donors:
+            if moved == room:
+                break
+            transfer = min(room - moved, adjusted[donor] - 1)
+            adjusted[donor] -= transfer
+            moved += transfer
+        adjusted[target] += moved
+        outcomes.append("applied" if moved else "no_movable_slots")
+    return tuple(adjusted), tuple(outcomes)
 
 
 def _lower_slice_weights(
