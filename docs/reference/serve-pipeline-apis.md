@@ -169,10 +169,8 @@ without its content. Only the shared Hono exception handler emits
 `typescript_api_request_failed`; planner failures do not use that event or its
 `API_OPERATION_FAILED` code. [Feed failure diagnostics](../architecture/sources/feed-failure-diagnostics.md)
 owns the retained facts.
-Delivery completion retains its existing strict diagnostic shape.
-[`DeliveryCompletionDiagnosticSchema`](../../services/feed-ingest-plan/scripts/safe-persist-http-diagnostic.ts)
-retains the native `landed`, `already-on-main`, `no-changes` or `failed` status,
-nullable lowercase hexadecimal commit and nonnegative file count.
+Delivery completion retains the
+[verified receipt](../architecture/sources/feed-operator-api.md#safe-persist-http-delivery).
 Its `run_id` and attempt come from the actual delivery request, not the
 supervised task. Its group remains `delivery` and phase remains
 `operation_completed`. Severity and nullable duration, exit code and safe code
@@ -187,9 +185,8 @@ required input links under the
 Missing or invalid context and unknown relay fields emit
 `CHILD_DIAGNOSTIC_INVALID`; they never fall back to supervision.
 Lifecycle diagnostics keep their supervision operation and exclude
-`operation_completed`. Payload shapes, saved task evidence, event types and
-the server name are unchanged. No path or process ID is added to completion
-data.
+`operation_completed`. Saved task evidence, event types and the server name
+are unchanged. Process IDs remain outside completion data.
 
 Native packages supply typed, validated events to the shared mirror. The feed
 decoder validates delivery completion/failure and terminal article events,
