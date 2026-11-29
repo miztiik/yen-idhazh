@@ -8,6 +8,7 @@ import { numberFormat } from './support/number-format';
 import { serverCompiler, type Rewrite } from './support/server-render';
 import { BUILD_TIME } from './support/panel-drivers/pipelines';
 import { chartTypeHistory } from '../src/lib/console/pipelines/chart-drawing';
+import { DRAWABLE } from '../src/lib/payload/drawing';
 
 const FRONTEND = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DAY = { date: '2030-06-01', reached: 0, asked: 0, drafted: 0, published: 0, items: 0, plannerMinutes: null, minutesPerChart: null };
@@ -112,8 +113,14 @@ for (const [id, name] of PANELS) {
 			expect(absent).toContain('data-comparison=');
 		}
 		if (name === 'ChartDrawing') {
-			expect(words(quiet)).toMatch(/bar\s*:\s*Proposed:\s*0 charts/);
-			expect(words(absent)).toMatch(/bar\s*:\s*Proposed:\s*Unavailable/);
+			for (const type of DRAWABLE) expect(quiet).toContain(`data-chart-type-history="${type}"`);
+			expect((quiet.match(/data-chart-type-history=/g) ?? []).length).toBe(DRAWABLE.length);
+			expect(words(quiet)).toMatch(/bar\s+Proposed:\s*0 charts\s+Published:\s*0 charts/);
+			expect(quiet).not.toContain('data-empty-state="missing"');
+			expect(absent).toContain('data-empty="chart-types"');
+			expect(absent).toContain('data-empty-state="missing"');
+			expect(absent).not.toContain('data-chart-type-history=');
+			expect(words(absent)).toContain('Daily chart-type counts are unavailable in this window.');
 		}
 		if (name === 'SiteCostPerItem') {
 			expect(quiet).toContain('data-empty-state="quiet"');

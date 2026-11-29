@@ -4,6 +4,7 @@ import { clientCode, drawClient } from './support/console-window/client-render';
 import { numberFormat } from './support/number-format';
 import { failureRuleRows } from '../src/lib/console/failure-rules';
 import { chartTypeHistory } from '../src/lib/console/pipelines/chart-drawing';
+import { DRAWABLE } from '../src/lib/payload/drawing';
 import { visualAttemptDays } from '../src/lib/console/pipelines/visual-attempts';
 import { chartConfig, consoleConfig, explorerConfig } from '../src/lib/server/config';
 
@@ -27,7 +28,7 @@ test('the visual flow and dated bars retain exact counts, shares and missing day
 		items: 100, plannerMinutes: 10, minutesPerChart: 1 }];
 	await drawClient(page, code, 'ChartDrawing', {
 		days, flowDays: days, typeHistory: chartTypeHistory([
-			{ date: '2030-06-01', proposed: { bar: 2, dot: 1 }, saved: { bar: 1 }, published: { bar: 1 } },
+			{ date: '2030-06-01', proposed: { bar: 2, dot: 1, line: 40 }, saved: { bar: 1, line: 1 }, published: { bar: 1, dot: 3, line: 1 } },
 			{ date: '2030-06-02', proposed: null, saved: null, published: { bar: 9 } },
 			{ date: '2030-06-03', proposed: { bar: 1 }, saved: {}, published: null }
 		], { start: '2030-06-01', end: '2030-06-03' }),
@@ -45,25 +46,51 @@ test('the visual flow and dated bars retain exact counts, shares and missing day
 	await expect(page.locator('[data-readout="chart-drawing"]')).toContainText('Drafts minus published');
 	await expect(page.locator('[data-chart-tooltip]')).toHaveCount(0);
 	await page.locator('[data-flow="chart"]').screenshot({ path: info.outputPath('visual-flow-wide.png') });
+	expect(await page.locator('[data-chart-type-history]').evaluateAll((nodes) =>
+		nodes.map((node) => node.getAttribute('data-chart-type-history'))))
+		.toEqual([...DRAWABLE]);
+	await expect(page.locator('[data-chart-type-hint]')).toHaveCount(1);
+	await expect(page.locator('[data-chart-type-history] [data-readout-hint]')).toHaveCount(0);
+	const dot = page.locator('[data-chart-type-history="dot"]');
+	await expect(dot.locator('[data-chart-name="chart-types-dot"] [data-series-cap-break="2030-06-01"]')).toHaveCount(1);
+	const scatter = page.locator('[data-chart-type-history="scatter"]');
+	const scatterPlot = scatter.locator('[data-chart-name="chart-types-scatter"]');
+	await expect(scatterPlot).toHaveCount(1);
+	expect(await scatterPlot.locator('text:not([data-day-axis])').allTextContents()).toEqual(['0', '1']);
+	await expect(scatterPlot.locator('[data-series-zero="2030-06-01"][data-series-zero-role="outline"]')).toHaveCount(2);
+	await expect(scatterPlot.locator('[data-series-zero="2030-06-01"][data-readout-key="Published"]')).toHaveCount(1);
+	await expect(scatterPlot.locator('[data-series-zero="2030-06-02"][data-series-zero-role="outline"]')).toHaveCount(0);
+	await expect(scatterPlot.locator('[data-series-zero="2030-06-02"][data-readout-key="Published"]')).toHaveCount(1);
+	const lineCard = page.locator('[data-chart-type-history="line"]');
+	await expect(lineCard).toContainText('Different count scales keep the smaller series readable.');
+	await expect(lineCard.locator('[data-chart-name="chart-types-line-proposed"] [data-series-bar="Proposed"][data-series-bar-style="outline"]')).toHaveCount(1);
+	await expect(lineCard.locator('[data-chart-name="chart-types-line-published"] [data-series-bar="Published"]')).toHaveCount(1);
 	await page.setViewportSize({ width: 390, height: 900 });
 	await expect(page.locator('[data-flow-shape="stepped"]')).toBeVisible();
 	expect(await page.locator('.stage-swatch').evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).style.background)))
 		.toEqual(['--chart-1', '--chart-1', '--chart-2', '--chart-2', '--chart-3', '--chart-3', '--chart-4'].map((token) => `var(${token})`));
 	await expect(page.locator('[data-flow-shape="stepped"]')).toContainText('Drafts minus published: 10 (10%)');
 	const bar = page.locator('[data-chart-type-history="bar"]');
-	const proposed = bar.locator('[data-chart-name="chart-types-bar-proposed"]');
+	const barPlot = bar.locator('[data-chart-name="chart-types-bar"]');
+	await expect(barPlot).toHaveCount(1);
 	await expect(bar).toContainText('3 recorded in 2 of 3 UTC days');
-	await expect(proposed.locator('[data-series-day="2030-06-02"]')).toHaveCount(0);
-	const knownZero = page.locator('[data-chart-name="chart-types-dot-published"] [data-series-zero="2030-06-02"]');
+	await expect(barPlot.locator('[data-series-bar="Proposed"][data-series-bar-style="outline"][data-series-day="2030-06-01"]')).toHaveCount(1);
+	await expect(barPlot.locator('[data-series-bar="Published"][data-series-day="2030-06-01"]')).toHaveCount(1);
+	await expect(barPlot.locator('[data-readout-key="Proposed"][data-series-day="2030-06-02"]')).toHaveCount(0);
+	await expect(barPlot.locator('[data-readout-key="Proposed"][data-series-zero="2030-06-02"]')).toHaveCount(0);
+	const knownZero = dot.locator('[data-chart-name="chart-types-dot"] [data-series-zero="2030-06-02"][data-readout-key="Published"]');
 	await expect(knownZero).toHaveCount(1);
 	expect(await knownZero.evaluate((line) => Number(line.getAttribute('x2')) > Number(line.getAttribute('x1')) &&
 		Number(getComputedStyle(line).strokeWidth.replace('px', '')) > 0)).toBe(true);
-	await proposed.press('Home');
-	await proposed.press('ArrowRight');
+	await barPlot.press('Home');
+	await barPlot.press('ArrowRight');
 	const strip = bar.locator('[data-readout="chart-types-bar"]');
+	await expect(strip.locator('[data-readout-row="Proposed"] .readout-swatch.outline')).toHaveCount(1);
+	await expect(strip.locator('[data-readout-row="Saved by worker"] .readout-swatch')).toHaveCount(0);
+	await expect(strip.locator('[data-readout-row="Published"] .readout-swatch:not(.outline)')).toHaveCount(1);
 	await expect(strip.locator('[data-readout-row="Proposed"]')).toContainText('Not available');
 	await expect(strip.locator('[data-readout-row="Published"]')).toContainText('9');
-	await bar.locator('[data-chart-name="chart-types-bar-published"] [data-series-day="2030-06-02"]').tap();
+	await barPlot.locator('[data-series-bar="Published"][data-series-day="2030-06-02"]').tap();
 	await expect(strip.locator('[data-readout-day]')).toContainText('2 June 2030 UTC');
 	await expect(page.locator('[data-chart-tooltip]')).toHaveCount(0);
 	await bar.screenshot({ path: info.outputPath('chart-type-narrow.png') });
