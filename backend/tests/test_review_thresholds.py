@@ -20,7 +20,7 @@ from math import nextafter
 from typing import Any, Final
 
 import pytest
-from support.judged_pairs import CONFIG_VERSIONS, a_judged_pair, a_night_of_pairs
+from support.judged_pairs import CONFIG_VERSIONS, DRAW, a_judged_pair, a_night_of_pairs
 from support.threshold_nights import LOOKBACK, RULES, STEADY, a_day, pairs_beside
 
 from idhazh.contracts.knobs.content_similarity_judge import ThresholdsConfig
@@ -29,12 +29,15 @@ from idhazh.contracts.story_similarity_diagnostics import (
     JudgeProbabilityStatus,
     read_diagnostic_text,
 )
+from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDrawSampling, DrawSlice
 from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
 from idhazh.contracts.story_similarity_threshold_history_row import (
     StorySimilarityThresholdHistoryRow,
     ThresholdHoldReason,
+    ThresholdMoveLimit,
 )
 from idhazh.similarity.probability_diagnostics import _ece, probability_columns
+from idhazh.similarity.slices import merge_floor_grid
 from idhazh.similarity.threshold_evidence import evidence_days
 from idhazh.similarity.thresholds_in_force import thresholds_in_force
 from idhazh.stages.review_thresholds import build_threshold_row
@@ -98,6 +101,48 @@ class Run:
         assert row is not None
         self.history.append(row)
         return row
+
+
+@pytest.mark.parametrize(
+    ("floor", "learned_upper"), [(0.821, 0.93), (0.85, 0.821)],
+    ids=["floor-is-stricter", "learned-upper-is-stricter"],
+)
+def test_lower_inward_movement_respects_the_stricter_upper_reference(
+    floor: float, learned_upper: float,
+) -> None:
+    night = a_day(0)
+    run_id = f"{night}-9"
+    rules = RULES.model_copy(update={
+        "lower_share_level": 0.5, "upper_start": learned_upper,
+        "lower_start": nextafter(RULES.lower_start, 0.0),
+        "minimum_usable_pairs": 2, "nights_running_required": 1,
+    })
+    grid = merge_floor_grid(rules.lower_start, floor, draw=DRAW)
+    sampling = ContentSimilarityDrawSampling(
+        version=ContentSimilarityDrawSampling.schema_version(),
+        date=night, run_id=run_id, attempt=1, merge_floor=floor,
+        lower_threshold=grid.lower_anchor, lower_anchor=grid.lower_anchor,
+        half_width=DRAW.thin_band_half_width, pair_budget=DRAW.pair_budget,
+        slices=tuple(
+            DrawSlice(bucket=one.bucket, low=one.low, high=one.high) for one in grid.slices
+        ),
+    )
+    evidence = a_night_of_pairs(
+        [(0.68, "NO"), (0.72, "NO"), (0.74, "YES"), (0.75, "YES")], date=night, run_id=run_id,
+    )
+    row = build_threshold_row(
+        night, run_id=run_id, window=evidence, history=(), draw_rows=(), readings=(),
+        expected_shards=1, rules=rules, lookback_days_of_the_draw=LOOKBACK,
+        versions=CONFIG_VERSIONS, draw_sampling=sampling,
+    )
+
+    assert row is not None
+    boundary = min(floor, learned_upper) - rules.smallest_gap
+    assert row.lower_estimate is not None and row.lower_estimate > boundary
+    assert row.lower_threshold_before == rules.lower_start
+    assert row.lower_threshold_after == boundary
+    assert row.lower_move_limited_by is ThresholdMoveLimit.SMALLEST_GAP
+    assert row.upper_threshold_before == learned_upper
 
 
 def after(rows: Sequence[StorySimilarityThresholdHistoryRow], side: str) -> list[float]:

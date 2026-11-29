@@ -1,7 +1,7 @@
 """Which pairs of a night does the budget judge, in what order, and on which shard?
 
-Nothing here opens a file, reads a config file or knows what a day is. It takes pairs that
-are already scored and the two thresholds the night follows, and answers the one question a
+Nothing here opens a file or reads a config file. It takes pairs that
+are already scored and the prepared grid, and answers the one question a
 budget forces: the night holds far more pairs than a run can afford to judge, so which ones
 go. The score range is cut into slices (`similarity.slices`), each slice gives a number of
 pairs (`similarity.draw_allocation`), and the pairs a slice gives are the first ones in a
@@ -22,7 +22,7 @@ from idhazh.assemble import ScoredPair
 from idhazh.contracts.base import canonical_json, derive_text_digest
 from idhazh.contracts.knobs.content_similarity_judge import DrawConfig
 from idhazh.similarity.draw_allocation import allocate
-from idhazh.similarity.slices import Slice, slice_grid
+from idhazh.similarity.slices import Slice, SliceGrid
 from idhazh.similarity.stamps import ScorerStamp
 
 
@@ -110,8 +110,7 @@ def one_pair_a_key(
 def select(
     pairs: Iterable[ScoredPair],
     *,
-    lower: float,
-    upper: float,
+    grid: SliceGrid,
     draw: DrawConfig,
     date: str,
     stamp: ScorerStamp,
@@ -126,7 +125,6 @@ def select(
     whole slices. Spread in proportion, the loss is a similar share of every slice, which
     the sampling chance (usable over available) corrects.
     """
-    grid = slice_grid(lower, upper, draw=draw)
     held: list[list[ScoredPair]] = [[] for _ in grid.slices]
     available = 0
     for pair in pairs:

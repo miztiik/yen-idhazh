@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import math
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from itertools import groupby
 from operator import itemgetter
 from typing import Final
@@ -19,59 +19,23 @@ from idhazh.contracts.story_similarity_diagnostics import (
     diagnostic_text,
 )
 from idhazh.contracts.story_similarity_pair_verdict import (
-    PairBucket,
     SameStoryVerdict,
     StorySimilarityPairVerdict,
+)
+from idhazh.similarity.draw_verification import (
+    DrawMismatchError,
+    SliceKey,
+    draw_slice_counts,
+    index_rows,
+    matched_returns,
+    slice_key,
 )
 
 LOG: Final = logging.getLogger("idhazh")
 _RECALL_90: Final = (9, 10)  # This target defines the named reading; it is not a knob.
 
-type _SliceKey = tuple[float, float, PairBucket]
 type _Columns = dict[str, str | int | float | None]
 type _BinaryPair = tuple[float, bool]
-
-
-class _DrawMismatchError(ValueError):
-    """The diagnostic cannot match this draw to this batch."""
-
-
-def _index_rows(
-    rows: Sequence[StorySimilarityPairVerdict], *, date: str, run_id: str, source: str
-) -> dict[str, StorySimilarityPairVerdict]:
-    indexed: dict[str, StorySimilarityPairVerdict] = {}
-    for row in rows:
-        if (row.date, row.run_id) != (date, run_id):
-            raise _DrawMismatchError(f"{source}_identity")
-        if row.pair_key in indexed:
-            raise _DrawMismatchError(f"{source}_duplicate_key")
-        indexed[row.pair_key] = row
-    return indexed
-
-
-def _slice_key(row: StorySimilarityPairVerdict) -> _SliceKey:
-    return row.slice_low, row.slice_high, row.bucket
-
-
-def _draw_slice_counts(
-    drawn: Iterable[StorySimilarityPairVerdict],
-) -> dict[_SliceKey, tuple[int, int]]:
-    declared: dict[_SliceKey, tuple[int, int]] = {}
-    counted: Counter[_SliceKey] = Counter()
-    for row in drawn:
-        key = _slice_key(row)
-        counts = _slice_size(row)
-        if declared.setdefault(key, counts) != counts:
-            raise _DrawMismatchError("draw_slice_count_conflict")
-        counted[key] += 1
-    if any(counted[key] != taken for key, (_, taken) in declared.items()):
-        raise _DrawMismatchError("draw_slice_size")
-    return declared
-
-
-def _slice_size(row: StorySimilarityPairVerdict) -> tuple[int, int]:
-    return row.slice_pairs_available, row.slice_pairs_judged
-
 
 def _outcome(row: StorySimilarityPairVerdict) -> str:
     if row.verdict is None or row.verdict_swapped is None:
@@ -93,28 +57,17 @@ def sample_columns(
     """Join only the exact filed batch; never fill a missing return from a ledger read."""
     known: _Columns = {}
     try:
-        drawn = _index_rows(draw_rows, date=date, run_id=run_id, source="draw")
-        shapes = _draw_slice_counts(drawn.values())
+        drawn = index_rows(draw_rows, date=date, run_id=run_id, source="draw")
+        shapes = draw_slice_counts(drawn.values())
         known["pairs_drawn"] = len(drawn)
         if filed_rows is None:
             return known | {"sample_status": SampleStatus.NOT_FILED}
 
-        filed = _index_rows(filed_rows, date=date, run_id=run_id, source="filed")
-        counts: defaultdict[_SliceKey, Counter[str]] = defaultdict(Counter)
+        counts: defaultdict[SliceKey, Counter[str]] = defaultdict(Counter)
         binary: list[_BinaryPair] = []
-        for key, row in filed.items():
-            original = drawn.get(key)
-            if original is None:
-                raise _DrawMismatchError("filed_key_missing_from_draw")
-            if row.similarity_score != original.similarity_score:
-                raise _DrawMismatchError("filed_score_mismatch")
-            if row.work_part_index != original.work_part_index:
-                raise _DrawMismatchError("filed_shard_mismatch")
-            section = _slice_key(row)
-            if section != _slice_key(original) or _slice_size(row) != _slice_size(original):
-                raise _DrawMismatchError("filed_slice_mismatch")
+        for row, _ in matched_returns(drawn, filed_rows, date=date, run_id=run_id):
             outcome = _outcome(row)
-            counts[section][outcome] += 1
+            counts[slice_key(row)][outcome] += 1
             if outcome in (SameStoryVerdict.YES, SameStoryVerdict.NO):
                 binary.append((row.similarity_score, outcome == SameStoryVerdict.YES))
 
@@ -137,8 +90,8 @@ def sample_columns(
                 )
             )
         slices = SliceOutcomes(slices=tuple(outcomes))
-    except (_DrawMismatchError, ValidationError) as error:
-        reason = str(error) if isinstance(error, _DrawMismatchError) else "invalid_slice_outcomes"
+    except (DrawMismatchError, ValidationError) as error:
+        reason = str(error) if isinstance(error, DrawMismatchError) else "invalid_slice_outcomes"
         status = SampleStatus.NOT_FILED if filed_rows is None else SampleStatus.DRAW_MISMATCH
         LOG.warning(
             "review-thresholds sample date=%s run=%s status=%s reason=%s",
@@ -153,7 +106,7 @@ def sample_columns(
         known
         | {
             "sample_status": SampleStatus.MEASURED,
-            "pairs_returned": len(filed),
+            "pairs_returned": len(filed_rows),
             "slice_outcomes": diagnostic_text(slices),
         }
         | _cutoff_columns(binary, cutoff=cutoff, upper_cutoff=upper_cutoff)

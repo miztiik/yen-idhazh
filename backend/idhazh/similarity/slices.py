@@ -1,18 +1,13 @@
 """Where do tonight's slices of the score range sit, and which slice holds a given score?
 
-A slice is a narrow range of scores with its own sampling chance. The range from -1 to 1 is
-cut into five buckets by the two thresholds the night follows. A straddling band of thin
-slices sits within `thin_band_half_width` on both sides of each threshold, clamped at the
-outer ends so `fully_dissimilar` and `fully_similar` each keep at least one `slice_width`
-slice running out to -1.0 or 1.0, and coarse slices fill what lies between the two thin bands.
+A slice is a range of scores with its own sampling chance. The lower band sits on the
+fixed score grid. The upper band uses the Assembly floor as its origin, which can be
+between grid points. The middle fills the space between them, and each end keeps at
+least one thin slice. A band that cannot fit is refused, not moved. Legacy draws used
+two fixed-grid thresholds and clamped their outer edges instead.
 
-Every edge is a whole number of thin slices, because the thresholds are real numbers and
-`floor(0.58 / 0.01)` is 57 in floating point. The grid is counted in whole slices, the lower
-threshold rounds down onto it and the upper one rounds up, so each threshold sits on an exact
-slice edge whenever its straddling bucket funds at least two slices. Multi-slice buckets widen
-their step when their planned pair budget cannot fund finer slices at `min_pairs_per_slice`,
-so every non-empty slice in a funded bucket receives at least one pair for any
-`pair_budget >= 1`.
+Multi-slice buckets widen their step if they cannot fund finer slices at
+`min_pairs_per_slice`. A band keeps its center on an edge when it can fund two slices.
 
 Nothing here reads a file, a config file or a clock.
 """
@@ -21,9 +16,18 @@ from __future__ import annotations
 
 import bisect
 from dataclasses import dataclass, field
+from fractions import Fraction
+from math import ceil
 
 from idhazh.contracts.knobs.content_similarity_judge import DrawConfig, threshold_ticks
 from idhazh.contracts.story_similarity_pair_verdict import PairBucket
+
+type _Tick = int | Fraction
+type _Cut = tuple[PairBucket, _Tick, _Tick]
+
+
+class SamplingGeometryError(ValueError):
+    """The sampling bands cannot fit between the two required tails."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,9 +44,10 @@ class Slice:
 
 @dataclass(frozen=True, slots=True)
 class SliceGrid:
-    """The slices of -1 to 1 for one pair of thresholds, lowest score first."""
+    """The slices of -1 to 1 and the grid point used for the lower band."""
 
     slices: tuple[Slice, ...]
+    lower_anchor: float
     _lows: tuple[float, ...] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -58,10 +63,10 @@ class SliceGrid:
 
 
 def _cut_ticks(
-    bucket: PairBucket, start_tick: int, end_tick: int, *, step: int
-) -> list[tuple[PairBucket, int, int]]:
+    bucket: PairBucket, start_tick: _Tick, end_tick: _Tick, *, step: int
+) -> list[_Cut]:
     """Partition `[start_tick, end_tick)` into contiguous slices of width at most `step`."""
-    cuts: list[tuple[PairBucket, int, int]] = []
+    cuts: list[_Cut] = []
     tick = start_tick
     while tick < end_tick:
         top = min(tick + step, end_tick)
@@ -73,12 +78,12 @@ def _cut_ticks(
 def _partition_bucket(
     bucket: PairBucket,
     start_tick: int,
-    end_tick: int,
+    end_tick: _Tick,
     *,
     base_step: int,
     budget: int,
     min_pairs_per_slice: int,
-) -> list[tuple[PairBucket, int, int]]:
+) -> list[_Cut]:
     """Cut `[start_tick, end_tick)` into ticks that `budget` can fund without starving a slice."""
     span_ticks = end_tick - start_tick
     if span_ticks == 0:
@@ -86,7 +91,7 @@ def _partition_bucket(
     if budget == 0:
         return [(bucket, start_tick, end_tick)]
     max_slices = max(1, budget // min_pairs_per_slice)
-    effective_step = max(base_step, (span_ticks + max_slices - 1) // max_slices)
+    effective_step = max(base_step, ceil(Fraction(span_ticks, max_slices)))
     return _cut_ticks(bucket, start_tick, end_tick, step=effective_step)
 
 
@@ -105,14 +110,14 @@ def _straddling_step(
 
 def _partition_straddling_bucket(
     bucket: PairBucket,
-    start_tick: int,
-    threshold_tick: int,
-    end_tick: int,
+    start_tick: _Tick,
+    threshold_tick: _Tick,
+    end_tick: _Tick,
     *,
     half_ticks: int,
     budget: int,
     min_pairs_per_slice: int,
-) -> list[tuple[PairBucket, int, int]]:
+) -> list[_Cut]:
     """Cut `[start_tick, end_tick)` around `threshold_tick`, keeping the threshold on an edge."""
     if start_tick == end_tick:
         return []
@@ -122,8 +127,8 @@ def _partition_straddling_bucket(
     if max_slices == 1:
         return [(bucket, start_tick, end_tick)]
     step = _straddling_step(
-        threshold_tick - start_tick,
-        end_tick - threshold_tick,
+        int(threshold_tick - start_tick),
+        int(end_tick - threshold_tick),
         half_ticks=half_ticks,
         max_slices=max_slices,
     )
@@ -133,38 +138,72 @@ def _partition_straddling_bucket(
 
 
 def slice_grid(lower: float, upper: float, *, draw: DrawConfig) -> SliceGrid:
-    """The slices for these thresholds.
-
-    The lower threshold is rounded down and the upper one up to the grid, so the range
-    between the thresholds is never narrower than the thresholds say. Each threshold's thin
-    band straddles `thin_band_half_width` on both sides, with outer edges clamped so each
-    lightly sampled end keeps at least one `slice_width` slice. A range too narrow to hold
-    both non-overlapping thin bands, or a threshold with no room left for the lightly sampled
-    end beyond it, is refused: the thresholds come from a committed file, and a draw cut from
-    thresholds it cannot honour would file pairs under a slice nobody could explain.
-    """
+    """The historical grid: round both learned thresholds and clamp the outer edges."""
     per_unit = round(1.0 / draw.slice_width)
-    coarse = round(draw.coarse_slice_width / draw.slice_width)
     half_ticks = round(draw.thin_band_half_width / draw.slice_width)
     lower_tick, upper_tick = threshold_ticks(lower, upper, slice_width=draw.slice_width)
     if lower_tick <= -per_unit:
         raise ValueError(f"the lower threshold {lower} leaves no room below it for a slice")
     if upper_tick >= per_unit:
         raise ValueError(f"the upper threshold {upper} leaves no room above it for a slice")
-    lower_band_start = max(-per_unit + 1, lower_tick - half_ticks)
+    return _build_grid(
+        lower_tick, upper_tick,
+        lower_band_start=max(-per_unit + 1, lower_tick - half_ticks),
+        upper_band_end=min(per_unit - 1, upper_tick + half_ticks),
+        per_unit=per_unit, half_ticks=half_ticks, draw=draw,
+    )
+
+
+def merge_floor_grid(lower: float, merge_floor: float, *, draw: DrawConfig) -> SliceGrid:
+    """Keep the lower grid and center the upper band on the exact prepared floor."""
+    if lower >= merge_floor:
+        raise SamplingGeometryError(
+            f"the Assembly merge floor {merge_floor} is not above the lower threshold {lower}"
+        )
+    per_unit = round(1.0 / draw.slice_width)
+    half_ticks = round(draw.thin_band_half_width / draw.slice_width)
+    # Work in exact ticks so touching bands and a tail exactly one slice wide are legal.
+    lower_tick, _ = threshold_ticks(lower, merge_floor, slice_width=draw.slice_width)
+    upper_tick = Fraction(str(merge_floor)) * per_unit
+    lower_band_start = lower_tick - half_ticks
+    upper_band_end = upper_tick + half_ticks
+    if lower_band_start < -per_unit + 1:
+        raise SamplingGeometryError(
+            f"the lower threshold {lower} leaves the fully dissimilar tail "
+            f"under one slice wide ({draw.slice_width})"
+        )
+    if upper_band_end > per_unit - 1:
+        raise SamplingGeometryError(
+            f"the Assembly merge floor {merge_floor} leaves the fully similar tail "
+            f"under one slice wide ({draw.slice_width})"
+        )
+    return _build_grid(
+        lower_tick, upper_tick, lower_band_start=lower_band_start, upper_band_end=upper_band_end,
+        per_unit=per_unit, half_ticks=half_ticks, draw=draw,
+    )
+
+
+def _build_grid(
+    lower_tick: int,
+    upper_tick: _Tick,
+    *,
+    lower_band_start: int,
+    upper_band_end: _Tick,
+    per_unit: int,
+    half_ticks: int,
+    draw: DrawConfig,
+) -> SliceGrid:
     lower_band_end = lower_tick + half_ticks
     upper_band_start = upper_tick - half_ticks
-    upper_band_end = min(per_unit - 1, upper_tick + half_ticks)
     if lower_band_end > upper_band_start:
-        raise ValueError(
-            f"the thresholds {lower} and {upper} are too close to hold straddling thin bands of "
-            f"half-width {draw.thin_band_half_width} around each threshold"
+        raise SamplingGeometryError(
+            f"the lower anchor {lower_tick / per_unit} and upper center "
+            f"{float(upper_tick / per_unit)} are too close: "
+            f"the thin bands of half-width {draw.thin_band_half_width} overlap"
         )
 
     budgets = draw.bucket_budgets()
-    cuts: list[tuple[PairBucket, int, int]] = [
-        (PairBucket.FULLY_DISSIMILAR, -per_unit, lower_band_start)
-    ]
+    cuts: list[_Cut] = [(PairBucket.FULLY_DISSIMILAR, -per_unit, lower_band_start)]
     cuts += _partition_straddling_bucket(
         PairBucket.LOWER_THIN,
         lower_band_start,
@@ -178,7 +217,7 @@ def slice_grid(lower: float, upper: float, *, draw: DrawConfig) -> SliceGrid:
         PairBucket.MIDDLE_COARSE,
         lower_band_end,
         upper_band_start,
-        base_step=coarse,
+        base_step=round(draw.coarse_slice_width / draw.slice_width),
         budget=budgets[PairBucket.MIDDLE_COARSE],
         min_pairs_per_slice=draw.min_pairs_per_slice,
     )
@@ -193,5 +232,9 @@ def slice_grid(lower: float, upper: float, *, draw: DrawConfig) -> SliceGrid:
     )
     cuts.append((PairBucket.FULLY_SIMILAR, upper_band_end, per_unit))
     return SliceGrid(
-        tuple(Slice(bucket, low / per_unit, high / per_unit) for bucket, low, high in cuts)
+        slices=tuple(
+            Slice(bucket, float(low / per_unit), float(high / per_unit))
+            for bucket, low, high in cuts
+        ),
+        lower_anchor=lower_tick / per_unit,
     )

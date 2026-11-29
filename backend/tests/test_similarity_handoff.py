@@ -14,11 +14,13 @@ from __future__ import annotations
 import shutil
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import replace
 from math import comb
 from pathlib import Path
 from typing import Final
 
 import pytest
+from support.judged_pairs import a_night_of_pairs, a_saver, a_verdict_file
 from test_content_similarity_judge_ledger_reads import (
     THRESHOLD_HISTORY,
     a_night,
@@ -27,26 +29,45 @@ from test_content_similarity_judge_ledger_reads import (
 )
 from test_same_story import block, item, unit
 
-from idhazh import assemble, atomic_write, config
+from idhazh import assemble, atomic_write, config, ledger
 from idhazh.content_similarity_judge import settings as judge_settings
 from idhazh.content_similarity_judge import tenant
-from idhazh.content_similarity_judge.ledger_reads import load_threshold_history
+from idhazh.content_similarity_judge.ledger_reads import (
+    load_pair_verdicts_filed_on,
+    load_threshold_history,
+)
 from idhazh.contracts.council_invocation import (
     PreparationReceipt,
     SelectedJudge,
     Selection,
+    ShardFiles,
 )
 from idhazh.contracts.council_run_record import ShardOutcome
 from idhazh.contracts.digest_day import DigestDay, DigestItem, DigestRunRef, DigestVerticalRef
 from idhazh.contracts.knobs.council import JudgeLifecycleStatus
+from idhazh.contracts.knobs.placement import SameStoryConfig
+from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.story_similarity_diagnostics import (
+    SampleStatus,
     ScoreDriftStatus,
     ScorePoolHistogram,
+    SliceOutcomes,
     diagnostic_text,
+    read_diagnostic_text,
+)
+from idhazh.contracts.story_similarity_draw_sampling import (
+    ContentSimilarityDrawSampling,
+    MergeFloorSupport,
+)
+from idhazh.contracts.story_similarity_pair_verdict import (
+    JUDGE_POLICY_VERSION,
+    PairBucket,
+    StorySimilarityPairVerdict,
 )
 from idhazh.contracts.story_similarity_score_pool import ContentSimilarityScorePool
 from idhazh.council import session, work_files
 from idhazh.council.model_selection import bind_model
+from idhazh.similarity.draw_verification import read_draw_rows
 from idhazh.similarity.thresholds_in_force import lookback_days
 from idhazh.stages import common, judge_item_pairs, pick_item_pairs
 
@@ -141,6 +162,59 @@ def _settle(selected: Selection) -> None:
     )
 
 
+def _export_preparation(selected: Selection, *paths: Path) -> tuple[Path, PreparationReceipt]:
+    """Use the Council's real transfer for explicit picker settings or a legacy CSV."""
+    bundle = session.COUNCIL_ROOT / "outgoing" / "planner"
+    receipt = PreparationReceipt(
+        version=PreparationReceipt.schema_version(),
+        date=A_NIGHT, run_id=selected.run_id, attempt=selected.attempt, git_sha=selected.git_sha,
+        judge_id=tenant.JUDGE_ID, state="ready", shards=selected.judge(tenant.JUDGE_ID, A_NIGHT).shards,
+        files=work_files.evidence(
+            session.invocation_root(selected, tenant.JUDGE_ID),
+            tuple(session.artifact_path(path) for path in paths), day=A_NIGHT, judge_id=tenant.JUDGE_ID,
+        ),
+    )
+    work_files.write_document(
+        work_files.preparation_path(session.COUNCIL_ROOT, selected, tenant.JUDGE_ID, A_NIGHT),
+        receipt,
+    )
+    work_files.export(session.COUNCIL_ROOT, bundle, selected, receipt)
+    return bundle, receipt
+
+
+def _declare_returns(selected: Selection, rows: Sequence[StorySimilarityPairVerdict]) -> None:
+    with session._route(selected, tenant.JUDGE_ID):
+        for shard in {row.work_part_index for row in rows}:
+            path = tenant._verdict_path(A_NIGHT, shard=shard)
+            atomic_write.write_atomic(
+                path, a_verdict_file([row for row in rows if row.work_part_index == shard])
+            )
+            work_files.write_document(
+                work_files.shard_path(session.COUNCIL_ROOT, selected, tenant.JUDGE_ID, A_NIGHT, shard),
+                ShardFiles(
+                    version=ShardFiles.schema_version(),
+                    date=A_NIGHT, run_id=selected.run_id, attempt=selected.attempt,
+                    git_sha=selected.git_sha, judge_id=tenant.JUDGE_ID, shard=shard,
+                    shards=selected.judge(tenant.JUDGE_ID, A_NIGHT).shards,
+                    files=work_files.evidence(
+                        session.invocation_root(selected, tenant.JUDGE_ID),
+                        (session.artifact_path(path),), day=A_NIGHT, judge_id=tenant.JUDGE_ID,
+                    ),
+                ),
+            )
+
+
+def _answered(row: StorySimilarityPairVerdict, answer: str) -> StorySimilarityPairVerdict:
+    return StorySimilarityPairVerdict.model_validate(
+        row.model_dump() | {
+            "verdict": answer, "verdict_swapped": answer, "readings_agree": True,
+            "judge_model": "qwen3-5-9b-q4-k-m", "prompt_digest": "a" * 64, "grammar_digest": "b" * 64,
+            "judge_temperature": 0.0, "judge_policy_version": JUDGE_POLICY_VERSION,
+            "grammar_applied": True,
+        },
+    )
+
+
 def test_every_path_this_tenant_writes_for_a_later_job_is_inside_the_carried_root(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -184,6 +258,7 @@ def test_preparation_deals_real_pairs_at_the_admitted_width(
         assert result.files == (
             session.artifact_path(draw),
             session.artifact_path(tenant._score_pool_path(A_NIGHT)),
+            session.artifact_path(tenant._draw_sampling_path(A_NIGHT)),
         )
 
 
@@ -234,6 +309,180 @@ def test_a_draw_that_did_not_travel_is_refused_and_says_why(tmp_path: Path) -> N
         )
 
 
+@pytest.mark.parametrize(
+    ("floor", "band_start", "band_end"), [(0.85, 0.79, 0.91), (0.855, 0.795, 0.915)],
+    ids=["ordinary-on-grid", "off-grid"],
+)
+def test_preparation_and_settlement_keep_the_exact_floor_even_with_partial_returns(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, floor: float, band_start: float, band_end: float,
+) -> None:
+    _one_runner(tmp_path, "planner", monkeypatch)
+    monkeypatch.setattr(common, "PUBLIC_ROOT", tmp_path / "digest")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    a_published_day(
+        common.PUBLIC_ROOT, date=A_NIGHT,
+        stories=[
+            (item(f"world-0{index}", source=f"source-{index}"), degrees)
+            for index, degrees in enumerate((0.0, 29.0, 31.0, 34.0), start=1)
+        ],
+    )
+    selected = _selection(attempt=2)
+    settings = config.load()
+    if settings.app.assemble.same_story.floor_min == floor:
+        bundle, receipt = _prepared_bundle(selected)
+    else:
+        assembly = settings.app.assemble.model_copy(update={"same_story": SameStoryConfig(
+            floor_min=floor, cosine_weight=settings.app.assemble.same_story.cosine_weight,
+        )})
+        settings = replace(settings, app=settings.app.model_copy(update={"assemble": assembly}))
+        with session._route(selected, tenant.JUDGE_ID):
+            draw_path, sampling_path = tenant._draw_path(A_NIGHT), tenant._draw_sampling_path(A_NIGHT)
+            pick_item_pairs.stage_pick_item_pairs(
+                A_NIGHT, run_id=A_RUN, settings=settings, draw_path=draw_path,
+                draw_sampling_path=sampling_path, digest_root=common.PUBLIC_ROOT,
+                state_dir=common.STATE_ROOT,
+            )
+            bundle, receipt = _export_preparation(selected, draw_path, sampling_path)
+    with session._route(selected, tenant.JUDGE_ID):
+        assert session.artifact_path(tenant._draw_sampling_path(A_NIGHT)) in {
+            file.path for file in receipt.files
+        }
+        sampling = ContentSimilarityDrawSampling.read(tenant._draw_sampling_path(A_NIGHT))
+        drawn = read_draw_rows(tenant._draw_path(A_NIGHT))
+    assert sampling.key() == (A_NIGHT, A_RUN, 2)
+    assert sampling.merge_floor == floor
+    upper = [one for one in sampling.slices if one.bucket is PairBucket.UPPER_THIN]
+    assert (upper[0].low, upper[-1].high) == (band_start, band_end)
+    assert floor in {one.low for one in upper}
+
+    below, = (row for row in drawn if band_start <= row.similarity_score < floor)
+    above, older = sorted(
+        (row for row in drawn if floor <= row.similarity_score < band_end),
+        key=lambda row: row.similarity_score,
+    )
+    returned = (_answered(below, "NO"), _answered(above, "YES"))
+    _one_runner(tmp_path, "collector", monkeypatch)
+    assert work_files.import_preparation(
+        session.COUNCIL_ROOT, bundle, selected, tenant.JUDGE_ID, A_NIGHT
+    ) == receipt
+    prior_attempt = ledger.persist(
+        common.STATE_ROOT, [_answered(older, "YES")],
+        ledger=LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS, covers=A_NIGHT,
+        identity=a_saver(A_RUN).model_copy(update={"producer": "stages.file_pair_verdicts"}),
+    )
+    assert prior_attempt
+    _declare_returns(selected, returned)
+    _settle(selected)
+
+    row, = load_threshold_history(common.STATE_ROOT, [A_NIGHT])
+    assert row.draw_sampling == diagnostic_text(sampling)
+    assert row.sample_status is SampleStatus.MEASURED
+    assert (row.pairs_drawn, row.pairs_returned) == (len(drawn), len(returned))
+    assert row.slice_outcomes is not None
+    outcomes = read_diagnostic_text(
+        row.slice_outcomes, column="slice_outcomes", model=SliceOutcomes
+    )
+    assert sum(one.drawn for one in outcomes.slices) == len(drawn)
+    assert any(one.drawn > 0 and not one.yes and not one.no for one in outcomes.slices)
+    assert row.merge_floor_support == diagnostic_text(MergeFloorSupport(
+        width=judge_settings.load().thresholds.near_threshold_width,
+        first_date=A_NIGHT, nights_used=1, usable_below=1, usable_at_or_above=1,
+    ))
+    learned_upper = judge_settings.load().thresholds.upper_start
+    assert row.upper_threshold_before == row.upper_threshold_after == learned_upper
+    assert row.upper_cutoff_sample_size == 0  # Both exact returns score below the learned upper.
+
+
+def test_a_ready_merge_floor_draw_cannot_fall_back_to_legacy_without_its_declaration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _one_runner(tmp_path, "planner", monkeypatch)
+    monkeypatch.setattr(common, "PUBLIC_ROOT", tmp_path / "digest")
+    a_published_day(common.PUBLIC_ROOT, date=A_NIGHT)
+    selected = _selection()
+    bundle, receipt = _prepared_bundle(selected)
+    kept = tuple(file for file in receipt.files if not file.path.endswith(".draw-sampling.json"))
+    atomic_write.write_atomic(
+        work_files.preparation_path(bundle, selected, tenant.JUDGE_ID, A_NIGHT),
+        receipt.model_copy(update={"files": kept}).to_json(),
+    )
+
+    _one_runner(tmp_path, "collector", monkeypatch)
+    work_files.import_preparation(session.COUNCIL_ROOT, bundle, selected, tenant.JUDGE_ID, A_NIGHT)
+    with pytest.raises(ValueError, match="ready merge-floor draw must declare draw_sampling"):
+        _settle(selected)
+    assert load_threshold_history(common.STATE_ROOT, [A_NIGHT]) == []
+
+
+def test_a_genuine_legacy_preparation_still_settles_without_draw_sampling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _one_runner(tmp_path, "planner", monkeypatch)
+    selected = _selection()
+    rows = a_night_of_pairs([(0.88, "YES")], date=A_NIGHT, run_id=A_RUN, answered=False)
+    with session._route(selected, tenant.JUDGE_ID):
+        draw_path = tenant._draw_path(A_NIGHT, legacy=True)
+        atomic_write.write_atomic(draw_path, a_verdict_file(rows))
+        bundle, receipt = _export_preparation(selected, draw_path)
+    _one_runner(tmp_path, "collector", monkeypatch)
+    assert work_files.import_preparation(
+        session.COUNCIL_ROOT, bundle, selected, tenant.JUDGE_ID, A_NIGHT
+    ) == receipt
+    _declare_returns(selected, [_answered(rows[0], "YES")])
+    _settle(selected)
+
+    row, = load_threshold_history(common.STATE_ROOT, [A_NIGHT])
+    assert row.draw_sampling is row.merge_floor_support is None
+    assert row.upper_threshold_before == rows[0].upper_threshold_in_force
+    assert row.sample_status is SampleStatus.MEASURED
+
+
+@pytest.mark.parametrize(
+    ("fault", "reason"),
+    [
+        ("draw-edge", "draw_slice_not_in_prepared_grid"),
+        ("draw-center", "draw_sampling_reference_mismatch"),
+        ("return-center", "filed_sampling_reference_mismatch"),
+    ],
+)
+def test_settlement_checks_draw_and_return_rows_even_when_transport_bytes_match(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fault: str, reason: str,
+) -> None:
+    _one_runner(tmp_path, "planner", monkeypatch)
+    monkeypatch.setattr(common, "PUBLIC_ROOT", tmp_path / "digest")
+    a_published_day(common.PUBLIC_ROOT, date=A_NIGHT)
+    selected = _selection()
+    bundle, receipt = _prepared_bundle(selected)
+    bundle_root = work_files.invocation_root(bundle, selected, tenant.JUDGE_ID)
+    with session._route(selected, tenant.JUDGE_ID):
+        csv_path = bundle_root / session.artifact_path(tenant._draw_path(A_NIGHT))
+    first, *rest = read_draw_rows(csv_path)
+    returned = _answered(first, "YES")
+    if fault == "return-center":
+        returned = returned.model_copy(update={"lower_threshold_in_force": 0.71})
+    else:
+        changed = first.model_copy(update=(
+            {"slice_high": first.slice_high - 0.0001}
+            if fault == "draw-edge" else {"upper_threshold_in_force": 0.855}
+        ))
+        atomic_write.write_atomic(csv_path, a_verdict_file([changed, *rest]))
+        admitted = work_files.evidence(
+            bundle_root, tuple(file.path for file in receipt.files),
+            day=A_NIGHT, judge_id=tenant.JUDGE_ID,
+        )
+        atomic_write.write_atomic(
+            work_files.preparation_path(bundle, selected, tenant.JUDGE_ID, A_NIGHT),
+            receipt.model_copy(update={"files": admitted}).to_json(),
+        )
+    _one_runner(tmp_path, "collector", monkeypatch)
+    work_files.import_preparation(session.COUNCIL_ROOT, bundle, selected, tenant.JUDGE_ID, A_NIGHT)
+    _declare_returns(selected, [returned])
+    with pytest.raises(ValueError, match=reason):
+        _settle(selected)
+    assert load_pair_verdicts_filed_on(common.STATE_ROOT, A_NIGHT) == []
+    assert load_threshold_history(common.STATE_ROOT, [A_NIGHT]) == []
+
+
 def test_the_place_a_unit_writes_its_verdicts_is_the_place_the_settle_reads(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -281,6 +530,7 @@ def test_the_real_distinct_pool_leaves_the_draw_alone_and_files_its_drift(
         assert tuple(file.path for file in receipt.files) == (
             session.artifact_path(draw_path),
             session.artifact_path(pool_path),
+            session.artifact_path(tenant._draw_sampling_path(A_NIGHT)),
         )
     payload = ContentSimilarityScorePool.read(pool_path)
     assert (payload.date, payload.run_id, payload.attempt) == (A_NIGHT, A_RUN, 2)
@@ -290,6 +540,7 @@ def test_the_real_distinct_pool_leaves_the_draw_alone_and_files_its_drift(
         run_id=A_RUN,
         settings=config.load(),
         draw_path=before,
+        draw_sampling_path=before.with_suffix(".draw-sampling.json"),
         digest_root=common.PUBLIC_ROOT,
         state_dir=common.STATE_ROOT,
     )
@@ -318,6 +569,7 @@ def test_the_real_distinct_pool_leaves_the_draw_alone_and_files_its_drift(
 
     row, = load_threshold_history(common.STATE_ROOT, [A_NIGHT])
     assert row.score_pool_histogram == diagnostic_text(pool)
+    assert row.draw_sampling is not None and row.merge_floor_support is None
     assert row.score_drift_status is ScoreDriftStatus.MEASURED
     assert row.score_drift_baseline is not None
 
@@ -330,12 +582,12 @@ def test_a_score_pool_not_in_the_receipt_cannot_supply_drift(
     a_published_day(common.PUBLIC_ROOT, date=A_NIGHT)
     selected = _selection()
     bundle, receipt = _prepared_bundle(selected)
-    draw_file, pool_file = receipt.files
+    draw_file, pool_file, sampling = receipt.files
     bundle_root = work_files.invocation_root(bundle, selected, tenant.JUDGE_ID)
     bundled_pool = bundle_root / pool_file.path
     atomic_write.write_atomic(
         work_files.preparation_path(bundle, selected, tenant.JUDGE_ID, A_NIGHT),
-        receipt.model_copy(update={"files": (draw_file,)}).to_json(),
+        receipt.model_copy(update={"files": (draw_file, sampling)}).to_json(),
     )
 
     _one_runner(tmp_path, "collector", monkeypatch)
