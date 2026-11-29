@@ -16,6 +16,7 @@ from pipeline._builders import (
     drawable_article_fetch,
     finding_the_wind_countries,
     isolate_ledgers,
+    split_two_turn_replies,
 )
 from pipeline._builders import (
     plan as fixture_plan,
@@ -310,14 +311,14 @@ def test_real_shard_projects_outcomes_before_sealing(
     chart_reason = "The awards compare the same capacity measure across countries."
     decline_reason = "The comparison would not add to the summary."
     message["content"] = json.dumps(answer | {"model_reason": chart_reason})
-    chart_reply = json.dumps(envelope).encode()
+    chart_turn1, chart_turn2 = split_two_turn_replies(json.dumps(envelope).encode())
     message["content"] = json.dumps(answer | {"visual": None, "model_reason": decline_reason})
-    decline_reply = json.dumps(envelope).encode()
+    decline_turn1, decline_turn2 = split_two_turn_replies(json.dumps(envelope).encode())
 
     caplog.set_level(logging.INFO, logger="idhazh")
     with (
         finding_the_wind_countries(knobs) as read,
-        RecordedEndpoint(200, chart_reply, decline_reply) as server,
+        RecordedEndpoint(200, chart_turn1, chart_turn2, decline_turn1, decline_turn2) as server,
     ):
         stage_work(
             run_plan, settings=read, scorer=None, fetcher=drawable_article_fetch,
@@ -392,9 +393,10 @@ def test_settled_visuals_survive_a_later_summary_write_failure(
     run_plan = fixture_plan(item_count=2)
     items = common._run_dir(run_plan.date) / "items"
     (items / f"{run_plan.items[1].item_id}.summary.json").mkdir(parents=True)
+    turn1_reply, turn2_reply = split_two_turn_replies(DRAWS_SUMMARIZE_AND_PLAN.read_bytes())
     with (
         finding_the_wind_countries(settings()) as read,
-        RecordedEndpoint(200, DRAWS_SUMMARIZE_AND_PLAN.read_bytes()) as server,
+        RecordedEndpoint(200, turn1_reply, turn2_reply) as server,
     ):
         with pytest.raises(OSError):
             stage_work(
