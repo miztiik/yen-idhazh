@@ -1047,13 +1047,13 @@ def test_a_refused_reply_from_the_digest_call_reaches_the_census_row_too() -> No
     the five cells on every refused digest reply, and `reconcile_prefill` would
     skip the request the server counted.
     """
-    from idhazh.stages.summarize_one_item import _recorded_as_the_one_call
+    from idhazh.stages.summarize_one_item import _recorded_calls
 
     ok_article = article()
     reply = parse_completion(
         read_text(REPO_ROOT / "tests" / "fixtures" / "completions" / "timed.json")
     )
-    unreadable = _recorded_as_the_one_call(
+    unreadable = _recorded_calls(
         summarize.to_summary(
             ok_article,
             replace(reply, content="{bad"),
@@ -1076,7 +1076,7 @@ def test_a_refused_reply_from_the_digest_call_reaches_the_census_row_too() -> No
     assert row.prefill_ms == reply.prefill_ms
     assert row.input_tokens == reply.prompt_tokens
     assert row.model_calls == 1
-    assert row.summary_kind is CallKind.SUMMARIZE_AND_PLAN and row.label_kind is None
+    assert row.summary_kind is CallKind.SUMMARIZE and row.label_kind is None
 
 
 def test_a_summarize_call_that_never_returned_leaves_the_cost_cells_empty() -> None:

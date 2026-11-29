@@ -31,7 +31,6 @@ from idhazh.ask_text_analysis import Sentence
 from idhazh.classify import calls, dag
 from idhazh.classify.chart_candidates import (
     ChartCandidate,
-    candidate_block,
     chart_candidates,
     evidence_forms,
 )
@@ -72,11 +71,13 @@ from idhazh.stages.common import (
 from idhazh.telemetry.record import Flags, ItemRecorder
 from idhazh.visual_validator import Rejection, validate_plan
 
-#: The column prefix the one call writes under. `ItemHealthRow` names its two call
-#: slots after the calls the stage once made: `label_*` for the first and `summary_*`
-#: for the second. The call that remains is the second one, so the `summary_*` series
-#: stays one continuous series across the change and `label_*` stays empty.
+#: The column prefixes the two turns write under. `ItemHealthRow` names its two
+#: call slots `label_*` (slot 1 / `call_1`) and `summary_*` (slot 2 / `call_2`).
+#: Turn 1 (summary) stays in `summary_*` (`call_2`) so every summary series stays
+#: continuous across the two-turn split, and Turn 2 (visual planning) records its
+#: measured cost in `label_*` (`call_1`) plus `visual_plan_*` with `is_estimate=False`.
 CALL_SLOT = "summary"
+VISUAL_CALL_SLOT = "label"
 
 
 
@@ -164,7 +165,7 @@ class _ItemResult(NamedTuple):
     `assemble` would have to throw away.
 
     **The reply comes back with it, for the caller that is measuring this path
-    rather than publishing from it.** `_recorded_as_the_one_call` folds the call's
+    rather than publishing from it.** `_recorded_calls` folds the call's
     five numbers into the summary, which is the right shape for a ledger row and
     the wrong one for a gate: a sum cannot say whether a decode was cut, and the
     reasoning channel leaves no trace in it at all. It is None when the call never
@@ -192,29 +193,30 @@ def _cost(kind: CallKind, reply: Completion) -> CallCost:
     )
 
 
-def _recorded_as_the_one_call(summary: Summary, reply: Completion) -> Summary:
-    """The item's five numbers, recorded as the call that really spent them.
+def _recorded_calls(
+    summary: Summary,
+    summary_reply: Completion,
+    visual_reply: Completion | None = None,
+) -> Summary:
+    """Stamp Turn 1 (summary) in call_2 and optional Turn 2 (visual) in call_1.
 
-    `to_summary` sizes one call and records it in slot 1 under the kind the
-    standalone summarizer has. Here the call is the digest's own, and it is
-    recorded in slot 2 with slot 1 empty: the call that remains is the second one
-    of the two this stage used to make, so the `summary_*` series stays continuous
-    across the change and `label_*` goes quiet. The flat five are that call's, and
-    `Summary` enforces that, so this goes through the contract rather than around
-    it with `model_copy`.
-
-    **A failed summary is stamped too.** The call really spent what it spent, and
-    an item that failed on its shape is exactly the item whose cost a reader of
-    the ledger wants: leaving it at zero would make a bad day look like a cheap
-    one. An item whose call never returned has no reply and is not stamped at all.
+    `Summary` requires the flat five cost fields to equal the sum over the
+    recorded calls, so updating both slots and flat totals goes through model
+    validation rather than bypassing it with `model_copy`.
     """
-    cost = _cost(CallKind.SUMMARIZE_AND_PLAN, reply)
+    summary_cost = _cost(CallKind.SUMMARIZE, summary_reply)
+    visual_cost = None if visual_reply is None else _cost(CallKind.VISUAL_PLAN, visual_reply)
+    recorded = [call for call in (visual_cost, summary_cost) if call is not None]
+    totals = {
+        field: sum(getattr(call, field) for call in recorded)
+        for field in COST_FIELDS
+    }
     return Summary.model_validate(
         summary.model_dump(mode="json")
         | {
-            "call_1": None,
-            "call_2": cost.model_dump(mode="json"),
-            **{field: getattr(cost, field) for field in COST_FIELDS},
+            "call_1": None if visual_cost is None else visual_cost.model_dump(mode="json"),
+            "call_2": summary_cost.model_dump(mode="json"),
+            **totals,
         }
     )
 
@@ -535,31 +537,13 @@ def summarize_one_item(
                     article.token_count,
                 )
                 return failed(FailureCode.CONTEXT_EXCEEDED)
-            candidates = chart_candidates(table, article.text or "", sentences, visuals=visuals)
-            forms = evidence_forms(chart_forms(table, visuals=visuals), candidates)
-            chart_text = calls.chart_addendum(
-                forms, prompt_files=settings.app.prompt_files, config_dir=settings.config_dir,
-            ) + (candidate_block(candidates) if forms else "")
-            chart_bytes = len(chart_text.encode("utf-8"))
-            if forms and not dag.fits_the_window(
-                article, model.server, addendum_bytes=chart_bytes, sampling=model.sampling
-            ):
-                LOG.warning(
-                    "the chart instructions would not fit the window with their readings "
-                    "id=%s tokens=%s chart_bytes=%s",
-                    article.item_id,
-                    article.token_count,
-                    chart_bytes,
-                )
-                forms = ()
             request = calls.build_summary_request(
                 article,
-                forms,
+                (),
                 model_id=model_id,
                 server=model.server,
                 sampling=model.sampling,
                 markers=markers,
-                candidates=candidates,
                 prompt_config=settings.app.summarize,
                 prompt_files=settings.app.prompt_files,
                 config_dir=settings.config_dir,
@@ -569,9 +553,7 @@ def summarize_one_item(
             span.set(telemetry.AttrKey.PROMPT_DIGEST, digest)
             span.set(telemetry.AttrKey.PROMPT_CHARS, len(rendered))
         kept.calling(CALL_SLOT)
-        # The stopwatch starts before the request and stops when the reply is
-        # in hand, so the wait is inside it. The server's own two clocks are
-        # recorded beside it and the difference is what they cannot say.
+        # Turn 1 writes the summary from the article alone with no evidence IDs in context.
         asked_at = time.monotonic()
         reply, no_reply = _ask_the_model(
             request,
@@ -591,47 +573,33 @@ def summarize_one_item(
                 date,
                 article,
                 call=CALL_SLOT,
-                kind=CallKind.SUMMARIZE_AND_PLAN,
+                kind=CallKind.SUMMARIZE,
                 prompt=rendered,
                 reply=None,
                 capture_root=capture_root,
             )
             return failed(no_reply)
-        split = calls.split_the_decode(reply)
         kept.note(
-            run_visual_decision=bool(forms),
-            **_call_cells(CALL_SLOT, CallKind.SUMMARIZE_AND_PLAN, reply, wall_ms=summary_ms),
+            **_call_cells(CALL_SLOT, CallKind.SUMMARIZE, reply, wall_ms=summary_ms),
             **_item_cells(reply),
-            **_split_cells(split),
         )
         _kept_call(
             kept,
             date,
             article,
             call=CALL_SLOT,
-            kind=CallKind.SUMMARIZE_AND_PLAN,
+            kind=CallKind.SUMMARIZE,
             prompt=rendered,
             reply=reply,
-            split=split,
             capture_root=capture_root,
         )
 
         with trace.span(telemetry.SpanName.PARSE_REPLY) as span:
-            half = calls.recovered_completion(reply)
-            if reply.hit_the_budget and half is not None:
-                LOG.warning(
-                    "the reply was cut and its summary recovered id=%s tokens=%s",
-                    article.item_id,
-                    reply.completion_tokens,
-                )
-            # Filled on every item and not only on the cut ones, because
-            # `recovered` answers "was this summary salvaged" and an empty
-            # cell makes an ordinary item and an unmigrated row look alike.
-            kept.note(recovered=bool(reply.hit_the_budget and half is not None))
-            summary = _recorded_as_the_one_call(
+            kept.note(recovered=False)
+            summary = _recorded_calls(
                 summarize.to_summary(
                     article,
-                    half if half is not None else reply,
+                    reply,
                     model_id=model_id,
                     generated_at=generated_at,
                     no_reply=no_reply,
@@ -643,29 +611,118 @@ def summarize_one_item(
         telemetry.summary_attributes(stage_span, summary)
 
     if summary.status is not SummaryStatus.OK:
+        kept.note(run_visual_decision=False)
         return _ItemResult(summary, None, reply)
 
     with trace.span(telemetry.SpanName.VISUAL_PLANNER) as span:
-        # The picture's own clock, and never the call's. `decision_ms` means the
-        # planner call plus the render, and under this flag the planner call is
-        # the one call - which also wrote the summary. Charging the picture for
-        # that would make the console's slowest-decision reading the slowest ITEM.
         started = time.monotonic()
-        decision = _decide_the_visual(
-            summary,
-            reply,
-            table,
-            forms=forms,
-            candidates=candidates,
-            text=article.text or "",
-            settings=settings,
-            date=date,
-            stamp=stamp,
-            run_id=run_id,
-            recorder=kept,
-            render_root=render_root,
-            published_marks=published_marks,
+        candidates = chart_candidates(table, article.text or "", sentences, visuals=visuals)
+        forms = evidence_forms(chart_forms(table, visuals=visuals), candidates)
+        visual_turn_text = (
+            calls.visual_user_turn(
+                forms,
+                candidates,
+                prompt_files=settings.app.prompt_files,
+                config_dir=settings.config_dir,
+            )
+            if forms else ""
         )
+        visual_bytes = len(reply.content.encode("utf-8")) + len(visual_turn_text.encode("utf-8"))
+        actual_fits = (
+            reply.prompt_tokens <= 0
+            or reply.prompt_tokens
+            + reply.completion_tokens
+            + len(visual_turn_text.encode("utf-8"))
+            + response_limit(model.sampling)
+            <= window(model.server)
+        )
+        if forms and (
+            not dag.fits_the_window(
+                article, model.server, addendum_bytes=visual_bytes, sampling=model.sampling
+            )
+            or not actual_fits
+        ):
+            LOG.warning(
+                "the chart instructions would not fit the window with their readings "
+                "id=%s tokens=%s chart_bytes=%s",
+                article.item_id,
+                article.token_count,
+                visual_bytes,
+            )
+            forms = ()
+        kept.note(run_visual_decision=bool(forms))
+        if not forms:
+            decision = visual_planner.suppressed_by_the_gate(summary, **stamp)
+        else:
+            visual_request = calls.build_visual_plan_request(
+                rendered,
+                reply.content,
+                forms,
+                model_id=model_id,
+                server=model.server,
+                sampling=model.sampling,
+                markers=markers,
+                candidates=candidates,
+                prompt_files=settings.app.prompt_files,
+                config_dir=settings.config_dir,
+            )
+            visual_rendered = str(visual_request["prompt"])
+            visual_digest = text_digest(visual_rendered)
+            kept.calling(VISUAL_CALL_SLOT)
+            visual_asked_at = time.monotonic()
+            visual_reply, visual_no_reply = _ask_the_model(
+                visual_request,
+                article,
+                model_id=model_id,
+                endpoint=rendered_endpoint,
+                timeout=timeout,
+                prompt_digest=visual_digest,
+                run_id=run_id,
+                trace=trace,
+                markers=markers,
+            )
+            visual_ms = int((time.monotonic() - visual_asked_at) * 1000)
+            _kept_call(
+                kept,
+                date,
+                article,
+                call=VISUAL_CALL_SLOT,
+                kind=CallKind.VISUAL_PLAN,
+                prompt=visual_rendered,
+                reply=visual_reply,
+                capture_root=capture_root,
+            )
+            if visual_reply is None:
+                decision = visual_planner.not_drawable_here(
+                    summary,
+                    why=f"visual planning call failed: {visual_no_reply.value}",
+                    **stamp,
+                )
+            else:
+                kept.note(
+                    **_call_cells(
+                        VISUAL_CALL_SLOT, CallKind.VISUAL_PLAN, visual_reply, wall_ms=visual_ms
+                    ),
+                    visual_plan_ms=visual_ms,
+                    visual_plan_ms_is_estimate=False,
+                    visual_plan_tokens_written=visual_reply.completion_tokens,
+                )
+                summary = _recorded_calls(summary, reply, visual_reply)
+                decision = _decide_the_visual(
+                    summary,
+                    visual_reply,
+                    table,
+                    forms=forms,
+                    candidates=candidates,
+                    text=article.text or "",
+                    settings=settings,
+                    date=date,
+                    stamp=stamp,
+                    run_id=run_id,
+                    recorder=kept,
+                    render_root=render_root,
+                    published_marks=published_marks,
+                )
         decision = decision.model_copy(
             update={"decision_ms": int((time.monotonic() - started) * 1000)}
         )
@@ -715,10 +772,16 @@ def _decide_the_visual(
         return visual_planner.suppressed_by_the_gate(summary, **stamp)
     model_reason = None
     try:
-        draft = (
-            calls.recover_visual_before_reason_cut(completion.content)
-            if completion.hit_the_budget else calls.parse_summarize_and_plan(completion.content)
-        )
+        draft: calls.VisualPlanDraft | calls.SummarizeAndPlanDraft | None
+        if completion.hit_the_budget:
+            draft = (
+                calls.recover_visual_plan_before_reason_cut(completion.content)
+                or calls.recover_visual_before_reason_cut(completion.content)
+            )
+        elif calls.summary_object(completion.content) is not None:
+            draft = calls.parse_summarize_and_plan(completion.content)
+        else:
+            draft = calls.parse_visual_plan(completion.content)
         if draft is None:
             return _cut_visual(summary, completion, settings, stamp)
         model_reason = draft.model_reason

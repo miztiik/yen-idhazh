@@ -31,13 +31,23 @@ from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.visual import VisualType
 from idhazh.contracts.visual_decision import MODEL_REASON_MAX_WORDS, ModelReason
-from idhazh.llm.server import Completion, TurnMarkers, completion_payload, render_prompt
+from idhazh.llm.server import (
+    COMPLETION_DISABLERS,
+    DEFAULT_MAX_TOKENS,
+    Completion,
+    TurnMarkers,
+    caches_the_prompt,
+    completion_payload,
+    render_prompt,
+    with_sampling,
+)
 from idhazh.load_prompt_text import load_prompt_text
 from idhazh.sanitize import BLOB_PLACEHOLDER, LINK_PLACEHOLDER, sanitize, untrusted_block
 
 _FENCED_JSON = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL)
 _JSON_SPACE = " \t\r\n"
 _SUMMARY_FIRST = re.compile(r'\{[ \t\r\n]*"summary"[ \t\r\n]*:[ \t\r\n]*')
+_VISUAL_FIRST = re.compile(r'\{[ \t\r\n]*"visual"[ \t\r\n]*:[ \t\r\n]*')
 _VISUAL_NEXT = re.compile(r'[ \t\r\n]*,[ \t\r\n]*"visual"[ \t\r\n]*:[ \t\r\n]*')
 
 
@@ -59,6 +69,11 @@ def _read_model_reason(value: object, check: ValidatorFunctionWrapHandler) -> st
 # Finish the summary and visual before spending any budget on the optional reason.
 class SummarizeAndPlanDraft(ContractModel):
     summary: summarize.SummaryDraft
+    visual: Annotated[ChartProposal, Field(discriminator="type")] | None
+    model_reason: Annotated[ModelReason | None, WrapValidator(_read_model_reason)] = None
+
+
+class VisualPlanDraft(ContractModel):
     visual: Annotated[ChartProposal, Field(discriminator="type")] | None
     model_reason: Annotated[ModelReason | None, WrapValidator(_read_model_reason)] = None
 
@@ -85,22 +100,12 @@ def _inline_refs(node: Any, definitions: Mapping[str, Any], *, share_reading: bo
     return node
 
 
-def summarize_and_plan_schema(
-    *,
-    plan: bool = True,
-    visuals: VisualsConfig | None = None,
-    forms: tuple[VisualType, ...] | None = None,
-    readings: Sequence[ChartCandidate] = (),
+def _constrain_visual_schema(
+    schema: dict[str, Any],
+    offered: tuple[VisualType, ...],
+    readings: Sequence[ChartCandidate],
 ) -> dict[str, Any]:
-    """Constrain occurrence IDs and roles, never put article strings in the grammar."""
-    if not plan:
-        return summarize_and_plan_model(plan=False).model_json_schema()
-    offered = chart_capabilities(visuals or VisualsConfig()) if forms is None else forms
-    if readings:
-        offered = evidence_forms(offered, readings)
-    if not offered:
-        return summarize_and_plan_model(plan=False).model_json_schema()
-    schema = summarize_and_plan_model().model_json_schema()
+    """Inline selected chart branches and bind finite quantity/date evidence IDs."""
     definitions = schema.pop("$defs")
     tagged = schema["properties"]["visual"]["anyOf"][0]
     names = tagged["discriminator"]["mapping"]
@@ -129,9 +134,10 @@ def summarize_and_plan_schema(
                 fields["rows"]["items"]["properties"]["interpretation"] = {"const": "as_stated"}
         branches.append(shape)
     schema["properties"]["visual"] = {"anyOf": branches}
-    schema["properties"]["summary"] = _inline_refs(
-        schema["properties"]["summary"], definitions, share_reading=False,
-    )
+    if "summary" in schema["properties"]:
+        schema["properties"]["summary"] = _inline_refs(
+            schema["properties"]["summary"], definitions, share_reading=False,
+        )
     if readings:
         schema["$defs"] = {
             "QuantityEvidenceId": {"type": "string", "enum": quantities},
@@ -158,6 +164,41 @@ def summarize_and_plan_schema(
                 },
             }
     return schema
+
+
+def summarize_and_plan_schema(
+    *,
+    plan: bool = True,
+    visuals: VisualsConfig | None = None,
+    forms: tuple[VisualType, ...] | None = None,
+    readings: Sequence[ChartCandidate] = (),
+) -> dict[str, Any]:
+    """Constrain occurrence IDs and roles, never put article strings in the grammar."""
+    if not plan:
+        return summarize_and_plan_model(plan=False).model_json_schema()
+    offered = chart_capabilities(visuals or VisualsConfig()) if forms is None else forms
+    if readings:
+        offered = evidence_forms(offered, readings)
+    if not offered:
+        return summarize_and_plan_model(plan=False).model_json_schema()
+    return _constrain_visual_schema(
+        summarize_and_plan_model().model_json_schema(), offered, readings,
+    )
+
+
+def visual_plan_schema(
+    *,
+    visuals: VisualsConfig | None = None,
+    forms: tuple[VisualType, ...] | None = None,
+    readings: Sequence[ChartCandidate] = (),
+) -> dict[str, Any]:
+    """Turn 2 reply grammar: constrained visual proposal and optional reason only."""
+    offered = chart_capabilities(visuals or VisualsConfig()) if forms is None else forms
+    if readings:
+        offered = evidence_forms(offered, readings)
+    if not offered:
+        raise ValueError("a visual plan schema needs at least one offered chart form")
+    return _constrain_visual_schema(VisualPlanDraft.model_json_schema(), offered, readings)
 
 
 def _bind_date_ids(node: Any) -> None:
@@ -244,6 +285,66 @@ def build_summary_request(
     )
 
 
+def visual_user_turn(
+    forms: tuple[VisualType, ...],
+    candidates: Sequence[ChartCandidate],
+    *,
+    prompt_files: PromptFilesConfig | None = None,
+    config_dir: Path = DEFAULT_CONFIG_DIR,
+) -> str:
+    """Turn 2 user prompt: chart instructions followed by the fenced local evidence block."""
+    files = prompt_files or PromptFilesConfig()
+    instructions = Template(load_prompt_text(config_dir, files.plan_visual)).substitute(
+        chart_types=", ".join(form.value for form in forms),
+        model_reason_max_words=MODEL_REASON_MAX_WORDS,
+    )
+    return instructions + candidate_block(candidates)
+
+
+def build_visual_plan_request(
+    turn1_prompt: str,
+    turn1_reply_content: str,
+    forms: tuple[VisualType, ...],
+    *,
+    model_id: str,
+    server: Mapping[str, Any],
+    sampling: Mapping[str, Any],
+    markers: TurnMarkers,
+    candidates: Sequence[ChartCandidate],
+    prompt_files: PromptFilesConfig | None = None,
+    config_dir: Path = DEFAULT_CONFIG_DIR,
+    max_answer_tokens: int = DEFAULT_MAX_TOKENS,
+) -> dict[str, Any]:
+    """Continue Turn 1's cached prefix on the same slot with Turn 2's visual prompt."""
+    if sum(entry.element.kind is ElementKind.QUANTITY for entry in candidates) < 2:
+        raise ValueError("a chart request needs at least two supplied readings")
+    effective_forms = evidence_forms(forms, candidates)
+    if not effective_forms:
+        raise ValueError("a chart request needs at least one reachable chart form")
+    turn_body = visual_user_turn(
+        effective_forms, candidates, prompt_files=prompt_files, config_dir=config_dir,
+    )
+    prompt = (
+        turn1_prompt
+        + turn1_reply_content
+        + markers.turn_closing
+        + markers.turn("user", turn_body)
+        + markers.opening()
+    )
+    return with_sampling(
+        {
+            "model": model_id,
+            "prompt": prompt,
+            **({} if "max_tokens" in sampling else {"n_predict": max_answer_tokens}),
+            "stream": False,
+            "cache_prompt": caches_the_prompt(server),
+            "json_schema": visual_plan_schema(forms=effective_forms, readings=candidates),
+        },
+        sampling,
+        COMPLETION_DISABLERS,
+    )
+
+
 def prompt_inputs(
     prompt_config: SummarizeConfig | None = None,
     *,
@@ -252,27 +353,35 @@ def prompt_inputs(
     prompt_files: PromptFilesConfig | None = None,
     config_dir: Path = DEFAULT_CONFIG_DIR,
 ) -> str:
-    """Fingerprint both prompt variants and their envelope without an article."""
+    """Fingerprint Turn 1 summary prompt and Turn 2 visual continuation without an article."""
     forms = chart_capabilities(visuals or VisualsConfig())
-    return canonical_json(
-        [
-            render_prompt(
-                system=summary_system_prompt(
-                    prompt_config, forms=variant, prompt_files=prompt_files, config_dir=config_dir
-                ),
-                user=summary_user_turn("", "") + (candidate_block(()) if variant else ""),
-                markers=markers,
-            )
-            for variant in (((), forms) if forms else ((),))
-        ]
+    files = prompt_files or PromptFilesConfig()
+    turn1 = render_prompt(
+        system=summary_system_prompt(
+            prompt_config, forms=(), prompt_files=files, config_dir=config_dir
+        ),
+        user=summary_user_turn("", ""),
+        markers=markers,
     )
+    variants = [turn1]
+    if forms:
+        variants.append(
+            turn1
+            + markers.turn_closing
+            + markers.turn(
+                "user",
+                visual_user_turn(forms, (), prompt_files=files, config_dir=config_dir),
+            )
+            + markers.opening()
+        )
+    return canonical_json(variants)
 
 
 def output_schema_text(visuals: VisualsConfig) -> str:
-    """Fingerprint both reply variants, including the per-item reading shape."""
+    """Fingerprint Turn 1 summary schema and optional Turn 2 visual plan schema."""
     schemas = [summarize_and_plan_schema(plan=False)]
     if chart_capabilities(visuals):
-        schemas.append(summarize_and_plan_schema(visuals=visuals))
+        schemas.append(visual_plan_schema(visuals=visuals))
     return canonical_json(schemas)
 
 
@@ -286,6 +395,11 @@ def _reply_content(raw: str) -> str:
 def parse_summarize_and_plan(raw: str) -> SummarizeAndPlanDraft:
     """Read the chart-bearing reply shape; the caller separately recovers the summary."""
     return SummarizeAndPlanDraft.model_validate_json(_reply_content(raw))
+
+
+def parse_visual_plan(raw: str) -> VisualPlanDraft:
+    """Read Turn 2's visual proposal and optional reason."""
+    return VisualPlanDraft.model_validate_json(_reply_content(raw))
 
 
 def _reason_tail_was_cut(tail: str, decoder: json.JSONDecoder) -> bool:
@@ -330,6 +444,25 @@ def recover_visual_before_reason_cut(raw: str) -> SummarizeAndPlanDraft | None:
         content = content[:after_visual] + "}"
     try:
         return SummarizeAndPlanDraft.model_validate_json(content)
+    except ValidationError:
+        return None
+
+
+def recover_visual_plan_before_reason_cut(raw: str) -> VisualPlanDraft | None:
+    """Read a length-stopped Turn 2 reply, repairing only a cut after its closed visual."""
+    content = _reply_content(raw)
+    if (first := _VISUAL_FIRST.match(content)) is None:
+        return None
+    decoder = json.JSONDecoder()
+    try:
+        _, after_visual = decoder.raw_decode(content, first.end())
+    except (ValueError, RecursionError):
+        return None
+    tail = content[after_visual:]
+    if not tail.strip(_JSON_SPACE) or _reason_tail_was_cut(tail, decoder):
+        content = content[:after_visual] + "}"
+    try:
+        return VisualPlanDraft.model_validate_json(content)
     except ValidationError:
         return None
 

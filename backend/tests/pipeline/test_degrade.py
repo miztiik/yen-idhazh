@@ -35,7 +35,12 @@ from idhazh.fetch import FetchResult
 from idhazh.stages import common
 from idhazh.telemetry.record import HEALTH_SUFFIX
 
-from ._builders import _work_stage, captured_article_fetch, plan
+from ._builders import (
+    _work_stage,
+    captured_article_fetch,
+    plan,
+    summary_turn_reply,
+)
 
 SUMMARIZE_AND_PLAN_REPLY: Final = (
     FIXTURES_DIR / "completions" / "summarize-and-plan" / "summary-and-plan.json"
@@ -78,7 +83,7 @@ def worked_a_headless_day(tmp_path: Path, monkeypatch: MonkeyPatch) -> tuple[Run
     run_plan, items, _ = _work_stage(
         tmp_path,
         monkeypatch,
-        replies=(SUMMARIZE_AND_PLAN_REPLY.read_bytes(),),
+        replies=(summary_turn_reply(SUMMARIZE_AND_PLAN_REPLY.read_bytes()),),
         fetcher=headless_page_fetch,
         run_plan=headless_plan(),
     )
@@ -141,7 +146,7 @@ def test_a_feed_that_named_nothing_publishes_under_the_page_s_own_headline(
     run_plan, items, _ = _work_stage(
         tmp_path,
         monkeypatch,
-        replies=(SUMMARIZE_AND_PLAN_REPLY.read_bytes(),),
+        replies=(summary_turn_reply(SUMMARIZE_AND_PLAN_REPLY.read_bytes()),),
         run_plan=headless_plan(),
         fetcher=headed_page,
     )
@@ -201,7 +206,7 @@ def test_an_interrupted_article_records_failure_and_finishes_its_shard_siblings(
         run_plan, items, _ = _work_stage(
             tmp_path,
             monkeypatch,
-            replies=(SUMMARIZE_AND_PLAN_REPLY.read_bytes(),),
+            replies=(summary_turn_reply(SUMMARIZE_AND_PLAN_REPLY.read_bytes()),),
             run_plan=day,
             fetcher=common.live_fetcher(settings),
         )

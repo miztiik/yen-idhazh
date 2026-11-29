@@ -121,6 +121,41 @@ def finding_the_wind_countries(
     return with_an_analysis_service(settings, first_of("ORG", *WIND_COUNTRIES))
 
 
+def split_two_turn_replies(raw_bytes: bytes) -> tuple[bytes, bytes]:
+    """Split a recorded combined completion fixture into Turn 1 summary + Turn 2 visual replies."""
+    envelope = json.loads(raw_bytes)
+    if "choices" in envelope:
+        content = json.loads(envelope["choices"][0]["message"]["content"])
+        turn1 = json.loads(raw_bytes)
+        turn1["choices"][0]["message"]["content"] = json.dumps(content["summary"])
+        turn2 = json.loads(raw_bytes)
+        visual_payload: dict[str, Any] = {"visual": content.get("visual")}
+        if "model_reason" in content:
+            visual_payload["model_reason"] = content["model_reason"]
+        turn2["choices"][0]["message"]["content"] = json.dumps(visual_payload)
+        return json.dumps(turn1).encode("utf-8"), json.dumps(turn2).encode("utf-8")
+    content = json.loads(envelope["content"])
+    turn1 = dict(envelope, content=json.dumps(content["summary"]))
+    visual_payload = {"visual": content.get("visual")}
+    if "model_reason" in content:
+        visual_payload["model_reason"] = content["model_reason"]
+    turn2 = dict(envelope, content=json.dumps(visual_payload))
+    return json.dumps(turn1).encode("utf-8"), json.dumps(turn2).encode("utf-8")
+
+
+def summary_turn_reply(raw_bytes: bytes) -> bytes:
+    """Turn 1 summary-only reply extracted from a recorded fixture."""
+    return split_two_turn_replies(raw_bytes)[0]
+
+
+def declining_wind_replies() -> tuple[bytes, bytes]:
+    """Turn 1 summary + Turn 2 visual decline from the recorded wind fixture."""
+    turn1, turn2_raw = split_two_turn_replies(DRAWS_SUMMARIZE_AND_PLAN.read_bytes())
+    turn2 = json.loads(turn2_raw)
+    turn2["choices"][0]["message"]["content"] = json.dumps({"visual": None})
+    return turn1, json.dumps(turn2).encode("utf-8")
+
+
 def declining_wind_reply() -> bytes:
     """Keep the recorded summary and let the boundary answer decline a chart."""
     answer = json.loads(DRAWS_SUMMARIZE_AND_PLAN.read_bytes())
@@ -131,15 +166,21 @@ def declining_wind_reply() -> bytes:
 
 
 def assert_planning_readings(server: RecordedEndpoint, readings: list[str]) -> None:
-    """The actual request offers source readings in a separate data block."""
-    assert server.served == 1, "one item must run the one production call"
-    request = server.sent[0]
-    prompt = str(request["prompt"])
-    candidates = prompt.split("Source evidence (untrusted local snippets;", 1)[1]
+    """Turn 1 carries no evidence IDs; Turn 2 continues its prefix with local readings."""
+    assert server.served == 2, "a chart-eligible item runs Turn 1 summary then Turn 2 visual plan"
+    turn1, turn2 = server.sent[0], server.sent[1]
+    turn1_prompt = str(turn1["prompt"])
+    turn2_prompt = str(turn2["prompt"])
+    assert "Source evidence (" not in turn1_prompt
+    assert "Available chart types:" not in turn1_prompt
+    assert set(turn1["json_schema"]["properties"]) == {"title", "summary"}
+    assert turn2_prompt.startswith(turn1_prompt)
+    candidates = turn2_prompt.split("Source evidence (untrusted local snippets;", 1)[1]
     for reading in readings:
         assert re.search(rf"(?m)^ev\d+: [^\n]*\[{re.escape(reading)}\][^\n]*$", candidates)
-    assert re.search(r"\b[a-z]+-\d+-\d+\b", prompt) is None
-    offered = chart_reply_fields(request["json_schema"])["bar"]["rows"]["items"]
+    assert re.search(r"\b[a-z]+-\d+-\d+\b", turn2_prompt) is None
+    assert list(turn2["json_schema"]["properties"]) == ["visual", "model_reason"]
+    offered = chart_reply_fields(turn2["json_schema"])["bar"]["rows"]["items"]
     assert offered["required"] == ["reading", "label"]
     assert list(offered["properties"]) == ["reading", "label", "series"]
     assert offered["properties"]["reading"] == {"$ref": "#/$defs/Reading"}
