@@ -165,7 +165,7 @@ class _ItemResult(NamedTuple):
     `assemble` would have to throw away.
 
     **The reply comes back with it, for the caller that is measuring this path
-    rather than publishing from it.** `_recorded_as_the_one_call` folds the call's
+    rather than publishing from it.** `_recorded_calls` folds the call's
     five numbers into the summary, which is the right shape for a ledger row and
     the wrong one for a gate: a sum cannot say whether a decode was cut, and the
     reasoning channel leaves no trace in it at all. It is None when the call never
