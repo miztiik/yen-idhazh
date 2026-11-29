@@ -14,6 +14,7 @@
       "upper_thin": 60,
       "fully_similar": 5
     },
+    "lower_slice_edge_ratio": 0.25,
     "slice_overflow_factor": 1.5,
     "min_pairs_per_slice": 3,
     "thresholds_lookback_days": 14
