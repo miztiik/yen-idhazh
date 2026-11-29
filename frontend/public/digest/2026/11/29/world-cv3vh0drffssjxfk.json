@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Party or bloc",
+    "y": "Members of Congress (MPs)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "world-cv3vh0drffssjxfk",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "People's Party range","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "PSOE range","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Vox range","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "PP-Vox combined range","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-254-257","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "129"},
+    {"derived": null,"element_id": "quantity-321-324","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "119"},
+    {"derived": null,"element_id": "quantity-362-364","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": null,"value": "44"},
+    {"derived": null,"element_id": "quantity-429-432","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "173"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Projected MP totals from RTVE/Sigma Dos poll",
+  "type": "bar",
+  "version": "2026-11-25"
+}
