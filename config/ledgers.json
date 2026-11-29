@@ -356,6 +356,36 @@
           "suffix": null
         }
       ]
+    },
+    {
+      "name": "pages-publications",
+      "lifecycle_status": "active",
+      "description": "Every Pages publication workflow run: decision gate, build, deploy, and built bundle size.",
+      "onboarded": "2026-11-29",
+      "ledgers": [
+        {
+          "name": "pages-publications",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["pages-publications"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "live-telemetry-runs",
+      "lifecycle_status": "active",
+      "description": "Every Live telemetry snapshot run: status, ledgers packed, unchanged skips, and partial faults.",
+      "onboarded": "2026-11-29",
+      "ledgers": [
+        {
+          "name": "live-telemetry-runs",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["live-telemetry-runs"],
+          "suffix": null
+        }
+      ]
     }
   ]
 }

@@ -70,3 +70,5 @@ class LedgerName(StrEnum):
     FEED_INGEST_PLAN_REJECTED_ARTICLES = "rejected-articles"
     FEED_INGEST_PLAN_FEED_HEALTH_STATE = "feed-health-state"
     FEED_INGEST_PLAN_PLAN_RUNS = "plan-runs"
+    PAGES_PUBLICATIONS = "pages-publications"
+    LIVE_TELEMETRY_RUNS = "live-telemetry-runs"

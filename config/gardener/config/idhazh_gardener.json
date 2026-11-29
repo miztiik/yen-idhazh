@@ -20,6 +20,8 @@
     "compact-host-fingerprint",
     "compact-item-health",
     "compact-item-health-summary",
+    "compact-live-telemetry-runs",
+    "compact-pages-publications",
     "compact-published",
     "compact-run-plan",
     "compact-run-shards",
