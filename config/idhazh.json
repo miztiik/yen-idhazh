@@ -253,7 +253,10 @@
     "compression_compact": "zstd",
     "compression_raw": "snappy",
     "engine_extension_repository": "https://extensions.duckdb.org",
-    "format": "parquet"
+    "format": "parquet",
+    "live_base_url": "https://raw.githubusercontent.com/miztiik/yen-idhazh/live-telemetry",
+    "live_branch": "live-telemetry",
+    "live_max_tail_days": 7
   },
   "lens_weights": {
     "counterfactual_multiplier": 1.25,
@@ -392,7 +395,7 @@
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark"
   },
-  "version": "2026-11-28",
+  "version": "2026-11-29",
   "visuals": {
     "asset_base_url": "",
     "downgrade_enabled": false,

@@ -260,6 +260,100 @@ def test_an_add_on_mirror_under_a_path_is_taken_as_written() -> None:
 
 
 @pytest.mark.parametrize(
+    "declared",
+    [
+        "http://live.example/telemetry",
+        "https://",
+        "https://live.example/telemetry/",
+        "https://live.example/telemetry?x=1",
+        "https://live.example/telemetry#frag",
+        "https://live.example/it's",
+        'https://live.example/"bad"',
+        "https://live.example/with space",
+        "https://live.example/with\ttab",
+    ],
+)
+def test_live_base_url_rejects_non_https_or_malformed_prefixes(declared: str) -> None:
+    """Live snapshot prefixes obey the same https and delimiter rules as archive_base_url."""
+    with pytest.raises(ValidationError, match=r"ledger\.live_base_url"):
+        LedgerConfig(live_base_url=declared)
+
+
+def test_live_base_url_accepts_empty_default_and_clean_https_prefix() -> None:
+    assert LedgerConfig().live_base_url == ""
+    prefix = "https://live.example/telemetry"
+    assert LedgerConfig(live_base_url=prefix).live_base_url == prefix
+
+
+@pytest.mark.parametrize(
+    "declared",
+    [
+        "",
+        "main",
+        "MAIN",
+        "refs/heads/main",
+        "refs/heads/MAIN",
+        "@",
+        "HEAD",
+        "-live",
+        "live telemetry",
+        "live\ttelemetry",
+        "live\ntelemetry",
+        "live\x00telemetry",
+        "live..telemetry",
+        "live@{0}",
+        "/live",
+        "live/",
+        "live//telemetry",
+        ".live",
+        "live.",
+        "live.lock",
+        "live~1",
+        "live^1",
+        "live:bad",
+        "live?bad",
+        "live*bad",
+        "live[0]",
+        "live\\bad",
+    ],
+)
+def test_live_branch_rejects_main_and_invalid_git_branch_names(declared: str) -> None:
+    """Live snapshots publish to an ephemeral orphan branch, never main or an invalid Git ref."""
+    with pytest.raises(ValidationError, match=r"ledger\.live_branch"):
+        LedgerConfig(live_branch=declared)
+
+
+@pytest.mark.parametrize("declared", ["live-telemetry", "telemetry/live", "ephemeral_v2"])
+def test_live_branch_accepts_valid_non_main_git_branch_names(declared: str) -> None:
+    assert LedgerConfig(live_branch=declared).live_branch == declared
+
+
+@pytest.mark.parametrize("days", [0, -1, 32])
+def test_live_max_tail_days_rejects_values_outside_bounds(days: int) -> None:
+    with pytest.raises(ValidationError, match="live_max_tail_days"):
+        LedgerConfig(live_max_tail_days=days)
+
+
+def test_legacy_ledger_config_without_live_fields_uses_defaults() -> None:
+    legacy = AppConfig.model_validate(
+        {
+            "version": "2026-11-28",
+            "models_file": "models/test.json",
+            "ledger": {"format": "parquet"},
+        }
+    )
+    defaults = LedgerConfig()
+    assert legacy.ledger.live_base_url == ""
+    assert legacy.ledger.live_branch == "live-telemetry"
+    assert legacy.ledger.live_max_tail_days == 7
+    assert legacy.ledger.live_base_url == defaults.live_base_url
+    assert legacy.ledger.live_branch == defaults.live_branch
+    assert legacy.ledger.live_max_tail_days == defaults.live_max_tail_days
+    assert LedgerConfig(live_max_tail_days=1).live_max_tail_days == 1
+    assert LedgerConfig(live_max_tail_days=31).live_max_tail_days == 31
+
+
+@pytest.mark.parametrize(
     ("declared", "this_machine"),
     [
         ("http://127.0.0.1:8080", True),
