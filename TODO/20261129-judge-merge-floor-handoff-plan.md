@@ -33,7 +33,7 @@ Table C - Pull requests and outcomes
 | Id | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
 | C1 | 1 | Land the local Judge tuning | - | A | DONE | miniature-succotash | - | Judge tuning |
-| C2 | 2 | Recommend bounds from evidence instead of a pair quota | 1 | B | PENDING | - | - | - |
+| C2 | 2 | Recommend bounds from evidence instead of a pair quota | 1 | B | DONE | fictional-winner | - | Judge bound replay |
 | C3 | 3 | Separate draw evidence and show one histogram | 1 | C | PENDING | - | - | - |
 | C4 | 4 | Sample around the active merge floor | 3 | D | PENDING | - | - | - |
 | C5 | 5 | Prefer slices close to the lower sampling center | 4 | E | PENDING | - | - | - |

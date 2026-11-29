@@ -645,6 +645,62 @@ The lower threshold moves only now, on the second night it saw the gap, and by w
 evidence shows rather than by a full step. The upper threshold's gap is smaller than the
 ignore range, so it stays exactly where it was and its estimate is still stored.
 
+### Read-only bound advice
+
+The [offline replay](../../how-to/evaluate-content-similarity-judge.md#replay-bound-advice)
+asks a different question from the nightly move: how far could the lower score
+for different stories rise and the upper score for duplicate stories fall,
+given the Judge's own evidence? It can also propose moving a bound outward if
+the evidence contradicts what the current line would classify. Neither outcome
+changes what Assembly or the next draw uses. The live rule above still applies
+its pair-count gate. Advice uses these checks instead:
+
+1. Start at the recorded lower sampling threshold. A saved upper reference must
+   be the recorded Assembly merge floor; old rows have no such field and require
+   a separately labelled replay reference. Never use the learned upper
+   threshold as a historical Assembly floor. Open only named attempts in the
+   configured UTC windows. Keep the newest reading of each canonical pair
+   before filtering: a newer refusal, disagreement or incompatible reading
+   cannot revive an earlier YES or NO. Use non-headline, two-order agreements
+   under the same model, prompt, grammar, scorer, weight, policy and temperature.
+   UNCLEAR does not count as either definitive answer.
+2. Try the shortest configured trailing window first. It must have scores
+   below and at or above the reference even after dropping any one group
+   of articles linked by agreeing YES pairs. An unlinked article forms its
+   own group. Dropping a group removes every pair touching it, including NO
+   comparisons. Links can cross score slices; NO and UNCLEAR never create links.
+3. Use the existing rising logistic fit on the full sample and again after
+   dropping each group. Each fit needs both answers, a NO score below its
+   configured crossing and a YES score above it. All crossings must place the
+   change in the same direction beyond `ignore_range`. Starting from the
+   existing score step (`draw.slice_width`), anchor the edges on the actual
+   reference. Take the lowest legal upper edge at or above every crossing, and
+   the highest legal lower edge at or below every crossing. Do not recommend
+   edges that produce overlapping bands or leave no room for an end slice.
+4. Walk the affected half-open score slices nearest to the reference first.
+   Every slice a lower score would add to the duplicate range needs definitive
+   YES and no NO; every slice a higher score would add to the different-story
+   range needs definitive NO and no YES. Widening the undecided range needs
+   evidence against the old assignment in each affected slice. A missing, mixed
+   or opposite slice stops the proposal. A separate bounded next step is only
+   shown if it also clears the conservative crossing, score limits and slice
+   checks. The smaller step is not a fallback for a failed proposal.
+5. Freeze the candidate and the affected slices. Count the proposal date once
+   toward `nights_running_required`; an attempt on the same UTC digest date
+   adds nothing. On the next consecutive digest, check the frozen slices with
+   that attempt's own comparable verdicts, not the rolling fit rows. Exclude
+   pairs touching any previously credited article or connected to it through
+   agreeing YES links. Do not refit a new candidate on a confirmation row. A
+   skipped date, changed reading settings or a missing, mixed or opposite
+   fresh slice holds the bound instead.
+
+The replay reports `checking` for a proposal still awaiting support,
+`recommend` after the configured dates support that exact edge, or `hold`
+with the reason and the nearest unresolved interval when it can identify one.
+An estimate or a provisional step is not a recommendation. The input dates,
+counts and recorded live moves make the comparison inspectable without giving
+the replay anything to write.
+
 ## What `threshold-history` stores
 
 One row for each run, filed under the judged date and declared in
@@ -1086,6 +1142,13 @@ lower target asks where the fitted rate reaches one in four, instead of the form
 one in twenty. It changes the lower estimate, not the draw budget, the band width or
 the publication floor. The fit is evidence about the judge's answers, not a measure of
 accuracy against independent labels.
+
+**A score crossing suggests where to check, not what to apply.** The range
+between the old edge and the candidate is what changes classification. Requiring
+evidence across that range prevents a fitted curve from jumping an unobserved
+slice. Removing linked articles and then checking fresh ones reduces reliance
+on repeated coverage. Neither check identifies real event boundaries or proves
+that a merge is right.
 
 **No cumulative record runs beside the draw.** A running total of every pair ever judged
 would assume one sampling chance for the whole history, and the draw's chances change every
