@@ -1,0 +1,53 @@
+name: Live telemetry
+
+# Builds settled daily Parquet snapshots for uncompacted tail days and force-pushes
+# a single parentless commit to the configured orphan branch (`ledger.live_branch`).
+#
+# Uses the default GITHUB_TOKEN so pushes to the live branch do not trigger CI
+# or any other workflow. Skips pushing when the snapshot payload is unchanged.
+
+on:
+  workflow_run:
+    workflows:
+      - Content refresh
+      - LLM-COUNCIL
+      - Idhazh Gardener
+    branches:
+      - main
+    types:
+      - completed
+  schedule:
+    # Off the hour to reduce scheduler contention while refreshing intraday data.
+    - cron: '50 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: live-telemetry
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - uses: ./.github/actions/publication-runtime
+
+      - name: Install Python package
+        run: pip install -e .
+
+      - name: Build and publish live telemetry snapshot
+        run: python backend/utilities/publish_live_telemetry.py
