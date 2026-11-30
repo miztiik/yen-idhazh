@@ -1,10 +1,9 @@
 # Live telemetry snapshots
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-11-30
 
-How uncompacted intraday ledger rows reach the Data explorer before daily
-compaction runs, and how the query door combines them with permanent compacted
-history without duplicating days.
+How uncompacted intraday ledger rows reach the Data explorer and opted-in
+Console panels before daily compaction runs, without duplicating packed days.
 
 ## Architecture and data flow
 
@@ -71,10 +70,12 @@ branch.
    - `frontend/src/lib/data/live-index.ts` mirrors `LiveIndex`,
      `LiveLedgerRecord`, `LiveDayEntry`, and `LIVE_INDEX_STAMP`, held in step
      by `backend/tests/contracts/test_frontend_index_shapes.py`.
-   - `frontend/src/lib/data/live-overlay.ts` shares `readLiveIndexFrom`,
-     `liveDataPath`, and `eligibleLiveDays` across Data explorer (`ask-reader.ts`)
-     and opt-in panel slices (`ledger-reach.ts`, `slice-reader.ts`, used by
-     Operations' `pages-publications` and `live-telemetry-runs` panels).
+   - Data explorer (`ask-reader.ts`) and the opt-in panel reader (`panel-handoff.ts`)
+     share manifest validation and live file addressing in `live-overlay.ts`.
+     Operations opts in for `pages-publications` and `live-telemetry-runs`.
+     Its [packed-to-live handoff](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff)
+     checks the archive for recent days packed after the site's last deploy
+     before appending the provisional snapshot.
    - `fetched-bytes.ts` (`liveBytes`) fetches `live/index.json` and live
      Parquet files from `ledger.live_base_url` with `cache: 'no-store'` and no
      direct range address; only fetched buffers reach DuckDB-Wasm.

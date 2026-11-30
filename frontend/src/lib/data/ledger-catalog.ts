@@ -1,4 +1,6 @@
 /** Validate a grouped registry and derive its immutable, environment-independent lookup. */
+import type { Fetcher } from './fetched-bytes';
+
 export const LEDGER_GRAINS = ['day', 'tree', 'raw-and-compact'] as const;
 export const LEDGER_LIFECYCLE_STATUSES = ['active', 'paused', 'retired'] as const;
 export const LEDGER_SEGMENT_PATTERN = '^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$';
@@ -127,6 +129,12 @@ export function parseLedgerCatalog(payload: unknown): LedgerCatalog {
 			return entry;
 		}
 	});
+}
+
+export async function fetchLedgerCatalog(fetcher: Fetcher, prefix: string): Promise<LedgerCatalog> {
+	const response = await fetcher(`${prefix.replace(/\/+$/, '')}/config/ledgers.json`, { cache: 'no-store' });
+	if (!response.ok) throw new Error(`config/ledgers.json did not arrive (${response.status})`);
+	return parseLedgerCatalog(await response.json());
 }
 
 /** Remove unavailable consent choices without treating a public registry as an access control. */

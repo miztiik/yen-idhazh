@@ -9,11 +9,12 @@ import { dropOwnedViews, readAsk, readAskCost, serial } from './ask-reader';
 import { readColumns } from './ledger-columns';
 import { readReach, type LedgerReach } from './ledger-reach';
 import { pageKeeper, type PageKeeper } from './page-keeper';
+import { panelHandoff } from './panel-handoff';
 import { renewReadSession } from './read-session';
 import { readSlice } from './slice-reader';
 import { questionReader } from './question-reader';
 import { TOKEN_HISTORY_COLUMNS, type TokenDeviationOptions } from './token-deviation-query';
-import type { LedgerCatalog } from './ledger-catalog';
+import { fetchLedgerCatalog, type LedgerCatalog } from './ledger-catalog';
 import type { QueryEngine } from './slice-query';
 import type { AskOptions, AskResult, Column, DateStamp, LedgerName, SliceOptions, SliceResult, SpanCost } from './slice-shapes';
 
@@ -21,11 +22,14 @@ export type { LedgerReach } from './ledger-reach';
 export { readSession } from './read-session';
 export type { AskFault, AskOptions, AskRefusal, AskResult, Column, DateStamp, FetchCost, LedgerFault, LedgerName, Predicate, Row, SetAsideFiles, SliceOptions, SliceResult, SpanCost, SpanGap } from './slice-shapes';
 
-/** Only the explicit empty test switch may override the committed destination. */
-export function explorerBaseUrl(): string {
+/** Only the explicit empty test switch may override the committed archive destination. */
+function archiveBaseUrl(): string {
 	const runtime = (globalThis as typeof globalThis & { __ARCHIVE_BASE_URL__?: unknown }).__ARCHIVE_BASE_URL__;
-	const archive = runtime === '' ? '' : __ARCHIVE_BASE_URL__;
-	return archive || __ASSET_BASE_URL__ || base;
+	return runtime === '' ? '' : __ARCHIVE_BASE_URL__;
+}
+
+export function explorerBaseUrl(): string {
+	return archiveBaseUrl() || __ASSET_BASE_URL__ || base;
 }
 
 /** Optional live telemetry prefix; disabled automatically in offline fixture mode unless explicitly set. */
@@ -62,6 +66,9 @@ export function createLedgerReader(
 	let kept: PageKeeper | null = null;
 	let compact: PageKeeper | null = null;
 	let live: PageKeeper | null = null;
+	let archive: PageKeeper | null = null;
+	let archiveRegistry: Promise<LedgerCatalog> | null = null;
+	let panels: ReturnType<typeof panelHandoff> | null = null;
 	let writes: ReturnType<typeof compactWriteReader> | null = null;
 	let engine: Promise<QueryEngine> | null = null;
 	let closed = false;
@@ -88,6 +95,21 @@ export function createLedgerReader(
 		live ??= pageKeeper(liveBytes(livePrefix, (url, init) => fetch(url, init)), openEngine, catalog);
 		return live;
 	}
+	function panelReader() {
+		const prefix = archiveBaseUrl();
+		async function openArchive() {
+			const registry = await (archiveRegistry ??= fetchLedgerCatalog(fetch, prefix));
+			checkOpen();
+			return archive ??= pageKeeper(compactBytes(prefix, fetch), openEngine, registry);
+		}
+		return panels ??= panelHandoff(keeper(), {
+			live: liveKeeper(),
+			archive: prefix === '' ? undefined : openArchive,
+			maxTailDays: __LIVE_MAX_TAIL_DAYS__,
+			maxFiles: __EXPLORER_CONFIG__.max_files,
+			maxBytes: __EXPLORER_CONFIG__.max_fetch_bytes
+		});
+	}
 	const question = questionReader(compactKeeper, openEngine, liveKeeper);
 	function writeReader() {
 		checkOpen();
@@ -97,11 +119,12 @@ export function createLedgerReader(
 		question,
 		compactWrites: (request) => writeReader().activity(request),
 		compactPeriod: (ledger, period, covers, limits) => writeReader().period(ledger, period, covers, limits),
-		slice: (ledger, options, live = false) => readSlice(keeper(), ledger, options, undefined, live ? liveKeeper() : undefined),
+		slice: (ledger, options, live = false) => live
+			? panelReader().slice(ledger, options) : readSlice(keeper(), ledger, options),
 		tokenDeviations: (from, to, options) => readSlice(keeper(), 'item-health', {
 			columns: TOKEN_HISTORY_COLUMNS, from, to
 		}, options),
-		ledgerReach: (ledger, live = false) => readReach(keeper(), ledger, live ? liveKeeper() : undefined),
+		ledgerReach: (ledger, live = false) => live ? panelReader().reach(ledger) : readReach(keeper(), ledger),
 		ask: (options) => readAsk(compactKeeper(), options, liveKeeper()),
 		askCost: (ledgers, from, to) => readAskCost(compactKeeper(), ledgers, from, to, false, liveKeeper()),
 		askColumns: (ledgers, from, to, maxFetchBytes, maxFiles) => readColumns(compactKeeper(), ledgers, from, to, maxFetchBytes, maxFiles, liveKeeper()),
@@ -114,13 +137,17 @@ export function createLedgerReader(
 				await kept?.release();
 				await compact?.release();
 				await live?.release();
+				await archive?.release();
 				kept = null;
 				compact = null;
 				live = null;
+				archive = null;
+				archiveRegistry = null;
+				panels = null;
 				writes = null;
 			});
 		},
-		pageHeldBytes: () => (kept?.heldBytes() ?? 0) + (compact?.heldBytes() ?? 0) + (live?.heldBytes() ?? 0)
+		pageHeldBytes: () => (kept?.heldBytes() ?? 0) + (compact?.heldBytes() ?? 0) + (live?.heldBytes() ?? 0) + (archive?.heldBytes() ?? 0)
 	};
 }
 

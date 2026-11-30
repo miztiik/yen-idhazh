@@ -30,7 +30,7 @@
  */
 
 import type { CompactEntry, Period } from './compact-index';
-import type { DateStamp, SetAsideFiles } from './slice-shapes';
+import type { DateStamp, DaySpan, SetAsideFiles } from './slice-shapes';
 
 /** One file a range needs, and the first day of the range it answers for. */
 export interface ChosenFile {
@@ -44,6 +44,20 @@ export interface ChosenFile {
 export type FileSelection = { files: ChosenFile[]; lostDays: DateStamp[]; setAside: SetAsideFiles } | { hole: DateStamp };
 
 const DAY_MS = 86_400_000;
+
+export function shiftDay(day: DateStamp, offset: number): DateStamp {
+	return new Date(Date.parse(`${day}T00:00:00Z`) + offset * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Append in day order, keeping consecutive days under one span. */
+export function appendSpan<T extends DaySpan>(spans: T[], next: T, same: (previous: T, next: T) => boolean): void {
+	const previous = spans.at(-1);
+	if (previous && same(previous, next) && (next.from <= previous.to || next.from === shiftDay(previous.to, 1))) {
+		previous.to = next.to > previous.to ? next.to : previous.to;
+	} else {
+		spans.push({ ...next });
+	}
+}
 
 /** Whether a period record has a file. `packed` is the default file state;
  *  `empty` and `lost` are coverage only. */
@@ -160,20 +174,13 @@ export function filesFor(
 	monthly: readonly CompactEntry[],
 	yearly: readonly CompactEntry[]
 ): FileSelection {
-	const years = new Map(yearly.map((entry) => [entry.covers, entry]));
-	const months = new Map(monthly.map((entry) => [entry.covers, entry]));
-	const days = new Map(daily.map((entry) => [entry.covers, entry]));
 	const chosen = new Map<string, ChosenFile>();
 	const lostDays: DateStamp[] = [];
 	const setAside: Record<string, number> = {};
-	for (const day of daysBetween(from, to)) {
-		const year = years.get(day.slice(0, 4));
-		const month = year === undefined ? months.get(day.slice(0, 7)) : undefined;
-		const period: Period = year ? 'yearly' : month ? 'monthly' : 'daily';
-		const entry = year ?? month ?? days.get(day);
+	for (const { day, entry, period } of compactDays(from, to, { daily, monthly, yearly })) {
 		if (entry === undefined) return { hole: day };
 		if (entry.set_aside !== undefined && entry.set_aside > 0) setAside[entry.covers] = entry.set_aside;
-		if (entry.state === 'lost' || entry.lost_days?.includes(day)) {
+		if (dayWasLost(entry, day)) {
 			lostDays.push(day);
 			continue;
 		}
@@ -182,4 +189,21 @@ export function filesFor(
 		if (!chosen.has(key)) chosen.set(key, { period, entry, firstDay: day });
 	}
 	return { files: [...chosen.values()], lostDays, setAside };
+}
+
+export function dayWasLost(entry: CompactEntry, day: DateStamp): boolean {
+	return entry.state === 'lost' || entry.lost_days?.includes(day) === true;
+}
+
+/** The coarsest entry that owns each requested day, including coverage with no file. */
+export function* compactDays(from: DateStamp, to: DateStamp, indexes: Record<Period, readonly CompactEntry[]>):
+	Generator<{ day: DateStamp; period: Period; entry: CompactEntry | undefined }> {
+	const years = new Map(indexes.yearly.map((entry) => [entry.covers, entry]));
+	const months = new Map(indexes.monthly.map((entry) => [entry.covers, entry]));
+	const days = new Map(indexes.daily.map((entry) => [entry.covers, entry]));
+	for (const day of daysBetween(from, to)) {
+		const year = years.get(day.slice(0, 4));
+		const month = year === undefined ? months.get(day.slice(0, 7)) : undefined;
+		yield { day, period: year ? 'yearly' : month ? 'monthly' : 'daily', entry: year ?? month ?? days.get(day) };
+	}
 }

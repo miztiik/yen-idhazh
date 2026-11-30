@@ -2,7 +2,7 @@
 import type {
 	DateStamp, LedgerName, LedgerReach, Predicate, SliceOptions, SliceResult
 } from '../../data/ledger';
-import { isDay } from '../../data/slice-shapes';
+import { isDay, partialCoverage } from '../../data/slice-shapes';
 import { readSession } from '../../data/read-session';
 
 export interface PanelQuery {
@@ -146,7 +146,7 @@ export function createQueryWindow(door: PanelDoor, rangeLimit = 1): QueryWindow 
 					...(query.where === undefined ? {} : { where: query.where })
 				}, query.live === true).then(
 					(result) => {
-						if (result.state === 'missing' || result.state === 'unreachable') forget(entry.promise);
+						if (result.state === 'missing' || result.state === 'unreachable' || partialCoverage(result.coverage)) forget(entry.promise);
 						else entry.answer = result;
 						return result;
 					},
