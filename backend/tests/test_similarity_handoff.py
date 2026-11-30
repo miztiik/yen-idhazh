@@ -440,6 +440,7 @@ def test_settlement_counts_a_shard_that_returned_only_timeouts(
     assert (row.pairs_drawn, row.pairs_returned) == (len(drawn), 0)
     dealt = sum(one.work_part_index == shard for one in drawn)
     assert (row.pairs_dealt, row.pairs_abandoned, row.pairs_refused) == (dealt, dealt, 0)
+    assert row.pairs_timed_out == dealt
     assert row.disagreement_rate is None and row.unclear_rate is None
     assert row.decode_seconds_total is not None and row.decode_seconds_total > 0
 

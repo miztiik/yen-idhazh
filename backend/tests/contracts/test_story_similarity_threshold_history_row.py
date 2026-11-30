@@ -795,7 +795,12 @@ def test_the_real_ledger_compacts_pre_diagnostics_and_populated_parquet_together
     shape_only = row_type.model_validate(current)
     assert shape_only.version == row_type.schema_version()
     assert shape_only.model_dump(include=added) == dict.fromkeys(added)
-    populated = row_type.model_validate(current | readings | {"run_id": second_run})
+    populated = row_type.model_validate(current | readings | {
+        "run_id": second_run,
+        "pairs_dealt": legacy["pairs_dealt"] + 1,
+        "pairs_abandoned": legacy["pairs_abandoned"] + 1,
+        "pairs_timed_out": 1,
+    })
     new_path = _file_history(state, populated, day=day, run_id=second_run, attempt=2)
     _, new_schema = read_footer_schema(new_path)
     assert set(new_schema.names) - set(old_schema.names) == added

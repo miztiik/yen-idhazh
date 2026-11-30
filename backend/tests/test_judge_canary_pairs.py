@@ -350,6 +350,19 @@ def test_no_runner_having_judged_a_pair_leaves_the_text_empty_and_never_an_empty
     assert canary_answers_text({}) is None
 
 
+def test_nightly_timeout_count_requires_the_split_from_each_reporting_runner() -> None:
+    newer = a_runner(0, {})
+    older = a_runner(1, {})
+    for row in (newer, older):
+        assert row.pairs_timed_out is None
+    with_split = StorySimilarityRunnerReport.model_validate(
+        newer.model_dump() | {"pairs_timed_out": 0}
+    )
+
+    assert runner_columns([with_split], expected_shards=2)["pairs_timed_out"] == 0
+    assert runner_columns([with_split, older], expected_shards=2)["pairs_timed_out"] is None
+
+
 def test_a_pair_two_runners_both_answered_keeps_the_lower_runners_and_says_so(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

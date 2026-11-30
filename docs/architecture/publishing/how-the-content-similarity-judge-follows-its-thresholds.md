@@ -762,7 +762,7 @@ a night nothing ran from one that ran and lost everything.
 | Identity and meaning | `date`, `run_id`, `scorer_model`, `cosine_weight`, `judge_model`, `judge_policy_version`, `config_versions` |
 | Each threshold, once for `lower_` and once for `upper_` | `threshold_before`, `share_level`, `nights_used`, `usable_pairs_used`, `window_first_date`, `curve_intercept`, `curve_steepness`, `pull_centre`, `pull_spread`, `estimate`, `gap`, `nights_beyond_ignore_range`, `move`, `move_limited_by`, `held_because`, `threshold_after` |
 | The lightly sampled ends | `above_upper_pairs_available`, `above_upper_pairs_usable`, `above_upper_same_story_estimated`, `below_lower_pairs_available`, `below_lower_pairs_usable`, `below_lower_different_story_estimated` |
-| The runners | `runners_expected`, `runners_reported`, `pairs_dealt`, `pairs_valid`, `pairs_agreed`, `pairs_unreadable`, `pairs_refused`, `pairs_abandoned`, `disagreement_rate`, `unclear_rate`, `decode_seconds_total`, `decode_seconds_slowest_runner`, `canary_answers` |
+| The runners | `runners_expected`, `runners_reported`, `pairs_dealt`, `pairs_valid`, `pairs_agreed`, `pairs_unreadable`, `pairs_refused`, `pairs_abandoned`, `pairs_timed_out`, `disagreement_rate`, `unclear_rate`, `decode_seconds_total`, `decode_seconds_slowest_runner`, `canary_answers` |
 | Attempt coverage | `sample_status`, `pairs_drawn`, `pairs_returned`, `slice_outcomes` |
 | Draw provenance and near-floor evidence | `draw_sampling`, `merge_floor_support` |
 | Optional Judge advice for a later draw | `judge_feedback` |
@@ -793,9 +793,11 @@ a night nothing ran from one that ran and lost everything.
   lost one, and `runners_reported` against `runners_expected` says it was lost. The two
   rates come from the summed counts and never from averaging the runners' own rates.
   `pairs_abandoned` includes both pairs left unstarted by the shard deadline and pairs
-  that timed out during inference. A timed-out pair contributes time, but no verdict
-  row, refusal or rate observation. Older rows count only the shard deadline and
-  are read unchanged.
+  that timed out during inference. `pairs_timed_out` counts only the second group;
+  it is a subset of `pairs_abandoned`, not another ending. Settlement sums the split
+  over reporting runners only if all of them recorded it. Older rows and attempts
+  without a reported split leave it empty, not zero. A timed-out pair contributes
+  time, but no verdict row, refusal or rate observation.
   `canary_answers` holds the known-answer pairs' answers as one compact JSON text keyed by
   pair id, for example `{"same-1":["YES","YES",0.981023,0.993412,812,2]}`: the answer in
   file order, the answer swapped, the two first-token margins, the file-order call's prompt

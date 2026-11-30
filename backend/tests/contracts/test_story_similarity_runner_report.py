@@ -157,10 +157,19 @@ def test_a_runner_cannot_claim_a_known_answer_another_runner_gave() -> None:
         a_runner_with_known_answers(runner=3)
 
 
-def test_a_file_without_the_known_answer_column_reads_no_answers() -> None:
-    """An optional column the file does not carry is an absent cell, never an answer."""
+def test_an_old_report_can_omit_newer_columns() -> None:
     row = a_runner("a-runner-that-read-its-pairs")
-    cells = {name: cell for name, cell in row.csv_row().items() if name != "canary_answers"}
+    omitted = {"canary_answers", "pairs_timed_out"}
+    cells = {name: cell for name, cell in row.csv_row().items() if name not in omitted}
 
     assert row.canary_answers is None
+    assert row.pairs_timed_out is None
     assert StorySimilarityRunnerReport.from_csv_row(cells) == row
+
+
+def test_timeout_count_cannot_exceed_abandoned_pairs() -> None:
+    row = a_runner("a-runner-that-read-its-pairs")
+    with pytest.raises(ValidationError, match="pairs_timed_out cannot exceed pairs_abandoned"):
+        StorySimilarityRunnerReport.model_validate(
+            row.model_dump() | {"pairs_timed_out": row.pairs_abandoned + 1}
+        )

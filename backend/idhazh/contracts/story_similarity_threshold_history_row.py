@@ -400,8 +400,8 @@ class StorySimilarityThresholdHistoryRow(Contract):
             "readCompatibility": (
                 "Absent diagnostics stay null. Stored draw_sampling must match the original "
                 "writer date, run and attempt. Invalid or future-dated stored judge_feedback "
-                "alone is ignored. Older pairs_abandoned counts cover only the shard deadline "
-                "and are read unchanged."
+                "alone is ignored. Historical pairs_abandoned counts are read unchanged; "
+                "an unrecorded split is null in pairs_timed_out."
             ),
         },
     )
@@ -410,7 +410,7 @@ class StorySimilarityThresholdHistoryRow(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-11-30",
-            change="Include inference timeouts in abandoned pairs and runner clocks.",
+            change="Include timeouts in abandoned counts and clocks, and report their count.",
             why="A timed-out request leaves no verdict but the runner spent time waiting.",
         ),
         ChangelogEntry(
@@ -613,6 +613,14 @@ class StorySimilarityThresholdHistoryRow(Contract):
             "not start before their shard deadline."
         ),
     )
+    pairs_timed_out: int | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "How many abandoned pairs had an inference POST timeout. Empty when no runner "
+            "reported or a reporting runner did not record the split."
+        ),
+    )
     disagreement_rate: float | None = Field(
         default=None,
         ge=0.0,
@@ -797,6 +805,8 @@ class StorySimilarityThresholdHistoryRow(Contract):
                 "(valid, refused, unreadable, abandoned). Every pair dealt has exactly one "
                 "of those four endings."
             )
+        if self.pairs_timed_out is not None and self.pairs_timed_out > self.pairs_abandoned:
+            raise ValueError("pairs_timed_out cannot exceed pairs_abandoned")
         if self.pairs_agreed > self.pairs_valid:
             raise ValueError(
                 f"pairs_agreed is {self.pairs_agreed} over {self.pairs_valid} valid. A pair "

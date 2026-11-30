@@ -102,7 +102,9 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
             }
         elif contract.__schema_stem__ == "story-similarity-pair-verdict":
             expected = {"tokens_in": None, "tokens_out": None, **original}
-        elif contract.__schema_stem__ == "story-similarity-threshold-history-row":
+        elif contract.__schema_stem__ in (
+            "story-similarity-runner-report", "story-similarity-threshold-history-row",
+        ):
             expected = original | dict.fromkeys(contract.model_fields.keys() - original.keys())
         elif contract.__schema_stem__ == "item-health-row":
             expected = {

@@ -151,6 +151,7 @@ def runner_columns(
     """
     counts = combined_statistics(shipped_statistics(one) for one in readings)
     seconds = [one.decode_seconds_total for one in readings if one.decode_seconds_total is not None]
+    timeouts = [one.pairs_timed_out for one in readings if one.pairs_timed_out is not None]
     return {
         "runners_expected": expected_shards,
         "runners_reported": len(readings),
@@ -160,6 +161,7 @@ def runner_columns(
         "pairs_unreadable": sum(one.pairs_unreadable for one in readings),
         "pairs_refused": sum(one.pairs_refused for one in readings),
         "pairs_abandoned": sum(one.pairs_abandoned for one in readings),
+        "pairs_timed_out": sum(timeouts) if timeouts and len(timeouts) == len(readings) else None,
         "disagreement_rate": counts.disagreement_rate,
         "unclear_rate": counts.unclear_rate,
         "decode_seconds_total": math.fsum(seconds) if seconds else None,

@@ -1244,6 +1244,7 @@ def test_a_timed_out_pair_leaves_no_verdict_and_the_shard_reads_on(
     assert [(row.tokens_in, row.tokens_out) for row in rows] == [(14, 4), (14, 4)]
     assert report.drawn_pairs_per_minute is not None and report.drawn_pairs_per_minute > 0
     assert (report.judged, report.timed_out, report.metrics.pairs_abandoned) == (2, 1, 1)
+    assert report.metrics.pairs_timed_out == 1
     assert (report.metrics.pairs_valid, report.metrics.pairs_refused) == (2, 0)
     assert (report.model_calls, report.tokens_in, report.tokens_out) == (6, 4 * 7 + 13, 4 * 2 + 1)
     assert any(
@@ -1336,6 +1337,7 @@ def test_a_shard_handed_a_deadline_that_has_passed_judges_nothing_and_says_so(
         "a pair the shard never reached is abandoned, which is what lets the funnel "
         "still close on the shard the deadline exists to let report"
     )
+    assert report.metrics.pairs_timed_out == 0
     assert report.metrics.decode_seconds_total is None, "it made no call to time"
     assert report.drawn_pairs_per_minute is None, "no drawn pair entered the measured interval"
     assert read_text(report.path) == ",".join(StorySimilarityPairVerdict.csv_columns()) + "\n"
