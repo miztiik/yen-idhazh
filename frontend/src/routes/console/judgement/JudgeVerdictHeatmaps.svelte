@@ -5,7 +5,7 @@
 	import { diagnosticGrid, type GridDiagnostic } from '$lib/charts/d3/diagnosticGrid';
 	import { factsOf } from '$lib/charts/readout';
 	import { countBandOutcomes, judgeEntropy, MAX_ENTROPY_BITS, outcomeTotal, PAIR_OUTCOMES,
-		type PairDay, type ScoreBand } from '$lib/console/judge-pair-evidence';
+		type ClassifiedOutcome, type PairDay, type ScoreBand } from '$lib/console/judge-pair-evidence';
 	import { judgeDecimal, judgeShare } from '$lib/console/judge-observations';
 	import { dayMonth, longDate } from '$lib/format';
 	import { numberFormatter } from '$lib/number-format';
@@ -22,9 +22,13 @@
 	const views = [
 		{ key: 'yes', title: 'Agreed YES by date and score', note: 'Share of recorded pairs that both orders called the same story.' },
 		{ key: 'no', title: 'Agreed NO by date and score', note: 'Share of recorded pairs that both orders called different stories.' },
+		{ key: 'unclear', title: 'Agreed UNCLEAR by date and score', note: 'Share of recorded pairs that received UNCLEAR in both orders.' },
 		{ key: 'split', title: 'Split answers by date and score', note: 'Share of recorded pairs whose two valid answers differed.' },
-		{ key: 'entropy', title: 'Answer entropy by date and score', note: 'Spread across YES, MAYBE and NO among pairs with two valid answers. MAYBE includes split and agreed UNCLEAR.' }
+		{ key: 'entropy', title: 'Answer entropy by date and score', note: 'Spread across three groups among pairs with two valid answers: agreed YES, agreed NO, and UNCLEAR or split.' }
 	] as const;
+	const tone = (key: ClassifiedOutcome) => `var(${OUTCOME_STYLE[key].token})`;
+	const zeroTone = (key: ClassifiedOutcome) =>
+		`color-mix(in oklab, ${tone(key)} calc(100% * var(--chart-spread-mix)), var(--color-surface))`;
 	const number = $derived(numberFormatter(chart.number_format));
 	const exact = (n: number) => number(n, { exact: true });
 	const bandText = (band: ScoreBand) =>
@@ -52,17 +56,16 @@
 				countsAt ? 'No recorded pairs in this band.' : noteFor(date)) };
 			const valid = n - countsAt.refused;
 			const entropy = judgeEntropy(countsAt);
-			const fraction = view.key === 'entropy' ? null : countsAt[view.key] / n;
 			const paint = view.key === 'entropy'
 				? entropy === null ? null : `color-mix(in oklab, var(--chart-change) ${100 * entropy / MAX_ENTROPY_BITS}%, var(--chart-measure))`
-				: `color-mix(in oklab, var(${OUTCOME_STYLE[view.key].token}) ${100 * (fraction ?? 0)}%, var(--chart-grid))`;
+				: `color-mix(in oklab, ${tone(view.key)} ${100 * countsAt[view.key] / n}%, ${zeroTone(view.key)})`;
 			const day = days.get(date);
 			return { paint, facts: factsOf(heading, [
 				{ label: 'Recorded pairs', value: `${exact(n)}${n < thin ? ' (thin sample)' : ''}` },
-				...PAIR_OUTCOMES.map((key) => ({ label: OUTCOME_STYLE[key].label,
+				...PAIR_OUTCOMES.map((key) => ({ label: OUTCOME_STYLE[key].label, swatch: `var(${OUTCOME_STYLE[key].token})`,
 					value: `${exact(countsAt[key])} (${judgeShare(countsAt[key], n, chart.number_format)})` })),
 				...(view.key !== 'entropy' ? [] : [
-					{ label: 'MAYBE', value: valid === 0 ? null : `${judgeShare(countsAt.unclear + countsAt.split, valid, chart.number_format)} of ${exact(valid)} pairs with two valid answers` },
+					{ label: 'UNCLEAR or split', value: valid === 0 ? null : `${judgeShare(countsAt.unclear + countsAt.split, valid, chart.number_format)} of ${exact(valid)} pairs with two valid answers` },
 					{ label: 'Entropy', value: entropy === null ? null : `${number(entropy, { si: false })} bits` }
 				]),
 				...(day?.state === 'ready' && day.settings === null ? [{ label: 'Settings', value: 'Mixed or not recorded' }] : [])
@@ -91,9 +94,9 @@
 						<p>{view.note}</p>
 						{#if view.key === 'entropy'}
 							<div class="key"><span>0 bits</span><span class="ramp" style:--from="var(--chart-measure)" style:--to="var(--chart-change)" aria-hidden="true"></span><span>{number(MAX_ENTROPY_BITS, { si: false })} bits at an even three-way mix</span></div>
-							<p>A band of only MAYBE also has zero entropy. Changes in this chart are not proof of judge drift.</p>
+							<p>A band with answers in only one of these groups has zero entropy. Changes are not proof of judge drift.</p>
 						{:else}
-							<div class="key"><span>0%</span><span class="ramp" style:--from="var(--chart-grid)" style:--to="var({OUTCOME_STYLE[view.key].token})" aria-hidden="true"></span><span>100%</span></div>
+							<div class="key"><span>0%</span><span class="ramp" style:--from={zeroTone(view.key)} style:--to={tone(view.key)} aria-hidden="true"></span><span>100%</span></div>
 						{/if}
 						<DiagnosticGrid drawing={view.drawing} name={`judge-${view.key}-heatmap`} label={view.title}
 							corner="Score band" maxShare={chart.readout_max_share} onPick={(index) => onPick(dates[index])} />
@@ -108,5 +111,5 @@
 	p, h4 { margin: 0 0 var(--space-2); }
 	section { margin-block-start: var(--console-panel-gap); }
 	.key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--console-small-size); }
-	.ramp { inline-size: var(--space-8); block-size: var(--space-2); background: linear-gradient(90deg, var(--from), var(--to)); }
+	.ramp { inline-size: var(--space-8); block-size: var(--space-2); background: linear-gradient(90deg in oklab, var(--from), var(--to)); }
 </style>

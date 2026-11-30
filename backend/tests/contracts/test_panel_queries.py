@@ -26,14 +26,12 @@ from idhazh.contracts.live_telemetry_run import LiveTelemetryRunRow
 from idhazh.contracts.pages_publication import PagesPublicationRow
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.story_similarity_diagnostics import (
-    MAX_SCORE_BINS,
     JudgeProbabilityEvidence,
     JudgeProbabilityStatus,
     SampleStatus,
     ScoreDriftBaseline,
     ScoreDriftSource,
     ScoreDriftStatus,
-    ScorePoolHistogram,
     SliceOutcome,
     SliceOutcomes,
 )
@@ -79,7 +77,6 @@ EXPECTED_NAMES: Final = {
     "voices": ("feedsFailedQuery", "fetchTimeQuery", "sourceCutsQuery", "whyChosenQuery"),
     "judgement": (
         "judgeHistoryQuery", "judgeDayQuery", "judgeDrawTrialQuery", "judgePairTrialQuery", "judgeCutoffTrialQuery",
-        "judgePoolTrialQuery",
     ),
     "operations": (
         "councilRunsQuery",
@@ -189,7 +186,6 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
         "lower_estimate", "lower_nights_used", "lower_usable_pairs_used", "lower_held_because", "lower_move_limited_by",
         "upper_estimate", "upper_nights_used", "upper_usable_pairs_used", "upper_held_because", "upper_move_limited_by",
     ),
-    "judgePoolTrialQuery": ("date", "run_id", "attempt", "score_pool_histogram"),
 }
 
 
@@ -355,15 +351,6 @@ def test_judgement_names_the_producers_diagnostic_statuses_and_verdicts() -> Non
     assert verdicts is not None
     assert set(re.findall(r"'([^']+)'", verdicts[1])) == {entry.value for entry in SameStoryVerdict}
     assert ts_literal("frontend/src/lib/console/judge-observations.ts", "PAIR_BUCKETS") == tuple(PairBucket)
-
-
-def test_judgement_pool_reader_uses_the_native_fields_and_bound() -> None:
-    source = read_text(REPO_ROOT / "frontend/src/lib/console/judge-score-pool.ts")
-    body = source.split("export function judgePool(", 1)[1].split("\n}", 1)[0]
-    assert set(re.findall(r"\bsaved(?:\.|\?\.)([a-z_]\w*)", body)) == ScorePoolHistogram.model_fields.keys()
-    bound = re.search(r"^export const MAX_SCORE_BINS = (\d+);$", source, re.M)
-    assert bound is not None
-    assert int(bound[1]) == MAX_SCORE_BINS
 
 
 def explorer_ledgers() -> tuple[str, ...]:
