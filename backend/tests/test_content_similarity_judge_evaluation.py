@@ -20,6 +20,7 @@ import numpy as np
 import pytest
 from scipy.stats import bootstrap
 from sklearn.metrics import precision_recall_fscore_support
+from support.bounded_judge import bounded_markers, bounded_reply, bounded_settings, wire
 from support.judge_reader import ProtocolReplies, native_reply
 from support.models import a_markers
 from support.paths import CONFIG_DIR
@@ -62,9 +63,14 @@ from idhazh.contracts.eval_row import ConfidenceBand
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.knobs.content_similarity_judge import ContentSimilarityEvaluationConfig
 from idhazh.contracts.knobs.models import ModelsConfig
-from idhazh.contracts.story_similarity_pair_verdict import ReadingRefusalReason, SameStoryVerdict
+from idhazh.contracts.story_similarity_pair_verdict import (
+    BOUNDED_JUDGE_POLICY_VERSION,
+    JUDGE_POLICY_VERSION,
+    ReadingRefusalReason,
+    SameStoryVerdict,
+)
 from idhazh.llm.server import Completion
-from idhazh.similarity import prompt
+from idhazh.similarity import bounded_thinking, judge, prompt
 from utilities.evaluate_content_similarity_judge import main
 
 NOW = "2026-11-05T12:00:00Z"
@@ -416,13 +422,66 @@ def test_two_span_capture_retains_every_request_response_and_real_token_cost(
         host=host(), git_sha="a" * 40, started_at=NOW,
     )
     run = EvaluationRun.model_validate(declared.model_dump() | {
+        "version": "2026-11-05",
         "state": "captured", "finished_at": NOW,
         "cases": [EvaluationCaseRun(
             case_id=case.case_id, input_sha256=case.input_sha256,
             forward=reading, reverse=reverse,
         )],
     })
-    assert score(frozen, labels(frozen), run, settings=thinking, tuning=tuning()).state == "measured"
+    historical = EvaluationRun.from_json(run.to_json())
+    assert historical == run
+    assert historical.judge_policy_version == JUDGE_POLICY_VERSION
+    assert "usage_reported" not in historical.to_json()
+    assert score(
+        frozen, labels(frozen), historical, settings=thinking, tuning=tuning(),
+    ).state == "measured"
+    collapsed = reading.model_copy(update={
+        "request_json": reading.request_json[:1], "raw_response": reading.raw_response[:1],
+    })
+    with pytest.raises(ValueError, match="request cardinality"):
+        EvaluationRun.model_validate(run.model_dump() | {
+            "cases": (run.cases[0].model_copy(update={"forward": collapsed}),),
+        })
+
+
+def test_bounded_capture_records_one_actual_request_and_replays_its_policy(tmp_path: Path) -> None:
+    settings = bounded_settings(tmp_path / "config")
+    markers = bounded_markers(settings)
+    body = judge.decode_body(settings, system="Rules", user="Pair", markers=markers)
+    forward = bounded_reply(body, sent=11, verdict=("YES",))
+    reverse = bounded_reply(body, sent=19, verdict=("YES",))
+    del reverse["tokens_predicted"]
+    reader = ProtocolReplies(wire(forward), wire(reverse), parse=bounded_thinking.transport_reply)
+    frozen = evaluation()
+    run, path = capture(
+        frozen, split="confirmation", settings=settings, reader=ModelReader(reader, markers),
+        host=host(), git_sha="a" * 40, output_root=tmp_path / "capture", now=lambda: NOW,
+    )
+    saved = EvaluationRun.read(path)
+    assert saved == run and saved.judge_policy_version == BOUNDED_JUDGE_POLICY_VERSION
+    assert saved.grammar_digest == derive_text_digest(body["grammar"])
+    row = saved.cases[0]
+    assert row.forward is not None and row.reverse is not None
+    assert len(reader.decodes) == 2
+    for index, (order, raw) in enumerate(((row.forward, forward), (row.reverse, reverse))):
+        assert order.thinking_spans == 1
+        assert order.request_json == (json.dumps(reader.decodes[index]),)
+        assert order.raw_response == (wire(raw).decode(),)
+        assert order.prompt_tokens == raw["tokens_evaluated"]
+    assert row.forward.usage_reported is True and row.reverse.usage_reported is False
+    assert row.forward.completion_tokens == forward["tokens_predicted"]
+    assert score(frozen, labels(frozen), saved, settings=settings, tuning=tuning()).state == "measured"
+
+    flags = row.forward.request_json[0]
+    changed = row.forward.model_copy(update={
+        "request_json": (json.dumps(json.loads(flags) | {"n_predict": body["n_predict"] + 1}),),
+    })
+    altered = saved.model_copy(update={"cases": (row.model_copy(update={"forward": changed}),)})
+    report = score(frozen, labels(frozen), altered, settings=settings, tuning=tuning())
+    assert report.state == "blocked" and "provenance_mismatch" in report.blockers
+    with pytest.raises(ValueError, match="versioned evaluation evidence"):
+        EvaluationRun.model_validate(saved.model_dump() | {"version": "2026-11-05"})
 
 
 def test_all_outcomes_stay_in_recall_denominators(settings: config.Settings) -> None:

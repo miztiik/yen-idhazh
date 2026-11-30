@@ -49,6 +49,7 @@ from typing import Any, Final, TextIO
 
 from idhazh import config
 from idhazh.content_similarity_judge import settings as judge_settings
+from idhazh.content_similarity_judge.model_reader import ModelReader
 from idhazh.contracts.base import derive_text_digest, derive_url_key
 from idhazh.contracts.digest_day import DigestDay, DigestItem
 from idhazh.contracts.knobs.placement import SECONDS_A_CALL
@@ -355,11 +356,16 @@ def judge_calls(
     # Resolved here rather than deeper: the client below binds a derived route
     # inside a `partial`, so an unresolved address would raise there instead.
     base_url = base_url or resolve_endpoint(settings.app.model_server.base_url)
-    entry = judge.entry_of(settings)
-    timeout = request_timeout_seconds(entry)
-    prompt.first_token_openings(partial(token_pieces, base_url, timeout=timeout))
-    markers = derive_turn_markers(base_url, entry=entry, timeout=timeout)
-    client = partial(post, endpoint=completion_url(base_url), timeout=timeout)
+    decode = judge.decode_of(settings)
+    if decode.bounded is not None:
+        reader = ModelReader.from_settings(settings, base_url=base_url)
+        client, markers = reader.client, reader.markers
+    else:
+        entry = decode.entry
+        timeout = request_timeout_seconds(entry)
+        prompt.first_token_openings(partial(token_pieces, base_url, timeout=timeout))
+        markers = derive_turn_markers(base_url, entry=entry, timeout=timeout)
+        client = partial(post, endpoint=completion_url(base_url), timeout=timeout)
 
     started = time.monotonic()
     index = 0
@@ -723,7 +729,9 @@ def conditions_of(
     difference between our candidate models. It reads None off a machine with no
     `/proc/cpuinfo`, and the page then says so rather than printing a blank.
     """
-    entry = settings.models.summarizer
+    decode = judge.decode_of(settings)
+    entry = decode.entry
+    shown_grammar = decode.grammar.replace("\n", r"\n")
     prompt_digest = prompt.prompt_digest(
         prompt_files=settings.app.prompt_files, config_dir=settings.config_dir
     )
@@ -735,7 +743,8 @@ def conditions_of(
         "Weights": f"`{entry.file}`, id `{entry.id}`",
         "Declared for": entry.declared_for or "unset",
         "Judge prompt": f"sha256 `{prompt_digest[:16]}`",
-        "Grammar": f"`{prompt.grammar()}`, sha256 `{prompt.grammar_digest()[:16]}`",
+        "Grammar": f"`{shown_grammar}`, sha256 `{derive_text_digest(decode.grammar)[:16]}`",
+        "Judge policy": decode.policy_version,
         "Day the pairs came from": f"`{args.day}`" if args.day else "re-rendered, not recorded",
         "Pairs available": str(pairs),
         "Calls asked for": str(args.calls),

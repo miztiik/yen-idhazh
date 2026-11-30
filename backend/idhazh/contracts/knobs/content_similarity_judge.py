@@ -1,7 +1,7 @@
 """Which execution settings belong only to the content-similarity judge?"""
 
 import math
-from typing import Final, Self
+from typing import Annotated, Final, Self
 
 from pydantic import Field, model_validator
 
@@ -27,6 +27,11 @@ GRID_NOISE: Final = 1e-9
 #: How far two scores may differ by floating-point arithmetic alone: 0.93 less 0.81 is
 #: 0.12000000000000011, and a gap of exactly 0.12 is not under 0.12.
 _SCORE_NOISE: Final = 1e-9
+
+# Above this limit the pinned runtime treats an upper grammar repetition bound
+# as unlimited (llama.cpp b12359, src/llama-grammar.cpp).
+GRAMMAR_REPETITION_LIMIT: Final = 2000
+TokenId = Annotated[int, Field(strict=True, ge=0)]
 
 
 def threshold_ticks(lower: float, upper: float, *, slice_width: float) -> tuple[int, int]:
@@ -451,6 +456,21 @@ class ContentSimilarityDiagnosticsConfig(Model):
         return self
 
 
+class BoundedThinkingConfig(Model):
+    """The token envelope a thinking judge must prove against its live tokenizer."""
+
+    max_reasoning_tokens: int = Field(strict=True, gt=0, le=GRAMMAR_REPETITION_LIMIT)
+    end_token_ids: tuple[TokenId, ...] = Field(
+        min_length=1, description="The closing token followed by the post-close framing tokens.",
+    )
+
+    @model_validator(mode="after")
+    def _boundary_can_only_close_once(self) -> Self:
+        if self.end_token_ids[0] in self.end_token_ids[1:]:
+            raise ValueError("the closing token cannot also appear in post-close framing")
+        return self
+
+
 class ContentSimilarityJudgeConfig(Model):
     """How the judge runs and which diagnostics its configuration describes."""
 
@@ -474,6 +494,14 @@ class ContentSimilarityJudgeConfig(Model):
             "without adding sampling noise; the summarizer's temperature stays separate."
         ),
     )
+    bounded_thinking: BoundedThinkingConfig | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description=(
+            "One request per order with bounded reasoning and a constrained verdict. "
+            "Omission retains the original decode policy for this config."
+        ),
+    )
     request_timeout_minutes: float | None = Field(
         default=None,
         strict=True,
@@ -494,6 +522,12 @@ class ContentSimilarityJudgeConfig(Model):
             "loader refuses a date that does not exist or has not arrived yet."
         ),
     )
+
+    @model_validator(mode="after")
+    def _bounded_thinking_keeps_the_verdict_greedy(self) -> Self:
+        if self.bounded_thinking is not None and self.judge_temperature != 0:
+            raise ValueError("bounded_thinking requires judge_temperature=0 for the shared sampler")
+        return self
 
     @model_validator(mode="after")
     def _the_starts_leave_room_for_both_thin_runs_and_both_lightly_sampled_ends(self) -> Self:

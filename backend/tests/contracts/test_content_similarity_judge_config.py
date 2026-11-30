@@ -9,14 +9,15 @@ from urllib.parse import urlsplit
 from urllib.request import Request
 
 import pytest
+from support.bounded_judge import CLOSE_ID, FRAME_ID, bounded_reply, bounded_settings, wire
 from support.config import canary_config
-from support.judge_reader import native_reply
 from support.paths import CONFIG_DIR
 from support.server import render_template_response
 
 from idhazh import config
 from idhazh.content_similarity_judge import settings as judge_settings
 from idhazh.content_similarity_judge.model_reader import ModelReader
+from idhazh.contracts.story_similarity_pair_verdict import SameStoryVerdict
 from idhazh.llm import server
 from idhazh.similarity import judge, stamps
 
@@ -59,8 +60,8 @@ def test_the_judge_reads_its_draw_and_thresholds_from_its_own_file() -> None:
     raw = json.loads(
         (CONFIG_DIR / "judges" / "content-similarity-judge.json").read_text(encoding="utf-8")
     )
-    assert execution.model_dump() == {
-        name: raw[name] for name in type(execution).model_fields
+    assert execution.model_dump(mode="json") == {
+        name: raw[name] for name in type(execution).model_fields if name in raw
     }
     digest = next(
         digest
@@ -76,6 +77,7 @@ def test_a_written_judge_file_changes_the_sampler_and_the_stamp_together(tmp_pat
         draw=committed("draw") | {"pair_budget": 7},
         flush_every_pairs=2,
         judge_temperature=0.4,
+        bounded_thinking=None,
     )
     settings = dataclasses.replace(judge_settings.load_runtime(CONFIG_DIR), config_dir=tmp_path)
     prompt_file = settings.app.prompt_files.compare_articles
@@ -95,14 +97,15 @@ def test_a_written_judge_file_changes_the_sampler_and_the_stamp_together(tmp_pat
 def test_only_judge_completions_use_the_timeout_override(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, override: bool,
 ) -> None:
-    settings = dataclasses.replace(judge_settings.load_runtime(CONFIG_DIR), config_dir=tmp_path)
+    settings = bounded_settings(tmp_path)
     preset_minutes = judge.entry_of(settings).request_timeout_minutes
     override_minutes = preset_minutes + 1
-    path = declaration(tmp_path, request_timeout_minutes=override_minutes)
-    if not override:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        del raw["request_timeout_minutes"]
-        path.write_text(json.dumps(raw), encoding="utf-8", newline="\n")
+    path = tmp_path / judge_settings.JUDGE_FILE
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw.pop("request_timeout_minutes", None)
+    if override:
+        raw["request_timeout_minutes"] = override_minutes
+    path.write_text(json.dumps(raw), encoding="utf-8", newline="\n")
 
     timeouts: dict[str, set[float]] = {}
 
@@ -110,12 +113,20 @@ def test_only_judge_completions_use_the_timeout_override(
         assert outbound.get_method() == "POST"
         route = urlsplit(outbound.full_url).path
         timeouts.setdefault(route, set()).add(timeout)
-        if route == "/completions":
-            return io.BytesIO(native_reply("YES"))
         data = outbound.data
         assert isinstance(data, bytes)
         payload = json.loads(data)
+        if route == "/completions":
+            return io.BytesIO(wire(bounded_reply(payload, verdict=("YES",))))
         if route == "/tokenize":
+            if payload.get("parse_special") is True:
+                pieces = [{"id": CLOSE_ID, "piece": "</think>"}]
+                if payload["content"] == "</think>\n\n":
+                    pieces.append({"id": FRAME_ID, "piece": "\n\n"})
+                else:
+                    assert payload["content"] == "</think>"
+                assert payload["with_pieces"] is True and payload["add_special"] is False
+                return io.BytesIO(wire({"tokens": pieces}))
             return io.BytesIO(json.dumps({"tokens": [{"piece": payload["content"]}]}).encode())
         assert route == "/apply-template"
         return io.BytesIO(render_template_response(payload))
@@ -124,7 +135,8 @@ def test_only_judge_completions_use_the_timeout_override(
     host = tmp_path.name.replace("_", "-")
     reader = ModelReader.from_settings(settings, base_url=f"http://{host}.invalid:8080")
 
-    assert reader.client({"prompt": "Two reports."}).content == "YES"
+    result = reader.read_pair("One report.", "Another report.", settings=settings)
+    assert result.verdict is SameStoryVerdict.YES and result.usable and result.calls == 2
     assert timeouts == {
         "/apply-template": {preset_minutes * 60},
         "/tokenize": {preset_minutes * 60},

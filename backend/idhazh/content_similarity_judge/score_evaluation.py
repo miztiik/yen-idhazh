@@ -39,9 +39,9 @@ from idhazh.contracts.content_similarity_judge_evaluation import (
 )
 from idhazh.contracts.knobs.content_similarity_judge import ContentSimilarityEvaluationConfig
 from idhazh.contracts.knobs.models import ModelRef
-from idhazh.contracts.story_similarity_pair_verdict import JUDGE_POLICY_VERSION, SameStoryVerdict
+from idhazh.contracts.story_similarity_pair_verdict import SameStoryVerdict
 from idhazh.llm.server import one_reply, parse_completion
-from idhazh.similarity import judge, prompt
+from idhazh.similarity import bounded_thinking, judge, prompt
 
 LOG: Final = logging.getLogger("idhazh")
 VERDICTS: Final = tuple(SameStoryVerdict)
@@ -109,10 +109,10 @@ def _label_blockers(
 
 def _reading_matches(
     reading: EvaluationReading, case: EvaluationCase, *, reverse: bool,
-    settings: config.Settings,
+    settings: config.Settings, decode: judge.Decode,
 ) -> bool:
     """Recheck saved raw evidence through the production parser and closed policy."""
-    entry = judge.entry_of(settings)
+    entry = decode.entry
     left, right = (case.right, case.left) if reverse else (case.left, case.right)
     expected_user = prompt.user_turn(left, right)
     expected_system = prompt.system_turn(
@@ -127,41 +127,46 @@ def _reading_matches(
     ):
         return False
     answer = requests[-1]
-    if (
-        answer.get("grammar") != prompt.grammar()
-        or any(answer.get(key) != value for key, value in judge.decode_settings(settings).items())
-        or reading.thinking_spans != int(entry.thinks)
-    ):
+    if reading.thinking_spans != int(entry.thinks):
         return False
-    replies = [
-        parse_completion(raw, reasoning_delimiters=entry.reasoning_delimiters)
-        for raw in reading.raw_response
-    ]
-    reply = replies[-1]
-    if entry.thinks:
-        reply = one_reply(thought=replies[0], answer=reply)
+    if decode.bounded is not None:
+        expected = decode.bounded.request(
+            rendered=answer["prompt"], entry=entry, sampling=decode.sampling,
+        )
+        if len(requests) != 1 or reading.request_json[0] != json.dumps(expected):
+            return False
+        reply = bounded_thinking.transport_reply(reading.raw_response[0])
+        if reading.usage_reported != reply.usage_reported:
+            return False
+    else:
         if (
-            entry.thinking_close is None
-            or answer["prompt"] != requests[0]["prompt"] + replies[0].content + entry.thinking_close
+            answer.get("grammar") != decode.grammar
+            or any(answer.get(key) != value for key, value in decode.sampling.items())
         ):
             return False
-    verdict = None
-    reason = None
-    try:
-        verdict = judge.verdict_of(reply.content)
-        judge._the_emission_opened_the_word_that_came_back(reply, verdict)
-    except judge.GrammarNotAppliedError as refused:
-        reason = refused.reason
-        verdict = None
+        replies = [
+            parse_completion(raw, reasoning_delimiters=entry.reasoning_delimiters)
+            for raw in reading.raw_response
+        ]
+        reply = replies[-1]
+        if entry.thinks:
+            reply = one_reply(thought=replies[0], answer=reply)
+            if (
+                entry.thinking_close is None
+                or answer["prompt"]
+                != requests[0]["prompt"] + replies[0].content + entry.thinking_close
+            ):
+                return False
+    decision = judge.decision_of(reply, decode=decode)
     return (
-        reading.verdict == verdict
-        and reading.refusal_reason == reason
-        and reading.grammar_applied == (verdict is not None)
+        reading.verdict == decision.verdict
+        and reading.refusal_reason == decision.reason
+        and reading.grammar_applied == (decision.verdict is not None)
         and reading.prompt_tokens == reply.prompt_tokens
         and reading.completion_tokens == reply.completion_tokens
-        and reading.first_token_margin == judge.margin_of(reply.first_token_choices)
+        and reading.first_token_margin == judge.margin_of(decision.choices)
         and reading.first_token_window == (
-            judge.first_token_window(reply.first_token_choices) or None
+            judge.first_token_window(decision.choices) or None
         )
     )
 
@@ -173,9 +178,8 @@ def _predictions(
     margins: dict[str, list[float]] = {}
     blockers: set[EvaluationBlocker] = set()
     selected = {case.case_id: case for case in evaluation.cases if case.split == run.split}
-    model = ModelRef.model_validate(
-        judge.entry_of(settings).model_dump(include=set(ModelRef.model_fields))
-    )
+    decode = judge.decode_of(settings)
+    model = ModelRef.model_validate(decode.entry.model_dump(include=set(ModelRef.model_fields)))
     if (
         run.set_sha256 != document_sha256(evaluation)
         or run.config_sha256 != config_sha256(settings)
@@ -183,8 +187,8 @@ def _predictions(
         or run.prompt_digest != prompt.prompt_digest(
             prompt_files=settings.app.prompt_files, config_dir=settings.config_dir
         )
-        or run.grammar_digest != prompt.grammar_digest()
-        or run.judge_policy_version != JUDGE_POLICY_VERSION
+        or run.grammar_digest != derive_text_digest(decode.grammar)
+        or run.judge_policy_version != decode.policy_version
     ):
         return {}, {}, {"provenance_mismatch"}
     if set(selected) != {case.case_id for case in run.cases}:
@@ -203,8 +207,10 @@ def _predictions(
             continue
         try:
             matches = (
-                _reading_matches(row.forward, case, reverse=False, settings=settings)
-                and _reading_matches(row.reverse, case, reverse=True, settings=settings)
+                _reading_matches(row.forward, case, reverse=False, settings=settings, decode=decode)
+                and _reading_matches(
+                    row.reverse, case, reverse=True, settings=settings, decode=decode,
+                )
             )
         except (ValueError, KeyError, TypeError):
             matches = False

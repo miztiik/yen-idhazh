@@ -1,6 +1,6 @@
 """What did the model say about this pair, read twice, and how sure was it?
 
-One pair, two calls. The second is the first with the two summaries swapped, and
+One pair, two readings. The second is the first with the two summaries swapped, and
 a pair whose answer changes when the arguments change has said nothing about the
 two stories - it has said something about where they sat on the page. So `usable`
 means the two readings agree, and a disagreement is never retried: a third
@@ -32,9 +32,11 @@ from typing import Any, Final
 from urllib.error import URLError
 
 from idhazh import config
-from idhazh.contracts.base import fit_field
+from idhazh.contracts.base import DateStamp, fit_field
 from idhazh.contracts.knobs.models import ModelEntry
 from idhazh.contracts.story_similarity_pair_verdict import (
+    BOUNDED_JUDGE_POLICY_VERSION,
+    JUDGE_POLICY_VERSION,
     ReadingRefusalReason,
     SameStoryVerdict,
     StorySimilarityPairVerdict,
@@ -46,9 +48,10 @@ from idhazh.llm.server import (
     answer_span,
     grammar_completion_payload,
     one_reply,
+    render_prompt,
     thinking_span,
 )
-from idhazh.similarity import prompt
+from idhazh.similarity import bounded_thinking, prompt
 
 LOG: Final = logging.getLogger("idhazh")
 
@@ -86,9 +89,8 @@ class Reading:
     first_token_margin: float | None
     decode_seconds: float
     prompt_tokens: int
-    #: What the model wrote back, as the server counted it. Summed over a
-    #: thinking envelope's two calls by `one_reply`, so a reasoning span is paid
-    #: for here rather than disappearing between the spans.
+    #: What the model wrote back, as the server counted it, including reasoning.
+    #: `one_reply` sums the two requests of a historical split reading.
     completion_tokens: int
     #: Whether THIS call opened inside the grammar. Both checks have to pass: the
     #: word that arrived has to be one the grammar admits, and actual emitted
@@ -98,16 +100,14 @@ class Reading:
     #: the column that holds them. Empty where the server reported none.
     first_token_window: str = ""
     #: How many reasoning spans ran in front of the answer - 0 cold, 1 under a
-    #: thinking envelope. No other cell on the row moves with it, because the
-    #: only posted key an envelope moves is the prompt, so the count is carried
-    #: rather than derived later.
+    #: thinking envelope, whether the span has a request of its own or not.
     thinking_spans: int = 0
-    #: What the reasoning span wrote, held for the length of this call and
-    #: persisted nowhere. It is model-written text about two strangers' web
-    #: pages, so it is trusted no further than a fetched page: it reaches no
-    #: reader, no row and no second prompt of ours (Guardrail #11).
+    #: Split-mode thought, held for the duration of this call. Bounded thought
+    #: is never carried out of the decoder as a reading (Guardrail #11).
     thinking: str = ""
     refusal_reason: ReadingRefusalReason | None = None
+    usage_reported: bool = False
+    policy_version: DateStamp = JUDGE_POLICY_VERSION
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,14 +126,11 @@ class Judged:
     #: The swapped call's own margin, beside the file-order one above. A pair keeps both
     #: readings' confidence, and a reading outside the grammar keeps whatever window it had.
     first_token_margin_swapped: float | None
-    #: Wall clock for every call this pair made, which is two cold and four under
-    #: a thinking envelope.
+    #: Wall clock for every call this pair made.
     decode_seconds: float
-    #: The longest single CALL, not the longest reading. A reading under a
-    #: thinking envelope is two calls, and the figure a venue sizing a timeout
-    #: needs is the longest one thing it waited on.
+    #: The longest single request, not the longest reading.
     decode_seconds_max: float
-    #: Sent prompt tokens from every request, including both thinking calls.
+    #: Sent prompt tokens from every request.
     prompt_tokens: int
     #: The file-order call's prompt alone. For one pair it is the same on every runner and every
     #: night until the prompt, the chat template or the tokenizer moves, which the sum cannot
@@ -146,7 +143,7 @@ class Judged:
     #: Whether BOTH readings opened inside the grammar. One that did not makes
     #: this false, because the grain of the row it lands on is a pair.
     grammar_applied: bool
-    #: The file-order reading's window, because a pair makes two calls and the
+    #: The file-order reading's window, because a pair has two readings and the
     #: column that holds this one has to say which.
     first_token_window: str
     #: The file-order reading's reasoning-span count, for the same reason.
@@ -258,6 +255,55 @@ def entry_of(settings: config.Settings) -> ModelEntry:
     return settings.models.summarizer
 
 
+@dataclass(frozen=True, slots=True)
+class Decode:
+    """A single source for the request, its lineage and its replay."""
+
+    entry: ModelEntry
+    sampling: Mapping[str, Any]
+    bounded: bounded_thinking.Envelope | None
+
+    @property
+    def grammar(self) -> str:
+        return prompt.grammar() if self.bounded is None else self.bounded.grammar
+
+    @property
+    def policy_version(self) -> DateStamp:
+        return JUDGE_POLICY_VERSION if self.bounded is None else BOUNDED_JUDGE_POLICY_VERSION
+
+    def request(self, *, system: str, user: str, markers: TurnMarkers) -> dict[str, Any]:
+        if self.bounded is not None:
+            self.bounded.require_thinking_opening(markers)
+            return self.bounded.request(
+                rendered=render_prompt(system=system, user=user, markers=markers),
+                entry=self.entry,
+                sampling=self.sampling,
+            )
+        return grammar_completion_payload(
+            model_id=self.entry.id,
+            system=system,
+            user=user,
+            grammar=self.grammar,
+            server=self.entry.server,
+            sampling=self.sampling,
+            markers=markers,
+            max_answer_tokens=prompt.REPLY_TOKENS,
+            first_token_alternatives=len(prompt.first_token_prefixes()),
+        )
+
+
+def decode_of(settings: config.Settings) -> Decode:
+    """Take the judge temperature and grammar from the same declared policy as the request."""
+    from idhazh.content_similarity_judge import settings as judge_settings
+
+    tuning = judge_settings.load(settings.config_dir)
+    entry = entry_of(settings)
+    bounded = None
+    if tuning.bounded_thinking is not None and judge_settings.uses_configured_model(settings):
+        bounded = bounded_thinking.Envelope.from_entry(tuning.bounded_thinking, entry)
+    return Decode(entry, entry.sampling | {"temperature": tuning.judge_temperature}, bounded)
+
+
 def decode_settings(settings: config.Settings) -> Mapping[str, Any]:
     """The sampler one judging call decodes under, decided in one place.
 
@@ -272,10 +318,7 @@ def decode_settings(settings: config.Settings) -> Mapping[str, Any]:
     instead would agree with config and disagree with what went out, which is the
     one case worth seeing.
     """
-    from idhazh.content_similarity_judge import settings as judge_settings
-
-    tuning = judge_settings.load(settings.config_dir)
-    return entry_of(settings).sampling | {"temperature": tuning.judge_temperature}
+    return decode_of(settings).sampling
 
 
 def decode_body(
@@ -292,17 +335,28 @@ def decode_body(
     nothing else, and `margin_of` then has one verdict to rank and answers null.
     Measured on 2026-09-21: at the old width every reply returned exactly that.
     """
-    return grammar_completion_payload(
-        model_id=entry_of(settings).id,
-        system=system,
-        user=user,
-        grammar=prompt.grammar(),
-        server=entry_of(settings).server,
-        sampling=decode_settings(settings),
-        markers=markers,
-        max_answer_tokens=prompt.REPLY_TOKENS,
-        first_token_alternatives=len(prompt.first_token_prefixes()),
-    )
+    return decode_of(settings).request(system=system, user=user, markers=markers)
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    verdict: SameStoryVerdict | None
+    reason: ReadingRefusalReason | None
+    choices: tuple[TokenChoice, ...]
+
+
+def decision_of(reply: Completion, *, decode: Decode) -> Decision:
+    """Interpret live and replayed selected emission with the same closed rules."""
+    choices = reply.first_token_choices if decode.bounded is None else ()
+    try:
+        if decode.bounded is not None:
+            word, window = decode.bounded.verdict_reply(reply.raw_response)
+            return Decision(verdict_of(word), None, window)
+        verdict = verdict_of(reply.content)
+        _the_emission_opened_the_word_that_came_back(reply, verdict)
+        return Decision(verdict, None, choices)
+    except (GrammarNotAppliedError, bounded_thinking.EvidenceRefusedError) as refused:
+        return Decision(None, refused.reason, choices)
 
 
 def read_once(
@@ -313,7 +367,7 @@ def read_once(
     settings: config.Settings,
     markers: TurnMarkers,
 ) -> Reading:
-    """One constrained decode, and the two checks that say it was constrained.
+    """One order's constrained verdict, or a refusal with its actual costs.
 
     **It takes the two summaries and nothing else.** A summary is all the judge ever
     reads of a story, so a pair that has no published item behind it - one of the
@@ -322,13 +376,8 @@ def read_once(
 
     The model is the served entry of this judge's explicitly selected preset.
 
-    **A reasoning span runs only where the entry declares a closing marker.** An
-    entry with none cannot be asked for one: the answer body carries a grammar of
-    a few literals, so a span held to it could not write a reasoning block at all,
-    and `thinking_span` refuses rather than sending one. Where a marker is
-    declared the answer is decoded in span two with the grammar back on and the
-    reasoning behind it in the prompt, so the verdict is read off the answer and
-    never off the thinking.
+    A bounded reading uses one request, with no route back to the historical
+    split policy. A cold reading has no reasoning span.
 
     **A reply the grammar cannot have written comes back as a null verdict**,
     with `grammar_applied` false and everything else the call really cost. The
@@ -336,9 +385,9 @@ def read_once(
     row records THAT the decode came loose, and an operator asking WHICH of the
     two checks caught it reads the run's own log.
     """
-    entry = entry_of(settings)
-    answer = decode_body(
-        settings,
+    decode = decode_of(settings)
+    entry = decode.entry
+    answer = decode.request(
         system=prompt.system_turn(
             prompt_files=settings.app.prompt_files, config_dir=settings.config_dir
         ),
@@ -346,7 +395,10 @@ def read_once(
         markers=markers,
     )
     started = time.perf_counter()
-    if entry.thinks:
+    if decode.bounded is not None:
+        reply = client(answer)
+        thinking, spans = "", 1
+    elif entry.thinks:
         thought = client(
             thinking_span(
                 answer,
@@ -365,27 +417,22 @@ def read_once(
         reply = client(answer)
         thinking, spans = "", 0
     elapsed = time.perf_counter() - started
-    verdict: SameStoryVerdict | None
-    refusal_reason: ReadingRefusalReason | None = None
-    try:
-        verdict = verdict_of(reply.content)
-        _the_emission_opened_the_word_that_came_back(reply, verdict)
-        held = True
-    except GrammarNotAppliedError as refused:
-        refusal_reason = refused.reason
-        LOG.warning("judge reading refused reason=%s", refusal_reason.value)
-        verdict, held = None, False
+    decision = decision_of(reply, decode=decode)
+    if decision.reason is not None:
+        LOG.warning("judge reading refused reason=%s", decision.reason.value)
     return Reading(
-        verdict=verdict,
-        first_token_margin=margin_of(reply.first_token_choices),
+        verdict=decision.verdict,
+        first_token_margin=margin_of(decision.choices),
         decode_seconds=elapsed,
         prompt_tokens=reply.prompt_tokens,
         completion_tokens=reply.completion_tokens,
-        grammar_applied=held,
-        first_token_window=first_token_window(reply.first_token_choices),
+        grammar_applied=decision.verdict is not None,
+        first_token_window=first_token_window(decision.choices),
         thinking_spans=spans,
         thinking=thinking,
-        refusal_reason=refusal_reason,
+        refusal_reason=decision.reason,
+        usage_reported=reply.usage_reported,
+        policy_version=decode.policy_version,
     )
 
 
@@ -420,10 +467,8 @@ class PairTimeoutError(TimeoutError):
 def _metered(client: Client, meter: _Meter) -> Client:
     """The same client, with every call through it counted and timed.
 
-    Counted here rather than derived from the pair count, because a reading is
-    one call cold and two under a thinking envelope: twice the pairs reports a
-    thinking judge at half what it spent. The count is taken before the call
-    returns, so a call that raised is still a call the run paid for.
+    Counted here rather than derived from the pair count, because historical
+    split readings use an extra call. A call that raises is still counted.
 
     Timed here rather than around the reading for the same reason. The longest
     single call is what a venue sizing its own timeout needs; the longest reading

@@ -53,7 +53,11 @@ from idhazh.contracts.base import (
     RunId,
     Sha256,
 )
-from idhazh.contracts.story_similarity_pair_verdict import JUDGE_POLICY_VERSION, JudgeModelId
+from idhazh.contracts.story_similarity_pair_verdict import (
+    BOUNDED_JUDGE_POLICY_VERSION,
+    JUDGE_POLICY_VERSION,
+    JudgeModelId,
+)
 from idhazh.contracts.story_similarity_threshold_history_row import CanaryAnswersText
 
 
@@ -244,7 +248,7 @@ class StorySimilarityRunnerReport(Contract):
                 f"pairs_agreed is {self.pairs_agreed} over {self.pairs_valid} valid. A pair "
                 "agrees only if both of its readings arrived."
             )
-        if self.judge_policy_version == JUDGE_POLICY_VERSION:
+        if self.judge_policy_version in (JUDGE_POLICY_VERSION, BOUNDED_JUDGE_POLICY_VERSION):
             expected = (
                 (self.pairs_valid - self.pairs_agreed) / self.pairs_valid
                 if self.pairs_valid else None

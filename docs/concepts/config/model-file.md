@@ -53,11 +53,11 @@ and call measurement, applies the same overrides. Omission leaves the preset
 unchanged. Digest, other judges and callers loading only the preset do not
 inherit the overrides.
 
-The content-similarity judge halves its Qwen 3.8 9B context from 65,536 to
-32,768 tokens and disables its RAM cache (8,192 MiB cap in the preset, 0 to
-disable for Council). These changes are expected to free memory on judging
-runners; the preset keeps its original context and cache values. The preset
-itself disables repacking and enables `draft-mtp`, explicitly setting the
+The content-similarity judge uses a 16,384-token context instead of the
+preset's 65,536 tokens and disables its RAM cache (8,192 MiB in the preset).
+These overrides are expected to free memory on judging runners. A smaller
+context does not shorten a given prompt or establish a faster generation
+rate. The preset itself disables repacking and enables `draft-mtp`, setting the
 runtime's default maximum of three draft tokens. Repacking off is
 expected to avoid a second weight buffer on applicable CPUs; draft decoding
 is intended to improve throughput. Neither benefit has been measured for
