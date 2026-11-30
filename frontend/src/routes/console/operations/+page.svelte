@@ -6,6 +6,7 @@
 	import { windowOfDays } from '$lib/charts/viewport';
 	import { consoleKnobs, routeConsole } from '$lib/console/route-console';
 	import { datedSourceNotes, panelSourceNotes } from '$lib/console/source-notes';
+	import { evidenceOf } from '$lib/console/voices/record';
 	import { useConsoleUtcDay, useWindowChoice } from '$lib/console/window-slot';
 	import GardenerActivity from '$lib/console/operations/GardenerActivity.svelte';
 	import LiveTelemetryPanel from '$lib/console/operations/LiveTelemetryPanel.svelte';
@@ -32,11 +33,18 @@
 		days: Math.max(...knobs.window_presets), presets: knobs.window_presets,
 		maxFiles: __EXPLORER_CONFIG__.max_files, maxBytes: __EXPLORER_CONFIG__.max_fetch_bytes
 	});
+	const councilSource = 'Council digest reports';
+	const gardenerSource = 'Gardener task reports';
+	const councilGaps = $derived(evidenceOf(reads.council.answer, reads.council.range));
+	const sourceStatus = $derived(([
+		[councilSource, councilGaps],
+		[gardenerSource, evidenceOf(reads.gardener.answer, reads.gardener.range)]
+	] as const).flatMap(([label, notes]) => notes.length ? [`${label}: ${notes.join(' ')}`] : []).join(' ') || undefined);
 	const sourceNotes = $derived([
 		...panelSourceNotes('Pages publication reports', reads.pages.answer, reads.pages.range),
 		...panelSourceNotes('Live telemetry run reports', reads.liveTelemetry.answer, reads.liveTelemetry.range),
-		...panelSourceNotes('Council digest reports', reads.council.answer, reads.council.range),
-		...panelSourceNotes('Gardener task reports', reads.gardener.answer, reads.gardener.range),
+		...panelSourceNotes(councilSource, reads.council.answer, reads.council.range),
+		...panelSourceNotes(gardenerSource, reads.gardener.answer, reads.gardener.range),
 		...(viewport === null ? [] : datedSourceNotes('staged', 'Verified pack writes', Object.values(reads.tracks)
 			.flatMap((track) => track.writes.map((write) => writeInstant(write).slice(0, 10))), viewport))
 	]);
@@ -47,7 +55,7 @@
 </svelte:head>
 
 <WindowControlSource route="operations" {days} presets={knobs.window_presets}
-	busy={reads.busy} {sourceNotes} ready={viewport !== null}
+	busy={reads.busy} {sourceNotes} {sourceStatus} ready={viewport !== null}
 	onChange={choice.select} />
 <RouteStatus route="operations" answers={reads.answers} {days} shimmerAfterMs={knobs.shimmer_after_ms} onRetry={reads.retry}
 	clientOnly retryWhileLoading>
@@ -59,7 +67,7 @@
 				{:else if id === 'live-telemetry'}
 					<LiveTelemetryPanel {viewport} {days} {knobs} {chart} rules={blockRules} reading={reads.liveTelemetry} />
 				{:else if id === 'council-runs'}
-					<CouncilRunsPanel {viewport} {knobs} {chart} reading={reads.council} />
+					<CouncilRunsPanel {viewport} {knobs} {chart} reading={reads.council} partial={councilGaps.length > 0} />
 				{:else if id === 'gardener-activity'}
 					<GardenerActivity {viewport} {days} {knobs} {chart} tracks={reads.tracks} reading={reads.gardener}
 						onRetryPacks={reads.retryPacks} />

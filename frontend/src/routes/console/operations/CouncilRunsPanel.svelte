@@ -6,13 +6,13 @@
 	import { daysInWindow, type TimeWindow } from '$lib/charts/viewport';
 	import { councilActivity, councilHistory, councilJudges } from '$lib/console/council-runs';
 	import type { OperationReading } from '$lib/console/operations/operation-reads.svelte';
-	import { evidenceOf, rowsOf, stateOf } from '$lib/console/voices/record';
+	import { rowsOf, stateOf } from '$lib/console/voices/record';
 	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
 	import CouncilJudgeChart from './CouncilJudgeChart.svelte';
 
-	let { viewport, knobs, chart, reading }: {
+	let { viewport, knobs, chart, reading, partial }: {
 		viewport: TimeWindow | null; knobs: ConsoleConfig; chart: Pick<ChartConfig, 'tick_density' | 'readout_max_share'>;
-		reading: OperationReading;
+		reading: OperationReading; partial: boolean;
 	} = $props();
 	let picked = $state<string | null>(null);
 	const history = $derived(councilHistory(rowsOf(reading.answer)));
@@ -21,8 +21,7 @@
 		...__OPERATIONS_JUDGE_NAMES__, ...history.attempts.flatMap(({ steps }) => steps.map(({ judge }) => judge))
 	])].sort((a, b) => a.localeCompare(b)));
 	const calendar = $derived(viewport === null ? [] : daysInWindow(viewport));
-	const notes = $derived(evidenceOf(reading.answer, reading.range));
-	const lanes = $derived(councilActivity(history.attempts, calendar, history.ignored > 0 || notes.length > 0));
+	const lanes = $derived(councilActivity(history.attempts, calendar, history.ignored > 0 || partial));
 	const panelState = $derived(viewport === null ? 'loading' : stateOf(reading.answer));
 	const readable = $derived(panelState === 'ready' || panelState === 'quiet');
 	const reported = $derived(lanes.some(({ cells }) => cells.some(({ state }) => state !== 'unreported')));
@@ -54,7 +53,6 @@
 					<p class="note">A step report does not establish workflow success or publication. No report does not mean the workflow did not run.</p>
 				{/if}
 				{#if history.ignored}<p class="note">Some step reports could not be read.</p>{/if}
-				{#each notes as note (note)}<p class="note">{note}</p>{/each}
 			</Reserved>
 		</div>
 		{#each judges as judge (judge)}
