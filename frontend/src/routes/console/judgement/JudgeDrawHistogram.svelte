@@ -15,9 +15,9 @@
 	import { numberFormatter } from '$lib/number-format';
 	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
 
-	let { detail, detailState, dayNote, chart, knobs }: {
+	let { detail, detailState, dayNote, chart, knobs, assemblyFloor }: {
 		detail: Row | null; detailState: PanelState; dayNote: string;
-		chart: ChartConfig; knobs: ConsoleConfig;
+		chart: ChartConfig; knobs: ConsoleConfig; assemblyFloor: number;
 	} = $props();
 
 	const name = 'judge-draw-histogram';
@@ -44,7 +44,7 @@
 		});
 	});
 	const draw = $derived(drawOf(detail));
-	const drawing = $derived(drawSliceDistribution(draw, box, chart.tick_density, chart.number_format));
+	const drawing = $derived(drawSliceDistribution(draw, assemblyFloor, box, chart.tick_density, chart.number_format));
 	const inspection = $derived(pointed === null ? null : drawing?.bars[pointed]);
 	const unavailable = $derived(detail === null ? dayNote
 		: draw.invalidSampling ? 'The draw declaration could not be verified for this attempt.'
@@ -82,14 +82,13 @@
 					</li>
 				{/each}
 			</ul>
-			<ul class="guides" aria-label="Recorded sampling references">
+			<ul class="guides" aria-label="Assembly floor and sampling references">
 				{#each drawing.guides as guide (guide.edge)}
-					<li class:upper={guide.edge === 'upper'}>
+					<li class:upper={guide.edge === 'upper'} class:floor={guide.edge === 'floor'}>
 						{#if guide.at !== null}<span aria-hidden="true"></span>{/if}
-						{guide.label}: <strong>{number(guide.value, { si: false })}</strong>{guide.at === null ? ' (outside this zoom)' : ''}
+						{guide.label}: <strong>{guide.edge === 'floor' ? score(guide.value) : number(guide.value, { si: false })}</strong>{guide.at === null ? ' (outside this zoom)' : ''}
 					</li>
 				{/each}
-				{#if draw.sampling === null}<li>No merge floor recorded for this attempt.</li>{/if}
 			</ul>
 			<p class="axis-label">Draw density: 0 to {number(drawing.y.domain[1], { si: false })} percentage points per score unit</p>
 		{/if}
@@ -135,7 +134,8 @@
 					{/each}
 					{#each drawing.guides as guide (guide.edge)}
 						{#if guide.at !== null}
-							<g class="guide" class:upper={guide.edge === 'upper'} data-draw-guide={guide.edge} aria-hidden="true">
+							<g class="guide" class:upper={guide.edge === 'upper'} class:floor={guide.edge === 'floor'}
+								data-draw-guide={guide.edge} aria-hidden="true">
 								<line class="halo" x1={guide.at} x2={guide.at} y1={box.top} y2={box.bottom} />
 								<line x1={guide.at} x2={guide.at} y1={box.top} y2={box.bottom} />
 							</g>
@@ -196,6 +196,7 @@
 		border-block-start: var(--console-chart-axis-width) dotted currentColor;
 	}
 	.guides .upper span { border-block-start: var(--console-chart-line-width) dashed currentColor; }
+	.guides .floor span { border-block-start: var(--console-chart-line-width) solid currentColor; }
 	.axis-label, .context { font-size: var(--console-small-size); line-height: var(--console-small-leading); }
 	.x-label { text-align: center; }
 	.context { margin-block: var(--space-2); }
@@ -219,6 +220,11 @@
 	.guide.upper {
 		--guide-width: var(--console-chart-line-width);
 		stroke-dasharray: var(--space-1) var(--space-1);
+		stroke-linecap: butt;
+	}
+	.guide.floor {
+		--guide-width: var(--console-chart-line-width);
+		stroke-dasharray: none;
 		stroke-linecap: butt;
 	}
 	.guide .halo {

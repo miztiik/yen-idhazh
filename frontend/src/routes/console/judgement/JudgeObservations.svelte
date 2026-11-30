@@ -28,12 +28,13 @@
 	import JudgeVisualTrial from './JudgeVisualTrial.svelte';
 	import PairScoreDrift from './PairScoreDrift.svelte';
 
-	let { windowDays, group, rules, knobs, chart, published }: {
+	let { windowDays, group, rules, knobs, chart, assemblyFloor, published }: {
 		windowDays: number;
 		group: ConsolePanelGroup;
 		rules: ReturnType<typeof judgeObservationRules>;
 		knobs: ConsoleConfig;
 		chart: ChartConfig;
+		assemblyFloor: number;
 		published: Snippet<[ready: boolean, busy: boolean, sourceStatus: string | undefined]>;
 	} = $props();
 
@@ -192,7 +193,7 @@
 				<JudgeCoverage {calendar} {windowDays} {readings} {selected} {detail} {historyState} rule={modelRule}
 					trialDraws={rules.trialBins == null ? null : drawRows} {dayNote} {noteFor} {knobs} {chart} onPick={pick} />
 			{:else if id === 'judge-score-ranges'}
-				<JudgeDrawHistogram {detail} {detailState} {dayNote} {knobs} {chart} />
+				<JudgeDrawHistogram {detail} {detailState} {dayNote} {knobs} {chart} {assemblyFloor} />
 				<JudgeScoreRanges {selected} {detail} {detailState} {dayNote} thin={rules.thin} {knobs} {chart}
 					trial={rules.trialBins != null} />
 				{#if rules.trialBins != null && viewport !== null && selected !== null && reach !== null}
