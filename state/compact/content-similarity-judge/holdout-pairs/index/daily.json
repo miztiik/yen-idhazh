@@ -57,7 +57,8 @@
     {"covers": "2026-11-24","state": "empty"},
     {"covers": "2026-11-25","state": "empty"},
     {"covers": "2026-11-26","state": "empty"},
-    {"covers": "2026-11-27","state": "empty"}
+    {"covers": "2026-11-27","state": "empty"},
+    {"covers": "2026-11-28","state": "empty"}
   ],
   "entries": [],
   "ledger": "holdout-pairs",
