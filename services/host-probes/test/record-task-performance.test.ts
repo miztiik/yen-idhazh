@@ -89,6 +89,7 @@ async function writeLegacyServing(outputRoot: string, generationLayout = false) 
   const raw = await persistLedger({ ...context, rows: [row], period: { tier: "raw", covers: DAY } });
   const file = raw.status === "written" ? raw.files[0] : undefined;
   if (file?.unit_id === undefined) throw new Error("Expected the original raw receipt");
+  if (generationLayout) return { request: { date: DAY, writer, measurement }, row, file };
   const identity = {
     ledger, covers: DAY, unit_id: file.unit_id, run_id: writer.run_id, attempt: writer.attempt,
     job: null, pipeline_name: writer.pipeline_name, task_name, shard: writer.shard,
@@ -237,6 +238,7 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
 
     const legacy = await writeLegacyServing(outputRoot);
     const former = await writeLegacyServing(outputRoot, true);
+    if (legacy.pack === undefined) throw new Error("Expected an original-format packed receipt");
     const legacyPath = join(outputRoot, legacy.file.path);
     const legacyBytes = await readFile(legacyPath);
     const packedPath = join(outputRoot, legacy.pack.path);
