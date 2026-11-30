@@ -270,9 +270,10 @@ Turning it off restores the standard views and skips the trial's queries.
 Remove trial-only views and reads after the usage review unless chosen to stay.
 
 - **Pairs drawn and returned:** The daily coverage bars distinguish agreed YES
-  (green), agreed NO (red) and agreed UNCLEAR (amber). These colors hold across
-  the judge charts. Split answers use a separate color; refused, unclassified
-  and missing returns are neutral. The coverage and interval charts share one
+  (green), agreed NO (red) and agreed UNCLEAR (warm amber). These colors hold
+  across the judge charts. Split answers are warm gray because neither answer
+  was agreed; refused, unclassified and missing returns keep their neutral
+  fills. The coverage and interval charts share one
   exact-attempt draw projection. The panel explains the [judge's three
   answers and two story orders](how-the-content-similarity-judge-follows-its-thresholds.md#how-the-judge-reads-a-pair).
 - **Answers by score range:** Each horizontal stack is 100% of the original

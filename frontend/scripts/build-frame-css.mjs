@@ -91,6 +91,7 @@ async function consoleColors(style, mode, theme, choice) {
 		'chart-context-limit': colors.chart_context_limit,
 		'judge-draw-lower': colors.judge_draw_lower, 'judge-draw-middle': colors.judge_draw_middle,
 		'judge-draw-upper': colors.judge_draw_upper,
+		'judge-unclear': colors.judge_unclear, 'judge-split': colors.judge_split,
 		'chart-memory-low': colors.chart_memory_low, 'chart-memory-high': colors.chart_memory_high,
 		'operation-written': colors.operation_written, 'operation-deferred': colors.operation_deferred,
 		'operation-failed': colors.operation_failed,

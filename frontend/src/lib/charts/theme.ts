@@ -50,7 +50,9 @@ const STRUCTURE = [
 	'--chart-context-limit',
 	'--fill-high',
 	'--fill-medium',
-	'--fill-low'
+	'--fill-low',
+	'--judge-unclear',
+	'--judge-split'
 ] as const;
 
 export type ChartToken = ChartPaletteToken | (typeof STRUCTURE)[number];
