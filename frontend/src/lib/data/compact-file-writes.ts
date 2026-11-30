@@ -32,8 +32,7 @@ export type CompactPeriodReading =
 
 function price(members: readonly Member[], limits: Limits) {
 	return preflight({
-		files: members.length, bytes: members.reduce((sum, member) => sum + member.entry.bytes, 0),
-		readFrom: null, readTo: null, cut: [], through: {}
+		files: members.length, bytes: members.reduce((sum, member) => sum + member.entry.bytes, 0)
 	}, limits.maxFiles, limits.maxBytes);
 }
 

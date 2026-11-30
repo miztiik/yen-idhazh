@@ -12,7 +12,7 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 if TYPE_CHECKING:
-    from idhazh.contracts.knobs.models import CompanionFile, ModelEntry, ServerOverrides
+    from idhazh.contracts.knobs.models import CompanionFile, ModelEntry
     from idhazh.contracts.model_server_pin import ModelServerPin
     from idhazh.contracts.task_performance import TaskPerformanceOutcome
     from utilities.model_refs import ModelFile
@@ -281,9 +281,13 @@ def _native_origin(base_url: str) -> tuple[str, str, int]:
     raise ValueError("model_server.base_url must name an explicit loopback HTTP address")
 
 
-def _require_matching_assets(entry: ModelEntry, files: Sequence[ModelFile]) -> None:
-    from idhazh.llm.server_flags import OWNED_NATIVE_FLAGS
+_OWNED_LAUNCH_FLAGS: Final = frozenset({
+    "--host", "--port", "-m", "--model", "-a", "--alias", "-mu", "--model-url",
+    "-hf", "-hfr", "--hf-repo", "--models-dir", "--models-preset",
+})
 
+
+def _require_matching_assets(entry: ModelEntry, files: Sequence[ModelFile]) -> None:
     declared: tuple[ModelEntry | CompanionFile, ...] = (entry, *entry.companion_files)
     if len(files) != len(declared) or any(
         (ref.repo, ref.revision, ref.file, ref.sha256, str(ref.byte_count or ""))
@@ -294,15 +298,15 @@ def _require_matching_assets(entry: ModelEntry, files: Sequence[ModelFile]) -> N
     ):
         raise ValueError("typed model entry differs from the assets selected for verification")
     for flag in (*entry.server, *(asset.flag for asset in files[1:])):
-        if flag.partition("=")[0] in OWNED_NATIVE_FLAGS:
-            raise ValueError("the model entry may not override native launcher flags")
+        if flag.partition("=")[0] in _OWNED_LAUNCH_FLAGS:
+            raise ValueError("the model entry may not override native listener or model identity")
 
 
 @contextmanager
 def own_named_model(
     config_root: Path, *, models_file: str, startup_seconds: float, binary: Path,
     verify_files: Callable[[Sequence[ModelFile], Path], None], prepare_memlock: Callable[[], None],
-    server_overrides: ServerOverrides | None = None,
+    server_overrides: Mapping[str, int] | None = None,
 ) -> Iterator[OwnedNativeModel]:
     """Validate and prove a named local launch without changing the asset cache."""
     from idhazh import config
@@ -312,8 +316,9 @@ def own_named_model(
     if not math.isfinite(startup_seconds) or startup_seconds <= 0:
         raise ValueError("startup_seconds must be finite and positive")
     files = named_model_files(config_root, models_file)
-    models = config.load_models(config_root, models_file, server_overrides=server_overrides)
-    entry = models.summarizer
+    entry = config.model_with_server_overrides(
+        config.load_models(config_root, models_file).summarizer, server_overrides,
+    )
     base, host, port = _native_origin(config.load_app(config_root).model_server.base_url)
     _require_matching_assets(entry, files)
     verify_files(files, config_root)

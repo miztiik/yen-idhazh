@@ -11,7 +11,7 @@ import { dataPath, dataVersion, explainRefusal, explainShortfall, indexPath, led
 import { checkStatement, statementKind } from './statement';
 import { isDay, type AskOptions, type AskRefusal, type AskResult, type Column, type CutDays, type DateStamp, type LedgerName, type Row, type SetAsideFiles, type SpanCost, type SpanGap } from './slice-shapes';
 
-type Indexes = Record<Period, CompactEntry[]>;
+type Indexes = Record<Period, CompactEntry[]> & { expiredThrough: string | null };
 type IndexFailure = { failed: Period; refusal: string; absent: boolean };
 type DayWindow = { from: DateStamp; to: DateStamp } | null;
 type SourceTier = 'compact' | 'live';
@@ -87,9 +87,12 @@ export async function readIndexes(keeper: PageKeeper, ledger: LedgerName): Promi
 		if (one.reading === null) return { failed: one.period, absent: allAbsent, refusal: `${path} is not there` };
 		if ('refused' in one.reading) return { failed: one.period, absent: false, refusal: `${path}: ${explainRefusal(one.period, one.reading.refused)}` };
 	}
-	const indexes: Indexes = { daily: [], monthly: [], yearly: [] };
+	const indexes: Indexes = { daily: [], monthly: [], yearly: [], expiredThrough: null };
 	for (const one of readings) {
-		if (one.reading != null && 'index' in one.reading) indexes[one.period] = compactPeriods(one.reading.index);
+		if (one.reading != null && 'index' in one.reading) {
+			indexes[one.period] = compactPeriods(one.reading.index);
+			if (one.period === 'yearly') indexes.expiredThrough = one.reading.index.expired_through ?? null;
+		}
 	}
 	return indexes;
 }
@@ -255,7 +258,7 @@ export async function planQuestion(
 	};
 }
 
-export function preflight(cost: SpanCost, maxFiles: number, maxFetchBytes: number): AskRefusal | null {
+export function preflight(cost: Pick<SpanCost, 'files' | 'bytes'>, maxFiles: number, maxFetchBytes: number): AskRefusal | null {
 	if (!Number.isSafeInteger(maxFiles) || maxFiles < 1) throw new Error('maxFiles must be a positive integer.');
 	if (cost.files > maxFiles) return { kind: 'too-many-files', files: cost.files, max: maxFiles };
 	return cost.bytes > maxFetchBytes ? { kind: 'over-ceiling', bytes: cost.bytes, files: cost.files, max: maxFetchBytes } : null;

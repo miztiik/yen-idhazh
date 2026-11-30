@@ -37,8 +37,8 @@
 		const live = reads.liveTelemetry.range;
 		const council = reads.council.range;
 		const gardener = reads.gardener.range;
-		if (pages) notes.push(`Pages publication files: ${utcSpan({ start: pages.from, end: pages.to })}.`);
-		if (live) notes.push(`Live telemetry run files: ${utcSpan({ start: live.from, end: live.to })}.`);
+		if (pages) notes.push(`Pages publication request: ${utcSpan({ start: pages.from, end: pages.to })}.`);
+		if (live) notes.push(`Live telemetry run request: ${utcSpan({ start: live.from, end: live.to })}.`);
 		if (council) notes.push(`Council digest files: ${utcSpan({ start: council.from, end: council.to })}. An older digest can be judged later.`);
 		if (gardener) notes.push(`Gardener task files: ${utcSpan({ start: gardener.from, end: gardener.to })}.`);
 		if (notes.length) notes.push('The widest preset sets the read limit. A monthly pack can start before its first report. Charts show only the selected UTC dates.');

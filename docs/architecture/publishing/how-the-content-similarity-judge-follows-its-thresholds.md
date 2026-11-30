@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-11-29
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -104,7 +104,9 @@ by the judging stage and is described under [the known-answer pairs](#the-known-
   its shard owns, writes the verdict file as it goes, and ships a reading of its own
   instrument ([`StorySimilarityRunnerReport`](../../../backend/idhazh/contracts/story_similarity_runner_report.py))
   with the known-answer answers beside it. A shard that stops on its clock
-  leaves the rows it had finished.
+  leaves the rows it had finished. An inference timeout skips only that pair:
+  the log names the shard, digest date and pair key, and the shard tries the next pair
+  unless its own deadline has passed.
 - **File** ([file_pair_verdicts.py](../../../backend/idhazh/stages/file_pair_verdicts.py))
   runs once a night in the collecting job. It files the rows through the ledger door
   and counts the readings the runners shipped. For a merge-floor draw it verifies
@@ -409,12 +411,6 @@ still sets the verdict temperature. The same model reads known-answer and drawn
 pairs and is recorded as `judge_model`. Give different weights distinct model
 IDs so their evidence is not pooled. See [model selection and rollback](../../concepts/config/model-file.md#council-selects-its-own-preset).
 
-The judge's server uses a 32,768-token context instead of the preset's 65,536
-and disables the saved prompt-state cache instead of allowing the preset's
-8,192 MiB. This reduces the memory budget without changing the preset for
-Digest or disabling prompt reuse in the active slot. The judge still reasons
-and retains its 30-minute inference request timeout.
-
 **Three risks in how the judge reads its first answer token were checked against the code on
 2026-10-12, and one is still open.**
 
@@ -510,9 +506,8 @@ The plan-time guard counts them. The busiest runner judges
 `ceil(draw / runners) + ceil(known-answer pairs / runners)` pairs. With 150 drawn pairs
 and eight known-answer pairs on eight runners, that is 19 + 1 = 20 pairs. The guard still
 uses 110.98 seconds per pair from the earlier benchmark: an estimate of 2,220 seconds
-against the [Council work window](llm-council.md#the-clock-a-unit-stops-on-and-the-upload-that-runs-either-way),
-not a measurement of current Qwen fit. A file that does not load stops the
-night in the planning job, before any runner restores its weights.
+against the 10,500-second work window, not a measurement of current Qwen fit. A file that
+does not load stops the night in the planning job, before any runner restores its weights.
 
 The judge had never answered UNCLEAR on a real pair when the original set was chosen
 (2026-11-17). The aggregate agreement can move across revisions just because the case
@@ -784,6 +779,10 @@ a night nothing ran from one that ran and lost everything.
   reported is in no sum, so the four endings still add up to `pairs_dealt` on a night that
   lost one, and `runners_reported` against `runners_expected` says it was lost. The two
   rates come from the summed counts and never from averaging the runners' own rates.
+  `pairs_abandoned` includes both pairs left unstarted by the shard deadline and pairs
+  that timed out during inference. A timed-out pair contributes time, but no verdict
+  row, refusal or rate observation. Older rows count only the shard deadline and
+  are read unchanged.
   `canary_answers` holds the known-answer pairs' answers as one compact JSON text keyed by
   pair id, for example `{"same-1":["YES","YES",0.981023,0.993412,812,2]}`: the answer in
   file order, the answer swapped, the two first-token margins, the file-order call's prompt
@@ -1006,7 +1005,6 @@ nothing below 0.88 had been judged.
 | `draw.slice_overflow_factor` | 1.5 | Multiplier on each bucket's average per-slice share (`ceil((B / k) * factor)`) capping sibling absorption inside a bucket |
 | `draw.min_pairs_per_slice` | 3 | Target minimum planned pairs per slice in funded multi-slice buckets; smaller budgets coarsen slice steps while retaining the centers as edges when two slices fit |
 | `draw.thresholds_lookback_days` | 14 | How old the newest threshold-history row may be |
-| `server_overrides` | `--cache-ram: 0`, `--ctx-size: 32768` (preset if omitted) | Launch flags for the judge's server only |
 | `request_timeout_minutes` | 30 (preset if omitted) | Wait per inference POST, including a reasoning or verdict request. Template and tokenizer probes keep the preset's wait |
 | `diagnostics.cutoff` | 0.87 | Score compared with the sampled judge answers; does not change the draw or publication |
 | `diagnostics.score_bins` | 40 | Equal-width bins over the full pre-draw score pool |
@@ -1118,6 +1116,10 @@ lacks.
 completion exceeded the preset's 22.1-minute read timeout. The judge allows 30
 minutes per inference request without changing the shared preset, startup probes,
 or [Council's job deadline](llm-council.md#design-rationale-the-preamble-is-a-clock-not-a-bigger-bound).
+Both readings are required for a verdict, so a request timeout cannot turn a partial
+answer into evidence. Even if every pair on a shard times out, the shard leaves a
+header-only verdict file and a runner report for settlement. Other transport failures
+on drawn pairs still stop the shard.
 
 **Slices, because the judge's answer changes where it is read.** A single sample of the
 night would spend most of its pairs far below the lower threshold, where the answer is

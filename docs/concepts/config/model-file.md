@@ -44,20 +44,28 @@ allowed, but it must be explicit. Missing or invalid selections stop Council
 before work is prepared. Restore the previous judge pointer to roll back;
 neither edit changes `config/idhazh.json.models_file`.
 
+The judge may set `server_overrides` for context size and RAM cache. Council
+checks the selected judge's override before preparing work and uses the
+result for both its owned server and the judging client. An override replaces
+any equivalent short or long preset flag; writing both forms in the override
+is an error. Omission leaves the preset unchanged. Neither Digest, a different
+judge, nor an offline caller loading only the preset inherits this override.
+
+The content-similarity judge halves its Qwen 3.8 9B context from 65,536 to
+32,768 tokens and disables its RAM cache (8,192 MiB cap in the preset, 0 to
+disable for Council). These changes are expected to free memory on judging
+runners; the preset keeps its original context and cache values. The preset
+itself disables repacking and enables `draft-mtp`, explicitly setting the
+runtime's default maximum of three draft tokens. Repacking off is
+expected to avoid a second weight buffer on applicable CPUs; draft decoding
+is intended to improve throughput. Neither benefit has been measured for
+this judge configuration.
+
 Existing presets call the served entry `summarizer`. That is the preset's
 format, not a fallback to Digest, and the older optional `judge` block does not
 select Council weights. Use a preset that supports the judge's template,
 tokenizer, verdict grammar and selected-token probabilities and fits the
 Council runner. Model identity remains in the verdict history.
-
-An optional `server_overrides` object in the judge's file changes launch flags
-for that judge only. Each flag replaces the preset's spelling of the same
-option, including an alias or the opposing switch. Omission keeps the preset.
-Planning refuses conflicting spellings within the overrides, flags not
-declared by the pinned runtime, and overrides of the listener, weights,
-companion-file flags or context-shift policy. The native server and the
-judge's requests use the same effective flags; Digest still reads its preset
-unchanged.
 
 ### Design rationale
 
@@ -184,22 +192,14 @@ equivalent spelling, not a different setting.
 Shared setting and fingerprint readers derive aliases from the packaged
 [recorded server help](../../reference/ci-model-runtime.md#what-the-build-accepts-is-recorded-not-re-asked).
 They retain the existing recorded keys, including short fingerprint keys.
-In a preset's `server` block, config preflight refuses duplicate consumed
-aliases, even with equal values, and opposing consumed switches. Unknown
-unrelated preset flags remain the runtime's responsibility. Interpretation
-never rewrites the model's server block or argv.
+Config preflight refuses duplicate aliases, even with equal values, and
+opposing consumed switches. Unknown unrelated flags remain the runtime's
+responsibility. Interpretation never rewrites the model's server block or argv.
 
 The Ornith preset uses `--spec-type draft-mtp` so its built-in draft head
 can propose tokens for the main model to verify together. It uses the
 runtime's default draft length and needs no companion file or request
 sampling changes.
-
-The Qwen 3.8 9B Q5_K_M preset also enables its built-in draft head with
-`--spec-type draft-mtp` and explicitly keeps the pinned runtime's draft
-limit of three tokens (`--spec-draft-n-max 3`). Its `--no-repack` switch
-prevents a second weight buffer on AMX hosts, as described below. Reasoning
-stays enabled and its output cap remains 8,192 tokens. These settings do not
-establish a throughput gain.
 
 Earlier alias-blind recording could report long-spelled flags as
 `runtime-default` or omit an item setting. Corrected fingerprints may therefore

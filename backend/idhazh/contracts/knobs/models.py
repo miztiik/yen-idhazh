@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Final
 
-from pydantic import Field, StrictInt, StringConstraints, model_validator
+from pydantic import Field, model_validator
 
 from idhazh.contracts.base import (
     ChangelogEntry,
@@ -20,14 +20,6 @@ from idhazh.contracts.base import (
 from idhazh.contracts.knobs.removed import refuse_a_removed_knob
 
 COMPANION_PATH_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*$"
-
-ServerOverrides = dict[
-    Annotated[str, StringConstraints(strict=True, pattern=r"^-{1,2}[A-Za-z0-9][A-Za-z0-9-]*$")],
-    Annotated[str, StringConstraints(strict=True, pattern=r"^[^\x00]*$")]
-    | StrictInt
-    | Annotated[float, Field(strict=True, allow_inf_nan=False)]
-    | None,
-]
 
 
 class CompanionFile(Model):

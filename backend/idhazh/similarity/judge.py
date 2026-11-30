@@ -29,6 +29,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from math import exp
 from typing import Any, Final
+from urllib.error import URLError
 
 from idhazh import config
 from idhazh.contracts.base import fit_field
@@ -393,6 +394,25 @@ class _Meter:
 
     calls: int = 0
     longest: float = 0.0
+    seconds: float = 0.0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+
+    def record_seconds(self, seconds: float) -> None:
+        self.seconds += seconds
+        self.longest = max(self.longest, seconds)
+
+
+class PairTimeoutError(TimeoutError):
+    """A pair without both readings, carrying the cost already incurred."""
+
+    def __init__(self, meter: _Meter) -> None:
+        super().__init__("a pair's inference request timed out")
+        self.calls = meter.calls
+        self.prompt_tokens = meter.prompt_tokens
+        self.completion_tokens = meter.completion_tokens
+        self.decode_seconds = meter.seconds
+        self.decode_seconds_max = meter.longest
 
 
 def _metered(client: Client, meter: _Meter) -> Client:
@@ -412,9 +432,16 @@ def _metered(client: Client, meter: _Meter) -> Client:
         meter.calls += 1
         started = time.perf_counter()
         try:
-            return client(body)
-        finally:
-            meter.longest = max(meter.longest, time.perf_counter() - started)
+            reply = client(body)
+        except (TimeoutError, URLError) as error:
+            if isinstance(error, URLError) and not isinstance(error.reason, TimeoutError):
+                raise
+            meter.record_seconds(time.perf_counter() - started)
+            raise PairTimeoutError(meter) from error
+        meter.record_seconds(time.perf_counter() - started)
+        meter.prompt_tokens += reply.prompt_tokens
+        meter.completion_tokens += reply.completion_tokens
+        return reply
 
     return call
 
@@ -434,9 +461,9 @@ def judge_pair(
     happened to answer second would be two different measurements sharing one
     column.
 
-    **Both readings always run.** A first reading the grammar did not hold is
-    still a reading, and skipping the second over it would leave `decode_seconds`
-    - written on the row as both calls - silently holding one.
+    **A grammar refusal does not stop the second reading.** The first still counts
+    as a reading, and skipping the second would leave `decode_seconds` - written
+    on the row as both calls - silently holding one.
 
     **A null verdict agrees with nothing, including another null.** Two readings
     that both came back outside the grammar say the decoder came loose twice, and

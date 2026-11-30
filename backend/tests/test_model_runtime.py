@@ -158,14 +158,6 @@ def test_owned_startup_validates_the_named_bytes_before_launch(
     (MODELS_DIR / "mtp-model.gguf").write_bytes(COMPANION)
 
     with (
-        pytest.raises(ValueError, match="--port is owned by the native launcher"),
-        model_runtime.own_native_model(
-            root, models_file=selected, startup_seconds=1, server_overrides={"--port": 8080},
-        ),
-    ):
-        pytest.fail("an override may not change the listener")
-
-    with (
         pytest.raises(SystemExit, match="hashes"),
         model_runtime.own_native_model(root, models_file=selected, startup_seconds=1),
     ):

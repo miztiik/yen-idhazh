@@ -21,13 +21,13 @@ the room, and that judge is the one case being heard in it today.
 At the same-story draw's cap of 150 pairs, judging both orders takes 300
 readings. An [earlier benchmark](../../reference/benchmarks/what-a-judge-pair-costs.md)
 put a serial draw at 3 hours 56 minutes at the measured average pair cost,
-longer than the former 175-minute work window. That benchmark does not measure the
+longer than a shard's 175-minute work window. That benchmark does not measure the
 current Qwen preset.
 
 **The same draw is split across eight shards instead of four.** When Qwen
 shards missed their work deadline, widening the split reduced the largest
 share of the full draw from 38 to 19 pairs without changing the model, draw,
-or then-current job limit. It costs up to four more runner starts per date. This
+or 200-minute job limit. It costs up to four more runner starts per date. This
 reduces the work per shard; it does not guarantee that Qwen finishes within
 the window. The [inference timeout](how-the-content-similarity-judge-follows-its-thresholds.md#design-rationale)
 is a separate per-request clock.
@@ -37,7 +37,7 @@ is a separate per-request clock.
 The repository-authored `config/llm_council_job_timeouts.json` sets
 `planning_timeout_minutes` and `collection_timeout_minutes`. Both default to
 30 minutes for the entire job, including checkout and installation, not just
-the application step. The judging shard reads its own
+the application step. The judging shard still reads its separate 200-minute
 deadline from `config/llm_council.json`; it is not the planning or collection
 budget.
 
@@ -284,8 +284,7 @@ nothing.
 
 The council reads its own file through `CouncilConfig` and `config.load_council`.
 The shared loader also carries it as `Settings.council` and records its digest.
-The file holds the clocks, width, repair window and date floor. Its `version`
-records the UTC date of the last value change; older authored inputs can omit it.
+The file holds the clocks, width, repair window and date floor.
 `config/idhazh.json` refuses a `council` block and names the council file.
 
 ### Design rationale: the council owns its settings file
@@ -300,12 +299,12 @@ Every name has a file at `config/judges/<slug>.json`. The council validates only
 `lifecycle_status` and `runs_model` when reading the roster; both are required,
 with no default. An admitted model-running judge must also name a preset in
 `models_file`. That selection is validated before preparing work and bound to
-the invocation, including the preset digest, model ID and weights digest.
-Optional `server_overrides` are validated against the preset during planning
-and read again from the same revision by the shard. A model-free judge cannot
-declare a preset or overrides. An unselected judge's preset is not opened.
-Registration order is preserved, and a repeated name is refused by name.
-The [model file guide](../../concepts/config/model-file.md#council-selects-its-own-preset)
+the invocation, including the preset digest, model ID, weights digest and any
+judge-local `server_overrides`. Older selections with no override still parse
+as preset-only; no selection is reused across schema versions. A model-free
+judge cannot supply either setting. An unselected judge's preset is not opened.
+Registration order is preserved, and a repeated name is refused by name. The
+[model file guide](../../concepts/config/model-file.md#council-selects-its-own-preset)
 explains how the judge and Digest choose independently.
 
 Table B - judge status
@@ -633,19 +632,10 @@ an instant needs no config block and no config reader to stop on time, which is
 how a judge with neither can still be stopped - and how the clock is gated
 against a four-line fake instead of a model.
 
-The configured job timeout is 330 minutes, up from 200. Subtracting the
-13-minute preamble and 12-minute wrap-up reserve leaves 305 minutes for work,
-up from 175. The shard's work deadline falls around minute 318, leaving the
-12-minute reserve before the job times out. The configured timeout remains
-30 minutes below the platform's 360-minute limit, at which it kills the job
-regardless of configuration.
-
-**The same work window applies to a tenant's own fit check.**
-It reads the window from the same function the clock does rather than from a
-second copy of the subtraction. Until 2026-09-21 the check compared against the
-whole 200, so a draw that fit the bound and not the work was accepted at config
-load and cut off at runtime - the 25 minutes between the two is the gap that
-admitted it.
+The job limit is 330 minutes, up from 200 and 30 minutes below GitHub's 6 h
+ceiling. The 13-minute preamble and 12-minute wrap-up reserve are unchanged,
+so judging has 305 minutes instead of 175. The existing tenant fit check uses
+the same work window, not the whole job limit.
 
 ### Design rationale: the preamble is a clock, not a bigger bound
 
@@ -661,12 +651,10 @@ those four steps is about 12.1 minutes - provisioning 0.41, cache restore 0.63
 to 1.58, checksum verify 0.12, and a health poll bounded at 10 - so the default
 is 13, one minute above it.
 
-The longer timeout gives slow shards more time without cutting the draw or
-asking for more runners. In return, a slow or stalled shard can hold its runner
-for longer. The timeout remains a venue setting, not a projection from one
-judge's throughput. Each tenant's existing fit check still uses the shared
-work window; the longer timeout does not establish that the current model
-will finish a full draw.
+The longer job limit gives slow shards more time to finish without raising
+the pair budget or changing shard width. It is an upper bound on runner
+occupancy, not a throughput estimate or a guarantee that every pair finishes.
+The Council owns the limit; the tenant still owns its existing fit check.
 
 **Nothing in the council checks the instant it handed over.** Only the tenant
 knows what a unit of work is and where stopping leaves a readable result, so the

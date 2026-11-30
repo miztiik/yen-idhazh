@@ -27,12 +27,10 @@ def load_runtime(config_dir: Path | None = None) -> config.Settings:
     root = config.DEFAULT_CONFIG_DIR if config_dir is None else config_dir
     council = config.load_council(root)
     name = Path(JUDGE_FILE).stem
-    source = config.load_judge_model_source(council, name)
-    if source.models_file is None:
+    models_file = config.judge_model_source(council, name).models_file
+    if models_file is None:
         raise ValueError(f"config/{JUDGE_FILE} must declare a model to judge pairs")
-    return config.load(
-        root, models_file=source.models_file, server_overrides=source.server_overrides,
-    )
+    return config.load(root, models_file=models_file)
 
 
 def _refuse_a_version_that_is_not_a_past_date(version: str, *, file: str) -> None:

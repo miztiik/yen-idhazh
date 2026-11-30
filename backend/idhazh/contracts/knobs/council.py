@@ -5,12 +5,12 @@ from __future__ import annotations
 import keyword
 from enum import UNIQUE, StrEnum, verify
 from pathlib import Path
+from typing import Annotated
 
 from pydantic import Field, PrivateAttr, TypeAdapter, field_validator
 
 from idhazh.contracts.app_config import ModelsFile
 from idhazh.contracts.base import DateStamp, Model, Slug, TaskName
-from idhazh.contracts.knobs.models import ServerOverrides
 
 
 class CouncilTask(StrEnum):
@@ -43,11 +43,17 @@ class JudgeDeclaration(Model):
     runs_model: bool = Field(strict=True)
 
 
+ServerOverrides = dict[str, Annotated[int, Field(strict=True)]]
+
+
 class JudgeModelSource(Model):
-    """The explicit model preset and launch overrides read for a selected judge."""
+    """The preset and local launch settings read only when this judge is selected."""
 
     models_file: ModelsFile | None = None
-    server_overrides: ServerOverrides = Field(default_factory=dict)
+    server_overrides: ServerOverrides = Field(
+        default_factory=dict,
+        description="Judge-local context and RAM cache flags, using native server spellings.",
+    )
 
 
 class JudgeRefusalError(ValueError):
@@ -105,9 +111,9 @@ class CouncilConfig(Model):
         ge=1,
         le=350,
         description=(
-            "The job timeout for one judging shard, including setup and artifact upload. "
-            "The shard subtracts its preamble and wrap-up reserves to get its work window. "
-            "The platform kills jobs at six hours regardless of this setting."
+            "How long one judging shard may run before GitHub kills it. The preamble "
+            "and wrap-up reserve are part of this time, not extra time. The configured "
+            "limit stays below GitHub's 6 h job ceiling."
         ),
     )
     shard_preamble_minutes: int = Field(
@@ -205,11 +211,6 @@ class CouncilConfig(Model):
             "a list in source would make adding a judge a code change and would put a "
             "roster of who may exist back inside the venue."
         ),
-    )
-    version: DateStamp | None = Field(
-        default=None,
-        exclude_if=lambda value: value is None,
-        description="UTC date of the last value change in the committed Council config.",
     )
 
     @field_validator("judge_names")

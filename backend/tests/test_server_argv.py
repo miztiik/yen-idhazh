@@ -13,7 +13,6 @@ from support.paths import CONFIG_DIR
 from idhazh.contracts.knobs.models import COMPANION_PATH_PATTERN, CompanionFile, ModelsConfig
 from idhazh.fingerprint import DIGESTED_FLAGS, runtime_flags_spelling
 from idhazh.llm.server import SETTING_KEYS, server_argv, setting, window
-from idhazh.llm.server_flags import merge_server_overrides
 from utilities import model_refs
 
 pytestmark = pytest.mark.contract
@@ -130,26 +129,6 @@ def test_long_parallel_and_load_mode_record_without_rewriting_runtime_argv() -> 
 
 def test_short_context_spelling_supplies_the_same_window() -> None:
     assert setting({"-c": 4096}, "n_ctx") == window({"-c": 4096}) == 4096
-
-
-def test_overrides_replace_preset_aliases_and_switches_in_the_launch_and_fingerprint() -> None:
-    preset = {
-        "--ctx-size": 4096, "--cache-ram": 1024, "--cache-prompt": None, "--repack": None,
-    }
-    entry = ModelsConfig.model_validate(entry_with(server=preset)).summarizer
-    effective = merge_server_overrides(
-        entry.server,
-        {"-c": 2048, "-cram": 0, "--no-cache-prompt": None, "-nr": None, "--metrics": None},
-        companion_flags=frozenset(),
-    )
-    argv = server_argv(
-        binary=Path("llama-server"), weights=Path("weights.gguf"),
-        model=entry, server=effective, port=8080,
-    )
-    assert argv[8:] == ["-c", "2048", "-cram", "0", "--no-cache-prompt", "-nr", "--metrics"]
-    assert entry.server == preset
-    assert window(effective) == 2048
-    assert runtime_flags_spelling(effective)["-cram"] == "0"
 
 
 def test_every_consumed_spelling_in_recorded_help_reaches_its_existing_recorded_key() -> None:

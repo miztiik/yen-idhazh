@@ -17,7 +17,8 @@ from idhazh.council.model_selection import (
     verify_model,
 )
 from idhazh.council.selection import SelectedJudge, Selection
-from idhazh.llm.server import caches_the_prompt, window
+from idhazh.fingerprint import runtime_flags_spelling
+from idhazh.llm.server import server_argv, window
 from utilities import council_matrix, council_publish
 
 from ._config import copy_config
@@ -31,23 +32,21 @@ def test_judge_preset_is_independent_and_admission_binds_its_bytes(tmp_path: Pat
     (name,) = council.running()
     judge_file = root / "judges" / f"{name}.json"
     declaration = json.loads(judge_file.read_text(encoding="utf-8"))
-    digest = config.load(root)
-    digest_preset = digest.app.models_file
+    digest_preset = config.load_app(root).models_file
     alternate = "models/alternate-judge.json"
     other = json.loads((root / digest_preset).read_text(encoding="utf-8"))
     other["summarizer"].update(id="alternate-judge", sha256="0" * 64, declared_for="0" * 64)
     (root / alternate).write_text(json.dumps(other), encoding="utf-8")
 
     declaration["models_file"] = digest_preset
-    declaration.pop("server_overrides")
+    declaration.pop("server_overrides", None)
     judge_file.write_text(json.dumps(declaration), encoding="utf-8")
     same_model = bind_model(council, name)
-    assert same_model is not None and same_model.model_id == digest.models.summarizer.id
-    assert judge_settings.load_runtime(root).models.summarizer.server == digest.models.summarizer.server
+    assert same_model is not None and same_model.model_id == config.load(root).models.summarizer.id
+    assert not same_model.server_overrides
 
     declaration["models_file"] = alternate
-    context = window(other["summarizer"]["server"]) // 2
-    declaration["server_overrides"] = {"-c": context, "--no-cache-prompt": None}
+    declaration["server_overrides"] = {"-c": 1024, "-cram": 0}
     judge_file.write_text(json.dumps(declaration), encoding="utf-8")
     binding = bind_model(council, name)
     assert binding is not None and binding.weights_sha256 != same_model.weights_sha256
@@ -60,13 +59,28 @@ def test_judge_preset_is_independent_and_admission_binds_its_bytes(tmp_path: Pat
         tenant=name, status=council.declaration(name).lifecycle_status,
         dates=("2026-11-26",), shards=1, model=binding,
     )
-    verified = verify_model(council, selected)
-    assert verified is not None and verified.selection == binding
-    with use_model(root, verified):
-        admitted = load_admitted_settings().models.summarizer.server
-    assert admitted == settings.models.summarizer.server
-    assert window(admitted) == context and not caches_the_prompt(admitted)
-    assert config.load(root).models.summarizer.server == digest.models.summarizer.server
+    selected = SelectedJudge.model_validate_json(selected.model_dump_json())
+    assert verify_model(council, selected) == binding
+    with use_model(root, binding):
+        effective = load_admitted_settings().models.summarizer
+    assert window(effective.server) == 1024
+    assert runtime_flags_spelling(effective.server)["-cram"] == "0"
+    assert settings.models.summarizer.server == other["summarizer"]["server"]
+    argv = server_argv(
+        binary=Path("llama-server"), weights=Path("model.gguf"),
+        model=effective, server=effective.server, port=8080,
+    )
+    assert "--ctx-size" not in argv and "--cache-ram" not in argv
+    assert argv[argv.index("-c") + 1] == "1024"
+    assert argv[argv.index("-cram") + 1] == "0"
+
+    declaration["server_overrides"]["-c"] = 2048
+    judge_file.write_text(json.dumps(declaration), encoding="utf-8")
+    with pytest.raises(JudgeRefusalError, match="selected model differs"):
+        verify_model(council, selected)
+    declaration["server_overrides"]["-c"] = 1024
+    judge_file.write_text(json.dumps(declaration), encoding="utf-8")
+
     preset = root / binding.models_file
     preset.write_bytes(preset.read_bytes() + b"\n")
     with pytest.raises(JudgeRefusalError, match="selected model differs"):
@@ -77,6 +91,30 @@ def test_judge_preset_is_independent_and_admission_binds_its_bytes(tmp_path: Pat
     with pytest.raises(JudgeRefusalError, match="models_file"):
         bind_model(council, name)
     assert config.load(root).models.summarizer.id == same_model.model_id
+
+
+@pytest.mark.parametrize(
+    ("flags", "reason"),
+    [
+        ({"--cache-ram": "0"}, "valid integer"),
+        ({"--ctx-size": 1024, "-c": 1024}, "multiple spellings"),
+        ({"-c": 0}, "must be at least 1"),
+        ({"--port": 8000}, "cannot be set in server_overrides"),
+    ],
+)
+def test_model_admission_refuses_invalid_server_overrides(
+    tmp_path: Path, flags: dict[str, object], reason: str,
+) -> None:
+    root = copy_config(tmp_path)
+    council = config.load_council(root)
+    (name,) = council.running()
+    path = root / "judges" / f"{name}.json"
+    judge = json.loads(path.read_text(encoding="utf-8"))
+    judge["server_overrides"] = flags
+    path.write_text(json.dumps(judge), encoding="utf-8")
+
+    with pytest.raises(JudgeRefusalError, match=reason):
+        bind_model(council, name)
 
 
 def test_each_judge_has_its_own_repair_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

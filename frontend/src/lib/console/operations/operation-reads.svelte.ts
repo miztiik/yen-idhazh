@@ -4,6 +4,7 @@ import { COMPACT_PERIODS, type Period } from '../../data/compact-index';
 import type { CompactWriteRequest, CompactWriteTrack } from '../../data/compact-file-writes';
 import { compactWrites } from '../../data/ledger';
 import { readSession } from '../../data/read-session';
+import { partialCoverage } from '../../data/slice-shapes';
 import type { QueryStanding } from '../query-state';
 import {
 	councilRunsQuery,
@@ -33,6 +34,10 @@ const reportReaders = {
 	[liveTelemetryRunsQuery.name]: (range: Range) => sliceOnce(liveTelemetryRunsQuery, range)
 };
 
+function needsRetry(answer: Answer): boolean {
+	return answer !== 'pending' && (answer.state === 'unreachable' || ('coverage' in answer && partialCoverage(answer.coverage)));
+}
+
 export function useOperationReads(request: CompactWriteRequest) {
 	let pages = $state.raw(pending);
 	let liveTelemetry = $state.raw(pending);
@@ -45,7 +50,11 @@ export function useOperationReads(request: CompactWriteRequest) {
 		return reading ? [[period, reading.track] as const] : [];
 	})));
 	const writeAnswers = $derived(COMPACT_PERIODS.map((period): QueryStanding => packs[period] ?? 'pending'));
-	const answers = $derived([pages.answer, liveTelemetry.answer, council.answer, gardener.answer, ...writeAnswers]);
+	const answers = $derived([
+		...[pages.answer, liveTelemetry.answer, council.answer, gardener.answer].map((answer): QueryStanding =>
+			needsRetry(answer) ? { state: 'unreachable' } : answer),
+		...writeAnswers
+	]);
 	const busy = $derived(answers.includes('pending'));
 
 	function readReport(query: ReportQuery, publish: (next: OperationReading) => void) {
@@ -122,11 +131,11 @@ export function useOperationReads(request: CompactWriteRequest) {
 			readPacks(COMPACT_PERIODS.filter((period) => (tracks[period]?.issues.length ?? 0) > 0));
 		},
 		retry() {
-			if (pages.answer !== 'pending' && pages.answer.state === 'unreachable') {
+			if (needsRetry(pages.answer)) {
 				retryAsks([pagesPublicationsQuery]);
 				readPages();
 			}
-			if (liveTelemetry.answer !== 'pending' && liveTelemetry.answer.state === 'unreachable') {
+			if (needsRetry(liveTelemetry.answer)) {
 				retryAsks([liveTelemetryRunsQuery]);
 				readLiveTelemetry();
 			}

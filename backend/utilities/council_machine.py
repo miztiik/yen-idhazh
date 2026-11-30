@@ -12,10 +12,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from idhazh import config, run_context
-from idhazh.contracts.council_invocation import Cell
+from idhazh.contracts.council_invocation import Cell, SelectedModel
 from idhazh.contracts.knobs.council import CouncilTask
 from idhazh.council import performance, session
-from idhazh.council.model_selection import VerifiedModel, verify_model
+from idhazh.council.model_selection import verify_model
 from idhazh.council.selection import from_environment
 from idhazh.publication_paths import IntegrityError
 from idhazh.telemetry import machine_api, task_probe
@@ -34,17 +34,16 @@ def bounds(host: performance.Runner, repo: Path, config_root: Path) -> None:
 
 
 def run_judge(
-    host: performance.Runner, *, cell: Cell, model: VerifiedModel | None,
+    host: performance.Runner, *, cell: Cell, model: SelectedModel | None,
     config_root: Path, startup_seconds: float, command: list[str],
 ) -> int:
     if model is None:
         return subprocess.run(command, check=False).returncode
-    selected = model.selection
     with model_runtime.own_native_model(
-        config_root, models_file=selected.models_file, startup_seconds=startup_seconds,
+        config_root, models_file=model.models_file, startup_seconds=startup_seconds,
         server_overrides=model.server_overrides,
     ) as server:
-        if (server.model_id, server.weights_sha256) != (selected.model_id, selected.weights_sha256):
+        if (server.model_id, server.weights_sha256) != (model.model_id, model.weights_sha256):
             raise IntegrityError("the loaded native model differs from the Council selection")
         server.assert_owned()
         code = subprocess.run(command, check=False).returncode

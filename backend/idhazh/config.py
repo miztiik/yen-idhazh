@@ -59,7 +59,7 @@ from idhazh.contracts.knobs.gardener import (
     TaskPolicy,
     Window,
 )
-from idhazh.contracts.knobs.models import ModelsConfig, ServerOverrides
+from idhazh.contracts.knobs.models import ModelEntry, ModelsConfig
 from idhazh.contracts.knobs.windows import months_a_window_can_touch
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgerEntry, LedgersConfig
@@ -68,7 +68,7 @@ from idhazh.contracts.sources import Sources
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.watchlist import Watchlist
 from idhazh.llm.server import SETTING_KEYS, refuse_a_sampling_key_a_route_sets
-from idhazh.llm.server_flags import interpret_server_flags, merge_server_overrides
+from idhazh.llm.server_flags import interpret_server_flags, overlay_server_flags
 from idhazh.source_classification import bind_source_classification
 
 REPO_ROOT: Final = Path(__file__).resolve().parents[2]
@@ -170,34 +170,29 @@ def load_app(config_dir: Path) -> AppConfig:
     return AppConfig.from_json((config_dir / "idhazh.json").read_text(encoding="utf-8"))
 
 
-def parse_models(
-    models_file: str, text: str, *, server_overrides: ServerOverrides | None = None,
-) -> ModelsConfig:
+def parse_models(models_file: str, text: str) -> ModelsConfig:
     """Validate the preset selected by a caller's model pointer."""
     try:
         models = ModelsConfig.from_json(text)
     except ValidationError as error:
         raise ValueError(f"config/{models_file} is refused: {error}") from error
     refuse_a_model_nothing_could_run(models_file, models)
-    if not server_overrides:
-        return models
-    entry = models.summarizer
-    companion_flags = frozenset(one.flag for one in entry.companion_files if one.flag is not None)
-    effective = merge_server_overrides(
-        entry.server, server_overrides, companion_flags=companion_flags,
-    )
-    return models.model_copy(update={"summarizer": entry.model_copy(update={"server": effective})})
+    return models
 
 
-def load_models(
-    config_dir: Path, models_file: str, *, server_overrides: ServerOverrides | None = None,
-) -> ModelsConfig:
+def load_models(config_dir: Path, models_file: str) -> ModelsConfig:
     """Read a caller's named preset, never the app's pointer."""
     named = _MODEL_POINTER.validate_python(models_file)
-    return parse_models(
-        named, (config_dir / named).read_text(encoding="utf-8"),
-        server_overrides=server_overrides,
-    )
+    return parse_models(named, (config_dir / named).read_text(encoding="utf-8"))
+
+
+def model_with_server_overrides(
+    model: ModelEntry, overrides: Mapping[str, int] | None,
+) -> ModelEntry:
+    """Copy the served entry for one judge without mutating its shared preset."""
+    if not overrides:
+        return model
+    return model.model_copy(update={"server": overlay_server_flags(model.server, overrides)})
 
 
 def refuse_a_trial_case_named_for_a_claimed_root(app: AppConfig) -> None:
@@ -258,8 +253,8 @@ def load_judge_declarations(
     return declarations
 
 
-def load_judge_model_source(council: CouncilConfig, name: str) -> JudgeModelSource:
-    """Read model settings only for a selected judge."""
+def judge_model_source(council: CouncilConfig, name: str) -> JudgeModelSource:
+    """Read model settings from this selected judge's declaration, not a peer's."""
     declaration = council.declaration(name)
     relative = f"judges/{name}.json"
     if council.config_dir is None and not declaration.runs_model:
@@ -275,22 +270,18 @@ def load_judge_model_source(council: CouncilConfig, name: str) -> JudgeModelSour
         )
         if declaration.runs_model and source.models_file is None:
             raise ValueError("models_file is required for a model-running judge")
-        if not declaration.runs_model and JudgeModelSource.model_fields.keys() & raw.keys():
-            raise ValueError("a model-free judge cannot declare model settings")
+        if not declaration.runs_model and source.model_fields_set:
+            supplied = ", ".join(sorted(source.model_fields_set))
+            raise ValueError(f"{supplied} not allowed for a model-free judge")
         return source
     except (OSError, ValueError) as error:
         raise JudgeRefusalError(
-            name, f"config/{relative} models_file or server_overrides is refused"
+            name, f"config/{relative} model settings are refused: {error}",
         ) from error
 
 
-def load(
-    config_dir: Path = DEFAULT_CONFIG_DIR, *,
-    models_file: str | None = None, server_overrides: ServerOverrides | None = None,
-) -> Settings:
+def load(config_dir: Path = DEFAULT_CONFIG_DIR, *, models_file: str | None = None) -> Settings:
     """A fresh clone runs on the committed defaults; a missing file is a failure, not a default."""
-    if models_file is None and server_overrides:
-        raise ValueError("server_overrides require an explicit model preset")
     read = {name: (config_dir / name).read_text(encoding="utf-8") for name in _FILES}
     app = AppConfig.from_json(read["idhazh.json"])
     ledgers = _read_ledgers(read["ledgers.json"])
@@ -306,7 +297,7 @@ def load(
         source.read_text(encoding="utf-8") if models_file is None
         else source.read_bytes().decode("utf-8")
     )
-    models = parse_models(chosen, read[chosen], server_overrides=server_overrides)
+    models = parse_models(chosen, read[chosen])
     appearance = AppearanceConfig.from_json(
         (config_dir / _APPEARANCE_FILE).read_text(encoding="utf-8")
     )
