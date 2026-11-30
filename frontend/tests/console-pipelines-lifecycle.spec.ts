@@ -145,7 +145,10 @@ test('integrated actual canary smoke: narrow viewport, with cross-page navigatio
 	page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 	page.on('response', (response) => { if (response.status() === 404) missing.push(response.url()); });
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.addInitScript(() => localStorage.setItem('idhazh:console-window', '30'));
+	await page.addInitScript(() => {
+		Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' });
+		localStorage.setItem('idhazh:console-window', '30');
+	});
 	await page.goto('/console/');
 	await hydrated(page);
 	await settled(page);

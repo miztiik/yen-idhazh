@@ -1,6 +1,6 @@
 # What the Pipelines route draws
 
-**Last Updated**: 2026-11-17
+**Last Updated**: 2026-11-30
 
 Moved plots use the shared width observer and redraw in the CSS-pixel frame
 their panel actually occupies. Private date axes retain missing days as null,
@@ -8,8 +8,9 @@ not zero, so a settings change on a day without a reading still has its place.
 Private published-count panels keep their published-day window while native reads are pending.
 Native reads start independently; request epochs prevent late windows replacing
 the current one.
-Native record limitations sit after the failure plot. Published and packed
-reach are named beside the evidence that uses them.
+Partial reads qualify the affected reading up front: which dates are missing
+or unconfirmed and whether any displayed data is provisional. The bottom
+source disclosure lists the actual served dates, not the dates the route asked for.
 The retained run-square cut wording is tested on that actual component with
 independent capped and uncapped records; no item-ledger cut identities cross
 the native page's private manifest boundary.
@@ -43,12 +44,13 @@ The route has fourteen addressed panels, in this order: `at-a-glance`,
 `consoleKnobs()` and `routeConsole('pipelines')`, not from page data.
 
 The browser uses the declared queries in `console/queries/pipelines.ts` and the
-shared `routeReach`, four-argument `rangeFor` and `sliceOnce` lifecycle. Explicit
-groups in `console/pipelines/query-groups.ts` retain separate native endpoints. Failure
-mix, failed rules, item time split, stage timings,
-newest-run timeline and stated article ages read `item-health`. Writing cost
-reads the same article clocks but keeps a separate common endpoint with
-`summary-quality-evals`, as it did on Summaries. The removed
+shared [packed-to-live reader](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff).
+Failure mix, failed rules, item time split, stage timings, newest-run timeline
+and stated article ages follow the reach of `item-health`, which the digest
+workers record. Writing cost reads the same article clocks but stops at the
+common indexed end of item and evaluation records. It reads evaluation reach,
+not evaluation rows, names an evaluation cutoff when it shortens the window,
+and draws no cost when the evaluation end is unknown. The removed
 extraction panel no longer asks `summary-quality-evals`. Neither route load nor the browser reads telemetry CSV,
 `run-timeline`, `span-rollup` or a month inventory for these panels.
 The per-run percentile trend and newest-run slowest ranking use item-health
@@ -80,10 +82,10 @@ logarithmic drawing or its cumulative line.
 Before native answers arrive their frames reserve space, without bars, dates or
 numbers posing as readings. Failure-rule states are independent
 of the other item sections. Retry re-asks only failed queries; successful returned
-answers keep their own ranges. A retry keeps the original common endpoint; only
-a new preset starts a new window. The record notice uses the ledger's actual
-first day, not the first plotted day. Lost days, set-aside files, unknown cells,
-and recorded zero remain distinct.
+answers keep their own ranges. A retry keeps the original common endpoint when both required sources still
+reach it. Refresh starts a new read at the same preset. The record notice uses
+the ledger's actual first day, not the first plotted day. Lost days, set-aside
+files, unknown cells, and recorded zero remain distinct.
 
 The approved A1 contracts are wired: FailureList accepts identity-free failure rows
 with stage radios, StageTimings retains the complete settings/checker rule, and
@@ -129,9 +131,13 @@ current manifest to both record a finite size; a missing size is not zero.
 
 The approved item-time composition uses one complete, reconciling cohort for
 fetch, extract, summarize, faithfulness, the total and the signed gap. Summarize
-is counted once. Label, summary and visual-plan calls remain non-additive details,
-including timed counts and null readings. Positive unnamed gaps and negative
-overlap are averaged separately, so cancellation cannot hide overlap. The chart
+is counted once. Timing detail names a historical Label call only when the
+recorded kind says so. A separately timed visual-planning call uses the
+dedicated planning clock once, not the duplicate recorder slot. Historical
+planning estimates and clocks with unknown attribution stay separate from
+measured planning. Call details never add to stage or run totals. Positive
+unnamed gaps and negative overlap are averaged separately, so cancellation
+cannot hide overlap. The chart
 draws every positive duration, an adjacent overlap deduction and an elapsed-time
 marker; formatted readouts, cohort counts and exclusions explain the arithmetic.
 

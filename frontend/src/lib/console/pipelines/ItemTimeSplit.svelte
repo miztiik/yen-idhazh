@@ -34,14 +34,17 @@
 {#if split.recorded > 0}
 	<details class="console-disclosure" data-time-split-readings>
 		<summary class="console-summary">Clock exclusions and calls</summary>
-		<p>Calls are part of Summarize. The summary call includes the visual plan.</p>
+		<p>Call times are part of Summarize, not extra time. Historical planning estimates describe time within the summary call.</p>
 		{#each split.days.filter((day) => day.recorded > 0) as day (day.date)}
+			{@const calls = day.details.filter((part) => part.timed > 0)}
 			<p><time datetime={day.date}>{shortDate(day.date)} UTC</time>: {day.count} of {day.recorded} used; {day.missing} missing, {day.invalid} invalid, {day.inconsistent} inconsistent; {day.overlapping} with overlap.</p>
-			<dl>
-				{#each day.details as part (part.cell)}
-					<div><dt>{part.label}</dt><dd>{part.value === null ? 'No mean' : `${formatNumber(part.value / 1000, numberFormat, { si: false })} s`} ({part.timed} of {day.count} timed)</dd></div>
-				{/each}
-			</dl>
+			{#if calls.length > 0}
+				<dl>
+					{#each calls as part (part.cell)}
+						<div><dt>{part.label}</dt><dd>{part.value === null ? 'No mean' : `${formatNumber(part.value / 1000, numberFormat, { si: false })} s`} ({part.timed} of {day.count} timed)</dd></div>
+					{/each}
+				</dl>
+			{/if}
 		{/each}
 	</details>
 {/if}

@@ -14,10 +14,22 @@ export const DURATION_STAGES = [
 	['faithfulness_ms', 'Checking', SERIES_TOKENS.checking]
 ] as const;
 export const DURATION_DETAILS = [
-	['label_ms', 'Label call'],
-	['summary_ms', 'Summary call'],
-	['visual_plan_ms', 'Visual plan']
+	['label_ms', 'Label call', (row: Row) => row.label_kind === 'label' ? row.label_ms : null],
+	['summary_ms', 'Summary call', (row: Row) => row.summary_ms],
+	['visual_plan_ms', 'Visual planning', (row: Row) => row.visual_plan_ms_is_estimate === false ? row.visual_plan_ms : null],
+	['visual_plan_estimate', 'Visual planning (estimated)', (row: Row) => row.visual_plan_ms_is_estimate === true ? row.visual_plan_ms : null],
+	['visual_plan_unclassified', 'Visual planning (attribution not recorded)', (row: Row) =>
+		typeof row.visual_plan_ms_is_estimate !== 'boolean' ? row.visual_plan_ms : null]
 ] as const;
+
+function callClock(value: Row[string] | undefined): number | null {
+	const ms = finiteCell(value);
+	return ms !== null && ms >= 0 ? ms : null;
+}
+
+export function callClocks(row: Row) {
+	return DURATION_DETAILS.map(([cell, label, read]) => ({ cell, label, ms: callClock(read(row)) }));
+}
 
 /** Stages an older row has no clock for because the step did not exist yet. The
  * item spent no time there, so a missing clock reads as zero; for every other
@@ -77,9 +89,8 @@ export function durationCohort(rows: readonly Row[], calendar: readonly string[]
 			overlap: mean(cohort.map((item) => Math.max(0, -item.gap))),
 			signedGap: mean(cohort.map((item) => item.gap)),
 			overlapping: cohort.filter((item) => item.gap < 0).length,
-			details: DURATION_DETAILS.map(([cell, label]) => {
-				const values = cohort.map((item) => finiteCell(item.row[cell]));
-				const recorded = values.filter((value): value is number => value !== null && value >= 0);
+			details: DURATION_DETAILS.map(([cell, label, read]) => {
+				const recorded = cohort.flatMap(({ row }) => callClock(read(row)) ?? []);
 				return { cell, label, timed: recorded.length,
 					value: recorded.length === cohort.length ? mean(recorded) : null };
 			})

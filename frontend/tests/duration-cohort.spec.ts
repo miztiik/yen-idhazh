@@ -8,14 +8,16 @@ import type { Row } from '../src/lib/data/ledger';
 function clock(extra: Row = {}): Row {
 	return { date: '2026-09-01', fetch_ms: 1, extract_ms: 2, summarize_ms: 6,
 		faithfulness_ms: 1, item_total_ms: 10, stage_gap_ms: 0,
-		label_ms: 3, summary_ms: 3, visual_plan_ms: 1, ...extra };
+		label_kind: 'label', label_ms: 3, summary_ms: 3, visual_plan_ms: 1,
+		visual_plan_ms_is_estimate: true, ...extra };
 }
 
 test('summarization is counted once; its calls are non-additive detail', () => {
 	const result = durationCohort([clock()], ['2026-09-01']);
 	expect(result.series.map((series) => series.points[0].value)).toEqual([1, 2, 0, 6, 1, 0]);
 	expect(result.meanMs).toBe(10);
-	expect(result.days[0].details.map((detail) => detail.value)).toEqual([3, 3, 1]);
+	expect(result.days[0].details.filter(({ timed }) => timed > 0).map(({ label, value }) => [label, value]))
+		.toEqual([['Label call', 3], ['Summary call', 3], ['Visual planning (estimated)', 1]]);
 	expect(result.series.map((series) => series.label)).not.toContain('Label call');
 	expect(result.days[0]).toMatchObject({ count: 1, recorded: 1, missing: 0, invalid: 0, inconsistent: 0 });
 });
@@ -58,11 +60,21 @@ test('missing and non-reconciling clocks are counted explicitly and excluded fro
 	expect(result.series.map((series) => series.points[0].value)).toEqual([1, 2, 0, 6, 1, 0]);
 });
 
-test('an unknown call detail does not change the stage cohort or become a zero', () => {
-	const result = durationCohort([clock(), clock({ label_ms: null })], ['2026-09-01']);
-	expect(result.count).toBe(2);
-	expect(result.days[0].details[0]).toMatchObject({ timed: 1, value: null });
-	expect(result.days[0].details[1]).toMatchObject({ timed: 2, value: 3 });
+test('a mixed day keeps the measured and estimated plan separate without counting either as a Label call', () => {
+	const result = durationCohort([
+		clock(),
+		clock({ label_kind: 'visual_plan', label_ms: 0, visual_plan_ms: 0, visual_plan_ms_is_estimate: false }),
+		clock({ label_kind: null, label_ms: 8, visual_plan_ms: null, visual_plan_ms_is_estimate: null })
+	], ['2026-09-01']);
+	expect(result.count).toBe(3);
+	expect(result.meanMs).toBe(10);
+	expect(result.days[0].details.filter(({ timed }) => timed > 0).map(({ label, timed, value }) => [label, timed, value]))
+		.toEqual([['Label call', 1, null], ['Summary call', 3, 3],
+			['Visual planning', 1, null], ['Visual planning (estimated)', 1, null]]);
+	const measured = durationCohort([
+		clock({ label_kind: 'visual_plan', label_ms: 2, visual_plan_ms: 0, visual_plan_ms_is_estimate: false })
+	], ['2026-09-01']);
+	expect(measured.days[0].details.find(({ cell }) => cell === 'visual_plan_ms')).toMatchObject({ timed: 1, value: 0 });
 });
 
 test('recorded zero draws elapsed at zero; an absent day has no mean or marker', () => {
