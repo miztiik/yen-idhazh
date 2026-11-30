@@ -28,6 +28,8 @@ import { formatNumber, type NumberFormatConfig } from '../../number-format';
 export interface SeriesPoint {
 	date: string;
 	value: number | null;
+	/** Offset an isolated mark within its date column, as a fraction of its bandwidth. */
+	columnOffset?: number;
 	/** The band drawn behind the line on this day, from `low` to `high`. The
 	 * series must name both edges in `spreadLabels`. */
 	spread?: { low: number; high: number };
@@ -40,6 +42,7 @@ export interface SpreadLabels {
 }
 
 type SeriesLineStyle = 'step' | 'step-guide' | 'points';
+type SeriesMarker = 'filled' | 'open';
 
 export interface SeriesInput {
 	label: string;
@@ -47,6 +50,8 @@ export interface SeriesInput {
 	points: readonly SeriesPoint[];
 	/** Held readings step at the next observation; simultaneous readings may use points only. */
 	lineStyle?: SeriesLineStyle;
+	/** Mark neighbouring readings as well as isolated ones when there is room. */
+	marker?: SeriesMarker;
 	/** A paint of the series' own in place of its token: a step of an ordered
 	 * ramp, which is a mix of a token and not a token. */
 	fill?: string;
@@ -117,7 +122,8 @@ export interface SeriesLine {
 	path: string;
 	points: PlacedPoint[];
 	spread: string;
-	dashed?: boolean;
+	dotted?: boolean;
+	marker?: SeriesMarker;
 }
 
 export interface SeriesBar {
@@ -210,6 +216,10 @@ function byDay(series: readonly SeriesInput[]): Map<string, number | null>[] {
 				throw new Error(`"${point.date}" is not a UTC date written YYYY-MM-DD or a year written YYYY.`);
 			}
 			if (days.has(point.date)) throw new Error(`"${entry.label}" has two readings for ${point.date}.`);
+			if (point.columnOffset !== undefined && (entry.lineStyle !== 'points' ||
+				!Number.isFinite(point.columnOffset) || Math.abs(point.columnOffset) > 0.5)) {
+				throw new Error(`"${entry.label}" needs a points-only offset within its date column.`);
+			}
 			days.set(point.date, point.value !== null && Number.isFinite(point.value) ? point.value : null);
 		}
 		return days;
@@ -356,6 +366,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 				.defined((value) => value !== null)
 				.x((_, at) => columns[at])
 				.y((value) => axis.scale(value as number));
+			const byDate = new Map(entry.points.map((point) => [point.date, point]));
 			const points = row.flatMap((value, at) =>
 				value === null
 					? []
@@ -363,19 +374,18 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 							{
 								date: dates[at],
 								value,
-								x: columns[at],
+								x: columns[at] + (byDate.get(dates[at])?.columnOffset ?? 0) * band.bandwidth(),
 								y: axis.scale(value),
 								alone: pointsOnly || ((row[at - 1] ?? null) === null && (row[at + 1] ?? null) === null)
 							}
 						]
 			);
-			const byDate = new Map(entry.points.map((point) => [point.date, point.spread]));
-			const spread = area<string>().curve(curve).defined((date) => byDate.get(date) !== undefined)
+			const spread = area<string>().curve(curve).defined((date) => byDate.get(date)?.spread !== undefined)
 				.x((_, at) => columns[at])
-				.y0((date) => axis.scale(byDate.get(date)?.low ?? 0))
-				.y1((date) => axis.scale(byDate.get(date)?.high ?? 0))(dates) ?? '';
+				.y0((date) => axis.scale(byDate.get(date)?.spread?.low ?? 0))
+				.y1((date) => axis.scale(byDate.get(date)?.spread?.high ?? 0))(dates) ?? '';
 			return { label: entry.label, token: entry.token, path: pointsOnly ? '' : draw(row) ?? '', points,
-				spread, ...(entry.lineStyle === 'step-guide' ? { dashed: true } : {}) };
+				spread, marker: entry.marker, ...(entry.lineStyle === 'step-guide' ? { dotted: true } : {}) };
 		});
 		return { frame: box, dates, columns, bandwidth: band.bandwidth(), step: band.step(), ticks, axis, stacked: false, overlaid: false, lines, bars: [], joins: [], ...metadata, rules: rules.map((named) => ({ ...named, y: axis.scale(named.at) })) };
 	}

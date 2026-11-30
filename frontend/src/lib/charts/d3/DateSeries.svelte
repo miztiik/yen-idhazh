@@ -332,10 +332,13 @@
 					{#each geometry.lines as series (series.label)}
 						{#if series.path}
 							<path d={series.path} fill="none" stroke="var({series.token})" stroke-width={LINE}
-								stroke-dasharray={series.dashed ? '3 3' : undefined} data-series-line={series.label} />
+								stroke-dasharray={series.dotted ? '1 3' : undefined} data-series-line={series.label} />
 						{/if}
-						{#each series.points.filter((point) => point.alone) as point (point.date)}
-							<circle cx={point.x} cy={point.y} r={DOT} fill="var({series.token})" data-series-day={point.date} />
+						{#each series.points.filter((point) => point.alone || (series.marker && geometry.step >= 2 * DOT)) as point (point.date)}
+							<circle cx={point.x} cy={point.y} r={DOT}
+								fill={series.marker === 'open' ? 'none' : `var(${series.token})`}
+								stroke={series.marker === 'open' ? `var(${series.token})` : undefined}
+								data-series-day={point.date} data-series-point={series.label} />
 						{/each}
 					{/each}
 				{/if}

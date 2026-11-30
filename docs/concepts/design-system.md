@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-11-30
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -43,7 +43,10 @@ is not a category fill. Absence keeps its reserved neutral. Green, amber and
 red express a declared status, not an ordinary measured length or count.
 The [available-memory scale](console-design/the-mark-shapes-a-panel-may-reach-for.md#a-mark-with-two-named-ends-is-not-a-range-mark-and-it-says-which-end-is-which)
 uses a separate, labelled dark-red-to-green scale for one continuous quantity,
-not status categories. Confidence and movement retain their own roles.
+not status categories. Summary prompt use and room use their own green and
+orange, with a dotted red slot limit. Those marks distinguish token counts
+and a limit, not a verdict on a prompt. Confidence and movement retain their
+own roles.
 
 | Token family | Meaning |
 | --- | --- |

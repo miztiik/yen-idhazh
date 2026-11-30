@@ -71,6 +71,7 @@ def test_real_css_producer_substitutes_nondefault_style_without_changing_reader_
     )
     style = AppearanceConfig.model_validate_json(fixture.read_text(encoding="utf-8")).console_style
     style.colors.dark.judge_draw_lower = "#57bda5"
+    style.colors.dark.chart_context_room = "#fb923c"
     rendered = frontend(style.model_dump(mode="json"))
     assert rendered["style"] == style.model_dump(mode="json")
     css = rendered["css"]
@@ -80,6 +81,7 @@ def test_real_css_producer_substitutes_nondefault_style_without_changing_reader_
     assert "--color-bg:" not in reader
     assert "--chart-measure:" not in reader
     assert "--chart-memory-" not in reader
+    assert "--chart-context-" not in reader
     assert "--judge-draw-" not in reader
     assert "--operation-" not in reader
     assert "--color-bg: #1a1a18;" in operator
@@ -92,6 +94,7 @@ def test_real_css_producer_substitutes_nondefault_style_without_changing_reader_
     assert f"--chart-measure: {style.colors.light.chart_measure};" in operator
     assert f"--chart-measure: {style.colors.dark.chart_measure};" in operator
     assert "--chart-memory-high: #286c48;" in operator
+    assert "--chart-context-room: #fb923c;" in operator
     assert "--judge-draw-lower: #57bda5;" in operator
     assert f"--operation-written: {style.colors.light.operation_written};" in operator
     assert f"--operation-deferred: {style.colors.dark.operation_deferred};" in operator

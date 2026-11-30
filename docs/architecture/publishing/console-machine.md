@@ -1,6 +1,6 @@
 # What the Hardware route draws
 
-**Last Updated**: 2026-11-26
+**Last Updated**: 2026-11-30
 
 `/console/machine/` asks what machine the work actually got and how much
 resource headroom that work left.
@@ -126,7 +126,7 @@ Membership and order live in `config/console/machine.json`.
 | Where the time went | `slower-on-same-work` | One dated seconds reading for a fixed typical article on one reference machine |
 | How close we are to the limits | `closest-to-memory` | Dated articles ranked by minimum available memory, least GiB first |
 | | `memory-held` | Existing memory split and overlapping process brackets, for the newest day |
-| | `context-headroom` | Largest observed prompt share and daily p90 capacity bars, separated by configured slot size |
+| | `context-headroom` | Largest observed prompt share and a daily prompt, room and slot limit chart |
 | What the model spends | `article-cost` | Three measured ranges over the chosen window, each with its own unit and sample |
 | | `prompt-reuse` | Summary and label calls on the same UTC calendar, with cached and fresh prompt tokens as shares and dashed settings changes on their actual dates |
 | | `read-against-written` | Two run-sequence token lines; Run total or actual Median per article over one paired cohort, with measured/recorded coverage |
@@ -196,13 +196,15 @@ with the larger total breaking ties. Capacity is printed beside each article.
 
 The summary prompt chart pairs positive `summary_input_tokens` with
 `n_ctx_configured / n_parallel` from the same item-health row. The first bar
-shows the highest individual share, its UTC date and capacity. Each distinct
-slot size gets dated bars on the same token scale. On each UTC day the
-nearest-rank p90 (`ceil(0.9 * count)`) is computed within that capacity. The
-stack shows prompt used inside the slot, neutral room before reply, and any
-excess beyond the dashed capacity line. Multiple slot sizes on one day are
-never averaged. Matched and recorded prompt counts qualify gaps; a prompt
-whose settings are absent still counts as a recorded prompt.
+shows the highest individual share, its UTC date and capacity. The daily
+nearest-rank p90 (`ceil(0.9 * count)`) is computed within each slot size.
+Prompt use is green with filled points, room before reply is orange with open
+points, and slot capacity is a dotted red step. Room stops at zero when use
+reaches the limit, but use itself can draw above it. A mixed day shows each
+slot's marks together, ordered by size within the date, without connecting
+them or claiming a cutover time. The readout shows all of that day's cohorts
+and their matched counts. Missing settings break the lines; those prompts
+still count toward the recorded total.
 
 Capacity does not establish extraction cuts or completed replies. The disclosure retains
 the logarithmic distribution of positive summary prompt counts (even when
@@ -381,6 +383,11 @@ standing for measured zero; a previous successful run substituted for the
 newest refused run; lost-state claims derived from a fetch failure.
 
 ## Design rationale
+
+The prompt chart keeps room as its own trace so a smaller slot can be told
+apart from a larger prompt. Capacity-specific stacks hid that difference
+behind a panel break. The shared scale also keeps an over-limit prompt
+visible instead of clipping it at the limit.
 
 The hypothetical runner-price panel and its editable controls are permanently
 absent, without a hidden or relocated replacement. This loses hypothetical

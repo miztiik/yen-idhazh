@@ -210,6 +210,7 @@
         "rule": "#dbd7cc", "rule_strong": "#b7b0a1", "accent": "#0c756f",
         "accent_hover": "#095e59", "on_accent": "#fffffe", "focus": "#0c756f",
         "selected": "#ddeceb", "chart_axis": "#b7b0a1", "chart_grid": "#dbd7cc", "chart_measure": "#496688",
+        "chart_context_used": "#207641", "chart_context_room": "#bf600c", "chart_context_limit": "#ba3345",
         "judge_draw_lower": "#286f67", "judge_draw_middle": "#75779e", "judge_draw_upper": "#b9437a",
         "chart_memory_low": "#98263d", "chart_memory_high": "#286c48",
         "operation_written": "#287a58", "operation_deferred": "#a66e14", "operation_failed": "#c74459",
@@ -221,6 +222,7 @@
         "rule": "#3a3a33", "rule_strong": "#575449", "accent": "#6cc8bf",
         "accent_hover": "#95dad1", "on_accent": "#132823", "focus": "#6cc8bf",
         "selected": "#273e39", "chart_axis": "#575449", "chart_grid": "#3a3a33", "chart_measure": "#9eb8d4",
+        "chart_context_used": "#70d592", "chart_context_room": "#ffad55", "chart_context_limit": "#f9736c",
         "judge_draw_lower": "#65bca8", "judge_draw_middle": "#929ac4", "judge_draw_upper": "#ec90be",
         "chart_memory_low": "#b44d56", "chart_memory_high": "#5aad7c",
         "operation_written": "#52c99e", "operation_deferred": "#e2aa47", "operation_failed": "#ed7785",
@@ -467,5 +469,5 @@
     "movement_good_light": "#2f6f5e",
     "surface_tint_alpha": 0.07
   },
-  "version": "2026-11-27"
+  "version": "2026-11-30"
 }
