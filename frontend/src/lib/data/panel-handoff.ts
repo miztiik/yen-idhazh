@@ -9,6 +9,7 @@ import type { PageKeeper, WantedFile } from './page-keeper';
 import { siteKeepsFrom } from './site-window';
 import { appendSpan, compactDays, dayWasLost, firstNamed, newestHeld, newestNamed, shiftDay } from './slice';
 import { dataPath, dataVersion, LOG_PREFIX, readPanelSlice, readSlice, RANGED_PERIODS } from './slice-reader';
+import { checkedTokenDeviationOptions, TOKEN_HISTORY_COLUMNS, type TokenDeviationOptions } from './token-deviation-query';
 import {
 	checkedRequest, isDay, type DateStamp, type DaySpan, type LedgerName, type PanelIssue,
 	type PanelIssueSpan, type PanelSource, type SliceOptions, type SliceResult
@@ -107,6 +108,7 @@ function planPacked(
 export function panelHandoff(stagedKeeper: PageKeeper, sources: PanelSources): {
 	reach(ledger: LedgerName): Promise<LedgerReach>;
 	slice(ledger: LedgerName, options: SliceOptions): Promise<SliceResult>;
+	tokenDeviations(from: DateStamp, to: DateStamp, options: TokenDeviationOptions): Promise<SliceResult>;
 } {
 	const { live: liveKeeper, archive: openArchive, maxTailDays, maxFiles, maxBytes } = sources;
 	function eligible(ledger: LedgerName): boolean {
@@ -263,16 +265,22 @@ export function panelHandoff(stagedKeeper: PageKeeper, sources: PanelSources): {
 		};
 	}
 
+	async function slice(ledger: LedgerName, options: SliceOptions, tokenHistory?: TokenDeviationOptions) {
+		if (liveKeeper === undefined || !eligible(ledger)) return readSlice(stagedKeeper, ledger, options, tokenHistory);
+		const request = checkedRequest(options);
+		const handoff = await resolve(ledger, liveKeeper);
+		return readPanelSlice(stagedKeeper, ledger, request, handoff.span(request), tokenHistory);
+	}
+
 	return {
 		async reach(ledger) {
 			if (liveKeeper === undefined || !eligible(ledger)) return readReach(stagedKeeper, ledger);
 			return (await resolve(ledger, liveKeeper)).reach;
 		},
-		async slice(ledger, options) {
-			if (liveKeeper === undefined || !eligible(ledger)) return readSlice(stagedKeeper, ledger, options);
-			const request = checkedRequest(options);
-			const handoff = await resolve(ledger, liveKeeper);
-			return readPanelSlice(stagedKeeper, ledger, request, handoff.span(request));
+		slice: (ledger, options) => slice(ledger, options),
+		async tokenDeviations(from, to, options) {
+			checkedTokenDeviationOptions(options);
+			return slice('item-health', { columns: TOKEN_HISTORY_COLUMNS, from, to }, options);
 		}
 	};
 }

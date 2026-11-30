@@ -19,7 +19,7 @@ export type { MergeDay };
  *
  * The two published-grouping reads are both at build time. Their entire span
  * is already in the document. The observations below them use the browser's
- * packed ledger reader and do not come through this loader.
+ * live-aware ledger reader and do not come through this loader.
  *
  * The first is one day file for each published day inside the widest span the
  * window control offers. The day payload is the biggest file the build reads and
@@ -33,7 +33,7 @@ export type { MergeDay };
  * config file that raised it.
  *
  * The second is the packed hand marks inside their own reach, which ends on the
- * same day as every window here, plus one published day per distinct date they
+ * newest published day, plus one published day per distinct date they
  * name. The bound is the reach and not the archive, and the days it opens sit
  * outside the window preset - so it has an entry of its own in
  * `docs/concepts/growing-reads.md`.
@@ -41,7 +41,7 @@ export type { MergeDay };
 export async function load() {
 	const console = consoleConfig();
 	const widestDays = Math.max(...console.window_presets);
-	// Every window on this route ends on the site's newest published day.
+	// Published grouping and the holdout reach use the site's published dates.
 	const day = windowDay();
 	const merges: MergeDay[] = publishedDates(undefined, widestDays)
 		.sort()
@@ -89,7 +89,7 @@ export async function load() {
 		},
 		// How many date labels the day axis may carry - `chart.tick_density`.
 		chart: chartConfig(),
-		// The day every window on this route ends on: the site's newest published day.
+		// The published merge viewport fallback when the build included no merge days.
 		windowDay: day
 	};
 }

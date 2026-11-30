@@ -22,7 +22,7 @@
 	const choice = useWindowChoice();
 	const windowDays = $derived(choice.days);
 	const publishedWindow = $derived(windowFromDates(data.merges.map((day) => day.date), windowDays));
-	const viewport = $derived(publishedWindow ?? windowOfDays(data.windowDay, windowDays, 'right'));
+	const publishedViewport = $derived(publishedWindow ?? windowOfDays(data.windowDay, windowDays, 'right'));
 	const markNotes = $derived(judgementEvidence(data.holdout.read, data.holdout.reach, data.holdout.reach));
 	const markSpan = $derived.by(() => {
 		const { read, reach } = data.holdout;
@@ -41,13 +41,13 @@
 	<title>Judgement &mdash; Console &mdash; {data.ui.site_title}</title>
 </svelte:head>
 
-<JudgeObservations {viewport} {windowDays} group={observations} {rules} knobs={console} chart={data.chart}>
-	{#snippet published(ready, busy)}
-		<WindowControlSource route="judgement" days={windowDays} {presets} {ready} {busy} {sourceNotes} onChange={choice.select} />
+<JudgeObservations {windowDays} group={observations} {rules} knobs={console} chart={data.chart}>
+	{#snippet published(ready, busy, sourceStatus)}
+		<WindowControlSource route="judgement" days={windowDays} {presets} {ready} {busy} {sourceNotes} {sourceStatus} onChange={choice.select} />
 		<PanelGroup id={grouping.id} title={grouping.title} panels={grouping.panels.length}>
 			{#each grouping.panels as id (id)}
 				{#if id === 'merged-stories'}
-					<MergedStoriesPanel days={data.merges} {viewport}
+					<MergedStoriesPanel days={data.merges} viewport={publishedViewport}
 						height={console.chart_height} width={console.chart_width}
 						tickDensity={data.chart.tick_density} readoutMaxShare={data.chart.readout_max_share} />
 				{:else if id === 'holdout-margin'}

@@ -26,6 +26,6 @@
 			{/if}
 		</div>
 		<p class="notes">{view.drawn} of {view.complete} candidates with five parts that add to their selection score are drawn; {view.hidden} more lie below this list. {view.incomplete} of {view.count} identified candidates lack a complete, additive score. {view.unknownIdentity} newest-day rows lack an item identity or numeric run suffix. Authority already contains tier, feed weight and reliability; those factors are not extra parts.</p>
-		{#each notes as note}<p class="notes">{note}</p>{/each}
 	</RecordFrame>
+	{#each notes as note}<p class="notes">{note}</p>{/each}
 </VoicesPanel>

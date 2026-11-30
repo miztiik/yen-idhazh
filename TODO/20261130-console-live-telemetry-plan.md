@@ -36,11 +36,11 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 1 | Close the packed-to-live handoff | - | A | DONE | console-telemetry-handoff | - | - |
 | 2 | Draw Hardware prompt cache by call kind | 1 | B | DONE | hardware-prompt-cache | - | Hardware prompt cache |
 | 3 | Put source dates and refresh in one place | 2 | C | DONE | console-source-notes-refresh | - | Console source notes and refresh |
-| 4 | Use live evidence across Hardware | 3 | D | PENDING | - | - | - |
+| 4 | Use live evidence across Hardware | 3 | D | DONE | hardware-live-evidence | - | Hardware live evidence |
 | 5 | Use live evidence across Pipelines | 3 | D | PENDING | - | - | - |
-| 6 | Use live evidence across Summaries | 3 | D | PENDING | - | - | - |
-| 7 | Use live article evidence in Voices | 3 | D | PENDING | - | - | - |
-| 8 | Use live judge evidence in Judgement | 3 | D | PENDING | - | - | - |
+| 6 | Use live evidence across Summaries | 3 | D | DONE | summaries-live-evidence | - | Summaries live evidence |
+| 7 | Use live article evidence in Voices | 3 | D | DONE | voices-live-evidence | - | Voices live evidence |
+| 8 | Use live judge evidence in Judgement | 3 | D | DONE | judgement-live-evidence | - | Judgement live evidence |
 | 9 | Use live Council and Gardener reports in Operations | 3 | D | DONE | operations-live-reports | - | Operations live reports |
 
 ## 2. Row 1 - Close the packed-to-live handoff
@@ -110,7 +110,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 ## 5. Row 4 - Use live evidence across Hardware
 
 - **Scope:** Enable live source reach and slices for the remaining Hardware readings while keeping genuine joins and token-history comparisons valid.
-- **Files touched:** `frontend/src/routes/console/machine/+page.svelte`, `frontend/src/lib/console/queries/machine.ts`, `frontend/src/lib/console/machine/query-groups.ts`, `frontend/src/lib/data/ledger.ts`, `frontend/src/lib/console/queries/token-deviations.ts`, `frontend/tests/console-machine-data.spec.ts`, `frontend/tests/console-machine-split.spec.ts`, `docs/architecture/publishing/console-machine.md`, `docs/architecture/publishing/which-console-surfaces-follow-the-window-and-which-say-why-not.md`.
+- **Files touched:** `frontend/src/routes/console/machine/+page.svelte`, `frontend/src/lib/console/queries/machine.ts`, `frontend/src/lib/console/machine/query-groups.ts`, `frontend/src/lib/console/machine/records.ts`, `frontend/src/lib/console/machine/PlatformMixPanel.svelte`, `frontend/src/lib/data/ledger.ts`, `frontend/src/lib/data/panel-handoff.ts`, `frontend/src/lib/data/slice-reader.ts`, `frontend/src/lib/console/queries/token-deviations.ts`, `frontend/tests/console-machine-data.spec.ts`, `frontend/tests/console-machine-split.spec.ts`, `frontend/tests/live-telemetry.spec.ts`, `frontend/tests/console-machine-journey.spec.ts`, `backend/tests/contracts/test_panel_queries.py`, `tests/fixtures/console/machine/articleCostHostsQuery.json`, `tests/fixtures/console/machine/slowerMachinesQuery.json`, `docs/architecture/publishing/console-machine.md`, `docs/architecture/publishing/which-console-surfaces-follow-the-window-and-which-say-why-not.md`.
 - **Acceptance gates:** Local: select `console-machine-data.spec.ts` and `console-machine-split.spec.ts`; exercise independent item coverage, lagging host and count records, exact-attempt serving enrichment and fixed-history flags. Inspect Hardware and one cross-page smoke with missing data in the integrated browser. CI: selected application and site gates.
 - **Oracle:** With newer item rows than host/count rows, the article memory, context and token readings reach the newer day, but no host absence, CPU comparison or run count claims complete joined evidence for it. This cannot infer measurements for an unfinished or unreported job.
 

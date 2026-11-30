@@ -1,9 +1,10 @@
-/** Keep one fixed-span token assessment from the staged browser data door. */
+/** Keep one fixed-span token assessment from the live-aware item record. */
 import { readSession } from '../../data/read-session';
-import { isDay, type Row, type SliceResult } from '../../data/slice-shapes';
+import { isDay, partialCoverage, type Row, type SliceResult } from '../../data/slice-shapes';
 import type { TokenDeviationOptions } from '../../data/token-deviation-query';
 import type { ReadWriteMetric } from '../route-console';
 import { panelSourceNotes, type SourceNote } from '../source-notes';
+import { evidenceOf } from '../voices/record';
 import type { Range } from './window';
 
 export interface TokenAssessment {
@@ -32,6 +33,7 @@ export interface TokenHistory {
 	readings: readonly TokenAssessment[];
 	incomplete: boolean;
 	sourceNotes?: readonly SourceNote[];
+	gaps?: readonly string[];
 }
 
 function assessment(row: Row): TokenAssessment {
@@ -69,13 +71,16 @@ export function tokenDeviationsOnce(range: Range, options: TokenDeviationOptions
 	if (held?.key === key && held.session === session) return held.answer;
 	const answer = import('../../data/ledger').then(({ tokenDeviations }) =>
 		tokenDeviations(range.from, range.to, options)).then((result): TokenHistory => {
-		if (result.state === 'missing' || result.state === 'unreachable') {
+		const incomplete = partialCoverage(result.coverage) || ('lostDays' in result && (
+			result.lostDays.length > 0 || Object.keys(result.setAside).length > 0 ||
+			result.first > range.from || result.through === null || result.through < range.to
+		));
+		if (result.state === 'missing' || result.state === 'unreachable' || incomplete) {
 			if (held?.answer === answer) held = null;
 		}
 		return {
 			state: result.state, readings: result.state === 'ok' ? result.rows.map(assessment) : [],
-			incomplete: 'lostDays' in result && (result.lostDays.length > 0 || Object.keys(result.setAside).length > 0),
-			sourceNotes: panelSourceNotes('item-health', result, range)
+			incomplete, sourceNotes: panelSourceNotes('item-health', result, range), gaps: evidenceOf(result, range)
 		};
 	}).catch((error: unknown) => {
 		if (held?.answer === answer) held = null;

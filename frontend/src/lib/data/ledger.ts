@@ -13,7 +13,7 @@ import { panelHandoff } from './panel-handoff';
 import { renewReadSession } from './read-session';
 import { readSlice } from './slice-reader';
 import { questionReader } from './question-reader';
-import { TOKEN_HISTORY_COLUMNS, type TokenDeviationOptions } from './token-deviation-query';
+import type { TokenDeviationOptions } from './token-deviation-query';
 import { fetchLedgerCatalog, type LedgerCatalog } from './ledger-catalog';
 import type { QueryEngine } from './slice-query';
 import type { AskOptions, AskResult, Column, DateStamp, LedgerName, SliceOptions, SliceResult, SpanCost } from './slice-shapes';
@@ -131,9 +131,7 @@ export function createLedgerReader(
 		compactPeriod: (ledger, period, covers, limits) => keepUntilSettled(writeReader().period(ledger, period, covers, limits)),
 		slice: (ledger, options, live = false) => keepUntilSettled(live
 			? panelReader().slice(ledger, options) : readSlice(keeper(), ledger, options)),
-		tokenDeviations: (from, to, options) => keepUntilSettled(readSlice(keeper(), 'item-health', {
-			columns: TOKEN_HISTORY_COLUMNS, from, to
-		}, options)),
+		tokenDeviations: (from, to, options) => keepUntilSettled(panelReader().tokenDeviations(from, to, options)),
 		ledgerReach: (ledger, live = false) => keepUntilSettled(live ? panelReader().reach(ledger) : readReach(keeper(), ledger)),
 		ask: (options) => readAsk(compactKeeper(), options, liveKeeper()),
 		askCost: (ledgers, from, to) => readAskCost(compactKeeper(), ledgers, from, to, false, liveKeeper()),

@@ -3,6 +3,7 @@
 	import { FEED_STATE_WORDS, ARTICLE_STATE_WORDS } from './feeds-failed';
 	import TileStrip from '../../charts/d3/TileStrip.svelte';
 	import { recordEmptyState } from '../../charts/d3/empty';
+	import { plural } from '../../format';
 	let { view, width, height, tileMinPx, readoutMaxShare, minAttempts }: {
 		view: ReturnType<typeof feedsFailed>; width: number; height: number; tileMinPx: number; readoutMaxShare: number; minAttempts: number;
 	} = $props();
@@ -26,7 +27,7 @@
 		<ol class="sources" data-feeds="table" data-feeds-drawn={view.sources.length} data-feeds-hidden={view.hidden}>
 			{#each view.sources as source (source.sourceId)}
 				<li data-failed-source={source.sourceId}>
-					<p>{source.sourceId}: {source.fired} failed days</p>
+					<p>{source.sourceId}: {plural(source.fired, 'failed day', 'failed days')}</p>
 					<p class="notes">Feed</p>
 					<TileStrip geometry={source.feed} empty={recordEmptyState('quiet')} name="feed-{source.sourceId}" label="{source.sourceId} feed failures" {width} {height} {tileMinPx} showAxis={false} readout={source.feedRecords} {readoutMaxShare} stateWords={FEED_STATE_WORDS}/>
 					<p class="notes">{source.feedEnding}</p>

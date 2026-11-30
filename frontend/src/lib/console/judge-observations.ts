@@ -6,7 +6,7 @@ import type { RuleChange } from '../charts/d3/model-rule';
 import { formatNumber, MAX_SIGNIFICANT_DIGITS, type NumberFormatConfig } from '../number-format';
 import { compareRuns } from './queries/shared';
 import type { Range } from './queries/window';
-import type { Answer } from './voices/record';
+import { unavailableDaysOf, type Answer } from './voices/record';
 
 export interface JudgeIdentity {
 	readonly date: string;
@@ -46,7 +46,7 @@ export function latestJudgeReadings(rows: readonly Row[]): ReadonlyMap<string, J
 			latest.set(identity.date, { identity, cells });
 		}
 	}
-	if (unidentified > 0) console.warn(`[judgement] ${unidentified} packed threshold-history rows had no usable date, run and attempt.`);
+	if (unidentified > 0) console.warn(`[judgement] ${unidentified} threshold-history rows had no usable date, run and attempt.`);
 	return latest;
 }
 
@@ -77,16 +77,18 @@ export function matchesJudgeAttempt(row: Row, identity: JudgeIdentity): boolean 
 	return row.date === identity.date && row.run_id === identity.run && row.attempt === identity.attempt;
 }
 
-export function selectedJudgeDate(calendar: readonly string[], held: string | null, readings: ReadonlyMap<string, JudgeReading>): string {
+export function selectedJudgeDate(calendar: readonly string[], held: string | null, readings: ReadonlyMap<string, JudgeReading>): string | null {
 	if (held !== null && calendar.includes(held)) return held;
-	return calendar.findLast((date) => readings.has(date)) ?? calendar[calendar.length - 1]!;
+	return calendar.findLast((date) => readings.has(date)) ?? calendar.at(-1) ?? null;
 }
 
-export function judgeDayAbsence(date: string, answer: Answer, reach: LedgerReach | null): string {
+export function judgeDayAbsence(
+	date: string | null, answer: Answer, reach: LedgerReach | null, unrecorded = 'Not recorded.'
+): string {
 	if (answer === 'pending') return 'Loading chart data...';
-	if (answer.state === 'unreachable' || ('lostDays' in answer && answer.lostDays.includes(date))) return 'Did not arrive.';
-	if (answer.state === 'missing' || (reach?.state === 'ok' && date > reach.through)) return 'Not published yet.';
-	return 'Not recorded.';
+	if (answer.state === 'unreachable' || (date !== null && unavailableDaysOf(answer, [date]).length > 0)) return 'Did not arrive.';
+	if (answer.state === 'missing' || (date !== null && reach?.state === 'ok' && date > reach.through)) return 'Not published yet.';
+	return unrecorded;
 }
 
 export function judgeNumber(value: unknown): number | null {

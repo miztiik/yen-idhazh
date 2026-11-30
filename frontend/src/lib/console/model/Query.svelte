@@ -5,12 +5,13 @@
 	import EmptyState from '../../charts/d3/EmptyState.svelte';
 	import { recordEmptyState } from '../../charts/d3/empty';
 	import { modelSlice } from './slice';
-	import { noRecordSentence, setAsideSentence } from '../recording';
+	import { evidenceOf } from '../voices/record';
 	import type { TimeWindow } from '$lib/charts/viewport';
 	import { rangeBounds } from '../window-coverage';
 	import { panelSourceNotes, type SourceNote } from '../source-notes';
 	import { registerSourceNotes } from '../window-slot';
 	import { readSession } from '../../data/read-session';
+	import { partialCoverage } from '../../data/slice-shapes';
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
 
 	let { queries, reach, common, preset, presets, retry, height, width, name, onAnswer, children }: {
@@ -22,7 +23,9 @@
 	} = $props();
 	let rows = $state.raw<Row[][]>([]);
 	let range = $state<Range | null>(null);
+	let servedWindow = $state<TimeWindow | null>(null);
 	let panelState = $state<'loading' | 'ready' | 'quiet' | 'missing' | 'unreachable'>('loading');
+	let partial = $state(false);
 	let notes = $state<string[]>([]);
 	let sourceNotes = $state.raw<SourceNote[]>([]);
 	registerSourceNotes('model', () => sourceNotes);
@@ -37,6 +40,8 @@
 		panelState = 'loading';
 		rows = [];
 		range = null;
+		servedWindow = null;
+		partial = false;
 		notes = [];
 		sourceNotes = [];
 		onAnswer(name, 'pending');
@@ -53,17 +58,17 @@
 			panelState = worst.state === 'ok' ? 'ready' : worst.state;
 			const selected = results.find((r) => 'from' in r.selected)?.selected;
 			range = selected !== undefined && 'from' in selected ? selected : null;
+			const coverage = 'coverage' in worst ? worst.coverage : undefined;
+			const start = coverage?.served[0]?.from;
+			const end = coverage?.served.at(-1)?.to;
+			servedWindow = coverage === undefined ? rangeBounds(range)
+				: start === undefined || end === undefined ? null : { start, end };
+			partial = partialCoverage(coverage);
 			rows = answers.map((answer) => 'rows' in answer ? answer.rows : []);
 			sourceNotes = results.flatMap(({ answer, selected }, index) =>
 				panelSourceNotes(asked[index].ledger, answer, 'from' in selected ? selected : null));
-			notes = results.flatMap(({ answer, selected }, index) => {
-				if ((answer.state !== 'ok' && answer.state !== 'quiet') || !('rows' in answer) || !('from' in selected)) return [];
-				const lines: string[] = [];
-				if (answer.lostDays.length) lines.push(noRecordSentence('This record', answer.lostDays, (days) => `these figures do not show ${days}`));
-				const aside = setAsideSentence('This record', asked[index].ledger, answer.setAside, 'these figures');
-				if (aside !== null) lines.push(aside);
-				return lines;
-			});
+			notes = results.flatMap(({ answer, selected }) =>
+				evidenceOf(answer, 'from' in selected ? selected : null));
 		});
 		return () => { current = false; };
 	});
@@ -73,7 +78,10 @@
 	data-query-state={panelState} data-query-asked={range?.asked} data-window-days={range?.days}
 	data-range-from={range?.from} data-range-to={range?.to}>
 	{#if panelState === 'ready' || panelState === 'quiet'}
-		<WindowCoverage span={rangeBounds(range)} {common} />
+		<WindowCoverage span={servedWindow} {common} />
+	{/if}
+	{#if partial}
+		<p data-record-note data-model-partial><strong>Partial record.</strong> {notes.join(' ')}</p>
 	{/if}
 	{#if panelState === 'ready'}
 		{#if range !== null}
@@ -82,5 +90,7 @@
 	{:else}
 		<EmptyState drawing={recordEmptyState(panelState)} {height} {width} {name} label={name} />
 	{/if}
-	{#each notes as note}<p data-record-note>{note}</p>{/each}
+	{#if !partial}
+		{#each notes as note}<p data-record-note>{note}</p>{/each}
+	{/if}
 </div>

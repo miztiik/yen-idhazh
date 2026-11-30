@@ -21,7 +21,7 @@
 		calendar: readonly string[];
 		windowDays: number;
 		readings: ReadonlyMap<string, JudgeReading>;
-		selected: string;
+		selected: string | null;
 		detail: Row | null;
 		trialDraws?: ReadonlyMap<string, Row> | null;
 		historyState: PanelState;
@@ -56,7 +56,7 @@
 		const reading = readings.get(date);
 		return reading === undefined ? null : judgeCoverage(reading.cells);
 	}));
-	const picked = $derived(calendar.indexOf(selected));
+	const picked = $derived(selected === null ? -1 : calendar.indexOf(selected));
 	const chosen = $derived(counts[picked] ?? null);
 	const outcomes = $derived(trialDraws === null ? null : calendar.map((date) => {
 		const reading = readings.get(date);
@@ -122,7 +122,7 @@
 				{:else if chosen?.drawn != null}
 					<strong>{exact(chosen.drawn)} drawn.</strong> {detail ? judgeStatus(detail.sample_status, SAMPLE_STATUS) : dayNote}
 				{:else}
-					<strong>{longDate(selected)}:</strong> {detail ? judgeStatus(detail.sample_status, SAMPLE_STATUS) : dayNote}
+					{#if selected !== null}<strong>{longDate(selected)}:</strong> {/if}{detail ? judgeStatus(detail.sample_status, SAMPLE_STATUS) : dayNote}
 				{/if}
 				{#if chosen?.binary != null} {exact(chosen.binary)} agreed YES or NO.{/if}
 				{#if reported !== null && expected !== null} {exact(reported)} of {exact(expected)} runners reported.{/if}

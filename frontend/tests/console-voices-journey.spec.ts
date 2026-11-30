@@ -1,6 +1,12 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { LIVE_INDEX_STAMP, type LiveIndex } from '../src/lib/data/live-index';
 import { expect, test } from './support/browser';
+import { buildRows, serveToPage } from './support/ledger-lifecycle';
 
 test('Voices keeps its failures-only preview usable without article rows or JavaScript', async ({ page, browser }) => {
+	await page.addInitScript(() => Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' }));
 	await page.goto('/console/voices/');
 	const failures = page.locator('[data-console-panel-id="feeds-failed"]');
 	await expect(failures.getByRole('heading', { name: 'Feed failures', exact: true })).toBeVisible();
@@ -30,4 +36,77 @@ test('Voices keeps its failures-only preview usable without article rows or Java
 	} finally {
 		await scriptless.close();
 	}
+});
+
+test('Voices advances article panels without moving the paired feed comparison or claiming a missing live day', async ({ page, context }, info) => {
+	const packed = '2026-08-20';
+	const live = '2026-08-22';
+	const row = (date: string, sourceId: string, itemId: string, fetchMs: number) => ({
+		date, source_id: sourceId, run_id: `${date}-1`, item_id: itemId, url_key: itemId, stage: 'fetch',
+		outcome: 'failed', code: 'http_server_error', http_status: 503, source_form: 'article', tier: 1,
+		fetch_ms: fetchMs, fetch_connect_ms: 20, fetch_ttfb_ms: 30, robots_ms: 10, retry_total_ms: 0, retry_count: 0,
+		source_words_before_cap: 300, source_words: 200,
+		selection_score: 1, authority_score: 1, tier_score: 1, feed_weight: 1, feed_reliability: 1,
+		recency_bonus: 0, lens_bonus: 0, watchlist_bonus: 0, carriage_step: 0
+	});
+	const siteRoot = info.outputPath('voices-staged');
+	const liveRoot = info.outputPath('voices-live');
+	await buildRows(siteRoot, 'item-health', [{ covers: packed, rows: [row(packed, 'canary-steady', 'packed-candidate', 100)] }]);
+	await buildRows(liveRoot, 'item-health', [{ covers: live, rows: [row(live, 'live-source', 'live-candidate', 300)] }]);
+	const [year, month, day] = live.split('-');
+	const bytes = await readFile(join(liveRoot, 'compact', 'item-health', 'daily', year, month, `${day}.parquet`));
+	const generated = `${live}T12:00:00Z`;
+	const manifest: LiveIndex = {
+		version: LIVE_INDEX_STAMP, generated_at_utc: generated, max_tail_days: 7,
+		ledgers: { 'item-health': { compact_through: packed, days: [
+			{ covers: live, rows: 1, bytes: bytes.length, file_sha256: createHash('sha256').update(bytes).digest('hex') }
+		] } }
+	};
+	let filePresent = true;
+	let manifestReads = 0;
+	const privateReads: string[] = [];
+	page.on('request', (request) => {
+		const path = new URL(request.url()).pathname;
+		if (/\/state\/(?:raw|compact|live)\/feed-health(?:\/|-state\/)/.test(path)) privateReads.push(path);
+	});
+	await serveToPage(context, siteRoot, 'item-health');
+	await context.addInitScript(() => Object.defineProperty(globalThis, '__LIVE_BASE_URL__', { value: `${location.origin}/voices-fixture` }));
+	await page.route('**/voices-fixture/state/live/index.json', (route) => {
+		manifestReads++;
+		return route.fulfill({ json: manifest });
+	});
+	await page.route(`**/voices-fixture/state/live/item-health/${year}/${month}/${day}.parquet?*`, (route) =>
+		filePresent ? route.fulfill({ body: bytes }) : route.fulfill({ status: 404 }));
+
+	await page.goto('/console/voices/');
+	const panel = (id: string) => page.locator(`[data-console-panel-id="${id}"]`);
+	const failures = panel('feeds-failed');
+	await expect(failures.getByText('Live snapshot unavailable for 21 Aug 2026 UTC: no index lists those dates.')).toBeVisible();
+	await page.locator('[data-window-preset="1"]').click();
+	const compared = failures.locator('[data-chart-name="articles-canary-steady"] [data-tile-state]');
+	await expect(compared).toHaveAttribute('aria-label', `${packed}: fetch failures, 1`);
+	await expect(failures.locator('[data-failed-source="live-source"]')).toHaveCount(0);
+	await expect(failures.locator('[data-feed-reliability]')).toHaveAttribute('data-feed-checked', '4');
+	await expect(failures.getByText('Article fetches on 22 Aug 2026 UTC are awaiting feed reads. The last observed feed read was on 20 Aug 2026 UTC.')).toBeVisible();
+	await expect(panel('fetch-time').locator('[data-lede]')).toContainText('live-source is slowest');
+	await expect(panel('source-cuts').locator('[data-lede]')).toContainText('live-source lost text');
+	await expect(panel('why-chosen').getByText('live-candidate', { exact: true }).first()).toBeVisible();
+
+	const dates = page.locator('[data-console-data-dates]');
+	await dates.locator('summary').press('Enter');
+	await expect(dates.locator('[data-source-kind="live"]')).toHaveText('Provisional live data: 22 Aug 2026 UTC (item-health).');
+	await expect(dates.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
+	const build = await dates.locator('[data-site-build-time]').getAttribute('datetime');
+	const before = manifestReads;
+	filePresent = false;
+	await dates.getByRole('button', { name: 'Refresh telemetry' }).press('Enter');
+	await expect(panel('why-chosen').getByText('Live snapshot unavailable for 22 Aug 2026 UTC: the file did not arrive.')).toBeVisible();
+	await expect(failures.getByText('Live snapshot unavailable for 22 Aug 2026 UTC: the file did not arrive.')).toBeVisible();
+	await expect(failures.getByText(/awaiting feed reads/)).toHaveCount(0);
+	await expect(compared).toHaveAttribute('aria-label', `${packed}: fetch failures, 1`);
+	await expect(dates.locator('[data-source-kind="live"], [data-live-snapshot]')).toHaveCount(0);
+	await expect(dates.locator('[data-site-build-time]')).toHaveAttribute('datetime', build!);
+	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '1');
+	expect(manifestReads).toBe(before + 1);
+	expect(privateReads).toEqual([]);
 });

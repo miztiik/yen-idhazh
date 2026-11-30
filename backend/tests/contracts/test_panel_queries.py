@@ -110,7 +110,7 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     "scoreCostQuery": ("date", "score_ms"),
     "summaryLengthQuery": ("date", "run_id", "model_id", "summary_words", "compression"),
     "slowerMachinesQuery": (
-        "date", "run_id", "machine_job", "machine_pipeline_name", "machine_task_name", "machine_shard",
+        "date", "run_id", "attempt", "machine_job", "machine_pipeline_name", "machine_task_name", "machine_shard",
         "cpu_model", "prefill_ms", "input_tokens", "cached_tokens", "decode_ms", "output_tokens",
     ),
     "platformMixQuery": (
@@ -131,7 +131,8 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     "contextHeadroomQuery": ("date", "summary_input_tokens", "n_ctx_configured", "n_parallel", "truncation_cap_tokens"),
     "articleCostQuery": ("date", "run_id", "attempt", "machine_job", "machine_pipeline_name", "machine_task_name", "machine_shard", "item_index", "item_total_ms", "cpu_busy_pct", "prefill_ms", "decode_ms", "llama_rss_bytes"),
     "articleCostHostsQuery": (
-        "version", "date", "run_id", "attempt", "job", "pipeline_name", "task_name", "shard", "cpu_logical_processors",
+        "version", "date", "run_id", "attempt", "job", "pipeline_name", "task_name", "shard",
+        "cpu_model", "l3_cache_bytes", "cpu_logical_processors",
         *LEGACY_HOST_INPUT_COLUMNS,
     ),
     "promptReuseQuery": (

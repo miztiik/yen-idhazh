@@ -1,10 +1,18 @@
 /** One native Summaries journey and independent real-ledger transport boundaries, not a presentation matrix. */
-import { expect, test } from './support/door-page';
+import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { expect, test } from './support/door-page';
 import { buildLedger, buildRows, serveToPage } from './support/ledger-lifecycle';
+import { LIVE_INDEX_STAMP, type LiveIndex } from '../src/lib/data/live-index';
 
 const panelIds = ['model-cards', 'model-throughput', 'item-cost', 'call-ending', 'faithfulness',
 	'score-cost', 'summary-length'];
+
+test.beforeEach(async ({ context }) => {
+	await context.addInitScript(() => Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '', configurable: true }));
+});
 
 test('the integrated Summaries route reads the native record and keeps all panels in declared order', async ({ page }) => {
 	await page.goto('/console/model/');
@@ -42,6 +50,122 @@ test('the integrated Summaries route reads the native record and keeps all panel
 	expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 	await page.locator('a[href*="/console/machine/"]').first().click();
 	await expect(page).toHaveTitle(/Hardware/);
+});
+
+test('live item cost reaches past the shared evaluation endpoint and refreshes the same preset', async ({ page, context }, info) => {
+	const itemsFirst = '2026-08-20';
+	const evaluationsFirst = '2026-08-21';
+	const commonEnd = '2026-08-22';
+	const itemEnd = '2026-08-23';
+	const staged = info.outputPath('summaries-staged');
+	const live = info.outputPath('summaries-live');
+	const replacement = info.outputPath('summaries-refreshed');
+	const items = {
+		run_id: 'summary-run', model_id: 'summary-model',
+		prefill_ms: 1000, decode_ms: 2000, input_tokens: 100, cached_tokens: 20, output_tokens: 20,
+		label_input_tokens: 20, label_cached_tokens: 0, summary_finish_reason: 'length', label_finish_reason: 'stop'
+	};
+	const evaluations = {
+		run_id: 'first-evaluation', model_id: 'summary-model',
+		hhem: 0.8, hhem_delta: 0, score_ms: 2000, summary_words: 30, compression: 0.3
+	};
+	await buildLedger(staged, { ledger: 'item-health', pinned: itemsFirst, days: [{ ago: 0, rows: 1 }], columns: items });
+	await buildLedger(staged, { ledger: 'summary-quality-evals', pinned: evaluationsFirst,
+		days: [{ ago: 0, rows: 1 }], columns: evaluations });
+	await buildLedger(live, { ledger: 'item-health', pinned: itemEnd,
+		days: [{ ago: 2, rows: 1 }, { ago: 1, rows: 1 }, { ago: 0, rows: 1 }], columns: items });
+	await buildLedger(live, { ledger: 'summary-quality-evals', pinned: commonEnd,
+		days: [{ ago: 0, rows: 2 }], columns: {
+			...evaluations, run_id: 'next-evaluation', hhem: 0.9, score_ms: 5000, summary_words: 50
+		} });
+	await buildLedger(replacement, { ledger: 'item-health', pinned: itemEnd, days: [{ ago: 0, rows: 2 }], columns: items });
+	await serveToPage(context, staged, 'item-health');
+	await serveToPage(context, staged, 'summary-quality-evals');
+
+	async function liveDay(root: string, ledger: string, covers: string, rows: number) {
+		const [year, month, day] = covers.split('-');
+		const bytes = await readFile(join(root, 'compact', ledger, 'daily', year, month, `${day}.parquet`));
+		return { path: `/summaries-live-fixture/state/live/${ledger}/${year}/${month}/${day}.parquet`, bytes,
+			entry: { covers, rows, bytes: bytes.length, file_sha256: createHash('sha256').update(bytes).digest('hex') } };
+	}
+	const early = await liveDay(live, 'item-health', evaluationsFirst, 1);
+	const shared = await liveDay(live, 'item-health', commonEnd, 1);
+	let newest = await liveDay(live, 'item-health', itemEnd, 1);
+	const score = await liveDay(live, 'summary-quality-evals', commonEnd, 2);
+	let generated = `${itemEnd}T12:00:00Z`;
+	let incomplete = true;
+	await context.addInitScript(() => Object.defineProperty(globalThis, '__LIVE_BASE_URL__', {
+		value: `${location.origin}/summaries-live-fixture`
+	}));
+	await page.route('**/summaries-live-fixture/state/live/**', (route) => {
+		const path = new URL(route.request().url()).pathname;
+		if (path.endsWith('/index.json')) {
+			const manifest: LiveIndex = { version: LIVE_INDEX_STAMP, generated_at_utc: generated, max_tail_days: 7,
+				ledgers: {
+					'item-health': { compact_through: itemsFirst, days: [early.entry, shared.entry, newest.entry] },
+					'summary-quality-evals': { compact_through: evaluationsFirst, days: [score.entry] }
+				} };
+			return route.fulfill({ json: manifest });
+		}
+		const file = [early, shared, newest, score].find((entry) => entry.path === path);
+		if (file === undefined) throw new Error(`Unexpected live file request: ${path}`);
+		return route.fulfill({ body: incomplete && file === score ? file.bytes.subarray(0, -1) : file.bytes });
+	});
+
+	await page.goto('/console/model/');
+	await page.locator('[data-window-preset="7"]').click();
+	const query = (id: string) => page.locator(`[data-model-query="${id}"]`);
+	const itemCost = query('item-cost');
+	const itemRows = itemCost.locator('[data-item-cost-rows]');
+	await expect(itemCost).toHaveAttribute('data-range-from', itemsFirst);
+	await expect(itemCost).toHaveAttribute('data-range-to', itemEnd);
+	await expect(itemRows).toHaveAttribute('data-item-cost-rows', '4');
+	await expect(itemCost.locator('[data-coverage-exception]')).toContainText('Later records');
+	for (const id of ['model-throughput', 'call-ending', 'faithfulness', 'score-cost', 'summary-length']) {
+		const panel = query(id);
+		const evaluation = ['faithfulness', 'score-cost', 'summary-length'].includes(id);
+		await expect(panel).toHaveAttribute('data-range-from', evaluation ? evaluationsFirst : itemsFirst);
+		await expect(panel).toHaveAttribute('data-range-to', commonEnd);
+		if (evaluation) {
+			await expect(panel.locator('[data-model-partial]')).toContainText(
+				'Partial record. Live snapshot unavailable for 22 Aug 2026 UTC: the file could not be read.');
+			await expect(panel.locator('[data-coverage-exception]')).toHaveAttribute('data-range-to', evaluationsFirst);
+		}
+	}
+	await expect(query('model-throughput').locator(`[data-candle][data-date="${commonEnd}"]`).first()).toBeVisible();
+	await expect(query('call-ending').locator('[data-lede]')).toHaveText('3 cutoffs in 6 reported endings');
+	await expect(query('faithfulness').locator('[data-lede]')).toHaveText('80% median faithfulness');
+	await expect(query('faithfulness').locator('[data-model-rule-empty="faithfulness"]')).toContainText('the saved part of this window');
+
+	const dates = page.locator('.console-route-content + [data-console-data-dates]');
+	await dates.locator('summary').press('Enter');
+	const liveSources = dates.locator('[data-source-kind="live"]');
+	await expect(liveSources.filter({ hasText: 'summary-quality-evals' })).toHaveCount(0);
+	await expect(liveSources.filter({ hasText: 'item-health' }).and(dates.locator(`[data-range-to="${itemEnd}"]`))).toHaveCount(1);
+	await expect(dates.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
+	const buildTime = await dates.locator('[data-site-build-time]').getAttribute('datetime');
+	const cards = page.locator('[data-model-cards]');
+	await expect(cards.locator('[data-model-cards-note]')).toContainText(`Newest recorded day: ${itemsFirst} UTC.`);
+	await cards.getByText('Daily figures', { exact: true }).press('Enter');
+	const daily = cards.locator('[data-model-table]');
+	await expect(daily.locator('[data-instrument="coherence"]').first()).toBeVisible();
+	const savedFigures = await daily.innerText();
+
+	generated = `${itemEnd}T12:00:30Z`;
+	newest = await liveDay(replacement, 'item-health', itemEnd, 2);
+	incomplete = false;
+	await dates.getByRole('button', { name: 'Refresh telemetry' }).press('Enter');
+	await expect(dates.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
+	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
+	await expect(itemRows).toHaveAttribute('data-item-cost-rows', '5');
+	await expect(query('faithfulness').locator('[data-lede]')).toHaveText('90% median faithfulness');
+	await expect(query('score-cost').locator('[data-score-cost="median"]')).toHaveText('5 s');
+	await expect(query('summary-length').locator('[data-run-length="next-evaluation"]')).toHaveAttribute('data-run-median', '50');
+	await expect(page.locator('[data-model-partial]')).toHaveCount(0);
+	await expect(liveSources.filter({ hasText: 'summary-quality-evals' }))
+		.toHaveText('Provisional live data: 22 Aug 2026 UTC (summary-quality-evals).');
+	await expect(dates.locator('[data-site-build-time]')).toHaveAttribute('datetime', buildTime!);
+	expect(await daily.innerText()).toBe(savedFigures);
 });
 
 for (const state of ['quiet', 'missing', 'unreachable'] as const) {
@@ -89,7 +213,7 @@ test('a quiet native window still names lost days and unread files', async ({ pa
 	await expect(page.locator('[data-console-panels="model"]')).toHaveAttribute('data-route-state', 'quiet');
 	for (const id of panelIds.filter((id) => id !== 'model-cards')) {
 		const panel = page.locator(`[data-console-panel-id="${id}"]`);
-		await expect(panel.locator('[data-record-note]').first()).toContainText('18 Aug 2026');
+		await expect(panel.locator('[data-record-note]').first()).toContainText('2026-08-18');
 		await expect(panel).toContainText('set aside');
 		await expect(panel.locator('[data-lede]')).toHaveCount(0);
 	}

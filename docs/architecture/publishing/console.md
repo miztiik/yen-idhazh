@@ -1,6 +1,6 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-11-30
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
@@ -190,8 +190,9 @@ The holdout carries its own coverage and shows available partial records
 without claiming there were no marks on an unread day.
 
 Under **Judge: Content Similarity**, one UTC digest picker leads three
-full-width panels. Warnings below the picker identify an incomplete record.
-The nightly Council record does not change what is merged:
+full-width panels. Missing readings are named at the chart; the shared
+**Data sources and build time** disclosure lists the dates actually read and
+any gaps the reader found. The nightly Council record does not change what is merged:
 
 - `judge-coverage` draws pairs drawn and returned. Agreed YES or NO, other
   returns and pairs that did not return are separate parts of the draw. The
@@ -214,10 +215,13 @@ calibration apart from drift, so neither implies a PSI reading.
 
 Both trends share the selected UTC digest with the score ranges and details.
 Arrow keys inspect; Enter, click, tap or the date control changes the selection. The
-browser asks the query door for named columns over the displayed window
-intersected with packed `threshold-history` reach. For each date it keeps the
-newest Council run and then the highest attempt. One selected-date query opens
-only that exact reading. A packed period's end is not a run date. Legacy nulls,
+selected preset ends at the newest eligible `threshold-history` digest date,
+including the provisional tail, not at the last published grouping date.
+The [panel door](how-the-query-door-answers-a-panel.md) reads named columns from
+staged packs, recent archive packs and live snapshots. For each digest it keeps
+the newest Council run and then the highest attempt. One selected-date query opens
+only that exact reading. The date selection stays put while it fits the window.
+A packed period's end is not a run date. Legacy nulls,
 unavailable measurements and dates not yet published are distinct from a
 measured zero. Useful partial evidence stays visible.
 
@@ -252,7 +256,7 @@ alone do not create a marker. A divider is where the change was observed in
 the data, not a deployment time. Incoming score drift is measured before
 judging, so it does not carry this divider.
 
-Data explorer can query the packed `pair-verdicts` and
+Data explorer can query the packed and live `pair-verdicts` and
 `threshold-history` rows, including metrics not drawn here. See the [nightly judge
 flow](how-the-content-similarity-judge-follows-its-thresholds.md#what-threshold-history-stores)
 for how those readings are produced.
@@ -312,11 +316,12 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   bounded threshold-history projection supplies the evidence without a
   separate canary read.
 
-The trial reads named staged columns through the same [panel door](how-the-query-door-answers-a-panel.md).
+The trial reads named columns through the same live-aware panel door.
 The heavier pair projection starts near the view, is capped at the configured
 default window, and is shared by the heatmaps and selected-day score
 comparisons. A selected date outside its cap may read just that date.
-Every pair must match the selected aggregate's date, run and attempt.
+Every pair must match the selected aggregate's date, run and attempt. If the
+matching verdicts have not arrived, an earlier run or attempt is not a substitute.
 Pair analytics cannot infer missing draw counts. The PSI trend still compares
 the eligible score pool before sampling with its saved baseline.
 
