@@ -15,7 +15,7 @@
 	import JudgePercentStacks from './JudgePercentStacks.svelte';
 
 	let { selected, detail, detailState, dayNote, thin, knobs, chart, trial = false }: {
-		selected: string;
+		selected: string | null;
 		detail: Row | null;
 		detailState: PanelState;
 		dayNote: string;
@@ -59,7 +59,7 @@
 	<div data-judge-digest={selected} data-panel-question="How did the judge answer within the ranges that were drawn?"
 		data-model-rule="no" data-model-rule-name={name} data-model-rule-none={rule}
 		use:observeWidth={(next) => measured = next}>
-		<p class="digest" data-lede><strong>{longDate(selected)}</strong> (UTC digest)</p>
+		<p class="digest" data-lede>{#if selected !== null}<strong>{longDate(selected)}</strong> (UTC digest){:else}{dayNote}{/if}</p>
 		{#if detail && cutoff}
 			<section class="cutoffs">
 				<h4>Cutoff agreement with the judge</h4>
