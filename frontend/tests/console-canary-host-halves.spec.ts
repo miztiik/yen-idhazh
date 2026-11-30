@@ -137,7 +137,7 @@ test('the Explorer host view hides the retired timer and preserves saved through
 		expect(columns).toEqual(expect.arrayContaining(['model_load_ms', 'server_prompt_tokens', 'server_prompt_seconds']));
 		expect(columns).not.toContain('job_seconds');
 		const rows = await engine.rows('SELECT * FROM "host-fingerprint" ORDER BY covers, run_id, shard', []);
-		expect(rows.map(row => row.covers)).toEqual(Array(7).fill(TODAY));
+		expect(rows.map(row => row.covers)).toEqual(Array(8).fill(TODAY));
 		expect(rows.every(row => !Object.hasOwn(row, 'job_seconds'))).toBe(true);
 		await expect(engine.rows('SELECT job_seconds FROM "host-fingerprint"', [])).rejects.toThrow(/job_seconds/);
 		const current = { cpu_model: expect.any(String), prompt_tokens_per_second: 30, jobs: 1 };
