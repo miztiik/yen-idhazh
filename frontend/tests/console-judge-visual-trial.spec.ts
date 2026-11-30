@@ -8,8 +8,10 @@ import { precisionRecall } from '../src/lib/charts/d3/precisionRecall';
 import { judgeCutoffSweep, judgeZoneMatrix } from '../src/lib/console/judge-cutoff-evidence';
 import { drawCoverageByOutcome, drawOf, sliceParts } from '../src/lib/console/judge-draw';
 import { judgeCanaryDays } from '../src/lib/console/judge-canaries';
-import { latestJudgeReadings } from '../src/lib/console/judge-observations';
+import { exactJudgeDay, latestJudgeReadings } from '../src/lib/console/judge-observations';
 import { countBandOutcomes, judgeEntropy, judgePairDays, judgeScoreBands } from '../src/lib/console/judge-pair-evidence';
+import { judgeCutoffTrialQuery, judgeDrawTrialQuery, judgePairTrialQuery } from '../src/lib/console/queries/judgement';
+import { createQueryWindow } from '../src/lib/console/queries/window';
 import { judgeObservationRules } from '../src/lib/console/route-console';
 import type { Row } from '../src/lib/data/slice-shapes';
 import { judgeCanaryTimeline } from '../src/routes/console/judgement/judge-canary-timeline';
@@ -252,6 +254,44 @@ test('an exact attempt is counted once, with threshold-edge zones and binary cut
 	expect(plot?.markers[0]).toMatchObject({ shape: 'lower', x: plot?.x.scale(0.5), y: plot?.y.scale(0.5) });
 	expect(judgePairDays([...rows, rows[0]], readings).get(now.date)).toEqual({ state: 'invalid' });
 	expect(judgePairDays(rows.slice(1), readings).get(now.date)).toEqual({ state: 'incomplete' });
+});
+
+test('trial projections ignore an earlier verdict attempt until the exact live pair arrives', async () => {
+	const matching = pair('matching', 0.94, 'YES');
+	const wrongAttempt = { ...matching, attempt: 1, verdict: 'NO', verdict_swapped: 'NO' };
+	const wrongRun = { ...wrongAttempt, attempt: now.attempt, run_id: prior.run_id };
+	const threshold = { ...now, pairs_returned: 1, lower_threshold_before: 0.7, sample_recall_90_cutoff: 0.94 };
+	const readings = latestJudgeReadings([threshold]);
+	const identity = readings.get(now.date)!.identity;
+	const range = { from: now.date, to: now.date, days: 1, asked: 1 };
+	let session = Symbol();
+	let verdicts: Row[] = [wrongAttempt, wrongRun];
+	const queries = createQueryWindow({
+		currentSession: () => session,
+		reach: async () => ({ state: 'quiet' }),
+		rows: async (ledger, { from, to }, live) => {
+			const source = ledger === judgePairTrialQuery.ledger ? verdicts : [threshold];
+			const rows = live ? source.filter(({ date }) => typeof date === 'string' && date >= from && date <= to) : [];
+			const evidence = { first: from, through: to, lostDays: [], setAside: {} };
+			return rows.length > 0 ? { state: 'ok', rows, ...evidence } : { state: 'quiet', rows: [], ...evidence };
+		}
+	});
+	const [draw, cutoff, before] = await Promise.all([
+		queries.sliceOnce(judgeDrawTrialQuery, range),
+		queries.sliceOnce(judgeCutoffTrialQuery, range),
+		queries.sliceOnce(judgePairTrialQuery, range)
+	]);
+	expect(exactJudgeDay(draw.rows, identity)?.lower_threshold_before).toBe(0.7);
+	expect(exactJudgeDay(cutoff.rows, identity)?.sample_recall_90_cutoff).toBe(0.94);
+	expect(before.rows).toHaveLength(2);
+	expect(judgePairDays(before.rows, readings).has(now.date)).toBe(false);
+
+	verdicts = [...verdicts, matching];
+	session = Symbol();
+	const refreshed = await queries.sliceOnce(judgePairTrialQuery, range);
+	expect(judgePairDays(refreshed.rows, readings).get(now.date)).toMatchObject({
+		state: 'ready', pairs: [{ score: 0.94, outcome: 'yes' }]
+	});
 });
 
 test('entropy groups UNCLEAR with split and does not turn absent or refused evidence into consensus', () => {

@@ -3,20 +3,19 @@
 	import { onMount, type Snippet } from 'svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
 	import RouteStatus from '$lib/components/RouteStatus.svelte';
-	import { daysInWindow, type TimeWindow } from '$lib/charts/viewport';
+	import { daysInWindow } from '$lib/charts/viewport';
 	import { judgeCanaries } from '$lib/console/judge-canaries';
 	import {
-		exactJudgeDay, judgeDayAbsence, judgeModelRule, judgeRange, latestJudgeReadings, matchesJudgeAttempt,
+		exactJudgeDay, judgeDayAbsence, judgeModelRule, latestJudgeReadings, matchesJudgeAttempt,
 		recordedJudgeModel, selectedJudgeDate,
 		type JudgeIdentity, type JudgeReading
 	} from '$lib/console/judge-observations';
-	import { judgeDayQuery, judgeDrawTrialQuery, judgeHistoryQuery } from '$lib/console/queries/judgement';
-	import { useJudgeTrialAnswer } from '$lib/console/judge-trial-read.svelte';
-	import { routeReach, retryAsks, sliceOnce } from '$lib/console/queries/window';
-	import { registerSourceNotes, useTelemetryGeneration } from '$lib/console/window-slot';
-	import { panelSourceNotes } from '$lib/console/source-notes';
+	import { judgeDayQuery, judgeDrawTrialQuery, judgeHistoryQuery, reachJudgeHistory } from '$lib/console/queries/judgement';
+	import { provideJudgeSourceStatus, registerJudgeSource, useJudgeTrialAnswer } from '$lib/console/judge-trial-read.svelte';
+	import { retryAsks, sliceOnce, type Range } from '$lib/console/queries/window';
+	import { useTelemetryGeneration } from '$lib/console/window-slot';
 	import type { ConsolePanelGroup, judgeObservationRules } from '$lib/console/route-console';
-	import { evidenceOf, rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
+	import { rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
 	import type { LedgerReach, Row } from '$lib/data/ledger';
 	import { readSession } from '$lib/data/read-session';
 	import { longDate } from '$lib/format';
@@ -29,14 +28,13 @@
 	import JudgeVisualTrial from './JudgeVisualTrial.svelte';
 	import PairScoreDrift from './PairScoreDrift.svelte';
 
-	let { viewport, windowDays, group, rules, knobs, chart, published }: {
-		viewport: TimeWindow;
+	let { windowDays, group, rules, knobs, chart, published }: {
 		windowDays: number;
 		group: ConsolePanelGroup;
 		rules: ReturnType<typeof judgeObservationRules>;
 		knobs: ConsoleConfig;
 		chart: ChartConfig;
-		published: Snippet<[ready: boolean, busy: boolean]>;
+		published: Snippet<[ready: boolean, busy: boolean, sourceStatus: string | undefined]>;
 	} = $props();
 
 	let ready = $state(false);
@@ -44,20 +42,24 @@
 	let historyRetry = $state(0);
 	let detailRetry = $state(0);
 	let history = $state.raw<{
-		viewport: TimeWindow; reach: LedgerReach; answer: Answer; readings: ReadonlyMap<string, JudgeReading>
+		days: number; generation: number; range: Range | null; reach: LedgerReach;
+		answer: Answer; readings: ReadonlyMap<string, JudgeReading>
 	} | null>(null);
 	let day = $state.raw<{ identity: JudgeIdentity; answer: Answer; row: Row | null } | null>(null);
 	const telemetryGeneration = useTelemetryGeneration();
+	const sourceStatus = provideJudgeSourceStatus();
 
-	const calendar = $derived(daysInWindow(viewport));
-	const current = $derived(history?.viewport === viewport ? history : null);
+	const current = $derived(history?.days === windowDays && history.generation === telemetryGeneration() ? history : null);
+	const range = $derived(current?.range ?? null);
+	const viewport = $derived(range === null ? null : { start: range.from, end: range.to });
+	const calendar = $derived(viewport === null ? [] : daysInWindow(viewport));
 	const reach = $derived(current?.reach ?? null);
 	const through = $derived(reach?.state === 'ok' ? reach.through : null);
 	const historyAnswer = $derived(current?.answer ?? 'pending');
 	const noReadings = new Map<string, JudgeReading>();
 	const readings = $derived(current?.readings ?? noReadings);
 	const selected = $derived(selectedJudgeDate(calendar, held, readings));
-	const selectedReading = $derived(readings.get(selected));
+	const selectedReading = $derived(selected === null ? undefined : readings.get(selected));
 	const model = $derived(recordedJudgeModel(selectedReading));
 	const modelRule = $derived(judgeModelRule(calendar, readings));
 	const modelChange = $derived(modelRule.changes.at(-1));
@@ -65,21 +67,24 @@
 	const legacyCanaries = $derived(rules.trialBins == null && selectedReading ? judgeCanaries(selectedReading.cells) : null);
 	const detailAnswer = $derived(identity !== null && day?.identity === identity ? day.answer : 'pending');
 	const detail = $derived(day?.identity === identity ? day.row : null);
+	const noExactDetail = $derived(detailAnswer !== 'pending' && detail === null &&
+		(detailAnswer.state === 'ok' || detailAnswer.state === 'quiet'));
+	const detailStanding = $derived(noExactDetail ? { state: 'unreachable' } as const : detailAnswer);
 	const historyState = $derived(stateOf(historyAnswer));
-	const detailState = $derived(identity !== null ? stateOf(detailAnswer) :
+	const detailState = $derived(identity !== null ? stateOf(detailStanding) :
 		historyState === 'quiet' ? 'ready' : historyState);
-	const answers = $derived(identity === null ? [historyAnswer] : [historyAnswer, detailAnswer]);
-	const notes = $derived(evidenceOf(historyAnswer, reach === null ? null : judgeRange(viewport, reach)));
-	registerSourceNotes('judgement', () => [
-		...panelSourceNotes(judgeHistoryQuery.ledger, historyAnswer, reach === null ? null : judgeRange(viewport, reach)),
-		...panelSourceNotes(judgeDayQuery.ledger, detailAnswer, identity === null ? null : { from: identity.date, to: identity.date })
-	]);
-	const noteFor = (date: string) => judgeDayAbsence(date, historyAnswer, reach);
-	const dayNote = $derived(identity === null ? noteFor(selected) : judgeDayAbsence(selected, detailAnswer, reach));
+	const answers = $derived(identity === null ? [historyAnswer] : [historyAnswer, detailStanding]);
+	registerJudgeSource({ ledger: judgeHistoryQuery.ledger, read: () => historyAnswer, range: () => range });
+	registerJudgeSource({ ledger: judgeDayQuery.ledger, read: () => detailAnswer,
+		range: () => identity === null ? null : { from: identity.date, to: identity.date, days: 1, asked: 1 }
+	});
+	const noteFor = (date: string | null) => judgeDayAbsence(date, historyAnswer, reach, 'No judge reading was recorded.');
+	const dayNote = $derived(identity === null ? noteFor(selected) : noExactDetail
+		? judgeDayAbsence(selected, detailAnswer, reach, 'The selected run and attempt did not arrive.')
+		: judgeDayAbsence(selected, detailAnswer, reach));
 	const drawHistory = useJudgeTrialAnswer(judgeDrawTrialQuery, () => {
-		const packed = reach;
-		if (rules.trialBins == null || packed === null) return null;
-		return packed.state === 'ok' ? judgeRange(viewport, packed) ?? { state: 'quiet' } : packed;
+		if (rules.trialBins == null || reach === null) return null;
+		return range ?? (reach.state === 'ok' ? { state: 'quiet' } : reach);
 	}, (range) => sliceOnce(judgeDrawTrialQuery, range));
 	const drawRows = $derived.by(() => {
 		const matched = new Map<string, Row>();
@@ -94,32 +99,31 @@
 	onMount(() => { ready = true; });
 
 	$effect(() => {
-		const window = viewport;
+		const days = windowDays;
 		void historyRetry;
-		telemetryGeneration();
+		const generation = telemetryGeneration();
 		if (!ready) return;
 		let active = true;
 		const session = readSession();
+		const stillCurrent = () => active && session === readSession() &&
+			days === windowDays && generation === telemetryGeneration();
 		history = null;
 		async function load() {
-			const result = await routeReach([judgeHistoryQuery.ledger]);
-			if (!active || session !== readSession()) return;
-			const packed = result.ledgers[judgeHistoryQuery.ledger]!;
-			const range = judgeRange(window, packed);
-			const answer = range === null ? packed.state === 'ok' ? { state: 'quiet' } as const : packed
-				: await sliceOnce(judgeHistoryQuery, range);
-			if (!active || session !== readSession()) return;
+			const { reach, range } = await reachJudgeHistory(days);
+			if (!stillCurrent()) return;
+			const answer = range === null ? reach : await sliceOnce(judgeHistoryQuery, range);
+			if (!stillCurrent()) return;
 			const readings = latestJudgeReadings(rowsOf(answer));
-			if (answer.state === 'ok' || answer.state === 'quiet') {
-				held = selectedJudgeDate(daysInWindow(window), held, readings);
+			if (range !== null && (answer.state === 'ok' || answer.state === 'quiet')) {
+				held = selectedJudgeDate(daysInWindow({ start: range.from, end: range.to }), held, readings);
 			}
-			history = { viewport: window, reach: packed, answer, readings };
+			history = { days, generation, range, reach, answer, readings };
 		}
 		void load().catch((error: unknown) => {
-			if (!active || session !== readSession()) return;
-			console.warn('[judgement] The packed observations could not be read.', error);
+			if (!stillCurrent()) return;
+			console.warn('[judgement] The judge observations could not be read.', error);
 			const unavailable = { state: 'unreachable' } as const;
-			history = { viewport: window, reach: unavailable, answer: unavailable, readings: noReadings };
+			history = { days, generation, range: null, reach: unavailable, answer: unavailable, readings: noReadings };
 		});
 		return () => { active = false; };
 	});
@@ -132,22 +136,18 @@
 		let active = true;
 		const session = readSession();
 		const { date } = picked;
-		function unavailable() {
-			day = { identity: picked!, answer: { state: 'unreachable', at: date, fault: null }, row: null };
-		}
+		const stillPicked = () => active && session === readSession() && picked === identity;
 		void sliceOnce(judgeDayQuery, { from: date, to: date, days: 1, asked: 1 }).then((answer) => {
-			if (!active || session !== readSession()) return;
+			if (!stillPicked()) return;
 			const row = exactJudgeDay(rowsOf(answer), picked);
 			if (row === null && (answer.state === 'ok' || answer.state === 'quiet')) {
-				console.warn('[judgement] The selected run and attempt are not in the packed digest.');
-				unavailable();
-			} else {
-				day = { identity: picked, answer, row };
+				console.warn('[judgement] The selected run and attempt are not in the digest record.');
 			}
+			day = { identity: picked, answer, row };
 		}).catch((error: unknown) => {
-			if (!active || session !== readSession()) return;
+			if (!stillPicked()) return;
 			console.warn('[judgement] The selected digest could not be read.', error);
-			unavailable();
+			day = { identity: picked, answer: { state: 'unreachable', rows: [], at: date, fault: null }, row: null };
 		});
 		return () => { active = false; };
 	});
@@ -169,13 +169,15 @@
 
 <RouteStatus route="judgement" {answers} days={windowDays} {through} recordScope={group.title}
 	shimmerAfterMs={knobs.shimmer_after_ms} onRetry={retry}>
-	{@render published(ready, answers.includes('pending'))}
+	{@render published(ready, answers.includes('pending'), sourceStatus())}
 	<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
 		<div class="digest-control">
 			<label>
 				Selected digest (UTC)
-				<select value={selected} disabled={historyState === 'loading'} onchange={(event) => pick(event.currentTarget.value)}>
-					{#each calendar as date (date)}<option value={date}>{longDate(date)}</option>{/each}
+				<select value={selected ?? ''} disabled={selected === null || historyState === 'loading'} onchange={(event) => pick(event.currentTarget.value)}>
+					{#each calendar as date (date)}<option value={date}>{longDate(date)}</option>
+					{:else}<option value="">{historyState === 'loading' ? 'Reading digest dates...' : 'No digest dates available'}</option>
+					{/each}
 				</select>
 			</label>
 			{#if selectedReading}
@@ -184,7 +186,6 @@
 			{#if modelChange}
 				<p>{modelChange.words}. First observed on the {longDate(modelChange.date)} UTC digest.</p>
 			{/if}
-			{#each notes as note}<p>{note}</p>{/each}
 		</div>
 		{#each group.panels as id (id)}
 			{#if id === 'judge-coverage'}
@@ -194,7 +195,7 @@
 				<JudgeDrawHistogram {detail} {detailState} {dayNote} {knobs} {chart} />
 				<JudgeScoreRanges {selected} {detail} {detailState} {dayNote} thin={rules.thin} {knobs} {chart}
 					trial={rules.trialBins != null} />
-				{#if rules.trialBins != null && reach !== null}
+				{#if rules.trialBins != null && viewport !== null && selected !== null && reach !== null}
 					<JudgeVisualTrial {viewport} {calendar} {reach} {readings} {selected} {identity} {detail}
 						{drawRows} drawAnswer={drawHistory.answer} onDrawRetry={drawHistory.retry}
 						binCount={rules.trialBins} contextShare={rules.trialContextShare} thin={rules.thin} {chart} {knobs} onPick={pick} />
@@ -204,7 +205,7 @@
 					{noteFor} low={rules.low} high={rules.high} {knobs} {chart} onPick={pick} />
 			{/if}
 		{/each}
-		{#if rules.trialBins != null}
+		{#if rules.trialBins != null && selected !== null}
 			<JudgeCanaryChart {calendar} {selected} {readings} {noteFor} {knobs} {chart} onPick={pick} />
 		{/if}
 		<JudgeDigestDetails {selected} {identity} {detail} {dayNote} {chart} canaries={legacyCanaries} />
