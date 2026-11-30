@@ -68,27 +68,27 @@ test.describe('what one item cost, as native arithmetic', () => {
 		expect(cost.msPerReadToken, '1000 milliseconds over 100 fresh tokens').toBe(10);
 	});
 
-	test('label and summary reuse remain separate calls rather than an item-total fallback', () => {
+	test('Label and Summary-and-plan reuse remain separate rather than an item-total fallback', () => {
 		const calls = [row({
-			label_input_tokens: 1497, label_cached_tokens: 0, label_cache_pct: 0,
-			summary_input_tokens: 2389, summary_cached_tokens: 1493, summary_cache_pct: 62.49
+			label_kind: 'label', label_input_tokens: 1497, label_cached_tokens: 0, label_cache_pct: 0,
+			summary_kind: 'summarize_and_plan', summary_input_tokens: 2389, summary_cached_tokens: 1493, summary_cache_pct: 62.49
 		})];
 		const cost = nativeItemCost([row({ prefill_ms: 400872, input_tokens: 3886, cached_tokens: 1493 })]);
 		expect(cost.readPairs).toBe(1);
 		expect(cost.msPerReadToken, '400872 milliseconds over 2393 fresh tokens across both calls')
 			.toBeCloseTo(400872 / 2393, 10);
 		expect(reuseDays(calls, 'label').map((day) => day.share)).toEqual([0]);
-		expect(reuseDays(calls, 'summary')[0].share).toBeCloseTo(100 * 1493 / 2389, 10);
+		expect(reuseDays(calls, 'summarize_and_plan')[0].share).toBeCloseTo(100 * 1493 / 2389, 10);
 	});
 
 	test('an absent per-call reading is unknown even when item totals exist', () => {
 		const rows = [row({
 			input_tokens: 1000, cached_tokens: 400,
-			label_input_tokens: null, label_cached_tokens: '', label_cache_pct: 40,
-			summary_input_tokens: 1000, summary_cached_tokens: null
+			label_kind: 'visual_plan', label_input_tokens: null, label_cached_tokens: '', label_cache_pct: 40,
+			summary_kind: 'summarize', summary_input_tokens: 1000, summary_cached_tokens: null
 		})];
-		expect(reuseDays(rows, 'label')).toEqual([]);
-		expect(reuseDays(rows, 'summary')).toEqual([]);
+		expect(reuseDays(rows, 'visual_plan')).toEqual([]);
+		expect(reuseDays(rows, 'summarize')).toEqual([]);
 	});
 
 	test('even token cohorts use the native upper middle, not a half token', () => {

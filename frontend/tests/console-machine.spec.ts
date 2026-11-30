@@ -413,6 +413,7 @@ test.describe('a run the counters refuse, handed to every figure built from arti
 			output_tokens: 300,
 			prefill_ms: 8000,
 			decode_ms: 30_000,
+			summary_kind: 'summarize',
 			summary_input_tokens: 4000,
 			summary_cached_tokens: 200,
 			summary_output_tokens: 300,
@@ -432,6 +433,7 @@ test.describe('a run the counters refuse, handed to every figure built from arti
 			output_tokens: 300,
 			prefill_ms: 12_000,
 			decode_ms: 30_000,
+			summary_kind: 'summarize',
 			summary_input_tokens: 6000,
 			summary_cached_tokens: 0,
 			summary_output_tokens: 300,
@@ -453,6 +455,7 @@ test.describe('a run the counters refuse, handed to every figure built from arti
 			output_tokens: 200,
 			prefill_ms: 2000,
 			decode_ms: 20_000,
+			summary_kind: 'summarize',
 			summary_input_tokens: 1000,
 			summary_cached_tokens: 800,
 			summary_output_tokens: 200,
@@ -472,6 +475,7 @@ test.describe('a run the counters refuse, handed to every figure built from arti
 			output_tokens: 200,
 			prefill_ms: 3000,
 			decode_ms: 20_000,
+			summary_kind: 'summarize',
 			summary_input_tokens: 2000,
 			summary_cached_tokens: 1800,
 			summary_output_tokens: 200,
@@ -526,10 +530,10 @@ test.describe('a run the counters refuse, handed to every figure built from arti
 	});
 
 	test('the prompt reuse counts it', () => {
-		const accepted = reuseDays(acceptedRows, 'summary');
+		const accepted = reuseDays(acceptedRows, 'summarize');
 		expect(accepted).toHaveLength(1);
 		expect([accepted[0].input, accepted[0].cached, accepted[0].articles]).toEqual([3000, 2600, 2]);
-		const both = reuseDays(bothRuns, 'summary');
+		const both = reuseDays(bothRuns, 'summarize');
 		expect(both).toHaveLength(1);
 		expect([both[0].input, both[0].cached, both[0].articles]).toEqual([13000, 2800, 4]);
 	});

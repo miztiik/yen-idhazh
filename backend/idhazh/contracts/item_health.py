@@ -222,6 +222,8 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
             "n_parallel",
             "truncation_cap_tokens",
             "cpu_busy_pct",
+            "label_kind",
+            "summary_kind",
             "summary_cached_tokens",
         ),
         "frontend/src/lib/console/queries/voices.ts": (
@@ -336,12 +338,10 @@ UNREAD_CELLS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
             "model_calls",
             "model_wait_ms",
         ),
-        # `backend/utilities/pipeline_artifact_analyzer.py` reads the first six of
+        # `backend/utilities/pipeline_artifact_analyzer.py` reads the first four of
         # these by a name it builds from the call slot, which a search for the
         # column's own name does not find.
-        "what each of the two calls was, and how long and how fast it read and wrote": (
-            "label_kind",
-            "summary_kind",
+        "how long and how fast each call read and wrote": (
             "label_prefill_ms",
             "label_decode_ms",
             "label_output_tokens",
