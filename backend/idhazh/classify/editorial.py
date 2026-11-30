@@ -53,10 +53,9 @@ def classification_prompt_block(taxonomy: Taxonomy | None) -> str:
         return ""
     assert taxonomy is not None
     return (
-        'FINAL OUTPUT FIELD: After closing the "title" and "summary" strings, write '
-        '"classification" as an object with "article_kind", "sentiment", and "stances". '
-        'Put stance values inside "stances". Do not copy metadata lines or explain '
-        'classification choices in "title" or "summary".\n\n'
+        'After "title" and "summary", write the "classification" object with '
+        '"article_kind", "sentiment", and "stances". Keep labels inside that object, '
+        "never in prose.\n\n"
         + taxonomy.classification_definition_block()
     )
 
