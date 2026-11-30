@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-11-30
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -299,11 +299,13 @@ Every name has a file at `config/judges/<slug>.json`. The council validates only
 `lifecycle_status` and `runs_model` when reading the roster; both are required,
 with no default. An admitted model-running judge must also name a preset in
 `models_file`. That selection is validated before preparing work and bound to
-the invocation, including the preset digest, model ID and weights digest. A
-model-free judge cannot supply `models_file`. An unselected judge's preset is
-not opened. Registration order is preserved, and a repeated name is refused
-by name. The [model file guide](../../concepts/config/model-file.md) explains
-how the judge and Digest choose independently.
+the invocation, including the preset digest, model ID, weights digest and any
+judge-local `server_overrides`. Older selections with no override still parse
+as preset-only; no selection is reused across schema versions. A model-free
+judge cannot supply either setting. An unselected judge's preset is not opened.
+Registration order is preserved, and a repeated name is refused by name. The
+[model file guide](../../concepts/config/model-file.md#council-selects-its-own-preset)
+explains how the judge and Digest choose independently.
 
 Table B - judge status
 
@@ -630,17 +632,10 @@ an instant needs no config block and no config reader to stop on time, which is
 how a judge with neither can still be stopped - and how the clock is gated
 against a four-line fake instead of a model.
 
-At the committed numbers the arithmetic is 200 minus 13 minus 12, so a unit has
-175 minutes to work in. The judging process starts about 13 minutes into the
-job's own 200, so its deadline lands at about minute 188 - twelve minutes before
-GitHub would kill it, which is exactly the reserve.
-
-**175 minutes is also what a tenant's own fit check weighs its draw against.**
-It reads the window from the same function the clock does rather than from a
-second copy of the subtraction. Until 2026-09-21 the check compared against the
-whole 200, so a draw that fit the bound and not the work was accepted at config
-load and cut off at runtime - the 25 minutes between the two is the gap that
-admitted it.
+The job limit is 330 minutes, up from 200 and 30 minutes below GitHub's 6 h
+ceiling. The 13-minute preamble and 12-minute wrap-up reserve are unchanged,
+so judging has 305 minutes instead of 175. The existing tenant fit check uses
+the same work window, not the whole job limit.
 
 ### Design rationale: the preamble is a clock, not a bigger bound
 
@@ -656,14 +651,10 @@ those four steps is about 12.1 minutes - provisioning 0.41, cache restore 0.63
 to 1.58, checksum verify 0.12, and a health poll bounded at 10 - so the default
 is 13, one minute above it.
 
-**`shard_timeout_minutes` stays at 200 and no council number is derived
-from a judge's throughput.** How long the venue lets one unit occupy a runner is
-the council's policy, set against the platform's 6 h job ceiling and the nightly
-schedule. A bound derived from a measured per-pair cost would be the coupling
-this page exists to refuse, one layer down: a second judge with different
-economics would move a number that is not its to move. A tenant that cannot fit
-inside the window is refused by its own fit check, raised when the planning job
-resolves it. Maintainer ruling, 2026-09-21.
+The longer job limit gives slow shards more time to finish without raising
+the pair budget or changing shard width. It is an upper bound on runner
+occupancy, not a throughput estimate or a guarantee that every pair finishes.
+The Council owns the limit; the tenant still owns its existing fit check.
 
 **Nothing in the council checks the instant it handed over.** Only the tenant
 knows what a unit of work is and where stopping leaves a readable result, so the

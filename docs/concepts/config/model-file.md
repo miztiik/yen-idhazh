@@ -1,6 +1,6 @@
 # The model's own file
 
-**Last Updated**: 2026-11-18
+**Last Updated**: 2026-11-30
 
 What `config/` says about a set of weights: which model runs, what runtime
 settings are declared for those exact bytes, how a turn is written for it, and
@@ -43,6 +43,23 @@ committed preset relative to `config/`. Naming the same preset as Digest is
 allowed, but it must be explicit. Missing or invalid selections stop Council
 before work is prepared. Restore the previous judge pointer to roll back;
 neither edit changes `config/idhazh.json.models_file`.
+
+The judge may set `server_overrides` for context size and RAM cache. Council
+checks the selected judge's override before preparing work and uses the
+result for both its owned server and the judging client. An override replaces
+any equivalent short or long preset flag; writing both forms in the override
+is an error. Omission leaves the preset unchanged. Neither Digest, a different
+judge, nor an offline caller loading only the preset inherits this override.
+
+The content-similarity judge halves its Qwen 3.8 9B context from 65,536 to
+32,768 tokens and disables its RAM cache (8,192 MiB cap in the preset, 0 to
+disable for Council). These changes are expected to free memory on judging
+runners; the preset keeps its original context and cache values. The preset
+itself disables repacking and enables `draft-mtp`, explicitly setting the
+runtime's default maximum of three draft tokens. Repacking off is
+expected to avoid a second weight buffer on applicable CPUs; draft decoding
+is intended to improve throughput. Neither benefit has been measured for
+this judge configuration.
 
 Existing presets call the served entry `summarizer`. That is the preset's
 format, not a fallback to Digest, and the older optional `judge` block does not

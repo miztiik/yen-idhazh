@@ -23,6 +23,7 @@ SETTING_KEYS: Final[Mapping[str, str]] = MappingProxyType(
     }
 )
 
+_CACHE_RAM: Final = "-cram"
 DIGESTED_FLAGS: Final = (
     "-ctk",
     "-ctv",
@@ -31,7 +32,7 @@ DIGESTED_FLAGS: Final = (
     "-tb",
     "-cms",
     "-ctxcp",
-    "-cram",
+    _CACHE_RAM,
     "--cache-prompt",
     "--no-cache-prompt",
     "-sps",
@@ -120,3 +121,24 @@ def _recorded_flag_contract() -> ServerFlagContract:
 
 def interpret_server_flags(server: Mapping[str, Any]) -> dict[str, Any]:
     return _recorded_flag_contract().interpret(server)
+
+
+def overlay_server_flags(
+    server: Mapping[str, Any], overrides: Mapping[str, int],
+) -> dict[str, Any]:
+    """Replace context and RAM cache flags without retaining a second spelling."""
+    contract = _recorded_flag_contract()
+    recorded = contract.interpret(overrides)
+    limits = {SETTING_KEYS["n_ctx"]: 1, _CACHE_RAM: -1}
+    aliases = {flag for key in limits for flag in contract.aliases[key]}
+    for flag in overrides:
+        if flag not in aliases:
+            raise ValueError(f"{flag!r} cannot be set in server_overrides")
+    replaced: set[str] = set()
+    for key, value in recorded.items():
+        if value < limits[key]:
+            raise ValueError(f"server_overrides {key} must be at least {limits[key]}")
+        replaced.update(contract.aliases[key])
+    effective = {flag: value for flag, value in server.items() if flag not in replaced}
+    effective.update(overrides)
+    return effective

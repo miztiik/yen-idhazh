@@ -4,6 +4,7 @@ import hashlib
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import replace
 from pathlib import Path
 
 from idhazh import config
@@ -16,7 +17,8 @@ _ADMITTED: ContextVar[tuple[Path, SelectedModel] | None] = ContextVar(
 
 
 def bind_model(council: CouncilConfig, judge_id: str) -> SelectedModel | None:
-    models_file = config.judge_models_file(council, judge_id)
+    source = config.judge_model_source(council, judge_id)
+    models_file = source.models_file
     if models_file is None:
         return None
     root = council.config_dir
@@ -26,19 +28,28 @@ def bind_model(council: CouncilConfig, judge_id: str) -> SelectedModel | None:
         entry = config.parse_models(models_file, preset.decode("utf-8")).summarizer
         if entry.sha256 is None or entry.revision is None:
             raise ValueError("a judge's model requires pinned weights")
-        return SelectedModel(
-            models_file=models_file,
-            preset_sha256=hashlib.sha256(preset).hexdigest(),
-            model_id=entry.id,
-            weights_sha256=entry.sha256,
-        )
     except (OSError, ValueError) as error:
         raise JudgeRefusalError(judge_id, f"config/{models_file} is refused") from error
+    try:
+        config.model_with_server_overrides(entry, source.server_overrides)
+    except ValueError as error:
+        raise JudgeRefusalError(
+            judge_id, f"config/judges/{judge_id}.json server_overrides is refused: {error}",
+        ) from error
+    return SelectedModel(
+        models_file=models_file,
+        preset_sha256=hashlib.sha256(preset).hexdigest(),
+        model_id=entry.id,
+        weights_sha256=entry.sha256,
+        server_overrides=source.server_overrides,
+    )
 
 
 def verify_model(council: CouncilConfig, judge: SelectedJudge) -> SelectedModel | None:
     if judge.model != bind_model(council, judge.tenant):
-        raise JudgeRefusalError(judge.tenant, "selected model differs from its committed preset")
+        raise JudgeRefusalError(
+            judge.tenant, "selected model differs from its committed preset or server_overrides",
+        )
     return judge.model
 
 
@@ -64,4 +75,5 @@ def load_admitted_settings() -> config.Settings:
         for digest in settings.digests
     ):
         raise ValueError("the judge's loaded preset differs from the admitted model")
-    return settings
+    entry = config.model_with_server_overrides(settings.models.summarizer, model.server_overrides)
+    return replace(settings, models=settings.models.model_copy(update={"summarizer": entry}))

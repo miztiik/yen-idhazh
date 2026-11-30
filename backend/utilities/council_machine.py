@@ -41,6 +41,7 @@ def run_judge(
         return subprocess.run(command, check=False).returncode
     with model_runtime.own_native_model(
         config_root, models_file=model.models_file, startup_seconds=startup_seconds,
+        server_overrides=model.server_overrides,
     ) as server:
         if (server.model_id, server.weights_sha256) != (model.model_id, model.weights_sha256):
             raise IntegrityError("the loaded native model differs from the Council selection")
