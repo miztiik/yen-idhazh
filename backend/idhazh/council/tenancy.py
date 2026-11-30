@@ -81,6 +81,11 @@ class ShardResult:
     #: say how much of it was the model and how much was everything else.
     model_seconds: float | None = None
 
+    #: Completed drawn pairs per minute and cgroup throttling over that same interval.
+    drawn_pairs_per_minute: float | None = None
+    cgroup_nr_throttled: int | None = None
+    cgroup_throttled_usec: int | None = None
+
     #: The tenant's own row, or nothing at all from a tenant with nothing to
     #: report.
     metrics: JudgeRow | None = None

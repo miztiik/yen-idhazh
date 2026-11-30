@@ -35,6 +35,10 @@ const measurement = z.strictObject({
   model_seconds: reading,
   server_generation_tokens: CountSchema.nullable().optional(),
   server_generation_seconds: NonNegativeSchema.nullable().optional(),
+  server_context_peak_tokens: PositiveCountSchema.nullable().optional(),
+  drawn_pairs_per_minute: NonNegativeSchema.nullable().optional(),
+  cgroup_nr_throttled: CountSchema.nullable().optional(),
+  cgroup_throttled_usec: CountSchema.nullable().optional(),
 });
 
 function checkMeasurement(value: z.infer<typeof measurement>, ctx: z.RefinementCtx): void {
@@ -49,7 +53,17 @@ function checkMeasurement(value: z.infer<typeof measurement>, ctx: z.RefinementC
   if ((generation[0] === null) !== (generation[1] === null)) {
     reject(ctx, "server generation totals must be reported together");
   }
-  const serving = [value.model_load_ms, value.server_prompt_seconds, value.server_prompt_tokens, ...generation];
+  const throttling = [value.cgroup_nr_throttled ?? null, value.cgroup_throttled_usec ?? null];
+  if ((throttling[0] === null) !== (throttling[1] === null)) {
+    reject(ctx, "cgroup throttling deltas must be reported together");
+  }
+  if (value.task_kind !== "judge" && [value.drawn_pairs_per_minute ?? null, ...throttling].some(cell => cell !== null)) {
+    reject(ctx, "only judge tasks can report drawn-pair measurements");
+  }
+  const serving = [
+    value.model_load_ms, value.server_prompt_seconds, value.server_prompt_tokens,
+    ...generation, value.server_context_peak_tokens ?? null,
+  ];
   if (value.task_kind === "model-serving") {
     const phase = [value.elapsed_ms, value.model_calls, value.tokens_in, value.tokens_out, value.model_seconds];
     if (phase.some(cell => cell !== null)) reject(ctx, "model-serving cannot report phase measurements or elapsed_ms");

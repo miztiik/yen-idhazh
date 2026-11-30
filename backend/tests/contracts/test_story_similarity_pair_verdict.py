@@ -40,6 +40,8 @@ THE_DRAW: dict[str, Any] = {
     "prompt_digest": None,
     "grammar_digest": None,
     "decode_seconds": None,
+    "tokens_in": None,
+    "tokens_out": None,
     "judge_temperature": None,
     "grammar_applied": None,
     "first_token_probabilities": None,
@@ -74,6 +76,10 @@ def test_the_draw_and_the_filed_row_are_one_shape_in_the_scratch_csv() -> None:
         set(THE_DRAW) - {"readings_agree"}
     )
     assert filed.csv_row()["config_versions"] == filed.config_versions
+    assert (filed.tokens_in, filed.tokens_out) == (None, None)
+    assert StorySimilarityPairVerdict.from_csv_row({
+        key: value for key, value in filed.csv_row().items() if key not in {"tokens_in", "tokens_out"}
+    }) == filed
 
 
 @pytest.mark.parametrize(
@@ -151,6 +157,7 @@ def test_a_cosine_one_bit_past_the_range_is_folded_back_and_a_real_excess_is_ref
         ({"grammar_applied": False}, "held the grammar exactly when both"),
         ({"grammar_applied": None}, "held the grammar exactly when both"),
         ({"readings_agree": False}, "readings_agree must equal agreement"),
+        ({"tokens_in": 80}, "pair token totals must be reported together"),
         ({"verdict_swapped": "YES"}, "readings_agree must equal agreement"),
         (THE_DRAW | {"verdict": "NO"}, "carries no verdict, no agreement and no grammar flag"),
         (THE_DRAW | {"grammar_applied": False}, "carries no verdict, no agreement"),

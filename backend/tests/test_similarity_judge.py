@@ -823,7 +823,7 @@ def test_a_pairs_calls_are_counted_rather_than_derived_from_its_pairs() -> None:
         )
 
     recorded = parse_completion(cold_reply.decode("utf-8"))
-    written = [parse_completion(span.decode("utf-8")).completion_tokens for span in spans]
+    thought, answer = [parse_completion(span.decode("utf-8")) for span in spans]
 
     assert cold.calls == 2
     assert thinking.calls == 4, "a reading behind a reasoning span is two calls, not one"
@@ -831,7 +831,10 @@ def test_a_pairs_calls_are_counted_rather_than_derived_from_its_pairs() -> None:
     assert thinking.thinking_spans == 1
     assert cold.prompt_tokens == recorded.prompt_tokens * 2, "both readings, both prompts"
     assert cold.completion_tokens == recorded.completion_tokens * 2
-    assert thinking.completion_tokens == sum(written) * 2, "the reasoning span is paid for too"
+    assert thinking.prompt_tokens == (thought.prompt_tokens + answer.prompt_tokens) * 2
+    assert thinking.completion_tokens == (thought.completion_tokens + answer.completion_tokens) * 2
+    assert thinking.prompt_tokens_file_order == answer.prompt_tokens
+    assert thinking.usage_reported
     assert 0.0 < cold.decode_seconds_max <= cold.decode_seconds
 
 
@@ -860,6 +863,22 @@ def test_a_pair_whose_first_reading_was_refused_still_makes_its_second_call() ->
     assert result.verdict_swapped is SameStoryVerdict.YES
     assert result.usable is False
     assert result.grammar_applied is False, "one call outside the grammar makes the pair false"
+
+
+def test_missing_request_usage_does_not_turn_partial_cost_into_pair_totals() -> None:
+    day = _a_day()
+    incomplete = json.loads(native_reply("YES", prompt_tokens=11, completion_tokens=1))
+    del incomplete["tokens_predicted"]
+    with ProtocolReplies(json.dumps(incomplete).encode(), native_reply("YES")) as server:
+        result = judge.judge_pair(
+            day.items[0].summary,
+            day.items[1].summary,
+            client=_client(server),
+            settings=_settings(),
+            markers=a_markers(),
+        )
+    assert result.usable and not result.usage_reported
+    assert (result.calls, result.prompt_tokens, result.completion_tokens) == (2, 18, 2)
 
 
 def test_a_preset_without_reasoning_decodes_one_span_and_says_so() -> None:
@@ -1217,10 +1236,13 @@ def test_a_timed_out_pair_leaves_no_verdict_and_the_shard_reads_on(
         )
 
     assert report.outcome is ShardOutcome.COMPLETED
-    assert [(row.pair_key, row.verdict) for row in _rows(report.path)] == [
+    rows = _rows(report.path)
+    assert [(row.pair_key, row.verdict) for row in rows] == [
         (drawn[0].pair_key, SameStoryVerdict.YES),
         (drawn[2].pair_key, SameStoryVerdict.NO),
     ]
+    assert [(row.tokens_in, row.tokens_out) for row in rows] == [(14, 4), (14, 4)]
+    assert report.drawn_pairs_per_minute is not None and report.drawn_pairs_per_minute > 0
     assert (report.judged, report.timed_out, report.metrics.pairs_abandoned) == (2, 1, 1)
     assert (report.metrics.pairs_valid, report.metrics.pairs_refused) == (2, 0)
     assert (report.model_calls, report.tokens_in, report.tokens_out) == (6, 4 * 7 + 13, 4 * 2 + 1)
@@ -1315,6 +1337,7 @@ def test_a_shard_handed_a_deadline_that_has_passed_judges_nothing_and_says_so(
         "still close on the shard the deadline exists to let report"
     )
     assert report.metrics.decode_seconds_total is None, "it made no call to time"
+    assert report.drawn_pairs_per_minute is None, "no drawn pair entered the measured interval"
     assert read_text(report.path) == ",".join(StorySimilarityPairVerdict.csv_columns()) + "\n"
 
 

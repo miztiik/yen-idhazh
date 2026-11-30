@@ -61,9 +61,9 @@ test('Hardware and the audit prefer one paired observation and keep hosts withou
 		version: '2026-11-26', run_id: `${TODAY}-2`, task_name: 'work',
 		server_prompt_tokens: null, server_prompt_seconds: null,
 	}));
-	expect(serving.rows).toHaveLength(4);
+	expect(serving.rows).toHaveLength(5);
 	const jobs = fleetJobs(hosts.rows, serving.rows);
-	expect(jobs).toHaveLength(15);
+	expect(jobs).toHaveLength(16);
 	expect(fleetJobs(hosts.rows)).toHaveLength(jobs.length);
 	const work = (run: string) => jobs.filter((job) => job.runId === run &&
 		(job.taskName ?? job.job) === 'work').sort((a, b) => a.shard! - b.shard!);
@@ -71,6 +71,9 @@ test('Hardware and the audit prefer one paired observation and keep hosts withou
 	expect(work(`${YESTERDAY}-1`).map((job) => job.rate)).toEqual([1300 / 117.74, 860 / 78.18]);
 	expect(work(`${TODAY}-1`).map((job) => job.rate)).toEqual([null, null]);
 	expect(work(`${EARLIER}-1`).map((job) => job.rate)).toEqual([null, null]);
+	expect(jobs.find((job) => job.pipelineName === 'council')).toMatchObject({
+		rate: null, councilSpeed: { prefill: 40, generation: 4 }
+	});
 
 	const audit = [
 		'import json, sys',

@@ -308,7 +308,7 @@
 					{/snippet}
 					{#if id === 'platform-mix'}
 						<PlatformMixPanel {ramp} {start} {end} {windowDays} {lost} {jobs} recording={cfg.recording}
-							chart={cfg.chart} knobs={shared} />
+							chart={cfg.chart} knobs={shared} servingState={stateOf(answers[queries.servingSpeedQuery.name] ?? 'pending')} />
 					{:else if id === 'article-cost'}
 						<ArticleCostPanel cost={articleCost(textRows(rows('articleCostQuery')), processors(rows('articleCostHostsQuery')))}
 							days={windowDays} {windowDays} chart={cfg.chart} hostState={stateOf(answers.articleCostHostsQuery ?? 'pending')}

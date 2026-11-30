@@ -217,6 +217,11 @@ class StorySimilarityPairVerdict(Contract):
     __schema_stem__: ClassVar[str] = "story-similarity-pair-verdict"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-11-30",
+            change="Record completed pairs' sent and generated token totals.",
+            why="Per-pair token costs cannot be inferred from elapsed time or a shard total.",
+        ),
+        ChangelogEntry(
             version="2026-11-18",
             change="Initial shape: a judged pair with its draw slice and sampling chance.",
             why="A pair drawn at a known chance can be weighted back up to the whole night.",
@@ -421,7 +426,13 @@ class StorySimilarityPairVerdict(Contract):
     decode_seconds: float | None = Field(
         default=None,
         ge=0.0,
-        description="Wall clock for both calls on this pair, in seconds.",
+        description="Wall clock for both orders of this pair, in seconds.",
+    )
+    tokens_in: int | None = Field(
+        default=None, ge=0, description="Reported input tokens across both orders and all calls.",
+    )
+    tokens_out: int | None = Field(
+        default=None, ge=0, description="Generated tokens reported across both orders.",
     )
     judge_temperature: float | None = Field(
         default=None,
@@ -630,7 +641,11 @@ class StorySimilarityPairVerdict(Contract):
             )
         valid = self.verdict is not None and self.verdict_swapped is not None
         agreed = valid and self.verdict == self.verdict_swapped
+        if (self.tokens_in is None) != (self.tokens_out is None):
+            raise ValueError("pair token totals must be reported together")
         if self.judge_model is None:
+            if self.tokens_in is not None:
+                raise ValueError("an unjudged pair cannot report token totals")
             if (
                 self.verdict is not None
                 or self.verdict_swapped is not None

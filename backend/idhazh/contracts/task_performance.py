@@ -20,6 +20,8 @@ _Percent = Annotated[_Reading, Field(le=100)]
 TaskPerformanceKind = Literal["workflow-task", "model-serving", "judge"]
 TaskPerformanceOutcome = Literal["success", "error", "cancelled"]
 LEGACY_TASK_PERFORMANCE_VERSION: Final = "2026-11-25"
+GENERATION_TASK_PERFORMANCE_VERSION: Final = "2026-11-28"
+TASK_PERFORMANCE_VERSION: Final = "2026-11-30"
 
 
 class TaskPerformanceRow(Contract):
@@ -29,7 +31,12 @@ class TaskPerformanceRow(Contract):
     __require_explicit_version__: ClassVar[bool] = True
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
-            version="2026-11-28",
+            version=TASK_PERFORMANCE_VERSION,
+            change="Record server context peaks and judge throughput and CPU throttling.",
+            why="Task elapsed time alone cannot identify model-window or CPU constraints.",
+        ),
+        ChangelogEntry(
+            version=GENERATION_TASK_PERFORMANCE_VERSION,
             change="Record the closing server's generation token and second totals.",
             why="Generation throughput needs a count and a clock from the same server lifetime.",
         ),
@@ -40,7 +47,7 @@ class TaskPerformanceRow(Contract):
         ),
     )
 
-    version: Literal["2026-11-25", "2026-11-28"]
+    version: Literal["2026-11-25", "2026-11-28", "2026-11-30"]
     date: DateStamp = Field(description="Trusted UTC accounting day used to file the row.")
     run_id: RunId
     pipeline_name: PipelineName
@@ -75,6 +82,18 @@ class TaskPerformanceRow(Contract):
     model_seconds: _Reading | None = None
     server_generation_tokens: _Count | None = None
     server_generation_seconds: _Reading | None = None
+    server_context_peak_tokens: Annotated[_Count, Field(gt=0)] | None = Field(
+        default=None, description="Largest observed sequence in one server slot, in tokens.",
+    )
+    drawn_pairs_per_minute: _Reading | None = Field(
+        default=None, description="Completed drawn pairs per minute of the drawn-pair loop.",
+    )
+    cgroup_nr_throttled: _Count | None = Field(
+        default=None, description="Cgroup v2 nr_throttled delta during the drawn-pair loop.",
+    )
+    cgroup_throttled_usec: _Count | None = Field(
+        default=None, description="Cgroup v2 throttled_usec delta during the drawn-pair loop.",
+    )
 
     @field_validator("date")
     @classmethod
@@ -98,8 +117,19 @@ class TaskPerformanceRow(Contract):
             raise ValueError("server generation totals must be reported together")
         if self.version == LEGACY_TASK_PERFORMANCE_VERSION and generation[0] is not None:
             raise ValueError("legacy task rows cannot report server generation totals")
+        throttling = (self.cgroup_nr_throttled, self.cgroup_throttled_usec)
+        if (throttling[0] is None) != (throttling[1] is None):
+            raise ValueError("cgroup throttling deltas must be reported together")
+        judging = (self.drawn_pairs_per_minute, *throttling)
+        if self.task_kind != "judge" and any(value is not None for value in judging):
+            raise ValueError("only judge tasks can report drawn-pair measurements")
+        if self.version != TASK_PERFORMANCE_VERSION and any(
+            value is not None for value in (self.server_context_peak_tokens, *judging)
+        ):
+            raise ValueError("legacy task rows cannot report Council performance measurements")
         serving = (
             self.model_load_ms, self.server_prompt_seconds, self.server_prompt_tokens, *generation,
+            self.server_context_peak_tokens,
         )
         if self.task_kind == "model-serving":
             phase = (

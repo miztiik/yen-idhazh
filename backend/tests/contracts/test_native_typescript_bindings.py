@@ -11,7 +11,11 @@ import pytest
 from pydantic import ValidationError
 from support.paths import REPO_ROOT
 
-from idhazh.contracts.task_performance import LEGACY_TASK_PERFORMANCE_VERSION, TaskPerformanceRow
+from idhazh.contracts.task_performance import (
+    GENERATION_TASK_PERFORMANCE_VERSION,
+    LEGACY_TASK_PERFORMANCE_VERSION,
+    TaskPerformanceRow,
+)
 
 pytestmark = pytest.mark.contract
 
@@ -28,6 +32,9 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
         "version": LEGACY_TASK_PERFORMANCE_VERSION, "server_prompt_tokens": 0,
     }
     generation = {"server_generation_tokens": 0, "server_generation_seconds": 0.25}
+    generation_serving = serving | generation | {"version": GENERATION_TASK_PERFORMANCE_VERSION}
+    peak = {"server_context_peak_tokens": 1927}
+    judging = {"drawn_pairs_per_minute": 1.5, "cgroup_nr_throttled": 0, "cgroup_throttled_usec": 0}
     return {
         "phase with measurements missing": (phase, True),
         "judge with a measured zero": (judge | {"model_calls": 0}, True),
@@ -39,6 +46,13 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
         "generation on a judge": (judge | generation, False),
         "negative generation time": (serving | generation | {"server_generation_seconds": -1}, False),
         "unsafe generation count": (serving | generation | {"server_generation_tokens": 1 << 53}, False),
+        "historical generation layout": (generation_serving, True),
+        "context without a speed": (serving | peak, True),
+        "context on historical generation": (generation_serving | peak, False),
+        "context on a judge": (judge | peak, False),
+        "drawn-pair instrumentation": (judge | judging, True),
+        "incomplete cgroup deltas": (judge | judging | {"cgroup_throttled_usec": None}, False),
+        "drawn-pair instrumentation on other work": (phase | judging, False),
         "same instant at distinct precisions": (phase | {
             "started_at": "2026-11-25T00:00:00Z", "finished_at": "2026-11-25T00:00:00.000Z",
         }, True),

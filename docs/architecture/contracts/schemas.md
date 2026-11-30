@@ -327,9 +327,9 @@ strict Zod copy in `packages/common-contracts/src/schemas/task-performance.schem
 uses the same field types, null defaults, vocabularies and explicit versions.
 Host Probes validates its [HTTP command](../../reference/host-probe-api.md#record)
 separately before building a saved row. New writes carry the current stamp.
-Original raw and packed rows without generation totals read those cells as
-null and retain their original row stamp. Raw retries verify the file against
-its original physical layout before comparing evidence. Reading or replaying
+Original raw and packed rows read missing generation and Council measurements
+as null and retain their original row stamp. Raw retries verify each of the
+original physical layouts before comparing evidence. Reading or replaying
 these files does not rewrite, backfill or restamp them.
 
 Every terminal row carries its trusted UTC accounting `date`, `run_id`,
@@ -345,9 +345,13 @@ Workflow and judge rows require elapsed milliseconds. They can include model
 call counts, input and output token counts, and aggregate model seconds.
 Model-serving rows carry none of those phase fields. They require at least
 one observed serving measurement: model load milliseconds, prompt totals, or
-the complete generation pair. Serving and judge rows both require a bounded
+the complete generation pair, or an observed positive context peak. Serving
+and judge rows both require a bounded
 `subject_id`. See [model measurements](../../reference/host-metrics.md#retained-model-readings)
 for the counters, their capture boundary and how a reader can derive rates.
+Only judge rows can add drawn-pair throughput and the paired cgroup throttling
+deltas; the [interval definition](../../reference/host-metrics.md#council-judging-throughput-and-throttling)
+is separate from whole-task elapsed time.
 
 Any kind can report whole-interval CPU busy and steal percentages, minimum
 available machine memory and peak sampled worker RSS in KiB, and worker CPU
