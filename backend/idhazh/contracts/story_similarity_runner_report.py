@@ -17,9 +17,9 @@ a clock.
 reasoning span count and the two digests say what the instrument was set to. A runner has
 no single call, so a per-call grammar flag, a per-call probability window and a per-call
 clock have nothing to point at here. The three runner-level equivalents are
-`pairs_refused`, `first_token_margin_median` and the two decode totals.
+`pairs_refused`, `pairs_timed_out`, `first_token_margin_median` and the two decode totals.
 
-**The funnel closes, and a validator is what holds it closed.** The four terms
+**The funnel closes, and a validator is what holds it closed.** The five terms
 added together are what the runner was dealt, and the abandoned term is one of
 them - without it the identity goes red on exactly the runner that stopped on its
 own deadline, which is the runner this reading exists to let report at all.
@@ -62,6 +62,11 @@ class StorySimilarityRunnerReport(Contract):
 
     __schema_stem__: ClassVar[str] = "story-similarity-runner-report"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-11-30",
+            change="Count pairs whose inference POST timed out separately.",
+            why="An attempted pair with no returned verdict is not a deadline-abandoned pair.",
+        ),
         ChangelogEntry(
             version="2026-11-19",
             change="Initial shape: one runner's counts, rates, clocks and known-answer pairs.",
@@ -135,6 +140,14 @@ class StorySimilarityRunnerReport(Contract):
             "twice and put the funnel out on a real event rather than on a defect."
         ),
     )
+    pairs_timed_out: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "How many drawn pairs stopped on an inference POST timeout without a verdict row. "
+            "Earlier reports without this column have zero recorded timeouts."
+        ),
+    )
     pairs_abandoned: int = Field(
         ge=0,
         description=(
@@ -176,7 +189,8 @@ class StorySimilarityRunnerReport(Contract):
         default=None,
         ge=0,
         description=(
-            "How long the runner's calls took, added up. Empty where no call was made."
+            "How long the runner's calls took, including timed-out calls, added up. "
+            "Empty where no call was made."
         ),
     )
     decode_seconds_max: float | None = Field(
@@ -208,21 +222,22 @@ class StorySimilarityRunnerReport(Contract):
 
     @model_validator(mode="after")
     def _the_funnel_closes(self) -> Self:
-        """Every pair dealt was valid, refused, unreachable or never got to.
+        """Every pair dealt was valid, refused, unreachable, timed out or never reached.
 
-        The four terms are one funnel written in four columns, and a reading where
+        The five terms are one funnel, and a reading where
         they do not add up to what the runner was dealt is a reading whose arithmetic
         nobody can reproduce - every rate read off it would then be a share of a
         denominator that means nothing.
         """
         accounted = (
-            self.pairs_valid + self.pairs_refused + self.pairs_unreadable + self.pairs_abandoned
+            self.pairs_valid + self.pairs_refused + self.pairs_unreadable
+            + self.pairs_timed_out + self.pairs_abandoned
         )
         if accounted != self.pairs_dealt:
             raise ValueError(
                 f"pairs_dealt is {self.pairs_dealt} and the runner accounts for {accounted} "
-                "(valid, refused, unreadable, abandoned). Every pair dealt has exactly one "
-                "of those four endings."
+                "(valid, refused, unreadable, timed out, abandoned). Every pair dealt has "
+                "exactly one ending."
             )
         if self.pairs_agreed > self.pairs_valid:
             raise ValueError(
@@ -276,11 +291,11 @@ class StorySimilarityRunnerReport(Contract):
     def from_csv_row(cls, row: dict[str, str]) -> Self:
         """The inverse. An empty cell is an absent reading, never a zero.
 
-        A column the file does not carry at all reads as an empty cell too.
+        Missing columns use their model defaults; an older report did not record timeouts.
         """
-        payload: dict[str, Any] = dict.fromkeys(cls.model_fields, "") | dict(row)
+        payload: dict[str, Any] = {"version": "", **row}
         for name in cls._absent_when_blank():
-            if payload[name] == "":
+            if payload.get(name) == "":
                 payload[name] = None
         return cls.model_validate(payload)
 

@@ -388,14 +388,25 @@ def read_once(
 
 
 @dataclass(slots=True)
-class _Meter:
-    """What one pair's calls cost, counted and timed where the calls are made."""
+class PairCallCost:
+    """The cost observed at the inference boundary, even for an unfinished pair."""
 
     calls: int = 0
-    longest: float = 0.0
+    decode_seconds: float = 0.0
+    decode_seconds_max: float = 0.0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
 
 
-def _metered(client: Client, meter: _Meter) -> Client:
+class PairInferenceTimeoutError(TimeoutError):
+    """An inference POST timed out before the pair could return both readings."""
+
+    def __init__(self, cost: PairCallCost) -> None:
+        super().__init__("judge inference POST timed out")
+        self.cost = cost
+
+
+def _metered(client: Client, cost: PairCallCost) -> Client:
     """The same client, with every call through it counted and timed.
 
     Counted here rather than derived from the pair count, because a reading is
@@ -409,12 +420,19 @@ def _metered(client: Client, meter: _Meter) -> Client:
     """
 
     def call(body: dict[str, Any]) -> Completion:
-        meter.calls += 1
+        cost.calls += 1
         started = time.perf_counter()
         try:
-            return client(body)
+            reply = client(body)
+        except TimeoutError as error:
+            raise PairInferenceTimeoutError(cost) from error
         finally:
-            meter.longest = max(meter.longest, time.perf_counter() - started)
+            elapsed = time.perf_counter() - started
+            cost.decode_seconds += elapsed
+            cost.decode_seconds_max = max(cost.decode_seconds_max, elapsed)
+        cost.prompt_tokens += reply.prompt_tokens
+        cost.completion_tokens += reply.completion_tokens
+        return reply
 
     return call
 
@@ -434,8 +452,8 @@ def judge_pair(
     happened to answer second would be two different measurements sharing one
     column.
 
-    **Both readings always run.** A first reading the grammar did not hold is
-    still a reading, and skipping the second over it would leave `decode_seconds`
+    **A grammar refusal does not skip the second reading.** A first reading the
+    grammar did not hold is still a reading, and skipping the second would leave `decode_seconds`
     - written on the row as both calls - silently holding one.
 
     **A null verdict agrees with nothing, including another null.** Two readings
@@ -443,8 +461,8 @@ def judge_pair(
     reading that as agreement would mark the pair usable and count a verdict
     nobody gave.
     """
-    meter = _Meter()
-    metered = _metered(client, meter)
+    cost = PairCallCost()
+    metered = _metered(client, cost)
     forward = read_once(
         left_summary, right_summary, client=metered, settings=settings, markers=markers
     )
@@ -458,11 +476,11 @@ def judge_pair(
         first_token_margin=forward.first_token_margin,
         first_token_margin_swapped=swapped.first_token_margin,
         decode_seconds=forward.decode_seconds + swapped.decode_seconds,
-        decode_seconds_max=meter.longest,
+        decode_seconds_max=cost.decode_seconds_max,
         prompt_tokens=forward.prompt_tokens + swapped.prompt_tokens,
         prompt_tokens_file_order=forward.prompt_tokens,
         completion_tokens=forward.completion_tokens + swapped.completion_tokens,
-        calls=meter.calls,
+        calls=cost.calls,
         grammar_applied=forward.grammar_applied and swapped.grammar_applied,
         first_token_window=forward.first_token_window,
         thinking_spans=forward.thinking_spans,

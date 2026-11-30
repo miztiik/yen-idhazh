@@ -96,8 +96,12 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
             expected = {"machine_memory_total_mib": None, **original}
         elif contract.__schema_stem__ == "task-performance-row":
             expected = {"server_generation_tokens": None, "server_generation_seconds": None, **original}
+        elif contract.__schema_stem__ == "story-similarity-runner-report":
+            expected = {"pairs_timed_out": 0, **original}
         elif contract.__schema_stem__ == "story-similarity-threshold-history-row":
-            expected = original | dict.fromkeys(contract.model_fields.keys() - original.keys())
+            expected = dict.fromkeys(contract.model_fields.keys() - original.keys()) | {
+                "pairs_timed_out": 0, **original,
+            }
         elif contract.__schema_stem__ == "item-health-row":
             expected = {
                 "visual_id": None,

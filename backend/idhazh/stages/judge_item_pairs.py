@@ -52,9 +52,8 @@ class ShardReport:
 
     One payload with three readers - the log line below, the collecting job's
     totals for the night, and the venue's record of the unit that ran. They are
-    gathered here because here is where the readings are: a pair's tokens and its
-    call count are never written to the verdict file, so a later reader of that
-    file could not recover them.
+    gathered here because the verdict file alone cannot recover call costs or
+    distinguish a timeout from a pair the shard never reached.
     """
 
     date: str
@@ -122,9 +121,8 @@ def stage_judge_item_pairs(
 
     `deadline` is a `time.monotonic()` instant the caller hands over, and this
     shard reads no clock knob of its own. It is checked before a pair and never
-    between that pair's two readings: a pair stopped halfway has one reading and
-    no agreement, so it would count as neither read nor abandoned and the day's
-    funnel would stop adding up.
+    between that pair's two readings. A POST timeout ends just that pair, which
+    gets its own count rather than a verdict.
 
     `digest_root` and the window days resolve against the same tree: the earlier
     days come through `_earlier_days`, which reads `common.PUBLIC_ROOT`. A caller
@@ -169,6 +167,7 @@ def stage_judge_item_pairs(
     path = verdict_path
     judged: list[StorySimilarityPairVerdict] = []
     readings: list[judge.Judged] = []
+    timeouts: list[judge.PairCallCost] = []
     unreadable = 0
     outcome = ShardOutcome.COMPLETED if drawn else ShardOutcome.NOTHING_TO_DO
     for row in drawn:
@@ -188,7 +187,18 @@ def stage_judge_item_pairs(
         if left is None or right is None:
             unreadable += 1
             continue
-        verdicts = reader.read_pair(left.summary, right.summary, settings=settings)
+        try:
+            verdicts = reader.read_pair(left.summary, right.summary, settings=settings)
+        except judge.PairInferenceTimeoutError as error:
+            timeouts.append(error.cost)
+            LOG.warning(
+                "judge-item-pairs shard=%s date=%s run=%s pair_key=%s inference POST timed out",
+                shard,
+                date,
+                run_id,
+                row.pair_key,
+            )
+            continue
         readings.append(verdicts)
         judged.append(_with_the_verdict(row, verdicts, stamp=stamp))
         if len(judged) % flush_every == 0:
@@ -223,6 +233,7 @@ def stage_judge_item_pairs(
     # header for a shard that judged nothing, and what catches the pairs of a group
     # the cadence had not closed.
     atomic_write.write_atomic(path, _as_csv(judged))
+    costs: list[judge.Judged | judge.PairCallCost] = [*readings, *timeouts]
     report = ShardReport(
         date=date,
         shard=shard,
@@ -235,6 +246,8 @@ def stage_judge_item_pairs(
         outcome=outcome,
         metrics=_instrument_reading(
             readings,
+            costs=costs,
+            timed_out=len(timeouts),
             date=date,
             run_id=run_id,
             shard=shard,
@@ -243,14 +256,14 @@ def stage_judge_item_pairs(
             stamp=stamp,
             canary_answers=canaries.answers,
         ),
-        model_calls=canaries.model_calls + sum(one.calls for one in readings),
-        tokens_in=canaries.tokens_in + sum(one.prompt_tokens for one in readings),
-        tokens_out=canaries.tokens_out + sum(one.completion_tokens for one in readings),
-        model_seconds=canaries.model_seconds + sum(one.decode_seconds for one in readings),
+        model_calls=canaries.model_calls + sum(one.calls for one in costs),
+        tokens_in=canaries.tokens_in + sum(one.prompt_tokens for one in costs),
+        tokens_out=canaries.tokens_out + sum(one.completion_tokens for one in costs),
+        model_seconds=canaries.model_seconds + sum(one.decode_seconds for one in costs),
     )
     LOG.info(
         "judge-item-pairs shard=%s date=%s run=%s owned=%s judged=%s usable=%s "
-        "unreadable=%s refused=%s outcome=%s",
+        "unreadable=%s refused=%s timed_out=%s outcome=%s",
         report.shard,
         report.date,
         run_id,
@@ -259,6 +272,7 @@ def stage_judge_item_pairs(
         report.usable,
         report.unreadable,
         report.refused,
+        report.metrics.pairs_timed_out,
         report.outcome.value,
     )
     return report
@@ -267,6 +281,8 @@ def stage_judge_item_pairs(
 def _instrument_reading(
     readings: Sequence[judge.Judged],
     *,
+    costs: Sequence[judge.Judged | judge.PairCallCost],
+    timed_out: int,
     date: str,
     run_id: str,
     shard: int,
@@ -279,7 +295,7 @@ def _instrument_reading(
 
     **`pairs_abandoned` is the remainder and never a counter.** A shard that
     stopped on its deadline never reached those pairs, so no line on the way past
-    one could have counted it - and the contract is what holds the four terms to
+    one could have counted it - and the contract is what holds the five terms to
     adding up to what the shard was dealt.
 
     **A rate over no rows is empty rather than zero.** A shard that read nothing
@@ -293,7 +309,7 @@ def _instrument_reading(
     counts = reading_statistics(readings)
     margins = [one.first_token_margin for one in readings if one.first_token_margin is not None]
     payload: dict[str, Any] = {
-        "judge_model": stamp.judge_model if readings else None,
+        "judge_model": stamp.judge_model if costs else None,
         "judge_temperature": stamp.judge_temperature,
         "thinking_spans": 1 if stamp.thinks else 0,
         "prompt_digest": stamp.prompt_digest,
@@ -307,13 +323,14 @@ def _instrument_reading(
         "pairs_agreed": counts.agreed,
         "pairs_unreadable": unreadable,
         "pairs_refused": counts.refused,
-        "pairs_abandoned": dealt - len(readings) - unreadable,
+        "pairs_timed_out": timed_out,
+        "pairs_abandoned": dealt - len(readings) - unreadable - timed_out,
         "disagreement_rate": counts.disagreement_rate,
         "unclear_rate": counts.unclear_rate,
         "first_token_margin_median": statistics.median(margins) if margins else None,
-        "decode_seconds_total": sum(one.decode_seconds for one in readings) if readings else None,
+        "decode_seconds_total": sum(one.decode_seconds for one in costs) if costs else None,
         "decode_seconds_max": max(
-            (one.decode_seconds_max for one in readings), default=None
+            (one.decode_seconds_max for one in costs), default=None
         ),
         "canary_answers": canary_answers,
     }

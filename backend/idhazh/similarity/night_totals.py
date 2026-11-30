@@ -142,7 +142,7 @@ def runner_columns(
 ) -> dict[str, Any]:
     """What the runners that reported were dealt and how each pair ended, added up.
 
-    A runner that never reported is not in any sum, so the four endings still add up to the
+    A runner that never reported is not in any sum, so the five endings still add up to the
     pairs dealt on a night that lost one, and `runners_reported` against `runners_expected`
     says that one was lost. The rates come from the summed counts and never from averaging
     the runners' own rates. `canary_answers` gathers what the reporting runners answered on the
@@ -159,6 +159,7 @@ def runner_columns(
         "pairs_agreed": counts.agreed,
         "pairs_unreadable": sum(one.pairs_unreadable for one in readings),
         "pairs_refused": sum(one.pairs_refused for one in readings),
+        "pairs_timed_out": sum(one.pairs_timed_out for one in readings),
         "pairs_abandoned": sum(one.pairs_abandoned for one in readings),
         "disagreement_rate": counts.disagreement_rate,
         "unclear_rate": counts.unclear_rate,

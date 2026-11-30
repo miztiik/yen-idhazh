@@ -747,7 +747,7 @@ a night nothing ran from one that ran and lost everything.
 | Identity and meaning | `date`, `run_id`, `scorer_model`, `cosine_weight`, `judge_model`, `judge_policy_version`, `config_versions` |
 | Each threshold, once for `lower_` and once for `upper_` | `threshold_before`, `share_level`, `nights_used`, `usable_pairs_used`, `window_first_date`, `curve_intercept`, `curve_steepness`, `pull_centre`, `pull_spread`, `estimate`, `gap`, `nights_beyond_ignore_range`, `move`, `move_limited_by`, `held_because`, `threshold_after` |
 | The lightly sampled ends | `above_upper_pairs_available`, `above_upper_pairs_usable`, `above_upper_same_story_estimated`, `below_lower_pairs_available`, `below_lower_pairs_usable`, `below_lower_different_story_estimated` |
-| The runners | `runners_expected`, `runners_reported`, `pairs_dealt`, `pairs_valid`, `pairs_agreed`, `pairs_unreadable`, `pairs_refused`, `pairs_abandoned`, `disagreement_rate`, `unclear_rate`, `decode_seconds_total`, `decode_seconds_slowest_runner`, `canary_answers` |
+| The runners | `runners_expected`, `runners_reported`, `pairs_dealt`, `pairs_valid`, `pairs_agreed`, `pairs_unreadable`, `pairs_refused`, `pairs_timed_out`, `pairs_abandoned`, `disagreement_rate`, `unclear_rate`, `decode_seconds_total`, `decode_seconds_slowest_runner`, `canary_answers` |
 | Attempt coverage | `sample_status`, `pairs_drawn`, `pairs_returned`, `slice_outcomes` |
 | Draw provenance and near-floor evidence | `draw_sampling`, `merge_floor_support` |
 | Optional Judge advice for a later draw | `judge_feedback` |
@@ -774,9 +774,10 @@ a night nothing ran from one that ran and lost everything.
   `fully_dissimilar` that were not YES. Each is empty when no pair there was usable. With a
   handful of pairs a night they are an alarm and never move a threshold.
 - **The runner columns are sums over the runners that reported.** A runner that never
-  reported is in no sum, so the four endings still add up to `pairs_dealt` on a night that
-  lost one, and `runners_reported` against `runners_expected` says it was lost. The two
-  rates come from the summed counts and never from averaging the runners' own rates.
+  reported is in no sum, so valid, refused, unreadable, timed-out and abandoned pairs
+  still add up to `pairs_dealt` on a night that lost one. `runners_reported` against
+  `runners_expected` says it was lost. The two rates come from the summed counts
+  of completed readings, never from averaging the runners' own rates.
   `canary_answers` holds the known-answer pairs' answers as one compact JSON text keyed by
   pair id, for example `{"same-1":["YES","YES",0.981023,0.993412,812,2]}`: the answer in
   file order, the answer swapped, the two first-token margins, the file-order call's prompt
@@ -788,7 +789,7 @@ a night nothing ran from one that ran and lost everything.
 - **Sample coverage follows the attempt, not the fit window or runner reports.** Each
   drawn slice keeps its pool, draw count and returned outcomes: agreed YES, NO or UNCLEAR,
   split readings, and refused readings. Drawn minus returned includes missing rows and
-  can be the whole slice. Unreadable and abandoned are runner totals, not additional
+  can be the whole slice. Unreadable, timed-out and abandoned are runner totals, not additional
   slice outcomes. A nonempty batch declined by the ledger is `not_filed`, not zero
   returns. If the draw and this attempt's filed rows cannot be joined, the row says
   `draw_mismatch` and the log names why; the return counts and scores stay empty.
@@ -1110,6 +1111,15 @@ lacks.
 completion exceeded the preset's 22.1-minute read timeout. The judge allows 30
 minutes per inference request without changing the shared preset, startup probes,
 or [Council's job deadline](llm-council.md#design-rationale-the-preamble-is-a-clock-not-a-bigger-bound).
+If a drawn pair's inference POST times out, the runner logs its pair key and
+moves on without a retry or a verdict, even if the first order answered. It
+keeps earlier verdicts and still checks the shard deadline before starting
+another pair. `completed` means it reached the end of its work, not that every
+pair answered. If the deadline prevents another pair from starting, the shard
+stops on the deadline and counts the untouched pairs as abandoned, not timed
+out. Startup, connection failures and known-answer pair handling are unchanged.
+Timed-out POSTs count toward calls and elapsed time; only replies that arrived
+contribute tokens. The timeout count is diagnostic and does not block settlement.
 
 **Slices, because the judge's answer changes where it is read.** A single sample of the
 night would spend most of its pairs far below the lower threshold, where the answer is

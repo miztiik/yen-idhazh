@@ -191,8 +191,9 @@ def test_a_reading_outside_the_grammar_is_stored_as_null_and_logged_as_refused(
     assert warnings_of(caplog)[-1].endswith("canary=same-1 expected=YES answered=refused,refused")
 
 
+@pytest.mark.parametrize("error", [RuntimeError, TimeoutError])
 def test_a_call_that_raises_stores_nothing_for_its_pair_and_the_rest_go_on(
-    caplog: pytest.LogCaptureFixture,
+    caplog: pytest.LogCaptureFixture, error: type[Exception],
 ) -> None:
     """This runs before the night's own pairs, so one pair's fault must not cost the night.
 
@@ -205,7 +206,7 @@ def test_a_call_that_raises_stores_nothing_for_its_pair_and_the_rest_go_on(
     def transport(_body: dict[str, Any]) -> Completion:
         calls.append(len(calls))
         if len(calls) == 3:
-            raise RuntimeError("the server dropped the connection")
+            raise error("the server did not reply")
         return parse_completion(next(perfect).decode("utf-8"))
 
     with caplog.at_level(logging.ERROR, logger="idhazh"):
@@ -437,7 +438,8 @@ def test_four_runners_ship_their_share_and_the_night_names_every_pair_exactly_on
             pairs_agreed=0,
             pairs_unreadable=0,
             pairs_refused=0,
-            pairs_abandoned=1,
+            pairs_timed_out=int(runner == 0),
+            pairs_abandoned=int(runner != 0),
             canary_answers=report.answers,
         )
         metrics_sink.ship_judge_metrics(
@@ -459,7 +461,8 @@ def test_four_runners_ship_their_share_and_the_night_names_every_pair_exactly_on
 
     (filed,) = load_threshold_history(state, [date])
     assert reviewed.filed and filed == reviewed.row
-    assert (filed.runners_reported, filed.pairs_abandoned, filed.pairs_returned) == (4, 4, 0)
+    assert (filed.runners_reported, filed.pairs_abandoned, filed.pairs_timed_out) == (4, 3, 1)
+    assert filed.pairs_returned == 0
     assert filed.canary_expectations is not None
     assert json.loads(filed.canary_expectations) == {pair.id: pair.expected.value for pair in PAIRS}
     assert filed.canary_answers is not None
