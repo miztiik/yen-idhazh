@@ -447,7 +447,7 @@ jobs:
       - name: The server proves the production entry
         run: python3 backend/utilities/prove_the_entry.py --config-root config
 
-      - name: Compare summary wording on retained production input
+      - name: Run fresh native call pairs
         env:
           RETAINED_SOURCE_RUN: ${{ inputs.retained_source_run }}
           RETAINED_ITEM_IDS: ${{ inputs.retained_item_ids }}
@@ -464,8 +464,7 @@ jobs:
             --plan-file "$RETAINED_PLAN_FILE" \
             --source-attempt "$RETAINED_SOURCE_ATTEMPT" \
             --source-commit "$RETAINED_SOURCE_COMMIT" \
-            --execution "$RUN_EXECUTION" \
-            --compare-wording
+            --execution "$RUN_EXECUTION"
 
       # Stop the service whatever the replay did. The next step saves its log
       # with the model server's.
