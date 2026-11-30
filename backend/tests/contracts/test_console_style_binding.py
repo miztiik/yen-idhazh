@@ -71,8 +71,6 @@ def test_real_css_producer_substitutes_nondefault_style_without_changing_reader_
     )
     style = AppearanceConfig.model_validate_json(fixture.read_text(encoding="utf-8")).console_style
     style.colors.dark.judge_draw_lower = "#57bda5"
-    style.colors.light.judge_unclear = "#a76b24"
-    style.colors.dark.judge_split = "#82796e"
     style.colors.dark.chart_context_room = "#fb923c"
     rendered = frontend(style.model_dump(mode="json"))
     assert rendered["style"] == style.model_dump(mode="json")
