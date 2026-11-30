@@ -12,9 +12,11 @@ export function createPlanTestServer(inputs: PlanInputs, runtime: PlanRuntime) {
         stage_origin: `http://127.0.0.1:${server.port}` });
     },
   });
+  const origin = `http://127.0.0.1:${server.port}`;
   return {
+    origin,
     request(path: string, init?: RequestInit) {
-      return fetch(new URL(path, `http://127.0.0.1:${server.port}`), init);
+      return fetch(new URL(path, origin), init);
     },
     async close() { try { await server.stop(true); } finally { await app.close(); } },
   };

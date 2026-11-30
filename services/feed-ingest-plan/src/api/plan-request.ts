@@ -1,17 +1,17 @@
 /** Which API and CLI controls are valid before a feed can be requested? */
 import { z } from "zod";
-import { PositiveCountSchema } from "@idhazh/common-contracts";
+import { PlannerStageRequestSchema } from "@idhazh/common-contracts";
 import type { FeedIngestConfig } from "@idhazh/common-contracts";
 import { resolvePartitionRequest } from "../partition-article-shards/partition-input";
 import { PlanError } from "./plan-error";
 export { PlanError } from "./plan-error";
 export { describePlanError } from "./plan-failure";
 
-export const PlanRequestSchema = z.strictObject({
-  article_limit: PositiveCountSchema.optional(),
-  shards: PositiveCountSchema.optional(),
-  partition_strategy: z.enum(["bin-pack", "round-robin", "none"]).optional(),
+export const PlanControlsSchema = PlannerStageRequestSchema.extend({
   include_selected_urls: z.boolean().optional(),
+});
+export const PlanRequestSchema = PlanControlsSchema.extend({
+  persist_article_text: z.boolean().optional(),
 });
 export type PlanRequest = z.infer<typeof PlanRequestSchema>;
 
@@ -20,7 +20,7 @@ export function resolveSelectedUrls(request: PlanRequest, config: FeedIngestConf
 }
 
 export function resolvePlanRequest(raw: unknown, config: FeedIngestConfig) {
-  const request = PlanRequestSchema.parse(raw);
+  const request = PlanControlsSchema.parse(raw);
   let partition;
   try {
     partition = resolvePartitionRequest(config.partition, {
@@ -69,5 +69,5 @@ export function parseCliRequest(args: readonly string[]) {
   if (mode === "serve" && Object.keys(raw).length) {
     throw new PlanError("INVALID_REQUEST", "serve mode accepts controls in each API request only", "mode");
   }
-  return { mode, request: PlanRequestSchema.parse(raw) };
+  return { mode, request: PlanControlsSchema.parse(raw) };
 }

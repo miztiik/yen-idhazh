@@ -4,11 +4,11 @@ import {
   NonEmptySchema, PlanApiTimingSchema, PlannerStageContextSchema, PositiveCountSchema, TraceIdSchema, OperationMetadataSchema,
   RunIdSchema, SlugSchema, PlannerFailureSchema,
 } from "@idhazh/common-contracts";
-import { PlanRequestSchema } from "./plan-request";
+import { PlanControlsSchema } from "./plan-request";
 import { RejectionStageResultSchema, StageWriteResultSchema } from "./stage-response.schema";
 
 export const BeginCollectionSchema = z.strictObject({
-  request: PlanRequestSchema,
+  request: PlanControlsSchema,
 });
 export const CollectionReferenceSchema = z.strictObject({ traceId: TraceIdSchema });
 export const CollectionExistsResponseSchema = z.strictObject({

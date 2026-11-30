@@ -9,7 +9,8 @@ import { documentAdmission } from "./harvest-feeds/document-admission";
 import type { ArticleParserPool } from "./harvest-feeds/article-parser-pool";
 import type { PlanInputs } from "./load-plan-inputs";
 import type { ProgressRecord } from "./logging/progress-logger";
-import { resolvePlanRequest, resolveSelectedUrls, PlanError } from "./api/plan-request";
+import { PlanRequestSchema, resolvePlanRequest, resolveSelectedUrls, PlanError } from "./api/plan-request";
+import type { PlanRequest } from "./api/plan-request";
 import { createStageLogger } from "./logging/structured-logger";
 import { recordPlanRun } from "./record-plan-run";
 import { summarizeSelectionMetrics } from "./summarize-selection-metrics";
@@ -27,6 +28,8 @@ import { capturePlannerFailure, combinePlannerFailures, readPlannerResponseError
 import { plannerFailureOperation } from "./api/planner-failure-operation";
 import { operationLink, operationMetadata, runtimeOperation } from "./api/operation-context";
 import { restoreSelectedArticle } from "./api/article-identity-projection";
+import { createParsedArticleExport } from "./record-parsed-articles";
+import type { ParsedArticleExport } from "./record-parsed-articles";
 
 const documentPools = new WeakMap<PlanInputs, ReturnType<typeof workPool>>();
 export type PlanRuntime = Partial<OperationMetadata> & {
@@ -49,13 +52,15 @@ export type FeedPlanResult = {
   failure?: PlannerFailure | null;
 };
 export async function runFeedPlan(raw: unknown, inputs: PlanInputs, runtime: PlanRuntime): Promise<FeedPlanResult> {
-  const request = resolvePlanRequest(raw, inputs.harvest.config);
+  const { persist_article_text, ...stageRequest } = PlanRequestSchema.parse(raw);
+  const request = resolvePlanRequest(stageRequest, inputs.harvest.config);
   const includeSelectedUrls = resolveSelectedUrls(request, inputs.harvest.config);
   if (!inputs.settings.enabled) throw new PlanError("PLANNER_DISABLED", "Planner is disabled", "enabled");
   const context = resolveRunContext(inputs.settings, runtime.git_sha, runtime.clock?.() ?? new Date(),
     runtime.run_number, runtimeOperation(runtime) ?? createRootContext(), runtime.captured_at, runtime.attempt, runtime.producer);
   const capture = { operation: "plan" as const, execution: context, limits: inputs.settings.diagnostics.failure };
   const emit = createStageLogger(context, inputs.event_source, runtime.log);
+  const parsedArticles = persist_article_text === true ? createParsedArticleExport(inputs, context) : undefined;
   const cleanup: { execute: () => unknown | Promise<unknown> }[] = [];
   let result: FeedPlanResult | undefined;
   let primary: PlanError | undefined;
@@ -70,13 +75,21 @@ export async function runFeedPlan(raw: unknown, inputs: PlanInputs, runtime: Pla
       cleanup.unshift({ execute: () => server.stop(true) });
       stageOrigin = `http://${server.hostname}:${server.port}`;
     }
-    result = await runPlanStages(raw, request, inputs, { ...runtime, stage_origin: stageOrigin }, context, includeSelectedUrls);
+    result = await runPlanStages(stageRequest, request, inputs, { ...runtime, stage_origin: stageOrigin }, context,
+      includeSelectedUrls, parsedArticles);
   } catch (error) { primary = withPlannerFailure(error, capture); }
   let failure = result?.failure ?? primary?.failure ?? null;
   for (const step of cleanup) {
     try { await step.execute(); }
     catch (error) {
       const current = capturePlannerFailure(error, { ...capture, operation: "listener-close" });
+      failure = failure === null ? current : combinePlannerFailures(failure, current, capture.limits);
+    }
+  }
+  if (parsedArticles !== undefined) {
+    try { await parsedArticles.finish(result?.row.status === "completed" && failure === null); }
+    catch (error) {
+      const current = capturePlannerFailure(error, { ...capture, operation: "prepare-artifacts" });
       failure = failure === null ? current : combinePlannerFailures(failure, current, capture.limits);
     }
   }
@@ -95,8 +108,8 @@ export async function runFeedPlan(raw: unknown, inputs: PlanInputs, runtime: Pla
   return result;
 }
 async function runPlanStages(
-  raw: unknown, request: ReturnType<typeof resolvePlanRequest>, inputs: PlanInputs, runtime: PlanRuntime,
-  context: import("./resolve-run-context").RunContext, includeSelectedUrls: boolean,
+  stageRequest: Omit<PlanRequest, "persist_article_text">, request: ReturnType<typeof resolvePlanRequest>, inputs: PlanInputs, runtime: PlanRuntime,
+  context: import("./resolve-run-context").RunContext, includeSelectedUrls: boolean, parsedArticles: ParsedArticleExport | undefined,
 ): Promise<FeedPlanResult> {
   const traceId = context.traceId;
   const started = performance.now();
@@ -121,11 +134,11 @@ async function runPlanStages(
   let result: FeedPlanResult | undefined;
   let primary: PlanError | undefined;
   try {
-    prepareCollectionContext(inputs, context, runtime.signal);
+    prepareCollectionContext(inputs, context, runtime.signal, parsedArticles);
     let begin: z.infer<typeof CollectionResponseSchema> | undefined;
     let startupFailure: PlanError | undefined;
     try {
-      begin = await call(PLANNER_API_PATHS.startCollection, { request: raw }, CollectionResponseSchema);
+      begin = await call(PLANNER_API_PATHS.startCollection, { request: stageRequest }, CollectionResponseSchema);
       if (begin.traceId !== traceId || begin.context.run_id !== context.run_id
         || begin.context.writer.attempt !== context.writer.attempt) {
         throw new PlanError("ARTIFACT_INVALID", "Collection startup differs from its captured execution");

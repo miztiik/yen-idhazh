@@ -53,6 +53,8 @@ test("workflow preparation, supervised missing-history refusal, reports and outp
       'assert.equal(result.planning_complete, false);',
       'assert.equal(result.status, "failed");',
       'assert.equal(result.failure_code, "HISTORY_WINDOW_UNAVAILABLE");',
+      'const outputs = await Bun.file(controls.environment.GITHUB_OUTPUT).text();',
+      'assert.match(outputs, /^parsed_articles_artifact<<(\\w+)\\n\\n\\1$/m);',
       'const host = await Bun.file(join(directory, "host-fingerprint.json")).json();',
       'assert.equal(host.host.status, "recorded");',
       'assert.equal(host.host.row.job, "plan-typescript");',
@@ -80,6 +82,7 @@ test("workflow preparation, supervised missing-history refusal, reports and outp
           RUNNER_TEMP: join(fixture.directory, "runner"),
           GITHUB_OUTPUT: join(fixture.directory, "workflow-outputs"),
           GITHUB_RUN_ID: "700", GITHUB_RUN_ATTEMPT: "3", GITHUB_SHA: fixture.runtime.git_sha, GITHUB_JOB: "plan-typescript",
+          PERSIST_ARTICLE_TEXT: "true",
         },
       })]),
       stdout: "pipe", stderr: "pipe",
@@ -104,6 +107,7 @@ test("workflow preparation validates dispatch data and requires execution contro
   })).toEqual({ request: { article_limit: 5, shards: 2, partition_strategy: "round-robin" }, policy_overrides: {} });
   expect(() => readWorkflowRequest({ ARTICLE_LIMIT: "0" })).toThrow();
   expect(() => readWorkflowRequest({ PARTITION_STRATEGY: "unknown" })).toThrow();
+  expect(() => readWorkflowRequest({ PERSIST_ARTICLE_TEXT: "1" })).toThrow();
   expect(readWorkflowRequest({ FRESHNESS_HOURS: "12" })).toEqual({ request: {}, policy_overrides: {} });
   await expect(preparePlannerWorkflow(root, {})).rejects.toThrow("Workflow execution controls are missing");
   const missingRoot = join(root, "unavailable-workflow-fixture");

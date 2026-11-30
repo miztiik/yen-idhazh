@@ -26,6 +26,7 @@ import type { z } from "zod";
 import { snapshotCollectionBatch } from "./collection-batch";
 import { finishRawDocumentFailures } from "../dump-raw-document-failure";
 import { finishArticleEntities } from "../record-article-entities";
+import type { ParsedArticleExport } from "../record-parsed-articles";
 import { capturePlannerFailure, combinePlannerFailures } from "./plan-failure";
 import { retainFailureThroughCleanup } from "./retain-failure-through-cleanup";
 
@@ -33,6 +34,7 @@ export type Collection = {
   config_sha256: string;
   context: RunContext; request: ReturnType<typeof resolvePlanRequest>;
   state: DocumentState; signal: AbortController; status: "collecting" | "complete" | "failed";
+  parsedArticles?: ParsedArticleExport;
   closing: boolean; finalizing: boolean;
   feeds: Map<string, { state: "pending" | "fetching" | "parsing" | "terminal"; parse: OperationLink | null }>;
   complete?: Promise<z.infer<typeof CompletedCollectionSchema>>;
@@ -47,13 +49,13 @@ export type Collection = {
   pending_offers: number;
 };
 const collections = new WeakMap<PlanInputs, Map<string, Collection>>();
-type CollectionOwner = { context: RunContext; signal: AbortSignal | undefined };
+type CollectionOwner = { context: RunContext; signal: AbortSignal | undefined; parsedArticles: ParsedArticleExport | undefined };
 const pendingContexts = new WeakMap<PlanInputs, Map<string, CollectionOwner>>();
 const collectionOwners = new WeakMap<Collection, CollectionOwner>();
 const combinedSelectionClaims = new WeakSet<ExecutionOwnership>();
 const preparedStarts = new WeakMap<PlanInputs, WeakMap<RunContext, Promise<z.infer<typeof CollectionResponseSchema>>>>();
 const startingCollections = new WeakMap<PlanInputs, Set<string>>();
-export function prepareCollectionContext(inputs: PlanInputs, context: RunContext, signal?: AbortSignal) {
+export function prepareCollectionContext(inputs: PlanInputs, context: RunContext, signal?: AbortSignal, parsedArticles?: ParsedArticleExport) {
   let pending = pendingContexts.get(inputs);
   if (pending === undefined) { pending = new Map(); pendingContexts.set(inputs, pending); }
   if (pending.has(context.traceId) || collections.get(inputs)?.has(context.traceId)
@@ -63,7 +65,7 @@ export function prepareCollectionContext(inputs: PlanInputs, context: RunContext
     throw new PlanError("REQUEST_CONFLICT", "Collection execution already belongs to live work", "traceId");
   }
   if (pending.size >= inputs.settings.listener.max_stage_batches) throw new PlanError("REQUEST_BUSY", "Collection startup capacity is occupied");
-  pending.set(context.traceId, { context, signal });
+  pending.set(context.traceId, { context, signal, parsedArticles });
 }
 export function discardCollectionContext(inputs: PlanInputs, context: RunContext) {
   const pending = pendingContexts.get(inputs);
@@ -148,6 +150,7 @@ export async function beginCollection(raw: unknown, inputs: PlanInputs, runtime:
         .map(source => [source.id, { state: "pending" as const, parse: null }]));
       const collection: Collection = { context, request: controls, state, feeds, parses: new Map(),
         offers: new Map(), results: new Map(), pending_offers: 0,
+        ...(prepared?.parsedArticles === undefined ? {} : { parsedArticles: prepared.parsedArticles }),
         config_sha256: record.config_sha256, signal: new AbortController(), status: "collecting",
         closing: false, finalizing: false, operations: new Set() };
       owned.set(operation.traceId, collection);

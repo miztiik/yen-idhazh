@@ -14,6 +14,7 @@ import { readMetadataRegistrations } from "./feed-ingest-plan-metadata";
 import { createPlannerStartup } from "./feed-ingest-plan-supervisor";
 
 const WorkflowJobEnvironmentSchema = z.object({ GITHUB_JOB: JobNameSchema });
+const WorkflowArticleTextSchema = z.object({ PERSIST_ARTICLE_TEXT: z.enum(["true", "false"]).optional() });
 
 export function readWorkflowJob(environment: Record<string, string | undefined>) {
   return WorkflowJobEnvironmentSchema.parse(environment).GITHUB_JOB;
@@ -33,7 +34,11 @@ export function readWorkflowRequest(environment: Record<string, string | undefin
   const overrides = RunPolicyOverridesSchema.parse({
     global_age_ceiling_hours: parseGlobalAgeCeiling(environment.GLOBAL_AGE_CEILING_HOURS),
   });
-  return { request: parseCliRequest(args).request,
+  const { PERSIST_ARTICLE_TEXT: persistArticleText } = WorkflowArticleTextSchema.parse(environment);
+  return { request: {
+    ...parseCliRequest(args).request,
+    ...(persistArticleText === undefined ? {} : { persist_article_text: persistArticleText === "true" }),
+  },
     policy_overrides: Object.fromEntries(Object.entries(overrides).filter(([, value]) => value !== undefined)) };
 }
 
@@ -57,8 +62,9 @@ export async function preparePlannerWorkflow(root: string, environment: Record<s
   const captured = new Date();
   const context = createRootContext();
   await mkdir(directory, { recursive: true });
+  const { persist_article_text: _export, ...planningControls } = request;
   await writeFile(join(directory, "workflow-policy.json"), JSON.stringify(WorkflowPolicySchema.parse({
-    config: inputs.harvest.config, request: { ...request, ...policyOverrides }, history: inputs.clock_config.collect,
+    config: inputs.harvest.config, request: { ...planningControls, ...policyOverrides }, history: inputs.clock_config.collect,
     parser_concurrency: inputs.settings.listener.parser_concurrency,
   })));
   const identity = { run_id: `${captured.toISOString().slice(0, 10)}-${GITHUB_RUN_ID}`,

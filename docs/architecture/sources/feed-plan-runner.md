@@ -1,6 +1,6 @@
 # Running the isolated feed planner
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-11-30
 
 How do the API and CLI execute one real feed plan?
 Both compose the same units. The production Python news pipeline, digest
@@ -88,7 +88,7 @@ for drain and 5 seconds to confirm forced exit. The child also applies its own
 drain bound if its supervisor disappears. No process is detached, no process
 name is used for cleanup, and runner process tracking remains enabled.
 `POST /api/2026-11-07/plan-feed-ingestion` accepts optional numeric `article_limit` and `shards`,
-a configured `partition_strategy`, and the boolean `include_selected_urls`.
+a configured `partition_strategy`, and the booleans `include_selected_urls` and `persist_article_text`.
 Unknown fields, strings in numeric or boolean API fields, invalid counts and
 null controls fail before work. Blank limit and partition CLI values mean
 omission. There is no date control.
@@ -310,6 +310,34 @@ run row records completed, partial or failed outcome, including an explicit
 empty result. The [ledger reference](../../reference/feed-planner-ledgers.md)
 owns the exact fields and row identities.
 
+With `persist_article_text: true`, the combined API also writes
+`inputs.artifact_root/<run_id>/<attempt>/parsed-articles.jsonl` beside
+`selected-articles.json`. Omission or `false` creates no parsed text file.
+Each [versioned record](../../../packages/common-contracts/src/schemas/parsed-article.schema.ts)
+keeps the first successful extraction for a canonical URL in that execution,
+including articles not selected. It records the URL and its stable key, title,
+available feed, publisher, author and category details, the feed-derived UTC
+time if known, the actual UTC fetch time, and the run, attempt and code revision.
+The text and its word count come from the existing sanitizer and extractor
+before the model-input word cap. The export does not refetch, backfill source
+times with selection times, or record failed extractions, fetched HTML,
+request or response headers, prompts, or credentials. An address with
+credential-like query fields fails the export instead of changing its identity.
+
+The writer awaits appends as parses finish. After successful planning and
+cleanup, it closes and renames the temporary file; no successful extractions
+produce a valid zero-byte file. Failed or cancelled planning does not publish
+the export. Export write failures are reported without changing completed
+selection or ledger output. A forced stop can leave an unfinished `.part`
+file; it is not an output.
+
+The workflow runner accepts only `PERSIST_ARTICLE_TEXT=true` or `false` when
+set. A nonempty `parsed_articles_artifact` output means both it and the
+existing `selected_articles_artifact` are exact, verified file paths relative
+to the checkout for the completed run and attempt. The runner does not copy,
+upload, or commit either text file. The API response, ledgers and logs do not
+carry the export or its text.
+
 Progress and failure events are sparse and body-free. Each JSONL
 line has a CloudEvents envelope with a fresh occurrence ID, native operation
 context and a flexible `data.details` object; callers may
@@ -365,6 +393,10 @@ private entity file for original titles and full sanitized article text.
 Recognized names never enter these progress events or selection scores.
 
 ## Design rationale
+
+The parsed text export is separate from selected text because ranking omits
+valid input and the model cap removes part of the prose. Appending during
+parsing needs only a set of URL keys, not another in-memory article batch.
 
 Readable URLs are optional to keep ordinary combined summaries small and avoid
 copying query strings unless requested. The option only projects existing

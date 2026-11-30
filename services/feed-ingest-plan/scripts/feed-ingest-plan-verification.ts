@@ -1,5 +1,5 @@
 /** Verify actual planner files and artifact agreement without test-fixture dependencies. */
-import { readFile, realpath } from "node:fs/promises";
+import { lstat, readFile, realpath } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { isAbsolute, relative, resolve } from "node:path";
 import {
@@ -12,6 +12,25 @@ import type { LedgerRegistration, LedgerRowContract, PersistLedgerResult } from 
 import { readPlannerParquet } from "../src/read-ledger-history/read-planner-parquet";
 import { RelativePathSchema } from "../src/config/service-settings";
 import { PlanResponseSchema } from "../src/api/plan-response.schema";
+import { parsedArticlesPath, selectedArtifactPath } from "../src/selected-artifact-path";
+
+export async function verifyArticleTextArtifactPaths(
+  root: string, artifactRoot: string,
+  summary: Pick<PlannerRunResponse, "run_id" | "attempt" | "selected_articles_artifact">,
+) {
+  const context = { run_id: summary.run_id, writer: { attempt: summary.attempt } };
+  const selected = selectedArtifactPath(artifactRoot, context);
+  const parsed = parsedArticlesPath(artifactRoot, context);
+  if (summary.selected_articles_artifact !== selected) throw new Error("Selected text path differs from the current execution");
+  const localRoot = await realpath(root);
+  for (const path of [selected, parsed]) {
+    const absolute = resolve(localRoot, path);
+    if (!(await lstat(absolute)).isFile() || await realpath(absolute) !== absolute) {
+      throw new Error("Article text output must be a plain file at its expected local path");
+    }
+  }
+  return { selected_articles_artifact: selected, parsed_articles_artifact: parsed };
+}
 
 export const plannerContracts = {
   "discovered-articles": DiscoveredArticleRowContract, "selected-articles": SelectedArticleRowContract,

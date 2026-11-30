@@ -89,6 +89,7 @@ test("HTTP health and refusals cannot start source work", async () => {
     for (const include_selected_urls of ["true", "false", null, 0, 1]) {
       expect((await app.request(`${prefix}${PLANNER_API_PATHS.plan}`, json({ include_selected_urls }))).status).toBe(400);
     }
+    expect((await app.request(`${prefix}${PLANNER_API_PATHS.plan}`, json({ persist_article_text: "true" }))).status).toBe(400);
     expect((await app.request(`${prefix}${PLANNER_API_PATHS.plan}`, json({ padding: "x".repeat(recorded.inputs.settings.listener.max_body_bytes) }))).status).toBe(413);
     expect((await app.request(`${prefix}/feeds`)).status).toBe(404);
     expect((await app.request("/api/2026-11-05/get-host-fingerprint-health")).status).toBe(404);

@@ -195,6 +195,9 @@ export async function parseFetchedDocument(
     title, categories: offer?.entry.categories ?? [], article_text: prepared.article_text, word_count: prepared.word_count,
     author: parsed.parsed.author ?? offer?.entry.author ?? null, published_at: offer?.entry.published_at ?? null,
   });
+  if (candidate !== null && parsed.parsed !== null && collection?.parsedArticles !== undefined) {
+    await collection.parsedArticles.record(candidate, parsed.parsed);
+  }
   const result = HarvestArticleResultSchema.parse({ candidate, rejection, observation });
   const measuredOutcome = resolveArticleSourceOutcome(result, inputs.harvest.config.triage.min_words,
     inputs.harvest.config.triage.blocked_http_statuses, utcTimestamp(runtime.observation_clock));

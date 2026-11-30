@@ -29,6 +29,11 @@ export const RelPathSchema = z.string().max(512).regex(new RegExp(`^${relativePa
 export const PlanningStageSchema = z.enum(["harvest-feeds", "screen-article-candidates", "curate-article-portfolio", "partition-article-shards", "seal-article-ledger"]);
 export const RejectionStageSchema = z.enum(["harvest-feeds", "screen-article-candidates", "curate-article-portfolio"]);
 
+export function hasUrlCredentials(url: URL): boolean {
+  return Boolean(url.username || url.password)
+    || [...url.searchParams.keys()].some(key => /token|secret|signature|credential|authorization|key|auth|sig/i.test(key));
+}
+
 export function deriveUrlKey(canonicalUrl: string): string {
   return createHash("sha256").update(canonicalUrl, "utf8").digest("hex");
 }
