@@ -47,7 +47,9 @@ test.describe('route-owned console configuration', () => {
 		expect(routes.pipelines.judged).toContain('slowest-articles');
 		expect(routes['data-explorer'].judged).toEqual(['data-explorer-rows', 'data-explorer-shape']);
 		const judgementPanels = ['merged-stories', 'holdout-margin'];
-		const observations = ['judge-coverage', 'judge-score-ranges', 'pair-score-drift'];
+		const observations = [
+			'judge-coverage', 'judge-cutoff-trend', 'judge-calibration-trend', 'judge-score-ranges', 'pair-score-drift'
+		];
 		expect(routes.judgement.panel_groups).toEqual([
 			{ id: 'judgement', title: 'Published grouping', panels: judgementPanels },
 			{ id: 'judge-observations', title: 'Judge: Content Similarity', panels: observations }

@@ -10,6 +10,9 @@ export const judgeHistoryQuery = {
 		'date', 'run_id', 'attempt', 'pairs_drawn', 'pairs_returned',
 		'judge_model',
 		'sample_tp', 'sample_fp', 'sample_fn', 'sample_tn', 'score_psi',
+		'sample_status', 'evaluated_cutoff', 'sample_precision', 'sample_recall', 'sample_average_precision', 'cutoff_brier_score',
+		'judge_probability_status', 'judge_probability_evidence', 'judge_probability_brier_score',
+		'judge_probability_baseline_brier_score', 'judge_probability_ece',
 		'canary_answers', 'canary_expectations', 'canary_kappa', 'canary_kappa_pairs', 'config_versions'
 	],
 	span: 'window', live: true

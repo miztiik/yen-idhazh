@@ -189,7 +189,7 @@ The grouping panels distinguish absent records from successful empty reads.
 The holdout carries its own coverage and shows available partial records
 without claiming there were no marks on an unread day.
 
-Under **Judge: Content Similarity**, one UTC digest picker leads three
+Under **Judge: Content Similarity**, one UTC digest picker leads the
 full-width panels. Missing readings are named at the chart; the shared
 **Data sources and build time** disclosure lists the dates actually read and
 any gaps the reader found. The nightly Council record does not change what is merged:
@@ -197,6 +197,13 @@ any gaps the reader found. The nightly Council record does not change what is me
 - `judge-coverage` draws pairs drawn and returned. Agreed YES or NO, other
   returns and pairs that did not return are separate parts of the draw. The
   selected digest also names usable answers and what the reporting runners saw.
+- `judge-cutoff-trend` plots precision, recall and hard-decision Brier at each
+  run's saved reporting cutoff, alongside average precision across cutoffs.
+  The readout names the cutoff and the number of agreed YES or NO pairs.
+- `judge-calibration-trend` plots prior-fit and baseline probability Brier
+  together, with expected calibration error on its own plot. The readout names
+  the number of new agreed pairs evaluated. Unavailable calibration leaves a
+  gap with the recorded reason, not a zero.
 - `judge-score-ranges` puts agreement at the reporting cutoff and upper draw
   bound before the detailed counts in each drawn range. Both cutoffs are
   comparisons against the judge's agreed answers, not merge lines. One stacked
@@ -213,7 +220,7 @@ Below the charts, **Selected digest details** identifies the Council run and
 attempt when recorded. It shows the known-answer check and prior-fit
 calibration apart from drift, so neither implies a PSI reading.
 
-Both trends share the selected UTC digest with the score ranges and details.
+The trends share the selected UTC digest with the score ranges and details.
 Arrow keys inspect; Enter, click, tap or the date control changes the selection. The
 selected preset ends at the newest eligible `threshold-history` digest date,
 including the provisional tail, not at the last published grouping date.
@@ -251,15 +258,17 @@ and reporting cutoffs remain in their separate views; eligible-pool drift stays
 independent.
 
 The digest control shows the selected reading's recorded judge model. The
-**Pairs drawn and returned** timeline uses the shared change divider and
-readout on the first displayed UTC digest with a different recorded model.
+coverage, cutoff agreement and calibration timelines use the shared change
+divider and readout on the first displayed UTC digest with a different recorded model.
 It compares successive known identities from the newest attempt for each
 digest. Missing identities, the first known reading and configuration edits
 alone do not create a marker. A divider is where the change was observed in
 the data, not a deployment time. Incoming score drift is measured before
 judging, so it does not carry this divider.
 
-Data explorer can query the packed and live `pair-verdicts` and
+The cutoff and calibration trends extend the existing bounded
+`threshold-history` read; neither reads `pair-verdicts` or recalculates a
+measurement in the browser. Data explorer can query the packed and live `pair-verdicts` and
 `threshold-history` rows, including metrics not drawn here. See the [nightly judge
 flow](how-the-content-similarity-judge-follows-its-thresholds.md#what-threshold-history-stores)
 for how those readings are produced.

@@ -13,6 +13,8 @@
       "title": "Judge: Content Similarity",
       "panels": [
         "judge-coverage",
+        "judge-cutoff-trend",
+        "judge-calibration-trend",
         "judge-score-ranges",
         "pair-score-drift"
       ]
@@ -22,6 +24,8 @@
     "merged-stories",
     "holdout-margin",
     "judge-coverage",
+    "judge-cutoff-trend",
+    "judge-calibration-trend",
     "judge-score-ranges",
     "pair-score-drift"
   ],
