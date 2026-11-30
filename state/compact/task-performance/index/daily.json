@@ -2,7 +2,8 @@
   "coverage": [],
   "entries": [
     {"bytes": 17381,"covers": "2026-11-26","rows": 73},
-    {"bytes": 24992,"covers": "2026-11-27","rows": 167}
+    {"bytes": 24992,"covers": "2026-11-27","rows": 167},
+    {"bytes": 22291,"covers": "2026-11-28","rows": 123}
   ],
   "ledger": "task-performance",
   "period": "daily",

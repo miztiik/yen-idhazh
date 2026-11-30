@@ -58,7 +58,8 @@
     {"bytes": 9453,"covers": "2026-11-24","rows": 6},
     {"bytes": 9455,"covers": "2026-11-25","rows": 6},
     {"bytes": 9648,"covers": "2026-11-26","rows": 12},
-    {"bytes": 9519,"covers": "2026-11-27","rows": 5}
+    {"bytes": 9519,"covers": "2026-11-27","rows": 5},
+    {"bytes": 9530,"covers": "2026-11-28","rows": 8}
   ],
   "ledger": "council-run-records",
   "period": "daily",
