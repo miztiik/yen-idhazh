@@ -270,8 +270,6 @@
 	const promptRange = $derived(ranges[queries.promptReuseQuery.name]);
 	const promptAnswer = $derived(answers[queries.promptReuseQuery.name] ?? 'pending');
 	const promptNotes = $derived(evidenceOf(promptAnswer, promptRange ?? null));
-	const promptLive = $derived(promptAnswer !== 'pending' && 'coverage' in promptAnswer
-		? promptAnswer.coverage?.served.filter((span) => span.source === 'live') ?? [] : []);
 	const sourceNotes = $derived([
 		...asked.flatMap((query) => panelSourceNotes(query.ledger, answers[query.name] ?? 'pending', ranges[query.name])),
 		...(tokenHistory?.sourceNotes ?? [])
@@ -281,7 +279,7 @@
 	const sameWorkRule = $derived(settingsRules(data, { from: sameWorkRange?.from ?? '', to: sameWorkRange?.to ?? '' }, 'none'));
 	function panelCoverage(id: string) {
 		if (id === 'memory-held') return []; // The panel names the run it actually draws.
-		if (id === 'prompt-reuse' && (promptNotes.length > 0 || promptLive.length > 0)) return [];
+		if (id === 'prompt-reuse' && promptNotes.length > 0) return [];
 		const windows = PANEL_QUERIES[id].flatMap((query) => {
 			const span = rangeBounds(ranges[query.name]);
 			const state = answers[query.name]?.state;
