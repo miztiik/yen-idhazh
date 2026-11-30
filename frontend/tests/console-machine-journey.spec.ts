@@ -222,11 +222,12 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 
 	const context = page.locator('[data-console-panel-id="context-headroom"]');
-	const contextPlot = context.locator('svg[data-chart-name^="summary-context-"]');
-	const contextReadout = context.locator('[data-readout^="summary-context-"]').first();
+	const contextPlot = context.locator('svg[data-chart-name="summary-context"]');
+	const contextReadout = context.locator('[data-readout="summary-context"]');
 	await expect(context.getByText('Largest measured prompt share', { exact: true })).toBeVisible();
-	await expect(contextPlot.first().locator('[data-series-guide]')).toHaveAttribute('stroke-dasharray', '3 3');
-	await expect(contextPlot.first().locator('[data-series-bar="Within slot (p90)"]').first()).toBeVisible();
+	await expect(contextPlot.locator('[data-series-line="Slot capacity"]')).toHaveAttribute('stroke-dasharray', '1 3');
+	await expect(contextPlot.locator('[data-series-line="Prompt used (p90)"]')).toHaveAttribute('stroke', 'var(--chart-context-used)');
+	await expect(contextPlot.locator('[data-series-point="Room before reply"]').first()).toHaveAttribute('fill', 'none');
 	await expect(contextReadout).toContainText('Room before reply');
 	await expect(contextReadout).toContainText('Matched prompts');
 	const phases = page.locator('[data-machine-phases]');

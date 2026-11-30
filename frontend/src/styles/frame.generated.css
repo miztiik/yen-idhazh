@@ -284,6 +284,9 @@
 	--chart-grid: #393932;
 	--chart-label: #c1bcb1;
 	--chart-measure: #a56eff;
+	--chart-context-used: #54cf83;
+	--chart-context-room: #ff9a48;
+	--chart-context-limit: #fa6f7a;
 	--judge-draw-lower: #5cc3b3;
 	--judge-draw-middle: #8b97c9;
 	--judge-draw-upper: #e986b8;
@@ -355,6 +358,9 @@
 	--chart-grid: #dad6cb;
 	--chart-label: #625e55;
 	--chart-measure: #6929c4;
+	--chart-context-used: #23804a;
+	--chart-context-room: #c6530a;
+	--chart-context-limit: #c33442;
 	--judge-draw-lower: #267d75;
 	--judge-draw-middle: #777fad;
 	--judge-draw-upper: #c35088;

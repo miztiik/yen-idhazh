@@ -1,7 +1,9 @@
 /** Deterministic machine data rules over bounded fixtures; no browser, build, or layout matrix. */
 import { expect, test } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { summaryContext, summaryContextBands } from '../src/lib/console/machine/summary-context';
+import { summaryContext, summaryContextSeries } from '../src/lib/console/machine/summary-context';
+import { dateSeries } from './support/number-format';
+import { frame } from '../src/lib/charts/frame';
 import { machineCounters } from '../src/lib/console/machine/counters';
 import type { Row } from '../src/lib/data/ledger';
 import { itemHealthRows } from '../src/lib/server/ledger-rows';
@@ -143,7 +145,7 @@ test.describe('ledger readers respect the fixture root', () => {
     });
 });
 test.describe('summary prompts against their own recorded slots', () => {
-    const [first, next, mixed, gap] = ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04'];
+    const [first, next, mixed, gap, last] = ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-05'];
     const summary = (date: string, tokens: number, context: number, slots = 1): Row =>
         ({ date, summary_input_tokens: tokens, n_ctx_configured: context, n_parallel: slots });
 
@@ -160,28 +162,45 @@ test.describe('summary prompts against their own recorded slots', () => {
         expect(reading.prompts).toHaveLength(12);
         expect(reading.prompts.at(-1)).toBe(9_000);
         expect(reading.cut).toBe(1);
-        const [small, large] = summaryContextBands(reading.days);
-        expect(small.days.map(({ used, left }) => [used, left])).toEqual([[null, null], [512, 512]]);
-        expect(large.days.map(({ used, left }) => [used, left])).toEqual([[900, 1148], [null, null]]);
+        const plot = dateSeries(summaryContextSeries(reading.days), {
+            frame: frame(760, 220), density: 6, valueTicks: 5, padding: 0.25
+        })!;
+        const limit = plot.lines.find((line) => line.label === 'Slot capacity')!;
+        expect(limit.points.map(({ value }) => value)).toEqual([2048, 1024]);
+        const path = [...limit.path.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)];
+        expect(path).toHaveLength(3);
+        expect(path[0][2]).toBe(path[1][2]);
+        expect(path[1][1]).toBe(path[2][1]);
+        expect(path[2][2]).not.toBe(path[1][2]);
     });
 
     test('mixed slots stay separate; exact zero room, overage and a missing slot differ', () => {
         const reading = summaryContext([
             summary(first, 128, 256), summary(mixed, 256, 256), summary(mixed, 1025, 1024),
-            summary(gap, 20, 256, 0), summary(gap, 0, 256)
-        ], [first, next, mixed, gap]);
+            summary(gap, 20, 256, 0), summary(gap, 0, 256), summary(last, 240, 256)
+        ], [first, next, mixed, gap, last]);
         expect(reading.days[2].slots).toEqual([
             { capacity: 256, used: 256, room: 0, measured: 1 },
             { capacity: 1024, used: 1025, room: -1, measured: 1 }
         ]);
         expect(reading.days[1]).toMatchObject({ recorded: 0, slots: [] });
         expect(reading.days[3]).toMatchObject({ recorded: 1, measured: 0, slots: [] });
-        const [small, large] = summaryContextBands(reading.days);
-        expect(small.days.map(({ used, left, excess }) => [used, left, excess])).toEqual([
-            [128, 128, 0], [null, null, null], [256, 0, 0], [null, null, null]
-        ]);
-        expect(large.days[2]).toMatchObject({ date: mixed, used: 1024, left: 0, excess: 1 });
-        expect(small.days[3]).toMatchObject({ recorded: 1, measured: 0, slot: null });
+        const plot = dateSeries(summaryContextSeries(reading.days), {
+            frame: frame(760, 220), density: 6, valueTicks: 5, padding: 0.25
+        })!;
+        const plotted = (label: string) => plot.lines.find((line) => line.label === label)!;
+        const room = plotted('Room before reply');
+        expect(room.points.map(({ date }) => date)).toEqual([first, last]);
+        expect(room.path.match(/M/g)).toHaveLength(2);
+        const small = plotted('Slot capacity (256)');
+        const large = plotted('Slot capacity (1024)');
+        expect([small.path, large.path]).toEqual(['', '']);
+        expect([small.points[0].date, large.points[0].date]).toEqual([mixed, mixed]);
+        expect(small.points[0].x).toBeLessThan(plot.columns[2]);
+        expect(large.points[0].x).toBeGreaterThan(plot.columns[2]);
+        expect(plotted('Prompt used (p90) (1024)').points[0].value).toBe(1025);
+        expect(plotted('Room before reply (256)').points[0].value).toBe(0);
+        expect(plotted('Room before reply (1024)').points[0].value).toBe(0);
     });
 
     test('an individual overage does not turn its capacity group p90 into an overage', () => {
@@ -190,7 +209,9 @@ test.describe('summary prompts against their own recorded slots', () => {
             summary(first, 140, 100), summary(first, 210, 200)
         ], [first]);
         expect(reading.peak).toMatchObject({ date: first, used: 140, capacity: 100, share: 1.4 });
-        expect(summaryContextBands(reading.days).map(({ capacity, days }) => [capacity, days[0].used, days[0].left, days[0].excess]))
-            .toEqual([[100, 60, 40, 0], [200, 200, 0, 10]]);
+        expect(reading.days[0].slots).toEqual([
+            { capacity: 100, used: 60, room: 40, measured: 10 },
+            { capacity: 200, used: 210, room: -10, measured: 1 }
+        ]);
     });
 });

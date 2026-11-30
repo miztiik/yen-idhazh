@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-11-30
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -161,6 +161,9 @@ Judgement's draw histogram uses `judge_draw_lower`, `judge_draw_middle` and
 fills, not verdicts or publication decisions. High-score checks use the upper
 fill with the panel surface as a stripe. Older settings inherit these roles
 without changing the categorical palette or the reader surface.
+Summary prompt use, room, and slot capacity use `chart_context_used`,
+`chart_context_room`, and `chart_context_limit` in each `console_style.colors`
+theme. Older settings inherit these chart-only defaults.
 
 The source-doubt ranking and its `console.doubt_rows` limit are removed.
 Both native config families discard that one legacy key on read and never
