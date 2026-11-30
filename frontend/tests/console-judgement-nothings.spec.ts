@@ -8,9 +8,14 @@ import { serverCompiler, type Rewrite } from './support/server-render';
 import { judgeNothings, type Nothing, type PanelReading } from './support/panel-gates';
 import { judgeCanaries } from '../src/lib/console/judge-canaries';
 import {
-	DRIFT_STATUS, PROBABILITY_STATUS, SAMPLE_STATUS, judgeCoverage, judgeDayAbsence, judgeStatus,
-	judgeSlices, psiInterpretation, psiNumber
+	DRIFT_STATUS, PROBABILITY_STATUS, SAMPLE_STATUS, judgeCoverage, judgeDayAbsence, judgeStatus, judgeSlices,
+	latestJudgeReadings, psiInterpretation, psiNumber, selectedJudgeDate
 } from '../src/lib/console/judge-observations';
+import { judgeHistoryQuery, reachJudgeHistory } from '../src/lib/console/queries/judgement';
+import { createQueryWindow } from '../src/lib/console/queries/window';
+import { panelSourceNotes } from '../src/lib/console/source-notes';
+import { daysInWindow, windowFromDates } from '../src/lib/charts/viewport';
+import type { LedgerReach, SliceResult } from '../src/lib/data/ledger';
 import { dateSeries } from '../src/lib/charts/d3/dateSeries';
 import { frame, MARGIN } from '../src/lib/charts/frame';
 import { readoutView } from '../src/lib/charts/readout-view';
@@ -45,6 +50,47 @@ test('a missing ledger, an unpublished day, a legacy row and no measurement are 
 	expect(judgeStatus('not_filed', SAMPLE_STATUS)).toContain('no verdict batch was filed');
 	expect(judgeCoverage({ pairs_drawn: 12, pairs_returned: null }).stack).toBeNull();
 	expect(judgeCoverage({ pairs_drawn: 12, pairs_returned: 0, sample_tp: 0, sample_fp: 0, sample_fn: 0, sample_tn: 0 }).stack).toEqual([0, 0, 12]);
+});
+
+test('the judge picker reaches a live digest past published grouping and keeps a gap distinct from silence', async () => {
+	const published = '2026-11-27', gap = '2026-11-28', liveDay = '2026-11-29';
+	const liveGeneratedAt = '2026-11-30T08:00:00Z';
+	const packed: LedgerReach = { state: 'ok', first: published, through: published, lastRows: null, fault: null };
+	const rows = [published, liveDay].map((date) => ({ date, run_id: '2026-11-30-10', attempt: 2 }));
+	const coverage: SliceResult['coverage'] = {
+		served: [{ from: published, to: published, source: 'staged' }, { from: liveDay, to: liveDay, source: 'live' }],
+		issues: [{ from: gap, to: gap, source: 'live', reason: 'day-unlisted' }],
+		liveGeneratedAt
+	};
+	const queries = createQueryWindow({
+		reach: async (_ledger, live) => live ? { ...packed, through: liveDay } : packed,
+		rows: async (_ledger, { from, to }, live) => ({
+			state: 'ok', first: from, through: live ? liveDay : published, lostDays: [], setAside: {},
+			rows: (live ? rows : rows.slice(0, 1)).filter(({ date }) => date >= from && date <= to),
+			...(live && { coverage })
+		})
+	});
+
+	const grouping = windowFromDates([published], 7);
+	const { reach, range } = await reachJudgeHistory(7, queries.routeReach);
+	expect(grouping).toEqual({ start: published, end: published });
+	expect(range).toEqual({ from: published, to: liveDay, days: 3, asked: 7 });
+	if (range === null) throw new Error('Expected the eligible threshold-history dates.');
+	const answer = await queries.sliceOnce(judgeHistoryQuery, range);
+	const calendar = daysInWindow({ start: range.from, end: range.to });
+	const readings = latestJudgeReadings(answer.rows);
+	expect(selectedJudgeDate(calendar, null, readings)).toBe(liveDay);
+	expect(selectedJudgeDate(calendar, published, readings)).toBe(published);
+	const narrow = (await reachJudgeHistory(1, queries.routeReach)).range;
+	expect(narrow).toEqual({ from: liveDay, to: liveDay, days: 1, asked: 1 });
+	if (narrow === null) throw new Error('Expected the newest eligible digest.');
+	expect(selectedJudgeDate(daysInWindow({ start: narrow.from, end: narrow.to }), published, readings)).toBe(liveDay);
+	expect(selectedJudgeDate([], published, readings)).toBeNull();
+	expect(judgeDayAbsence(gap, answer, reach)).toBe('Did not arrive.');
+	expect(panelSourceNotes(judgeHistoryQuery.ledger, answer, range)).toEqual([
+		{ source: 'staged', label: judgeHistoryQuery.ledger, from: published, to: published },
+		{ source: 'live', label: judgeHistoryQuery.ledger, from: liveDay, to: liveDay, snapshot: liveGeneratedAt }
+	]);
 });
 
 test('sampled ranges keep exact drawn totals and binary denominators, while a gap has no stack', () => {

@@ -21,7 +21,7 @@
 		calendar: readonly string[];
 		windowDays: number;
 		readings: ReadonlyMap<string, JudgeReading>;
-		selected: string;
+		selected: string | null;
 		detail: Row | null;
 		historyState: PanelState;
 		dayNote: string;
@@ -50,7 +50,7 @@
 	const lowGuide = $derived(judgeDecimal(low, chart.number_format));
 	const highGuide = $derived(judgeDecimal(high, chart.number_format));
 	const points = $derived(calendar.map((date) => ({ date, value: judgeNumber(readings.get(date)?.cells.score_psi) })));
-	const picked = $derived(calendar.indexOf(selected));
+	const picked = $derived(selected === null ? -1 : calendar.indexOf(selected));
 	const selectedPsi = $derived(points[picked]?.value ?? null);
 	const baseline = $derived(judgeDriftBaseline(detail?.score_drift_baseline));
 	const geometry = $derived(dateSeries([{ label: 'PSI', token: '--chart-measure', points }], {
@@ -80,7 +80,7 @@
 			<p data-comparison="The eligible pairs score pool against its saved baseline.">
 				Population Stability Index (PSI) compares the eligible pairs score pool, not just the judged sample.
 			</p>
-			<p data-lede><strong>{longDate(selected)}</strong> (UTC digest).
+			<p data-lede>{#if selected !== null}<strong>{longDate(selected)}</strong> (UTC digest).{/if}
 				{#if selectedPsi !== null}
 					<strong>PSI {psi(selectedPsi)}</strong> &mdash; {interpretation(selectedPsi)}.
 				{:else}

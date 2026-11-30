@@ -5,6 +5,10 @@ const MAX_HOPS = 4;
 const COUNTED = new Set(['document', 'fetch', 'xhr']);
 interface Timed { readonly url: string; readonly start: number; readonly end: number }
 
+test.beforeEach(async ({ context }) => {
+	await context.addInitScript(() => Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' }));
+});
+
 function longestChain(requests: readonly Timed[]): string[] {
 	const depth: number[] = [];
 	const cameFrom: number[] = [];

@@ -26,24 +26,25 @@ own what may not be pooled.
 
 The prerendered page carries configuration and words only. Its route load returns
 `machineConfig`; the shared layout supplies navigation, the route title/window
-and the closed `Data dates (UTC)` disclosure. That metadata keeps native record
-reach and the last console update distinct. The shared payload retains
+and the closed `Data sources and build time` disclosure. It names only the
+dates served by each source, plus gaps and the provisional snapshot's UTC
+generation time, separately from the last site build. The shared payload retains
 settings-change metadata for the dated panel rules. With scripts off, all nine
 titled panels remain, each with an empty
 reserved axis frame. No run, host, article, cost or refusal is embedded in HTML
 or route page data.
 
-In the browser, declared questions in `console/queries/machine.ts` ask the native
-`item-health`, `host-fingerprint` and `run-shards` ledgers through `sliceOnce`.
-The common end is the oldest successful through-day of those families, never
-the browser clock. The fixed-work trend keeps its own packed item-health endpoint
-and first-day clamp; its own UTC bounds print beside its readings. Prompt reuse
-also has an independent item-health endpoint, with the
+In the browser, declared questions in `console/queries/machine.ts` read the native
+ledgers through the bounded
 [packed-to-live handoff](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff).
-Neither moves the common end or waits for host or shard evidence. Following
-panels use the chosen preset; snapshot panels use the newest day and name their
-newest recorded run rather than falling back to an older successful one. The
-bounded widest host population supplies canonical
+Article timing, memory, context, cost, cache use and token volume reach as far
+as `item-health` without waiting for machine or shard records. Following panels
+use the chosen preset; the memory snapshot uses the newest item day and names the
+recorded reading rather than falling back to an older one. The run count and
+refusals use the oldest common end of `item-health`, `host-fingerprint` and
+`run-shards`, and require all three to have served the counted dates. A missing
+or partly read day is not an empty run count. Host mix follows
+`host-fingerprint`, independent of the count and item windows. The bounded widest host population supplies canonical
 L3 capacity colour positions and full-identity name qualifiers, so narrowing a
 window cannot recolour a capacity or rename a machine. Identity is fingerprint version plus digest;
 name-only evidence and missing identity remain separate.
@@ -54,7 +55,9 @@ run count; a healthy shared completion adds no standing paragraph. Loading is
 not an answer. Reserved panel frames keep their explicit states: quiet says
 `Nothing recorded.`, missing says
 `Not published yet.`, and an unsuccessful fetch says `Did not arrive.`.
-The route retry re-asks only unsuccessful questions and keeps successful reads.
+The route retry re-asks unsuccessful questions and keeps successful reads when
+their bounds are unchanged. Refresh re-reads the mounted route without changing
+the chosen preset or the site build date.
 The `run-shards` question that supplies the run count belongs to no panel, so
 its own answer joins the route status: a failed read of it offers the same retry
 rather than quietly dropping the count. The shared line counts parts of the
@@ -150,7 +153,7 @@ visible unreachable record, never a reactive page crash.
 
 The job list shows **Speed**, independently measured prompt tokens per second.
 The Task Performance writer files the digest model server's final totals under
-`serve-summarizer`. The panel joins packed observations to `host-fingerprint`
+`serve-summarizer`. The panel joins Task Performance observations to `host-fingerprint`
 by host unit, run and attempt, never by CPU or a missing host reference. A
 matching new row replaces the historical pair entirely, even if it is incomplete.
 Without a match, only a complete pair on the same stamped host row can supply
@@ -232,12 +235,12 @@ measured in the window. All plots use the same requested UTC calendar.
 An unmeasured current call keeps its empty state. A settings change can mark
 a dated gap on a populated plot without creating a measurement or explaining
 a change in cache use. Unavailable settings history is named once.
-The panel names provisional live dates actually served and flags incomplete
-records, including missing spans, beside the reading. A missing day gets no
-bar and reads as unavailable, not unmeasured.
+The source disclosure names provisional live dates actually served. The panel
+also flags incomplete records beside the reading. A missing day gets no bar
+and reads as unavailable, not unmeasured.
 
-Read/write token volume reads the settled compact item-health rows, one per
-UTC date, run and article. Both sides require finite, nonnegative input and
+Read/write token volume reads settled staged, bridged and provisional item-health
+rows, one per UTC date, run and article. Both sides require finite, nonnegative input and
 output on the same row. Run total sums those rows; Median per article takes
 each side's median within that run, never totals divided by article count or
 medians summed by day. Input includes cached prompt tokens, and the recorded
@@ -255,13 +258,13 @@ The config boundary rejects other values. Runtime radio choices stay in memory
 and redraw without a fetch; changing the initial mode is not persistence of a
 reader's choice.
 
-The token panel separately asks `tokenDeviations()` through the same staged
-data door. Browser DuckDB returns a nullable warning for each real run, trace
-and measure; presentation never calculates its statistics. The fixed input is
-the configured widest console span, clamped to item-health's first day and
-ending at this panel's original three-family endpoint. Display presets do not
-change that input. Both measures arrive together, so switching radios does not
-fetch or reassess.
+The token panel separately asks `tokenDeviations()` over the same live-aware
+item-health source. Browser DuckDB returns a nullable warning for each real
+run, trace and measure; presentation never calculates its statistics. The
+fixed input is the configured widest console span, clamped to item-health's
+first day and ending at the same item-health endpoint as the displayed
+preset. Display presets do not change that input. Both measures arrive
+together, so switching radios does not fetch or reassess.
 
 Each Read or Written value compares with at most the last 30 earlier qualifying
 matching runs, with at least 10 required:
@@ -289,8 +292,9 @@ setting is reconstructed from current configuration.
 
 Missing values, too little earlier matching history, missing or failed history,
 unknown/mixed settings and unavailable baselines produce NULL, never FALSE.
-A lost day or set-aside file anywhere in the fixed input withholds its
-assessments. The raw selected-window read remains independent and still draws
+A gap, lost day, refused file or set-aside record in the fixed input withholds
+its assessments. A live run beyond the dated settings record is unassessed.
+The raw selected-window read remains independent and still draws
 available measurements. History is never expanded beyond its declared bound
 to manufacture a baseline.
 
@@ -324,9 +328,13 @@ The processor range names matched vs eligible clocks; the model range names
 timed vs returned item rows; memory names adjacent transitions and contributing
 shard records. Host-only delay or refusal does not block the model or memory
 reading.
-Both joins retain `date`, `run_id`, machine job and machine shard. An unknown
-shard is unmatched, never shard zero. Missing historical item machine job means
-work only. Per-item costs remain independent of run-level clock refusal.
+The CPU/L3 and per-article cost joins retain `date`, `run_id`, machine task,
+shard and attempt. An unknown shard is unmatched, never shard zero. Missing
+historical item machine job means work only. The optional host read extends
+only over days it shares with the item window. Recording gaps are asserted
+only where the relevant records served the date or explicitly marked it lost.
+A newer item without host evidence does not establish that the host failed to
+record. Per-item costs remain independent of run-level clock refusal.
 
 The native adapters reuse the declared host read migration. Legacy cores,
 threads and maximum frequency remain unknown; a valid legacy probe frequency

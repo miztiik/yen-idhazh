@@ -14,9 +14,8 @@
 	import { partialCoverage } from '$lib/data/slice-shapes';
 	import * as queries from '$lib/console/queries/machine';
 	import { tokenDeviationsOnce, type TokenHistory } from '$lib/console/queries/token-deviations';
-	import { PANEL_QUERIES, countersFrom, processors, shardCounts, textRows } from '$lib/console/machine/records';
-	import { MACHINE_QUERY_GROUPS } from '$lib/console/machine/query-groups';
-	import { retryReach } from '$lib/console/pipelines/record-window';
+	import { PANEL_QUERIES, countersFrom, coversHardwareDay, processors, textRows } from '$lib/console/machine/records';
+	import { COUNT_QUERIES, MACHINE_QUERY_GROUPS, countHostsQuery, countItemsQuery, machineCountRange, matchingHardwareRange, tokenHistoryQuery } from '$lib/console/machine/query-groups';
 	import { describeRefusedRuns } from '$lib/console/machine/refused-runs';
 	import { formatNumber } from '$lib/number-format';
 	import { measurementOff, recordingNotes, type RecordRead } from '$lib/console/recording';
@@ -26,9 +25,8 @@
 	import { articleCost } from '$lib/console/machine/article-cost';
 	import { memoryHeld } from '$lib/console/machine/memory-held';
 	import { daysInWindow } from '$lib/charts/viewport';
-	import { recordWindowBounds } from '$lib/console/waiting';
-	import { rangeBounds, sameBounds } from '$lib/console/window-coverage';
-	import { evidenceOf, stateOf } from '$lib/console/voices/record';
+	import { rangeBounds, sameBounds, utcSpan } from '$lib/console/window-coverage';
+	import { datesOf, evidenceOf, stateOf } from '$lib/console/voices/record';
 	import RecordFrame from '$lib/console/machine/RecordFrame.svelte';
 	import MachineCharts from '$lib/console/machine/MachineCharts.svelte';
 	import ContextHeadroomPanel from '$lib/console/machine/ContextHeadroomPanel.svelte';
@@ -62,14 +60,13 @@
 	let ready = $state(false);
 	let generation = $state(0);
 	let reaches = $state.raw<Record<string, RouteReach>>({});
-	const reach = $derived(reaches.native ?? null);
 	let ranges = $state.raw<Record<string, Range>>({});
 	let answers = $state.raw<Partial<Record<string, SliceResult | LedgerReach>>>({});
-	let countFault = $state<string | null>(null);
 	let tokenHistory = $state<TokenHistory | null>(null);
 	let tokenHistoryRange = $state<Range | null>(null);
 	const asked: readonly PanelQuery[] = [
-		...MACHINE_QUERY_GROUPS.flatMap((group) => [...group.queries]), queries.servingSpeedQuery
+		...MACHINE_QUERY_GROUPS.flatMap((group) => [...group.queries]),
+		queries.articleCostHostsQuery, queries.servingSpeedQuery
 	];
 	let requestedDays: number | null = null;
 	let requestedGeneration = 0;
@@ -85,25 +82,10 @@
 	function retry() {
 		retryAsks(asked.filter((query) => {
 			const answer = answers[query.name];
-			return answer?.state === 'missing' || answer?.state === 'unreachable' || partialAnswer(answer);
+			return answer?.state === 'missing' || answer?.state === 'unreachable' || partialAnswer(answer) ||
+				(query === queries.runShardsQuery && countFault !== null);
 		}));
 		generation++;
-	}
-	function ask(query: PanelQuery, range: Range): Promise<SliceResult> {
-		switch (query.name) {
-			case 'runShardsQuery': return sliceOnce(queries.runShardsQuery, range);
-			case 'slowerMachinesQuery': return sliceOnce(queries.slowerMachinesQuery, range);
-			case 'platformMixQuery': return sliceOnce(queries.platformMixQuery, range);
-			case 'slowerOnSameWorkQuery': return sliceOnce(queries.slowerOnSameWorkQuery, range);
-			case 'closestToMemoryQuery': return sliceOnce(queries.closestToMemoryQuery, range);
-			case 'memoryHeldQuery': return sliceOnce(queries.memoryHeldQuery, range);
-			case 'contextHeadroomQuery': return sliceOnce(queries.contextHeadroomQuery, range);
-			case 'articleCostQuery': return sliceOnce(queries.articleCostQuery, range);
-			case 'articleCostHostsQuery': return sliceOnce(queries.articleCostHostsQuery, range);
-			case 'promptReuseQuery': return sliceOnce(queries.promptReuseQuery, range);
-			case 'readAgainstWrittenQuery': return sliceOnce(queries.readAgainstWrittenQuery, range);
-			default: throw new Error(`Hardware has no declared question named ${query.name}.`);
-		}
 	}
 	$effect(() => {
 		const days = windowDays;
@@ -114,100 +96,93 @@
 		let active = true;
 		const session = readSession();
 		const current = () => active && session === readSession();
-		const previous = untrack(() => reaches);
+		const previousRanges = untrack(() => ranges);
 		const retryWindow = requestedDays === days && requestedGeneration === fresh;
 		requestedDays = days;
 		requestedGeneration = fresh;
 		const retained = retryWindow ? untrack(() => Object.fromEntries(
 			Object.entries(answers).filter(([, answer]) =>
 				(answer?.state === 'ok' || answer?.state === 'quiet') && !partialAnswer(answer))
+				.filter(([name]) => name !== queries.runShardsQuery.name || countFault === null)
 		)) : {};
-		const keepHistory = retryWindow && untrack(() => tokenHistory?.state === 'ok' || tokenHistory?.state === 'quiet');
 		answers = retained;
-		reaches = retryWindow ? previous : {};
-		ranges = untrack(() => Object.fromEntries(Object.entries(ranges).filter(([name]) => name in retained)));
-		if (!('runShardsQuery' in retained)) countFault = null;
-		if (!keepHistory) {
-			tokenHistory = null;
-			tokenHistoryRange = null;
+		if (!retryWindow) reaches = {};
+		ranges = Object.fromEntries(Object.entries(previousRanges).filter(([name]) => name in retained));
+		tokenHistory = null;
+		tokenHistoryRange = null;
+
+		const hostReach = routeReach([queries.platformMixQuery.ledger], queries.platformMixQuery.live);
+		async function readQuery(query: PanelQuery, plan: () => Range | LedgerReach | Promise<Range | LedgerReach>) {
+			try {
+				const range = await plan();
+				if (!current()) return;
+				if ('from' in range && query.name in retained &&
+					sameBounds(rangeBounds(range), rangeBounds(previousRanges[query.name]))) return;
+				if (query.name in retained) {
+					answers = { ...answers, [query.name]: undefined };
+					const remaining = { ...ranges };
+					delete remaining[query.name];
+					ranges = remaining;
+				}
+				const result = 'state' in range ? range : heldSlice(query, range) ?? await sliceOnce(query, range);
+				if (!current()) return;
+				if ('from' in range) ranges = { ...ranges, [query.name]: range };
+				answers = { ...answers, [query.name]: result };
+			} catch (error) {
+				if (!current()) return;
+				console.warn('[machine] The published record did not arrive.', query.name, error);
+				answers = { ...answers, [query.name]: { state: 'unreachable' } };
+			}
+		}
+		async function readHistory(found: RouteReach) {
+			try {
+				const range = rangeFor(tokenHistoryQuery, days, found, presets);
+				if ('state' in range) {
+					tokenHistory = { state: range.state, readings: [], incomplete: false };
+					return;
+				}
+				tokenHistoryRange = range;
+				const result = await tokenDeviationsOnce(range, historyOptions);
+				if (current()) tokenHistory = result;
+			} catch (error) {
+				if (!current()) return;
+				console.warn('[machine] Earlier token history did not arrive.', error);
+				tokenHistory = { state: 'unreachable', readings: [], incomplete: false };
+			}
 		}
 		void Promise.all(MACHINE_QUERY_GROUPS.map(async (group) => {
 			try {
-				const refreshed = await routeReach(group.ledgers, 'live' in group && group.live);
+				const found = await (group.id === 'host' ? hostReach : routeReach(group.ledgers, true));
 				if (!current()) return;
-				const found = retryWindow ? retryReach(previous[group.id] ?? null, refreshed) : refreshed;
 				reaches = { ...reaches, [group.id]: found };
-				const readHistory = async () => {
-					if (group.id !== 'native' || keepHistory) return;
-					const range = rangeFor({ ...queries.readAgainstWrittenQuery, span: 'widest' }, days, found, presets);
-					if ('state' in range) {
-						if (current()) tokenHistory = { state: range.state, readings: [], incomplete: false };
-						return;
-					}
-					if (current()) tokenHistoryRange = range;
-					try {
-						const result = await tokenDeviationsOnce(range, historyOptions);
-						if (current()) tokenHistory = result;
-					} catch (error) {
-						if (!current()) return;
-						console.warn('[machine] Earlier token history did not arrive.', error);
-						tokenHistory = { state: 'unreachable', readings: [], incomplete: false };
-					}
-				};
-				const readServing = async () => {
-					if (group.id !== 'native' || found.through === null || queries.servingSpeedQuery.name in retained) return;
+				const reads = group.queries.map((query) => readQuery(query, () => rangeFor(query, days, found, presets)));
+				if (group.id === 'item') {
+					const query = queries.articleCostHostsQuery;
+					reads.push(readHistory(found), readQuery(query, async () =>
+						matchingHardwareRange(rangeFor(queries.articleCostQuery, days, found, presets),
+							(await hostReach).ledgers[query.ledger] ?? { state: 'unreachable' })));
+				}
+				if (group.id === 'host') {
 					const query = queries.servingSpeedQuery;
-					try {
-						const serving = await routeReach([query.ledger]);
-						if (!current()) return;
-						// Serving evidence can enrich the widest host window, never shorten it.
-						const span = rangeFor(query, days, { ...serving, through: found.through }, presets);
-						const result = 'state' in span ? span : await sliceOnce(queries.servingSpeedQuery, span);
-						if (current()) {
-							if ('from' in span) ranges = { ...ranges, [query.name]: span };
-							answers = { ...answers, [query.name]: result };
-						}
-					} catch (error) {
-						if (!current()) return;
-						console.warn('[machine] The serving record did not arrive.', error);
-						answers = { ...answers, [query.name]: { state: 'unreachable' } };
-					}
-				};
-				await Promise.all([readHistory(), readServing(), ...group.queries.map(async (query) => {
-					if (query.name in retained) return;
-					const range = rangeFor(query, days, found, presets);
-					let result: SliceResult | LedgerReach = 'state' in range ? range : heldSlice(query, range) ?? await ask(query, range);
-					if (current() && query.name === 'runShardsQuery' && 'rows' in result) {
-						try { shardCounts(result.rows); } catch (error) {
-							countFault = error instanceof Error ? error.message : 'The count record could not be read.';
-							result = { state: 'unreachable' };
-						}
-					}
-					if (current()) {
-						if ('from' in range) ranges = { ...ranges, [query.name]: range };
-						answers = { ...answers, [query.name]: result };
-					}
-				})]);
+					const hosts = rangeFor(queries.platformMixQuery, days, found, presets);
+					if ('from' in hosts) reads.push(readQuery(query, async () => {
+						const serving = await routeReach([query.ledger], query.live);
+						if (current()) reaches = { ...reaches, serving };
+						return matchingHardwareRange(hosts, serving.ledgers[query.ledger] ?? { state: 'unreachable' });
+					}));
+				}
+				await Promise.all(reads);
 			} catch (error) {
 				if (!current()) return;
 				console.warn('[machine] The published record did not arrive.', group.id, error);
-				if (group.id === 'native' && !keepHistory) tokenHistory = { state: 'unreachable', readings: [], incomplete: false };
-				answers = { ...answers, ...Object.fromEntries(group.queries.filter((query) => !(query.name in retained))
-					.map((query) => [query.name, { state: 'unreachable', fault: 'engine' }])) };
+				const failed = group.id === 'item' ? [...group.queries, queries.articleCostHostsQuery] : group.queries;
+				if (group.id === 'item') tokenHistory = { state: 'unreachable', readings: [], incomplete: false };
+				answers = { ...answers, ...Object.fromEntries(failed.filter((query) => !(query.name in retained))
+					.map((query) => [query.name, { state: 'unreachable' }])) };
 			}
 		}));
 		return () => { active = false; };
 	});
-	const through = $derived(reach?.through ?? null);
-	const itemReach = $derived(reach?.ledgers['item-health']);
-	const record = $derived({
-		asked: windowDays, through,
-		first: through !== null && itemReach?.state === 'ok' && itemReach.first <= through ? itemReach.first : null
-	});
-	const packedWindow = $derived(recordWindowBounds(record));
-	const range = $derived(through === null ? null : windowRange(windowDays, through, '0001-01-01'));
-	const start = $derived(range?.from ?? '');
-	const end = $derived(range?.to ?? '');
 	function rows(name: string): Row[] {
 		const answer = answers[name];
 		return answer !== undefined && 'rows' in answer ? answer.rows : [];
@@ -216,20 +191,53 @@
 		const needed = id === 'article-cost' ? [queries.articleCostQuery] : PANEL_QUERIES[id];
 		return tallyAsks(needed.map((query) => answers[query.name] ?? 'pending')).state;
 	}
+	function covers(name: string, day: string) {
+		return coversHardwareDay(answers[name] ?? 'pending', ranges[name], day);
+	}
+	const countRange = $derived(reaches.count === undefined ? null : machineCountRange(reaches.count, windowDays));
+	const counter = $derived.by(() => {
+		const span = countRange;
+		if (span === null || !datesOf(span).every((day) => COUNT_QUERIES.every(({ name }) => covers(name, day)))) return null;
+		const inSpan = (row: Row) => typeof row.date === 'string' && row.date >= span.from && row.date <= span.to;
+		try {
+			return { counts: countersFrom(rows(countHostsQuery.name).filter(inSpan), rows(countItemsQuery.name).filter(inSpan),
+				rows(queries.runShardsQuery.name).filter(inSpan)) };
+		} catch (error) {
+			return { fault: error instanceof Error ? error.message : 'The count record could not be read.' };
+		}
+	});
+	const countFault = $derived(counter?.fault ?? null);
+	const countedRuns = $derived(counter?.counts?.runs.length);
+	const refused = $derived(describeRefusedRuns(counter?.counts?.refused ?? []));
+	const tokenRange = $derived(ranges[queries.readAgainstWrittenQuery.name]);
+	const itemWindow = $derived(rangeBounds(tokenRange));
+	const displayedHistory = $derived(tokenHistory !== null && gaps(queries.readAgainstWrittenQuery.name).length > 0
+		? { ...tokenHistory, incomplete: true } : tokenHistory);
+	const countSuffix = $derived(countedRuns === undefined || countRange === null ? ''
+		: `${formatNumber(countedRuns, cfg.chart.number_format, { exact: true })} ${countedRuns === 1 ? 'run' : 'runs'} counted` +
+			(sameBounds(rangeBounds(countRange), itemWindow) ? '.' : ` for ${utcSpan({ start: countRange.from, end: countRange.to })}.`));
+	const hostRange = $derived.by(() => {
+		const widest = ranges[queries.platformMixQuery.name];
+		return widest === undefined ? null : windowRange(windowDays, widest.to, widest.from);
+	});
 	const routeAnswers = $derived(asked.filter((query) => query.name !== queries.servingSpeedQuery.name)
 		.map((query) => {
 			const answer = answers[query.name];
-			return partialAnswer(answer) ? { state: 'unreachable' as const } : answer ?? 'pending' as const;
+			return partialAnswer(answer) || (query === queries.runShardsQuery && countFault !== null)
+				? { state: 'unreachable' as const } : answer ?? 'pending' as const;
 		}));
-	const articleCostNotes = $derived([
-		...evidenceOf(answers.articleCostQuery ?? 'pending', ranges.articleCostQuery ?? null),
-		...evidenceOf(answers.articleCostHostsQuery ?? 'pending', ranges.articleCostHostsQuery ?? null)
-	]);
-	function complete(names: string[]) { return names.every((name) => ['ok', 'quiet'].includes(answers[name]?.state ?? 'loading')); }
-	const counterReady = $derived(complete(['platformMixQuery', 'articleCostQuery', 'runShardsQuery']));
-	const counters = $derived(countersFrom(counterReady ? rows('platformMixQuery') : [], counterReady ? rows('articleCostQuery') : [], counterReady ? rows('runShardsQuery') : []));
-	const countedRuns = $derived(counters.runs.filter((run) => run.date >= start && run.date <= end).length);
-	const refused = $derived(describeRefusedRuns(counters.refused.filter((run) => run.date >= start && run.date <= end)));
+	const routeState = $derived(tallyAsks(routeAnswers).state);
+	const countUnavailable = $derived(routeState !== 'loading' && countedRuns === undefined && countFault === null);
+	const partialRecord = 'See Data sources and build time for coverage.';
+	function gaps(name: string) {
+		return evidenceOf(answers[name] ?? 'pending', ranges[name] ?? null);
+	}
+	function hostState(name: string) {
+		const query = queries.articleCostHostsQuery.name;
+		const state = stateOf(answers[query] ?? 'pending');
+		if (state === 'loading' || state === 'missing' || state === 'unreachable') return state;
+		return rows(name).some(({ date }) => typeof date === 'string' && !covers(query, date)) ? 'unreachable' : state;
+	}
 	const jobs = $derived(fleetJobs(rows('platformMixQuery'), rows(queries.servingSpeedQuery.name)));
 	const keys = $derived(machineKeys(jobs.map((job) => ({
 		fingerprint: job.fingerprint, fingerprintVersion: job.fingerprintVersion, cpuModel: job.cpuModel
@@ -237,31 +245,47 @@
 	const ramp = $derived(machineRamp(jobs.map((job) => ({
 		machine: keys({ fingerprint: job.fingerprint, fingerprintVersion: job.fingerprintVersion, cpuModel: job.cpuModel }), rate: job.rate
 	})), { stops: shared.machine_colour_stops, floor: shared.machine_colour_floor_share }));
-	const healthDates = $derived([...new Set(rows('closestToMemoryQuery').map((row) => String(row.date)))]);
+	const memoryRange = $derived(ranges[queries.memoryHeldQuery.name]);
+	const healthDates = $derived([...new Set(rows('closestToMemoryQuery').flatMap(({ date }) =>
+		typeof date === 'string' && covers('closestToMemoryQuery', date) ? [date] : []))]);
 	const hostDates = $derived(new Set(rows('platformMixQuery').map((row) => String(row.date))));
 	const firstHostDate = $derived([...hostDates].sort()[0] ?? null);
-	const explicitlyLost = $derived('lostDays' in (answers.platformMixQuery ?? {}) ? (answers.platformMixQuery as Extract<SliceResult, { state: 'ok' }>).lostDays : []);
-	const lost = $derived((complete(['closestToMemoryQuery', 'platformMixQuery']) ? healthDates : []).filter((date) =>
-		!hostDates.has(date) && ((firstHostDate !== null && date >= firstHostDate) || explicitlyLost.includes(date))).map((date) => ({
+	const hostAnswer = $derived(answers.platformMixQuery);
+	const explicitlyLost = $derived(hostAnswer && 'lostDays' in hostAnswer ? hostAnswer.lostDays : []);
+	const servedHostDates = $derived(healthDates.filter((date) => covers('platformMixQuery', date)));
+	const lost = $derived(healthDates.filter((date) => hostRange !== null && date >= hostRange.from && date <= hostRange.to &&
+		!hostDates.has(date) && (explicitlyLost.includes(date) ||
+			(firstHostDate !== null && date >= firstHostDate && covers('platformMixQuery', date)))).map((date) => ({
 		date, articles: new Set(rows('closestToMemoryQuery').filter((row) => row.date === date).map((row) => row.item_id)).size
 	})).filter((day) => day.articles > 0));
-	function recordRead(name: string, ledger: 'host-fingerprint' | 'item-health'): RecordRead {
-		const answer = answers[name], held = reach?.ledgers[ledger];
+	function recordRead(answer: SliceResult | LedgerReach | undefined, held: LedgerReach | undefined): RecordRead {
 		if (held?.state === 'missing') return { state: 'not-packed' };
-		if (held?.state !== 'ok' || answer === undefined || !('lostDays' in answer)) return { state: 'unreadable', at: null, fault: null };
-		return { state: 'read', first: held.first, through: held.through, lastRows: held.lastRows, lostDays: answer.lostDays, setAside: answer.setAside };
+		if (held?.state !== 'ok' || answer === undefined || !('lostDays' in answer) ||
+			answer.through === null || partialAnswer(answer) || Object.keys(answer.setAside).length > 0) {
+			return { state: 'unreadable', at: null, fault: null };
+		}
+		return { state: 'read', first: held.first, through: answer.through,
+			lastRows: held.lastRows, lostDays: answer.lostDays, setAside: answer.setAside };
 	}
-	const open = $derived({ start, end, days: windowDays });
-	const hostRead = $derived(recordRead('platformMixQuery', 'host-fingerprint'));
+	const hostRead = $derived(recordRead(hostAnswer, reaches.host?.ledgers['host-fingerprint']));
+	const open = $derived({ start: hostRange?.from ?? '', end: hostRange?.to ?? '', days: windowDays });
+	const hostFrom = $derived(ranges[queries.platformMixQuery.name]?.from ?? '');
 	const recordNotes = $derived(recordingNotes({ enabled: cfg.recording, recorded: [...hostDates],
-		window: healthDates, reads: [hostRead], from: through === null ? '' : windowRange(Math.max(...presets), through, '0001-01-01').from,
+		window: servedHostDates, reads: [hostRead], from: hostFrom,
 		open, lost, figures: 'machine record' }));
 	const off = $derived(measurementOff({ enabled: cfg.recording, recorded: [...hostDates], read: hostRead, open,
-		offered: through === null ? [] : presets.map((days) => { const one = windowRange(days, through, '0001-01-01'); return { start: one.from, end: one.to, days }; }) }));
+		offered: hostRange === null ? [] : presets.map((days) => {
+			const one = windowRange(days, hostRange.to, hostFrom);
+			return { start: one.from, end: one.to, days };
+		}) }));
+	function servingCovers(date: string) { return covers(queries.servingSpeedQuery.name, date); }
+	const servedSpeedDates = $derived(servedHostDates.filter(servingCovers));
+	const servingRead = $derived(recordRead(answers[queries.servingSpeedQuery.name],
+		reaches.serving?.ledgers[queries.servingSpeedQuery.ledger]));
 	const serverNotes = $derived(recordingNotes({ enabled: cfg.recording,
 		recorded: [...new Set(jobs.filter((job) => job.rate !== null).map((job) => job.date))],
-		window: healthDates, reads: [hostRead], from: through === null ? '' : windowRange(Math.max(...presets), through, '0001-01-01').from,
-		open, figures: 'server figures', coveredElsewhere: healthDates, missing: 'server-counters' }));
+		window: servedSpeedDates, reads: [hostRead, servingRead], from: hostFrom,
+		open, figures: 'server figures', coveredElsewhere: servedSpeedDates, missing: 'server-counters' }));
 	const lostSentence = $derived(lost.length ? `${lost.reduce((n, day) => n + day.articles, 0)} dated article records have no machine record on ${lost.map((day) => day.date).join(', ')}. The article work was recorded; no machine measurement can be inferred.` : null);
 	const recordingGaps = $derived(Boolean((ready && off) || recordNotes.startedMidWindow ||
 		serverNotes.startedMidWindow || serverNotes.coveredElsewhere || lostSentence));
@@ -269,11 +293,15 @@
 	const sameWorkRange = $derived(ranges[queries.slowerOnSameWorkQuery.name]);
 	const promptRange = $derived(ranges[queries.promptReuseQuery.name]);
 	const promptAnswer = $derived(answers[queries.promptReuseQuery.name] ?? 'pending');
-	const promptNotes = $derived(evidenceOf(promptAnswer, promptRange ?? null));
+	const promptNotes = $derived(gaps(queries.promptReuseQuery.name));
 	const sourceNotes = $derived([
 		...asked.flatMap((query) => panelSourceNotes(query.ledger, answers[query.name] ?? 'pending', ranges[query.name])),
 		...(tokenHistory?.sourceNotes ?? [])
 	]);
+	const sourceGaps = $derived([...new Set([
+		...asked.flatMap((query) => gaps(query.name).map((note) => `${query.ledger}: ${note}`)),
+		...(tokenHistory?.gaps ?? []).map((note) => `${queries.readAgainstWrittenQuery.ledger}: ${note}`)
+	])].join(' ') || undefined);
 	const contextRange = $derived(ranges[queries.contextHeadroomQuery.name]);
 	const sameWorkCalendar = $derived(sameWorkRange === undefined ? [] : daysInWindow({ start: sameWorkRange.from, end: sameWorkRange.to }));
 	const sameWorkRule = $derived(settingsRules(data, { from: sameWorkRange?.from ?? '', to: sameWorkRange?.to ?? '' }, 'none'));
@@ -281,9 +309,15 @@
 		if (id === 'memory-held') return []; // The panel names the run it actually draws.
 		if (id === 'prompt-reuse' && promptNotes.length > 0) return [];
 		const windows = PANEL_QUERIES[id].flatMap((query) => {
-			const span = rangeBounds(ranges[query.name]);
-			const state = answers[query.name]?.state;
-			return span !== null && (state === 'ok' || state === 'quiet') ? [{ span, source: query.ledger }] : [];
+			const wanted = id === 'platform-mix' ? hostRange : ranges[query.name];
+			if (wanted == null) return [];
+			const served = panelSourceNotes(query.ledger, answers[query.name] ?? 'pending', wanted)
+				.filter(({ from, to }) => from <= wanted.to && to >= wanted.from);
+			if (served.length === 0) return [];
+			const from = served[0].from > wanted.from ? served[0].from : wanted.from;
+			const last = served.at(-1)!.to;
+			const to = last < wanted.to ? last : wanted.to;
+			return from <= to ? [{ span: { start: from, end: to }, source: query.ledger }] : [];
 		});
 		return windows.filter(({ span }, index) => !windows.slice(0, index).some((other) => sameBounds(span, other.span)));
 	}
@@ -299,14 +333,20 @@
 <svelte:head><title>Hardware &mdash; Console &mdash; {data.ui.site_title}</title><meta name="robots" content="noindex" /></svelte:head>
 {#snippet promptEvidence()}
 	{#if promptNotes.length > 0}
-		<p class="prompt-evidence" data-prompt-reuse-partial><strong>Partial record.</strong> {promptNotes.join(' ')}</p>
+		<p class="partial-evidence" data-prompt-reuse-partial><strong>Partial record.</strong> {partialRecord}</p>
 	{/if}
 {/snippet}
 
-<RouteStatus route="machine" answers={routeAnswers} days={windowDays} {through} shimmerAfterMs={shared.shimmer_after_ms} onRetry={retry}
-	settledSuffix={counterReady ? `${formatNumber(countedRuns, cfg.chart.number_format, { exact: true })} ${countedRuns === 1 ? 'run' : 'runs'} counted.` : ''}>
-<div data-machine-start={start} data-machine-end={end} data-machine-run-count={counterReady ? countedRuns : undefined}>
-	<WindowControlSource route="machine" days={windowDays} {presets} {ready} {sourceNotes} onChange={show} busy={routeAnswers.includes('pending')} />
+<RouteStatus route="machine" answers={routeAnswers} days={windowDays} through={reaches.item?.through ?? reaches.host?.through ?? null}
+	shimmerAfterMs={shared.shimmer_after_ms} onRetry={retry} settledSuffix={countSuffix}>
+<div data-machine-start={countRange?.from ?? ''} data-machine-end={countRange?.to ?? ''} data-machine-run-count={countedRuns}>
+	<WindowControlSource route="machine" days={windowDays} {presets} {ready} {sourceNotes} sourceStatus={sourceGaps}
+		onChange={show} busy={routeAnswers.includes('pending')} />
+	{#if countUnavailable}
+		<p class="partial-evidence" data-machine-count-standing>Run count unavailable for the selected dates.</p>
+	{:else if countSuffix && routeState !== 'ok' && routeState !== 'loading'}
+		<p class="partial-evidence" data-machine-count-standing>{countSuffix}</p>
+	{/if}
 	{#if evidence}
 	<details class="machine-evidence" data-machine-evidence>
 		<summary>
@@ -338,20 +378,25 @@
 						{#if id === 'prompt-reuse' && promptAnswer !== 'pending' && promptAnswer.state === 'quiet'}
 							{@render promptEvidence()}
 						{/if}
+						{#if id !== 'prompt-reuse' && id !== 'article-cost' && PANEL_QUERIES[id].some(({ name }) => gaps(name).length > 0)}
+							<p class="partial-evidence"><strong>Partial record.</strong> {partialRecord}</p>
+						{/if}
 						{@const spans = panelCoverage(id)}
 						{#each spans as entry (entry.source)}
-							<WindowCoverage span={entry.span} common={packedWindow} source={spans.length > 1 ? entry.source : undefined} />
+							<WindowCoverage span={entry.span} common={itemWindow} source={spans.length > 1 ? entry.source : undefined} />
 						{/each}
 					{/snippet}
 					{#if id === 'platform-mix'}
-						<PlatformMixPanel {ramp} {start} {end} {windowDays} {lost} {jobs} recording={cfg.recording}
-							chart={cfg.chart} knobs={shared} servingState={stateOf(answers[queries.servingSpeedQuery.name] ?? 'pending')} />
+						<PlatformMixPanel {ramp} start={open.start} end={open.end} {windowDays} {lost} {jobs} recording={cfg.recording}
+							chart={cfg.chart} knobs={shared} {servingCovers}
+							servingState={stateOf(answers[queries.servingSpeedQuery.name] ?? 'pending')} />
 					{:else if id === 'article-cost'}
 						<ArticleCostPanel cost={articleCost(textRows(rows('articleCostQuery')), processors(rows('articleCostHostsQuery')))}
-							days={windowDays} {windowDays} chart={cfg.chart} hostState={stateOf(answers.articleCostHostsQuery ?? 'pending')}
-							notes={[...new Set(articleCostNotes)]} />
+							days={windowDays} {windowDays} chart={cfg.chart} hostState={hostState('articleCostQuery')}
+							notes={PANEL_QUERIES[id].some(({ name }) => gaps(name).length > 0) ? [`Partial record. ${partialRecord}`] : []} />
 					{:else if id === 'memory-held'}
-						<MemoryHeldPanel record={memoryHeld(textRows(rows('memoryHeldQuery')), cfg.chart.number_format)} start={end} {end} days={1} />
+						<MemoryHeldPanel record={memoryHeld(textRows(rows('memoryHeldQuery')), cfg.chart.number_format)}
+							start={memoryRange?.to ?? ''} end={memoryRange?.to ?? ''} days={1} />
 					{:else if id === 'context-headroom'}
 						{#if contextRange !== undefined}
 							<ContextHeadroomPanel rows={rows(queries.contextHeadroomQuery.name)} title={titles[id]} range={contextRange}
@@ -360,8 +405,8 @@
 					{:else if id === 'read-against-written'}
 						<ReadWritePanel rows={rows('readAgainstWrittenQuery')} chart={cfg.chart} shell={data}
 							initialMetric={readWriteMetricDefault(knobs.read_write_default_metric)}
-							history={tokenHistory} historyRange={tokenHistoryRange} {deviationRules}
-							{start} {end} {windowDays} />
+							history={displayedHistory} historyRange={tokenHistoryRange} {deviationRules}
+							start={tokenRange?.from ?? ''} end={tokenRange?.to ?? ''} {windowDays} />
 					{:else if id === 'prompt-reuse'}
 						{#if promptRange !== undefined}
 							<PromptReusePanel answer={promptAnswer} title={titles[id]} chart={cfg.chart} shell={data}
@@ -376,8 +421,8 @@
 						</Panel>
 					{:else}
 						<MachineCharts {id} title={titles[id]} rows={rows(PANEL_QUERIES[id][0].name)}
-							hostRows={id === 'slower-machines' ? rows('platformMixQuery') : []}
-							hostState={stateOf(answers.platformMixQuery ?? 'pending')}
+							hostRows={id === 'slower-machines' ? rows('articleCostHostsQuery') : []}
+							hostState={id === 'slower-machines' ? hostState('slowerMachinesQuery') : undefined}
 							chart={cfg.chart} {knobs} />
 					{/if}
 				</RecordFrame>
@@ -404,5 +449,5 @@
 	}
 	.machine-evidence-body { display: grid; gap: var(--console-control-padding-block); padding: var(--console-panel-padding); border-block-start: 1px solid var(--color-rule); }
 	.machine-evidence-body p { margin: 0; }
-	.prompt-evidence { color: var(--color-text-secondary); font-size: var(--console-small-size); line-height: var(--console-small-leading); }
+	.partial-evidence { color: var(--color-text-secondary); font-size: var(--console-small-size); line-height: var(--console-small-leading); }
 </style>

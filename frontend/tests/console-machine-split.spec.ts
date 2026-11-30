@@ -14,6 +14,8 @@ import {
 	type Placement
 } from '../src/lib/charts/machine-colour';
 import { fleetJobs } from '../src/lib/charts/fleet';
+import { shardPhases } from '../src/lib/console/machine/shard-phases';
+import { HOST_SCHEMA_VERSION } from '../src/lib/data/host-fingerprint';
 import { ledgers, type ShardReading } from './support/machine-rows';
 
 /** `config/appearance.json` read off disk, so the steps are the page's own. */
@@ -209,5 +211,24 @@ test.describe('the native callers retain the measured machine and shard', () => 
 		expect(jobs.map((one) => one.rate)).toEqual([60, 10]);
 		const keys = machineKeys(jobs);
 		expect(jobs.map(keys).map((one) => one.key)).toEqual(['v1:1111111111111111', 'v2:1111111111111111']);
+	});
+
+	test('a later or different host attempt never fills an article reading or serving speed', () => {
+		const date = '2026-11-28';
+		const run_id = `${date}-1`;
+		const host = { version: HOST_SCHEMA_VERSION, date, run_id, attempt: 2, pipeline_name: 'digest',
+			task_name: 'work', shard: 0, unit_id: 'host-a', cpu_model: 'CPU A', l3_cache_bytes: 64 };
+		const item = { date, run_id, attempt: 2, machine_pipeline_name: 'digest', machine_task_name: 'work',
+			machine_shard: 0, cpu_model: 'Item CPU', input_tokens: 300, cached_tokens: 100, output_tokens: 40,
+			prefill_ms: 1000, decode_ms: 2000 };
+		expect(shardPhases([item], [{ ...host, attempt: 1 }]).shards[0])
+			.toMatchObject({ cpuModels: ['Item CPU'], l3CacheBytes: [] });
+		expect(shardPhases([item], [host]).shards[0])
+			.toMatchObject({ cpuModels: ['CPU A'], l3CacheBytes: [64] });
+		const serving = { host_unit_id: 'host-a', run_id, attempt: 2, pipeline_name: 'digest',
+			task_name: 'serve-summarizer', task_kind: 'model-serving', server_prompt_tokens: 300, server_prompt_seconds: 10 };
+		const placements = fleetJobs([host], [{ ...serving, attempt: 1 }, { ...serving, host_unit_id: 'host-b' }]);
+		expect(placements.map((job) => job.rate)).toEqual([null]);
+		expect(fleetJobs([host], [serving]).map((job) => job.rate)).toEqual([30]);
 	});
 });

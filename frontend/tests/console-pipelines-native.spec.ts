@@ -23,7 +23,7 @@ import { nativeStageTimings } from '../src/lib/console/pipelines/stage-timings';
 import { nativeItemCost } from '../src/lib/console/model/item-cost';
 import { nativeTimeSplit, timeSplitReadout } from '../src/lib/console/pipelines/item-time-split';
 import { pipelinesRecord, retryReach } from '../src/lib/console/pipelines/record-window';
-import { PIPELINES_QUERY_GROUPS } from '../src/lib/console/pipelines/query-groups';
+import { PIPELINES_QUERY_GROUPS, pipelinesRange, pipelinesReach } from '../src/lib/console/pipelines/query-groups';
 import { chartFlow, visualsPublished } from '../src/lib/console/pipelines/chart-drawing';
 import type { Row, SliceResult } from '../src/lib/data/ledger';
 import { numberFormat } from './support/number-format';
@@ -98,7 +98,7 @@ test('recorded endpoints determine elapsed geometry; parked costs and nested cal
 		item_started_at: '2030-06-01T00:00:00Z', item_ended_at: '2030-06-01T00:02:00Z',
 		item_total_ms: 1000, queue_wait_ms: 119000, fetch_ms: 100, extract_ms: 50,
 		summarize_ms: 800, faithfulness_ms: 20, stage_gap_ms: 30,
-		label_ms: 250, summary_ms: 550, visual_plan_ms: 100, visual_plan_ms_is_estimate: true, ...fields
+		label_kind: 'label', label_ms: 250, summary_ms: 550, visual_plan_ms: 100, visual_plan_ms_is_estimate: true, ...fields
 	});
 	const view = runTimeline([
 		item(), item({ item_id: 'second', machine_shard: 1, item_started_at: '2030-06-01T00:00:30Z',
@@ -118,8 +118,8 @@ test('recorded endpoints determine elapsed geometry; parked costs and nested cal
 			{ shard: 0, ms: 1000, offset: '0.0000%', width: '50.0000%' }]);
 	expect(view.shards[0].breakdown.stages.map((stage) => stage.value)).toEqual([100, 50, 0, 800, 20]);
 	expect(view.shards[0].breakdown.unattributed).toBe(30);
-	expect(view.items[0].calls.map((call) => call.ms)).toEqual([250, 550, 100]);
-	expect(view.items[0].planEstimated).toBe(true);
+	expect(view.items[0].calls.map(({ label, ms }) => [label, ms]))
+		.toEqual([['Label call', 250], ['Summary call', 550], ['Visual planning (estimated)', 100]]);
 });
 
 test('shard rows follow the newest run identities without a cap or contiguous numbering', () => {
@@ -252,7 +252,8 @@ test('stage clocks, signed gaps and independent cost pairs never fill unknown ce
 	expect(cost.unknownCache).toBe(1);
 	expect(cost.writeCostRatio).toBeNull();
 	const clock = { date: '2030-06-01', item_total_ms: 800, fetch_ms: 100, extract_ms: 20,
-		summarize_ms: 600, label_ms: 150, summary_ms: 430, visual_plan_ms: 60, faithfulness_ms: 30, stage_gap_ms: 50 };
+		summarize_ms: 600, label_kind: 'label', label_ms: 150, summary_ms: 430, visual_plan_ms: 60,
+		visual_plan_ms_is_estimate: true, faithfulness_ms: 30, stage_gap_ms: 50 };
 	const split = nativeTimeSplit([clock, { ...clock, summary_ms: null }]);
 	expect(split.days[0].recorded).toBe(2);
 	expect(split.days[0].count).toBe(2);
@@ -267,7 +268,8 @@ test('stage clocks, signed gaps and independent cost pairs never fill unknown ce
 
 test('positive gaps and overlap cannot cancel away; calls are never extra durations', () => {
 	const clock = { date: '2030-06-01', item_total_ms: 800, fetch_ms: 100, extract_ms: 20,
-		summarize_ms: 600, faithfulness_ms: 30, stage_gap_ms: 50, label_ms: 0, summary_ms: null, visual_plan_ms: null };
+		summarize_ms: 600, faithfulness_ms: 30, stage_gap_ms: 50, label_kind: 'label',
+		label_ms: 0, summary_ms: null, visual_plan_ms: null };
 	const split = nativeTimeSplit([clock, { ...clock, item_total_ms: 700, stage_gap_ms: -50 },
 		{ ...clock, fetch_ms: null }, { ...clock, item_total_ms: 1 }], ['2030-06-01', '2030-06-02']);
 	expect(split.days[0]).toMatchObject({ recorded: 4, count: 2, missing: 1, inconsistent: 1,
@@ -290,6 +292,24 @@ test('the record starts at the actual ledger beginning, and retry pins the endpo
 	expect(pipelinesRecord(previous, 7)).toEqual({ first: '2030-01-01', through: '2030-06-10', asked: 7 });
 	expect(retryReach(previous, refreshed).through).toBe('2030-06-10');
 	expect(pipelinesRecord(null, 7)).toBeNull();
+});
+
+test('write cost has no range without evaluations and a retry cannot advance it past their endpoint', () => {
+	const item = { state: 'ok', first: '2030-06-01', through: '2030-06-10', lastRows: null, fault: null } as const;
+	const missing = { state: 'missing', fault: 'not-packed' } as const;
+	const found = { through: item.through, ledgers: { 'item-health': item, 'summary-quality-evals': missing } };
+	const previous = pipelinesReach('write-cost', found, null);
+	expect(pipelinesRange(queries.writeCostQuery, 7, previous, [1, 7])).toEqual(missing);
+	expect(pipelinesRange(queries.stageTimingsQuery, 7, pipelinesReach('native', found, null), [1, 7]))
+		.toMatchObject({ to: item.through });
+	const through = '2030-06-09';
+	const refreshed = { through, ledgers: { ...previous.ledgers, 'summary-quality-evals': { ...item, through } } };
+	const recovered = pipelinesReach('write-cost', refreshed, previous);
+	expect(pipelinesRange(queries.writeCostQuery, 7, recovered, [1, 7]))
+		.toMatchObject({ from: '2030-06-03', to: through });
+	const advanced = { through: item.through, ledgers: { ...previous.ledgers, 'summary-quality-evals': item } };
+	expect(pipelinesRange(queries.writeCostQuery, 7, pipelinesReach('write-cost', advanced, recovered), [1, 7]))
+		.toMatchObject({ to: through });
 });
 
 test('an undrawable flow retains the recorded published visual count', () => {

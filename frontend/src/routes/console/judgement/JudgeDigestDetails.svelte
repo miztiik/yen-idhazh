@@ -10,7 +10,7 @@
 	import JudgeCanaryDetails from './JudgeCanaryDetails.svelte';
 
 	let { selected, identity, detail, dayNote, chart, canaries }: {
-		selected: string;
+		selected: string | null;
 		identity: JudgeIdentity | null;
 		detail: Row | null;
 		dayNote: string;
@@ -29,10 +29,12 @@
 
 <section class="digest-details" aria-labelledby="judge-digest-details" data-judge-digest={selected}>
 	<h3 id="judge-digest-details">Selected digest details</h3>
-	<p class="provenance">
-		<time datetime={selected}>{longDate(selected)}</time> (UTC digest){#if identity},
-			Council run {identity.run}, attempt {exact(identity.attempt)}{/if}.
-	</p>
+	{#if selected !== null}
+		<p class="provenance">
+			<time datetime={selected}>{longDate(selected)}</time> (UTC digest){#if identity},
+				Council run {identity.run}, attempt {exact(identity.attempt)}{/if}.
+		</p>
+	{/if}
 	{#if detail}
 		<div class="selected-notes">
 			{#if canaries}<JudgeCanaryDetails reading={canaries} format={chart.number_format} />{/if}

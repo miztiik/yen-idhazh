@@ -97,11 +97,11 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     ),
     "failedRuleQuery": ("date", "stage", "outcome", "code", "failed_rule"),
     "failureMixQuery": ("date", "stage", "outcome", "code", "failed_rule"),
-    "itemTimeSplitQuery": ("date", "item_total_ms", "fetch_ms", "extract_ms", "analyze_ms", "summarize_ms", "label_ms", "summary_ms", "visual_plan_ms", "faithfulness_ms", "stage_gap_ms"),
+    "itemTimeSplitQuery": ("date", "item_total_ms", "fetch_ms", "extract_ms", "analyze_ms", "summarize_ms", "label_kind", "label_ms", "summary_ms", "visual_plan_ms", "visual_plan_ms_is_estimate", "faithfulness_ms", "stage_gap_ms"),
     "slowerOnSameWorkQuery": ("date", "cpu_model", "prefill_ms", "input_tokens", "cached_tokens", "decode_ms", "output_tokens"),
     "stageTimingsQuery": ("date", "fetch_ms", "extract_ms", "summarize_ms"),
     "itemCostQuery": ("date", "prefill_ms", "decode_ms", "input_tokens", "output_tokens", "cached_tokens", "label_input_tokens", "label_cached_tokens"),
-    "runTimelineQuery": ("run_id", "item_id", "source_id", "machine_shard", "item_index", "item_started_at", "item_ended_at", "queue_wait_ms", "fetch_ms", "robots_ms", "extract_ms", "analyze_ms", "summarize_ms", "label_ms", "summary_ms", "visual_plan_ms", "visual_plan_ms_is_estimate", "faithfulness_ms", "stage_gap_ms", "item_total_ms", "outcome", "stage", "code"),
+    "runTimelineQuery": ("run_id", "item_id", "source_id", "machine_shard", "item_index", "item_started_at", "item_ended_at", "queue_wait_ms", "fetch_ms", "robots_ms", "extract_ms", "analyze_ms", "summarize_ms", "label_kind", "label_ms", "summary_ms", "visual_plan_ms", "visual_plan_ms_is_estimate", "faithfulness_ms", "stage_gap_ms", "item_total_ms", "outcome", "stage", "code"),
     "articleAgeQuery": ("published_at", "time_source", "item_started_at", "outcome"),
     "modelThroughputQuery": ("date", "run_id", "model_id", "prefill_ms", "decode_ms", "input_tokens", "cached_tokens", "output_tokens"),
     "callEndingQuery": ("date", "summary_finish_reason", "label_finish_reason"),
@@ -110,7 +110,7 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     "scoreCostQuery": ("date", "score_ms"),
     "summaryLengthQuery": ("date", "run_id", "model_id", "summary_words", "compression"),
     "slowerMachinesQuery": (
-        "date", "run_id", "machine_job", "machine_pipeline_name", "machine_task_name", "machine_shard",
+        "date", "run_id", "attempt", "machine_job", "machine_pipeline_name", "machine_task_name", "machine_shard",
         "cpu_model", "prefill_ms", "input_tokens", "cached_tokens", "decode_ms", "output_tokens",
     ),
     "platformMixQuery": (
@@ -131,7 +131,8 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     "contextHeadroomQuery": ("date", "summary_input_tokens", "n_ctx_configured", "n_parallel", "truncation_cap_tokens"),
     "articleCostQuery": ("date", "run_id", "attempt", "machine_job", "machine_pipeline_name", "machine_task_name", "machine_shard", "item_index", "item_total_ms", "cpu_busy_pct", "prefill_ms", "decode_ms", "llama_rss_bytes"),
     "articleCostHostsQuery": (
-        "version", "date", "run_id", "attempt", "job", "pipeline_name", "task_name", "shard", "cpu_logical_processors",
+        "version", "date", "run_id", "attempt", "job", "pipeline_name", "task_name", "shard",
+        "cpu_model", "l3_cache_bytes", "cpu_logical_processors",
         *LEGACY_HOST_INPUT_COLUMNS,
     ),
     "promptReuseQuery": (

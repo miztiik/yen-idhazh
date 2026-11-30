@@ -90,7 +90,7 @@ test('the timing key follows the painted marks, not the unplotted call details',
 			nativeRow(THROUGH, { item_id: 'missing' }),
 			timedRow(THROUGH, { item_id: 'invalid', fetch_ms: -100 }),
 			timedRow(THROUGH, { item_id: 'inconsistent', item_total_ms: 801 })
-		].map((row) => ({ analyze_ms: null, ...row })) }
+		].map((row) => ({ analyze_ms: null, ...row, visual_plan_ms_is_estimate: null })) }
 	]);
 	await servePipelines(page, root);
 	await page.goto(routeHref('pipelines'));
@@ -124,12 +124,12 @@ test('the timing key follows the painted marks, not the unplotted call details',
 		}
 	}
 	expect(switched).not.toEqual(initial);
-	await expect(readout.locator('[data-readout-row="Visual plan (detail, not added)"]')).toContainText('0.06 s');
+	await expect(readout.locator('[data-readout-row="Visual planning (attribution not recorded) (detail, not added)"]')).toContainText('0.06 s');
 	await expect(readout.locator('[data-readout-row*="detail, not added"] .readout-swatch, [data-readout-row="Complete clocks"] .readout-swatch')).toHaveCount(0);
 
 	const details = section.locator('[data-time-split-readings]');
 	await details.locator('summary').click();
-	await expect(details).toContainText('The summary call includes the visual plan.');
+	await expect(details).toContainText('Historical planning estimates describe time within the summary call.');
 	await expect(details).toContainText('2 of 5 used; 1 missing, 1 invalid, 1 inconsistent; 1 with overlap.');
 	await expect(details.getByText('0.06 s (2 of 2 timed)')).toBeVisible();
 	await plot.press('ArrowLeft');

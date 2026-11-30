@@ -34,6 +34,9 @@ import { resolve } from 'node:path';
  */
 
 test.use({ serviceWorkers: 'block' });
+test.beforeEach(async ({ context }) => {
+	await context.addInitScript(() => Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '', configurable: true }));
+});
 
 const INDEX = (url: URL) => url.pathname.endsWith('/state/compact/item-health/index/daily.json');
 let release: (() => void) | undefined;

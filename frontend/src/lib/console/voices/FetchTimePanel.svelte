@@ -41,8 +41,8 @@
 		</div>
 		<p class="notes">{view.finding}</p>
 		{#if view.noRetries}<p class="notes">No fetch was retried.</p>{/if}
-		{#each notes as note}<p class="notes">{note}</p>{/each}
 	</RecordFrame>
+	{#each notes as note}<p class="notes">{note}</p>{/each}
 </VoicesPanel>
 <style>
 	.timing-track { display: block; position: relative; block-size: var(--space-3); }

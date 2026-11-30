@@ -36,11 +36,11 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 1 | Close the packed-to-live handoff | - | A | DONE | console-telemetry-handoff | - | - |
 | 2 | Draw Hardware prompt cache by call kind | 1 | B | DONE | hardware-prompt-cache | - | Hardware prompt cache |
 | 3 | Put source dates and refresh in one place | 2 | C | DONE | console-source-notes-refresh | - | Console source notes and refresh |
-| 4 | Use live evidence across Hardware | 3 | D | PENDING | - | - | - |
-| 5 | Use live evidence across Pipelines | 3 | D | PENDING | - | - | - |
-| 6 | Use live evidence across Summaries | 3 | D | PENDING | - | - | - |
-| 7 | Use live article evidence in Voices | 3 | D | PENDING | - | - | - |
-| 8 | Use live judge evidence in Judgement | 3 | D | PENDING | - | - | - |
+| 4 | Use live evidence across Hardware | 3 | D | DONE | hardware-live-evidence | - | Hardware live evidence |
+| 5 | Use live evidence across Pipelines | 3 | D | DONE | pipelines-live-evidence | - | Pipelines live evidence |
+| 6 | Use live evidence across Summaries | 3 | D | DONE | summaries-live-evidence | - | Summaries live evidence |
+| 7 | Use live article evidence in Voices | 3 | D | DONE | voices-live-evidence | - | Voices live evidence |
+| 8 | Use live judge evidence in Judgement | 3 | D | DONE | judgement-live-evidence | - | Judgement live evidence |
 | 9 | Use live Council and Gardener reports in Operations | 3 | D | PENDING | - | - | - |
 
 ## 2. Row 1 - Close the packed-to-live handoff
@@ -110,7 +110,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 ## 5. Row 4 - Use live evidence across Hardware
 
 - **Scope:** Enable live source reach and slices for the remaining Hardware readings while keeping genuine joins and token-history comparisons valid.
-- **Files touched:** `frontend/src/routes/console/machine/+page.svelte`, `frontend/src/lib/console/queries/machine.ts`, `frontend/src/lib/console/machine/query-groups.ts`, `frontend/src/lib/data/ledger.ts`, `frontend/src/lib/console/queries/token-deviations.ts`, `frontend/tests/console-machine-data.spec.ts`, `frontend/tests/console-machine-split.spec.ts`, `docs/architecture/publishing/console-machine.md`, `docs/architecture/publishing/which-console-surfaces-follow-the-window-and-which-say-why-not.md`.
+- **Files touched:** `frontend/src/routes/console/machine/+page.svelte`, `frontend/src/lib/console/queries/machine.ts`, `frontend/src/lib/console/machine/query-groups.ts`, `frontend/src/lib/console/machine/records.ts`, `frontend/src/lib/console/machine/PlatformMixPanel.svelte`, `frontend/src/lib/data/ledger.ts`, `frontend/src/lib/data/panel-handoff.ts`, `frontend/src/lib/data/slice-reader.ts`, `frontend/src/lib/console/queries/token-deviations.ts`, `frontend/tests/console-machine-data.spec.ts`, `frontend/tests/console-machine-split.spec.ts`, `frontend/tests/live-telemetry.spec.ts`, `frontend/tests/console-machine-journey.spec.ts`, `backend/tests/contracts/test_panel_queries.py`, `tests/fixtures/console/machine/articleCostHostsQuery.json`, `tests/fixtures/console/machine/slowerMachinesQuery.json`, `docs/architecture/publishing/console-machine.md`, `docs/architecture/publishing/which-console-surfaces-follow-the-window-and-which-say-why-not.md`.
 - **Acceptance gates:** Local: select `console-machine-data.spec.ts` and `console-machine-split.spec.ts`; exercise independent item coverage, lagging host and count records, exact-attempt serving enrichment and fixed-history flags. Inspect Hardware and one cross-page smoke with missing data in the integrated browser. CI: selected application and site gates.
 - **Oracle:** With newer item rows than host/count rows, the article memory, context and token readings reach the newer day, but no host absence, CPU comparison or run count claims complete joined evidence for it. This cannot infer measurements for an unfinished or unreported job.
 
@@ -130,7 +130,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 ## 6. Row 5 - Use live evidence across Pipelines
 
 - **Scope:** Move native stage, failure, cost, age and run readings onto live-aware windows and show the visual-planning call once in timing detail.
-- **Files touched:** `frontend/src/routes/console/+page.svelte`, `frontend/src/lib/console/queries/pipelines.ts`, `frontend/src/lib/console/queries/shared.ts`, `frontend/src/lib/console/pipelines/query-groups.ts`, `frontend/src/lib/console/duration-cohort.ts`, `frontend/src/lib/console/pipelines/item-time-split.ts`, `frontend/src/lib/console/pipelines/run-timeline.ts`, `frontend/src/lib/console/pipelines/TimelineDetails.svelte`, `frontend/tests/console-pipelines-native.spec.ts`, `frontend/tests/console-pipelines-timeline-page.spec.ts`, `backend/tests/contracts/test_panel_queries.py`, `docs/architecture/publishing/what-the-pipelines-route-draws.md`.
+- **Files touched:** `frontend/src/routes/console/+page.svelte`, `frontend/src/lib/console/queries/pipelines.ts`, `frontend/src/lib/console/queries/shared.ts`, `frontend/src/lib/console/pipelines/query-groups.ts`, `frontend/src/lib/console/duration-cohort.ts`, `frontend/src/lib/console/pipelines/item-time-split.ts`, `frontend/src/lib/console/pipelines/run-timeline.ts`, `frontend/src/lib/console/pipelines/TimelineDetails.svelte`, `frontend/tests/console-pipelines-native.spec.ts`, `frontend/tests/console-pipelines-timeline-page.spec.ts`, `backend/idhazh/contracts/item_health.py`, `backend/tests/contracts/test_panel_queries.py`, `docs/architecture/publishing/what-the-pipelines-route-draws.md`.
 - **Acceptance gates:** Local: select `console-pipelines-native.spec.ts` and the timeline case; verify the declared columns and inspect Pipelines plus one cross-page smoke with an absent or partial read. CI: selected application and site gates.
 - **Oracle:** New live item rows advance item-only panels without moving the private published-count window or the write-cost window past its evaluation evidence. A measured visual-planning turn appears once in its item detail. This cannot advance private visual-attempt or published charts.
 

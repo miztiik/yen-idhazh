@@ -5,14 +5,14 @@ import type { PanelQuery } from './window';
 export const runShardsQuery = {
 	name: 'runShardsQuery', ledger: 'run-shards',
 	columns: ['date', 'run_id', 'shards'],
-	span: 'widest'
+	span: 'widest', live: true
 } as const satisfies PanelQuery;
 
 export const slowerMachinesQuery = {
 	name: 'slowerMachinesQuery', ledger: 'item-health',
-	columns: ['date', 'run_id', 'machine_job', 'machine_pipeline_name', 'machine_task_name', 'machine_shard',
+	columns: ['date', 'run_id', 'attempt', 'machine_job', 'machine_pipeline_name', 'machine_task_name', 'machine_shard',
 		'cpu_model', 'prefill_ms', 'input_tokens', 'cached_tokens', 'decode_ms', 'output_tokens'],
-	span: 'window'
+	span: 'window', live: true
 } as const satisfies PanelQuery;
 
 export const platformMixQuery = {
@@ -23,7 +23,7 @@ export const platformMixQuery = {
 		'server_prompt_tokens', 'server_prompt_seconds',
 		'cores', 'threads', 'mhz_max', 'mhz_at_probe'
 	],
-	span: 'widest'
+	span: 'widest', live: true
 } as const satisfies PanelQuery;
 
 export const servingSpeedQuery = {
@@ -34,46 +34,46 @@ export const servingSpeedQuery = {
 		{ column: 'pipeline_name', op: 'in', value: [DIGEST_PIPELINE, COUNCIL_PIPELINE] },
 		{ column: 'task_kind', op: '=', value: MODEL_SERVING }
 	],
-	span: 'widest'
+	span: 'widest', live: true
 } as const satisfies PanelQuery;
 
 export const slowerOnSameWorkQuery = {
 	name: 'slowerOnSameWorkQuery', ledger: 'item-health',
 	columns: ['date', 'cpu_model', 'prefill_ms', 'input_tokens', 'cached_tokens', 'decode_ms', 'output_tokens'],
-	span: 'window'
+	span: 'window', live: true
 } as const satisfies PanelQuery;
 
 export const closestToMemoryQuery = {
 	name: 'closestToMemoryQuery', ledger: 'item-health',
 	columns: ['date', 'item_id', 'source_id', 'os_mem_total_bytes', 'os_mem_available_min_bytes'],
-	span: 'window'
+	span: 'window', live: true
 } as const satisfies PanelQuery;
 
 export const memoryHeldQuery = {
 	name: 'memoryHeldQuery', ledger: 'item-health',
 	columns: ['date', 'item_id', 'os_mem_total_bytes', 'os_mem_available_bytes', 'llama_rss_bytes', 'python_rss_bytes', 'llama_rss_anon_bytes', 'python_rss_anon_bytes', 'os_swap_total_bytes', 'os_swap_free_bytes'],
-	span: 'newest-day'
+	span: 'newest-day', live: true
 } as const satisfies PanelQuery;
 
 export const contextHeadroomQuery = {
 	name: 'contextHeadroomQuery', ledger: 'item-health',
 	columns: ['date', 'summary_input_tokens', 'n_ctx_configured', 'n_parallel', 'truncation_cap_tokens'],
-	span: 'window'
+	span: 'window', live: true
 } as const satisfies PanelQuery;
 
 export const articleCostQuery = {
 	name: 'articleCostQuery', ledger: 'item-health',
 	columns: ['date', 'run_id', 'attempt', 'machine_job', 'machine_pipeline_name', 'machine_task_name', 'machine_shard', 'item_index', 'item_total_ms', 'cpu_busy_pct', 'prefill_ms', 'decode_ms', 'llama_rss_bytes'],
-	span: 'window'
+	span: 'window', live: true
 } as const satisfies PanelQuery;
 
 export const articleCostHostsQuery = {
 	name: 'articleCostHostsQuery', ledger: 'host-fingerprint',
 	columns: [
-		'version', 'date', 'run_id', 'attempt', 'job', 'pipeline_name', 'task_name', 'shard', 'cpu_logical_processors',
+		'version', 'date', 'run_id', 'attempt', 'job', 'pipeline_name', 'task_name', 'shard', 'cpu_model', 'l3_cache_bytes', 'cpu_logical_processors',
 		'cores', 'threads', 'mhz_max', 'mhz_at_probe'
 	],
-	span: 'window'
+	span: 'window', live: true
 } as const satisfies PanelQuery;
 
 export const promptReuseQuery = {
@@ -86,5 +86,5 @@ export const promptReuseQuery = {
 export const readAgainstWrittenQuery = {
 	name: 'readAgainstWrittenQuery', ledger: 'item-health',
 	columns: ['date', 'run_id', 'item_id', 'input_tokens', 'output_tokens', 'prefill_ms', 'decode_ms'],
-	span: 'window'
+	span: 'window', live: true
 } as const satisfies PanelQuery;

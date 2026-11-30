@@ -297,7 +297,8 @@ export async function readSlice(
 		rows = await rowsFor(held.engine, held.names, { ...request, from: first }, until, (message) =>
 			keeper.warn(`${LOG_PREFIX} ${ledger}: ${message}`),
 			tokenHistory === undefined ? undefined : {
-				options: tokenHistory, complete: lostDays.length === 0 && Object.keys(setAside).length === 0
+				options: tokenHistory,
+				complete: first === request.from && until === request.to && lostDays.length === 0 && Object.keys(setAside).length === 0
 			}, ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined);
 	} catch (error) {
 		return unreachable(first, `the query engine could not answer (${reason(error)})`);
@@ -311,7 +312,8 @@ export async function readSlice(
 
 /** Read the planned files independently so one shortfall cannot discard a sibling. */
 export async function readPanelSlice(
-	staged: PageKeeper, ledger: LedgerName, request: Required<SliceOptions>, plan: PanelSpanPlan
+	staged: PageKeeper, ledger: LedgerName, request: Required<SliceOptions>, plan: PanelSpanPlan,
+	tokenHistory?: TokenDeviationOptions
 ): Promise<SliceResult> {
 	const issues = [...plan.issues];
 	const served = [...plan.empty];
@@ -339,8 +341,19 @@ export async function readPanelSlice(
 	}))).filter((holding) => holding !== null);
 	async function query(inputs: typeof holdings, log = warn): Promise<Row[]> {
 		if (inputs.length === 0) return [];
+		let assessment;
+		if (tokenHistory !== undefined) {
+			const spans = [...plan.empty, ...inputs.flatMap(({ input }) => input.spans)]
+				.sort((a, b) => a.from.localeCompare(b.from));
+			assessment = {
+				options: tokenHistory,
+				complete: issues.length === 0 && plan.unknownTail === undefined &&
+					plan.lostDays.length === 0 && Object.keys(plan.setAside).length === 0 &&
+					spans[0]?.from === request.from && spans.at(-1)?.to === request.to
+			};
+		}
 		return rowsFor(
-			inputs[0].held.engine, inputs.map((one) => one.input), request, request.to, log, undefined,
+			inputs[0].held.engine, inputs.map((one) => one.input), request, request.to, log, assessment,
 			ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined
 		);
 	}
