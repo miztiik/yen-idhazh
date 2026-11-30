@@ -43,7 +43,7 @@ def native_reply(
 class ProtocolReplies(AbstractContextManager["ProtocolReplies"]):
     """A finite, repeatable response stream at the completion transport boundary."""
 
-    def __init__(self, *responses: bytes) -> None:
+    def __init__(self, *responses: bytes | Exception) -> None:
         if not responses:
             raise ValueError("the response stream must not be empty")
         self.responses = responses
@@ -52,6 +52,8 @@ class ProtocolReplies(AbstractContextManager["ProtocolReplies"]):
     def __call__(self, body: dict[str, Any]) -> Completion:
         response = self.responses[len(self.decodes) % len(self.responses)]
         self.decodes.append(dict(body))
+        if isinstance(response, Exception):
+            raise response
         return parse_completion(response.decode("utf-8"))
 
     @property

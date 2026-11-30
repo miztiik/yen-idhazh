@@ -12,6 +12,7 @@ ledger files that a test needs are written to those directories.
 from __future__ import annotations
 
 import shutil
+import time
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import replace
@@ -20,7 +21,9 @@ from pathlib import Path
 from typing import Final
 
 import pytest
+from support.judge_reader import ProtocolReplies
 from support.judged_pairs import a_night_of_pairs, a_saver, a_verdict_file
+from support.models import a_markers
 from test_content_similarity_judge_ledger_reads import (
     THRESHOLD_HISTORY,
     a_night,
@@ -36,6 +39,7 @@ from idhazh.content_similarity_judge.ledger_reads import (
     load_pair_verdicts_filed_on,
     load_threshold_history,
 )
+from idhazh.content_similarity_judge.model_reader import ModelReader
 from idhazh.contracts.council_invocation import (
     PreparationReceipt,
     SelectedJudge,
@@ -65,7 +69,7 @@ from idhazh.contracts.story_similarity_pair_verdict import (
     StorySimilarityPairVerdict,
 )
 from idhazh.contracts.story_similarity_score_pool import ContentSimilarityScorePool
-from idhazh.council import session, work_files
+from idhazh.council import metrics_sink, session, work_files
 from idhazh.council.model_selection import bind_model
 from idhazh.similarity.draw_verification import read_draw_rows
 from idhazh.similarity.thresholds_in_force import lookback_days
@@ -182,6 +186,23 @@ def _export_preparation(selected: Selection, *paths: Path) -> tuple[Path, Prepar
     return bundle, receipt
 
 
+def _declare_shard_files(selected: Selection, shard: int, *paths: Path) -> None:
+    work_files.write_document(
+        work_files.shard_path(session.COUNCIL_ROOT, selected, tenant.JUDGE_ID, A_NIGHT, shard),
+        ShardFiles(
+            version=ShardFiles.schema_version(),
+            date=A_NIGHT, run_id=selected.run_id, attempt=selected.attempt,
+            git_sha=selected.git_sha, judge_id=tenant.JUDGE_ID, shard=shard,
+            shards=selected.judge(tenant.JUDGE_ID, A_NIGHT).shards,
+            files=work_files.evidence(
+                session.invocation_root(selected, tenant.JUDGE_ID),
+                tuple(session.artifact_path(path) for path in paths),
+                day=A_NIGHT, judge_id=tenant.JUDGE_ID,
+            ),
+        ),
+    )
+
+
 def _declare_returns(selected: Selection, rows: Sequence[StorySimilarityPairVerdict]) -> None:
     with session._route(selected, tenant.JUDGE_ID):
         for shard in {row.work_part_index for row in rows}:
@@ -189,19 +210,7 @@ def _declare_returns(selected: Selection, rows: Sequence[StorySimilarityPairVerd
             atomic_write.write_atomic(
                 path, a_verdict_file([row for row in rows if row.work_part_index == shard])
             )
-            work_files.write_document(
-                work_files.shard_path(session.COUNCIL_ROOT, selected, tenant.JUDGE_ID, A_NIGHT, shard),
-                ShardFiles(
-                    version=ShardFiles.schema_version(),
-                    date=A_NIGHT, run_id=selected.run_id, attempt=selected.attempt,
-                    git_sha=selected.git_sha, judge_id=tenant.JUDGE_ID, shard=shard,
-                    shards=selected.judge(tenant.JUDGE_ID, A_NIGHT).shards,
-                    files=work_files.evidence(
-                        session.invocation_root(selected, tenant.JUDGE_ID),
-                        (session.artifact_path(path),), day=A_NIGHT, judge_id=tenant.JUDGE_ID,
-                    ),
-                ),
-            )
+            _declare_shard_files(selected, shard, path)
 
 
 def _answered(row: StorySimilarityPairVerdict, answer: str) -> StorySimilarityPairVerdict:
@@ -391,6 +400,48 @@ def test_preparation_and_settlement_keep_the_exact_floor_even_with_partial_retur
     learned_upper = judge_settings.load().thresholds.upper_start
     assert row.upper_threshold_before == row.upper_threshold_after == learned_upper
     assert row.upper_cutoff_sample_size == 0  # Both exact returns score below the learned upper.
+
+
+def test_settlement_counts_a_shard_that_returned_only_timeouts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _one_runner(tmp_path, "same-council", monkeypatch)
+    monkeypatch.setattr(common, "PUBLIC_ROOT", tmp_path / "digest")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    a_published_day(common.PUBLIC_ROOT, date=A_NIGHT)
+    selected = _selection()
+    _, receipt = _prepared_bundle(selected)
+    model = selected.judge(tenant.JUDGE_ID, A_NIGHT).model
+    assert model is not None
+    settings = config.load(models_file=model.models_file)
+    markers = a_markers(thinking_close=settings.models.summarizer.thinking_close)
+    with session._route(selected, tenant.JUDGE_ID), ProtocolReplies(TimeoutError()) as server:
+        draw_path = tenant._draw_path(A_NIGHT)
+        drawn = read_draw_rows(draw_path)
+        shard = drawn[0].work_part_index
+        report = judge_item_pairs.stage_judge_item_pairs(
+            A_NIGHT, run_id=A_RUN, shard=shard, shards=receipt.shards, settings=settings,
+            digest_root=common.PUBLIC_ROOT, draw_path=draw_path,
+            verdict_path=tenant._verdict_path(A_NIGHT, shard=shard),
+            deadline=time.monotonic() + 60.0, canary_pairs=(), reader=ModelReader(server, markers),
+        )
+        shipped = metrics_sink.ship_judge_metrics(
+            report.metrics, judge_id=tenant.JUDGE_ID, name=str(shard),
+            out_dir=tenant._shipping_dir(A_NIGHT),
+        )
+        _declare_shard_files(selected, shard, report.path, shipped)
+
+    assert report.outcome is ShardOutcome.COMPLETED
+    _settle(selected)
+
+    row, = load_threshold_history(common.STATE_ROOT, [A_NIGHT])
+    assert row.runners_reported == 1
+    assert row.sample_status is SampleStatus.MEASURED
+    assert (row.pairs_drawn, row.pairs_returned) == (len(drawn), 0)
+    dealt = sum(one.work_part_index == shard for one in drawn)
+    assert (row.pairs_dealt, row.pairs_abandoned, row.pairs_refused) == (dealt, dealt, 0)
+    assert row.disagreement_rate is None and row.unclear_rate is None
+    assert row.decode_seconds_total is not None and row.decode_seconds_total > 0
 
 
 def test_a_ready_merge_floor_draw_cannot_fall_back_to_legacy_without_its_declaration(

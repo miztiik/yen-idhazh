@@ -71,6 +71,9 @@ class ShardReport:
     #: counting calls would put the funnel out on a real event.
     refused: int
 
+    #: Drawn pairs dropped after an inference request timed out, not grammar refusals.
+    timed_out: int
+
     path: Path
 
     #: How the shard ended. Reported rather than inferred: a shard that stopped on
@@ -122,9 +125,9 @@ def stage_judge_item_pairs(
 
     `deadline` is a `time.monotonic()` instant the caller hands over, and this
     shard reads no clock knob of its own. It is checked before a pair and never
-    between that pair's two readings: a pair stopped halfway has one reading and
-    no agreement, so it would count as neither read nor abandoned and the day's
-    funnel would stop adding up.
+    between that pair's two readings. If an inference request times out, the
+    pair is abandoned with no verdict row, and the next pair uses the same
+    deadline check. Startup probes and other inference failures are not caught here.
 
     `digest_root` and the window days resolve against the same tree: the earlier
     days come through `_earlier_days`, which reads `common.PUBLIC_ROOT`. A caller
@@ -170,6 +173,12 @@ def stage_judge_item_pairs(
     judged: list[StorySimilarityPairVerdict] = []
     readings: list[judge.Judged] = []
     unreadable = 0
+    timed_out = 0
+    model_calls = canaries.model_calls
+    tokens_in = canaries.tokens_in
+    tokens_out = canaries.tokens_out
+    decode_seconds = 0.0
+    decode_seconds_max: float | None = None
     outcome = ShardOutcome.COMPLETED if drawn else ShardOutcome.NOTHING_TO_DO
     for row in drawn:
         if time.monotonic() >= deadline:
@@ -188,11 +197,30 @@ def stage_judge_item_pairs(
         if left is None or right is None:
             unreadable += 1
             continue
-        verdicts = reader.read_pair(left.summary, right.summary, settings=settings)
-        readings.append(verdicts)
-        judged.append(_with_the_verdict(row, verdicts, stamp=stamp))
-        if len(judged) % flush_every == 0:
-            atomic_write.write_atomic(path, _as_csv(judged))
+        cost: judge.Judged | judge.PairTimeoutError
+        try:
+            verdicts = reader.read_pair(left.summary, right.summary, settings=settings)
+        except judge.PairTimeoutError as timeout:
+            timed_out += 1
+            cost = timeout
+            LOG.warning(
+                "judge-item-pairs shard=%s date=%s run=%s pair_key=%s inference timed out",
+                shard,
+                date,
+                run_id,
+                row.pair_key,
+            )
+        else:
+            cost = verdicts
+            readings.append(verdicts)
+            judged.append(_with_the_verdict(row, verdicts, stamp=stamp))
+            if len(judged) % flush_every == 0:
+                atomic_write.write_atomic(path, _as_csv(judged))
+        model_calls += cost.calls
+        tokens_in += cost.prompt_tokens
+        tokens_out += cost.completion_tokens
+        decode_seconds += cost.decode_seconds
+        decode_seconds_max = max(decode_seconds_max or 0.0, cost.decode_seconds_max)
 
     if unreadable:
         LOG.warning(
@@ -231,6 +259,7 @@ def stage_judge_item_pairs(
         usable=sum(1 for row in judged if row.readings_agree),
         unreadable=unreadable,
         refused=refused,
+        timed_out=timed_out,
         path=path,
         outcome=outcome,
         metrics=_instrument_reading(
@@ -242,15 +271,17 @@ def stage_judge_item_pairs(
             unreadable=unreadable,
             stamp=stamp,
             canary_answers=canaries.answers,
+            decode_seconds_total=decode_seconds if decode_seconds_max is not None else None,
+            decode_seconds_max=decode_seconds_max,
         ),
-        model_calls=canaries.model_calls + sum(one.calls for one in readings),
-        tokens_in=canaries.tokens_in + sum(one.prompt_tokens for one in readings),
-        tokens_out=canaries.tokens_out + sum(one.completion_tokens for one in readings),
-        model_seconds=canaries.model_seconds + sum(one.decode_seconds for one in readings),
+        model_calls=model_calls,
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+        model_seconds=canaries.model_seconds + decode_seconds,
     )
     LOG.info(
         "judge-item-pairs shard=%s date=%s run=%s owned=%s judged=%s usable=%s "
-        "unreadable=%s refused=%s outcome=%s",
+        "unreadable=%s refused=%s timed_out=%s outcome=%s",
         report.shard,
         report.date,
         run_id,
@@ -259,6 +290,7 @@ def stage_judge_item_pairs(
         report.usable,
         report.unreadable,
         report.refused,
+        report.timed_out,
         report.outcome.value,
     )
     return report
@@ -274,13 +306,14 @@ def _instrument_reading(
     unreadable: int,
     stamp: stamps.JudgeStamp,
     canary_answers: str | None,
+    decode_seconds_total: float | None,
+    decode_seconds_max: float | None,
 ) -> StorySimilarityRunnerReport:
     """How this runner's own instrument behaved, as the reading it ships.
 
-    **`pairs_abandoned` is the remainder and never a counter.** A shard that
-    stopped on its deadline never reached those pairs, so no line on the way past
-    one could have counted it - and the contract is what holds the four terms to
-    adding up to what the shard was dealt.
+    **`pairs_abandoned` is the remainder.** Neither a timed-out pair nor a pair
+    the shard's deadline kept it from starting has a complete reading. Time
+    spent on a timed-out pair still belongs in the runner's clocks.
 
     **A rate over no rows is empty rather than zero.** A shard that read nothing
     measured nothing, and a zero there would read as a shard that measured
@@ -293,7 +326,7 @@ def _instrument_reading(
     counts = reading_statistics(readings)
     margins = [one.first_token_margin for one in readings if one.first_token_margin is not None]
     payload: dict[str, Any] = {
-        "judge_model": stamp.judge_model if readings else None,
+        "judge_model": stamp.judge_model if decode_seconds_total is not None else None,
         "judge_temperature": stamp.judge_temperature,
         "thinking_spans": 1 if stamp.thinks else 0,
         "prompt_digest": stamp.prompt_digest,
@@ -311,10 +344,8 @@ def _instrument_reading(
         "disagreement_rate": counts.disagreement_rate,
         "unclear_rate": counts.unclear_rate,
         "first_token_margin_median": statistics.median(margins) if margins else None,
-        "decode_seconds_total": sum(one.decode_seconds for one in readings) if readings else None,
-        "decode_seconds_max": max(
-            (one.decode_seconds_max for one in readings), default=None
-        ),
+        "decode_seconds_total": decode_seconds_total,
+        "decode_seconds_max": decode_seconds_max,
         "canary_answers": canary_answers,
     }
     return StorySimilarityRunnerReport.model_validate(payload)

@@ -15,6 +15,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Final
+from urllib.error import URLError
 
 import pytest
 from support.config import canary_config
@@ -1177,6 +1178,60 @@ def test_a_pair_the_grammar_did_not_hold_is_written_down_and_the_shard_reads_on(
     assert held.grammar_applied is True, "the shard read the pair after the refused one"
     assert held.readings_agree is True
     assert reading_statistics(rows).valid == 1, "the night's count took the refused pair as a verdict"
+
+
+@pytest.mark.parametrize(
+    "timeout",
+    [TimeoutError("response body timed out"), URLError(TimeoutError("opening timed out"))],
+    ids=["response-body", "opening-request"],
+)
+def test_a_timed_out_pair_leaves_no_verdict_and_the_shard_reads_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    timeout: Exception,
+) -> None:
+    day = _a_day()
+    root = _a_day_on_disk(tmp_path, day)
+    monkeypatch.setattr(common, "PUBLIC_ROOT", root)
+    run_dir = tmp_path / "judge" / day.date
+    drawn = [
+        _drawn(day.items[left], day.items[right], shard=0, date=day.date)
+        for left, right in ((0, 1), (0, 2), (1, 2))
+    ]
+    atomic_write.write_atomic(_a_draw(run_dir), judge_item_pairs._as_csv(drawn))
+    yes, no = _reply("one-event"), _reply("two-events")
+    partial_reply = native_reply("YES", prompt_tokens=13, completion_tokens=1)
+
+    with ProtocolReplies(yes, yes, partial_reply, timeout, no, no) as server:
+        report = judge_item_pairs.stage_judge_item_pairs(
+            day.date,
+            run_id=_a_council_run(day.date),
+            shard=0,
+            shards=4,
+            settings=_settings(),
+            digest_root=root,
+            draw_path=_a_draw(run_dir),
+            verdict_path=_a_verdict_file(run_dir, shard=0),
+            deadline=_a_deadline_no_shard_will_reach(),
+            canary_pairs=(),
+            reader=server.reader,
+        )
+
+    assert report.outcome is ShardOutcome.COMPLETED
+    assert [(row.pair_key, row.verdict) for row in _rows(report.path)] == [
+        (drawn[0].pair_key, SameStoryVerdict.YES),
+        (drawn[2].pair_key, SameStoryVerdict.NO),
+    ]
+    assert (report.judged, report.timed_out, report.metrics.pairs_abandoned) == (2, 1, 1)
+    assert (report.metrics.pairs_valid, report.metrics.pairs_refused) == (2, 0)
+    assert (report.model_calls, report.tokens_in, report.tokens_out) == (6, 4 * 7 + 13, 4 * 2 + 1)
+    assert any(
+        entry.levelno == logging.WARNING
+        and "timed out" in entry.message
+        and f"shard={report.shard}" in entry.message
+        and f"date={day.date}" in entry.message
+        and f"pair_key={drawn[1].pair_key}" in entry.message
+        for entry in caplog.records
+    )
 
 
 def test_a_shard_that_owned_nothing_still_leaves_a_file(

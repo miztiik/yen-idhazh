@@ -20,9 +20,9 @@ clock have nothing to point at here. The three runner-level equivalents are
 `pairs_refused`, `first_token_margin_median` and the two decode totals.
 
 **The funnel closes, and a validator is what holds it closed.** The four terms
-added together are what the runner was dealt, and the abandoned term is one of
-them - without it the identity goes red on exactly the runner that stopped on its
-own deadline, which is the runner this reading exists to let report at all.
+add up to what the runner was dealt, including pairs lost to a request timeout
+or the shard deadline. Older rows count only the shard deadline as abandoned
+and still validate without conversion.
 
 **A rate over no pairs is empty rather than zero.** An empty runner measured
 nothing, and a zero there reads as a runner that measured everything and found
@@ -63,6 +63,11 @@ class StorySimilarityRunnerReport(Contract):
     __schema_stem__: ClassVar[str] = "story-similarity-runner-report"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-11-30",
+            change="Count timed-out pairs as abandoned and include their request time.",
+            why="A request timeout costs time but produces no usable reading or refusal.",
+        ),
+        ChangelogEntry(
             version="2026-11-19",
             change="Initial shape: one runner's counts, rates, clocks and known-answer pairs.",
             why="The collecting job sums the runners' readings into the night's threshold row.",
@@ -72,8 +77,8 @@ class StorySimilarityRunnerReport(Contract):
     judge_model: JudgeModelId | None = Field(
         default=None,
         description=(
-            "Which weights judged, as the recorded model slug, independent of the "
-            "models currently configured. Empty where no model ran."
+            "The recorded model slug for drawn-pair requests, independent of the models "
+            "currently configured. Empty when no such call was attempted."
         ),
     )
     judge_temperature: float | None = Field(
@@ -138,9 +143,8 @@ class StorySimilarityRunnerReport(Contract):
     pairs_abandoned: int = Field(
         ge=0,
         description=(
-            "How many pairs this runner owned and never reached, because it stopped on "
-            "its own deadline. A column of its own so the funnel still closes on the "
-            "runner the deadline exists to let report."
+            "How many pairs this runner lost to an inference timeout or did not start "
+            "before the shard deadline."
         ),
     )
     disagreement_rate: float | None = Field(
@@ -176,7 +180,8 @@ class StorySimilarityRunnerReport(Contract):
         default=None,
         ge=0,
         description=(
-            "How long the runner's calls took, added up. Empty where no call was made."
+            "How long the runner's calls took, including waits that timed out. "
+            "Empty where no call was made."
         ),
     )
     decode_seconds_max: float | None = Field(
@@ -208,7 +213,7 @@ class StorySimilarityRunnerReport(Contract):
 
     @model_validator(mode="after")
     def _the_funnel_closes(self) -> Self:
-        """Every pair dealt was valid, refused, unreachable or never got to.
+        """Every pair dealt was valid, refused, unreachable or abandoned.
 
         The four terms are one funnel written in four columns, and a reading where
         they do not add up to what the runner was dealt is a reading whose arithmetic
