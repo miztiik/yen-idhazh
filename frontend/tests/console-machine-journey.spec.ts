@@ -367,7 +367,7 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	expect(errors).toEqual([]);
 });
 
-test('Hardware draws newer live call kinds despite lagging host and count records, and names a missing day', async ({ context, page }, info) => {
+test('Hardware draws newer live item readings without moving the host or run-count window', async ({ context, page }, info) => {
 	const root = info.outputPath('prompt-cache-live');
 	const packed = '2026-08-20';
 	const live = '2026-08-22';
@@ -379,7 +379,15 @@ test('Hardware draws newer live call kinds despite lagging host and count record
 			summary_kind: 'summarize', summary_input_tokens: 200, summary_cached_tokens: 0 },
 		{ date: live, label_kind: 'label', label_input_tokens: 100, label_cached_tokens: 80,
 			summary_kind: 'summarize_and_plan', summary_input_tokens: 400, summary_cached_tokens: 200 }
-	];
+	].map((row, index) => ({
+		...row, run_id: `${live}-1`, item_id: `live-hardware-${index}`, source_id: 'test-source',
+		attempt: 1, machine_job: 'work', machine_shard: 0, cpu_model: 'Test CPU',
+		input_tokens: 300, cached_tokens: 50, output_tokens: 40, prefill_ms: 1000, decode_ms: 1000,
+		item_total_ms: 2500, cpu_busy_pct: 50, item_index: index,
+		n_ctx_configured: 2048, n_parallel: 1, truncation_cap_tokens: 1024,
+		os_mem_total_bytes: 8 * 2 ** 30, os_mem_available_bytes: 4 * 2 ** 30,
+		os_mem_available_min_bytes: 2 * 2 ** 30, llama_rss_bytes: 2 * 2 ** 30
+	}));
 	await buildRows(root, 'item-health', [{ covers: live, rows }]);
 	const [year, month, day] = live.split('-');
 	const file = ['compact', 'item-health', 'daily', year, month, `${day}.parquet`];
@@ -408,11 +416,22 @@ test('Hardware draws newer live call kinds despite lagging host and count record
 		(route) => route.fulfill({ body: bytes }));
 
 	await page.goto('/console/machine/');
+	await expect(page.locator(`[data-memory-day="${live}"]`)).toBeVisible();
 	await page.locator('[data-window-preset="7"]').click();
 	await expect(page.locator('[data-machine-end]')).toHaveAttribute('data-machine-end', packed);
+	await expect(page.locator('[data-fleet-through]')).toHaveAttribute('data-fleet-through', packed);
+	await expect(page.locator('[data-machine-count-standing]')).toHaveText('4 runs counted for 14 Aug 2026 - 20 Aug 2026 UTC.');
+	await expect(page.locator('[data-panel-query="closest-to-memory"]')).toContainText('live-hardware-0');
+	await expect(page.locator(`[data-panel-query="context-headroom"] [data-series-day="${live}"]`).first()).toBeVisible();
+	await expect(page.locator('[data-machine-phases]')).toContainText('L3 record unavailable');
+	await expect(page.locator('[data-recording="machine-destroyed"]').filter({ hasText: live })).toHaveCount(0);
+	const tokens = page.locator('[data-panel-query="read-against-written"]');
+	await expect(tokens.locator(`[data-run-marker="Read"][data-run-id="${live}-1"]`)).toHaveAttribute('data-run-value', '900');
+	await expect(tokens.locator('[data-readout]')).toContainText('Unassessed: the fixed history contains lost days or unread files.');
+	await expect(tokens.locator('[data-token-warning]')).toHaveCount(0);
 	const reuse = page.locator('[data-console-panel-id="prompt-reuse"]');
 	await expect(reuse.locator('[data-prompt-reuse-partial]')).toHaveText(
-		'Partial record. Live snapshot unavailable for 21 Aug 2026 UTC: no index lists those dates.');
+		'Partial record. See Data sources and build time for coverage.');
 	await expect(reuse.locator(`[data-series-day="${gap}"]`)).toHaveCount(0);
 	const summary = reuse.locator('[data-readout="prompt-reuse-summarize"]');
 	const visual = reuse.locator('[data-readout="prompt-reuse-visual_plan"]');
@@ -430,6 +449,7 @@ test('Hardware draws newer live call kinds despite lagging host and count record
 	const dates = page.locator('.console-route-content + [data-console-data-dates]');
 	await dates.locator('summary').press('Enter');
 	await expect(dates.locator('[data-source-kind="live"]')).toHaveText('Provisional live data: 22 Aug 2026 UTC (item-health).');
+	await expect(dates.locator('[data-source-status]')).toContainText('item-health: Live snapshot unavailable for 21 Aug 2026 UTC');
 	await expect(dates.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
 	const built = (await dates.locator('[data-site-build-time]').getAttribute('datetime'))!;
 	const before = liveIndexReads;
@@ -483,6 +503,7 @@ test('a failed run-count index alone offers the same retry, and the run count fo
 	await expect(page.locator('[data-panel-query="memory-held"]')).toHaveAttribute('data-machine-panel-state', 'ok');
 	await expect(page.locator('[data-console-standing]'), 'the line names a part of the record and claims no blank panel')
 		.toContainText('1 part of the record did not arrive.');
+	await expect(page.locator('[data-machine-count-standing]')).toHaveText('Run count unavailable for the selected dates.');
 	await expect(page.locator('[data-machine-run-count]')).toHaveCount(0);
 	await page.unroute(countIndex);
 	await page.locator('[data-console-retry]').click();
