@@ -16,11 +16,11 @@ export function timeSplitReadout(split: ReturnType<typeof nativeTimeSplit>, numb
 			...[...split.series, split.reconciliation.elapsed, split.reconciliation.overlap].map((series) => ({
 				label: series.label, swatch: `var(${series.token})`, values: series.points.map((point) => point.value), format: seconds
 			})),
-			...DURATION_DETAILS.map(([, label], index) => ({
+			...DURATION_DETAILS.flatMap(([, label], index) => split.days.some((day) => day.details[index].timed > 0) ? [{
 				label, swatch: null,
 				values: split.days.map((day) => day.details[index].value), format: seconds,
 				note: 'detail, not added'
-			})),
+			}] : []),
 			{ label: 'Complete clocks', swatch: null, values: split.days.map((day) => day.count),
 				format: (value: number, column: number) => `${formatNumber(value, numberFormat, { exact: true })} of ${formatNumber(split.days[column].recorded, numberFormat, { exact: true })}` }
 		], notMeasured: 'Not measured for the complete cohort', resting: 'newest'

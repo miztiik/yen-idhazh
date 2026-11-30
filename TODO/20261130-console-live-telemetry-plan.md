@@ -37,7 +37,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 2 | Draw Hardware prompt cache by call kind | 1 | B | DONE | hardware-prompt-cache | - | Hardware prompt cache |
 | 3 | Put source dates and refresh in one place | 2 | C | DONE | console-source-notes-refresh | - | Console source notes and refresh |
 | 4 | Use live evidence across Hardware | 3 | D | PENDING | - | - | - |
-| 5 | Use live evidence across Pipelines | 3 | D | PENDING | - | - | - |
+| 5 | Use live evidence across Pipelines | 3 | D | DONE | pipelines-live-evidence | - | Pipelines live evidence |
 | 6 | Use live evidence across Summaries | 3 | D | PENDING | - | - | - |
 | 7 | Use live article evidence in Voices | 3 | D | PENDING | - | - | - |
 | 8 | Use live judge evidence in Judgement | 3 | D | PENDING | - | - | - |
@@ -130,7 +130,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 ## 6. Row 5 - Use live evidence across Pipelines
 
 - **Scope:** Move native stage, failure, cost, age and run readings onto live-aware windows and show the visual-planning call once in timing detail.
-- **Files touched:** `frontend/src/routes/console/+page.svelte`, `frontend/src/lib/console/queries/pipelines.ts`, `frontend/src/lib/console/queries/shared.ts`, `frontend/src/lib/console/pipelines/query-groups.ts`, `frontend/src/lib/console/duration-cohort.ts`, `frontend/src/lib/console/pipelines/item-time-split.ts`, `frontend/src/lib/console/pipelines/run-timeline.ts`, `frontend/src/lib/console/pipelines/TimelineDetails.svelte`, `frontend/tests/console-pipelines-native.spec.ts`, `frontend/tests/console-pipelines-timeline-page.spec.ts`, `backend/tests/contracts/test_panel_queries.py`, `docs/architecture/publishing/what-the-pipelines-route-draws.md`.
+- **Files touched:** `frontend/src/routes/console/+page.svelte`, `frontend/src/lib/console/queries/pipelines.ts`, `frontend/src/lib/console/queries/shared.ts`, `frontend/src/lib/console/pipelines/query-groups.ts`, `frontend/src/lib/console/duration-cohort.ts`, `frontend/src/lib/console/pipelines/item-time-split.ts`, `frontend/src/lib/console/pipelines/run-timeline.ts`, `frontend/src/lib/console/pipelines/TimelineDetails.svelte`, `frontend/tests/console-pipelines-native.spec.ts`, `frontend/tests/console-pipelines-timeline-page.spec.ts`, `backend/idhazh/contracts/item_health.py`, `backend/tests/contracts/test_panel_queries.py`, `docs/architecture/publishing/what-the-pipelines-route-draws.md`.
 - **Acceptance gates:** Local: select `console-pipelines-native.spec.ts` and the timeline case; verify the declared columns and inspect Pipelines plus one cross-page smoke with an absent or partial read. CI: selected application and site gates.
 - **Oracle:** New live item rows advance item-only panels without moving the private published-count window or the write-cost window past its evaluation evidence. A measured visual-planning turn appears once in its item detail. This cannot advance private visual-attempt or published charts.
 

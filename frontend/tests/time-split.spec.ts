@@ -8,9 +8,9 @@ import { telemetryRow, type TelemetryRow } from './support/telemetry-row';
 function fullyTimed(over: Partial<TelemetryRow> = {}) {
 	return { ...telemetryRow({
 		date: '2026-09-14', fetch_ms: 100, extract_ms: 20, summarize_ms: 600,
-		label_ms: 150, summary_ms: 430, visual_plan_ms: 60, faithfulness_ms: 30,
+		label_kind: 'label', label_ms: 150, summary_ms: 430, visual_plan_ms: 60, faithfulness_ms: 30,
 		item_total_ms: 800, stage_gap_ms: 50, ...over
-	}) };
+	}), visual_plan_ms_is_estimate: true };
 }
 const calendar = ['2026-09-14'];
 const options = {
@@ -26,14 +26,14 @@ test('one item adds summarize once and conserves its whole clock', () => {
 	]);
 	expect(sum(split.series.map((one) => one.points[0].value!))).toBe(800);
 	expect(split.days[0].elapsed).toBe(800);
-	expect(split.days[0].details.map((detail) => detail.value)).toEqual([150, 430, 60]);
+	expect(split.days[0].details.filter(({ timed }) => timed > 0).map((detail) => detail.value)).toEqual([150, 430, 60]);
 });
 
 test('a run with no per-call split keeps all its model time and leaves calls unknown', () => {
 	const split = nativeTimeSplit([fullyTimed({ label_ms: null, summary_ms: null, visual_plan_ms: null })], calendar);
 	expect(split.count).toBe(1);
 	expect(split.series[3].points[0].value).toBe(600);
-	expect(split.days[0].details.map((detail) => detail.value)).toEqual([null, null, null]);
+	expect(split.days[0].details.every(({ timed, value }) => timed === 0 && value === null)).toBe(true);
 	expect(sum(split.series.map((one) => one.points[0].value!))).toBe(800);
 });
 
@@ -92,7 +92,7 @@ test('the readout names every stage, calls as detail, and the complete-clock div
 	expect(strip.columns).toEqual(calendar);
 	expect(strip.series.map((one) => one.label)).toEqual([
 		'Fetch', 'Extract', 'Analyze', 'Summarize', 'Checking', 'Unattributed duration',
-		'Elapsed time', 'Overlap', 'Label call', 'Summary call', 'Visual plan', 'Complete clocks'
+		'Elapsed time', 'Overlap', 'Label call', 'Summary call', 'Visual planning (estimated)', 'Complete clocks'
 	]);
 	expect(strip.series.map((one) => one.values[0])).toEqual([
 		'0.1 s', '0.02 s', '0 s', '0.6 s', '0.03 s', '0.05 s', '0.8 s', '0 s',

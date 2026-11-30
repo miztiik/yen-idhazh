@@ -1,13 +1,25 @@
 /** Recorded endpoints, cumulative costs and article inspection survive the real browser handoff. */
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect, test } from './support/door-page';
-import { THROUGH, packedPipelines, servePipelines, timedRow } from './support/pipelines-ledgers';
+import { LIVE_INDEX_STAMP, type LiveIndex } from '../src/lib/data/live-index';
+import { dayBefore, THROUGH, packedPipelines, servePipelines, timedRow } from './support/pipelines-ledgers';
 
-test('shard timings rank recorded windows and work independently, with articles on demand', async ({ page }) => {
+test('live shard timings rank recorded windows and work independently, with articles on demand', async ({ page, context }, info) => {
 	const errors: string[] = [];
+	const evaluationFiles: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
 	page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 	page.on('response', (response) => { if (response.status() === 404) errors.push(`404 ${response.url()}`); });
+	page.on('request', (request) => {
+		const path = new URL(request.url()).pathname;
+		if (path.includes('/summary-quality-evals/') && path.endsWith('.parquet')) evaluationFiles.push(path);
+	});
 	const shards = [2, 7, 11, 19, 31, 43, 59];
+	const packed = dayBefore(THROUGH, 3);
+	const evaluated = dayBefore(THROUGH, 2);
+	const gap = dayBefore(THROUGH, 1);
 	const began = Date.parse(`${THROUGH}T00:00:00Z`);
 	const rows = shards.flatMap((shard, index) => [0, 1].map((article) => {
 		const start = began + index * 1000 + article * 2000;
@@ -16,11 +28,36 @@ test('shard timings rank recorded windows and work independently, with articles 
 			run_id: `${THROUGH}-2`, item_id: `article-${shard}-${article}`, machine_shard: shard,
 			item_started_at: new Date(start).toISOString(),
 			item_ended_at: new Date(start + (index + 1) * 5000 + article * 1000).toISOString(),
-			item_total_ms: 800 + cost, summarize_ms: 600 + cost, summary_ms: 430 + cost
+			item_total_ms: 800 + cost, summarize_ms: 600 + cost, summary_ms: 430 + cost,
+			label_kind: 'visual_plan', label_ms: 170, visual_plan_ms: 170, visual_plan_ms_is_estimate: false
 		});
 	}));
-	const root = await packedPipelines('timeline-sparse-shards', [{ covers: THROUGH, rows }]);
+	const root = await packedPipelines(info.outputPath('timeline-packed'), [{ covers: packed, rows: [timedRow(packed)] }]);
 	await servePipelines(page, root);
+	const liveRoot = await packedPipelines(info.outputPath('timeline-live'), [
+		{ covers: evaluated, rows: [timedRow(evaluated)] }, { covers: THROUGH, rows }
+	], [{ covers: evaluated, rows: [{ date: evaluated, url_key: 'checked' }] }]);
+	const livePrefix = 'pipelines-live-fixture/state/live';
+	await context.addInitScript(() => Object.defineProperty(globalThis, '__LIVE_BASE_URL__', {
+		value: `${location.origin}/pipelines-live-fixture`
+	}));
+	async function serveDay(ledger: 'item-health' | 'summary-quality-evals', covers: string, count: number) {
+		const [year, month, day] = covers.split('-');
+		const file = [year, month, `${day}.parquet`];
+		const body = await readFile(join(liveRoot, 'compact', ledger, 'daily', ...file));
+		await page.route(`**/${livePrefix}/${ledger}/${file.join('/')}?*`, (route) => route.fulfill({ body }));
+		return { covers, rows: count, bytes: body.length, file_sha256: createHash('sha256').update(body).digest('hex') };
+	}
+	const generated = `${THROUGH}T12:00:00Z`;
+	const snapshot: LiveIndex = { version: LIVE_INDEX_STAMP, generated_at_utc: generated, max_tail_days: 7, ledgers: {
+		'item-health': { compact_through: packed, days: [
+			await serveDay('item-health', evaluated, 1), await serveDay('item-health', THROUGH, rows.length)
+		] },
+		'summary-quality-evals': { compact_through: packed, days: [
+			await serveDay('summary-quality-evals', evaluated, 1)
+		] }
+	} };
+	await page.route(`**/${livePrefix}/index.json`, (route) => route.fulfill({ json: snapshot }));
 	const zero = Math.min(...rows.map((row) => Date.parse(String(row.item_started_at))));
 	const end = Math.max(...rows.map((row) => Date.parse(String(row.item_ended_at))));
 	const expected = shards.map((shard) => {
@@ -32,6 +69,26 @@ test('shard timings rank recorded windows and work independently, with articles 
 	});
 
 	await page.goto('/console/');
+	const glance = page.locator('[data-glance]');
+	const publishedDay = await glance.getAttribute('data-range-to');
+	expect(publishedDay).toBeTruthy();
+	expect(publishedDay).not.toBe(THROUGH);
+	await page.locator('[data-window-preset="7"]').click();
+	const failure = page.locator('[data-console-panel-id="failure-mix"]');
+	await expect(failure.locator('[data-pipelines-partial]')).toHaveText(
+		'Partial record. Includes provisional live data. Live snapshot unavailable for 14 Jun 2030 UTC: no index lists those dates.');
+	await expect(failure.locator(`[data-series-day="${gap}"]`)).toHaveCount(0);
+	const writeCoverage = page.locator('[data-console-panel-id="write-cost"] [data-coverage-exception]');
+	await expect(writeCoverage).toHaveAttribute('data-range-to', evaluated);
+	await expect(writeCoverage).toContainText('Limited by evaluation dates');
+	await expect(glance).toHaveAttribute('data-range-to', publishedDay!);
+	await expect(page.locator('[data-timing="plot"]')).toHaveAttribute('data-timing-last', THROUGH);
+	await expect(page.locator('[data-slowest-run]')).toHaveAttribute('data-slowest-run', `${THROUGH}-2`);
+	const dates = page.locator('[data-console-data-dates]');
+	await dates.locator('summary').press('Enter');
+	await expect(dates.locator(`[data-source-kind="live"][data-range-to="${THROUGH}"]`)).toContainText('item-health');
+	await expect(dates.locator(`[data-source-kind="live"][data-range-to="${gap}"]`)).toHaveCount(0);
+	await expect(dates.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
 	const panel = page.locator('[data-run-timeline]');
 	await expect(panel).toHaveAttribute('data-timeline-view', 'elapsed');
 	await expect(panel).toHaveAttribute('data-timeline-shards', shards.join(' '));
@@ -83,11 +140,16 @@ test('shard timings rank recorded windows and work independently, with articles 
 	const starts = await details.locator('[data-timeline-item]').evaluateAll((items) =>
 		items.map((item) => Number(item.getAttribute('data-timeline-item-start-ms'))));
 	expect(starts).toEqual([...starts].sort((a, b) => a - b));
-	await details.locator('[data-timeline-item]').first().locator('summary').click();
-	await expect(details.locator('[data-timeline-item]').first()).toContainText('Parked queue wait');
-	await expect(details.locator('[data-timeline-item]').first()).toContainText('Call readings are details within the model stage');
+	const firstItem = details.locator('[data-timeline-item]').first();
+	await firstItem.locator('summary').click();
+	await expect(firstItem).toContainText('Parked queue wait');
+	await expect(firstItem).toContainText('Call readings are details within the model stage');
+	await expect(firstItem.getByText('Visual planning', { exact: true })).toHaveCount(1);
+	await expect(firstItem.getByText('0.17 s', { exact: true })).toBeVisible();
+	await expect(firstItem).not.toContainText('Label call');
 
 	await page.goto('/');
 	await expect(page.locator('main')).toBeVisible();
+	expect(evaluationFiles).toEqual([]);
 	expect(errors).toEqual([]);
 });

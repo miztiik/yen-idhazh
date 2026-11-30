@@ -66,16 +66,17 @@
 						{/each}
 						<div><dt>Signed stage gap</dt><dd>{duration(item.gapMs)}</dd></div>
 					</dl>
-					<p class="note">Call readings are details within the model stage, not additional durations. Robots time is not added to fetch time.</p>
-					<dl class="readings">
-						{#each item.calls as call (call.cell)}
-							<div><dt>{call.label}</dt><dd>{duration(call.ms)}
-								{#if call.cell === 'visual_plan_ms' && call.ms !== null}
-									<span class="note">{item.planEstimated === true ? 'estimated' : item.planEstimated === false ? 'timed' : 'attribution not recorded'}</span>
-								{/if}
-							</dd></div>
-						{/each}
-					</dl>
+					<p class="note">Robots time is not added to fetch time.</p>
+					{#if item.calls.length > 0}
+						<p class="note">Call readings are details within the model stage, not additional durations.</p>
+						<dl class="readings">
+							{#each item.calls as call (call.cell)}
+								<div><dt>{call.label}</dt><dd>{duration(call.ms)}</dd></div>
+							{/each}
+						</dl>
+					{:else}
+						<p class="note">No model call time was recorded for this article.</p>
+					{/if}
 				</details>
 			</li>
 		{/each}

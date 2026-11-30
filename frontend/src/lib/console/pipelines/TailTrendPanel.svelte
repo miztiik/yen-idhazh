@@ -6,6 +6,7 @@
 	 * which is the point of the arrangement - a p99 twenty times its own p50 has
 	 * to look twenty times taller.
 	 */
+	import type { Snippet } from 'svelte';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import {
@@ -45,13 +46,14 @@
 	import type { ChartConfig } from '$lib/server/config';
 	import { formatNumber } from '$lib/number-format';
 
-	let { rows, range, shell, chart, windowDays, floor }: {
+	let { rows, range, shell, chart, windowDays, floor, evidence }: {
 		rows: readonly Row[];
 		range: Range;
 		shell: ConsoleShell;
 		chart: ChartConfig;
 		windowDays: number;
 		floor: number;
+		evidence?: Snippet;
 	} = $props();
 	const latency = $derived(percentileHistory(textRows(rows), floor));
 	const span = $derived(windowRange(windowDays, range.to, '0001-01-01'));
@@ -188,6 +190,7 @@
 		title="Model processing time by run"
 		note="One point per run over {nameSpan(windowDays)}. All plots share one scale."
 	>
+		{@render evidence?.()}
 		<div data-model-rule={tailRuns.length > 1 ? 'yes' : 'no'}
 			data-model-rule-name="machine-latency"
 			data-model-rule-none={tailRuns.length > 1 ? undefined : 'Fewer than two measured runs leave no edge between runs to mark.'}

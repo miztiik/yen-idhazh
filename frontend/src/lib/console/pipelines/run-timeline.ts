@@ -2,7 +2,7 @@
 import type { Row } from '../../data/ledger';
 import { newestRunRows } from '../queries/shared';
 import { finiteCell } from '../rates';
-import { DURATION_STAGES, DURATION_DETAILS, durationCohort } from '../duration-cohort';
+import { DURATION_STAGES, callClocks, durationCohort } from '../duration-cohort';
 
 export interface TimelineReading {
 	cell: string;
@@ -26,7 +26,6 @@ export interface TimelineItem {
 	outcome: string | null;
 	stage: string | null;
 	code: string | null;
-	planEstimated: boolean | null;
 	stages: TimelineReading[];
 	calls: TimelineReading[];
 }
@@ -93,9 +92,8 @@ function itemOf(row: Row): TimelineItem {
 		workMs: duration(row.item_total_ms), queueMs: duration(row.queue_wait_ms),
 		robotsMs: duration(row.robots_ms), gapMs: finiteCell(row.stage_gap_ms),
 		outcome: text(row.outcome), stage: text(row.stage), code: text(row.code),
-		planEstimated: typeof row.visual_plan_ms_is_estimate === 'boolean' ? row.visual_plan_ms_is_estimate : null,
 		stages: DURATION_STAGES.map(([cell, label, token]) => ({ cell, label, token, ms: duration(row[cell]) })),
-		calls: DURATION_DETAILS.map(([cell, label]) => ({ cell, label, ms: duration(row[cell]) }))
+		calls: callClocks(row).filter(({ ms }) => ms !== null)
 	};
 }
 
