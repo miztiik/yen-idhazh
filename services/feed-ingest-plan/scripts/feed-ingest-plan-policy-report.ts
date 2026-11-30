@@ -1,7 +1,7 @@
 /** Which effective controls governed this invocation rather than its committed defaults? */
 import { z } from "zod";
 import { FeedIngestConfigSchema } from "../../../packages/common-contracts/src/index";
-import { PlanRequestSchema, resolvePlanRequest } from "../src/api/plan-request";
+import { PlanControlsSchema, resolvePlanRequest } from "../src/api/plan-request";
 import { resolvePolicy } from "../src/config/resolve-policy";
 import { resolveRunPolicy, RunPolicyOverridesSchema } from "../src/config/resolve-run-policy";
 import { FeedHistoryPolicySchema } from "../src/read-ledger-history/read-feed-history";
@@ -9,7 +9,7 @@ import { escapeMarkdown } from "../src/reporting/markdown-format";
 
 export const WorkflowPolicySchema = z.strictObject({
   config: FeedIngestConfigSchema,
-  request: PlanRequestSchema.extend(RunPolicyOverridesSchema.shape),
+  request: PlanControlsSchema.extend(RunPolicyOverridesSchema.shape),
   history: FeedHistoryPolicySchema.extend({
     max_future_hours: z.number().finite().nonnegative(),
     published_window_days: z.int().nonnegative(),

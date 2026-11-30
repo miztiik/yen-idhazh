@@ -154,6 +154,12 @@ test("private JSONL drains a valid prefix and never publishes an invalid or unfi
     const empty = createPrivateJsonlWriter(directory, "run/empty.jsonl", z.strictObject({ value: z.int() }));
     await empty.finish();
     expect(await Bun.file(join(directory, "run", "empty.jsonl")).exists()).toBe(false);
+    const complete = createPrivateJsonlWriter(directory, "run/complete.jsonl", z.strictObject({ value: z.int() }));
+    await complete.append({ value: 1 });
+    await expect(complete.append({ value: "invalid" })).rejects.toThrow();
+    await expect(complete.finish("complete")).rejects.toThrow("Private JSONL output did not complete");
+    expect(await Bun.file(join(directory, "run", "complete.jsonl")).exists()).toBe(false);
+    expect(await Bun.file(join(directory, "run", "complete.jsonl.part")).exists()).toBe(false);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 

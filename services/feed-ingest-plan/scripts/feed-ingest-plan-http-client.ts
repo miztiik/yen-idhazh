@@ -7,7 +7,7 @@ import type { PlanInputs } from "../src/load-plan-inputs";
 import type { PlanRequest } from "../src/api/plan-request";
 import { PlanResponseSchema } from "../src/api/plan-response.schema";
 import { createExecutionOutputs } from "./feed-ingest-plan-outputs";
-import { verifyPlanningCompletion } from "./feed-ingest-plan-verification";
+import { verifyArticleTextArtifactPaths, verifyPlanningCompletion } from "./feed-ingest-plan-verification";
 import { describePlanError } from "../src/api/plan-request";
 import { readPlannerResponseError, withPlannerFailure } from "../src/api/plan-failure";
 import { retainFailureThroughCleanup } from "../src/api/retain-failure-through-cleanup";
@@ -40,9 +40,15 @@ export async function requestPlannerHttp(
     git_sha: summary.failure?.execution.git_sha ?? null,
   }, limits: inputs.settings.diagnostics.failure };
   const health = summary.health?.status === "summarized" ? summary.health : undefined;
+  let textArtifacts: Awaited<ReturnType<typeof verifyArticleTextArtifactPaths>> | undefined;
   const outputs: { operation: PlannerFailureOperation; execute: () => Promise<unknown> }[] = [
     { operation: "record-run", execute: () => writeAtomically(join(directory, "response.json"), Buffer.from(JSON.stringify(summary), "utf8")) },
-    { operation: "verify-output", execute: () => verifyPlanningCompletion(inputs.outputRoot, summary, inputs.registrations, inputs.root) },
+    { operation: "verify-output", execute: async () => {
+      await verifyPlanningCompletion(inputs.outputRoot, summary, inputs.registrations, inputs.root);
+      if (request.persist_article_text === true && response.status === 200 && summary.planning_complete && summary.failure === null) {
+        textArtifacts = await verifyArticleTextArtifactPaths(inputs.root, inputs.settings.inputs.artifact_root, summary);
+      }
+    } },
   ];
   if (health !== undefined) outputs.push({
     operation: "write-report", execute: () => writeAtomically(join(directory, "health.json"), Buffer.from(JSON.stringify(health), "utf8")),
@@ -59,5 +65,6 @@ export async function requestPlannerHttp(
       operation: "record-run", execute: () => retainWorkflowFailure({ directory, error, capture, response: summary }),
     }]);
   }
-  return { summary, health, outputs: createExecutionOutputs(summary, inputs.registrations), http_status: response.status };
+  const workflowOutputs: Record<string, string> = { ...createExecutionOutputs(summary, inputs.registrations), ...textArtifacts };
+  return { summary, health, outputs: workflowOutputs, http_status: response.status };
 }

@@ -13,6 +13,9 @@ export const ArtifactRootSchema = RelPathSchema.refine(root =>
 export function selectedArtifactPath(root: string, context: { run_id: string; writer: { attempt: number } }) {
   return RelPathSchema.parse(`${root}/${context.run_id}/${context.writer.attempt}/${artifactFilename}`);
 }
+export function parsedArticlesPath(root: string, context: Parameters<typeof selectedArtifactPath>[1]) {
+  return RelPathSchema.parse(`${root}/${context.run_id}/${context.writer.attempt}/parsed-articles.jsonl`);
+}
 export function rawDocumentContentsPath(root: string, context: { run_id: string; writer: { attempt: number } }) {
   return RelPathSchema.parse(`${root}/${context.run_id}/${context.writer.attempt}/${rawDocumentContentsFilename(context)}`);
 }

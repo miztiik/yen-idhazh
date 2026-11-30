@@ -22,7 +22,7 @@ export async function runWorkflow(signal: AbortSignal, options: { serverEntry?: 
     await writeGitHubOutputs(outputPath, {
       run_id: identity.run_id, date, planning_complete: "false",
       dump_raw_document_contents: String(inputs.settings.dump_raw_document_contents),
-      current_run_files: "[]",
+      current_run_files: "[]", parsed_articles_artifact: "",
     });
     try {
       await captureWorkflowMachineTask({
@@ -40,8 +40,11 @@ export async function runWorkflow(signal: AbortSignal, options: { serverEntry?: 
   }
   const finish = async () => {
     const completed = await collectWorkflowFiles({ root, directory, identity, registrations });
+    const { parsed_articles_artifact, ...outputs } = result?.outputs ?? {};
     await writeGitHubOutputs(outputPath, {
-      ...result?.outputs, current_run_files: JSON.stringify(completed.paths),
+      ...outputs, current_run_files: JSON.stringify(completed.paths),
+      ...(completed.response?.planning_complete === true && completed.response.failure === null
+        && parsed_articles_artifact !== undefined ? { parsed_articles_artifact } : {}),
     });
     if (completed.failures.length) throw new AggregateError(completed.failures, "Workflow metadata collection failed; completed diagnostics retained");
   };

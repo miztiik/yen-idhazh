@@ -29,6 +29,7 @@ export * from "./schemas/planner-failure.schema";
 export * from "./schemas/planner-workflow-failure.schema";
 export * from "./schemas/planner-response.schema";
 export * from "./schemas/article-entities.schema";
+export * from "./schemas/parsed-article.schema";
 export * from "./schemas/planner-stage.schema";
 export * from "./schemas/document-work.schema";
 export * from "./schemas/feed-health-state.schema";

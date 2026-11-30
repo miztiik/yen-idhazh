@@ -1,4 +1,4 @@
-/** Close and publish a validated JSONL prefix without exposing unfinished writes. */
+/** Publish validated JSONL records without exposing unfinished writes. */
 import { lstat, mkdir, open, realpath, rename, rm } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import { join } from "node:path";
@@ -47,23 +47,32 @@ export function createPrivateJsonlWriter<T>(root: string, path: string, schema: 
       tail = operation.catch(error => { failure ??= error; });
       return operation;
     },
-    finish() {
+    finish(mode: "prefix" | "complete" | "discard" = "prefix") {
       closing ??= (async () => {
         await tail;
         const failures: unknown[] = failure === undefined ? [] : [failure];
+        if (mode === "complete" && opened === undefined && failures.length === 0) {
+          try { opened = await openPrivateFile(root, path); }
+          catch (error) { failures.push(error); }
+        }
         if (opened !== undefined) {
-          let validPrefix = true;
-          try {
-            await opened.file.truncate(completeBytes);
-            await opened.file.sync();
-          } catch (error) { validPrefix = false; failures.push(error); }
-          try { await opened.file.close(); }
-          catch (error) { validPrefix = false; failures.push(error); }
-          if (validPrefix) {
+          let sealed = mode === "prefix" || (mode === "complete" && failures.length === 0);
+          if (sealed) {
             try {
-              if (records > 0) await rename(opened.temporary, opened.target);
-              else await rm(opened.temporary);
-            } catch (error) { failures.push(error); }
+              await opened.file.truncate(completeBytes);
+              await opened.file.sync();
+            } catch (error) { sealed = false; failures.push(error); }
+          }
+          try { await opened.file.close(); }
+          catch (error) { sealed = false; failures.push(error); }
+          let published = false;
+          if (sealed && (records > 0 || mode === "complete")) {
+            try { await rename(opened.temporary, opened.target); published = true; }
+            catch (error) { failures.push(error); }
+          }
+          if (!published && (mode !== "prefix" || (sealed && records === 0))) {
+            try { await rm(opened.temporary); }
+            catch (error) { failures.push(error); }
           }
         }
         if (failures.length) throw new AggregateError(failures, "Private JSONL output did not complete");
