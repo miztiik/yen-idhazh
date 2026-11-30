@@ -4,7 +4,6 @@ import hashlib
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import replace
 from pathlib import Path
 
 from idhazh import config
@@ -75,5 +74,4 @@ def load_admitted_settings() -> config.Settings:
         for digest in settings.digests
     ):
         raise ValueError("the judge's loaded preset differs from the admitted model")
-    entry = config.model_with_server_overrides(settings.models.summarizer, model.server_overrides)
-    return replace(settings, models=settings.models.model_copy(update={"summarizer": entry}))
+    return config.with_model_server_overrides(settings, model.server_overrides)

@@ -48,8 +48,10 @@ The judge may set `server_overrides` for context size and RAM cache. Council
 checks the selected judge's override before preparing work and uses the
 result for both its owned server and the judging client. An override replaces
 any equivalent short or long preset flag; writing both forms in the override
-is an error. Omission leaves the preset unchanged. Neither Digest, a different
-judge, nor an offline caller loading only the preset inherits this override.
+is an error. The explicit judge runtime loader, used for offline evaluation
+and call measurement, applies the same overrides. Omission leaves the preset
+unchanged. Digest, other judges and callers loading only the preset do not
+inherit the overrides.
 
 The content-similarity judge halves its Qwen 3.8 9B context from 65,536 to
 32,768 tokens and disables its RAM cache (8,192 MiB cap in the preset, 0 to

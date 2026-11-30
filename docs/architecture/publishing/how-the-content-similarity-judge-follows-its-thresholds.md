@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-11-30
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -506,8 +506,9 @@ The plan-time guard counts them. The busiest runner judges
 `ceil(draw / runners) + ceil(known-answer pairs / runners)` pairs. With 150 drawn pairs
 and eight known-answer pairs on eight runners, that is 19 + 1 = 20 pairs. The guard still
 uses 110.98 seconds per pair from the earlier benchmark: an estimate of 2,220 seconds
-against the 10,500-second work window, not a measurement of current Qwen fit. A file that
-does not load stops the night in the planning job, before any runner restores its weights.
+against the [Council work window](llm-council.md#the-clock-a-unit-stops-on-and-the-upload-that-runs-either-way),
+not a measurement of current Qwen fit. A file that does not load stops the night in
+the planning job, before any runner restores its weights.
 
 The judge had never answered UNCLEAR on a real pair when the original set was chosen
 (2026-11-17). The aggregate agreement can move across revisions just because the case

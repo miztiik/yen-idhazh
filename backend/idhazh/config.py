@@ -331,6 +331,14 @@ def load(config_dir: Path = DEFAULT_CONFIG_DIR, *, models_file: str | None = Non
     return with_memory_profiling_override(settings, memory_override())
 
 
+def with_model_server_overrides(settings: Settings, overrides: Mapping[str, int]) -> Settings:
+    """Apply a judge's launch flags without changing the preset or its digest."""
+    entry = model_with_server_overrides(settings.models.summarizer, overrides)
+    if entry is settings.models.summarizer:
+        return settings
+    return replace(settings, models=settings.models.model_copy(update={"summarizer": entry}))
+
+
 def with_memory_profiling_override(settings: Settings, override: bool | None) -> Settings:
     """Resolve the invocation's memory control once, without mutating loaded config."""
     if override is None:
