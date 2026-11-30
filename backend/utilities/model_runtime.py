@@ -53,6 +53,7 @@ if not __package__:
 from utilities import model_refs
 
 if TYPE_CHECKING:
+    from idhazh.contracts.knobs.models import ServerOverrides
     from idhazh.contracts.task_performance import TaskPerformanceOutcome
     from utilities.own_native_model import OwnedNativeModel
 
@@ -504,6 +505,7 @@ def _raise_the_locked_memory_limit() -> None:
 
 def own_native_model(
     config_root: Path, *, models_file: str, startup_seconds: float,
+    server_overrides: ServerOverrides | None = None,
 ) -> AbstractContextManager[OwnedNativeModel]:
     """Give the native owner this runner's binary, asset verifier and memlock setup."""
     from utilities.own_native_model import own_named_model
@@ -511,7 +513,7 @@ def own_native_model(
     return own_named_model(
         config_root, models_file=models_file, startup_seconds=startup_seconds,
         binary=SERVER_BINARY, verify_files=_verify_files,
-        prepare_memlock=_raise_the_locked_memory_limit,
+        prepare_memlock=_raise_the_locked_memory_limit, server_overrides=server_overrides,
     )
 
 

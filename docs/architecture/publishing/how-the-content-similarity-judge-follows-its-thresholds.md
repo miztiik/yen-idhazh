@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-11-30
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -409,6 +409,12 @@ still sets the verdict temperature. The same model reads known-answer and drawn
 pairs and is recorded as `judge_model`. Give different weights distinct model
 IDs so their evidence is not pooled. See [model selection and rollback](../../concepts/config/model-file.md#council-selects-its-own-preset).
 
+The judge's server uses a 32,768-token context instead of the preset's 65,536
+and disables the saved prompt-state cache instead of allowing the preset's
+8,192 MiB. This reduces the memory budget without changing the preset for
+Digest or disabling prompt reuse in the active slot. The judge still reasons
+and retains its 30-minute inference request timeout.
+
 **Three risks in how the judge reads its first answer token were checked against the code on
 2026-10-12, and one is still open.**
 
@@ -504,8 +510,9 @@ The plan-time guard counts them. The busiest runner judges
 `ceil(draw / runners) + ceil(known-answer pairs / runners)` pairs. With 150 drawn pairs
 and eight known-answer pairs on eight runners, that is 19 + 1 = 20 pairs. The guard still
 uses 110.98 seconds per pair from the earlier benchmark: an estimate of 2,220 seconds
-against the 10,500-second work window, not a measurement of current Qwen fit. A file that
-does not load stops the night in the planning job, before any runner restores its weights.
+against the [Council work window](llm-council.md#the-clock-a-unit-stops-on-and-the-upload-that-runs-either-way),
+not a measurement of current Qwen fit. A file that does not load stops the
+night in the planning job, before any runner restores its weights.
 
 The judge had never answered UNCLEAR on a real pair when the original set was chosen
 (2026-11-17). The aggregate agreement can move across revisions just because the case
@@ -999,6 +1006,7 @@ nothing below 0.88 had been judged.
 | `draw.slice_overflow_factor` | 1.5 | Multiplier on each bucket's average per-slice share (`ceil((B / k) * factor)`) capping sibling absorption inside a bucket |
 | `draw.min_pairs_per_slice` | 3 | Target minimum planned pairs per slice in funded multi-slice buckets; smaller budgets coarsen slice steps while retaining the centers as edges when two slices fit |
 | `draw.thresholds_lookback_days` | 14 | How old the newest threshold-history row may be |
+| `server_overrides` | `--cache-ram: 0`, `--ctx-size: 32768` (preset if omitted) | Launch flags for the judge's server only |
 | `request_timeout_minutes` | 30 (preset if omitted) | Wait per inference POST, including a reasoning or verdict request. Template and tokenizer probes keep the preset's wait |
 | `diagnostics.cutoff` | 0.87 | Score compared with the sampled judge answers; does not change the draw or publication |
 | `diagnostics.score_bins` | 40 | Equal-width bins over the full pre-draw score pool |

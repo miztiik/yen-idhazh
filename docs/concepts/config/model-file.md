@@ -1,6 +1,6 @@
 # The model's own file
 
-**Last Updated**: 2026-11-18
+**Last Updated**: 2026-11-30
 
 What `config/` says about a set of weights: which model runs, what runtime
 settings are declared for those exact bytes, how a turn is written for it, and
@@ -49,6 +49,15 @@ format, not a fallback to Digest, and the older optional `judge` block does not
 select Council weights. Use a preset that supports the judge's template,
 tokenizer, verdict grammar and selected-token probabilities and fits the
 Council runner. Model identity remains in the verdict history.
+
+An optional `server_overrides` object in the judge's file changes launch flags
+for that judge only. Each flag replaces the preset's spelling of the same
+option, including an alias or the opposing switch. Omission keeps the preset.
+Planning refuses conflicting spellings within the overrides, flags not
+declared by the pinned runtime, and overrides of the listener, weights,
+companion-file flags or context-shift policy. The native server and the
+judge's requests use the same effective flags; Digest still reads its preset
+unchanged.
 
 ### Design rationale
 
@@ -175,14 +184,22 @@ equivalent spelling, not a different setting.
 Shared setting and fingerprint readers derive aliases from the packaged
 [recorded server help](../../reference/ci-model-runtime.md#what-the-build-accepts-is-recorded-not-re-asked).
 They retain the existing recorded keys, including short fingerprint keys.
-Config preflight refuses duplicate aliases, even with equal values, and
-opposing consumed switches. Unknown unrelated flags remain the runtime's
-responsibility. Interpretation never rewrites the model's server block or argv.
+In a preset's `server` block, config preflight refuses duplicate consumed
+aliases, even with equal values, and opposing consumed switches. Unknown
+unrelated preset flags remain the runtime's responsibility. Interpretation
+never rewrites the model's server block or argv.
 
 The Ornith preset uses `--spec-type draft-mtp` so its built-in draft head
 can propose tokens for the main model to verify together. It uses the
 runtime's default draft length and needs no companion file or request
 sampling changes.
+
+The Qwen 3.8 9B Q5_K_M preset also enables its built-in draft head with
+`--spec-type draft-mtp` and explicitly keeps the pinned runtime's draft
+limit of three tokens (`--spec-draft-n-max 3`). Its `--no-repack` switch
+prevents a second weight buffer on AMX hosts, as described below. Reasoning
+stays enabled and its output cap remains 8,192 tokens. These settings do not
+establish a throughput gain.
 
 Earlier alias-blind recording could report long-spelled flags as
 `runtime-default` or omit an item setting. Corrected fingerprints may therefore

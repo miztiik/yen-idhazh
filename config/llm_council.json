@@ -6,7 +6,8 @@
   "repair_dates_a_night": 1,
   "repair_window_nights": 7,
   "shard_preamble_minutes": 13,
-  "shard_timeout_minutes": 200,
+  "shard_timeout_minutes": 330,
   "shard_wrap_up_minutes": 12,
-  "shards": 8
+  "shards": 8,
+  "version": "2026-11-30"
 }

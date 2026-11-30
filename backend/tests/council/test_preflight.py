@@ -11,10 +11,12 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from support.paths import REPO_ROOT
+from support.paths import CONFIG_DIR, REPO_ROOT
 
 from idhazh import config
+from idhazh.content_similarity_judge.settings import CANARY_FILE
 from idhazh.contracts.council_events import CouncilProgram, Diagnostic
+from idhazh.contracts.knobs.council import JudgeRefusalError
 from idhazh.council import event_log, night_plan, outcome, registry, session
 from utilities import council_matrix
 
@@ -118,6 +120,39 @@ def test_bad_sets_refuse_by_safe_name_before_any_work(
     assert earlier.asked == [] and earlier.prepared == []
     assert earlier.ran == [] and earlier.settled == []
     assert not (venue / "scratch").exists()
+
+
+@pytest.mark.parametrize(
+    ("overrides", "reason"),
+    [
+        ({"-c": 4096, "--ctx-size": 4096}, "multiple spellings"),
+        ({"--cache-prompt": None, "--no-cache-prompt": None}, "opposing server switches"),
+        ({"-nr": None, "--no-repack": None}, "conflict"),
+        ({"--ctx-size": 0}, "must be an integer"),
+        ({"--cache-ram": None}, "requires an argument"),
+        ({"-m": "other.gguf"}, "owned by the native launcher"),
+    ],
+    ids=["alias", "opposing-switches", "bare-alias", "implicit-context", "missing-value", "owned"],
+)
+def test_invalid_server_overrides_refuse_planning(
+    tmp_path: Path, overrides: dict[str, object], reason: str,
+) -> None:
+    target = copy_config(tmp_path)
+    (target / CANARY_FILE).write_bytes((CONFIG_DIR / CANARY_FILE).read_bytes())
+    council = config.load_council(target)
+    (judge_id,) = council.running()
+    path = target / "judges" / f"{judge_id}.json"
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw["server_overrides"] = overrides
+    path.write_text(json.dumps(raw), encoding="utf-8", newline="\n")
+
+    hosted = registry.tenants((judge_id,), council=council)
+    with pytest.raises(JudgeRefusalError) as refused:
+        night_plan.plan_the_night(
+            council, tonight=DATE, hosted=hosted, run_id=RUN_ID, attempt=1, git_sha=COMMIT,
+        )
+    assert refused.value.judge_id == judge_id
+    assert reason in str(refused.value.__cause__)
 
 
 @pytest.mark.parametrize("status", ["paused", "retired"])

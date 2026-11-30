@@ -10,8 +10,14 @@ from idhazh import cli, config
 from idhazh.content_similarity_judge import settings as judge_settings
 from idhazh.contracts.knobs.council import JudgeRefusalError
 from idhazh.council import night_plan, registry, session
-from idhazh.council.model_selection import bind_model, verify_model
+from idhazh.council.model_selection import (
+    bind_model,
+    load_admitted_settings,
+    use_model,
+    verify_model,
+)
 from idhazh.council.selection import SelectedJudge, Selection
+from idhazh.llm.server import caches_the_prompt, window
 from utilities import council_matrix, council_publish
 
 from ._config import copy_config
@@ -25,18 +31,23 @@ def test_judge_preset_is_independent_and_admission_binds_its_bytes(tmp_path: Pat
     (name,) = council.running()
     judge_file = root / "judges" / f"{name}.json"
     declaration = json.loads(judge_file.read_text(encoding="utf-8"))
-    digest_preset = config.load_app(root).models_file
+    digest = config.load(root)
+    digest_preset = digest.app.models_file
     alternate = "models/alternate-judge.json"
     other = json.loads((root / digest_preset).read_text(encoding="utf-8"))
     other["summarizer"].update(id="alternate-judge", sha256="0" * 64, declared_for="0" * 64)
     (root / alternate).write_text(json.dumps(other), encoding="utf-8")
 
     declaration["models_file"] = digest_preset
+    declaration.pop("server_overrides")
     judge_file.write_text(json.dumps(declaration), encoding="utf-8")
     same_model = bind_model(council, name)
-    assert same_model is not None and same_model.model_id == config.load(root).models.summarizer.id
+    assert same_model is not None and same_model.model_id == digest.models.summarizer.id
+    assert judge_settings.load_runtime(root).models.summarizer.server == digest.models.summarizer.server
 
     declaration["models_file"] = alternate
+    context = window(other["summarizer"]["server"]) // 2
+    declaration["server_overrides"] = {"-c": context, "--no-cache-prompt": None}
     judge_file.write_text(json.dumps(declaration), encoding="utf-8")
     binding = bind_model(council, name)
     assert binding is not None and binding.weights_sha256 != same_model.weights_sha256
@@ -49,7 +60,13 @@ def test_judge_preset_is_independent_and_admission_binds_its_bytes(tmp_path: Pat
         tenant=name, status=council.declaration(name).lifecycle_status,
         dates=("2026-11-26",), shards=1, model=binding,
     )
-    assert verify_model(council, selected) == binding
+    verified = verify_model(council, selected)
+    assert verified is not None and verified.selection == binding
+    with use_model(root, verified):
+        admitted = load_admitted_settings().models.summarizer.server
+    assert admitted == settings.models.summarizer.server
+    assert window(admitted) == context and not caches_the_prompt(admitted)
+    assert config.load(root).models.summarizer.server == digest.models.summarizer.server
     preset = root / binding.models_file
     preset.write_bytes(preset.read_bytes() + b"\n")
     with pytest.raises(JudgeRefusalError, match="selected model differs"):

@@ -70,6 +70,19 @@ def test_the_judge_reads_its_draw_and_thresholds_from_its_own_file() -> None:
     assert len(digest.sha256) == 64
 
 
+@pytest.mark.parametrize(
+    "overrides",
+    [[], {"--cache-ram": True}, {"--ctx-size": [4096]}, {"--ctx-size=4096": None}],
+    ids=["not-a-mapping", "boolean", "not-a-scalar", "combined-argument"],
+)
+def test_server_overrides_validate_at_the_judge_config_boundary(
+    tmp_path: Path, overrides: object,
+) -> None:
+    declaration(tmp_path, server_overrides=overrides)
+    with pytest.raises(ValueError, match="server_overrides"):
+        judge_settings.load(tmp_path)
+
+
 def test_a_written_judge_file_changes_the_sampler_and_the_stamp_together(tmp_path: Path) -> None:
     declaration(
         tmp_path,

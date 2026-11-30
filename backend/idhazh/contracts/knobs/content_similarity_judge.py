@@ -6,6 +6,7 @@ from typing import Final, Self
 from pydantic import Field, model_validator
 
 from idhazh.contracts.base import DateStamp, Model
+from idhazh.contracts.knobs.models import ServerOverrides
 from idhazh.contracts.story_similarity_diagnostics import (
     MAX_FIT_PAIRS,
     MAX_SCORE_BASELINE_DAYS,
@@ -483,6 +484,14 @@ class ContentSimilarityJudgeConfig(Model):
         description=(
             "Wait per judge inference POST. Omission uses the model preset's timeout; "
             "template and tokenizer probes always use the preset."
+        ),
+    )
+    server_overrides: ServerOverrides = Field(
+        default_factory=dict,
+        exclude_if=lambda value: not value,
+        description=(
+            "Launch flags for this judge only. Each replaces the preset flag and its "
+            "aliases; omitted flags keep the preset value. Null emits a bare switch."
         ),
     )
     version: DateStamp = Field(

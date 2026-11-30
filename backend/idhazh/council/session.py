@@ -47,7 +47,7 @@ from idhazh.contracts.knobs.council import CouncilConfig, CouncilTask
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.council import event_log, metrics_sink, outcome, performance, trial_paths, work_files
 from idhazh.council.deadline import run_shard_under_the_clock
-from idhazh.council.model_selection import use_model, verify_model
+from idhazh.council.model_selection import VerifiedModel, use_model, verify_model
 from idhazh.council.registry import VENUE_LEDGERS as VENUE_LEDGERS
 from idhazh.council.registry import tenant, tenants
 from idhazh.council.selection import Selection
@@ -463,7 +463,7 @@ def run_shard(
     invocation, so two tenants sharing a job would each be handed the whole span
     the venue meant for one of them.
     """
-    host, prepared = verify_work(
+    host, prepared, model = verify_work(
         council,
         slug=slug,
         date=date,
@@ -480,7 +480,7 @@ def run_shard(
         ),
     )
     recording = runner.recording(config.REPO_ROOT)
-    with _route(selection, slug), use_model(council.config_dir, selection.judge(slug, date).model):
+    with _route(selection, slug), use_model(council.config_dir, model):
         bundle = f"shard-{slug}-{date}-{shard}"
         try:
             with performance.profile(
@@ -553,21 +553,21 @@ def verify_work(
     shard: int,
     shards: int,
     selection: Selection,
-) -> tuple[Tenant, PreparationReceipt]:
+) -> tuple[Tenant, PreparationReceipt, VerifiedModel | None]:
     selection.check(council).identify(
         run_id=run_id,
         attempt=run_context.run_attempt(),
         git_sha=selection.git_sha,
     )
     judge = selection.judge(slug, date)
-    verify_model(council, judge)
+    model = verify_model(council, judge)
     host = tenant(slug, council=council, trial=selection.trial(slug))
     if shards != judge.shards or shards != shard_width(council, host) or not 0 <= shard < shards:
         raise ValueError("shard differs from selected width")
     receipt = work_files.read_preparation(COUNCIL_ROOT, selection, slug, date)
     if receipt is None or receipt.state != "ready" or receipt.shards != shards:
         raise work_files.FileIntegrityError("shard has no matching ready preparation")
-    return host, receipt
+    return host, receipt, model
 
 
 def _reports(selection: Selection, name: str, day: str, width: int) -> tuple[ShardReport, ...]:
