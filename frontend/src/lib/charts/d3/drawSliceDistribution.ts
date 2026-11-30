@@ -28,6 +28,12 @@ export function drawSliceDistribution(
 	const omitted = lowerTail && lowerTail.count < drawn ? lowerTail : null;
 	const low = omitted?.high ?? SCORE_MIN;
 	const x = linearAxis([low, SCORE_MAX], [box.left, box.right], { zero: false, nice: false, tickCount });
+	const guides = (draw.bounds === null ? [] : [
+		{ edge: 'lower', label: sampling ? 'Lower sampling center' : 'Historical lower threshold',
+			value: sampling?.lowerAnchor ?? draw.bounds.lower },
+		{ edge: 'upper', label: sampling ? 'Similarity merge floor' : 'Historical upper threshold',
+			value: draw.bounds.upper }
+	]).map((guide) => ({ ...guide, at: guide.value >= low ? x.scale(guide.value) : null }));
 	const shown = records.filter((slice) => slice.low >= low).map((slice) => ({
 		...slice, density: (FULL_SHARE * slice.count / drawn) / (slice.high - slice.low)
 	}));
@@ -41,5 +47,5 @@ export function drawSliceDistribution(
 		const start = x.scale(slice.low), end = x.scale(slice.high), top = y.scale(slice.density);
 		return { ...slice, start, end, top, height: box.bottom - top };
 	});
-	return { bands: bands.filter((band) => band !== omitted), omitted, low, x, y, ticks, bars };
+	return { bands: bands.filter((band) => band !== omitted), omitted, low, x, y, ticks, bars, guides };
 }

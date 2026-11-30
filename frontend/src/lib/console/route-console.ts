@@ -1,7 +1,9 @@
 import { consoleDestinationIds, type ConsoleDestinationId } from './console-destinations';
 import type { ConsoleConfig } from '../server/config';
 import { checkedTokenDeviationRules, type TokenDeviationRules } from '../data/token-deviation-query';
-import { MAX_SCORE_BINS } from './judge-score-pool';
+
+// Each configured bin adds a row per outcome heatmap, across the visible dates.
+const MAX_JUDGE_HEATMAP_BINS = 200;
 
 export interface ConsolePanelGroup {
 	readonly id: string;
@@ -70,8 +72,8 @@ export function judgeObservationRules(knobs: Readonly<Record<string, number>>) {
 	const bins = knobs.judge_visual_trial_score_bins;
 	const context = knobs.judge_visual_trial_context_share ?? null;
 	if (enabled !== 0 && enabled !== 1) throw new Error(`${at}.judge_visual_trial_enabled must be 0 or 1`);
-	if ((enabled === 1 || bins !== undefined) && (!Number.isSafeInteger(bins) || bins < 1 || bins > MAX_SCORE_BINS)) {
-		throw new Error(`${at}.judge_visual_trial_score_bins must be a whole number from 1 to ${MAX_SCORE_BINS}`);
+	if ((enabled === 1 || bins !== undefined) && (!Number.isSafeInteger(bins) || bins < 1 || bins > MAX_JUDGE_HEATMAP_BINS)) {
+		throw new Error(`${at}.judge_visual_trial_score_bins must be a whole number from 1 to ${MAX_JUDGE_HEATMAP_BINS}`);
 	}
 	if (context !== null && !(context > 0 && context < 1)) {
 		throw new Error(`${at}.judge_visual_trial_context_share must be between 0 and 1`);

@@ -1,26 +1,22 @@
 /** What changes when the selected attempt's scores are read at another cutoff? */
 import type { DrawBounds } from './judge-draw';
-import type { JudgePair } from './judge-pair-evidence';
+import type { ClassifiedOutcome, JudgePair } from './judge-pair-evidence';
 
-export const SCORE_ZONES = ['yes', 'maybe', 'no'] as const;
+export const SCORE_ZONES = ['upper', 'middle', 'lower'] as const;
 export type ScoreZone = (typeof SCORE_ZONES)[number];
 
 export function judgeZoneMatrix(pairs: readonly JudgePair[], { lower, upper }: DrawBounds) {
-	const matrix: Record<ScoreZone, Record<ScoreZone, number>> = {
-		yes: { yes: 0, maybe: 0, no: 0 },
-		maybe: { yes: 0, maybe: 0, no: 0 },
-		no: { yes: 0, maybe: 0, no: 0 }
+	const emptyZone = (): Record<ScoreZone, number> => ({ upper: 0, middle: 0, lower: 0 });
+	const matrix: Record<ClassifiedOutcome, Record<ScoreZone, number>> = {
+		yes: emptyZone(), no: emptyZone(), unclear: emptyZone(), split: emptyZone()
 	};
-	let refused = 0, unclear = 0, split = 0;
+	let refused = 0;
 	for (const { score, outcome } of pairs) {
 		if (outcome === 'refused') { refused++; continue; }
-		if (outcome === 'unclear') unclear++;
-		if (outcome === 'split') split++;
-		const zone = score < lower ? 'no' : score >= upper ? 'yes' : 'maybe';
-		const reference = outcome === 'yes' || outcome === 'no' ? outcome : 'maybe';
-		matrix[reference][zone]++;
+		const zone = score < lower ? 'lower' : score >= upper ? 'upper' : 'middle';
+		matrix[outcome][zone]++;
 	}
-	return { matrix, refused, unclear, split };
+	return { matrix, refused };
 }
 
 export interface CutoffReading {

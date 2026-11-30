@@ -40,7 +40,12 @@
 		{ label: 'Other returned', token: '--chart-3', part: 'other' },
 		{ label: 'Did not return', token: '--chart-8', part: 'lost' }
 	] as const;
-	const outcomeParts = ['yes', 'no', 'maybe', 'refused', 'unclassified', 'missing'] as const;
+	const outcomeParts = ['yes', 'no', 'unclear', 'split', 'refused', 'unclassified', 'missing'] as const;
+	const verdicts = [
+		{ answer: 'YES', token: OUTCOME_STYLE.yes.token, meaning: 'Both summaries describe the same event.' },
+		{ answer: 'NO', token: OUTCOME_STYLE.no.token, meaning: 'Different events, or one is a follow-up, reaction or analysis.' },
+		{ answer: 'UNCLEAR', token: OUTCOME_STYLE.unclear.token, meaning: 'At least one summary is too vague to tell what happened.' }
+	];
 	let measured = $state<number | null>(null);
 	const frame = useChartFrame(() => chart);
 	const width = $derived(chartWidth(measured, knobs.chart_width));
@@ -122,10 +127,15 @@
 				{#if chosen?.binary != null} {exact(chosen.binary)} agreed YES or NO.{/if}
 				{#if reported !== null && expected !== null} {exact(reported)} of {exact(expected)} runners reported.{/if}
 			</p>
-			<p data-comparison="Pairs returned against pairs drawn.">
-				Each column shows the draw split by what came back.
-				{#if trialDraws !== null}MAYBE includes split and agreed UNCLEAR, not refusals.{/if}
-			</p>
+			<p data-comparison="Pairs returned against pairs drawn.">Each column shows the draw split by what came back.</p>
+			<ul class="verdict-key" aria-label="What the judge answers mean">
+				{#each verdicts as verdict (verdict.answer)}
+					<li><span class="swatch" style:background="var({verdict.token})" aria-hidden="true"></span>
+						<strong>{verdict.answer}:</strong> {verdict.meaning}</li>
+				{/each}
+			</ul>
+			<p><strong>Agreed</strong> means the judge gave the same answer in both story orders.
+				<strong>Split</strong> means it gave two valid but different answers.</p>
 		</div>
 		<Reserved record panelState={historyState} {width} height={knobs.chart_height} {name} {label}>
 			<DateSeries {geometry} empty={emptyState('quiet', 'No complete draw and return stacks were measured in this window.')}
@@ -163,5 +173,19 @@
 		margin-block-end: var(--space-3);
 	}
 	.judge-reading { display: grid; gap: var(--space-2); margin-block-start: var(--space-3); }
+	.verdict-key {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-4);
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.swatch {
+		display: inline-block;
+		inline-size: var(--space-3);
+		block-size: var(--space-3);
+		margin-inline-end: var(--space-1);
+	}
 	p { margin: 0; overflow-wrap: anywhere; }
 </style>

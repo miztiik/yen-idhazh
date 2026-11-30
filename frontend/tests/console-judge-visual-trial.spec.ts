@@ -1,9 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { frame } from '../src/lib/charts/frame';
-import { binnedDistribution } from '../src/lib/charts/d3/distribution';
 import { drawSliceDistribution } from '../src/lib/charts/d3/drawSliceDistribution';
 import { scoreIntervals } from '../src/lib/charts/d3/scoreIntervals';
 import { precisionRecall } from '../src/lib/charts/d3/precisionRecall';
@@ -12,7 +10,6 @@ import { drawCoverageByOutcome, drawOf, sliceParts } from '../src/lib/console/ju
 import { judgeCanaryDays } from '../src/lib/console/judge-canaries';
 import { latestJudgeReadings } from '../src/lib/console/judge-observations';
 import { countBandOutcomes, judgeEntropy, judgePairDays, judgeScoreBands } from '../src/lib/console/judge-pair-evidence';
-import { judgePool, savedPoolBaseline } from '../src/lib/console/judge-score-pool';
 import { judgeObservationRules } from '../src/lib/console/route-console';
 import type { Row } from '../src/lib/data/slice-shapes';
 import { judgeCanaryTimeline } from '../src/routes/console/judgement/judge-canary-timeline';
@@ -84,17 +81,27 @@ test('one exact draw keeps equal-count slices at equal area and counts the omitt
 	expect(saved.decided?.upper).toBe(0.934);
 	expect(plot.omitted).toMatchObject({ high: 0.67, count: 1 });
 	expect(plot.bands.map(({ count }) => count)).toEqual([3, 3, 2, 1]);
+	expect(plot.guides).toEqual([
+		{ edge: 'lower', label: 'Lower sampling center', value: 0.7, at: plot.x.scale(0.7) },
+		{ edge: 'upper', label: 'Similarity merge floor', value: 0.937, at: plot.x.scale(0.937) }
+	]);
 	const [empty, narrow, coarse] = plot.bars;
 	expect(empty).toMatchObject({ low: 0.67, high: 0.7, count: 0, height: 0 });
 	expect(narrow.count).toBe(coarse.count);
 	expect(narrow.height).toBeGreaterThan(coarse.height);
 	expect((narrow.end - narrow.start) * narrow.height).toBeCloseTo((coarse.end - coarse.start) * coarse.height);
 	expect(narrow.density * (narrow.high - narrow.low)).toBeCloseTo(30);
+	expect(plot.y.domain).toEqual([0, 1000]);
 	const legacy = drawOf(recorded);
 	expect(legacy.sampling).toBeNull();
-	expect(legacy.bounds?.upper).toBe(0.93);
-	expect(drawSliceDistribution(legacy, frame(640, 220), 6, numberFormat)?.bars.map(({ count }) => count))
-		.toEqual([3, 3, 2, 1]);
+	const legacyPlot = drawSliceDistribution(legacy, frame(640, 220), 6, numberFormat)!;
+	expect(legacyPlot.bars.map(({ count }) => count)).toEqual([3, 3, 2, 1]);
+	expect(legacyPlot.guides).toEqual([
+		{ edge: 'lower', label: 'Historical lower threshold', value: 0.704, at: legacyPlot.x.scale(0.704) },
+		{ edge: 'upper', label: 'Historical upper threshold', value: 0.93, at: legacyPlot.x.scale(0.93) }
+	]);
+	const noBounds = drawOf({ ...recorded, upper_threshold_before: null });
+	expect(drawSliceDistribution(noBounds, frame(640, 220), 6, numberFormat)?.guides).toEqual([]);
 	const wrongAttempt = drawOf({ ...recorded, draw_sampling: JSON.stringify({ ...declaration, attempt: 1 }) });
 	expect(wrongAttempt).toMatchObject({ bounds: null, invalidSampling: true, slices: null });
 	expect(drawSliceDistribution(wrongAttempt, frame(640, 220), 6, numberFormat)).toBeNull();
@@ -134,13 +141,13 @@ test('a pending draw query reserves the plot without pretending to have recorded
 	expect(failed).toContain('Retry draw history');
 });
 
-test('daily coverage uses recorded outcomes, and never paints a refusal or unknown return as MAYBE', () => {
+test('daily coverage keeps agreed UNCLEAR separate from split, refused and unclassified returns', () => {
 	const summary = { pairs_drawn: 10, pairs_returned: 8, sample_tp: 2, sample_fp: 1, sample_fn: 1, sample_tn: 0 };
 	const draw = { ...summary, sample_status: 'measured', slice_outcomes: JSON.stringify({ slices: [
 		{ bucket: 'lower_thin', available: 11, low: 0.7, high: 0.8, drawn: 10, yes: 3, no: 1, split: 1, unclear: 1, refused: 2 }
 	] }) };
-	expect(drawCoverageByOutcome(summary, draw)).toEqual({ yes: 3, no: 1, maybe: 2, refused: 2, missing: 2, unclassified: 0 });
-	expect(drawCoverageByOutcome(summary, null)).toEqual({ yes: 3, no: 1, maybe: null, refused: null, missing: 2, unclassified: 4 });
+	expect(drawCoverageByOutcome(summary, draw)).toEqual({ yes: 3, no: 1, unclear: 1, split: 1, refused: 2, missing: 2, unclassified: 0 });
+	expect(drawCoverageByOutcome(summary, null)).toEqual({ yes: 3, no: 1, unclear: null, split: null, refused: null, missing: 2, unclassified: 4 });
 	expect(drawCoverageByOutcome({ ...summary, pairs_returned: null }, null)).toBeNull();
 });
 
@@ -229,8 +236,13 @@ test('an exact attempt is counted once, with threshold-edge zones and binary cut
 	expect(day?.state).toBe('ready');
 	if (day?.state !== 'ready' || day.bounds === null) throw new Error('Expected the complete exact-attempt draw.');
 	expect(judgeZoneMatrix(day.pairs, day.bounds)).toEqual({
-		matrix: { yes: { yes: 1, maybe: 0, no: 1 }, maybe: { yes: 0, maybe: 1, no: 1 }, no: { yes: 1, maybe: 0, no: 0 } },
-		refused: 1, unclear: 1, split: 1
+		matrix: {
+			yes: { upper: 1, middle: 0, lower: 1 },
+			no: { upper: 1, middle: 0, lower: 0 },
+			unclear: { upper: 0, middle: 0, lower: 1 },
+			split: { upper: 0, middle: 1, lower: 0 }
+		},
+		refused: 1
 	});
 	const sweep = judgeCutoffSweep(day.pairs);
 	expect(sweep.points.map(({ cutoff }) => cutoff)).toEqual([0.93, 0.5]);
@@ -242,7 +254,7 @@ test('an exact attempt is counted once, with threshold-edge zones and binary cut
 	expect(judgePairDays(rows.slice(1), readings).get(now.date)).toEqual({ state: 'incomplete' });
 });
 
-test('entropy counts MAYBE as a class and does not turn absent or refused evidence into consensus', () => {
+test('entropy groups UNCLEAR with split and does not turn absent or refused evidence into consensus', () => {
 	const bands = judgeScoreBands(10);
 	const [underflow, first, second] = countBandOutcomes([
 		{ score: -0.02, outcome: 'refused' }, { score: 0, outcome: 'split' },
@@ -252,29 +264,6 @@ test('entropy counts MAYBE as a class and does not turn absent or refused eviden
 	expect(judgeEntropy(first)).toBe(0);
 	expect(judgeEntropy(second)).toBeCloseTo(1, 12);
 	expect(judgeEntropy({ ...noReturns, yes: 2, no: 2, unclear: 1, split: 1, refused: 30 })).toBeCloseTo(Math.log2(3), 12);
-});
-
-test('full-pool geometry preserves saved edges and verifies the exact reference histogram', async () => {
-	const stamp = 'a'.repeat(64);
-	const current = judgePool(JSON.stringify({ stamp, edges: [-1, 0, 0.75, 1], counts: [1000, 49, 1] }))!;
-	const old = JSON.stringify({ stamp, edges: current.edges, counts: [800, 12, 3] });
-	const digest = createHash('sha256').update(old).digest('hex');
-	const tags = JSON.stringify({ required_days: 1, sources: [{ date: prior.date, run_id: prior.run_id, histogram_sha256: digest }] });
-	const reference = await savedPoolBaseline(current, tags, [
-		{ ...prior, run_id: now.run_id, score_pool_histogram: old },
-		{ ...prior, score_pool_histogram: old }
-	]);
-	expect(reference?.total).toBe(815);
-	expect(await savedPoolBaseline(current, tags, [
-		{ ...prior, score_pool_histogram: old.replace('800', '801') }
-	])).toBeNull();
-	const geometry = binnedDistribution(current.edges, current.counts, reference!.counts, {
-		frame: frame(400, 200), minValues: 1, valueTicks: 4, number_format: numberFormat
-	});
-	expect(geometry?.bins.map(({ x0, x1, count, reference }) => [x0, x1, count, reference?.count]))
-		.toEqual([[-1, 0, 1000, 800], [0, 0.75, 49, 12], [0.75, 1, 1, 3]]);
-	expect(geometry?.bins[0].percent).toBeCloseTo(100 * 1000 / 1050);
-	expect(judgePool(old.replace('0.75', '0'))).toBeNull();
 });
 
 test('the trial is off without an explicit valid switch and bin count', () => {

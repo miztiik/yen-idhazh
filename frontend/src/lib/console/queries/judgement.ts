@@ -63,10 +63,3 @@ export const judgeCutoffTrialQuery = {
 	],
 	span: 'window'
 } as const satisfies PanelQuery;
-
-export const judgePoolTrialQuery = {
-	name: 'judgePoolTrialQuery',
-	ledger: 'threshold-history',
-	columns: ['date', 'run_id', 'attempt', 'score_pool_histogram'],
-	span: 'window'
-} as const satisfies PanelQuery;

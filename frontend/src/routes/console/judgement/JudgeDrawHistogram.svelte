@@ -45,11 +45,7 @@
 	});
 	const draw = $derived(drawOf(detail));
 	const drawing = $derived(drawSliceDistribution(draw, box, chart.tick_density, chart.number_format));
-	const guides = $derived([
-		{ key: 'lower', label: draw.sampling === null ? 'Historical lower threshold' : 'Lower sampling center',
-			value: draw.sampling?.lowerAnchor ?? draw.bounds?.lower },
-		{ key: 'floor', label: 'Similarity merge floor', value: draw.sampling?.bounds.upper }
-	].flatMap((guide) => guide.value === undefined ? [] : [{ ...guide, value: guide.value }]));
+	const inspection = $derived(pointed === null ? null : drawing?.bars[pointed]);
 	const unavailable = $derived(detail === null ? dayNote
 		: draw.invalidSampling ? 'The draw declaration could not be verified for this attempt.'
 		: draw.slices === null ? judgeStatus(detail.sample_status, SAMPLE_STATUS)
@@ -58,8 +54,9 @@
 	const records = $derived(recordsOf(drawing?.bars.map((bar) => factsOf(
 		`${score(bar.low)} to ${score(bar.high)}${bar.high === SCORE_MAX ? ' (inclusive)' : ' (upper edge excluded)'}`, [
 			{ label: 'Band', value: bands[bar.bucket].label },
-			{ label: 'Drawn', value: exact(bar.count) },
-			{ label: 'Share of all draws', value: share(bar.count) }
+			{ label: 'Pairs drawn', value: exact(bar.count) },
+			{ label: 'Share of all draws', value: share(bar.count) },
+			{ label: 'Draw density', value: `${number(bar.density, { si: true })} pp per score unit` }
 		], 'No saved draw counts.')) ?? []));
 	const resting = $derived(drawing?.bars.reduce((best, bar, index, bars) => bar.count > bars[best].count ? index : best, 0) ?? 0);
 	const at = $derived(pointed ?? resting);
@@ -72,9 +69,11 @@
 <Panel id={name} {title} heading="h3" wide>
 	<div class="draw-histogram" use:observeWidth={(next) => measured = next}
 		data-panel-question="Where did this attempt draw pairs on the similarity scale?"
-		data-model-rule="no" data-model-rule-name={name} data-model-rule-none="The drawn pairs are one saved attempt.">
+		data-model-rule="no" data-model-rule-name={name} data-model-rule-none="The drawn pairs are one saved attempt."
+		data-readout-records={drawing?.bars.length}>
 		{#if drawing !== null && draw.drawn !== null}
-			<p data-lede><strong>{exact(draw.drawn)} pairs drawn.</strong> Bar area shows each slice's share of all draws, including pairs that did not return.</p>
+			<p data-lede><strong>{exact(draw.drawn)} pairs drawn.</strong> The numbers above bars are pair counts.
+				Bar height is draw density: each slice's share divided by its score width. Equal counts have equal area, not necessarily equal height.</p>
 			<ul class="bands" aria-label="Share of all draws by band">
 				{#each drawing.bands as band (band.bucket)}
 					<li class:checks={band.bucket === 'fully_similar'}>
@@ -84,14 +83,15 @@
 				{/each}
 			</ul>
 			<ul class="guides" aria-label="Recorded sampling references">
-				{#each guides as guide (guide.key)}
-					<li class:floor={guide.key === 'floor'}>
-						<span aria-hidden="true"></span>{guide.label}: <strong>{score(guide.value)}</strong>
+				{#each drawing.guides as guide (guide.edge)}
+					<li class:upper={guide.edge === 'upper'}>
+						{#if guide.at !== null}<span aria-hidden="true"></span>{/if}
+						{guide.label}: <strong>{number(guide.value, { si: false })}</strong>{guide.at === null ? ' (outside this zoom)' : ''}
 					</li>
 				{/each}
 				{#if draw.sampling === null}<li>No merge floor recorded for this attempt.</li>{/if}
 			</ul>
-			<p class="axis-label">Percent of draws per score unit</p>
+			<p class="axis-label">Draw density: 0 to {number(drawing.y.domain[1], { si: false })} percentage points per score unit</p>
 		{/if}
 		<Reserved record panelState={detailState} {width} height={box.height} {name} label={title}>
 			{#if drawing !== null}
@@ -99,7 +99,8 @@
 				<svg viewBox="0 0 {box.width} {box.height}" width={box.width} height={box.height}
 					role="img" aria-label="Distribution of drawn pairs by similarity score" tabindex="0"
 					data-chart-type="drawSliceDistribution" data-chart-name={name}
-					use:markReadout={{ count: drawing.bars.length, walk: 'row', selected: pointed, onSelect: (next) => pointed = next }}>
+					use:markReadout={{ count: drawing.bars.length, walk: 'row', selected: pointed,
+						onSelect: (next) => pointed = next, hover: { name, readout: records } }}>
 					<defs>
 						<pattern id="{name}-checks" width={box.labels.leading / 3} height={box.labels.leading / 3}
 							patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -122,29 +123,22 @@
 							{/if}
 						{/each}
 					{/if}
-					{#each drawing.bars as bar, index (bar.low)}
+					{#each drawing.bars as bar (bar.low)}
 						{@const count = exact(bar.count)}
 						{#if bar.count > 0}
 							<rect x={bar.start} y={bar.top} width={bar.end - bar.start} height={bar.height}
-								fill={bands[bar.bucket].fill} class:inspected={index === pointed}
-								data-drawn-slice={bar.bucket} />
+								fill={bands[bar.bucket].fill} data-drawn-slice={bar.bucket} />
 							{#if bar.end - bar.start > labelWidth(count, box.labels) + box.labels.fontSize}
 								<text class="count" x={(bar.start + bar.end) / 2} y={bar.top} dy="-0.25em" text-anchor="middle">{count}</text>
 							{/if}
-						{:else if index === pointed}
-							<line class="zero" x1={bar.start} x2={bar.end} y1={box.bottom} y2={box.bottom} />
 						{/if}
 					{/each}
-					{#each guides as guide (guide.key)}
-						{#if guide.value >= drawing.low}
-							{@const x = drawing.x.scale(guide.value)}
-							{#if guide.key === 'lower'}
-								<line class="reference halo" x1={x} x2={x} y1={box.top} y2={box.bottom} aria-hidden="true" />
-							{/if}
-							<line class="reference" class:floor={guide.key === 'floor'} x1={x} x2={x} y1={box.top} y2={box.bottom}
-								data-draw-guide={guide.key}>
-								<title>{guide.label}: {score(guide.value)}</title>
-							</line>
+					{#each drawing.guides as guide (guide.edge)}
+						{#if guide.at !== null}
+							<g class="guide" class:upper={guide.edge === 'upper'} data-draw-guide={guide.edge} aria-hidden="true">
+								<line class="halo" x1={guide.at} x2={guide.at} y1={box.top} y2={box.bottom} />
+								<line x1={guide.at} x2={guide.at} y1={box.top} y2={box.bottom} />
+							</g>
 						{/if}
 					{/each}
 					{#each drawing.bars as bar, index (bar.low)}
@@ -154,14 +148,21 @@
 					{#each drawing.ticks as tick, index (tick.value)}
 						<text x={tick.at} y={box.bottom + box.labels.leading} text-anchor={tickAnchor(index, drawing.ticks.length)}>{tick.text}</text>
 					{/each}
+					{#if inspection}
+						{#if inspection.count > 0}
+							<rect class="inspection" x={inspection.start} y={inspection.top}
+								width={inspection.end - inspection.start} height={inspection.height} aria-hidden="true" />
+						{:else}
+							<line class="inspection" x1={inspection.start} x2={inspection.end} y1={box.bottom} y2={box.bottom} aria-hidden="true" />
+						{/if}
+					{/if}
 				</svg>
 				<p class="axis-label x-label">Similarity score</p>
 				{#if drawing.omitted}
 					<p class="context"><strong>{exact(drawing.omitted.count)} draws</strong> below {score(drawing.omitted.high)} are outside this zoom.
 						They account for {share(drawing.omitted.count)} of all draws.</p>
 				{/if}
-				<ChartReadout readout={records[at] ?? null} {name} maxShare={chart.readout_max_share} resting={pointed === null}
-					hint="Point at a slice or use Left and Right to read its exact count." />
+				<ChartReadout readout={records[at] ?? null} {name} maxShare={chart.readout_max_share} resting={pointed === null} hint="" />
 			{:else}
 				<EmptyState drawing={emptyState('quiet', unavailable)} {width} height={box.height} {name} label={title} />
 			{/if}
@@ -194,22 +195,35 @@
 		margin-inline-end: var(--space-1);
 		border-block-start: var(--console-chart-axis-width) dotted currentColor;
 	}
-	.guides .floor { color: var(--color-text); font-weight: var(--console-panel-title-weight); }
-	.guides .floor span { border-block-start-width: var(--console-chart-line-width); }
+	.guides .upper span { border-block-start: var(--console-chart-line-width) dashed currentColor; }
 	.axis-label, .context { font-size: var(--console-small-size); line-height: var(--console-small-leading); }
 	.x-label { text-align: center; }
 	.context { margin-block: var(--space-2); }
 	svg { display: block; max-inline-size: 100%; font-size: var(--console-small-size); font-variant-numeric: tabular-nums; }
-	svg:focus-visible { outline: var(--console-chart-line-width) solid var(--color-focus); }
+	svg:focus-visible {
+		outline: var(--console-chart-line-width) solid var(--color-focus);
+		outline-offset: calc(-1 * var(--console-chart-line-width));
+	}
 	text { fill: var(--color-text-secondary); }
 	.count { fill: var(--color-text); }
 	.grid { stroke: var(--chart-grid); stroke-width: var(--console-chart-grid-width); }
 	.bracket { fill: none; stroke: var(--chart-axis); stroke-width: var(--console-chart-axis-width); }
 	.stripe { stroke: var(--color-surface); stroke-width: var(--console-chart-axis-width); }
-	.reference { stroke: var(--color-text); stroke-width: var(--console-chart-axis-width); stroke-dasharray: 0 var(--space-1); stroke-linecap: round; }
-	.reference.halo {
-		stroke: var(--color-surface);
-		stroke-width: calc(var(--console-chart-axis-width) + var(--console-chart-grid-width));
+	.guide {
+		--guide-width: var(--console-chart-axis-width);
+		stroke: var(--color-text);
+		stroke-width: var(--guide-width);
+		stroke-dasharray: 0 var(--space-1);
+		stroke-linecap: round;
 	}
-	.reference.floor, .inspected, .zero { stroke: var(--color-text); stroke-width: var(--console-chart-line-width); }
+	.guide.upper {
+		--guide-width: var(--console-chart-line-width);
+		stroke-dasharray: var(--space-1) var(--space-1);
+		stroke-linecap: butt;
+	}
+	.guide .halo {
+		stroke: var(--color-surface);
+		stroke-width: calc(var(--guide-width) + 2 * var(--console-chart-grid-width));
+	}
+	.inspection { fill: none; stroke: var(--color-text); stroke-width: var(--console-chart-line-width); pointer-events: none; }
 </style>
