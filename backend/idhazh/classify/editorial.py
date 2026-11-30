@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from pathlib import Path
+from string import Template
 from typing import Any, NamedTuple
 
 from idhazh.contracts.item_health import STANCE_COLUMNS, editorial_classification_cells
+from idhazh.contracts.knobs.prompts import PromptFile
 from idhazh.contracts.taxonomy import Taxonomy
+from idhazh.load_prompt_text import load_prompt_text
 
 item_health_cells = editorial_classification_cells
 __all__ = [
@@ -47,16 +51,27 @@ def has_classification_vocabulary(taxonomy: Taxonomy | None) -> bool:
     )
 
 
-def classification_prompt_block(taxonomy: Taxonomy | None) -> str:
-    """Turn 1 classification addendum rendered directly from config/taxonomy.json."""
+def classification_prompt_block(
+    taxonomy: Taxonomy | None, *, prompt_file: PromptFile, config_dir: Path,
+) -> str:
+    """Render the classification instructions using only the active taxonomy."""
     if not has_classification_vocabulary(taxonomy):
         return ""
     assert taxonomy is not None
-    return (
-        'After "title" and "summary", write the "classification" object with '
-        '"article_kind", "sentiment", and "stances". Keep labels inside that object, '
-        "never in prose.\n\n"
-        + taxonomy.classification_definition_block()
+    stance_lines: list[str] = []
+    for axis in taxonomy.active_stance_axes():
+        poles = "; ".join(f"{pole.id}: {pole.definition}" for pole in axis.poles)
+        stance_lines.append(f"- {axis.id} ({axis.question}): {poles} (else {axis.decline_id})")
+    # The file terminator is not part of the inline system prompt.
+    template = Template(load_prompt_text(config_dir, prompt_file).removesuffix("\n"))
+    return template.substitute(
+        article_kinds="\n".join(
+            f"- {entry.id}: {entry.definition}" for entry in taxonomy.active_article_kinds()
+        ),
+        sentiments="\n".join(
+            f"- {entry.id}: {entry.definition}" for entry in taxonomy.active_sentiments()
+        ),
+        stance_axes="\n".join(stance_lines),
     )
 
 

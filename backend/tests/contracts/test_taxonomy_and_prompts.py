@@ -7,8 +7,9 @@ import re
 
 import pytest
 from pydantic import ValidationError
-from support.paths import CONTRACT_FIXTURES_DIR, read_text
+from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
+from idhazh.classify.calls import summary_system_prompt
 from idhazh.contracts.item_health import (
     FAILURE_CODE_STAGES,
     SOURCE_NEUTRAL_FAILURE_CODES,
@@ -119,8 +120,8 @@ def test_an_offered_entry_without_a_definition_is_refused(collection: str) -> No
 
 def test_classification_vocabularies_render_from_config_and_enforce_status_and_gate() -> None:
     """Editing config classification wording moves the block; drafts stay out; gate follows config."""
-    committed = Taxonomy.from_json(read_text(CONTRACT_FIXTURES_DIR.parents[2] / "config" / "taxonomy.json"))
-    block = committed.classification_definition_block()
+    committed = Taxonomy.from_json(read_text(CONFIG_DIR / "taxonomy.json"))
+    block = summary_system_prompt(taxonomy=committed, config_dir=CONFIG_DIR)
     assert "Story format (article_kind):" in block
     assert "Main-subject outcome (sentiment" in block
     assert "Political stances (judge the article content as a whole" in block
@@ -149,12 +150,17 @@ def test_classification_vocabularies_render_from_config_and_enforce_status_and_g
     # Substitution: editing one definition changes the prompt block without code changes
     edited = json.loads(committed.to_json())
     edited["sentiments"][0]["definition"] = "Updated favorable outcome rule."
-    assert Taxonomy.model_validate(edited).classification_definition_block() != block
+    edited_block = summary_system_prompt(
+        taxonomy=Taxonomy.model_validate(edited), config_dir=CONFIG_DIR,
+    )
+    assert edited_block != block
 
     # Draft/retired classification entries never enter the prompt block
     edited_status = json.loads(committed.to_json())
     edited_status["sentiments"][1]["status"] = LifecycleStatus.DRAFT.value
-    draft_block = Taxonomy.model_validate(edited_status).classification_definition_block()
+    draft_block = summary_system_prompt(
+        taxonomy=Taxonomy.model_validate(edited_status), config_dir=CONFIG_DIR,
+    )
     assert "- negative:" not in draft_block
 
     # Active classification entries with empty definitions or questions fail validation

@@ -487,43 +487,6 @@ class Taxonomy(Contract):
             return True
         return source_kind is not None and source_kind in entry.stance_gate_source_kinds
 
-    def classification_definition_block(self) -> str:
-        """Render active article_kind, sentiment, and stance_axes rules for the prompt."""
-        sections: list[str] = []
-        kinds = self.active_article_kinds()
-        if kinds:
-            sections.append(
-                "\n".join(
-                    [
-                        "Story format (article_kind):",
-                        *(f"- {item.id}: {item.definition}" for item in kinds),
-                    ]
-                )
-            )
-        sentiments = self.active_sentiments()
-        if sentiments:
-            sections.append(
-                "\n".join(
-                    [
-                        "Main-subject outcome (sentiment, not writer mood):",
-                        *(f"- {item.id}: {item.definition}" for item in sentiments),
-                    ]
-                )
-            )
-        axes = self.active_stance_axes()
-        if axes:
-            lines = [
-                "Political stances (judge the article content as a whole, including quoted "
-                "speakers, parties, policies, and actions across all story formats; pick the "
-                "pole that best reflects the dominant push, and use the decline ID only when "
-                "the content does not touch that axis):"
-            ]
-            for axis in axes:
-                poles = "; ".join(f"{pole.id}: {pole.definition}" for pole in axis.poles)
-                lines.append(f"- {axis.id} ({axis.question}): {poles} (else {axis.decline_id})")
-            sections.append("\n".join(lines))
-        return "\n\n".join(sections)
-
     def definition_block(self) -> str:
         """The definition sentences a labelling prompt is built from.
 

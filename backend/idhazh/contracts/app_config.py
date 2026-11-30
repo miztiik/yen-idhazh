@@ -117,7 +117,7 @@ class AppConfig(Contract):
                 "absent live telemetry ledger fields use the declared defaults; "
                 "absent summarize length-guide fields use the declared defaults; "
                 "absent visual evidence bounds use the declared defaults; "
-                "absent prompt_files uses the declared task paths; "
+                "absent prompt_files or task paths use the declared defaults; "
                 "absent text_analysis and elements.label_kinds use the declared defaults; "
                 "retired summarize.asks_for_a_visual_plan and prompt_files.generate_labels "
                 "are refused by name; "
@@ -130,6 +130,11 @@ class AppConfig(Contract):
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-11-30",
+            change="Name the digest editorial classification instruction file.",
+            why="Older configurations use the declared classification path by default.",
+        ),
         ChangelogEntry(
             version="2026-11-29",
             change="Add live telemetry base URL, branch, and tail-day knobs to ledger.",
@@ -144,11 +149,6 @@ class AppConfig(Contract):
             version="2026-11-25",
             change="Bound chart evidence passages and selectable source occurrences.",
             why="Absent evidence bounds use the declared defaults.",
-        ),
-        ChangelogEntry(
-            version="2026-11-18",
-            change="Refuse two retired knobs by name.",
-            why="Neither does anything now, so a config that spells one is refused, not read.",
         ),
         ChangelogEntry(
             version="2026-09-28",

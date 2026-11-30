@@ -329,6 +329,7 @@
     "max_desk_in_head": 5
   },
   "prompt_files": {
+    "classify_digest_editorial": "prompts/classify/digest-editorial.txt",
     "compare_articles": "prompts/compare-articles.txt",
     "plan_visual": "prompts/plan-visual.txt",
     "summarize_article": "prompts/generate-summary.txt",
@@ -397,7 +398,7 @@
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark"
   },
-  "version": "2026-11-29",
+  "version": "2026-11-30",
   "visuals": {
     "asset_base_url": "",
     "downgrade_enabled": false,

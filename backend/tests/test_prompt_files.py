@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 from pathlib import Path
 from typing import TypedDict
 
@@ -22,6 +23,7 @@ from idhazh.contracts.base import derive_text_digest, derive_url_key
 from idhazh.contracts.digest_day import DigestItem
 from idhazh.contracts.eval_row import ConfidenceBand
 from idhazh.contracts.knobs.prompts import PromptFilesConfig
+from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.visual import VisualType
 from idhazh.load_prompt_text import load_prompt_text
 from idhazh.similarity import judge, prompt, stamps
@@ -111,6 +113,20 @@ def test_old_app_configuration_uses_declared_paths_without_reading_them() -> Non
     assert "additive" in AppConfig.json_schema()["readCompatibility"]
 
 
+def test_legacy_prompt_paths_keep_overrides_and_default_the_classification_path() -> None:
+    raw = json.loads((CONFIG_DIR / "idhazh.json").read_bytes())
+    paths = raw["prompt_files"]
+    classification_path = paths.pop("classify_digest_editorial")
+    paths["write_digest_summary"] = "prompts/alternate-summary.txt"
+    raw["version"] = "2026-11-29"
+
+    loaded = AppConfig.model_validate(raw)
+
+    assert loaded.prompt_files.model_dump() == paths | {
+        "classify_digest_editorial": classification_path,
+    }
+
+
 def test_named_loader_retains_spaces_and_each_consumers_newline_policy(tmp_path: Path) -> None:
     named = "prompts/custom.txt"
     target = tmp_path / named
@@ -148,6 +164,34 @@ def test_summary_reads_only_its_configured_task_and_reloads_changed_text(tmp_pat
     assert first != summarize.system_prompt()
 
 
+def test_selected_classification_file_is_read_only_when_asked_and_moves_the_stamp(
+    tmp_path: Path,
+) -> None:
+    taxonomy = config.load(CONFIG_DIR).taxonomy
+    files = PromptFilesConfig(classify_digest_editorial="prompts/classify/alternate.txt")
+    options: PromptLocation = {"prompt_files": files, "config_dir": tmp_path}
+    summary = tmp_path / files.write_digest_summary
+    summary.parent.mkdir()
+    summary.write_text("Write the digest.\n", encoding="utf-8")
+    classification = tmp_path / files.classify_digest_editorial
+
+    assert calls.summary_system_prompt(**options) == "Write the digest.\n"
+    with pytest.raises(ValueError, match=re.escape(files.classify_digest_editorial)):
+        calls.summary_system_prompt(taxonomy=taxonomy, **options)
+
+    classification.parent.mkdir()
+    markers = a_markers()
+    visuals = VisualsConfig(enabled_kinds=[])
+    for line in ("First classification instructions.", "Revised classification instructions."):
+        classification.write_text(
+            f"{line}\n$article_kinds\n$sentiments\n$stance_axes\n", encoding="utf-8",
+        )
+        stamp = calls.prompt_inputs(
+            markers=markers, visuals=visuals, taxonomy=taxonomy, **options,
+        )
+        assert line in stamp
+
+
 @pytest.mark.parametrize("task", tuple(PromptFilesConfig.model_fields))
 def test_undeclared_placeholders_never_reach_a_request(tmp_path: Path, task: str) -> None:
     files = PromptFilesConfig()
@@ -163,6 +207,10 @@ def test_undeclared_placeholders_never_reach_a_request(tmp_path: Path, task: str
             summarize.system_prompt(prompt_files=files, config_dir=tmp_path)
         elif task == "compare_articles":
             prompt.system_turn(prompt_files=files, config_dir=tmp_path)
+        elif task == "classify_digest_editorial":
+            calls.summary_system_prompt(
+                taxonomy=config.load(CONFIG_DIR).taxonomy, prompt_files=files, config_dir=tmp_path,
+            )
         else:
             calls.summary_system_prompt(
                 forms=(VisualType.BAR,), prompt_files=files, config_dir=tmp_path
