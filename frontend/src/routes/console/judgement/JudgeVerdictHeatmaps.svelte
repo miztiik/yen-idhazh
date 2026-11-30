@@ -29,6 +29,14 @@
 	const tone = (key: ClassifiedOutcome) => `var(${OUTCOME_STYLE[key].token})`;
 	const zeroTone = (key: ClassifiedOutcome) =>
 		`color-mix(in oklab, ${tone(key)} calc(100% * var(--chart-spread-mix)), var(--color-surface))`;
+	const [entropyLow, entropyMiddle, entropyHigh] = [tone('no'), tone('unclear'), tone('yes')];
+	const mix = (from: string, to: string, share: number) => `color-mix(in oklab, ${to} ${100 * share}%, ${from})`;
+	function entropyPaint(bits: number): string {
+		const position = Math.min(1, bits / MAX_ENTROPY_BITS);
+		return position <= 0.5
+			? mix(entropyLow, entropyMiddle, position * 2)
+			: mix(entropyMiddle, entropyHigh, (position - 0.5) * 2);
+	}
 	const number = $derived(numberFormatter(chart.number_format));
 	const exact = (n: number) => number(n, { exact: true });
 	const bandText = (band: ScoreBand) =>
@@ -55,10 +63,10 @@
 			if (!countsAt || n === 0) return { paint: null, facts: factsOf(heading, [],
 				countsAt ? 'No recorded pairs in this band.' : noteFor(date)) };
 			const valid = n - countsAt.refused;
-			const entropy = judgeEntropy(countsAt);
+			const entropy = view.key === 'entropy' ? judgeEntropy(countsAt) : null;
 			const paint = view.key === 'entropy'
-				? entropy === null ? null : `color-mix(in oklab, var(--chart-change) ${100 * entropy / MAX_ENTROPY_BITS}%, var(--chart-measure))`
-				: `color-mix(in oklab, ${tone(view.key)} ${100 * countsAt[view.key] / n}%, ${zeroTone(view.key)})`;
+				? entropy === null ? null : entropyPaint(entropy)
+				: mix(zeroTone(view.key), tone(view.key), countsAt[view.key] / n);
 			const day = days.get(date);
 			return { paint, facts: factsOf(heading, [
 				{ label: 'Recorded pairs', value: `${exact(n)}${n < thin ? ' (thin sample)' : ''}` },
@@ -93,8 +101,12 @@
 						<h4>{view.title}</h4>
 						<p>{view.note}</p>
 						{#if view.key === 'entropy'}
-							<div class="key"><span>0 bits</span><span class="ramp" style:--from="var(--chart-measure)" style:--to="var(--chart-change)" aria-hidden="true"></span><span>{number(MAX_ENTROPY_BITS, { si: false })} bits at an even three-way mix</span></div>
-							<p>A band with answers in only one of these groups has zero entropy. Changes are not proof of judge drift.</p>
+							<div class="key">
+								<span>0 bits (one group)</span>
+								<span class="ramp entropy" style:--from={entropyLow} style:--middle={entropyMiddle} style:--to={entropyHigh} aria-hidden="true"></span>
+								<span>{number(MAX_ENTROPY_BITS, { si: false })} bits (even mix)</span>
+							</div>
+							<p>Color shows how mixed the answers were, not which answer was more common. Changes are not proof of judge drift.</p>
 						{:else}
 							<div class="key"><span>0%</span><span class="ramp" style:--from={zeroTone(view.key)} style:--to={tone(view.key)} aria-hidden="true"></span><span>100%</span></div>
 						{/if}
@@ -112,4 +124,5 @@
 	section { margin-block-start: var(--console-panel-gap); }
 	.key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--console-small-size); }
 	.ramp { inline-size: var(--space-8); block-size: var(--space-2); background: linear-gradient(90deg in oklab, var(--from), var(--to)); }
+	.ramp.entropy { background: linear-gradient(90deg in oklab, var(--from), var(--middle), var(--to)); }
 </style>

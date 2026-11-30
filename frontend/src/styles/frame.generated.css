@@ -290,6 +290,8 @@
 	--judge-draw-lower: #5cc3b3;
 	--judge-draw-middle: #8b97c9;
 	--judge-draw-upper: #e986b8;
+	--judge-unclear: #efb45f;
+	--judge-split: #827669;
 	--chart-memory-low: #bb4e5a;
 	--chart-memory-high: #64bb88;
 	--operation-written: #48c99b;
@@ -364,6 +366,8 @@
 	--judge-draw-lower: #267d75;
 	--judge-draw-middle: #777fad;
 	--judge-draw-upper: #c35088;
+	--judge-unclear: #b87422;
+	--judge-split: #918579;
 	--chart-memory-low: #a02b43;
 	--chart-memory-high: #206e49;
 	--operation-written: #258e64;

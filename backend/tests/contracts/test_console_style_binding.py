@@ -82,7 +82,7 @@ def test_real_css_producer_substitutes_nondefault_style_without_changing_reader_
     assert "--chart-measure:" not in reader
     assert "--chart-memory-" not in reader
     assert "--chart-context-" not in reader
-    assert "--judge-draw-" not in reader
+    assert "--judge-" not in reader
     assert "--operation-" not in reader
     assert "--color-bg: #1a1a18;" in operator
     assert "--color-bg: #f3f2ee;" in operator
@@ -96,6 +96,8 @@ def test_real_css_producer_substitutes_nondefault_style_without_changing_reader_
     assert "--chart-memory-high: #286c48;" in operator
     assert "--chart-context-room: #fb923c;" in operator
     assert "--judge-draw-lower: #57bda5;" in operator
+    assert "--judge-unclear: #a76b24;" in operator
+    assert "--judge-split: #82796e;" in operator
     assert f"--operation-written: {style.colors.light.operation_written};" in operator
     assert f"--operation-deferred: {style.colors.dark.operation_deferred};" in operator
     assert f"--operation-failed: {style.colors.dark.operation_failed};" in operator

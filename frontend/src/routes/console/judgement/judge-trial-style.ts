@@ -5,8 +5,8 @@ export const DRAW_PARTS = ['yes', 'no', 'unclear', 'split', 'refused', 'missing'
 export const OUTCOME_STYLE = {
 	yes: { label: 'Agreed YES', token: '--fill-high' },
 	no: { label: 'Agreed NO', token: '--fill-low' },
-	unclear: { label: 'Agreed UNCLEAR', token: '--fill-medium' },
-	split: { label: 'Split on reversal', token: '--chart-2' },
+	unclear: { label: 'Agreed UNCLEAR', token: '--judge-unclear' },
+	split: { label: 'Split on reversal', token: '--judge-split' },
 	refused: { label: 'Refused', token: '--chart-4' },
 	missing: { label: 'No return', token: '--chart-8' },
 	unclassified: { label: 'Other returns (not classified)', token: '--chart-4' }

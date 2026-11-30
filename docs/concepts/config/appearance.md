@@ -161,6 +161,8 @@ Judgement's draw histogram uses `judge_draw_lower`, `judge_draw_middle` and
 fills, not verdicts or publication decisions. High-score checks use the upper
 fill with the panel surface as a stripe. Older settings inherit these roles
 without changing the categorical palette or the reader surface.
+The judge outcome charts share `judge_unclear` for warm amber and `judge_split`
+for warm gray. These fills do not change the generic confidence or category colors.
 Summary prompt use, room, and slot capacity use `chart_context_used`,
 `chart_context_room`, and `chart_context_limit` in each `console_style.colors`
 theme. Older settings inherit these chart-only defaults.
