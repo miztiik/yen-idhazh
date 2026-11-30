@@ -1,6 +1,6 @@
 # Data Growth
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-11-30
 
 What this repository requires of work whose cost rises as the archive grows,
 where each family of that work is heading, and the shortcuts that look like an
@@ -81,7 +81,7 @@ Ordinary console panels use the consented compact files staged from `state/`.
 The Data explorer reads the committed registry and selected compact indexes and
 their named files from `ledger.archive_base_url`; an explicitly empty address
 selects site fixtures. When `ledger.live_base_url` is set, the explorer also
-overlays settled intraday Parquet files listed in `live/index.json` from the
+overlays settled intraday Parquet files listed in `state/live/index.json` from the
 single-commit `live-telemetry` orphan branch for days strictly newer than each
 ledger's compact coverage, bounded by `ledger.live_max_tail_days` (see
 [live telemetry snapshots](../architecture/publishing/live-telemetry.md)). It

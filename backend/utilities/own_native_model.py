@@ -12,7 +12,7 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -161,7 +161,7 @@ class OwnedNativeModel:
         SERVING_COUNTERS_PATH.unlink(missing_ok=True)
         return capture_serving_observation(
             self.pin, self.base_url, self.model_id, outcome, SERVING_COUNTERS_PATH,
-            enabled=self.metrics_enabled, owns_port=self._owns_listener,
+            enabled=self.metrics_enabled, owns_port=self._owns_listener, observe_context_peak=True,
         )
 
 
@@ -306,6 +306,7 @@ def _require_matching_assets(entry: ModelEntry, files: Sequence[ModelFile]) -> N
 def own_named_model(
     config_root: Path, *, models_file: str, startup_seconds: float, binary: Path,
     verify_files: Callable[[Sequence[ModelFile], Path], None], prepare_memlock: Callable[[], None],
+    server_overrides: Mapping[str, int] | None = None,
 ) -> Iterator[OwnedNativeModel]:
     """Validate and prove a named local launch without changing the asset cache."""
     from idhazh import config
@@ -315,7 +316,9 @@ def own_named_model(
     if not math.isfinite(startup_seconds) or startup_seconds <= 0:
         raise ValueError("startup_seconds must be finite and positive")
     files = named_model_files(config_root, models_file)
-    entry = config.load_models(config_root, models_file).summarizer
+    entry = config.model_with_server_overrides(
+        config.load_models(config_root, models_file).summarizer, server_overrides,
+    )
     base, host, port = _native_origin(config.load_app(config_root).model_server.base_url)
     _require_matching_assets(entry, files)
     verify_files(files, config_root)
@@ -407,6 +410,7 @@ def observation_unavailable(reason: str) -> None:
 def capture_serving_observation(
     pin: ModelServerPin, base: str, model_id: str, outcome: TaskPerformanceOutcome,
     counters_path: Path, *, enabled: bool, owns_port: Callable[[], bool],
+    observe_context_peak: bool = False,
 ) -> dict[str, object] | None:
     """The shared counters-only operation; the owning caller decides when to stop."""
     from idhazh.llm.serving_metrics import CAPTURE_BYTES, retain_serving_capture
@@ -443,6 +447,7 @@ def capture_serving_observation(
         measurement: dict[str, object] | None = retain_serving_capture(
             counters_path, reply.stdout, subject_id=model_id, outcome=outcome,
             started_at=pin.started_at, finished_at=_utc_now(),
+            observe_context_peak=observe_context_peak,
         )
     except ValueError:
         observation_unavailable("prompt_pair_invalid")

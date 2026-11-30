@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-11-30
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -227,9 +227,7 @@ ledger. Its `canary_answers` holds the answers on the known-answer pairs that ru
 and it refuses an answer whose runner is not the report's own work part. A report shipped
 without the column reads as no known-answer pair judged. The
 [judge page](../publishing/how-the-content-similarity-judge-follows-its-thresholds.md) owns
-the meaning of these columns. Runner CSVs and threshold-history rows written
-before `pairs_timed_out` existed read as zero recorded timeouts, not evidence
-that a timeout did not occur. The pair-verdict shape is unchanged.
+the meaning of these columns.
 
 The ledger layer reads a field annotation as a recursive tree: scalar (`string`, `int64`, `float64`, `bool`), list (`list[T]` and `tuple[T, ...]`), or struct (nested Pydantic model). A closed set of unions and wrapped aliases is reduced before the conversion, and unsupported shapes fail with the full nested field path. `backend/idhazh/ledger/arrow_schema.py` is the single entry point; `backend/idhazh/ledger/parquet.py` renders that tree to Arrow; `backend/idhazh/ledger/json_lines.py` stays format-generic and never adds contract-specific branches.
 
@@ -329,9 +327,9 @@ strict Zod copy in `packages/common-contracts/src/schemas/task-performance.schem
 uses the same field types, null defaults, vocabularies and explicit versions.
 Host Probes validates its [HTTP command](../../reference/host-probe-api.md#record)
 separately before building a saved row. New writes carry the current stamp.
-Original raw and packed rows without generation totals read those cells as
-null and retain their original row stamp. Raw retries verify the file against
-its original physical layout before comparing evidence. Reading or replaying
+Original raw and packed rows read missing generation and Council measurements
+as null and retain their original row stamp. Raw retries verify each of the
+original physical layouts before comparing evidence. Reading or replaying
 these files does not rewrite, backfill or restamp them.
 
 Every terminal row carries its trusted UTC accounting `date`, `run_id`,
@@ -347,9 +345,13 @@ Workflow and judge rows require elapsed milliseconds. They can include model
 call counts, input and output token counts, and aggregate model seconds.
 Model-serving rows carry none of those phase fields. They require at least
 one observed serving measurement: model load milliseconds, prompt totals, or
-the complete generation pair. Serving and judge rows both require a bounded
+the complete generation pair, or an observed positive context peak. Serving
+and judge rows both require a bounded
 `subject_id`. See [model measurements](../../reference/host-metrics.md#retained-model-readings)
 for the counters, their capture boundary and how a reader can derive rates.
+Only judge rows can add drawn-pair throughput and the paired cgroup throttling
+deltas; the [interval definition](../../reference/host-metrics.md#council-judging-throughput-and-throttling)
+is separate from whole-task elapsed time.
 
 Any kind can report whole-interval CPU busy and steal percentages, minimum
 available machine memory and peak sampled worker RSS in KiB, and worker CPU
@@ -511,7 +513,7 @@ The shapes, and where each one lives once written:
 | `SearchIndex` | `search-index` | `frontend/public/assist/index/<YYYY-MM>.json`, with its vectors in a sibling `.bin` |
 | `CorpusRow` | `corpus-row` | one line of `corpus/corpus.jsonl` |
 | `CorpusMeta` | `corpus-meta` | `corpus/corpus.meta.json` |
-| `LiveIndex` | `live-index` | `live/index.json` on the ephemeral `live-telemetry` orphan branch, listing settled daily Parquet files strictly after each ledger's compact coverage ([../publishing/live-telemetry.md](../publishing/live-telemetry.md)) |
+| `LiveIndex` | `live-index` | `state/live/index.json` on the ephemeral `live-telemetry` orphan branch, listing settled daily Parquet files strictly after each ledger's compact coverage ([../publishing/live-telemetry.md](../publishing/live-telemetry.md)) |
 
 `state/` holds row-ledger contracts and whole-document contracts. Which ledgers a later run reads back, and what each answers, is [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md).
 

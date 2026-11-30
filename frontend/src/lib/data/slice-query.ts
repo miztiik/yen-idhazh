@@ -24,7 +24,7 @@
  * Imports nothing tied to one environment, so a Node test loads it as it is.
  */
 
-import type { DateStamp, Predicate, Row, SliceOptions } from './slice-shapes';
+import type { DateStamp, DaySpan, Predicate, Row, SliceOptions } from './slice-shapes';
 import { tokenDeviationStatement, type TokenDeviationOptions } from './token-deviation-query';
 
 /** The cell a compacted row carries its UTC day in, where its contract has one:
@@ -114,18 +114,45 @@ export function statementFor(
 	until: DateStamp,
 	jsonColumn?: 'recovered'
 ): { sql: string; params: Bound[] } {
-	const params: Bound[] = [request.from, until];
+	return selectRows({ sql: source(files), params: [] }, present, request, until, jsonColumn);
+}
+
+function selectRows(
+	relation: { sql: string; params: readonly Bound[] },
+	present: ReadonlySet<string>,
+	request: Required<SliceOptions>,
+	until: DateStamp,
+	jsonColumn?: 'recovered',
+	placed = dayColumn(present)
+): { sql: string; params: Bound[] } {
+	const params: Bound[] = [...relation.params, request.from, until];
 	const select = request.columns
 		.map((column) => !present.has(column) ? `NULL AS ${quoted(column)}`
 			: column === jsonColumn ? `CAST(to_json(${quoted(column)}) AS VARCHAR) AS ${quoted(column)}` : quoted(column))
 		.join(', ');
-	const placed = dayColumn(present);
 	const day = placed === null ? 'NULL' : quoted(placed);
 	const where = [`${day} >= ?`, `${day} <= ?`, ...request.where.map((p) => clause(p, present, params))];
 	// Sorted by every requested column, left to right, so the same files give the
 	// same rows in the same order whichever engine read them and however it split
 	// the work.
-	return { sql: `SELECT ${select} FROM ${source(files)} WHERE ${where.join(' AND ')} ORDER BY ALL`, params };
+	return { sql: `SELECT ${select} FROM ${relation.sql} WHERE ${where.join(' AND ')} ORDER BY ALL`, params };
+}
+
+export type OwnedParquet = { name: string; spans: readonly DaySpan[] };
+
+/** Cut each file at its indexed boundary before unioning. An archive month can
+ * contain days already owned by staged files. */
+function ownedRows(files: readonly (string | OwnedParquet)[]): { sql: string; params: Bound[] } {
+	const params: Bound[] = [];
+	const parts = files.map((file) => {
+		if (typeof file === 'string') return `SELECT * FROM ${source(listOf([file]))}`;
+		const windows = file.spans.map(({ from, to }) => {
+			params.push(from, to);
+			return `${quoted(FILED_DAY_COLUMN)} BETWEEN ? AND ?`;
+		});
+		return `SELECT * FROM ${source(listOf([file.name]))} WHERE ${windows.join(' OR ')}`;
+	});
+	return { sql: `(${parts.join(' UNION ALL BY NAME ')})`, params };
 }
 
 /** One engine value as a `Row` holds it, or a `SliceValueError` naming the column. */
@@ -145,16 +172,17 @@ export function cellOf(column: string, value: unknown): Row[string] {
  *  each keyed by the requested columns in order. */
 export async function rowsFor(
 	engine: QueryEngine,
-	names: readonly string[],
+	inputs: readonly (string | OwnedParquet)[],
 	request: Required<SliceOptions>,
 	until: DateStamp,
 	warn: (message: string) => void,
 	tokenHistory?: { options: TokenDeviationOptions; complete: boolean },
 	jsonColumn?: 'recovered'
 ): Promise<Row[]> {
-	const files = listOf(names);
+	const files = listOf(inputs.map((input) => typeof input === 'string' ? input : input.name));
 	const described = await engine.rows(`DESCRIBE SELECT * FROM ${source(files)}`, []);
 	const present = new Set(described.map((row) => String(row.column_name)));
+	const owned = inputs.some((input) => typeof input !== 'string');
 	const named = new Set([...request.columns, ...request.where.map((p) => p.column)]);
 	for (const column of named) {
 		if (!present.has(column)) warn(`no file in this span holds the column ${column}, so it reads as null`);
@@ -162,7 +190,9 @@ export async function rowsFor(
 	if (dayColumn(present) === null) {
 		warn(`no file in this span holds the column ${DATE_COLUMN} or ${FILED_DAY_COLUMN}, so no row is placed in the span`);
 	}
-	const sourceQuery = statementFor(files, present, request, until, jsonColumn);
+	const sourceQuery = owned
+		? selectRows(ownedRows(inputs), present, request, until, jsonColumn, FILED_DAY_COLUMN)
+		: statementFor(files, present, request, until, jsonColumn);
 	const { sql, params } = tokenHistory === undefined ? sourceQuery
 		: tokenDeviationStatement(sourceQuery, tokenHistory.options, tokenHistory.complete);
 	const raw = await engine.rows(sql, params);

@@ -17,27 +17,7 @@ function toStoredRow({ date, writer, measurement }: z.infer<typeof RecordTaskPer
   return CurrentTaskPerformanceRowSchema.parse({
     version: TASK_PERFORMANCE_VERSION, date,
     run_id: writer.run_id, pipeline_name: writer.pipeline_name, task_name: writer.task_name, shard: writer.shard,
-    task_kind: measurement.task_kind,
-    outcome: measurement.outcome,
-    subject_id: measurement.subject_id,
-    started_at: measurement.started_at,
-    finished_at: measurement.finished_at,
-    host_unit_id: measurement.host_unit_id,
-    elapsed_ms: measurement.elapsed_ms,
-    machine_cpu_busy_pct: measurement.machine_cpu_busy_pct,
-    machine_cpu_steal_pct: measurement.machine_cpu_steal_pct,
-    machine_memory_available_min_kib: measurement.machine_memory_available_min_kib,
-    worker_rss_peak_kib: measurement.worker_rss_peak_kib,
-    worker_cpu_time_ms: measurement.worker_cpu_time_ms,
-    model_load_ms: measurement.model_load_ms,
-    server_prompt_seconds: measurement.server_prompt_seconds,
-    server_prompt_tokens: measurement.server_prompt_tokens,
-    model_calls: measurement.model_calls,
-    tokens_in: measurement.tokens_in,
-    tokens_out: measurement.tokens_out,
-    model_seconds: measurement.model_seconds,
-    server_generation_tokens: measurement.server_generation_tokens ?? null,
-    server_generation_seconds: measurement.server_generation_seconds ?? null,
+    ...measurement,
   });
 }
 

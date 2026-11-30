@@ -71,10 +71,10 @@
  */
 
 import { COMPACT_INDEX_STAMP, compactPeriods, readIndex, type CompactEntry, type IndexReading, type IndexRefusal, type Period } from './compact-index';
-import { eligibleLiveDays, wantedLiveFile } from './live-overlay';
 import type { FileShortfall, Holding, PageKeeper, WantedFile } from './page-keeper';
-import { filesFor, firstNamed, newestNamed, type ChosenFile } from './slice';
-import { rowsFor } from './slice-query';
+import type { PanelFile, PanelSpanPlan } from './panel-handoff';
+import { appendSpan, filesFor, firstNamed, newestNamed, type ChosenFile } from './slice';
+import { rowsFor, type OwnedParquet } from './slice-query';
 import { checkedTokenDeviationOptions, type TokenDeviationOptions } from './token-deviation-query';
 import type { LedgerCatalog } from './ledger-catalog';
 import {
@@ -83,6 +83,8 @@ import {
 	type DateStamp,
 	type LedgerFault,
 	type LedgerName,
+	type PanelCoverage,
+	type PanelIssueSpan,
 	type Row,
 	type SliceOptions,
 	type SliceResult
@@ -215,8 +217,7 @@ export async function readSlice(
 	keeper: PageKeeper,
 	ledger: LedgerName,
 	options: SliceOptions,
-	tokenHistory?: TokenDeviationOptions,
-	liveKeeper?: PageKeeper
+	tokenHistory?: TokenDeviationOptions
 ): Promise<SliceResult> {
 	if (keeper.catalog.get(ledger) === undefined) {
 		throw new SliceRequestError(`${JSON.stringify(ledger)} is not a ledger the console may query`);
@@ -254,37 +255,24 @@ export async function readSlice(
 		}
 	}
 
-	const compactThrough = daily === null ? null : newestNamed(days, months, years);
-	const allLive = await eligibleLiveDays(liveKeeper, ledger, compactThrough);
-	if (daily === null && allLive.length === 0) {
+	if (daily === null) {
 		keeper.warn(faultLine(keeper.catalog, ledger, { fault: 'not-packed' }));
 		return { state: 'missing', rows: [], fault: 'not-packed' };
 	}
-	const through = allLive.length > 0 ? allLive.at(-1)!.covers : compactThrough;
+	const through = newestNamed(days, months, years);
 	if (through === null || request.from > through) {
 		return { state: 'quiet', rows: [], first: request.from, through, lostDays: [], setAside: {} };
 	}
-	const began = compactThrough !== null ? firstNamed(days, months, years) : allLive[0].covers;
+	const began = firstNamed(days, months, years);
 	const first = request.from < began ? began : request.from;
 	const until = request.to < through ? request.to : through;
 	if (first > until) return { state: 'quiet', rows: [], first, through, lostDays: [], setAside: {} };
 
-	let holding: ChosenFile[] = [];
-	let lostDays: DateStamp[] = [];
-	let setAside: Record<string, number> = {};
-	if (compactThrough !== null && first <= compactThrough) {
-		const compactUntil = until < compactThrough ? until : compactThrough;
-		const selection = filesFor(first, compactUntil, days, months, years);
-		if ('hole' in selection) return faulted(selection.hole, { fault: 'day-missing', day: selection.hole });
-		lostDays = selection.lostDays;
-		setAside = { ...selection.setAside };
-		holding = selection.files.filter((file) => file.entry.rows > 0);
-	}
-	const liveInSpan = allLive.filter((entry) => entry.covers >= first && entry.covers <= until);
-	for (const entry of liveInSpan) {
-		if ((entry.set_aside ?? 0) > 0) setAside[entry.covers] = entry.set_aside!;
-	}
-	if (holding.length === 0 && liveInSpan.length === 0) {
+	const selection = filesFor(first, until, days, months, years);
+	if ('hole' in selection) return faulted(selection.hole, { fault: 'day-missing', day: selection.hole });
+	const { lostDays, setAside } = selection;
+	const holding = selection.files.filter((file) => file.entry.rows > 0);
+	if (holding.length === 0) {
 		return { state: 'quiet', rows: [], first, through, lostDays, setAside };
 	}
 
@@ -294,44 +282,19 @@ export async function readSlice(
 		bytes: file.entry.bytes,
 		byRange: RANGED_PERIODS.has(file.period)
 	}));
-	const wantedLive: WantedFile[] = liveKeeper === undefined
-		? []
-		: liveInSpan.map((entry) => wantedLiveFile(liveKeeper.catalog, ledger, entry));
-
 	let rows: Row[];
 	let compactHeld: Holding | null = null;
-	let liveHeld: Holding | null = null;
 	try {
-		if (wantedCompact.length > 0) {
-			const held = await keeper.hold(wantedCompact);
-			if ('failed' in held) {
-				const file: ChosenFile = holding[held.failed];
-				if (held.shortfall.reason === 'absent') {
-					return faulted(file.firstDay, { fault: 'file-missing', period: file.period, covers: file.entry.covers });
-				}
-				return unreachable(file.firstDay, explainShortfall(wantedCompact[held.failed], held.shortfall));
+		const held = await keeper.hold(wantedCompact);
+		if ('failed' in held) {
+			const file: ChosenFile = holding[held.failed];
+			if (held.shortfall.reason === 'absent') {
+				return faulted(file.firstDay, { fault: 'file-missing', period: file.period, covers: file.entry.covers });
 			}
-			compactHeld = held;
+			return unreachable(file.firstDay, explainShortfall(wantedCompact[held.failed], held.shortfall));
 		}
-		if (wantedLive.length > 0 && liveKeeper !== undefined) {
-			const held = await liveKeeper.hold(wantedLive);
-			if ('failed' in held) {
-				const missed = liveInSpan[held.failed];
-				const detail = held.shortfall.reason === 'absent'
-					? `${wantedLive[held.failed].path} is not there`
-					: explainShortfall(wantedLive[held.failed], held.shortfall);
-				if (compactHeld === null) return unreachable(missed.covers, detail);
-				liveKeeper.warn(`${LOG_PREFIX} ${ledger}: live overlay skipped (${detail}); showing compact history only`);
-			} else {
-				liveHeld = held;
-			}
-		}
-		const engine = compactHeld?.engine ?? liveHeld?.engine;
-		const names = [...(compactHeld?.names ?? []), ...(liveHeld?.names ?? [])];
-		if (engine === undefined || names.length === 0) {
-			return { state: 'quiet', rows: [], first, through, lostDays, setAside };
-		}
-		rows = await rowsFor(engine, names, { ...request, from: first }, until, (message) =>
+		compactHeld = held;
+		rows = await rowsFor(held.engine, held.names, { ...request, from: first }, until, (message) =>
 			keeper.warn(`${LOG_PREFIX} ${ledger}: ${message}`),
 			tokenHistory === undefined ? undefined : {
 				options: tokenHistory, complete: lostDays.length === 0 && Object.keys(setAside).length === 0
@@ -340,9 +303,103 @@ export async function readSlice(
 		return unreachable(first, `the query engine could not answer (${reason(error)})`);
 	} finally {
 		await compactHeld?.done();
-		await liveHeld?.done();
 	}
 	return rows.length === 0
 		? { state: 'quiet', rows: [], first, through, lostDays, setAside }
 		: { state: 'ok', rows, first, through, lostDays, setAside };
+}
+
+/** Read the planned files independently so one shortfall cannot discard a sibling. */
+export async function readPanelSlice(
+	staged: PageKeeper, ledger: LedgerName, request: Required<SliceOptions>, plan: PanelSpanPlan
+): Promise<SliceResult> {
+	const issues = [...plan.issues];
+	const served = [...plan.empty];
+	const warn = (message: string) => staged.warn(`${LOG_PREFIX} ${ledger}: ${message}`);
+	function miss({ source, spans }: PanelFile, reason: PanelIssueSpan['reason'], detail: string): null {
+		warn(`${source} ${detail}`);
+		issues.push(...spans.map((span) => ({ ...span, source, reason })));
+		return null;
+	}
+	const holdings = (await Promise.all(plan.files.map(async (file) => {
+		const { keeper, wanted, spans } = file;
+		let held: Holding;
+		try {
+			held = await keeper.hold([wanted]);
+		} catch (error) {
+			return miss(file, 'file-unreadable', `${wanted.path} could not be opened (${reason(error)})`);
+		}
+		if ('failed' in held) {
+			return held.shortfall.reason === 'absent'
+				? miss(file, 'file-missing', `${wanted.path} is not there`)
+				: miss(file, 'file-unreadable', explainShortfall(wanted, held.shortfall));
+		}
+		const input: OwnedParquet = { name: held.names[0], spans };
+		return { input, held, file };
+	}))).filter((holding) => holding !== null);
+	async function query(inputs: typeof holdings, log = warn): Promise<Row[]> {
+		if (inputs.length === 0) return [];
+		return rowsFor(
+			inputs[0].held.engine, inputs.map((one) => one.input), request, request.to, log, undefined,
+			ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined
+		);
+	}
+	let rows: Row[];
+	try {
+		let usable = holdings;
+		try {
+			rows = await query(usable);
+		} catch (error) {
+			// A file can have the indexed size and still fail to decode. Check only
+			// files already registered, and keep the original error if none failed alone.
+			usable = [];
+			for (const held of holdings) {
+				try {
+					await query([held], () => {});
+					usable.push(held);
+				} catch (failure) {
+					miss(held.file, 'file-unreadable', `${held.file.wanted.path} did not decode (${reason(failure)})`);
+				}
+			}
+			if (usable.length === holdings.length) throw error;
+			rows = await query(usable);
+		}
+		for (const { file: { spans, source } } of usable) served.push(...spans.map((span) => ({ ...span, source })));
+	} catch (error) {
+		warn(`the query engine could not answer (${reason(error)})`);
+		return { state: 'unreachable', rows: [], at: request.from, fault: null };
+	} finally {
+		await Promise.all(holdings.map(({ held }) => held.done()));
+	}
+
+	const spans: typeof served = [];
+	const gaps: PanelIssueSpan[] = [];
+	for (const span of served.sort((a, b) => a.from.localeCompare(b.from))) {
+		appendSpan(spans, span, (a, b) => a.source === b.source);
+	}
+	for (const issue of issues.sort((a, b) => a.from.localeCompare(b.from))) {
+		appendSpan(gaps, issue, (a, b) => a.source === b.source && a.reason === b.reason);
+		if (issue.reason === 'day-unlisted') warn(`${issue.source} has no index entry for ${issue.from}${issue.to === issue.from ? '' : ` to ${issue.to}`}`);
+	}
+	const coverage: PanelCoverage = {
+		served: spans, issues: gaps, liveGeneratedAt: spans.some((span) => span.source === 'live') ? plan.liveGeneratedAt : null,
+		...(plan.unknownTail && { unknownTail: plan.unknownTail })
+	};
+	const [firstGap] = gaps;
+	if (rows.length === 0 && firstGap !== undefined) {
+		return {
+			state: 'unreachable', rows: [], at: firstGap.from, coverage,
+			fault: firstGap.reason === 'file-missing' ? 'file-missing'
+				: firstGap.reason === 'day-unlisted' && firstGap.source !== 'live' ? 'day-missing' : null
+		};
+	}
+	if (plan.notPacked) {
+		staged.warn(faultLine(staged.catalog, ledger, { fault: 'not-packed' }));
+		return { state: 'missing', rows: [], fault: 'not-packed', coverage };
+	}
+	const evidence = { first: spans[0]?.from ?? request.from, lostDays: plan.lostDays, setAside: plan.setAside, coverage };
+	const through = spans.at(-1)?.to ?? null;
+	if (rows.length === 0) return { state: 'quiet', rows: [], ...evidence, through };
+	if (through === null) throw new Error('Rows cannot be returned without a served date span.');
+	return { state: 'ok', rows, ...evidence, through };
 }

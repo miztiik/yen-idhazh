@@ -1,5 +1,5 @@
 /** What does each Hardware panel ask the published ledgers? */
-import { DIGEST_PIPELINE, MODEL_SERVING, SERVE_SUMMARIZER } from '../machine/serving-speed';
+import { COUNCIL_PIPELINE, DIGEST_PIPELINE, MODEL_SERVING } from '../machine/serving-speed';
 import type { PanelQuery } from './window';
 
 export const runShardsQuery = {
@@ -29,10 +29,9 @@ export const platformMixQuery = {
 export const servingSpeedQuery = {
 	name: 'servingSpeedQuery', ledger: 'task-performance',
 	columns: ['host_unit_id', 'run_id', 'attempt', 'pipeline_name', 'task_name', 'task_kind',
-		'server_prompt_tokens', 'server_prompt_seconds'],
+		'server_prompt_tokens', 'server_prompt_seconds', 'server_generation_tokens', 'server_generation_seconds'],
 	where: [
-		{ column: 'pipeline_name', op: '=', value: DIGEST_PIPELINE },
-		{ column: 'task_name', op: '=', value: SERVE_SUMMARIZER },
+		{ column: 'pipeline_name', op: 'in', value: [DIGEST_PIPELINE, COUNCIL_PIPELINE] },
 		{ column: 'task_kind', op: '=', value: MODEL_SERVING }
 	],
 	span: 'widest'
@@ -79,8 +78,9 @@ export const articleCostHostsQuery = {
 
 export const promptReuseQuery = {
 	name: 'promptReuseQuery', ledger: 'item-health',
-	columns: ['date', 'label_input_tokens', 'label_cached_tokens', 'summary_input_tokens', 'summary_cached_tokens'],
-	span: 'window'
+	columns: ['date', 'label_kind', 'label_input_tokens', 'label_cached_tokens',
+		'summary_kind', 'summary_input_tokens', 'summary_cached_tokens'],
+	span: 'window', live: true
 } as const satisfies PanelQuery;
 
 export const readAgainstWrittenQuery = {

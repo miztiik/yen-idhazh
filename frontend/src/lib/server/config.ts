@@ -715,7 +715,7 @@ interface RawConfig {
 	visuals?: Partial<Omit<VisualsConfig, 'number_format'>> & {
 		number_format?: Partial<NumberFormatConfig>;
 	};
-	/** The one `ledger` knob the site reads. */
+	/** The ledger settings the site reads. */
 	ledger?: LedgerBlock;
 	/** Where the merge line's own block sits. Nested under `same_story` rather
 	 * than flat, because a knob whose legal value depends on another knob's value
@@ -776,6 +776,7 @@ type LedgerBlock = {
 	engine_extension_repository?: string;
 	archive_base_url?: string;
 	live_base_url?: string;
+	live_max_tail_days?: number;
 };
 
 interface RawAppearance {
@@ -1034,6 +1035,16 @@ export function ledgerArchiveBaseUrl(): string {
 export function ledgerLiveBaseUrl(): string {
 	const value = raw().ledger?.live_base_url;
 	return typeof value === 'string' ? value : '';
+}
+
+/** Existing LedgerConfig default and bounds, applied to the browser's archive bridge. */
+export function ledgerLiveMaxTailDays(): number {
+	const configured = raw().ledger?.live_max_tail_days;
+	const days = configured === undefined ? 7 : configured;
+	if (!Number.isSafeInteger(days) || days < 1 || days > 31) {
+		throw new Error('ledger.live_max_tail_days must be a whole number from 1 to 31.');
+	}
+	return days;
 }
 
 export function retentionConfig(): RetentionConfig {

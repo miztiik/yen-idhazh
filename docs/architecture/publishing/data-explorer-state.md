@@ -1,6 +1,6 @@
 # What the Data explorer keeps and shares
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-11-30
 
 Which data the Data explorer reads, keeps in this browser and carries in a shared address.
 
@@ -10,7 +10,7 @@ The route reads the ledger registry from `config/ledgers.json` at the committed
 `ledger.archive_base_url`; an explicitly empty value uses site fixtures. When
 `ledger.live_base_url` is set and fixture mode has not disabled remote reads,
 the explorer also overlays uncompacted intraday Parquet snapshots from
-`<ledger.live_base_url>/live/` (see [live telemetry snapshots](live-telemetry.md)).
+`<ledger.live_base_url>/state/live/` (see [live telemetry snapshots](live-telemetry.md)).
 Its panel ids are `data-explorer-ask`, `data-explorer-rows` and
 `data-explorer-shape`.
 [The workbench layout](../../concepts/console-design/how-the-data-explorer-shares-the-window.md)
@@ -32,11 +32,11 @@ only repository rows. Each ledger's
 available-through day combines its compact indexes and any eligible uncompacted
 live days strictly after `compact_through`. When preflight or a settled answer
 includes uncompacted live days, the action line and answer notes state which
-UTC days carry provisional live data. When `live/index.json` returns `404`, the
+UTC days carry provisional live data. When `state/live/index.json` returns `404`, the
 page degrades cleanly to compact-only without errors. The written-question reader
 owns the configured date reach, file and byte limits, and explicit repository
 errors. Refresh releases the page's immutable catalog, cached compact and live
-indexes (`live/index.json`), registered compact and live files, and owned views
+indexes (`state/live/index.json`), registered compact and live files, and owned views
 through `startAfresh()`, then fetches the registry again. Old results cannot
 update the new session. All explorer HTTP reads use no-store, including
 same-size changed Parquet after Refresh. It does not run the question. The

@@ -398,10 +398,10 @@ class StorySimilarityThresholdHistoryRow(Contract):
         allow_inf_nan=False,
         json_schema_extra={
             "readCompatibility": (
-                "Absent diagnostics stay null and absent pairs_timed_out reads as zero recorded "
-                "timeouts. Stored draw_sampling must match the original "
+                "Absent diagnostics stay null. Stored draw_sampling must match the original "
                 "writer date, run and attempt. Invalid or future-dated stored judge_feedback "
-                "alone is ignored."
+                "alone is ignored. Historical pairs_abandoned counts are read unchanged; "
+                "an unrecorded split is null in pairs_timed_out."
             ),
         },
     )
@@ -410,8 +410,8 @@ class StorySimilarityThresholdHistoryRow(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-11-30",
-            change="Sum reported inference POST timeouts into the nightly pair funnel.",
-            why="A timed-out pair has no verdict and is not a deadline-abandoned pair.",
+            change="Include timeouts in abandoned counts and clocks, and report their count.",
+            why="A timed-out request leaves no verdict but the runner spent time waiting.",
         ),
         ChangelogEntry(
             version="2026-11-29",
@@ -581,7 +581,7 @@ class StorySimilarityThresholdHistoryRow(Contract):
         ge=0,
         description=(
             "How many pairs the runners that reported were dealt, added up. A runner that "
-            "never reported is not in it, so the five endings below still add up to this on "
+            "never reported is not in it, so the four endings below still add up to this on "
             "a night that lost one."
         ),
     )
@@ -606,19 +606,19 @@ class StorySimilarityThresholdHistoryRow(Contract):
         ge=0,
         description="How many completed pairs had at least one refused reading.",
     )
-    pairs_timed_out: int = Field(
-        default=0,
-        ge=0,
-        description=(
-            "How many drawn pairs the reporting runners lost to an inference POST timeout. "
-            "Earlier rows without this column have zero recorded timeouts."
-        ),
-    )
     pairs_abandoned: int = Field(
         ge=0,
         description=(
-            "How many pairs the runners owned and never reached, because one stopped on its "
-            "own deadline."
+            "How many pairs the reporting runners lost to an inference timeout or did "
+            "not start before their shard deadline."
+        ),
+    )
+    pairs_timed_out: int | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "How many abandoned pairs had an inference POST timeout. Empty when no runner "
+            "reported or a reporting runner did not record the split."
         ),
     )
     disagreement_rate: float | None = Field(
@@ -643,9 +643,8 @@ class StorySimilarityThresholdHistoryRow(Contract):
         default=None,
         ge=0.0,
         description=(
-            "How long the runners' calls on the drawn pairs took, including timed-out calls, "
-            "added up in seconds. "
-            "Empty where no call was made."
+            "How long the runners' calls on the drawn pairs took, including waits that "
+            "timed out, added up in seconds. Empty where no call was made."
         ),
     )
     decode_seconds_slowest_runner: float | None = Field(
@@ -792,21 +791,22 @@ class StorySimilarityThresholdHistoryRow(Contract):
     def _the_funnel_closes_and_its_rates_follow_its_counts(self) -> Self:
         """Every pair dealt had exactly one ending, and the rates are those counts' ratios.
 
-        The five endings are one funnel, and a row where they do not
+        The four endings are one funnel written in four columns, and a row where they do not
         add up to what the reporting runners were dealt is a row whose arithmetic nobody can
         reproduce - every rate read off it would be a share of a denominator that means
         nothing. A rate over no rows is empty rather than zero.
         """
         accounted = (
-            self.pairs_valid + self.pairs_refused + self.pairs_unreadable
-            + self.pairs_timed_out + self.pairs_abandoned
+            self.pairs_valid + self.pairs_refused + self.pairs_unreadable + self.pairs_abandoned
         )
         if accounted != self.pairs_dealt:
             raise ValueError(
                 f"pairs_dealt is {self.pairs_dealt} and the runners account for {accounted} "
-                "(valid, refused, unreadable, timed out, abandoned). Every pair dealt has "
-                "exactly one ending."
+                "(valid, refused, unreadable, abandoned). Every pair dealt has exactly one "
+                "of those four endings."
             )
+        if self.pairs_timed_out is not None and self.pairs_timed_out > self.pairs_abandoned:
+            raise ValueError("pairs_timed_out cannot exceed pairs_abandoned")
         if self.pairs_agreed > self.pairs_valid:
             raise ValueError(
                 f"pairs_agreed is {self.pairs_agreed} over {self.pairs_valid} valid. A pair "

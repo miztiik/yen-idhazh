@@ -1,7 +1,7 @@
 /** Which recorded jobs belong to each UTC day and machine kind? */
 
 import type { LostDay } from '../console/recording';
-import { servingSpeeds, speedForHost } from '../console/machine/serving-speed';
+import { councilServingSpeeds, councilSpeedForHost, servingSpeeds, speedForHost, type CouncilServingSpeed } from '../console/machine/serving-speed';
 import type { Row } from '../data/ledger';
 import { normalizeHostRow } from '../data/host-fingerprint';
 import { formatNumber, type NumberFormatConfig } from '../number-format';
@@ -62,6 +62,7 @@ export interface FleetJob {
 	/** Prompt tokens its model server read a second. Only a job that served the
 	 * summarizing model takes one. */
 	rate: number | null;
+	councilSpeed: CouncilServingSpeed | null;
 }
 
 /** How a row of the panel is drawn. */
@@ -108,6 +109,7 @@ export interface FleetLine {
 	rate: number | null;
 	/** The row this job is drawn in. */
 	row: string;
+	councilSpeed?: CouncilServingSpeed | null;
 }
 
 export interface FleetView {
@@ -184,6 +186,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  */
 export function fleetJobs(rows: readonly Row[], servingRows: readonly Row[] = []): FleetJob[] {
 	const serving = servingSpeeds(servingRows);
+	const council = councilServingSpeeds(servingRows);
 	const jobs: FleetJob[] = [];
 	for (const source of rows) {
 		const row = normalizeHostRow(source);
@@ -193,6 +196,7 @@ export function fleetJobs(rows: readonly Row[], servingRows: readonly Row[] = []
 		if (date === null || !DAY.test(date) || runId === null) continue;
 		const pipeline = text(row.pipeline_name);
 		const task = text(row.task_name);
+		const councilSpeed = councilSpeedForHost(source, council);
 		jobs.push({
 			date,
 			runId,
@@ -204,7 +208,8 @@ export function fleetJobs(rows: readonly Row[], servingRows: readonly Row[] = []
 			fingerprintVersion: figure(row.fingerprint_version),
 			cpuModel: text(row.cpu_model),
 			l3CacheBytes: figure(row.l3_cache_bytes),
-			rate: speedForHost(source, row.version, serving)
+			rate: councilSpeed === null ? speedForHost(source, row.version, serving) : null,
+			councilSpeed
 		});
 	}
 	return jobs;

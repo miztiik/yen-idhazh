@@ -15,6 +15,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Final
+from urllib.error import URLError
 
 import pytest
 from support.config import canary_config
@@ -822,7 +823,7 @@ def test_a_pairs_calls_are_counted_rather_than_derived_from_its_pairs() -> None:
         )
 
     recorded = parse_completion(cold_reply.decode("utf-8"))
-    written = [parse_completion(span.decode("utf-8")).completion_tokens for span in spans]
+    thought, answer = [parse_completion(span.decode("utf-8")) for span in spans]
 
     assert cold.calls == 2
     assert thinking.calls == 4, "a reading behind a reasoning span is two calls, not one"
@@ -830,7 +831,10 @@ def test_a_pairs_calls_are_counted_rather_than_derived_from_its_pairs() -> None:
     assert thinking.thinking_spans == 1
     assert cold.prompt_tokens == recorded.prompt_tokens * 2, "both readings, both prompts"
     assert cold.completion_tokens == recorded.completion_tokens * 2
-    assert thinking.completion_tokens == sum(written) * 2, "the reasoning span is paid for too"
+    assert thinking.prompt_tokens == (thought.prompt_tokens + answer.prompt_tokens) * 2
+    assert thinking.completion_tokens == (thought.completion_tokens + answer.completion_tokens) * 2
+    assert thinking.prompt_tokens_file_order == answer.prompt_tokens
+    assert thinking.usage_reported
     assert 0.0 < cold.decode_seconds_max <= cold.decode_seconds
 
 
@@ -859,6 +863,22 @@ def test_a_pair_whose_first_reading_was_refused_still_makes_its_second_call() ->
     assert result.verdict_swapped is SameStoryVerdict.YES
     assert result.usable is False
     assert result.grammar_applied is False, "one call outside the grammar makes the pair false"
+
+
+def test_missing_request_usage_does_not_turn_partial_cost_into_pair_totals() -> None:
+    day = _a_day()
+    incomplete = json.loads(native_reply("YES", prompt_tokens=11, completion_tokens=1))
+    del incomplete["tokens_predicted"]
+    with ProtocolReplies(json.dumps(incomplete).encode(), native_reply("YES")) as server:
+        result = judge.judge_pair(
+            day.items[0].summary,
+            day.items[1].summary,
+            client=_client(server),
+            settings=_settings(),
+            markers=a_markers(),
+        )
+    assert result.usable and not result.usage_reported
+    assert (result.calls, result.prompt_tokens, result.completion_tokens) == (2, 18, 2)
 
 
 def test_a_preset_without_reasoning_decodes_one_span_and_says_so() -> None:
@@ -1179,6 +1199,64 @@ def test_a_pair_the_grammar_did_not_hold_is_written_down_and_the_shard_reads_on(
     assert reading_statistics(rows).valid == 1, "the night's count took the refused pair as a verdict"
 
 
+@pytest.mark.parametrize(
+    "timeout",
+    [TimeoutError("response body timed out"), URLError(TimeoutError("opening timed out"))],
+    ids=["response-body", "opening-request"],
+)
+def test_a_timed_out_pair_leaves_no_verdict_and_the_shard_reads_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    timeout: Exception,
+) -> None:
+    day = _a_day()
+    root = _a_day_on_disk(tmp_path, day)
+    monkeypatch.setattr(common, "PUBLIC_ROOT", root)
+    run_dir = tmp_path / "judge" / day.date
+    drawn = [
+        _drawn(day.items[left], day.items[right], shard=0, date=day.date)
+        for left, right in ((0, 1), (0, 2), (1, 2))
+    ]
+    atomic_write.write_atomic(_a_draw(run_dir), judge_item_pairs._as_csv(drawn))
+    yes, no = _reply("one-event"), _reply("two-events")
+    partial_reply = native_reply("YES", prompt_tokens=13, completion_tokens=1)
+
+    with ProtocolReplies(yes, yes, partial_reply, timeout, no, no) as server:
+        report = judge_item_pairs.stage_judge_item_pairs(
+            day.date,
+            run_id=_a_council_run(day.date),
+            shard=0,
+            shards=4,
+            settings=_settings(),
+            digest_root=root,
+            draw_path=_a_draw(run_dir),
+            verdict_path=_a_verdict_file(run_dir, shard=0),
+            deadline=_a_deadline_no_shard_will_reach(),
+            canary_pairs=(),
+            reader=server.reader,
+        )
+
+    assert report.outcome is ShardOutcome.COMPLETED
+    rows = _rows(report.path)
+    assert [(row.pair_key, row.verdict) for row in rows] == [
+        (drawn[0].pair_key, SameStoryVerdict.YES),
+        (drawn[2].pair_key, SameStoryVerdict.NO),
+    ]
+    assert [(row.tokens_in, row.tokens_out) for row in rows] == [(14, 4), (14, 4)]
+    assert report.drawn_pairs_per_minute is not None and report.drawn_pairs_per_minute > 0
+    assert (report.judged, report.timed_out, report.metrics.pairs_abandoned) == (2, 1, 1)
+    assert report.metrics.pairs_timed_out == 1
+    assert (report.metrics.pairs_valid, report.metrics.pairs_refused) == (2, 0)
+    assert (report.model_calls, report.tokens_in, report.tokens_out) == (6, 4 * 7 + 13, 4 * 2 + 1)
+    assert any(
+        entry.levelno == logging.WARNING
+        and "timed out" in entry.message
+        and f"shard={report.shard}" in entry.message
+        and f"date={day.date}" in entry.message
+        and f"pair_key={drawn[1].pair_key}" in entry.message
+        for entry in caplog.records
+    )
+
+
 def test_a_shard_that_owned_nothing_still_leaves_a_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1259,7 +1337,9 @@ def test_a_shard_handed_a_deadline_that_has_passed_judges_nothing_and_says_so(
         "a pair the shard never reached is abandoned, which is what lets the funnel "
         "still close on the shard the deadline exists to let report"
     )
+    assert report.metrics.pairs_timed_out == 0
     assert report.metrics.decode_seconds_total is None, "it made no call to time"
+    assert report.drawn_pairs_per_minute is None, "no drawn pair entered the measured interval"
     assert read_text(report.path) == ",".join(StorySimilarityPairVerdict.csv_columns()) + "\n"
 
 
@@ -1320,48 +1400,6 @@ def test_a_shard_that_dies_mid_draw_keeps_every_pair_it_had_already_judged(
     assert not every_second.exists(), "the cadence was ignored and every pair was written"
 
 
-def test_a_timed_out_pair_keeps_its_cost_but_only_completed_pairs_leave_verdicts(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    day = _a_day()
-    root = _a_day_on_disk(tmp_path, day)
-    monkeypatch.setattr(common, "PUBLIC_ROOT", root)
-    run_dir = tmp_path / "judge" / day.date
-    drawn = [
-        _drawn(day.items[0], day.items[1], shard=0, date=day.date),
-        _drawn(day.items[0], day.items[2], shard=0, date=day.date),
-        _drawn(day.items[1], day.items[2], shard=0, date=day.date),
-    ]
-    atomic_write.write_atomic(_a_draw(run_dir), judge_item_pairs._as_csv(drawn))
-    reply = _reply("one-event")
-    with ProtocolReplies(reply, reply, reply, TimeoutError(), reply, reply) as server:
-        report = judge_item_pairs.stage_judge_item_pairs(
-            day.date,
-            run_id=_a_council_run(day.date),
-            shard=0,
-            shards=4,
-            settings=_settings_flushing_every(tmp_path / "config", 3),
-            digest_root=root,
-            draw_path=_a_draw(run_dir),
-            verdict_path=_a_verdict_file(run_dir, shard=0),
-            deadline=_a_deadline_no_shard_will_reach(),
-            canary_pairs=(),
-            reader=server.reader,
-        )
-
-    assert report.outcome is ShardOutcome.COMPLETED
-    assert [row.pair_key for row in _rows(report.path)] == [drawn[0].pair_key, drawn[2].pair_key]
-    reading = report.metrics
-    assert (reading.pairs_dealt, reading.pairs_valid, reading.pairs_timed_out) == (3, 2, 1)
-    assert (reading.pairs_refused, reading.pairs_unreadable, reading.pairs_abandoned) == (0, 0, 0)
-    assert (reading.disagreement_rate, reading.unclear_rate) == (0.0, 0.0)
-    assert f"pair_key={drawn[1].pair_key} inference POST timed out" in caplog.text
-    assert report.model_calls == 6, "one POST timed out and five returned"
-    completion = parse_completion(reply.decode("utf-8"))
-    assert report.tokens_in == 5 * completion.prompt_tokens
-    assert report.tokens_out == 5 * completion.completion_tokens
-
-
 def test_the_shard_stops_on_the_instant_the_councils_own_clocks_describe(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1417,7 +1455,7 @@ def test_the_funnel_the_shard_reports_adds_up_to_what_it_was_dealt(
     reaches, and a pair that read. The unreadable one sits in the middle, which is
     what proves the shard carried on past it rather than stopping.
 
-    The identity is not added up here. The contract is what holds all endings
+    The identity is not added up here. The contract is what holds the four terms
     to what the shard was dealt, so a test that summed them itself would agree
     with a writer that had them all wrong in the same direction.
     """

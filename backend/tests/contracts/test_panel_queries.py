@@ -125,6 +125,7 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     "servingSpeedQuery": (
         "host_unit_id", "run_id", "attempt", "pipeline_name", "task_name", "task_kind",
         "server_prompt_tokens", "server_prompt_seconds",
+        "server_generation_tokens", "server_generation_seconds",
     ),
     "slowestArticlesQuery": ("run_id", "item_id", "source_id", "machine_shard", "item_total_ms", "fetch_ms", "extract_ms", "analyze_ms", "summarize_ms", "faithfulness_ms", "stage_gap_ms", "queue_wait_ms"),
     "tailTrendQuery": ("date", "run_id", "summarize_ms"),
@@ -136,7 +137,10 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
         "version", "date", "run_id", "attempt", "job", "pipeline_name", "task_name", "shard", "cpu_logical_processors",
         *LEGACY_HOST_INPUT_COLUMNS,
     ),
-    "promptReuseQuery": ("date", "label_input_tokens", "label_cached_tokens", "summary_input_tokens", "summary_cached_tokens"),
+    "promptReuseQuery": (
+        "date", "label_kind", "label_input_tokens", "label_cached_tokens",
+        "summary_kind", "summary_input_tokens", "summary_cached_tokens",
+    ),
     "readAgainstWrittenQuery": ("date", "run_id", "item_id", "input_tokens", "output_tokens", "prefill_ms", "decode_ms"),
     "feedsFailedQuery": ("date", "source_id", "stage", "outcome", "code", "http_status", "source_form", "tier"),
     "fetchTimeQuery": ("source_id", "fetch_ms", "fetch_connect_ms", "fetch_ttfb_ms", "robots_ms", "retry_total_ms", "retry_count"),

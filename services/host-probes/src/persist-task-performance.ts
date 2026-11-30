@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import {
   CurrentTaskPerformanceRowSchema, LEGACY_TASK_PERFORMANCE_VERSION, LegacyTaskPerformanceRowSchema,
+  GENERATION_TASK_PERFORMANCE_VERSION, GenerationTaskPerformanceRowSchema,
   HOST_FINGERPRINT_PRODUCER, HOST_HARDWARE_VERSION, HostHardwareRowSchema,
   TASK_PERFORMANCE_VERSION, TaskPerformanceRowSchema,
 } from "@idhazh/common-contracts";
@@ -18,6 +19,7 @@ const HOST_LEDGER = "host-fingerprint";
 const PRODUCER = "host-probes";
 const taskContract = { schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION };
 const legacyTaskContract = { schema: LegacyTaskPerformanceRowSchema, schemaVersion: LEGACY_TASK_PERFORMANCE_VERSION };
+const generationTaskContract = { schema: GenerationTaskPerformanceRowSchema, schemaVersion: GENERATION_TASK_PERFORMANCE_VERSION };
 const hostContract = { schema: HostHardwareRowSchema, schemaVersion: HOST_HARDWARE_VERSION };
 const registrySchema = z.object({ families: z.array(z.object({
   name: z.string(), lifecycle_status: z.enum(["active", "paused", "retired"]),
@@ -68,7 +70,7 @@ async function findRecordedTask(
 ): Promise<TaskPerformanceRecorded | undefined> {
   let recorded: TaskPerformanceRecorded | undefined;
   for await (const file of readPrivateRawDay<StoredTaskPerformanceRow>(
-    root, entry, row.date, [taskContract, legacyTaskContract],
+    root, entry, row.date, [taskContract, generationTaskContract, legacyTaskContract],
   )) {
     const identity = file.envelope.identity;
     if (!sameExecution(identity, writer) || identity.task_name !== writer.task_name) continue;

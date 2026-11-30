@@ -96,29 +96,29 @@ test.describe('what the actual native item clocks cost', () => {
 });
 
 test.describe('Hardware owns the native cached-input readings', () => {
-	test('label and summary calls keep a distinct measured zero and cached share', () => {
+	test('Visual planning and Summary keep a distinct measured zero and cached share', () => {
 		const rows: Row[] = [{
-			date: '2026-09-12', label_input_tokens: 1497, label_cached_tokens: 0, label_cache_pct: 0,
-			summary_input_tokens: 2389, summary_cached_tokens: 1493, summary_cache_pct: 62.49
+			date: '2026-09-12', label_kind: 'visual_plan', label_input_tokens: 1497, label_cached_tokens: 0, label_cache_pct: 0,
+			summary_kind: 'summarize', summary_input_tokens: 2389, summary_cached_tokens: 1493, summary_cache_pct: 62.49
 		}];
 		expect(promptReuseQuery.columns).toContain('label_cached_tokens');
 		expect(promptReuseQuery.columns).toContain('summary_cached_tokens');
-		expect(reuseDays(rows, 'label')).toEqual([{ date: '2026-09-12', input: 1497, cached: 0, articles: 1, share: 0 }]);
-		const [summary] = reuseDays(rows, 'summary');
+		expect(reuseDays(rows, 'visual_plan')).toEqual([{ date: '2026-09-12', input: 1497, cached: 0, articles: 1, share: 0 }]);
+		const [summary] = reuseDays(rows, 'summarize');
 		expect([summary.input, summary.cached, summary.articles]).toEqual([2389, 1493, 1]);
 		expect(summary.share).toBeCloseTo(100 * 1493 / 2389, 10);
 	});
 
 	test('unknown per-call cache cannot fall back to item totals or become read whole', () => {
 		const rows: Row[] = [
-			{ date: '2026-09-12', input_tokens: 4000, cached_tokens: 1000, label_cached_tokens: null,
-				summary_input_tokens: 1000, summary_cached_tokens: null },
-			{ date: '2026-09-13', label_input_tokens: 1000, label_cached_tokens: 0,
-				summary_input_tokens: 1000, summary_cached_tokens: 1000 }
+			{ date: '2026-09-12', input_tokens: 4000, cached_tokens: 1000, label_kind: null, label_cached_tokens: null,
+				summary_kind: 'summarize', summary_input_tokens: 1000, summary_cached_tokens: null },
+			{ date: '2026-09-13', label_kind: 'visual_plan', label_input_tokens: 1000, label_cached_tokens: 0,
+				summary_kind: 'summarize', summary_input_tokens: 1000, summary_cached_tokens: 1000 }
 		];
-		expect(reuseDays(rows, 'label').map((day) => [day.date, day.articles, day.share])).toEqual([['2026-09-13', 1, 0]]);
-		expect(reuseDays(rows, 'summary').map((day) => [day.date, day.articles, day.share])).toEqual([['2026-09-13', 1, 100]]);
-		expect(reuseDays(rows.slice(0, 1), 'label')).toEqual([]);
+		expect(reuseDays(rows, 'visual_plan').map((day) => [day.date, day.articles, day.share])).toEqual([['2026-09-13', 1, 0]]);
+		expect(reuseDays(rows, 'summarize').map((day) => [day.date, day.articles, day.share])).toEqual([['2026-09-13', 1, 100]]);
+		expect(reuseDays(rows.slice(0, 1), 'visual_plan')).toEqual([]);
 	});
 });
 

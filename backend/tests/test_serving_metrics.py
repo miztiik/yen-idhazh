@@ -79,3 +79,24 @@ def test_recorded_server_metrics_keep_prompt_and_generation_values() -> None:
     assert measured["model_load_ms"] is None
     assert (measured["server_prompt_tokens"], measured["server_prompt_seconds"]) == (30538, 2795.15)
     assert (measured["server_generation_tokens"], measured["server_generation_seconds"]) == (8684, 1696.61)
+
+
+def test_council_context_peak_can_be_the_only_observation() -> None:
+    measured = serving_measurement(
+        "llamacpp:n_tokens_max 1.234e+03\n", subject_id="judge", outcome="error",
+        observe_context_peak=True,
+    )
+    assert measured is not None
+    assert measured["server_context_peak_tokens"] == 1234
+    assert measured["server_prompt_tokens"] is None
+
+
+@pytest.mark.parametrize("peak", ["", "llamacpp:n_tokens_max 0\n", "llamacpp:n_tokens_max 20.5\n"])
+def test_unobserved_context_is_not_a_peak_or_a_missing_speed(peak: str) -> None:
+    measured = serving_measurement(
+        "llamacpp:prompt_tokens_total 50\nllamacpp:prompt_seconds_total 1\n" + peak,
+        subject_id="judge", outcome="success", observe_context_peak=True,
+    )
+    assert measured is not None
+    assert measured["server_context_peak_tokens"] is None
+    assert measured["server_prompt_tokens"] == 50

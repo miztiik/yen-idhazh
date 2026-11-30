@@ -17,12 +17,12 @@ a clock.
 reasoning span count and the two digests say what the instrument was set to. A runner has
 no single call, so a per-call grammar flag, a per-call probability window and a per-call
 clock have nothing to point at here. The three runner-level equivalents are
-`pairs_refused`, `pairs_timed_out`, `first_token_margin_median` and the two decode totals.
+`pairs_refused`, `first_token_margin_median` and the two decode totals.
 
-**The funnel closes, and a validator is what holds it closed.** The five terms
-added together are what the runner was dealt, and the abandoned term is one of
-them - without it the identity goes red on exactly the runner that stopped on its
-own deadline, which is the runner this reading exists to let report at all.
+**The funnel closes, and a validator is what holds it closed.** The four terms
+add up to what the runner was dealt, including pairs lost to a request timeout
+or the shard deadline. Older rows count only the shard deadline as abandoned
+and still validate without conversion.
 
 **A rate over no pairs is empty rather than zero.** An empty runner measured
 nothing, and a zero there reads as a runner that measured everything and found
@@ -64,8 +64,8 @@ class StorySimilarityRunnerReport(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-11-30",
-            change="Count pairs whose inference POST timed out separately.",
-            why="An attempted pair with no returned verdict is not a deadline-abandoned pair.",
+            change="Include timeouts in abandoned counts and clocks, and report their count.",
+            why="A request timeout costs time but produces no usable reading or refusal.",
         ),
         ChangelogEntry(
             version="2026-11-19",
@@ -77,8 +77,8 @@ class StorySimilarityRunnerReport(Contract):
     judge_model: JudgeModelId | None = Field(
         default=None,
         description=(
-            "Which weights judged, as the recorded model slug, independent of the "
-            "models currently configured. Empty where no model ran."
+            "The recorded model slug for drawn-pair requests, independent of the models "
+            "currently configured. Empty when no such call was attempted."
         ),
     )
     judge_temperature: float | None = Field(
@@ -140,20 +140,19 @@ class StorySimilarityRunnerReport(Contract):
             "twice and put the funnel out on a real event rather than on a defect."
         ),
     )
-    pairs_timed_out: int = Field(
-        default=0,
-        ge=0,
-        description=(
-            "How many drawn pairs stopped on an inference POST timeout without a verdict row. "
-            "Earlier reports without this column have zero recorded timeouts."
-        ),
-    )
     pairs_abandoned: int = Field(
         ge=0,
         description=(
-            "How many pairs this runner owned and never reached, because it stopped on "
-            "its own deadline. A column of its own so the funnel still closes on the "
-            "runner the deadline exists to let report."
+            "How many pairs this runner lost to an inference timeout or did not start "
+            "before the shard deadline."
+        ),
+    )
+    pairs_timed_out: int | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "How many abandoned pairs had an inference POST timeout. "
+            "Absent in reports written before the split was recorded."
         ),
     )
     disagreement_rate: float | None = Field(
@@ -189,7 +188,7 @@ class StorySimilarityRunnerReport(Contract):
         default=None,
         ge=0,
         description=(
-            "How long the runner's calls took, including timed-out calls, added up. "
+            "How long the runner's calls took, including waits that timed out. "
             "Empty where no call was made."
         ),
     )
@@ -222,23 +221,24 @@ class StorySimilarityRunnerReport(Contract):
 
     @model_validator(mode="after")
     def _the_funnel_closes(self) -> Self:
-        """Every pair dealt was valid, refused, unreachable, timed out or never reached.
+        """Every pair dealt was valid, refused, unreachable or abandoned.
 
-        The five terms are one funnel, and a reading where
+        The four terms are one funnel written in four columns, and a reading where
         they do not add up to what the runner was dealt is a reading whose arithmetic
         nobody can reproduce - every rate read off it would then be a share of a
         denominator that means nothing.
         """
         accounted = (
-            self.pairs_valid + self.pairs_refused + self.pairs_unreadable
-            + self.pairs_timed_out + self.pairs_abandoned
+            self.pairs_valid + self.pairs_refused + self.pairs_unreadable + self.pairs_abandoned
         )
         if accounted != self.pairs_dealt:
             raise ValueError(
                 f"pairs_dealt is {self.pairs_dealt} and the runner accounts for {accounted} "
-                "(valid, refused, unreadable, timed out, abandoned). Every pair dealt has "
-                "exactly one ending."
+                "(valid, refused, unreadable, abandoned). Every pair dealt has exactly one "
+                "of those four endings."
             )
+        if self.pairs_timed_out is not None and self.pairs_timed_out > self.pairs_abandoned:
+            raise ValueError("pairs_timed_out cannot exceed pairs_abandoned")
         if self.pairs_agreed > self.pairs_valid:
             raise ValueError(
                 f"pairs_agreed is {self.pairs_agreed} over {self.pairs_valid} valid. A pair "
@@ -291,11 +291,11 @@ class StorySimilarityRunnerReport(Contract):
     def from_csv_row(cls, row: dict[str, str]) -> Self:
         """The inverse. An empty cell is an absent reading, never a zero.
 
-        Missing columns use their model defaults; an older report did not record timeouts.
+        A column the file does not carry at all reads as an empty cell too.
         """
-        payload: dict[str, Any] = {"version": "", **row}
+        payload: dict[str, Any] = dict.fromkeys(cls.model_fields, "") | dict(row)
         for name in cls._absent_when_blank():
-            if payload.get(name) == "":
+            if payload[name] == "":
                 payload[name] = None
         return cls.model_validate(payload)
 

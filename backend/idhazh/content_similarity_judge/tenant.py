@@ -259,6 +259,9 @@ class ContentSimilarityJudge:
             tokens_in=report.tokens_in,
             tokens_out=report.tokens_out,
             model_seconds=report.model_seconds,
+            drawn_pairs_per_minute=report.drawn_pairs_per_minute,
+            cgroup_nr_throttled=report.cgroup_nr_throttled,
+            cgroup_throttled_usec=report.cgroup_throttled_usec,
             files=(
                 session.artifact_path(_verdict_path(date, shard=shard)),
                 session.artifact_path(shipped),

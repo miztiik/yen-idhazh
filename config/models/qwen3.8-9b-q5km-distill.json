@@ -46,8 +46,11 @@
       "--flash-attn": "on",
       "--load-mode": "mmap+mlock",
       "--log-verbosity": 4,
+      "--no-repack": null,
       "--parallel": 1,
       "--slot-prompt-similarity": 0.1,
+      "--spec-draft-n-max": 3,
+      "--spec-type": "draft-mtp",
       "--threads-batch": 4
     },
     "sha256": "c6667345d4e45d8cddca3c8e997a483a4f9ae04ee9402273c24e959dee7173dc",

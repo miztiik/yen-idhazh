@@ -10,6 +10,7 @@
 	import { consoleKnobs, readWriteMetricDefault, routeConsole, routeKnobs, tokenDeviationRules } from '$lib/console/route-console';
 	import { heldSlice, routeReach, rangeFor, sliceOnce, retryAsks, tallyAsks, windowRange, type Range, type PanelQuery, type RouteReach } from '$lib/console/queries/window';
 	import type { LedgerReach, Row, SliceResult } from '$lib/data/ledger';
+	import { partialCoverage } from '$lib/data/slice-shapes';
 	import * as queries from '$lib/console/queries/machine';
 	import { tokenDeviationsOnce, type TokenHistory } from '$lib/console/queries/token-deviations';
 	import { PANEL_QUERIES, countersFrom, processors, shardCounts, textRows } from '$lib/console/machine/records';
@@ -25,7 +26,7 @@
 	import { memoryHeld } from '$lib/console/machine/memory-held';
 	import { daysInWindow } from '$lib/charts/viewport';
 	import { recordWindowBounds } from '$lib/console/waiting';
-	import { rangeBounds, sameBounds } from '$lib/console/window-coverage';
+	import { rangeBounds, sameBounds, utcSpan } from '$lib/console/window-coverage';
 	import { evidenceOf, stateOf } from '$lib/console/voices/record';
 	import RecordFrame from '$lib/console/machine/RecordFrame.svelte';
 	import MachineCharts from '$lib/console/machine/MachineCharts.svelte';
@@ -75,8 +76,14 @@
 	function show(days: number) {
 		choice.select(days);
 	}
+	function partialAnswer(answer: SliceResult | LedgerReach | undefined): boolean {
+		return answer !== undefined && 'coverage' in answer && partialCoverage(answer.coverage);
+	}
 	function retry() {
-		retryAsks(asked.filter((query) => ['missing', 'unreachable'].includes(answers[query.name]?.state ?? 'loading')));
+		retryAsks(asked.filter((query) => {
+			const answer = answers[query.name];
+			return answer?.state === 'missing' || answer?.state === 'unreachable' || partialAnswer(answer);
+		}));
 		generation++;
 	}
 	function ask(query: PanelQuery, range: Range): Promise<SliceResult> {
@@ -105,7 +112,8 @@
 		const retryWindow = requestedDays === days;
 		requestedDays = days;
 		const retained = retryWindow ? untrack(() => Object.fromEntries(
-			Object.entries(answers).filter(([, answer]) => answer?.state === 'ok' || answer?.state === 'quiet')
+			Object.entries(answers).filter(([, answer]) =>
+				(answer?.state === 'ok' || answer?.state === 'quiet') && !partialAnswer(answer))
 		)) : {};
 		const keepHistory = retryWindow && untrack(() => tokenHistory?.state === 'ok' || tokenHistory?.state === 'quiet');
 		answers = retained;
@@ -118,7 +126,7 @@
 		}
 		void Promise.all(MACHINE_QUERY_GROUPS.map(async (group) => {
 			try {
-				const refreshed = await routeReach(group.ledgers);
+				const refreshed = await routeReach(group.ledgers, 'live' in group && group.live);
 				if (!current) return;
 				const found = retryWindow ? retryReach(previous[group.id] ?? null, refreshed) : refreshed;
 				reaches = { ...reaches, [group.id]: found };
@@ -198,7 +206,10 @@
 		return tallyAsks(needed.map((query) => answers[query.name] ?? 'pending')).state;
 	}
 	const routeAnswers = $derived(asked.filter((query) => query.name !== queries.servingSpeedQuery.name)
-		.map((query) => answers[query.name] ?? 'pending' as const));
+		.map((query) => {
+			const answer = answers[query.name];
+			return partialAnswer(answer) ? { state: 'unreachable' as const } : answer ?? 'pending' as const;
+		}));
 	const articleCostNotes = $derived([
 		...evidenceOf(answers.articleCostQuery ?? 'pending', ranges.articleCostQuery ?? null),
 		...evidenceOf(answers.articleCostHostsQuery ?? 'pending', ranges.articleCostHostsQuery ?? null)
@@ -246,11 +257,16 @@
 	const evidence = $derived(recordingGaps || countFault !== null || refused !== null);
 	const sameWorkRange = $derived(ranges[queries.slowerOnSameWorkQuery.name]);
 	const promptRange = $derived(ranges[queries.promptReuseQuery.name]);
+	const promptAnswer = $derived(answers[queries.promptReuseQuery.name] ?? 'pending');
+	const promptNotes = $derived(evidenceOf(promptAnswer, promptRange ?? null));
+	const promptLive = $derived(promptAnswer !== 'pending' && 'coverage' in promptAnswer
+		? promptAnswer.coverage?.served.filter((span) => span.source === 'live') ?? [] : []);
 	const contextRange = $derived(ranges[queries.contextHeadroomQuery.name]);
 	const sameWorkCalendar = $derived(sameWorkRange === undefined ? [] : daysInWindow({ start: sameWorkRange.from, end: sameWorkRange.to }));
 	const sameWorkRule = $derived(settingsRules(data, { from: sameWorkRange?.from ?? '', to: sameWorkRange?.to ?? '' }, 'none'));
 	function panelCoverage(id: string) {
 		if (id === 'memory-held') return []; // The panel names the run it actually draws.
+		if (id === 'prompt-reuse' && (promptNotes.length > 0 || promptLive.length > 0)) return [];
 		const windows = PANEL_QUERIES[id].flatMap((query) => {
 			const span = rangeBounds(ranges[query.name]);
 			const state = answers[query.name]?.state;
@@ -268,6 +284,15 @@
 </script>
 
 <svelte:head><title>Hardware &mdash; Console &mdash; {data.ui.site_title}</title><meta name="robots" content="noindex" /></svelte:head>
+{#snippet promptEvidence()}
+	{#if promptNotes.length > 0}
+		<p class="prompt-evidence" data-prompt-reuse-partial><strong>Partial record.</strong> {promptNotes.join(' ')}</p>
+	{/if}
+	{#if promptLive.length > 0}
+		<p class="prompt-evidence" data-prompt-reuse-live>Includes provisional live data for {promptLive.map((span) => utcSpan({ start: span.from, end: span.to })).join('; ')}.</p>
+	{/if}
+{/snippet}
+
 <RouteStatus route="machine" answers={routeAnswers} days={windowDays} {through} shimmerAfterMs={shared.shimmer_after_ms} onRetry={retry}
 	settledSuffix={counterReady ? `${formatNumber(countedRuns, cfg.chart.number_format, { exact: true })} ${countedRuns === 1 ? 'run' : 'runs'} counted.` : ''}>
 <div data-machine-start={start} data-machine-end={end} data-machine-run-count={counterReady ? countedRuns : undefined}>
@@ -301,6 +326,9 @@
 				<RecordFrame {id} title={titles[id]} state={panelState(id)} height={cfg.chart.height_px} width={cfg.chart.width_px} {retry}
 					windowed={id === 'slower-on-same-work' ? { name: id, days: windowDays } : undefined}>
 					{#snippet coverage()}
+						{#if id === 'prompt-reuse' && promptAnswer !== 'pending' && promptAnswer.state === 'quiet'}
+							{@render promptEvidence()}
+						{/if}
 						{@const spans = panelCoverage(id)}
 						{#each spans as entry (entry.source)}
 							<WindowCoverage span={entry.span} common={packedWindow} source={spans.length > 1 ? entry.source : undefined} />
@@ -308,7 +336,7 @@
 					{/snippet}
 					{#if id === 'platform-mix'}
 						<PlatformMixPanel {ramp} {start} {end} {windowDays} {lost} {jobs} recording={cfg.recording}
-							chart={cfg.chart} knobs={shared} />
+							chart={cfg.chart} knobs={shared} servingState={stateOf(answers[queries.servingSpeedQuery.name] ?? 'pending')} />
 					{:else if id === 'article-cost'}
 						<ArticleCostPanel cost={articleCost(textRows(rows('articleCostQuery')), processors(rows('articleCostHostsQuery')))}
 							days={windowDays} {windowDays} chart={cfg.chart} hostState={stateOf(answers.articleCostHostsQuery ?? 'pending')}
@@ -327,8 +355,8 @@
 							{start} {end} {windowDays} />
 					{:else if id === 'prompt-reuse'}
 						{#if promptRange !== undefined}
-							<PromptReusePanel rows={rows('promptReuseQuery')} title={titles[id]} chart={cfg.chart} shell={data}
-								range={promptRange} {windowDays} />
+							<PromptReusePanel answer={promptAnswer} title={titles[id]} chart={cfg.chart} shell={data}
+								range={promptRange} {windowDays} evidence={promptEvidence} partial={promptNotes.length > 0} />
 						{/if}
 					{:else if id === 'slower-on-same-work'}
 						<Panel {id} title={titles[id]} heading="h3">
@@ -367,4 +395,5 @@
 	}
 	.machine-evidence-body { display: grid; gap: var(--console-control-padding-block); padding: var(--console-panel-padding); border-block-start: 1px solid var(--color-rule); }
 	.machine-evidence-body p { margin: 0; }
+	.prompt-evidence { color: var(--color-text-secondary); font-size: var(--console-small-size); line-height: var(--console-small-leading); }
 </style>

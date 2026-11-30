@@ -1,14 +1,20 @@
 # What the Hardware route draws
 
-**Last Updated**: 2026-11-26
+**Last Updated**: 2026-11-30
 
 `/console/machine/` asks what machine the work actually got and how much
 resource headroom that work left.
 
-Current fingerprints contain hardware only. The Hardware view uses a completed
-serving task's paired prompt measurements only for the same host, run and attempt.
-For older captures it can use their original pair when no matching serving row
-exists. The per-item cost join uses the declared pipeline, task, shard and attempt;
+Current fingerprints contain hardware only. The Hardware day details show
+Digest's prompt speed and Council's prefill and generation speeds in separate
+columns. Each rate divides one serving row's token count by positive seconds
+for that phase; it is not a wall-clock or pairs-per-minute rate. The join uses
+the same host, run and attempt and matches Council serve and judge tasks for
+the same tenant. For older Digest captures it can use their original pair
+when no matching serving row exists. Council distinguishes an unread serving
+record from a missing phase in a record that arrived. It never falls back to
+Digest or changes placement counts and colours.
+The per-item cost join uses the declared pipeline, task, shard and attempt;
 only known digest job aliases stand in for a missing historical task.
 [The shared shell](what-sits-above-every-console-route.md) owns navigation,
 the route title/window and on-demand UTC date metadata;
@@ -30,11 +36,14 @@ or route page data.
 In the browser, declared questions in `console/queries/machine.ts` ask the native
 `item-health`, `host-fingerprint` and `run-shards` ledgers through `sliceOnce`.
 The common end is the oldest successful through-day of those families, never
-the browser clock. The fixed-work trend separately keeps its item-health-only
-endpoint and first-day clamp; its own UTC bounds print beside its readings.
-Neither group moves the other's endpoint. Following panels use the chosen preset; snapshot panels use
-the newest day and name their newest recorded run rather than falling back to
-an older successful one. The bounded widest host population supplies canonical
+the browser clock. The fixed-work trend keeps its own packed item-health endpoint
+and first-day clamp; its own UTC bounds print beside its readings. Prompt reuse
+also has an independent item-health endpoint, with the
+[packed-to-live handoff](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff).
+Neither moves the common end or waits for host or shard evidence. Following
+panels use the chosen preset; snapshot panels use the newest day and name their
+newest recorded run rather than falling back to an older successful one. The
+bounded widest host population supplies canonical
 L3 capacity colour positions and full-identity name qualifiers, so narrowing a
 window cannot recolour a capacity or rename a machine. Identity is fingerprint version plus digest;
 name-only evidence and missing identity remain separate.
@@ -120,9 +129,9 @@ Membership and order live in `config/console/machine.json`.
 | Where the time went | `slower-on-same-work` | One dated seconds reading for a fixed typical article on one reference machine |
 | How close we are to the limits | `closest-to-memory` | Dated articles ranked by minimum available memory, least GiB first |
 | | `memory-held` | Existing memory split and overlapping process brackets, for the newest day |
-| | `context-headroom` | Largest observed prompt share and daily p90 capacity bars, separated by configured slot size |
+| | `context-headroom` | Largest observed prompt share and a daily prompt, room and slot limit chart |
 | What the model spends | `article-cost` | Three measured ranges over the chosen window, each with its own unit and sample |
-| | `prompt-reuse` | Summary and label calls on the same UTC calendar, with cached and fresh prompt tokens as shares and dashed settings changes on their actual dates |
+| | `prompt-reuse` | Summary, Visual planning and measured historical calls on the same UTC calendar, with cached and fresh prompt shares and dashed settings changes on their actual dates |
 | | `read-against-written` | Two run-sequence token lines; Run total or actual Median per article over one paired cohort, with measured/recorded coverage |
 
 Every settled panel has one largest lede, one comparison,
@@ -190,13 +199,15 @@ with the larger total breaking ties. Capacity is printed beside each article.
 
 The summary prompt chart pairs positive `summary_input_tokens` with
 `n_ctx_configured / n_parallel` from the same item-health row. The first bar
-shows the highest individual share, its UTC date and capacity. Each distinct
-slot size gets dated bars on the same token scale. On each UTC day the
-nearest-rank p90 (`ceil(0.9 * count)`) is computed within that capacity. The
-stack shows prompt used inside the slot, neutral room before reply, and any
-excess beyond the dashed capacity line. Multiple slot sizes on one day are
-never averaged. Matched and recorded prompt counts qualify gaps; a prompt
-whose settings are absent still counts as a recorded prompt.
+shows the highest individual share, its UTC date and capacity. The daily
+nearest-rank p90 (`ceil(0.9 * count)`) is computed within each slot size.
+Prompt use is green with filled points, room before reply is orange with open
+points, and slot capacity is a dotted red step. Room stops at zero when use
+reaches the limit, but use itself can draw above it. A mixed day shows each
+slot's marks together, ordered by size within the date, without connecting
+them or claiming a cutover time. The readout shows all of that day's cohorts
+and their matched counts. Missing settings break the lines; those prompts
+still count toward the recorded total.
 
 Capacity does not establish extraction cuts or completed replies. The disclosure retains
 the logarithmic distribution of positive summary prompt counts (even when
@@ -205,20 +216,25 @@ Too few readings leave the distribution empty instead of inventing marks.
 Each CPU comparison labels the dashed reference once, with its workload and
 unit, rather than repeating a processor name on every track.
 
-Prompt reuse draws one stacked bar a UTC day per call, 0 to 100 percent. The
-share is pooled - the day's cached tokens over its
-prompt tokens - because a median of per-article shares is not stable here: over
-the 26 days 2026-10-20 to 2026-11-14 the label call's per-article median is
-exactly 0 on 7 days while its pooled share stays between 23.1 and 40.3 percent.
-A row counts only when its prompt and cached cells are both present, finite and
-cached is not above prompt; the remainder is 100 minus the cached share, so the
-parts total exactly 100. The recorded `label_cache_pct` and `summary_cache_pct`
-are those same two cells divided and rounded (`stages/summarize_one_item.py`), not an
-independent reading, so the panel does not read them. Both plots share the exact
-query's UTC calendar. A settings change can mark a dated gap on a populated
-plot; it does not create a token reading or explain a change in cache use.
-A wholly unmeasured call keeps its empty state; unavailable change history
-is named once. The one-call pipeline has recorded no label calls since 2026-11-17.
+Prompt reuse draws one stacked bar a UTC day per recorded call kind, with
+cached tokens divided by total prompt tokens and the remainder read fresh.
+Pooling tokens weights each prompt by its size rather than averaging article
+shares. Both counters must come from the same slot and be whole numbers,
+with a positive prompt count and a cached count between zero and the prompt.
+A recorded zero is valid. Missing counters or an unknown kind are not
+measurements, and the panel does not read the writer's rounded percentages.
+
+The item-health producer in `stages/summarize_one_item.py` writes Summary in
+`summary_*` and the optional Visual planning call in `label_*`. The chart groups
+by the recorded kind in either slot, never the slot name or the UTC date.
+Historical Label and Summary-and-plan remain separate and appear only when
+measured in the window. All plots use the same requested UTC calendar.
+An unmeasured current call keeps its empty state. A settings change can mark
+a dated gap on a populated plot without creating a measurement or explaining
+a change in cache use. Unavailable settings history is named once.
+The panel names provisional live dates actually served and flags incomplete
+records, including missing spans, beside the reading. A missing day gets no
+bar and reads as unavailable, not unmeasured.
 
 Read/write token volume reads the settled compact item-health rows, one per
 UTC date, run and article. Both sides require finite, nonnegative input and
@@ -376,6 +392,11 @@ newest refused run; lost-state claims derived from a fetch failure.
 
 ## Design rationale
 
+The prompt chart keeps room as its own trace so a smaller slot can be told
+apart from a larger prompt. Capacity-specific stacks hid that difference
+behind a panel break. The shared scale also keeps an over-limit prompt
+visible instead of clipping it at the limit.
+
 The hypothetical runner-price panel and its editable controls are permanently
 absent, without a hidden or relocated replacement. This loses hypothetical
 price totals and per-article scenarios, not a real bill. The shared token query,
@@ -399,10 +420,9 @@ Framing is one context line and a compact identity key. Below the plot are only
 the selected UTC day, its recorded-job total and a short selection hint. Full
 dated counts and measured speeds remain in the keyboard/touch day details.
 
-Cache shares stay separate by call because they move independently: between
-2026-11-10 and 2026-11-11 the summary call's cached share fell from 95.4 to
-77.7 percent while the label call's rose from 32.2 to 40.3. The headings identify
-the calls; the same flat fills identify cached and fresh tokens in both.
+Cache shares stay separate by call because they can move independently.
+The headings identify the calls; the same flat fills identify cached and
+fresh tokens in every plot.
 The tooltip and keyboard readout print both shares, prompt tokens and article
 counts. Read/prefill and write/decode keep their respective colours elsewhere
 on Hardware. The memory partition keeps its violet available segment; the

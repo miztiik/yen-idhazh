@@ -14,19 +14,23 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import { describeLiveDays } from '../src/lib/console/explorer/days-read';
+import { createQueryWindow, type PanelQuery } from '../src/lib/console/queries/window';
 import { dropOwnedViews, readAsk, readAskCost } from '../src/lib/data/ask-reader';
 import { configuredCatalog } from '../src/lib/data/configured-catalog';
 import { nodeEngine } from '../src/lib/data/engine';
-import { compactBytes, liveBytes, type Fetcher } from '../src/lib/data/fetched-bytes';
+import { compactBytes, fetchedBytes, liveBytes, type Fetcher } from '../src/lib/data/fetched-bytes';
+import { parseLedgerCatalog, type LedgerCatalog } from '../src/lib/data/ledger-catalog';
 import { readColumns } from '../src/lib/data/ledger-columns';
 import { LIVE_INDEX_STAMP, readLiveIndex, type LiveDayEntry, type LiveIndex } from '../src/lib/data/live-index';
 import { pageKeeper, type EngineOpener } from '../src/lib/data/page-keeper';
+import { panelHandoff } from '../src/lib/data/panel-handoff';
 import { questionReader } from '../src/lib/data/question-reader';
-import { ledgerFolder } from '../src/lib/data/slice-reader';
+import { dataPath, indexPath, ledgerFolder } from '../src/lib/data/slice-reader';
 import type { DateStamp, LedgerName } from '../src/lib/data/slice-shapes';
 import { engineExtensionRepository } from '../src/lib/server/config';
-import { buildRows, type BuiltCell } from './support/ledger-lifecycle';
+import { buildLedger, buildRows, compactIndex, type BuiltCell } from './support/ledger-lifecycle';
 
+const STAGED_PREFIX = 'https://staged.test';
 const COMPACT_PREFIX = 'https://compact.test/repo';
 const LIVE_PREFIX = 'https://live.test/repo';
 const SHA_A = 'a'.repeat(64);
@@ -113,7 +117,7 @@ interface AskedRequest {
 function serveDir(
 	dir: string,
 	prefix: string,
-	mount: 'state' | 'live',
+	mount: 'state' | 'state/live',
 	overrides: Record<string, { status: number; body?: Uint8Array } | 'throw'> = {}
 ): { fetcher: Fetcher; asked: AskedRequest[] } {
 	const asked: AskedRequest[] = [];
@@ -153,6 +157,256 @@ async function captureWarnings<T>(run: () => Promise<T>): Promise<{ result: T; w
 		console.warn = original;
 	}
 }
+
+test.describe('Opted-in panel handoff', () => {
+	const ledger = 'published';
+	const stageDay = '2026-10-30';
+	const archiveDay = '2026-10-31';
+	const liveDay = '2026-11-01';
+	const generated = `${liveDay}T11:50:00Z`;
+	const span = { from: stageDay, to: liveDay, columns: ['covers', 'label'] };
+	const parquetPaths = (source: ReturnType<typeof serveDir>) => source.asked
+		.map(({ path }) => path).filter((path) => path.endsWith('.parquet'));
+	const dayPath = (day: DateStamp) => `published/${day.replaceAll('-', '/')}.parquet`;
+	const monthPath = dataPath(configuredCatalog, ledger, 'monthly', '2026-10');
+	const diskPath = (root: string, key: string) => path.join(root, ...key.split('/'));
+
+	function bind(
+		roots: { staged: string; archive: string; live: string },
+		options: {
+			archiveEnabled?: boolean; liveEnabled?: boolean; archiveCatalog?: LedgerCatalog;
+			maxTailDays?: number; maxFiles?: number; maxBytes?: number;
+		} = {}
+	) {
+		const engine = makeEngine();
+		const staged = serveDir(roots.staged, STAGED_PREFIX, 'state');
+		const archive = serveDir(roots.archive, COMPACT_PREFIX, 'state');
+		const live = serveDir(roots.live, LIVE_PREFIX, 'state/live');
+		const stagedKeeper = pageKeeper(fetchedBytes(STAGED_PREFIX, staged.fetcher), engine.open, configuredCatalog);
+		const archiveKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, archive.fetcher), engine.open, options.archiveCatalog ?? configuredCatalog);
+		const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
+		let registryReads = 0;
+		const reader = panelHandoff(stagedKeeper, {
+			live: options.liveEnabled === false ? undefined : liveKeeper,
+			archive: options.archiveEnabled === false ? undefined : async () => { registryReads++; return archiveKeeper; },
+			maxTailDays: options.maxTailDays ?? 7, maxFiles: options.maxFiles ?? 128, maxBytes: options.maxBytes ?? 10_000_000
+		});
+		return {
+			reader, archive, live, get registryReads() { return registryReads; },
+			release: () => Promise.all([stagedKeeper.release(), archiveKeeper.release(), liveKeeper.release()])
+		};
+	}
+
+	function rootsFor(root: string) {
+		return { staged: path.join(root, 'staged'), archive: path.join(root, 'archive'), live: path.join(root, 'live') };
+	}
+
+	async function stagedReport(root: string) {
+		await buildRows(root, ledger, [{ covers: stageDay, rows: [{ label: 'staged' }] }]);
+	}
+
+	async function liveReport(root: string, compactThrough: DateStamp | null, withStale = false) {
+		const latest = await writeLiveDay(root, ledger, liveDay, [{ label: 'live' }]);
+		const days = withStale
+			? [await writeLiveDay(root, ledger, archiveDay, [{ label: 'stale live' }]), latest]
+			: [latest];
+		writeLiveManifest(root, {
+			generated_at_utc: generated, max_tail_days: 7, ledgers: { [ledger]: { compact_through: compactThrough, days } }
+		});
+		return latest.bytes;
+	}
+
+	async function monthlyBridge(root: string) {
+		await buildLedger(root, {
+			ledger, pinned: archiveDay, days: [{ ago: 1, rows: 1 }, { ago: 0, rows: 1 }],
+			closedMonths: ['2026-10'], columns: { label: 'archive' }
+		});
+		return statSync(diskPath(root, monthPath)).size;
+	}
+
+	for (const failure of [null, 'archive', 'live', 'corrupt archive'] as const) {
+		test(failure ? `${failure} file failure after reach leaves only its own day unavailable`
+			: 'the canonical archive month bridges staged and live days without repeating either day', async ({}, info) => {
+			const roots = rootsFor(info.outputPath('handoff'));
+			await stagedReport(roots.staged);
+			const monthBytes = await monthlyBridge(roots.archive);
+			const liveLength = await liveReport(roots.live, stageDay, true);
+			const bound = bind(roots, { maxFiles: 2, maxBytes: monthBytes + liveLength });
+			try {
+				expect(await bound.reader.reach(ledger)).toMatchObject({ state: 'ok', through: liveDay });
+				expect(parquetPaths(bound.archive)).toEqual([]);
+				expect(parquetPaths(bound.live)).toEqual([]);
+				const missing = failure === 'corrupt archive' ? 'archive' : failure;
+				if (failure === 'archive') unlinkSync(diskPath(roots.archive, monthPath));
+				if (failure === 'corrupt archive') writeFileSync(diskPath(roots.archive, monthPath), Buffer.alloc(monthBytes));
+				if (missing === 'live') unlinkSync(diskPath(roots.live, dayPath(liveDay)));
+				const query = { name: 'handoff', ledger, columns: span.columns, span: 'window', live: true } satisfies PanelQuery;
+				const window = createQueryWindow({ reach: bound.reader.reach, rows: bound.reader.slice });
+				const range = { from: span.from, to: span.to, days: 3, asked: 3 };
+				const { result } = await captureWarnings(() => window.sliceOnce(query, range));
+				const expected = [
+					{ covers: stageDay, label: 'staged' },
+					...(missing === 'archive' ? [] : [{ covers: archiveDay, label: 'archive' }]),
+					...(missing === 'live' ? [] : [{ covers: liveDay, label: 'live' }])
+				];
+				const gap = missing === 'archive' ? archiveDay : liveDay;
+				expect(result).toMatchObject({
+					state: 'ok', rows: expected, through: missing === 'live' ? archiveDay : liveDay,
+					coverage: {
+						served: expected.map(({ covers, label }) => ({ source: label, from: covers, to: covers })),
+						issues: missing === null ? [] : [{
+							source: missing, reason: failure === 'corrupt archive' ? 'file-unreadable' : 'file-missing', from: gap, to: gap
+						}],
+						liveGeneratedAt: missing === 'live' ? null : generated
+					}
+				});
+				expect(parquetPaths(bound.archive)).toEqual([monthPath]);
+				expect(parquetPaths(bound.live)).toEqual([dayPath(liveDay)]);
+				expect(window.heldSlice(query, range)).toBe(missing === null ? result : null);
+				if (missing !== null) {
+					const { result: unreadable } = await captureWarnings(() => bound.reader.slice(ledger, { ...span, from: gap, to: gap }));
+					expect(unreadable).toMatchObject({ state: 'unreachable', at: gap, rows: [], coverage: { served: [] } });
+				}
+			} finally { await bound.release(); }
+		});
+	}
+
+	test('a disabled live source leaves the staged answer alone and never opens the archive', async ({}, info) => {
+		const roots = rootsFor(info.outputPath('disabled'));
+		await stagedReport(roots.staged);
+		const bound = bind(roots, { liveEnabled: false });
+		try {
+			expect(await bound.reader.reach(ledger)).toMatchObject({ state: 'ok', through: stageDay });
+			const answer = await bound.reader.slice(ledger, span);
+			expect(answer).toMatchObject({ state: 'ok', rows: [{ covers: stageDay, label: 'staged' }], through: stageDay });
+			expect(answer).not.toHaveProperty('coverage');
+			expect(bound.registryReads).toBe(0);
+		} finally { await bound.release(); }
+	});
+
+	test('a ledger with no first pack can read a live day when all three archive indexes are absent', async ({}, info) => {
+		const roots = rootsFor(info.outputPath('unpacked'));
+		await liveReport(roots.live, null);
+		const bound = bind(roots);
+		try {
+			expect(await bound.reader.reach(ledger)).toMatchObject({ state: 'ok', first: liveDay, through: liveDay });
+			expect(parquetPaths(bound.live)).toEqual([]);
+			expect(await bound.reader.slice(ledger, span)).toMatchObject({
+				state: 'ok', rows: [{ covers: liveDay, label: 'live' }],
+				coverage: { served: [{ source: 'live', from: liveDay, to: liveDay }], issues: [] }
+			});
+			expect(bound.archive.asked.map(({ status }) => status)).toEqual([404, 404, 404]);
+		} finally { await bound.release(); }
+	});
+
+	for (const failure of ['disabled', 'incomplete', 'wrong-prefix'] as const) {
+		test(`keeps staged readings and no live files when the packed watermark is unverified (${failure})`, async ({}, info) => {
+			const roots = rootsFor(info.outputPath('unverified'));
+			await stagedReport(roots.staged);
+			if (failure === 'incomplete') {
+				await monthlyBridge(roots.archive);
+				unlinkSync(diskPath(roots.archive, indexPath(configuredCatalog, ledger, 'yearly')));
+			}
+			await liveReport(roots.live, archiveDay);
+			const archiveCatalog = failure === 'wrong-prefix' ? parseLedgerCatalog({ families: [{
+				name: 'other', lifecycle_status: 'active', description: 'Other published ledgers', onboarded: stageDay,
+				ledgers: [{ name: ledger, prefix: ['other', ledger], grain: 'raw-and-compact', publish_to_data_explorer: true }]
+			}] }) : undefined;
+			const bound = bind(roots, { archiveEnabled: failure !== 'disabled', archiveCatalog });
+			try {
+				const { result } = await captureWarnings(() => bound.reader.slice(ledger, span));
+				expect(result).toMatchObject({
+					state: 'ok', rows: [{ covers: stageDay, label: 'staged' }], through: stageDay,
+					coverage: { issues: [{ source: 'archive', from: archiveDay, to: liveDay }] }
+				});
+				expect(parquetPaths(bound.archive)).toEqual([]);
+				expect(parquetPaths(bound.live)).toEqual([]);
+				if (archiveCatalog) expect([...bound.archive.asked, ...bound.live.asked]).toEqual([]);
+			} finally { await bound.release(); }
+		});
+	}
+
+	for (const refused of [false, true]) {
+		test(refused ? 'a refused live manifest qualifies the staged and archive answer'
+			: 'an absent live manifest is not a fault and the archive can still bridge', async ({}, info) => {
+			const roots = rootsFor(info.outputPath('no-live-manifest'));
+			await stagedReport(roots.staged);
+			await monthlyBridge(roots.archive);
+			if (refused) {
+				mkdirSync(roots.live, { recursive: true });
+				writeFileSync(path.join(roots.live, 'index.json'), 'not JSON');
+			}
+			const bound = bind(roots);
+			try {
+				const { result } = await captureWarnings(() => bound.reader.slice(ledger, span));
+				expect(result).toMatchObject({
+					state: 'ok', rows: [{ covers: stageDay, label: 'staged' }, { covers: archiveDay, label: 'archive' }],
+					through: archiveDay,
+					coverage: { issues: refused
+						? [{ source: 'live', from: liveDay, to: liveDay, reason: 'index-unavailable' }] : [], liveGeneratedAt: null }
+				});
+			} finally { await bound.release(); }
+		});
+	}
+
+	for (const cap of ['files', 'bytes'] as const) {
+		test(`prices the full remote month and live day before fetching either (${cap} cap)`, async ({}, info) => {
+			const roots = rootsFor(info.outputPath('budget'));
+			await stagedReport(roots.staged);
+			const monthBytes = await monthlyBridge(roots.archive);
+			const liveLength = await liveReport(roots.live, archiveDay);
+			const bound = bind(roots, cap === 'files' ? { maxFiles: 1 } : { maxBytes: monthBytes + liveLength - 1 });
+			try {
+				const { result } = await captureWarnings(() => bound.reader.slice(ledger, span));
+				expect(result).toMatchObject({
+					state: 'ok', rows: [{ covers: stageDay, label: 'staged' }], through: stageDay,
+					coverage: { issues: [
+						{ source: 'archive', from: archiveDay, to: archiveDay, reason: 'budget' },
+						{ source: 'live', from: liveDay, to: liveDay, reason: 'budget' }
+					] }
+				});
+				expect([...parquetPaths(bound.archive), ...parquetPaths(bound.live)]).toEqual([]);
+			} finally { await bound.release(); }
+		});
+	}
+
+	test('the day cap and a coarser yearly pack leave named gaps without serving stale live rows', async ({}, info) => {
+		const roots = rootsFor(info.outputPath('annual'));
+		const stagedThrough = '2025-12-27';
+		const lost = '2025-12-30';
+		const archiveThrough = '2025-12-31';
+		const next = '2026-01-01';
+		await buildRows(roots.staged, ledger, [{ covers: stagedThrough, rows: [{ label: 'staged' }] }]);
+		await buildRows(roots.archive, ledger, [{ covers: archiveThrough, rows: [{ label: 'archive daily' }] }]);
+		const daily = diskPath(roots.archive, dataPath(configuredCatalog, ledger, 'daily', archiveThrough));
+		const yearly = diskPath(roots.archive, dataPath(configuredCatalog, ledger, 'yearly', '2025'));
+		mkdirSync(path.dirname(yearly), { recursive: true });
+		writeFileSync(yearly, readFileSync(daily));
+		writeFileSync(diskPath(roots.archive, indexPath(configuredCatalog, ledger, 'yearly')), JSON.stringify(
+			compactIndex(ledger, 'yearly', [{ covers: '2025', rows: 1, bytes: statSync(yearly).size, lost_days: [lost], set_aside: 2 }])
+		));
+		writeLiveManifest(roots.live, { generated_at_utc: `${next}T01:00:00Z`, max_tail_days: 7, ledgers: {
+			[ledger]: { compact_through: stagedThrough, days: [
+				await writeLiveDay(roots.live, ledger, archiveThrough, [{ label: 'stale live' }]),
+				await writeLiveDay(roots.live, ledger, next, [{ label: 'live' }], 1)
+			] }
+		} });
+		const bound = bind(roots, { maxTailDays: 2 });
+		try {
+			const answer = await bound.reader.slice(ledger, { ...span, from: stagedThrough, to: next });
+			expect(answer).toMatchObject({
+				state: 'ok', rows: [{ covers: stagedThrough, label: 'staged' }, { covers: next, label: 'live' }],
+				lostDays: [lost], setAside: { '2025': 2, [next]: 1 },
+				coverage: { issues: [
+					{ source: 'archive', from: '2025-12-28', to: '2025-12-29', reason: 'bridge-limit' },
+					{ source: 'archive', from: archiveThrough, to: archiveThrough, reason: 'yearly-pack' }
+				] }
+			});
+			expect(parquetPaths(bound.archive)).toEqual([]);
+			expect(parquetPaths(bound.live)).toEqual([dayPath(next)]);
+		} finally { await bound.release(); }
+	});
+});
 
 test.describe('readLiveIndex contract validation', () => {
 	function validPayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -280,7 +534,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 
 		const engine = makeEngine();
 		const compact = serveDir(compactRoot, COMPACT_PREFIX, 'state');
-		const live = serveDir(liveRoot, LIVE_PREFIX, 'live');
+		const live = serveDir(liveRoot, LIVE_PREFIX, 'state/live');
 		const compactKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, compact.fetcher), engine.open, configuredCatalog);
 		const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
 		const question = questionReader(() => compactKeeper, engine.open, () => liveKeeper);
@@ -344,7 +598,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 
 		const engine = makeEngine();
 		const compact = serveDir(compactRoot, COMPACT_PREFIX, 'state');
-		const live = serveDir(liveRoot, LIVE_PREFIX, 'live');
+		const live = serveDir(liveRoot, LIVE_PREFIX, 'state/live');
 		const compactKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, compact.fetcher), engine.open, configuredCatalog);
 		const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
 		try {
@@ -374,7 +628,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 		}
 	});
 
-	test('404 on live/index.json degrades cleanly to compact-only without warnings', async () => {
+	test('404 on state/live/index.json degrades cleanly to compact-only without warnings', async () => {
 		const compactRoot = test.info().outputPath('compact-404');
 		const liveRoot = test.info().outputPath('live-404');
 		await buildRows(compactRoot, 'published', [
@@ -383,7 +637,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 
 		const engine = makeEngine();
 		const compact = serveDir(compactRoot, COMPACT_PREFIX, 'state');
-		const live = serveDir(liveRoot, LIVE_PREFIX, 'live');
+		const live = serveDir(liveRoot, LIVE_PREFIX, 'state/live');
 		const compactKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, compact.fetcher), engine.open, configuredCatalog);
 		const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
 		try {
@@ -413,7 +667,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 		}
 	});
 
-	test('malformed JSON, newer stamp, or non-404 error on live/index.json warns and reports unreachable', async () => {
+	test('malformed JSON, newer stamp, or non-404 error on state/live/index.json warns and reports unreachable', async () => {
 		const compactRoot = test.info().outputPath('compact-bad-live');
 		const liveRoot = test.info().outputPath('live-bad-live');
 		await buildRows(compactRoot, 'published', [
@@ -438,7 +692,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 		for (const [label, override] of badCases) {
 			const engine = makeEngine();
 			const compact = serveDir(compactRoot, COMPACT_PREFIX, 'state');
-			const live = serveDir(liveRoot, LIVE_PREFIX, 'live', { 'index.json': override });
+			const live = serveDir(liveRoot, LIVE_PREFIX, 'state/live', { 'index.json': override });
 			const compactKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, compact.fetcher), engine.open, configuredCatalog);
 			const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
 			try {
@@ -454,6 +708,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 				}, liveKeeper));
 				expect(result, label).toEqual({ state: 'unreachable', ledger: null, at: '2026-11-10', fault: null });
 				expect(warned.join(' '), label).toContain('[ledger]');
+				expect(warned.join(' '), label).toContain('state/live/index.json');
 				expect(live.asked.filter((req) => req.path.endsWith('.parquet')), label).toEqual([]);
 			} finally {
 				await compactKeeper.release();
@@ -477,7 +732,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 
 		const engine = makeEngine();
 		const compact = serveDir(compactRoot, COMPACT_PREFIX, 'state');
-		const live = serveDir(liveRoot, LIVE_PREFIX, 'live');
+		const live = serveDir(liveRoot, LIVE_PREFIX, 'state/live');
 		const compactKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, compact.fetcher), engine.open, configuredCatalog);
 		const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
 		try {
@@ -527,7 +782,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 
 		const engine = makeEngine();
 		const compact = serveDir(compactRoot, COMPACT_PREFIX, 'state');
-		const live = serveDir(liveRoot, LIVE_PREFIX, 'live');
+		const live = serveDir(liveRoot, LIVE_PREFIX, 'state/live');
 		const compactKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, compact.fetcher), engine.open, configuredCatalog);
 		const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
 		try {
@@ -577,7 +832,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 		}
 	});
 
-	test('Refresh drops cached live/index.json and live files so updated live data is fetched cleanly', async () => {
+	test('Refresh drops cached state/live/index.json and live files so updated live data is fetched cleanly', async () => {
 		const compactRoot = test.info().outputPath('compact-refresh');
 		const liveRoot = test.info().outputPath('live-refresh');
 		await buildRows(compactRoot, 'published', [
@@ -593,7 +848,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 
 		const engine = makeEngine();
 		const compact = serveDir(compactRoot, COMPACT_PREFIX, 'state');
-		const live = serveDir(liveRoot, LIVE_PREFIX, 'live');
+		const live = serveDir(liveRoot, LIVE_PREFIX, 'state/live');
 		const opts = {
 			ledgers: ['published'],
 			from: '2026-11-11',
@@ -621,7 +876,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 			ledgers: { published: { compact_through: '2026-11-10', days: [secondEntry] } }
 		});
 
-		// Same session retains cached live/index.json and live file.
+		// Same session retains cached state/live/index.json and live file.
 		expect(await readAsk(firstCompact, opts, firstLive)).toMatchObject({
 			state: 'ok',
 			rows: [{ tag: 'live-v1' }]

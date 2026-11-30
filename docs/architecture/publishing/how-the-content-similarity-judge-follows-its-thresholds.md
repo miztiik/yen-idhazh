@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-11-30
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -104,7 +104,9 @@ by the judging stage and is described under [the known-answer pairs](#the-known-
   its shard owns, writes the verdict file as it goes, and ships a reading of its own
   instrument ([`StorySimilarityRunnerReport`](../../../backend/idhazh/contracts/story_similarity_runner_report.py))
   with the known-answer answers beside it. A shard that stops on its clock
-  leaves the rows it had finished.
+  leaves the rows it had finished. An inference timeout skips only that pair:
+  the log names the shard, digest date and pair key, and the shard tries the next pair
+  unless its own deadline has passed.
 - **File** ([file_pair_verdicts.py](../../../backend/idhazh/stages/file_pair_verdicts.py))
   runs once a night in the collecting job. It files the rows through the ledger door
   and counts the readings the runners shipped. For a merge-floor draw it verifies
@@ -312,7 +314,8 @@ pairs known.
 
 ## What `pair-verdicts` stores
 
-One row for each pair put to the judge, filed under the judged date. Its columns are
+One row for each drawn pair that returned both readings, filed under the judged date.
+Grammar refusals still return readings; request timeouts do not file a row. Its columns are
 declared in
 [story_similarity_pair_verdict.py](../../../backend/idhazh/contracts/story_similarity_pair_verdict.py).
 
@@ -322,12 +325,23 @@ declared in
 | The score | `similarity_score`, `cosine`, `headline`, `scorer_model`, `cosine_weight`. Both scores run from -1 to 1 |
 | The slice | `bucket`, `slice_low`, `slice_high`, `slice_pairs_available`, `slice_pairs_judged`, `slice_pairs_usable`, `sampling_chance` |
 | Raw sampling references | `lower_threshold_in_force`, `upper_threshold_in_force`, unrounded. The latter is the prepared Assembly floor on new draws and the learned upper threshold on legacy draws |
-| The judge | `verdict`, `verdict_swapped`, `readings_agree`, `first_token_margin`, `judge_model`, `prompt_digest`, `grammar_digest`, `decode_seconds`, `judge_temperature`, `grammar_applied`, `first_token_probabilities`, `thinking_spans`, `judge_policy_version` |
+| The judge | `verdict`, `verdict_swapped`, `readings_agree`, `first_token_margin`, `judge_model`, `prompt_digest`, `grammar_digest`, `decode_seconds`, `tokens_in`, `tokens_out`, `judge_temperature`, `grammar_applied`, `first_token_probabilities`, `thinking_spans`, `judge_policy_version` |
 | The tuning | `config_versions`: one JSON text naming each config file the night read and its revision date |
 
 `slice_pairs_judged` is what the draw took and is never recounted: a pair that left no
 row still counts there. `slice_pairs_usable` and `sampling_chance` are filled together,
 by the collecting job.
+
+`tokens_in` and `tokens_out` sum the server's reported request usage in both
+orders, counting both thinking and constrained answer requests when thinking
+is enabled. The answer request sends the original input again with the
+generated reasoning appended; a cached token can therefore be sent again
+without being processed again during prefill. These totals count sent and generated tokens,
+not fresh prefill work or unique tokens. Older rows and rows missing usage on
+any request keep both cells null. Compute mean, median and P90 over non-null
+completed rows, not from seconds or shard totals. Timed-out work instead counts
+toward `pairs_abandoned`; calls already attempted and any usage received remain
+in the judge task's costs.
 
 The runners' readings of their own instruments are not a ledger of their own: the
 review sums them onto the night's `threshold-history` row.
@@ -504,8 +518,9 @@ The plan-time guard counts them. The busiest runner judges
 `ceil(draw / runners) + ceil(known-answer pairs / runners)` pairs. With 150 drawn pairs
 and eight known-answer pairs on eight runners, that is 19 + 1 = 20 pairs. The guard still
 uses 110.98 seconds per pair from the earlier benchmark: an estimate of 2,220 seconds
-against the 10,500-second work window, not a measurement of current Qwen fit. A file that
-does not load stops the night in the planning job, before any runner restores its weights.
+against the [Council work window](llm-council.md#the-clock-a-unit-stops-on-and-the-upload-that-runs-either-way),
+not a measurement of current Qwen fit. A file that does not load stops the night in
+the planning job, before any runner restores its weights.
 
 The judge had never answered UNCLEAR on a real pair when the original set was chosen
 (2026-11-17). The aggregate agreement can move across revisions just because the case
@@ -747,7 +762,7 @@ a night nothing ran from one that ran and lost everything.
 | Identity and meaning | `date`, `run_id`, `scorer_model`, `cosine_weight`, `judge_model`, `judge_policy_version`, `config_versions` |
 | Each threshold, once for `lower_` and once for `upper_` | `threshold_before`, `share_level`, `nights_used`, `usable_pairs_used`, `window_first_date`, `curve_intercept`, `curve_steepness`, `pull_centre`, `pull_spread`, `estimate`, `gap`, `nights_beyond_ignore_range`, `move`, `move_limited_by`, `held_because`, `threshold_after` |
 | The lightly sampled ends | `above_upper_pairs_available`, `above_upper_pairs_usable`, `above_upper_same_story_estimated`, `below_lower_pairs_available`, `below_lower_pairs_usable`, `below_lower_different_story_estimated` |
-| The runners | `runners_expected`, `runners_reported`, `pairs_dealt`, `pairs_valid`, `pairs_agreed`, `pairs_unreadable`, `pairs_refused`, `pairs_timed_out`, `pairs_abandoned`, `disagreement_rate`, `unclear_rate`, `decode_seconds_total`, `decode_seconds_slowest_runner`, `canary_answers` |
+| The runners | `runners_expected`, `runners_reported`, `pairs_dealt`, `pairs_valid`, `pairs_agreed`, `pairs_unreadable`, `pairs_refused`, `pairs_abandoned`, `pairs_timed_out`, `disagreement_rate`, `unclear_rate`, `decode_seconds_total`, `decode_seconds_slowest_runner`, `canary_answers` |
 | Attempt coverage | `sample_status`, `pairs_drawn`, `pairs_returned`, `slice_outcomes` |
 | Draw provenance and near-floor evidence | `draw_sampling`, `merge_floor_support` |
 | Optional Judge advice for a later draw | `judge_feedback` |
@@ -774,10 +789,15 @@ a night nothing ran from one that ran and lost everything.
   `fully_dissimilar` that were not YES. Each is empty when no pair there was usable. With a
   handful of pairs a night they are an alarm and never move a threshold.
 - **The runner columns are sums over the runners that reported.** A runner that never
-  reported is in no sum, so valid, refused, unreadable, timed-out and abandoned pairs
-  still add up to `pairs_dealt` on a night that lost one. `runners_reported` against
-  `runners_expected` says it was lost. The two rates come from the summed counts
-  of completed readings, never from averaging the runners' own rates.
+  reported is in no sum, so the four endings still add up to `pairs_dealt` on a night that
+  lost one, and `runners_reported` against `runners_expected` says it was lost. The two
+  rates come from the summed counts and never from averaging the runners' own rates.
+  `pairs_abandoned` includes both pairs left unstarted by the shard deadline and pairs
+  that timed out during inference. `pairs_timed_out` counts only the second group;
+  it is a subset of `pairs_abandoned`, not another ending. Settlement sums the split
+  over reporting runners only if all of them recorded it. Older rows and attempts
+  without a reported split leave it empty, not zero. A timed-out pair contributes
+  time, but no verdict row, refusal or rate observation.
   `canary_answers` holds the known-answer pairs' answers as one compact JSON text keyed by
   pair id, for example `{"same-1":["YES","YES",0.981023,0.993412,812,2]}`: the answer in
   file order, the answer swapped, the two first-token margins, the file-order call's prompt
@@ -789,7 +809,7 @@ a night nothing ran from one that ran and lost everything.
 - **Sample coverage follows the attempt, not the fit window or runner reports.** Each
   drawn slice keeps its pool, draw count and returned outcomes: agreed YES, NO or UNCLEAR,
   split readings, and refused readings. Drawn minus returned includes missing rows and
-  can be the whole slice. Unreadable, timed-out and abandoned are runner totals, not additional
+  can be the whole slice. Unreadable and abandoned are runner totals, not additional
   slice outcomes. A nonempty batch declined by the ledger is `not_filed`, not zero
   returns. If the draw and this attempt's filed rows cannot be joined, the row says
   `draw_mismatch` and the log names why; the return counts and scores stay empty.
@@ -1111,15 +1131,10 @@ lacks.
 completion exceeded the preset's 22.1-minute read timeout. The judge allows 30
 minutes per inference request without changing the shared preset, startup probes,
 or [Council's job deadline](llm-council.md#design-rationale-the-preamble-is-a-clock-not-a-bigger-bound).
-If a drawn pair's inference POST times out, the runner logs its pair key and
-moves on without a retry or a verdict, even if the first order answered. It
-keeps earlier verdicts and still checks the shard deadline before starting
-another pair. `completed` means it reached the end of its work, not that every
-pair answered. If the deadline prevents another pair from starting, the shard
-stops on the deadline and counts the untouched pairs as abandoned, not timed
-out. Startup, connection failures and known-answer pair handling are unchanged.
-Timed-out POSTs count toward calls and elapsed time; only replies that arrived
-contribute tokens. The timeout count is diagnostic and does not block settlement.
+Both readings are required for a verdict, so a request timeout cannot turn a partial
+answer into evidence. Even if every pair on a shard times out, the shard leaves a
+header-only verdict file and a runner report for settlement. Other transport failures
+on drawn pairs still stop the shard.
 
 **Slices, because the judge's answer changes where it is read.** A single sample of the
 night would spend most of its pairs far below the lower threshold, where the answer is

@@ -146,9 +146,9 @@ test('the packed canary retains length, inferred time, watchlist, negative gap a
 		columns: ['date', 'run_id', 'job', 'shard'], from: reach.first, to: reach.through
 	});
 	expect(hosts.state).toBe('ok');
-	expect(hosts.rows).toHaveLength(15);
+	expect(hosts.rows).toHaveLength(16);
 	expect(new Set(hosts.rows.map((row) =>
-		JSON.stringify([row.date, row.run_id, row.job, row.shard]))).size).toBe(15);
+		JSON.stringify([row.date, row.run_id, row.job, row.shard]))).size).toBe(16);
 	expect(hosts.rows.filter((row) => row.date === '2026-08-20' &&
 		row.run_id === '2026-08-20-2').map((row) => [row.job, row.shard]).sort()).toEqual([
 		['assemble', 0], ['plan', 0], ['work', 0], ['work', 1]
@@ -174,7 +174,7 @@ test('real packed Hardware keeps CPU identity and counts with current and histor
 	expect(hosts.state).toBe('ok');
 	expect(counts.state).toBe('ok');
 	expect(serving.state).toBe('ok');
-	expect([platform.rows.length, hosts.rows.length]).toEqual([11, 11]);
+	expect([platform.rows.length, hosts.rows.length]).toEqual([12, 12]);
 	for (const [answer, query] of [[platform, machine.platformMixQuery],
 		[hosts, machine.articleCostHostsQuery]] as const) {
 		for (const row of answer.rows) {
@@ -209,7 +209,7 @@ test('real packed Hardware keeps CPU identity and counts with current and histor
 	expect(joined.filter(isCaptured).map((job) => job.rate)).toEqual([30]);
 	const historical = joined.find((job) => job.runId === captured.run_id && job.job === 'work' && job.shard === 1);
 	expect(historical?.rate).toBeCloseTo(962 / 83.73, 10);
-	expect(processors(hosts.rows)).toHaveLength(11);
+	expect(processors(hosts.rows)).toHaveLength(12);
 	expect(processors(hosts.rows).some((row) => row.cpu_logical_processors === null)).toBe(true);
 });
 

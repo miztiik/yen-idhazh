@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-11-30
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -88,6 +88,9 @@ which shape a panel reaches for is
   fill from the same zero baseline while under 20:1, falling back to two
   single-series rows on distinct axes past 20:1. Whole-number count plots keep
   integer axis bounds and ticks (`0, 1`, never fractional steps).
+  Summary prompt use, room and slot capacity keep one token scale even when
+  their ranges differ more: equality and zero room have meaning only on the
+  shared axis. Points and the exact readout keep small readings visible.
 - **A panel may carry a shape switch or a grain switch where ONE builder call
   returns every shape it offers.** Never two calls, never a second fetch. That is
   what preserves the reason behind the no-re-shaping rule - two derivations that

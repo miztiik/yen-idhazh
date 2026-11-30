@@ -1124,6 +1124,9 @@ function writeHostFingerprintCanary() {
 			server_prompt_tokens: 950, server_prompt_seconds: 80.65
 		}),
 		probe(date, 1, 'work', 1, EPYC),
+		probe(date, 3, 'judge', 0, XEON, {
+			version: '2026-11-26', pipeline_name: 'council', task_name: 'judge-content-similarity-judge'
+		}),
 		probe(back(1), 1, 'plan', 0, XEON),
 		probe(back(1), 1, 'work', 0, XEON, {
 			server_prompt_tokens: 1300, server_prompt_seconds: 117.74

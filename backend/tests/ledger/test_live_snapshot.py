@@ -180,7 +180,7 @@ def test_builds_uncompacted_tail_deduplicates_attempts_and_preserves_state(
         today="2026-11-12",
     )
 
-    assert result.index_path == out_dir / "live" / "index.json"
+    assert result.index_path == out_dir / "state" / "live" / "index.json"
     assert result.index_path.is_file()
     parsed = LiveIndex.from_json(result.index_path.read_text(encoding="utf-8"))
     assert parsed == result.index
@@ -192,11 +192,11 @@ def test_builds_uncompacted_tail_deduplicates_attempts_and_preserves_state(
     assert record.days[0].rows == 1
     assert record.days[1].rows == 1
 
-    parquet_11 = out_dir / "live" / "published" / "2026" / "11" / "11.parquet"
-    parquet_12 = out_dir / "live" / "published" / "2026" / "11" / "12.parquet"
+    parquet_11 = out_dir / "state" / "live" / "published" / "2026" / "11" / "11.parquet"
+    parquet_12 = out_dir / "state" / "live" / "published" / "2026" / "11" / "12.parquet"
     assert parquet_11.is_file()
     assert parquet_12.is_file()
-    assert not (out_dir / "live" / "published" / "2026" / "11" / "10.parquet").exists()
+    assert not (out_dir / "state" / "live" / "published" / "2026" / "11" / "10.parquet").exists()
 
     # Verify settled rows keep highest attempt (attempt 2 replaced attempt 1).
     settled_11 = ledger.load([parquet_11], model=PublishedRow)
@@ -255,8 +255,8 @@ def test_evicts_newly_compacted_day_on_next_day(tmp_path: Path) -> None:
     record = second.index.ledgers[LedgerName.PUBLISHED]
     assert record.compact_through == "2026-11-11"
     assert [d.covers for d in record.days] == ["2026-11-12"]
-    assert not (out_day2 / "live" / "published" / "2026" / "11" / "11.parquet").exists()
-    assert (out_day2 / "live" / "published" / "2026" / "11" / "12.parquet").is_file()
+    assert not (out_day2 / "state" / "live" / "published" / "2026" / "11" / "11.parquet").exists()
+    assert (out_day2 / "state" / "live" / "published" / "2026" / "11" / "12.parquet").is_file()
 
 
 def test_uncompacted_ledger_builds_live_days_with_null_watermark(tmp_path: Path) -> None:
@@ -279,7 +279,7 @@ def test_uncompacted_ledger_builds_live_days_with_null_watermark(tmp_path: Path)
     record = result.index.ledgers[LedgerName.SEEN]
     assert record.compact_through is None
     assert [d.covers for d in record.days] == ["2026-11-12"]
-    assert (out_dir / "live" / "seen" / "2026" / "11" / "12.parquet").is_file()
+    assert (out_dir / "state" / "live" / "seen" / "2026" / "11" / "12.parquet").is_file()
 
 
 def test_max_tail_days_bounds_scanned_days_when_gardener_is_behind(tmp_path: Path) -> None:
@@ -316,8 +316,8 @@ def test_max_tail_days_bounds_scanned_days_when_gardener_is_behind(tmp_path: Pat
     record = result.index.ledgers[LedgerName.PUBLISHED]
     assert record.compact_through == "2026-11-02"
     assert [d.covers for d in record.days] == ["2026-11-11", "2026-11-12"]
-    assert not (out_dir / "live" / "published" / "2026" / "11" / "10.parquet").exists()
-    assert not (out_dir / "live" / "published" / "2026" / "11" / "09.parquet").exists()
+    assert not (out_dir / "state" / "live" / "published" / "2026" / "11" / "10.parquet").exists()
+    assert not (out_dir / "state" / "live" / "published" / "2026" / "11" / "09.parquet").exists()
 
 
 def test_unreadable_raw_file_increments_set_aside_while_readable_rows_settle(
@@ -351,7 +351,7 @@ def test_unreadable_raw_file_increments_set_aside_while_readable_rows_settle(
     assert record.days[0].rows == 1
     assert record.days[0].set_aside == 1
     assert corrupt_12.is_file()
-    assert not (out_dir / "live" / "published" / "2026" / "11" / "11.parquet").exists()
+    assert not (out_dir / "state" / "live" / "published" / "2026" / "11" / "11.parquet").exists()
 
 
 def test_planner_ledger_settles_in_isolated_temp_dir_without_touching_raw_source(
@@ -385,7 +385,7 @@ def test_planner_ledger_settles_in_isolated_temp_dir_without_touching_raw_source
     assert day_entry.set_aside == 1
 
     output_parquet = (
-        out_dir / "live" / "feed-ingest-plan" / "plan-runs" / "2026" / "10" / "21.parquet"
+        out_dir / "state" / "live" / "feed-ingest-plan" / "plan-runs" / "2026" / "10" / "21.parquet"
     )
     assert output_parquet.is_file()
     out_bytes = output_parquet.read_bytes()
@@ -429,5 +429,5 @@ def test_compact_through_respects_monthly_and_yearly_indexes(tmp_path: Path) -> 
     record = result.index.ledgers[LedgerName.PUBLISHED]
     assert record.compact_through == "2026-10-31"
     assert [d.covers for d in record.days] == ["2026-11-01"]
-    assert not (out_dir / "live" / "published" / "2026" / "10" / "31.parquet").exists()
-    assert (out_dir / "live" / "published" / "2026" / "11" / "01.parquet").is_file()
+    assert not (out_dir / "state" / "live" / "published" / "2026" / "10" / "31.parquet").exists()
+    assert (out_dir / "state" / "live" / "published" / "2026" / "11" / "01.parquet").is_file()

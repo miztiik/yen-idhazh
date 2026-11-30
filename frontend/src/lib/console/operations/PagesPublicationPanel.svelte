@@ -8,7 +8,7 @@
 	import { daysInWindow, type TimeWindow } from '$lib/charts/viewport';
 	import Panel from '$lib/components/Panel.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
-	import { evidenceOf, rowsOf, stateOf } from '$lib/console/voices/record';
+	import { evidenceOf, rowsOf, stateOf, unavailableDaysOf } from '$lib/console/voices/record';
 	import { clockUtc, longDate } from '$lib/format';
 	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
 	import { utcTime } from './gardener-activity';
@@ -37,13 +37,11 @@
 
 	const calendar = $derived(viewport === null ? [] : daysInWindow(viewport));
 	const parsed = $derived(parsePagesRuns(rowsOf(reading.answer)));
-	const lostDays = $derived(
-		reading.answer !== 'pending' && 'lostDays' in reading.answer ? reading.answer.lostDays : []
-	);
+	const unavailableDays = $derived(unavailableDaysOf(reading.answer, calendar));
 	const panelState = $derived(viewport === null ? 'loading' : stateOf(reading.answer));
 	const readable = $derived(panelState === 'ready' || panelState === 'quiet');
 	const notes = $derived(evidenceOf(reading.answer, reading.range));
-	const activity = $derived(pagesActivity(parsed.byDay, calendar, lostDays, hovered));
+	const activity = $derived(pagesActivity(parsed.byDay, calendar, unavailableDays, hovered));
 	const plotWidth = $derived(chartWidth(measured, knobs.chart_width));
 	const geometry = $derived(
 		!readable || activity.totals.total === 0

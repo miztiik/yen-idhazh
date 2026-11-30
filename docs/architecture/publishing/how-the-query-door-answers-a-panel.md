@@ -1,14 +1,14 @@
 # How the query door answers a panel
 
-**Last Updated**: 2026-11-25
+**Last Updated**: 2026-11-30
 
 The query door is the one module a console panel calls to read a committed
 ledger: `slice()` for rows and `ledgerReach()` for how far a ledger reaches, both
 in `frontend/src/lib/data/ledger.ts`, in a reader's browser.
 A page built at build time calls its twin, `sliceFromDisk()` in
-`frontend/src/lib/server/ledger-disk.ts`, over the same files on disk. Both run
-one reader, so a build-time page and a browser panel asking for the same span get
-the same rows. Why a panel reads through one module at all is rule 4 of
+`frontend/src/lib/server/ledger-disk.ts`, over the same files on disk. Ordinary panels and build-time readers use the same
+compact reader. An [opted-in panel](#the-packed-to-live-handoff) can also read a
+bounded recent tail. Why a panel reads through one module at all is rule 4 of
 [how-a-console-chart-gets-its-data.md](../../concepts/console-design/how-a-console-chart-gets-its-data.md).
 This page is what the door does.
 
@@ -173,6 +173,43 @@ keeps it (next section). A data file is asked for with `?v=<rows>-<bytes>` from
 its entry: a compact file is written once, so the browser may keep it for as long
 as that version names it. A year file read by byte range is asked for at that
 address with one more part, `read`, which no earlier read used.
+
+### The packed-to-live handoff
+
+A panel must opt in and name a registered `raw-and-compact` ledger consented
+for publication. With no live destination configured, the panel reads staged
+files as before. If the archive is enabled, one validated registry read per
+browser read session must confirm the same ledger, prefix and consent before
+either remote source can supply data. The Data explorer's written questions
+still use their own registered source and do not use this handoff.
+
+1. The site's indexes own every staged date through their watermark, including
+   empty and lost dates. The reader does not use a remote copy to repair a
+   historical hole. An incomplete staged index set cannot establish a handoff.
+2. The archive's three named indexes establish which later days are already
+   packed. Only dates overlapping the request and the newest
+   `ledger.live_max_tail_days` through that watermark can be read from the archive.
+   The coarsest index owns each day, but a row-bearing full-year pack is never
+   fetched from the archive. A month that overlaps staged history contributes
+   only its archive-owned days.
+3. Live contributes only days listed in the validated snapshot after both packed
+   watermarks. An absent live manifest is not a failure. A refused manifest
+   leaves its tail unverified. If the archive is disabled, staged coverage must
+   account for any packed dates claimed by the manifest. An enabled archive that
+   cannot verify packed coverage leaves the newer tail unavailable. A ledger
+   with all three archive indexes absent can start from live only when neither
+   the site nor the manifest claims compaction.
+
+Reach reads only indexes. It describes the dates the panel can ask for, not
+the files it has received. A slice prices the distinct remote files at their
+full indexed size against the existing explorer file and byte limits before
+fetching any of them. Remote bytes, never repository URLs, are registered in
+the engine. If a file fails, usable siblings still answer and the panel names
+the gap and its source. A failed read without matching rows is unavailable,
+not quiet. The result names the dates actually covered by each source, adds
+the snapshot's UTC generation time only if live dates were served, and keeps
+lost days separate from unread files and files set aside by the packer. A
+partial answer is not kept as a completed window.
 
 ## What a page keeps
 

@@ -1644,12 +1644,12 @@ def file_serving_fixture_rows(state: Path, *, late: bool = False) -> int:
             (YESTERDAY, 1, 1, 1, False, 8000, 10.0),  # A null link cannot replace a legacy pair.
         ]
     )
+    stored = ledger.load_stored_days(
+        state, LedgerName.HOST_FINGERPRINT,
+        {day for day, *_ in observations}, model=HostFingerprintRow,
+    )
     hosts = {
-        (held.identity.run_id, held.identity.shard): held.identity
-        for held in ledger.load_stored_days(
-            state, LedgerName.HOST_FINGERPRINT,
-            {day for day, *_ in observations}, model=HostFingerprintRow,
-        )
+        (held.identity.run_id, held.identity.shard): held.identity for held in stored
         if held.identity.job == ServerJob.WORK or (
             held.identity.pipeline_name == DIGEST_PIPELINE and held.identity.task_name == "work"
         )
@@ -1671,7 +1671,30 @@ def file_serving_fixture_rows(state: Path, *, late: bool = False) -> int:
         ledger.persist(
             state, [row], ledger=LedgerName.TASK_PERFORMANCE, covers=day, identity=identity
         )
-    return len(observations)
+    if late:
+        return len(observations)
+    for held in stored:
+        host = held.identity
+        if host.pipeline_name != "council" or host.task_name != "judge-content-similarity-judge":
+            continue
+        identity = WriterIdentity.for_pipeline_task(
+            run_id=host.run_id, attempt=host.attempt, shard=host.shard, git_sha=FIXTURE_SHA,
+            pipeline_name="council", task_name="serve-content-similarity-judge", producer=PRODUCER,
+        )
+        row = TaskPerformanceRow.model_validate({
+            "version": TaskPerformanceRow.schema_version(), "date": DATE, "run_id": host.run_id,
+            "shard": host.shard, "pipeline_name": identity.pipeline_name,
+            "task_name": identity.task_name, "task_kind": "model-serving", "outcome": "success",
+            "subject_id": "canary", "host_unit_id": host.unit_id,
+            "server_prompt_tokens": 400, "server_prompt_seconds": 10,
+            "server_generation_tokens": 120, "server_generation_seconds": 30,
+            "server_context_peak_tokens": 488,
+        })
+        ledger.persist(
+            state, [row], ledger=LedgerName.TASK_PERFORMANCE, covers=DATE, identity=identity
+        )
+        return len(observations) + 1
+    raise ValueError("the serving canary has no Council judge host")
 
 
 def _staged_days(root: Path) -> dict[str, list[Path]]:

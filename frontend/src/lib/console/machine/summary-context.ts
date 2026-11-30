@@ -1,10 +1,9 @@
 /** How much of each recorded slot did summary prompts use on each UTC day? */
+import type { SeriesInput } from '../../charts/d3/dateSeries';
 import type { Row } from '../../data/ledger';
 import { finiteCell } from '../rates';
 
 const UPPER_PROMPT_PERCENTILE = 0.9;
-export const CONTEXT_CAPACITY_TOKEN = '--chart-marker';
-export const CONTEXT_PROMPT_TOKEN = '--chart-measure';
 
 interface SlotReading {
 	capacity: number;
@@ -12,6 +11,15 @@ interface SlotReading {
 	room: number;
 	measured: number;
 }
+
+type ContextLine = Pick<SeriesInput, 'label' | 'token' | 'marker' | 'lineStyle'> & {
+	key: Exclude<keyof SlotReading, 'measured'>;
+};
+export const CONTEXT_LINES: readonly ContextLine[] = [
+	{ key: 'used', label: 'Prompt used (p90)', token: '--chart-context-used', marker: 'filled' },
+	{ key: 'room', label: 'Room before reply', token: '--chart-context-room', marker: 'open' },
+	{ key: 'capacity', label: 'Slot capacity', token: '--chart-context-limit', lineStyle: 'step-guide' }
+];
 
 export interface ContextDay {
 	date: string;
@@ -63,19 +71,29 @@ export function summaryContext(rows: readonly Row[], calendar: readonly string[]
 	return { days, prompts, cut, peak, measured };
 }
 
-/** Keep capacities separate while holding the same date slots in every plot. */
-export function summaryContextBands(days: readonly ContextDay[]) {
-	const sizes = [...new Set(days.flatMap(({ slots }) => slots.map(({ capacity }) => capacity)))].sort((a, b) => a - b);
-	return sizes.map((capacity) => ({
-		capacity,
-		days: days.map(({ date, slots, recorded, measured }) => {
-			const slot = slots.find((reading) => reading.capacity === capacity) ?? null;
-			return {
-				date, slot, recorded, measured,
-				used: slot === null ? null : Math.min(slot.used, capacity),
-				left: slot === null ? null : Math.max(0, slot.room),
-				excess: slot === null ? null : Math.max(0, -slot.room)
-			};
-		})
-	}));
+/** A mixed day has separate points, not a weighted limit or an invented cutover. */
+export function summaryContextSeries(days: readonly ContextDay[]): SeriesInput[] {
+	type SlotPoint = { date: string; slot: SlotReading | null; columnOffset?: number };
+	const mixed = new Map<number, SlotPoint[]>();
+	for (const { date, slots } of days) {
+		if (slots.length < 2) continue;
+		for (const [index, slot] of slots.entries()) {
+			const points = mixed.get(slot.capacity) ?? [];
+			points.push({ date, slot, columnOffset: (index + 0.5) / slots.length - 0.5 });
+			mixed.set(slot.capacity, points);
+		}
+	}
+	const single = days.map(({ date, slots }) => ({ date, slot: slots.length === 1 ? slots[0] : null }));
+	return CONTEXT_LINES.flatMap(({ key, ...line }): SeriesInput[] => {
+		const points = (readings: readonly SlotPoint[]) =>
+			readings.map(({ slot, ...point }) => ({
+				...point, value: slot === null ? null : key === 'room' ? Math.max(0, slot.room) : slot[key]
+			}));
+		return [
+			{ ...line, points: points(single) },
+			...[...mixed].map(([capacity, readings]): SeriesInput => ({
+				...line, label: `${line.label} (${capacity})`, lineStyle: 'points', points: points(readings)
+			}))
+		];
+	});
 }

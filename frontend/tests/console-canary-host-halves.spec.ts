@@ -61,9 +61,9 @@ test('Hardware and the audit prefer one paired observation and keep hosts withou
 		version: '2026-11-26', run_id: `${TODAY}-2`, task_name: 'work',
 		server_prompt_tokens: null, server_prompt_seconds: null,
 	}));
-	expect(serving.rows).toHaveLength(4);
+	expect(serving.rows).toHaveLength(5);
 	const jobs = fleetJobs(hosts.rows, serving.rows);
-	expect(jobs).toHaveLength(15);
+	expect(jobs).toHaveLength(16);
 	expect(fleetJobs(hosts.rows)).toHaveLength(jobs.length);
 	const work = (run: string) => jobs.filter((job) => job.runId === run &&
 		(job.taskName ?? job.job) === 'work').sort((a, b) => a.shard! - b.shard!);
@@ -71,6 +71,9 @@ test('Hardware and the audit prefer one paired observation and keep hosts withou
 	expect(work(`${YESTERDAY}-1`).map((job) => job.rate)).toEqual([1300 / 117.74, 860 / 78.18]);
 	expect(work(`${TODAY}-1`).map((job) => job.rate)).toEqual([null, null]);
 	expect(work(`${EARLIER}-1`).map((job) => job.rate)).toEqual([null, null]);
+	expect(jobs.find((job) => job.pipelineName === 'council')).toMatchObject({
+		rate: null, councilSpeed: { prefill: 40, generation: 4 }
+	});
 
 	const audit = [
 		'import json, sys',
@@ -134,7 +137,7 @@ test('the Explorer host view hides the retired timer and preserves saved through
 		expect(columns).toEqual(expect.arrayContaining(['model_load_ms', 'server_prompt_tokens', 'server_prompt_seconds']));
 		expect(columns).not.toContain('job_seconds');
 		const rows = await engine.rows('SELECT * FROM "host-fingerprint" ORDER BY covers, run_id, shard', []);
-		expect(rows.map(row => row.covers)).toEqual(Array(7).fill(TODAY));
+		expect(rows.map(row => row.covers)).toEqual(Array(8).fill(TODAY));
 		expect(rows.every(row => !Object.hasOwn(row, 'job_seconds'))).toBe(true);
 		await expect(engine.rows('SELECT job_seconds FROM "host-fingerprint"', [])).rejects.toThrow(/job_seconds/);
 		const current = { cpu_model: expect.any(String), prompt_tokens_per_second: 30, jobs: 1 };

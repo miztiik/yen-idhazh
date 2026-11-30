@@ -1,6 +1,6 @@
 # How the query door answers a written question
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-11-30
 
 The Data explorer runs one operator-written, read-only DuckDB statement over the tables that SQL names. Repository tables use selected UTC days; local Parquet tables do not. The statement sees views, not repository addresses.
 
@@ -47,11 +47,11 @@ name can be copied without changing SQL or running a question.
 
 The explorer reads `config/ledgers.json` and compact output under `state/compact/` from the committed `ledger.archive_base_url` in `config/idhazh.json`. A nonempty value is its sole compact source, including recent packed days. An explicitly empty value chooses the site or local fixture source. A repository failure never falls back to a site copy. Ordinary [panel reads](how-the-query-door-answers-a-panel.md) keep their staged source.
 
-When `ledger.live_base_url` is nonempty (and offline fixture mode has not disabled remote sources via empty `__ARCHIVE_BASE_URL__`), the explorer also creates a session-scoped live keeper (`liveBytes` in `fetched-bytes.ts`) rooted at `<live_base_url>/live/`. It fetches `live/index.json` once per session and reads uncompacted daily Parquet snapshots from `live/<prefix>/<YYYY>/<MM>/<DD>.parquet` using `cache: 'no-store'` and version token `<rows>-<bytes>-<sha256[:8]>`. `asset-base.js` adds `liveOrigins()` to `connect-src`. See [live telemetry snapshots](live-telemetry.md) for the publisher and branch layout.
+When `ledger.live_base_url` is nonempty (and offline fixture mode has not disabled remote sources via empty `__ARCHIVE_BASE_URL__`), the explorer also creates a session-scoped live keeper (`liveBytes` in `fetched-bytes.ts`) rooted at `<live_base_url>/state/live/`. It fetches `state/live/index.json` once per session and reads uncompacted daily Parquet snapshots from `state/live/<prefix>/<YYYY>/<MM>/<DD>.parquet` using `cache: 'no-store'` and version token `<rows>-<bytes>-<sha256[:8]>`. `asset-base.js` adds `liveOrigins()` to `connect-src`. See [live telemetry snapshots](live-telemetry.md) for the publisher and branch layout.
 
 The registry parser produces one immutable catalog per session. [Explorer consent](../contracts/ledger-registry.md#explorer-consent-and-its-runtime-catalog) controls both the offered names and every request. A registered name without consent is refused before its indexes are read. Consent does not promise packed data. Build-time publication membership does not decide explorer membership.
 
-Refresh fences old page results, ends the old reader session, drops its owned views and releases its compact and live files, imports and cached indexes (including `live/index.json`). It then fetches a fresh registry and starts a new reader. Registry, compact indexes, live manifest and Parquet files use `cache: 'no-store'`; a changed file with unchanged row count and byte length is fetched again. Refresh may describe columns, but never runs the operator's SQL. Press Run explicitly.
+Refresh fences old page results, ends the old reader session, drops its owned views and releases its compact and live files, imports and cached indexes (including `state/live/index.json`). It then fetches a fresh registry and starts a new reader. Registry, compact indexes, live manifest and Parquet files use `cache: 'no-store'`; a changed file with unchanged row count and byte length is fetched again. Refresh may describe columns, but never runs the operator's SQL. Press Run explicitly.
 
 Repository files (both compact and live) are fetched as buffers. The engine receives only names it minted for those buffers, never repository URLs. Source addresses come only from committed configuration, not fetched text or an environment destination.
 
@@ -63,9 +63,9 @@ The [compact index](../contracts/persistence.md#what-an-index-entry-says) carrie
 
 `filesFor()` chooses the coarsest packed file covering each UTC day, once: year, month, then day. It does not probe directories, list an API or discover raw writer files.
 
-When a live keeper is active and the query references at least one repository ledger, the planner fetches and validates `live/index.json` through `readLiveIndex()` (`live-index.ts`, bound to `LiveIndex` by `backend/tests/contracts/test_frontend_index_shapes.py`):
+When a live keeper is active and the query references at least one repository ledger, the planner fetches and validates `state/live/index.json` through `readLiveIndex()` (`live-index.ts`, bound to `LiveIndex` by `backend/tests/contracts/test_frontend_index_shapes.py`):
 
-- HTTP `404` on `live/index.json` degrades cleanly to compact-only with zero warning (the live branch may not exist yet).
+- HTTP `404` on `state/live/index.json` degrades cleanly to compact-only with zero warning (the live branch may not exist yet).
 - Malformed JSON, an unsupported or newer stamp, schema violations or non-404 fetch errors log a `[ledger]` warning and report `unreachable` rather than hiding corruption.
 - Compact always owns every day `<= compact_through`. Live owns only days `d` in `[from, to]` where `entry.rows > 0` and `(compact_through === null || d > compact_through)`, preventing duplicate rows when compaction advances before the live branch refreshes.
 - A consented ledger with no compact folder yet (`compact_through === null`) answers queries and supplies its column schema from its live days instead of failing as `missing`.

@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-11-30
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -280,7 +280,7 @@ an hourly UTC schedule (`50 * * * *`), or via manual dispatch.
 
 The job reads `state/compact/` and bounded tail days under `state/raw/`
 (`ledger.live_max_tail_days`), builds settled daily Parquet snapshots and a
-validated `live/index.json` in a temporary directory, skips pushing when the
+validated `state/live/index.json` in a temporary directory, skips pushing when the
 remote snapshot payload is unchanged, and otherwise commits one parentless tree
 and pushes with `--no-thin --force-with-lease` to `ledger.live_branch`
 (refusing `main` and the remote default branch). Pushes with the default

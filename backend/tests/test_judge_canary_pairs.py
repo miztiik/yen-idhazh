@@ -191,9 +191,8 @@ def test_a_reading_outside_the_grammar_is_stored_as_null_and_logged_as_refused(
     assert warnings_of(caplog)[-1].endswith("canary=same-1 expected=YES answered=refused,refused")
 
 
-@pytest.mark.parametrize("error", [RuntimeError, TimeoutError])
 def test_a_call_that_raises_stores_nothing_for_its_pair_and_the_rest_go_on(
-    caplog: pytest.LogCaptureFixture, error: type[Exception],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """This runs before the night's own pairs, so one pair's fault must not cost the night.
 
@@ -206,7 +205,7 @@ def test_a_call_that_raises_stores_nothing_for_its_pair_and_the_rest_go_on(
     def transport(_body: dict[str, Any]) -> Completion:
         calls.append(len(calls))
         if len(calls) == 3:
-            raise error("the server did not reply")
+            raise RuntimeError("the server dropped the connection")
         return parse_completion(next(perfect).decode("utf-8"))
 
     with caplog.at_level(logging.ERROR, logger="idhazh"):
@@ -351,6 +350,19 @@ def test_no_runner_having_judged_a_pair_leaves_the_text_empty_and_never_an_empty
     assert canary_answers_text({}) is None
 
 
+def test_nightly_timeout_count_requires_the_split_from_each_reporting_runner() -> None:
+    newer = a_runner(0, {})
+    older = a_runner(1, {})
+    for row in (newer, older):
+        assert row.pairs_timed_out is None
+    with_split = StorySimilarityRunnerReport.model_validate(
+        newer.model_dump() | {"pairs_timed_out": 0}
+    )
+
+    assert runner_columns([with_split], expected_shards=2)["pairs_timed_out"] == 0
+    assert runner_columns([with_split, older], expected_shards=2)["pairs_timed_out"] is None
+
+
 def test_a_pair_two_runners_both_answered_keeps_the_lower_runners_and_says_so(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -438,8 +450,7 @@ def test_four_runners_ship_their_share_and_the_night_names_every_pair_exactly_on
             pairs_agreed=0,
             pairs_unreadable=0,
             pairs_refused=0,
-            pairs_timed_out=int(runner == 0),
-            pairs_abandoned=int(runner != 0),
+            pairs_abandoned=1,
             canary_answers=report.answers,
         )
         metrics_sink.ship_judge_metrics(
@@ -461,8 +472,7 @@ def test_four_runners_ship_their_share_and_the_night_names_every_pair_exactly_on
 
     (filed,) = load_threshold_history(state, [date])
     assert reviewed.filed and filed == reviewed.row
-    assert (filed.runners_reported, filed.pairs_abandoned, filed.pairs_timed_out) == (4, 3, 1)
-    assert filed.pairs_returned == 0
+    assert (filed.runners_reported, filed.pairs_abandoned, filed.pairs_returned) == (4, 4, 0)
     assert filed.canary_expectations is not None
     assert json.loads(filed.canary_expectations) == {pair.id: pair.expected.value for pair in PAIRS}
     assert filed.canary_answers is not None

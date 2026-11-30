@@ -59,7 +59,7 @@ from idhazh.contracts.knobs.gardener import (
     TaskPolicy,
     Window,
 )
-from idhazh.contracts.knobs.models import ModelsConfig
+from idhazh.contracts.knobs.models import ModelEntry, ModelsConfig
 from idhazh.contracts.knobs.windows import months_a_window_can_touch
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgerEntry, LedgersConfig
@@ -68,7 +68,7 @@ from idhazh.contracts.sources import Sources
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.watchlist import Watchlist
 from idhazh.llm.server import SETTING_KEYS, refuse_a_sampling_key_a_route_sets
-from idhazh.llm.server_flags import interpret_server_flags
+from idhazh.llm.server_flags import interpret_server_flags, overlay_server_flags
 from idhazh.source_classification import bind_source_classification
 
 REPO_ROOT: Final = Path(__file__).resolve().parents[2]
@@ -186,6 +186,15 @@ def load_models(config_dir: Path, models_file: str) -> ModelsConfig:
     return parse_models(named, (config_dir / named).read_text(encoding="utf-8"))
 
 
+def model_with_server_overrides(
+    model: ModelEntry, overrides: Mapping[str, int] | None,
+) -> ModelEntry:
+    """Copy the served entry for one judge without mutating its shared preset."""
+    if not overrides:
+        return model
+    return model.model_copy(update={"server": overlay_server_flags(model.server, overrides)})
+
+
 def refuse_a_trial_case_named_for_a_claimed_root(app: AppConfig) -> None:
     """A case slug may not reuse a child of `state/` owned by a ledger."""
     from idhazh.ledger.paths import claimed_roots
@@ -244,12 +253,12 @@ def load_judge_declarations(
     return declarations
 
 
-def judge_models_file(council: CouncilConfig, name: str) -> str | None:
-    """Refuse a selected judge with a missing, invalid or inapplicable model pointer."""
+def judge_model_source(council: CouncilConfig, name: str) -> JudgeModelSource:
+    """Read model settings from this selected judge's declaration, not a peer's."""
     declaration = council.declaration(name)
     relative = f"judges/{name}.json"
     if council.config_dir is None and not declaration.runs_model:
-        return None
+        return JudgeModelSource()
     try:
         if council.config_dir is None:
             raise ValueError("a model-running judge needs its own config directory")
@@ -261,11 +270,14 @@ def judge_models_file(council: CouncilConfig, name: str) -> str | None:
         )
         if declaration.runs_model and source.models_file is None:
             raise ValueError("models_file is required for a model-running judge")
-        if not declaration.runs_model and "models_file" in raw:
-            raise ValueError("models_file is not allowed for a model-free judge")
-        return source.models_file
+        if not declaration.runs_model and source.model_fields_set:
+            supplied = ", ".join(sorted(source.model_fields_set))
+            raise ValueError(f"{supplied} not allowed for a model-free judge")
+        return source
     except (OSError, ValueError) as error:
-        raise JudgeRefusalError(name, f"config/{relative} models_file is refused") from error
+        raise JudgeRefusalError(
+            name, f"config/{relative} model settings are refused: {error}",
+        ) from error
 
 
 def load(config_dir: Path = DEFAULT_CONFIG_DIR, *, models_file: str | None = None) -> Settings:
@@ -317,6 +329,14 @@ def load(config_dir: Path = DEFAULT_CONFIG_DIR, *, models_file: str | None = Non
     from idhazh.telemetry.host_control import memory_override
 
     return with_memory_profiling_override(settings, memory_override())
+
+
+def with_model_server_overrides(settings: Settings, overrides: Mapping[str, int]) -> Settings:
+    """Apply a judge's launch flags without changing the preset or its digest."""
+    entry = model_with_server_overrides(settings.models.summarizer, overrides)
+    if entry is settings.models.summarizer:
+        return settings
+    return replace(settings, models=settings.models.model_copy(update={"summarizer": entry}))
 
 
 def with_memory_profiling_override(settings: Settings, override: bool | None) -> Settings:

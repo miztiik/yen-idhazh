@@ -1,7 +1,7 @@
 """Does a runner's reading survive the trip to the collecting job, and does its funnel close?
 
 Two questions, and they are separate. The reading has to make the trip through the CSV file a
-runner ships and back with every cell intact, and the five endings a pair can have must add up
+runner ships and back with every cell intact, and the four endings a pair can have must add up
 to what the runner was dealt.
 
 What none of this can settle is whether the figures are true. The stage that fills the reading,
@@ -33,10 +33,10 @@ FIXTURES = CONTRACT_FIXTURES_DIR / "story-similarity-runner-report"
 
 A_NIGHT = "2026-09-19"
 
-#: The five endings a pair the runner was dealt can have. Named here because the
+#: The four endings a pair the runner was dealt can have. Named here because the
 #: test below adds one to each in turn, which is what says every term is in the
 #: identity rather than three of them and a spare column.
-ENDINGS = ("pairs_valid", "pairs_refused", "pairs_unreadable", "pairs_timed_out", "pairs_abandoned")
+ENDINGS = ("pairs_valid", "pairs_refused", "pairs_unreadable", "pairs_abandoned")
 
 
 def a_runner(name: str) -> StorySimilarityRunnerReport:
@@ -58,11 +58,12 @@ def test_a_runners_reading_round_trips_through_the_file_it_ships() -> None:
 
 @pytest.mark.parametrize("ending", ENDINGS)
 def test_a_runner_cannot_report_a_funnel_that_does_not_close(ending: str) -> None:
-    """Every pair dealt has exactly one ending.
+    """The oracle: every pair dealt has exactly one of four endings.
 
     One more of any ending than the runner was dealt is a reading whose rates would
     be shares of a denominator that means nothing, so the reading is refused rather
-    than shipped. Driven once per ending to catch any term left out of the sum.
+    than shipped. Driven once per ending, because a validator that checked three of
+    them would pass a test that checked only the fourth.
     """
     payload: dict[str, Any] = a_runner("a-runner-that-read-its-pairs").model_dump(mode="json")
 
@@ -156,11 +157,19 @@ def test_a_runner_cannot_claim_a_known_answer_another_runner_gave() -> None:
         a_runner_with_known_answers(runner=3)
 
 
-def test_a_legacy_report_without_newer_columns_is_still_readable() -> None:
+def test_an_old_report_can_omit_newer_columns() -> None:
     row = a_runner("a-runner-that-read-its-pairs")
     omitted = {"canary_answers", "pairs_timed_out"}
     cells = {name: cell for name, cell in row.csv_row().items() if name not in omitted}
 
     assert row.canary_answers is None
-    assert row.pairs_timed_out == 0
+    assert row.pairs_timed_out is None
     assert StorySimilarityRunnerReport.from_csv_row(cells) == row
+
+
+def test_timeout_count_cannot_exceed_abandoned_pairs() -> None:
+    row = a_runner("a-runner-that-read-its-pairs")
+    with pytest.raises(ValidationError, match="pairs_timed_out cannot exceed pairs_abandoned"):
+        StorySimilarityRunnerReport.model_validate(
+            row.model_dump() | {"pairs_timed_out": row.pairs_abandoned + 1}
+        )

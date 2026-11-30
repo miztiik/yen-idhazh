@@ -28,6 +28,7 @@ from typing import Final, get_args
 import pytest
 from support.paths import REPO_ROOT, read_text
 
+from idhazh.contracts.call_cost import CallKind
 from idhazh.contracts.console_band import RouteId
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.feed_health import FeedHealthRow
@@ -226,3 +227,12 @@ def test_every_request_the_item_ledger_names_carries_its_reading_speed_column() 
         assert f"{name}_prefill_tokens_per_s" in columns, (
             f"{name} carries no reading-speed column to pair with"
         )
+
+
+def test_prompt_cache_call_kinds_match_the_item_ledger_contract() -> None:
+    """Every recorded kind is classified, without substituting a slot name."""
+    text = read_text(CONSOLE / "machine" / "prompt-reuse.ts")
+    calls = re.search(r"^export const PROMPT_CALLS = \[(.*?)\n\] as const;", text, re.M | re.S)
+    assert calls is not None
+    drawn = re.findall(r"\bkind: '([a-z_]+)'", calls[1])
+    assert sorted(drawn) == sorted(kind.value for kind in CallKind)

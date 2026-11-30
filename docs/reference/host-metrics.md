@@ -885,6 +885,15 @@ worker shard in one attempt. The producer uses the verified closing loopback
 | `server_prompt_seconds` | float? | Seconds llama-server itself counted reading prompts | The other half. A rate is a ratio, and the 80 percent defect this check caught in August 2026 was in the numerator, so one cell alone could not see it |
 | `server_generation_tokens` | int? | Exact token count from `llamacpp:tokens_predicted_total` | Numerator for measured generation throughput |
 | `server_generation_seconds` | float? | Seconds from `llamacpp:tokens_predicted_seconds_total` | Generation time, not the elapsed lifetime or a request stopwatch |
+| `server_context_peak_tokens` | int? | Council's closing `llamacpp:n_tokens_max` | Largest observed prompt-plus-generation sequence in a single slot, not the configured context window |
+
+In the pinned b12359 server, the post-decode hook takes the maximum of the
+previous value and every slot's sequence length. The metric state in the
+pinned `tools/server/server-common.h` starts at zero. A scrape resets only the
+prompt and prediction rate buckets, not the maximum. The closing scrape holds the process-lifetime peak,
+including any known-answer calls, not the last request's length or a sum across
+slots. An absent, invalid or still-zero counter leaves the cell null. The
+configured window remains in [the model preset](../concepts/config/model-file.md).
 
 Generation totals are finite, nonnegative and recorded as a pair on
 model-serving rows only. A missing, incomplete or invalid pair stays null
@@ -899,6 +908,24 @@ The [Hardware publication contract](../architecture/publishing/console-machine.m
 defines when a prompt pair with positive seconds can supply Speed. The old
 broad startup interval is not an exact weights-load value; see the
 [model boundary](../architecture/summarize/model-boundary.md#what-proves-the-two-sides-agree).
+
+### Council judging throughput and throttling
+
+The content-similarity worker files `drawn_pairs_per_minute` on its judge
+Task Performance row. The numerator is drawn pairs with both readings returned,
+including written grammar refusals and disagreements. The denominator is
+monotonic wall time from the first admitted draw-loop iteration until the loop
+ends. It includes waiting on requests that time out, unreadable pairs encountered
+in the loop, and periodic verdict writes, but excludes startup, the pre-loop
+known-answer pairs, and the final verdict write. No admitted iteration or no
+positive elapsed time means null. This rate is not decoder tokens per second.
+
+The same worker samples its Linux cgroup v2 `cpu.stat` at those loop boundaries.
+`cgroup_nr_throttled` counts throttling events added during the interval and
+`cgroup_throttled_usec` records the added throttled microseconds. These are
+group-wide deltas, not per-process CPU time or a share of wall time. Both are
+null if either sample is missing, the cgroup changes, or a counter decreases.
+The existing whole-task CPU busy and steal percentages keep their own interval.
 
 ## Identity names
 

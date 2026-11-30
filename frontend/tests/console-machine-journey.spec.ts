@@ -1,6 +1,11 @@
 /** One shipped Hardware journey and its independent native transport/publication boundaries. */
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect, test, type Page } from './support/browser';
 import { renderFrameCss } from '../scripts/build-frame-css.mjs';
+import { LIVE_INDEX_STAMP, type LiveIndex } from '../src/lib/data/live-index';
+import { buildRows } from './support/ledger-lifecycle';
 
 const PANELS = [
 	'slower-machines',
@@ -8,6 +13,10 @@ const PANELS = [
 	'context-headroom', 'article-cost', 'prompt-reuse', 'read-against-written'
 ];
 const NATIVE = /\/state\/(?:compact|raw)\/(?:item-health|host-fingerprint|run-shards|task-performance)\//;
+
+test.beforeEach(async ({ context }) => {
+	await context.addInitScript(() => Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' }));
+});
 
 async function settled(page: Page): Promise<void> {
 	await expect(page.locator('[data-console-panels="machine"]')).toHaveAttribute('data-route-state', 'ok');
@@ -128,13 +137,18 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await history.locator('[data-fleet-square]').last().click();
 	const newestJobs = history.locator('[data-fleet-jobs="2026-08-20"]');
 	await expect(newestJobs.getByRole('columnheader')).toHaveText([
-		'Run', 'Job or pipeline/task', 'Shard', 'Machine and L3', 'Speed'
+		'Run', 'Job or pipeline/task', 'Shard', 'Machine and L3', 'Digest speed', 'Council speed'
 	]);
-	await expect(newestJobs.locator('[data-fleet-job]')).toHaveCount(7);
-	await expect(newestJobs.getByRole('row').filter({ hasText: 'digest/work' }).locator('.speed')).toHaveText('30 tokens a second');
+	await expect(newestJobs.locator('[data-fleet-job]')).toHaveCount(8);
+	await expect(newestJobs.getByRole('row').filter({ hasText: 'digest/work' }).locator('.speed span:last-child')).toHaveText('30 tokens a second');
+	await expect(newestJobs.getByRole('row').filter({ hasText: 'council/judge-content-similarity-judge' })
+		.locator('.council-speed')).toHaveText(/Prefill: 40 tokens a second\s+Generation: 4 tokens a second/);
 	await expect(newestJobs.getByRole('row').filter({ hasText: '2026-08-20-1' })
-		.filter({ has: page.getByRole('cell', { name: 'work', exact: true }) }).locator('.speed'))
+		.filter({ has: page.getByRole('cell', { name: 'work', exact: true }) }).locator('.speed span:last-child'))
 		.toHaveText(['Speed not recorded', 'Speed not recorded']);
+	await page.setViewportSize({ width: 1536, height: 900 });
+	expect(await newestJobs.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+	await page.setViewportSize({ width: 1920, height: 900 });
 	expect(arrived.some((url) => url.includes('/task-performance/') && new URL(url).pathname.endsWith('.parquet')))
 		.toBe(true);
 	await newestJobs.getByRole('button', { name: 'Close the list' }).click();
@@ -222,11 +236,12 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 
 	const context = page.locator('[data-console-panel-id="context-headroom"]');
-	const contextPlot = context.locator('svg[data-chart-name^="summary-context-"]');
-	const contextReadout = context.locator('[data-readout^="summary-context-"]').first();
+	const contextPlot = context.locator('svg[data-chart-name="summary-context"]');
+	const contextReadout = context.locator('[data-readout="summary-context"]');
 	await expect(context.getByText('Largest measured prompt share', { exact: true })).toBeVisible();
-	await expect(contextPlot.first().locator('[data-series-guide]')).toHaveAttribute('stroke-dasharray', '3 3');
-	await expect(contextPlot.first().locator('[data-series-bar="Within slot (p90)"]').first()).toBeVisible();
+	await expect(contextPlot.locator('[data-series-line="Slot capacity"]')).toHaveAttribute('stroke-dasharray', '1 3');
+	await expect(contextPlot.locator('[data-series-line="Prompt used (p90)"]')).toHaveAttribute('stroke', 'var(--chart-context-used)');
+	await expect(contextPlot.locator('[data-series-point="Room before reply"]').first()).toHaveAttribute('fill', 'none');
 	await expect(contextReadout).toContainText('Room before reply');
 	await expect(contextReadout).toContainText('Matched prompts');
 	const phases = page.locator('[data-machine-phases]');
@@ -267,10 +282,13 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	const capacity = Number(await memory.locator('[data-ranked-max]').getAttribute('data-ranked-max'));
 	expect((1 - unfilled / 100) * capacity).toBeCloseTo(available, 2);
 	const reuse = page.locator('[data-console-panel-id="prompt-reuse"]');
-	for (const call of ['summary', 'label']) {
+	await expect(reuse.getByRole('heading', { level: 4 })).toHaveText(['Summary', 'Visual planning', 'Label', 'Summary-and-plan']);
+	for (const call of ['label', 'summarize_and_plan']) {
 		await expect(reuse.locator(`[data-chart-name="prompt-reuse-${call}"] text`).filter({ hasText: /^100%$/ }),
 			`the ${call} call's cached-share axis carries a percent sign`).toHaveCount(1);
 	}
+	await expect(reuse.locator('[data-empty="prompt-reuse-visual_plan"]')).toContainText(
+		'No visual planning call recorded both prompt and cached tokens in this window.');
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.evaluate(() => window.scrollTo(0, 0));
 	await expect(page.getByText('Console menu', { exact: true })).toBeVisible();
@@ -348,6 +366,56 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	expect(errors).toEqual([]);
 });
 
+test('Hardware draws newer live call kinds despite lagging host and count records, and names a missing day', async ({ context, page }, info) => {
+	const root = info.outputPath('prompt-cache-live');
+	const packed = '2026-08-20';
+	const live = '2026-08-22';
+	const gap = '2026-08-21';
+	const rows = [
+		{ date: live, label_kind: 'visual_plan', label_input_tokens: 100, label_cached_tokens: 0,
+			summary_kind: 'summarize', summary_input_tokens: 200, summary_cached_tokens: 100 },
+		{ date: live, label_kind: null, label_input_tokens: null, label_cached_tokens: null,
+			summary_kind: 'summarize', summary_input_tokens: 200, summary_cached_tokens: 0 },
+		{ date: live, label_kind: 'label', label_input_tokens: 100, label_cached_tokens: 80,
+			summary_kind: 'summarize_and_plan', summary_input_tokens: 400, summary_cached_tokens: 200 }
+	];
+	await buildRows(root, 'item-health', [{ covers: live, rows }]);
+	const [year, month, day] = live.split('-');
+	const bytes = await readFile(join(root, 'compact', 'item-health', 'daily', year, month, `${day}.parquet`));
+	const manifest: LiveIndex = {
+		version: LIVE_INDEX_STAMP, generated_at_utc: `${live}T12:00:00Z`, max_tail_days: 7,
+		ledgers: { 'item-health': { compact_through: packed, days: [
+			{ covers: live, rows: rows.length, bytes: bytes.length, file_sha256: createHash('sha256').update(bytes).digest('hex') }
+		] } }
+	};
+	await context.addInitScript(() => Object.defineProperty(globalThis, '__LIVE_BASE_URL__', {
+		value: `${location.origin}/prompt-cache-fixture`
+	}));
+	await page.route('**/prompt-cache-fixture/live/index.json', (route) => route.fulfill({ json: manifest }));
+	await page.route(`**/prompt-cache-fixture/live/item-health/${year}/${month}/${day}.parquet?*`,
+		(route) => route.fulfill({ body: bytes }));
+
+	await page.goto('/console/machine/');
+	await expect(page.locator('[data-machine-end]')).toHaveAttribute('data-machine-end', packed);
+	const reuse = page.locator('[data-console-panel-id="prompt-reuse"]');
+	await expect(reuse.locator('[data-prompt-reuse-partial]')).toHaveText(
+		'Partial record. Live snapshot unavailable for 21 Aug 2026 UTC: no index lists those dates.');
+	await expect(reuse.locator('[data-prompt-reuse-live]')).toHaveText('Includes provisional live data for 22 Aug 2026 UTC.');
+	await expect(reuse.locator(`[data-series-day="${gap}"]`)).toHaveCount(0);
+	const summary = reuse.locator('[data-readout="prompt-reuse-summarize"]');
+	const visual = reuse.locator('[data-readout="prompt-reuse-visual_plan"]');
+	await expect(summary.locator('[data-readout-row="Cached"]')).toContainText('25%');
+	await expect(visual.locator('[data-readout-row="Cached"]')).toContainText('0%');
+	await expect(visual.locator('[data-readout-row="Articles"] .readout-value')).toHaveText('1');
+	await expect(reuse.locator('[data-readout="prompt-reuse-label"] [data-readout-row="Cached"]')).toContainText('80%');
+	await expect(reuse.locator('[data-readout="prompt-reuse-summarize_and_plan"] [data-readout-row="Cached"]')).toContainText('50%');
+	const plot = reuse.locator('[data-chart-name="prompt-reuse-summarize"]');
+	await plot.press('End');
+	await plot.press('ArrowLeft');
+	await expect(summary).toContainText('Evidence unavailable.');
+	await expect(summary.locator('[data-readout-day]')).toHaveText('21 Aug 2026');
+});
+
 test('a failed host index alone is retried while successful article and count files stay held', async ({ page }) => {
 	const successfulRequests: string[] = [];
 	page.on('request', (request) => {
@@ -405,9 +473,11 @@ test('an unpublished serving ledger leaves the host count, legacy speed and arti
 	await expect(page.locator('[data-panel-query="article-cost"]')).toHaveAttribute('data-machine-panel-state', 'ok');
 	await page.locator('[data-fleet-square]').last().click();
 	const newest = page.locator('[data-fleet-jobs="2026-08-20"]');
-	await expect(newest.locator('[data-fleet-job]')).toHaveCount(7);
-	await expect(newest.getByRole('row').filter({ hasText: 'digest/work' }).locator('.speed'))
+	await expect(newest.locator('[data-fleet-job]')).toHaveCount(8);
+	await expect(newest.getByRole('row').filter({ hasText: 'digest/work' }).locator('.speed span:last-child'))
 		.toHaveText('Speed not recorded');
+	await expect(newest.getByRole('row').filter({ hasText: 'council/judge-content-similarity-judge' })
+		.locator('.council-speed')).toContainText('Serving record not published.');
 });
 
 test('unpublished native indexes keep a named absence, not a lost record or invented drawing', async ({ page }) => {

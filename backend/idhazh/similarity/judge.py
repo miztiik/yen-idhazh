@@ -29,6 +29,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from math import exp
 from typing import Any, Final
+from urllib.error import URLError
 
 from idhazh import config
 from idhazh.contracts.base import fit_field
@@ -132,7 +133,7 @@ class Judged:
     #: thinking envelope is two calls, and the figure a venue sizing a timeout
     #: needs is the longest one thing it waited on.
     decode_seconds_max: float
-    #: Both calls' prompts added up, which is what the pair cost the server.
+    #: Sent prompt tokens from every request, including both thinking calls.
     prompt_tokens: int
     #: The file-order call's prompt alone. For one pair it is the same on every runner and every
     #: night until the prompt, the chat template or the tokenizer moves, which the sum cannot
@@ -150,6 +151,7 @@ class Judged:
     first_token_window: str
     #: The file-order reading's reasoning-span count, for the same reason.
     thinking_spans: int
+    usage_reported: bool
 
 
 def verdict_of(text: str) -> SameStoryVerdict:
@@ -388,25 +390,34 @@ def read_once(
 
 
 @dataclass(slots=True)
-class PairCallCost:
-    """The cost observed at the inference boundary, even for an unfinished pair."""
+class _Meter:
+    """What one pair's calls cost, counted and timed where the calls are made."""
 
     calls: int = 0
-    decode_seconds: float = 0.0
-    decode_seconds_max: float = 0.0
+    longest: float = 0.0
+    seconds: float = 0.0
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    usage_reported: bool = True
+
+    def record_seconds(self, seconds: float) -> None:
+        self.seconds += seconds
+        self.longest = max(self.longest, seconds)
 
 
-class PairInferenceTimeoutError(TimeoutError):
-    """An inference POST timed out before the pair could return both readings."""
+class PairTimeoutError(TimeoutError):
+    """A pair without both readings, carrying the cost already incurred."""
 
-    def __init__(self, cost: PairCallCost) -> None:
-        super().__init__("judge inference POST timed out")
-        self.cost = cost
+    def __init__(self, meter: _Meter) -> None:
+        super().__init__("a pair's inference request timed out")
+        self.calls = meter.calls
+        self.prompt_tokens = meter.prompt_tokens
+        self.completion_tokens = meter.completion_tokens
+        self.decode_seconds = meter.seconds
+        self.decode_seconds_max = meter.longest
 
 
-def _metered(client: Client, cost: PairCallCost) -> Client:
+def _metered(client: Client, meter: _Meter) -> Client:
     """The same client, with every call through it counted and timed.
 
     Counted here rather than derived from the pair count, because a reading is
@@ -420,18 +431,19 @@ def _metered(client: Client, cost: PairCallCost) -> Client:
     """
 
     def call(body: dict[str, Any]) -> Completion:
-        cost.calls += 1
+        meter.calls += 1
         started = time.perf_counter()
         try:
             reply = client(body)
-        except TimeoutError as error:
-            raise PairInferenceTimeoutError(cost) from error
-        finally:
-            elapsed = time.perf_counter() - started
-            cost.decode_seconds += elapsed
-            cost.decode_seconds_max = max(cost.decode_seconds_max, elapsed)
-        cost.prompt_tokens += reply.prompt_tokens
-        cost.completion_tokens += reply.completion_tokens
+        except (TimeoutError, URLError) as error:
+            if isinstance(error, URLError) and not isinstance(error.reason, TimeoutError):
+                raise
+            meter.record_seconds(time.perf_counter() - started)
+            raise PairTimeoutError(meter) from error
+        meter.record_seconds(time.perf_counter() - started)
+        meter.prompt_tokens += reply.prompt_tokens
+        meter.completion_tokens += reply.completion_tokens
+        meter.usage_reported &= reply.usage_reported
         return reply
 
     return call
@@ -452,23 +464,25 @@ def judge_pair(
     happened to answer second would be two different measurements sharing one
     column.
 
-    **A grammar refusal does not skip the second reading.** A first reading the
-    grammar did not hold is still a reading, and skipping the second would leave `decode_seconds`
-    - written on the row as both calls - silently holding one.
+    **A grammar refusal does not stop the second reading.** The first still counts
+    as a reading, and skipping the second would leave `decode_seconds` - written
+    on the row as both calls - silently holding one.
 
     **A null verdict agrees with nothing, including another null.** Two readings
     that both came back outside the grammar say the decoder came loose twice, and
     reading that as agreement would mark the pair usable and count a verdict
     nobody gave.
     """
-    cost = PairCallCost()
-    metered = _metered(client, cost)
+    meter = _Meter()
+    metered = _metered(client, meter)
     forward = read_once(
         left_summary, right_summary, client=metered, settings=settings, markers=markers
     )
     swapped = read_once(
         right_summary, left_summary, client=metered, settings=settings, markers=markers
     )
+    if not meter.usage_reported:
+        LOG.warning("Judge model did not report complete token usage for a completed pair")
     return Judged(
         verdict=forward.verdict,
         verdict_swapped=swapped.verdict,
@@ -476,14 +490,15 @@ def judge_pair(
         first_token_margin=forward.first_token_margin,
         first_token_margin_swapped=swapped.first_token_margin,
         decode_seconds=forward.decode_seconds + swapped.decode_seconds,
-        decode_seconds_max=cost.decode_seconds_max,
-        prompt_tokens=forward.prompt_tokens + swapped.prompt_tokens,
+        decode_seconds_max=meter.longest,
+        prompt_tokens=meter.prompt_tokens,
         prompt_tokens_file_order=forward.prompt_tokens,
-        completion_tokens=forward.completion_tokens + swapped.completion_tokens,
-        calls=cost.calls,
+        completion_tokens=meter.completion_tokens,
+        calls=meter.calls,
         grammar_applied=forward.grammar_applied and swapped.grammar_applied,
         first_token_window=forward.first_token_window,
         thinking_spans=forward.thinking_spans,
+        usage_reported=meter.usage_reported,
     )
 
 

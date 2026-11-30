@@ -1,7 +1,7 @@
 /**
  * Can this build read a live telemetry index, and what uncompacted days does it name?
  *
- * `live/index.json` is written by the single-writer live telemetry snapshot builder
+ * `state/live/index.json` is written by the single-writer live telemetry snapshot builder
  * and declared once as `LiveIndex` and its records in
  * `backend/idhazh/contracts/live_index.py`. This module holds the frontend's hand
  * copy of those shapes, the stamp this build reads, and the strict guard that
@@ -86,11 +86,11 @@ export function liveDataVersion(entry: LiveDayEntry): string {
 /** Why a live index is not acted on, as the console prints it. */
 export function explainLiveRefusal(refused: LiveIndexRefusal): string {
 	return refused.reason === 'newer'
-		? `live/index.json is stamped ${refused.stamp} but this build expects ${LIVE_INDEX_STAMP}`
-		: `live/index.json cannot be read: ${refused.detail}`;
+		? `state/live/index.json is stamped ${refused.stamp} but this build expects ${LIVE_INDEX_STAMP}`
+		: `state/live/index.json cannot be read: ${refused.detail}`;
 }
 
-/** Validate a parsed `live/index.json` payload against the `LiveIndex` contract. */
+/** Validate a parsed `state/live/index.json` payload against the `LiveIndex` contract. */
 export function readLiveIndex(value: unknown): LiveIndexReading {
 	const unreadable = (detail: string): LiveIndexReading => ({ refused: { reason: 'unreadable', detail } });
 	if (!isRecord(value)) return unreadable('it is not a JSON object');

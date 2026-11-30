@@ -66,6 +66,23 @@ export type LedgerFault = (typeof LEDGER_FAULTS)[number];
  *  same month count its files once. */
 export type SetAsideFiles = Readonly<Record<string, number>>;
 
+/** Browser-only evidence. An indexed date is not a served date until its read succeeds. */
+export type DaySpan = { from: DateStamp; to: DateStamp };
+export type PanelSource = 'staged' | 'archive' | 'live';
+export type PanelIssue = {
+	source: PanelSource;
+	reason: 'index-unavailable' | 'watermark-unverified' | 'day-unlisted' | 'bridge-limit'
+		| 'yearly-pack' | 'budget' | 'file-missing' | 'file-unreadable';
+};
+export type PanelIssueSpan = DaySpan & PanelIssue;
+export type PanelCoverage = {
+	served: readonly (DaySpan & { source: PanelSource })[];
+	issues: readonly PanelIssueSpan[];
+	liveGeneratedAt: string | null;
+	/** The next date is unknown because a source could not establish its watermark. */
+	unknownTail?: PanelIssue;
+};
+
 /** What the door hands a panel. `rows` is empty for every state but `ok`.
  *  `first` is the first day the answer covers: the span's own first day, or the
  *  ledger's first day when the span starts before it. The days before a ledger
@@ -82,10 +99,16 @@ export type SetAsideFiles = Readonly<Record<string, number>>;
  *  `unreachable` with another cause: an index this build will not act on, a file
  *  that did not arrive whole, or an engine that could not answer. */
 export type SliceResult =
+	(
 	| { state: 'ok'; rows: Row[]; first: DateStamp; through: DateStamp; lostDays: DateStamp[]; setAside: SetAsideFiles }
 	| { state: 'quiet'; rows: []; first: DateStamp; through: DateStamp | null; lostDays: DateStamp[]; setAside: SetAsideFiles }
 	| { state: 'missing'; rows: []; fault: Extract<LedgerFault, 'not-packed'> }
-	| { state: 'unreachable'; rows: []; at: DateStamp; fault: Exclude<LedgerFault, 'not-packed'> | null };
+	| { state: 'unreachable'; rows: []; at: DateStamp; fault: Exclude<LedgerFault, 'not-packed'> | null }
+	) & { coverage?: PanelCoverage };
+
+export function partialCoverage(coverage: PanelCoverage | undefined): boolean {
+	return coverage !== undefined && (coverage.issues.length > 0 || coverage.unknownTail !== undefined);
+}
 
 /** A request the door refuses before it fetches anything. */
 export class SliceRequestError extends Error {

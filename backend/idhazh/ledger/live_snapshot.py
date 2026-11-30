@@ -15,11 +15,11 @@ For every ledger marked `publish_to_data_explorer: true` with grain
    (Guardrail #12: only those exact `state/raw/<prefix>/<YYYY>/<MM>/<DD>/`
    folders are inspected; `state/raw/` is never walked).
 3. Settles each non-empty candidate day into a daily Parquet file written under
-   `<output_dir>/live/<prefix>/<YYYY>/<MM>/<DD>.parquet`, delegating TypeScript
-   planner ledgers to `planner_maintenance.maintain_period` in an isolated
-   temporary directory so source files are never touched.
-4. Emits `<output_dir>/live/index.json` validated through `LiveIndex`, listing
-   only ledgers with at least one settled live day.
+   `<output_dir>/state/live/<prefix>/<YYYY>/<MM>/<DD>.parquet`, delegating
+   TypeScript planner ledgers to `planner_maintenance.maintain_period` in an
+   isolated temporary directory so source files are never touched.
+4. Emits `<output_dir>/state/live/index.json` validated through `LiveIndex`,
+   listing only ledgers with at least one settled live day.
 
 Every date is a UTC calendar day (`YYYY-MM-DD`) and every instant is UTC
 (CLAUDE.md section 2).
@@ -55,12 +55,14 @@ from idhazh.ledger.planner_maintenance import (
     maintain_period,
 )
 
-#: Root folder inside `<output_dir>` that holds the live index and daily Parquet files.
+#: Tier folder under `state/` holding the live index and daily Parquet files.
 LIVE_DIRNAME: Final = "live"
-#: Filename of the validated live manifest at `<output_dir>/live/index.json`.
+#: Path segments from `<output_dir>` and the live branch root to the live tier (`state/live`).
+LIVE_ROOT_PARTS: Final = (paths.STATE_DIRNAME, LIVE_DIRNAME)
+#: Filename of the validated live manifest at `<output_dir>/state/live/index.json`.
 LIVE_INDEX_FILENAME: Final = "index.json"
 #: POSIX relative path of the live manifest inside `<output_dir>` and on the live branch.
-LIVE_INDEX_RELPATH: Final = f"{LIVE_DIRNAME}/{LIVE_INDEX_FILENAME}"
+LIVE_INDEX_RELPATH: Final = "/".join((*LIVE_ROOT_PARTS, LIVE_INDEX_FILENAME))
 #: Producer tag recorded in the Parquet footer envelope of live Python snapshots.
 LIVE_PRODUCER: Final = "ledger.live_snapshot"
 #: Self-telemetry ledger excluded from snapshot change diffs and packed totals to avoid loops.
@@ -75,7 +77,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class LiveSnapshotFile:
-    """One settled daily Parquet file written inside `<output_dir>/live/`."""
+    """One settled daily Parquet file written inside `<output_dir>/state/live/`."""
 
     relpath: str
     ledger: LedgerName
@@ -124,7 +126,7 @@ def parquet_content_sha256(data: bytes) -> str | None:
 
 def live_day_relpath(prefix: Sequence[str], day: str) -> str:
     """POSIX relative path under `<output_dir>` for one ledger's live daily Parquet file."""
-    return "/".join((LIVE_DIRNAME, *prefix, day[:4], day[5:7], f"{day[8:10]}.parquet"))
+    return "/".join((*LIVE_ROOT_PARTS, *prefix, day[:4], day[5:7], f"{day[8:10]}.parquet"))
 
 
 def _parse_today(today: date | str | None) -> date:
@@ -495,7 +497,7 @@ def build_live_snapshot(
     generated_at: datetime | None = None,
     max_tail_days: int | None = None,
 ) -> LiveSnapshotResult:
-    """Build uncompacted daily Parquet snapshots and `live/index.json` under `output_dir`.
+    """Build uncompacted daily Parquet snapshots and `state/live/index.json` under `output_dir`.
 
     Never modifies or deletes any file under `state_dir`. Only inspects the
     three compact indexes and at most `max_tail_days` exact raw day folders per
@@ -596,7 +598,7 @@ def build_live_snapshot(
         max_tail_days=resolved_tail_days,
         ledgers=records,
     )
-    index_path = output_dir / LIVE_DIRNAME / LIVE_INDEX_FILENAME
+    index_path = output_dir.joinpath(*LIVE_ROOT_PARTS, LIVE_INDEX_FILENAME)
     atomic_write.write_atomic_bytes(index_path, index.to_json().encode("utf-8"))
     return LiveSnapshotResult(
         index=index,

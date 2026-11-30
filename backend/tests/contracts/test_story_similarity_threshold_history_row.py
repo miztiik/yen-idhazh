@@ -794,18 +794,18 @@ def test_the_real_ledger_compacts_pre_diagnostics_and_populated_parquet_together
     added = row_type.model_fields.keys() - legacy
     shape_only = row_type.model_validate(current)
     assert shape_only.version == row_type.schema_version()
-    defaults = dict.fromkeys(added) | {"pairs_timed_out": 0}
-    assert shape_only.model_dump(include=added) == defaults
-    populated = row_type.model_validate(
-        current | readings | {
-            "run_id": second_run, "pairs_dealt": legacy["pairs_dealt"] + 1, "pairs_timed_out": 1,
-        }
-    )
+    assert shape_only.model_dump(include=added) == dict.fromkeys(added)
+    populated = row_type.model_validate(current | readings | {
+        "run_id": second_run,
+        "pairs_dealt": legacy["pairs_dealt"] + 1,
+        "pairs_abandoned": legacy["pairs_abandoned"] + 1,
+        "pairs_timed_out": 1,
+    })
     new_path = _file_history(state, populated, day=day, run_id=second_run, attempt=2)
     _, new_schema = read_footer_schema(new_path)
     assert set(new_schema.names) - set(old_schema.names) == added
     assert all(new_schema.field(name) == old_schema.field(name) for name in old_schema.names)
-    assert all(new_schema.field(name).nullable for name in added - {"pairs_timed_out"})
+    assert all(new_schema.field(name).nullable for name in added)
     assert set(readings) <= set(new_schema.names)
     assert all(str(new_schema.field(name).type) == "string" for name in readings)
     assert ledger.door_key(which) == ("date", "run_id")
@@ -826,5 +826,5 @@ def test_the_real_ledger_compacts_pre_diagnostics_and_populated_parquet_together
     bounded = ledger.load_days(state, which, [day], model=row_type)
     assert len(bounded) == 2
     rows = {row.run_id: row.model_dump(mode="json") for row in bounded}
-    assert rows[first_run] == legacy | defaults
+    assert rows[first_run] == legacy | dict.fromkeys(added)
     assert rows[second_run] == populated.model_dump(mode="json")

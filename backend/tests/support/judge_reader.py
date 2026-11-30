@@ -41,7 +41,7 @@ def native_reply(
 
 
 class ProtocolReplies(AbstractContextManager["ProtocolReplies"]):
-    """A finite, repeatable stream of replies or errors at the completion boundary."""
+    """A finite, repeatable response stream at the completion transport boundary."""
 
     def __init__(self, *responses: bytes | Exception) -> None:
         if not responses:
