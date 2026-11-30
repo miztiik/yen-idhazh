@@ -240,12 +240,15 @@ A recorded zero produces an explicit zero-draw state, not an unavailable measure
 The declared lower band is teal, the coarse middle is muted periwinkle, the
 upper band is pink and high-score checks are striped. These colors identify
 sampling bands, not judge verdicts. Brackets anchor the saved band extents.
-The dotted lower guide marks the saved grid center and the dashed upper guide
-marks the **Similarity merge floor** in a verified draw declaration. Older
-attempts use their recorded historical lower and upper thresholds, with no
-inferred band extents or merge floor. A missing or
-unverifiable sample shows a reason instead of bars. Learned bounds and reporting
-cutoffs remain in their separate views; eligible-pool drift stays independent.
+The solid guide marks the current **Assembly merge floor**, read from the same
+committed setting as the holdout panel. If the floor falls inside the lower
+tail, the plot keeps that tail so the guide stays visible. The dotted lower
+guide marks the saved grid center. A separate dashed guide marks a different
+saved upper sampling center. Older attempts draw their recorded historical
+thresholds but do not infer new band extents around the current floor. A
+missing or unverifiable sample shows a reason instead of bars. Learned bounds
+and reporting cutoffs remain in their separate views; eligible-pool drift stays
+independent.
 
 The digest control shows the selected reading's recorded judge model. The
 **Pairs drawn and returned** timeline uses the shared change divider and
@@ -270,9 +273,10 @@ Turning it off restores the standard views and skips the trial's queries.
 Remove trial-only views and reads after the usage review unless chosen to stay.
 
 - **Pairs drawn and returned:** The daily coverage bars distinguish agreed YES
-  (green), agreed NO (red) and agreed UNCLEAR (amber). These colors hold across
-  the judge charts. Split answers use a separate color; refused, unclassified
-  and missing returns are neutral. The coverage and interval charts share one
+  (green), agreed NO (red) and agreed UNCLEAR (warm amber). These colors hold
+  across the judge charts. Split answers are warm gray because neither answer
+  was agreed; refused, unclassified and missing returns keep their neutral
+  fills. The coverage and interval charts share one
   exact-attempt draw projection. The panel explains the [judge's three
   answers and two story orders](how-the-content-similarity-judge-follows-its-thresholds.md#how-the-judge-reads-a-pair).
 - **Answers by score range:** Each horizontal stack is 100% of the original
@@ -291,8 +295,9 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   pair rows. Each percentage scale runs from 0% to 100% in its outcome hue.
   Entropy instead uses only two valid orders per pair and groups split with
   agreed UNCLEAR. One populated group gives zero bits; equal thirds give
-  `log2(3)` bits. Its violet-to-amber scale measures entropy, not verdict
-  identity. Show support and distinguish zero from no evidence. Changes in
+  `log2(3)` bits. Its red-to-amber-to-green scale runs from one group to an
+  even mix; it measures entropy, not verdict identity or accuracy. Show
+  support and distinguish zero from no evidence. Changes in
   the mix or in recorded settings are not proof of judge drift. Negative
   scores occupy an underflow band in these heatmaps.
 - **Score zone matrix and precision vs recall:** The matrix crosses agreed

@@ -41,7 +41,7 @@
 	<title>Judgement &mdash; Console &mdash; {data.ui.site_title}</title>
 </svelte:head>
 
-<JudgeObservations {windowDays} group={observations} {rules} knobs={console} chart={data.chart}>
+<JudgeObservations {windowDays} group={observations} {rules} knobs={console} chart={data.chart} assemblyFloor={data.holdout.line}>
 	{#snippet published(ready, busy, sourceStatus)}
 		<WindowControlSource route="judgement" days={windowDays} {presets} {ready} {busy} {sourceNotes} {sourceStatus} onChange={choice.select} />
 		<PanelGroup id={grouping.id} title={grouping.title} panels={grouping.panels.length}>

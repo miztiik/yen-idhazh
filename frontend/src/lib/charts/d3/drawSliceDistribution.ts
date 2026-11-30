@@ -8,7 +8,7 @@ import { formatNumber, type NumberFormatConfig } from '../../number-format';
 const FULL_SHARE = 100;
 
 export function drawSliceDistribution(
-	draw: JudgeDraw, box: Frame, tickCount: number, number_format: NumberFormatConfig
+	draw: JudgeDraw, assemblyFloor: number, box: Frame, tickCount: number, number_format: NumberFormatConfig
 ) {
 	const { slices, drawn, sampling } = draw;
 	if (slices === null || !drawn || !box.innerWidth || !box.innerHeight) return null;
@@ -25,15 +25,19 @@ export function drawSliceDistribution(
 		}];
 	});
 	const lowerTail = bands.find((band) => band.bucket === 'fully_dissimilar');
-	const omitted = lowerTail && lowerTail.count < drawn ? lowerTail : null;
+	const omitted = lowerTail && lowerTail.high <= assemblyFloor && lowerTail.count < drawn ? lowerTail : null;
 	const low = omitted?.high ?? SCORE_MIN;
 	const x = linearAxis([low, SCORE_MAX], [box.left, box.right], { zero: false, nice: false, tickCount });
-	const guides = (draw.bounds === null ? [] : [
-		{ edge: 'lower', label: sampling ? 'Lower sampling center' : 'Historical lower threshold',
-			value: sampling?.lowerAnchor ?? draw.bounds.lower },
-		{ edge: 'upper', label: sampling ? 'Similarity merge floor' : 'Historical upper threshold',
-			value: draw.bounds.upper }
-	]).map((guide) => ({ ...guide, at: guide.value >= low ? x.scale(guide.value) : null }));
+	const guides = [];
+	if (draw.bounds !== null) {
+		guides.push({ edge: 'lower', label: sampling ? 'Lower sampling center' : 'Historical lower threshold',
+			value: sampling?.lowerAnchor ?? draw.bounds.lower });
+		if (draw.bounds.upper !== assemblyFloor) {
+			guides.push({ edge: 'upper', label: sampling ? 'Saved upper sampling center' : 'Historical upper threshold',
+				value: draw.bounds.upper });
+		}
+	}
+	guides.push({ edge: 'floor', label: 'Current Assembly merge floor', value: assemblyFloor });
 	const shown = records.filter((slice) => slice.low >= low).map((slice) => ({
 		...slice, density: (FULL_SHARE * slice.count / drawn) / (slice.high - slice.low)
 	}));
@@ -47,5 +51,6 @@ export function drawSliceDistribution(
 		const start = x.scale(slice.low), end = x.scale(slice.high), top = y.scale(slice.density);
 		return { ...slice, start, end, top, height: box.bottom - top };
 	});
-	return { bands: bands.filter((band) => band !== omitted), omitted, low, x, y, ticks, bars, guides };
+	return { bands: bands.filter((band) => band !== omitted), omitted, low, x, y, ticks, bars,
+		guides: guides.map((guide) => ({ ...guide, at: guide.value >= low ? x.scale(guide.value) : null })) };
 }

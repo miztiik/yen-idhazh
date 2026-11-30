@@ -617,7 +617,7 @@ class AppearanceConfig(Contract):
             "readCompatibility": (
                 "additive; absent archive controls and console_style blocks/leaves use "
                 "declared defaults, including measurement, memory scale, Operations, "
-                "draw and summary context colors; "
+                "judge draw and outcome colors, and summary context colors; "
                 "absent story comparison color and reader_palette settings use declared defaults; "
                 "style arrays replace whole; numeric console frame "
                 "maxima retain their caps and null selects the full window; "
@@ -629,7 +629,7 @@ class AppearanceConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-11-30",
-            change="Add separate theme colors for summary prompt use, room, and slot limits.",
+            change="Add theme colors for summary context, agreed UNCLEAR, and split judge answers.",
             why="Older appearance files inherit defaults; other charts keep their colors.",
         ),
         ChangelogEntry(
