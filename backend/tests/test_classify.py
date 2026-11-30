@@ -35,12 +35,14 @@ from idhazh.classify.calls import (
     parse_summarize_and_plan,
     recover_visual_before_reason_cut,
     recovered_completion,
+    split_turn1_classification,
     summarize_and_plan_schema,
     summary_system_prompt,
     summary_user_turn,
 )
 from idhazh.classify.chart_candidates import candidate_block, chart_candidates, evidence_forms
 from idhazh.classify.dag import response_tokens
+from idhazh.classify.editorial import ClassificationProseError
 from idhazh.classify.prepare_chart_plan import prepare_chart_plan
 from idhazh.contracts.article import UNTRUSTED_LINE_MAX, Article
 from idhazh.contracts.element import ElementKind
@@ -49,6 +51,7 @@ from idhazh.contracts.knobs.models import ModelEntry
 from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.summary import SummaryStatus
+from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.visual import TITLE_MAX_LENGTH, VisualType
 from idhazh.contracts.visual_decision import NoneReason, VisualState
 from idhazh.extract import approx_tokens
@@ -72,6 +75,56 @@ def configured() -> ModelEntry:
 
 
 CHAT_TEMPLATE_RENDERING = FIXTURES_DIR / "prompts" / "chat-template.json"
+
+
+def editorial_reply(
+    *, title: str = "Film festival panel", summary: str
+) -> tuple[Completion, Taxonomy]:
+    taxonomy = Taxonomy.read(CONFIG_DIR / "taxonomy.json")
+    content = json.dumps({
+        "title": title,
+        "summary": summary,
+        "classification": {
+            "article_kind": "report",
+            "sentiment": "neutral",
+            "stances": {axis.id: axis.decline_id for axis in taxonomy.active_stance_axes()},
+        },
+    })
+    return Completion(content=content, finish_reason="stop"), taxonomy
+
+
+@pytest.mark.parametrize("suffix", ["", "\n\narticle_kind: report\nsentiment: neutral"])
+def test_classification_tail_never_reaches_the_published_summary(
+    article_ok: Article, suffix: str
+) -> None:
+    prose = "Panelists discussed the film industry.\n\nThe guide mentions article_kind: report in prose."
+    reply, taxonomy = editorial_reply(summary=prose + suffix)
+
+    completion, classification, removed = split_turn1_classification(reply, taxonomy=taxonomy)
+    summary = summarize.to_summary(
+        article_ok, completion, model_id="m", generated_at="2026-11-30T00:00:00Z"
+    )
+
+    assert summary.status is SummaryStatus.OK
+    assert summary.summary == prose
+    assert classification is not None and classification.article_kind == "report"
+    assert removed is bool(suffix)
+
+
+@pytest.mark.parametrize(
+    ("title", "prose"),
+    [
+        ("Film festival panel", "People discussed cinema.\n\narticle_kind: opinion"),
+        ("Film festival panel", "article_kind: report\n\nPeople discussed cinema."),
+        ("Film festival panel", "article_kind: report"),
+        ("article_kind: report", "People discussed cinema."),
+    ],
+)
+def test_classification_outside_a_matching_tail_is_refused(title: str, prose: str) -> None:
+    reply, taxonomy = editorial_reply(title=title, summary=prose)
+
+    with pytest.raises(ClassificationProseError, match="classification metadata"):
+        split_turn1_classification(reply, taxonomy=taxonomy)
 
 
 class TestThePromptBytes:

@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-11-30
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -57,7 +57,7 @@ Keep editorial wording shared across models. Model-specific turn markers and tem
 
 ## A reply is published as the model wrote it
 
-No length decides whether a reply publishes, and nothing shortens one. The prompt sets no hard code-side cutoff; instead `config/idhazh.json`'s `summarize` block supplies config-driven soft guides substituted into `config/prompts/write-digest-summary.txt` at render time (`target_max_words`, `max_paragraphs`, `min_sentences_per_paragraph`, `max_sentences_per_paragraph`, `max_title_words`, and `max_verbatim_words`). By default it guides the model to at most 180 words across 1 to 3 paragraphs of 2 to 4 direct sentences each, without padding short sources. A reply that holds its shape - a non-empty `title` and a non-empty `summary` string - is published word for word, however long or short. Its words meet one check, the [address rule](#the-shape-is-not-the-whole-check); its whitespace is tidied as [the next section](#paragraphs-follow-the-models-prose) says. A summary that is empty once that tidying is done fails the item as `bad_shape`.
+No length decides whether a reply publishes, and prose is not cut to fit. The prompt sets no hard code-side cutoff; instead `config/idhazh.json`'s `summarize` block supplies config-driven soft guides substituted into `config/prompts/write-digest-summary.txt` at render time (`target_max_words`, `max_paragraphs`, `min_sentences_per_paragraph`, `max_sentences_per_paragraph`, `max_title_words`, and `max_verbatim_words`). By default it guides the model to at most 180 words across 1 to 3 paragraphs of 2 to 4 direct sentences each, without padding short sources. A reply that holds its shape - a non-empty `title` and a non-empty `summary` string - keeps its prose word for word, however long or short, after [the content checks](#the-shape-is-not-the-whole-check). Its whitespace is tidied as [the next section](#paragraphs-follow-the-models-prose) says. A summary that is empty once that tidying is done fails the item as `bad_shape`.
 
 The decoder's grammar bounds neither field above, so a long reply is neither cut off mid-field nor refused. Only the call's response limit ([below](#the-output-budget)) ends one early. There is no automatic retry.
 
@@ -75,7 +75,7 @@ replaces other control characters with spaces. Recorded drafts written under
 the temporary `paragraphs: list[str]` shape remain readable on the read side
 when `summary` is absent.
 
-Preserve every nonempty paragraph.
+Preserve every nonempty prose paragraph.
 
 The digest prompt (`config/prompts/write-digest-summary.txt`) asks for concise
 continuous prose with explicit `\n\n` breaks between paragraphs inside the
@@ -120,9 +120,10 @@ runs up to two turns on the same model slot:
   - **User turn:** one sanitized, fenced block containing the headline and
     article body, with zero `ev`/`dt` evidence lines.
   - **Reply schema:** `title`, `summary`, then `classification`
-    (`article_kind`, `sentiment`, `stances`). Decoding `summary` before
-    `classification` keeps prose independent of chosen labels, and omitting all
-    `ev`/`dt` snippets makes inline evidence-ID leaks structurally impossible.
+    (`article_kind`, `sentiment`, `stances`). Asking for `summary` first reduces
+    interference but does not stop labels from appearing inside a string.
+    Turn 1 checks for duplicate metadata before normalizing the prose. Omitting
+    all `ev`/`dt` snippets keeps those request-only IDs out of this turn.
   - **Code stance gate and logging:** `backend/idhazh/classify/editorial.py`
     validates closed vocabulary IDs from `config/taxonomy.json`, evaluates
     `Taxonomy.stance_gate_opens(article_kind, source_kind)` (open across all
@@ -272,6 +273,10 @@ inside the answer about a chart keeps its summary, as [above](#summary-before-vi
 After parsing, `to_summary` enforces publishability.
 
 - Reject a summary containing an address or the sanitizer's link marker with `leaked_address`. Reuse the sanitizer's definition instead of adding another URL pattern.
+- In a classified digest reply, remove and log trailing standalone metadata
+  lines only when their values match the validated classification and prose
+  remains. Refuse other standalone classification assignments in the summary
+  or title as `bad_shape`. Ordinary mentions inside prose are not assignments.
 - If the generated title is blank, leaks an address or is longer than the payload's title field holds, discard that title and use the established fallback; do not discard a valid summary for a title failure. Publish any other title as written, whatever its length.
 - Record a typed failure and its observed values in item health. Do not infer outcomes later by scraping logs.
 

@@ -1,4 +1,4 @@
-"""Build Turn 1 classification prompt/schema from Taxonomy and apply the stance filter."""
+"""Define what editorial classification Turn 1 may write and where it belongs."""
 
 from __future__ import annotations
 
@@ -11,10 +11,12 @@ from idhazh.contracts.taxonomy import Taxonomy
 item_health_cells = editorial_classification_cells
 __all__ = [
     "STANCE_COLUMNS",
+    "ClassificationProseError",
     "EditorialClassification",
     "apply_stance_gate",
     "classification_prompt_block",
     "classification_schema",
+    "clean_classification_prose",
     "has_classification_vocabulary",
     "item_health_cells",
 ]
@@ -28,6 +30,10 @@ class EditorialClassification(NamedTuple):
     raw_stances: dict[str, str]
     stances: dict[str, str]
     stance_gate_open: bool
+
+
+class ClassificationProseError(ValueError):
+    """Classification appears in a reader field and cannot be safely removed."""
 
 
 def has_classification_vocabulary(taxonomy: Taxonomy | None) -> bool:
@@ -47,8 +53,10 @@ def classification_prompt_block(taxonomy: Taxonomy | None) -> str:
         return ""
     assert taxonomy is not None
     return (
-        "CLASSIFICATION (decode after \"summary\"; never mention, explain, or defend "
-        "classification choices inside \"title\" or \"summary\"):\n"
+        'FINAL OUTPUT FIELD: After closing the "title" and "summary" strings, write '
+        '"classification" as an object with "article_kind", "sentiment", and "stances". '
+        'Put stance values inside "stances". Do not copy metadata lines or explain '
+        'classification choices in "title" or "summary".\n\n'
         + taxonomy.classification_definition_block()
     )
 
@@ -138,3 +146,43 @@ def apply_stance_gate(
         stances=stances,
         stance_gate_open=gate_open,
     )
+
+
+def _metadata_assignment(line: str, keys: set[str]) -> tuple[str, str] | None:
+    key, colon, value = line.partition(":")
+    key = key.strip()
+    if colon and key.strip("\"'") in keys:
+        return key, value.strip()
+    return None
+
+
+def clean_classification_prose(
+    *, title: str, summary: str, classified: EditorialClassification
+) -> str:
+    """Remove only trailing assignments that duplicate validated classification."""
+    values = {
+        **classified.raw_stances,
+        "article_kind": classified.article_kind,
+        "sentiment": classified.sentiment,
+    }
+    keys = {*values, "classification", "stances"}
+    if any(_metadata_assignment(line, keys) for line in title.splitlines()):
+        raise ClassificationProseError("the title contains classification metadata")
+
+    lines = summary.rstrip().splitlines(keepends=True)
+    end = len(lines)
+    while end:
+        assignment = _metadata_assignment(lines[end - 1], keys)
+        if assignment is None or values.get(assignment[0]) != assignment[1]:
+            break
+        end -= 1
+        while end and not lines[end - 1].strip():
+            end -= 1
+
+    if any(_metadata_assignment(line, keys) for line in lines[:end]):
+        raise ClassificationProseError("the summary contains unmatched classification metadata")
+    if end == len(lines):
+        return summary
+    if not end:
+        raise ClassificationProseError("the summary contains only classification metadata")
+    return "".join(lines[:end]).rstrip()
