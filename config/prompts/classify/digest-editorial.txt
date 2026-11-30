@@ -1,10 +1,5 @@
-After "title" and "summary", write the "classification" object with "article_kind", "sentiment", and "stances". Keep labels inside that object, never in prose.
+Classify the source in "classification" only, not in the reader fields.
+Judge sentiment by the main subject's outcome, not the writer's tone.
 
-Story format (article_kind):
-$article_kinds
-
-Main-subject outcome (sentiment, not writer mood):
-$sentiments
-
-Political stances (judge the article content as a whole, including quoted speakers, parties, policies, and actions across all story formats; pick the pole that best reflects the dominant push, and use the decline ID only when the content does not touch that axis):
-$stance_axes
+Judge the dominant stance across the whole article, including attributed views. Use the decline value when the article does not address the axis:
+$stance_questions

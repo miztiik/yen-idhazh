@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
-from idhazh.classify.calls import summary_system_prompt
+from idhazh.classify.calls import summary_system_prompt, summary_turn_schema
 from idhazh.contracts.item_health import (
     FAILURE_CODE_STAGES,
     SOURCE_NEUTRAL_FAILURE_CODES,
@@ -118,20 +118,17 @@ def test_an_offered_entry_without_a_definition_is_refused(collection: str) -> No
         Taxonomy.model_validate(payload)
 
 
-def test_classification_vocabularies_render_from_config_and_enforce_status_and_gate() -> None:
-    """Editing config classification wording moves the block; drafts stay out; gate follows config."""
+def test_classification_uses_compact_stance_questions_and_configured_choices() -> None:
+    """Keep authored label definitions out of the default prompt, not out of the taxonomy."""
     committed = Taxonomy.from_json(read_text(CONFIG_DIR / "taxonomy.json"))
     block = summary_system_prompt(taxonomy=committed, config_dir=CONFIG_DIR)
-    assert "Story format (article_kind):" in block
-    assert "Main-subject outcome (sentiment" in block
-    assert "Political stances (judge the article content as a whole" in block
-    assert "stance-on-borders (Nationalism or Globalism?)" in block
-    assert "globalism:" in block
-    assert "stance-on-personal-sphere (Private life off-limits to states and companies?)" in block
-    assert "- positive:" in block
-    assert "- negative:" in block
-    assert "- neutral:" in block
-    assert "- mixed:" not in block
+    for entry in (*committed.active_article_kinds(), *committed.active_sentiments()):
+        assert entry.definition not in block
+    for axis in committed.active_stance_axes():
+        assert f"{axis.id}: {axis.question} (else {axis.decline_id})" in block
+        assert all(pole.definition not in block for pole in axis.poles)
+    labels = summary_turn_schema(taxonomy=committed)["properties"]["classification"]["properties"]
+    assert labels["sentiment"]["enum"] == ["positive", "negative", "neutral"]
 
     # Config-driven stance gate rules: all committed active article kinds open the gate.
     assert committed.stance_gate_opens("report", "reporting")
@@ -147,21 +144,28 @@ def test_classification_vocabularies_render_from_config_and_enforce_status_and_g
     closed_taxonomy = Taxonomy.model_validate(closed)
     assert not closed_taxonomy.stance_gate_opens("report", "reporting")
 
-    # Substitution: editing one definition changes the prompt block without code changes
+    # Substitution: the configured question moves the prompt, not the decoder's choices.
     edited = json.loads(committed.to_json())
-    edited["sentiments"][0]["definition"] = "Updated favorable outcome rule."
+    edited["stance_axes"][0]["question"] = "Keep the current rules or change them?"
+    edited_taxonomy = Taxonomy.model_validate(edited)
     edited_block = summary_system_prompt(
-        taxonomy=Taxonomy.model_validate(edited), config_dir=CONFIG_DIR,
+        taxonomy=edited_taxonomy, config_dir=CONFIG_DIR,
     )
-    assert edited_block != block
+    assert "Keep the current rules or change them?" in edited_block
+    assert summary_turn_schema(taxonomy=edited_taxonomy) == summary_turn_schema(taxonomy=committed)
 
-    # Draft/retired classification entries never enter the prompt block
     edited_status = json.loads(committed.to_json())
     edited_status["sentiments"][1]["status"] = LifecycleStatus.DRAFT.value
+    edited_status["stance_axes"][0]["status"] = LifecycleStatus.DRAFT.value
+    draft_taxonomy = Taxonomy.model_validate(edited_status)
     draft_block = summary_system_prompt(
-        taxonomy=Taxonomy.model_validate(edited_status), config_dir=CONFIG_DIR,
+        taxonomy=draft_taxonomy, config_dir=CONFIG_DIR,
     )
-    assert "- negative:" not in draft_block
+    draft_labels = summary_turn_schema(taxonomy=draft_taxonomy)["properties"]["classification"][
+        "properties"
+    ]
+    assert "negative" not in draft_labels["sentiment"]["enum"]
+    assert committed.stance_axes[0].id not in draft_block
 
     # Active classification entries with empty definitions or questions fail validation
     missing_def = json.loads(committed.to_json())

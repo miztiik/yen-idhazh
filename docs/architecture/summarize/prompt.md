@@ -114,10 +114,13 @@ requests, and [stages/summarize_one_item.py](../../../backend/idhazh/stages/summ
 runs up to two turns on the same model slot:
 
 - **Turn 1 (summary + editorial classification, every item):**
-  - **System turn:** `write-digest-summary.txt` plus the authored classification
-    instructions in `classify/digest-editorial.txt`. Fill that template with
-    the active `article_kinds`, `sentiments`, and `stance_axes` definitions
-    from `config/taxonomy.json`, in their configured order. No chart instructions.
+  - **System turn:** `write-digest-summary.txt` identifies `title` and `summary`
+    as reader fields and asks for the main finding in the prose even if it is
+    in the title. `classify/digest-editorial.txt` keeps labels separate and
+    inserts `$stance_questions` from the active axes in `config/taxonomy.json`.
+    The default does not repeat label definitions: the schema supplies the
+    allowed choices. Alternate templates can still request `$article_kinds`,
+    `$sentiments`, or `$stance_axes` definitions. No chart instructions.
   - **User turn:** one sanitized, fenced block containing the headline and
     article body, with zero `ev`/`dt` evidence lines.
   - **Reply schema:** `title`, `summary`, then `classification`

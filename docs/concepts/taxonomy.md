@@ -118,23 +118,21 @@ written here so nobody rediscovers it as a bug.
 
 ## The definition text is the label
 
-An id and a display name tell a model nothing. `research` means whatever
-sentence sits next to it, so every entry carries a `definition`: one plain
-sentence saying what an article has to be for this word to fit.
+An entry's `definition` says what the label means in this project, while its
+id stays stable. A task may need the definition in its instructions, or may
+use a familiar label without repeating it.
 
 **It is config.** Edit the sentence in
-[`../../config/taxonomy.json`](../../config/taxonomy.json) and the next run
-labels against the new text. No Python changes, no schema regenerates, nothing
-is released. The schema bounds the **shape** - which keys are there, the id
+[`../../config/taxonomy.json`](../../config/taxonomy.json) and tasks that read
+definitions use the new text on the next run. No Python changes or schema
+regeneration. The taxonomy schema bounds the **shape** - which keys are there, the id
 pattern, the sentence's length - and never the words. Enumerating the members in
 the schema would make adding a word a schema change and a release, which is the
 state this vocabulary spent weeks in.
 
-`Taxonomy.definition_block()` renders the desk, lens, and event sentences, and
-`Taxonomy.classification_definition_block()` renders the active `article_kinds`,
-`sentiments`, and `stance_axes` (including each axis's plain-English `question`,
-directional `poles`, and `decline_definition`). Both render from config in
-committed list order so a prompt cannot carry a word this file does not declare.
+`Taxonomy.definition_block()` renders the desk, lens, and event sentences.
+[Digest classification](../architecture/summarize/prompt.md#two-prefix-cached-turns-separate-summary-prose-from-visual-planning)
+uses this file for the allowed labels and the short stance questions.
 `Taxonomy.stance_gate_opens(article_kind, source_kind)` reads
 `opens_stance_gate` and `stance_gate_source_kinds` directly from
 `article_kinds` so gating policy stays config-driven.
