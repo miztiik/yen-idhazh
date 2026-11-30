@@ -34,6 +34,7 @@ class PromptFilesConfig(Model):
     plan_visual: PromptFile = "prompts/plan-visual.txt"
     summarize_article: PromptFile = "prompts/generate-summary.txt"
     compare_articles: PromptFile = "prompts/compare-articles.txt"
+    classify_digest_editorial: PromptFile = "prompts/classify/digest-editorial.txt"
 
     @model_validator(mode="before")
     @classmethod

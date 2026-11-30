@@ -264,7 +264,9 @@ def summary_system_prompt(
     base = Template(load_prompt_text(config_dir, files.write_digest_summary)).substitute(
         ask.model_dump()
     )
-    classification_block = classification_prompt_block(taxonomy)
+    classification_block = classification_prompt_block(
+        taxonomy, prompt_file=files.classify_digest_editorial, config_dir=config_dir,
+    )
     if classification_block:
         base = f"{base}\n\n{classification_block}"
     return base + chart_addendum(

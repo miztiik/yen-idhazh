@@ -686,9 +686,10 @@ class TestTheChartInstructionsAreOptional:
         prompts = root / "prompts"
         prompts.mkdir(parents=True)
         files = settings.app.prompt_files
-        (root / files.write_digest_summary).write_bytes(
-            (CONFIG_DIR / files.write_digest_summary).read_bytes()
-        )
+        for named in (files.write_digest_summary, files.classify_digest_editorial):
+            target = root / named
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((CONFIG_DIR / named).read_bytes())
         (root / files.plan_visual).write_text("Available chart types: $chart_types.", encoding="utf-8")
         text = WIND_TEXT + " The auction cost \u20b9100 crore."
         table, forms = chart_data_over(article_ok, text)

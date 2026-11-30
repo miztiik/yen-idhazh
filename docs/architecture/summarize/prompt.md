@@ -28,12 +28,14 @@ Table A - Production instruction files
 | A2 | `plan_visual` | `prompts/plan-visual.txt` |
 | A3 | `summarize_article` | `prompts/generate-summary.txt` |
 | A4 | `compare_articles` | `prompts/compare-articles.txt` |
+| A5 | `classify_digest_editorial` | `prompts/classify/digest-editorial.txt` |
 
-Production rendering retains universal-newline reading and performs no
-whitespace trimming. The app config's additive reader uses the declared task paths if an older
-authored input omits `prompt_files`; new authored configuration names them all. A config that
-still names `generate_labels`, the retired first call's file, is refused by name: no task reads
-such a file, so a path left in `prompt_files` would be one somebody believes.
+Production rendering reads with universal newlines. The inline classification
+template excludes its file's final newline; no other whitespace is trimmed.
+Older configs use the declared default for any omitted task path; new configs
+name every path. A config that still names `generate_labels`, the retired
+first call's file, is refused by name: no task reads such a file, so a path left
+in `prompt_files` would be one somebody believes.
 The standalone summary, corpus and reference-set readers use A3, shared with the
 [summary generator's default](../../reference/summary-generator-api.md).
 It emits `title` and `summary`, and its instructions are identical for every
@@ -41,7 +43,8 @@ article. Configured templates may still use the validated substitution values.
 Reference sampling spreads articles by source length, as the
 [reference-set procedure](../../how-to/fine-tune-a-model.md#the-reference-set)
 describes.
-The digest reads A1 and adds A2 only when asking for a chart.
+The digest reads A1, adds A5 when the taxonomy offers all three classification
+vocabularies, and reads A2 only when asking for a chart.
 The comparison judge and its stamp use A4's full rendered instructions.
 Offline judge capture and saved-evidence validation use that same selected file,
 so their recorded identity cannot describe instructions from another root.
@@ -111,12 +114,10 @@ requests, and [stages/summarize_one_item.py](../../../backend/idhazh/stages/summ
 runs up to two turns on the same model slot:
 
 - **Turn 1 (summary + editorial classification, every item):**
-  - **System turn:** `write-digest-summary.txt` plus the active classification
-    definitions rendered from `config/taxonomy.json` (`article_kinds`,
-    `sentiments` with `positive`/`negative`/`neutral`, and `stance_axes`
-    instructing the model to judge overall article content across all story
-    formats, including quoted speakers, parties, policies, and actions), with
-    zero chart instructions.
+  - **System turn:** `write-digest-summary.txt` plus the authored classification
+    instructions in `classify/digest-editorial.txt`. Fill that template with
+    the active `article_kinds`, `sentiments`, and `stance_axes` definitions
+    from `config/taxonomy.json`, in their configured order. No chart instructions.
   - **User turn:** one sanitized, fenced block containing the headline and
     article body, with zero `ev`/`dt` evidence lines.
   - **Reply schema:** `title`, `summary`, then `classification`
