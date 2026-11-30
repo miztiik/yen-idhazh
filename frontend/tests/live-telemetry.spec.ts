@@ -117,7 +117,7 @@ interface AskedRequest {
 function serveDir(
 	dir: string,
 	prefix: string,
-	mount: 'state' | 'live',
+	mount: 'state' | 'state/live',
 	overrides: Record<string, { status: number; body?: Uint8Array } | 'throw'> = {}
 ): { fetcher: Fetcher; asked: AskedRequest[] } {
 	const asked: AskedRequest[] = [];
@@ -181,7 +181,7 @@ test.describe('Opted-in panel handoff', () => {
 		const engine = makeEngine();
 		const staged = serveDir(roots.staged, STAGED_PREFIX, 'state');
 		const archive = serveDir(roots.archive, COMPACT_PREFIX, 'state');
-		const live = serveDir(roots.live, LIVE_PREFIX, 'live');
+		const live = serveDir(roots.live, LIVE_PREFIX, 'state/live');
 		const stagedKeeper = pageKeeper(fetchedBytes(STAGED_PREFIX, staged.fetcher), engine.open, configuredCatalog);
 		const archiveKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, archive.fetcher), engine.open, options.archiveCatalog ?? configuredCatalog);
 		const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
@@ -534,7 +534,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 
 		const engine = makeEngine();
 		const compact = serveDir(compactRoot, COMPACT_PREFIX, 'state');
-		const live = serveDir(liveRoot, LIVE_PREFIX, 'live');
+		const live = serveDir(liveRoot, LIVE_PREFIX, 'state/live');
 		const compactKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, compact.fetcher), engine.open, configuredCatalog);
 		const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
 		const question = questionReader(() => compactKeeper, engine.open, () => liveKeeper);
@@ -598,7 +598,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 
 		const engine = makeEngine();
 		const compact = serveDir(compactRoot, COMPACT_PREFIX, 'state');
-		const live = serveDir(liveRoot, LIVE_PREFIX, 'live');
+		const live = serveDir(liveRoot, LIVE_PREFIX, 'state/live');
 		const compactKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, compact.fetcher), engine.open, configuredCatalog);
 		const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
 		try {
@@ -628,7 +628,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 		}
 	});
 
-	test('404 on live/index.json degrades cleanly to compact-only without warnings', async () => {
+	test('404 on state/live/index.json degrades cleanly to compact-only without warnings', async () => {
 		const compactRoot = test.info().outputPath('compact-404');
 		const liveRoot = test.info().outputPath('live-404');
 		await buildRows(compactRoot, 'published', [
@@ -637,7 +637,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 
 		const engine = makeEngine();
 		const compact = serveDir(compactRoot, COMPACT_PREFIX, 'state');
-		const live = serveDir(liveRoot, LIVE_PREFIX, 'live');
+		const live = serveDir(liveRoot, LIVE_PREFIX, 'state/live');
 		const compactKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, compact.fetcher), engine.open, configuredCatalog);
 		const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
 		try {
@@ -667,7 +667,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 		}
 	});
 
-	test('malformed JSON, newer stamp, or non-404 error on live/index.json warns and reports unreachable', async () => {
+	test('malformed JSON, newer stamp, or non-404 error on state/live/index.json warns and reports unreachable', async () => {
 		const compactRoot = test.info().outputPath('compact-bad-live');
 		const liveRoot = test.info().outputPath('live-bad-live');
 		await buildRows(compactRoot, 'published', [
@@ -692,7 +692,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 		for (const [label, override] of badCases) {
 			const engine = makeEngine();
 			const compact = serveDir(compactRoot, COMPACT_PREFIX, 'state');
-			const live = serveDir(liveRoot, LIVE_PREFIX, 'live', { 'index.json': override });
+			const live = serveDir(liveRoot, LIVE_PREFIX, 'state/live', { 'index.json': override });
 			const compactKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, compact.fetcher), engine.open, configuredCatalog);
 			const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
 			try {
@@ -708,6 +708,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 				}, liveKeeper));
 				expect(result, label).toEqual({ state: 'unreachable', ledger: null, at: '2026-11-10', fault: null });
 				expect(warned.join(' '), label).toContain('[ledger]');
+				expect(warned.join(' '), label).toContain('state/live/index.json');
 				expect(live.asked.filter((req) => req.path.endsWith('.parquet')), label).toEqual([]);
 			} finally {
 				await compactKeeper.release();
@@ -731,7 +732,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 
 		const engine = makeEngine();
 		const compact = serveDir(compactRoot, COMPACT_PREFIX, 'state');
-		const live = serveDir(liveRoot, LIVE_PREFIX, 'live');
+		const live = serveDir(liveRoot, LIVE_PREFIX, 'state/live');
 		const compactKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, compact.fetcher), engine.open, configuredCatalog);
 		const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
 		try {
@@ -781,7 +782,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 
 		const engine = makeEngine();
 		const compact = serveDir(compactRoot, COMPACT_PREFIX, 'state');
-		const live = serveDir(liveRoot, LIVE_PREFIX, 'live');
+		const live = serveDir(liveRoot, LIVE_PREFIX, 'state/live');
 		const compactKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, compact.fetcher), engine.open, configuredCatalog);
 		const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
 		try {
@@ -831,7 +832,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 		}
 	});
 
-	test('Refresh drops cached live/index.json and live files so updated live data is fetched cleanly', async () => {
+	test('Refresh drops cached state/live/index.json and live files so updated live data is fetched cleanly', async () => {
 		const compactRoot = test.info().outputPath('compact-refresh');
 		const liveRoot = test.info().outputPath('live-refresh');
 		await buildRows(compactRoot, 'published', [
@@ -847,7 +848,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 
 		const engine = makeEngine();
 		const compact = serveDir(compactRoot, COMPACT_PREFIX, 'state');
-		const live = serveDir(liveRoot, LIVE_PREFIX, 'live');
+		const live = serveDir(liveRoot, LIVE_PREFIX, 'state/live');
 		const opts = {
 			ledgers: ['published'],
 			from: '2026-11-11',
@@ -875,7 +876,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 			ledgers: { published: { compact_through: '2026-11-10', days: [secondEntry] } }
 		});
 
-		// Same session retains cached live/index.json and live file.
+		// Same session retains cached state/live/index.json and live file.
 		expect(await readAsk(firstCompact, opts, firstLive)).toMatchObject({
 			state: 'ok',
 			rows: [{ tag: 'live-v1' }]

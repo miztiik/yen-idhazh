@@ -200,9 +200,9 @@ def test_orphan_push_replace_skip_unchanged_and_leave_main_untouched(
         ).splitlines()
     )
     assert tree_1 == {
-        "live/index.json",
-        "live/published/2026/11/11.parquet",
-        "live/published/2026/11/12.parquet",
+        "state/live/index.json",
+        "state/live/published/2026/11/11.parquet",
+        "state/live/published/2026/11/12.parquet",
     }
 
     # Unchanged data at a later timestamp skips pushing and keeps the exact same commit.
@@ -246,14 +246,14 @@ def test_orphan_push_replace_skip_unchanged_and_leave_main_untouched(
         ).splitlines()
     )
     assert tree_2 == {
-        "live/index.json",
-        "live/published/2026/11/12.parquet",
+        "state/live/index.json",
+        "state/live/published/2026/11/12.parquet",
     }
     remote_index = LiveIndex.from_json(
         _git(
             origin,
             "show",
-            "refs/heads/live-telemetry:live/index.json",
+            "refs/heads/live-telemetry:state/live/index.json",
             bare_policy=bare_policy,
         )
     )
@@ -319,3 +319,59 @@ def test_planner_unchanged_data_skips_push_despite_random_file_id(tmp_path: Path
     assert (
         _git(origin, "rev-parse", "refs/heads/live-telemetry").strip() == first.commit_sha
     )
+
+
+def test_replaces_legacy_root_live_tree_with_state_live(tmp_path: Path) -> None:
+    origin, work = _init_fixture_repo(tmp_path)
+    state_dir = work / "state"
+    _write_daily_index(state_dir, LedgerName.PUBLISHED, ["2026-11-10"])
+    _write_published(state_dir, "2026-11-12", _SHA_TWO, "ai-002")
+
+    # Seed origin/live-telemetry with a legacy root-level `live/` parentless commit.
+    legacy_blob = _git(origin, "hash-object", "-w", "--stdin", bare_policy="all")
+    legacy_tree_input = f"100644 blob {legacy_blob.strip()}\tindex.json\n"
+    sub_proc = subprocess.run(
+        fixture_git_command(origin, "-c", "safe.bareRepository=all", "mktree"),
+        input=legacy_tree_input,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    root_proc = subprocess.run(
+        fixture_git_command(origin, "-c", "safe.bareRepository=all", "mktree"),
+        input=f"040000 tree {sub_proc.stdout.strip()}\tlive\n",
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    legacy_commit = _git(
+        origin,
+        *_SEED_IDENTITY,
+        "commit-tree",
+        root_proc.stdout.strip(),
+        "-m",
+        "legacy root live tree",
+        bare_policy="all",
+    ).strip()
+    _git(
+        origin,
+        "update-ref",
+        "refs/heads/live-telemetry",
+        legacy_commit,
+        bare_policy="all",
+    )
+
+    pushed = publish_live_telemetry.publish_live_telemetry(
+        repo_root=work,
+        today="2026-11-12",
+        generated_at=datetime(2026, 11, 12, 12, 50, 0, tzinfo=UTC),
+    )
+    assert pushed.status == "pushed"
+    assert pushed.previous_tip == legacy_commit
+    assert pushed.commit_sha is not None and pushed.commit_sha != legacy_commit
+    assert _git(origin, "rev-list", "--count", "refs/heads/live-telemetry").strip() == "1"
+    tree = set(_git(origin, "ls-tree", "-r", "--name-only", "refs/heads/live-telemetry").splitlines())
+    assert tree == {
+        "state/live/index.json",
+        "state/live/published/2026/11/12.parquet",
+    }

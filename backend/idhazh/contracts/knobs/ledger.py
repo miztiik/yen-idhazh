@@ -108,7 +108,7 @@ class LedgerConfig(Model):
 
         The engine appends `/<version>/<platform>/<name>` and writes the value into
         a `SET` statement; the archive keeper appends `/state/compact/...` and the
-        live snapshot reader appends `/live-index.json` or daily Parquet paths. A
+        live snapshot reader appends `/state/live/index.json` or daily Parquet paths. A
         trailing slash or quote breaks the address or the statement instead of
         failing the build here.
         """

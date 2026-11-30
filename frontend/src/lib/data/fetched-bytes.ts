@@ -66,9 +66,9 @@ export function compactBytes(prefix: string, fetcher: Fetcher): ByteSource {
 	return { index: source.index, data: source.data };
 }
 
-/** A live telemetry snapshot source under `<prefix>/live/`, always uncached and never handed to the engine. */
+/** A live telemetry snapshot source under `<prefix>/state/live/`, always uncached and never handed to the engine. */
 export function liveBytes(prefix: string, fetcher: Fetcher): ByteSource {
-	const root = `${prefix.replace(/\/+$/, '')}/live/`;
+	const root = `${prefix.replace(/\/+$/, '')}/state/live/`;
 	async function bytesAt(url: string): Promise<Uint8Array | null> {
 		const response = await fetcher(url, { cache: 'no-store' });
 		if (response.status === 404) return null;
