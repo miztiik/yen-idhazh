@@ -292,6 +292,8 @@ jobs:
 
       - name: Collect and select articles
         id: collect
+        env:
+          PERSIST_ARTICLE_TEXT: 'true'
         run: bun run services/feed-ingest-plan/scripts/run-feed-ingest-plan.ts
 
       - name: Commit planner ledgers
@@ -318,6 +320,18 @@ jobs:
         with:
           name: planner-metadata-recovery-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/feed-ingest-plan/${{ steps.metadata-recovery.outputs.metadata_recovery }}
+          if-no-files-found: error
+
+      # The verified export is independent of whether metadata delivery succeeded.
+      - name: Upload completed planner article text
+        if: ${{ !cancelled() && steps.collect.outputs.parsed_articles_artifact != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: planner-article-text-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ steps.collect.outputs.selected_articles_artifact }}
+            ${{ steps.collect.outputs.parsed_articles_artifact }}
+          retention-days: 14
           if-no-files-found: error
 
 

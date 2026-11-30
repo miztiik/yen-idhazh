@@ -75,9 +75,15 @@ live UTC day. If collection reported a run ID and the Git delivery step did
 not succeed, recovery can still run after cancellation. If verified output
 remains, it uploads only the
 [metadata recovery directory](../architecture/publishing/committing.md#adopting-the-publisher-in-another-workflow).
-It does not upload article text or supply input to workers or assembly. Its
-failures stay visible in that job without blocking the digest or its automatic
-Pages publication trigger.
+
+Separately, when the planner verifies both completed files and the run has not
+been cancelled, the job uploads `selected-articles.json` and
+`parsed-articles.jsonl` together as `planner-article-text-<run-id>-<attempt>` for
+14 days, even if metadata delivery failed. An empty parsed export is a valid
+zero-byte file. Anyone with access to the run's artifacts can read the files.
+The files are not committed, printed in logs, or used by workers or assembly.
+TypeScript job failures stay visible without blocking the digest or its
+automatic Pages publication trigger.
 
 Assemble after worker failures if planning succeeded and the run was not cancelled.
 Keep successful items and commit failure records; annotate a planned run that
@@ -374,6 +380,9 @@ and [weight rules](site-weight.md).
   and the remote default branch.
 - Share blocks that must agree, but keep different article-selection rules separate.
   Use approved external action versions; local actions use the checked-out commit.
+- Retain the completed planner's article files as short-lived run evidence so
+  operators can compare what was extracted with what was selected without
+  adding article bodies to Git history or published data.
 - The text-analysis service runs beside the model server in each job that runs
   the work stage - the digest work shards, each pipeline-test runner and the
   retained-input job - not as a job of its own. Article text then goes only to a
