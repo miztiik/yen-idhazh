@@ -8,7 +8,16 @@
 import type { Row } from '../../data/ledger';
 import { finiteCell } from '../rates';
 
-export type ReuseCall = 'label' | 'summary';
+/** The recorded CallKind vocabulary, displayed with the current calls first. */
+export const PROMPT_CALLS = [
+	{ kind: 'summarize', name: 'Summary', historical: false },
+	{ kind: 'visual_plan', name: 'Visual planning', historical: false },
+	{ kind: 'label', name: 'Label', historical: true },
+	{ kind: 'summarize_and_plan', name: 'Summary-and-plan', historical: true }
+] as const;
+
+type CallKind = (typeof PROMPT_CALLS)[number]['kind'];
+const CALL_SLOTS = ['label', 'summary'] as const;
 
 export interface ReuseDay {
 	/** The UTC day, `YYYY-MM-DD`. */
@@ -25,18 +34,25 @@ export interface ReuseDay {
 
 /** Each day that holds a complete reading of one call, oldest first.
  *
- * A reading is complete when its prompt and cached cells are both recorded and
- * finite, the prompt is positive and the cache is neither negative nor above
- * the prompt. A day with no complete reading is absent, never a zero: no
- * measurement is not a measurement of nothing cached.
+ * A reading pairs counters from the same slot and uses that slot's recorded
+ * kind, not its name. A day with no complete reading is absent, never a zero.
  */
-export function reuseDays(rows: readonly Row[], call: ReuseCall): ReuseDay[] {
+export function reuseDays(rows: readonly Row[], kind: CallKind): ReuseDay[] {
 	const days = new Map<string, { input: number; cached: number; articles: number }>();
 	for (const row of rows) {
-		const input = finiteCell(row[`${call}_input_tokens`]);
-		const cached = finiteCell(row[`${call}_cached_tokens`]);
-		if (typeof row.date !== 'string' || input === null || cached === null ||
-			input <= 0 || cached < 0 || cached > input) continue;
+		if (typeof row.date !== 'string') continue;
+		let input = 0;
+		let cached = 0;
+		for (const slot of CALL_SLOTS) {
+			if (row[`${slot}_kind`] !== kind) continue;
+			const prompt = finiteCell(row[`${slot}_input_tokens`]);
+			const reused = finiteCell(row[`${slot}_cached_tokens`]);
+			if (prompt === null || reused === null || !Number.isSafeInteger(prompt) || !Number.isSafeInteger(reused) ||
+				prompt <= 0 || reused < 0 || reused > prompt) continue;
+			input += prompt;
+			cached += reused;
+		}
+		if (input === 0) continue;
 		const day = days.get(row.date) ?? { input: 0, cached: 0, articles: 0 };
 		days.set(row.date, { input: day.input + input, cached: day.cached + cached, articles: day.articles + 1 });
 	}
