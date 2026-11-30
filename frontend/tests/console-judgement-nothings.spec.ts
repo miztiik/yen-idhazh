@@ -7,6 +7,7 @@ import { renderConfigured as render } from './support/server-render';
 import { serverCompiler, type Rewrite } from './support/server-render';
 import { judgeNothings, type Nothing, type PanelReading } from './support/panel-gates';
 import { judgeCanaries } from '../src/lib/console/judge-canaries';
+import { judgeMetricTrend } from '../src/lib/console/judge-metric-trends';
 import {
 	DRIFT_STATUS, PROBABILITY_STATUS, SAMPLE_STATUS, judgeCoverage, judgeDayAbsence, judgeStatus, judgeSlices,
 	latestJudgeReadings, psiInterpretation, psiNumber, selectedJudgeDate
@@ -139,6 +140,55 @@ test('both configured PSI guides are Moderate, near-boundary labels preserve the
 		['2026-08-18', true], ['2026-08-20', true]
 	]);
 	expect(plot.lines[0].points[1].y).toBeLessThan(plot.rules[1].y);
+});
+
+test('cutoff trends take the newest Council run and attempt without recycling a lost sample', () => {
+	const days = ['2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29'];
+	const earlier = { run_id: '2026-11-30-10', date: days[0], attempt: 1 };
+	const newest = { run_id: '2026-11-30-20', date: days[2] };
+	const measured = {
+		sample_status: 'measured', evaluated_cutoff: 0.85,
+		sample_tp: 3, sample_fp: 1, sample_fn: 1, sample_tn: 5,
+		sample_precision: 0.75, sample_recall: 0.75, sample_average_precision: 0.625, cutoff_brier_score: 0.2
+	};
+	const readings = latestJudgeReadings([
+		{ ...earlier, ...measured },
+		{ ...newest, ...measured, attempt: 1 },
+		{ ...newest, ...measured, attempt: 2, evaluated_cutoff: 0.92,
+			sample_fp: 0, sample_fn: 0, sample_precision: 1, sample_recall: 1, sample_average_precision: 1, cutoff_brier_score: 0 },
+		{ ...newest, ...measured, date: days[3], attempt: 3 },
+		{ run_id: '2026-11-30-30', date: days[3], attempt: 1, sample_status: 'not_filed' }
+	]);
+	const trend = judgeMetricTrend('judge-cutoff-trend', days, readings);
+	expect(trend.plots[0].series.map(({ label, points }) => [label, points.map(({ value }) => value)])).toEqual([
+		['Precision', [75, null, 100, null]],
+		['Recall', [75, null, 100, null]],
+		['Average precision', [62.5, null, 100, null]],
+		['Hard-decision Brier', [20, null, 0, null]]
+	]);
+	expect(trend.days[2]).toMatchObject({ cutoff: 0.92, pairs: 8 });
+	expect(trend.days[3].reason).toContain('no verdict batch');
+});
+
+test('prior-fit trends leave unavailable calibration blank and keep measured zero and new-pair support', () => {
+	const days = ['2026-11-27', '2026-11-28', '2026-11-29'];
+	const [noFit, noPairs, measured] = days.map((date) => ({ date, run_id: '2026-11-30-20', attempt: 1 }));
+	const evidence = { source_date: '2026-11-26', source_run_id: '2026-11-27-1', bins: 10 };
+	const trend = judgeMetricTrend('judge-calibration-trend', days, latestJudgeReadings([
+		{ ...noFit, judge_probability_status: 'no_reference_fit' },
+		{ ...noPairs, judge_probability_status: 'no_eligible_pairs',
+			judge_probability_evidence: JSON.stringify({ ...evidence, pairs: 0, yes: 0 }) },
+		{ ...measured, judge_probability_status: 'measured', judge_probability_brier_score: 0,
+			judge_probability_baseline_brier_score: 0.25, judge_probability_ece: 0,
+			judge_probability_evidence: JSON.stringify({ ...evidence, pairs: 4, yes: 2 }) }
+	]));
+	expect(trend.plots.map(({ series }) => series.map(({ points }) => points.map(({ value }) => value)))).toEqual([
+		[[null, null, 0], [null, null, 0.25]],
+		[[null, null, 0]]
+	]);
+	expect(trend.days[0]).toMatchObject({ pairs: null, reason: expect.stringContaining('No comparable prior fit') });
+	expect(trend.days[1]).toMatchObject({ pairs: 0, reason: expect.stringContaining('No new agreed pairs') });
+	expect(trend.days[2]).toMatchObject({ pairs: 4, reason: null });
 });
 
 test('each saved pair counts once, with reversal, invalid reply and no reply distinct from an agreed answer', () => {

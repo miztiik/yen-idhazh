@@ -163,7 +163,7 @@ export function routeConsolesFrom(files: Readonly<Record<string, unknown>>): Rou
 			.some((key) => Object.hasOwn(finite, key))) tokenDeviationRules(finite);
 		if (route === 'judgement' && ['holdout_axis_below_line', 'holdout_axis_above_line']
 			.some((key) => Object.hasOwn(finite, key))) holdoutAxisRules(finite);
-		if (route === 'judgement' && ['judge-coverage', 'judge-score-ranges', 'pair-score-drift']
+		if (route === 'judgement' && ['judge-coverage', 'judge-cutoff-trend', 'judge-calibration-trend', 'judge-score-ranges', 'pair-score-drift']
 			.some((id) => panels.has(id))) judgeObservationRules(finite);
 		if (route === 'voices' && Object.hasOwn(finite, 'feed_preview_rows') &&
 			(!Number.isSafeInteger(finite.feed_preview_rows) || finite.feed_preview_rows < 1)) {

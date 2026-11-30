@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Hold one digest across the three panels and read only that attempt's details. */
+	/** Hold one digest across the judge panels and read only that attempt's details. */
 	import { onMount, type Snippet } from 'svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
 	import RouteStatus from '$lib/components/RouteStatus.svelte';
@@ -24,6 +24,7 @@
 	import JudgeCoverage from './JudgeCoverage.svelte';
 	import JudgeDigestDetails from './JudgeDigestDetails.svelte';
 	import JudgeDrawHistogram from './JudgeDrawHistogram.svelte';
+	import JudgeMetricTrend from './JudgeMetricTrend.svelte';
 	import JudgeScoreRanges from './JudgeScoreRanges.svelte';
 	import JudgeVisualTrial from './JudgeVisualTrial.svelte';
 	import PairScoreDrift from './PairScoreDrift.svelte';
@@ -192,6 +193,8 @@
 			{#if id === 'judge-coverage'}
 				<JudgeCoverage {calendar} {windowDays} {readings} {selected} {detail} {historyState} rule={modelRule}
 					trialDraws={rules.trialBins == null ? null : drawRows} {dayNote} {noteFor} {knobs} {chart} onPick={pick} />
+			{:else if id === 'judge-cutoff-trend' || id === 'judge-calibration-trend'}
+				<JudgeMetricTrend {id} {calendar} {readings} {selected} {historyState} rule={modelRule} {noteFor} {knobs} {chart} onPick={pick} />
 			{:else if id === 'judge-score-ranges'}
 				<JudgeDrawHistogram {detail} {detailState} {dayNote} {knobs} {chart} {assemblyFloor} />
 				<JudgeScoreRanges {selected} {detail} {detailState} {dayNote} thin={rules.thin} {knobs} {chart}
