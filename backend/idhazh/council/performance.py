@@ -138,4 +138,9 @@ def complete(
         model_seconds=result.model_seconds,
     )
     if judge is not None:
-        observation.facts.update(task_kind="judge", subject_id=judge)
+        observation.facts.update(
+            task_kind="judge", subject_id=judge,
+            drawn_pairs_per_minute=result.drawn_pairs_per_minute,
+            cgroup_nr_throttled=result.cgroup_nr_throttled,
+            cgroup_throttled_usec=result.cgroup_throttled_usec,
+        )

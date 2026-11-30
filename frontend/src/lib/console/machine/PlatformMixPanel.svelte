@@ -19,6 +19,7 @@
 	import { rateWords, type MachineRamp } from '$lib/charts/machine-colour';
 	import FleetDots from '$lib/console/machine/FleetDots.svelte';
 	import type { LostDay } from '$lib/console/recording';
+	import type { PanelState } from '$lib/console/waiting';
 	import { nameSpan } from '$lib/console/span-words';
 	import { longDate } from '$lib/format';
 	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
@@ -33,7 +34,8 @@
 		recording,
 		chart,
 		knobs,
-		jobs
+		jobs,
+		servingState
 	}: {
 		/** The widest host universe keeps ordering and identity stable across presets. */
 		ramp: MachineRamp;
@@ -47,6 +49,7 @@
 		recording: boolean;
 		chart: ChartConfig;
 		jobs: readonly FleetJob[];
+		servingState: PanelState;
 		knobs: Pick<
 			ConsoleConfig,
 			'fleet_min_rows' | 'fleet_top_kinds' | 'fleet_dot_max_px'
@@ -123,6 +126,10 @@
 	const barsLabel = 'Recorded jobs per UTC day by reported L3 capacity, largest job count at the bottom of each stack.';
 	const dotsLabel = 'One square per recorded job, grouped by UTC day and reported L3 capacity.';
 	const hint = '';
+	const speedText = (rate: number | null) => rate === null ? 'not recorded' : rateWords(rate, chart.number_format);
+	const servingNote = $derived(servingState === 'loading' ? 'Reading serving speeds.'
+		: servingState === 'missing' ? 'Serving record not published.'
+		: servingState === 'unreachable' ? 'Serving record did not arrive.' : null);
 
 	/** The day whose jobs are listed under the plot, by date, so a new span
 	 * cannot leave the list on a column that now means another day. */
@@ -257,7 +264,8 @@
 									<th scope="col">Job or pipeline/task</th>
 									<th scope="col" class="number">Shard</th>
 									<th scope="col">Machine and L3</th>
-									<th scope="col" class="number">Speed</th>
+									<th scope="col" class="number">Digest speed</th>
+									<th scope="col" class="number">Council speed</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -269,7 +277,25 @@
 											: line.job ?? 'not recorded'}</td>
 										<td class="number shard"><span class="narrow-word" aria-hidden="true">{'shard '}</span>{line.shard ?? 'not recorded'}</td>
 										<td class="machine"><span class="chip" style:background={line.swatch}></span> {line.machine}; {line.l3Cache}</td>
-										<td class="number speed">{line.rate === null ? 'Speed not recorded' : rateWords(line.rate, chart.number_format)}</td>
+										<td class="number speed" class:inactive-speed={!!line.councilSpeed}>
+											{#if line.councilSpeed}-{:else}
+												<span class="narrow-word" aria-hidden="true">Digest speed: </span>
+												<span>{line.rate === null ? 'Speed not recorded' : rateWords(line.rate, chart.number_format)}</span>
+											{/if}
+										</td>
+										<td class="number council-speed" class:inactive-speed={!line.councilSpeed}>
+											{#if line.councilSpeed}
+												<span class="narrow-word" aria-hidden="true">Council speed: </span>
+												{#if servingNote !== null}
+													<span>{servingNote}</span>
+												{:else}
+													<span>Prefill: {speedText(line.councilSpeed.prefill)}</span>
+													<span>Generation: {speedText(line.councilSpeed.generation)}</span>
+												{/if}
+											{:else}
+												-
+											{/if}
+										</td>
 									</tr>
 								{/each}
 							</tbody>
@@ -335,6 +361,7 @@
 		border: 1px solid var(--color-rule);
 		border-radius: var(--radius-md);
 		overflow-x: auto;
+		container: fleet-details / inline-size;
 	}
 
 	.jobs:focus-visible {
@@ -370,20 +397,25 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	.job {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	.council-speed > span:not(.narrow-word) {
+		display: block;
+	}
+
 	/* The words a number carries when the heading row is not shown. */
 	.narrow-word {
 		display: none;
 	}
 
-	/* The console's stacking width. The full table does not fit a phone, and a list
+	/* The console's stacking width. The full table does not fit a narrow panel, and a list
 	   that scrolls sideways hides the job's speed, so a
 	   job takes two lines: run, job and shard, then machine and speed.
 	   The heading row stays for a screen reader and leaves the page. */
-	@media (max-width: 48rem) {
-		.jobs {
-			overflow-x: visible;
-		}
-
+	@container fleet-details (max-width: 48rem) {
 		thead {
 			position: absolute;
 			inline-size: 1px;
@@ -436,6 +468,14 @@
 
 		.speed {
 			order: 6;
+		}
+
+		.council-speed {
+			order: 7;
+		}
+
+		.inactive-speed {
+			display: none;
 		}
 
 		.narrow-word {

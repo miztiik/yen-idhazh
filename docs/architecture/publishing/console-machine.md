@@ -5,10 +5,16 @@
 `/console/machine/` asks what machine the work actually got and how much
 resource headroom that work left.
 
-Current fingerprints contain hardware only. The Hardware view uses a completed
-serving task's paired prompt measurements only for the same host, run and attempt.
-For older captures it can use their original pair when no matching serving row
-exists. The per-item cost join uses the declared pipeline, task, shard and attempt;
+Current fingerprints contain hardware only. The Hardware day details show
+Digest's prompt speed and Council's prefill and generation speeds in separate
+columns. Each rate divides one serving row's token count by positive seconds
+for that phase; it is not a wall-clock or pairs-per-minute rate. The join uses
+the same host, run and attempt and matches Council serve and judge tasks for
+the same tenant. For older Digest captures it can use their original pair
+when no matching serving row exists. Council distinguishes an unread serving
+record from a missing phase in a record that arrived. It never falls back to
+Digest or changes placement counts and colours.
+The per-item cost join uses the declared pipeline, task, shard and attempt;
 only known digest job aliases stand in for a missing historical task.
 [The shared shell](what-sits-above-every-console-route.md) owns navigation,
 the route title/window and on-demand UTC date metadata;

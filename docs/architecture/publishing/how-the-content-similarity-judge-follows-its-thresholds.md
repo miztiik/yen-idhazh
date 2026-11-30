@@ -314,7 +314,8 @@ pairs known.
 
 ## What `pair-verdicts` stores
 
-One row for each pair put to the judge, filed under the judged date. Its columns are
+One row for each drawn pair that returned both readings, filed under the judged date.
+Grammar refusals still return readings; request timeouts do not file a row. Its columns are
 declared in
 [story_similarity_pair_verdict.py](../../../backend/idhazh/contracts/story_similarity_pair_verdict.py).
 
@@ -324,12 +325,23 @@ declared in
 | The score | `similarity_score`, `cosine`, `headline`, `scorer_model`, `cosine_weight`. Both scores run from -1 to 1 |
 | The slice | `bucket`, `slice_low`, `slice_high`, `slice_pairs_available`, `slice_pairs_judged`, `slice_pairs_usable`, `sampling_chance` |
 | Raw sampling references | `lower_threshold_in_force`, `upper_threshold_in_force`, unrounded. The latter is the prepared Assembly floor on new draws and the learned upper threshold on legacy draws |
-| The judge | `verdict`, `verdict_swapped`, `readings_agree`, `first_token_margin`, `judge_model`, `prompt_digest`, `grammar_digest`, `decode_seconds`, `judge_temperature`, `grammar_applied`, `first_token_probabilities`, `thinking_spans`, `judge_policy_version` |
+| The judge | `verdict`, `verdict_swapped`, `readings_agree`, `first_token_margin`, `judge_model`, `prompt_digest`, `grammar_digest`, `decode_seconds`, `tokens_in`, `tokens_out`, `judge_temperature`, `grammar_applied`, `first_token_probabilities`, `thinking_spans`, `judge_policy_version` |
 | The tuning | `config_versions`: one JSON text naming each config file the night read and its revision date |
 
 `slice_pairs_judged` is what the draw took and is never recounted: a pair that left no
 row still counts there. `slice_pairs_usable` and `sampling_chance` are filled together,
 by the collecting job.
+
+`tokens_in` and `tokens_out` sum the server's reported request usage in both
+orders, counting both thinking and constrained answer requests when thinking
+is enabled. The answer request sends the original input again with the
+generated reasoning appended; a cached token can therefore be sent again
+without being processed again during prefill. These totals count sent and generated tokens,
+not fresh prefill work or unique tokens. Older rows and rows missing usage on
+any request keep both cells null. Compute mean, median and P90 over non-null
+completed rows, not from seconds or shard totals. Timed-out work instead counts
+toward `pairs_abandoned`; calls already attempted and any usage received remain
+in the judge task's costs.
 
 The runners' readings of their own instruments are not a ledger of their own: the
 review sums them onto the night's `threshold-history` row.

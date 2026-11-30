@@ -161,7 +161,7 @@ class OwnedNativeModel:
         SERVING_COUNTERS_PATH.unlink(missing_ok=True)
         return capture_serving_observation(
             self.pin, self.base_url, self.model_id, outcome, SERVING_COUNTERS_PATH,
-            enabled=self.metrics_enabled, owns_port=self._owns_listener,
+            enabled=self.metrics_enabled, owns_port=self._owns_listener, observe_context_peak=True,
         )
 
 
@@ -410,6 +410,7 @@ def observation_unavailable(reason: str) -> None:
 def capture_serving_observation(
     pin: ModelServerPin, base: str, model_id: str, outcome: TaskPerformanceOutcome,
     counters_path: Path, *, enabled: bool, owns_port: Callable[[], bool],
+    observe_context_peak: bool = False,
 ) -> dict[str, object] | None:
     """The shared counters-only operation; the owning caller decides when to stop."""
     from idhazh.llm.serving_metrics import CAPTURE_BYTES, retain_serving_capture
@@ -446,6 +447,7 @@ def capture_serving_observation(
         measurement: dict[str, object] | None = retain_serving_capture(
             counters_path, reply.stdout, subject_id=model_id, outcome=outcome,
             started_at=pin.started_at, finished_at=_utc_now(),
+            observe_context_peak=observe_context_peak,
         )
     except ValueError:
         observation_unavailable("prompt_pair_invalid")

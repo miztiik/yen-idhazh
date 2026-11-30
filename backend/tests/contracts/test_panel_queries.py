@@ -125,6 +125,7 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     "servingSpeedQuery": (
         "host_unit_id", "run_id", "attempt", "pipeline_name", "task_name", "task_kind",
         "server_prompt_tokens", "server_prompt_seconds",
+        "server_generation_tokens", "server_generation_seconds",
     ),
     "slowestArticlesQuery": ("run_id", "item_id", "source_id", "machine_shard", "item_total_ms", "fetch_ms", "extract_ms", "analyze_ms", "summarize_ms", "faithfulness_ms", "stage_gap_ms", "queue_wait_ms"),
     "tailTrendQuery": ("date", "run_id", "summarize_ms"),

@@ -369,6 +369,8 @@ class Completion:
     first_token_choices: tuple[TokenChoice, ...] = ()
     emitted_tokens: tuple[EmittedToken, ...] | None = None
     raw_response: str | None = None
+    #: The server supplied both counts, not the compatibility defaults above.
+    usage_reported: bool = False
 
     @property
     def hit_the_budget(self) -> bool:
@@ -832,6 +834,7 @@ def one_reply(*, thought: Completion, answer: Completion) -> Completion:
         completion_tokens=thought.completion_tokens + answer.completion_tokens,
         prefill_ms=thought.prefill_ms + answer.prefill_ms,
         decode_ms=thought.decode_ms + answer.decode_ms,
+        usage_reported=thought.usage_reported and answer.usage_reported,
     )
 
 
@@ -846,6 +849,10 @@ def _reported(value: object) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int):
         return None
     return value
+
+
+def _usage_reported(prompt: object, generated: object) -> bool:
+    return all(type(count) is int and count >= 0 for count in (prompt, generated))
 
 
 def _first_token_choices(payload: Mapping[str, Any], *, at: int) -> tuple[TokenChoice, ...]:
@@ -989,6 +996,9 @@ def parse_completion(
             first_token_choices=first_token_choices,
             emitted_tokens=emitted_tokens,
             raw_response=body,
+            usage_reported=_usage_reported(
+                usage.get("prompt_tokens"), usage.get("completion_tokens"),
+            ),
         )
     if "content" not in payload:
         raise ValueError("the runtime returned neither a choice nor a completion")
@@ -1012,6 +1022,9 @@ def parse_completion(
         first_token_choices=first_token_choices,
         emitted_tokens=emitted_tokens,
         raw_response=body,
+        usage_reported=_usage_reported(
+            payload.get("tokens_evaluated"), payload.get("tokens_predicted"),
+        ),
     )
 
 

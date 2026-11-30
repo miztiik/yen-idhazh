@@ -128,13 +128,18 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await history.locator('[data-fleet-square]').last().click();
 	const newestJobs = history.locator('[data-fleet-jobs="2026-08-20"]');
 	await expect(newestJobs.getByRole('columnheader')).toHaveText([
-		'Run', 'Job or pipeline/task', 'Shard', 'Machine and L3', 'Speed'
+		'Run', 'Job or pipeline/task', 'Shard', 'Machine and L3', 'Digest speed', 'Council speed'
 	]);
-	await expect(newestJobs.locator('[data-fleet-job]')).toHaveCount(7);
-	await expect(newestJobs.getByRole('row').filter({ hasText: 'digest/work' }).locator('.speed')).toHaveText('30 tokens a second');
+	await expect(newestJobs.locator('[data-fleet-job]')).toHaveCount(8);
+	await expect(newestJobs.getByRole('row').filter({ hasText: 'digest/work' }).locator('.speed span:last-child')).toHaveText('30 tokens a second');
+	await expect(newestJobs.getByRole('row').filter({ hasText: 'council/judge-content-similarity-judge' })
+		.locator('.council-speed')).toHaveText(/Prefill: 40 tokens a second\s+Generation: 4 tokens a second/);
 	await expect(newestJobs.getByRole('row').filter({ hasText: '2026-08-20-1' })
-		.filter({ has: page.getByRole('cell', { name: 'work', exact: true }) }).locator('.speed'))
+		.filter({ has: page.getByRole('cell', { name: 'work', exact: true }) }).locator('.speed span:last-child'))
 		.toHaveText(['Speed not recorded', 'Speed not recorded']);
+	await page.setViewportSize({ width: 1536, height: 900 });
+	expect(await newestJobs.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+	await page.setViewportSize({ width: 1920, height: 900 });
 	expect(arrived.some((url) => url.includes('/task-performance/') && new URL(url).pathname.endsWith('.parquet')))
 		.toBe(true);
 	await newestJobs.getByRole('button', { name: 'Close the list' }).click();
@@ -405,9 +410,11 @@ test('an unpublished serving ledger leaves the host count, legacy speed and arti
 	await expect(page.locator('[data-panel-query="article-cost"]')).toHaveAttribute('data-machine-panel-state', 'ok');
 	await page.locator('[data-fleet-square]').last().click();
 	const newest = page.locator('[data-fleet-jobs="2026-08-20"]');
-	await expect(newest.locator('[data-fleet-job]')).toHaveCount(7);
-	await expect(newest.getByRole('row').filter({ hasText: 'digest/work' }).locator('.speed'))
+	await expect(newest.locator('[data-fleet-job]')).toHaveCount(8);
+	await expect(newest.getByRole('row').filter({ hasText: 'digest/work' }).locator('.speed span:last-child'))
 		.toHaveText('Speed not recorded');
+	await expect(newest.getByRole('row').filter({ hasText: 'council/judge-content-similarity-judge' })
+		.locator('.council-speed')).toContainText('Serving record not published.');
 });
 
 test('unpublished native indexes keep a named absence, not a lost record or invented drawing', async ({ page }) => {

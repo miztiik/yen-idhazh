@@ -44,6 +44,7 @@ from idhazh.similarity.statistics import reading_statistics
 from idhazh.stages import judge_canary_pairs
 from idhazh.stages.assemble import _earlier_days
 from idhazh.stages.common import LOG, _load_day
+from idhazh.telemetry import cpu_throttle, host_control
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,9 +53,8 @@ class ShardReport:
 
     One payload with three readers - the log line below, the collecting job's
     totals for the night, and the venue's record of the unit that ran. They are
-    gathered here because here is where the readings are: a pair's tokens and its
-    call count are never written to the verdict file, so a later reader of that
-    file could not recover them.
+    gathered here because only this loop observes timed-out calls, the
+    known-answer calls, and the interval in which the drawn pairs ran.
     """
 
     date: str
@@ -95,6 +95,9 @@ class ShardReport:
     tokens_in: int
     tokens_out: int
     model_seconds: float
+    drawn_pairs_per_minute: float | None
+    cgroup_nr_throttled: int | None
+    cgroup_throttled_usec: int | None
 
 
 def stage_judge_item_pairs(
@@ -180,6 +183,9 @@ def stage_judge_item_pairs(
     decode_seconds = 0.0
     decode_seconds_max: float | None = None
     outcome = ShardOutcome.COMPLETED if drawn else ShardOutcome.NOTHING_TO_DO
+    observe_host = host_control.enabled(settings.app.observability)
+    draw_started = None
+    throttle_start = None
     for row in drawn:
         if time.monotonic() >= deadline:
             outcome = ShardOutcome.STOPPED_ON_DEADLINE
@@ -192,6 +198,9 @@ def stage_judge_item_pairs(
                 len(drawn),
             )
             break
+        if draw_started is None:
+            throttle_start = cpu_throttle.sample() if observe_host else None
+            draw_started = time.monotonic()
         left = items.get(row.left_url_key)
         right = items.get(row.right_url_key)
         if left is None or right is None:
@@ -222,6 +231,11 @@ def stage_judge_item_pairs(
         decode_seconds += cost.decode_seconds
         decode_seconds_max = max(decode_seconds_max or 0.0, cost.decode_seconds_max)
 
+    draw_seconds = time.monotonic() - draw_started if draw_started is not None else None
+    throttle_end = cpu_throttle.sample() if throttle_start is not None else None
+    nr_throttled, throttled_usec = (
+        throttle_end.since(throttle_start) if throttle_end is not None else (None, None)
+    )
     if unreadable:
         LOG.warning(
             "judge-item-pairs shard=%s date=%s skipped %s drawn pair(s) whose items the "
@@ -278,6 +292,12 @@ def stage_judge_item_pairs(
         tokens_in=tokens_in,
         tokens_out=tokens_out,
         model_seconds=canaries.model_seconds + decode_seconds,
+        drawn_pairs_per_minute=(
+            len(judged) * 60 / draw_seconds
+            if draw_seconds is not None and draw_seconds > 0 else None
+        ),
+        cgroup_nr_throttled=nr_throttled,
+        cgroup_throttled_usec=throttled_usec,
     )
     LOG.info(
         "judge-item-pairs shard=%s date=%s run=%s owned=%s judged=%s usable=%s "
@@ -442,6 +462,8 @@ def _with_the_verdict(
             "prompt_digest": stamp.prompt_digest,
             "grammar_digest": stamp.grammar_digest,
             "decode_seconds": verdicts.decode_seconds,
+            "tokens_in": verdicts.prompt_tokens if verdicts.usage_reported else None,
+            "tokens_out": verdicts.completion_tokens if verdicts.usage_reported else None,
             "judge_temperature": stamp.judge_temperature,
             "grammar_applied": verdicts.grammar_applied,
             "first_token_probabilities": verdicts.first_token_window or None,

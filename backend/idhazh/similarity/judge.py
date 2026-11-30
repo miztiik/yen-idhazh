@@ -133,7 +133,7 @@ class Judged:
     #: thinking envelope is two calls, and the figure a venue sizing a timeout
     #: needs is the longest one thing it waited on.
     decode_seconds_max: float
-    #: Both calls' prompts added up, which is what the pair cost the server.
+    #: Sent prompt tokens from every request, including both thinking calls.
     prompt_tokens: int
     #: The file-order call's prompt alone. For one pair it is the same on every runner and every
     #: night until the prompt, the chat template or the tokenizer moves, which the sum cannot
@@ -151,6 +151,7 @@ class Judged:
     first_token_window: str
     #: The file-order reading's reasoning-span count, for the same reason.
     thinking_spans: int
+    usage_reported: bool
 
 
 def verdict_of(text: str) -> SameStoryVerdict:
@@ -397,6 +398,7 @@ class _Meter:
     seconds: float = 0.0
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    usage_reported: bool = True
 
     def record_seconds(self, seconds: float) -> None:
         self.seconds += seconds
@@ -441,6 +443,7 @@ def _metered(client: Client, meter: _Meter) -> Client:
         meter.record_seconds(time.perf_counter() - started)
         meter.prompt_tokens += reply.prompt_tokens
         meter.completion_tokens += reply.completion_tokens
+        meter.usage_reported &= reply.usage_reported
         return reply
 
     return call
@@ -478,6 +481,8 @@ def judge_pair(
     swapped = read_once(
         right_summary, left_summary, client=metered, settings=settings, markers=markers
     )
+    if not meter.usage_reported:
+        LOG.warning("Judge model did not report complete token usage for a completed pair")
     return Judged(
         verdict=forward.verdict,
         verdict_swapped=swapped.verdict,
@@ -486,13 +491,14 @@ def judge_pair(
         first_token_margin_swapped=swapped.first_token_margin,
         decode_seconds=forward.decode_seconds + swapped.decode_seconds,
         decode_seconds_max=meter.longest,
-        prompt_tokens=forward.prompt_tokens + swapped.prompt_tokens,
+        prompt_tokens=meter.prompt_tokens,
         prompt_tokens_file_order=forward.prompt_tokens,
-        completion_tokens=forward.completion_tokens + swapped.completion_tokens,
+        completion_tokens=meter.completion_tokens,
         calls=meter.calls,
         grammar_applied=forward.grammar_applied and swapped.grammar_applied,
         first_token_window=forward.first_token_window,
         thinking_spans=forward.thinking_spans,
+        usage_reported=meter.usage_reported,
     )
 
 
