@@ -5,6 +5,7 @@ from __future__ import annotations
 import keyword
 from enum import UNIQUE, StrEnum, verify
 from pathlib import Path
+from typing import Annotated
 
 from pydantic import Field, PrivateAttr, TypeAdapter, field_validator
 
@@ -42,10 +43,17 @@ class JudgeDeclaration(Model):
     runs_model: bool = Field(strict=True)
 
 
+ServerOverrides = dict[str, Annotated[int, Field(strict=True)]]
+
+
 class JudgeModelSource(Model):
-    """The explicit preset reference read only when this judge is selected."""
+    """The preset and local launch settings read only when this judge is selected."""
 
     models_file: ModelsFile | None = None
+    server_overrides: ServerOverrides = Field(
+        default_factory=dict,
+        description="Judge-local context and RAM cache flags, using native server spellings.",
+    )
 
 
 class JudgeRefusalError(ValueError):
@@ -103,14 +111,9 @@ class CouncilConfig(Model):
         ge=1,
         le=350,
         description=(
-            "How long one judging shard may run before GitHub kills it. 200 minutes is "
-            "2 hours 9 minutes of model time at the content-similarity judge's cap of 200 "
-            "pairs over 4 shards, plus 71 minutes of headroom against a fixed cost of "
-            "about 6 minutes for the checkout, the weights cache restore and the server "
-            "start. That model time is derived from 9.85 tokens a second measured on a "
-            "stock runner on 2026-09-09, not from a judge call. A tenant that draws more "
-            "work than fits is refused when its own block is read, never answered by "
-            "raising this past GitHub's 6 h job ceiling."
+            "How long one judging shard may run before GitHub kills it. The preamble "
+            "and wrap-up reserve are part of this time, not extra time. The configured "
+            "limit stays below GitHub's 6 h job ceiling."
         ),
     )
     shard_preamble_minutes: int = Field(

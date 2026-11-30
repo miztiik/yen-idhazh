@@ -12,7 +12,7 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -306,6 +306,7 @@ def _require_matching_assets(entry: ModelEntry, files: Sequence[ModelFile]) -> N
 def own_named_model(
     config_root: Path, *, models_file: str, startup_seconds: float, binary: Path,
     verify_files: Callable[[Sequence[ModelFile], Path], None], prepare_memlock: Callable[[], None],
+    server_overrides: Mapping[str, int] | None = None,
 ) -> Iterator[OwnedNativeModel]:
     """Validate and prove a named local launch without changing the asset cache."""
     from idhazh import config
@@ -315,7 +316,9 @@ def own_named_model(
     if not math.isfinite(startup_seconds) or startup_seconds <= 0:
         raise ValueError("startup_seconds must be finite and positive")
     files = named_model_files(config_root, models_file)
-    entry = config.load_models(config_root, models_file).summarizer
+    entry = config.model_with_server_overrides(
+        config.load_models(config_root, models_file).summarizer, server_overrides,
+    )
     base, host, port = _native_origin(config.load_app(config_root).model_server.base_url)
     _require_matching_assets(entry, files)
     verify_files(files, config_root)

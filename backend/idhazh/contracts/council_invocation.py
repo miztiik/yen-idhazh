@@ -22,7 +22,7 @@ from idhazh.contracts.base import (
 )
 from idhazh.contracts.council_events import CodePlace, CouncilExit, ErrorName
 from idhazh.contracts.council_run_record import ShardOutcome
-from idhazh.contracts.knobs.council import CouncilConfig, JudgeLifecycleStatus
+from idhazh.contracts.knobs.council import CouncilConfig, JudgeLifecycleStatus, ServerOverrides
 
 
 def _dates(values: tuple[DateStamp, ...]) -> tuple[DateStamp, ...]:
@@ -78,6 +78,10 @@ class SelectedModel(Model):
     preset_sha256: Sha256
     model_id: Slug
     weights_sha256: Sha256
+    server_overrides: ServerOverrides = Field(
+        default_factory=dict, exclude_if=lambda flags: not flags,
+        description="The selected judge's validated additions to its preset, if any.",
+    )
 
 
 class SelectedJudge(Model):
@@ -105,6 +109,11 @@ class Selection(Contract, Invocation):
 
     __schema_stem__: ClassVar[str] = "council-selection"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-11-30",
+            change="Bind judge-local server overrides to the selected model.",
+            why="The launch and judge must use the same settings the planner admitted.",
+        ),
         ChangelogEntry(
             version="2026-11-26",
             change="Bind a model-running judge to its explicitly selected preset.",
