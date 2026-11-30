@@ -627,11 +627,16 @@ def summarize_one_item(
             classification_error: Exception | None = None
             if not reply.hit_the_budget and (model.thinks or not reply.reasoned):
                 try:
-                    summary_reply, classified = calls.split_turn1_classification(
+                    turn = calls.split_turn1_classification(
                         reply,
                         taxonomy=settings.taxonomy,
                         source_kind=_source_kind_for(article, settings),
                     )
+                    summary_reply, classified, removed_metadata = turn
+                    if removed_metadata:
+                        LOG.info(
+                            "removed duplicated classification from summary id=%s", article.item_id
+                        )
                 except (ValueError, json.JSONDecodeError) as error:
                     classification_error = error
             if classification_error is not None:
@@ -639,7 +644,11 @@ def summarize_one_item(
                 base_summary = summarize._failed(
                     article,
                     model_id=model_id,
-                    detail=f"the reply did not hold its shape: {err_name}",
+                    detail=(
+                        str(classification_error)
+                        if isinstance(classification_error, editorial.ClassificationProseError)
+                        else f"the reply did not hold its shape: {err_name}"
+                    ),
                     generated_at=generated_at,
                     completion=reply,
                     failure_code=FailureCode.BAD_SHAPE,

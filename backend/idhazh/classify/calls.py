@@ -25,6 +25,7 @@ from idhazh.classify.editorial import (
     apply_stance_gate,
     classification_prompt_block,
     classification_schema,
+    clean_classification_prose,
     has_classification_vocabulary,
 )
 from idhazh.classify.plan_visual_request import chart_capabilities
@@ -428,10 +429,10 @@ def split_turn1_classification(
     *,
     taxonomy: Taxonomy | None,
     source_kind: str | None = None,
-) -> tuple[Completion, EditorialClassification | None]:
-    """Validate and peel Turn 1's classification off so `to_summary` sees a plain SummaryDraft."""
+) -> tuple[Completion, EditorialClassification | None, bool]:
+    """Separate validated classification from prose and report any removed metadata."""
     if not has_classification_vocabulary(taxonomy):
-        return completion, None
+        return completion, None, False
     assert taxonomy is not None
     content = _reply_content(completion.content)
     parsed = json.loads(content)
@@ -440,8 +441,15 @@ def split_turn1_classification(
     classified = apply_stance_gate(
         parsed["classification"], taxonomy=taxonomy, source_kind=source_kind
     )
-    summary_only = {key: value for key, value in parsed.items() if key != "classification"}
-    return replace(completion, content=json.dumps(summary_only)), classified
+    draft = summarize.SummaryDraft.model_validate(
+        {key: value for key, value in parsed.items() if key != "classification"}
+    )
+    cleaned = clean_classification_prose(
+        title=draft.title, summary=draft.summary, classified=classified
+    )
+    removed = cleaned != draft.summary
+    draft.summary = cleaned
+    return replace(completion, content=draft.model_dump_json()), classified, removed
 
 
 def _reply_content(raw: str) -> str:

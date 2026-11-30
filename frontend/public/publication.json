@@ -629,7 +629,7 @@
     {"bytes": 1392,"items": 0,"path": "digest/2026/11/29/india-vpeafx06rgpacbfp.json","root": "public"},
     {"bytes": 45468,"items": 0,"path": "digest/2026/11/29/run.json","root": "public"},
     {"bytes": 2035,"items": 0,"path": "digest/2026/11/29/world-cv3vh0drffssjxfk.json","root": "public"},
-    {"bytes": 296598,"items": 106,"path": "digest/2026/11/30/digest.json","root": "public"},
+    {"bytes": 296549,"items": 106,"path": "digest/2026/11/30/digest.json","root": "public"},
     {"bytes": 1391,"items": 0,"path": "digest/2026/11/30/india-atrfw6nthq2x1c1j.json","root": "public"},
     {"bytes": 13043,"items": 0,"path": "digest/2026/11/30/run.json","root": "public"},
     {"bytes": 232518,"items": 0,"path": "source-health.json","root": "public"},
@@ -1087,7 +1087,7 @@
     {"bytes": 5626,"items": 0,"path": "raw/run-shards/2026/10/11/01a12c0c-ffa5-8f85-9fd8-de8fc15684f8.parquet","root": "state"},
     {"bytes": 5682,"items": 0,"path": "raw/run-shards/2026/10/11/01a12d2f-f6c6-8e13-968b-e5d8f66aa6c4.parquet","root": "state"}
   ],
-  "total_bytes": 107459862,
+  "total_bytes": 107459813,
   "total_items": 35722,
   "version": "2026-10-03T13:33"
 }
