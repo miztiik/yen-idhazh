@@ -39,7 +39,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 4 | Use live evidence across Hardware | 3 | D | PENDING | - | - | - |
 | 5 | Use live evidence across Pipelines | 3 | D | PENDING | - | - | - |
 | 6 | Use live evidence across Summaries | 3 | D | PENDING | - | - | - |
-| 7 | Use live article evidence in Voices | 3 | D | PENDING | - | - | - |
+| 7 | Use live article evidence in Voices | 3 | D | DONE | voices-live-evidence | - | Voices live evidence |
 | 8 | Use live judge evidence in Judgement | 3 | D | PENDING | - | - | - |
 | 9 | Use live Council and Gardener reports in Operations | 3 | D | PENDING | - | - | - |
 
