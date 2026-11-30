@@ -22,7 +22,7 @@
 			{#if view.cost}<p class="notes" data-source-cuts-cost data-source-cut-n={view.cost.n} data-source-cut-median={view.cost.median} data-source-cut-max={view.cost.max}>{view.cost.n} articles were cut short. The typical cut removed {view.cost.median} words; the largest removed {view.cost.max}. The range shows original lengths on a log axis.</p>{/if}
 			<p class="notes" data-source-cuts-more data-source-more-sources={view.moreSources} data-source-more-cuts={view.moreCuts}>{view.moreSources} more sources hold {view.moreCuts} cuts. {view.unknown} distinct articles lack a before or after length, so they are not in the cut-share denominator.</p>
 			{#if view.zeroLengths || view.zeroCaps}<p class="notes">{view.zeroLengths} recorded zero-length originals remain in the counts but cannot sit on a log axis. {view.zeroCaps} cuts ended at zero words, which has no rule position on that axis.</p>{/if}
-			{#each notes as note}<p class="notes">{note}</p>{/each}
 		{/if}
 	</RecordFrame>
+	{#each notes as note}<p class="notes">{note}</p>{/each}
 </VoicesPanel>
