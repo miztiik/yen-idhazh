@@ -35,7 +35,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Close the packed-to-live handoff | - | A | DONE | console-telemetry-handoff | - | - |
 | 2 | Draw Hardware prompt cache by call kind | 1 | B | DONE | hardware-prompt-cache | - | Hardware prompt cache |
-| 3 | Put source dates and refresh in one place | 2 | C | PENDING | - | - | - |
+| 3 | Put source dates and refresh in one place | 2 | C | DONE | console-source-notes-refresh | - | Console source notes and refresh |
 | 4 | Use live evidence across Hardware | 3 | D | PENDING | - | - | - |
 | 5 | Use live evidence across Pipelines | 3 | D | PENDING | - | - | - |
 | 6 | Use live evidence across Summaries | 3 | D | PENDING | - | - | - |

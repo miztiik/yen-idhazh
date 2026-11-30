@@ -3,14 +3,13 @@
 	import Icon from '$lib/icons/Icon.svelte';
 	import type { RegistryLedger } from './registry';
 	import type { LocalTable } from '$lib/data/local-tables';
-	let { ledgers, browsed, imports, filter = '', onBrowse, onFilter, onRefresh, onImport, onRemove, busy = false, refreshing = false }: {
+	let { ledgers, browsed, imports, filter = '', onBrowse, onFilter, onImport, onRemove, busy = false, refreshing = false }: {
 		ledgers: readonly RegistryLedger[];
 		browsed: string;
 		imports: readonly LocalTable[];
 		filter?: string;
 		onBrowse: (name: string) => void;
 		onFilter: (value: string) => void;
-		onRefresh: () => void;
 		onImport: (file: File) => void;
 		onRemove: (alias: string) => void;
 		busy?: boolean;
@@ -33,10 +32,7 @@
 </script>
 
 <div class="ledger-list">
-	<div class="rail-head">
-		<h3><Icon id="ledgers" /> Tables</h3>
-		<button type="button" onclick={onRefresh} disabled={refreshing || busy}><Icon id="list-refresh" /> {refreshing ? 'Refreshing' : 'Refresh'}</button>
-	</div>
+	<h3><Icon id="ledgers" /> Tables</h3>
 	<label class="import-file"><span>Import Parquet</span>
 		<input class="sr-only" type="file" accept=".parquet" disabled={busy || refreshing} onchange={(event) => { const file = event.currentTarget.files?.[0]; if (file) onImport(file); event.currentTarget.value = ''; }} />
 		<small>No upload. Refresh clears local files.</small>
@@ -63,7 +59,6 @@
 
 <style>
 	.ledger-list { display: grid; grid-template-rows: auto auto auto auto minmax(0, 1fr); gap: var(--space-2); min-block-size: 0; block-size: 100%; overflow: hidden; }
-	.rail-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 	h3 { margin: 0; display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-text-tertiary); font-size: var(--text-xs); font-weight: 600; letter-spacing: var(--tracking-label); text-transform: uppercase; }
 	button { border: 1px solid var(--color-rule); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); padding: var(--space-1) var(--space-2); cursor: pointer; }
 	button:focus-visible, input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }

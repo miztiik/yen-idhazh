@@ -1,6 +1,6 @@
 # How the Data explorer shares the window
 
-**Last Updated**: 2026-10-23
+**Last Updated**: 2026-11-30
 
 Where each region of the Data explorer stands, how much of the window it takes, and what holds still while an operator uses it. The words, states and colours on the page are ruled by [../console-design.md](../console-design.md).
 
@@ -14,9 +14,12 @@ The day tiles and the `From (UTC)` and `To (UTC)` dates stand in the editor's he
 
 The result region has one tab strip. It is one line from 640 px and two below it, in both tabs: the tabs, then the open tab's own controls, which need the phone's whole width. The `Table` tab shows the answer table; `Copy as JSON` and `Copy as table` sit at the strip's end while it is selected. The `Chart` tab shows the drawing; `Draw it as` sits at the strip's end while it is selected, with a tile for every chart the explorer draws, in one order, on every answer. Where the tiles are wider than their line, they scroll sideways inside their own group from the first tile, and the page never scrolls with them. The strip holds still and the drawing scrolls in its own box beneath it, so nothing passes under the shape tiles. What a copy did is said in the page's floating notice.
 
-The Table note and Chart foot show the last answer's executed ledger dates,
-not the draft dates in the editor. An empty answer without returned bounds
-names what was requested, not coverage. Dates do not filter local rows.
+`Data sources and build time` follows the answer region in normal page flow,
+outside both result tabs. It owns the executed dates and the provisional
+snapshot; neither the Table note nor the Chart foot repeats them. Before the
+first answer, the disclosure labels the draft's dates as planned. Dates do not
+filter local rows. `Refresh registry` is inside the disclosure, with the warning
+when it would clear imported tables. Run remains in the editor.
 
 ## The Chart tab is three rows
 

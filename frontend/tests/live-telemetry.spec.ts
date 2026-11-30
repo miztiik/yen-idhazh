@@ -13,7 +13,6 @@ import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSyn
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-import { describeLiveDays } from '../src/lib/console/explorer/days-read';
 import { createQueryWindow, type PanelQuery } from '../src/lib/console/queries/window';
 import { dropOwnedViews, readAsk, readAskCost } from '../src/lib/data/ask-reader';
 import { configuredCatalog } from '../src/lib/data/configured-catalog';
@@ -555,6 +554,10 @@ test.describe('Data explorer live telemetry overlay', () => {
 				readFrom: '2026-11-10',
 				readTo: '2026-11-12',
 				through: { published: '2026-11-12' },
+				coverage: [
+					{ ledger: 'published', source: 'compact', from: '2026-11-10', to: '2026-11-10' },
+					{ ledger: 'published', source: 'live', from: '2026-11-11', to: '2026-11-12' }
+				],
 				liveDays: ['2026-11-11', '2026-11-12'],
 				liveGeneratedAt: '2026-11-12T11:50:00Z'
 			});
@@ -564,6 +567,7 @@ test.describe('Data explorer live telemetry overlay', () => {
 				state: 'ok',
 				readFrom: '2026-11-10',
 				readTo: '2026-11-12',
+				coverage: cost.coverage,
 				liveDays: ['2026-11-11', '2026-11-12'],
 				liveGeneratedAt: '2026-11-12T11:50:00Z',
 				rows: [
@@ -904,17 +908,4 @@ test.describe('Data explorer live telemetry overlay', () => {
 		}
 	});
 
-	test('describeLiveDays formats empty, single, contiguous, and non-contiguous live day sets', () => {
-		expect(describeLiveDays(undefined)).toBe('');
-		expect(describeLiveDays([])).toBe('');
-		expect(describeLiveDays(['2026-11-12'])).toBe(
-			'Includes provisional live data for 12 Nov 2026 (not yet compacted).'
-		);
-		expect(describeLiveDays(['2026-11-11', '2026-11-12'])).toBe(
-			'Includes provisional live data for 11 Nov 2026 to 12 Nov 2026 (not yet compacted).'
-		);
-		expect(describeLiveDays(['2026-11-11', '2026-11-13'])).toBe(
-			'Includes provisional live data for 11 Nov 2026, 13 Nov 2026 (not yet compacted).'
-		);
-	});
 });

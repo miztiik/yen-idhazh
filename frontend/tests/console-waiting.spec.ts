@@ -1,7 +1,7 @@
 /** Do ledger waiting words preserve the distinction between no rows and a failed read? */
 import { expect, test } from '@playwright/test';
 import { emptyState, recordEmptyState } from '../src/lib/charts/d3/empty';
-import { recordWindowSentence, routeStanding, STATE_WORDS } from '../src/lib/console/waiting';
+import { recordWindowBounds, routeStanding, STATE_WORDS } from '../src/lib/console/waiting';
 import { coverageException } from '../src/lib/console/window-coverage';
 
 test('only different chart coverage warrants a local window label', () => {
@@ -37,8 +37,8 @@ test('each settled ledger state has its own words and only failure takes warning
 
 test('the route standing waits without giving an answer and counts missing and failed parts separately', () => {
 	const reading = { days: 14, through: '2026-10-09', missing: 4, unreachable: 6, shimmer: false };
-	expect(routeStanding({ ...reading, state: 'loading' })).toBe('Loading chart data. Previously loaded windows are reused.');
-	expect(routeStanding({ ...reading, state: 'loading', shimmer: true })).toBe('Loading chart data. Previously loaded windows are reused.');
+	expect(routeStanding({ ...reading, state: 'loading' })).toBe('Loading chart data.');
+	expect(routeStanding({ ...reading, state: 'loading', shimmer: true })).toBe('Loading chart data.');
 	expect(routeStanding({ ...reading, state: 'quiet' })).toBe('Nothing was recorded in these 14 days.');
 	expect(routeStanding({ ...reading, state: 'missing' })).toBe('4 parts of the record are not published yet.');
 	expect(routeStanding({ ...reading, missing: 1, state: 'missing' })).toBe('1 part of the record is not published yet.');
@@ -47,16 +47,16 @@ test('the route standing waits without giving an answer and counts missing and f
 	expect(() => routeStanding({ ...reading, state: 'ok', through: null })).toThrow(/day/);
 });
 
-test('record reach names its UTC bounds and the available share of a short window', () => {
-	expect(recordWindowSentence({ asked: 14, first: null, through: null }, 'Packed record')).toBe('');
-	expect(recordWindowSentence({ asked: 14, first: '2026-10-01', through: '2026-11-11' }, 'Main packed window'))
-		.toBe('Main packed window: 29 Oct 2026 - 11 Nov 2026 UTC.');
-	expect(recordWindowSentence({ asked: 14, first: '2026-11-09', through: '2026-11-11' }, 'Main packed window'))
-		.toBe('Main packed window: 9 Nov 2026 - 11 Nov 2026 UTC. 3 of 14 requested days are available.');
-	expect(recordWindowSentence({ asked: 1, first: '2026-10-01', through: '2026-11-11' }, 'Main packed window'))
-		.toBe('Main packed window: 11 Nov 2026 UTC.');
-	expect(() => recordWindowSentence({ asked: 0, first: '2026-10-01', through: '2026-10-09' }, 'Packed record')).toThrow(/preset/);
-	expect(() => recordWindowSentence({ asked: 7, first: '2026-02-30', through: '2026-03-09' }, 'Packed record')).toThrow(/UTC days/);
+test('record reach clips the preset to available UTC bounds', () => {
+	expect(recordWindowBounds({ asked: 14, first: null, through: null })).toBeNull();
+	expect(recordWindowBounds({ asked: 14, first: '2026-10-01', through: '2026-11-11' }))
+		.toEqual({ start: '2026-10-29', end: '2026-11-11' });
+	expect(recordWindowBounds({ asked: 14, first: '2026-11-09', through: '2026-11-11' }))
+		.toEqual({ start: '2026-11-09', end: '2026-11-11' });
+	expect(recordWindowBounds({ asked: 1, first: '2026-10-01', through: '2026-11-11' }))
+		.toEqual({ start: '2026-11-11', end: '2026-11-11' });
+	expect(() => recordWindowBounds({ asked: 0, first: '2026-10-01', through: '2026-10-09' })).toThrow(/preset/);
+	expect(() => recordWindowBounds({ asked: 7, first: '2026-02-30', through: '2026-03-09' })).toThrow(/UTC days/);
 });
 
 test('the real server frame stays loading and empty even when settled answers are supplied', async ({}, testInfo) => {
@@ -82,15 +82,4 @@ test('the real server frame stays loading and empty even when settled answers ar
 	expect(body).not.toContain('9 Oct');
 	expect(body).not.toContain('data-console-retry');
 	expect(body).not.toContain('reserved-bar');
-});
-
-test('local record status prints settled reach without inventing dates for absent evidence', async ({}, testInfo) => {
-	const compile = serverCompiler(resolve(testInfo.outputPath('components')));
-	const module = await compile('src/lib/components/WindowStatus.svelte', 'WindowStatus', []);
-	const component = (await import(pathToFileURL(module).href)).default;
-	const label = 'Packed article record';
-	const absent = render(component, { props: { label, record: null } }).body;
-	expect(absent).not.toContain(label);
-	const scoped = render(component, { props: { label, record: { asked: 14, first: '2026-10-01', through: '2026-10-09' } } }).body;
-	expect(scoped).toContain('Packed article record: 1 Oct 2026 - 9 Oct 2026 UTC. 9 of 14 requested days are available.');
 });

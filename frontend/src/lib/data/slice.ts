@@ -74,6 +74,19 @@ export function daysBetween(from: DateStamp, to: DateStamp): DateStamp[] {
 	return days;
 }
 
+/** Split a covered interval only at known lost days, without expanding it into a calendar. */
+export function coveredSpans({ from, to }: DaySpan, lostDays: readonly DateStamp[]): DaySpan[] {
+	const spans: DaySpan[] = [];
+	for (const lost of [...new Set(lostDays)].sort()) {
+		if (lost < from || lost > to) continue;
+		if (from < lost) spans.push({ from, to: shiftDay(lost, -1) });
+		if (lost === to) return spans;
+		from = shiftDay(lost, 1);
+	}
+	if (from <= to) spans.push({ from, to });
+	return spans;
+}
+
 /** The first day of what one coarser entry covers: a month's 1st, a year's 1 January. */
 const FIRST_DAY: Record<Exclude<Period, 'daily'>, (covers: string) => DateStamp> = {
 	monthly: (covers) => `${covers}-01`,

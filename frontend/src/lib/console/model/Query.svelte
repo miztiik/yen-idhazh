@@ -8,6 +8,9 @@
 	import { noRecordSentence, setAsideSentence } from '../recording';
 	import type { TimeWindow } from '$lib/charts/viewport';
 	import { rangeBounds } from '../window-coverage';
+	import { panelSourceNotes, type SourceNote } from '../source-notes';
+	import { registerSourceNotes } from '../window-slot';
+	import { readSession } from '../../data/read-session';
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
 
 	let { queries, reach, common, preset, presets, retry, height, width, name, onAnswer, children }: {
@@ -21,6 +24,8 @@
 	let range = $state<Range | null>(null);
 	let panelState = $state<'loading' | 'ready' | 'quiet' | 'missing' | 'unreachable'>('loading');
 	let notes = $state<string[]>([]);
+	let sourceNotes = $state.raw<SourceNote[]>([]);
+	registerSourceNotes('model', () => sourceNotes);
 	$effect(() => {
 		const currentReach = reach;
 		const currentPreset = preset;
@@ -28,17 +33,19 @@
 		const asked = queries;
 		void revision;
 		let current = true;
+		const session = readSession();
 		panelState = 'loading';
 		rows = [];
 		range = null;
 		notes = [];
+		sourceNotes = [];
 		onAnswer(name, 'pending');
 		if (currentReach === null) return;
 		void Promise.all(asked.map(async (query) => {
 			const selected = rangeFor(query, currentPreset, currentReach, presets);
 			return { selected, answer: 'from' in selected ? await modelSlice(query, selected) : selected };
 		})).then((results) => {
-			if (!current) return;
+			if (!current || session !== readSession()) return;
 			const answers = results.map(({ answer }) => answer);
 			const worst = answers.find((a) => a.state === 'unreachable') ?? answers.find((a) => a.state === 'missing') ??
 				answers.find((a) => a.state === 'ok') ?? answers[0];
@@ -47,6 +54,8 @@
 			const selected = results.find((r) => 'from' in r.selected)?.selected;
 			range = selected !== undefined && 'from' in selected ? selected : null;
 			rows = answers.map((answer) => 'rows' in answer ? answer.rows : []);
+			sourceNotes = results.flatMap(({ answer, selected }, index) =>
+				panelSourceNotes(asked[index].ledger, answer, 'from' in selected ? selected : null));
 			notes = results.flatMap(({ answer, selected }, index) => {
 				if ((answer.state !== 'ok' && answer.state !== 'quiet') || !('rows' in answer) || !('from' in selected)) return [];
 				const lines: string[] = [];

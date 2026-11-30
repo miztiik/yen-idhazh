@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { useWindowChoice } from '$lib/console/window-slot';
+	import { useTelemetryGeneration, useWindowChoice } from '$lib/console/window-slot';
+	import { buildRecordNotes, datedSourceNotes, panelSourceNotes } from '$lib/console/source-notes';
 	import { consoleKnobs, routeConsole, routeKnobs } from '$lib/console/route-console';
 	import { rangeFor, routeReach, sliceOnce, retryAsks, type PanelQuery, type Range, type RouteReach } from '$lib/console/queries/window';
 	import { pipelinesRecord, retryReach } from '$lib/console/pipelines/record-window';
@@ -14,6 +15,7 @@
 	import { countDays } from '$lib/console/span-words';
 	import { noRecordSentence, setAsideSentence } from '$lib/console/recording';
 	import type { LedgerReach, Row, SliceResult } from '$lib/data/ledger';
+	import { readSession } from '$lib/data/read-session';
 	import type { PanelState } from '$lib/console/waiting';
 	import Panel from '$lib/components/Panel.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
@@ -21,7 +23,6 @@
 	import RouteStatus from '$lib/components/RouteStatus.svelte';
 	import WindowControlSource from '$lib/components/WindowControlSource.svelte';
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
-	import WindowStatus from '$lib/components/WindowStatus.svelte';
 	import AtAGlance from '$lib/console/pipelines/AtAGlance.svelte';
 	import RunHealth from '$lib/console/pipelines/RunHealth.svelte';
 	import SiteCostPerItem from '$lib/console/pipelines/SiteCostPerItem.svelte';
@@ -55,6 +56,7 @@
 	};
 	type Answer = SliceResult | LedgerReach | 'pending';
 	const choice = useWindowChoice();
+	const telemetryGeneration = useTelemetryGeneration();
 	const windowDays = $derived(choice.days);
 	let mounted = $state(false);
 	let reaches = $state.raw<Record<string, RouteReach>>({});
@@ -75,16 +77,24 @@
 	const typeHistory = $derived(chartTypeHistory(data.chartTypes, windowOfDays(data.windowDay, windowDays, knobs.today_anchor)));
 	const record = $derived(pipelinesRecord(reach, windowDays));
 	const packedWindow = $derived(recordWindowBounds(record));
+	const sourceNotes = $derived([
+		...datedSourceNotes('build', 'Published-day records', Object.keys(data.publishedItems), viewport),
+		...buildRecordNotes('Visual attempts', data.visualAttempts.read, attemptWindow ?? viewport),
+		...asks.flatMap((query) => panelSourceNotes(query.ledger, answers[query.name], ranges[query.name]))
+	]);
 
 	async function ask(selected: readonly PanelQuery[], retryWindow = false, days = windowDays) {
 		if (selected.length === 0) return;
 		const ticket = ++revision;
+		const session = readSession();
+		const current = () => ticket === revision && session === readSession();
 		answers = { ...answers, ...Object.fromEntries(selected.map((query) => [query.name, 'pending'])) };
+		if (!retryWindow) reaches = {};
 		ranges = Object.fromEntries(Object.entries(ranges).filter(([name]) => !selected.some((query) => query.name === name)));
 		async function read(query: PanelQuery, nextReach: RouteReach) {
 			const range = rangeFor(query, days, nextReach, knobs.window_presets);
 			const answer = 'from' in range ? await readers[query.name](range) : range;
-			if (ticket === revision) {
+			if (current()) {
 				if ('from' in range) ranges = { ...ranges, [query.name]: range };
 				answers = { ...answers, [query.name]: answer };
 			}
@@ -95,7 +105,7 @@
 			if (chosen.length === 0) return;
 			const previous = retryWindow ? reaches[group.id] ?? null : null;
 			const refreshed = await routeReach(group.ledgers);
-			if (ticket !== revision) return;
+			if (!current()) return;
 			const nextReach = retryWindow ? retryReach(previous, refreshed) : refreshed;
 			reaches = { ...reaches, [group.id]: nextReach };
 			await Promise.all(chosen.map((query) => read(query, nextReach)));
@@ -107,6 +117,7 @@
 	});
 	$effect(() => {
 		const days = windowDays;
+		telemetryGeneration();
 		if (mounted) untrack(() => { void ask(asks, false, days); });
 	});
 	function show(days: number) {
@@ -173,7 +184,7 @@
 
 <svelte:head><title>Pipelines — Console — {data.ui.site_title}</title><meta name="robots" content="noindex" /></svelte:head>
 <noscript><p data-native-script-required>The article record needs JavaScript to load. Private published-day panels remain available below.</p></noscript>
-<WindowControlSource route="pipelines" days={windowDays} presets={knobs.window_presets} ready={mounted} {busy} onChange={show} />
+<WindowControlSource route="pipelines" days={windowDays} presets={knobs.window_presets} ready={mounted} {busy} {sourceNotes} onChange={show} />
 <RouteStatus route="pipelines" answers={allAnswers} days={windowDays} through={recordReady ? reach?.through : null}
 	recordScope="Native record"
 	shimmerAfterMs={knobs.shimmer_after_ms} onRetry={retry}>
@@ -183,17 +194,18 @@
 				{#if id === 'tail-trend'}
 					{@const answer = answers[queries.tailTrendQuery.name]}
 					{@const range = ranges[queries.tailTrendQuery.name]}
+					{@const covered = coverage(queries.tailTrendQuery)}
 					<RecordFrame {id} title={titles[id]} heading="h2" state={answer === 'pending' ? 'loading' : answer.state}
 						height={knobs.chart_height} width={knobs.chart_width} {retry}
 						windowed={{ name: 'machine-latency', days: windowDays }}>
-						{#snippet coverage()}<WindowCoverage span={rangeBounds(range)} common={packedWindow} />{/snippet}
+						{#snippet coverage()}<WindowCoverage span={covered} common={packedWindow} />{/snippet}
 						{#if range !== undefined}
 							<TailTrendPanel rows={rows(queries.tailTrendQuery)} {range} shell={data} chart={data.chart}
 								{windowDays} floor={knobs.min_attempts_for_rate} />
 						{/if}
 					</RecordFrame>
 				{:else if id === 'at-a-glance'}
-					<AtAGlance days={data.charts} publishedItems={data.publishedItems} window={viewport} {publishedWindow}
+					<AtAGlance days={data.charts} publishedItems={data.publishedItems} window={viewport}
 						{knobs} chart={data.chart} requestedDays={windowDays} />
 				{:else if id === 'run-health'}
 					<RunHealth yieldDays={data.runYieldDays} grid={data.grid} window={viewport} days={windowDays} floorPct={data.floorPct}
@@ -214,7 +226,6 @@
 						{:else if id === 'run-timeline'}
 							<RunTimeline {knobs} chart={data.chart} answer={answers[queries.runTimelineQuery.name]} />
 						{:else if id === 'failure-mix'}
-							<WindowStatus record={recordReady && coverage(queries.failureMixQuery) !== null ? record : null} label="Packed article record" />
 							<WindowCoverage span={coverage(queries.failureMixQuery)} common={packedWindow} />
 							<FailureMix rows={rows(queries.failureMixQuery)} ruleRows={rows(queries.failedRuleQuery)}
 								nativeState={panelState(queries.failureMixQuery)} rulesState={panelState(queries.failedRuleQuery)}

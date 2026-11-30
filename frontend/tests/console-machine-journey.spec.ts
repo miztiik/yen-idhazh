@@ -41,7 +41,8 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await page.goto('/console/machine/');
 	await settled(page);
 	await expect(page.locator('#console-route-title')).toHaveText('Hardware');
-	await expect(page.locator('[data-record-window]')).toContainText('20 Aug 2026');
+	await expect(page.locator('[data-source-kind="staged"][data-range-to="2026-08-20"]')
+		.filter({ hasText: 'item-health' }).first()).toBeAttached();
 	await expect(page.locator('[data-console-rail]')).toHaveCSS('position', 'sticky');
 	const shellWidth = await page.locator('.frame').evaluate((node) => {
 		const shell = node.querySelector('.console-shell')!;
@@ -381,26 +382,37 @@ test('Hardware draws newer live call kinds despite lagging host and count record
 	];
 	await buildRows(root, 'item-health', [{ covers: live, rows }]);
 	const [year, month, day] = live.split('-');
-	const bytes = await readFile(join(root, 'compact', 'item-health', 'daily', year, month, `${day}.parquet`));
-	const manifest: LiveIndex = {
-		version: LIVE_INDEX_STAMP, generated_at_utc: `${live}T12:00:00Z`, max_tail_days: 7,
-		ledgers: { 'item-health': { compact_through: packed, days: [
-			{ covers: live, rows: rows.length, bytes: bytes.length, file_sha256: createHash('sha256').update(bytes).digest('hex') }
-		] } }
-	};
+	const file = ['compact', 'item-health', 'daily', year, month, `${day}.parquet`];
+	const original = await readFile(join(root, ...file));
+	const replacementRoot = info.outputPath('prompt-cache-refreshed');
+	await buildRows(replacementRoot, 'item-health', [{ covers: live, rows: rows.map((row, at) =>
+		at < 2 ? { ...row, summary_cached_tokens: at === 0 ? 200 : 100 } : row) }]);
+	const replacement = await readFile(join(replacementRoot, ...file));
+	let bytes = original;
+	let generated = `${live}T12:00:00Z`;
+	let liveIndexReads = 0;
 	await context.addInitScript(() => Object.defineProperty(globalThis, '__LIVE_BASE_URL__', {
 		value: `${location.origin}/prompt-cache-fixture`
 	}));
-	await page.route('**/prompt-cache-fixture/live/index.json', (route) => route.fulfill({ json: manifest }));
-	await page.route(`**/prompt-cache-fixture/live/item-health/${year}/${month}/${day}.parquet?*`,
+	await page.route('**/prompt-cache-fixture/state/live/index.json', (route) => {
+		liveIndexReads++;
+		const manifest: LiveIndex = {
+			version: LIVE_INDEX_STAMP, generated_at_utc: generated, max_tail_days: 7,
+			ledgers: { 'item-health': { compact_through: packed, days: [
+				{ covers: live, rows: rows.length, bytes: bytes.length, file_sha256: createHash('sha256').update(bytes).digest('hex') }
+			] } }
+		};
+		return route.fulfill({ json: manifest });
+	});
+	await page.route(`**/prompt-cache-fixture/state/live/item-health/${year}/${month}/${day}.parquet?*`,
 		(route) => route.fulfill({ body: bytes }));
 
 	await page.goto('/console/machine/');
+	await page.locator('[data-window-preset="7"]').click();
 	await expect(page.locator('[data-machine-end]')).toHaveAttribute('data-machine-end', packed);
 	const reuse = page.locator('[data-console-panel-id="prompt-reuse"]');
 	await expect(reuse.locator('[data-prompt-reuse-partial]')).toHaveText(
 		'Partial record. Live snapshot unavailable for 21 Aug 2026 UTC: no index lists those dates.');
-	await expect(reuse.locator('[data-prompt-reuse-live]')).toHaveText('Includes provisional live data for 22 Aug 2026 UTC.');
 	await expect(reuse.locator(`[data-series-day="${gap}"]`)).toHaveCount(0);
 	const summary = reuse.locator('[data-readout="prompt-reuse-summarize"]');
 	const visual = reuse.locator('[data-readout="prompt-reuse-visual_plan"]');
@@ -414,6 +426,24 @@ test('Hardware draws newer live call kinds despite lagging host and count record
 	await plot.press('ArrowLeft');
 	await expect(summary).toContainText('Evidence unavailable.');
 	await expect(summary.locator('[data-readout-day]')).toHaveText('21 Aug 2026');
+
+	const dates = page.locator('.console-route-content + [data-console-data-dates]');
+	await dates.locator('summary').press('Enter');
+	await expect(dates.locator('[data-source-kind="live"]')).toHaveText('Provisional live data: 22 Aug 2026 UTC (item-health).');
+	await expect(dates.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
+	const built = (await dates.locator('[data-site-build-time]').getAttribute('datetime'))!;
+	const before = liveIndexReads;
+	generated = `${live}T12:00:30Z`;
+	bytes = replacement;
+	const refresh = dates.getByRole('button', { name: 'Refresh telemetry' });
+	await refresh.press('Enter');
+	await expect(dates.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
+	await expect(dates.locator('[data-live-snapshot]')).toHaveText('22 Aug 2026, 12:00:30 UTC');
+	await expect(dates.locator('[data-site-build-time]')).toHaveAttribute('datetime', built);
+	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
+	await plot.press('End');
+	await expect(summary.locator('[data-readout-row="Cached"]')).toContainText('75%');
+	expect(liveIndexReads).toBe(before + 1);
 });
 
 test('a failed host index alone is retried while successful article and count files stay held', async ({ page }) => {
@@ -469,7 +499,8 @@ test('an unpublished serving ledger leaves the host count, legacy speed and arti
 	await page.goto('/console/machine/');
 	await missing;
 	await settled(page);
-	await expect(page.locator('[data-record-window]')).toContainText('20 Aug 2026');
+	await expect(page.locator('[data-source-kind="staged"][data-range-to="2026-08-20"]').first()).toBeAttached();
+	await expect(page.locator('[data-source-kind="staged"]').filter({ hasText: 'task-performance' })).toHaveCount(0);
 	await expect(page.locator('[data-panel-query="article-cost"]')).toHaveAttribute('data-machine-panel-state', 'ok');
 	await page.locator('[data-fleet-square]').last().click();
 	const newest = page.locator('[data-fleet-jobs="2026-08-20"]');
@@ -489,6 +520,7 @@ test('unpublished native indexes keep a named absence, not a lost record or inve
 	await expect(page.locator('[data-panel-query="slower-machines"]')).toContainText('Not published yet.');
 	await expect(page.locator('[data-machine-refused], [data-recording="machine-destroyed"]')).toHaveCount(0);
 	await expect(page.locator('[data-console-retry]')).toHaveCount(0);
+	await expect(page.locator('[data-console-data-dates] [data-source-kind]')).toHaveCount(0);
 	await expect(page.locator('#console-route-title')).toHaveText('Hardware');
 	await expect(page.locator('[data-console-nav]')).toBeVisible();
 	await page.locator('[data-panel-query="slower-machines"]').hover();
@@ -506,7 +538,12 @@ test('actual prerendered Hardware contains words and reserved frames, never ledg
 		await expect(page.locator('[data-panel-query][data-machine-panel-state="loading"]')).toHaveCount(PANELS.length);
 		await expect(page.locator('[data-panel-query] svg')).toHaveCount(PANELS.length);
 		await expect(page.locator('[data-panel-query] svg rect:not([data-reserved-ground]), [data-panel-query] svg path')).toHaveCount(0);
-		await expect(page.locator('[data-console-standing]')).toHaveText('Loading chart data. Previously loaded windows are reused.');
+		await expect(page.locator('[data-console-standing]')).toHaveText('Loading chart data.');
+		const dates = page.locator('.console-route-content + [data-console-data-dates]');
+		await dates.locator('summary').press('Enter');
+		await expect(dates.locator('[data-source-status]')).toHaveText('No source dates available.');
+		await expect(dates.locator('button')).toHaveCount(0);
+		await expect(dates.locator('[data-site-build-time]')).toBeVisible();
 		await expect(page.locator('[data-machine-refused], [data-cost-figures], [data-fleet-job]')).toHaveCount(0);
 		const html = await response!.text();
 		expect(html).not.toMatch(/machineCounters:|machineRuns:|runShards:|RunManifest|RunPlan/);

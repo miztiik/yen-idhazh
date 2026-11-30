@@ -47,7 +47,6 @@
 		bounds,
 		floorHeight,
 		noteCount = 0,
-		spanText = '',
 		slotsPerLine = MOST_ROLES,
 		capped = false,
 		maxRows,
@@ -65,7 +64,6 @@
 		floorHeight: number;
 		/** The notes the answer can give, which the foot reserves room for: `countChartNotes`. */
 		noteCount?: number;
-		spanText?: string;
 		/** The role row's slots on one line at this width, the band's `explorer_role_slots_per_line`. */
 		slotsPerLine?: number;
 		capped?: boolean;
@@ -261,7 +259,6 @@
 		{/key}
 	</div>
 	<div class="chart-foot" class:reserved={noteCount > 0} data-chart-foot bind:this={foot} style={`--chart-notes:${noteCount}`}>
-		{#if spanText}<p data-answer-span>{spanText}</p>{/if}
 		{#key drawingKey}
 			{#each notes as note (note)}<p class="shape-foot" data-shape-foot>{note}</p>{/each}
 		{/key}

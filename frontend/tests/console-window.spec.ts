@@ -6,6 +6,8 @@ import { daysInWindow, monthsInWindow, monthsToFetch, stepPreset, windowFromDate
 import { minus, presets } from './support/console-window/controls';
 import { config, telemetry } from './support/console-window/controls';
 import { createWindowPreference } from '../src/lib/console/window-preference';
+import { groupSourceNotes, panelSourceNotes } from '../src/lib/console/source-notes';
+import type { SliceResult } from '../src/lib/data/slice-shapes';
 
 test('a new mounted window starts from its configured preset', () => {
 	const changed: number[] = [];
@@ -17,6 +19,32 @@ test('a new mounted window starts from its configured preset', () => {
 	expect(changed).toEqual([30]);
 	expect(() => choice.select(5)).toThrow('configured preset');
 	expect(createWindowPreference(14, choices, () => {}).days).toBe(14);
+});
+
+test('the disclosure groups covered dates without filling a lost day, refused slice or unread live gap', () => {
+	const from = '2026-11-09', lost = '2026-11-10', packed = '2026-11-11', live = '2026-11-13';
+	const range = { from, to: '2026-11-14' };
+	const snapshot = `${live}T12:34:56Z`;
+	const staged: SliceResult = { state: 'quiet', rows: [], first: from, through: packed, lostDays: [lost], setAside: {} };
+	const notes = groupSourceNotes([
+		...panelSourceNotes('articles', staged, range),
+		...panelSourceNotes('counts', staged, range),
+		...panelSourceNotes('hosts', { state: 'unreachable', rows: [], at: from, fault: 'file-missing' }, range),
+		...panelSourceNotes('serving', { state: 'ok', rows: [{ date: live }], first: packed, through: live, lostDays: [], setAside: {},
+			coverage: {
+				served: [{ from: packed, to: packed, source: 'archive' }, { from: live, to: live, source: 'live' }],
+				issues: [{ from: '2026-11-12', to: '2026-11-12', source: 'live', reason: 'file-missing' }],
+				liveGeneratedAt: snapshot
+			}
+		}, range)
+	]);
+	expect(notes.groups.map(({ key, ...group }) => group)).toEqual([
+		{ source: 'staged', from, to: from, labels: ['articles', 'counts'] },
+		{ source: 'staged', from: packed, to: packed, labels: ['articles', 'counts'] },
+		{ source: 'archive', from: packed, to: packed, labels: ['serving'] },
+		{ source: 'live', from: live, to: live, labels: ['serving'] }
+	]);
+	expect(notes.snapshots).toEqual([snapshot]);
 });
 
 function monthsKept(today: string, months: number): string[] {

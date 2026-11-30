@@ -1,6 +1,6 @@
 # Which console surfaces follow the window, and which say why not
 
-**Last Updated**: 2026-11-20
+**Last Updated**: 2026-11-30
 
 One control at the top of the console sets the span for the whole page. This page
 is the control, and the list of every surface that does not simply follow it -
@@ -58,10 +58,11 @@ oldest available `through` among its ledgers. Each query clamps its first day
 to its own ledger's first day. Neither the browser clock nor the build clock
 supplies a data day. A reach that did not arrive supplies no day at all.
 
-The affected reading names its packed or published reach locally. A short
-packed record names the available day count. A first frame with no record
-prints no data date. Published counts retain their newer endpoint when packing
-lags; source labels make that difference explicit.
+The [source disclosure](what-sits-above-every-console-route.md#run-completion-and-record-reach-are-different-dates)
+names the actual packed or published dates once per source span. A first frame
+with no record prints no data date. Published counts retain their newer
+endpoint when packing lags; a local note remains when a different window
+changes the meaning of a comparison.
 
 **Mixed routes name both scopes.** Pipelines keeps its run health, published
 counts, site cost and chart counts on the
@@ -78,9 +79,9 @@ article and score record coverage. Bounded publication dates retain the shared
 published-day window without reading retired reason or confidence aggregates,
 so a newer publication cannot hide older measured cards.
 Native panels retain the common record endpoint,
-their own first-day clamp and any declared widest-span comparison. The cards
-name the published reach and native readings name the packed reach; a panel
-with different coverage says why. Fixed-run panels
+their own first-day clamp and any declared widest-span comparison. The source
+disclosure distinguishes card and native reach; a panel with different
+coverage says why. Fixed-run panels
 name the run they draw rather than echoing a calendar range. Neither
 an empty private window nor an unavailable native read moves either clock.
 Successful native reads add no standing summary. Quiet, missing and failed
@@ -124,7 +125,7 @@ resize it. A loading panel reserves its own space without claiming a date.
 
 **A preset requests up to N days of each source.** Axes keep missing dates
 inside that source's selected span, without padding before its first available
-date or after its endpoint. The visible bounds say what was actually available;
+date or after its endpoint. The source dates say what was actually available;
 an empty calendar after the record ends is not evidence that no work happened.
 
 **Changing the preset asks only for its declared native window.** The shared
@@ -152,6 +153,9 @@ prevents the outgoing teardown from clearing its replacement.
 **If a native read fails, it is not an empty measurement.** Retrying re-asks only
 unsuccessful questions and preserves successful sibling answers. No failure
 white-screens the console or becomes an interpolated measurement.
+The [explicit refresh](what-sits-above-every-console-route.md#run-completion-and-record-reach-are-different-dates)
+instead re-reads both successful and failed browser evidence with the same
+selected preset.
 
 ## Every route has the control, including Hardware
 
@@ -249,8 +253,8 @@ inputs. Each query and build-time read still names a fixed-size input under
 ## Design rationale
 
 **One preset can cover sources with different endpoints.** A newer published
-count is not discarded because packing is behind. Local source labels and
-each panel's own dates distinguish those spans, without an unqualified
+count is not discarded because packing is behind. The shared source notes and
+local comparison exceptions distinguish those spans, without an unqualified
 page-wide date claim. Neither clock invents a data date, and an unavailable
 source never borrows another source's date as a measured axis.
 

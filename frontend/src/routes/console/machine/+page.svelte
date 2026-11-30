@@ -1,15 +1,16 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { useWindowChoice } from '$lib/console/window-slot';
+	import { useTelemetryGeneration, useWindowChoice } from '$lib/console/window-slot';
+	import { panelSourceNotes } from '$lib/console/source-notes';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import WindowControlSource from '$lib/components/WindowControlSource.svelte';
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
-	import WindowStatus from '$lib/components/WindowStatus.svelte';
 	import RouteStatus from '$lib/components/RouteStatus.svelte';
 	import { consoleKnobs, readWriteMetricDefault, routeConsole, routeKnobs, tokenDeviationRules } from '$lib/console/route-console';
 	import { heldSlice, routeReach, rangeFor, sliceOnce, retryAsks, tallyAsks, windowRange, type Range, type PanelQuery, type RouteReach } from '$lib/console/queries/window';
 	import type { LedgerReach, Row, SliceResult } from '$lib/data/ledger';
+	import { readSession } from '$lib/data/read-session';
 	import { partialCoverage } from '$lib/data/slice-shapes';
 	import * as queries from '$lib/console/queries/machine';
 	import { tokenDeviationsOnce, type TokenHistory } from '$lib/console/queries/token-deviations';
@@ -26,7 +27,7 @@
 	import { memoryHeld } from '$lib/console/machine/memory-held';
 	import { daysInWindow } from '$lib/charts/viewport';
 	import { recordWindowBounds } from '$lib/console/waiting';
-	import { rangeBounds, sameBounds, utcSpan } from '$lib/console/window-coverage';
+	import { rangeBounds, sameBounds } from '$lib/console/window-coverage';
 	import { evidenceOf, stateOf } from '$lib/console/voices/record';
 	import RecordFrame from '$lib/console/machine/RecordFrame.svelte';
 	import MachineCharts from '$lib/console/machine/MachineCharts.svelte';
@@ -56,6 +57,7 @@
 	const cfg = $derived(data.machineConfig);
 	const presets = shared.window_presets;
 	const choice = useWindowChoice();
+	const telemetryGeneration = useTelemetryGeneration();
 	const windowDays = $derived(choice.days);
 	let ready = $state(false);
 	let generation = $state(0);
@@ -70,6 +72,7 @@
 		...MACHINE_QUERY_GROUPS.flatMap((group) => [...group.queries]), queries.servingSpeedQuery
 	];
 	let requestedDays: number | null = null;
+	let requestedGeneration = 0;
 	onMount(() => {
 		ready = true;
 	});
@@ -104,13 +107,17 @@
 	}
 	$effect(() => {
 		const days = windowDays;
-		const attempt = generation;
+		const fresh = telemetryGeneration();
+		void generation;
 		const historyOptions = tokenOptions;
 		if (!ready) return;
-		let current = true;
+		let active = true;
+		const session = readSession();
+		const current = () => active && session === readSession();
 		const previous = untrack(() => reaches);
-		const retryWindow = requestedDays === days;
+		const retryWindow = requestedDays === days && requestedGeneration === fresh;
 		requestedDays = days;
+		requestedGeneration = fresh;
 		const retained = retryWindow ? untrack(() => Object.fromEntries(
 			Object.entries(answers).filter(([, answer]) =>
 				(answer?.state === 'ok' || answer?.state === 'quiet') && !partialAnswer(answer))
@@ -127,22 +134,22 @@
 		void Promise.all(MACHINE_QUERY_GROUPS.map(async (group) => {
 			try {
 				const refreshed = await routeReach(group.ledgers, 'live' in group && group.live);
-				if (!current) return;
+				if (!current()) return;
 				const found = retryWindow ? retryReach(previous[group.id] ?? null, refreshed) : refreshed;
 				reaches = { ...reaches, [group.id]: found };
 				const readHistory = async () => {
 					if (group.id !== 'native' || keepHistory) return;
 					const range = rangeFor({ ...queries.readAgainstWrittenQuery, span: 'widest' }, days, found, presets);
 					if ('state' in range) {
-						if (current) tokenHistory = { state: range.state, readings: [], incomplete: false };
+						if (current()) tokenHistory = { state: range.state, readings: [], incomplete: false };
 						return;
 					}
-					if (current) tokenHistoryRange = range;
+					if (current()) tokenHistoryRange = range;
 					try {
 						const result = await tokenDeviationsOnce(range, historyOptions);
-						if (current) tokenHistory = result;
+						if (current()) tokenHistory = result;
 					} catch (error) {
-						if (!current) return;
+						if (!current()) return;
 						console.warn('[machine] Earlier token history did not arrive.', error);
 						tokenHistory = { state: 'unreachable', readings: [], incomplete: false };
 					}
@@ -152,12 +159,16 @@
 					const query = queries.servingSpeedQuery;
 					try {
 						const serving = await routeReach([query.ledger]);
+						if (!current()) return;
 						// Serving evidence can enrich the widest host window, never shorten it.
 						const span = rangeFor(query, days, { ...serving, through: found.through }, presets);
 						const result = 'state' in span ? span : await sliceOnce(queries.servingSpeedQuery, span);
-						if (current) answers = { ...answers, [query.name]: result };
+						if (current()) {
+							if ('from' in span) ranges = { ...ranges, [query.name]: span };
+							answers = { ...answers, [query.name]: result };
+						}
 					} catch (error) {
-						if (!current) return;
+						if (!current()) return;
 						console.warn('[machine] The serving record did not arrive.', error);
 						answers = { ...answers, [query.name]: { state: 'unreachable' } };
 					}
@@ -166,26 +177,26 @@
 					if (query.name in retained) return;
 					const range = rangeFor(query, days, found, presets);
 					let result: SliceResult | LedgerReach = 'state' in range ? range : heldSlice(query, range) ?? await ask(query, range);
-					if (current && query.name === 'runShardsQuery' && 'rows' in result) {
+					if (current() && query.name === 'runShardsQuery' && 'rows' in result) {
 						try { shardCounts(result.rows); } catch (error) {
 							countFault = error instanceof Error ? error.message : 'The count record could not be read.';
 							result = { state: 'unreachable' };
 						}
 					}
-					if (current) {
+					if (current()) {
 						if ('from' in range) ranges = { ...ranges, [query.name]: range };
 						answers = { ...answers, [query.name]: result };
 					}
 				})]);
 			} catch (error) {
-				if (!current) return;
+				if (!current()) return;
 				console.warn('[machine] The published record did not arrive.', group.id, error);
 				if (group.id === 'native' && !keepHistory) tokenHistory = { state: 'unreachable', readings: [], incomplete: false };
 				answers = { ...answers, ...Object.fromEntries(group.queries.filter((query) => !(query.name in retained))
 					.map((query) => [query.name, { state: 'unreachable', fault: 'engine' }])) };
 			}
 		}));
-		return () => { current = false; };
+		return () => { active = false; };
 	});
 	const through = $derived(reach?.through ?? null);
 	const itemReach = $derived(reach?.ledgers['item-health']);
@@ -261,6 +272,10 @@
 	const promptNotes = $derived(evidenceOf(promptAnswer, promptRange ?? null));
 	const promptLive = $derived(promptAnswer !== 'pending' && 'coverage' in promptAnswer
 		? promptAnswer.coverage?.served.filter((span) => span.source === 'live') ?? [] : []);
+	const sourceNotes = $derived([
+		...asked.flatMap((query) => panelSourceNotes(query.ledger, answers[query.name] ?? 'pending', ranges[query.name])),
+		...(tokenHistory?.sourceNotes ?? [])
+	]);
 	const contextRange = $derived(ranges[queries.contextHeadroomQuery.name]);
 	const sameWorkCalendar = $derived(sameWorkRange === undefined ? [] : daysInWindow({ start: sameWorkRange.from, end: sameWorkRange.to }));
 	const sameWorkRule = $derived(settingsRules(data, { from: sameWorkRange?.from ?? '', to: sameWorkRange?.to ?? '' }, 'none'));
@@ -288,16 +303,12 @@
 	{#if promptNotes.length > 0}
 		<p class="prompt-evidence" data-prompt-reuse-partial><strong>Partial record.</strong> {promptNotes.join(' ')}</p>
 	{/if}
-	{#if promptLive.length > 0}
-		<p class="prompt-evidence" data-prompt-reuse-live>Includes provisional live data for {promptLive.map((span) => utcSpan({ start: span.from, end: span.to })).join('; ')}.</p>
-	{/if}
 {/snippet}
 
 <RouteStatus route="machine" answers={routeAnswers} days={windowDays} {through} shimmerAfterMs={shared.shimmer_after_ms} onRetry={retry}
 	settledSuffix={counterReady ? `${formatNumber(countedRuns, cfg.chart.number_format, { exact: true })} ${countedRuns === 1 ? 'run' : 'runs'} counted.` : ''}>
 <div data-machine-start={start} data-machine-end={end} data-machine-run-count={counterReady ? countedRuns : undefined}>
-	<WindowControlSource route="machine" days={windowDays} {presets} {ready} onChange={show} busy={routeAnswers.includes('pending')} />
-	<WindowStatus record={counterReady ? record : null} label="Packed machine record" />
+	<WindowControlSource route="machine" days={windowDays} {presets} {ready} {sourceNotes} onChange={show} busy={routeAnswers.includes('pending')} />
 	{#if evidence}
 	<details class="machine-evidence" data-machine-evidence>
 		<summary>

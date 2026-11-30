@@ -56,15 +56,21 @@ test('a late wide response cannot replace a short request or fabricate a short r
 	await expect.poll(() => requested).toBe(true);
 	await setWindow(page, 1);
 	await settled(page);
+	const dates = page.locator('[data-console-data-dates]');
+	await dates.locator('summary').click();
+	await dates.getByRole('button', { name: 'Refresh telemetry' }).click();
+	await expect(dates.getByRole('button', { name: 'Refresh telemetry' })).toBeEnabled();
+	await settled(page);
 	const arrived = page.waitForResponse((response) => response.url().includes(`${older}.parquet`));
 	release();
 	await arrived;
 	await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 	await expect(page.locator('[data-duration-cohort]')).toContainText('1 of 2 recorded item clocks');
-	await expect(page.locator('[data-record-window]')).toHaveAttribute('data-range-from', THROUGH);
+	const staged = dates.locator('[data-source-kind="staged"]').filter({ hasText: 'item-health' });
+	await expect(staged).toHaveAttribute('data-range-from', THROUGH);
 	await setWindow(page, 90);
 	await settled(page);
-	await expect(page.locator('[data-record-window]')).toContainText('18 Mar 2030 - 15 Jun 2030 UTC.');
+	await expect(staged.filter({ hasText: '18 Mar 2030 - 15 Jun 2030 UTC' })).toHaveCount(1);
 });
 
 test('removed visual diagnostics neither mount nor ask for evaluator data', async ({ page }) => {
@@ -120,7 +126,7 @@ test('article timing panels follow the newest item record despite lagging host/c
 	await expect(ranking).toHaveCount(1);
 	await expect(ranking.locator('[data-slowest-run]')).toHaveAttribute('data-slowest-run', `${THROUGH}-1`);
 	await expect(ranking.locator('[data-coverage-exception]')).toHaveCount(0);
-	await expect(page.locator('[data-record-window]')).toHaveAttribute('data-range-to', THROUGH);
+	await expect(page.locator(`[data-source-kind="staged"][data-range-to="${THROUGH}"]`).first()).toBeAttached();
 	await expect(page.locator('[data-console-panel-id="stage-timings"] [data-coverage-exception]')).toHaveCount(0);
 	await expect(page.locator('[data-console-panel-id="tail-trend"] [data-coverage-exception]')).toHaveCount(0);
 	await expect(ranking.locator('[data-ranked-row]').first()).toContainText('latest-clock');

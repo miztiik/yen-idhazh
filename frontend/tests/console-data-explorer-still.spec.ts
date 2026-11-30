@@ -50,6 +50,9 @@ test('the static fallback opens a bookmarked question and reloads without server
 	releaseRegistry();
 	await expect(page.locator('#explorer-sql')).toHaveValue(statement);
 	await expect(page.locator('[data-explorer-answer]')).toHaveCount(0);
+	const sources = page.locator('.console-route-content + [data-console-data-dates]');
+	await expect(sources).toHaveCount(1);
+	await expect(sources.locator('[data-source-kind]')).toHaveCount(0);
 	await runExplorer(page);
 	await expectAnswer(page, 'table');
 	expect(await tableRows(page)).toEqual([['a', '20', '3'], ['b', '10', '5']]);
@@ -84,10 +87,14 @@ test('a reader loads real ledgers, queries them, and draws the answer', async ({
 	const origin = ledgerArchiveBaseUrl();
 	expect(origin).not.toBe('');
 	const requests: string[] = [];
+	let holdFirstRun = false;
+	let releaseRun!: () => void;
+	const readyToRead = new Promise<void>((ready) => { releaseRun = ready; });
 	page.on('request', (request) => requests.push(request.url()));
-	await context.route(`${origin}/**`, (route) => {
+	await context.route(`${origin}/**`, async (route) => {
 		const relative = route.request().url().slice(origin.length + 1).split('?')[0];
 		if (relative !== 'config/ledgers.json' && !relative.startsWith('state/compact/')) return route.abort('blockedbyclient');
+		if (holdFirstRun && relative.includes('/selected-articles/') && relative.endsWith('.parquet')) await readyToRead;
 		const file = join(repository, ...relative.split('/'));
 		return existsSync(file) ? route.fulfill({ status: 200, body: readFileSync(file) }) : route.fulfill({ status: 404 });
 	});
@@ -107,18 +114,33 @@ test('a reader loads real ledgers, queries them, and draws the answer', async ({
 	await page.locator('[data-ledger-name="published"]').click();
 	await expect(page.locator('#explorer-sql')).toHaveValue(statement);
 	await expect(page.locator('[data-explorer-columns]')).toContainText('"published"');
-	await runExplorer(page);
+	const dates = page.locator('.console-route-content + [data-console-data-dates]');
+	await dates.locator('summary').press('Enter');
+	await expect(dates.locator('[data-source-status]')).toHaveText('Planned repository coverage (not read).');
+	await expect(dates.locator('[data-source-kind="repository"][data-range-from="2026-10-19"][data-range-to="2026-10-21"]')
+		.filter({ hasText: 'selected-articles' })).toHaveCount(1);
+	const refresh = dates.getByRole('button', { name: 'Refresh registry', exact: true });
+	holdFirstRun = true;
+	try {
+		await page.getByRole('button', { name: 'Run', exact: true }).click();
+		await expect(dates.locator('[data-source-status]')).toHaveText('Waiting for the current answer.');
+		await expect(dates.locator('[data-source-kind]')).toHaveCount(0);
+		await expect(refresh).toBeDisabled();
+	} finally {
+		releaseRun();
+	}
 	await expectAnswer(page, 'table');
-	const span = page.locator('#data-explorer-rows').getByText(/Read from \d+ UTC days/);
-	const executed = (await span.innerText()).match(/Read from \d+ UTC days[^.]+\./)?.[0];
-	expect(executed).toBeDefined();
+	await expect(dates.locator('[data-source-status]')).toHaveText('Repository coverage for the last answer.');
+	const coverage = dates.locator('[data-source-kind="repository"]');
+	const executed = await coverage.allTextContents();
+	expect(executed.join(' ')).toContain('selected-articles');
 	const from = page.getByLabel('From (UTC)');
 	const to = page.getByLabel('To (UTC)');
 	const originalFrom = await from.inputValue();
 	const originalTo = await to.inputValue();
-	await from.fill('2026-10-19');
+	await from.fill('2026-10-18');
 	await to.fill('2026-10-20');
-	await expect(span).toContainText(executed!);
+	await expect(coverage).toHaveText(executed);
 	expect(await tableRows(page)).toEqual([
 		['2026-10-19', '1', '4', 'Caf\u00e9 \u6771\u4eac'],
 		['2026-10-20', '1', '4', 'Caf\u00e9 \u6771\u4eac']
@@ -135,9 +157,8 @@ test('a reader loads real ledgers, queries them, and draws the answer', async ({
 	await expect(page.locator('html')).toHaveAttribute('data-theme', themeBefore === 'light' ? 'dark' : 'light');
 
 	await page.getByRole('tab', { name: 'Chart' }).click();
-	await expect(page.locator('[data-answer-span]')).toHaveText(executed!);
-	await to.fill(originalTo);
-	await from.fill(originalFrom);
+	await expect(page.locator('[data-answer-span], #data-explorer-rows [data-source-kind]')).toHaveCount(0);
+	await expect(coverage).toHaveText(executed);
 	await page.locator('[data-shape-choice="partsOfOne"]').click();
 	await expect(page.locator('[data-shape-choice="partsOfOne"] input')).toBeChecked();
 	const chart = page.locator('[data-chart-type="partsOfOne"][data-chart-name="data-explorer-shape"]');
@@ -180,10 +201,15 @@ test('a reader loads real ledgers, queries them, and draws the answer', async ({
 		pinned: '2026-10-22', days: [{ ago: 0, rows: 3 }], columns: { status: 'new packed rows' }
 	});
 	await page.setViewportSize({ width: 1280, height: 900 });
-	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+	await refresh.click();
 	await expect(page.locator('[data-ledger-name="runtime-report"]')).toBeVisible();
 	await expect(page.locator('[data-explorer-answer]')).toHaveCount(0);
 	await expect(page.locator('.history-menu li')).toHaveCount(1);
+	await expect(from).toHaveValue('2026-10-18');
+	await expect(to).toHaveValue('2026-10-20');
+	await expect(dates.locator('[data-source-status]')).toHaveText('Planned repository coverage (not read).');
+	await to.fill(originalTo);
+	await from.fill(originalFrom);
 	await chooseExplorerQuestion(page, ['runtime-report'], 'SELECT status, count(*) AS rows FROM "runtime-report" GROUP BY status');
 	await runExplorer(page);
 	await expectAnswer(page, 'table');
@@ -229,7 +255,9 @@ test('the throughput example uses the staged rows and still reads legacy pairs b
 	expect(Object.values(legacy).map((reading) => reading.jobs).sort()).toEqual(['1', '1', '2']);
 
 	packed = true;
-	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+	const dates = page.locator('[data-console-data-dates]');
+	await dates.locator('summary').click();
+	await dates.getByRole('button', { name: 'Refresh registry', exact: true }).click();
 	await runExplorer(page);
 	await expectAnswer(page, 'table');
 	const mixed = await counts();
@@ -267,9 +295,13 @@ test('local Parquet stays on the page, works without a registry and is forgotten
 	await expect(page.locator('[data-state="refused"]').first()).toContainText('import its local Parquet file again');
 	await picker.setInputFiles(resolve('..', 'tests', 'fixtures', 'parquet', 'local-sales.parquet'));
 	await expect(page.getByRole('button', { name: 'Remove local_2' })).toBeVisible();
-	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+	const dates = page.locator('[data-console-data-dates]');
+	await dates.locator('summary').click();
+	await expect(dates.locator('#console-refresh-warning')).toHaveText('Refresh clears imported tables.');
+	await dates.getByRole('button', { name: 'Refresh registry', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Remove local_2' })).toHaveCount(0);
 	await expect(page.locator('[data-explorer-answer]')).toHaveCount(0);
+	await expect(dates.getByRole('status')).toContainText('The registry did not load.');
 	await page.locator('#explorer-sql').fill('SELECT 42 AS answer');
 	await runExplorer(page);
 	await expectAnswer(page, 'table');

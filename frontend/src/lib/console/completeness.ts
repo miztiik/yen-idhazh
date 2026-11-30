@@ -4,10 +4,7 @@
  * A fresh timestamp belongs in the date disclosure, not a standing paragraph.
  * Only the browser's UTC clock can establish lateness.
  */
-import { clockUtc, MONTHS } from '$lib/format';
-
-/** A format literal: the English weekday names, in `getUTCDay()` order. */
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+import { plural } from '$lib/format';
 
 /** A protocol constant: the milliseconds in one UTC day. */
 const DAY_MS = 86_400_000;
@@ -43,24 +40,11 @@ export function completenessOf(
 	return { kind: 'behind', finished, missingDays: behind - 1 };
 }
 
-/** "18:23 UTC on Sunday 27 September". The year is left out: a record old
- * enough for the year to matter is one the sentence is already counting the
- * missing days of. */
-export function spelledInstant(finished: number): string {
-	const at = new Date(finished);
-	const day = `${WEEKDAYS[at.getUTCDay()]} ${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}`;
-	return `${clockUtc(at.toISOString())} on ${day}`;
-}
-
 export function completenessSentence(state: Completeness): string {
-	if (state.kind === 'unread') {
-		return 'This page cannot say when the last run finished - its record did not load.';
-	}
+	if (state.kind === 'unread') return 'The site build record did not load.';
 	if (state.kind === 'complete') return '';
-	const when = spelledInstant(state.finished);
-	const missing =
-		state.missingDays === 1 ? '1 day is missing.' : `${state.missingDays} days are missing.`;
-	return `Nothing has been recorded since ${when}. ${missing}`;
+	return state.missingDays === 0 ? 'The site build record is behind.'
+		: `No newer site build recorded for ${plural(state.missingDays, 'full UTC day', 'full UTC days')}.`;
 }
 
 /** Milliseconds from `now` to the next 00:00 UTC, which is the only moment the

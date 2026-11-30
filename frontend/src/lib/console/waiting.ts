@@ -6,8 +6,7 @@ import type { NumberFormatConfig } from '../number-format';
 import { nameSpan } from '$lib/console/span-words';
 import type { AskRefusal } from '$lib/data/ledger';
 import { isDay } from '$lib/data/slice-shapes';
-import { daysBetween, windowOfDays } from '$lib/charts/viewport';
-import { utcSpan } from './window-coverage';
+import { windowOfDays } from '$lib/charts/viewport';
 
 export type PanelState = 'ready' | 'loading' | 'quiet' | 'missing' | 'unreachable' | 'refused';
 export type ChartState = PanelState | 'too-few';
@@ -53,7 +52,7 @@ function partsOfTheRecord(count: number): string {
 
 export function routeStanding(reading: RouteStanding): string {
 	if (!Number.isInteger(reading.days) || reading.days < 1) throw new Error('A route standing needs a positive day count.');
-	if (reading.state === 'loading') return `${chartWaitText('reading')}. Previously loaded windows are reused.`;
+	if (reading.state === 'loading') return `${chartWaitText('reading')}.`;
 	if (reading.state === 'unreachable') return `${partsOfTheRecord(reading.unreachable)} did not arrive.`;
 	if (reading.state === 'missing') {
 		return `${partsOfTheRecord(reading.missing)} ${reading.missing === 1 ? 'is' : 'are'} not published yet.`;
@@ -78,14 +77,6 @@ export function recordWindowBounds(record: RecordWindow | null) {
 	}
 	const { start, end } = windowOfDays(record.through, record.asked, 'right');
 	return { start: start < record.first ? record.first : start, end };
-}
-
-/** Freshness is anchored on the returned record, never on the current clock. */
-export function recordWindowSentence(record: RecordWindow, label: string): string {
-	const bounds = recordWindowBounds(record);
-	if (bounds === null) return '';
-	const days = daysBetween(bounds.start, bounds.end);
-	return `${label}: ${utcSpan(bounds)}.${days < record.asked ? ` ${days} of ${record.asked} requested days are available.` : ''}`;
 }
 
 export function quietSentence(days: number, widen: number | null): string {

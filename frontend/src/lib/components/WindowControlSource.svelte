@@ -1,7 +1,8 @@
 <script lang="ts">
 	/** Hand the active route's controls and source notes to the layout. */
-	import { fillWindowSlot } from '$lib/console/window-slot';
+	import { fillWindowSlot, type SourceRefresh } from '$lib/console/window-slot';
 	import type { ConsoleDestinationId } from '$lib/console/console-destinations';
+	import type { SourceNote } from '$lib/console/source-notes';
 
 	let {
 		route,
@@ -10,6 +11,9 @@
 		busy = false,
 		ready = false,
 		sourceNotes = [],
+		sourceStatus,
+		sourceError,
+		refresh,
 		onChange
 	}: {
 		route: ConsoleDestinationId;
@@ -18,7 +22,10 @@
 		busy?: boolean;
 		/** False until a browser has run the route. */
 		ready?: boolean;
-		sourceNotes?: readonly string[];
+		sourceNotes?: readonly SourceNote[];
+		sourceStatus?: string;
+		sourceError?: string;
+		refresh?: SourceRefresh;
 		onChange: (days: number) => void;
 	} = $props();
 
@@ -40,6 +47,15 @@
 		},
 		get sourceNotes() {
 			return sourceNotes;
+		},
+		get sourceStatus() {
+			return sourceStatus;
+		},
+		get sourceError() {
+			return sourceError;
+		},
+		get refresh() {
+			return refresh;
 		},
 		onChange: (preset) => onChange(preset)
 	});

@@ -2,11 +2,13 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { useWindowChoice } from '$lib/console/window-slot';
+	import { questionSourceNotes } from '$lib/console/source-notes';
 	import { createLedgerReader, explorerBaseUrl, type AskResult, type Column, type DateStamp, type FetchCost, type LedgerName, type LedgerReader, type Row, type SpanCost, type SpanGap } from '$lib/data/ledger';
 	import Panel from '$lib/components/Panel.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
 	import ChoiceTiles from '$lib/components/ChoiceTiles.svelte';
 	import WindowControl from '$lib/components/WindowControl.svelte';
+	import WindowControlSource from '$lib/components/WindowControlSource.svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import { explorerIdleSentence, explorerMissingSentence, explorerQuietSentence, explorerUnreachableSentence, refusedSentence } from '$lib/console/waiting';
 	import { shortDate } from '$lib/format';
@@ -23,7 +25,7 @@
 	import { CHART_KINDS, MOST_ROLES, type RoleId } from '$lib/console/explorer/chart-roles';
 	import { roleRowLines, roleSlotsPerLine } from '$lib/console/explorer/role-row';
 	import { matchPresetSpan } from '$lib/console/explorer/preset-span';
-	import { describeCutDays, describeDaysRead, describeLiveDays } from '$lib/console/explorer/days-read';
+	import { describeCutDays } from '$lib/console/explorer/days-read';
 	import { gapLines } from '$lib/console/explorer/gaps';
 	import { size, statusSentence } from '$lib/console/explorer/status';
 	import { explorerAddress, parseExplorerAddress, LINK_TOO_LONG_NOTICE } from '$lib/console/explorer/address';
@@ -59,8 +61,7 @@
 	let browsed = $state('');
 	let imports = $state<LocalTable[]>([]);
 	let importing = $state(false);
-	let localAnswer = $state(false);
-	let mixedAnswer = $state(false);
+	let answerUsesLocal = $state(false);
 	let answeredSql = $state('');
 	let sql = $state('SELECT count(*) AS rows FROM "published"');
 	let costing = $state(false);
@@ -121,6 +122,28 @@
 	const editorLines = $derived(config.editor_lines_shown[wide ? 1 : 0]);
 	const statusText = $derived(statusLine());
 	const statusTone = $derived(result?.state === 'unreachable' ? 'warn' : 'neutral');
+	const answered = $derived(result?.state === 'ok' || result?.state === 'quiet' ? result : null);
+	const sourceNotes = $derived(
+		running ? [] : answered !== null ? questionSourceNotes(answered.coverage, answered.liveGeneratedAt)
+			: result === null && !costing ? questionSourceNotes(cost.coverage, cost.liveGeneratedAt) : []
+	);
+	const sourceStatus = $derived.by(() => {
+		if (running) return 'Waiting for the current answer.';
+		if (answered !== null) {
+			const repository = sourceNotes.length > 0 ? 'Repository coverage for the last answer.' : 'No repository dates were covered by the last answer.';
+			return answerUsesLocal ? `${repository} Ledger dates do not filter local rows.` : repository;
+		}
+		if (result !== null) return 'The last question did not return repository coverage.';
+		if (sourceNotes.length > 0) return 'Planned repository coverage (not read).';
+		return 'No repository dates have been read.';
+	});
+	const registryRefresh = $derived(ready ? {
+		label: refreshing ? 'Refreshing registry...' : 'Refresh registry',
+		busy: refreshing,
+		blocked: initializing || importing || running,
+		warning: imports.length > 0 ? 'Refresh clears imported tables.' : undefined,
+		run: () => void refreshRegistry(true)
+	} : undefined);
 	// Repository availability does not prevent a local-only question.
 	const canRun = $derived(!initializing && !refreshing && !importing && !running && sql.trim() !== '');
 	const answerLink = $derived(result !== null && !running && answerOffscreen ? '#data-explorer-rows' : '');
@@ -235,7 +258,7 @@
 				: 'Run will evaluate this question without reading tables.';
 		}
 		const empty = emptyLedgerLines();
-		return `${statusSentence({ state: 'idle', files: cost.files - locals.length, bytes: cost.bytes - localBytes, ledgers: cost.ledgers?.length ?? 0, readFrom: cost.readFrom, readTo: cost.readTo, liveDays: cost.liveDays }, data.number_format)}${locals.length ? ` Also reads ${formatNumber(locals.length, data.number_format, { exact: true })} local ${locals.length === 1 ? 'table' : 'tables'}, ${size(localBytes, data.number_format)}, without date filtering.` : ''}${empty ? ` ${empty}` : ''}`;
+		return `${statusSentence({ state: 'idle', files: cost.files - locals.length, bytes: cost.bytes - localBytes, ledgers: cost.ledgers?.length ?? 0 }, data.number_format)}${locals.length ? ` Also reads ${formatNumber(locals.length, data.number_format, { exact: true })} local ${locals.length === 1 ? 'table' : 'tables'}, ${size(localBytes, data.number_format)}, without date filtering.` : ''}${empty ? ` ${empty}` : ''}`;
 	}
 	function explorerGapLines(gaps: readonly SpanGap[]) {
 		const catalog = registry;
@@ -245,14 +268,6 @@
 		const span = runSpan;
 		if (result === null || (result.state !== 'ok' && result.state !== 'quiet') || span === null) return '';
 		return result.cut.map((one) => describeCutDays(one, span.to)).join(' ');
-	}
-	function answerDates(answer: AskResult): string {
-		if (answer.state !== 'ok' && answer.state !== 'quiet') return '';
-		if (localAnswer) return 'Local files or expressions; ledger dates do not filter local rows.';
-		const dates = answer.state === 'ok' ? describeDaysRead(answer.readFrom, answer.readTo) :
-			runSpan === null ? '' : `Requested window: ${shortDate(runSpan.from)}${runSpan.from === runSpan.to ? '' : ` to ${shortDate(runSpan.to)}`} UTC.`;
-		const live = describeLiveDays(answer.liveDays);
-		return [dates, live, mixedAnswer ? 'Local rows are not date-filtered.' : ''].filter(Boolean).join(' ');
 	}
 	function selectResultTab(tab: 'table' | 'chart') {
 		activeResultTab = tab;
@@ -345,6 +360,7 @@
 	}
 	/** Read the ledger registry, and on Refresh drop every index this page has read first. */
 	async function refreshRegistry(afresh = false, update = true) {
+		if (afresh && (initializing || refreshing || importing || running)) return;
 		if (afresh && imports.length > 0) keepNotice = 'Refresh removed local tables. Import their files again before running SQL that names them.';
 		const refreshingSession = ++session;
 		++pricing;
@@ -356,6 +372,9 @@
 		imports = [];
 		importing = false;
 		result = null;
+		answerUsesLocal = false;
+		runSpan = null;
+		chartNoteCount = 0;
 		lastRead = null;
 		ledgerColumns = [];
 		running = false;
@@ -363,6 +382,7 @@
 		cost = { files: 0, bytes: 0, readFrom: null, readTo: null, cut: [], through: {} };
 		try {
 			if (afresh) await oldReader?.startAfresh();
+			if (refreshingSession !== session) return;
 			const prefix = explorerBaseUrl();
 			const catalog = await fetchRegistry(fetch, prefix);
 			if (refreshingSession !== session) return;
@@ -602,9 +622,8 @@
 			runSpan = asked.span;
 			result = answer;
 			answeredSql = asked.statement;
-			localAnswer = currentReader.question.lastScope().ledgers.length === 0;
-			mixedAnswer = currentReader.question.lastScope().locals.length > 0 && !localAnswer;
-			if (answer.state === 'ok') chartNoteCount = 1 + countChartNotes(answer.columns, answer.rows as Row[], shapeBounds, answer.capped);
+			answerUsesLocal = currentReader.question.lastScope().locals.length > 0;
+			if (answer.state === 'ok') chartNoteCount = countChartNotes(answer.columns, answer.rows as Row[], shapeBounds, answer.capped);
 			else if (answer.state === 'quiet') chartNoteCount = 0;
 			if ((answer.state === 'ok' || answer.state === 'quiet') && 'read' in answer) {
 				lastMs = answer.read.ms;
@@ -703,6 +722,9 @@
 	<title>Data explorer &mdash; Console &mdash; {data.ui.site_title}</title>
 </svelte:head>
 
+<WindowControlSource route="data-explorer" days={windowDays} {presets} {ready} busy={refreshing}
+	{sourceNotes} {sourceStatus} sourceError={registryError === null ? undefined : 'The registry did not load. Use Refresh registry to try again.'}
+	refresh={registryRefresh} onChange={setWindow} />
 <Notice text={noticeText} durationMs={config.notice_ms} persistent={persistentNotice} onClose={() => { copyNotice = ''; keepNotice = null; if (!storageWorks) storageNoticeDismissed = true; }} />
 
 <div class="workbench" style={`--idle-height:${data.console.chart_height}px;--editor-lines:${editorLines};--role-slots:${roleSlots};--role-lines:${roleLines};--note-lines:${chartNoteLines}`}>
@@ -718,7 +740,7 @@
 		<div class="question-grid" class:wide>
 			<details data-workbench-region="ledgers" class="rail-region" bind:open={ledgersOpen}>
 				<summary>Tables: {ledgers.length + imports.length}</summary>
-				<LedgerList ledgers={ledgers} {browsed} {imports} {filter} onBrowse={browse} onFilter={(value) => (filter = value)} onRefresh={() => refreshRegistry(true)} onImport={importFile} onRemove={removeFile} busy={importing || running} {refreshing} />
+				<LedgerList ledgers={ledgers} {browsed} {imports} {filter} onBrowse={browse} onFilter={(value) => (filter = value)} onImport={importFile} onRemove={removeFile} busy={importing || running} {refreshing} />
 			</details>
 			<div class="editor-stack">
 				{#if registryError}<p class="state warn">{registryError} Local files and questions without repository tables still work. Refresh to retry the registry.</p>{/if}
@@ -816,9 +838,9 @@
 			{:else if result === null}
 				<div class="answer-state" data-explorer-idle>{explorerIdleSentence()}</div>
 			{:else if result.state === 'ok'}
-				<AnswerTable columns={result.columns} rows={result.rows as Row[]} capped={result.capped} maxRows={config.max_rows} pageSize={config.row_page} cellMaxCh={config.cell_max_ch} barSpreadShare={config.bar_spread_share} spanText={answerDates(result)} siteFromText={siteFromText()} gapLines={explorerGapLines(result.gaps)} onOrderChange={(rows) => (orderedRows = rows)} />
+				<AnswerTable columns={result.columns} rows={result.rows as Row[]} capped={result.capped} maxRows={config.max_rows} pageSize={config.row_page} cellMaxCh={config.cell_max_ch} barSpreadShare={config.bar_spread_share} siteFromText={siteFromText()} gapLines={explorerGapLines(result.gaps)} onOrderChange={(rows) => (orderedRows = rows)} />
 			{:else if result.state === 'quiet'}
-				<div class="answer-state" data-state="quiet">{explorerQuietSentence()} {answerDates(result)}{#if runSpan}{@render startNotes(result.cut, runSpan.to)}{/if}{@render gapNotes(result.gaps)}</div>
+				<div class="answer-state" data-state="quiet">{explorerQuietSentence()}{#if runSpan}{@render startNotes(result.cut, runSpan.to)}{/if}{@render gapNotes(result.gaps)}</div>
 			{:else if result.state === 'missing'}
 				<div class="answer-state" data-state="missing">{explorerMissingSentence(result.ledger)}</div>
 			{:else if result.state === 'unreachable'}
@@ -838,7 +860,6 @@
 			bounds={shapeBounds}
 			floorHeight={data.console.chart_height}
 			noteCount={chartNoteCount}
-			spanText={drawnAnswer === null ? '' : answerDates(drawnAnswer)}
 			slotsPerLine={roleSlots}
 			capped={drawnAnswer?.capped ?? false}
 			maxRows={config.max_rows}
@@ -862,7 +883,7 @@
 		{:else if result === null}
 			<div class="answer-state" data-explorer-idle>Run a question, and its answer can be drawn here.</div>
 		{:else if result.state === 'quiet'}
-			<div class="answer-state" data-state="quiet">No rows, so nothing to draw. {answerDates(result)}</div>
+			<div class="answer-state" data-state="quiet">No rows, so nothing to draw.</div>
 		{:else if result.state === 'refused'}
 			<div class="answer-state" data-state="refused">The question did not run, so nothing to draw.</div>
 		{:else if result.state !== 'ok'}

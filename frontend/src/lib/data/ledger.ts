@@ -72,6 +72,12 @@ export function createLedgerReader(
 	let writes: ReturnType<typeof compactWriteReader> | null = null;
 	let engine: Promise<QueryEngine> | null = null;
 	let closed = false;
+	const pending = new Set<Promise<void>>();
+	function keepUntilSettled<T>(read: Promise<T>): Promise<T> {
+		const done = read.then(() => { pending.delete(done); }, () => { pending.delete(done); });
+		pending.add(done);
+		return read;
+	}
 	function openEngine(): Promise<QueryEngine> {
 		engine ??= import('./engine').then((module) => module.browserEngine(__ENGINE_EXTENSION_REPOSITORY__));
 		return engine;
@@ -117,27 +123,29 @@ export function createLedgerReader(
 	}
 	return {
 		question,
-		compactWrites: (request) => writeReader().activity(request),
-		compactPeriod: (ledger, period, covers, limits) => writeReader().period(ledger, period, covers, limits),
-		slice: (ledger, options, live = false) => live
-			? panelReader().slice(ledger, options) : readSlice(keeper(), ledger, options),
-		tokenDeviations: (from, to, options) => readSlice(keeper(), 'item-health', {
+		compactWrites(request) {
+			const tracks = writeReader().activity(request);
+			keepUntilSettled(Promise.allSettled(Object.values(tracks)));
+			return tracks;
+		},
+		compactPeriod: (ledger, period, covers, limits) => keepUntilSettled(writeReader().period(ledger, period, covers, limits)),
+		slice: (ledger, options, live = false) => keepUntilSettled(live
+			? panelReader().slice(ledger, options) : readSlice(keeper(), ledger, options)),
+		tokenDeviations: (from, to, options) => keepUntilSettled(readSlice(keeper(), 'item-health', {
 			columns: TOKEN_HISTORY_COLUMNS, from, to
-		}, options),
-		ledgerReach: (ledger, live = false) => live ? panelReader().reach(ledger) : readReach(keeper(), ledger),
+		}, options)),
+		ledgerReach: (ledger, live = false) => keepUntilSettled(live ? panelReader().reach(ledger) : readReach(keeper(), ledger)),
 		ask: (options) => readAsk(compactKeeper(), options, liveKeeper()),
 		askCost: (ledgers, from, to) => readAskCost(compactKeeper(), ledgers, from, to, false, liveKeeper()),
-		askColumns: (ledgers, from, to, maxFetchBytes, maxFiles) => readColumns(compactKeeper(), ledgers, from, to, maxFetchBytes, maxFiles, liveKeeper()),
-		startAfresh() {
+		askColumns: (ledgers, from, to, maxFetchBytes, maxFiles) => keepUntilSettled(readColumns(compactKeeper(), ledgers, from, to, maxFetchBytes, maxFiles, liveKeeper())),
+		async startAfresh() {
 			closed = true;
 			question.close();
-			renewReadSession();
+			// A slice still holding bytes can register them after its HTTP read settles.
+			await Promise.all(pending);
 			return serial(async () => {
 				if (engine !== null) await dropOwnedViews(await engine);
-				await kept?.release();
-				await compact?.release();
-				await live?.release();
-				await archive?.release();
+				await Promise.all([kept?.release(), compact?.release(), live?.release(), archive?.release()]);
 				kept = null;
 				compact = null;
 				live = null;
@@ -172,6 +180,7 @@ export function askColumns(ledgers: readonly LedgerName[], from: DateStamp, to: 
 export async function startAfresh(): Promise<void> {
 	const current = configuredReader;
 	configuredReader = null;
+	renewReadSession();
 	await current?.startAfresh();
 }
 export function pageHeldBytes(): number { return configuredReader?.pageHeldBytes() ?? 0; }

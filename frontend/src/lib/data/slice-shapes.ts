@@ -194,6 +194,9 @@ export type Column = { name: string; type: string };
  * engine read and that length is the most the read can cost. */
 export type FetchCost = { files: number; bytes: number; alreadyHeld: number; ms: number };
 
+/** Dates attributed to the actual question plan, not to the SQL output's date column. */
+export type QuestionCoverage = readonly (DaySpan & { ledger: LedgerName; source: 'compact' | 'live' })[];
+
 /** What a span will cost before it is paid, and how far each selected ledger reaches. */
 export type SpanCost = {
 	/** SQL dependencies in the page-only question reader, never saved or shared. */
@@ -206,6 +209,8 @@ export type SpanCost = {
 	readTo: DateStamp | null;
 	cut: readonly CutDays[];
 	through: Readonly<Partial<Record<LedgerName, DateStamp>>>;
+	/** Planned repository coverage; local files have no ledger dates. */
+	coverage?: QuestionCoverage;
 	/** Sorted unique UTC days read from the uncompacted live telemetry snapshot. */
 	liveDays?: readonly DateStamp[];
 	/** UTC instant when the live telemetry snapshot was built, when live days are included. */
@@ -253,8 +258,8 @@ export type CutDays = { ledger: LedgerName; before: DateStamp };
  *  the earlier of the window's last day and the newest day that ledger lists, and `readTo` is the
  *  latest such end of a ledger that read a day of the window. */
 export type AskResult =
-	| { state: 'ok'; columns: readonly Column[]; rows: Row[]; capped: boolean; read: FetchCost; readFrom: DateStamp; readTo: DateStamp; cut: readonly CutDays[]; gaps: readonly SpanGap[]; liveDays?: readonly DateStamp[]; liveGeneratedAt?: string | null }
-	| { state: 'quiet'; columns: readonly Column[]; read: FetchCost; cut: readonly CutDays[]; gaps: readonly SpanGap[]; liveDays?: readonly DateStamp[]; liveGeneratedAt?: string | null }
+	| { state: 'ok'; columns: readonly Column[]; rows: Row[]; capped: boolean; read: FetchCost; readFrom: DateStamp; readTo: DateStamp; cut: readonly CutDays[]; gaps: readonly SpanGap[]; coverage?: QuestionCoverage; liveDays?: readonly DateStamp[]; liveGeneratedAt?: string | null }
+	| { state: 'quiet'; columns: readonly Column[]; read: FetchCost; cut: readonly CutDays[]; gaps: readonly SpanGap[]; coverage?: QuestionCoverage; liveDays?: readonly DateStamp[]; liveGeneratedAt?: string | null }
 	| { state: 'missing'; ledger: LedgerName }
 	| { state: 'unreachable'; ledger: LedgerName | null; at: DateStamp | null; fault: AskFault }
 	| { state: 'refused'; because: AskRefusal };

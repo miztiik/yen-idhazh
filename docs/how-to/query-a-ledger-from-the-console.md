@@ -8,7 +8,7 @@ Use the Data explorer page when the console has the data you need but no purpose
 
 Data explorer offers the ledgers with [explicit consent](../architecture/contracts/ledger-registry.md#explorer-consent-and-its-runtime-catalog). It reads the current registry and compact files from the committed repository address in `ledger.archive_base_url`. An explicitly empty address uses site fixtures. It never switches to a site copy after a repository error.
 
-When `ledger.live_base_url` is set, the explorer also overlays settled intraday snapshots from `state/live/index.json` for UTC days strictly newer than each ledger's compact coverage (including ledgers not compacted yet). Compact files always take precedence once a day is compacted, and answers that include uncompacted live days carry a provisional note. If `state/live/index.json` returns 404, the page falls back cleanly to compact-only. Consent does not promise data exists. A ledger without packed or live records says so; missing or invalid named files produce an error, not a zero-row answer. Refresh reads the registry, compact indexes, and live snapshot afresh without a site rebuild. It clears the old answer but runs no question: press Run afterward.
+When `ledger.live_base_url` is set, the explorer also overlays settled intraday snapshots from `state/live/index.json` for UTC days strictly newer than each ledger's compact coverage (including ledgers not compacted yet). Compact files always take precedence once a day is compacted. If `state/live/index.json` returns 404, the page falls back cleanly to compact-only. Consent does not promise data exists. A ledger without packed or live records says so; missing or invalid named files produce an error, not a zero-row answer. To read the registry, compact indexes and live snapshot afresh, open `Data sources and build time` after the results and select `Refresh registry`. It clears the old answer but runs no question: press Run afterward.
 
 Days before a ledger's first compact period are cut from that ledger's answer and named below it. The selected dates do not move.
 
@@ -33,7 +33,7 @@ ledger date controls never filter local rows; write a SQL filter if needed.
 Nothing is uploaded or sent to a model. Imports stay in this page's memory,
 not in saved questions, links, the repository or persistent browser storage.
 `Remove` releases a table without changing SQL or deleting the disk file.
-Refresh removes all imports and clears the answer; import those files again
+`Refresh registry` removes all imports and clears the answer; import those files again
 before reusing their aliases. Leaving the page also releases them.
 Local questions still work if the remote registry fails.
 
@@ -48,11 +48,16 @@ The answer table prints every cell as text. It never turns a cell into a link, i
 
 To draw the answer another way, press a tile under `Draw it as`, then press a pill above the drawing to pick the column for that role - for example which column runs along the bottom, or which numbers draw as lines. A pill lists only the columns that fit its role, and its `Find a column` filter finds a name by any part of it. A chart these columns cannot draw says what it needs in its box. Your choices hold while you run other questions on the page, and they are not saved with a question or carried in a link.
 
-The line under the answer says which UTC days it read, for example `Read from 11 UTC days, 5 Jun 2030 to 15 Jun 2030.` It counts the days read, not the days selected. That can be fewer when every chosen ledger starts later or stops earlier than the window. It belongs to the answer: changing dates or ledgers changes it only after Run.
+`Data sources and build time` names the UTC spans the answer covered, including
+any provisional live days and their snapshot time. Before a query has an
+answer, the disclosure labels the coverage as planned. Once an answer arrives,
+editing the dates or SQL does not change those spans until another Run.
 
-Under the line that says which days were read, the answer names what each selected ledger is missing in those days. A day whose record was lost has no rows in the answer; it was not a quiet day. The date chart breaks its line at such a day rather than joining the days either side. A file the packing set aside unread may hold rows the answer lacks; the line says how many files and which folder holds them, `state/raw/<ledger>/set-aside/`, for a person to read.
+The answer names what each selected ledger is missing in those days. A day whose record was lost has no rows in the answer; it was not a quiet day. The date chart breaks its line at such a day rather than joining the days either side. A file the packing set aside unread may hold rows the answer lacks; the note says how many files and which folder holds them, `state/raw/<ledger>/set-aside/`, for a person to read.
 
-The action line prices the next run before it fetches data. Its UTC day count and dates estimate the same span the line under the answer reports: from the earliest day a selected ledger will read to the latest day one will read. It does not add each ledger's days together. For a 14-day window ending on 15 Jun 2030, a ledger that starts on 11 Jun reads 5 UTC days; beside a ledger that covers the whole window, the count is 14 UTC days. A ledger that stops before the window ends cannot add days after it stops. The line says `Run will read {files}, {size} from {ledgers} over 5 UTC days, from 11 Jun 2030 through 15 Jun 2030.`, or `over 1 UTC day: 15 Jun 2030.` for one day, and `over 0 UTC days.` when no selected ledger reads a day. A wide span can be refused before any file is fetched when it would pass `console.explorer_max_fetch_bytes`.
+The action line prices the next run in files and bytes before it fetches data.
+A wide span can be refused before any file is fetched when it would pass
+`console.explorer_max_fetch_bytes`.
 
 The file-count limit is `console.explorer_max_files`, default 128 unique
 Parquet candidates per question. It includes files needed for empty views and

@@ -1,5 +1,5 @@
 /** Keep the independent Operations reads under one route status and retry. */
-import { onMount } from 'svelte';
+import { onMount, untrack } from 'svelte';
 import { COMPACT_PERIODS, type Period } from '../../data/compact-index';
 import type { CompactWriteRequest, CompactWriteTrack } from '../../data/compact-file-writes';
 import { compactWrites } from '../../data/ledger';
@@ -14,6 +14,7 @@ import {
 } from '../queries/operations';
 import { heldSlice, rangeFor, retryAsks, routeReach, sliceOnce, type Range } from '../queries/window';
 import type { Answer } from '../voices/record';
+import { useTelemetryGeneration } from '../window-slot';
 
 export interface OperationReading { answer: Answer; range: Range | null }
 const pending: OperationReading = { answer: 'pending', range: null };
@@ -44,7 +45,8 @@ export function useOperationReads(request: CompactWriteRequest) {
 	let council = $state.raw(pending);
 	let gardener = $state.raw(pending);
 	let packs = $state.raw<Partial<Record<Period, PackReading>>>({});
-	let mounted = false;
+	let mounted = $state(false);
+	const telemetryGeneration = useTelemetryGeneration();
 	const tracks: PackTracks = $derived(Object.fromEntries(COMPACT_PERIODS.flatMap((period) => {
 		const reading = packs[period];
 		return reading ? [[period, reading.track] as const] : [];
@@ -85,10 +87,10 @@ export function useOperationReads(request: CompactWriteRequest) {
 		const next = { ...packs };
 		for (const period of periods) delete next[period];
 		packs = next;
-		const work = Promise.resolve().then(() => compactWrites(request));
+		const work = Promise.resolve().then(() => mounted && session === readSession() ? compactWrites(request) : null);
 		for (const period of COMPACT_PERIODS) {
-			void work.then((all) => all[period]).then((track) => {
-				if (mounted && session === readSession() && periods.includes(period)) {
+			void work.then((all) => all?.[period]).then((track) => {
+				if (track !== undefined && mounted && session === readSession() && periods.includes(period)) {
 					packs = { ...packs, [period]: { state: 'ok', track } };
 				}
 			}, (error: unknown) => {
@@ -111,12 +113,18 @@ export function useOperationReads(request: CompactWriteRequest) {
 	const readGardener = () => readReport(gardenerWakeQuery, (next) => { gardener = next; });
 	onMount(() => {
 		mounted = true;
-		readPages();
-		readLiveTelemetry();
-		readCouncil();
-		readGardener();
-		readPacks(COMPACT_PERIODS);
 		return () => { mounted = false; };
+	});
+	$effect(() => {
+		telemetryGeneration();
+		if (!mounted) return;
+		untrack(() => {
+			readPages();
+			readLiveTelemetry();
+			readCouncil();
+			readGardener();
+			readPacks(COMPACT_PERIODS);
+		});
 	});
 
 	return {
