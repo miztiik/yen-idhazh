@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
-import sys
+import platform
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO, Final
@@ -53,7 +53,7 @@ def _read(stream: BinaryIO) -> str:
 
 def sample() -> CpuThrottle | None:
     """Observe the process's own cgroup v2, not an unrelated mount-root group."""
-    if not sys.platform.startswith("linux"):
+    if platform.system() != "Linux":
         return None
     try:
         with _MEMBERSHIP.open("rb") as members:
