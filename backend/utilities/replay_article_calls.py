@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from pydantic import TypeAdapter
@@ -24,6 +25,7 @@ from idhazh.contracts.article import Article, ArticleStatus
 from idhazh.contracts.base import ItemId, ServerJob, canonical_json
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.item_health import FailureCode, ItemOutcome, ItemStage
+from idhazh.contracts.knobs.prompts import PromptFilesConfig
 from idhazh.contracts.pipeline_tests import PipelineTestsConfig
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.summary import SummaryStatus
@@ -219,8 +221,11 @@ def run_calls(
                 visuals=settings.app.visuals,
                 prompt_files=settings.app.prompt_files,
                 config_dir=settings.config_dir,
+                taxonomy=settings.taxonomy,
             ),
-            output_schema=calls.output_schema_text(settings.app.visuals),
+            output_schema=calls.output_schema_text(
+                settings.app.visuals, taxonomy=settings.taxonomy,
+            ),
             runner_class=runner_class(),
             extractor_version=article.extractor_version,
             sanitizer_version=article.sanitizer_version,
@@ -308,6 +313,38 @@ def run_calls(
         raise ValueError(f"retained replay failed for selected items: {', '.join(failures)}")
 
 
+def compare_wording(
+    root: Path,
+    *,
+    plan: RunPlan,
+    articles: Sequence[Article],
+    settings: config.Settings,
+    identity: WriterIdentity,
+) -> None:
+    """Compare two single-file prompt changes against the same production request."""
+    paths = settings.app.prompt_files.model_dump()
+    variants = {
+        "current": {},
+        "prior-classification": {
+            "classify_digest_editorial": "prompts/trials/digest-editorial-prior.txt",
+        },
+        "coverage-first": {
+            "write_digest_summary": "prompts/trials/write-digest-summary-coverage-first.txt",
+        },
+    }
+    for name, changes in variants.items():
+        files = PromptFilesConfig.model_validate(paths | changes)
+        app = settings.app.model_copy(update={"prompt_files": files})
+        LOG.info("retained replay prompt variant=%s", name)
+        run_calls(
+            private_file(root, f"comparisons/{name}/unused").parent,
+            plan=plan,
+            articles=articles,
+            settings=replace(settings, app=app),
+            identity=identity,
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("prepare", "run"))
@@ -321,6 +358,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source-attempt", type=int)
     parser.add_argument("--source-commit")
     parser.add_argument("--execution", default=os.environ.get("GITHUB_RUN_ID"))
+    parser.add_argument("--compare-wording", action="store_true")
     args = parser.parse_args(argv)
     try:
         settings = config.load()
@@ -372,7 +410,8 @@ def main(argv: list[str] | None = None) -> int:
             producer="utilities.replay_article_calls",
             git_sha=Repository(config.REPO_ROOT).git("rev-parse", "HEAD").strip(),
         )
-        run_calls(root, plan=plan, articles=articles, settings=settings, identity=identity)
+        runner = compare_wording if args.compare_wording else run_calls
+        runner(root, plan=plan, articles=articles, settings=settings, identity=identity)
         return 0
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         detail = (
