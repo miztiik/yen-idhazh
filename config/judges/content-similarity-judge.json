@@ -1,5 +1,5 @@
 {
-  "lifecycle_status": "paused",
+  "lifecycle_status": "active",
   "runs_model": true,
   "models_file": "models/qwen3.8-9b-q5km-distill.json",
   "server_overrides": {
@@ -7,7 +7,7 @@
     "--cache-ram": 0
   },
   "draw": {
-    "pair_budget": 1,
+    "pair_budget": 150,
     "slice_width": 0.01,
     "thin_band_half_width": 0.06,
     "coarse_slice_width": 0.04,
