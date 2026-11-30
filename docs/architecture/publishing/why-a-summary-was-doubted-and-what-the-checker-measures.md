@@ -1,6 +1,6 @@
 # What the summary console measures
 
-**Last Updated**: 2026-11-17
+**Last Updated**: 2026-11-30
 
 `/console/model/` answers what the model wrote, how long it took, and what it got
 wrong. Its panels are the retained measure cards, throughput, model read/write
@@ -11,8 +11,15 @@ the rules in
 
 Which panel sits on which route is [console.md](console.md).
 
-The native panels read the declarations in
-`frontend/src/lib/console/queries/model.ts` through `sliceOnce`, at view time.
+The native panels read packed and provisional live rows at view time through
+the [shared panel reader](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff).
+Throughput, call endings, faithfulness, checking cost and summary length share
+the earlier available endpoint of item-health and summary-quality-evals.
+Each query starts no earlier than its own ledger's first day. Partial reads
+keep the usable rows and name unavailable dates beside the chart; the shared
+source disclosure lists only the dates actually served. Change markers still
+come from saved history, not the live rows. Refresh re-reads both native
+windows at the current preset without changing the saved evidence.
 The cards and their daily disclosure remain private build-time inputs; their
 published-summary count comes from distinct day metrics, not score-row counts.
 Bounded dates from the publication inventory preserve the shared published-day
@@ -60,8 +67,8 @@ costs exist and the reading cost is positive.
 This panel keeps its item-health-only endpoint. It does not inherit Summaries'
 common item-health/evaluation endpoint or the private cards' published-day
 window. Each selected preset refreshes that independent reach; the first day
-clamps to item-health's own first day. Its compact note prints the actual UTC
-bounds. Request epochs discard stale answers, retry retains the successful
+clamps to item-health's own first day. A different served span is labelled
+beside the chart. Stale answers are ignored, retry retains the successful
 endpoint, and missing, quiet and unreachable stay distinct.
 
 The cached share of each prompt remains on Hardware, linked from the panel. Each

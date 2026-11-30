@@ -38,7 +38,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 3 | Put source dates and refresh in one place | 2 | C | DONE | console-source-notes-refresh | - | Console source notes and refresh |
 | 4 | Use live evidence across Hardware | 3 | D | PENDING | - | - | - |
 | 5 | Use live evidence across Pipelines | 3 | D | PENDING | - | - | - |
-| 6 | Use live evidence across Summaries | 3 | D | PENDING | - | - | - |
+| 6 | Use live evidence across Summaries | 3 | D | DONE | summaries-live-evidence | - | Summaries live evidence |
 | 7 | Use live article evidence in Voices | 3 | D | PENDING | - | - | - |
 | 8 | Use live judge evidence in Judgement | 3 | D | PENDING | - | - | - |
 | 9 | Use live Council and Gardener reports in Operations | 3 | D | PENDING | - | - | - |
