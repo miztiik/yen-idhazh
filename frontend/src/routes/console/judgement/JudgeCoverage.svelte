@@ -147,7 +147,7 @@
 					agreed in both orders. Disagreement: {share(detail.disagreement_rate)} of valid pairs. UNCLEAR:
 					{share(detail.unclear_rate)} of agreed pairs. {countText(judgeNumber(detail.pairs_refused))} refused,
 					{countText(judgeNumber(detail.pairs_unreadable))} unreadable and
-					{countText(judgeNumber(detail.pairs_abandoned))} lost to the deadline.
+					{countText(judgeNumber(detail.pairs_abandoned))} lost to time limits.
 				</p>
 			</div>
 		{:else if chosen?.returned != null}

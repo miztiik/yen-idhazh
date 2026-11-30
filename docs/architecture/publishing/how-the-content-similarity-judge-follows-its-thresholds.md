@@ -104,7 +104,9 @@ by the judging stage and is described under [the known-answer pairs](#the-known-
   its shard owns, writes the verdict file as it goes, and ships a reading of its own
   instrument ([`StorySimilarityRunnerReport`](../../../backend/idhazh/contracts/story_similarity_runner_report.py))
   with the known-answer answers beside it. A shard that stops on its clock
-  leaves the rows it had finished.
+  leaves the rows it had finished. An inference timeout skips only that pair:
+  the log names the shard, digest date and pair key, and the shard tries the next pair
+  unless its own deadline has passed.
 - **File** ([file_pair_verdicts.py](../../../backend/idhazh/stages/file_pair_verdicts.py))
   runs once a night in the collecting job. It files the rows through the ledger door
   and counts the readings the runners shipped. For a merge-floor draw it verifies
@@ -777,6 +779,10 @@ a night nothing ran from one that ran and lost everything.
   reported is in no sum, so the four endings still add up to `pairs_dealt` on a night that
   lost one, and `runners_reported` against `runners_expected` says it was lost. The two
   rates come from the summed counts and never from averaging the runners' own rates.
+  `pairs_abandoned` includes both pairs left unstarted by the shard deadline and pairs
+  that timed out during inference. A timed-out pair contributes time, but no verdict
+  row, refusal or rate observation. Older rows count only the shard deadline and
+  are read unchanged.
   `canary_answers` holds the known-answer pairs' answers as one compact JSON text keyed by
   pair id, for example `{"same-1":["YES","YES",0.981023,0.993412,812,2]}`: the answer in
   file order, the answer swapped, the two first-token margins, the file-order call's prompt
@@ -1110,6 +1116,10 @@ lacks.
 completion exceeded the preset's 22.1-minute read timeout. The judge allows 30
 minutes per inference request without changing the shared preset, startup probes,
 or [Council's job deadline](llm-council.md#design-rationale-the-preamble-is-a-clock-not-a-bigger-bound).
+Both readings are required for a verdict, so a request timeout cannot turn a partial
+answer into evidence. Even if every pair on a shard times out, the shard leaves a
+header-only verdict file and a runner report for settlement. Other transport failures
+on drawn pairs still stop the shard.
 
 **Slices, because the judge's answer changes where it is read.** A single sample of the
 night would spend most of its pairs far below the lower threshold, where the answer is

@@ -400,13 +400,19 @@ class StorySimilarityThresholdHistoryRow(Contract):
             "readCompatibility": (
                 "Absent diagnostics stay null. Stored draw_sampling must match the original "
                 "writer date, run and attempt. Invalid or future-dated stored judge_feedback "
-                "alone is ignored."
+                "alone is ignored. Older pairs_abandoned counts cover only the shard deadline "
+                "and are read unchanged."
             ),
         },
     )
 
     __schema_stem__: ClassVar[str] = "story-similarity-threshold-history-row"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-11-30",
+            change="Include inference timeouts in abandoned pairs and runner clocks.",
+            why="A timed-out request leaves no verdict but the runner spent time waiting.",
+        ),
         ChangelogEntry(
             version="2026-11-29",
             change="Add nullable draw provenance, merge-floor support and Judge feedback.",
@@ -603,8 +609,8 @@ class StorySimilarityThresholdHistoryRow(Contract):
     pairs_abandoned: int = Field(
         ge=0,
         description=(
-            "How many pairs the runners owned and never reached, because one stopped on its "
-            "own deadline."
+            "How many pairs the reporting runners lost to an inference timeout or did "
+            "not start before their shard deadline."
         ),
     )
     disagreement_rate: float | None = Field(
@@ -629,8 +635,8 @@ class StorySimilarityThresholdHistoryRow(Contract):
         default=None,
         ge=0.0,
         description=(
-            "How long the runners' calls on the drawn pairs took, added up, in seconds. "
-            "Empty where no call was made."
+            "How long the runners' calls on the drawn pairs took, including waits that "
+            "timed out, added up in seconds. Empty where no call was made."
         ),
     )
     decode_seconds_slowest_runner: float | None = Field(
