@@ -793,9 +793,10 @@ a night nothing ran from one that ran and lost everything.
   draw file, because an end whose rows were all lost leaves none in `pair-verdicts`. The
   estimated totals weight each usable pair by one over its sampling chance:
   `above_upper_same_story_estimated` adds the weights of the YES pairs in `fully_similar`,
-  and `below_lower_different_story_estimated` the weights of the pairs in
-  `fully_dissimilar` that were not YES. Each is empty when no pair there was usable. With a
-  handful of pairs a night they are an alarm and never move a threshold.
+  and `below_lower_different_story_estimated` adds only the weights of the NO pairs in
+  `fully_dissimilar`. Agreed UNCLEAR pairs remain usable but are not different-story
+  evidence. Older saved estimates can include UNCLEAR and are read as saved. Each estimate
+  is empty when no pair there was usable. These totals are an alarm and never move a threshold.
 - **The runner columns are sums over the runners that reported.** A runner that never
   reported is in no sum, so the four endings still add up to `pairs_dealt` on a night that
   lost one, and `runners_reported` against `runners_expected` says it was lost. The two

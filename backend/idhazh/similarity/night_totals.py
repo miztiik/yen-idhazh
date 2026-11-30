@@ -91,7 +91,7 @@ def end_columns(
         tonight,
         pools,
         bucket=PairBucket.FULLY_DISSIMILAR,
-        counted=lambda row: row.verdict is not SameStoryVerdict.YES,
+        counted=lambda row: row.verdict is SameStoryVerdict.NO,
     )
     return {
         "above_upper_pairs_available": similar[0],
