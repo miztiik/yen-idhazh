@@ -1,6 +1,6 @@
 # Classification
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-11-30
 
 Every label this project puts on an article: what the word means, who decided
 it, and whether a reader ever sees it.
@@ -69,16 +69,13 @@ This page does not restate it.
 ## The rules a label obeys, and what each one is protecting
 
 **1. The vocabulary is config, never code.** One JSON file holds the id, the
-display name, the definition sentence and any weight. Change the sentence and
-the next run labels against it: no Python edit, no schema regeneration, no
-release. The schema bounds the shape and never the words
-([taxonomy.md](taxonomy.md)).
+display name, the definition sentence and any weight. The digest takes its
+allowed labels and stance questions from that file, without repeating every
+definition in [the model's instructions](../architecture/summarize/prompt.md).
 
-**2. The definition text is the label.** An id and a display name tell a model
-nothing, so what a word means is the sentence committed beside it. Anything
-measured against the old sentence is stale the day the sentence moves, which is
-why a measurement records the version of `config/taxonomy.json` it was taken
-under.
+**2. The definition describes the label.** Its meaning is the sentence committed
+beside it, not just its id or display name. A measurement against an older
+meaning is not a measurement against the new one, so keep its taxonomy version.
 
 **3. Nothing is derived from an id or a display name.** Measured 2026-08-26 over
 1,889 published items, deriving lens terms from the id tagged 88.2 percent of
