@@ -1,6 +1,6 @@
 # Who supplied the day, and which feeds failed
 
-**Last Updated**: 2026-11-20
+**Last Updated**: 2026-11-30
 
 `/console/voices/` answers two questions in seven panels. The order, stable ids,
 judged inventory and route thresholds live in `config/console/voices.json`.
@@ -24,9 +24,14 @@ does not serialize another console configuration or an article ledger.
    answered with no entries failed; robots refusal and resting are not failed
    asks. Article failures are client errors, rate limits, server errors and
    network errors. The readout retains outcome, code words, HTTP status, source
-   form, tier and each code/status count out of recorded fetches. The common
-   axis stops at the older **observed row end**, not the build clock
-   or a synthetic job day. A newer article tail awaiting feed evidence is named.
+   form, tier and each code/status count out of recorded fetches. The selected
+   comparison span ends no later than the last observed feed ask, even if the
+   article ledger extends farther. Only UTC dates with both a feed ask and an
+   article fetch enter the failure comparison. Between the first and last such
+   date, gaps are dashed, never counted as clean. A separate bounded read of
+   the newer selected dates names the latest actual article fetch awaiting a
+   feed read; the index alone cannot establish that an article was fetched.
+   Feed-only counts still use the packed feed window, not the article sample.
    Sources failing in either row rank by failed days, with failed and observed
    clean sources counted in the tail. When the article answer is unavailable or
    empty, or the document runs without scripts, **Feed failures** uses the
@@ -93,10 +98,15 @@ does not serialize another console configuration or an article ledger.
 ## The route's read and its four nothings
 
 The four declared queries are imported from `queries/voices.ts`, with no second
-column declaration. `routeReach` anchors their windows on the oldest available
-ledger end. `rangeFor(query, preset, reach, windowPresets)` establishes each
-range; the owning page calls `sliceOnce`, never the raw door. Newest-day choice
-does not pretend to follow the selected window.
+column declaration. The article record is the consented `item-health` ledger:
+the site stages its compact files, the Gardener packs the archive, and Live
+telemetry publishes the provisional tail. Reach and slices use the shared
+[packed-to-live handoff](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff).
+The fetch timing, cuts and newest-day choice use article ledger reach. The
+failure panel asks the same live-consented article query for at most two
+disjoint preset-bounded spans, so a later article day neither rolls the paired
+comparison off the feed record nor makes the query read an unrelated gap.
+Newest-day choice does not follow the selected window.
 
 The route owns one pending standing and one delayed shimmer. Native bodies are
 value- and date-free in the built document. Loading reserves an axis frame
@@ -104,11 +114,12 @@ without fictitious bars; settled record frames use the shared words:
 "Nothing recorded," "Not published yet" and "Did not arrive." A successful empty
 record is not a publication absence or a failed request.
 
-Changing the preset asks that range. Explorer Refresh changes the explicit
-`readSession`, invalidating held answers. Retry forgets failed asks only,
-re-asks reach and retains useful successful siblings. The shared control
-receives `{asked, first, through}`; the layout does not run engine queries.
-Short windows, lost days and set-aside files retain their evidence notes.
+Changing the preset asks that range. Refresh telemetry starts a fresh read
+session at the same preset; it does not refresh the build-time feed record or
+source decisions. Retry re-asks failed slices and retains successful answers.
+The shared disclosure names only served spans and the live snapshot time;
+at the panel, lost days, failed reads and files set aside stay distinct from
+quiet observations.
 
 The census, retirement and ranking-factor surfaces remain fully build-time,
 because their source view is not published as a browser ledger. All three

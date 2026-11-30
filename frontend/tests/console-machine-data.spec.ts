@@ -5,7 +5,10 @@ import { summaryContext, summaryContextSeries } from '../src/lib/console/machine
 import { dateSeries } from './support/number-format';
 import { frame } from '../src/lib/charts/frame';
 import { machineCounters } from '../src/lib/console/machine/counters';
-import type { Row } from '../src/lib/data/ledger';
+import type { Row, SliceResult } from '../src/lib/data/ledger';
+import { MACHINE_QUERY_GROUPS, machineCountRange, matchingHardwareRange, tokenHistoryQuery } from '../src/lib/console/machine/query-groups';
+import { coversHardwareDay } from '../src/lib/console/machine/records';
+import { createQueryWindow, rangeFor } from '../src/lib/console/queries/window';
 import { itemHealthRows } from '../src/lib/server/ledger-rows';
 import { buildLedger } from './support/ledger-lifecycle';
 import { ledgers, plan, type ShardReading } from './support/machine-rows';
@@ -142,6 +145,55 @@ test.describe('ledger readers respect the fixture root', () => {
             const again = await read(window, state);
             expect(again.rows).toEqual(built.rows);
         }
+    });
+
+    test('Hardware keeps the item and host windows independent of the three-record count', async () => {
+        const first = '2026-11-25';
+        const [shards, hosts, items] = ['2026-11-26', '2026-11-27', '2026-11-28'];
+        const reach = (through: string) => ({ state: 'ok' as const, first, through, lastRows: null, fault: null });
+        const ledgers = new Map([
+            ['item-health', reach(items)], ['host-fingerprint', reach(hosts)], ['run-shards', reach(shards)]
+        ]);
+        const ends = { item: items, host: hosts, count: shards };
+        const reader = createQueryWindow({
+            async reach(ledger) { return ledgers.get(ledger) ?? { state: 'missing', fault: 'not-packed' }; },
+            async rows() { throw new Error('Reach must not read Parquet.'); }
+        });
+        const presets = [1, 3, 7];
+        const reaches = Object.fromEntries(await Promise.all(MACHINE_QUERY_GROUPS.map(async ({ id, ledgers }) =>
+            [id, await reader.routeReach(ledgers, true)] as const)));
+        for (const { id, queries } of MACHINE_QUERY_GROUPS) {
+            for (const query of queries) {
+                const span = rangeFor(query, 1, reaches[id], presets);
+                expect(span).toMatchObject({ to: ends[id] });
+                if (query.name === 'memoryHeldQuery') expect(span).toMatchObject({ from: items, days: 1 });
+            }
+        }
+        const history = rangeFor(tokenHistoryQuery, 1, reaches.item, presets);
+        expect(history).toEqual(rangeFor(tokenHistoryQuery, 3, reaches.item, presets));
+        expect(history).toMatchObject({ from: first, to: items });
+        expect(machineCountRange(reaches.count, 1)).toMatchObject({ from: shards, to: shards });
+        expect(machineCountRange({ ...reaches.count, ledgers: { ...reaches.count.ledgers, 'run-shards': { state: 'unreachable' } } }, 1)).toBeNull();
+        expect(matchingHardwareRange(history, reach(hosts)))
+            .toMatchObject({ from: first, to: hosts });
+        expect(matchingHardwareRange({ from: items, to: items, days: 1, asked: 1 }, reach(hosts)))
+            .toEqual({ state: 'quiet' });
+    });
+
+    test('Hardware cannot infer absent host readings on unserved or partly read days', () => {
+        const [gap, packedQuiet, partialLive, newerItem] = ['2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28'];
+        const span = { from: gap, to: newerItem, asked: 7, days: 4 };
+        const hostAnswer: SliceResult = {
+            state: 'ok', first: packedQuiet, through: partialLive, rows: [{ date: partialLive }], lostDays: [],
+            setAside: { [partialLive]: 1 },
+            coverage: {
+                served: [{ from: packedQuiet, to: packedQuiet, source: 'staged' }, { from: partialLive, to: partialLive, source: 'live' }],
+                issues: [{ from: gap, to: gap, source: 'staged', reason: 'file-missing' }],
+                liveGeneratedAt: `${partialLive}T12:00:00Z`
+            }
+        };
+        expect([gap, packedQuiet, partialLive, newerItem].filter((date) => coversHardwareDay(hostAnswer, span, date)))
+            .toEqual([packedQuiet]);
     });
 });
 test.describe('summary prompts against their own recorded slots', () => {

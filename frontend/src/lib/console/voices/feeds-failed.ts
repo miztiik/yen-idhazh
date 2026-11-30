@@ -1,11 +1,15 @@
 /** Which sources failed in feed reads or article fetches on the same recorded days? */
-import type { Row } from '../../data/slice-shapes';
+import { shiftDay } from '../../data/slice';
+import { isDay, type DateStamp, type DaySpan, type Row } from '../../data/slice-shapes';
 import type { FeedResult } from '../../server/payload';
 import type { LedgerTable } from '../../server/ledger-rows';
 import type { RecordRead } from '../recording';
-import type { Range } from '../queries/window';
+import { windowRange, type Range } from '../queries/window';
+import type { TimeWindow } from '../../charts/viewport';
 import { answered, failing, preserves, settled, reliability, resultLabel } from '../../feed-health';
 import { tileStrip, type TileInput } from '../../charts/d3/tileStrip';
+import { plural } from '../../format';
+import { utcSpan } from '../window-coverage';
 import { datesOf, numberOf, wordOf, readingRecords, dayReadout } from './record';
 
 export interface FeedInput { results: FeedResult[]; read: RecordRead }
@@ -23,6 +27,32 @@ export function feedInput(table: LedgerTable): FeedInput {
 		})))
 	};
 }
+
+export function observedFeedDates({ read, results }: FeedInput): DaySpan | null {
+	if (read.state !== 'read') return null;
+	const days = results.filter((row) => !preserves(row)).map((row) => row.date).filter(isDay).sort();
+	const from = days[0], to = days.at(-1);
+	return from !== undefined && to !== undefined ? { from, to } : null;
+}
+
+/** Keep the comparison and the newer evidence bounded without reading the gap between them. */
+export function feedFailureRanges(latest: Range, first: DateStamp, feed: DaySpan | null) {
+	const from = feed !== null && feed.from > first ? feed.from : first;
+	const to = feed !== null && feed.to < latest.to ? feed.to : latest.to;
+	const paired = feed !== null && from <= to ? windowRange(latest.asked, to, from) : null;
+	const later = feed === null || feed.to < latest.from ? latest
+		: feed.to >= latest.to ? null : windowRange(latest.asked, latest.to, shiftDay(feed.to, 1));
+	return { paired, later };
+}
+
+export function articleFetchesWaiting(feed: DaySpan | null, articles: readonly Row[]): string | null {
+	const newest = articles.map((row) => row.date).filter(isDay).sort().at(-1);
+	if (newest === undefined || (feed !== null && newest <= feed.to)) return null;
+	const day = utcSpan({ start: newest, end: newest });
+	return feed === null ? `Article fetches on ${day} have no observed feed reads to pair with.`
+		: `Article fetches on ${day} are awaiting feed reads. The last observed feed read was on ${utcSpan({ start: feed.to, end: feed.to })}.`;
+}
+
 const FAILS: Record<string, string> = {
 	http_client_error: 'client error', http_rate_limited: 'rate limited',
 	http_server_error: 'server error', network_error: 'network error'
@@ -44,17 +74,23 @@ function codeCounts(rows: readonly Row[]): string {
 	return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
 		.map(([label, count]) => `${label} on ${count} of ${rows.length} fetches`).join('; ') || 'not recorded';
 }
-export function feedsFailed(input: FeedInput, articles: readonly Row[], range: Range, cap: number, marked: number, named: number) {
+export function feedsFailed(input: FeedInput, articles: readonly Row[], range: Range, feedWindow: TimeWindow, cap: number, marked: number, named: number) {
 	articles = articles.filter((row) => wordOf(row.date, '') >= range.from && wordOf(row.date, '') <= range.to);
-	const feeds = input.results.filter((row) => row.date >= range.from && row.date <= range.to);
-	const feedThrough = feeds.map((row) => row.date).sort().at(-1) ?? null;
-	const articleThrough = articles.map((row) => wordOf(row.date, '')).filter(Boolean).sort().at(-1) ?? null;
-	const through = feedThrough && articleThrough ? [feedThrough, articleThrough].sort()[0] : null;
-	const dates = through === null ? [] : datesOf({ ...range, to: through });
+	const articleDates = new Set(articles.map((row) => wordOf(row.date, '')));
+	const articleThrough = [...articleDates].sort().at(-1);
+	const common = [...new Set(input.results.filter((row) => !preserves(row) && articleDates.has(row.date))
+		.map((row) => row.date))].sort();
+	const commonDays = new Set(common);
+	const from = common[0], to = common.at(-1);
+	const dates = from === undefined || to === undefined ? [] : datesOf({ ...range, from, to });
+	const feeds = input.results.filter((row) => commonDays.has(row.date));
+	articles = articles.filter((row) => commonDays.has(wordOf(row.date, '')));
+	const feedOnly = input.results.filter((row) => row.date >= feedWindow.start && row.date <= feedWindow.end);
+	const feedThrough = observedFeedDates({ read: input.read, results: feedOnly })?.to;
 	const sourceIds = [...new Set([...feeds.map((row) => row.feedId), ...articles.map((row) => wordOf(row.source_id, ''))])].filter(Boolean);
 	const sources = sourceIds.map((sourceId) => {
-		const feedRows = feeds.filter((row) => row.feedId === sourceId && through !== null && row.date <= through);
-		const articleRows = articles.filter((row) => row.source_id === sourceId && through !== null && wordOf(row.date, '') >= range.from && wordOf(row.date, '') <= through);
+		const feedRows = feeds.filter((row) => row.feedId === sourceId);
+		const articleRows = articles.filter((row) => row.source_id === sourceId);
 		const feedFailures = feedRows.filter(failing);
 		const feedCodes = new Map<string, number>();
 		for (const row of feedFailures) feedCodes.set(resultLabel(row), (feedCodes.get(resultLabel(row)) ?? 0) + 1);
@@ -102,24 +138,23 @@ export function feedsFailed(input: FeedInput, articles: readonly Row[], range: R
 	const answeredAll = clean.filter((source) => source.answeredEveryDay).length;
 	return {
 		sources: failed.slice(0, cap), hidden: Math.max(0, failed.length - cap),
-		feedRecord: reliability(feeds),
-		lede: through === null ? 'There is no common observed row end, so no common failure count can be stated.'
-			: `${failed.length} sources failed on at least one day${failed[0] ? `; ${failed[0].sourceId} failed on ${failed[0].fired} of ${dates.length}` : ''}.`,
+		feedRecord: reliability(feedOnly),
+		lede: common.length === 0 ? 'There is no UTC day with both feed reads and article fetches, so no common failure count can be stated.'
+			: `${plural(failed.length, 'source', 'sources')} failed on at least one day${failed[0] ? `; ${failed[0].sourceId} failed on ${failed[0].fired} of ${plural(common.length, 'shared day', 'shared days')}` : ''}.`,
 		tail: `${Math.max(0, failed.length - cap)} more sources failed on fewer days; ${answeredAll} answered on every day. ${clean.length - answeredAll} other observed sources had no recorded failure, but an unobserved or refused ask is not an answer.`,
-		waiting: feedThrough && articleThrough && feedThrough < articleThrough ? `Waiting for the feed record after ${feedThrough}; article days through ${articleThrough} do not extend the common axis.` : null,
 		feedWaiting: feedThrough && articleThrough && feedThrough > articleThrough ? `Feed results after ${articleThrough} wait for their article fetches; feeds through ${feedThrough} do not extend the common axis.` : null,
-		noCommon: through === null,
+		noCommon: common.length === 0,
 		completeClean: dates.length > 0 && clean.length > 0 && failed.length === 0 && sources.every((source) => source.answeredEveryDay)
 	};
 }
-export function feedReadNotes(input: FeedInput, range: Range | null): string[] {
+export function feedReadNotes(input: FeedInput, window: TimeWindow | null): string[] {
 	if (input.read.state === 'not-packed') return ['Not published yet. No feed record was included in this build, so a common feed-and-article count cannot be stated.'];
 	if (input.read.state === 'unreadable') return ['Did not arrive. The build could not read the feed record, so a common feed-and-article count cannot be stated.'];
-	if (range === null) return [];
+	if (window === null) return [];
 	const notes: string[] = [];
-	if (input.read.first > range.from) notes.push(`Feed records begin on ${input.read.first}; earlier days in this span are not clean feed days.`);
-	if (input.read.through < range.to) notes.push(`Feed records stop on ${input.read.through}; later days are not clean feed days.`);
-	const lost = input.read.lostDays.filter((date) => date >= range.from && date <= range.to);
+	if (input.read.first > window.start) notes.push(`Feed records begin on ${input.read.first}; earlier days in this span are not clean feed days.`);
+	if (input.read.through < window.end) notes.push(`Feed records stop on ${input.read.through}; later days are not clean feed days.`);
+	const lost = input.read.lostDays.filter((date) => date >= window.start && date <= window.end);
 	if (lost.length) notes.push(`Feed records were lost for ${lost.join(', ')}; those days are not successful asks.`);
 	const setAside = Object.values(input.read.setAside).reduce((sum, count) => sum + count, 0);
 	if (setAside) notes.push(`${setAside} feed record files were set aside unread; feed counts may be short.`);

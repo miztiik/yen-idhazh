@@ -2,7 +2,6 @@ import * as queries from '../queries/model';
 import type { PanelQuery, Range } from '../queries/window';
 import type { ConsoleShell } from '../band';
 import { settingsRules } from '../settings-moved';
-import { nameSpan } from '../span-words';
 
 export const panelQueries: Readonly<Record<string, readonly PanelQuery[]>> = {
 	'model-throughput': [queries.modelThroughputQuery], 'item-cost': [queries.itemCostQuery],
@@ -22,5 +21,5 @@ export function modelRuleFor(id: string, shell: ConsoleShell, range: Range) {
 	if (['item-cost', 'score-cost'].includes(id)) {
 		return { declined: 'One ranking or distribution pools the window and has no dated change position.' } as const;
 	}
-	return settingsRules(shell, { from: range.from, to: range.to }, id === 'faithfulness' ? 'score' : 'none', nameSpan(range.days));
+	return settingsRules(shell, range, id === 'faithfulness' ? 'score' : 'none', 'the saved part of this window');
 }
