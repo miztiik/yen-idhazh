@@ -2,7 +2,6 @@
 	import { atAGlance } from '$lib/console/pipelines/at-a-glance';
 	import KpiCard from '$lib/components/KpiCard.svelte';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
-	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
 	import { pointerReadout, readoutMarks, readoutOf } from '$lib/charts/readout';
 	import { AXIS_LABEL_GAP_PX, chartWidth, dayTicks, observeWidth } from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
@@ -11,9 +10,9 @@
 	import type { ChartDay } from '$lib/server/chart-days';
 	import type { TimeWindow } from '$lib/charts/viewport';
 	import type { ConsoleConfig, ChartConfig } from '$lib/server/config';
-	let { days, publishedItems, window, publishedWindow = null, requestedDays, knobs, chart }: {
+	let { days, publishedItems, window, requestedDays, knobs, chart }: {
 		days: ChartDay[]; publishedItems: Readonly<Record<string, number>>; window: TimeWindow; knobs: ConsoleConfig; chart: ChartConfig;
-		publishedWindow?: TimeWindow | null; requestedDays?: number;
+		requestedDays?: number;
 	} = $props();
 	const counts = $derived(atAGlance(days, window, publishedItems));
 	const noRule = { declined: 'counts of what published, not how it was written' };
@@ -31,7 +30,6 @@
 	data-windowed="at-a-glance" data-window-days={requestedDays}
 	aria-label={requestedDays === undefined ? 'At a glance' : `At a glance, selected window ${countDays(requestedDays)}`}>
 <h3>At a glance</h3>
-<WindowCoverage span={publishedWindow} standalone />
 {#if !measured}
 	<p data-empty="missing">The private published-day record is unavailable in this window.</p>
 {:else}

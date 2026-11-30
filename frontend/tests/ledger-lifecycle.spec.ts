@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { windowOfDays, type TimeWindow } from '../src/lib/charts/viewport';
 import { recordNotes } from '../src/lib/console/recording';
-import { describeCutDays, describeDaysRead } from '../src/lib/console/explorer/days-read';
+import { describeCutDays } from '../src/lib/console/explorer/days-read';
 import { readAsk, readAskCost } from '../src/lib/data/ask-reader';
 import { nodeEngine } from '../src/lib/data/engine';
 import { fetchedBytes, type Fetcher } from '../src/lib/data/fetched-bytes';
@@ -58,14 +58,10 @@ function question(from: string, to: string, sql: string): AskOptions {
 	return { ledgers: [LEDGER], from, to, sql, maxChars: 1000, maxRows: 100, maxFetchBytes: 100_000_000, maxFiles: 128};
 }
 
-/** The grey sentences the Data explorer prints under `answer` about the days it read, for a window
- *  that ends on `lastDay`: the line that counts the days read, from the answer's own first and last
- *  day read, when the answer has rows, then one sentence for each ledger whose earlier days were
- *  cut, which tells from `lastDay` whether that ledger gave the answer nothing. */
-function daysReadLines(answer: AskResult, lastDay: string): string[] {
+/** Explain each ledger's cut and whether it could contribute any days. */
+function cutLines(answer: AskResult, lastDay: string): string[] {
 	if (answer.state !== 'ok' && answer.state !== 'quiet') return [];
-	const read = answer.state === 'ok' ? [describeDaysRead(answer.readFrom, answer.readTo)] : [];
-	return [...read, ...answer.cut.map((one) => describeCutDays(one, lastDay))];
+	return answer.cut.map((one) => describeCutDays(one, lastDay));
 }
 
 const ROWS_PER_DAY = `SELECT covers, count(*) AS rows FROM "${LEDGER}" GROUP BY covers ORDER BY covers`;
@@ -127,8 +123,7 @@ test('a ledger that stopped before the window cannot supply the first day read b
 			state: 'ok', readFrom: '2030-06-11', readTo: PINNED,
 			rows: [{ fingerprint_rows: '0', seen_rows: '5' }]
 		});
-		expect(daysReadLines(answer, PINNED)).toEqual([
-			'Read from 5 UTC days, 11 Jun 2030 to 15 Jun 2030.',
+		expect(cutLines(answer, PINNED)).toEqual([
 			'Days of the seen record before 11 Jun 2030 are not available in this compact record.'
 		]);
 	} finally {
@@ -148,6 +143,10 @@ test.describe('a ledger the test builds', () => {
 		try {
 			const answer = await readAsk(site, question('2030-06-06', '2030-06-15', ROWS_PER_DAY));
 			expect(answer).toMatchObject({ state: 'ok', cut: [], readFrom: '2030-06-06', readTo: PINNED, gaps: [{ ledger: LEDGER, lostDays: ['2030-06-12'], setAside: {} }] });
+			expect(answer).toMatchObject({ coverage: [
+				{ ledger: LEDGER, source: 'compact', from: '2030-06-06', to: '2030-06-11' },
+				{ ledger: LEDGER, source: 'compact', from: '2030-06-13', to: PINNED }
+			] });
 			expect(answer.state === 'ok' ? answer.rows : []).toEqual([
 				{ covers: '2030-06-06', rows: '2' },
 				{ covers: '2030-06-07', rows: '2' },
@@ -196,8 +195,7 @@ test.describe('days before a ledger began are cut from the selected window', () 
 		try {
 			const answer = await readAsk(site, question('2030-06-02', PINNED, FIRST_DAY_AND_ROWS));
 			expect(answer).toMatchObject({ state: 'ok', cut: [{ ledger: LEDGER, before: '2030-06-10' }], readFrom: '2030-06-10', readTo: PINNED, rows: [{ first_day: '2030-06-10', rows: '6' }] });
-			expect(daysReadLines(answer, PINNED)).toEqual([
-				'Read from 6 UTC days, 10 Jun 2030 to 15 Jun 2030.',
+			expect(cutLines(answer, PINNED)).toEqual([
 				'Days of the host-fingerprint record before 10 Jun 2030 are not available in this compact record.'
 			]);
 		} finally {
@@ -235,13 +233,13 @@ test.describe('days before a ledger began are cut from the selected window', () 
 		try {
 			const answer = await readAsk(site, question('2030-06-02', PINNED, FIRST_DAY_AND_ROWS));
 			expect(answer).toMatchObject({ state: 'quiet', cut: [{ ledger: LEDGER, before: '2030-06-12' }] });
-			expect(daysReadLines(answer, PINNED)).toEqual(['Days of the host-fingerprint record before 12 Jun 2030 are not available in this compact record.']);
+			expect(cutLines(answer, PINNED)).toEqual(['Days of the host-fingerprint record before 12 Jun 2030 are not available in this compact record.']);
 		} finally {
 			await site.release();
 		}
 	});
 
-	test('two ledgers that began on different days: the answer names each with its own first day, and its line counts the days read, each date with its year', async () => {
+	test('two ledgers that began on different days: the answer names each with its own first day', async () => {
 		// host-fingerprint began 10 days before the pinned day, on 5 Jun 2030, and seen 5 days before
 		// it, on 10 Jun, each with one row a day. The window is the 14 days 2 to 15 Jun.
 		const root = test.info().outputPath('state');
@@ -259,22 +257,20 @@ test.describe('days before a ledger began are cut from the selected window', () 
 				readTo: PINNED,
 				rows: [{ fingerprint_from: '2030-06-05', fingerprint_rows: '11', seen_from: '2030-06-10', seen_rows: '6' }]
 			});
-			expect(daysReadLines(fortnight, PINNED)).toEqual([
-				'Read from 11 UTC days, 5 Jun 2030 to 15 Jun 2030.',
+			expect(cutLines(fortnight, PINNED)).toEqual([
 				'Days of the host-fingerprint record before 5 Jun 2030 are not available in this compact record.',
 				'Days of the seen record before 10 Jun 2030 are not available in this compact record.'
 			]);
 
-			// One day both ledgers hold: nothing is cut, and the line names that day once.
+			// One day both ledgers hold: nothing is cut.
 			const day = await askBoth(PINNED);
 			expect(day).toMatchObject({ state: 'ok', cut: [], readFrom: PINNED, readTo: PINNED, rows: [{ fingerprint_rows: '1', seen_rows: '1' }] });
-			expect(daysReadLines(day, PINNED)).toEqual(['Read from 1 UTC day, 15 Jun 2030.']);
 		} finally {
 			await site.release();
 		}
 	});
 
-	test('a ledger cut beside one that is not: the line counts the whole window, names only the cut ledger, and says when that ledger gave the answer nothing', async () => {
+	test('a ledger cut beside one that is not: the answer names only the cut ledger and says when it gave nothing', async () => {
 		// published began 14 days before the pinned day, on 1 Jun 2030, before each window here, and
 		// seen 5 days before it, on 10 Jun, each with one row a day.
 		const root = test.info().outputPath('state');
@@ -286,16 +282,14 @@ test.describe('days before a ledger began are cut from the selected window', () 
 		try {
 			const fortnight = await askBoth(PINNED);
 			expect(fortnight).toMatchObject({ state: 'ok', cut: [{ ledger: 'seen', before: '2030-06-10' }], readFrom: '2030-06-02', readTo: PINNED, rows: [{ published_rows: '14', seen_rows: '6' }] });
-			expect(daysReadLines(fortnight, PINNED)).toEqual([
-				'Read from 14 UTC days, 2 Jun 2030 to 15 Jun 2030.',
+			expect(cutLines(fortnight, PINNED)).toEqual([
 				'Days of the seen record before 10 Jun 2030 are not available in this compact record.'
 			]);
 
 			// A window that ends before seen began: seen gives the answer nothing, and its sentence says so.
 			const week = await askBoth('2030-06-08');
 			expect(week).toMatchObject({ state: 'ok', cut: [{ ledger: 'seen', before: '2030-06-10' }], readFrom: '2030-06-02', readTo: '2030-06-08', rows: [{ published_rows: '7', seen_rows: '0' }] });
-			expect(daysReadLines(week, '2030-06-08')).toEqual([
-				'Read from 7 UTC days, 2 Jun 2030 to 8 Jun 2030.',
+			expect(cutLines(week, '2030-06-08')).toEqual([
 				'Days of the seen record before 10 Jun 2030 are not available in this compact record, so nothing from that record is in this answer.'
 			]);
 		} finally {
@@ -304,7 +298,7 @@ test.describe('days before a ledger began are cut from the selected window', () 
 	});
 });
 
-test.describe('the line under an answer ends on the last day the answer read', () => {
+test.describe('a ledger span ends on the last day the answer read', () => {
 	test('a ledger that stops before the window\'s last day: alone, the answer reads to its newest day, and beside a ledger that reaches the window\'s last day, to that day', async () => {
 		// host-fingerprint is built from 26 May 2030 to 12 Jun, 3 days before the pinned day, and seen
 		// from 26 May to the pinned day, each with one row a day. The window is the 14 days 2 to 15 Jun.
@@ -316,11 +310,9 @@ test.describe('the line under an answer ends on the last day the answer read', (
 		try {
 			const alone = await readAsk(site, question('2030-06-02', PINNED, `SELECT max(covers) AS last_day, count(*) AS rows FROM "${LEDGER}"`));
 			expect(alone).toMatchObject({ state: 'ok', cut: [], readFrom: '2030-06-02', readTo: '2030-06-12', rows: [{ last_day: '2030-06-12', rows: '11' }] });
-			expect(daysReadLines(alone, PINNED)).toEqual(['Read from 11 UTC days, 2 Jun 2030 to 12 Jun 2030.']);
 
 			const beside = await readAsk(site, { ...question('2030-06-02', PINNED, both), ledgers: [LEDGER, 'seen'] });
 			expect(beside).toMatchObject({ state: 'ok', cut: [], readFrom: '2030-06-02', readTo: PINNED, rows: [{ fingerprint_last: '2030-06-12', seen_last: PINNED }] });
-			expect(daysReadLines(beside, PINNED)).toEqual(['Read from 14 UTC days, 2 Jun 2030 to 15 Jun 2030.']);
 		} finally {
 			await site.release();
 		}
@@ -337,8 +329,7 @@ test.describe('the line under an answer ends on the last day the answer read', (
 		try {
 			const answer = await readAsk(site, { ...question('2030-06-02', '2030-06-08', both), ledgers: ['published', 'seen'] });
 			expect(answer).toMatchObject({ state: 'ok', cut: [{ ledger: 'seen', before: '2030-06-10' }], readFrom: '2030-06-02', readTo: '2030-06-05', rows: [{ published_last: '2030-06-05', seen_rows: '0' }] });
-			expect(daysReadLines(answer, '2030-06-08')).toEqual([
-				'Read from 4 UTC days, 2 Jun 2030 to 5 Jun 2030.',
+			expect(cutLines(answer, '2030-06-08')).toEqual([
 				'Days of the seen record before 10 Jun 2030 are not available in this compact record, so nothing from that record is in this answer.'
 			]);
 		} finally {

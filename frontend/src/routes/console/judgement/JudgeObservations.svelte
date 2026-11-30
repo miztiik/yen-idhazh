@@ -13,6 +13,8 @@
 	import { judgeDayQuery, judgeDrawTrialQuery, judgeHistoryQuery } from '$lib/console/queries/judgement';
 	import { useJudgeTrialAnswer } from '$lib/console/judge-trial-read.svelte';
 	import { routeReach, retryAsks, sliceOnce } from '$lib/console/queries/window';
+	import { registerSourceNotes, useTelemetryGeneration } from '$lib/console/window-slot';
+	import { panelSourceNotes } from '$lib/console/source-notes';
 	import type { ConsolePanelGroup, judgeObservationRules } from '$lib/console/route-console';
 	import { evidenceOf, rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
 	import type { LedgerReach, Row } from '$lib/data/ledger';
@@ -35,7 +37,7 @@
 		rules: ReturnType<typeof judgeObservationRules>;
 		knobs: ConsoleConfig;
 		chart: ChartConfig;
-		published: Snippet;
+		published: Snippet<[ready: boolean, busy: boolean]>;
 	} = $props();
 
 	let ready = $state(false);
@@ -46,6 +48,7 @@
 		viewport: TimeWindow; reach: LedgerReach; answer: Answer; readings: ReadonlyMap<string, JudgeReading>
 	} | null>(null);
 	let day = $state.raw<{ identity: JudgeIdentity; answer: Answer; row: Row | null } | null>(null);
+	const telemetryGeneration = useTelemetryGeneration();
 
 	const calendar = $derived(daysInWindow(viewport));
 	const current = $derived(history?.viewport === viewport ? history : null);
@@ -68,6 +71,10 @@
 		historyState === 'quiet' ? 'ready' : historyState);
 	const answers = $derived(identity === null ? [historyAnswer] : [historyAnswer, detailAnswer]);
 	const notes = $derived(evidenceOf(historyAnswer, reach === null ? null : judgeRange(viewport, reach)));
+	registerSourceNotes('judgement', () => [
+		...panelSourceNotes(judgeHistoryQuery.ledger, historyAnswer, reach === null ? null : judgeRange(viewport, reach)),
+		...panelSourceNotes(judgeDayQuery.ledger, detailAnswer, identity === null ? null : { from: identity.date, to: identity.date })
+	]);
 	const noteFor = (date: string) => judgeDayAbsence(date, historyAnswer, reach);
 	const dayNote = $derived(identity === null ? noteFor(selected) : judgeDayAbsence(selected, detailAnswer, reach));
 	const drawHistory = useJudgeTrialAnswer(judgeDrawTrialQuery, () => {
@@ -90,6 +97,7 @@
 	$effect(() => {
 		const window = viewport;
 		void historyRetry;
+		telemetryGeneration();
 		if (!ready) return;
 		let active = true;
 		const session = readSession();
@@ -162,7 +170,7 @@
 
 <RouteStatus route="judgement" {answers} days={windowDays} {through} recordScope={group.title}
 	shimmerAfterMs={knobs.shimmer_after_ms} onRetry={retry}>
-	{@render published()}
+	{@render published(ready, answers.includes('pending'))}
 	<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
 		<div class="digest-control">
 			<label>

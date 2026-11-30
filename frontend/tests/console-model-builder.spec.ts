@@ -7,13 +7,14 @@ for (const evidence of ['missing', 'quiet', 'populated'] as const) {
 		const fixture = await modelRoute(info.outputPath(`private-${evidence}`), evidence);
 		try {
 			await page.goto(new URL('console/model/', fixture.origin).href);
+			const published = page.locator('[data-source-kind="build"]').filter({ hasText: 'Published-day records' });
 			if (evidence !== 'populated') {
 				await expect(page.locator('[data-model-cards-empty]')).toHaveAttribute('data-model-cards-empty', evidence);
 				await expect(page.locator('[data-model-cards] [data-kpi]')).toHaveCount(0);
 				if (evidence === 'quiet') {
 					await page.locator('[data-window-preset="1"]').click();
-					await expect(page.locator('[data-private-window]')).toHaveAttribute('data-range-from', '2030-06-15');
-					await expect(page.locator('[data-private-window]')).toHaveAttribute('data-range-to', '2030-06-15');
+					await expect(published).toHaveAttribute('data-range-from', '2030-06-15');
+					await expect(published).toHaveAttribute('data-range-to', '2030-06-15');
 					await expect(page.locator('[data-model-cards-empty]')).toHaveAttribute('data-model-cards-empty', 'quiet');
 					await expect(page.locator('[data-model-cards]')).toHaveAttribute('data-model-cards-to', '2030-06-14');
 					await expect(page.locator('[data-model-cards]')).not.toContainText('No model work');
@@ -30,7 +31,7 @@ for (const evidence of ['missing', 'quiet', 'populated'] as const) {
 				await page.locator('[data-window-preset="1"]').click();
 				await expect(page.locator('[data-model-cards]')).toHaveAttribute('data-model-cards-from', '2030-06-14');
 				await expect(page.locator('[data-model-cards]')).toHaveAttribute('data-model-cards-to', '2030-06-14');
-				await expect(page.locator('[data-private-window]')).toHaveAttribute('data-range-to', '2030-06-15');
+				await expect(published).toHaveAttribute('data-range-to', '2030-06-15');
 				await expect(page.locator('[data-kpi="Published summaries checked"] [data-kpi-value]')).toHaveText('1');
 			}
 		} finally { await fixture.close(); }

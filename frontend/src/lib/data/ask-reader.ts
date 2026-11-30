@@ -5,11 +5,11 @@ import type { LedgerCatalog } from './ledger-catalog';
 import { explainLiveRefusal, liveDataVersion, type LiveDayEntry, type LiveIndex, type LiveLedgerRecord } from './live-index';
 import { liveDataPath, readLiveIndexFrom } from './live-overlay';
 import type { FileShortfall, Holding, PageKeeper, WantedFile } from './page-keeper';
-import { coveredDays, filesFor, firstNamed, newestFile, newestNamed } from './slice';
+import { appendSpan, coveredDays, coveredSpans, filesFor, firstNamed, newestFile, newestNamed } from './slice';
 import { listOf, type QueryEngine } from './slice-query';
 import { dataPath, dataVersion, explainRefusal, explainShortfall, indexPath, ledgerFolder, LOG_PREFIX, readIndexFrom } from './slice-reader';
 import { checkStatement, statementKind } from './statement';
-import { isDay, type AskOptions, type AskRefusal, type AskResult, type Column, type CutDays, type DateStamp, type LedgerName, type Row, type SetAsideFiles, type SpanCost, type SpanGap } from './slice-shapes';
+import { isDay, type AskOptions, type AskRefusal, type AskResult, type Column, type CutDays, type DateStamp, type DaySpan, type LedgerName, type QuestionCoverage, type Row, type SetAsideFiles, type SpanCost, type SpanGap } from './slice-shapes';
 
 type Indexes = Record<Period, CompactEntry[]> & { expiredThrough: string | null };
 type IndexFailure = { failed: Period; refusal: string; absent: boolean };
@@ -26,6 +26,7 @@ type LedgerPlan = {
 	lostDays: DateStamp[];
 	setAside: SetAsideFiles;
 	liveDays: DateStamp[];
+	coverage: QuestionCoverage;
 };
 export type QuestionPlan = { ledgers: LedgerPlan[]; files: PlannedFile[]; cost: SpanCost };
 
@@ -121,7 +122,7 @@ async function planLedger(
 	liveRecord?: LiveLedgerRecord
 ): Promise<LedgerPlan | AskResult> {
 	const noData = (): LedgerPlan | AskResult => unpacked
-		? { ledger, through: null, files: [], emptySource: [], cutBefore: null, lostDays: [], setAside: {}, liveDays: [] }
+		? { ledger, through: null, files: [], emptySource: [], cutBefore: null, lostDays: [], setAside: {}, liveDays: [], coverage: [] }
 		: { state: 'missing', ledger };
 	const indexed = await readIndexes(keeper, ledger);
 	if ('failed' in indexed && !indexed.absent) {
@@ -143,6 +144,7 @@ async function planLedger(
 	let compactFiles: PlannedFile[] = [];
 	let compactEmptySource: PlannedFile[] = [];
 	let lostDays: DateStamp[] = [];
+	let compactCoverage: DaySpan[] = [];
 	const setAside: Record<string, number> = {};
 
 	if (compactThrough !== null && !('failed' in indexed)) {
@@ -167,6 +169,7 @@ async function planLedger(
 		});
 		compactEmptySource = viewSource(keeper, ledger, indexed);
 		lostDays = selection.lostDays;
+		compactCoverage = coveredSpans({ from: start, to: until }, lostDays);
 		Object.assign(setAside, selection.setAside);
 	}
 
@@ -185,6 +188,8 @@ async function planLedger(
 			window: null
 		}));
 	const liveDays = liveSelected.map((entry) => entry.covers);
+	const liveCoverage: DaySpan[] = [];
+	for (const day of liveDays) appendSpan(liveCoverage, { from: day, to: day }, () => true);
 	const newestLive = eligibleLive.at(-1);
 	const liveEmptySource: PlannedFile[] = liveKeeper !== undefined && newestLive !== undefined
 		? [{ tier: 'live', file: wantedLive(liveKeeper, ledger, newestLive), ledger, day: newestLive.covers, window: null }]
@@ -200,7 +205,11 @@ async function planLedger(
 		cutBefore: first !== null && from < first ? first : null,
 		lostDays,
 		setAside,
-		liveDays
+		liveDays,
+		coverage: [
+			...compactCoverage.map((span) => ({ ...span, ledger, source: 'compact' as const })),
+			...liveCoverage.map((span) => ({ ...span, ledger, source: 'live' as const }))
+		]
 	};
 }
 
@@ -252,6 +261,7 @@ export async function planQuestion(
 			readTo: bounds.map((one) => one.end).sort().at(-1) ?? null,
 			cut: plans.flatMap((one): CutDays[] => one.cutBefore === null ? [] : [{ ledger: one.ledger, before: one.cutBefore }]),
 			through: Object.fromEntries(plans.flatMap((one) => one.through === null ? [] : [[one.ledger, one.through]])),
+			coverage: plans.flatMap((one) => one.coverage),
 			liveDays,
 			liveGeneratedAt: liveDays.length > 0 ? (liveIndex?.generated_at_utc ?? null) : null
 		}
@@ -391,7 +401,7 @@ export async function readPreparedAsk(
 	const refusal = preflight(planned.cost, opts.maxFiles, opts.maxFetchBytes);
 	if (refusal !== null) return { state: 'refused', because: refusal };
 	const gaps: SpanGap[] = planned.ledgers.filter((one) => one.lostDays.length > 0 || Object.keys(one.setAside).length > 0).map((one) => ({ ledger: one.ledger, lostDays: one.lostDays, setAside: one.setAside }));
-	const named = { cut: planned.cost.cut, gaps, liveDays: planned.cost.liveDays ?? [], liveGeneratedAt: planned.cost.liveGeneratedAt ?? null };
+	const named = { cut: planned.cost.cut, gaps, coverage: planned.cost.coverage, liveDays: planned.cost.liveDays ?? [], liveGeneratedAt: planned.cost.liveGeneratedAt ?? null };
 	if (!executeWithoutRows && planned.ledgers.every((one) => one.files.length === 0)) {
 		return { state: 'quiet', columns: [], read: { files: 0, bytes: 0, alreadyHeld: 0, ms: Date.now() - started }, ...named };
 	}

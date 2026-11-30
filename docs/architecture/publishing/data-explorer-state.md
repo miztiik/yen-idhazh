@@ -30,16 +30,20 @@ whether data is available.
 The SQL names the repository ledgers and local tables to query. UTC dates bound
 only repository rows. Each ledger's
 available-through day combines its compact indexes and any eligible uncompacted
-live days strictly after `compact_through`. When preflight or a settled answer
-includes uncompacted live days, the action line and answer notes state which
-UTC days carry provisional live data. When `state/live/index.json` returns `404`, the
+live days strictly after `compact_through`. The shared source disclosure shows
+the compact and provisional live spans and their UTC snapshot generation time.
+Before an answer they are planned, not read. After Run they are the executed
+answer's spans, excluding known lost days and independent of later edits to the
+SQL or dates. A quiet answer can still cover dates; a refused or failed answer
+does not substitute planned dates. When `state/live/index.json` returns `404`, the
 page degrades cleanly to compact-only without errors. The written-question reader
 owns the configured date reach, file and byte limits, and explicit repository
-errors. Refresh releases the page's immutable catalog, cached compact and live
+errors. `Refresh registry` in the source disclosure releases the page's immutable catalog, cached compact and live
 indexes (`state/live/index.json`), registered compact and live files, and owned views
 through `startAfresh()`, then fetches the registry again. Old results cannot
 update the new session. All explorer HTTP reads use no-store, including
-same-size changed Parquet after Refresh. It does not run the question. The
+same-size changed Parquet after Refresh. It keeps the draft and dates and does
+not run the question. The
 [written-question reader](how-the-query-door-answers-a-written-question.md)
 owns compact and live selection, limits and explicit source failures. No
 repository error switches to a staged site copy.

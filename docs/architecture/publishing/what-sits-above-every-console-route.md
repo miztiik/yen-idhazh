@@ -1,6 +1,6 @@
 # What sits above every console route
 
-**Last Updated**: 2026-11-24
+**Last Updated**: 2026-11-30
 
 How the console keeps navigation, the selected window and dated evidence in reach
 without putting a screen of repeated status ahead of the first useful reading.
@@ -72,11 +72,21 @@ site title. Client navigation updates it just as a direct load does.
 
 ## Run completion and record reach are different dates
 
-Evidence names actual UTC reach beside the affected panels, including short
-records, independently clamped spans and snapshots. Pending or missing reach
-supplies no data date. `Data sources and build time` follows the route's panels
-and explains build-time inputs, compact ledgers rather than raw files, and
-`Site built` from the band's `generated_at`. Opening it never reanchors a source.
+`Data sources and build time` follows the content on every Console route. It
+groups identical UTC spans by source and names the records behind them.
+It distinguishes packed site files, recent archive packs, provisional live
+days, and data included at build time. An index or a requested window cannot
+stand in for a read. Gaps stay gaps, and panels keep local notes about missing
+evidence, comparisons on different windows, or the latest run. A live
+snapshot's generation time comes from the live index for the days actually
+served. `Site built` comes from `generated_at` in the pipeline's
+`console/band.json`. Neither timestamp is the date range of a reading.
+
+`Refresh telemetry` starts a fresh browser reader for the active chart route.
+It keeps the selected preset and the existing build-time data. Both successful
+and failed reads are forgotten; outstanding answers from the retired reader
+cannot replace new ones. The reader releases its files when outstanding work
+settles. A panel's Retry still re-asks only its unsuccessful questions.
 
 The last-update timestamp is metadata, not a claim that every ledger reaches
 that instant. A fresh completion produces no standing paragraph. The browser
@@ -104,8 +114,10 @@ working retry access, never a success-shaped fallback.
 `console.explorer_chrome` selects workbench chrome. The explorer uses the same
 rail, route heading, window line, hover surface, back-to-top control and visual
 tokens, but keeps its days and Run controls inside the editor. Its existing
-status and result regions carry the query's evidence, not the toolbar. It has
-no shared date disclosure or completeness line. The wide
+status and result regions carry query costs, failures and chart omissions, not
+the toolbar. The shared disclosure follows the workbench, outside the result's
+scroll area. It has the Explorer's registry refresh, not the chart refresh or
+completeness line. The wide
 layout reserves the configured query room and gives remaining room to results.
 Their actual minimums propagate through the frame, so a short window scrolls
 the document rather than letting a result cover the shared footer.
@@ -120,8 +132,8 @@ document.
 ## Design rationale
 
 The rail keeps labelled destinations reachable without a wide top strip.
-Keeping a stable preset in the toolbar and actual dates beside the relevant
-evidence distinguishes selection, reach and completion. Removing
+Keeping a stable preset in the toolbar and actual source dates together after
+the readings distinguishes selection, coverage and completion. Removing
 repeated summaries trades immediate global alerts for space to compare the
 actual readings. Letting the brand scroll away avoids a second fixed header
 and layout jumps. The native phone select trades simultaneous preset visibility

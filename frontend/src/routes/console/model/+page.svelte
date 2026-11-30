@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { useWindowChoice } from '$lib/console/window-slot';
+	import { useTelemetryGeneration, useWindowChoice } from '$lib/console/window-slot';
+	import { buildRecordNotes, datedSourceNotes } from '$lib/console/source-notes';
 	import { consoleKnobs, routeConsole } from '$lib/console/route-console';
 	import { routeReach, retryAsks, tallyAsks, type RouteReach } from '$lib/console/queries/window';
 	import { retryReach } from '$lib/console/pipelines/record-window';
 	import type { LedgerReach, SliceResult } from '$lib/data/ledger';
+	import { readSession } from '$lib/data/read-session';
 	import * as queries from '$lib/console/queries/model';
 	import { settingsRules } from '$lib/console/settings-moved';
 	import { windowFromDates, windowOfDays } from '$lib/charts/viewport';
@@ -14,7 +16,6 @@
 	import RouteStatus from '$lib/components/RouteStatus.svelte';
 	import WindowControlSource from '$lib/components/WindowControlSource.svelte';
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
-	import WindowStatus from '$lib/components/WindowStatus.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
 	import Cards from '$lib/console/model/Cards.svelte';
@@ -25,10 +26,12 @@
 	const knobs = consoleKnobs();
 	const configured = routeConsole('model');
 	const choice = useWindowChoice();
+	const telemetryGeneration = useTelemetryGeneration();
 	const windowDays = $derived(choice.days);
 	let reach = $state<RouteReach | null>(null);
 	let itemCostReach = $state<RouteReach | null>(null);
 	let itemCostRevision = 0;
+	let nativeRevision = 0;
 	let ready = $state(false);
 	let retry = $state(0);
 	let answers = $state<Record<string, SliceResult | LedgerReach | 'pending'>>({});
@@ -48,25 +51,42 @@
 	const cardRule = $derived(settingsRules(shell, { from: cardSpan.start, to: cardSpan.end }, 'none', nameSpan(windowDays)));
 	const recording = $derived(data.recordingNotes[String(windowDays)]);
 	const measurementOff = $derived(data.measurementOff[String(windowDays)]);
+	const sourceNotes = $derived([
+		...(publishedWindow === null ? [] : datedSourceNotes('build', 'Published-day records', data.publishedDates, publishedWindow)),
+		...buildRecordNotes('Article cards', data.cardReads.article, cardCoverage),
+		...buildRecordNotes('Score cards', data.cardReads.score, cardCoverage)
+	]);
 	onMount(() => {
 		ready = true;
+		return () => { itemCostRevision += 1; nativeRevision += 1; };
+	});
+	$effect(() => {
+		telemetryGeneration();
+		if (!ready) return;
+		reach = null;
 		void refresh();
-		return () => { itemCostRevision += 1; };
 	});
 	$effect(() => {
 		const days = windowDays;
+		telemetryGeneration();
 		if (ready) untrack(() => { void refreshItemCost(days); });
 	});
 	async function refresh() {
-		reach = await routeReach([queries.modelThroughputQuery.ledger, queries.faithfulnessQuery.ledger]);
+		const ticket = ++nativeRevision;
+		const session = readSession();
+		const refreshed = await routeReach([queries.modelThroughputQuery.ledger, queries.faithfulnessQuery.ledger]);
+		if (ticket !== nativeRevision || session !== readSession()) return false;
+		reach = refreshed;
+		return true;
 	}
 	async function refreshItemCost(days: number, retryWindow = false) {
 		const ticket = ++itemCostRevision;
+		const session = readSession();
 		const previous = itemCostReach;
 		itemCostReach = null;
 		answers['item-cost'] = 'pending';
 		const refreshed = await routeReach([queries.itemCostQuery.ledger]);
-		if (ticket !== itemCostRevision || days !== windowDays) return;
+		if (ticket !== itemCostRevision || session !== readSession() || days !== windowDays) return;
 		itemCostReach = retryWindow ? retryReach(previous, refreshed) : refreshed;
 	}
 	function retryFailed() {
@@ -77,7 +97,7 @@
 		retryAsks(failed.flatMap((id) => panelQueries[id]));
 		for (const id of failed) answers[id] = 'pending';
 		if (failed.includes('item-cost')) void refreshItemCost(windowDays, true);
-		if (failed.some((id) => id !== 'item-cost')) void refresh().then(() => { retry += 1; });
+		if (failed.some((id) => id !== 'item-cost')) void refresh().then((current) => { if (current) retry += 1; });
 	}
 	function show(days: number) {
 		choice.select(days);
@@ -88,13 +108,11 @@
 	<title>Summaries &mdash; Console &mdash; {data.ui.site_title}</title>
 </svelte:head>
 
-<WindowControlSource route="model" days={windowDays} presets={knobs.window_presets} {ready} busy={tally.state === 'loading'}
+<WindowControlSource route="model" days={windowDays} presets={knobs.window_presets} {ready} {sourceNotes} busy={tally.state === 'loading'}
 	onChange={show} />
 <RouteStatus route="model" answers={allAnswers} days={windowDays} through={reach?.through ?? null}
 	recordScope="Native record"
 	shimmerAfterMs={knobs.shimmer_after_ms} onRetry={retryFailed}>
-	<WindowStatus record={ready && allAnswers.some((answer) => answer !== 'pending' &&
-		(answer.state === 'ok' || answer.state === 'quiet')) ? record : null} label="Packed summary record" />
 	<div data-recording-lines>
 		{#if measurementOff != null}<p data-recording="off">{measurementOff}</p>{/if}
 		{#if recording?.sampled != null}<p data-recording="sampled">{recording.sampled}</p>{/if}
@@ -110,7 +128,6 @@
 					note={id === 'model-cards' ? "Model work and summary checks for each recorded day's articles." : null}>
 					<div data-panel-question={titles[id]}>
 					{#if id === 'model-cards'}
-						<WindowCoverage span={publishedWindow} standalone />
 						<WindowCoverage span={cardCoverage} common={publishedWindow} />
 						<Cards days={data.cardDays} reads={data.cardReads} instruments={data.instruments} start={cardSpan.start} end={cardSpan.end}
 							rule={cardRule} chart={data.chart} {windowDays} />

@@ -5,12 +5,13 @@
 	import WindowControlSource from '$lib/components/WindowControlSource.svelte';
 	import { windowOfDays } from '$lib/charts/viewport';
 	import { consoleKnobs, routeConsole } from '$lib/console/route-console';
-	import { utcSpan } from '$lib/console/window-coverage';
+	import { datedSourceNotes, panelSourceNotes } from '$lib/console/source-notes';
 	import { useConsoleUtcDay, useWindowChoice } from '$lib/console/window-slot';
 	import GardenerActivity from '$lib/console/operations/GardenerActivity.svelte';
 	import LiveTelemetryPanel from '$lib/console/operations/LiveTelemetryPanel.svelte';
 	import PagesPublicationPanel from '$lib/console/operations/PagesPublicationPanel.svelte';
 	import { useOperationReads } from '$lib/console/operations/operation-reads.svelte';
+	import { writeInstant } from '$lib/console/operations/gardener-activity';
 	import { operationsBlockRules } from '$lib/console/operations/status-block-rules';
 	import CouncilRunsPanel from './CouncilRunsPanel.svelte';
 
@@ -31,19 +32,14 @@
 		days: Math.max(...knobs.window_presets), presets: knobs.window_presets,
 		maxFiles: __EXPLORER_CONFIG__.max_files, maxBytes: __EXPLORER_CONFIG__.max_fetch_bytes
 	});
-	const sourceNotes = $derived.by(() => {
-		const notes = [];
-		const pages = reads.pages.range;
-		const live = reads.liveTelemetry.range;
-		const council = reads.council.range;
-		const gardener = reads.gardener.range;
-		if (pages) notes.push(`Pages publication request: ${utcSpan({ start: pages.from, end: pages.to })}.`);
-		if (live) notes.push(`Live telemetry run request: ${utcSpan({ start: live.from, end: live.to })}.`);
-		if (council) notes.push(`Council digest files: ${utcSpan({ start: council.from, end: council.to })}. An older digest can be judged later.`);
-		if (gardener) notes.push(`Gardener task files: ${utcSpan({ start: gardener.from, end: gardener.to })}.`);
-		if (notes.length) notes.push('The widest preset sets the read limit. A monthly pack can start before its first report. Charts show only the selected UTC dates.');
-		return notes;
-	});
+	const sourceNotes = $derived([
+		...panelSourceNotes('Pages publication reports', reads.pages.answer, reads.pages.range),
+		...panelSourceNotes('Live telemetry run reports', reads.liveTelemetry.answer, reads.liveTelemetry.range),
+		...panelSourceNotes('Council digest reports', reads.council.answer, reads.council.range),
+		...panelSourceNotes('Gardener task reports', reads.gardener.answer, reads.gardener.range),
+		...(viewport === null ? [] : datedSourceNotes('staged', 'Verified pack writes', Object.values(reads.tracks)
+			.flatMap((track) => track.writes.map((write) => writeInstant(write).slice(0, 10))), viewport))
+	]);
 </script>
 
 <svelte:head>

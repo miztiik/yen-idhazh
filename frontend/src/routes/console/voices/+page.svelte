@@ -1,7 +1,9 @@
 <script lang="ts">
 	/** What did sources supply, and what did the ranking do with their articles? */
 	import { onMount, untrack } from 'svelte';
-	import { useWindowChoice } from '$lib/console/window-slot';
+	import { useTelemetryGeneration, useWindowChoice } from '$lib/console/window-slot';
+	import { buildRecordNotes, datedSourceNotes, panelSourceNotes } from '$lib/console/source-notes';
+	import { rangeBounds } from '$lib/console/window-coverage';
 	import { consoleKnobs, routeConsole, routeKnobs } from '$lib/console/route-console';
 	import { rangeFor, routeReach, sliceOnce, retryAsks, type Range, type RouteReach } from '$lib/console/queries/window';
 	import { feedsFailedQuery, fetchTimeQuery, sourceCutsQuery, whyChosenQuery } from '$lib/console/queries/voices';
@@ -31,6 +33,7 @@
 	const config = routeConsole('voices');
 	const knobs = routeKnobs('voices', ['article_fails_marked', 'article_fails_named', 'feed_preview_rows', 'why_chosen_rows']);
 	const choice = useWindowChoice();
+	const telemetryGeneration = useTelemetryGeneration();
 	const windowDays = $derived(choice.days);
 	let ready = $state(false);
 	let reach = $state<RouteReach | null>(null);
@@ -58,12 +61,25 @@
 	const feedPanelState = $derived(feedsAnswer === 'pending' ? 'loading' : data.feedInput.read.state === 'not-packed' ? 'missing' :
 		data.feedInput.read.state === 'unreadable' ? 'unreachable' :
 		stateOf(feedsAnswer));
+	const sourceReportDay = $derived(typeof data.sourceView?.generated_at === 'string' ? data.sourceView.generated_at.slice(0, 10) : '');
+	const sourceNotes = $derived([
+		...buildRecordNotes('Feed reads', data.feedInput.read,
+			failed !== null ? rangeBounds(span) : fallback.state === 'read' ? fallback : null),
+		...datedSourceNotes('build', 'Source decisions (report day)', sourceReportDay ? [sourceReportDay] : []),
+		...datedSourceNotes('build', 'Source publishing record', data.retiring?.dates ?? []),
+		...panelSourceNotes(feedsFailedQuery.ledger, feedsAnswer, span),
+		...panelSourceNotes(fetchTimeQuery.ledger, fetchAnswer, fetchSpan),
+		...panelSourceNotes(sourceCutsQuery.ledger, cutsAnswer, cutsSpan),
+		...panelSourceNotes(whyChosenQuery.ledger, chosenAnswer, chosenSpan)
+	]);
 
 	onMount(() => {
 		ready = true;
+		return () => { generation++; };
 	});
 	$effect(() => {
 		const days = windowDays;
+		telemetryGeneration();
 		if (ready) untrack(() => { void ask(false, days); });
 	});
 	function show(days: number) {
@@ -72,6 +88,7 @@
 	async function ask(retry = false, days = windowDays) {
 		const turn = ++generation;
 		const current = readSession();
+		const active = () => turn === generation && current === readSession();
 		if (session !== current) retry = false;
 		session = current;
 		const needFeeds = !retry || stateOf(feedsAnswer) === 'unreachable';
@@ -87,7 +104,7 @@
 		if (needCuts) cutsAnswer = 'pending';
 		if (needChosen) chosenAnswer = 'pending';
 		const found = await routeReach(['item-health']);
-		if (turn !== generation) return;
+		if (!active()) return;
 		reach = found;
 		const f = rangeFor(feedsFailedQuery, days, found, console.window_presets);
 		const t = rangeFor(fetchTimeQuery, days, found, console.window_presets);
@@ -98,26 +115,20 @@
 		if (needCuts) cutsSpan = 'from' in c ? c : null;
 		if (needChosen) chosenSpan = 'from' in y ? y : null;
 		await Promise.all([
-			needFeeds ? ('from' in f ? sliceOnce(feedsFailedQuery, f) : Promise.resolve(f)).then((answer) => { if (turn === generation) feedsAnswer = answer; }) : null,
-			needFetch ? ('from' in t ? sliceOnce(fetchTimeQuery, t) : Promise.resolve(t)).then((answer) => { if (turn === generation) fetchAnswer = answer; }) : null,
-			needCuts ? ('from' in c ? sliceOnce(sourceCutsQuery, c) : Promise.resolve(c)).then((answer) => { if (turn === generation) cutsAnswer = answer; }) : null,
-			needChosen ? ('from' in y ? sliceOnce(whyChosenQuery, y) : Promise.resolve(y)).then((answer) => { if (turn === generation) chosenAnswer = answer; }) : null
+			needFeeds ? ('from' in f ? sliceOnce(feedsFailedQuery, f) : Promise.resolve(f)).then((answer) => { if (active()) feedsAnswer = answer; }) : null,
+			needFetch ? ('from' in t ? sliceOnce(fetchTimeQuery, t) : Promise.resolve(t)).then((answer) => { if (active()) fetchAnswer = answer; }) : null,
+			needCuts ? ('from' in c ? sliceOnce(sourceCutsQuery, c) : Promise.resolve(c)).then((answer) => { if (active()) cutsAnswer = answer; }) : null,
+			needChosen ? ('from' in y ? sliceOnce(whyChosenQuery, y) : Promise.resolve(y)).then((answer) => { if (active()) chosenAnswer = answer; }) : null
 		]);
 	}
-	const record = $derived({
-		asked: windowDays,
-		first: reach?.ledgers['item-health']?.state === 'ok' ? reach.ledgers['item-health'].first : null,
-		through: reach?.through ?? null
-	});
 </script>
 
 <svelte:head><title>Voices &mdash; Console &mdash; {data.ui.site_title}</title></svelte:head>
 <RouteStatus route="voices" {answers} days={windowDays} through={reach?.through ?? null} shimmerAfterMs={console.shimmer_after_ms} onRetry={() => void ask(true)}>
-	<WindowControlSource route="voices" days={windowDays} presets={console.window_presets} {busy} {ready} onChange={show}/>
+	<WindowControlSource route="voices" days={windowDays} presets={console.window_presets} {busy} {ready} {sourceNotes} onChange={show}/>
 	<PanelGroup id={config.panel_groups[0].id} title={config.panel_groups[0].title} panels={config.panel_groups[0].panels.length}>
 		<SourceHealthPanel {census} width={console.chart_width} height={console.chart_height}/>
 		<FeedsFailedPanel days={windowDays} view={failed} {fallback} panelState={feedPanelState} articleState={stateOf(feedsAnswer)}
-			record={feedsAnswer !== 'pending' && (feedsAnswer.state === 'ok' || feedsAnswer.state === 'quiet') ? record : null}
 			width={console.chart_width} height={console.chart_height} tileMinPx={console.tile_min_px} readoutMaxShare={data.chart.readout_max_share} minAttempts={console.min_attempts_for_rate} notes={evidenceOf(feedsAnswer, span)} feedNotes={feedReadNotes(data.feedInput, span)}/>
 		<FetchTimePanel days={windowDays} view={times} panelState={stateOf(fetchAnswer)} width={console.chart_width} height={console.chart_height} readoutMaxShare={data.chart.readout_max_share} notes={evidenceOf(fetchAnswer, fetchSpan)}/>
 		<RetiringPanel strip={data.retiring} drawing={retirement} cap={console.source_rows} readoutMaxShare={data.chart.readout_max_share} width={console.chart_width} height={console.chart_height}/>

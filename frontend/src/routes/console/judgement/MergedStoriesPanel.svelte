@@ -31,7 +31,6 @@
 	import { daysBetween, type TimeWindow } from '$lib/charts/viewport';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
 	import Panel from '$lib/components/Panel.svelte';
-	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
 	import { dayMonth, plural } from '$lib/format';
 	import {
 		mergeNote,
@@ -46,7 +45,6 @@
 	let {
 		days: inputDays,
 		viewport,
-		publishedWindow = null,
 		height,
 		width,
 		tickDensity,
@@ -55,7 +53,6 @@
 		/** Every published day the build read, oldest first. */
 		days: MergeDay[] | null;
 		viewport: TimeWindow;
-		publishedWindow?: TimeWindow | null;
 		/** `console.chart_height`. The plot is this tall in all three states. */
 		height: number;
 		/** `console.chart_width` - what the SERVER draws at, before a script
@@ -193,7 +190,6 @@
 	wide
 	heading="h3"
 >
-	<WindowCoverage span={publishedWindow} standalone />
 	<div
 		data-windowed="merged-stories"
 		data-panel-question="How many published stories were merged?"

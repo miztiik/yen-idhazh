@@ -3,6 +3,7 @@ import { readSession } from '../../data/read-session';
 import { isDay, type Row, type SliceResult } from '../../data/slice-shapes';
 import type { TokenDeviationOptions } from '../../data/token-deviation-query';
 import type { ReadWriteMetric } from '../route-console';
+import { panelSourceNotes, type SourceNote } from '../source-notes';
 import type { Range } from './window';
 
 export interface TokenAssessment {
@@ -30,6 +31,7 @@ export interface TokenHistory {
 	state: SliceResult['state'];
 	readings: readonly TokenAssessment[];
 	incomplete: boolean;
+	sourceNotes?: readonly SourceNote[];
 }
 
 function assessment(row: Row): TokenAssessment {
@@ -72,7 +74,8 @@ export function tokenDeviationsOnce(range: Range, options: TokenDeviationOptions
 		}
 		return {
 			state: result.state, readings: result.state === 'ok' ? result.rows.map(assessment) : [],
-			incomplete: 'lostDays' in result && (result.lostDays.length > 0 || Object.keys(result.setAside).length > 0)
+			incomplete: 'lostDays' in result && (result.lostDays.length > 0 || Object.keys(result.setAside).length > 0),
+			sourceNotes: panelSourceNotes('item-health', result, range)
 		};
 	}).catch((error: unknown) => {
 		if (held?.answer === answer) held = null;

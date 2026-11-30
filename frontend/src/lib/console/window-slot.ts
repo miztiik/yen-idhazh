@@ -2,6 +2,15 @@
 import { getContext, onDestroy, setContext } from 'svelte';
 import type { WindowChoice } from './window-preference';
 import type { ConsoleDestinationId } from './console-destinations';
+import type { SourceNote } from './source-notes';
+
+export interface SourceRefresh {
+	readonly label: string;
+	readonly busy: boolean;
+	readonly blocked: boolean;
+	readonly warning?: string;
+	run(): void;
+}
 
 /** What the control reads off the route under it.
  *
@@ -18,17 +27,28 @@ export interface WindowSource {
 	/** False until a browser has run the route. */
 	readonly ready: boolean;
 	/** Additional source context, separate from the window on display. */
-	readonly sourceNotes?: readonly string[];
+	readonly sourceNotes?: readonly SourceNote[];
+	readonly sourceStatus?: string;
+	readonly sourceError?: string;
+	/** The Explorer refreshes its own registry, never the panel reader. */
+	readonly refresh?: SourceRefresh;
 	onChange(days: number): void;
+}
+
+export interface RouteSourceNotes {
+	route: ConsoleDestinationId;
+	read(): readonly SourceNote[];
 }
 
 /** Where a route hands its window. */
 interface WindowSlot {
 	choice: WindowChoice;
 	utcDay(): string | null;
+	generation(): number;
 	fill(source: WindowSource): void;
 	/** Empty the slot, but only if it still holds this source. */
 	clear(source: WindowSource): void;
+	register(notes: RouteSourceNotes): () => void;
 }
 
 const SLOT = Symbol('console-window');
@@ -37,12 +57,16 @@ const SLOT = Symbol('console-window');
 export function provideWindowSlot(
 	show: (source: WindowSource | null) => void,
 	choice: WindowChoice,
-	utcDay: () => string | null
+	utcDay: () => string | null,
+	generation: () => number,
+	showNotes: (notes: readonly RouteSourceNotes[]) => void
 ): void {
 	let holder: WindowSource | null = null;
+	const notes = new Set<RouteSourceNotes>();
 	setContext<WindowSlot>(SLOT, {
 		choice,
 		utcDay,
+		generation,
 		fill(source) {
 			holder = source;
 			show(source);
@@ -51,6 +75,14 @@ export function provideWindowSlot(
 			if (holder !== source) return;
 			holder = null;
 			show(null);
+		},
+		register(entry) {
+			notes.add(entry);
+			showNotes([...notes]);
+			return () => {
+				notes.delete(entry);
+				showNotes([...notes]);
+			};
 		}
 	});
 }
@@ -66,6 +98,16 @@ export function useConsoleUtcDay(): () => string | null {
 	const slot = getContext<WindowSlot | undefined>(SLOT);
 	if (slot === undefined) throw new Error('A console route needs the layout window slot.');
 	return slot.utcDay;
+}
+
+export function useTelemetryGeneration(): () => number {
+	return getContext<WindowSlot | undefined>(SLOT)?.generation ?? (() => 0);
+}
+
+/** A nested panel may report its own answers without replacing the route's window. */
+export function registerSourceNotes(route: ConsoleDestinationId, read: RouteSourceNotes['read']): void {
+	const slot = getContext<WindowSlot | undefined>(SLOT);
+	if (slot !== undefined) onDestroy(slot.register({ route, read }));
 }
 
 /** Hand the route's window to the layout, for as long as the route is mounted.

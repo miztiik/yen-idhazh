@@ -1,8 +1,9 @@
 <script lang="ts">
 	/** Keep route identity, navigation, evidence and one shared window beside the readings. */
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
 	import ConsoleNav from '$lib/components/ConsoleNav.svelte';
+	import ConsoleSources from '$lib/components/ConsoleSources.svelte';
 	import WindowControl from '$lib/components/WindowControl.svelte';
 	import ChartTooltip from '$lib/console/ChartTooltip.svelte';
 	import BackToTop from '$lib/components/BackToTop.svelte';
@@ -13,12 +14,12 @@
 	import { consoleChromeOf } from '$lib/console/chrome';
 	import { consoleHoverReadout, consoleKnobs, routeConsole } from '$lib/console/route-console';
 	import { completenessOf, completenessSentence, untilNextUtcDay } from '$lib/console/completeness';
-	import { provideWindowSlot, type WindowSource } from '$lib/console/window-slot';
+	import { provideWindowSlot, type RouteSourceNotes, type SourceRefresh, type WindowSource } from '$lib/console/window-slot';
 	import { createWindowPreference } from '$lib/console/window-preference';
 	import { provideNumberFormat } from '$lib/number-format-context';
 	import { provideChartLabels, measureChartLabels } from '$lib/charts/label-context';
 	import type { ChartLabels } from '$lib/charts/frame';
-	import { shortDate, clockUtc, plural } from '$lib/format';
+	import { plural } from '$lib/format';
 
 	let { data, children } = $props();
 	// svelte-ignore state_referenced_locally
@@ -30,20 +31,64 @@
 	const active = $derived(route.id);
 	const contents = $derived(routeConsole(active).panel_groups.filter((group) => group.title !== ''));
 	const chrome = $derived(consoleChromeOf(page.data));
-	const workbench = $derived(chrome === 'workbench');
+	const explorer = $derived(active === 'data-explorer');
 
 	let chosen = $state(configured.default_window_days);
 	let now = $state<number | null>(null);
 	const preference = createWindowPreference(configured.default_window_days, configured.window_presets, (days) => { chosen = days; });
 	let handed = $state.raw<WindowSource | null>(null);
+	let panelNotes = $state.raw<readonly RouteSourceNotes[]>([]);
+	let generation = $state(0);
 	provideWindowSlot((source) => { handed = source; }, {
 		get days() { return chosen; },
 		select: preference.select
-	}, () => now === null ? null : dayKey(new Date(now)));
+	}, () => now === null ? null : dayKey(new Date(now)), () => generation, (notes) => { panelNotes = notes; });
 	const windowSource = $derived<WindowSource>(handed !== null && handed.route === active ? handed : {
 		route: active, days: chosen, presets: configured.window_presets, busy: false, ready: false,
 		onChange: preference.select
 	});
+	const sourceNotes = $derived([
+		...(windowSource.sourceNotes ?? []),
+		...panelNotes.flatMap((entry) => entry.route === active ? entry.read() : [])
+	]);
+	const sourceStatus = $derived(windowSource.sourceStatus ??
+		(windowSource.ready && windowSource.busy && sourceNotes.length === 0 ? 'Reading telemetry...' : undefined));
+	let refreshRoute = $state<WindowSource['route'] | null>(null);
+	let startingRefresh = $state(false);
+	let refreshError = $state<{ route: WindowSource['route']; message: string } | null>(null);
+	const refreshing = $derived(refreshRoute === active);
+	const refresh = $derived<SourceRefresh | undefined>(explorer ? windowSource.refresh : windowSource.ready ? {
+		label: refreshing ? 'Refreshing telemetry...' : 'Refresh telemetry', busy: refreshing,
+		blocked: startingRefresh, run: () => void refreshTelemetry()
+	} : undefined);
+	$effect(() => {
+		if (!startingRefresh && refreshRoute !== null && (active !== refreshRoute || !windowSource.busy)) refreshRoute = null;
+	});
+
+	async function refreshTelemetry() {
+		const routeId = active;
+		if (explorer || startingRefresh || refreshing || !windowSource.ready) return;
+		refreshError = null;
+		refreshRoute = routeId;
+		startingRefresh = true;
+		try {
+			const { startAfresh } = await import('$lib/data/ledger');
+			if (active !== routeId) return;
+			const retired = startAfresh();
+			const reading = ++generation;
+			void retired.catch((error: unknown) => {
+				console.warn('[console] Previous telemetry files could not be released.', error);
+				if (generation === reading) refreshError = { route: routeId, message: 'Previous telemetry files could not be released. Reload this page if it slows down.' };
+			});
+			await tick();
+		} catch (error) {
+			console.warn('[console] Telemetry refresh could not start.', error);
+			refreshError = { route: routeId, message: 'Telemetry refresh could not start. Try again.' };
+		} finally {
+			startingRefresh = false;
+		}
+	}
+
 	let labels = $state.raw<ChartLabels | null>(null);
 	provideChartLabels(() => labels);
 
@@ -91,7 +136,7 @@
 				<span class="page-glyph" data-route-glyph={ROUTE_GLYPHS[active]}><Icon id={ROUTE_GLYPHS[active]} /></span>
 				{route.label}
 			</h1>
-			{#if !workbench}
+			{#if !explorer}
 				<WindowControl days={windowSource.days} presets={windowSource.presets}
 					busy={windowSource.busy} ready={windowSource.ready} onChange={windowSource.onChange} statusId="console-window-line" compact />
 			{/if}
@@ -99,28 +144,16 @@
 		</header>
 		<p class="console-window-line" id="console-window-line" data-console-window-line>Window: {plural(chosen, 'day', 'days')} (UTC)</p>
 		</div>
-		{#if !workbench}
+		{#if !explorer}
 			<noscript><p class="console-noscript" data-console-noscript>Published-record charts need JavaScript. Their headings and reserved frames remain below.</p></noscript>
+			{#if completeness.kind !== 'complete'}
+				<p class="console-completeness" data-console-completeness={completeness.kind}>{completenessSentence(completeness)}</p>
+			{/if}
 		{/if}
 		<div class="console-route-content">{@render children()}</div>
-		{#if !workbench}
-			<div class="console-evidence">
-				{#if completeness.kind !== 'complete'}
-					<p class="console-completeness" data-console-completeness={completeness.kind}>{completenessSentence(completeness)}</p>
-				{/if}
-				<details class="console-data-dates" data-console-data-dates>
-					<summary>Data sources and build time</summary>
-					<div class="console-date-readings">
-						<p>Some panels use published-day data included at build time. Browser-loaded panels read packed records, not live raw files.</p>
-						{#each windowSource.sourceNotes ?? [] as note (note)}<p>{note}</p>{/each}
-						{#if completeness.kind !== 'unread'}
-							{@const finished = new Date(completeness.finished).toISOString()}
-							<p>Site built: <time datetime={finished}>{shortDate(finished.slice(0, 10))}, {clockUtc(finished)}</time>.</p>
-						{/if}
-					</div>
-				</details>
-			</div>
-		{/if}
+		<ConsoleSources notes={sourceNotes} status={sourceStatus} {refresh}
+			buildTime={completeness.kind === 'unread' ? null : new Date(completeness.finished).toISOString()}
+			error={windowSource.sourceError ?? (refreshError?.route === active ? refreshError.message : undefined)} />
 	</div>
 	<ChartTooltip enabled={hoverEnabled} />
 </section>
@@ -154,14 +187,6 @@
 		font-size: var(--console-small-size);
 		line-height: var(--console-small-leading);
 	}
-	.console-data-dates {
-		color: var(--color-text-secondary);
-		font-size: var(--console-small-size);
-		line-height: var(--console-small-leading);
-	}
-	.console-data-dates summary { cursor: pointer; width: fit-content; }
-	.console-date-readings { display: grid; gap: var(--console-control-padding-block); padding-block-start: var(--console-control-gap); }
-	.console-date-readings p { margin: 0; }
 	.console-route-head {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto auto;
@@ -182,17 +207,13 @@
 	}
 	.page-glyph { display: flex; flex: none; inline-size: var(--console-page-title-leading); block-size: var(--console-page-title-leading); color: var(--color-accent); }
 	.page-glyph :global(svg) { inline-size: 100%; block-size: 100%; }
-	.console-evidence {
-		display: grid;
-		gap: var(--console-control-padding-block);
-		margin-block: var(--console-control-gap) var(--console-panel-gap);
-	}
 	.console-completeness, .console-noscript {
 		margin: 0;
 		color: var(--color-text-secondary);
 		font-size: var(--console-small-size);
 		line-height: var(--console-small-leading);
 	}
+	.console-completeness { margin-block-start: var(--console-control-gap); }
 	.console-noscript { padding-block: var(--console-panel-gap); }
 	.console-label-measure {
 		position: absolute;
@@ -207,10 +228,6 @@
 	}
 	@media (max-width: 1023px) {
 		.console-shell { gap: var(--console-control-gap); padding-block-start: var(--console-control-gap); }
-		.console-evidence {
-			gap: 0;
-			margin-block: var(--console-control-padding-block);
-		}
 		@media (max-width: 639px) {
 			h1 { font-size: var(--console-panel-title-size); line-height: var(--console-panel-title-leading); }
 			.page-glyph { inline-size: var(--console-panel-title-leading); block-size: var(--console-panel-title-leading); }

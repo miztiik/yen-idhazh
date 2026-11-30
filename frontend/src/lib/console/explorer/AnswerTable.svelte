@@ -6,8 +6,8 @@
 	import ColumnType from '$lib/console/explorer/ColumnType.svelte';
 	import { nextSort, numericBarShare, printCell, sortedRows, type SortSpec } from './answer';
 	type GapLine = { ledger: string; kind: string; text: string };
-	let { columns, rows, capped = false, maxRows, pageSize, cellMaxCh, barSpreadShare, spanText = '', siteFromText = '', gapLines = [], onOrderChange }: {
-		columns: readonly Column[]; rows: readonly Row[]; capped?: boolean; maxRows: number; pageSize: number; cellMaxCh: number; barSpreadShare: number; spanText?: string; siteFromText?: string; gapLines?: readonly GapLine[]; onOrderChange?: (rows: Row[]) => void;
+	let { columns, rows, capped = false, maxRows, pageSize, cellMaxCh, barSpreadShare, siteFromText = '', gapLines = [], onOrderChange }: {
+		columns: readonly Column[]; rows: readonly Row[]; capped?: boolean; maxRows: number; pageSize: number; cellMaxCh: number; barSpreadShare: number; siteFromText?: string; gapLines?: readonly GapLine[]; onOrderChange?: (rows: Row[]) => void;
 	} = $props();
 	let sort = $state<SortSpec>({ column: '', direction: null });
 	// svelte-ignore state_referenced_locally
@@ -16,7 +16,7 @@
 	const visible = $derived(ordered.slice(0, shown));
 	const bars = $derived(new Map(columns.map((column) => [column.name, numericBarShare(column, rows, barSpreadShare)])));
 	const rowStatus = $derived(shown < rows.length ? `${shown} of ${plural(rows.length, 'row', 'rows')} shown.` : `${plural(rows.length, 'row', 'rows')} shown.`);
-	const noteText = $derived([spanText, rowStatus, capped ? `The answer stops at ${plural(maxRows, 'row', 'rows')}; narrow the days or the question to see the rest.` : '', siteFromText].filter(Boolean).join(' '));
+	const noteText = $derived([rowStatus, capped ? `The answer stops at ${plural(maxRows, 'row', 'rows')}; narrow the days or the question to see the rest.` : '', siteFromText].filter(Boolean).join(' '));
 	$effect(() => onOrderChange?.(ordered));
 </script>
 

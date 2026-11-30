@@ -139,6 +139,10 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	await expect(standing).not.toHaveAttribute('data-route-state', 'loading');
 	await expect(page.locator('[data-chart-name="gardener-writes"] [data-tile-state="deferred"]')).toBeVisible();
 	await expect(pending).toHaveCount(0);
+	const dates = page.locator('[data-console-data-dates]');
+	const reportsRead = dates.locator(`[data-source-kind="staged"][data-range-to="${DAY}"]`);
+	await expect(reportsRead).toHaveCount(1);
+	await expect(reportsRead).toContainText('Council digest reports, Gardener task reports, Verified pack writes');
 
 	await page.getByRole('link', { name: 'Pipelines', exact: true }).click();
 	await expect(page.locator('[data-console-route="pipelines"]')).toBeVisible();
@@ -165,4 +169,9 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	expect(await painted.evaluate((watch) => watch.finish())).toEqual([]);
 	await painted.dispose();
 	expect(packRequests).toBe(before);
+	await dates.locator('summary').click();
+	await dates.getByRole('button', { name: 'Refresh telemetry' }).click();
+	await expect.poll(() => packRequests).toBeGreaterThan(before);
+	await expect(standing).not.toHaveAttribute('data-route-state', 'loading');
+	await expect(reportsRead).toContainText('Council digest reports, Gardener task reports, Verified pack writes');
 });

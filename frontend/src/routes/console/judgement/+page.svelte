@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Which stories the day merged, and where the merge line sits against pairs marked as separate stories. */
-	import { onMount } from 'svelte';
 	import { useWindowChoice } from '$lib/console/window-slot';
+	import { buildRecordNotes, datedSourceNotes } from '$lib/console/source-notes';
 	import { windowFromDates, windowOfDays } from '$lib/charts/viewport';
 	import { consoleKnobs, holdoutAxisRules, judgeObservationRules, routeConsole } from '$lib/console/route-console';
 	import { judgementEvidence } from '$lib/console/judgement-evidence';
@@ -21,18 +21,6 @@
 	const presets = console.window_presets;
 	const choice = useWindowChoice();
 	const windowDays = $derived(choice.days);
-	/** False until a browser has run this page. The control cannot do anything
-	 * before that, so it says so rather than pretending. */
-	let ready = $state(false);
-
-	onMount(() => {
-		ready = true;
-	});
-
-	function show(days: number) {
-		choice.select(days);
-	}
-
 	const publishedWindow = $derived(windowFromDates(data.merges.map((day) => day.date), windowDays));
 	const viewport = $derived(publishedWindow ?? windowOfDays(data.windowDay, windowDays, 'right'));
 	const markNotes = $derived(judgementEvidence(data.holdout.read, data.holdout.reach, data.holdout.reach));
@@ -43,6 +31,10 @@
 		const end = read.through < reach.end ? read.through : reach.end;
 		return start <= end ? { start, end } : null;
 	});
+	const sourceNotes = $derived([
+		...(publishedWindow === null ? [] : datedSourceNotes('build', 'Published merge records', data.merges.map((day) => day.date), publishedWindow)),
+		...buildRecordNotes('Holdout labels', data.holdout.read, data.holdout.reach)
+	]);
 </script>
 
 <svelte:head>
@@ -50,12 +42,12 @@
 </svelte:head>
 
 <JudgeObservations {viewport} {windowDays} group={observations} {rules} knobs={console} chart={data.chart}>
-	{#snippet published()}
-		<WindowControlSource route="judgement" days={windowDays} {presets} {ready} onChange={show} />
+	{#snippet published(ready, busy)}
+		<WindowControlSource route="judgement" days={windowDays} {presets} {ready} {busy} {sourceNotes} onChange={choice.select} />
 		<PanelGroup id={grouping.id} title={grouping.title} panels={grouping.panels.length}>
 			{#each grouping.panels as id (id)}
 				{#if id === 'merged-stories'}
-					<MergedStoriesPanel days={data.merges} {viewport} {publishedWindow}
+					<MergedStoriesPanel days={data.merges} {viewport}
 						height={console.chart_height} width={console.chart_width}
 						tickDensity={data.chart.tick_density} readoutMaxShare={data.chart.readout_max_share} />
 				{:else if id === 'holdout-margin'}

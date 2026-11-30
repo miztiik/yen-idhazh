@@ -7,6 +7,7 @@
 	import { inTrialRange, judgeTrialRange, revealJudgeTrial, useJudgeTrialAnswer } from '$lib/console/judge-trial-read.svelte';
 	import { judgePairTrialQuery } from '$lib/console/queries/judgement';
 	import { routeReach, sliceOnce } from '$lib/console/queries/window';
+	import { useTelemetryGeneration } from '$lib/console/window-slot';
 	import type { LedgerReach, Row } from '$lib/data/ledger';
 	import { readSession } from '$lib/data/read-session';
 	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
@@ -22,8 +23,10 @@
 	let near = $state(false);
 	let reachRetry = $state(0);
 	let pairReach = $state.raw<LedgerReach | null>(null);
+	const telemetryGeneration = useTelemetryGeneration();
 	$effect(() => {
 		void reachRetry;
+		telemetryGeneration();
 		if (!near) return;
 		const session = readSession();
 		let active = true;
