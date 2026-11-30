@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-11-30
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, reported
 Council work, and retained Gardener writes under one UTC interval without
@@ -15,9 +15,8 @@ Both delivery panels use the `statusBlocks` chart type (`StatusBlocks.svelte`),
 packing every visible UTC day into equal sub-columns so vertical height compares
 daily run volume honestly inside a compact plot across all window presets and
 narrow viewports. Both read compacted history from staged `state/compact/` plus
-intraday tail days (`covers > compact_through`) from the configured
-`live-telemetry` branch via `live-overlay.ts`, degrading cleanly to staged
-compact data when the live branch is absent or offline.
+recent archive packs and provisional live days through the shared
+[packed-to-live handoff](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff).
 
 - **Pages publication (`pages-publication`)** reads `pages-publications` and
   draws every recorded workflow run (deployed, gate-skipped `publish=false`,
@@ -42,17 +41,21 @@ does not end the wait for daily packs or task reports. A verified receipt or
 readable report can appear while the other parts are still pending. The
 remaining checks are named beside the calendar; a check that has not answered
 does not draw a no-write mark. Retry asks only for the failed parts.
-Changing the visible window reuses the bounded reads. **Data sources and build time** follows the panels and
-names their packed date spans separately from the window: a read begins no earlier than the first indexed
-coverage in the widest preset, even when a monthly file covers earlier dates
-than its first row. Council files by digest date; Gardener, Pages publication,
-and Live telemetry file by UTC execution day.
+Changing the visible window reuses the bounded reads. All four report ledgers
+read at most the widest preset, from the first indexed coverage or the bound,
+whichever is later. The panels draw only recorded execution days within the
+selected UTC window. **Data sources and build time** follows the panels and
+names the served staged, bridged and provisional dates and any Council or
+Gardener report gaps. These are source dates, not the dates of the chart marks:
+Council files by digest date; Gardener, Pages publication, and Live telemetry
+file by UTC execution day.
 
 ## LLM Console and reports by judge
 
 The Council collector files the steps in `council-run-records`. The browser asks
-for their named columns over the widest staged digest span. An older digest
-can be judged later. This bounded read is not a full census of backfills.
+for their named columns over the widest available digest span, including the
+uncompacted live tail. An older digest can be judged later. This bounded read
+is not a full census of backfills.
 
 LLM Console follows Pages publication and Live telemetry on Operations. Its rows are Prepare work, Judge parts and
 Combine results; each reported step belongs to its own UTC start day. A
@@ -93,7 +96,9 @@ Current indexes and footers do not reconstruct older versions removed by
 folding, replacement or expiry.
 
 The `gardener` ledger supplies task stops and recovery notes on their reported
-UTC work-end day. The marks are discrete: an amber triangle marks Deferred,
+UTC work-end day, including before compaction. These reports never supply a
+pack-write mark; only a verified staged footer can do that. The marks are
+discrete: an amber triangle marks Deferred,
 a hollow neutral circle marks Limit reached, and a red square marks an
 explicit failure. Blue diamonds still mark recovery. The selected day's
 reading counts each outcome and groups recorded reasons by task. A write and

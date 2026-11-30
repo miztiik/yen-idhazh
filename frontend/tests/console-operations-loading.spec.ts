@@ -1,18 +1,36 @@
 /** Do the real Operations reads keep their own space, readiness and retries? */
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Route } from '@playwright/test';
 import { expect, test } from './support/door-page';
-import { buildRows, compactIndex } from './support/ledger-lifecycle';
+import { buildRows, compactIndex, daysBefore, type BuiltRowsDay } from './support/ledger-lifecycle';
 import { COMPACT_PERIODS } from '../src/lib/data/compact-index';
+import { LIVE_INDEX_STAMP, type LiveIndex } from '../src/lib/data/live-index';
 
 const DAY = '2026-09-28';
 const RUN = `${DAY}-1`;
-const fileDay = DAY.replaceAll('-', '/');
 const hostMonth = 'host-fingerprint/monthly/2026/08.parquet';
 const host = resolve('..', 'tests', 'fixtures', 'ledger-door', 'state', 'compact', 'host-fingerprint');
 const reports = ['council-run-records', 'gardener'] as const;
-const pathFor = (ledger: typeof reports[number]) => `${ledger}/daily/${fileDay}.parquet`;
+const dayPath = (day: string) => `${day.replaceAll('-', '/')}.parquet`;
+const pathFor = (ledger: string, day = DAY) => `${ledger}/daily/${dayPath(day)}`;
+
+function councilPrepare(date: string, executionDay = date) {
+	return {
+		date, run_id: `${executionDay}-1`, attempt: 1, judge_id: 'example-judge', started_at: `${executionDay}T09:00:00Z`,
+		evaluation_step: 'select_judge_work', work_part_index: null, work_part_count: 1, outcome: 'completed'
+	};
+}
+
+function gardenerReport(date: string) {
+	return {
+		date, run_id: `${date}-1`, attempt: 1, job: 'run-tasks', shard: 0, task: 'compact-gardener',
+		work_ended_at: `${date}T08:00:00Z`, dry_run: false, selected: 0, deleted: 0, bytes_freed: 0,
+		stopped_because: 'deferred', fault: 'packed-file-unreadable', resume_from: null, candidates_seen: 1,
+		handled_through: null, recovered: '[]'
+	};
+}
 
 function hold() {
 	let release!: () => void;
@@ -43,20 +61,13 @@ function servePack(route: Route, bytes: Buffer) {
 }
 
 test('slow pack and report reads leave ready evidence visible and reuse settled windows', async ({ page }, info) => {
+	await page.addInitScript(() => Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' }));
 	const root = info.outputPath('operations-inputs');
-	const prepare = {
-		date: DAY, run_id: RUN, attempt: 1, judge_id: 'example-judge', started_at: `${DAY}T09:00:00Z`,
-		evaluation_step: 'select_judge_work', work_part_index: null, work_part_count: 1, outcome: 'completed'
-	};
+	const prepare = councilPrepare(DAY);
 	await buildRows(root, 'council-run-records', [{ covers: DAY, footer: footer('council-run-records'), rows: [
 		prepare, { ...prepare, evaluation_step: 'evaluate_work_part', work_part_index: 0, outcome: 'failed' }
 	]}]);
-	await buildRows(root, 'gardener', [{ covers: DAY, footer: footer('gardener'), rows: [{
-		date: DAY, run_id: RUN, attempt: 1, job: 'run-tasks', shard: 0, task: 'compact-gardener',
-		work_ended_at: `${DAY}T08:00:00Z`, dry_run: false, selected: 0, deleted: 0, bytes_freed: 0,
-		stopped_because: 'deferred', fault: 'packed-file-unreadable', resume_from: null, candidates_seen: 1,
-		handled_through: null, recovered: '[]'
-	}]}]);
+	await buildRows(root, 'gardener', [{ covers: DAY, footer: footer('gardener'), rows: [gardenerReport(DAY)] }]);
 	const inputs = await Promise.all(reports.map(async (ledger) => ({
 		ledger,
 		index: await readFile(join(root, 'compact', ledger, 'index', 'daily.json'), 'utf8'),
@@ -174,4 +185,111 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	await expect.poll(() => packRequests).toBeGreaterThan(before);
 	await expect(standing).not.toHaveAttribute('data-route-state', 'loading');
 	await expect(reportsRead).toContainText('Council digest reports, Gardener task reports, Verified pack writes');
+});
+
+test('live Operations reports use execution days without making a pack receipt', async ({ context, page }, info) => {
+	const root = info.outputPath('live-operations');
+	const earlier = daysBefore(DAY, 1);
+	const generated = `${DAY}T12:00:00Z`;
+	const workflow = { date: DAY, workflow_run_id: 1, workflow_run_attempt: 1, trigger_event: 'workflow_dispatch' };
+	const inputs: Record<string, readonly BuiltRowsDay[]> = {
+		'council-run-records': [
+			{ covers: earlier, rows: [councilPrepare(earlier, DAY), { ...councilPrepare(earlier), outcome: 'failed' }] },
+			{ covers: DAY, rows: [{ ...councilPrepare(DAY), evaluation_step: 'combine_judge_results' }] }
+		],
+		gardener: [{ covers: DAY, rows: [gardenerReport(DAY)] }],
+		'pages-publications': [{ covers: DAY, rows: [{
+			...workflow, recorded_at_utc: `${DAY}T07:00:00Z`, publish_decided: true, decision_reason: 'manual_dispatch',
+			outcome: 'deployed', decide_conclusion: 'success', build_conclusion: 'success', deploy_conclusion: 'success',
+			site_bytes: 100, site_files: 1
+		}]}],
+		'live-telemetry-runs': [{ covers: DAY, rows: [{
+			...workflow, recorded_at_utc: `${DAY}T11:00:00Z`, status: 'pushed', consented_ledger_count: 1, ledgers_packed: 1,
+			ledgers_changed: 1, set_aside_count: 0, failed_ledger_count: 0
+		}]}]
+	};
+	const manifest: LiveIndex = { version: LIVE_INDEX_STAMP, generated_at_utc: generated, max_tail_days: 7, ledgers: {} };
+	const liveFiles = new Map<string, Buffer>();
+	for (const [ledger, days] of Object.entries(inputs)) {
+		await buildRows(root, ledger, days);
+		manifest.ledgers[ledger] = {
+			compact_through: ledger === 'gardener' ? earlier : null,
+			days: await Promise.all(days.map(async ({ covers, rows }) => {
+				const bytes = await readFile(join(root, 'compact', ...pathFor(ledger, covers).split('/')));
+				liveFiles.set(`${ledger}/${dayPath(covers)}`, bytes);
+				return { covers, rows: rows.length, bytes: bytes.length, file_sha256: createHash('sha256').update(bytes).digest('hex') };
+			}))
+		};
+	}
+	await buildRows(root, 'gardener', [{
+		covers: earlier, rows: [{ ...gardenerReport(earlier), stopped_because: 'exhausted', fault: null }]
+	}]);
+	const stagedPack = await readFile(join(root, 'compact', ...pathFor('gardener', earlier).split('/')));
+	await page.route((url) => url.pathname.includes('/state/compact/'), (route) => {
+		const relative = new URL(route.request().url()).pathname.split('/state/compact/')[1];
+		const indexed = /^(.*)\/index\/(daily|monthly|yearly)\.json$/.exec(relative);
+		if (indexed !== null) {
+			const [, ledger, grain] = indexed;
+			const period = COMPACT_PERIODS.find((value) => value === grain)!;
+			const entries = ledger === 'gardener' && period === 'daily'
+				? [{ covers: earlier, rows: 1, bytes: stagedPack.length }] : [];
+			return route.fulfill({ json: compactIndex(ledger, period, entries) });
+		}
+		if (relative === pathFor('gardener', earlier)) return servePack(route, stagedPack);
+		return route.fallback();
+	});
+
+	await context.addInitScript(() => {
+		Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' });
+		Object.defineProperty(globalThis, '__LIVE_BASE_URL__', { value: `${location.origin}/operations-fixture` });
+	});
+	const failedPath = `council-run-records/${dayPath(DAY)}`;
+	const liveAttempts: string[] = [];
+	let councilAvailable = false;
+	await page.route('**/operations-fixture/state/live/**', (route) => {
+		const relative = new URL(route.request().url()).pathname.split('/state/live/')[1];
+		if (relative === 'index.json') return route.fulfill({ json: manifest });
+		liveAttempts.push(relative);
+		if (relative === failedPath && !councilAvailable) return route.fulfill({ status: 503 });
+		const bytes = liveFiles.get(relative);
+		if (bytes === undefined) throw new Error(`Unexpected live request: ${relative}`);
+		return route.fulfill({ body: bytes });
+	});
+
+	await page.clock.setFixedTime(generated);
+	await page.goto('/console/operations/');
+	await page.locator('[data-window-preset="1"]').click();
+	const council = page.locator('[data-chart-name="council-activity"]');
+	const gardener = page.locator('[data-chart-name="gardener-writes"]');
+	await expect(council.locator('[data-tile-state="reported"]')).toHaveCount(1);
+	await expect(council.locator('[data-tile-state="failed"]')).toHaveCount(0);
+	await expect(gardener.locator('[data-tile-state="deferred"]')).toBeVisible();
+	const pages = page.locator('[data-pages-totals]');
+	const liveRuns = page.locator('[data-live-totals]');
+	await expect(pages).toContainText('1 deployed / 1 run');
+	await expect(liveRuns).toContainText('1 packed / 1 run');
+	await expect(page.getByText('the footer does not establish a dated Gardener write', { exact: false })).toHaveCount(1);
+	await expect(gardener.locator('[data-tile-state="written"]')).toHaveCount(0);
+
+	const sources = page.locator('.console-route-content + [data-console-data-dates]');
+	await sources.locator('summary').press('Enter');
+	await expect(sources.locator(`[data-source-kind="live"][data-range-to="${earlier}"]`)).toContainText('Council digest reports');
+	await expect(sources.locator(`[data-source-kind="live"][data-range-to="${DAY}"]`))
+		.toContainText('Gardener task reports, Live telemetry run reports, Pages publication reports');
+	const gap = 'Council digest reports: Live snapshot unavailable for 28 Sep 2026 UTC: the file could not be read.';
+	await expect(sources.locator('[data-source-status]')).toContainText(gap);
+	await expect(page.locator('.console-route-content')).not.toContainText('Live snapshot unavailable');
+	await expect(sources.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
+
+	const before = liveAttempts.length;
+	await page.locator('[data-window-preset="7"]').click();
+	await expect(council.locator('[data-tile-state="failed"]')).toHaveCount(1);
+	expect(liveAttempts).toHaveLength(before);
+	councilAvailable = true;
+	await page.getByRole('button', { name: 'Fetch the record again' }).click();
+	await expect(council.locator('[data-tile-state="reported"]')).toHaveCount(2);
+	await expect(sources.locator('[data-source-status]')).toHaveCount(0);
+	expect(liveAttempts.slice(before)).toEqual([failedPath]);
+	await expect(gardener.locator('[data-tile-state="deferred"]')).toBeVisible();
+	await expect(gardener.locator('[data-tile-state="written"]')).toHaveCount(0);
 });

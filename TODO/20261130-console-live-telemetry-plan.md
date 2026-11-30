@@ -41,7 +41,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 6 | Use live evidence across Summaries | 3 | D | PENDING | - | - | - |
 | 7 | Use live article evidence in Voices | 3 | D | PENDING | - | - | - |
 | 8 | Use live judge evidence in Judgement | 3 | D | PENDING | - | - | - |
-| 9 | Use live Council and Gardener reports in Operations | 3 | D | PENDING | - | - | - |
+| 9 | Use live Council and Gardener reports in Operations | 3 | D | DONE | operations-live-reports | - | Operations live reports |
 
 ## 2. Row 1 - Close the packed-to-live handoff
 

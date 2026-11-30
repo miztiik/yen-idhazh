@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Draw task stops and repairs without confusing previews with work that landed. */
 	import type { Snippet } from 'svelte';
-	import { evidenceOf, rowsOf } from '$lib/console/voices/record';
+	import { rowsOf } from '$lib/console/voices/record';
 	import { chartWaitText } from '$lib/console/waiting';
 	import { longDate } from '$lib/format';
 	import { gardenerFaultLabel, gardenerOutcomes, gardenerReports } from './gardener-reports';
@@ -15,7 +15,6 @@
 	const tasks = $derived(reports.byDay.get(day) ?? []);
 	const exceptions = $derived(tasks.filter((task) => !task.dryRun && (task.stop !== 'exhausted' || task.recovery.length > 0)));
 	const cleanup = $derived(tasks.filter(({ task }) => task === 'workflow-artifacts' || task === 'workflow-runs'));
-	const notes = $derived(evidenceOf(reading.answer, reading.range));
 	const unavailable = $derived(reading.answer !== 'pending' &&
 		(reading.answer.state === 'unreachable' || reading.answer.state === 'missing'));
 	const outcomes = $derived(gardenerOutcomes(calendar, reports.byDay,
@@ -31,7 +30,6 @@
 	<p class="note">Pack unreadable: a needed pack could not be found or read, so this task deferred its work. This is not a job failure.</p>
 {/if}
 {#if reports.partial || reports.ignored}<p class="note">Task and recovery evidence is partial.</p>{/if}
-{#each notes as note (note)}<p class="note">{note}</p>{/each}
 {#if exceptions.length || cleanup.length}
 	<details>
 		<summary>Task details for {longDate(day)} UTC</summary>

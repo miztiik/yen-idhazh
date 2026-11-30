@@ -63,7 +63,7 @@ export function useOperationReads(request: CompactWriteRequest) {
 		const session = readSession();
 		publish(pending);
 		async function read(): Promise<OperationReading | null> {
-			const reach = await routeReach([query.ledger], 'live' in query && query.live === true);
+			const reach = await routeReach([query.ledger], query.live);
 			if (!mounted || session !== readSession()) return null;
 			const requestRange = rangeFor(query, request.days, reach, request.presets);
 			if ('from' in requestRange) {
@@ -147,11 +147,11 @@ export function useOperationReads(request: CompactWriteRequest) {
 				retryAsks([liveTelemetryRunsQuery]);
 				readLiveTelemetry();
 			}
-			if (council.answer !== 'pending' && council.answer.state === 'unreachable') {
+			if (needsRetry(council.answer)) {
 				retryAsks([councilRunsQuery]);
 				readCouncil();
 			}
-			if (gardener.answer !== 'pending' && gardener.answer.state === 'unreachable') {
+			if (needsRetry(gardener.answer)) {
 				retryAsks([gardenerWakeQuery]);
 				readGardener();
 			}
