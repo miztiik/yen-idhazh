@@ -122,6 +122,7 @@ def _settings_with_temperatures(
     prompt_path.parent.mkdir(parents=True, exist_ok=True)
     prompt_path.write_bytes((CONFIG_DIR / prompt_file).read_bytes())
     judge_raw = json.loads(read_text(CONFIG_DIR / "judges" / "content-similarity-judge.json"))
+    judge_raw.pop("bounded_thinking", None)
     judge_raw["judge_temperature"] = judge_temperature
     judge_path = root / "judges" / "content-similarity-judge.json"
     judge_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1417,6 +1418,9 @@ def test_the_shard_stops_on_the_instant_the_councils_own_clocks_describe(
     council = type(settings.council).model_validate(settings.council.model_dump() | {
         "shard_wrap_up_minutes": settings.council.shard_timeout_minutes,
     })
+    council.bind_declarations(
+        config.load_judge_declarations(settings.config_dir, council), config_dir=settings.config_dir,
+    )
     settings = dataclasses.replace(settings, council=council)
 
     judge_root = tmp_path / "judge"

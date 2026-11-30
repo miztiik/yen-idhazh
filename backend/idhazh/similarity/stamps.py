@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from idhazh import config
-from idhazh.contracts.base import DateStamp
+from idhazh.contracts.base import DateStamp, derive_text_digest
 from idhazh.contracts.story_similarity_pair_verdict import (
     JUDGE_POLICY_VERSION,
     JudgeModelId,
@@ -77,18 +77,17 @@ def judge_inputs(settings: config.Settings) -> JudgeStamp:
     Both digests are taken over the rendered text rather than over a file, so a
     checkout's newline convention cannot archive a record.
 
-    **The temperature is read off `judge.decode_settings`, which is the function
-    the real request body reads it from.** A value taken from config instead
-    would agree with config and disagree with what goes out, which is the one
-    case worth seeing.
+    The grammar and its temperature come from the same decode policy that
+    builds the request, without needing a live model in the draw job.
     """
-    entry = judge.entry_of(settings)
+    decode = judge.decode_of(settings)
     return JudgeStamp(
-        judge_model=entry.id,
+        judge_model=decode.entry.id,
         prompt_digest=prompt.prompt_digest(
             prompt_files=settings.app.prompt_files, config_dir=settings.config_dir
         ),
-        grammar_digest=prompt.grammar_digest(),
-        judge_temperature=float(judge.decode_settings(settings)["temperature"]),
-        thinks=entry.thinks,
+        grammar_digest=derive_text_digest(decode.grammar),
+        judge_temperature=float(decode.sampling["temperature"]),
+        thinks=decode.entry.thinks,
+        judge_policy_version=decode.policy_version,
     )

@@ -26,7 +26,11 @@ from idhazh.contracts.digest_day import DigestItem
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.knobs.content_similarity_judge import ContentSimilarityEvaluationConfig
 from idhazh.contracts.knobs.models import ModelRef
-from idhazh.contracts.story_similarity_pair_verdict import ReadingRefusalReason, SameStoryVerdict
+from idhazh.contracts.story_similarity_pair_verdict import (
+    BOUNDED_JUDGE_POLICY_VERSION,
+    ReadingRefusalReason,
+    SameStoryVerdict,
+)
 
 EvaluationSplit = Literal["development", "confirmation"]
 EvaluationStream = Literal["representative", "challenge"]
@@ -281,6 +285,12 @@ class EvaluationReading(Model):
     thinking_spans: Count
     request_json: tuple[str, ...] = Field(min_length=1)
     raw_response: tuple[str, ...] = Field(min_length=1)
+    usage_reported: bool | None = Field(
+        default=None,
+        strict=True,
+        exclude_if=lambda value: value is None,
+        description="Whether the bounded response reported both costs; absent on legacy readings.",
+    )
 
     @model_validator(mode="after")
     def _completed_reading(self) -> Self:
@@ -292,8 +302,8 @@ class EvaluationReading(Model):
             raise ValueError("a production reading has zero or one thinking span")
         if len(self.request_json) != len(self.raw_response):
             raise ValueError("each request must retain its actual raw response")
-        if len(self.request_json) != self.thinking_spans + 1:
-            raise ValueError("retain each production span in request order")
+        if not 1 <= len(self.request_json) <= self.thinking_spans + 1:
+            raise ValueError("retain each actual request in production order")
         for request in self.request_json:
             TypeAdapter(dict[str, JsonValue]).validate_json(request)
         return self
@@ -311,6 +321,11 @@ class EvaluationRun(Contract):
 
     __schema_stem__: ClassVar[str] = "content-similarity-judge-evaluation-run"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-11-30",
+            change="Bind request cardinality and token usage evidence to judge policy.",
+            why="One request can now carry both a reasoning span and its verdict.",
+        ),
         ChangelogEntry(
             version="2026-11-05", change="Declare private two-order judge capture and provenance.",
             why="A transport failure is incomplete evidence, not a fabricated model refusal.",
@@ -341,6 +356,19 @@ class EvaluationRun(Contract):
                 raise ValueError("capture cannot finish before it starts")
         if len({case.case_id for case in self.cases}) != len(self.cases):
             raise ValueError("duplicate captured cases")
+        bounded = self.judge_policy_version == BOUNDED_JUDGE_POLICY_VERSION
+        if bounded and self.version < BOUNDED_JUDGE_POLICY_VERSION:
+            raise ValueError("bounded thinking requires the versioned evaluation evidence contract")
+        for case in self.cases:
+            for reading in (case.forward, case.reverse):
+                if reading is None:
+                    continue
+                if bounded and (reading.thinking_spans != 1 or reading.usage_reported is None):
+                    raise ValueError("bounded thinking requires one span and a usage flag")
+                if len(reading.request_json) != (1 if bounded else reading.thinking_spans + 1):
+                    raise ValueError("request cardinality does not match the recorded judge policy")
+                if not bounded and reading.usage_reported is not None:
+                    raise ValueError("legacy readings do not declare a usage flag")
         complete = all(case.forward is not None and case.reverse is not None for case in self.cases)
         if self.state == "captured" and (not self.cases or not complete):
             raise ValueError("captured requires both readings of every selected case")

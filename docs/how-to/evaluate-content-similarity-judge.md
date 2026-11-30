@@ -1,6 +1,6 @@
 # Evaluate the content-similarity judge offline
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-11-30
 
 Freeze explicit published comparisons, collect independent annotations, capture
 the unchanged production judge, then score its saved replies without inference.
@@ -103,7 +103,7 @@ python -m utilities.evaluate_content_similarity_judge capture --set backend\var\
 Capture records the current Git revision and loaded production configuration, model,
 prompt, grammar, interpretation-policy and template-envelope identities.
 For each order it retains the actual request JSON and raw response text for
-every span, the production verdict or closed refusal reason, token costs and
+every request, the production verdict or closed refusal reason, token costs and
 elapsed time. An invalid completed response still receives its reverse
 reading; there is no tie-breaking call.
 

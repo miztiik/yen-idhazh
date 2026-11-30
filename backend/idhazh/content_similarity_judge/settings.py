@@ -16,6 +16,7 @@ from idhazh.contracts.knobs.content_similarity_judge import (
 
 #: The config file a night's judge reads, as a path relative to `config/`.
 JUDGE_FILE: Final = "judges/content-similarity-judge.json"
+_JUDGE_NAME: Final = Path(JUDGE_FILE).stem
 
 #: The known-answer pairs the judge checks itself against each run, as a path relative to
 #: `config/`.
@@ -26,12 +27,17 @@ def load_runtime(config_dir: Path | None = None) -> config.Settings:
     """Load the judge's preset and local flags with the shared settings."""
     root = config.DEFAULT_CONFIG_DIR if config_dir is None else config_dir
     council = config.load_council(root)
-    name = Path(JUDGE_FILE).stem
-    source = config.judge_model_source(council, name)
+    source = config.judge_model_source(council, _JUDGE_NAME)
     if source.models_file is None:
         raise ValueError(f"config/{JUDGE_FILE} must declare a model to judge pairs")
     settings = config.load(root, models_file=source.models_file)
     return config.with_model_server_overrides(settings, source.server_overrides)
+
+
+def uses_configured_model(settings: config.Settings) -> bool:
+    """Token IDs belong to this judge's preset, not an explicitly selected alternate."""
+    source = config.judge_model_source(settings.council, _JUDGE_NAME)
+    return settings.explicit_models_file == source.models_file
 
 
 def _refuse_a_version_that_is_not_a_past_date(version: str, *, file: str) -> None:

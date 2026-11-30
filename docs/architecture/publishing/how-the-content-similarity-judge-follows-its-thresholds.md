@@ -332,12 +332,12 @@ declared in
 row still counts there. `slice_pairs_usable` and `sampling_chance` are filled together,
 by the collecting job.
 
-`tokens_in` and `tokens_out` sum the server's reported request usage in both
-orders, counting both thinking and constrained answer requests when thinking
-is enabled. The answer request sends the original input again with the
-generated reasoning appended; a cached token can therefore be sent again
-without being processed again during prefill. These totals count sent and generated tokens,
-not fresh prefill work or unique tokens. Older rows and rows missing usage on
+`tokens_in` and `tokens_out` sum the server's reported usage in both orders.
+With bounded thinking, each order sends its prompt once and the output count
+includes both reasoning and the verdict. The split decode counts both
+requests in each order, including the repeated prompt and appended reasoning
+in the second request. These totals count sent and generated tokens, not
+fresh prefill work or unique tokens. Older rows and rows missing usage on
 any request keep both cells null. Compute mean, median and P90 over non-null
 completed rows, not from seconds or shard totals. Timed-out work instead counts
 toward `pairs_abandoned`; calls already attempted and any usage received remain
@@ -374,6 +374,14 @@ is never read a third time, because a third reading with no rule for breaking th
 a coin toss wearing a number. The row is still filed with both verdicts, so a disagreement is
 a fact somebody can count: the night's `disagreement_rate` does.
 
+**Bounded thinking uses one completion request per order.** The output grammar
+limits the number of reasoning tokens, requires a verified closing sequence,
+then allows only the verdict. The judge reads the probabilities at the first
+verdict token and does not file the reasoning. The cap and closing tokens are
+declared in [the judge's config](../../../config/judges/content-similarity-judge.json);
+the judge refuses a mismatch with the model's tokenizer before reading a pair.
+It does not retry or fall back to a split decode when a bounded reading is refused.
+
 **A reading is valid only with the literal answer and the decoder's own emission.** The
 literal is exactly YES, NO or UNCLEAR, optionally preceded by one space. The selected token
 ids, text and bytes come from each native probability position and not from the ranked
@@ -407,9 +415,9 @@ probability as the server reported it, so the margin can be recomputed from any 
 measurement is in
 [what-the-margin-rule-changes.md](../../reference/benchmarks/what-the-margin-rule-changes.md).
 
-**What an answer means has its own identity, apart from the prompt.** `JUDGE_POLICY_VERSION`
-in [the pair contract](../../../backend/idhazh/contracts/story_similarity_pair_verdict.py) is
-a protocol date for how a reading becomes evidence, and not a setting. Judged pair rows and
+**What an answer means has its own identity, apart from the prompt.** The policy versions
+in [the pair contract](../../../backend/idhazh/contracts/story_similarity_pair_verdict.py) are
+protocol dates for how a reading becomes evidence, not settings. Judged pair rows and
 the night's row carry it as `judge_policy_version`; a draw row nothing has judged carries
 null. It is one of the six values of the meaning stamp, so a change to it leaves older pairs
 out of the evidence and the window restarts by itself. No prompt edit is used to reset the

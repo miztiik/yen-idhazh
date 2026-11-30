@@ -1,4 +1,4 @@
-"""How is the unchanged production judge captured without losing completed readings on failure?"""
+"""How is the production judge captured without losing completed readings on failure?"""
 
 from __future__ import annotations
 
@@ -33,9 +33,9 @@ from idhazh.contracts.content_similarity_judge_evaluation import (
 )
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.knobs.models import ModelRef
-from idhazh.contracts.story_similarity_pair_verdict import JUDGE_POLICY_VERSION
+from idhazh.contracts.story_similarity_pair_verdict import BOUNDED_JUDGE_POLICY_VERSION
 from idhazh.llm.server import Completion, turn_markers_digest
-from idhazh.similarity import judge, prompt
+from idhazh.similarity import judge, stamps
 
 LOG = logging.getLogger("idhazh")
 
@@ -70,17 +70,17 @@ def start_run(
     validate_inputs(evaluation, max_cases=tuning.max_cases)
     selected = selected_cases(evaluation, split)
     entry = judge.entry_of(settings)
+    stamp = stamps.judge_inputs(settings)
+    assert stamp.judge_policy_version is not None
     return EvaluationRun(
         version=EvaluationRun.schema_version(),
         set_sha256=document_sha256(evaluation),
         split=split,
         model=ModelRef.model_validate(entry.model_dump(include=set(ModelRef.model_fields))),
         config_sha256=config_sha256(settings),
-        prompt_digest=prompt.prompt_digest(
-            prompt_files=settings.app.prompt_files, config_dir=settings.config_dir
-        ),
-        grammar_digest=prompt.grammar_digest(),
-        judge_policy_version=JUDGE_POLICY_VERSION,
+        prompt_digest=stamp.prompt_digest,
+        grammar_digest=stamp.grammar_digest,
+        judge_policy_version=stamp.judge_policy_version,
         envelope_sha256=turn_markers_digest(reader.markers),
         git_sha=git_sha,
         started_at=started_at,
@@ -142,6 +142,10 @@ def capture_reading(
         thinking_spans=reading.thinking_spans,
         request_json=tuple(trace.requests),
         raw_response=tuple(trace.responses),
+        usage_reported=(
+            reading.usage_reported
+            if reading.policy_version == BOUNDED_JUDGE_POLICY_VERSION else None
+        ),
     )
 
 

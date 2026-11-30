@@ -123,6 +123,11 @@ configuration or current defaults.
 A stable capture filename hashes immutable run-header fields; the complete run
 hash also covers its readings and final state.
 
+The bounded-thinking policy records one request per order and whether the
+server reported both token counts. A reasoning span no longer implies an
+extra request. Older captures keep their original request counts and are
+read under their recorded policy; the usage flag is absent on those captures.
+
 Readers retain versions and evidence as recorded. Compatible shape-preserving
 documents continue to validate; a breaking shape change requires its read-side
 migration in the same change. Unknown instrument provenance is never upgraded

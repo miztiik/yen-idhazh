@@ -70,6 +70,7 @@ from idhazh.contracts.base import (
 
 # This date identifies emitted-evidence semantics, not an operator setting.
 JUDGE_POLICY_VERSION: Final[DateStamp] = "2026-11-05"
+BOUNDED_JUDGE_POLICY_VERSION: Final[DateStamp] = "2026-11-30"
 
 #: How far a stored number may sit from the one its own columns give: a score from its two
 #: terms, a slice edge from the score it holds, a chance from its two counts, a gap from its
@@ -454,8 +455,8 @@ class StorySimilarityPairVerdict(Contract):
     first_token_probabilities: FirstTokenWindow | None = Field(
         default=None,
         description=(
-            "What the decoder said it could have written at the first generated position "
-            "of the FILE-ORDER call. `first_token_margin` is renormalised out of this "
+            "What the decoder said it could have written at the first verdict position "
+            "in FILE-ORDER. `first_token_margin` is renormalised out of this "
             "window, so the window is what lets that number be re-derived rather than "
             "trusted."
         ),
@@ -464,7 +465,7 @@ class StorySimilarityPairVerdict(Contract):
         default=None,
         ge=0,
         description=(
-            "How many reasoning spans the file-order call decoded before its answer - 0 "
+            "How many reasoning spans the file-order reading decoded before its answer - 0 "
             "for a cold answer, 1 under a thinking envelope. Without this cell a margin "
             "taken after reasoning and one taken cold are one population."
         ),

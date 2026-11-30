@@ -33,7 +33,8 @@ def test_named_schema_example_is_canonical_and_closed(
     document = model.model_validate(original)
     assert json.loads(document.to_json()) == original
     assert model.from_json(document.to_json()) == document
-    assert model.json_schema()["version"] == "2026-11-05"
+    expected_version = "2026-11-30" if model is EvaluationRun else "2026-11-05"
+    assert model.json_schema()["version"] == expected_version
     with pytest.raises(ValueError):
         model.model_validate(original | {"destination": "https://invalid.test:8443"})
 
@@ -79,7 +80,7 @@ def test_refusal_and_completed_span_evidence_cannot_disagree() -> None:
     for changed in (
         {"verdict": "NO"}, {"refusal_reason": None}, {"prompt_tokens": True},
         {"completion_tokens": -1}, {"elapsed_seconds": float("inf")},
-        {"thinking_spans": 1}, {"request_json": ["null"]},
+        {"thinking_spans": 2}, {"request_json": ["null"]},
     ):
         with pytest.raises(ValueError):
             EvaluationReading.model_validate(reading | changed)

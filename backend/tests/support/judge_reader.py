@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from typing import TYPE_CHECKING, Any
 
@@ -43,10 +44,14 @@ def native_reply(
 class ProtocolReplies(AbstractContextManager["ProtocolReplies"]):
     """A finite, repeatable response stream at the completion transport boundary."""
 
-    def __init__(self, *responses: bytes | Exception) -> None:
+    def __init__(
+        self, *responses: bytes | Exception,
+        parse: Callable[[str], Completion] = parse_completion,
+    ) -> None:
         if not responses:
             raise ValueError("the response stream must not be empty")
         self.responses = responses
+        self.parse = parse
         self.decodes: list[dict[str, Any]] = []
 
     def __call__(self, body: dict[str, Any]) -> Completion:
@@ -54,7 +59,7 @@ class ProtocolReplies(AbstractContextManager["ProtocolReplies"]):
         self.decodes.append(dict(body))
         if isinstance(response, Exception):
             raise response
-        return parse_completion(response.decode("utf-8"))
+        return self.parse(response.decode("utf-8"))
 
     @property
     def reader(self) -> ModelReader:

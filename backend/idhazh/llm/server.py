@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
 from enum import StrEnum
@@ -1061,6 +1061,7 @@ def post(
     timeout: float,
     answer_at: int = 0,
     reasoning_delimiters: tuple[str, str] | None = None,
+    parse_reply: Callable[[str], Completion] | None = None,
 ) -> Completion:
     """The only place an item is sent for summarizing.
 
@@ -1084,8 +1085,11 @@ def post(
         method="POST",
     )
     with open_without_proxy(outbound, timeout=timeout) as response:
+        raw = response.read().decode("utf-8")
+        if parse_reply is not None:
+            return parse_reply(raw)
         return parse_completion(
-            response.read().decode("utf-8"),
+            raw,
             answer_at=answer_at,
             reasoning_delimiters=reasoning_delimiters,
         )
@@ -1686,6 +1690,26 @@ def token_pieces(endpoint: str, text: str, *, timeout: float) -> list[str]:
             "it spells a token and no window can be matched against a verdict"
         )
     return [str(piece) for piece in pieces]
+
+
+def token_positions(endpoint: str, text: str, *, timeout: float) -> tuple[EmittedToken, ...]:
+    """Read the IDs and spellings of a trusted control marker, including special tokens."""
+    body = _ask(
+        tokenize_url(endpoint),
+        {"content": text, "add_special": False, "parse_special": True, "with_pieces": True},
+        timeout=timeout,
+    )
+    tokens = body.get("tokens") if isinstance(body, Mapping) else None
+    if not isinstance(tokens, list) or not tokens:
+        raise ProbeRefusedError("the tokenizer did not report control positions")
+    result: list[EmittedToken] = []
+    try:
+        for token in tokens:
+            piece = token["piece"]
+            result.append(EmittedToken(token["id"], piece, tuple(piece.encode("utf-8"))))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        raise ProbeRefusedError("the tokenizer did not report control IDs and pieces") from None
+    return tuple(result)
 
 
 def prove_the_entry(
