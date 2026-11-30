@@ -31,12 +31,12 @@ class TaskPerformanceRow(Contract):
     __require_explicit_version__: ClassVar[bool] = True
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
-            version=TASK_PERFORMANCE_VERSION,
+            version="2026-11-30",
             change="Record server context peaks and judge throughput and CPU throttling.",
             why="Task elapsed time alone cannot identify model-window or CPU constraints.",
         ),
         ChangelogEntry(
-            version=GENERATION_TASK_PERFORMANCE_VERSION,
+            version="2026-11-28",
             change="Record the closing server's generation token and second totals.",
             why="Generation throughput needs a count and a clock from the same server lifetime.",
         ),
