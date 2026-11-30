@@ -348,6 +348,11 @@ be drawn without inserting marks into the article. Matching a source amount
 does not prove it belongs to the model's label or comparison. The model
 chooses the meaning; code checks the readings and the drawing rules.
 
+**Why compare a trailing assignment with the structured classification.**
+The reply schema cannot tell metadata from prose inside a string. An exact
+match lets the parser retain the story without guessing which words to
+remove or paying for another model call.
+
 The service is a new recipient of article text, so it is a loopback process the run starts
 and its reply is data ([trust boundary](../sources/trust-boundary.md)).
 No word the service returns becomes a prompt, path, URL or shell argument.
