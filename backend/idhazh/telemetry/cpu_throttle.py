@@ -53,7 +53,7 @@ def _read(stream: BinaryIO) -> str:
 
 def sample() -> CpuThrottle | None:
     """Observe the process's own cgroup v2, not an unrelated mount-root group."""
-    if sys.platform != "linux":
+    if not sys.platform.startswith("linux"):
         return None
     try:
         with _MEMBERSHIP.open("rb") as members:
