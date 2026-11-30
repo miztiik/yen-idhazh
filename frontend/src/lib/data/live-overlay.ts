@@ -1,18 +1,11 @@
 /** How does a reader inspect the live-telemetry index and select uncompacted days? */
 
 import type { LedgerCatalog } from './ledger-catalog';
-import {
-	explainLiveRefusal,
-	liveDataVersion,
-	readLiveIndex,
-	type LiveDayEntry,
-	type LiveIndexReading
-} from './live-index';
+import { liveDataVersion, readLiveIndex, type LiveDayEntry, type LiveIndexReading } from './live-index';
 import type { PageKeeper, WantedFile } from './page-keeper';
 import type { DateStamp, LedgerName } from './slice-shapes';
 
 const LIVE_INDEX_FILE = 'index.json';
-const LIVE_LOG_PREFIX = '[ledger]';
 
 /** Where one live daily Parquet file sits under `<prefix>/live/`. */
 export function liveDataPath(catalog: LedgerCatalog, ledger: LedgerName, covers: DateStamp): string {
@@ -51,24 +44,4 @@ export async function readLiveIndexFrom(keeper: PageKeeper): Promise<LiveIndexRe
 		return { refused: { reason: 'unreadable', detail: 'it is not JSON' } };
 	}
 	return readLiveIndex(parsed);
-}
-
-/** Eligible non-empty live days strictly after `compactThrough`, degrading cleanly on 404/refusal. */
-export async function eligibleLiveDays(
-	liveKeeper: PageKeeper | undefined,
-	ledger: LedgerName,
-	compactThrough: DateStamp | null
-): Promise<LiveDayEntry[]> {
-	if (liveKeeper === undefined) return [];
-	const reading = await readLiveIndexFrom(liveKeeper);
-	if (reading === null) return [];
-	if ('refused' in reading) {
-		liveKeeper.warn(`${LIVE_LOG_PREFIX} ${ledger}: ${explainLiveRefusal(reading.refused)}; using compact history only`);
-		return [];
-	}
-	const record = reading.index.ledgers[ledger];
-	if (record === undefined) return [];
-	return record.days.filter(
-		(entry) => entry.rows > 0 && (compactThrough === null || entry.covers > compactThrough)
-	);
 }

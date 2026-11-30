@@ -41,7 +41,6 @@
  */
 
 import { compactPeriods, type CompactEntry, type IndexReading, type Period } from './compact-index';
-import { eligibleLiveDays } from './live-overlay';
 import type { PageKeeper } from './page-keeper';
 import { firstNamed, newestHeld, newestNamed, type HeldPeriod } from './slice';
 import { explainRefusal, faultLine, LOG_PREFIX, readIndexFrom } from './slice-reader';
@@ -65,12 +64,8 @@ function entriesOf(reading: IndexReading | null): CompactEntry[] {
 	return reading === null || 'refused' in reading ? [] : compactPeriods(reading.index);
 }
 
-/** The oldest and the newest day `ledger` holds, from its three indexes plus optional live tail. */
-export async function readReach(
-	keeper: PageKeeper,
-	ledger: LedgerName,
-	liveKeeper?: PageKeeper
-): Promise<LedgerReach> {
+/** The oldest and the newest day `ledger` holds from its three staged indexes. */
+export async function readReach(keeper: PageKeeper, ledger: LedgerName): Promise<LedgerReach> {
 	if (keeper.catalog.get(ledger) === undefined) {
 		throw new SliceRequestError(`${JSON.stringify(ledger)} is not a ledger the console may query`);
 	}
@@ -80,17 +75,6 @@ export async function readReach(
 		readIndexFrom(keeper, ledger, 'yearly')
 	]);
 	if (daily === null) {
-		const liveDays = await eligibleLiveDays(liveKeeper, ledger, null);
-		if (liveDays.length > 0) {
-			const newest = liveDays.at(-1)!.covers;
-			return {
-				state: 'ok',
-				first: liveDays[0].covers,
-				through: newest,
-				lastRows: { period: 'daily', covers: newest },
-				fault: null
-			};
-		}
 		keeper.warn(faultLine(keeper.catalog, ledger, { fault: 'not-packed' }));
 		return { state: 'missing', fault: 'not-packed' };
 	}
@@ -112,18 +96,7 @@ export async function readReach(
 	const months = entriesOf(monthly);
 	const years = entriesOf(yearly);
 	const compactThrough = newestNamed(days, months, years);
-	const liveDays = await eligibleLiveDays(liveKeeper, ledger, compactThrough);
-	if (compactThrough === null) {
-		if (liveDays.length === 0) return { state: 'quiet' };
-		const newest = liveDays.at(-1)!.covers;
-		return {
-			state: 'ok',
-			first: liveDays[0].covers,
-			through: newest,
-			lastRows: { period: 'daily', covers: newest },
-			fault
-		};
-	}
+	if (compactThrough === null) return { state: 'quiet' };
 	const first = firstNamed(days, months, years);
 	for (const [period, reading] of coarser) {
 		if (reading === null || !('refused' in reading)) continue;
@@ -131,16 +104,6 @@ export async function readReach(
 			`${LOG_PREFIX} ${ledger}: ${explainRefusal(period, reading.refused)}, ` +
 				`so it reaches back only to ${first}, the oldest day the other indexes name`
 		);
-	}
-	if (liveDays.length > 0) {
-		const newest = liveDays.at(-1)!.covers;
-		return {
-			state: 'ok',
-			first,
-			through: newest,
-			lastRows: { period: 'daily', covers: newest },
-			fault
-		};
 	}
 	return { state: 'ok', first, through: compactThrough, lastRows: newestHeld(days, months, years), fault };
 }
