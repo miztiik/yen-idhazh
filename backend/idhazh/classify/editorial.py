@@ -58,8 +58,9 @@ def classification_prompt_block(
     if not has_classification_vocabulary(taxonomy):
         return ""
     assert taxonomy is not None
+    axes = taxonomy.active_stance_axes()
     stance_lines: list[str] = []
-    for axis in taxonomy.active_stance_axes():
+    for axis in axes:
         poles = "; ".join(f"{pole.id}: {pole.definition}" for pole in axis.poles)
         stance_lines.append(f"- {axis.id} ({axis.question}): {poles} (else {axis.decline_id})")
     # The file terminator is not part of the inline system prompt.
@@ -72,6 +73,9 @@ def classification_prompt_block(
             f"- {entry.id}: {entry.definition}" for entry in taxonomy.active_sentiments()
         ),
         stance_axes="\n".join(stance_lines),
+        stance_questions="\n".join(
+            f"- {axis.id}: {axis.question} (else {axis.decline_id})" for axis in axes
+        ),
     )
 
 
