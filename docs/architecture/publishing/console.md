@@ -224,21 +224,22 @@ measured zero. Useful partial evidence stays visible.
 **Drawn pair scores** shows one histogram for the selected attempt's measured
 `slice_outcomes`. It uses the existing selected-digest detail read, not returns
 from the pair ledger, the eligible pool, or replay. Every bar keeps its actual
-score width; height is percent of draws per score unit, so equal draw counts
-occupy equal area even when their widths differ. The band shares and the
-exact counts in the shared readout use all draws, including unreturned pairs
-and draws below the plotted range. If the known lower tail is outside the zoom,
-the caption names its exact count and edge. A recorded zero produces an
-explicit zero-draw state, not an unavailable measurement.
+score width. The numbers above the bars are counts; the y-axis runs from zero
+to a rounded ceiling covering the largest plotted density. Height is the
+slice's share in percentage points divided by its score width, so equal counts
+occupy equal area even when their widths differ. The shared tooltip and standing
+readout show the slice's count, share and density. Shares use all draws,
+including unreturned pairs and draws below the plotted range. If the known
+lower tail is outside the zoom, the caption names its exact count and edge.
+A recorded zero produces an explicit zero-draw state, not an unavailable measurement.
 
 The declared lower band is teal, the coarse middle is muted periwinkle, the
-upper band is pink and high-score checks are striped. Brackets anchor the saved
-band extents, with labels and shares as well as color. The fine dotted lower
-guide uses a surface outline to stay visible on the bars and marks the saved
-grid center. The stronger dotted **Similarity merge
-floor** guide marks only the score in the attempt's verified draw declaration.
-Older attempts can show only saved slice widths and their recorded historical
-lower threshold, with no inferred band extents or merge floor. A missing or
+upper band is pink and high-score checks are striped. These colors identify
+sampling bands, not judge verdicts. Brackets anchor the saved band extents.
+The dotted lower guide marks the saved grid center and the dashed upper guide
+marks the **Similarity merge floor** in a verified draw declaration. Older
+attempts use their recorded historical lower and upper thresholds, with no
+inferred band extents or merge floor. A missing or
 unverifiable sample shows a reason instead of bars. Learned bounds and reporting
 cutoffs remain in their separate views; eligible-pool drift stays independent.
 
@@ -264,11 +265,12 @@ change the published grouping, Council, data contracts, or the PSI trend.
 Turning it off restores the standard views and skips the trial's queries.
 Remove trial-only views and reads after the usage review unless chosen to stay.
 
-- **Pairs drawn and returned:** The daily coverage bars share the trial's
-  palette: cobalt is YES, cyan is NO, and berry is split or combined MAYBE.
-  When split and agreed UNCLEAR are shown separately, UNCLEAR is orchid.
-  Refusals, unclassified returns and missing returns are neutral, not MAYBE.
-  The coverage and interval charts share one exact-attempt draw projection.
+- **Pairs drawn and returned:** The daily coverage bars distinguish agreed YES
+  (green), agreed NO (red) and agreed UNCLEAR (amber). These colors hold across
+  the judge charts. Split answers use a separate color; refused, unclassified
+  and missing returns are neutral. The coverage and interval charts share one
+  exact-attempt draw projection. The panel explains the [judge's three
+  answers and two story orders](how-the-content-similarity-judge-follows-its-thresholds.md#how-the-judge-reads-a-pair).
 - **Answers by score range:** Each horizontal stack is 100% of the original
   draw in that band, with its exact draw count beside it. Agreed YES, NO,
   UNCLEAR, split, refused and unreturned are disjoint. An unsampled gap has
@@ -281,29 +283,21 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   of the plot when that expands the range of interest. A scale mark labels
   that transition. Exact slice counts and fit support are compact tables.
 - **Verdict and entropy heatmaps:** Date and fixed score band locate
-  separate YES, NO and split percentages over all recorded pair rows.
-  Entropy instead uses only two valid orders per pair, with MAYBE grouping
-  split and agreed UNCLEAR. A single populated outcome, including MAYBE,
-  gives zero bits; equal thirds give `log2(3)` bits. Its violet-to-amber
-  scale measures entropy, not verdict identity. Show support and
-  distinguish zero from no evidence. Changes in the mix or in recorded
-  settings are not proof of judge drift. Negative scores occupy an underflow
-  band in these heatmaps.
+  separate agreed YES, NO, UNCLEAR and split percentages over all recorded
+  pair rows. Each percentage scale runs from 0% to 100% in its outcome hue.
+  Entropy instead uses only two valid orders per pair and groups split with
+  agreed UNCLEAR. One populated group gives zero bits; equal thirds give
+  `log2(3)` bits. Its violet-to-amber scale measures entropy, not verdict
+  identity. Show support and distinguish zero from no evidence. Changes in
+  the mix or in recorded settings are not proof of judge drift. Negative
+  scores occupy an underflow band in these heatmaps.
 - **Score zone matrix and precision vs recall:** The matrix crosses agreed
-  judge outcomes (MAYBE also includes split) with the three pipeline score
-  zones from the saved draw bounds. It excludes refusals and prints counts
+  judge outcomes and split answers with the three pipeline score zones from
+  the saved draw bounds. It excludes refusals and prints counts
   and row shares. The scatter is for one selected digest, not a time trend.
   It uses equally scored agreed YES/NO pairs together, and marks the lower
   and upper draw bounds, reporting cutoff and saved 90% recall point with
   filled shapes. Neither view measures accuracy against human labels.
-- **All eligible pairs score pool and PSI:** The histogram uses the stored
-  score bins for all eligible cross-outlet pairs for the selected UTC digest
-  (same-day pairs plus target-to-prior-day pairs inside the configured
-  cross-day window, deduplicated by canonical URL pair) before sampling, not
-  records of what the judge was sent. It can draw without a reference. An
-  outline compares the saved reference only when all of its named histograms
-  are present and verify; the stored PSI point and its availability reason
-  are independent of whether the overlay can be drawn.
 - **Canaries:** Three timelines, one per saved expected answer (YES, UNCLEAR,
   NO), align a 0%-100% match line above daily blocks. Each block uses that
   digest attempt's saved expected pairs as its denominator. Agreed YES is
@@ -323,8 +317,8 @@ The heavier pair projection starts near the view, is capped at the configured
 default window, and is shared by the heatmaps and selected-day score
 comparisons. A selected date outside its cap may read just that date.
 Every pair must match the selected aggregate's date, run and attempt.
-Pair analytics cannot infer missing draw counts, and the histogram does
-not fetch outside its bounded reference window.
+Pair analytics cannot infer missing draw counts. The PSI trend still compares
+the eligible score pool before sampling with its saved baseline.
 
 ## Design rationale
 

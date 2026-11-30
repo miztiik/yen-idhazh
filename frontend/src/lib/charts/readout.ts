@@ -713,8 +713,12 @@ export function markReadout(
 
 	const away = (event: FocusEvent) => {
 		if (event.relatedTarget instanceof Node && node.contains(event.relatedTarget)) return;
-		hover.hide();
-		select(null);
+		// Removing a focused plot can fire focusout during a render.
+		queueMicrotask(() => {
+			if (!node.isConnected || node.contains(node.ownerDocument.activeElement)) return;
+			hover.hide();
+			select(null);
+		});
 	};
 
 	const step = (event: KeyboardEvent) => {

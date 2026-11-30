@@ -11,7 +11,7 @@
 	import { judgeCutoffSweep, judgeZoneMatrix, SCORE_ZONES, type CutoffReading } from '$lib/console/judge-cutoff-evidence';
 	import { judgeScore } from '$lib/console/judge-draw';
 	import { judgeDecimal, judgeNumber, judgeShare } from '$lib/console/judge-observations';
-	import type { PairDay } from '$lib/console/judge-pair-evidence';
+	import { CLASSIFIED_OUTCOMES, type PairDay } from '$lib/console/judge-pair-evidence';
 	import type { Row } from '$lib/data/ledger';
 	import { longDate } from '$lib/format';
 	import { numberFormatter } from '$lib/number-format';
@@ -38,16 +38,19 @@
 	const reading = $derived(day?.state === 'ready' ? day : null);
 	const sweep = $derived(reading === null ? null : judgeCutoffSweep(reading.pairs));
 	const matrix = $derived(reading?.bounds ? judgeZoneMatrix(reading.pairs, reading.bounds) : null);
-	const headings = SCORE_ZONES.map((key) => ({ label: key.toUpperCase(), tone: `var(${OUTCOME_STYLE[key].token})` }));
-	const grid = $derived(matrix === null ? null : diagnosticGrid(headings, headings, SCORE_ZONES.map((judge) => {
+	const zoneLabels = { upper: 'At/above upper', middle: 'Between bounds', lower: 'Below lower' };
+	const rowHeads = CLASSIFIED_OUTCOMES.map((key) => ({ label: OUTCOME_STYLE[key].label }));
+	const columnHeads = SCORE_ZONES.map((key) => ({ label: zoneLabels[key] }));
+	const grid = $derived(matrix === null ? null : diagnosticGrid(rowHeads, columnHeads, CLASSIFIED_OUTCOMES.map((judge) => {
+		const outcome = OUTCOME_STYLE[judge];
 		const n = SCORE_ZONES.reduce((sum, zone) => sum + matrix.matrix[judge][zone], 0);
 		return SCORE_ZONES.map((zone) => {
 			const count = matrix.matrix[judge][zone];
 			const share = judgeShare(count, n, chart.number_format);
 			return {
-				text: exact(count), diagonal: judge === zone,
-				paint: n > 0 ? `color-mix(in oklab, var(${OUTCOME_STYLE[judge].token}) calc(${100 * count / n}% * var(--chart-spread-mix)), var(--color-surface))` : null,
-				facts: factsOf(`Judge ${judge.toUpperCase()} / score ${zone.toUpperCase()}`, [
+				text: exact(count), diagonal: judge === 'yes' && zone === 'upper' || judge === 'no' && zone === 'lower',
+				paint: n > 0 ? `color-mix(in oklab, var(${outcome.token}) calc(${100 * count / n}% * var(--chart-spread-mix)), var(--color-surface))` : null,
+				facts: factsOf(`${outcome.label} / ${zoneLabels[zone]}`, [
 					{ label: 'Count', value: exact(count) }, { label: 'Share of this judge outcome', value: share },
 					{ label: 'Row support', value: exact(n) }
 				], 'No pairs with this judge outcome.')
@@ -89,8 +92,8 @@
 			<h4>Judge outcome vs sampling score zone</h4>
 			<p data-comparison="Two-order judge outcome against sampling score zone.">Rows are judge outcomes. Columns are score zones from the saved pair thresholds.</p>
 			{#if grid !== null && matrix !== null && reading?.bounds}
-				<p>NO below {score(reading.bounds.lower)}; YES at or above {score(reading.bounds.upper)}; MAYBE between. Judge MAYBE includes
-					{exact(matrix.unclear)} agreed UNCLEAR and {exact(matrix.split)} split. {exact(matrix.refused)} refused excluded.</p>
+				<p>The lower bound is {score(reading.bounds.lower)} and the upper bound is {score(reading.bounds.upper)}.
+					{exact(matrix.refused)} refused pairs excluded.</p>
 				<DiagnosticGrid drawing={grid} name="judge-score-matrix" label="Judge outcomes by sampling score zone"
 					corner="Judge / score" labels maxShare={chart.readout_max_share} />
 			{:else}

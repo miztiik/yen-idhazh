@@ -3,7 +3,8 @@ import type { Row } from '../data/slice-shapes';
 import { drawBounds, judgeScore, SCORE_MAX, SCORE_MIN, type DrawBounds } from './judge-draw';
 import { judgeCount, matchesJudgeAttempt, verdictOf, type JudgeReading } from './judge-observations';
 
-export const PAIR_OUTCOMES = ['yes', 'no', 'unclear', 'split', 'refused'] as const;
+export const CLASSIFIED_OUTCOMES = ['yes', 'no', 'unclear', 'split'] as const;
+export const PAIR_OUTCOMES = [...CLASSIFIED_OUTCOMES, 'refused'] as const;
 export type PairOutcome = (typeof PAIR_OUTCOMES)[number];
 export type OutcomeCounts = Record<PairOutcome, number>;
 export type ClassifiedOutcome = Exclude<PairOutcome, 'refused'>;
@@ -100,10 +101,10 @@ export function outcomeTotal(counts: OutcomeCounts): number {
 export const MAX_ENTROPY_BITS = Math.log2(3);
 
 export function judgeEntropy({ yes, no, unclear, split }: OutcomeCounts): number | null {
-	const maybe = unclear + split;
-	const eligible = yes + no + maybe;
+	const unresolved = unclear + split;
+	const eligible = yes + no + unresolved;
 	if (!eligible) return null;
-	return [yes, maybe, no].reduce((bits, n) => {
+	return [yes, unresolved, no].reduce((bits, n) => {
 		const share = n / eligible;
 		return n ? bits - share * Math.log2(share) : bits;
 	}, 0);

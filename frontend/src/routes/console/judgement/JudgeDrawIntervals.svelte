@@ -32,7 +32,8 @@
 		const reading = judgeNumber(n);
 		return reading === null ? 'Not recorded' : number(reading, { si: false });
 	};
-	const tokens = [OUTCOME_STYLE.yes.token, OUTCOME_STYLE.no.token, OUTCOME_STYLE.maybe.token, OUTCOME_STYLE.missing.token];
+	const outcomes = DRAW_PARTS.map((part) => OUTCOME_STYLE[part]);
+	const tokens = outcomes.map(({ token }) => token);
 	const dates = $derived(calendar.map((date) => ({ date, ...drawOf(rows.get(date) ?? null) })));
 	const chosen = $derived(dates.find(({ date }) => date === selected));
 	const min = $derived(Math.min(...dates.flatMap(({ bounds, decided }) => [bounds?.lower, decided?.lower])
@@ -46,8 +47,8 @@
 			day.decided?.upper !== day.learned?.upper ? day.decided?.upper ?? null : null
 		],
 		slices: (day.slices ?? []).map((slice) => {
-			const { yes, no, unclear, split, refused, missing } = sliceParts(slice);
-			return { low: slice.low, high: slice.high, parts: [yes, no, unclear + split, refused + missing] };
+			const parts = sliceParts(slice);
+			return { low: slice.low, high: slice.high, parts: DRAW_PARTS.map((key) => parts[key]) };
 		})
 	})), frame(chartWidth(measured, knobs.chart_width), knobs.chart_height), SCORE_MIN, SCORE_MAX, chart.tick_density,
 		contextShare !== null && Number.isFinite(min) ? { focus: min, share: contextShare } : null));
@@ -84,8 +85,8 @@
 		data-model-rule="no" data-model-rule-name={name} data-model-rule-none="The draw does not compare summary settings.">
 		<p data-lede>Each upright spans the saved score range. The crossbar grows with the draw size and is split by outcome.</p>
 		<ul class="legend" aria-label="Interval plot legend">
-			{#each ['yes', 'no', 'maybe', 'missing'] as part, index (part)}
-				<li><span style:background="var({tokens[index]})" aria-hidden="true"></span>{['Agreed YES', 'Agreed NO', 'MAYBE: split or unclear', 'Refused or did not return'][index]}</li>
+			{#each outcomes as outcome (outcome.label)}
+				<li><span style:background="var({outcome.token})" aria-hidden="true"></span>{outcome.label}</li>
 			{/each}
 		</ul>
 		<p data-comparison="Sampling references against learned changes.">Dashed lower and solid upper lines are sampling references. Open diamonds mark changes to the learned bounds after review.</p>
@@ -108,9 +109,7 @@
 					<table aria-label="Exact slice counts">
 						<thead><tr><th scope="col">Score range</th><th scope="col">Drawn</th>
 							{#each columns as key (key)}
-								<th scope="col" style:color="var({OUTCOME_STYLE[key].token})">
-									{key === 'missing' ? 'No return' : key === 'split' ? 'Split' : key.toUpperCase()}
-								</th>
+								<th scope="col">{OUTCOME_STYLE[key].label}</th>
 							{/each}
 						</tr></thead>
 						<tbody>

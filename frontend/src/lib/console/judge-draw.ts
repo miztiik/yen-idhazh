@@ -91,11 +91,12 @@ export function drawCoverageByOutcome(summary: Row, detail: Row | null) {
 	if (drawn === null || returned === null || lost === null) return null;
 	const draw = drawOf(detail);
 	if (draw.slices !== null && draw.drawn === drawn && draw.returned === returned) {
-		const parts = { yes: 0, no: 0, maybe: 0, refused: 0, missing: lost, unclassified: 0 };
+		const parts = { yes: 0, no: 0, unclear: 0, split: 0, refused: 0, missing: lost, unclassified: 0 };
 		for (const { yes, no, split, unclear, refused } of draw.slices) {
 			parts.yes += yes;
 			parts.no += no;
-			parts.maybe += split + unclear;
+			parts.unclear += unclear;
+			parts.split += split;
 			parts.refused += refused;
 		}
 		return parts;
@@ -103,7 +104,7 @@ export function drawCoverageByOutcome(summary: Row, detail: Row | null) {
 	const { binary, judgeYes, fp, tn } = judgeCutoff(summary);
 	const known = binary !== null && binary <= returned && judgeYes !== null && fp !== null && tn !== null;
 	return {
-		yes: known ? judgeYes : null, no: known ? fp + tn : null, maybe: null, refused: null, missing: lost,
+		yes: known ? judgeYes : null, no: known ? fp + tn : null, unclear: null, split: null, refused: null, missing: lost,
 		unclassified: returned - (known ? binary : 0)
 	};
 }
