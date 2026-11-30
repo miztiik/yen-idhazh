@@ -36,6 +36,7 @@ from idhazh.contracts.story_similarity_threshold_history_row import (
     ThresholdHoldReason,
     ThresholdMoveLimit,
 )
+from idhazh.similarity.night_totals import end_columns, pool_sizes
 from idhazh.similarity.probability_diagnostics import _ece, probability_columns
 from idhazh.similarity.slices import merge_floor_grid
 from idhazh.similarity.threshold_evidence import evidence_days
@@ -101,6 +102,16 @@ class Run:
         assert row is not None
         self.history.append(row)
         return row
+
+
+def test_different_story_estimate_does_not_count_unclear() -> None:
+    rows = a_night_of_pairs([(0.40, "NO"), (0.41, "UNCLEAR")])
+
+    totals = end_columns(rows, pool_sizes((), rows))
+
+    assert totals["below_lower_pairs_available"] == 6
+    assert totals["below_lower_pairs_usable"] == 2
+    assert totals["below_lower_different_story_estimated"] == pytest.approx(3.0)
 
 
 @pytest.mark.parametrize(
