@@ -7,7 +7,7 @@ import type { DateStamp, LedgerName } from './slice-shapes';
 
 const LIVE_INDEX_FILE = 'index.json';
 
-/** Where one live daily Parquet file sits under `<prefix>/live/`. */
+/** Where one live daily Parquet file sits under `<prefix>/state/live/`. */
 export function liveDataPath(catalog: LedgerCatalog, ledger: LedgerName, covers: DateStamp): string {
 	const [year, month, day] = covers.split('-');
 	return `${catalog.require(ledger).prefix}/${year}/${month}/${day}.parquet`;
@@ -27,7 +27,7 @@ export function wantedLiveFile(
 	};
 }
 
-/** Read and validate `live/index.json` once per session, or `null` when absent (404). */
+/** Read and validate `state/live/index.json` once per session, or `null` when absent (404). */
 export async function readLiveIndexFrom(keeper: PageKeeper): Promise<LiveIndexReading | null> {
 	let bytes: Uint8Array | null;
 	try {
