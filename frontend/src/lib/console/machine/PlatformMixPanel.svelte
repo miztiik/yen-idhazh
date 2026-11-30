@@ -35,6 +35,7 @@
 		chart,
 		knobs,
 		jobs,
+		servingCovers,
 		servingState
 	}: {
 		/** The widest host universe keeps ordering and identity stable across presets. */
@@ -49,6 +50,7 @@
 		recording: boolean;
 		chart: ChartConfig;
 		jobs: readonly FleetJob[];
+		servingCovers: (day: string) => boolean;
 		servingState: PanelState;
 		knobs: Pick<
 			ConsoleConfig,
@@ -288,6 +290,8 @@
 												<span class="narrow-word" aria-hidden="true">Council speed: </span>
 												{#if servingNote !== null}
 													<span>{servingNote}</span>
+												{:else if line.councilSpeed.prefill === null && line.councilSpeed.generation === null && !servingCovers(view.days[open])}
+													<span>Serving record unavailable for this day.</span>
 												{:else}
 													<span>Prefill: {speedText(line.councilSpeed.prefill)}</span>
 													<span>Generation: {speedText(line.councilSpeed.generation)}</span>

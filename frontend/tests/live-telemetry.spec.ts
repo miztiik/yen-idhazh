@@ -223,6 +223,57 @@ test.describe('Opted-in panel handoff', () => {
 		return statSync(diskPath(root, monthPath)).size;
 	}
 
+	test('Hardware token history spans staged, bridged and live rows but withholds warnings after a file fails', async ({}, info) => {
+		const rowsForTokens = (date: string, input: number, run: number) => ({
+			date, run_id: `${date}-${run}`, input_tokens: input, output_tokens: 50, model_id: 'test-model',
+			model_quantisation: 'test-quantisation', n_ctx_configured: 2048, n_parallel: 1, n_threads: 2, n_batch: 8,
+			temperature: 0.25, label_budget_tokens: 32, summary_budget_tokens: 64, run_visual_decision: false
+		});
+		const roots = rootsFor(info.outputPath('token-history'));
+		const tokens = 'item-health';
+		await buildRows(roots.staged, tokens, [{ covers: stageDay, rows: [rowsForTokens(stageDay, 100, 1), rowsForTokens(stageDay, 100, 2)] }]);
+		await buildRows(roots.archive, tokens, [
+			{ covers: stageDay, rows: [rowsForTokens(stageDay, 100, 1)] },
+			{ covers: archiveDay, rows: [rowsForTokens(archiveDay, 100, 1)] }
+		]);
+		const current = rowsForTokens(liveDay, 500, 1);
+		const live = await writeLiveDay(roots.live, tokens, liveDay, [current]);
+		writeLiveManifest(roots.live, {
+			generated_at_utc: generated, max_tail_days: 7,
+			ledgers: { [tokens]: { compact_through: archiveDay, days: [live] } }
+		});
+		const options = { historyRuns: 2, minimumRuns: 2, multiplier: 3, settingsFrom: stageDay, settingsThrough: liveDay, changeDays: [] };
+		const assess = (result: { rows: readonly Record<string, unknown>[] }) => result.rows.find((row) =>
+			row.run_id === current.run_id && row.metric === 'total' && row.trace === 'read');
+		const complete = bind(roots);
+		try {
+			expect(await complete.reader.reach(tokens)).toMatchObject({ state: 'ok', through: liveDay });
+			const history = await complete.reader.tokenDeviations(stageDay, liveDay, options);
+			expect(assess(history)).toMatchObject({
+				value: 500, prior_count: 2, prior_last: `${archiveDay}-1`, warning: true, reason: null
+			});
+			expect(history.coverage?.served.map(({ source }) => source)).toEqual(['staged', 'archive', 'live']);
+			const settingsLag = await complete.reader.tokenDeviations(stageDay, liveDay, { ...options, settingsThrough: archiveDay });
+			expect(assess(settingsLag)).toMatchObject({ warning: null, reason: 'settings-unavailable' });
+		} finally {
+			await complete.release();
+		}
+
+		const archiveFile = diskPath(roots.archive, dataPath(configuredCatalog, tokens, 'daily', archiveDay));
+		writeFileSync(archiveFile, Buffer.alloc(statSync(archiveFile).size));
+		const partial = bind(roots);
+		try {
+			const { result } = await captureWarnings(() => partial.reader.tokenDeviations(stageDay, liveDay, options));
+			expect(result).toMatchObject({ state: 'ok', coverage: {
+				issues: [{ from: archiveDay, to: archiveDay, source: 'archive', reason: 'file-unreadable' }]
+			} });
+			expect(assess(result)).toMatchObject({ value: 500, warning: null, prior_count: null, reason: 'incomplete-history' });
+			expect(result.rows.some((row) => row.warning !== null)).toBe(false);
+		} finally {
+			await partial.release();
+		}
+	});
+
 	for (const failure of [null, 'archive', 'live', 'corrupt archive'] as const) {
 		test(failure ? `${failure} file failure after reach leaves only its own day unavailable`
 			: 'the canonical archive month bridges staged and live days without repeating either day', async ({}, info) => {

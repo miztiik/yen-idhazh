@@ -6,7 +6,8 @@ import { machineCounters } from './counters';
 import { finiteCell, nearestRank, qualifyingWork, referenceWork, typicalSeconds } from '../rates';
 import type { RankedInput } from '../../charts/d3/rankedList';
 import * as queries from '../queries/machine';
-import type { PanelQuery } from '../queries/window';
+import type { PanelQuery, Range } from '../queries/window';
+import type { Answer } from '../voices/record';
 
 export const PANEL_QUERIES: Readonly<Record<string, readonly PanelQuery[]>> = {
 	'slower-machines': [queries.slowerMachinesQuery],
@@ -40,6 +41,15 @@ export function shardCounts(rows: readonly Row[]): Map<string, number> {
 
 export function countersFrom(hosts: readonly Row[], items: readonly Row[], counts: readonly Row[]) {
 	return machineCounters(textRows(hosts), textRows(items), shardCounts(counts));
+}
+
+/** An indexed watermark or a partially read period is not proof of an absence. */
+export function coversHardwareDay(answer: Answer, range: Range | undefined, day: string): boolean {
+	if (answer === 'pending' || !('lostDays' in answer) || range === undefined || day < range.from || day > range.to ||
+		Object.keys(answer.setAside).some((period) => day.startsWith(period))) return false;
+	return answer.coverage !== undefined
+		? answer.coverage.served.some(({ from, to }) => day >= from && day <= to)
+		: day >= answer.first && answer.through !== null && day <= answer.through && !answer.lostDays.includes(day);
 }
 
 /** The cost join needs measured logical counts, not a fingerprint or private metadata. */

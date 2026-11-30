@@ -53,10 +53,11 @@ config fails the build rather than the page:
 
 ### Published-ledger panels anchor the window on the returned record
 
-Pipelines, Summaries, Voices and Hardware use declared native queries. Their common endpoint is the
-oldest available `through` among its ledgers. Each query clamps its first day
-to its own ledger's first day. Neither the browser clock nor the build clock
-supplies a data day. A reach that did not arrive supplies no day at all.
+Pipelines, Summaries, Voices and Hardware use declared native queries. Where
+records are joined, their common endpoint is the oldest available `through`
+among the required ledgers. Each query clamps its first day to its own
+ledger's first day. Neither the browser clock nor the build clock supplies a
+data day. A reach that did not arrive supplies no day at all.
 
 The [source disclosure](what-sits-above-every-console-route.md#run-completion-and-record-reach-are-different-dates)
 names the actual packed or published dates once per source span. A first frame
@@ -101,14 +102,19 @@ slice's first day; narrowing a preset does not claim that earlier records vanish
 Pipelines' `tail-trend` uses item-health alone, shared with the timeline and
 slowest ranking but using the selected preset rather than a newest-day snapshot.
 Unused host and dispatch-count records cannot backdate article-only readings.
-Hardware's `slower-on-same-work` keeps item-health alone, independently of its
-ordinary three-family native reach. Both queries
-clamp their start to item-health's own first day and name any different bounds once.
-The tail's settings markers still cover the full selected preset at its own
-endpoint; the fixed-work trend's rules follow its clamped query range.
-Neither route backshifts its other panels or adopts private published-day dates.
-Their selected-window labels belong to the persistent state frame, so waiting,
-quiet and unavailable records still name the chosen span without inventing dates.
+The tail's settings markers cover the full selected preset at its own
+endpoint. Its selected-window label belongs to the persistent state frame,
+so waiting, quiet and unavailable records still name the chosen span without
+inventing dates.
+
+[Hardware's item readings](console-machine.md#the-publication-boundary)
+follow live-aware item-health, while host mix follows the host record. The
+run count alone uses the shared item, host and shard-count dates. The newest
+memory reading uses the newest item day. Fixed-work settings markers use
+that panel's own clamped item window; the read/write assessment uses the
+widest configured item window regardless of the current preset. Optional
+host and serving evidence only enriches matching readings and does not
+choose an endpoint.
 
 The Summaries load carries the article and score readers' existing typed
 coverage into the private cards. Empty cards are quiet only when both records
