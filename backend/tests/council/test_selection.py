@@ -65,7 +65,7 @@ def test_judge_preset_is_independent_and_admission_binds_its_bytes(tmp_path: Pat
         effective = load_admitted_settings().models.summarizer
     assert window(effective.server) == 1024
     assert runtime_flags_spelling(effective.server)["-cram"] == "0"
-    assert settings.models.summarizer.server == other["summarizer"]["server"]
+    assert settings.models.summarizer.server == effective.server
     argv = server_argv(
         binary=Path("llama-server"), weights=Path("model.gguf"),
         model=effective, server=effective.server, port=8080,

@@ -21,14 +21,14 @@ the room, and that judge is the one case being heard in it today.
 At the same-story draw's cap of 150 pairs, judging both orders takes 300
 readings. An [earlier benchmark](../../reference/benchmarks/what-a-judge-pair-costs.md)
 put a serial draw at 3 hours 56 minutes at the measured average pair cost,
-longer than a shard's 175-minute work window. That benchmark does not measure the
+longer than the work window of 175 minutes at the time. It does not measure the
 current Qwen preset.
 
 **The same draw is split across eight shards instead of four.** When Qwen
 shards missed their work deadline, widening the split reduced the largest
 share of the full draw from 38 to 19 pairs without changing the model, draw,
-or 200-minute job limit. It costs up to four more runner starts per date. This
-reduces the work per shard; it does not guarantee that Qwen finishes within
+or then-current 200-minute job limit. It costs up to four more runner starts
+per date. This reduces the work per shard; it does not guarantee that Qwen finishes within
 the window. The [inference timeout](how-the-content-similarity-judge-follows-its-thresholds.md#design-rationale)
 is a separate per-request clock.
 
@@ -37,9 +37,9 @@ is a separate per-request clock.
 The repository-authored `config/llm_council_job_timeouts.json` sets
 `planning_timeout_minutes` and `collection_timeout_minutes`. Both default to
 30 minutes for the entire job, including checkout and installation, not just
-the application step. The judging shard still reads its separate 200-minute
-deadline from `config/llm_council.json`; it is not the planning or collection
-budget.
+the application step. Judging shards read their
+[own deadline](#the-clock-a-unit-stops-on-and-the-upload-that-runs-either-way)
+from `config/llm_council.json`; it is not the planning or collection budget.
 
 The `job_bounds` prerequisite checks out the workflow revision, names the run,
 and reads both bounds through `backend/utilities/shard_bound.py`. The shared
