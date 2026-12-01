@@ -119,7 +119,9 @@ test('the compaction grid keeps the full UTC window and clips milestones by writ
 	expect(view.lanes[0].cells[4]).toMatchObject({ state: 'written', text: '1 pack written' });
 	expect(view.lanes[2].cells[4]).toMatchObject({ state: 'written', draw: true });
 	const undated = compactActivity({ daily: { ...daily, undated: 1 } }, viewport, 7);
-	expect(undated.lanes[0].cells[0]).toMatchObject({ state: 'unavailable' });
+	expect(undated.lanes[0].cells[0]).toEqual({
+		state: 'unreported', text: 'Some packs have no recorded write date', draw: false
+	});
 	expect(undated.lanes[0].cells[4]).toMatchObject({ state: 'written' });
 	const narrow = { start: '2026-11-16', end: '2026-11-17' };
 	expect(compactActivity({ daily, monthly, yearly }, narrow, 2).monthly).toBeNull();

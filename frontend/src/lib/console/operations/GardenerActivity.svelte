@@ -14,10 +14,10 @@
 	import type { OperationReading, PackTracks } from './operation-reads.svelte';
 	import GardenerTaskReports from './GardenerTaskReports.svelte';
 
-	let { viewport, days, knobs, chart, tracks, reading, onRetryPacks }: {
+	let { viewport, days, knobs, chart, tracks, reading, retryingPacks, onRetryPacks }: {
 		viewport: TimeWindow | null; days: number; knobs: ConsoleConfig;
 		chart: Pick<ChartConfig, 'tick_density' | 'readout_max_share'>;
-		tracks: PackTracks; reading: OperationReading; onRetryPacks: () => void;
+		tracks: PackTracks; reading: OperationReading; retryingPacks: boolean; onRetryPacks: () => void;
 	} = $props();
 	const waitVisible = getContext<(() => boolean) | undefined>(chartWaitVisible) ?? (() => true);
 	let picked = $state<string | null>(null);
@@ -50,12 +50,6 @@
 				{#if view !== null}{@render calendar(view)}{/if}
 			</Reserved>
 		</div>
-				{#if notPacked.length > 0}
-					<p class="note">No packed history available: {notPacked.join(', ')}.</p>
-				{/if}
-				{#if undated > 0}
-					<p class="note">Write date not recorded for {undated} {undated === 1 ? 'pack' : 'packs'}.</p>
-				{/if}
 		{#if errors.length || COMPACT_PERIODS.some((period) => tracks[period]?.omitted)}
 			<details>
 				<summary>Incomplete pack evidence</summary>
@@ -65,7 +59,11 @@
 					{/each}
 					{#each errors as error (error.message)}<li>{error.message}</li>{/each}
 				</ul>
-				{#if errors.some((error) => error.retryable)}<button type="button" onclick={onRetryPacks}>Retry pack check</button>{/if}
+				{#if errors.some((error) => error.retryable)}
+					<button type="button" disabled={retryingPacks} onclick={onRetryPacks}>
+						{retryingPacks ? 'Checking packs...' : 'Retry pack check'}
+					</button>
+				{/if}
 			</details>
 		{/if}
 	</div>
@@ -100,6 +98,12 @@
 					density={chart.tick_density} maxShare={chart.readout_max_share} />
 			{/snippet}
 		</GardenerTaskReports>
+		{#if notPacked.length > 0}
+			<p class="note">No packed history available: {notPacked.join(', ')}.</p>
+		{/if}
+		{#if undated > 0}
+			<p class="note">Write date not recorded for {undated} {undated === 1 ? 'pack' : 'packs'}.</p>
+		{/if}
 		<p class="note">
 			<span class="legend"><i data-key="write"></i> Pack written</span>
 			{#each Object.entries(GARDENER_OUTCOME_LABELS) as [key, label] (key)}

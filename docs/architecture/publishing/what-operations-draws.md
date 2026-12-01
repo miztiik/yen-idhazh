@@ -91,9 +91,10 @@ reads consented indexes and prices the named file reads before opening them.
 It checks monthly and yearly evidence first and may shorten the daily read to
 fit the existing file and byte limits. A ledger with all three indexes absent
 has no packed history visible. A recognized planner pack without a write
-clock contributes no date marker and is counted as "Write date not recorded".
-A partially missing index set, a failed read, or invalid write metadata
-remains a warning alongside any verified writes. Retry is for failed reads.
+clock leaves otherwise unmarked days blank with a neutral readout, and is
+counted as "Write date not recorded". A partially missing index set, a failed
+read, or invalid write metadata remains a warning alongside any verified
+writes. Retry is for failed reads and keeps verified marks visible.
 A patterned day means evidence is incomplete; an outlined day means no write
 was found in the packs checked. Neither says the workflow did not run.
 Current indexes and footers cannot reconstruct packs removed by folding,
