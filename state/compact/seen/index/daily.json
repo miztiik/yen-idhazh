@@ -59,7 +59,8 @@
     {"bytes": 111536,"covers": "2026-11-25","rows": 2985},
     {"bytes": 103339,"covers": "2026-11-26","rows": 2747},
     {"bytes": 101540,"covers": "2026-11-27","rows": 2697},
-    {"bytes": 70782,"covers": "2026-11-28","rows": 1841}
+    {"bytes": 70782,"covers": "2026-11-28","rows": 1841},
+    {"bytes": 69693,"covers": "2026-11-29","rows": 1806}
   ],
   "ledger": "seen",
   "period": "daily",
