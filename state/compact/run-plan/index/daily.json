@@ -56,7 +56,8 @@
     {"bytes": 125549,"covers": "2026-11-25","rows": 8},
     {"bytes": 127926,"covers": "2026-11-26","rows": 9},
     {"bytes": 131063,"covers": "2026-11-27","rows": 8},
-    {"bytes": 93562,"covers": "2026-11-28","rows": 4}
+    {"bytes": 93562,"covers": "2026-11-28","rows": 4},
+    {"bytes": 133282,"covers": "2026-11-29","rows": 8}
   ],
   "ledger": "run-plan",
   "period": "daily",
