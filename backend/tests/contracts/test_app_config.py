@@ -26,6 +26,7 @@ from idhazh.contracts.knobs.finetune import FinetuneConfig
 from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.knobs.model_server import ModelServerConfig, is_loopback, resolve_base_url
 from idhazh.contracts.knobs.observability import LoggingConfig, ObservabilityConfig
+from idhazh.contracts.knobs.placement import SameStoryConfig
 from idhazh.contracts.knobs.retention import PAGES_HARD_CAP_MB, RetentionConfig
 from idhazh.contracts.knobs.similarity import SimilarityConfig
 from idhazh.contracts.knobs.summarize import SummarizeConfig
@@ -139,6 +140,18 @@ def test_legacy_summarize_config_uses_length_guide_defaults_and_rejects_inverted
     assert legacy.summarize.max_title_words == defaults.max_title_words
     with pytest.raises(ValidationError, match="max_sentences_per_paragraph"):
         SummarizeConfig(min_sentences_per_paragraph=4, max_sentences_per_paragraph=3)
+
+
+def test_legacy_same_story_config_defaults_member_floor_and_rejects_inverted_floor() -> None:
+    legacy = AppConfig.model_validate({
+        "version": "2026-11-30",
+        "models_file": "models/test.json",
+        "assemble": {"same_story": {"cosine_weight": 1.0, "floor_min": 0.85}},
+    })
+    assert legacy.assemble.same_story.member_floor_min is None
+    assert legacy.assemble.same_story.effective_member_floor == 0.85
+    with pytest.raises(ValidationError, match="member_floor_min"):
+        SameStoryConfig(floor_min=0.85, member_floor_min=0.86)
 
 
 def test_source_code_does_not_select_a_model_when_the_pointer_is_missing() -> None:

@@ -114,6 +114,7 @@ class AppConfig(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "additive; absent archive controls use defaults; "
+                "absent assemble.same_story.member_floor_min defaults to floor_min; "
                 "absent live telemetry ledger fields use the declared defaults; "
                 "absent summarize length-guide fields use the declared defaults; "
                 "absent visual evidence bounds use the declared defaults; "
@@ -131,6 +132,11 @@ class AppConfig(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-01",
+            change="Add member_floor_min to assemble.same_story for guarded centroid clustering.",
+            why="Absent member_floor_min defaults to floor_min.",
+        ),
+        ChangelogEntry(
             version="2026-11-30",
             change="Name the digest editorial classification instruction file.",
             why="Older configurations use the declared classification path by default.",
@@ -144,11 +150,6 @@ class AppConfig(Contract):
             version="2026-11-28",
             change="Add config-driven soft length and paragraph-band guides to summarize.",
             why="Absent summarize guide fields use the declared defaults.",
-        ),
-        ChangelogEntry(
-            version="2026-11-25",
-            change="Bound chart evidence passages and selectable source occurrences.",
-            why="Absent evidence bounds use the declared defaults.",
         ),
         ChangelogEntry(
             version="2026-09-28",

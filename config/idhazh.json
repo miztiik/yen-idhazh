@@ -3,7 +3,8 @@
     "group_identical_titles": true,
     "same_story": {
       "cosine_weight": 1.0,
-      "floor_min": 0.85
+      "floor_min": 0.85,
+      "member_floor_min": 0.82
     },
     "same_story_window_hours": 36.0
   },
@@ -398,7 +399,7 @@
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark"
   },
-  "version": "2026-11-30",
+  "version": "2026-12-01",
   "visuals": {
     "asset_base_url": "",
     "downgrade_enabled": false,

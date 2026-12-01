@@ -77,16 +77,34 @@ class SameStoryConfig(Model):
         ge=0.0,
         le=1.0,
         description=(
-            "The minimum score for two items to qualify as one story by score. "
-            "EVERY pair inside a group has to qualify, by score or by the headline "
-            "rule - not only each item against the one it joined. On the same "
-            "0-to-1 scale as the cosine. The publication floor is set in config/idhazh.json; "
-            "this default applies only when the setting is absent. Raising the floor "
-            "risks leaving duplicates apart; lowering it risks grouping different "
-            "stories. The original floor and the hand-marked pair scores are recorded "
-            "in docs/architecture/publishing/autotune-content-similarity.md."
+            "The minimum score for two items to start a cluster, or for a later "
+            "item to join an existing cluster by centroid similarity. On the same "
+            "0-to-1 scale as the cosine. The publication floor is set in "
+            "config/idhazh.json; this default applies only when the setting is "
+            "absent. Raising the floor risks leaving duplicates apart; lowering "
+            "it risks clustering different stories. The original floor and the "
+            "hand-marked pair scores are recorded in "
+            "docs/architecture/publishing/autotune-content-similarity.md."
         ),
     )
+    member_floor_min: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "The minimum pairwise score a candidate item must reach against EVERY "
+            "current member of a multi-item cluster before centroid similarity can "
+            "attach it. Null defaults to floor_min, which restores strict all-pairs "
+            "clustering. Setting this below floor_min lets multi-outlet coverage "
+            "consolidate around a cluster centroid while still blocking drift and "
+            "bridge chaining. Must be at or below floor_min."
+        ),
+    )
+
+    @property
+    def effective_member_floor(self) -> float:
+        """The pairwise floor enforced against every member of a cluster."""
+        return self.floor_min if self.member_floor_min is None else self.member_floor_min
 
     @model_validator(mode="after")
     def _the_cosine_carries_the_whole_score(self) -> Self:
@@ -106,6 +124,11 @@ class SameStoryConfig(Model):
                 f"cosine_weight is {self.cosine_weight}, and the cosine is the whole "
                 "same_story score, so it is 1.0. The term runs 0 to 1, and the weight "
                 "is what keeps the score on the same scale as floor_min"
+            )
+        if self.member_floor_min is not None and self.member_floor_min > self.floor_min:
+            raise ValueError(
+                f"member_floor_min ({self.member_floor_min}) cannot exceed "
+                f"floor_min ({self.floor_min})"
             )
         return self
 

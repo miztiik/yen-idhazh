@@ -322,6 +322,10 @@ def vector_norm(vector: array[int]) -> float:
     return math.sqrt(sum(value * value for value in vector)) or 1.0
 
 
+def _unit_vector(vector: array[int], norm: float) -> array[float]:
+    return array("d", (value / norm for value in vector))
+
+
 def cosine_int8(
     left: array[int], right: array[int], *, left_norm: float, right_norm: float
 ) -> float:
@@ -334,6 +338,13 @@ def cosine_int8(
     """
     dot: int = sum(map(mul, left, right))
     return dot / (left_norm * right_norm)
+
+
+def _cosine_centroid(
+    centroid_sum: array[float], centroid_norm: float, unit: array[float]
+) -> float:
+    dot: float = sum(map(mul, centroid_sum, unit))
+    return dot / centroid_norm
 
 
 def _strength_order(item: DigestItem) -> tuple[float, float, int, str]:
@@ -601,6 +612,9 @@ class _DayScoring:
     norms: Mapping[str, float]
     keys: Mapping[str, StoryKey]
     knobs: SameStoryConfig
+    #: Unit-normalised vectors for incremental cluster centroids, built once per
+    #: item beside `vectors`.
+    unit_vectors: Mapping[str, array[float]] = MappingProxyType({})
     #: Every story the block covers, today's and the window's, by id. Here
     #: rather than rebuilt by each caller because the masthead a pair crosses is
     #: read off the item and not off the id.
@@ -671,27 +685,90 @@ def _pair_terms(left: str, right: str, day: _DayScoring) -> _Terms | None:
     return _Terms(cosine=cosine, headline=headline, score=score)
 
 
-def _group_fit(cluster: Sequence[str], item_id: str, day: _DayScoring) -> float | None:
-    """How well this item fits the whole group, or nothing if it does not.
+#: Floating-point tolerance on the fast centroid pre-check so an exact-boundary
+#: strict cluster is never pruned before pairwise verification.
+_CENTROID_TOLERANCE: Final = 1e-9
 
-    Every pair inside a group clears the floor, not only each item against the
-    one it joined. Single-link grouping chains - A is the same story as B and B
-    as C, while A and C are two different stories - and a chained group is
-    exactly the false merge this pass may not make. The all-pairs rule is what
-    holds once there are two ways in: a shared headline is transitive on its
-    own and a score is not, so their union is not either, and single-link over
-    that union would chain through whichever of the two happened to fire.
 
-    One refused pair refuses the whole group, which is the same rule as the
-    floor and for the same reason.
+@dataclass(slots=True)
+class _Cluster:
+    """One active story cluster with its running unit-vector centroid."""
+
+    members: list[str]
+    centroid_sum: array[float]
+    centroid_norm: float
+    headline_shapes: set[str]
+
+    @classmethod
+    def seed(cls, item_id: str, day: _DayScoring) -> _Cluster:
+        key = day.keys.get(item_id)
+        return cls(
+            members=[item_id],
+            centroid_sum=array("d", day.unit_vectors[item_id]),
+            centroid_norm=1.0,
+            headline_shapes={key.shape} if key is not None else set(),
+        )
+
+    def add(self, item_id: str, day: _DayScoring) -> None:
+        self.members.append(item_id)
+        unit = day.unit_vectors[item_id]
+        for index, value in enumerate(unit):
+            self.centroid_sum[index] += value
+        self.centroid_norm = math.sqrt(sum(value * value for value in self.centroid_sum)) or 1.0
+        key = day.keys.get(item_id)
+        if key is not None:
+            self.headline_shapes.add(key.shape)
+
+
+def _cluster_fit(cluster: _Cluster, item_id: str, day: _DayScoring) -> float | None:
+    """How well this item fits the cluster, or nothing if it does not.
+
+    Single-member clusters use the pairwise score directly. Larger clusters use
+    guarded centroid attachment: the candidate must clear `same_story.floor_min`
+    against the cluster's unit-vector centroid (or match every member by reduced
+    headline, or clear `floor_min` against every member) AND clear
+    `same_story.effective_member_floor` with no hard veto against EVERY current
+    member.
+
+    Enforcing the member floor and hard vetoes against every member prevents
+    centroid drift and bridge chaining while letting multi-outlet coverage of
+    one story consolidate into a single cluster. Setting `member_floor_min`
+    equal to `floor_min` restores strict all-pairs clustering.
     """
+    floor = day.knobs.floor_min
+    if len(cluster.members) == 1:
+        terms = _pair_terms(item_id, cluster.members[0], day)
+        if terms is None or terms.score < floor:
+            return None
+        return terms.score
+
+    member_floor = day.knobs.effective_member_floor
+    centroid_score = day.knobs.cosine_weight * _cosine_centroid(
+        cluster.centroid_sum,
+        cluster.centroid_norm,
+        day.unit_vectors[item_id],
+    )
+    key = day.keys.get(item_id)
+    may_match_headline = key is not None and key.shape in cluster.headline_shapes
+    if centroid_score < floor - _CENTROID_TOLERANCE and not may_match_headline:
+        return None
+
     weakest = 1.0
-    for member in cluster:
+    all_headlines = True
+    for member in cluster.members:
         terms = _pair_terms(item_id, member, day)
-        if terms is None or terms.score < day.knobs.floor_min:
+        if terms is None or terms.score < member_floor:
             return None
         weakest = min(weakest, terms.score)
-    return weakest
+        all_headlines = all_headlines and terms.headline
+
+    if all_headlines:
+        return 1.0
+    if centroid_score >= floor:
+        return centroid_score
+    if weakest >= floor:
+        return weakest
+    return None
 
 
 def _log_groups(clusters: Sequence[Sequence[str]], day: _DayScoring) -> None:
@@ -815,6 +892,7 @@ def _day_scoring(
                 keys[item_id] = key
     vectors: dict[str, array[int]] = {}
     norms: dict[str, float] = {}
+    unit_vectors: dict[str, array[float]] = {}
     for date, _block, block_vectors in blocks:
         if block_vectors is None:
             continue
@@ -832,10 +910,12 @@ def _day_scoring(
                 continue
             vectors[item_id] = array("b", raw)
             norms[item_id] = vector_norm(vectors[item_id])
+            unit_vectors[item_id] = _unit_vector(vectors[item_id], norms[item_id])
 
     return _DayScoring(
         vectors=vectors,
         norms=norms,
+        unit_vectors=unit_vectors,
         keys=keys,
         knobs=same_story or SameStoryConfig(),
         by_id=by_id,
@@ -922,14 +1002,22 @@ def collapse_same_story(
 
     **Only distinct canonical article URLs are eligible**, including across days.
     Repeated placements keep their ids and published order, but cannot corroborate
-    each other or join the same all-pairs group.
+    each other or join the same cluster.
 
     **Three steps score an eligible pair, and the order is the rule.** A clash of
     numbers inside two otherwise identical headlines refuses the pair outright. Two
     headlines that reduce identically are one story. Everything else is scored
     by `same_story`, a weighted sum of terms that each run 0 to 1 and whose
-    weights sum to 1.0, against `same_story.floor_min`. Either way **every pair
-    inside a group has to clear the floor**.
+    weights sum to 1.0, against `same_story.floor_min`.
+
+    **Multi-item clusters use guarded centroid attachment.** A candidate joins a
+    single-member seed when the pair reaches `same_story.floor_min`. For an
+    existing multi-item cluster, the candidate must reach `same_story.floor_min`
+    against the cluster's unit-vector centroid (or match every member by reduced
+    headline, or clear `same_story.floor_min` against every member) AND clear
+    `same_story.effective_member_floor` with no hard veto against every current
+    member. Setting `member_floor_min` equal to `floor_min` (or omitting it)
+    restores strict all-pairs clustering.
 
     The headline is the load-bearing evidence rather than the vector: the
     vector is built from `title. summary`, the summary is our own prose about
@@ -996,43 +1084,47 @@ def collapse_same_story(
         return list(items)
     by_id, day_of = day.by_id, day.day_of
 
-    # Every story from an earlier day starts as a group of its own, and nothing
-    # ever joins two of those together. A published day is finished: this pass
-    # may read it to place today's stories against it, and may not re-decide
-    # what it already grouped.
-    clusters: list[list[str]] = [
-        [held.item_id]
+    # Every story from an earlier day starts as a cluster of its own, and
+    # nothing ever joins two of those together. A published day is finished:
+    # this pass may read it to place today's stories against it, and may not
+    # re-decide what it already clustered.
+    active: list[_Cluster] = [
+        _Cluster.seed(held.item_id, day)
         for held in sorted((by_id[item_id] for item_id in day.earlier), key=_strength_order)
     ]
     for item in sorted((one for one in items if one.item_id in day.vectors), key=_strength_order):
-        joined: list[str] | None = None
+        joined: _Cluster | None = None
         best = knobs.floor_min
-        for cluster in clusters:
-            # A group is across outlets, so one outlet's second piece never
-            # forms a group on its own and never joins a group it is alone in.
-            if all(outlet_of(by_id[member]) == outlet_of(item) for member in cluster):
+        for cluster in active:
+            # A cluster is across outlets, so one outlet's second piece never
+            # forms a cluster on its own and never joins a cluster it is alone in.
+            if all(outlet_of(by_id[member]) == outlet_of(item) for member in cluster.members):
                 continue
-            fit = _group_fit(cluster, item.item_id, day)
-            # `>` after the first candidate, so a tie goes to the group that
+            fit = _cluster_fit(cluster, item.item_id, day)
+            # `>` after the first candidate, so a tie goes to the cluster that
             # formed first - which is the one built round the stronger story,
             # because the walk is in strength order.
             if fit is not None and (joined is None or fit > best):
                 joined, best = cluster, fit
         if joined is None:
-            clusters.append([item.item_id])
+            active.append(_Cluster.seed(item.item_id, day))
         else:
-            joined.append(item.item_id)
+            joined.add(item.item_id, day)
 
-    # An earlier story nothing joined is not a group; it is yesterday's page.
-    clusters = [cluster for cluster in clusters if len(cluster) > 1 or cluster[0] in today]
+    # An earlier story nothing joined is not a cluster; it is yesterday's page.
+    clusters = [
+        cluster.members
+        for cluster in active
+        if len(cluster.members) > 1 or cluster.members[0] in today
+    ]
     _log_groups(clusters, day)
 
     keeper: dict[str, str | None] = {}
     covered: dict[str, int] = {}
     ran_earlier: dict[str, tuple[EarlierStory, ...]] = {}
-    for cluster in clusters:
-        mine = [member for member in cluster if member in today]
-        before = [member for member in cluster if member not in today]
+    for members in clusters:
+        mine = [member for member in members if member in today]
+        before = [member for member in members if member not in today]
         outlets = {outlet_of(by_id[member]) for member in mine}
         for position, member in enumerate(mine):
             # The anchor is this day's strongest telling and never an earlier

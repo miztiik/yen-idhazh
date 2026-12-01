@@ -3,7 +3,8 @@
     "group_identical_titles": false,
     "same_story": {
       "cosine_weight": 1.0,
-      "floor_min": 0.91
+      "floor_min": 0.91,
+      "member_floor_min": 0.86
     },
     "same_story_window_hours": 18.0
   },
