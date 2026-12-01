@@ -2,10 +2,10 @@
   "coverage": [],
   "entries": [
     {"bytes": 57213,"covers": "2026-11-15","rows": 1},
-    {"bytes": 26427,"covers": "2026-11-16","rows": 1},
-    {"bytes": 26480,"covers": "2026-11-17","rows": 1},
-    {"bytes": 26491,"covers": "2026-11-18","rows": 1},
-    {"bytes": 26480,"covers": "2026-11-19","rows": 1},
+    {"bytes": 70694,"covers": "2026-11-16","rows": 2},
+    {"bytes": 71870,"covers": "2026-11-17","rows": 2},
+    {"bytes": 71290,"covers": "2026-11-18","rows": 2},
+    {"bytes": 73378,"covers": "2026-11-19","rows": 2},
     {"bytes": 35132,"covers": "2026-11-20","rows": 1},
     {"bytes": 55986,"covers": "2026-11-21","rows": 1},
     {"bytes": 59869,"covers": "2026-11-22","rows": 1},
@@ -14,7 +14,8 @@
     {"bytes": 64860,"covers": "2026-11-25","rows": 1},
     {"bytes": 67095,"covers": "2026-11-26","rows": 2},
     {"bytes": 55295,"covers": "2026-11-27","rows": 1},
-    {"bytes": 56087,"covers": "2026-11-28","rows": 1}
+    {"bytes": 56087,"covers": "2026-11-28","rows": 1},
+    {"bytes": 79927,"covers": "2026-11-29","rows": 3}
   ],
   "ledger": "threshold-history",
   "period": "daily",
