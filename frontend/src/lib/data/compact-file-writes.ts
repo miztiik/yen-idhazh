@@ -1,10 +1,10 @@
-/** Read dated writes for bounded, consented compact periods through the query keeper. */
+/** Check write evidence for bounded, consented compact periods through the query keeper. */
 import { preflight } from './ask-reader';
 import { COMPACT_PERIODS, compactPeriods, type CompactEntry, type CompactIndex, type Period } from './compact-index';
 import { compactWriteFooter, type CompactWrite } from './compact-write-footer';
 import type { PageKeeper, WantedFile } from './page-keeper';
 import { coveredDays, firstNamed, namesFile, newestNamed } from './slice';
-import { dataPath, dataVersion, explainRefusal, explainShortfall, readIndexFrom } from './slice-reader';
+import { dataPath, dataVersion, explainRefusal, explainShortfall, readIndexSet } from './slice-reader';
 import { isDay, SliceRequestError, type LedgerName } from './slice-shapes';
 import { siteKeepsFrom } from './site-window';
 
@@ -13,12 +13,16 @@ export interface CompactWriteRequest extends Limits { days: number; presets: rea
 interface Member { ledger: LedgerName; period: Period; entry: CompactEntry }
 interface Span { ledger: LedgerName; from: string; to: string }
 type Indexes = Record<Period, CompactIndex | null>;
+interface PackIssue { message: string; retryable: boolean }
+type PackCheck = CompactWrite | 'undated' | PackIssue;
 
 export interface CompactWriteTrack {
 	period: Period;
 	candidates: number;
 	writes: CompactWrite[];
-	issues: string[];
+	undated: number;
+	notPacked: LedgerName[];
+	issues: PackIssue[];
 	spans: Span[];
 	days: number;
 	omitted: boolean;
@@ -41,21 +45,26 @@ function allowed(keeper: PageKeeper, ledger: LedgerName) {
 }
 
 async function ledgerIndexes(keeper: PageKeeper, ledger: LedgerName) {
-	const issues: Partial<Record<Period, string>> = {};
-	async function index(period: Period) {
-		const reading = await readIndexFrom(keeper, ledger, period);
-		if (reading !== null && 'index' in reading) return reading.index;
-		const issue = reading === null ? `${period} index is not published` : explainRefusal(period, reading.refused);
-		issues[period] = `${ledger}: ${issue}.`;
-		keeper.warn(`[ledger] ${issues[period]}`);
-		return null;
+	const { readings, notPacked } = await readIndexSet(keeper, ledger);
+	const indexes: Indexes = { daily: null, monthly: null, yearly: null };
+	const issues: Partial<Record<Period, PackIssue>> = {};
+	for (const { period, reading } of readings) {
+		if (reading !== null && 'index' in reading) {
+			indexes[period] = reading.index;
+		} else if (!notPacked) {
+			const why = reading === null ? `${period}.json is missing from the compact indexes` : explainRefusal(period, reading.refused);
+			const message = `${ledger}: ${why}.`;
+			issues[period] = { message, retryable: reading?.fetchFailed === true };
+			keeper.warn(`[ledger] ${message}`);
+		}
 	}
-	const [daily, monthly, yearly] = await Promise.all(COMPACT_PERIODS.map(index));
-	const indexes: Indexes = { daily, monthly, yearly };
-	const entries = COMPACT_PERIODS.map((period) => indexes[period] === null ? [] : compactPeriods(indexes[period]!));
+	const entries = COMPACT_PERIODS.map((period) => {
+		const index = indexes[period];
+		return index === null ? [] : compactPeriods(index);
+	});
 	const through = newestNamed(entries[0], entries[1], entries[2]);
 	const first = through === null ? null : firstNamed(entries[0], entries[1], entries[2]);
-	return { ledger, indexes, issues, first, through };
+	return { ledger, indexes, issues, first, through, notPacked };
 }
 
 type LedgerIndexes = Awaited<ReturnType<typeof ledgerIndexes>>;
@@ -63,7 +72,7 @@ type LedgerIndexes = Awaited<ReturnType<typeof ledgerIndexes>>;
 function candidates(inventory: readonly LedgerIndexes[], period: Period, days: number) {
 	const items: Member[] = [];
 	const spans: Span[] = [];
-	const issues: string[] = [];
+	const issues: PackIssue[] = [];
 	for (const held of inventory) {
 		const { ledger, first, through } = held;
 		const index = held.indexes[period];
@@ -109,29 +118,30 @@ function checkLimits(limits: Limits) {
 }
 
 export function compactWriteReader(keeper: PageKeeper, rangeOnly: boolean) {
-	const held = new Map<string, Promise<CompactWrite | string>>();
+	const held = new Map<string, Promise<PackCheck>>();
 
-	async function read(member: Member, file: WantedFile): Promise<CompactWrite | string> {
-		const report = (why: string) => {
-			const note = `${member.ledger} ${member.entry.covers}: ${why}.`;
-			keeper.warn(`[ledger] ${note}`);
-			return note;
+	async function read(member: Member, file: WantedFile): Promise<PackCheck> {
+		const report = (why: string, retryable = false): PackIssue => {
+			const message = `${member.ledger} ${member.entry.covers}: ${why}.`;
+			keeper.warn(`[ledger] ${message}`);
+			return { message, retryable };
 		};
 		try {
 			const result = await keeper.hold([file], rangeOnly);
 			if ('failed' in result) return report(result.shortfall.reason === 'absent'
-				? 'the indexed compact file is missing' : explainShortfall(file, result.shortfall));
+				? `${file.path} is missing` : explainShortfall(file, result.shortfall), result.shortfall.reason === 'fetch');
 			try {
+				const planner = keeper.catalog.require(member.ledger).prefix.startsWith('feed-ingest-plan/');
 				const write = await compactWriteFooter(result.engine, result.names[0], {
 					ledger: member.ledger, period: member.period, covers: member.entry.covers,
 					rows: member.entry.rows, bytes: member.entry.bytes
-				});
-				return write ?? report('the footer does not establish a dated Gardener write');
+				}, planner);
+				return write ?? report(`${file.path} has invalid write metadata`);
 			} finally {
 				await result.done();
 			}
 		} catch (error) {
-			return report(`the compact footer could not be read (${error instanceof Error ? error.message : String(error)})`);
+			return report(`${file.path} could not be read (${error instanceof Error ? error.message : String(error)})`, true);
 		}
 	}
 
@@ -145,7 +155,7 @@ export function compactWriteReader(keeper: PageKeeper, rangeOnly: boolean) {
 		const answer = read(member, { path, version, bytes: entry.bytes, byRange: rangeOnly });
 		held.set(key, answer);
 		void answer.then((value) => {
-			if (typeof value === 'string') held.delete(key);
+			if (value !== 'undated' && 'retryable' in value && value.retryable) held.delete(key);
 		});
 		return answer;
 	}
@@ -157,14 +167,25 @@ export function compactWriteReader(keeper: PageKeeper, rangeOnly: boolean) {
 		}
 		const ledgers = keeper.catalog.entries.filter((entry) => allowed(keeper, entry.name));
 		const planned = Promise.all(ledgers.map(({ name }) => ledgerIndexes(keeper, name)))
-			.then((inventory) => planWrites(inventory, request));
+			.then((inventory) => ({
+				plans: planWrites(inventory, request),
+				notPacked: inventory.filter((item) => item.notPacked).map((item) => item.ledger)
+			}));
 		async function track(period: Period): Promise<CompactWriteTrack> {
-			const plan = (await planned)[period];
+			const { plans, notPacked } = await planned;
+			const plan = plans[period];
 			const answers = plan.omitted ? [] : await Promise.all(plan.items.map(inspect));
+			const writes: CompactWrite[] = [];
+			const issues = [...plan.issues];
+			let undated = 0;
+			for (const answer of answers) {
+				if (answer === 'undated') undated += 1;
+				else if ('retryable' in answer) issues.push(answer);
+				else writes.push(answer);
+			}
 			return {
 				period, candidates: plan.items.length, days: plan.days, spans: plan.omitted ? [] : plan.spans, omitted: plan.omitted,
-				writes: answers.filter((answer): answer is CompactWrite => typeof answer !== 'string'),
-				issues: [...plan.issues, ...answers.filter((answer): answer is string => typeof answer === 'string')]
+				writes, undated, notPacked, issues
 			};
 		}
 		return { daily: track('daily'), monthly: track('monthly'), yearly: track('yearly') };
@@ -183,7 +204,7 @@ export function compactWriteReader(keeper: PageKeeper, rangeOnly: boolean) {
 			const member = { ledger, period: grain, entry };
 			if (price([member], limits) !== null) return { state: 'unavailable' };
 			const write = await inspect(member);
-			return { state: 'packed', entry, write: typeof write === 'string' ? null : write };
+			return { state: 'packed', entry, write: write === 'undated' || 'retryable' in write ? null : write };
 		}
 		const year = day.slice(0, 4);
 		const expired = indexes.yearly?.expired_through;

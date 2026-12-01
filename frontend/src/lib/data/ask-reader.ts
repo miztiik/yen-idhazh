@@ -1,13 +1,13 @@
 /** How does a written question read one session's consented compact and live ledgers? */
 
-import { COMPACT_PERIODS, compactPeriods, type CompactEntry, type Period } from './compact-index';
+import { compactPeriods, type CompactEntry, type Period } from './compact-index';
 import type { LedgerCatalog } from './ledger-catalog';
 import { explainLiveRefusal, liveDataVersion, type LiveDayEntry, type LiveIndex, type LiveLedgerRecord } from './live-index';
 import { liveDataPath, readLiveIndexFrom } from './live-overlay';
 import type { FileShortfall, Holding, PageKeeper, WantedFile } from './page-keeper';
 import { appendSpan, coveredDays, coveredSpans, filesFor, firstNamed, newestFile, newestNamed } from './slice';
 import { listOf, type QueryEngine } from './slice-query';
-import { dataPath, dataVersion, explainRefusal, explainShortfall, indexPath, ledgerFolder, LOG_PREFIX, readIndexFrom } from './slice-reader';
+import { dataPath, dataVersion, explainRefusal, explainShortfall, indexPath, ledgerFolder, LOG_PREFIX, readIndexSet } from './slice-reader';
 import { checkStatement, statementKind } from './statement';
 import { isDay, type AskOptions, type AskRefusal, type AskResult, type Column, type CutDays, type DateStamp, type DaySpan, type LedgerName, type QuestionCoverage, type Row, type SetAsideFiles, type SpanCost, type SpanGap } from './slice-shapes';
 
@@ -77,23 +77,14 @@ export async function createOwnedView(engine: QueryEngine, ledger: LedgerName, s
 
 /** All three absent means not packed; any partial or invalid set is a failure. */
 export async function readIndexes(keeper: PageKeeper, ledger: LedgerName): Promise<Indexes | IndexFailure> {
-	const readings = await Promise.all(COMPACT_PERIODS.map(async (period) => {
-		try { return { period, reading: await readIndexFrom(keeper, ledger, period) }; }
-		catch (error) { return { period, error }; }
-	}));
-	const allAbsent = readings.every((one) => 'reading' in one && one.reading === null);
-	for (const one of readings) {
-		const path = indexPath(keeper.catalog, ledger, one.period);
-		if ('error' in one) return { failed: one.period, absent: false, refusal: `${path}: ${String(one.error)}` };
-		if (one.reading === null) return { failed: one.period, absent: allAbsent, refusal: `${path} is not there` };
-		if ('refused' in one.reading) return { failed: one.period, absent: false, refusal: `${path}: ${explainRefusal(one.period, one.reading.refused)}` };
-	}
+	const { readings, notPacked } = await readIndexSet(keeper, ledger);
 	const indexes: Indexes = { daily: [], monthly: [], yearly: [], expiredThrough: null };
-	for (const one of readings) {
-		if (one.reading != null && 'index' in one.reading) {
-			indexes[one.period] = compactPeriods(one.reading.index);
-			if (one.period === 'yearly') indexes.expiredThrough = one.reading.index.expired_through ?? null;
-		}
+	for (const { period, reading } of readings) {
+		const path = indexPath(keeper.catalog, ledger, period);
+		if (reading === null) return { failed: period, absent: notPacked, refusal: `${path} is not there` };
+		if ('refused' in reading) return { failed: period, absent: false, refusal: `${path}: ${explainRefusal(period, reading.refused)}` };
+		indexes[period] = compactPeriods(reading.index);
+		if (period === 'yearly') indexes.expiredThrough = reading.index.expired_through ?? null;
 	}
 	return indexes;
 }

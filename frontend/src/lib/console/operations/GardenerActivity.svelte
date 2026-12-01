@@ -14,10 +14,10 @@
 	import type { OperationReading, PackTracks } from './operation-reads.svelte';
 	import GardenerTaskReports from './GardenerTaskReports.svelte';
 
-	let { viewport, days, knobs, chart, tracks, reading, onRetryPacks }: {
+	let { viewport, days, knobs, chart, tracks, reading, retryingPacks, onRetryPacks }: {
 		viewport: TimeWindow | null; days: number; knobs: ConsoleConfig;
 		chart: Pick<ChartConfig, 'tick_density' | 'readout_max_share'>;
-		tracks: PackTracks; reading: OperationReading; onRetryPacks: () => void;
+		tracks: PackTracks; reading: OperationReading; retryingPacks: boolean; onRetryPacks: () => void;
 	} = $props();
 	const waitVisible = getContext<(() => boolean) | undefined>(chartWaitVisible) ?? (() => true);
 	let picked = $state<string | null>(null);
@@ -26,6 +26,8 @@
 	const selected = $derived(view?.byDay.get(chosen) ?? []);
 	const latest = $derived(selected[0] ?? (picked === null || picked !== chosen ? view?.latest ?? null : null));
 	const limited = $derived(tracks.daily !== undefined && !tracks.daily.omitted && tracks.daily.days < days);
+	const notPacked = $derived([...new Set(COMPACT_PERIODS.flatMap((period) => tracks[period]?.notPacked ?? []))]);
+	const undated = $derived(COMPACT_PERIODS.reduce((count, period) => count + (tracks[period]?.undated ?? 0), 0));
 	const errors = $derived(COMPACT_PERIODS.flatMap((period) => tracks[period]?.issues ?? []));
 	const waiting = $derived(gardenerWait(tracks, reading.answer, view));
 	const pending = $derived(view === null || waiting.reserve);
@@ -55,9 +57,13 @@
 					{#each COMPACT_PERIODS.filter((period) => tracks[period]?.omitted) as period (period)}
 						<li>{PERIOD_LABEL[period]} files exceed the read limit.</li>
 					{/each}
-					{#each errors as error (error)}<li>{error}</li>{/each}
+					{#each errors as error (error.message)}<li>{error.message}</li>{/each}
 				</ul>
-				{#if errors.length}<button type="button" onclick={onRetryPacks}>Retry pack check</button>{/if}
+				{#if errors.some((error) => error.retryable)}
+					<button type="button" disabled={retryingPacks} onclick={onRetryPacks}>
+						{retryingPacks ? 'Checking packs...' : 'Retry pack check'}
+					</button>
+				{/if}
 			</details>
 		{/if}
 	</div>
@@ -70,11 +76,13 @@
 					<span class="written" aria-hidden="true"></span>
 					<strong>Latest monthly write:</strong> <time datetime={writeInstant(view.monthly)}>{utcTime(writeInstant(view.monthly))}</time>
 					<span>{view.monthlyGroup.length} {view.monthlyGroup.length === 1 ? 'pack' : 'packs'} for {periodLabel('monthly', view.monthly.covers)}</span>
+					{#if view.monthly.job === 'operator'}<span>Manual compaction</span>{/if}
 				</p>
 			{/if}
 			{#if latest}
 				<dl class="receipt" data-pack-receipt>
 					<dt>{latest.ledger} <time datetime={writeInstant(latest)}>{utcTime(writeInstant(latest))}</time></dt>
+					{#if latest.job === 'operator'}<dd>Manual compaction</dd>{/if}
 					<dd>Covers {periodLabel(latest.period, latest.covers)}</dd>
 					<dd>{latest.rows.toLocaleString('en')} rows
 						{#if latest.inputs !== null} / {latest.inputs.toLocaleString('en')} input files{/if}
@@ -90,6 +98,12 @@
 					density={chart.tick_density} maxShare={chart.readout_max_share} />
 			{/snippet}
 		</GardenerTaskReports>
+		{#if notPacked.length > 0}
+			<p class="note">No packed history available: {notPacked.join(', ')}.</p>
+		{/if}
+		{#if undated > 0}
+			<p class="note">Write date not recorded for {undated} {undated === 1 ? 'pack' : 'packs'}.</p>
+		{/if}
 		<p class="note">
 			<span class="legend"><i data-key="write"></i> Pack written</span>
 			{#each Object.entries(GARDENER_OUTCOME_LABELS) as [key, label] (key)}
@@ -98,7 +112,7 @@
 		</p>
 		<details>
 			<summary>What the write marks mean</summary>
-			<p>A green check confirms a Gardener write timestamp in a retained pack, not a successful workflow run.</p>
+			<p>A green check marks the recorded write time of a retained pack, not a workflow result.</p>
 			<p>Hatched means the check was incomplete; outlined means no write was found in the packs checked. Older daily packs can be merged or expire.</p>
 			{#if limited}<p>The read limit allowed up to {tracks.daily?.days} covered days per ledger for this {days}-day window.</p>{/if}
 		</details>
@@ -109,6 +123,7 @@
 					{#each selected as pack (`${pack.ledger}/${pack.period}/${pack.covers}`)}
 						<li>{pack.ledger} / {PERIOD_LABEL[pack.period]} / Covers {periodLabel(pack.period, pack.covers)}
 							/ <time datetime={writeInstant(pack)}>{utcTime(writeInstant(pack))}</time>
+							{#if pack.job === 'operator'} / Manual compaction{/if}
 							/ {pack.rows.toLocaleString('en')} rows
 							{#if pack.inputs !== null} / {pack.inputs.toLocaleString('en')} input files{/if}
 							/ {pack.bytes.toLocaleString('en')} bytes</li>

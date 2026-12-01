@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-01
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, reported
 Council work, and retained Gardener writes under one UTC interval without
@@ -79,21 +79,26 @@ individual steps, not the invocation's final state.
 ## Gardener's write calendar
 
 Gardener's compaction tasks write the retained files and their indexes. The
-calendar places each verified footer (metadata stored inside a retained pack)
-on its UTC write day, separate from the day, month or year the file covers.
-The receipt gives rows and bytes from the
-index and the input count when the footer recorded it. It does not date the
-push. The latest monthly milestone is only the latest verified within the
-selected window. Month and year rows show milestones, not daily obligations.
+calendar uses the UTC write time recorded inside each verified pack, not the
+period it covers or when it was pushed. Packs written by an operator carry
+the label "Manual compaction", not a workflow outcome. The receipt gives rows
+and bytes from the index and the input count when recorded. Month and year
+rows show milestones, not daily obligations. The latest monthly milestone is
+the latest verified within the selected window.
 
 The [static query door](how-the-query-door-answers-a-panel.md#what-the-site-holds-for-the-door)
 reads consented indexes and prices the named file reads before opening them.
 It checks monthly and yearly evidence first and may shorten the daily read to
-fit the existing file and byte limits. The display keeps its full calendar;
-a patterned day means evidence is incomplete, and an outlined day means no
-write was found in the checked files. Neither says the workflow did not run.
-Current indexes and footers do not reconstruct older versions removed by
-folding, replacement or expiry.
+fit the existing file and byte limits. A ledger with all three indexes absent
+has no packed history visible. A recognized planner pack without a write
+clock leaves otherwise unmarked days blank with a neutral readout, and is
+counted as "Write date not recorded". A partially missing index set, a failed
+read, or invalid write metadata remains a warning alongside any verified
+writes. Retry is for failed reads and keeps verified marks visible.
+A patterned day means evidence is incomplete; an outlined day means no write
+was found in the packs checked. Neither says the workflow did not run.
+Current indexes and footers cannot reconstruct packs removed by folding,
+replacement or expiry.
 
 The `gardener` ledger supplies task stops and recovery notes on their reported
 UTC work-end day, including before compaction. These reports never supply a

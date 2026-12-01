@@ -70,7 +70,7 @@
 					<CouncilRunsPanel {viewport} {knobs} {chart} reading={reads.council} partial={councilGaps.length > 0} />
 				{:else if id === 'gardener-activity'}
 					<GardenerActivity {viewport} {days} {knobs} {chart} tracks={reads.tracks} reading={reads.gardener}
-						onRetryPacks={reads.retryPacks} />
+						retryingPacks={reads.retryingPacks} onRetryPacks={reads.retryPacks} />
 				{/if}
 			{/each}
 		</PanelGroup>

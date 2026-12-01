@@ -84,7 +84,7 @@ export type IndexRefusal =
 	| { reason: 'unreadable'; detail: string };
 
 /** The index, or why this build will not act on it. */
-export type IndexReading = { index: CompactIndex } | { refused: IndexRefusal };
+export type IndexReading = { index: CompactIndex } | { refused: IndexRefusal; fetchFailed?: true };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);

@@ -70,7 +70,7 @@
  * state root on disk for a build-time reader.
  */
 
-import { COMPACT_INDEX_STAMP, compactPeriods, readIndex, type CompactEntry, type IndexReading, type IndexRefusal, type Period } from './compact-index';
+import { COMPACT_INDEX_STAMP, COMPACT_PERIODS, compactPeriods, readIndex, type CompactEntry, type IndexReading, type IndexRefusal, type Period } from './compact-index';
 import type { FileShortfall, Holding, PageKeeper, WantedFile } from './page-keeper';
 import type { PanelFile, PanelSpanPlan } from './panel-handoff';
 import { appendSpan, filesFor, firstNamed, newestNamed, type ChosenFile } from './slice';
@@ -178,7 +178,7 @@ export async function readIndexFrom(keeper: PageKeeper, ledger: LedgerName, peri
 	try {
 		bytes = await keeper.index(indexPath(keeper.catalog, ledger, period));
 	} catch (error) {
-		return { refused: { reason: 'unreadable', detail: `it could not be fetched (${reason(error)})` } };
+		return { refused: { reason: 'unreadable', detail: `it could not be fetched (${reason(error)})` }, fetchFailed: true };
 	}
 	if (bytes === null) return null;
 	let parsed: unknown;
@@ -188,6 +188,14 @@ export async function readIndexFrom(keeper: PageKeeper, ledger: LedgerName, peri
 		return { refused: { reason: 'unreadable', detail: 'it is not JSON' } };
 	}
 	return readIndex(parsed, ledger, period);
+}
+
+/** Only a wholly absent set means no packed inventory is visible. */
+export async function readIndexSet(keeper: PageKeeper, ledger: LedgerName) {
+	const readings = await Promise.all(COMPACT_PERIODS.map(async (period) => ({
+		period, reading: await readIndexFrom(keeper, ledger, period)
+	})));
+	return { readings, notPacked: readings.every(({ reading }) => reading === null) };
 }
 
 /** Why an index is not acted on, as the console says it. */

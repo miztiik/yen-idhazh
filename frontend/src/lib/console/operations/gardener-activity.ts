@@ -28,7 +28,8 @@ export function compactActivity(tracks: Tracks, window: TimeWindow, requestedDay
 		}).sort(byNewest);
 	const monthly = writes.find((write) => write.period === 'monthly') ?? null;
 	const monthlyGroup = monthly === null ? [] : writes.filter((write) =>
-		write.period === 'monthly' && write.runId === monthly.runId && write.attempt === monthly.attempt && write.covers === monthly.covers);
+		write.period === 'monthly' && write.job === monthly.job && write.runId === monthly.runId &&
+		write.attempt === monthly.attempt && write.covers === monthly.covers);
 	const byDay = new Map<string, CompactWrite[]>();
 	for (const write of writes) {
 		const day = writeInstant(write).slice(0, 10);
@@ -45,13 +46,17 @@ export function compactActivity(tracks: Tracks, window: TimeWindow, requestedDay
 			const cells = calendar.map((date) => {
 				const written = found(date);
 				const narrowed = period === 'daily' && track !== undefined && track.days < requestedDays;
-				const uncertain = track === undefined || track.omitted || track.issues.length > 0 || narrowed;
-				const state = written.length > 0 ? 'written' : uncertain ? 'unavailable' : 'checked';
+				const incomplete = track === undefined || track.omitted || track.issues.length > 0 || narrowed;
+				const undated = (track?.undated ?? 0) > 0;
+				const state = written.length > 0 ? 'written' : incomplete ? 'unavailable' : undated ? 'unreported' : 'checked';
 				const text = written.length > 0 ? `${written.length} ${written.length === 1 ? 'pack' : 'packs'} written`
 					: track === undefined ? 'Checking packs'
 					: track.omitted || narrowed ? 'Read limit'
-					: uncertain ? 'Incomplete check' : 'No write found';
-				return { state, text, draw: (period === 'daily' && track !== undefined) || written.length > 0 } as const;
+					: incomplete ? 'Incomplete check'
+					: undated ? 'Some packs have no recorded write date' : 'No write found';
+				return {
+					state, text, draw: written.length > 0 || (period === 'daily' && track !== undefined && (incomplete || !undated))
+				} as const;
 			});
 			return { name: PERIOD_LABEL[period], cells };
 		})

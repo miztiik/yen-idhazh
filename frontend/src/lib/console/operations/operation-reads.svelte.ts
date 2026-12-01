@@ -45,6 +45,7 @@ export function useOperationReads(request: CompactWriteRequest) {
 	let council = $state.raw(pending);
 	let gardener = $state.raw(pending);
 	let packs = $state.raw<Partial<Record<Period, PackReading>>>({});
+	let retryingPacks = $state(false);
 	let mounted = $state(false);
 	const telemetryGeneration = useTelemetryGeneration();
 	const tracks: PackTracks = $derived(Object.fromEntries(COMPACT_PERIODS.flatMap((period) => {
@@ -81,15 +82,14 @@ export function useOperationReads(request: CompactWriteRequest) {
 		});
 	}
 
-	function readPacks(periods: readonly Period[]) {
-		if (periods.length === 0) return;
+	function readPacks(periods: readonly Period[], retry = false) {
+		if (periods.length === 0 || (retry && retryingPacks)) return;
 		const session = readSession();
-		const next = { ...packs };
-		for (const period of periods) delete next[period];
-		packs = next;
+		retryingPacks = retry;
+		if (!retry) packs = {};
 		const work = Promise.resolve().then(() => mounted && session === readSession() ? compactWrites(request) : null);
-		for (const period of COMPACT_PERIODS) {
-			void work.then((all) => all?.[period]).then((track) => {
+		const settled = COMPACT_PERIODS.map((period) =>
+			work.then((all) => all?.[period]).then((track) => {
 				if (track !== undefined && mounted && session === readSession() && periods.includes(period)) {
 					packs = { ...packs, [period]: { state: 'ok', track } };
 				}
@@ -99,12 +99,17 @@ export function useOperationReads(request: CompactWriteRequest) {
 				packs = { ...packs, [period]: {
 					state: 'unreachable',
 					track: {
-						period, candidates: 0, writes: [], issues: [`The ${period} packs could not be read.`],
-						spans: [], days: request.days, omitted: false
+						period, candidates: 0, writes: [], undated: 0, notPacked: [],
+						spans: [], days: request.days, omitted: false,
+						...packs[period]?.track,
+						issues: [{ message: `The ${period} packs could not be read.`, retryable: true }]
 					}
 				} };
-			});
-		}
+			})
+		);
+		if (retry) void Promise.all(settled).then(() => {
+			if (mounted && session === readSession()) retryingPacks = false;
+		});
 	}
 
 	const readPages = () => readReport(pagesPublicationsQuery, (next) => { pages = next; });
@@ -135,8 +140,9 @@ export function useOperationReads(request: CompactWriteRequest) {
 		get tracks() { return tracks; },
 		get answers() { return answers; },
 		get busy() { return busy; },
+		get retryingPacks() { return retryingPacks; },
 		retryPacks() {
-			readPacks(COMPACT_PERIODS.filter((period) => (tracks[period]?.issues.length ?? 0) > 0));
+			readPacks(COMPACT_PERIODS.filter((period) => tracks[period]?.issues.some((issue) => issue.retryable)), true);
 		},
 		retry() {
 			if (needsRetry(pages.answer)) {
@@ -155,7 +161,7 @@ export function useOperationReads(request: CompactWriteRequest) {
 				retryAsks([gardenerWakeQuery]);
 				readGardener();
 			}
-			readPacks(COMPACT_PERIODS.filter((period) => packs[period]?.state === 'unreachable'));
+			readPacks(COMPACT_PERIODS.filter((period) => packs[period]?.state === 'unreachable'), true);
 		}
 	};
 }

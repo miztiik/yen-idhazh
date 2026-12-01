@@ -98,16 +98,19 @@ test('Council activity distinguishes reported steps, explicit no work, and silen
 
 test('the compaction grid keeps the full UTC window and clips milestones by write date', () => {
 	const track = (period: CompactWriteTrack['period'], date: string, covers: string): CompactWriteTrack => ({
-		period, candidates: 1, days: 7, spans: [], omitted: false, issues: [],
+		period, candidates: 1, days: 7, spans: [], omitted: false, issues: [], undated: 0, notPacked: [],
 		writes: [{ ledger: 'gardener', period, covers, writtenAt: Date.parse(date), runId: '2026-11-15-43688487431',
-			attempt: 1, shard: 4, inputs: 2, rows: 18, bytes: 12_536 }]
+			attempt: 1, job: 'run-tasks', shard: 4, inputs: 2, rows: 18, bytes: 12_536 }]
 	});
 	const monthly = track('monthly', '2026-11-15T07:09:25Z', '2026-09');
+	monthly.writes.push({ ...monthly.writes[0], ledger: 'run-shards', job: 'operator',
+		writtenAt: Date.parse('2026-11-15T09:00:00Z') });
 	const daily = track('daily', '2026-11-17T02:00:00Z', '2026-11-15');
 	const yearly = track('yearly', '2026-11-17T22:00:00Z', '2025');
 	const viewport = { start: '2026-11-13', end: '2026-11-19' };
 	const view = compactActivity({ daily: { ...daily, days: 1 }, monthly, yearly }, viewport, 7);
-	expect(view.monthly?.covers).toBe('2026-09');
+	expect(view.monthly).toMatchObject({ covers: '2026-09', job: 'operator' });
+	expect(view.monthlyGroup.map(({ job }) => job)).toEqual(['operator']);
 	expect(view.calendar).toHaveLength(7);
 	expect(view.calendar[0]).toBe(viewport.start);
 	expect(view.lanes[0].cells[0]).toMatchObject({ state: 'unavailable', draw: true });
@@ -115,6 +118,11 @@ test('the compaction grid keeps the full UTC window and clips milestones by writ
 	expect(view.lanes[1].cells[2]).toMatchObject({ state: 'written', draw: true });
 	expect(view.lanes[0].cells[4]).toMatchObject({ state: 'written', text: '1 pack written' });
 	expect(view.lanes[2].cells[4]).toMatchObject({ state: 'written', draw: true });
+	const undated = compactActivity({ daily: { ...daily, undated: 1 } }, viewport, 7);
+	expect(undated.lanes[0].cells[0]).toEqual({
+		state: 'unreported', text: 'Some packs have no recorded write date', draw: false
+	});
+	expect(undated.lanes[0].cells[4]).toMatchObject({ state: 'written' });
 	const narrow = { start: '2026-11-16', end: '2026-11-17' };
 	expect(compactActivity({ daily, monthly, yearly }, narrow, 2).monthly).toBeNull();
 	expect(compactActivity({}, narrow, 2).calendar).toEqual([narrow.start, narrow.end]);
@@ -156,7 +164,8 @@ test('Gardener reconciles each day to distinct reported stops, grouped by task a
 test('a finished empty pack check does not end the wait for usable Gardener evidence', () => {
 	const day = '2026-11-17';
 	const window = { start: day, end: day };
-	const empty: CompactWriteTrack = { period: 'yearly', candidates: 0, days: 1, spans: [], omitted: false, issues: [], writes: [] };
+	const empty: CompactWriteTrack = { period: 'yearly', candidates: 0, days: 1, spans: [], omitted: false,
+		issues: [], writes: [], undated: 0, notPacked: [] };
 	const first = { yearly: empty };
 	expect(gardenerWait(first, 'pending', compactActivity(first, window, 1))).toEqual({
 		parts: ['daily pack check', 'monthly pack check', 'task reports'], reserve: true
