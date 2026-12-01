@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Union status change group",
+    "y": "Percent earnings difference"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "business-economy-3v7hwqbc50rh1hbk",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Share of job losers who rejoin unions","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Earnings loss for union leavers","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Earnings gain for union joiners","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-838-848","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "60"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1100-1110"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-28","version": "2026-11-25"},"element_id": null,"mark_id": "m4","source_text": "28 percent","text": null,"time": null,"unit": "%","value": "-28"},
+    {"derived": null,"element_id": "quantity-1140-1150","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "19"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Earnings Changes by Union Status Change",
+  "type": "bar",
+  "version": "2026-11-25"
+}
