@@ -1112,6 +1112,89 @@ def test_the_floor_is_what_decides_a_group_the_cosine_nearly_made() -> None:
     assert groups_of(collapse_same_story(items, vectors, same_story=SameStoryConfig(floor_min=0.95))) != {}
 
 
+def test_guarded_centroid_attaches_an_item_whose_weakest_edge_clears_member_floor() -> None:
+    """A third outlet joins when centroid clears floor_min and every edge clears member_floor_min.
+
+    Angles 0, 20 and -14 degrees give: (A, B) ~ 0.94, (A, C) ~ 0.97, (B, C) ~ 0.83,
+    and centroid(A, B) at 10 degrees against C at -14 degrees ~ 0.91.
+    Under strict all-pairs (member_floor_min unset or equal to floor_min), C is
+    refused by (B, C) < 0.85. Under guarded centroid with member_floor_min=0.82,
+    C joins the cluster.
+    """
+    items = [
+        item("world-01", source="wire", score=9.0),
+        item("world-02", source="paper", score=5.0),
+        item("world-03", source="agency", score=1.0),
+    ]
+    vectors = block({"world-01": unit(0), "world-02": unit(20), "world-03": unit(-14)})
+
+    strict = collapse_same_story(
+        items, vectors, same_story=SameStoryConfig(floor_min=0.85, member_floor_min=0.85)
+    )
+    assert groups_of(strict) == {"world-01": ["world-02"]}
+    assert [one.also_covered_by for one in strict] == [1, 1, 0]
+
+    guarded = collapse_same_story(
+        items, vectors, same_story=SameStoryConfig(floor_min=0.85, member_floor_min=0.82)
+    )
+    assert groups_of(guarded) == {"world-01": ["world-02", "world-03"]}
+    assert [one.also_covered_by for one in guarded] == [2, 2, 2]
+
+
+def test_guarded_centroid_refuses_chaining_below_member_floor() -> None:
+    """Centroid similarity alone cannot pull in a bridge item below member_floor_min.
+
+    Angles 0, 18 and 36 degrees have centroid(A, B) at 9 degrees against C at
+    36 degrees (~0.89 >= 0.85), while (A, C) scores ~0.8084. At
+    member_floor_min=0.82, C is refused; lowering member_floor_min to 0.80 lets
+    C join, proving member_floor_min is the guard.
+    """
+    items = [
+        item("world-01", source="wire", score=9.0),
+        item("world-02", source="paper", score=5.0),
+        item("world-03", source="agency", score=1.0),
+    ]
+    vectors = block({"world-01": unit(0), "world-02": unit(18), "world-03": unit(36)})
+
+    guarded = collapse_same_story(
+        items, vectors, same_story=SameStoryConfig(floor_min=0.85, member_floor_min=0.82)
+    )
+    assert groups_of(guarded) == {"world-01": ["world-02"]}
+    assert [one.also_covered_by for one in guarded] == [1, 1, 0]
+
+    looser = collapse_same_story(
+        items, vectors, same_story=SameStoryConfig(floor_min=0.85, member_floor_min=0.80)
+    )
+    assert groups_of(looser) == {"world-01": ["world-02", "world-03"]}
+
+
+def test_guarded_centroid_enforces_url_and_figure_vetoes_against_every_member() -> None:
+    """Hard vetoes against any member block attachment even when centroid similarity is high."""
+    anchor = item("world-01", source="wire", score=9.0, title="Budget 2025 clears house")
+    second = item("world-02", source="paper", score=5.0, title="Lawmakers approve annual fiscal plan")
+    clashing = item("world-03", source="agency", score=3.0, title="Budget 2026 clears house")
+    same_url = item(
+        "world-04", source="herald", score=2.0, title="Fiscal package clears chamber"
+    ).model_copy(update={"source_url": second.source_url})
+    knobs = SameStoryConfig(floor_min=0.85, member_floor_min=0.82)
+
+    figure_stamped = collapse_same_story(
+        [anchor, second, clashing],
+        block({"world-01": unit(0), "world-02": unit(10), "world-03": unit(5)}),
+        same_story=knobs,
+    )
+    assert groups_of(figure_stamped) == {"world-01": ["world-02"]}
+    assert [one.also_covered_by for one in figure_stamped] == [1, 1, 0]
+
+    url_stamped = collapse_same_story(
+        [anchor, second, same_url],
+        block({"world-01": unit(0), "world-02": unit(10), "world-04": unit(5)}),
+        same_story=knobs,
+    )
+    assert groups_of(url_stamped) == {"world-01": ["world-02"]}
+    assert [one.also_covered_by for one in url_stamped] == [1, 1, 0]
+
+
 def test_a_config_still_spelling_the_old_floor_is_refused_by_name() -> None:
     """0.94 of a cosine and 0.94 of a composite are not the same quantity.
 

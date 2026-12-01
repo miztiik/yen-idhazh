@@ -1,6 +1,6 @@
 # When two items are one story, and the line that decides it
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-01
 
 Which items on a published day are one story, and what line decides it? This page
 owns the grouping that runs at build time and the merge line it applies - the score
@@ -37,13 +37,13 @@ flowchart TD
   veto -- yes --> apart
   veto -- no --> shape{"Do the headlines reduce to the same<br/>words AND do their figures agree?"}
   shape -- yes --> oneStory["Reads as one story"]
-  shape -- no --> comp["Score:<br/>same_story.cosine_weight x cosine"]
+  shape -- no --> comp["Score:<br/>same_story.cosine_weight x cosine<br/>(or cluster centroid cosine)"]
   comp --> floor{"At or above<br/>assemble.same_story.floor_min?"}
   floor -- yes --> oneStory
   floor -- no --> apart
-  oneStory --> all{"Does it clear against<br/>EVERY member of the group?"}
+  oneStory --> all{"No hard veto and clears<br/>member_floor_min against<br/>EVERY member of the cluster?"}
   all -- no --> apart
-  all -- yes --> join["One group. The strongest rank_score is the anchor;<br/>every member carries also_covered_by and same_story_as"]
+  all -- yes --> join["One cluster. The strongest rank_score is the anchor;<br/>every member carries also_covered_by and same_story_as"]
   join --> draw{"ui.draw_same_story?"}
   draw -- no --> own["One card per story,<br/>which is the revert path"]
   draw -- yes --> fold["The anchor draws one card carrying the other<br/>outlets by name. Every name links to that<br/>outlet's own story, which still has its address"]
@@ -98,18 +98,19 @@ This does not discover URL aliases, rename sources or remove repeated placements
 
 **The unit is the masthead, not the feed.** `source_id` names a feed, and four of our feeds are one broadcaster's and two are one newspaper's, so comparing `source_id` counts one newsroom as several sources. Measured 2026-09-15 over the twenty-six committed days, that comparison grouped one outlet with itself in **3 of the 43 groups** formed, each printing a corroboration the reader did not have. `outlet_of` returns `source_name`, which is the masthead and separates 143 of our 160 feeds. It deliberately stops there: a newspaper and its business edition are different papers with different desks, so a reader who sees both has two newsrooms rather than one, and folding them would cost a group that is genuinely corroborated.
 
-**Every pair inside a group clears the bar**, not only each item against the one it joined. Single-link grouping chains: A is the same story as B and B as C while A and C are two different stories, and the chain quietly loses one of them. There are two ways to clear the bar rather than one - a matching headline, or the score - which makes this rule matter more rather than less (below).
+**Multi-item clusters use guarded centroid attachment, not single-link chaining.** A single-member seed requires pairwise score `>= floor_min` (or matching reduced headlines) to form a two-item cluster. A later candidate joins an existing multi-item cluster when it clears `floor_min` against the cluster's unit-vector centroid (or matches every member by reduced headline, or clears `floor_min` against every member) AND passes every hard veto with pairwise score `>= member_floor_min` against EVERY current member. Checking every member against `member_floor_min` blocks bridge chaining (A-B and B-C passing while A-C fails) and centroid drift while letting multi-outlet coverage of one story consolidate into a single cluster. Setting `member_floor_min` equal to `floor_min` (or leaving it null) restores strict all-pairs clustering.
 
 **The keeper is the strongest by `rank_score`**, and where two items tie the earlier run wins - a returning reader keeps the item they already saw rather than watching the day swap it for a copy. An item published before `rank_score` existed has none, so it ranks below any scored item.
 
 ## The score and the figure veto
 
-**The bar is the cosine times a weight, and it lives in `assemble.same_story`.** The score runs 0 to 1, its weight is 1.0 - refused by a validator if it is anything else - and `floor_min` is on that same scale. That rule is what keeps the floor meaning something: let the weight be 1.3 and every pair scores higher against an unchanged floor, silently, and the day publishes a merge nobody chose.
+**The bar is the cosine times a weight, and it lives in `assemble.same_story`.** The score runs 0 to 1, its weight is 1.0 - refused by a validator if it is anything else - and `floor_min` and `member_floor_min` sit on that same scale. That rule is what keeps the floors meaning something: let the weight be 1.3 and every pair scores higher against an unchanged floor, silently, and the day publishes a merge nobody chose.
 
 | Knob | Ships at | What it scores |
 | --- | ---: | --- |
 | `same_story.cosine_weight` | 1.0 | Cosine between the two stored int8 vectors. The whole score, which is why 1.0 is its only legal value. |
-| `same_story.floor_min` | 0.85 | What the score has to reach for **every** pair inside a group that does not qualify through the headline rule. |
+| `same_story.floor_min` | 0.85 | Minimum pairwise score to seed a cluster, and minimum centroid cosine to attach a later item to an existing cluster. |
+| `same_story.member_floor_min` | 0.82 | Minimum pairwise score against **every** current member of a multi-item cluster before centroid attachment is allowed. Must be `<= floor_min`; null or equal to `floor_min` restores strict all-pairs clustering. |
 
 **The judge's draw scores its pairs with this same arithmetic** (`assemble.cross_source_pairs`), so the score on a `pair-verdicts` row is the score this floor is applied to. The draw, the thresholds it follows and the rows it leaves are on [the judge page](how-the-content-similarity-judge-follows-its-thresholds.md#what-pair-verdicts-stores).
 
@@ -253,6 +254,17 @@ Two passes read the finished day inside `assemble.build_day`: the grouping and t
 **What is still not a rule.** Nothing forbids a lead being a story the grouping folded, or two members of one group both leading - the source cap does not catch that, because a group is always across outlets. The first leaves no dead link: the block is resolved against the list the page holds, which is the list after the fold, so a folded lead is not in the block at all. The block is one entry shorter and the story is still behind the anchor's pill, which is the trade the fold makes everywhere else. The second would print one story twice at the top of the page, which is what the block exists to avoid, and it has never fired on a committed day. Both are rules to write when the first day produces one.
 
 ## Design rationale
+
+**Guarded centroid clustering replaces strict all-pairs complete-link in a single pass.**
+Under strict all-pairs (`floor_min = 0.85`), a `k`-article story had to clear `0.85` on all `k(k-1)/2` pairs, splintering major events into several two-article clusters. Measured 2026-12-01 on a developer machine / Python 3.14 over the 11 committed days from 2026-11-21 to 2026-12-01 (deterministic replay, zero spread):
+
+| Mode | Clusters | Size-2 share | Folded items | Largest cluster |
+| --- | ---: | ---: | ---: | ---: |
+| Strict all-pairs (`floor_min = 0.85`) | 217 | 74.7 percent (162) | 314 | 11 |
+| Unguarded centroid (`>= 0.85`, no member floor) | 182 | 64.3 percent (117) | 387 | 38 |
+| Guarded centroid (`floor_min = 0.85`, `member_floor_min = 0.82`) | 194 | 67.0 percent (130) | 339 | 19 |
+
+Unguarded centroid was rejected because its running mean drifts into unrelated angles of a busy news cycle, admitting pairs down to `0.6553` cosine inside a 38-item cluster. Adding `member_floor_min = 0.82` keeps every pairwise edge above the known `0.8084` bridge-chaining canary while consolidating splintered clusters (+25 folded cards, 7.9 percent more, and 23 fewer fragmented clusters over those 11 days). Two-pass post-hoc attachment and shadow scaffolding were skipped in favour of a single-pass config knob whose exact revert is setting `member_floor_min` to `floor_min` (or `null`).
 
 **The score-only merge floor is an Assembly setting, not a learned Judge bound.**
 The [saved draw declaration](how-the-content-similarity-judge-follows-its-thresholds.md#saved-draw-and-feedback)
