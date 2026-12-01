@@ -99,7 +99,8 @@ export function useOperationReads(request: CompactWriteRequest) {
 				packs = { ...packs, [period]: {
 					state: 'unreachable',
 					track: {
-						period, candidates: 0, writes: [], issues: [`The ${period} packs could not be read.`],
+						period, candidates: 0, writes: [], undated: 0, notPacked: [],
+						issues: [{ message: `The ${period} packs could not be read.`, retryable: true }],
 						spans: [], days: request.days, omitted: false
 					}
 				} };
@@ -136,7 +137,7 @@ export function useOperationReads(request: CompactWriteRequest) {
 		get answers() { return answers; },
 		get busy() { return busy; },
 		retryPacks() {
-			readPacks(COMPACT_PERIODS.filter((period) => (tracks[period]?.issues.length ?? 0) > 0));
+			readPacks(COMPACT_PERIODS.filter((period) => tracks[period]?.issues.some((issue) => issue.retryable)));
 		},
 		retry() {
 			if (needsRetry(pages.answer)) {

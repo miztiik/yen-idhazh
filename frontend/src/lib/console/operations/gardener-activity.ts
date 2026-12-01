@@ -28,7 +28,8 @@ export function compactActivity(tracks: Tracks, window: TimeWindow, requestedDay
 		}).sort(byNewest);
 	const monthly = writes.find((write) => write.period === 'monthly') ?? null;
 	const monthlyGroup = monthly === null ? [] : writes.filter((write) =>
-		write.period === 'monthly' && write.runId === monthly.runId && write.attempt === monthly.attempt && write.covers === monthly.covers);
+		write.period === 'monthly' && write.job === monthly.job && write.runId === monthly.runId &&
+		write.attempt === monthly.attempt && write.covers === monthly.covers);
 	const byDay = new Map<string, CompactWrite[]>();
 	for (const write of writes) {
 		const day = writeInstant(write).slice(0, 10);
@@ -45,7 +46,7 @@ export function compactActivity(tracks: Tracks, window: TimeWindow, requestedDay
 			const cells = calendar.map((date) => {
 				const written = found(date);
 				const narrowed = period === 'daily' && track !== undefined && track.days < requestedDays;
-				const uncertain = track === undefined || track.omitted || track.issues.length > 0 || narrowed;
+				const uncertain = track === undefined || track.omitted || track.issues.length > 0 || track.undated > 0 || narrowed;
 				const state = written.length > 0 ? 'written' : uncertain ? 'unavailable' : 'checked';
 				const text = written.length > 0 ? `${written.length} ${written.length === 1 ? 'pack' : 'packs'} written`
 					: track === undefined ? 'Checking packs'

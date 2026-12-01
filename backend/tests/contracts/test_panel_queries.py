@@ -294,7 +294,7 @@ def test_compact_write_projection_uses_native_fields() -> None:
     compact = ts_literal("frontend/src/lib/data/compact-write-footer.ts", "COMPACT_WRITE_FOOTER_KEYS")
     identity = {"run_id", "attempt", "job", "shard", "producer"}
     assert identity <= set(WriterIdentity.model_fields)
-    assert set(compact) == {"envelope_version", "tier", "ledger", "period", "covers", "written_at_ms", "built_from", *identity}
+    assert set(compact) == {"envelope_version", "tier", "ledger", "period", "covers", "written_at_ms", "built_from", "writer", *identity}
     assert set(compact) - identity - {"envelope_version"} <= set(FileEnvelope.model_fields)
 
 

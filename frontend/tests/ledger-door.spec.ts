@@ -74,8 +74,11 @@ test('compact evidence ranks the real footer clock, checks the file budget, and 
 	const catalog = parseLedgerCatalog({ families: [{
 		name: LEDGER, lifecycle_status: 'active', description: 'Recorded hosts', onboarded: '2026-08-01',
 		ledgers: [{ name: LEDGER, grain: 'raw-and-compact', prefix: [LEDGER], publish_to_data_explorer: true }]
+	}, {
+		name: 'pages-publications', lifecycle_status: 'active', description: 'Page builds', onboarded: '2026-08-01',
+		ledgers: [{ name: 'pages-publications', grain: 'raw-and-compact', prefix: ['pages-publications'], publish_to_data_explorer: true }]
 	}] });
-	const source = recorded();
+	const source = recorded({ [YEARLY_INDEX]: { status: 404 } });
 	const engine = counted();
 	const keeper = pageKeeper(fetchedBytes(PREFIX, source.fetcher), engine.open, catalog);
 	try {
@@ -83,13 +86,15 @@ test('compact evidence ranks the real footer clock, checks the file budget, and 
 		const options = { days: 7, presets: [1, 7, 90], maxFiles: 1, maxBytes: 1_000_000 };
 		const { daily, monthly, yearly } = reader.activity(options);
 		expect(await monthly).toMatchObject({
-			period: 'monthly', candidates: 1, issues: [], writes: [{
+			period: 'monthly', candidates: 1, issues: [], notPacked: ['pages-publications'], writes: [{
 				ledger: LEDGER, period: 'monthly', covers: '2026-08', writtenAt: 1790620268518,
-				rows: 3, bytes: 13_639, inputs: 2
+				job: 'run-tasks', rows: 3, bytes: 13_639, inputs: 2
 			}]
 		});
 		expect(await daily).toMatchObject({ period: 'daily', omitted: true, writes: [] });
-		expect(await yearly).toMatchObject({ period: 'yearly', candidates: 0, omitted: false, writes: [] });
+		expect(await yearly).toMatchObject({ period: 'yearly', candidates: 0, omitted: false, writes: [], issues: [{
+			message: `${LEDGER}: yearly.json is missing from the compact indexes.`, retryable: false
+		}] });
 		expect(engine.registered).toHaveLength(1);
 		expect(await reader.period(LEDGER, 'daily', '2026-08-30', options)).toMatchObject({ state: 'coarser', period: 'monthly', covers: '2026-08' });
 	} finally { await keeper.release(); }
