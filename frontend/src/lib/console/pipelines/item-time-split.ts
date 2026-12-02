@@ -61,6 +61,8 @@ export function timeSplitReadout(split: ReturnType<typeof nativeTimeSplit>, numb
 			}] : []),
 			{ label: 'Complete clocks', swatch: null, values: split.days.map((day) => day.count),
 				format: (value: number, column: number) => `${exact(value)} of ${exact(split.days[column].recorded)}` }
-		], notMeasured: 'Not measured for the complete cohort', resting: 'newest'
+		], notMeasured: 'Not measured for the complete cohort',
+		notMeasuredAt: split.days.map(({ recorded }) => recorded === 0 ? 'No articles recorded' : null),
+		resting: 'newest'
 	});
 }

@@ -7,7 +7,8 @@ const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d
 
 function instant(value: Row[string] | undefined): number | null {
 	if (typeof value !== 'string' || !UTC_INSTANT.test(value) || !isDay(value.slice(0, 10))) return null;
-	return Date.parse(value);
+	const ms = Date.parse(value);
+	return Number.isFinite(ms) ? ms : null;
 }
 
 export function measuredDuration(value: Row[string] | undefined): number | null {

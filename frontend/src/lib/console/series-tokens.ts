@@ -18,7 +18,7 @@ export const SERIES_TOKENS = {
 	'not-recorded': '--chart-8',
 	'fetch-rest': '--chart-8',
 	'other-memory': '--chart-8',
-	'queue-wait': '--chart-axis',
+	'queue-wait': '--color-text-secondary',
 	'reading-prompt': '--chart-1',
 	'writing-reply': '--chart-7',
 	'cached-prompt': '--chart-6',

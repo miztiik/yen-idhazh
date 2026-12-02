@@ -110,7 +110,7 @@
 	select, button { font: inherit; color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-rule); border-radius: var(--radius-sm); padding: var(--space-2); }
 	.items { margin: 0; padding-inline-start: var(--space-5); font-size: var(--text-sm); }
 	.items > li { padding-block: var(--space-2); border-block-start: 1px solid var(--color-rule); }
-	summary { cursor: pointer; overflow-wrap: anywhere; }
+	summary { cursor: pointer; list-style-position: outside; overflow-wrap: anywhere; }
 	.item-summary { display: inline-flex; inline-size: 100%; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); vertical-align: top; }
 	.identity { min-inline-size: 0; flex: 1 1 auto; font-weight: 600; }
 	.item-clocks { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
