@@ -5,10 +5,12 @@
     {"bytes": 15839,"covers": "2026-11-17","rows": 18},
     {"bytes": 15838,"covers": "2026-11-18","rows": 18},
     {"bytes": 15819,"covers": "2026-11-19","rows": 18},
+    {"bytes": 15791,"covers": "2026-11-20","rows": 18},
     {"bytes": 17381,"covers": "2026-11-26","rows": 73},
     {"bytes": 24992,"covers": "2026-11-27","rows": 167},
     {"bytes": 22291,"covers": "2026-11-28","rows": 123},
-    {"bytes": 34928,"covers": "2026-11-29","rows": 269}
+    {"bytes": 34928,"covers": "2026-11-29","rows": 269},
+    {"bytes": 28879,"covers": "2026-11-30","rows": 185}
   ],
   "ledger": "task-performance",
   "period": "daily",

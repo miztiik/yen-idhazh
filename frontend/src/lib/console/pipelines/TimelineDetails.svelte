@@ -47,7 +47,16 @@
 		{#each shown as item (item.itemId)}
 			<li data-timeline-item={item.itemId} data-timeline-item-work-ms={item.workMs} data-timeline-item-start-ms={item.startMs}>
 				<details>
-					<summary><span class="identity">{item.itemId}</span><span class="cost">{duration(item.workMs)} work</span></summary>
+					<summary>
+						<span class="item-summary">
+							<span class="identity">{item.itemId}</span>
+							<span class="item-clocks">
+								<span class="clock"><small>Work</small>{duration(item.workMs)}</span>
+								<span class="clock"><small>Parked wait</small>{duration(item.queueMs)}</span>
+								<span class="clock"><small>Recorded elapsed</small>{duration(item.elapsedMs)}</span>
+							</span>
+						</span>
+					</summary>
 					<p class="note">
 						{item.sourceId ?? 'Source not recorded'}.
 						{item.outcome === null ? 'Outcome not recorded' : item.outcome === 'ok' ? 'Completed' : item.outcome.replaceAll('_', ' ')}
@@ -101,9 +110,12 @@
 	select, button { font: inherit; color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-rule); border-radius: var(--radius-sm); padding: var(--space-2); }
 	.items { margin: 0; padding-inline-start: var(--space-5); font-size: var(--text-sm); }
 	.items > li { padding-block: var(--space-2); border-block-start: 1px solid var(--color-rule); }
-	summary { cursor: pointer; overflow-wrap: anywhere; }
-	.identity { font-weight: 600; }
-	.cost { display: inline-block; margin-inline-start: var(--space-3); white-space: nowrap; color: var(--color-text-secondary); }
+	summary { cursor: pointer; list-style-position: outside; overflow-wrap: anywhere; }
+	.item-summary { display: inline-flex; inline-size: 100%; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); vertical-align: top; }
+	.identity { min-inline-size: 0; flex: 1 1 auto; font-weight: 600; }
+	.item-clocks { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+	.clock { display: grid; white-space: nowrap; font-variant-numeric: tabular-nums; }
+	.clock small { font-size: var(--text-xs); color: var(--color-text-secondary); }
 	select:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: var(--space-1); }
 	button:disabled { color: var(--color-text-tertiary); cursor: default; }
 </style>

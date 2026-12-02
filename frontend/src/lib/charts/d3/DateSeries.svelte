@@ -108,9 +108,10 @@
 		}
 		if (geometry?.reconciliation === undefined) return readout;
 		if (readout.columns.length !== geometry.dates.length) {
-			throw new Error('An elapsed reconciliation readout must contain every drawn day.');
+			throw new Error('A work reconciliation readout must contain every drawn day.');
 		}
-		const labels = [geometry.reconciliation.elapsed.label, geometry.reconciliation.overlap.label];
+		const { work, overlap, companions } = geometry.reconciliation;
+		const labels = [work.label, overlap.label, companions?.stem.label, companions?.dot.label];
 		return {
 			...readout,
 			series: [...readout.series, ...geometry.readout.series.filter((series) =>
@@ -344,21 +345,37 @@
 				{/if}
 			</g>
 			{#if geometry.reconciliation !== undefined}
+				{@const companions = geometry.reconciliation.companions}
 				{#each geometry.reconciliation.marks as mark (mark.date)}
 					{#if mark.overlap > 0}
+						{@const edge = companions === undefined ? mark.end : mark.x}
 						<g stroke={`var(${geometry.reconciliation.overlap.token})`} fill="none"
 							data-stack-overlap={mark.date} data-overlap-value={mark.overlap}>
 							<line x1={mark.bracket} x2={mark.bracket} y1={mark.top} y2={mark.y} />
-							<line x1={mark.end} x2={mark.bracket} y1={mark.top} y2={mark.top} />
-							<line x1={mark.end} x2={mark.bracket} y1={mark.y} y2={mark.y} />
+							<line x1={edge} x2={mark.bracket} y1={mark.top} y2={mark.top} />
+							<line x1={edge} x2={mark.bracket} y1={mark.y} y2={mark.y} />
 						</g>
 					{/if}
 					<line x1={mark.x} x2={mark.end} y1={mark.y} y2={mark.y}
 						stroke="var(--color-surface)" stroke-width={LINE + JOIN} />
 					<line x1={mark.x} x2={mark.end} y1={mark.y} y2={mark.y}
-						stroke={`var(${geometry.reconciliation.elapsed.token})`} stroke-width={LINE}
-						data-stack-elapsed={mark.date} data-elapsed-value={mark.elapsed} />
+						stroke={`var(${geometry.reconciliation.work.token})`} stroke-width={LINE}
+						data-stack-work={mark.date} data-work-value={mark.work} />
 				{/each}
+				{#if companions !== undefined}
+					{@const radius = Math.min(DOT, companions.laneWidth / 2)}
+					{#each companions.stem.marks as mark (mark.date)}
+						<line x1={mark.value === 0 ? mark.x - radius : mark.x}
+							x2={mark.value === 0 ? mark.x + radius : mark.x}
+							y1={box.bottom} y2={mark.y} stroke={`var(${companions.stem.token})`}
+							stroke-width={mark.value === 0 ? LINE : JOIN}
+							data-stack-stem={mark.date} data-readout-key={companions.stem.label} />
+					{/each}
+					{#each companions.dot.marks as mark (mark.date)}
+						<circle cx={mark.x} cy={mark.y} r={radius} fill={`var(${companions.dot.token})`}
+							data-stack-dot={mark.date} data-readout-key={companions.dot.label} />
+					{/each}
+				{/if}
 			{/if}
 
 			{#each guides as rule (rule.label)}
@@ -405,9 +422,14 @@
 			</p>
 		{/if}
 		{#if geometry.reconciliation !== undefined}
+			{@const { work, overlap, marks: workMarks, companions } = geometry.reconciliation}
 			<p class="model-rule-note" data-stack-reconciliation-key>
-				Solid crossbar: {geometry.reconciliation.elapsed.label}.
-				Bracket beside the stack: {geometry.reconciliation.overlap.label}, deducted from the full stage durations.
+				{#if workMarks.length > 0}
+					Solid crossbar: {work.label}.
+					Bracket beside the stack: {overlap.label}, deducted from the full stage durations.
+				{/if}
+				{#if companions && companions.stem.marks.length > 0}Thin stem: {companions.stem.label}.{/if}
+				{#if companions && companions.dot.marks.length > 0}Dot: {companions.dot.label}.{/if}
 			</p>
 		{/if}
 		{#if withEvents !== null && !sharedReadout}

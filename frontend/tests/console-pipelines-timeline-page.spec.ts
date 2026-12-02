@@ -25,9 +25,10 @@ test('live shard timings rank recorded windows and work independently, with arti
 		const start = began + index * 1000 + article * 2000;
 		const cost = (shards.length - index) * 100;
 		return timedRow(THROUGH, {
-			run_id: `${THROUGH}-2`, item_id: `article-${shard}-${article}`, machine_shard: shard,
+			run_id: `${THROUGH}-2`, item_id: `article-${shard}-${article}`.padEnd(64, 'a'), machine_shard: shard,
 			item_started_at: new Date(start).toISOString(),
 			item_ended_at: new Date(start + (index + 1) * 5000 + article * 1000).toISOString(),
+			queue_wait_ms: article === 0 ? 0 : null,
 			item_total_ms: 800 + cost, summarize_ms: 600 + cost, summary_ms: 430 + cost,
 			label_kind: 'visual_plan', label_ms: 170, visual_plan_ms: 170, visual_plan_ms_is_estimate: false
 		});
@@ -141,12 +142,27 @@ test('live shard timings rank recorded windows and work independently, with arti
 		items.map((item) => Number(item.getAttribute('data-timeline-item-start-ms'))));
 	expect(starts).toEqual([...starts].sort((a, b) => a - b));
 	const firstItem = details.locator('[data-timeline-item]').first();
+	const clocks = firstItem.locator('summary .clock');
+	await expect(clocks).toHaveText(['Work1.5 s', 'Parked wait0 s', 'Recorded elapsed5 s']);
+	await expect(details.locator('[data-timeline-item]').nth(1).locator('summary')).toContainText(/Parked wait\s*Not measured/);
 	await firstItem.locator('summary').click();
 	await expect(firstItem).toContainText('Parked queue wait');
 	await expect(firstItem).toContainText('Call readings are details within the model stage');
 	await expect(firstItem.getByText('Visual planning', { exact: true })).toHaveCount(1);
 	await expect(firstItem.getByText('0.17 s', { exact: true })).toBeVisible();
 	await expect(firstItem).not.toContainText('Label call');
+	await firstItem.locator('summary').click();
+	await page.setViewportSize({ width: 390, height: 900 });
+	await expect(firstItem.locator('details')).not.toHaveAttribute('open', '');
+	await expect(clocks.last()).toBeVisible();
+	const fits = await firstItem.locator('summary').evaluate((row) => {
+		const bounds = row.getBoundingClientRect();
+		return [...row.querySelectorAll('.clock')].every((clock) => {
+			const { left, right, width } = clock.getBoundingClientRect();
+			return width > 0 && left >= bounds.left && right <= bounds.right && right <= window.innerWidth;
+		});
+	});
+	expect(fits).toBe(true);
 
 	await page.goto('/');
 	await expect(page.locator('main')).toBeVisible();

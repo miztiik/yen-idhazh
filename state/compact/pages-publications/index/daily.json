@@ -1,7 +1,8 @@
 {
   "coverage": [],
   "entries": [
-    {"bytes": 10456,"covers": "2026-11-29","rows": 12}
+    {"bytes": 10456,"covers": "2026-11-29","rows": 12},
+    {"bytes": 12022,"covers": "2026-11-30","rows": 34}
   ],
   "ledger": "pages-publications",
   "period": "daily",
