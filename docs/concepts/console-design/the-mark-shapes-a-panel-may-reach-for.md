@@ -1,6 +1,6 @@
 # The mark shapes a panel may reach for
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-02
 
 Chart types, the house style they draw with, five named mark shapes and
 three panel-level controls. **A panel is built from one chart type, and a mark
@@ -57,6 +57,13 @@ interval width for height. A coarse interval must not look heavier than a fine o
 with the same number of draws. Zoom keeps a single linear score scale and names the
 omitted draws; it does not change the denominator. The [Judgement panel](../../architecture/publishing/console.md#judgement-draws-the-published-merges-and-the-holdout-labels)
 owns its provenance markers and availability states.
+
+`runSeries` defaults to `RunTrace.mark: 'line'`. Use `tick-left`, `tick-right`
+or `dot` for discrete readings on each run's equally spaced column, without
+a connecting path. Null draws no mark; zero is a real reading. `keepUnmeasured`
+keeps known run columns and readouts even when all values are null, with no
+value ticks or marks. Position in the sequence does not measure time between
+runs.
 
 Five rules hold every type.
 
@@ -362,26 +369,20 @@ over the unit. Hardware prompt reuse is the one caller, so its axis reads `0%`,
 `50%` and `100%`. It is a primary-contract option: `LegacyDateSeriesOptions`
 refuses it, as it refuses `domain`.
 
-For elapsed time, optional `reconciliation: {elapsed, overlap}` supplies two
-named `SeriesInput` readings alongside a duration stack. Every measured day
-must have all its stack parts, elapsed time and a non-negative overlap
-deduction. The stack's total minus that deduction must equal elapsed time.
-Stage heights do not shrink to pay for overlap. A bracket beside the stack
-draws the deduction, and a solid crossbar marks elapsed time. Their labels
-appear below the plot; both readings remain in the inspection strip.
-Ordinary stacks still refuse negative parts.
+For a duration stack with space between bars, `reconciliation: { work, overlap }`
+takes two named `SeriesInput` readings. A day with either reading must have both
+and every stack part. The stack's total minus the non-negative overlap must
+equal work. Stage heights do not shrink: a bracket shows positive overlap and
+a solid crossbar marks work. Ordinary stacks still refuse negative parts.
 
-The item-time caller counts `summarize_ms` once. Its label, summary and visual
-plan readings are non-additive details, not extra stage height. All comparable
-means use one stated cohort with the five named stages, whole clock and signed
-gap recorded and reconciled. Positive gaps supply unnamed duration; negative
-gaps supply overlap deductions. Average these separately, so opposite signed
-rows cannot conceal overlap by cancellation. State the cohort's excluded
-counts. A missing call detail stays unknown rather than zero.
-`durationCohort` in `frontend/src/lib/console/duration-cohort.ts` supplies these
-means and counts for the named calendar. A call's mean remains unknown unless
-that detail was recorded for every clock in the cohort; its recorded count
-still explains the missing comparison.
+Optional `reconciliation.companions: { stem, dot }` gives each independent
+reading a lane beside the stack on the same value scale. Neither goes into
+the stack or its deduction. A stem starts at zero and uses a short baseline
+tick at measured zero; a dot plots its value, including zero. Either can draw
+without a work stack or the other companion. Null leaves its lane empty.
+The key names the marks and the readout preserves their separate readings.
+The [daily time split](../../architecture/publishing/what-the-pipelines-route-draws.md#where-an-items-time-went)
+uses the stem for Parked wait and the dot for Recorded elapsed.
 
 `distribution` requires `scale: 'linear' | 'log'`. Log readings, rule values and
 domain ends must be positive; its bins are cut at powers of ten. Its optional
@@ -444,7 +445,7 @@ Machine keys still use `machine-colour.ts`; a spread uses its series' stop.
 | visual plan | `--chart-6` |
 | checking | `--chart-7` |
 | unattributed; other; never fetched; not recorded; never checked; fetch rest; other memory | `--chart-8` |
-| queue wait | no fill; one-pixel `--chart-axis` line before the first step |
+| queue wait | `--color-text-secondary` stem beside the work stack |
 | reading a prompt; writing a reply | `--chart-6`; `--chart-7` |
 | done by then in a histogram | `--chart-3` |
 | model server memory; worker memory | `--chart-1`; `--chart-3` |

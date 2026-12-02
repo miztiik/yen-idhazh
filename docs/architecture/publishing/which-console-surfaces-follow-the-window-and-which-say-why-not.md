@@ -1,6 +1,6 @@
 # Which console surfaces follow the window, and which say why not
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-02
 
 One control at the top of the console sets the span for the whole page. This page
 is the control, and the list of every surface that does not simply follow it -
@@ -99,9 +99,11 @@ write-cost earlier without backshifting either route or changing item-cost.
 Recording-start notes use the ledger's actual first day, not the selected
 slice's first day; narrowing a preset does not claim that earlier records vanished.
 
-Pipelines' `tail-trend` uses item-health alone, shared with the timeline and
-slowest ranking but using the selected preset rather than a newest-day snapshot.
-Unused host and dispatch-count records cannot backdate article-only readings.
+Pipelines' `tail-trend` and
+[`queue-wait`](what-the-pipelines-route-draws.md#parked-queue-wait-by-run)
+use the selected preset bounded by live-aware item-health, not the
+newest-day slice shared by the timeline and longest-work ranking. Host and
+dispatch-count records cannot backdate these article-only readings.
 The tail's settings markers cover the full selected preset at its own
 endpoint. Its selected-window label belongs to the persistent state frame,
 so waiting, quiet and unavailable records still name the chosen span without
@@ -186,8 +188,9 @@ successful run when the newest one was refused. The widest host population
 supplies canonical full-identity palette slots and name qualifiers, so changing
 the selected span cannot recolour or rename a machine.
 
-Pipelines' run-wide slowest-article list is also a newest-run snapshot. It uses
-the newest item-health day, like the timeline, and prints its evidence day.
+Pipelines' timeline and run-wide longest-work list remain newest-run snapshots
+against the newest recorded item-health day. Narrowing or widening the preset
+does not choose another run.
 
 Panel-specific rules live in [console-machine.md](console-machine.md), beside
 the questions and missing-data meanings they protect. They do not require
@@ -229,11 +232,14 @@ Lower-tier query and render tests prove dates, denominators, gaps and snapshots
 from real fixtures. Do not turn the route's surface inventory into a browser
 matrix.
 
-`What is failing, by stage` and `Where an item's time went` on Pipelines draw
-exactly the window's days from their native queries. Each names its span in its
-own accessible label. A day with nothing to draw keeps its
-column, empty, and a window with nothing to draw prints one sentence in the
-chart's room ([what-the-pipelines-route-draws.md](what-the-pipelines-route-draws.md#what-is-failing-by-stage)).
+[What is failing, by stage](what-the-pipelines-route-draws.md#what-is-failing-by-stage)
+and `Where an item's time went` on Pipelines draw the window's days from their
+native queries. Each names its span in its
+own accessible label. A day with nothing to draw keeps its column empty, and a
+window with nothing to draw says so in the chart's room. In the
+[daily time split](what-the-pipelines-route-draws.md#where-an-items-time-went),
+each clock has its own measured coverage over those same days; a missing Work
+stack does not hide a measured wait or elapsed mark.
 
 ## The model-change markers read the window as well
 
