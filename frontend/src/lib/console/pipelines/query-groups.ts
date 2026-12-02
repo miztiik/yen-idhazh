@@ -1,5 +1,6 @@
 /** Which native questions share an evidence endpoint on Pipelines? */
 import * as queries from '../queries/pipelines';
+import { queueWaitQuery } from '../queries/queue-wait';
 import { rangeFor, type PanelQuery, type RouteReach } from '../queries/window';
 import type { LedgerName } from '../../data/ledger';
 import { retryReach } from './record-window';
@@ -18,7 +19,7 @@ export const PIPELINES_QUERY_GROUPS = [
 	{
 		id: 'article-timing',
 		ledgers: ['item-health'],
-		queries: [queries.slowestArticlesQuery, queries.tailTrendQuery]
+		queries: [queries.slowestArticlesQuery, queries.tailTrendQuery, queueWaitQuery]
 	},
 	{
 		id: 'write-cost',

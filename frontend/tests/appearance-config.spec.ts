@@ -74,7 +74,7 @@ test.describe('route-owned console configuration', () => {
 		]);
 		expect(routes.pipelines.panel_groups.flatMap((group) => group.panels)).toEqual([
 			'at-a-glance', 'run-health', 'site-cost-per-item', 'failure-mix',
-			'item-time-split', 'stage-timings', 'write-cost', 'tail-trend', 'run-timeline', 'slowest-articles',
+			'item-time-split', 'stage-timings', 'write-cost', 'tail-trend', 'queue-wait', 'run-timeline', 'slowest-articles',
 			'chart-drawing', 'visual-refusals', 'article-age'
 		]);
 		const sources = ['source-health', 'feeds-failed', 'fetch-time', 'retiring', 'source-cuts'];

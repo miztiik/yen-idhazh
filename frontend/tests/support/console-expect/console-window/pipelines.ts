@@ -12,6 +12,7 @@ export const EXPECT: RouteExpect | null = {
 		'run-health',
 		'site-cost-per-item',
 		'machine-latency',
+		'queue-wait',
 		'stage-timings',
 		'item-time-split'
 	],

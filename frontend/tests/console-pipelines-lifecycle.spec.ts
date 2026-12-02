@@ -261,3 +261,59 @@ test.describe('touch publication readings', () => {
 		await expect(page.getByText('Tap a day to read its count.')).toBeVisible();
 	});
 });
+
+test.describe('queue wait history', () => {
+	test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+	test('a run column opens the recorded shards, including the longest wait with no shard', async ({ page }) => {
+		const earlier = dayBefore(THROUGH, 1);
+		const gap = `${THROUGH}-9`;
+		const latest = `${THROUGH}-10`;
+		const root = await packedPipelines('queue-wait', [
+			{ covers: earlier, rows: [nativeRow(earlier, { item_id: 'earlier', queue_wait_ms: 90_000 })] },
+			{ covers: THROUGH, rows: [
+				nativeRow(THROUGH, { run_id: gap, item_id: 'missing-run-wait' }),
+				nativeRow(THROUGH, { run_id: latest, item_id: 'zero', machine_shard: 7, queue_wait_ms: 0 }),
+				nativeRow(THROUGH, { run_id: latest, item_id: 'medium', machine_shard: 7, queue_wait_ms: 4000 }),
+				nativeRow(THROUGH, { run_id: latest, item_id: 'missing', machine_shard: 7 }),
+				nativeRow(THROUGH, { run_id: latest, item_id: 'failed', machine_shard: 21, queue_wait_ms: 2000,
+					stage: 'publish', outcome: 'failed', code: 'timeout' }),
+				nativeRow(THROUGH, { run_id: latest, item_id: 'unassigned-longest', queue_wait_ms: 300_000 })
+			] }
+		]);
+		await servePipelines(page, root);
+		await page.goto('/console/');
+		await hydrated(page);
+		await setWindow(page, 7);
+		await settled(page);
+		const panel = page.locator('[data-console-panel-id="queue-wait"]');
+		const plot = panel.locator('[data-chart-name="queue-wait"]');
+		const readout = panel.locator('[data-readout="queue-wait"]');
+		const inspector = panel.locator('[data-queue-wait-run]');
+		await expect(panel.locator('[data-readout-columns]')).toHaveAttribute('data-readout-columns', '3');
+		await expect(plot.locator('[data-run-trace]')).toHaveCount(0);
+		await plot.press('Home');
+		await expect(inspector).toHaveAttribute('data-queue-wait-run', `${earlier}-1`);
+		await plot.press('ArrowRight');
+		await expect(inspector).toHaveAttribute('data-queue-wait-run', gap);
+		await expect(readout).toContainText('No waits measured in this run.');
+		await expect(readout.locator('[data-readout-row="Wait coverage"]')).toContainText('0 of 1 articles measured');
+		await expect(plot.locator(`[data-run-marker][data-run-id="${gap}"]`)).toHaveCount(0);
+
+		await plot.locator(`[data-run-marker="Longest recorded wait"][data-run-id="${latest}"]`).tap();
+		await expect(inspector).toHaveAttribute('data-queue-wait-run', latest);
+		await expect(readout.locator('[data-readout-row="Wait coverage"]')).toContainText('4 of 5 articles measured');
+		await expect(readout.locator('[data-readout-row="Median"]')).toContainText('3 s');
+		await expect(readout.locator('[data-readout-row="95th percentile"]')).toContainText('255.6 s');
+		await expect(readout.locator('[data-readout-row="Longest recorded wait"]')).toContainText('300 s');
+		const visible = panel.locator('details[open] [data-queue-wait-article]');
+		await panel.getByText('No worker shard recorded', { exact: true }).tap();
+		await expect(visible).toHaveText([/unassigned-longest.*300 s Run longest/s]);
+		await panel.locator('summary').filter({ hasText: 'Shard 7' }).press('Enter');
+		await expect(visible).toHaveText([/medium.*4 s/s, /zero.*0 s/s, /missing.*Not measured/s]);
+		await setWindow(page, 1);
+		await settled(page);
+		await expect(panel.locator('[data-readout-columns]')).toHaveAttribute('data-readout-columns', '2');
+		await expect(inspector).toHaveCount(0);
+	});
+});

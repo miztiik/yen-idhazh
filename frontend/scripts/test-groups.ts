@@ -27,7 +27,7 @@ const FILES: Record<FrontendGroup, readonly string[]> = {
 		'console-model-rule', 'console-model-work', 'console-nav', 'console-panel-queries',
 		'console-pipelines-window', 'console-polarity',
 		'console-pipelines-native', 'console-pipelines-nothings',
-		'console-published', 'console-ranked', 'console-readout-data',
+		'console-published', 'console-queue-wait', 'console-ranked', 'console-readout-data',
 		'console-run-health', 'console-shell', 'console-site-size',
 		'console-stage-timing-days', 'console-timings', 'console-voices', 'console-voices-cuts',
 		'console-visual-attempts', 'console-voices-fetch-time',
