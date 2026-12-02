@@ -292,6 +292,54 @@ def build_embeddings(
     )
 
 
+def build_title_vectors(
+    items: Sequence[DigestItem], embedder: Embedder, *, batch: int = 16
+) -> dict[str, array[float]]:
+    """Ephemeral unit-normalised title vectors for build-time story clustering.
+
+    Title vectors live only in memory during assembly and are never written to
+    `digest.json` or `DigestRunFragment`. Returns an empty mapping rather than
+    raising when the encoder is unavailable or fails, degrading cleanly to
+    full-vector clustering. Headlines unreadable in the encoder's alphabet are
+    skipped so those items fall back to `guard_member_min`. Duplicate item ids
+    keep their first occurrence, and distinct readable headlines are encoded
+    once.
+    """
+    if not items or not embedder.available:
+        return {}
+    seen_items: dict[str, str] = {}
+    unique_titles: list[str] = []
+    seen_titles: set[str] = set()
+    for item in items:
+        if item.item_id in seen_items:
+            continue
+        title = item.title
+        if not title or not embedder.readable(title):
+            continue
+        seen_items[item.item_id] = title
+        if title not in seen_titles:
+            seen_titles.add(title)
+            unique_titles.append(title)
+    if not unique_titles:
+        return {}
+    try:
+        embedder.load()
+        by_title: dict[str, array[float]] = {}
+        for start in range(0, len(unique_titles), batch):
+            window = unique_titles[start : start + batch]
+            for title, vector in zip(window, embedder.encode(window), strict=True):
+                unit = _unit_float_vector(vector)
+                if unit is not None:
+                    by_title[title] = unit
+    except (OSError, RuntimeError, ValueError, ImportError):
+        return {}
+    return {
+        item_id: by_title[title]
+        for item_id, title in seen_items.items()
+        if title in by_title
+    }
+
+
 def merge_embeddings(
     previous: DigestEmbeddings | None, current: DigestEmbeddings | None
 ) -> DigestEmbeddings | None:
@@ -327,6 +375,15 @@ def _unit_vector(vector: array[int], norm: float) -> array[float]:
     return array("d", (value / norm for value in vector))
 
 
+def _unit_float_vector(vector: Sequence[float]) -> array[float] | None:
+    if not vector:
+        return None
+    norm = math.sqrt(sum(value * value for value in vector))
+    if norm <= 0.0:
+        return None
+    return array("d", (value / norm for value in vector))
+
+
 def cosine_int8(
     left: array[int], right: array[int], *, left_norm: float, right_norm: float
 ) -> float:
@@ -344,6 +401,16 @@ def cosine_int8(
 def _cosine_centroids(left: _Cluster, right: _Cluster) -> float:
     dot: float = sum(map(mul, left.centroid_sum, right.centroid_sum))
     return dot / (left.centroid_norm * right.centroid_norm)
+
+
+def _cosine_title_centroids(left: _Cluster, right: _Cluster) -> float:
+    assert left.title_centroid_sum is not None and right.title_centroid_sum is not None
+    dot: float = sum(map(mul, left.title_centroid_sum, right.title_centroid_sum))
+    return dot / (left.title_centroid_norm * right.title_centroid_norm)
+
+
+def _cosine_unit(left: array[float], right: array[float]) -> float:
+    return float(sum(map(mul, left, right)))
 
 
 def _median(values: list[float]) -> float:
@@ -622,6 +689,10 @@ class _DayScoring:
     #: Unit-normalised vectors for incremental cluster centroids, built once per
     #: item beside `vectors`.
     unit_vectors: Mapping[str, array[float]] = MappingProxyType({})
+    #: Optional ephemeral unit-normalised title vectors for build-time title
+    #: veto and pairwise relaxation. Never read by `_pair_terms` or
+    #: `cross_source_pairs`.
+    title_unit_vectors: Mapping[str, array[float]] = MappingProxyType({})
     #: Every story the block covers, today's and the window's, by id. Here
     #: rather than rebuilt by each caller because the masthead a pair crosses is
     #: read off the item and not off the id.
@@ -698,7 +769,7 @@ _MergeEntry = tuple[float, _StrengthOrder, _StrengthOrder, int, int]
 
 @dataclass(frozen=True, slots=True)
 class _Cluster:
-    """One active story cluster with its spherical unit-vector centroid."""
+    """One active story cluster with spherical unit centroids for full text and titles."""
 
     members: tuple[str, ...]
     centroid_sum: array[float]
@@ -706,10 +777,13 @@ class _Cluster:
     outlets: frozenset[str]
     has_today: bool
     strength_order: _StrengthOrder
+    title_centroid_sum: array[float] | None = None
+    title_centroid_norm: float = 0.0
 
     @classmethod
     def singleton(cls, item_id: str, day: _DayScoring, *, is_today: bool) -> _Cluster:
         held = day.by_id[item_id]
+        title_vector = day.title_unit_vectors.get(item_id)
         return cls(
             members=(item_id,),
             centroid_sum=array("d", day.unit_vectors[item_id]),
@@ -717,6 +791,8 @@ class _Cluster:
             outlets=frozenset((outlet_of(held),)),
             has_today=is_today,
             strength_order=_strength_order(held),
+            title_centroid_sum=array("d", title_vector) if title_vector is not None else None,
+            title_centroid_norm=1.0 if title_vector is not None else 0.0,
         )
 
     def merged_with(self, other: _Cluster) -> _Cluster:
@@ -728,6 +804,21 @@ class _Cluster:
             ),
         )
         combined_norm = math.sqrt(sum(value * value for value in combined_sum)) or 1.0
+        if self.title_centroid_sum is not None and other.title_centroid_sum is not None:
+            title_sum = array(
+                "d",
+                (
+                    left + right
+                    for left, right in zip(
+                        self.title_centroid_sum, other.title_centroid_sum, strict=True
+                    )
+                ),
+            )
+            combined_title_sum: array[float] | None = title_sum
+            combined_title_norm = math.sqrt(sum(value * value for value in title_sum)) or 1.0
+        else:
+            combined_title_sum = None
+            combined_title_norm = 0.0
         return _Cluster(
             members=self.members + other.members,
             centroid_sum=combined_sum,
@@ -735,6 +826,8 @@ class _Cluster:
             outlets=self.outlets | other.outlets,
             has_today=self.has_today or other.has_today,
             strength_order=min(self.strength_order, other.strength_order),
+            title_centroid_sum=combined_title_sum,
+            title_centroid_norm=combined_title_norm,
         )
 
 
@@ -751,9 +844,14 @@ def _evaluate_merge(
     today, no hard veto on any cross-pair, and one of three similarity paths:
     all cross-pairs matching by reduced headline (1.0), any cross-pair matching
     by reduced headline with centroid >= match_member_median_min and every
-    cross-pair >= guard_member_min, or centroid >= floor_min with median
+    cross-pair >= effective guard floor, or centroid >= floor_min with median
     cross-pair score >= match_member_median_min and every cross-pair >=
-    guard_member_min.
+    effective guard floor. When `use_title_vectors` is enabled and every member
+    in both clusters carries a title vector, merges with full centroid <
+    veto_full_ceiling and title centroid < veto_title_below are refused, and
+    the hard pairwise floor relaxes from guard_member_min to relax_member_min
+    when title centroid >= match_title_centroid_min and every cross-pair title
+    cosine >= guard_title_pair_min.
     """
     if not (left.has_today or right.has_today):
         return None
@@ -764,6 +862,12 @@ def _evaluate_merge(
     guard_min = knobs.guard_member_min
     median_min = knobs.match_member_median_min
     floor_min = knobs.floor_min
+    has_titles = (
+        knobs.use_title_vectors
+        and left.title_centroid_sum is not None
+        and right.title_centroid_sum is not None
+    )
+    title_centroid = min(1.0, _cosine_title_centroids(left, right)) if has_titles else None
 
     if len(left.members) == 1 and len(right.members) == 1:
         a, b = left.members[0], right.members[0]
@@ -773,13 +877,23 @@ def _evaluate_merge(
             return None
         if terms.headline:
             return 1.0
-        if terms.score >= floor_min:
-            return terms.score
-        return None
+        if terms.score < floor_min:
+            return None
+        if (
+            title_centroid is not None
+            and terms.score < knobs.veto_full_ceiling
+            and title_centroid < knobs.veto_title_below
+        ):
+            return None
+        return terms.score
+
+    can_relax = title_centroid is not None and title_centroid >= knobs.match_title_centroid_min
+    hard_floor = knobs.relax_member_min if can_relax else guard_min
 
     cross_scores: list[float] = []
     all_headlines = True
     any_headline = False
+    min_non_headline_score = 1.0
     for a in left.members:
         a_earlier = a in day.earlier
         for b in right.members:
@@ -788,22 +902,40 @@ def _evaluate_merge(
                 if key not in earlier_pairs:
                     earlier_pairs[key] = _pair_terms(a, b, day)
                 terms = earlier_pairs[key]
-                if terms is None or (not terms.headline and terms.score < guard_min):
-                    return None
             else:
                 terms = today_pairs.get(key)
-                if terms is None:
-                    return None
-            cross_scores.append(terms.score)
-            if terms.headline:
-                any_headline = True
-            else:
+            if terms is None:
+                return None
+            if not terms.headline:
                 all_headlines = False
+                if terms.score < hard_floor:
+                    return None
+                if terms.score < min_non_headline_score:
+                    min_non_headline_score = terms.score
+            else:
+                any_headline = True
+            cross_scores.append(terms.score)
 
     if all_headlines:
         return 1.0
 
+    if min_non_headline_score < guard_min:
+        title_vectors = day.title_unit_vectors
+        guard_title_min = knobs.guard_title_pair_min
+        for a in left.members:
+            left_title = title_vectors[a]
+            for b in right.members:
+                if _cosine_unit(left_title, title_vectors[b]) < guard_title_min:
+                    return None
+
     centroid = min(1.0, knobs.cosine_weight * _cosine_centroids(left, right))
+    if (
+        title_centroid is not None
+        and centroid < knobs.veto_full_ceiling
+        and title_centroid < knobs.veto_title_below
+    ):
+        return None
+
     if any_headline and centroid >= median_min:
         return max(centroid, floor_min)
     if centroid >= floor_min and _median(cross_scores) >= median_min:
@@ -902,6 +1034,7 @@ def _day_scoring(
     group_identical_titles: bool = GROUP_IDENTICAL_TITLES,
     window_hours: float = 0.0,
     earlier: Sequence[EarlierDay] = (),
+    title_vectors: Mapping[str, Sequence[float]] | None = None,
 ) -> _DayScoring | None:
     """Build everything a pair's score reads, once for the whole day.
 
@@ -966,12 +1099,37 @@ def _day_scoring(
             norms[item_id] = vector_norm(vectors[item_id])
             unit_vectors[item_id] = _unit_vector(vectors[item_id], norms[item_id])
 
+    knobs = same_story or SameStoryConfig()
+    title_unit_vectors: dict[str, array[float]] = {}
+    if knobs.use_title_vectors and title_vectors:
+        expected_dim: int | None = None
+        for item_id in vectors:
+            raw_title = title_vectors.get(item_id)
+            if raw_title is None:
+                continue
+            unit = _unit_float_vector(raw_title)
+            if unit is None:
+                continue
+            if expected_dim is None:
+                expected_dim = len(unit)
+            elif len(unit) != expected_dim:
+                LOG.warning(
+                    "item %s holds a title vector of width %s instead of %s, so it falls "
+                    "back to full-vector matching",
+                    item_id,
+                    len(unit),
+                    expected_dim,
+                )
+                continue
+            title_unit_vectors[item_id] = unit
+
     return _DayScoring(
         vectors=vectors,
         norms=norms,
         unit_vectors=unit_vectors,
+        title_unit_vectors=title_unit_vectors,
         keys=keys,
-        knobs=same_story or SameStoryConfig(),
+        knobs=knobs,
         by_id=by_id,
         day_of=day_of,
         appeared={item_id: by_id[item_id].published_at for item_id in vectors},
@@ -1046,6 +1204,7 @@ def collapse_same_story(
     group_identical_titles: bool = GROUP_IDENTICAL_TITLES,
     window_hours: float = 0.0,
     earlier: Sequence[EarlierDay] = (),
+    title_vectors: Mapping[str, Sequence[float]] | None = None,
 ) -> list[DigestItem]:
     """Group the day on what it already carries, and keep the strongest.
 
@@ -1065,18 +1224,27 @@ def collapse_same_story(
     weights sum to 1.0, against `same_story.floor_min`.
 
     **Multi-item clusters use bottom-up agglomerative guarded-centroid
-    clustering.** Every vectorized item (today and within the cross-day window)
-    starts as a singleton cluster with its spherical unit-vector centroid. A
-    max-heap merges the single highest-scoring valid cluster pair at each step
-    (breaking ties deterministically by lowest `_strength_order` pair). A merge
-    between clusters `(A, B)` requires at least two distinct mastheads, at least
-    one item from today, no hard veto on any cross-pair, and one of: every
-    cross-pair matching by reduced headline; at least one cross-pair matching by
-    reduced headline with centroid `>= match_member_median_min` and every
-    cross-pair `>= guard_member_min`; or centroid `>= floor_min`, median
-    cross-pair score `>= match_member_median_min`, and every cross-pair
-    `>= guard_member_min`. Setting all three floors equal restores strict
-    all-pairs merging.
+    clustering with optional ephemeral title vectors.** Every vectorized item
+    (today and within the cross-day window) starts as a singleton cluster with
+    its spherical unit-vector centroid (and a parallel title centroid when
+    `use_title_vectors` is enabled and `title_vectors` supplies a vector for
+    the item). A max-heap merges the single highest-scoring valid cluster pair
+    at each step (breaking ties deterministically by lowest `_strength_order`
+    pair). A merge between clusters `(A, B)` requires at least two distinct
+    mastheads, at least one item from today, no hard veto on any cross-pair,
+    and one of: every cross-pair matching by reduced headline; at least one
+    cross-pair matching by reduced headline with centroid `>= match_member_median_min`
+    and every cross-pair clearing the effective guard floor; or centroid
+    `>= floor_min`, median cross-pair score `>= match_member_median_min`, and
+    every cross-pair clearing the effective guard floor. When every member in
+    both clusters carries a title vector and `use_title_vectors` is enabled, a
+    merge with full centroid `< veto_full_ceiling` and title centroid
+    `< veto_title_below` is refused, while a title centroid
+    `>= match_title_centroid_min` with every cross-pair title cosine
+    `>= guard_title_pair_min` relaxes the pairwise guard floor from
+    `guard_member_min` to `relax_member_min`. Setting `use_title_vectors` to
+    false reverts to full-vector agglomerative clustering, and setting all
+    three full floors equal restores strict all-pairs merging.
 
     The headline is the load-bearing evidence rather than the vector: the
     vector is built from `title. summary`, the summary is our own prose about
@@ -1138,6 +1306,7 @@ def collapse_same_story(
         group_identical_titles=group_identical_titles,
         window_hours=window_hours,
         earlier=earlier,
+        title_vectors=title_vectors,
     )
     if day is None:
         return list(items)
@@ -1145,7 +1314,11 @@ def collapse_same_story(
 
     today_ids = [item.item_id for item in items if item.item_id in day.vectors]
     earlier_ids = sorted(day.earlier)
-    guard_min = knobs.guard_member_min
+    candidate_floor = (
+        knobs.relax_member_min
+        if knobs.use_title_vectors and day.title_unit_vectors
+        else knobs.guard_member_min
+    )
 
     # Every eligible vectorized item (today and earlier within window) starts
     # as a singleton cluster with its unit-vector spherical centroid.
@@ -1162,7 +1335,7 @@ def collapse_same_story(
         next_id += 1
 
     # Build sparse candidate adjacency over pairs containing at least one today
-    # item where `_pair_terms` succeeds and reaches `guard_member_min` (or
+    # item where `_pair_terms` succeeds and reaches `candidate_floor` (or
     # matches by reduced headline, which scores 1.0). Earlier-to-earlier pairs
     # are never merged on their own and are computed lazily if a multi-item
     # merge involving earlier stories needs them.
@@ -1173,7 +1346,7 @@ def collapse_same_story(
 
     def register_initial_pair(left_item: str, right_item: str) -> None:
         terms = _pair_terms(left_item, right_item, day)
-        if terms is None or (not terms.headline and terms.score < guard_min):
+        if terms is None or (not terms.headline and terms.score < candidate_floor):
             return
         key = (left_item, right_item) if left_item < right_item else (right_item, left_item)
         today_pairs[key] = terms
@@ -1969,6 +2142,7 @@ def build_day(
     group_identical_titles: bool = GROUP_IDENTICAL_TITLES,
     same_story_window_hours: float = 0.0,
     earlier_days: Sequence[EarlierDay] = (),
+    title_vectors: Mapping[str, Sequence[float]] | None = None,
 ) -> DigestDay:
     """Append this run's items to whatever the day already carried.
 
@@ -2041,6 +2215,7 @@ def build_day(
         group_identical_titles=group_identical_titles,
         window_hours=same_story_window_hours,
         earlier=earlier_days,
+        title_vectors=title_vectors,
     )
     frame = placement or PlacementConfig()
     combined = place(
@@ -2210,6 +2385,7 @@ def assemble_day(
     group_identical_titles: bool = GROUP_IDENTICAL_TITLES,
     same_story_window_hours: float = 0.0,
     earlier_days: Sequence[EarlierDay] = (),
+    title_vectors: Mapping[str, Sequence[float]] | None = None,
 ) -> DigestDay:
     """Assemble one published day out of the blocks its runs filed.
 
@@ -2268,6 +2444,7 @@ def assemble_day(
         group_identical_titles=group_identical_titles,
         window_hours=same_story_window_hours,
         earlier=earlier_days,
+        title_vectors=title_vectors,
     )
     frame = placement or PlacementConfig()
     combined = place(

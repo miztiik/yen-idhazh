@@ -7,6 +7,7 @@ body of its own (CLAUDE.md section 1a, "A router is the sharpest case").
 from __future__ import annotations
 
 import math
+from array import array
 from datetime import date as date_type
 from datetime import timedelta
 from pathlib import Path
@@ -273,6 +274,7 @@ def stage_assemble(
 
     generated_at = assemble.utc_now()
     same_story = settings.app.assemble.same_story
+    embedder = Embedder(config.REPO_ROOT, settings.app.assist)
 
     # This run's own block, under a name no other run of the day can reach, so
     # there is nothing here for a rebase to merge. It is written before the day
@@ -322,9 +324,7 @@ def stage_assemble(
                 verticals=list(plan.verticals),
                 items_planned=len(plan.items),
                 failed_item_ids=failed_item_ids,
-                embeddings=assemble.build_embeddings(
-                    digest_items, Embedder(config.REPO_ROOT, settings.app.assist)
-                ),
+                embeddings=assemble.build_embeddings(digest_items, embedder),
             ).to_json(),
         )
 
@@ -336,8 +336,19 @@ def stage_assemble(
         # this run's block waits in `state/` for nothing.
         day = previous_day
     else:
+        fragments = assemble.read_fragments(common.STATE_ROOT, plan.date)
+        earlier_days = _earlier_days(
+            plan.date, window_hours=settings.app.assemble.same_story_window_hours
+        )
+        title_vectors: dict[str, array[float]] | None = None
+        if same_story.use_title_vectors:
+            window_items = [
+                *(item for fragment in fragments for item in fragment.items),
+                *(item for earlier in earlier_days for item in earlier.items),
+            ]
+            title_vectors = assemble.build_title_vectors(window_items, embedder)
         day = assemble.assemble_day(
-            assemble.read_fragments(common.STATE_ROOT, plan.date),
+            fragments,
             taxonomy=settings.taxonomy,
             retention_window_months=settings.app.retention.image_months,
             watchlist=settings.watchlist,
@@ -346,9 +357,8 @@ def stage_assemble(
             same_story=same_story,
             group_identical_titles=settings.app.assemble.group_identical_titles,
             same_story_window_hours=settings.app.assemble.same_story_window_hours,
-            earlier_days=_earlier_days(
-                plan.date, window_hours=settings.app.assemble.same_story_window_hours
-            ),
+            earlier_days=earlier_days,
+            title_vectors=title_vectors,
         )
         atomic_write.write_atomic(target / "digest.json", day.to_json())
 

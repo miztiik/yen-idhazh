@@ -144,7 +144,17 @@ def test_legacy_summarize_config_uses_length_guide_defaults_and_rejects_inverted
 
 def test_same_story_config_rejects_removed_member_floor_and_enforces_threshold_order() -> None:
     defaults = SameStoryConfig()
-    assert 0.0 <= defaults.guard_member_min <= defaults.match_member_median_min <= defaults.floor_min <= 1.0
+    assert (
+        0.0
+        <= defaults.relax_member_min
+        <= defaults.guard_member_min
+        <= defaults.match_member_median_min
+        <= defaults.floor_min
+        <= defaults.veto_full_ceiling
+        <= 1.0
+    )
+    assert 0.0 <= defaults.veto_title_below <= defaults.match_title_centroid_min <= 1.0
+    assert 0.0 <= defaults.guard_title_pair_min <= defaults.match_title_centroid_min <= 1.0
 
     minimal = AppConfig.model_validate({
         "version": "2026-12-02",
@@ -153,6 +163,12 @@ def test_same_story_config_rejects_removed_member_floor_and_enforces_threshold_o
     })
     assert minimal.assemble.same_story.match_member_median_min == defaults.match_member_median_min
     assert minimal.assemble.same_story.guard_member_min == defaults.guard_member_min
+    assert minimal.assemble.same_story.use_title_vectors is defaults.use_title_vectors
+    assert minimal.assemble.same_story.veto_title_below == defaults.veto_title_below
+    assert minimal.assemble.same_story.veto_full_ceiling == defaults.veto_full_ceiling
+    assert minimal.assemble.same_story.match_title_centroid_min == defaults.match_title_centroid_min
+    assert minimal.assemble.same_story.guard_title_pair_min == defaults.guard_title_pair_min
+    assert minimal.assemble.same_story.relax_member_min == defaults.relax_member_min
 
     with pytest.raises(ValidationError) as stale:
         SameStoryConfig.model_validate({"floor_min": 0.85, "member_floor_min": 0.82})
@@ -163,6 +179,24 @@ def test_same_story_config_rejects_removed_member_floor_and_enforces_threshold_o
         SameStoryConfig(floor_min=0.85, match_member_median_min=0.80, guard_member_min=0.81)
     with pytest.raises(ValidationError, match="match_member_median_min"):
         SameStoryConfig(floor_min=0.85, match_member_median_min=0.86, guard_member_min=0.75)
+    with pytest.raises(ValidationError, match="relax_member_min"):
+        SameStoryConfig(
+            floor_min=0.85,
+            match_member_median_min=0.80,
+            guard_member_min=0.75,
+            relax_member_min=0.76,
+        )
+    with pytest.raises(ValidationError, match="veto_full_ceiling"):
+        SameStoryConfig(
+            floor_min=0.85,
+            match_member_median_min=0.80,
+            guard_member_min=0.75,
+            veto_full_ceiling=0.84,
+        )
+    with pytest.raises(ValidationError, match="veto_title_below"):
+        SameStoryConfig(veto_title_below=0.81, match_title_centroid_min=0.80)
+    with pytest.raises(ValidationError, match="guard_title_pair_min"):
+        SameStoryConfig(guard_title_pair_min=0.81, match_title_centroid_min=0.80)
 
 
 def test_source_code_does_not_select_a_model_when_the_pointer_is_missing() -> None:

@@ -193,6 +193,8 @@ class Embedder:
         return readable_share(text) >= self._assist.min_readable_letter_share
 
     def load(self) -> None:
+        if self._session is not None and self._tokenizer is not None:
+            return
         # Naming the provider stops a machine with a second one installed from
         # quietly answering with different kernels.
         self._session = build_encoder_session(self._root / ONNX_RELPATH)

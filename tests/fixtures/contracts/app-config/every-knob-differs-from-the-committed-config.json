@@ -5,7 +5,13 @@
       "cosine_weight": 1.0,
       "floor_min": 0.91,
       "guard_member_min": 0.79,
-      "match_member_median_min": 0.86
+      "guard_title_pair_min": 0.68,
+      "match_member_median_min": 0.86,
+      "match_title_centroid_min": 0.84,
+      "relax_member_min": 0.72,
+      "use_title_vectors": false,
+      "veto_full_ceiling": 0.95,
+      "veto_title_below": 0.52
     },
     "same_story_window_hours": 18.0
   },
