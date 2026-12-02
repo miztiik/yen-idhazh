@@ -1,6 +1,6 @@
 # Console Charts
 
-**Last Updated**: 2026-11-17
+**Last Updated**: 2026-12-02
 
 What console charts must share: sizing, interaction, loading states and honest
 marks for missing measurements. Panel placement and the private build-time
@@ -55,12 +55,11 @@ stage. Counts and unknown-rule rows use that stage's failed rows as their
 denominator. `console.failure_list_max` bounds the visible rule list. This is
 an identity-free rule ranking, not an article or source failure disclosure.
 
-**Where an item's time went:** `nativeTimeSplit` uses `durationCohort` for one
-complete cohort of recorded clocks. Fetch, extract, summarize, checking and
-positive unattributed duration are the five additive series. Summarize appears
-once; label, summary and visual-plan clocks are non-additive detail. Elapsed time
-and the explicit overlap deduction reconcile the stack. Missing, invalid or
-inconsistent clocks do not supply invented zeroes.
+**Where an item's time went:** The stage stack and overlap deduction reconcile
+to work. Draw parked wait as a separate stem and recorded elapsed as a separate
+dot on the same seconds scale. Their means are not additive. The
+[panel's work and coverage rules](what-the-pipelines-route-draws.md#where-an-items-time-went)
+define which article clocks supply each mark.
 
 **Reading against writing cost:** `nativeItemCost` in
 `console/model/item-cost.ts` keeps independent complete rate pairs for each

@@ -1,6 +1,6 @@
 # The run timeline
 
-**Last Updated**: 2026-11-20
+**Last Updated**: 2026-12-02
 
 What shape does the newest run's clock have, and where do its facts come from?
 
@@ -22,11 +22,10 @@ right gap means an earlier final completion. The interval includes parked
 waits, not measured continuous activity. Workflow setup and publication are
 outside this item window.
 
-**Item work** instead adds recorded, nonnegative `item_total_ms` readings per
-shard, starting every bar at zero. Those costs exclude parked queue waits; they
-are not continuous intervals beginning at fetch start. Its independent domain
-is the largest shard cost. Neither view stacks call totals or estimated visual
-time onto a wall clock.
+**Item work** instead adds the recorded work readings per shard, starting every
+bar at zero. These costs are not continuous intervals beginning at fetch start.
+The largest shard cost sets its independent domain. Neither view stacks call
+totals or estimated visual time onto a wall clock.
 
 Both views sort descending by the measurement shown, with shard number breaking
 ties and unavailable readings last. Longer is not automatically less efficient:
@@ -44,7 +43,7 @@ dispatch count. A worker with no recorded item identity cannot be reconstructed
 or timed from these rows; no placeholder or zero reading fills that absence.
 The panel puts the run and its recorded shard count above the plot and says
 that workers without linked article records are not listed.
-The selected run comes from the newest packed item-health day, which can be
+The selected run comes from the newest recorded item-health day, which can be
 earlier than the newest published day elsewhere on the route.
 
 Run totals include every recorded item, even one whose shard is missing.
@@ -57,10 +56,21 @@ Processed items per minute counts all attempts, including failures, over the
 recorded item window, only when every item has a valid endpoint pair and that
 window is positive. It is not a publication rate or a concurrency estimate.
 
-Selecting a shard opens article details. Items default to descending cost;
-start-time ordering preserves sequencing inspection. `console.timeline_bars`
-bounds each page of article details, never the shard rows or run arithmetic.
-Pagination retains access to every article in that shard.
+Selecting a shard opens a paginated article list. Order by longest work or
+recorded start time, not by the order sent to the model. `console.timeline_bars`
+bounds each page, never the shard rows or run arithmetic. Each collapsed row
+shows the same three article clocks used across Pipelines:
+
+- **Work** (`item_total_ms`) is the worker's recorded item cost with any
+  measured parked wait taken out.
+- **Parked wait** (`queue_wait_ms`) runs until the worker starts the article's
+  summarization turn, excluding the article's own fetch, extraction and
+  analysis. The worker prepares its batch, then processes the shortest sources
+  first, so this wait can include remaining preparation and work on earlier
+  turns. It is recorded only when the article reaches its turn, not while it is
+  waiting. It does not measure runner availability or the model server's queue.
+- **Recorded elapsed** is recorded finish minus recorded start. It includes
+  the wait, and is unavailable if an endpoint is missing, invalid or reversed.
 
 Stage averages reuse the complete, reconciling cohort from
 [`duration-cohort.ts`](../../../frontend/src/lib/console/duration-cohort.ts):
