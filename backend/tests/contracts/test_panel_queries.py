@@ -54,7 +54,9 @@ pytestmark = pytest.mark.contract
 LEGACY_HOST_INPUT_COLUMNS: Final = ("cores", "threads", "mhz_max", "mhz_at_probe")
 
 #: Fixed input inventory, in the registry's ownership order.
-QUERY_MODULES: Final = ("shared", "pipelines", "model", "machine", "voices", "judgement", "operations", "window")
+QUERY_MODULES: Final = (
+    "shared", "pipelines", "queue-wait", "model", "machine", "voices", "judgement", "operations", "window",
+)
 QUERY_ROOT: Final = "frontend/src/lib/console/queries"
 EXPECTED_NAMES: Final = {
     "shared": ("failedRuleQuery",),
@@ -62,6 +64,7 @@ EXPECTED_NAMES: Final = {
         "failureMixQuery", "itemTimeSplitQuery",
         "stageTimingsQuery", "writeCostQuery", "tailTrendQuery", "runTimelineQuery", "slowestArticlesQuery", "articleAgeQuery",
     ),
+    "queue-wait": ("queueWaitQuery",),
     "model": (
         "modelThroughputQuery", "itemCostQuery", "callEndingQuery", "faithfulnessQuery",
         "scoreCostQuery",
@@ -89,6 +92,7 @@ EXPECTED_NAMES: Final = {
 
 #: Independent transcription of the panel tables, using the row's declared renames.
 EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
+    "queueWaitQuery": ("run_id", "item_id", "source_id", "machine_shard", "queue_wait_ms"),
     "runShardsQuery": ("date", "run_id", "shards"),
     "gardenerWakeQuery": (
         "date", "run_id", "attempt", "job", "shard", "task", "work_ended_at", "dry_run",
