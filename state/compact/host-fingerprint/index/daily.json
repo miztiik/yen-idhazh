@@ -51,7 +51,7 @@
     {"bytes": 20755,"covers": "2026-11-17","rows": 86},
     {"bytes": 21045,"covers": "2026-11-18","rows": 93},
     {"bytes": 20877,"covers": "2026-11-19","rows": 90},
-    {"bytes": 20456,"covers": "2026-11-20","rows": 72},
+    {"bytes": 20355,"covers": "2026-11-20","rows": 80},
     {"bytes": 19240,"covers": "2026-11-21","rows": 53},
     {"bytes": 21087,"covers": "2026-11-22","rows": 83},
     {"bytes": 18061,"covers": "2026-11-23","rows": 32},
@@ -60,7 +60,8 @@
     {"bytes": 21795,"covers": "2026-11-26","rows": 100},
     {"bytes": 19531,"covers": "2026-11-27","rows": 91},
     {"bytes": 18061,"covers": "2026-11-28","rows": 62},
-    {"bytes": 21114,"covers": "2026-11-29","rows": 130}
+    {"bytes": 21114,"covers": "2026-11-29","rows": 130},
+    {"bytes": 19767,"covers": "2026-11-30","rows": 99}
   ],
   "ledger": "host-fingerprint",
   "period": "daily",

@@ -51,7 +51,7 @@
     {"bytes": 10035,"covers": "2026-11-17","rows": 22},
     {"bytes": 10004,"covers": "2026-11-18","rows": 22},
     {"bytes": 9825,"covers": "2026-11-19","rows": 16},
-    {"bytes": 9455,"covers": "2026-11-20","rows": 6},
+    {"bytes": 9801,"covers": "2026-11-20","rows": 16},
     {"bytes": 9461,"covers": "2026-11-21","rows": 6},
     {"bytes": 9440,"covers": "2026-11-22","rows": 6},
     {"bytes": 9474,"covers": "2026-11-23","rows": 6},
@@ -60,7 +60,8 @@
     {"bytes": 9648,"covers": "2026-11-26","rows": 12},
     {"bytes": 9519,"covers": "2026-11-27","rows": 5},
     {"bytes": 9530,"covers": "2026-11-28","rows": 8},
-    {"bytes": 10346,"covers": "2026-11-29","rows": 29}
+    {"bytes": 10346,"covers": "2026-11-29","rows": 29},
+    {"bytes": 9859,"covers": "2026-11-30","rows": 20}
   ],
   "ledger": "council-run-records",
   "period": "daily",
