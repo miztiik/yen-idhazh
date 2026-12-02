@@ -51,6 +51,7 @@
 		showMark = true,
 		stack = [],
 		read = false,
+		editionAnchor = true,
 		day,
 		onDate = '',
 		todayUtc = null,
@@ -73,6 +74,8 @@
 		 * because a name there would be an anchor to a story that page never drew. */
 		stack?: DigestCoverage[];
 		read?: boolean;
+		/** A related card links to its edition without taking an anchor on this one. */
+		editionAnchor?: boolean;
 		/** Set on a search result: the day it was found on, and the link back.
 		 * It takes the time slot rather than adding to the line - the two dates
 		 * are the same day or one apart, and printing both puts two dates on a
@@ -131,7 +134,7 @@
 			>{:else}{part.text}{/if}{/each}{/snippet}
 
 <article
-	id={item.item_id}
+	id={editionAnchor ? item.item_id : undefined}
 	class="item"
 	data-band={item.band}
 	data-vertical={item.vertical}

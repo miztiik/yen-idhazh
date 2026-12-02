@@ -191,15 +191,10 @@ export async function readScope(
 	return read;
 }
 
-/** How the archive is searched. All three values come from `config/idhazh.json`.
- *
- * They were literals here with no override path, which is what Guardrail #6 forbids.
- * The floor in particular is a measured quantity - see `assist.similarity_floor`
- * in the contract for the null distribution it was cut from.
- */
+/** What a ranking pass may consider and how many matches it can return. */
 export interface RankOptions {
-	/** How many results the flat list shows. */
-	limit: number;
+	/** Omit when the caller must select eligible results before applying its limit. */
+	limit?: number;
 	/** Below this a result is noise wearing a number. A selector, never a grade. */
 	minScore: number;
 	range?: ArchiveRange;
@@ -237,12 +232,12 @@ export function rank(
 }
 
 /** Merge bounded month answers using the same ordering as a single-month search. */
-export function closestHits(hits: SearchHit[], limit: number): SearchHit[] {
+export function closestHits(hits: SearchHit[], limit?: number): SearchHit[] {
 	hits.sort(
 		(left, right) =>
 			right.score - left.score ||
 			right.entry.date.localeCompare(left.entry.date) ||
 			left.entry.item_id.localeCompare(right.entry.item_id)
 	);
-	return hits.slice(0, limit);
+	return limit === undefined ? hits : hits.slice(0, limit);
 }
