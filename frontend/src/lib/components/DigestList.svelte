@@ -6,16 +6,8 @@
 	 * its order are computed before any of it is consulted, which is what makes
 	 * two readers at the same URL see the same page.
 	 *
-	 * **One field, two tiers.** A keystroke narrows this day by substring and
-	 * fetches nothing at all - that is the common path and it stays instant and
-	 * download-free. The Enter key asks a question instead, on the reader's own
-	 * device, over the month shards the archive already publishes, and it can
-	 * answer from days this page is not showing. The line under the panel says
-	 * which of the two produced the list, and it names what the second one costs
-	 * before a key can spend it (Susan, 2026-09-24). Nothing about the reading
-	 * route waits on the model: a browser that cannot run it, weights that will not
-	 * download and a month with no vectors all leave the day exactly as it was and
-	 * say so in one sentence.
+	 * Typing narrows this day without a download. Submitting the same field adds
+	 * related stories from the bounded month search without replacing the filter.
 	 */
 	import DayNotice from '$lib/components/DayNotice.svelte';
 	import BackToTop from '$lib/components/BackToTop.svelte';
@@ -25,8 +17,7 @@
 	import FoundStories from '$lib/components/FoundStories.svelte';
 	import LeadingStories from '$lib/components/LeadingStories.svelte';
 	import SearchState from '$lib/components/SearchState.svelte';
-	import { base } from '$app/paths';
-	import { loadDay, restoreAnchor, type DayStatus } from '$lib/assist/day';
+	import { restoreAnchor, type DayStatus } from '$lib/assist/day';
 	import { loadIndex, loadVectors } from '$lib/assist/index';
 	import {
 		cachedEncoder,
@@ -86,6 +77,7 @@
 	} = $props();
 
 	let query = $state('');
+	const editionDate = $derived(day.date);
 	// Static markup keeps the full date until the mounted reader knows UTC today.
 	let todayUtc = $state<string | null>(null);
 	let read = $state(new Set<string>());
@@ -109,6 +101,7 @@
 	let restored = '';
 
 	const PAGE = 12;
+	const FILTER_ID = 'page-filter';
 
 	/** What the two origins cost. Both figures live in `assist/loader`, beside
 	 * the code that fetches them; the words that print them are in `session`. */
@@ -126,8 +119,9 @@
 	 * (`docs/concepts/config.md`). No literal here (Guardrail #6). */
 	const ASSIST = __ASSIST_CONFIG__;
 
-	/** A question the reader asked, or null while the field is a filter. */
-	let found = $state<SearchOutcome | null>(null);
+	/** Ranked candidates from the current submission, before edition filtering. */
+	let found = $state.raw<SearchOutcome | null>(null);
+	let cancelSearch: (() => void) | null = null;
 	let phase = $state<SearchPhase>({ name: 'offer' });
 	let cached = $state<CachedEncoder>('unknown');
 	/** True once the encoder has answered in this tab, which is the difference
@@ -136,8 +130,6 @@
 	 * walks into another month and the encoder is not. */
 	let held = $state(false);
 	let scope = $state<SearchScope>(NO_SCOPE);
-	/** One entry per result day, so a re-render draws a day the moment it lands. */
-	let foundDays = $state<Record<string, DayForPage | null>>({});
 	/** Whether this tab has asked its own disk about the encoder. Asked once, on
 	 * the first keystroke, because it reads cache storage rather than the network
 	 * and a reader who never types never pays for the question. */
@@ -223,22 +215,7 @@
 		}
 		return desks.length > 0 ? desks.reduce((sum, ref) => sum + deskCount(ref), 0) : scoped.length;
 	});
-	/** What the field holds, once it holds enough to narrow by. It is read even
-	 * while a question is up, because it is what decides whether the line under
-	 * the panel names the cost of the next key. */
-	const typed = $derived(filterNeedle(query, ui.filter_min_chars));
-	/** What the day is being narrowed by. Null once an answer is up, because a
-	 * question is not a substring and the answer is drawn where the day was.
-	 *
-	 * **An answer, and not the press that asked for one.** Enter starts a 43 MB
-	 * download and it can end in a refusal, so a needle dropped on the press
-	 * would un-narrow the day the moment a reader asked a question of it - they
-	 * would watch their twelve stories become the day's four hundred, and a
-	 * search that then refused would leave them there with their own words still
-	 * in the box. The day stays narrowed while the encoder warms and stays
-	 * narrowed if the question never runs: the second tier is additive, and it
-	 * never takes the first one away (`CLAUDE.md` section 1a). */
-	const needle = $derived(found !== null ? null : typed);
+	const needle = $derived(filterNeedle(query, ui.filter_min_chars));
 	// The day's searchable text, lowercased, and every story's place in it.
 	// Derived from `scoped` rather than captured, so when a reading route's fetch
 	// lands the whole day is re-indexed and the filter runs over all of it - an
@@ -266,9 +243,8 @@
 	// months that exist, so its extra shard is a real one; here it would be a
 	// guess, and a guess that misses is a refused request on every search a
 	// reader runs from a day page. What that costs the reader is reach: a search
-	// early in a month covers few days, and the empty state points at the
-	// archive, which is the page whose job is the whole corpus (Susan's ruling 4).
-	const months = $derived(monthsBackFrom(day.date, ASSIST.search_months - 1));
+	// early in a month covers few days. Only the archive covers the whole corpus.
+	const months = $derived(monthsBackFrom(editionDate, ASSIST.search_months - 1));
 	// One session per scope. Rebuilt when the months move, because a session holds
 	// the shards it opened and a reader who walks from one month into another must
 	// not be answered out of the month they left.
@@ -297,19 +273,6 @@
 		ui.show_filter &&
 			(phase.name !== 'offer' || (query.trim() !== '' && !held && cached !== 'present'))
 	);
-	const answered = $derived(found !== null);
-
-	/** Which tier produced the list under the field, in the reader's words. */
-	const caption = $derived.by(() => {
-		if (found !== null) {
-			const searched = `Searched ${found.scope} - ${plural(found.searched, 'story', 'stories')}.`;
-			return found.hits.length === 0
-				? `No stories match. ${searched}`
-				: `${plural(found.hits.length, 'story', 'stories')} found. ${searched}`;
-		}
-		if (!filtering) return '';
-		return `${settledCount} of ${plural(total, 'story', 'stories')} on this page.`;
-	});
 
 	// The count settles behind the list rather than with it. `visible.length` is
 	// read here so the timer restarts on every keystroke and only the last one
@@ -320,42 +283,34 @@
 		return () => clearTimeout(wait);
 	});
 
-	/** Fetch the day behind every result on screen. Once each, never twice. */
-	async function fetchDays(hits: SearchHit[]) {
-		const dates = [...new Set(hits.map((hit) => hit.entry.date))];
-		await Promise.all(
-			dates.map(async (date) => {
-				const whole = await loadDay(date);
-				foundDays = { ...foundDays, [date]: whole };
-			})
-		);
-	}
-
-	/** The Enter key, and the button behind it. */
 	async function ask() {
 		if (query.trim() === '') return;
-		const outcome = await search.ask(months, query, report);
-		// Null is a search that did not run, and the phase already says why. The day
-		// under the field is untouched either way.
-		if (outcome === null) return;
+		clearSearch();
+		const session = search;
+		const cancel = () => session.stop(report);
+		cancelSearch = cancel;
+		const outcome = await session.ask(months, query, report);
+		if (outcome === null || cancelSearch !== cancel) return;
 		held = true;
 		found = outcome;
-		void fetchDays(outcome.hits);
 	}
 
-	/** Put the day back. The field's next keystroke does this too, which is what
-	 * makes an accidental Enter cost one key rather than a hunt for a control. */
 	function clearSearch() {
+		cancelSearch?.();
+		cancelSearch = null;
 		found = null;
+		scope = NO_SCOPE;
 	}
 
-	// A topic pill moves the reader to another desk, and a cross-day answer drawn
-	// over it would make that pill look like a control that does nothing. Only the
-	// topic: a dated route nulls its day on a date change, so the whole component
-	// is rebuilt there, and this is the one move that reuses it.
-	$effect(() => {
-		void vertical;
+	function dismissRelated() {
 		clearSearch();
+		document.getElementById(FILTER_ID)?.focus();
+	}
+
+	$effect(() => {
+		void editionDate;
+		void vertical;
+		return clearSearch;
 	});
 
 	function onType() {
@@ -376,7 +331,7 @@
 	// `visible` for the same reason - a lead a reader has hidden drops out of the
 	// block rather than leaving a dead anchor behind.
 	const leads = $derived(
-		vertical === null && !filtering && !answered ? leadingStories(day.leads ?? [], visible) : []
+		vertical === null && !filtering ? leadingStories(day.leads ?? [], visible) : []
 	);
 	const leading = $derived(new Set(leads.map((story) => story.item_id)));
 
@@ -414,6 +369,39 @@
 	);
 	const remaining = $derived(Math.max(reachable - paged.length, 0));
 	const complete = $derived(status === 'ready' && inScope.length >= total);
+	const caption = $derived(
+		!filtering ? ''
+			: complete ? `${settledCount} of ${plural(total, 'story', 'stories')} on this page.`
+			: `${plural(settledCount, 'match', 'matches')} among stories loaded so far.`
+	);
+	const relatedHits = $derived.by(() => {
+		if (found === null) return [];
+		const exact = new Set(visible.map((item) => item.item_id));
+		const seen = new Set<string>();
+		const hits: SearchHit[] = [];
+		for (const hit of found.hits) {
+			if (hits.length >= ASSIST.result_limit) break;
+			const { date, item_id } = hit.entry;
+			// Use the edition's full shortlist, not just its first page. The
+			// monthly index cannot tell which stories this view folds or hides.
+			if (date === editionDate && (
+				!complete || !index.at.has(item_id) || exact.has(item_id) || (hideRead && read.has(item_id))
+			)) continue;
+			const key = `${date}/${item_id}`;
+			if (seen.has(key)) continue;
+			seen.add(key);
+			hits.push(hit);
+		}
+		return hits;
+	});
+	const relatedNote = $derived.by(() => {
+		if (found === null) return '';
+		const count = relatedHits.length > 0
+			? `${plural(relatedHits.length, 'related story', 'related stories')} below.`
+			: loading ? 'No additional related stories yet.' : 'No additional related stories found.';
+		const dates = found.scope === '' ? '' : ` Searched ${found.scope} - ${plural(found.searched, 'story', 'stories')}.`;
+		return count + dates + (found.partial ? ' Some editions could not be searched.' : '');
+	});
 	const ending = $derived(
 		!complete || remaining > 0 ? null
 			: vertical !== null || filtering || hideRead ? 'All matching stories shown'
@@ -539,11 +527,11 @@
 			pillMoveMin={ui.pill_move_min}
 			{datePrefix}
 			bind:query
-			fieldId="page-filter"
-			fieldLabel="Filter this page, or press Enter to search other days"
+			fieldId={FILTER_ID}
+			fieldLabel="Filter this page, or submit to find related stories"
 			placeholder="Filter this page"
 			showField={ui.show_filter}
-			submitLabel="Search other days"
+			submitLabel="Search editions"
 			submitVisible={query.trim().length > 0}
 			onSubmit={() => void ask()}
 			{onType}
@@ -555,34 +543,23 @@
 			<SearchState
 				{phase}
 				sentence={searchSentence}
-				scope={answered ? '' : scopeSentence(scope)}
+				scope={phase.name === 'working' ? scopeSentence(scope) : ''}
 				surface="day"
-				onStop={() => search.stop(report)}
+				onStop={clearSearch}
 				onRetry={() => void ask()}
 			/>
 		{/if}
+		<div role="status">
+			{#if relatedNote}
+				<p class="mt-1 text-sm text-text-tertiary" data-related-note>{relatedNote}</p>
+			{/if}
+		</div>
 	{:else if section === 'items'}
-		{#if found !== null && found.hits.length > 0}
-			<FoundStories
-				{found}
-				days={foundDays}
-				{verticalNames}
-				numberFormat={ui.number_format}
-				storyChartGeometry={ui.story_chart_geometry}
-				chartTickDensity={ui.chart_tick_density}
-				onClear={clearSearch}
-			/>
-		{:else if found !== null}
-			<p class="py-12 text-base text-text-secondary" data-day-found="empty">
-				Nothing matched &ldquo;{found.query}&rdquo; in the days we can search. The
-				<a href="{base}/archive/" class="text-accent hover:underline">archive</a> lists every
-				published day.
-			</p>
-		{:else if day.items.length === 0}
+		{#if day.items.length === 0}
 			<EmptyDay date={day.date} />
 		{:else if list.matched === 0}
 			<p class="py-12 text-base text-text-secondary">
-				Nothing on this page matches &ldquo;{query}&rdquo;. Press Enter to search other days.
+				No matches for &ldquo;{query}&rdquo; {complete ? 'in this view' : 'among stories loaded so far'}.
 			</p>
 		{:else}
 			{#if visible.length === 0}
@@ -608,8 +585,8 @@
 				{/each}
 			{/if}
 		{/if}
-		{@render closeStream(found === null && visible.length > 0)}
-		{#if found === null && (read.size > 0 || cleared)}
+		{@render closeStream(visible.length > 0)}
+		{#if read.size > 0 || cleared}
 			<details class="reading-options">
 				<summary>Reading options</summary>
 				<div class="reading-actions">
@@ -623,6 +600,19 @@
 				</div>
 				<p class="reading-progress" role="status">{cleared && read.size === 0 ? 'Read marks cleared for this edition.' : ''}</p>
 			</details>
+		{/if}
+		{#if relatedHits.length > 0}
+			{#key found}
+				<FoundStories
+					hits={relatedHits}
+					{day}
+					{verticalNames}
+					numberFormat={ui.number_format}
+					storyChartGeometry={ui.story_chart_geometry}
+					chartTickDensity={ui.chart_tick_density}
+					onClear={dismissRelated}
+				/>
+			{/key}
 		{/if}
 	{/if}
 {/snippet}

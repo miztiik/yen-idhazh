@@ -154,8 +154,8 @@ test(journey, async ({ page }) => {
 	const editionText = await edition.innerText();
 	await expect(page.locator('[data-site-tagline]')).toHaveCount(0);
 	await expect(page.locator('[data-filter-note]')).toHaveCount(0);
-	const searchOtherDays = page.getByRole('button', { name: 'Search other days' });
-	await expect(searchOtherDays).toHaveCSS('clip-path', 'inset(50%)');
+	const searchEditions = page.getByRole('button', { name: 'Search editions' });
+	await expect(searchEditions).toHaveCSS('clip-path', 'inset(50%)');
 	const field = page.locator('#page-filter');
 	await field.click();
 	const original = await field.elementHandle();
@@ -172,9 +172,9 @@ test(journey, async ({ page }) => {
 		await page.keyboard.insertText(character);
 		await stableField();
 		if (index === 0) {
-			await expect(searchOtherDays).toBeVisible();
+			await expect(searchEditions).toBeVisible();
 			await expect(page.locator('[data-search-block="day"]'))
-				.toContainText('Searching other days downloads');
+				.toContainText('Searching editions downloads');
 		}
 	}
 	await expect(page.locator('[data-leading]')).toHaveCount(0);
@@ -183,8 +183,8 @@ test(journey, async ({ page }) => {
 	await expect(stories.first().getByRole('heading')).toHaveText(title);
 	await expect(continuation.getByRole('status')).toHaveText('All matching stories shown');
 	await expectFullArticleWidth();
-	await expect(searchOtherDays).toBeVisible();
-	await expect(searchOtherDays).toHaveCSS('clip-path', 'none');
+	await expect(searchEditions).toBeVisible();
+	await expect(searchEditions).toHaveCSS('clip-path', 'none');
 	await expect(page.locator('[data-filter-note]')).not.toContainText('Press Enter');
 	await expect(edition).toHaveText(editionText);
 	await page.keyboard.press('Home');
@@ -198,7 +198,7 @@ test(journey, async ({ page }) => {
 	await stableField();
 	await expect(page.locator('[data-leading]')).toBeVisible();
 	await expect(stories.first()).toBeVisible();
-	await expect(searchOtherDays).toHaveCSS('clip-path', 'inset(50%)');
+	await expect(searchEditions).toHaveCSS('clip-path', 'inset(50%)');
 	await expect(page.locator('[data-filter-note]')).toHaveCount(0);
 
 	// Topic and All links change selection, not the reading shell.

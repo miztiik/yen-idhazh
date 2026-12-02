@@ -1,6 +1,6 @@
 # How a reader finds a story
 
-**Last Updated**: 2026-11-11
+**Last Updated**: 2026-12-02
 
 How the archive answers a submitted question, and how a day page filters its own
 stories. Both use the same published vectors and on-device encoder; their
@@ -112,20 +112,27 @@ screens wrap topics above the field. The selected topic has an accent tint and
 outline. The strip scrolls with the page so wrapped controls cannot obscure
 stories.
 
-## The day page: one field, two tiers
+## The day page: filter first, add related stories on submit
 
-Typing on a day page filters its loaded title, summary and key points without
-fetching index files, vectors or an encoder. Enter or `Search other days`
-requests semantic search over the configured month scope. The action appears
-for a non-empty query, without moving the field. A first-use download disclosure
-appears as soon as the reader can submit that query. At rest there is no
-instruction or status sentence; a filtered count or search state appears when
-there is something to report.
+On the home, dated and topic pages, typing filters the loaded titles and
+summaries without fetching an index, vectors or an encoder. Enter and the
+`Search editions` button submit the same query to the configured month search.
+The action and first-use download disclosure appear for a non-empty query,
+without moving the field.
 
-An answer replaces the day's story list. The next keystroke restores local
-filtering, and a return control restores the day directly. A failed or canceled
-search leaves the day as the reader had filtered it. The archive's draft-only
-behavior does not change this day-page contract.
+The edition list keeps its matches, order, highlights and paging. More matches
+can join it as the edition loads. `Related stories` follows that list and its
+pager, with the searched dates reported at the field. An item is identified by
+its edition date and item ID. Matches anywhere in the edition list, including
+those not yet shown, do not consume related-result slots. Additions from the
+current edition must also pass its topic, story grouping and unread filters.
+Other editions are searched as published.
+
+An empty or failed search reports only what happened to the related results.
+Editing the query, stopping, hiding the related list, navigating to another
+edition or topic, or submitting again retires the previous answer. A late
+response does not restore it. The archive still applies its query on submit and
+shows one answer list.
 
 Highlighting slices plain text through `markParts`; neither fetched text nor
 the query becomes HTML. Semantic answers do not highlight imaginary substring
@@ -146,8 +153,10 @@ bounded measure. A field-level query outline keeps the text and its clear
 action visually connected without drawing competing focus rings.
 
 On day pages the controls already have individual outlines, so another enclosing
-card adds no meaning. Removing it keeps the edition compact without shrinking
-tap targets. Query feedback and download disclosures remain below the strip.
+card adds no meaning. Query feedback and download disclosures stay below the
+strip. Similarity can find stories that do not contain the query, but it can
+also miss literal matches. Adding related results separately keeps the matches
+the reader already found without turning similarity into a keyword guarantee.
 
 ## See also
 

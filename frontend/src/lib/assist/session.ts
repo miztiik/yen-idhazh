@@ -103,7 +103,8 @@ export interface Search {
 	 * costs nothing - and it is the first thing that fetches, so a surface that
 	 * has not been asked for a search never calls it. */
 	open(months: string[], report: SearchReport): Promise<SearchScope>;
-	/** One question. Null when the search did not run, and the phase says why. */
+	/** An archive answer, or ordered day candidates to filter before capping.
+	 * Null when the search did not run, and the phase says why. */
 	ask(
 		months: string[],
 		text: string,
@@ -149,6 +150,20 @@ export function newSearch(parts: SearchParts, settings: SearchSettings): Search 
 		return NO_SCOPE;
 	}
 
+	function describeScope(indexes: MonthIndex[], partial: boolean): SearchScope {
+		const days = searchedDays(indexes);
+		const searched = indexes.reduce(
+			(count, index) => count + index.entries.filter((entry) => entry.vector != null).length,
+			0
+		);
+		return {
+			indexes,
+			searched,
+			label: days.length === 0 ? '' : dayRange(days[0]!, days[days.length - 1]!),
+			partial
+		};
+	}
+
 	async function open(months: string[], report: SearchReport): Promise<SearchScope> {
 		if (blocked !== null) return refuse(report, blocked);
 		if (scope !== null) return scope;
@@ -161,18 +176,7 @@ export function newSearch(parts: SearchParts, settings: SearchSettings): Search 
 		if (indexes.length === 0) {
 			return refuse(report, 'these stories cannot be searched on this device');
 		}
-		const days = searchedDays(indexes);
-		const searched = indexes.reduce(
-			(count, index) =>
-				count + index.entries.filter((entry) => entry.vector !== null).length,
-			0
-		);
-		scope = {
-			indexes,
-			searched,
-			label: days.length === 0 ? '' : dayRange(days[0]!, days[days.length - 1]!),
-			partial: indexes.length < months.length
-		};
+		scope = describeScope(indexes, indexes.length < months.length);
 		report.onScope?.(scope);
 		return scope;
 	}
@@ -183,15 +187,15 @@ export function newSearch(parts: SearchParts, settings: SearchSettings): Search 
 	 * days ran. A reader the big download cannot help is not asked to spend it,
 	 * which is the same rule the encoder-identity check follows.
 	 */
-	async function readVectors(open: SearchScope): Promise<boolean> {
-		if (ranked !== null) return ranked.length > 0;
+	async function readVectors(open: SearchScope): Promise<SearchableMonth[]> {
+		if (ranked !== null) return ranked;
 		const ready: SearchableMonth[] = [];
 		for (const index of open.indexes) {
 			const vectors = await parts.loadVectors(index.month);
 			if (vectors) ready.push({ index, vectors });
 		}
 		ranked = ready;
-		return ready.length > 0;
+		return ready;
 	}
 
 	async function ask(
@@ -207,29 +211,35 @@ export function newSearch(parts: SearchParts, settings: SearchSettings): Search 
 		report.onPhase({ name: 'working', progress: { loaded: 0, landed: false } });
 		try {
 			if (range !== undefined) return await askArchive(months, query, range, report, mine);
-			const reach = await open(months, report);
-			if (reach.indexes.length === 0) return null;
-			if (!(await readVectors(reach))) {
-				if (mine !== attempt) return null;
+			const reach = await open(months, {
+				onPhase: (phase) => {
+					if (mine === attempt) report.onPhase(phase);
+				}
+			});
+			if (mine !== attempt || reach.indexes.length === 0) return null;
+			const ready = await readVectors(reach);
+			if (mine !== attempt) return null;
+			if (ready.length === 0) {
 				refuse(report, 'these stories cannot be searched on this device');
 				return null;
 			}
+			const covered = ready.length === reach.indexes.length
+				? reach
+				: describeScope(ready.map(({ index }) => index), true);
+			report.onScope?.(covered);
 			const vector = await parts.embed(query, (progress) => {
 				if (mine === attempt) report.onPhase({ name: 'working', progress });
 			});
 			if (mine !== attempt) return null;
 			hasHeld = true;
 			report.onPhase({ name: 'offer' });
-			const hits = rank(ranked ?? [], vector, {
-				limit: settings.result_limit,
-				minScore: settings.similarity_floor
-			});
 			return {
 				query,
-				hits,
-				searched: reach.searched,
-				scope: reach.label,
-				capped: hits.length >= settings.result_limit
+				hits: rank(ready, vector, { minScore: settings.similarity_floor }),
+				searched: covered.searched,
+				scope: covered.label,
+				capped: false,
+				partial: covered.partial
 			};
 		} catch (error) {
 			console.error('[search] the search did not run', error);
@@ -439,7 +449,7 @@ export function stateSentence(state: SearchState): string {
  */
 export function costNote(cost: DownloadCost): string {
 	return (
-		`Searching other days downloads ${cost.here} MB from this site, once. ` +
+		`Searching editions downloads ${cost.here} MB from this site, once. ` +
 		privacyNote(cost)
 	);
 }
