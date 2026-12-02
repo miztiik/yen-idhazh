@@ -1,6 +1,6 @@
 # What the Pipelines route draws
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-02
 
 Moved plots use the shared width observer and redraw in the CSS-pixel frame
 their panel actually occupies. Private date axes retain missing days as null,
@@ -23,8 +23,8 @@ not retired route UI. There is no restored cross-route panels/capture matrix.
 The retained timing and histogram plots name their actual drawing elements for
 the shared chart checks. Timeline rows name their actual bar frames.
 
-`/console/` answers two questions: did the runs work, and what each stage cost.
-This page holds its native stage and cost readings and its private run figures.
+`/console/` shows whether the runs worked and how they spent their time.
+This page holds its native work and wait readings and its private run figures.
 Chart drawing has its own page,
 [how-chart-drawing-is-reported-and-the-rule-it-is-judged-against.md](how-chart-drawing-is-reported-and-the-rule-it-is-judged-against.md),
 and the feed and source panels belong to Voices
@@ -39,12 +39,13 @@ surfaces follow the window control is
 
 The route has fourteen addressed panels, in this order: `at-a-glance`,
 `run-health`, `site-cost-per-item`, `failure-mix`, `item-time-split`,
-`stage-timings`, `write-cost`, `tail-trend`, `run-timeline`,
+`stage-timings`, `write-cost`, `tail-trend`, `queue-wait`, `run-timeline`,
 `slowest-articles`, `chart-drawing`, `visual-refusals`, `article-age`. Configuration comes from
 `consoleKnobs()` and `routeConsole('pipelines')`, not from page data.
 
-The browser uses the declared queries in `console/queries/pipelines.ts` and the
-shared [packed-to-live reader](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff).
+The browser uses the declared queries in `console/queries/pipelines.ts` and
+`console/queries/queue-wait.ts` through the shared
+[packed-to-live reader](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff).
 Failure mix, failed rules, item time split, stage timings, newest-run timeline
 and stated article ages follow the reach of `item-health`, which the digest
 workers record. Writing cost reads the same article clocks but stops at the
@@ -53,9 +54,10 @@ not evaluation rows, names an evaluation cutoff when it shortens the window,
 and draws no cost when the evaluation end is unknown. The removed
 extraction panel no longer asks `summary-quality-evals`. Neither route load nor the browser reads telemetry CSV,
 `run-timeline`, `span-rollup` or a month inventory for these panels.
-The per-run percentile trend and newest-run slowest ranking use item-health
-alone, matching the timeline's endpoint. Hardware and dispatch-count records
-are not inputs to these article-only questions and cannot backdate them.
+The per-run model percentiles, parked wait history and newest-run slowest
+ranking use item-health alone, matching the timeline's evidence endpoint.
+Hardware and dispatch-count records are not inputs to these article-only
+questions and cannot backdate them.
 
 `at-a-glance`, `run-health`, `site-cost-per-item` and `chart-drawing`
 remain private BUILD_TIME readings of manifests,
@@ -129,22 +131,29 @@ invented pre-record days to satisfy a legacy telemetry oracle.
 Private payload-size rates require the immediately preceding manifest and the
 current manifest to both record a finite size; a missing size is not zero.
 
-The approved item-time composition uses one complete, reconciling cohort for
-fetch, extract, summarize, faithfulness, the total and the signed gap. Summarize
-is counted once. Timing detail names a historical Label call only when the
-recorded kind says so. A separately timed visual-planning call uses the
-dedicated planning clock once, not the duplicate recorder slot. Historical
-planning estimates and clocks with unknown attribution stay separate from
-measured planning. Call details never add to stage or run totals. Positive
-unnamed gaps and negative overlap are averaged separately, so cancellation
-cannot hide overlap. The chart
-draws every positive duration, an adjacent overlap deduction and an elapsed-time
-marker; formatted readouts, cohort counts and exclusions explain the arithmetic.
+## Parked queue wait by run
+
+`queue-wait` sits immediately before the newest-run timeline. It reads a
+separate, narrow item-health projection over the selected UTC window, including
+eligible live records. Each recorded run has its own column in run sequence,
+even when several share a date. The median and 95th percentile are linearly
+interpolated from the pooled measured article waits, not from shard summaries.
+Ticks show those percentiles; a dot shows the longest recorded wait. All three
+use one zero-based seconds scale, without clipping the maximum.
+
+The readout shows measured and recorded article counts. Zero is measured; a run
+with no valid wait has a column and coverage but no marks. Select a column or
+use **Inspect run**, then open a worker shard to see longest waits first and
+unmeasured waits last. Articles without a recorded shard still count toward the
+run and remain inspectable under **No worker shard recorded**. These are
+[article waits inside a worker](run-timeline.md#coverage-and-inspection), not
+continuous shard idle time or a verdict on model settings.
 
 ## Where a run's time went separates elapsed windows from item work
 
-The newest-run panel compares recorded shard windows by default, longest
-first. Its second view ranks cumulative item work on its own zero-based scale.
+**Article timings by recorded shard** compares the newest run's recorded shard
+windows by default, longest first. Its second view ranks cumulative item work
+on its own zero-based scale.
 [run-timeline.md](run-timeline.md) owns the endpoint arithmetic, coverage,
 ordering and bounded article inspection.
 
@@ -152,13 +161,9 @@ The headlines distinguish the recorded item window, recorded costs and
 processed attempts per minute. They do not claim measured concurrency or
 continuous shard occupancy.
 
-**It sits low on Pipelines, after the cost panels.** A
-window is a span and this panel is one run, so an operator reaches it after a
-windowed panel has told him which run to open it on - and the panel that
-verdicts the run remains near the top, which is the thirteenth chart rule applied
-([../../concepts/console-design/the-rules-every-console-chart-obeys.md](../../concepts/console-design/the-rules-every-console-chart-obeys.md#thirteen-rules-hold-for-every-chart-on-this-console)).
-Pipelines takes one untitled group in `config/console/pipelines.json`: what it needed was
-an order, not headings, and it already carries four section headings of its own.
+It follows the queue-wait history in **Where the time went**. The history
+inspects any run in the selected window; the timeline always inspects the newest
+recorded run and is not changed by a selection in the history.
 
 **One panel, one source for both measurements.** Both folds use the same native
 query and select the same newest run. Missing endpoints, costs and shard
@@ -217,10 +222,9 @@ comparison, not a claim that work was unmeasured.
 Complete nonnegative fetch, extract, analyze, summarize and checking stages stack with a
 positive recorded gap as `Other`. A row written before the analysis stage existed
 has no clock for it, and that stage reads as zero rather than as a missing clock.
-Missing stages or gap and negative overlap
-keep the whole recorded-item bar and their original context. Parked queue wait
-is labelled separately, never stacked into work; absent wait remains unrecorded.
-No clock is normalized or inferred.
+Missing stages or gap and negative overlap keep the whole recorded-work bar.
+Parked wait and recorded elapsed appear beside the bar as separate context and
+never affect its length or rank. Missing clocks are reported as not measured.
 
 ## Per-run slow-article percentiles keep their own window
 
@@ -374,29 +378,34 @@ over the declared item-health cells.
 ## Where an item's time went
 
 [ItemTimeSplit.svelte](../../../frontend/src/lib/console/pipelines/ItemTimeSplit.svelte)
-draws one mean per returned UTC day from
+draws daily means on one seconds scale from
 [nativeTimeSplit](../../../frontend/src/lib/console/pipelines/item-time-split.ts).
-Only complete, reconciling clocks enter the cohort. The fetch, extract,
-analyze, summarize and checking durations plus the signed stage gap must
-equal the recorded elapsed time. Older records from before Analyze use zero
-for that stage.
+Only complete, reconciling work clocks enter the stage stack. Fetch, extract,
+analyze, summarize and checking plus the signed stage gap must equal recorded
+item work, not the time from start to finish. Older records from before Analyze
+use zero for that stage.
 
-Summarize is counted once. Label, summary and visual-plan clocks are
-already part of Summarize, and the visual plan is part of the summary call.
+The stack and overlap deduction reconcile to the **Work** marker. A thin stem
+shows **Parked wait** and a dot shows **Recorded elapsed**, using the
+[article clock definitions](run-timeline.md#coverage-and-inspection). The two
+companion means each use their own measured articles, including rows without
+complete stage clocks. The readout shows coverage for each. Do not add or
+subtract these means: they can describe different articles.
+
+Summarize is counted once. Label, summary and visual-plan clocks are part of
+that stage. The historical Label detail appears only when the recorded kind
+identifies that call. A separately timed visual plan uses its own clock;
+estimated and unknown attribution stay separate from measured planning.
 `Clock exclusions and calls` keeps the daily used, missing, invalid,
 inconsistent and overlapping counts. Each call keeps its timed count and has
 no mean unless every clock in the cohort records it.
 
-Positive gaps supply unattributed duration; negative gaps supply an adjacent
-overlap deduction. Their means are taken separately so cancellation cannot hide
-overlap. The positive stack minus the deduction equals the elapsed-time marker.
-The readout uses the same theme colors as the plotted stages, elapsed marker
-and overlap bracket. Unplotted calls and the complete-clock count are text
-only; missing durations are named rather than shown as zero.
-There is no negative stage band. A day with no qualifying clock keeps its place
-as null, even if some individual stages were timed. With no complete cohort the
-panel says so; it makes no claim about planned work. Before the query settles it
-holds its reserved state.
+Positive gaps supply unattributed duration; negative gaps supply the adjacent
+overlap deduction, not a negative stage band. They are averaged separately so
+cancellation cannot hide overlap. Missing durations are not zero. A day with no
+complete work clocks retains its column and can still show either companion.
+With no measured clocks the panel says so; it makes no claim about planned work.
+Before the query settles it holds its reserved state.
 
 ## Time per item, by stage
 
@@ -482,6 +491,15 @@ This view stays in the existing private record section because it uses the
 same bounded reader and its evidence rules, not another delivery path.
 
 ## Design rationale
+
+### Queue history keeps runs separate
+
+A daily mean would hide which run and article produced an outlier. The median
+shows a typical recorded wait, the 95th percentile shows the long waits short
+of the maximum, and the maximum preserves the individual that waited longest.
+Shard and article detail lives under selection rather than multiplying the
+columns. Waits can overlap across articles, so they are not added into a
+worker's elapsed time or its work total.
 
 ### Selected visual diagnostics are removed, not hidden
 
