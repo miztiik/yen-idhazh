@@ -59,7 +59,7 @@ for (const one of cases) {
 					await expect(section.locator('[data-chart-type="dateSeries"]')).toHaveCount(0);
 				} else if (name === 'item-time-split' && one.timed === 0) {
 					await expect(section.locator('[data-duration-cohort]')).toContainText(`0 of ${3 * preset} recorded item clocks used.`);
-					await expect(section).toContainText('No complete reconciling item clock was measured.');
+					await expect(section).toContainText('No complete work clock, parked wait or elapsed time was measured.');
 					await expect(section.locator('[data-chart-type="dateSeries"]')).toHaveCount(0);
 				} else {
 					await expect(section.locator('.date-series-plot')).toHaveAttribute('data-readout-columns', String(preset));
@@ -71,7 +71,7 @@ for (const one of cases) {
 						if (one.failures === 0) await expect(section.locator('[data-nothing-fired]')).toBeVisible();
 					} else {
 						await expect(section.locator('[data-duration-cohort]')).toContainText(`${one.timed * preset} of ${3 * preset}`);
-						await expect(section.locator('[data-stack-elapsed]')).toHaveCount(preset);
+						await expect(section.locator('[data-stack-work]')).toHaveCount(preset);
 						await expect(section.locator('[data-readout="item-time-split"]')).toContainText('0.8 s');
 					}
 				}
@@ -85,9 +85,10 @@ test('the timing key follows the painted marks, not the unplotted call details',
 	const root = await packedPipelines(info.outputPath('timing-key'), [
 		{ covers: incomplete, rows: [nativeRow(incomplete)] },
 		{ covers: THROUGH, rows: [
-			timedRow(THROUGH, { item_id: 'gap', analyze_ms: 40, item_total_ms: 840 }),
-			timedRow(THROUGH, { item_id: 'overlap', item_total_ms: 700, stage_gap_ms: -50 }),
-			nativeRow(THROUGH, { item_id: 'missing' }),
+			timedRow(THROUGH, { item_id: 'gap', analyze_ms: 40, item_total_ms: 840, queue_wait_ms: 0 }),
+			timedRow(THROUGH, { item_id: 'overlap', item_total_ms: 700, stage_gap_ms: -50,
+				item_started_at: `${THROUGH}T00:00:00Z`, item_ended_at: `${THROUGH}T00:00:03Z` }),
+			nativeRow(THROUGH, { item_id: 'missing', queue_wait_ms: 2600 }),
 			timedRow(THROUGH, { item_id: 'invalid', fetch_ms: -100 }),
 			timedRow(THROUGH, { item_id: 'inconsistent', item_total_ms: 801 })
 		].map((row) => ({ analyze_ms: null, ...row, visual_plan_ms_is_estimate: null })) }
@@ -100,14 +101,18 @@ test('the timing key follows the painted marks, not the unplotted call details',
 	const section = page.locator('[data-windowed="item-time-split"]');
 	const plot = section.locator('[data-chart-name="item-time-split"]');
 	const readout = section.locator('[data-readout="item-time-split"]');
-	await expect(readout.locator('[data-readout-row="Elapsed time"]')).toContainText('0.77 s');
+	await expect(readout.locator('[data-readout-row="Work"]')).toContainText('0.77 s');
+	await expect(readout.locator('[data-readout-row="Parked wait"]')).toContainText('1.3 s (2 of 5)');
+	await expect(readout.locator('[data-readout-row="Recorded elapsed"]')).toContainText('3 s (1 of 5)');
 	await expect(plot.locator(`[data-series-day="${THROUGH}"]`)).toHaveCount(6);
 	await expect(plot.locator('[data-stack-overlap]')).toHaveCount(1);
-	const comparePaint = () => section.locator('[data-series-bar], [data-stack-elapsed], [data-stack-overlap]')
+	await expect(plot.locator('line[data-stack-stem]')).toHaveCount(1);
+	await expect(plot.locator('circle[data-stack-dot]')).toHaveCount(1);
+	const comparePaint = () => section.locator('[data-series-bar], [data-stack-work], [data-stack-overlap], [data-stack-stem], [data-stack-dot]')
 		.evaluateAll((marks) => marks.map((mark) => {
 			const stage = mark.getAttribute('data-series-bar');
-			const label = stage ?? (mark.hasAttribute('data-stack-elapsed') ? 'Elapsed time' : 'Overlap');
-			const paint = getComputedStyle(mark)[stage === null ? 'stroke' : 'fill'];
+			const label = stage ?? mark.getAttribute('data-readout-key') ?? (mark.hasAttribute('data-stack-work') ? 'Work' : 'Overlap');
+			const paint = getComputedStyle(mark)[stage !== null || mark.hasAttribute('data-stack-dot') ? 'fill' : 'stroke'];
 			const swatch = mark.closest('[data-windowed]')?.querySelector(`[data-readout-row="${label}"] .readout-swatch`);
 			return { label, paint, swatch: swatch ? getComputedStyle(swatch).backgroundColor : null };
 		}));
@@ -135,6 +140,8 @@ test('the timing key follows the painted marks, not the unplotted call details',
 	await plot.press('ArrowLeft');
 	await expect(readout.locator('[data-readout-day]')).toHaveText(shortDate(incomplete));
 	await expect(readout.locator('[data-readout-row="Fetch"]')).toContainText('Not measured for the complete cohort');
+	await expect(readout.locator('[data-readout-row="Parked wait"]')).toContainText('Not measured (0 of 1)');
+	await expect(readout.locator('[data-readout-row="Recorded elapsed"]')).toContainText('Not measured (0 of 1)');
 	await expect(plot.locator(`[data-series-day="${incomplete}"]`)).toHaveCount(0);
 });
 

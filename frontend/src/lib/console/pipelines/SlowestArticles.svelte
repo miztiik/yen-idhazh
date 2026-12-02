@@ -26,7 +26,7 @@
 <div data-slowest-run={slowest.run ?? ''} data-model-rule-name="slowest-articles"
 	data-model-rule="no" data-model-rule-none="This ranks recorded article work within one run, not a change over days."
 	data-panel-question="is it working">
-	<p>Run {slowest.run ?? 'not recorded'} (UTC), across recorded shards. Parked queue wait is excluded from item work and listed separately.</p>
+	<p>Run {slowest.run ?? 'not recorded'} (UTC), across recorded shards. Bars show work only. Parked wait and start-to-finish elapsed are listed separately.</p>
 	<p class="lede" data-lede data-comparison="Article work above the whole-run median">{slowest.medianSeconds === null
 		? 'No article recorded item work.'
 		: `Run median: ${seconds(slowest.medianSeconds)} s of item work.`}</p>

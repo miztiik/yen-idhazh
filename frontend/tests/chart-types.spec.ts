@@ -392,7 +392,7 @@ test('stage timings preserve structured rule availability and both kinds of read
 	await expect(draw('StageTimings', { ...props, rule, modelChanges: ['2026-09-01'] })).rejects.toThrow(/not both/);
 });
 
-test('elapsed reconciliation leaves stage heights intact and draws overlap beside, not below, their stack', async () => {
+test('work reconciliation leaves stage heights intact and draws overlap beside, not below, their stack', async () => {
 	const dated = (values: readonly (number | null)[]) => values.map((value, index) => ({
 		date: `2026-09-0${index + 1}`, value
 	}));
@@ -401,7 +401,7 @@ test('elapsed reconciliation leaves stage heights intact and draws overlap besid
 		{ label: 'Summarize', token: SERIES_TOKENS.summarize, points: dated([6, 0, null]) }
 	];
 	const reconciliation = {
-		elapsed: { label: 'Elapsed time', token: '--color-text-tertiary' as const, points: dated([5, 0, null]) },
+		work: { label: 'Work', token: '--color-text-tertiary' as const, points: dated([5, 0, null]) },
 		overlap: { label: 'Overlap', token: '--color-text-secondary' as const, points: dated([3, 0, null]) }
 	};
 	const geometry = dateSeries(series, { ...options, stacked: true, rule: declined, reconciliation });
@@ -409,7 +409,7 @@ test('elapsed reconciliation leaves stage heights intact and draws overlap besid
 	expect(geometry?.bars).toEqual(reference?.bars);
 	expect(geometry?.reconciliation?.marks).toHaveLength(2);
 	const first = geometry!.reconciliation!.marks[0];
-	expect(first.elapsed).toBe(5);
+	expect(first.work).toBe(5);
 	expect(first.overlap).toBe(3);
 	expect(first.y).toBe(geometry?.axis.scale(5));
 	expect(first.top).toBe(geometry?.axis.scale(8));
@@ -425,10 +425,10 @@ test('elapsed reconciliation leaves stage heights intact and draws overlap besid
 		expect(html).toContain(`x="${bar.x}" y="${bar.y}" width="${bar.width}" height="${bar.height}"`);
 	}
 	expect(html).toContain('data-stack-overlap="2026-09-01"');
-	expect(html).toContain('data-elapsed-value="5"');
-	expect(html).toContain('Solid crossbar: Elapsed time.');
+	expect(html).toContain('data-work-value="5"');
+	expect(html).toContain('Solid crossbar: Work.');
 	expect(html).toContain('Bracket beside the stack: Overlap');
-	expect(html).not.toContain('data-stack-elapsed="2026-09-03"');
+	expect(html).not.toContain('data-stack-work="2026-09-03"');
 	expect(html).not.toContain('data-stack-overlap="2026-09-02"');
 	expect(html).toContain('data-readout="contract"');
 	const supplied = readoutOf({
@@ -437,13 +437,13 @@ test('elapsed reconciliation leaves stage heights intact and draws overlap besid
 		notMeasured: 'Not recorded.', resting: 'first'
 	});
 	const supplemented = await draw('DateSeries', { ...common, geometry, readout: supplied });
-	expect(supplemented).toContain('data-readout-row="Elapsed time"');
+	expect(supplemented).toContain('data-readout-row="Work"');
 	expect(supplemented).toContain('data-readout-row="Overlap"');
 	expect(supplemented).toContain('2 ms');
 	await expect(draw('DateSeries', { ...common, geometry, readout: { ...supplied, columns: ['first'] } })).rejects.toThrow(/every drawn day/);
 	expect(() => dateSeries(series, { ...options, rule: declined, reconciliation })).toThrow(/stacked durations/);
 	expect(() => dateSeries(series, { ...options, stacked: true, rule: declined, reconciliation: {
-		...reconciliation, elapsed: { ...reconciliation.elapsed, points: dated([7, 0, null]) }
+		...reconciliation, work: { ...reconciliation.work, points: dated([7, 0, null]) }
 	} })).toThrow(/do not equal/);
 	expect(() => dateSeries(series, { ...options, stacked: true, rule: declined, reconciliation: {
 		...reconciliation, overlap: { ...reconciliation.overlap, points: dated([null, 0, null]) }

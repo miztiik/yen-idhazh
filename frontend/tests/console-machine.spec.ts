@@ -610,7 +610,7 @@ test.describe('the Hardware browser redraws, from stated readings', () => {
 		], numberFormat);
 		expect(actual.run).toBe('2026-09-01-10');
 		expect(actual.rows).toHaveLength(1);
-		expect(actual.rows[0]).toMatchObject({ value: 4, context: 'queue wait 0.5 s; stages overlapped by 1 s' });
+		expect(actual.rows[0]).toMatchObject({ value: 4, context: 'parked wait 0.5 s; recorded elapsed not measured; stages overlapped by 1 s' });
 		expect(actual.rows[0]).not.toHaveProperty('segments');
 	});
 
@@ -620,15 +620,17 @@ test.describe('the Hardware browser redraws, from stated readings', () => {
 			{ run_id: '2026-09-01-9', item_id: 'older', item_total_ms: 99000 },
 			...[10000, 0, 2000, 5000, 1000, 2000, 2000].map((ms, shard) => ({
 				run_id: run, item_id: `article-${shard}`, machine_shard: shard, item_total_ms: ms,
-				queue_wait_ms: shard === 0 ? 0 : null
+				queue_wait_ms: shard === 0 ? 0 : null,
+				item_started_at: '2026-09-01T00:00:01Z',
+				item_ended_at: shard === 0 ? '2026-09-01T00:00:01Z' : '2026-09-01T00:00:00Z'
 			})),
 			{ run_id: run, item_id: 'missing', item_total_ms: null },
 			{ run_id: run, item_id: 'invalid', item_total_ms: -1 }
 		], numberFormat);
 		expect(actual).toMatchObject({ run, medianSeconds: 2, measured: 7, unmeasured: 2 });
 		expect(actual.rows.map((row) => row.value)).toEqual([10, 5]);
-		expect(actual.rows[0].context).toContain('queue wait 0 s');
-		expect(actual.rows[1].context).toContain('queue wait not recorded');
+		expect(actual.rows[0].context).toContain('parked wait 0 s; recorded elapsed 0 s');
+		expect(actual.rows[1].context).toContain('parked wait not measured; recorded elapsed not measured');
 		const capped = rankedList(actual.rows, { max: 1 });
 		expect(capped?.rows.map((row) => row.value)).toEqual([10]);
 		expect(capped?.hidden).toBe(1);
@@ -674,7 +676,7 @@ test.describe('the Hardware browser redraws, from stated readings', () => {
 		const measured = slowestArticles([row, baseline], numberFormat).rows[0];
 		expect(measured.value).toBe(5);
 		expect(measured.segments?.map((segment) => segment.value)).toEqual([1, 1, 0, 1, 1, 1]);
-		expect(measured.context).toBe('queue wait 2 s');
+		expect(measured.context).toBe('parked wait 2 s; recorded elapsed not measured');
 		expect(slowestArticles([{ ...row, extract_ms: null }, baseline], numberFormat).rows[0]).not.toHaveProperty('segments');
 	});
 

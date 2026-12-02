@@ -14,7 +14,7 @@
 	], { frame: frame(width, 220), density: 6, valueTicks: 4, number_format, padding: 0.2, stacked: true,
 		rule: { declined: 'This fixed fixture has no settings comparison.' },
 		reconciliation: {
-			elapsed: { label: 'Elapsed time', token: '--color-text-tertiary', points: points([5, 0, null]) },
+			work: { label: 'Work', token: '--color-text-tertiary', points: points([5, 0, null]) },
 			overlap: { label: 'Overlap', token: '--color-text-secondary', points: points([3, 0, null]) }
 		}
 	}));

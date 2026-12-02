@@ -259,11 +259,11 @@ test('stage clocks, signed gaps and independent cost pairs never fill unknown ce
 	expect(split.days[0].count).toBe(2);
 	expect(split.days[0].stages.map((part) => part.value)).toEqual([100, 20, 0, 600, 30]);
 	expect(split.days[0].stages.reduce((sum, part) => sum + part.value!, 0) + split.days[0].unattributed! - split.days[0].overlap!)
-		.toBe(split.days[0].elapsed);
+		.toBe(split.days[0].work);
 	expect(split.days[0].details.find((part) => part.cell === 'summary_ms')).toMatchObject({
 		value: null, timed: 1
 	});
-	expect(timeSplitReadout(split, numberFormat).series.find((part) => part.label === 'Elapsed time')?.values).toEqual(['0.8 s']);
+	expect(timeSplitReadout(split, numberFormat).series.find((part) => part.label === 'Work')?.values).toEqual(['0.8 s']);
 });
 
 test('positive gaps and overlap cannot cancel away; calls are never extra durations', () => {
@@ -273,10 +273,10 @@ test('positive gaps and overlap cannot cancel away; calls are never extra durati
 	const split = nativeTimeSplit([clock, { ...clock, item_total_ms: 700, stage_gap_ms: -50 },
 		{ ...clock, fetch_ms: null }, { ...clock, item_total_ms: 1 }], ['2030-06-01', '2030-06-02']);
 	expect(split.days[0]).toMatchObject({ recorded: 4, count: 2, missing: 1, inconsistent: 1,
-		unattributed: 25, overlap: 25, signedGap: 0, elapsed: 750 });
+		unattributed: 25, overlap: 25, signedGap: 0, work: 750 });
 	expect(split.series.map((series) => series.points[0].value)).toEqual([100, 20, 0, 600, 30, 25]);
 	expect(split.days[0].details[0]).toMatchObject({ value: 0, timed: 2 });
-	expect(split.days[1]).toMatchObject({ count: 0, elapsed: null, overlap: null });
+	expect(split.days[1]).toMatchObject({ count: 0, work: null, overlap: null });
 	expect(timeSplitReadout(split, numberFormat).series.find((series) => series.label === 'Overlap')?.values).toEqual(['0.025 s', null]);
 });
 
