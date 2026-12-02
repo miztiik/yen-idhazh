@@ -24,7 +24,7 @@ flowchart TD
     signals["source tier, feed weight, feed reliability,<br/>carriage, watchlist, lens, age"] --> rank["rank.score<br/>writes rank_score, once, and never again"]
   end
   subgraph assemble["assemble - after each scheduled read"]
-    rank --> fold["collapse_same_story<br/>agglomerative guarded-centroid clustering<br/>with veto, headline rule, and three floors"]
+    rank --> fold["collapse_same_story<br/>agglomerative guarded-centroid clustering<br/>with veto, headline rule, and ephemeral title vectors"]
     fold --> stream["placement.place<br/>orders inside what each run added,<br/>then the desk rules and the head frame"]
     fold --> lead["leading_stories<br/>a weighted score across the WHOLE day"]
     subject["a subject several sources named"] --> lead

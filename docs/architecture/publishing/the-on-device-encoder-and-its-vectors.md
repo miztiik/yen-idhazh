@@ -1,6 +1,6 @@
 # The on-device encoder, and what its vectors promise
 
-**Last Updated**: 2026-09-28
+**Last Updated**: 2026-12-02
 
 On-device search only means anything if the runner and the reader's tab compute
 the same numbers from the same words. Four things hold that: the day names the
@@ -10,6 +10,12 @@ the arithmetic is pinned so one sentence embeds the same way in a batch and
 alone. This page holds all four, and the repair that had to run when one of them
 arrived late. The control that downloads the encoder is
 [how-a-reader-finds-a-story.md](how-a-reader-finds-a-story.md).
+
+`stages/assemble.py` also reuses this same pinned local ONNX encoder ephemerally
+on published headlines at build time when `assemble.same_story.use_title_vectors`
+is enabled ([autotune-content-similarity.md](autotune-content-similarity.md)).
+Those headline vectors live only in memory for same-story clustering and are
+never persisted into `DigestEmbeddings`.
 
 ## The archive names its encoder, and refuses vectors from any other
 

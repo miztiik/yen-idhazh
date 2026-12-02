@@ -107,8 +107,76 @@ class SameStoryConfig(Model):
         description=(
             "The hard minimum pairwise score required on every cross-pair between "
             "two clusters before a merge is allowed, except when every cross-pair "
-            "matches by reduced headline. Blocks bridge chaining and centroid "
-            "drift. Must be at or below match_member_median_min."
+            "matches by reduced headline or title vectors trigger relax_member_min. "
+            "Blocks bridge chaining and centroid drift. Must be at least "
+            "relax_member_min and at most match_member_median_min."
+        ),
+    )
+    use_title_vectors: bool = Field(
+        default=True,
+        description=(
+            "Whether assembly builds ephemeral headline vectors at build time to "
+            "veto borderline same-entity merges with divergent headlines and relax "
+            "the pairwise guard floor when headlines agree strongly. Title vectors "
+            "stay in memory only and are never persisted. Setting this to false "
+            "reverts exactly to full-vector agglomerative clustering."
+        ),
+    )
+    veto_title_below: float = Field(
+        default=0.55,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Minimum title centroid cosine required for a merge whose full "
+            "centroid falls below veto_full_ceiling when every member carries a "
+            "title vector. Refuses same-entity different-event merges whose "
+            "summaries overlap while their headlines describe distinct events. "
+            "Must be at most match_title_centroid_min."
+        ),
+    )
+    veto_full_ceiling: float = Field(
+        default=0.96,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Full centroid cosine at or above which the title veto is bypassed so "
+            "metaphorical or divergent headlines with strongly matching summaries "
+            "still merge. Must be at least floor_min. The live ceiling is set in "
+            "config/idhazh.json; this default sits above the fallback floor_min."
+        ),
+    )
+    match_title_centroid_min: float = Field(
+        default=0.80,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Minimum title centroid cosine required (together with "
+            "guard_title_pair_min) to relax the full pairwise hard floor from "
+            "guard_member_min down to relax_member_min. Must be at least "
+            "veto_title_below and guard_title_pair_min."
+        ),
+    )
+    guard_title_pair_min: float = Field(
+        default=0.65,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Minimum pairwise title cosine required across every cross-pair before "
+            "relax_member_min may replace guard_member_min. Prevents one high-level "
+            "centroid match from pulling in a divergent headline. Must be at most "
+            "match_title_centroid_min."
+        ),
+    )
+    relax_member_min: float = Field(
+        default=0.70,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Relaxed hard minimum full pairwise score used in place of "
+            "guard_member_min only when every member carries a title vector, "
+            "title centroid clears match_title_centroid_min, and every cross-pair "
+            "title cosine clears guard_title_pair_min. Full centroid and median "
+            "gates still apply unchanged. Must be at most guard_member_min."
         ),
     )
 
@@ -132,12 +200,32 @@ class SameStoryConfig(Model):
                 "is what keeps the score on the same scale as floor_min"
             )
         if not (
-            0.0 <= self.guard_member_min <= self.match_member_median_min <= self.floor_min <= 1.0
+            0.0
+            <= self.relax_member_min
+            <= self.guard_member_min
+            <= self.match_member_median_min
+            <= self.floor_min
+            <= self.veto_full_ceiling
+            <= 1.0
         ):
             raise ValueError(
-                "same_story floors must satisfy 0.0 <= guard_member_min "
-                f"({self.guard_member_min}) <= match_member_median_min "
-                f"({self.match_member_median_min}) <= floor_min ({self.floor_min}) <= 1.0"
+                "same_story floors must satisfy 0.0 <= relax_member_min "
+                f"({self.relax_member_min}) <= guard_member_min ({self.guard_member_min}) "
+                f"<= match_member_median_min ({self.match_member_median_min}) "
+                f"<= floor_min ({self.floor_min}) <= veto_full_ceiling "
+                f"({self.veto_full_ceiling}) <= 1.0"
+            )
+        if not (0.0 <= self.veto_title_below <= self.match_title_centroid_min <= 1.0):
+            raise ValueError(
+                "same_story title thresholds must satisfy 0.0 <= veto_title_below "
+                f"({self.veto_title_below}) <= match_title_centroid_min "
+                f"({self.match_title_centroid_min}) <= 1.0"
+            )
+        if not (0.0 <= self.guard_title_pair_min <= self.match_title_centroid_min <= 1.0):
+            raise ValueError(
+                "same_story title thresholds must satisfy 0.0 <= guard_title_pair_min "
+                f"({self.guard_title_pair_min}) <= match_title_centroid_min "
+                f"({self.match_title_centroid_min}) <= 1.0"
             )
         return self
 

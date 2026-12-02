@@ -115,7 +115,8 @@ class AppConfig(Contract):
             "readCompatibility": (
                 "additive; absent archive controls use defaults; "
                 "assemble.same_story.member_floor_min was removed and replaced by "
-                "match_member_median_min and guard_member_min (absent fields use defaults); "
+                "match_member_median_min, guard_member_min, and ephemeral title-vector "
+                "veto and relaxation knobs (absent fields use defaults); "
                 "absent live telemetry ledger fields use the declared defaults; "
                 "absent summarize length-guide fields use the declared defaults; "
                 "absent visual evidence bounds use the declared defaults; "
@@ -134,8 +135,8 @@ class AppConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-02",
-            change="Replace member_floor_min with match_member_median_min and guard_member_min.",
-            why="Agglomerative clustering separates median cohesion from the hard floor.",
+            change="Replace member_floor_min with agglomerative guard, median, and title knobs.",
+            why="Agglomerative clustering separates median cohesion, guards, and title checks.",
         ),
         ChangelogEntry(
             version="2026-11-30",

@@ -191,6 +191,42 @@ class TestTheStageAssembledTwice:
         assert [item.also_covered_by for item in day.items] == [0, 0]
         assert [item.same_story_as for item in day.items] == [None, None]
 
+    def test_ephemeral_title_vectors_are_built_without_persisting_them(
+        self, tmp_path: Path, monkeypatch: MonkeyPatch
+    ) -> None:
+        """Title vectors run on the committed ONNX encoder and never touch disk payloads."""
+        embedder = Embedder(REPO_ROOT)
+        if not embedder.available:
+            pytest.skip("the encoder is not committed in this checkout")
+        settings = config.load(CONFIG_DIR)
+        monkeypatch.setattr(common, "VAR_ROOT", tmp_path / "run")
+        seed_publication_inventory(tmp_path / "public")
+        monkeypatch.setattr(common, "PUBLIC_ROOT", tmp_path / "public" / "digest")
+        monkeypatch.setattr(common, "STATE_ROOT", tmp_path / "state")
+        items_dir = tmp_path / "run" / full_plan().date / "items"
+        write_payloads(items_dir, full_plan().items[0])
+
+        day = stage_assemble(
+            plan_for(0), settings=settings, commit_sha="a" * 40, runner="fixture"
+        )
+        unreadable = day.items[0].model_copy(
+            update={"item_id": "world-unreadable", "title": "\u0938\u092e\u093e\u091a\u093e\u0930"}
+        )
+        title_vectors = assemble.build_title_vectors([day.items[0], unreadable], embedder)
+
+        assert set(title_vectors) == {day.items[0].item_id}
+        assert len(title_vectors[day.items[0].item_id]) == DIMENSIONS
+        assert assemble.build_title_vectors([day.items[0]], Embedder(tmp_path)) == {}
+
+        digest_text = (
+            assemble.day_dir(tmp_path / "public" / "digest", full_plan().date) / "digest.json"
+        ).read_text(encoding="utf-8")
+        fragment_text = assemble.fragment_path(
+            tmp_path / "state", date=full_plan().date, run_id=plan_for(0).run_id
+        ).read_text(encoding="utf-8")
+        assert "title_vectors" not in digest_text
+        assert "title_vectors" not in fragment_text
+
 
 class TestTheMerge:
     def test_the_first_run_of_a_day_carries_its_own_block(self) -> None:

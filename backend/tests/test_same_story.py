@@ -45,6 +45,8 @@ def at(
     *,
     median: float | None = None,
     guard: float | None = None,
+    relax: float | None = None,
+    veto_ceiling: float | None = None,
 ) -> SameStoryConfig:
     """The shipped weights with the floors moved, so a test names one number.
 
@@ -52,10 +54,15 @@ def at(
     terms are weighted, and the shipped weights put the whole score on the
     cosine - so a test that names a floor is naming the cosine it wants.
     """
+    eff_guard = floor if guard is None else guard
     return SameStoryConfig(
         floor_min=floor,
         match_member_median_min=floor if median is None else median,
-        guard_member_min=floor if guard is None else guard,
+        guard_member_min=eff_guard,
+        relax_member_min=eff_guard if relax is None else relax,
+        veto_full_ceiling=max(floor, SameStoryConfig().veto_full_ceiling)
+        if veto_ceiling is None
+        else veto_ceiling,
     )
 
 
@@ -1382,6 +1389,241 @@ def test_two_earlier_only_clusters_never_merge_and_cross_day_window_holds_on_all
         ],
     )
     assert [entry.item_id for entry in windowed[0].also_ran_earlier] == ["world-01"]
+
+
+def title_unit(degrees: float) -> list[float]:
+    """A synthetic 2D unit title vector at a chosen angle."""
+    radians = math.radians(degrees)
+    return [math.cos(radians), math.sin(radians)]
+
+
+def _title_knobs(*, use_title_vectors: bool = True) -> SameStoryConfig:
+    return SameStoryConfig(
+        floor_min=0.85,
+        match_member_median_min=0.80,
+        guard_member_min=0.75,
+        use_title_vectors=use_title_vectors,
+        veto_title_below=0.55,
+        veto_full_ceiling=0.88,
+        match_title_centroid_min=0.80,
+        guard_title_pair_min=0.65,
+        relax_member_min=0.70,
+    )
+
+
+def test_title_veto_blocks_borderline_merge_and_high_full_centroid_bypasses_it() -> None:
+    """Divergent titles veto merges below veto_full_ceiling, but strong full vectors bypass it.
+
+    Cos(30 deg) ~ 0.866 sits between floor_min (0.85) and veto_full_ceiling (0.88),
+    so divergent titles at 65 deg (cos ~ 0.423 < veto_title_below 0.55) are vetoed
+    for both singletons and multi-item clusters. At 26 deg (cos ~ 0.899 >= 0.88),
+    the full centroid bypasses the title veto.
+    """
+    knobs = _title_knobs()
+    pair_items = [
+        item("world-01", source="wire", score=9.0),
+        item("world-02", source="paper", score=5.0),
+    ]
+    divergent_titles = {"world-01": title_unit(0), "world-02": title_unit(65)}
+
+    borderline = collapse_same_story(
+        pair_items,
+        block({"world-01": unit(0), "world-02": unit(30)}),
+        same_story=knobs,
+        title_vectors=divergent_titles,
+    )
+    assert groups_of(borderline) == {}
+
+    bypassed = collapse_same_story(
+        pair_items,
+        block({"world-01": unit(0), "world-02": unit(26)}),
+        same_story=knobs,
+        title_vectors=divergent_titles,
+    )
+    assert groups_of(bypassed) == {"world-01": ["world-02"]}
+
+    # Multi-item cluster case: {A, B} at 0/2 deg (titles 0/0 deg) vs C at 30 deg
+    # (full centroid ~ 0.875 < 0.88, title centroid ~ 0.423 < 0.55).
+    cluster_items = [
+        item("world-01", source="wire", score=9.0),
+        item("world-02", source="paper", score=8.0),
+        item("world-03", source="agency", score=1.0),
+    ]
+    cluster_vetoed = collapse_same_story(
+        cluster_items,
+        block({"world-01": unit(0), "world-02": unit(2), "world-03": unit(30)}),
+        same_story=knobs,
+        title_vectors={
+            "world-01": title_unit(0),
+            "world-02": title_unit(0),
+            "world-03": title_unit(65),
+        },
+    )
+    assert groups_of(cluster_vetoed) == {"world-01": ["world-02"]}
+
+
+def test_title_agreement_relaxes_guard_floor_and_enforces_relax_and_title_pair_bounds() -> None:
+    """Strong title agreement lowers the pairwise guard from 0.75 to 0.70, never below it.
+
+    Full vectors at 0, 23.5, 23.5 and 44 degrees form {B, C, D} first (centroid ~30.3 deg);
+    against A at 0 deg, centroid ~0.864 >= 0.85, median ~0.917 >= 0.80, and weakest
+    cross-pair (A, D) = cos(44) ~0.719 (between relax_member_min 0.70 and guard 0.75).
+    """
+    knobs = _title_knobs()
+    items = [
+        item("world-01", source="wire", score=9.0),
+        item("world-02", source="paper", score=7.0),
+        item("world-03", source="herald", score=5.0),
+        item("world-04", source="agency", score=1.0),
+    ]
+    full_vectors = block({
+        "world-01": unit(0),
+        "world-02": unit(23.5),
+        "world-03": unit(23.5),
+        "world-04": unit(44),
+    })
+
+    # Without title vectors, (A, D) ~ 0.719 < guard_member_min (0.75) refuses A.
+    without_titles = collapse_same_story(items, full_vectors, same_story=knobs)
+    assert groups_of(without_titles) == {"world-02": ["world-03", "world-04"]}
+
+    # With aligned title vectors (all title pairs >= 0.94, centroid >= 0.96),
+    # relaxation admits A at 0.719 >= relax_member_min (0.70).
+    aligned_titles = {
+        "world-01": title_unit(0),
+        "world-02": title_unit(5),
+        "world-03": title_unit(10),
+        "world-04": title_unit(15),
+    }
+    relaxed = collapse_same_story(
+        items, full_vectors, same_story=knobs, title_vectors=aligned_titles
+    )
+    assert groups_of(relaxed) == {"world-01": ["world-02", "world-03", "world-04"]}
+
+    # Below relax_member_min: moving D to 46 deg keeps centroid ~0.858 >= 0.85 and
+    # median ~0.917 >= 0.80 while dropping (A, D) to cos(46) ~ 0.695 < 0.70.
+    below_relax_vectors = block({
+        "world-01": unit(0),
+        "world-02": unit(23.5),
+        "world-03": unit(23.5),
+        "world-04": unit(46),
+    })
+    too_weak_full = collapse_same_story(
+        items,
+        below_relax_vectors,
+        same_story=knobs,
+        title_vectors=aligned_titles,
+    )
+    assert groups_of(too_weak_full) == {"world-02": ["world-03", "world-04"]}
+    looser_relax = collapse_same_story(
+        items,
+        below_relax_vectors,
+        same_story=knobs.model_copy(update={"relax_member_min": 0.69}),
+        title_vectors=aligned_titles,
+    )
+    assert groups_of(looser_relax) == {"world-01": ["world-02", "world-03", "world-04"]}
+
+    # Title centroid clears match_title_centroid_min (0.80) while one cross-pair
+    # title drops below guard_title_pair_min (0.65): titles at 0, 10, 10 and 52 deg
+    # give centroid ~ 0.916 >= 0.80, but cos(52) ~ 0.616 < 0.65 refuses relaxation.
+    one_weak_title_pair = collapse_same_story(
+        items,
+        full_vectors,
+        same_story=knobs,
+        title_vectors={
+            "world-01": title_unit(0),
+            "world-02": title_unit(10),
+            "world-03": title_unit(10),
+            "world-04": title_unit(52),
+        },
+    )
+    assert groups_of(one_weak_title_pair) == {"world-02": ["world-03", "world-04"]}
+
+
+def test_missing_title_vector_and_disabled_flag_fall_back_exactly_to_full_vector_rules() -> None:
+    """Missing title vector on any member or use_title_vectors=False reverts cleanly to PR 1."""
+    knobs_on = _title_knobs(use_title_vectors=True)
+    knobs_off = _title_knobs(use_title_vectors=False)
+
+    # Borderline veto case: disabled flag or missing title vector skips the title veto.
+    pair_items = [
+        item("world-01", source="wire", score=9.0),
+        item("world-02", source="paper", score=5.0),
+    ]
+    pair_vectors = block({"world-01": unit(0), "world-02": unit(30)})
+    divergent_titles = {"world-01": title_unit(0), "world-02": title_unit(65)}
+    assert (
+        groups_of(
+            collapse_same_story(
+                pair_items, pair_vectors, same_story=knobs_off, title_vectors=divergent_titles
+            )
+        )
+        == {"world-01": ["world-02"]}
+    )
+    assert (
+        groups_of(
+            collapse_same_story(
+                pair_items,
+                pair_vectors,
+                same_story=knobs_on,
+                title_vectors={"world-01": title_unit(0)},
+            )
+        )
+        == {"world-01": ["world-02"]}
+    )
+
+    # Relaxation case: disabled flag or one member missing a title vector falls back to guard 0.75.
+    quad_items = [
+        item("world-01", source="wire", score=9.0),
+        item("world-02", source="paper", score=7.0),
+        item("world-03", source="herald", score=5.0),
+        item("world-04", source="agency", score=1.0),
+    ]
+    quad_vectors = block({
+        "world-01": unit(0),
+        "world-02": unit(22),
+        "world-03": unit(22),
+        "world-04": unit(44),
+    })
+    aligned_titles = {
+        "world-01": title_unit(0),
+        "world-02": title_unit(5),
+        "world-03": title_unit(10),
+        "world-04": title_unit(15),
+    }
+    assert (
+        groups_of(
+            collapse_same_story(
+                quad_items, quad_vectors, same_story=knobs_off, title_vectors=aligned_titles
+            )
+        )
+        == {"world-02": ["world-03", "world-04"]}
+    )
+    partial_titles = {key: value for key, value in aligned_titles.items() if key != "world-04"}
+    assert (
+        groups_of(
+            collapse_same_story(
+                quad_items, quad_vectors, same_story=knobs_on, title_vectors=partial_titles
+            )
+        )
+        == {"world-02": ["world-03", "world-04"]}
+    )
+
+
+def test_cross_source_pairs_is_invariant_to_use_title_vectors() -> None:
+    """The nightly judge pair stream never depends on ephemeral title-vector knobs."""
+    items = [
+        item("world-01", source="wire", score=9.0, title="Central bank holds rate steady"),
+        item("world-02", source="paper", score=5.0, title="Markets slide after surprise rate hike"),
+        item("world-03", source="agency", score=1.0, title="Central bank holds rate steady"),
+    ]
+    vectors = block({"world-01": unit(0), "world-02": unit(30), "world-03": unit(44)})
+
+    pairs_on = list(cross_source_pairs(items, vectors, same_story=_title_knobs(use_title_vectors=True)))
+    pairs_off = list(
+        cross_source_pairs(items, vectors, same_story=_title_knobs(use_title_vectors=False))
+    )
+    assert pairs_on == pairs_off
 
 
 def test_a_config_still_spelling_the_old_floor_is_refused_by_name() -> None:
