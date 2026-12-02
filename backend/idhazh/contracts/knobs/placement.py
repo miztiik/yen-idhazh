@@ -77,34 +77,40 @@ class SameStoryConfig(Model):
         ge=0.0,
         le=1.0,
         description=(
-            "The minimum score for two items to start a cluster, or for a later "
-            "item to join an existing cluster by centroid similarity. On the same "
-            "0-to-1 scale as the cosine. The publication floor is set in "
-            "config/idhazh.json; this default applies only when the setting is "
-            "absent. Raising the floor risks leaving duplicates apart; lowering "
-            "it risks clustering different stories. The original floor and the "
-            "hand-marked pair scores are recorded in "
+            "The minimum pairwise score for two singletons to merge, and the "
+            "minimum spherical centroid cosine for two clusters to merge on vector "
+            "similarity. On the same 0-to-1 scale as the cosine. The publication "
+            "floor is set in config/idhazh.json; this default applies only when "
+            "the setting is absent. Raising the floor risks leaving duplicates "
+            "apart; lowering it risks clustering different stories. The original "
+            "floor and hand-marked pair scores are recorded in "
             "docs/architecture/publishing/autotune-content-similarity.md."
         ),
     )
-    member_floor_min: float | None = Field(
-        default=None,
+    match_member_median_min: float = Field(
+        default=0.80,
         ge=0.0,
         le=1.0,
         description=(
-            "The minimum pairwise score a candidate item must reach against EVERY "
-            "current member of a multi-item cluster before centroid similarity can "
-            "attach it. Null defaults to floor_min, which restores strict all-pairs "
-            "clustering. Setting this below floor_min lets multi-outlet coverage "
-            "consolidate around a cluster centroid while still blocking drift and "
-            "bridge chaining. Must be at or below floor_min."
+            "The minimum median pairwise score across every cross-pair between two "
+            "clusters before centroid similarity can merge them, and the minimum "
+            "centroid cosine when an exact reduced headline matches on at least "
+            "one cross-pair. Tolerates occasional cross-outlet summary variance "
+            "while requiring bulk agreement. Must be at least guard_member_min "
+            "and at most floor_min."
         ),
     )
-
-    @property
-    def effective_member_floor(self) -> float:
-        """The pairwise floor enforced against every member of a cluster."""
-        return self.floor_min if self.member_floor_min is None else self.member_floor_min
+    guard_member_min: float = Field(
+        default=0.75,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "The hard minimum pairwise score required on every cross-pair between "
+            "two clusters before a merge is allowed, except when every cross-pair "
+            "matches by reduced headline. Blocks bridge chaining and centroid "
+            "drift. Must be at or below match_member_median_min."
+        ),
+    )
 
     @model_validator(mode="after")
     def _the_cosine_carries_the_whole_score(self) -> Self:
@@ -125,10 +131,13 @@ class SameStoryConfig(Model):
                 "same_story score, so it is 1.0. The term runs 0 to 1, and the weight "
                 "is what keeps the score on the same scale as floor_min"
             )
-        if self.member_floor_min is not None and self.member_floor_min > self.floor_min:
+        if not (
+            0.0 <= self.guard_member_min <= self.match_member_median_min <= self.floor_min <= 1.0
+        ):
             raise ValueError(
-                f"member_floor_min ({self.member_floor_min}) cannot exceed "
-                f"floor_min ({self.floor_min})"
+                "same_story floors must satisfy 0.0 <= guard_member_min "
+                f"({self.guard_member_min}) <= match_member_median_min "
+                f"({self.match_member_median_min}) <= floor_min ({self.floor_min}) <= 1.0"
             )
         return self
 

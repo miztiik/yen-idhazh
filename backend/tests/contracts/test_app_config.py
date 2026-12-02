@@ -142,16 +142,27 @@ def test_legacy_summarize_config_uses_length_guide_defaults_and_rejects_inverted
         SummarizeConfig(min_sentences_per_paragraph=4, max_sentences_per_paragraph=3)
 
 
-def test_legacy_same_story_config_defaults_member_floor_and_rejects_inverted_floor() -> None:
-    legacy = AppConfig.model_validate({
-        "version": "2026-11-30",
+def test_same_story_config_rejects_removed_member_floor_and_enforces_threshold_order() -> None:
+    defaults = SameStoryConfig()
+    assert 0.0 <= defaults.guard_member_min <= defaults.match_member_median_min <= defaults.floor_min <= 1.0
+
+    minimal = AppConfig.model_validate({
+        "version": "2026-12-02",
         "models_file": "models/test.json",
         "assemble": {"same_story": {"cosine_weight": 1.0, "floor_min": 0.85}},
     })
-    assert legacy.assemble.same_story.member_floor_min is None
-    assert legacy.assemble.same_story.effective_member_floor == 0.85
-    with pytest.raises(ValidationError, match="member_floor_min"):
-        SameStoryConfig(floor_min=0.85, member_floor_min=0.86)
+    assert minimal.assemble.same_story.match_member_median_min == defaults.match_member_median_min
+    assert minimal.assemble.same_story.guard_member_min == defaults.guard_member_min
+
+    with pytest.raises(ValidationError) as stale:
+        SameStoryConfig.model_validate({"floor_min": 0.85, "member_floor_min": 0.82})
+    assert stale.value.errors()[0]["type"] == "extra_forbidden"
+    assert stale.value.errors()[0]["loc"] == ("member_floor_min",)
+
+    with pytest.raises(ValidationError, match="guard_member_min"):
+        SameStoryConfig(floor_min=0.85, match_member_median_min=0.80, guard_member_min=0.81)
+    with pytest.raises(ValidationError, match="match_member_median_min"):
+        SameStoryConfig(floor_min=0.85, match_member_median_min=0.86, guard_member_min=0.75)
 
 
 def test_source_code_does_not_select_a_model_when_the_pointer_is_missing() -> None:

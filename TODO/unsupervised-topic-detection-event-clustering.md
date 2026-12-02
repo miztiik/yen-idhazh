@@ -1,10 +1,10 @@
 # Unsupervised topic detection and event clustering
 
-**Last Updated**: 2026-11-03
+**Last Updated**: 2026-12-02
 
 Group reports of the same occurrence, connect distinct developments, and publish a short explanation without losing the underlying reports.
 
-**Status:** Consolidated architecture, not implemented behavior. LanceDB, periodic batches, summary-based features, and Fastino GLiNER are selected. New Topic Domains are discovered automatically but require review before public promotion. Verified copies count as distribution, not new reporting. Ordinary active search uses a **configurable 15-day window**; activity decay does not declare an occurrence permanently dead.
+**Status:** Unimplemented idea / design proposal - NOT the live clustering implementation. For the live shipped same-story clustering design (bottom-up agglomerative guarded-centroid clustering in `backend/idhazh/assemble.py`), see [../docs/architecture/publishing/autotune-content-similarity.md](../docs/architecture/publishing/autotune-content-similarity.md). Everything below is retained as an idea proposal under the preservation rule. LanceDB, periodic batches, summary-based features, and Fastino GLiNER are proposed here. New Topic Domains are proposed for automatic discovery with review before public promotion. Verified copies count as distribution, not new reporting. Ordinary active search uses a **configurable 15-day window**; activity decay does not declare an occurrence permanently dead.
 
 The selected frame policy prefers a supported complete Fastino GLiNER result, with the existing LLM result as cross-check or fallback. Joining still requires the member checks. Uncertain copies have pending contributions and configurable visibility/processing. Supported relationships with unknown direction are retained outside the Story DAG **provisionally; further research is required**.
 

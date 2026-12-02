@@ -1,6 +1,6 @@
 # How a day is ordered, and what each desk published
 
-**Last Updated**: 2026-10-02
+**Last Updated**: 2026-12-02
 
 Two orders run over one day and they answer different questions: the stream is
 every story in the order each run added it, and the leading block is the day's
@@ -24,7 +24,7 @@ flowchart TD
     signals["source tier, feed weight, feed reliability,<br/>carriage, watchlist, lens, age"] --> rank["rank.score<br/>writes rank_score, once, and never again"]
   end
   subgraph assemble["assemble - after each scheduled read"]
-    rank --> fold["collapse_same_story<br/>the veto, the headline joiner,<br/>then the weighted score over the floor"]
+    rank --> fold["collapse_same_story<br/>agglomerative guarded-centroid clustering<br/>with veto, headline rule, and three floors"]
     fold --> stream["placement.place<br/>orders inside what each run added,<br/>then the desk rules and the head frame"]
     fold --> lead["leading_stories<br/>a weighted score across the WHOLE day"]
     subject["a subject several sources named"] --> lead

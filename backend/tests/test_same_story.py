@@ -40,14 +40,23 @@ def committed_threshold() -> float:
     return config.load(CONFIG_DIR).app.assemble.same_story.floor_min
 
 
-def at(floor: float) -> SameStoryConfig:
-    """The shipped weights with the floor moved, so a test names one number.
+def at(
+    floor: float,
+    *,
+    median: float | None = None,
+    guard: float | None = None,
+) -> SameStoryConfig:
+    """The shipped weights with the floors moved, so a test names one number.
 
     Every test below is about what the pass groups rather than about how the
     terms are weighted, and the shipped weights put the whole score on the
     cosine - so a test that names a floor is naming the cosine it wants.
     """
-    return SameStoryConfig(floor_min=floor)
+    return SameStoryConfig(
+        floor_min=floor,
+        match_member_median_min=floor if median is None else median,
+        guard_member_min=floor if guard is None else guard,
+    )
 
 
 def groups_of(items: list[DigestItem]) -> dict[str, list[str]]:
@@ -1112,75 +1121,206 @@ def test_the_floor_is_what_decides_a_group_the_cosine_nearly_made() -> None:
     assert groups_of(collapse_same_story(items, vectors, same_story=SameStoryConfig(floor_min=0.95))) != {}
 
 
-def test_guarded_centroid_attaches_an_item_whose_weakest_edge_clears_member_floor() -> None:
-    """A third outlet joins when centroid clears floor_min and every edge clears member_floor_min.
+def test_agglomerative_merge_is_independent_of_rank_score_order() -> None:
+    """Bottom-up merging fixes greedy near-miss seeding regardless of rank_score order.
 
-    Angles 0, 20 and -14 degrees give: (A, B) ~ 0.94, (A, C) ~ 0.97, (B, C) ~ 0.83,
-    and centroid(A, B) at 10 degrees against C at -14 degrees ~ 0.91.
-    Under strict all-pairs (member_floor_min unset or equal to floor_min), C is
-    refused by (B, C) < 0.85. Under guarded centroid with member_floor_min=0.82,
-    C joins the cluster.
+    Angles 0, 33 and 17 degrees give (A, B) ~ 0.8387 (< 0.85), while (A, C) ~ 0.9563
+    and (B, C) ~ 0.9613. Greedy seeding with A and B ranked above C splits A and B
+    into two seeds; agglomerative merges the strongest pair (B, C) first and then
+    merges A into {B, C} with centroid ~ 0.9063 >= 0.85, median ~ 0.8975 >= 0.80,
+    and min ~ 0.8387 >= 0.75.
+    """
+    knobs = SameStoryConfig(floor_min=0.85, match_member_median_min=0.80, guard_member_min=0.75)
+    vectors = block({"world-01": unit(0), "world-02": unit(33), "world-03": unit(17)})
+
+    high_ends = [
+        item("world-01", source="wire", score=9.0),
+        item("world-02", source="paper", score=8.0),
+        item("world-03", source="agency", score=1.0),
+    ]
+    high_middle = [
+        item("world-01", source="wire", score=1.0),
+        item("world-02", source="paper", score=2.0),
+        item("world-03", source="agency", score=9.0),
+    ]
+
+    first = collapse_same_story(high_ends, vectors, same_story=knobs)
+    second = collapse_same_story(high_middle, vectors, same_story=knobs)
+
+    assert groups_of(first) == {"world-01": ["world-02", "world-03"]}
+    assert [one.also_covered_by for one in first] == [2, 2, 2]
+    assert groups_of(second) == {"world-03": ["world-01", "world-02"]}
+    assert [one.also_covered_by for one in second] == [2, 2, 2]
+
+
+def test_median_floor_tolerates_one_outlier_edge_and_refuses_weak_bulk() -> None:
+    """One weak edge between guard and median is tolerated; weak bulk is refused.
+
+    First, angles -13, -7, 16 and 25 degrees form {A, B} and {C, D} with centroid
+    ~ 0.8616 >= 0.85 and cross-pair scores ~ [0.7880, 0.8480, 0.8746, 0.9205]:
+    median ~ 0.8613 >= 0.80 clears while one edge sits at 0.7880 between guard
+    (0.75) and median (0.80). Second, two orthogonal-noise pairs sharing perfect
+    centroids ([1, 0, 0]) have all cross-pairs at ~0.78: above guard (0.75) and
+    centroid (1.0 >= 0.85), so match_member_median_min (0.80) is what refuses them.
     """
     items = [
         item("world-01", source="wire", score=9.0),
-        item("world-02", source="paper", score=5.0),
-        item("world-03", source="agency", score=1.0),
+        item("world-02", source="paper", score=8.0),
+        item("world-03", source="agency", score=7.0),
+        item("world-04", source="herald", score=6.0),
     ]
-    vectors = block({"world-01": unit(0), "world-02": unit(20), "world-03": unit(-14)})
+    vectors = block({
+        "world-01": unit(-13),
+        "world-02": unit(-7),
+        "world-03": unit(16),
+        "world-04": unit(25),
+    })
 
-    strict = collapse_same_story(
-        items, vectors, same_story=SameStoryConfig(floor_min=0.85, member_floor_min=0.85)
+    merged = collapse_same_story(
+        items,
+        vectors,
+        same_story=SameStoryConfig(
+            floor_min=0.85, match_member_median_min=0.80, guard_member_min=0.75
+        ),
     )
-    assert groups_of(strict) == {"world-01": ["world-02"]}
-    assert [one.also_covered_by for one in strict] == [1, 1, 0]
+    assert groups_of(merged) == {"world-01": ["world-02", "world-03", "world-04"]}
 
-    guarded = collapse_same_story(
-        items, vectors, same_story=SameStoryConfig(floor_min=0.85, member_floor_min=0.82)
+    strict_guard = collapse_same_story(
+        items,
+        vectors,
+        same_story=SameStoryConfig(
+            floor_min=0.85, match_member_median_min=0.80, guard_member_min=0.80
+        ),
     )
-    assert groups_of(guarded) == {"world-01": ["world-02", "world-03"]}
-    assert [one.also_covered_by for one in guarded] == [2, 2, 2]
+    assert groups_of(strict_guard) == {"world-01": ["world-02"], "world-03": ["world-04"]}
+
+    # Two clusters with identical centroids [1, 0, 0] and every cross-pair ~ 0.78.
+    c = math.sqrt(0.78)
+    s = math.sqrt(1.0 - 0.78)
+    pad = [0.0] * (DIMENSIONS - 3)
+    noise_items = [
+        item("world-01", source="wire", score=9.0, title="Storm closes northern port"),
+        item("world-02", source="paper", score=8.0, title="Storm closes northern port"),
+        item("world-03", source="agency", score=7.0, title="Gale halts ferry sailings"),
+        item("world-04", source="herald", score=6.0, title="Gale halts ferry sailings"),
+    ]
+    noise_vectors = block({
+        "world-01": to_base64([c, s, 0.0, *pad]),
+        "world-02": to_base64([c, -s, 0.0, *pad]),
+        "world-03": to_base64([c, 0.0, s, *pad]),
+        "world-04": to_base64([c, 0.0, -s, *pad]),
+    })
+
+    refused_by_median = collapse_same_story(
+        noise_items,
+        noise_vectors,
+        same_story=SameStoryConfig(
+            floor_min=0.85, match_member_median_min=0.80, guard_member_min=0.75
+        ),
+    )
+    assert groups_of(refused_by_median) == {"world-01": ["world-02"], "world-03": ["world-04"]}
+
+    admitted_below_median = collapse_same_story(
+        noise_items,
+        noise_vectors,
+        same_story=SameStoryConfig(
+            floor_min=0.85, match_member_median_min=0.77, guard_member_min=0.75
+        ),
+    )
+    assert groups_of(admitted_below_median) == {
+        "world-01": ["world-02", "world-03", "world-04"]
+    }
 
 
-def test_guarded_centroid_refuses_chaining_below_member_floor() -> None:
-    """Centroid similarity alone cannot pull in a bridge item below member_floor_min.
+def test_guard_member_min_refuses_bridge_chaining_even_when_centroid_and_median_clear() -> None:
+    """A single cross-pair below guard_member_min blocks merging even with strong median/centroid.
 
-    Angles 0, 18 and 36 degrees have centroid(A, B) at 9 degrees against C at
-    36 degrees (~0.89 >= 0.85), while (A, C) scores ~0.8084. At
-    member_floor_min=0.82, C is refused; lowering member_floor_min to 0.80 lets
-    C join, proving member_floor_min is the guard.
+    Angles 0, 22, 22 and 42 degrees form {B, D, C} first (centroid ~ 28.7 degrees).
+    Against A at 0 degrees, centroid ~ 0.877 >= 0.85 and median ~ 0.927 >= 0.80,
+    while (A, C) scores ~ 0.743 < 0.75. Lowering guard_member_min to 0.74 admits A,
+    proving guard_member_min is the guard.
     """
     items = [
         item("world-01", source="wire", score=9.0),
-        item("world-02", source="paper", score=5.0),
-        item("world-03", source="agency", score=1.0),
+        item("world-02", source="paper", score=7.0),
+        item("world-03", source="herald", score=5.0),
+        item("world-04", source="agency", score=1.0),
     ]
-    vectors = block({"world-01": unit(0), "world-02": unit(18), "world-03": unit(36)})
+    vectors = block({
+        "world-01": unit(0),
+        "world-02": unit(22),
+        "world-03": unit(22),
+        "world-04": unit(42),
+    })
 
     guarded = collapse_same_story(
-        items, vectors, same_story=SameStoryConfig(floor_min=0.85, member_floor_min=0.82)
+        items,
+        vectors,
+        same_story=SameStoryConfig(
+            floor_min=0.85, match_member_median_min=0.80, guard_member_min=0.75
+        ),
     )
-    assert groups_of(guarded) == {"world-01": ["world-02"]}
-    assert [one.also_covered_by for one in guarded] == [1, 1, 0]
+    assert groups_of(guarded) == {"world-02": ["world-03", "world-04"]}
+    assert [one.also_covered_by for one in guarded] == [0, 2, 2, 2]
 
     looser = collapse_same_story(
-        items, vectors, same_story=SameStoryConfig(floor_min=0.85, member_floor_min=0.80)
+        items,
+        vectors,
+        same_story=SameStoryConfig(
+            floor_min=0.85, match_member_median_min=0.80, guard_member_min=0.74
+        ),
     )
-    assert groups_of(looser) == {"world-01": ["world-02", "world-03"]}
+    assert groups_of(looser) == {"world-01": ["world-02", "world-03", "world-04"]}
 
 
-def test_guarded_centroid_enforces_url_and_figure_vetoes_against_every_member() -> None:
-    """Hard vetoes against any member block attachment even when centroid similarity is high."""
+def test_any_member_headline_attachment_is_guarded_and_vetoes_hold_across_clusters() -> None:
+    """An exact headline on one cross-pair lowers centroid to median_min but keeps guard and vetoes."""
+    knobs = SameStoryConfig(floor_min=0.85, match_member_median_min=0.80, guard_member_min=0.75)
+
+    # A (0 deg, 9.0) and B (0 deg, 8.0) tie at 1.0 and merge first by strength
+    # order into {A, B} (centroid 0 deg). C (34 deg, 1.0) has centroid cosine
+    # ~0.829 (< floor_min 0.85, >= median_min 0.80, >= guard_min 0.75): refused
+    # without a headline match, attached when C shares A's reduced headline.
+    headline_items = [
+        item("world-01", source="wire", score=9.0, title="Central bank holds rate steady"),
+        item("world-02", source="paper", score=8.0, title="Policymakers pause borrowing changes"),
+        item("world-03", source="agency", score=1.0, title="Central bank holds rate steady"),
+    ]
+    different_headline_items = [
+        headline_items[0],
+        headline_items[1],
+        item("world-03", source="agency", score=1.0, title="Borrowing benchmark left unchanged"),
+    ]
+    near_vectors = block({"world-01": unit(0), "world-02": unit(0), "world-03": unit(34)})
+
+    vector_only = collapse_same_story(different_headline_items, near_vectors, same_story=knobs)
+    assert groups_of(vector_only) == {"world-01": ["world-02"]}
+
+    attached = collapse_same_story(headline_items, near_vectors, same_story=knobs)
+    assert groups_of(attached) == {"world-01": ["world-02", "world-03"]}
+
+    # At 39 deg, (B, C) = cos(39) ~ 0.777 >= guard_min (0.75), but centroid
+    # ~0.777 < match_member_median_min (0.80), so guarded any_headline refuses C.
+    far_centroid = collapse_same_story(
+        headline_items,
+        block({"world-01": unit(0), "world-02": unit(0), "world-03": unit(39)}),
+        same_story=knobs,
+    )
+    assert groups_of(far_centroid) == {"world-01": ["world-02"]}
+
+    # Hard figure-clash and same-URL vetoes across multi-item cluster merges:
+    # anchor (0 deg) and second (2 deg) merge first; clashing/same_url (10 deg)
+    # cannot join {anchor, second} because one cross-pair trips a hard veto.
     anchor = item("world-01", source="wire", score=9.0, title="Budget 2025 clears house")
     second = item("world-02", source="paper", score=5.0, title="Lawmakers approve annual fiscal plan")
     clashing = item("world-03", source="agency", score=3.0, title="Budget 2026 clears house")
     same_url = item(
         "world-04", source="herald", score=2.0, title="Fiscal package clears chamber"
     ).model_copy(update={"source_url": second.source_url})
-    knobs = SameStoryConfig(floor_min=0.85, member_floor_min=0.82)
 
     figure_stamped = collapse_same_story(
         [anchor, second, clashing],
-        block({"world-01": unit(0), "world-02": unit(10), "world-03": unit(5)}),
+        block({"world-01": unit(0), "world-02": unit(2), "world-03": unit(10)}),
         same_story=knobs,
     )
     assert groups_of(figure_stamped) == {"world-01": ["world-02"]}
@@ -1188,11 +1328,60 @@ def test_guarded_centroid_enforces_url_and_figure_vetoes_against_every_member() 
 
     url_stamped = collapse_same_story(
         [anchor, second, same_url],
-        block({"world-01": unit(0), "world-02": unit(10), "world-04": unit(5)}),
+        block({"world-01": unit(0), "world-02": unit(2), "world-04": unit(10)}),
         same_story=knobs,
     )
     assert groups_of(url_stamped) == {"world-01": ["world-02"]}
     assert [one.also_covered_by for one in url_stamped] == [1, 1, 0]
+
+
+def test_two_earlier_only_clusters_never_merge_and_cross_day_window_holds_on_all_cross_pairs() -> None:
+    """Earlier-only items never merge together, and cross-day merges enforce 36h on every pair."""
+    knobs = SameStoryConfig(floor_min=0.85, match_member_median_min=0.80, guard_member_min=0.75)
+    unrelated_today = item("world-03", source="agency", score=1.0, when="2026-08-31T04:00:00Z")
+    earlier_a = item("world-01", source="wire", score=9.0, when="2026-08-30T20:00:00Z")
+    earlier_b = item("world-02", source="paper", score=8.0, when="2026-08-30T21:00:00Z")
+
+    untouched = collapse_same_story(
+        [unrelated_today],
+        block({"world-03": unit(90)}),
+        same_story=knobs,
+        window_hours=36.0,
+        earlier=[
+            EarlierDay(
+                date="2026-08-30",
+                items=[earlier_a, earlier_b],
+                embeddings=block({"world-01": unit(0), "world-02": unit(0)}),
+            )
+        ],
+    )
+    assert untouched[0].also_ran_earlier == ()
+
+    # Today (2026-08-30T20:00Z) is inside 36h of both old_a (2026-08-29T10:00Z, 34h)
+    # and old_b (2026-08-30T23:00Z, 3h), but old_a and old_b are 37h apart (> 36h),
+    # so only the stronger earlier item can share the cluster with today.
+    today_bridge = item("world-03", source="agency", score=5.0, when="2026-08-30T20:00:00Z")
+    old_a = item("world-01", source="wire", score=9.0, when="2026-08-29T10:00:00Z")
+    old_b = item("world-02", source="paper", score=4.0, when="2026-08-30T23:00:00Z")
+    windowed = collapse_same_story(
+        [today_bridge],
+        block({"world-03": unit(0)}),
+        same_story=knobs,
+        window_hours=36.0,
+        earlier=[
+            EarlierDay(
+                date="2026-08-29",
+                items=[old_a],
+                embeddings=block({"world-01": unit(0)}),
+            ),
+            EarlierDay(
+                date="2026-08-30",
+                items=[old_b],
+                embeddings=block({"world-02": unit(0)}),
+            ),
+        ],
+    )
+    assert [entry.item_id for entry in windowed[0].also_ran_earlier] == ["world-01"]
 
 
 def test_a_config_still_spelling_the_old_floor_is_refused_by_name() -> None:

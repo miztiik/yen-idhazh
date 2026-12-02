@@ -114,7 +114,8 @@ class AppConfig(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "additive; absent archive controls use defaults; "
-                "absent assemble.same_story.member_floor_min defaults to floor_min; "
+                "assemble.same_story.member_floor_min was removed and replaced by "
+                "match_member_median_min and guard_member_min (absent fields use defaults); "
                 "absent live telemetry ledger fields use the declared defaults; "
                 "absent summarize length-guide fields use the declared defaults; "
                 "absent visual evidence bounds use the declared defaults; "
@@ -132,9 +133,9 @@ class AppConfig(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
-            version="2026-12-01",
-            change="Add member_floor_min to assemble.same_story for guarded centroid clustering.",
-            why="Absent member_floor_min defaults to floor_min.",
+            version="2026-12-02",
+            change="Replace member_floor_min with match_member_median_min and guard_member_min.",
+            why="Agglomerative clustering separates median cohesion from the hard floor.",
         ),
         ChangelogEntry(
             version="2026-11-30",

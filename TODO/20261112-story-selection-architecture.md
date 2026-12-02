@@ -1,6 +1,6 @@
 # Story selection and dossier synthesis architecture
 
-**Last Updated**: 2026-11-12
+**Last Updated**: 2026-12-02
 
 **Select the story and its evidence before writing its summary.** Phase 1 turns
 configured feeds into a diverse selection of article dossiers. A dossier is
@@ -9,7 +9,11 @@ only its selected, token-budgeted excerpts and writes a synthesis with article
 citations. Topic discovery, event identity, reporting novelty and article
 selection are separate decisions, not different uses of one similarity threshold.
 
-**Status:** Level 5 architecture proposal for review, not an implementation plan.
+**Status:** Unimplemented idea / Level 5 architecture proposal - NOT the live
+clustering implementation. For the live shipped same-story clustering design
+(bottom-up agglomerative guarded-centroid clustering in
+`backend/idhazh/assemble.py`), see
+[../docs/architecture/publishing/autotune-content-similarity.md](../docs/architecture/publishing/autotune-content-similarity.md).
 Proposed behavior is distinguished from current code, inspected after merging
 remote main at `c2c1ae16491f`. The existing [implementation draft](20261112-multi-document-story-synthesis-plan.md)
 is unchanged and must be reconciled only after this architecture is settled.

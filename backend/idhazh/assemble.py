@@ -22,6 +22,7 @@ from collections.abc import Container, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from datetime import date as date_type
+from heapq import heappop, heappush
 from itertools import combinations
 from operator import mul
 from pathlib import Path
@@ -340,11 +341,17 @@ def cosine_int8(
     return dot / (left_norm * right_norm)
 
 
-def _cosine_centroid(
-    centroid_sum: array[float], centroid_norm: float, unit: array[float]
-) -> float:
-    dot: float = sum(map(mul, centroid_sum, unit))
-    return dot / centroid_norm
+def _cosine_centroids(left: _Cluster, right: _Cluster) -> float:
+    dot: float = sum(map(mul, left.centroid_sum, right.centroid_sum))
+    return dot / (left.centroid_norm * right.centroid_norm)
+
+
+def _median(values: list[float]) -> float:
+    ordered = sorted(values)
+    mid = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[mid]
+    return (ordered[mid - 1] + ordered[mid]) / 2.0
 
 
 def _strength_order(item: DigestItem) -> tuple[float, float, int, str]:
@@ -685,90 +692,137 @@ def _pair_terms(left: str, right: str, day: _DayScoring) -> _Terms | None:
     return _Terms(cosine=cosine, headline=headline, score=score)
 
 
-#: Floating-point tolerance on the fast centroid pre-check so an exact-boundary
-#: strict cluster is never pruned before pairwise verification.
-_CENTROID_TOLERANCE: Final = 1e-9
+_StrengthOrder = tuple[float, float, int, str]
+_MergeEntry = tuple[float, _StrengthOrder, _StrengthOrder, int, int]
 
 
-@dataclass(slots=True)
+@dataclass(frozen=True, slots=True)
 class _Cluster:
-    """One active story cluster with its running unit-vector centroid."""
+    """One active story cluster with its spherical unit-vector centroid."""
 
-    members: list[str]
+    members: tuple[str, ...]
     centroid_sum: array[float]
     centroid_norm: float
-    headline_shapes: set[str]
+    outlets: frozenset[str]
+    has_today: bool
+    strength_order: _StrengthOrder
 
     @classmethod
-    def seed(cls, item_id: str, day: _DayScoring) -> _Cluster:
-        key = day.keys.get(item_id)
+    def singleton(cls, item_id: str, day: _DayScoring, *, is_today: bool) -> _Cluster:
+        held = day.by_id[item_id]
         return cls(
-            members=[item_id],
+            members=(item_id,),
             centroid_sum=array("d", day.unit_vectors[item_id]),
             centroid_norm=1.0,
-            headline_shapes={key.shape} if key is not None else set(),
+            outlets=frozenset((outlet_of(held),)),
+            has_today=is_today,
+            strength_order=_strength_order(held),
         )
 
-    def add(self, item_id: str, day: _DayScoring) -> None:
-        self.members.append(item_id)
-        unit = day.unit_vectors[item_id]
-        for index, value in enumerate(unit):
-            self.centroid_sum[index] += value
-        self.centroid_norm = math.sqrt(sum(value * value for value in self.centroid_sum)) or 1.0
-        key = day.keys.get(item_id)
-        if key is not None:
-            self.headline_shapes.add(key.shape)
+    def merged_with(self, other: _Cluster) -> _Cluster:
+        combined_sum = array(
+            "d",
+            (
+                left + right
+                for left, right in zip(self.centroid_sum, other.centroid_sum, strict=True)
+            ),
+        )
+        combined_norm = math.sqrt(sum(value * value for value in combined_sum)) or 1.0
+        return _Cluster(
+            members=self.members + other.members,
+            centroid_sum=combined_sum,
+            centroid_norm=combined_norm,
+            outlets=self.outlets | other.outlets,
+            has_today=self.has_today or other.has_today,
+            strength_order=min(self.strength_order, other.strength_order),
+        )
 
 
-def _cluster_fit(cluster: _Cluster, item_id: str, day: _DayScoring) -> float | None:
-    """How well this item fits the cluster, or nothing if it does not.
+def _evaluate_merge(
+    left: _Cluster,
+    right: _Cluster,
+    day: _DayScoring,
+    today_pairs: Mapping[tuple[str, str], _Terms],
+    earlier_pairs: dict[tuple[str, str], _Terms | None],
+) -> float | None:
+    """Score a candidate cluster merge, or return None if any guard refuses it.
 
-    Single-member clusters use the pairwise score directly. Larger clusters use
-    guarded centroid attachment: the candidate must clear `same_story.floor_min`
-    against the cluster's unit-vector centroid (or match every member by reduced
-    headline, or clear `floor_min` against every member) AND clear
-    `same_story.effective_member_floor` with no hard veto against EVERY current
-    member.
-
-    Enforcing the member floor and hard vetoes against every member prevents
-    centroid drift and bridge chaining while letting multi-outlet coverage of
-    one story consolidate into a single cluster. Setting `member_floor_min`
-    equal to `floor_min` restores strict all-pairs clustering.
+    Merges require at least two distinct mastheads, at least one item from
+    today, no hard veto on any cross-pair, and one of three similarity paths:
+    all cross-pairs matching by reduced headline (1.0), any cross-pair matching
+    by reduced headline with centroid >= match_member_median_min and every
+    cross-pair >= guard_member_min, or centroid >= floor_min with median
+    cross-pair score >= match_member_median_min and every cross-pair >=
+    guard_member_min.
     """
-    floor = day.knobs.floor_min
-    if len(cluster.members) == 1:
-        terms = _pair_terms(item_id, cluster.members[0], day)
-        if terms is None or terms.score < floor:
-            return None
-        return terms.score
-
-    member_floor = day.knobs.effective_member_floor
-    centroid_score = day.knobs.cosine_weight * _cosine_centroid(
-        cluster.centroid_sum,
-        cluster.centroid_norm,
-        day.unit_vectors[item_id],
-    )
-    key = day.keys.get(item_id)
-    may_match_headline = key is not None and key.shape in cluster.headline_shapes
-    if centroid_score < floor - _CENTROID_TOLERANCE and not may_match_headline:
+    if not (left.has_today or right.has_today):
+        return None
+    if len(left.outlets | right.outlets) < 2:
         return None
 
-    weakest = 1.0
-    all_headlines = True
-    for member in cluster.members:
-        terms = _pair_terms(item_id, member, day)
-        if terms is None or terms.score < member_floor:
+    knobs = day.knobs
+    guard_min = knobs.guard_member_min
+    median_min = knobs.match_member_median_min
+    floor_min = knobs.floor_min
+
+    if len(left.members) == 1 and len(right.members) == 1:
+        a, b = left.members[0], right.members[0]
+        key = (a, b) if a < b else (b, a)
+        terms = today_pairs.get(key)
+        if terms is None:
             return None
-        weakest = min(weakest, terms.score)
-        all_headlines = all_headlines and terms.headline
+        if terms.headline:
+            return 1.0
+        if terms.score >= floor_min:
+            return terms.score
+        return None
+
+    cross_scores: list[float] = []
+    all_headlines = True
+    any_headline = False
+    for a in left.members:
+        a_earlier = a in day.earlier
+        for b in right.members:
+            key = (a, b) if a < b else (b, a)
+            if a_earlier and b in day.earlier:
+                if key not in earlier_pairs:
+                    earlier_pairs[key] = _pair_terms(a, b, day)
+                terms = earlier_pairs[key]
+                if terms is None or (not terms.headline and terms.score < guard_min):
+                    return None
+            else:
+                terms = today_pairs.get(key)
+                if terms is None:
+                    return None
+            cross_scores.append(terms.score)
+            if terms.headline:
+                any_headline = True
+            else:
+                all_headlines = False
 
     if all_headlines:
         return 1.0
-    if centroid_score >= floor:
-        return centroid_score
-    if weakest >= floor:
-        return weakest
+
+    centroid = min(1.0, knobs.cosine_weight * _cosine_centroids(left, right))
+    if any_headline and centroid >= median_min:
+        return max(centroid, floor_min)
+    if centroid >= floor_min and _median(cross_scores) >= median_min:
+        return centroid
     return None
+
+
+def _push_merge(
+    heap: list[_MergeEntry],
+    score: float,
+    left_id: int,
+    left: _Cluster,
+    right_id: int,
+    right: _Cluster,
+) -> None:
+    if left.strength_order <= right.strength_order:
+        heappush(heap, (-score, left.strength_order, right.strength_order, left_id, right_id))
+    else:
+        heappush(heap, (-score, right.strength_order, left.strength_order, right_id, left_id))
 
 
 def _log_groups(clusters: Sequence[Sequence[str]], day: _DayScoring) -> None:
@@ -1010,14 +1064,19 @@ def collapse_same_story(
     by `same_story`, a weighted sum of terms that each run 0 to 1 and whose
     weights sum to 1.0, against `same_story.floor_min`.
 
-    **Multi-item clusters use guarded centroid attachment.** A candidate joins a
-    single-member seed when the pair reaches `same_story.floor_min`. For an
-    existing multi-item cluster, the candidate must reach `same_story.floor_min`
-    against the cluster's unit-vector centroid (or match every member by reduced
-    headline, or clear `same_story.floor_min` against every member) AND clear
-    `same_story.effective_member_floor` with no hard veto against every current
-    member. Setting `member_floor_min` equal to `floor_min` (or omitting it)
-    restores strict all-pairs clustering.
+    **Multi-item clusters use bottom-up agglomerative guarded-centroid
+    clustering.** Every vectorized item (today and within the cross-day window)
+    starts as a singleton cluster with its spherical unit-vector centroid. A
+    max-heap merges the single highest-scoring valid cluster pair at each step
+    (breaking ties deterministically by lowest `_strength_order` pair). A merge
+    between clusters `(A, B)` requires at least two distinct mastheads, at least
+    one item from today, no hard veto on any cross-pair, and one of: every
+    cross-pair matching by reduced headline; at least one cross-pair matching by
+    reduced headline with centroid `>= match_member_median_min` and every
+    cross-pair `>= guard_member_min`; or centroid `>= floor_min`, median
+    cross-pair score `>= match_member_median_min`, and every cross-pair
+    `>= guard_member_min`. Setting all three floors equal restores strict
+    all-pairs merging.
 
     The headline is the load-bearing evidence rather than the vector: the
     vector is built from `title. summary`, the summary is our own prose about
@@ -1084,47 +1143,102 @@ def collapse_same_story(
         return list(items)
     by_id, day_of = day.by_id, day.day_of
 
-    # Every story from an earlier day starts as a cluster of its own, and
-    # nothing ever joins two of those together. A published day is finished:
-    # this pass may read it to place today's stories against it, and may not
-    # re-decide what it already clustered.
-    active: list[_Cluster] = [
-        _Cluster.seed(held.item_id, day)
-        for held in sorted((by_id[item_id] for item_id in day.earlier), key=_strength_order)
-    ]
-    for item in sorted((one for one in items if one.item_id in day.vectors), key=_strength_order):
-        joined: _Cluster | None = None
-        best = knobs.floor_min
-        for cluster in active:
-            # A cluster is across outlets, so one outlet's second piece never
-            # forms a cluster on its own and never joins a cluster it is alone in.
-            if all(outlet_of(by_id[member]) == outlet_of(item) for member in cluster.members):
-                continue
-            fit = _cluster_fit(cluster, item.item_id, day)
-            # `>` after the first candidate, so a tie goes to the cluster that
-            # formed first - which is the one built round the stronger story,
-            # because the walk is in strength order.
-            if fit is not None and (joined is None or fit > best):
-                joined, best = cluster, fit
-        if joined is None:
-            active.append(_Cluster.seed(item.item_id, day))
-        else:
-            joined.add(item.item_id, day)
+    today_ids = [item.item_id for item in items if item.item_id in day.vectors]
+    earlier_ids = sorted(day.earlier)
+    guard_min = knobs.guard_member_min
+
+    # Every eligible vectorized item (today and earlier within window) starts
+    # as a singleton cluster with its unit-vector spherical centroid.
+    active: dict[int, _Cluster] = {}
+    cid_of: dict[str, int] = {}
+    next_id = 0
+    for item_id in today_ids:
+        active[next_id] = _Cluster.singleton(item_id, day, is_today=True)
+        cid_of[item_id] = next_id
+        next_id += 1
+    for item_id in earlier_ids:
+        active[next_id] = _Cluster.singleton(item_id, day, is_today=False)
+        cid_of[item_id] = next_id
+        next_id += 1
+
+    # Build sparse candidate adjacency over pairs containing at least one today
+    # item where `_pair_terms` succeeds and reaches `guard_member_min` (or
+    # matches by reduced headline, which scores 1.0). Earlier-to-earlier pairs
+    # are never merged on their own and are computed lazily if a multi-item
+    # merge involving earlier stories needs them.
+    today_pairs: dict[tuple[str, str], _Terms] = {}
+    earlier_pairs: dict[tuple[str, str], _Terms | None] = {}
+    adj: dict[int, set[int]] = {cid: set() for cid in active}
+    heap: list[_MergeEntry] = []
+
+    def register_initial_pair(left_item: str, right_item: str) -> None:
+        terms = _pair_terms(left_item, right_item, day)
+        if terms is None or (not terms.headline and terms.score < guard_min):
+            return
+        key = (left_item, right_item) if left_item < right_item else (right_item, left_item)
+        today_pairs[key] = terms
+        left_cid, right_cid = cid_of[left_item], cid_of[right_item]
+        adj[left_cid].add(right_cid)
+        adj[right_cid].add(left_cid)
+        left_cluster, right_cluster = active[left_cid], active[right_cid]
+        score = _evaluate_merge(left_cluster, right_cluster, day, today_pairs, earlier_pairs)
+        if score is not None:
+            _push_merge(heap, score, left_cid, left_cluster, right_cid, right_cluster)
+
+    for index, left_item in enumerate(today_ids):
+        for right_item in today_ids[index + 1 :]:
+            register_initial_pair(left_item, right_item)
+        for earlier_item in earlier_ids:
+            register_initial_pair(left_item, earlier_item)
+
+    while heap:
+        _, _, _, left_id, right_id = heappop(heap)
+        if left_id not in active or right_id not in active:
+            continue
+        left_cluster = active.pop(left_id)
+        right_cluster = active.pop(right_id)
+        merged = left_cluster.merged_with(right_cluster)
+        merged_id = next_id
+        next_id += 1
+        active[merged_id] = merged
+
+        neighbors = (adj.pop(left_id, set()) | adj.pop(right_id, set())) - {left_id, right_id}
+        adj[merged_id] = neighbors
+        for neighbor_id in neighbors:
+            neighbor_adj = adj[neighbor_id]
+            neighbor_adj.discard(left_id)
+            neighbor_adj.discard(right_id)
+            neighbor_adj.add(merged_id)
+
+        for neighbor_id in neighbors:
+            neighbor_cluster = active[neighbor_id]
+            score = _evaluate_merge(merged, neighbor_cluster, day, today_pairs, earlier_pairs)
+            if score is not None:
+                _push_merge(heap, score, merged_id, merged, neighbor_id, neighbor_cluster)
 
     # An earlier story nothing joined is not a cluster; it is yesterday's page.
-    clusters = [
-        cluster.members
-        for cluster in active
-        if len(cluster.members) > 1 or cluster.members[0] in today
-    ]
-    _log_groups(clusters, day)
+    # Sort each cluster's today members and earlier members explicitly by
+    # `_strength_order` before selecting the anchor and slicing earlier names.
+    clusters: list[tuple[list[str], list[str]]] = []
+    for cluster in active.values():
+        if not cluster.has_today:
+            continue
+        mine = sorted(
+            (member for member in cluster.members if member in today),
+            key=lambda member: _strength_order(by_id[member]),
+        )
+        before = sorted(
+            (member for member in cluster.members if member not in today),
+            key=lambda member: _strength_order(by_id[member]),
+        )
+        clusters.append((mine, before))
+    clusters.sort(key=lambda pair: _strength_order(by_id[pair[0][0]]))
+    _log_groups([mine + before for mine, before in clusters], day)
 
     keeper: dict[str, str | None] = {}
     covered: dict[str, int] = {}
     ran_earlier: dict[str, tuple[EarlierStory, ...]] = {}
-    for members in clusters:
-        mine = [member for member in members if member in today]
-        before = [member for member in members if member not in today]
+    for mine, before in clusters:
         outlets = {outlet_of(by_id[member]) for member in mine}
         for position, member in enumerate(mine):
             # The anchor is this day's strongest telling and never an earlier
