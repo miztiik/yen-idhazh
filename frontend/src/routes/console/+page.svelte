@@ -10,6 +10,7 @@
 	import { PIPELINES_QUERY_GROUPS, pipelinesRange, pipelinesReach, WRITE_COST_EVALUATIONS } from '$lib/console/pipelines/query-groups';
 	import { chartTypeHistory } from '$lib/console/pipelines/chart-drawing';
 	import * as queries from '$lib/console/queries/pipelines';
+	import { queueWaitQuery } from '$lib/console/queries/queue-wait';
 	import { settingsRules } from '$lib/console/settings-moved';
 	import { daysInWindow, windowFromDates, windowOfDays } from '$lib/charts/viewport';
 	import { countDays } from '$lib/console/span-words';
@@ -33,6 +34,7 @@
 	import StageTimings from '$lib/console/pipelines/StageTimings.svelte';
 	import TimeCost from '$lib/console/TimeCost.svelte';
 	import TailTrendPanel from '$lib/console/pipelines/TailTrendPanel.svelte';
+	import QueueWaitHistory from '$lib/console/pipelines/QueueWaitHistory.svelte';
 	import RecordFrame from '$lib/console/machine/RecordFrame.svelte';
 	import RunTimeline from '$lib/console/pipelines/RunTimeline.svelte';
 	import SlowestArticles from '$lib/console/pipelines/SlowestArticles.svelte';
@@ -52,6 +54,7 @@
 		[queries.stageTimingsQuery.name]: (range) => sliceOnce(queries.stageTimingsQuery, range),
 		[queries.writeCostQuery.name]: (range) => sliceOnce(queries.writeCostQuery, range),
 		[queries.tailTrendQuery.name]: (range) => sliceOnce(queries.tailTrendQuery, range),
+		[queueWaitQuery.name]: (range) => sliceOnce(queueWaitQuery, range),
 		[queries.runTimelineQuery.name]: (range) => sliceOnce(queries.runTimelineQuery, range),
 		[queries.slowestArticlesQuery.name]: (range) => sliceOnce(queries.slowestArticlesQuery, range),
 		[queries.articleAgeQuery.name]: (range) => sliceOnce(queries.articleAgeQuery, range)
@@ -191,6 +194,7 @@
 		'stage-timings': 'Time per item by stage',
 		'write-cost': 'What one summary cost', 'run-timeline': 'Article timings by recorded shard',
 		'tail-trend': 'Model processing time by run',
+		'queue-wait': 'Parked queue wait by run',
 		'slowest-articles': 'Longest article work in the latest recorded run',
 		'chart-drawing': 'Visuals drawn for articles',
 		'visual-refusals': 'Recorded refusal reasons over time',
@@ -200,6 +204,7 @@
 		'failure-mix': queries.failureMixQuery, 'item-time-split': queries.itemTimeSplitQuery,
 		'stage-timings': queries.stageTimingsQuery,
 		'write-cost': queries.writeCostQuery, 'article-age': queries.articleAgeQuery,
+		'queue-wait': queueWaitQuery,
 		'slowest-articles': queries.slowestArticlesQuery
 	};
 </script>
@@ -243,7 +248,7 @@
 					<RunHealth yieldDays={data.runYieldDays} grid={data.grid} window={viewport} days={windowDays} floorPct={data.floorPct}
 						height={knobs.chart_height} width={knobs.chart_width} tickDensity={data.chart.tick_density} readoutMaxShare={data.chart.readout_max_share} />
 				{:else}
-					<Panel {id} title={titles[id]} wide={['failure-mix', 'run-timeline', 'chart-drawing', 'visual-refusals'].includes(id)}>
+					<Panel {id} title={titles[id]} wide={['failure-mix', 'queue-wait', 'run-timeline', 'chart-drawing', 'visual-refusals'].includes(id)}>
 						<div data-windowed={['run-timeline', 'slowest-articles', 'chart-drawing'].includes(id) ? undefined : id} data-window-days={['run-timeline', 'slowest-articles', 'chart-drawing'].includes(id) ? undefined : windowDays}
 							data-window-exempt={id === 'slowest-articles' ? 'newest-run' : undefined}
 							aria-label={['run-timeline', 'slowest-articles', 'chart-drawing'].includes(id) ? undefined : `${titles[id]}, selected window ${countDays(windowDays)}`}
@@ -282,6 +287,8 @@
 									<ItemTimeSplit rows={rows(query)} calendar={calendar(query)} {knobs} chart={data.chart} rule={queryRule(query)} />
 								{:else if id === 'stage-timings'}
 									<StageTimings rows={rows(query)} {knobs} chart={data.chart} window={queryWindow(query)} rule={queryRule(query)} />
+								{:else if id === 'queue-wait'}
+									<QueueWaitHistory rows={rows(query)} chart={data.chart} />
 								{:else if id === 'write-cost'}
 									<TimeCost id="write-cost" rows={rows(query)} range={ranges[query.name]} chart={data.chart} />
 								{:else if id === 'article-age'}
