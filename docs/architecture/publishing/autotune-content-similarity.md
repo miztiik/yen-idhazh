@@ -1,6 +1,6 @@
 # When two items are one story, and the line that decides it
 
-**Last Updated**: 2026-12-01
+**Last Updated**: 2026-12-02
 
 Which items on a published day are one story, and what line decides it? This page
 owns the grouping that runs at build time and the merge line it applies - the score
@@ -27,23 +27,16 @@ A day often runs the same story from more than one of our feeds. The published i
 
 ```mermaid
 flowchart TD
-  start["Two items on the same published day"] --> article{"Same canonical article URL?"}
-  article -- yes --> repeated["Not a comparison.<br/>Both placements keep their addresses;<br/>neither corroborates the other"]
-  article -- no --> src{"Same source?"}
-  src -- yes --> apart["Two stories.<br/>One outlet twice is a different problem,<br/>bounded by collect.max_source_share_per_day"]
-  src -- no --> vec{"Do both carry a vector?"}
-  vec -- no --> unknown["No answer. also_covered_by stays null,<br/>which reads as unknown and not as zero"]
-  vec -- yes --> veto{"Same words, same count of figures,<br/>and a figure that disagrees?"}
-  veto -- yes --> apart
-  veto -- no --> shape{"Do the headlines reduce to the same<br/>words AND do their figures agree?"}
-  shape -- yes --> oneStory["Reads as one story"]
-  shape -- no --> comp["Score:<br/>same_story.cosine_weight x cosine<br/>(or cluster centroid cosine)"]
-  comp --> floor{"At or above<br/>assemble.same_story.floor_min?"}
-  floor -- yes --> oneStory
-  floor -- no --> apart
-  oneStory --> all{"No hard veto and clears<br/>member_floor_min against<br/>EVERY member of the cluster?"}
-  all -- no --> apart
-  all -- yes --> join["One cluster. The strongest rank_score is the anchor;<br/>every member carries also_covered_by and same_story_as"]
+  start["Every vectorized item (today + 36 h window)<br/>starts as a singleton cluster with a spherical unit centroid"] --> pair["Candidate pair (A, B) with >= 1 today item<br/>and >= 2 distinct mastheads"]
+  pair --> veto{"Any cross-pair shares source_url,<br/>exceeds 36 h across days, or clashes<br/>on a headline figure?"}
+  veto -- yes --> apart["Refused.<br/>Clusters stay apart"]
+  veto -- no --> guard{"Every cross-pair matches by reduced headline<br/>OR clears guard_member_min?"}
+  guard -- no --> apart
+  guard -- yes --> gate{"All cross-pairs match headline (1.0),<br/>OR any headline + centroid >= match_member_median_min,<br/>OR centroid >= floor_min + median >= match_member_median_min?"}
+  gate -- no --> apart
+  gate -- yes --> heap["Push onto max-heap.<br/>Merge highest-scoring valid cluster pair first;<br/>tie-break by lowest _strength_order pair"]
+  heap --> update["Update spherical centroid and re-score neighbors<br/>until heap drains"]
+  update --> join["One cluster. Today's strongest rank_score is the anchor;<br/>today's members carry also_covered_by, same_story_as, also_ran_earlier"]
   join --> draw{"ui.draw_same_story?"}
   draw -- no --> own["One card per story,<br/>which is the revert path"]
   draw -- yes --> fold["The anchor draws one card carrying the other<br/>outlets by name. Every name links to that<br/>outlet's own story, which still has its address"]
@@ -87,7 +80,7 @@ holds the canonical URL supplied by the article producer. The shared eligibility
 predicate in `assemble._pair_terms` refuses equal URLs before headline or vector
 scoring, for same-day and earlier-day placements alike. Different item ids, desks
 or source labels do not turn one article into independent coverage. The refusal
-also prevents both placements from entering one all-pairs group through a third
+also prevents both placements from entering one cluster through a third
 article. A valid comparison with that third article still scores normally; every
 published placement keeps its id, address and order. The judge's draw asks the
 same question before it counts its population, spends its budget or assigns
@@ -98,19 +91,30 @@ This does not discover URL aliases, rename sources or remove repeated placements
 
 **The unit is the masthead, not the feed.** `source_id` names a feed, and four of our feeds are one broadcaster's and two are one newspaper's, so comparing `source_id` counts one newsroom as several sources. Measured 2026-09-15 over the twenty-six committed days, that comparison grouped one outlet with itself in **3 of the 43 groups** formed, each printing a corroboration the reader did not have. `outlet_of` returns `source_name`, which is the masthead and separates 143 of our 160 feeds. It deliberately stops there: a newspaper and its business edition are different papers with different desks, so a reader who sees both has two newsrooms rather than one, and folding them would cost a group that is genuinely corroborated.
 
-**Multi-item clusters use guarded centroid attachment, not single-link chaining.** A single-member seed requires pairwise score `>= floor_min` (or matching reduced headlines) to form a two-item cluster. A later candidate joins an existing multi-item cluster when it clears `floor_min` against the cluster's unit-vector centroid (or matches every member by reduced headline, or clears `floor_min` against every member) AND passes every hard veto with pairwise score `>= member_floor_min` against EVERY current member. Checking every member against `member_floor_min` blocks bridge chaining (A-B and B-C passing while A-C fails) and centroid drift while letting multi-outlet coverage of one story consolidate into a single cluster. Setting `member_floor_min` equal to `floor_min` (or leaving it null) restores strict all-pairs clustering.
+**Multi-item clusters use bottom-up agglomerative guarded-centroid clustering, not greedy seeding or single-link chaining.** Every vectorized item (today's items and earlier-day items inside the 36-hour window) starts as a singleton cluster with its spherical unit-vector centroid. A sparse candidate graph keeps pairs that contain at least one today item and either match by reduced headline or score at least `guard_member_min`; rare earlier-to-earlier pairs are evaluated lazily only when a merge involves clusters that already hold earlier items. A max-heap merges the single highest-scoring valid cluster pair at each step, breaking ties deterministically by the lowest `_strength_order` pair, and recomputes the spherical centroid as the sum of member unit vectors. A merge of clusters `(A, B)` is valid only when:
+
+1. Combined outlets span at least two distinct mastheads (`len(A.outlets | B.outlets) >= 2`).
+2. At least one of `A` or `B` contains a today item (two earlier-only clusters never merge).
+3. Every cross-pair `(a in A, b in B)` passes `_pair_terms` without a hard veto (distinct canonical `source_url`, no headline figure clash, and within `same_story_window_hours` across days).
+4. Over the cross-pairs `A x B` (where `centroid` is `cosine_weight` times the spherical cosine between `A` and `B` centroids), one of three gates passes:
+   - Every cross-pair matches by reduced headline (`all_headlines`) -> merge score `1.0`.
+   - At least one cross-pair matches by reduced headline (`any_headline`), `centroid >= match_member_median_min`, and `min(cross_scores) >= guard_member_min` -> merge score `max(centroid, floor_min)`.
+   - `centroid >= floor_min`, `median(cross_scores) >= match_member_median_min`, and `min(cross_scores) >= guard_member_min` -> merge score `centroid`.
+
+For two singletons, `median == min == centroid == pairwise score`, so a 1-to-1 merge requires pairwise score `>= floor_min` or matching reduced headlines. Setting `match_member_median_min` and `guard_member_min` equal to `floor_min` restores strict all-pairs merging. After the heap drains, today's members and earlier-day members are sorted explicitly by `_strength_order` before selecting today's anchor (`mine[0]`) and slicing `also_ran_earlier` to `EARLIER_OUTLETS_MAX`.
 
 **The keeper is the strongest by `rank_score`**, and where two items tie the earlier run wins - a returning reader keeps the item they already saw rather than watching the day swap it for a copy. An item published before `rank_score` existed has none, so it ranks below any scored item.
 
 ## The score and the figure veto
 
-**The bar is the cosine times a weight, and it lives in `assemble.same_story`.** The score runs 0 to 1, its weight is 1.0 - refused by a validator if it is anything else - and `floor_min` and `member_floor_min` sit on that same scale. That rule is what keeps the floors meaning something: let the weight be 1.3 and every pair scores higher against an unchanged floor, silently, and the day publishes a merge nobody chose.
+**The bar is the cosine times a weight, and it lives in `assemble.same_story`.** The score runs 0 to 1, its weight is 1.0 - refused by a validator if it is anything else - and `floor_min`, `match_member_median_min` and `guard_member_min` sit on that same scale, enforced by validator in the order `0.0 <= guard_member_min <= match_member_median_min <= floor_min <= 1.0`. That rule is what keeps the floors meaning something: let the weight be 1.3 and every pair scores higher against an unchanged floor, silently, and the day publishes a merge nobody chose.
 
-| Knob | Ships at | What it scores |
+| Knob | Ships at | What it governs |
 | --- | ---: | --- |
 | `same_story.cosine_weight` | 1.0 | Cosine between the two stored int8 vectors. The whole score, which is why 1.0 is its only legal value. |
-| `same_story.floor_min` | 0.85 | Minimum pairwise score to seed a cluster, and minimum centroid cosine to attach a later item to an existing cluster. |
-| `same_story.member_floor_min` | 0.82 | Minimum pairwise score against **every** current member of a multi-item cluster before centroid attachment is allowed. Must be `<= floor_min`; null or equal to `floor_min` restores strict all-pairs clustering. |
+| `same_story.floor_min` | 0.85 | Minimum pairwise score for two singletons to merge, and minimum spherical centroid cosine for two clusters to merge on vector similarity. |
+| `same_story.match_member_median_min` | 0.80 | Minimum median pairwise score across every cross-pair for vector merges, and minimum centroid cosine when at least one cross-pair matches by reduced headline. |
+| `same_story.guard_member_min` | 0.75 | Hard minimum pairwise score on every cross-pair between two clusters (except when every cross-pair matches by reduced headline). Blocks bridge chaining and centroid drift. |
 
 **The judge's draw scores its pairs with this same arithmetic** (`assemble.cross_source_pairs`), so the score on a `pair-verdicts` row is the score this floor is applied to. The draw, the thresholds it follows and the rows it leaves are on [the judge page](how-the-content-similarity-judge-follows-its-thresholds.md#what-pair-verdicts-stores).
 
@@ -147,7 +151,7 @@ The one false merge at 0.93 is on 2026-08-30: Ontario's pushback against the lak
 
 **`assemble.same_story.floor_min` is not comparable to `assist.similarity_floor`.** That one scores a reader's query against an item and this one scores two items against each other; the two distributions are different shapes, and reading one number against the other is how a threshold gets set from the wrong evidence.
 
-**The configured line is now 0.85, down from 0.94.** All four recorded marked-apart scores clear 0.85, with the highest **0.0907 above** it. These are score comparisons, not evidence of four folds: outlet and URL eligibility, the headline rules, and the checks against every other member still govern grouping. The 0.94 readings above describe the former line, not the result of running the new line on old days.
+**The configured line is now 0.85, down from 0.94.** All four recorded marked-apart scores clear 0.85, with the highest **0.0907 above** it. These are score comparisons, not evidence of four folds: outlet and URL eligibility, the headline rules, and the cross-pair guard, median and veto checks still govern grouping. The 0.94 readings above describe the former line, not the result of running the new line on old days.
 
 `backend/idhazh/stages/assemble.py` reads `settings.app.assemble.same_story` from `config/idhazh.json`. The run records the value in `same_story_floor_applied`, so a committed `run.json` says which floor grouped its day; a run committed before the field existed carries none. Judgement compares the labelled pairs with the current config, not that historical run value. Changing the setting does not regroup already committed days.
 
@@ -200,7 +204,7 @@ The vector pass alone leaves the same story on the page several times. One obitu
 
 **A matching headline does not lift the vector gate.** It decides that two items are the same story; it does not decide that an item with no vector may be grouped. That item stays out, as it always did.
 
-**The headline rule and the score are combined all-pairs, and that is load-bearing.** Equality is transitive on its own and a score is not, so their union is not either. Scoring each candidate only against the item it joined would chain a group through whichever of the two happened to fire - A and B share a headline, B and C clear the floor, A and C share neither, and single-link would publish all three as one story. Every pair inside a group clears one of the two against every other pair, and one vetoed pair refuses the whole group for the same reason.
+**The headline rule and the score are checked across every cross-pair, and that is load-bearing.** Equality is transitive on its own and a score is not, so their union is not either. Scoring a candidate only against one member would chain a group through whichever of the two happened to fire - A and B share a headline, B and C clear the floor, A and C fall below `guard_member_min`, and single-link would publish all three as one story. Every cross-pair in a merge must clear `guard_member_min` (unless every cross-pair matches by reduced headline), a partial headline match still requires `centroid >= match_member_median_min`, and one vetoed cross-pair refuses the whole merge for the same reason.
 
 **Two classes of headline would break this, and neither fires on today's evidence.** The first is a headline that names no event - a round-up, a live blog, a branded column - where two outlets can share a title and carry different stories. All 42 cross-source same-headline groups on the committed days were read by hand and every one is a genuine same story; the shortest headline that groups is seven words. The second is a headline that repeats on a schedule. Of 9,333 distinct source-and-headline pairs, **12** repeat across days, and none of them is an editorial slot: they are extraction failures such as `article fails to load due to technical issues`, all within one source, which the across-sources rule already refuses, and empty titles, which the reduction already refuses. Both counts are of the committed days as they stood on 2026-09-14 and are re-measurable rather than permanent.
 
@@ -215,13 +219,13 @@ The vector pass alone leaves the same story on the page several times. One obitu
 
 Nineteen more groups form and 45 more items sit in one. The obituary that ran five times on 2026-08-25 from five feeds is one group of five with the rule on. The largest group the pass forms is one acquisition at six, and it only reaches six because the rounding rule folds three spellings of its price.
 
-**The one that stays apart is the all-pairs rule refusing, not the headline rule failing**, and it was read. On 2026-08-31 two outlets share a headline about the lake renaming, but one of them had already joined a third item on its vector, and the newcomer does not clear the bar against that third item. The group that exists is correct and the item left out is a story the reader still gets; joining it would mean dropping complete-link, which is the trade `Every pair inside a group clears the bar` above already refused.
+**Under that former 0.94 all-pairs pass, the one that stayed apart was the cross-pair rule refusing, not the headline rule failing**, and it was read. On 2026-08-31 two outlets share a headline about the lake renaming, but one of them had already joined a third item on its vector, and the newcomer did not clear the bar against that third item. The group that formed was correct and the item left out remained a story the reader still received.
 
 **The headline rule adds groups, and three things pay for the risk.** It leans the other way from the floor - it adds groups rather than withholding them - and because the collapse is drawn, a false merge costs a reader a story they cannot see is missing. The names are one: a folded story is behind a pill rather than behind nothing, so the cost is one click and not the story. `ui.draw_same_story` is the second: the revert is a config edit. The third is that the measurement is still owed - the recall of this pass on a published day - and until it is taken this paragraph is the standing statement of what is being risked rather than a claim that it is small.
 
 ## What it costs the runner
 
-The pass is one pass over the day's vectors and it is quadratic in the day's item count. Measured 2026-09-01 on a developer machine / Python 3.14.2, over each committed day at 0.94: **10.5 s on the largest day committed then** (2026-08-24, 731 items), 3.6 s on 2026-08-30 (431 items) and 0.5 s on 2026-08-23 (147). The assemble job's timeout is 20 minutes and the month index rebuild beside it takes 88 to 122 milliseconds, so this is the stage's largest single cost and still under one percent of its budget.
+The pass builds a sparse candidate graph over all pairs containing at least one today item (quadratic in the day's item count, retaining only pairs at or above `guard_member_min` or matching by reduced headline) and then drains a pure-stdlib `heapq` max-heap over the sparse cluster graph. Measured 2026-12-02 on a developer machine (Windows 11 / Python 3.14.10) across the 12 committed days from 2026-11-21 to 2026-12-02 (4,321 items, 36-hour cross-day window open): **136.74 s total, averaging 11.4 s per day** (12.27 s on 388-item 2026-11-24 and 3.26 s on 134-item 2026-12-02), against 142.31 s for strict all-pairs on the same engine. Earlier single-pass timings taken on 2026-09-01 (developer machine / Python 3.14.2, at 0.94 without the cross-day window) were 10.5 s on 731 items (2026-08-24), 3.6 s on 431 items (2026-08-30) and 0.5 s on 147 items (2026-08-23). The assemble job's timeout is 20 minutes and the month index rebuild beside it takes 88 to 122 milliseconds, so this stays under two percent of the stage budget.
 
 It compares int8 vectors directly rather than decoding them. `embed.dequantise` divides by the quantisation scale and then normalises, so the scale cancels and the angle between two stored vectors is the angle between the unit vectors they decode to - a test asserts that rather than leaving it as a claim.
 
@@ -255,16 +259,24 @@ Two passes read the finished day inside `assemble.build_day`: the grouping and t
 
 ## Design rationale
 
-**Guarded centroid clustering replaces strict all-pairs complete-link in a single pass.**
-Under strict all-pairs (`floor_min = 0.85`), a `k`-article story had to clear `0.85` on all `k(k-1)/2` pairs, splintering major events into several two-article clusters. Measured 2026-12-01 on a developer machine / Python 3.14 over the 11 committed days from 2026-11-21 to 2026-12-01 (deterministic replay, zero spread):
+**Bottom-up agglomerative guarded-centroid clustering replaces both strict all-pairs and single-pass greedy seeding.**
+Two prior approaches left major multi-outlet stories fragmented:
 
-| Mode | Clusters | Size-2 share | Folded items | Largest cluster |
-| --- | ---: | ---: | ---: | ---: |
-| Strict all-pairs (`floor_min = 0.85`) | 217 | 74.7 percent (162) | 314 | 11 |
-| Unguarded centroid (`>= 0.85`, no member floor) | 182 | 64.3 percent (117) | 387 | 38 |
-| Guarded centroid (`floor_min = 0.85`, `member_floor_min = 0.82`) | 194 | 67.0 percent (130) | 339 | 19 |
+- **Strict all-pairs (`floor_min = 0.85`)** forced every pair inside a `k`-article story to clear `0.85`, splitting major events into disconnected pairs whenever two outlets framed different angles of the same event.
+- **Single-pass greedy seeding (`floor_min = 0.85`, `member_floor_min = 0.82`)** walked items in `rank_score` order. When two high-ranked tellings sat just below `0.85` (or had one edge below `0.82`), they seeded separate clusters before bridging outlets arrived, permanently splintering the story. On `2026-12-02`, the committed greedy run split the Warren Buffett obituary into an 8-item cluster, a separate 2-item cluster, and isolated singletons (`6` clusters, `17` folded cards, largest `8`).
 
-Unguarded centroid was rejected because its running mean drifts into unrelated angles of a busy news cycle, admitting pairs down to `0.6553` cosine inside a 38-item cluster. Adding `member_floor_min = 0.82` keeps every pairwise edge above the known `0.8084` bridge-chaining canary while consolidating splintered clusters (+25 folded cards, 7.9 percent more, and 23 fewer fragmented clusters over those 11 days). Two-pass post-hoc attachment and shadow scaffolding were skipped in favour of a single-pass config knob whose exact revert is setting `member_floor_min` to `floor_min` (or `null`).
+Bottom-up agglomerative clustering merges the strongest cluster pair first regardless of `rank_score` order, eliminating seed-order fragmentation. Splitting pairwise checks into `match_member_median_min = 0.80` and `guard_member_min = 0.75` lets a cluster tolerate occasional pairwise summary divergence while enforcing bulk agreement across cross-pairs and blocking bridge chaining and centroid drift. Measured 2026-12-02 on a developer machine (Windows 11 / Python 3.14.10; deterministic replay, zero spread) with the 36-hour cross-day window open:
+
+| Span and mode | Clusters | Size-2 share | Folded items | Largest cluster | Guard or veto violations | Min non-headline edge |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 11 days (`2026-11-21` to `2026-12-01`, 4,187 items) - strict all-pairs (`0.85 / 0.85 / 0.85`) | 202 | 72.8 percent (147) | 304 | 7 | 0 | 0.8508 |
+| 11 days (`2026-11-21` to `2026-12-01`, 4,187 items) - agglomerative guarded-centroid (`0.85 / 0.80 / 0.75`) | 192 | 59.4 percent (114) | 431 | 31 | 0 | 0.7526 |
+| 12 days (`2026-11-21` to `2026-12-02`, 4,321 items) - strict all-pairs (`0.85 / 0.85 / 0.85`) | 212 | 71.7 percent (152) | 321 | 7 | 0 | 0.8508 |
+| 12 days (`2026-11-21` to `2026-12-02`, 4,321 items) - agglomerative guarded-centroid (`0.85 / 0.80 / 0.75`) | 196 | 58.7 percent (115) | 454 | 31 | 0 | 0.7526 |
+
+Over the 11-day span, agglomerative guarded-centroid folds **127 more cards (+41.8 percent vs strict all-pairs)** and cuts the size-2 cluster share from 72.8 percent to 59.4 percent with zero guard or veto violations. On `2026-12-02`, it consolidates the fragmented Buffett obituary into a single 11-outlet cluster (`4` clusters, `23` folded cards vs `6` clusters, `17` folded under greedy `0.85/0.82`). On `2026-11-24`, it consolidates the main Nvidia CEO reinstatement story into a 31-article cluster while keeping distinct sub-stories (Megaspeed trade blacklist, Nvidia stock movement, Asian market rally, and personal stock-gain reporting) cleanly separated.
+
+**Pure stdlib sparse-heap implementation over external clustering libraries.** Because the merge gate enforces custom domain invariants on every candidate merge (masthead diversity, cross-day `today` presence, canonical URL and headline-figure vetoes, partial headline matching, and dual median/guard floors), standard dense hierarchical clustering libraries cannot express the predicate without re-evaluating it in Python anyway. Building a sparse candidate adjacency graph over pairs clearing `guard_member_min` (or matching headlines) with a stdlib `heapq` max-heap and lazy `earlier x earlier` pair caching adds zero dependencies to `pyproject.toml` and runs in 136.74 s across 12 days (11.4 s/day average). Setting `match_member_median_min` and `guard_member_min` equal to `floor_min` is the exact config revert to strict all-pairs merging.
 
 **The score-only merge floor is an Assembly setting, not a learned Judge bound.**
 The [saved draw declaration](how-the-content-similarity-judge-follows-its-thresholds.md#saved-draw-and-feedback)

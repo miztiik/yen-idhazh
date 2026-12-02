@@ -1,17 +1,20 @@
 # Plan 63 - Topics, events and stories the pipeline finds for itself
 
-**Last Updated**: 2026-10-08
+**Last Updated**: 2026-12-02
 
 **Level**: 5 (CLAUDE.md section 6). The work adds persisted shapes - an event
 group, a topic, a story edge - and changes what the reader sees. No row of this
 plan writes one yet: rows R1 to R8 measure, and the maintainer rules on the shapes
 before any row declares one.
 
-**Status**: written 2026-10-08 from a research session that read eight papers
-and the current corpus. It supersedes nothing: `TODO/unsupervised-topic-
-detection-event-clustering.md` stays where it is and this plan sits beside it,
-per the maintainer's ruling of 2026-10-07. Checked against `origin/main` at
-0c6b69015.
+**Status**: Unimplemented idea / research plan - NOT the live clustering
+implementation. For the live shipped same-story clustering design (bottom-up
+agglomerative guarded-centroid clustering in `backend/idhazh/assemble.py`), see
+[../docs/architecture/publishing/autotune-content-similarity.md](../docs/architecture/publishing/autotune-content-similarity.md).
+Originally written 2026-10-08 from a research session that read eight papers and
+the corpus at that date (checked against `origin/main` at 0c6b69015). It
+supersedes nothing: `TODO/unsupervised-topic-detection-event-clustering.md`
+stays beside it as an idea proposal.
 
 **Why this plan exists.** The pipeline groups two articles as one story when
 their summaries sit at cosine 0.94 or above inside 36 hours. On the 45 published
