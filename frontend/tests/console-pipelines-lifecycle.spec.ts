@@ -104,6 +104,7 @@ test('article timing panels follow the newest item record despite lagging host/c
 		{ covers: THROUGH, rows: [
 			timedRow(THROUGH, {
 				item_id: 'latest-clock', machine_shard: 0, item_total_ms: 1600, stage_gap_ms: 850,
+				queue_wait_ms: 500,
 				item_started_at: `${THROUGH}T00:00:00Z`, item_ended_at: `${THROUGH}T00:00:02Z`
 			}),
 			timedRow(THROUGH, {
@@ -130,6 +131,7 @@ test('article timing panels follow the newest item record despite lagging host/c
 	await expect(page.locator('[data-console-panel-id="stage-timings"] [data-coverage-exception]')).toHaveCount(0);
 	await expect(page.locator('[data-console-panel-id="tail-trend"] [data-coverage-exception]')).toHaveCount(0);
 	await expect(ranking.locator('[data-ranked-row]').first()).toContainText('latest-clock');
+	await expect(ranking.locator('[data-ranked-row]').first()).toContainText('parked wait 0.5 s; recorded elapsed 2 s');
 	await expect(ranking.locator('[data-ranked-row]')).toHaveCount(1);
 	await expect(ranking.locator('.ranked-rule')).toHaveAttribute('aria-label', 'Run median: 1.2');
 	await expect(ranking).toContainText('Run median: 1.2 s of item work.');

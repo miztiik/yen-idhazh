@@ -3,6 +3,7 @@ import type { Row } from '../../data/ledger';
 import { newestRunRows } from '../queries/shared';
 import { finiteCell } from '../rates';
 import { DURATION_STAGES, callClocks, durationCohort } from '../duration-cohort';
+import { articleClocks, measuredDuration } from './article-clocks';
 
 export interface TimelineReading {
 	cell: string;
@@ -60,17 +61,6 @@ export interface RunTimelineView {
 	detailLimit: number;
 }
 
-function instant(value: Row[string] | undefined): number | null {
-	if (typeof value !== 'string' || !value.endsWith('Z')) return null;
-	const ms = Date.parse(value);
-	return Number.isFinite(ms) ? ms : null;
-}
-
-function duration(value: Row[string] | undefined): number | null {
-	const ms = finiteCell(value);
-	return ms !== null && ms >= 0 ? ms : null;
-}
-
 function whole(value: Row[string] | undefined): number | null {
 	const number = finiteCell(value);
 	return number !== null && Number.isSafeInteger(number) && number >= 0 ? number : null;
@@ -83,16 +73,12 @@ function text(value: Row[string] | undefined): string | null {
 function itemOf(row: Row): TimelineItem {
 	const itemId = text(row.item_id);
 	if (itemId === null) throw new Error('A run timeline item needs its recorded item id.');
-	const startMs = instant(row.item_started_at);
-	const endMs = instant(row.item_ended_at);
 	return {
 		itemId, sourceId: text(row.source_id), shard: whole(row.machine_shard),
-		index: whole(row.item_index), startMs, endMs,
-		elapsedMs: startMs !== null && endMs !== null && endMs >= startMs ? endMs - startMs : null,
-		workMs: duration(row.item_total_ms), queueMs: duration(row.queue_wait_ms),
-		robotsMs: duration(row.robots_ms), gapMs: finiteCell(row.stage_gap_ms),
+		index: whole(row.item_index), ...articleClocks(row),
+		robotsMs: measuredDuration(row.robots_ms), gapMs: finiteCell(row.stage_gap_ms),
 		outcome: text(row.outcome), stage: text(row.stage), code: text(row.code),
-		stages: DURATION_STAGES.map(([cell, label, token]) => ({ cell, label, token, ms: duration(row[cell]) })),
+		stages: DURATION_STAGES.map(([cell, label, token]) => ({ cell, label, token, ms: measuredDuration(row[cell]) })),
 		calls: callClocks(row).filter(({ ms }) => ms !== null)
 	};
 }

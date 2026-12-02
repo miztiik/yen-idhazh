@@ -69,6 +69,12 @@ export interface SeriesInput {
 	spreadLabels?: SpreadLabels;
 }
 
+interface CompanionMarks {
+	label: string;
+	token: ChartToken;
+	marks: { date: string; value: number; x: number; y: number }[];
+}
+
 export interface DateSeriesOptions {
 	frame: Frame;
 	stacked?: boolean;
@@ -96,8 +102,10 @@ export interface DateSeriesOptions {
 	domain?: [number, number];
 	/** Non-negative stage durations stay intact; overlap is deducted beside the stack. */
 	reconciliation?: {
-		elapsed: SeriesInput;
+		work: SeriesInput;
 		overlap: SeriesInput;
+		/** Independent measurements share the value axis but never enter the stack. */
+		companions?: { stem: SeriesInput; dot: SeriesInput };
 	};
 }
 
@@ -180,11 +188,11 @@ export interface SeriesGeometry {
 	readout: Readout;
 	rules: { at: number; label: string; y: number }[];
 	reconciliation?: {
-		elapsed: { label: string; token: ChartToken };
+		work: { label: string; token: ChartToken };
 		overlap: { label: string; token: ChartToken };
 		marks: {
 			date: string;
-			elapsed: number;
+			work: number;
 			overlap: number;
 			top: number;
 			y: number;
@@ -192,6 +200,7 @@ export interface SeriesGeometry {
 			end: number;
 			bracket: number;
 		}[];
+		companions?: { stem: CompanionMarks; dot: CompanionMarks; laneWidth: number };
 	};
 }
 
@@ -272,10 +281,12 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	const barsMode = stacked || overlaid;
 	const reconciliation = opts.reconciliation;
 	if (reconciliation !== undefined && (!stacked || opts.padding <= 0 || opts.padding >= 1)) {
-		throw new Error('Elapsed reconciliation needs stacked durations with space between their bars.');
+		throw new Error('Work reconciliation needs stacked durations with space between their bars.');
 	}
 	const readings = byDay(series);
-	const extra = reconciliation === undefined ? [] : [reconciliation.elapsed, reconciliation.overlap];
+	const companions = reconciliation?.companions;
+	const extra = reconciliation === undefined ? [] : [reconciliation.work, reconciliation.overlap,
+		...(companions === undefined ? [] : [companions.stem, companions.dot])];
 	for (const entry of extra) {
 		for (const point of entry.points) {
 			if (point.value !== null && (!Number.isFinite(point.value) || point.value < 0)) {
@@ -287,7 +298,9 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	const allReadings = [...readings, ...extraReadings];
 	const dates = [...new Set(allReadings.flatMap((days) => [...days.keys()]))].sort();
 	const values = readings.flatMap((days) => [...days.values()].filter((value): value is number => value !== null));
-	if (values.length === 0) return null;
+	const companionValues = extraReadings.slice(2).flatMap((days) =>
+		[...days.values()].filter((value): value is number => value !== null));
+	if (values.length === 0 && companionValues.length === 0) return null;
 	if (barsMode && values.some((value) => value < 0)) {
 		throw new RangeError(stacked
 			? 'A stacked bar adds its parts, and a negative part cannot be added to a total.'
@@ -481,21 +494,35 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		: null;
 	const totals = layers.length === 0 ? [] : layers[layers.length - 1].map((span) => span[1]);
 	const reconciled = reconciliation === undefined ? [] : dates.flatMap((date, index) => {
-		const elapsed = extraReadings[0].get(date) ?? null;
+		const work = extraReadings[0].get(date) ?? null;
 		const overlap = extraReadings[1].get(date) ?? null;
-		if (elapsed === null && overlap === null) return [];
-		if (elapsed === null || overlap === null || readings.some((days) => (days.get(date) ?? null) === null)) {
-			throw new Error(`Elapsed reconciliation needs every stage, elapsed and overlap reading on ${date}.`);
+		if (work === null && overlap === null) return [];
+		if (work === null || overlap === null || readings.some((days) => (days.get(date) ?? null) === null)) {
+			throw new Error(`Work reconciliation needs every stage, work and overlap reading on ${date}.`);
 		}
 		const total = totals[index] ?? 0;
 		// Means can differ by the floating-point rounding of their separate sums.
-		const tolerance = Number.EPSILON * Math.max(1, total, elapsed, overlap) * (series.length + 2);
-		if (Math.abs(total - overlap - elapsed) > tolerance) {
-			throw new Error(`Stacked durations minus overlap do not equal elapsed time on ${date}.`);
+		const tolerance = Number.EPSILON * Math.max(1, total, work, overlap) * (series.length + 2);
+		if (Math.abs(total - overlap - work) > tolerance) {
+			throw new Error(`Stacked durations minus overlap do not equal work on ${date}.`);
 		}
-		return [{ date, total, elapsed, overlap }];
+		return [{ date, total, work, overlap }];
 	});
-	const axis = axisFor([0, ...totals, ...reconciled.map((point) => point.elapsed)]);
+	const axis = axisFor([0, ...totals, ...reconciled.map((point) => point.work), ...companionValues]);
+	// The stack gets two slots; each independent mark gets one, even when its reading is missing.
+	const laneWidth = companions === undefined ? 0 : band.bandwidth() / 4;
+	const stackWidth = band.bandwidth() - 2 * laneWidth;
+	const bracketGap = (band.step() - band.bandwidth()) / 2;
+	const placeCompanion = (entry: SeriesInput, readings: Map<string, number | null>, lane: number): CompanionMarks => ({
+		label: entry.label, token: entry.token,
+		marks: dates.flatMap((date) => {
+			const value = readings.get(date) ?? null;
+			return value === null ? [] : [{
+				date, value, x: (band(date) ?? box.left) + stackWidth + (lane + 0.5) * laneWidth,
+				y: axis.scale(value)
+			}];
+		})
+	});
 	const strokeWidth = band.bandwidth() >= 10 ? 1.5 : 1;
 	const bars = layers.flatMap((layer, index) =>
 		layer.flatMap((span, at) => {
@@ -515,7 +542,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 					value,
 					x: band(dates[at]) ?? 0,
 					y: top,
-					width: band.bandwidth(),
+					width: stackWidth,
 					height: axis.scale(placed[0]) - top
 				}
 			];
@@ -533,17 +560,22 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		...metadata, rules: rules.map((named) => ({ ...named, y: axis.scale(named.at) })),
 		...(reconciliation === undefined ? {} : {
 			reconciliation: {
-				elapsed: { label: reconciliation.elapsed.label, token: reconciliation.elapsed.token },
+				work: { label: reconciliation.work.label, token: reconciliation.work.token },
 				overlap: { label: reconciliation.overlap.label, token: reconciliation.overlap.token },
 				marks: reconciled.map((point) => {
 					const x = band(point.date) ?? box.left;
-					const end = x + band.bandwidth();
+					const end = x + stackWidth;
 					return {
-						date: point.date, elapsed: point.elapsed, overlap: point.overlap,
-						top: axis.scale(point.total), y: axis.scale(point.elapsed), x, end,
-						bracket: end + (band.step() - band.bandwidth()) / 2
+						date: point.date, work: point.work, overlap: point.overlap,
+						top: axis.scale(point.total), y: axis.scale(point.work), x, end,
+						bracket: companions === undefined ? end + bracketGap : x - bracketGap
 					};
-				})
+				}),
+				...(companions === undefined ? {} : { companions: {
+					stem: placeCompanion(companions.stem, extraReadings[2], 0),
+					dot: placeCompanion(companions.dot, extraReadings[3], 1),
+					laneWidth
+				} })
 			}
 		})
 	};

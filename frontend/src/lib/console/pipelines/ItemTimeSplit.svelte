@@ -20,16 +20,19 @@
 	const geometry = $derived(dateSeries(split.series, {
 		frame: frame(width, knobs.chart_height, MARGIN), density: chart.tick_density,
 		valueTicks: 5, padding: 0.2, rule, stacked: true, reconciliation: split.reconciliation,
+		valueFormat: (ms) => `${formatNumber(ms / 1000, numberFormat, { si: false })} s`,
 		number_format: chart.number_format
 	}));
 	const readout = $derived(timeSplitReadout(split, numberFormat));
 </script>
 <div use:observeWidth={(next) => measured = next}>
-<p data-lede class="lede" data-comparison="Time per stage against the other stages in the same complete article clocks.">{split.meanMs === null ? 'No complete article timings.' : `${formatNumber(split.meanMs / 1000, numberFormat, { si: false })} seconds per timed article.`}
+<p data-lede class="lede" data-comparison="Stage times compared within the same complete work clocks.">{split.meanMs === null ? 'No complete work clocks.' : `${formatNumber(split.meanMs / 1000, numberFormat, { si: false })} seconds of work per timed article.`}
 	<span data-duration-cohort>{split.count} of {split.recorded} recorded item clocks used.</span>
 </p>
-<DateSeries {geometry} empty={emptyState('quiet', 'No complete reconciling item clock was measured.')}
-	name="item-time-split" label="Daily mean stage durations with separate overlap deduction and elapsed marker"
+<p class="clock-note">Work excludes parked wait. Recorded elapsed runs from the recorded start to finish.
+	Each daily mean uses the articles measured for that clock, so the means are not added.</p>
+<DateSeries {geometry} empty={emptyState('quiet', 'No complete work clock, parked wait or elapsed time was measured.')}
+	name="item-time-split" label="Daily mean work, parked wait and recorded elapsed time on a shared seconds scale"
 	{width} height={knobs.chart_height} readout={{ ...readout, columns: readout.columns.map(shortDate) }} readoutMaxShare={chart.readout_max_share} />
 {#if split.recorded > 0}
 	<details class="console-disclosure" data-time-split-readings>
@@ -52,7 +55,7 @@
 
 <style>
 	.lede { font-size: var(--text-2xl); }
-	[data-duration-cohort], details p, dl { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--color-text-secondary); }
+	[data-duration-cohort], .clock-note, details p, dl { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--color-text-secondary); }
 	time, dt { font-weight: 600; }
 	dl { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); }
 </style>

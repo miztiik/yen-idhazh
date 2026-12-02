@@ -209,21 +209,21 @@ test('histogram bars and inspection swatches agree on the measurement color', as
 	await expect(page.locator('svg[data-chart="time-histogram"]')).toHaveAttribute('data-chart-name', 'reading');
 });
 
-test('elapsed markers stay inside a narrow frame and retain a zero beside an unknown day', async ({ page }) => {
+test('work markers stay inside a narrow frame and retain a zero beside an unknown day', async ({ page }) => {
 	const width = 390;
 	await page.setViewportSize({ width, height: 900 });
 	await drawClient(page, code, 'DurationStack', { width: width - 24, number_format: numberFormat });
-	await expect(page.locator('[data-stack-elapsed]')).toHaveCount(2);
+	await expect(page.locator('[data-stack-work]')).toHaveCount(2);
 	await expect(page.locator('[data-model-rule-name="item-time"]')).toHaveAttribute('data-model-rule-from', '2026-09-01');
 	await expect(page.locator('[data-model-rule-name="item-time"]')).toHaveAttribute('data-model-rule-to', '2026-09-03');
 	await expect(page.locator('[data-stack-overlap]')).toHaveCount(1);
-	await expect(page.locator('[data-stack-elapsed="2026-09-02"]')).toHaveAttribute('data-elapsed-value', '0');
-	await expect(page.locator('[data-stack-elapsed="2026-09-03"]')).toHaveCount(0);
-	await expect(page.locator('[data-stack-reconciliation-key]')).toContainText('Solid crossbar: Elapsed time');
+	await expect(page.locator('[data-stack-work="2026-09-02"]')).toHaveAttribute('data-work-value', '0');
+	await expect(page.locator('[data-stack-work="2026-09-03"]')).toHaveCount(0);
+	await expect(page.locator('[data-stack-reconciliation-key]')).toContainText('Solid crossbar: Work');
 	await page.locator('[data-chart-name="item-time"]').focus();
 	await page.keyboard.press('ArrowLeft');
 	await page.keyboard.press('ArrowLeft');
-	await expect(page.locator('[data-readout-row="Elapsed time"]')).toContainText('5');
+	await expect(page.locator('[data-readout-row="Work"]')).toContainText('5');
 	await expect(page.locator('[data-readout-row="Overlap"]')).toContainText('3');
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

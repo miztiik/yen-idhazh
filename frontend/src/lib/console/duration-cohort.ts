@@ -1,4 +1,4 @@
-/** Which recorded item clocks supply comparable stage means and an explicit overlap deduction? */
+/** Which recorded work clocks supply comparable stage means and an explicit overlap deduction? */
 import type { Row } from '../data/ledger';
 import { isDay } from '../data/slice-shapes';
 import type { SeriesInput } from '../charts/d3/dateSeries';
@@ -66,24 +66,24 @@ export function durationCohort(rows: readonly Row[], calendar: readonly string[]
 			}
 			const known = values.filter((value): value is number => value !== null);
 			const stages = known.slice(0, DURATION_STAGES.length);
-			const elapsed = known[DURATION_STAGES.length];
+			const work = known[DURATION_STAGES.length];
 			const gap = known[DURATION_STAGES.length + 1];
-			if (elapsed < 0 || stages.some((value) => value < 0)) {
+			if (work < 0 || stages.some((value) => value < 0)) {
 				invalid += 1;
 				return [];
 			}
-			if (stages.reduce((sum, value) => sum + value, 0) + gap !== elapsed) {
+			if (stages.reduce((sum, value) => sum + value, 0) + gap !== work) {
 				inconsistent += 1;
 				return [];
 			}
-			return [{ row, stages, elapsed, gap }];
+			return [{ row, stages, work, gap }];
 		});
 		const mean = (values: readonly number[]) => values.length === 0 ? null
 			: values.reduce((sum, value) => sum + value, 0) / values.length;
 		return {
 			date, recorded: own.length, count: cohort.length, missing, invalid, inconsistent,
-			elapsedSum: cohort.reduce((sum, item) => sum + item.elapsed, 0),
-			elapsed: mean(cohort.map((item) => item.elapsed)),
+			workSum: cohort.reduce((sum, item) => sum + item.work, 0),
+			work: mean(cohort.map((item) => item.work)),
 			stages: DURATION_STAGES.map(([cell, label], index) => ({ cell, label, value: mean(cohort.map((item) => item.stages[index])) })),
 			unattributed: mean(cohort.map((item) => Math.max(0, item.gap))),
 			overlap: mean(cohort.map((item) => Math.max(0, -item.gap))),
@@ -106,10 +106,10 @@ export function durationCohort(rows: readonly Row[], calendar: readonly string[]
 	];
 	return {
 		days, count, recorded: days.reduce((sum, day) => sum + day.recorded, 0), series,
-		meanMs: count === 0 ? null : days.reduce((sum, day) => sum + day.elapsedSum, 0) / count,
+		meanMs: count === 0 ? null : days.reduce((sum, day) => sum + day.workSum, 0) / count,
 		reconciliation: {
-			elapsed: { label: 'Elapsed time', token: '--color-text-tertiary' as const,
-				points: days.map((day) => ({ date: day.date, value: day.elapsed })) },
+			work: { label: 'Work', token: '--color-text-tertiary' as const,
+				points: days.map((day) => ({ date: day.date, value: day.work })) },
 			overlap: { label: 'Overlap', token: '--color-text-secondary' as const,
 				points: days.map((day) => ({ date: day.date, value: day.overlap })) }
 		}
