@@ -23,8 +23,8 @@ not retired route UI. There is no restored cross-route panels/capture matrix.
 The retained timing and histogram plots name their actual drawing elements for
 the shared chart checks. Timeline rows name their actual bar frames.
 
-`/console/` answers two questions: did the runs work, and what each stage cost.
-This page holds its native stage and cost readings and its private run figures.
+`/console/` shows whether the runs worked and how they spent their time.
+This page holds its native work and wait readings and its private run figures.
 Chart drawing has its own page,
 [how-chart-drawing-is-reported-and-the-rule-it-is-judged-against.md](how-chart-drawing-is-reported-and-the-rule-it-is-judged-against.md),
 and the feed and source panels belong to Voices
@@ -37,13 +37,11 @@ surfaces follow the window control is
 
 ## Plan52: native readings and private published-day facts
 
-The route has fourteen addressed panels. In order, **How publishing went**
-holds `at-a-glance`, `run-health`, `site-cost-per-item` and `failure-mix`;
-**Where the time went** holds `item-time-split`, `stage-timings`, `write-cost`,
-`tail-trend`, `queue-wait`, `run-timeline` and `slowest-articles`; **What reached
-the digest** holds `chart-drawing`, `visual-refusals` and `article-age`.
-Configuration comes from `consoleKnobs()` and `routeConsole('pipelines')`,
-not from page data.
+The route has fourteen addressed panels, in this order: `at-a-glance`,
+`run-health`, `site-cost-per-item`, `failure-mix`, `item-time-split`,
+`stage-timings`, `write-cost`, `tail-trend`, `queue-wait`, `run-timeline`,
+`slowest-articles`, `chart-drawing`, `visual-refusals`, `article-age`. Configuration comes from
+`consoleKnobs()` and `routeConsole('pipelines')`, not from page data.
 
 The browser uses the declared queries in `console/queries/pipelines.ts` and
 `console/queries/queue-wait.ts` through the shared
@@ -56,9 +54,10 @@ not evaluation rows, names an evaluation cutoff when it shortens the window,
 and draws no cost when the evaluation end is unknown. The removed
 extraction panel no longer asks `summary-quality-evals`. Neither route load nor the browser reads telemetry CSV,
 `run-timeline`, `span-rollup` or a month inventory for these panels.
-The per-run model and queue-wait histories and the newest-run work ranking
-use item-health alone, matching the timeline's endpoint. Hardware and
-dispatch-count records cannot backdate these article-only readings.
+The per-run model percentiles, parked wait history and newest-run slowest
+ranking use item-health alone, matching the timeline's evidence endpoint.
+Hardware and dispatch-count records are not inputs to these article-only
+questions and cannot backdate them.
 
 `at-a-glance`, `run-health`, `site-cost-per-item` and `chart-drawing`
 remain private BUILD_TIME readings of manifests,
@@ -134,33 +133,31 @@ current manifest to both record a finite size; a missing size is not zero.
 
 ## Parked queue wait by run
 
-`queue-wait` reads the selected UTC window, bounded by item-health's own
-recorded dates. Its [native query](../../../frontend/src/lib/console/queries/queue-wait.ts)
-asks for only the run, article, source and shard identifiers and the
-[parked-wait clock](run-timeline.md#coverage-and-inspection). Inspection uses
-the returned rows, not a second query or a new projection.
+`queue-wait` sits immediately before the newest-run timeline. Its
+[native item-health query](../../../frontend/src/lib/console/queries/queue-wait.ts)
+reads only run, article, source and shard identifiers and the parked-wait
+clock over the selected UTC window, including eligible live records.
+Each run with article records has a column in run sequence, even when several
+share a date. A left tick marks the median (p50), a right tick marks p95, and
+a dot marks the actual longest recorded wait, all on one zero-based linear
+seconds scale. The percentiles interpolate linearly over individual measured
+waits across workers, not shard summaries. No line joins runs.
 
-Runs with article records keep one column each, spaced by sequence rather
-than by elapsed time. The panel pools nonnegative measured article waits
-across all recorded workers, including articles
-without a recorded shard; it does not pool shard percentiles. On the shared
-zero-based linear seconds scale, a left tick marks the median (p50), a right
-tick marks p95, and a dot marks the actual longest recorded wait. The
-percentiles use linear interpolation between ranks; no line joins runs. The readout prints
-measured and recorded counts. A zero is a reading; a run with article records
-but no measured waits keeps its column and has no wait marks.
-
-Selecting a plot column or choosing **Inspect run** opens worker shards
-ordered by their longest recorded wait, including **No worker shard recorded**
-when needed. Each shard lists its articles longest wait first, with unmeasured
-waits after measured zero. The rows show article IDs and source IDs when
-known, and mark every article at the run's longest measured wait.
+The readout shows measured and recorded article counts. Zero is measured; a run
+with no valid wait has a column and coverage but no marks. Select a column or
+use **Inspect run** to open the worker shards, ordered by their longest
+recorded wait. Within each shard, articles appear longest wait first, with
+unmeasured waits last. Articles without a recorded shard still count toward the
+run and remain inspectable under **No worker shard recorded**. Inspection uses
+the same returned rows. These are
+[article waits inside a worker](run-timeline.md#coverage-and-inspection), not
+continuous shard idle time or a verdict on model settings.
 
 ## Where a run's time went separates elapsed windows from item work
 
-**Article timings by recorded shard** compares recorded windows in the newest
-run by default, longest first. Its second view ranks cumulative item work on
-its own zero-based scale.
+**Article timings by recorded shard** compares the newest run's recorded shard
+windows by default, longest first. Its second view ranks cumulative item work
+on its own zero-based scale.
 [run-timeline.md](run-timeline.md) owns the endpoint arithmetic, coverage,
 ordering and bounded article inspection.
 
@@ -168,17 +165,18 @@ The headlines distinguish the recorded item window, recorded costs and
 processed attempts per minute. They do not claim measured concurrency or
 continuous shard occupancy.
 
-**It follows the windowed timing panels.** A history compares runs; this panel
-answers only for the newest one.
+It follows the queue-wait history in **Where the time went**. The history
+inspects any run in the selected window; the timeline always inspects the newest
+recorded run and is not changed by a selection in the history.
 
 **One panel, one source for both measurements.** Both folds use the same native
 query and select the same newest run. Missing endpoints, costs and shard
 identity retain their independent coverage.
 
-**Detailed readings belong to article inspection.** The shard list exposes
-work, parked wait and recorded elapsed for each article before expansion.
-Stage averages and nested call details remain separate from the elapsed
-drawing. The
+**Detailed readings belong to article inspection.** Selecting a shard opens a
+bounded article list with exact recorded clocks and known stage readings.
+Complete-cohort stage averages and nested call details remain separate from
+the elapsed drawing. The
 [item command](../../concepts/telemetry.md#the-committed-traces-briefly)
 still owns retained trace trees and finer sub-steps. Expired detail remains
 unavailable.
@@ -216,9 +214,9 @@ changes.
 
 The existing numeric `config/console/machine.json` knob
 `slowest_articles_rows` still limits the ranking, preserving prior configuration
-and its default. The median uses every finite, nonnegative `item_total_ms` in that run,
-including articles without a shard ID, before filtering or capping. Only
-articles strictly above it qualify, longest first. The list prints the run median,
+and its default. The median uses every finite, nonnegative `item_total_ms` in
+that run, including articles without a shard ID, before filtering or capping. Only articles
+strictly above it qualify, longest first. The list prints the run median,
 displayed and qualifying counts, omitted rows and missing measurements.
 Recorded item work determines rank, never timestamp elapsed time. The newest
 run does not fall back when its clocks are missing; measured zero still counts.
@@ -228,9 +226,9 @@ comparison, not a claim that work was unmeasured.
 Complete nonnegative fetch, extract, analyze, summarize and checking stages stack with a
 positive recorded gap as `Other`. A row written before the analysis stage existed
 has no clock for it, and that stage reads as zero rather than as a missing clock.
-Missing stages or gap and negative overlap keep the whole Work bar.
-Every ranked row lists parked wait and recorded elapsed separately, including
-when either is not measured. Neither determines rank or adds to the bar.
+Missing stages or gap and negative overlap keep the whole recorded-work bar.
+Parked wait and recorded elapsed appear beside the bar as separate context and
+never affect its length or rank. Missing clocks are reported as not measured.
 
 ## Per-run slow-article percentiles keep their own window
 
@@ -386,32 +384,32 @@ over the declared item-health cells.
 [ItemTimeSplit.svelte](../../../frontend/src/lib/console/pipelines/ItemTimeSplit.svelte)
 draws daily means on one seconds scale from
 [nativeTimeSplit](../../../frontend/src/lib/console/pipelines/item-time-split.ts).
-Only complete, consistent work clocks enter the stage cohort. The fetch,
-extract, analyze, summarize and checking durations plus the signed stage gap
-must equal recorded Work, which excludes parked wait. Older records from
-before Analyze use zero for that stage.
+Only complete, reconciling work clocks enter the stage stack. Fetch, extract,
+analyze, summarize and checking plus the signed stage gap must equal recorded
+item work, not the time from start to finish. Older records from before Analyze
+use zero for that stage.
 
-Summarize is counted once. Label, summary and visual-plan clocks are detail,
-not extra stage height. A historical Label call requires the recorded kind.
-Measured and estimated visual-plan clocks and those without recorded
-attribution are reported separately. An estimate describes time within the
-summary call.
+The stack and overlap deduction reconcile to the **Work** crossbar. A thin stem
+shows **Parked wait** and a dot shows **Recorded elapsed**, using the
+[article clock definitions](run-timeline.md#coverage-and-inspection). The two
+companion means each use their own measured articles, including rows without
+complete stage clocks. The readout shows coverage for each. Do not add or
+subtract these means: they can describe different articles.
+
+Summarize is counted once. Label, summary and visual-plan clocks are part of
+that stage. The historical Label detail appears only when the recorded kind
+identifies that call. A separately timed visual plan uses its own clock;
+estimated and unknown attribution stay separate from measured planning.
 `Clock exclusions and calls` keeps the daily used, missing, invalid,
 inconsistent and overlapping counts. Each call keeps its timed count and has
 no mean unless every clock in the cohort records it.
 
-Positive gaps supply unattributed duration; negative gaps supply an adjacent
-overlap deduction. Their means are taken separately so cancellation cannot hide
-overlap. The full stack minus the overlap bracket equals the Work crossbar,
-not the recorded elapsed dot. No stage band is negative or scaled down.
-
-Parked wait is a separate stem from zero; recorded elapsed is a separate dot.
-Each mean uses all articles measured for that clock, even when none qualify
-for the Work stack. The [article clock definitions](run-timeline.md#coverage-and-inspection)
-apply here too. Each reading names its own measured count out of recorded
-articles, so the three means are not added. Measured zero marks the baseline;
-a missing clock draws no mark. Missing days stay in the returned calendar.
-The panel reserves its space until the query settles.
+Positive gaps supply unattributed duration; negative gaps supply the adjacent
+overlap deduction, not a negative stage band. They are averaged separately so
+cancellation cannot hide overlap. Missing durations are not zero. A day with no
+complete work clocks retains its column and can still show either companion.
+With no measured clocks the panel says so; it makes no claim about planned work.
+Before the query settles it holds its reserved state.
 
 ## Time per item, by stage
 
@@ -497,6 +495,15 @@ This view stays in the existing private record section because it uses the
 same bounded reader and its evidence rules, not another delivery path.
 
 ## Design rationale
+
+### Queue history keeps runs separate
+
+A daily mean would hide which run and article produced an outlier. The median
+shows a typical recorded wait, the 95th percentile shows the long waits short
+of the maximum, and the maximum preserves the individual that waited longest.
+Shard and article detail lives under selection rather than multiplying the
+columns. Waits can overlap across articles, so they are not added into a
+worker's elapsed time or its work total.
 
 ### Selected visual diagnostics are removed, not hidden
 

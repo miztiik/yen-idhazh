@@ -99,11 +99,9 @@ write-cost earlier without backshifting either route or changing item-cost.
 Recording-start notes use the ledger's actual first day, not the selected
 slice's first day; narrowing a preset does not claim that earlier records vanished.
 
-Pipelines' `tail-trend` and
-[`queue-wait`](what-the-pipelines-route-draws.md#parked-queue-wait-by-run)
-use the selected preset bounded by live-aware item-health, not the
-newest-day slice shared by the timeline and longest-work ranking. Host and
-dispatch-count records cannot backdate these article-only readings.
+Pipelines' `tail-trend` uses item-health alone, shared with the timeline and
+slowest ranking but using the selected preset rather than a newest-day snapshot.
+Unused host and dispatch-count records cannot backdate article-only readings.
 The tail's settings markers cover the full selected preset at its own
 endpoint. Its selected-window label belongs to the persistent state frame,
 so waiting, quiet and unavailable records still name the chosen span without
@@ -188,9 +186,8 @@ successful run when the newest one was refused. The widest host population
 supplies canonical full-identity palette slots and name qualifiers, so changing
 the selected span cannot recolour or rename a machine.
 
-Pipelines' timeline and run-wide longest-work list remain newest-run snapshots
-against the newest recorded item-health day. Narrowing or widening the preset
-does not choose another run.
+Pipelines' run-wide slowest-article list is also a newest-run snapshot. It uses
+the newest item-health day, like the timeline, and prints its evidence day.
 
 Panel-specific rules live in [console-machine.md](console-machine.md), beside
 the questions and missing-data meanings they protect. They do not require
@@ -216,6 +213,7 @@ Each one says so on the page.
 | `Sources we may ask, and what they yield` | Voices | Permission, reading and retirement read every run on record; the publishing record reads `collect.source_yield_min_complete_days` complete days | It renders the run's own decisions, and the run rests on the whole count. The publishing record has a fixed span because that span is also its readability bar - one question, one number. |
 | `What the ranking makes of each feed` | Voices | Reads the factor the run applied, over the span the run reduced it on | The run reduced it over `collect.reliability_window_days` when it happened. Redrawing it over seven days would print a number no run ever applied. |
 | `Minutes per visual` | Pipelines | Prints `The rule reads 14 days. Widen the window to see it.` under 14 days | The retirement rule is stated over 14 days. A median of the wrong span is the same figure with a different meaning and nothing on the page to say which one is being read. |
+| `Article timings by recorded shard` and `Longest article work in the latest recorded run` | Pipelines | Read the newest recorded run in item-health, not a history of the selected days | The timeline compares shards of one run, and the ranking uses that run's median work as its comparison. |
 
 Source truncation and item-cost panels now derive their answers from declared
 native queries over the selected window. Their old per-preset telemetry copies
@@ -232,14 +230,19 @@ Lower-tier query and render tests prove dates, denominators, gaps and snapshots
 from real fixtures. Do not turn the route's surface inventory into a browser
 matrix.
 
-[What is failing, by stage](what-the-pipelines-route-draws.md#what-is-failing-by-stage)
-and `Where an item's time went` on Pipelines draw the window's days from their
-native queries. Each names its span in its
-own accessible label. A day with nothing to draw keeps its column empty, and a
-window with nothing to draw says so in the chart's room. In the
-[daily time split](what-the-pipelines-route-draws.md#where-an-items-time-went),
-each clock has its own measured coverage over those same days; a missing Work
+`What is failing, by stage` and `Where an item's time went` on Pipelines draw
+exactly the window's days from their native queries. Each names its span in its
+own accessible label. A day with nothing to draw keeps its
+column, empty, and a window with nothing to draw prints one sentence in the
+chart's room ([what-the-pipelines-route-draws.md](what-the-pipelines-route-draws.md#what-is-failing-by-stage)).
+In the [daily time split](what-the-pipelines-route-draws.md#where-an-items-time-went),
+each clock has its own measured coverage over those same days. A missing Work
 stack does not hide a measured wait or elapsed mark.
+
+[Parked queue wait by run](what-the-pipelines-route-draws.md#parked-queue-wait-by-run)
+also follows the selected item-health window. Its columns are recorded runs,
+not calendar days. Inspecting a historical run there does not change either
+newest-run panel.
 
 ## The model-change markers read the window as well
 

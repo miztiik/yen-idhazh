@@ -55,11 +55,11 @@ stage. Counts and unknown-rule rows use that stage's failed rows as their
 denominator. `console.failure_list_max` bounds the visible rule list. This is
 an identity-free rule ranking, not an article or source failure disclosure.
 
-**Article timing:** The [daily time split](what-the-pipelines-route-draws.md#where-an-items-time-went)
-reconciles its stage stack to Work only. Parked wait and recorded elapsed have
-their own marks and measured populations. The
-[queue history](what-the-pipelines-route-draws.md#parked-queue-wait-by-run)
-uses discrete per-run marks rather than connecting separate run populations.
+**Where an item's time went:** The stage stack and overlap deduction reconcile
+to work. Draw parked wait as a separate stem and recorded elapsed as a separate
+dot on the same seconds scale. Their means are not additive. The
+[panel's work and coverage rules](what-the-pipelines-route-draws.md#where-an-items-time-went)
+define which article clocks supply each mark.
 
 **Reading against writing cost:** `nativeItemCost` in
 `console/model/item-cost.ts` keeps independent complete rate pairs for each

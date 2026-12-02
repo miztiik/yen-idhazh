@@ -375,8 +375,8 @@ and every stack part. The stack's total minus the non-negative overlap must
 equal work. Stage heights do not shrink: a bracket shows positive overlap and
 a solid crossbar marks work. Ordinary stacks still refuse negative parts.
 
-Optional `reconciliation.companions: { stem, dot }` gives each independent
-reading a lane beside the stack on the same value scale. Neither goes into
+The optional `companions: { stem, dot }` inside `reconciliation` gives each
+independent reading a lane beside the stack on the same value scale. Neither goes into
 the stack or its deduction. A stem starts at zero and uses a short baseline
 tick at measured zero; a dot plots its value, including zero. Either can draw
 without a work stack or the other companion. Null leaves its lane empty.

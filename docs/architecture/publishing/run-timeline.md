@@ -14,18 +14,18 @@ contract. No source ledger was deleted.
 
 ## Two measurements, not two grains
 
-The default **Elapsed time** view draws one recorded window per shard. Among
-articles with valid UTC start and finish pairs, it spans the earliest start
-to the latest finish. The run-wide axis uses the same bounds across the run.
-A left gap means a later recorded start, and a right gap an earlier final
-completion. The interval can include parked waits and does not measure
-continuous activity. Workflow setup and publication are outside this window.
+The default **Elapsed time** view draws one recorded window per shard. Its
+start is the earliest valid item start and its end is the latest corresponding
+recorded item end. Zero is the earliest valid start in the run; the domain ends
+at the latest valid completion. A left gap means later recorded work, and a
+right gap means an earlier final completion. The interval includes parked
+waits, not measured continuous activity. Workflow setup and publication are
+outside this item window.
 
-**Item work** instead adds recorded, nonnegative `item_total_ms` readings per
-shard, starting every bar at zero. Those costs exclude parked queue waits; they
-are not continuous intervals beginning at fetch start. Its independent domain
-is the largest shard cost. Neither view stacks call totals or estimated visual
-time onto a wall clock.
+**Item work** instead adds the recorded work readings per shard, starting every
+bar at zero. These costs are not continuous intervals beginning at fetch start.
+The largest shard cost sets its independent domain. Neither view stacks call
+totals or estimated visual time onto a wall clock.
 
 Both views sort descending by the measurement shown, with shard number breaking
 ties and unavailable readings last. Longer is not automatically less efficient:
@@ -43,8 +43,8 @@ dispatch count. A worker with no recorded item identity cannot be reconstructed
 or timed from these rows; no placeholder or zero reading fills that absence.
 The panel puts the run and its recorded shard count above the plot and says
 that workers without linked article records are not listed.
-The selected run comes from the newest day available to the live-aware
-item-health query, which can differ from the newest published day elsewhere.
+The selected run comes from the newest recorded item-health day, which can be
+earlier than the newest published day elsewhere on the route.
 
 Run totals include every recorded item, even one whose shard is missing.
 Endpoint coverage and cost coverage are independent: a missing end never
@@ -56,30 +56,31 @@ Processed items per minute counts all attempts, including failures, over the
 recorded item window, only when every item has a valid endpoint pair and that
 window is positive. It is not a publication rate or a concurrency estimate.
 
-Selecting a shard opens article details. Items default to descending cost;
-start-time ordering preserves sequencing inspection. `console.timeline_bars`
-bounds each page of article details, never the shard rows or run arithmetic.
-Pagination retains access to every article in that shard.
+Selecting a shard opens a paginated article list. Order by longest work or
+recorded start time, not by the order sent to the model. `console.timeline_bars`
+bounds each page, never the shard rows or run arithmetic. Each collapsed row
+shows the same three article clocks used across Pipelines:
 
-The collapsed row shows the article ID and three separate readings. **Work**
-is recorded `item_total_ms`, excluding parked wait. **Parked wait** is
-`queue_wait_ms`: the pre-model wait the digest worker records, after removing
-the article's own fetch, extraction and analysis time. It is not model-server
-wait. **Recorded elapsed** is the recorded UTC finish minus the recorded
-UTC start, and requires a valid pair with finish at or after start. Neither
-endpoint is inferred from work or wait. Zero remains measured; an absent or
-invalid duration reads **Not measured**.
+- **Work** (`item_total_ms`) is the worker's recorded item cost with any
+  measured parked wait taken out.
+- **Parked wait** (`queue_wait_ms`) runs until the worker starts the article's
+  summarization turn, excluding the article's own fetch, extraction and
+  analysis. The worker prepares its batch, then processes the shortest sources
+  first, so this wait can include remaining preparation and work on earlier
+  turns. It is recorded only when the article reaches its turn, not while it is
+  waiting. It does not measure runner availability or the model server's queue.
+- **Recorded elapsed** is recorded finish minus recorded start. It includes
+  the wait, and is unavailable if an endpoint is missing, invalid or reversed.
 
 Stage averages reuse the complete, reconciling cohort from
 [`duration-cohort.ts`](../../../frontend/src/lib/console/duration-cohort.ts):
 fetch, extract, analyze, summarize and checking, with positive unclaimed time and
-overlap kept separate. They reconcile to Work only. A row written before the
-analysis stage existed has no clock for it and reads as zero there. The cohort
-and excluded clocks are named; incomplete items still contribute their
-recorded costs to item work. An expanded article adds the known stages, robots
-reading, status, UTC endpoints and signed gap. Label, summary and visual-plan
-readings are non-additive details; the estimate flag distinguishes apportioned
-visual-plan time from a separately measured clock.
+overlap kept separate. A row written before the analysis stage existed has no
+clock for it and reads as zero there. The cohort and excluded clocks are named; incomplete
+items still contribute their recorded costs to item work. Per-item inspection
+retains known stages, queue and robots readings, status, UTC endpoints and the
+signed gap. Label, summary and visual-plan readings are non-additive details;
+the existing estimate flag identifies attributed visual-plan time.
 
 ## Design rationale
 
