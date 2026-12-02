@@ -133,19 +133,23 @@ current manifest to both record a finite size; a missing size is not zero.
 
 ## Parked queue wait by run
 
-`queue-wait` sits immediately before the newest-run timeline. It reads a
-separate, narrow item-health projection over the selected UTC window, including
-eligible live records. Each recorded run has its own column in run sequence,
-even when several share a date. The median and 95th percentile are linearly
-interpolated from the pooled measured article waits, not from shard summaries.
-Ticks show those percentiles; a dot shows the longest recorded wait. All three
-use one zero-based seconds scale, without clipping the maximum.
+`queue-wait` sits immediately before the newest-run timeline. Its
+[native item-health query](../../../frontend/src/lib/console/queries/queue-wait.ts)
+reads only run, article, source and shard identifiers and the parked-wait
+clock over the selected UTC window, including eligible live records.
+Each run with article records has a column in run sequence, even when several
+share a date. A left tick marks the median (p50), a right tick marks p95, and
+a dot marks the actual longest recorded wait, all on one zero-based linear
+seconds scale. The percentiles interpolate linearly over individual measured
+waits across workers, not shard summaries. No line joins runs.
 
 The readout shows measured and recorded article counts. Zero is measured; a run
 with no valid wait has a column and coverage but no marks. Select a column or
-use **Inspect run**, then open a worker shard to see longest waits first and
+use **Inspect run** to open the worker shards, ordered by their longest
+recorded wait. Within each shard, articles appear longest wait first, with
 unmeasured waits last. Articles without a recorded shard still count toward the
-run and remain inspectable under **No worker shard recorded**. These are
+run and remain inspectable under **No worker shard recorded**. Inspection uses
+the same returned rows. These are
 [article waits inside a worker](run-timeline.md#coverage-and-inspection), not
 continuous shard idle time or a verdict on model settings.
 
@@ -211,7 +215,7 @@ changes.
 The existing numeric `config/console/machine.json` knob
 `slowest_articles_rows` still limits the ranking, preserving prior configuration
 and its default. The median uses every finite, nonnegative `item_total_ms` in
-that run, across all recorded shards, before filtering or capping. Only articles
+that run, including articles without a shard ID, before filtering or capping. Only articles
 strictly above it qualify, longest first. The list prints the run median,
 displayed and qualifying counts, omitted rows and missing measurements.
 Recorded item work determines rank, never timestamp elapsed time. The newest
@@ -385,7 +389,7 @@ analyze, summarize and checking plus the signed stage gap must equal recorded
 item work, not the time from start to finish. Older records from before Analyze
 use zero for that stage.
 
-The stack and overlap deduction reconcile to the **Work** marker. A thin stem
+The stack and overlap deduction reconcile to the **Work** crossbar. A thin stem
 shows **Parked wait** and a dot shows **Recorded elapsed**, using the
 [article clock definitions](run-timeline.md#coverage-and-inspection). The two
 companion means each use their own measured articles, including rows without

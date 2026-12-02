@@ -235,6 +235,9 @@ exactly the window's days from their native queries. Each names its span in its
 own accessible label. A day with nothing to draw keeps its
 column, empty, and a window with nothing to draw prints one sentence in the
 chart's room ([what-the-pipelines-route-draws.md](what-the-pipelines-route-draws.md#what-is-failing-by-stage)).
+In the [daily time split](what-the-pipelines-route-draws.md#where-an-items-time-went),
+each clock has its own measured coverage over those same days. A missing Work
+stack does not hide a measured wait or elapsed mark.
 
 [Parked queue wait by run](what-the-pipelines-route-draws.md#parked-queue-wait-by-run)
 also follows the selected item-health window. Its columns are recorded runs,

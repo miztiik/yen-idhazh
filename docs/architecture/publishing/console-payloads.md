@@ -1,6 +1,6 @@
 # Console Payloads
 
-**Last Updated**: 2026-11-12
+**Last Updated**: 2026-12-02
 The operator console reads native records as well as the remaining public
 projections. Each crossing into the site needs a contract (Guardrail #11).
 This page lists the public projections. The machine-readable copy is
@@ -35,14 +35,16 @@ staged into `frontend/static/` and never reaches the build. A
 and fail the bundle gate.
 
 **Two remaining public shapes.** The band and source-health view have producers.
-Pipelines reads item-health through the native query door. Its run clock is
-derived from those rows in the browser, with no monthly public copy.
+Pipelines derives its article timings in the browser from item-health through
+the native query door, with no monthly public copy.
 
 ### The timeline is derived from native rows
 
-[`run-timeline.md`](run-timeline.md) declares its clock arithmetic and missing
-data rules. The query reads native item-health cells; no public timeline
-contract, producer or retention knob remains. Native retention is unchanged.
+The [newest-run timeline](run-timeline.md), the
+[daily time split](what-the-pipelines-route-draws.md#where-an-items-time-went)
+and the [queue wait history](what-the-pipelines-route-draws.md#parked-queue-wait-by-run)
+derive their own views from declared native cells. They have no separate public
+contracts, producers or retention knobs. Native retention is unchanged.
 
 ## What may not cross
 
