@@ -318,13 +318,12 @@ the cells here say what the work cost, and the row there says which host paid
 it. It was called `shard` until the ledger moved to the door, where `shard` names
 the writer of a file.
 
-The column exists because the hosts are not alike. Measured over the seven runs
-committed on 2026-08-30, the fastest shard of a run read
-the prompt between **1.10x and 4.19x** faster than the slowest shard of the same
-run. The worst was run `2026-08-27-2`, where eight shards ranged from 9.75 to
-40.89 prompt tokens a second on one day. Pooled over the run that difference
-disappears, and until this column existed pooling was the only read available -
-so a slow day and a slow machine looked the same.
+The column exists because hosted runners are not alike: different shards in the
+same run can land on different AMD EPYC or Intel Xeon CPU generations whose
+prefill and decode speeds diverge sharply under identical config and weights.
+Pooled over the run that difference disappears, and until this column existed
+pooling was the only read available - so a slow day and a slow machine looked
+the same.
 
 Only a worker knows it. `stages.work` reads the number once a shard and notes it
 on every item it seals, so the cell travels with the row in

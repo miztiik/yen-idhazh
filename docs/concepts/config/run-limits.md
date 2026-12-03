@@ -1,6 +1,6 @@
 # Guards, alarms and limits
 
-**Last Updated**: 2026-11-25
+**Last Updated**: 2026-12-03
 
 Some numbers in `config/` are not there to be tuned. They are there to stop a
 bug running for six hours, to say out loud that something has changed, or to
@@ -60,19 +60,17 @@ A guard, an alarm and a limit look identical in JSON, so the name and the commen
   the worst case every downstream bound is checked against - a smaller run is
   a smaller worst shard - see [Design rationale](#design-rationale).
 - **the summarize entry carries no decode cap, and that is a decision rather than an omission.** It held two until 2026-09-21 - `max_answer_tokens` at 900 and `max_think_tokens` at null - and each sent a number where llama-server's own default is already unbounded by anything but the window, on a server started with no prediction flag. The answer cap guarded the single call `validate` sends and never reached the call a day actually makes. That call has a budget of its own: it runs to the model file's response limit, `sampling.max_tokens`, 8,192 in every committed model file. The thinking cap is the worked example of this section failing the other way: 256 was never read off any of these weights, it sat below every published thinking budget we could find, and it landed in the band where a thought is **cut rather than finished**, which scores worse than no thought at the same budget ([arxiv 2504.09858](https://arxiv.org/abs/2504.09858)). Maintainer ruling, 2026-09-17, made it null; on 2026-09-21 both fields went. What bounds a decode now already existed and already fails loudly per item: `request_timeout_minutes` lands `model_timed_out`, and the window with no context shift lands `context_exceeded`. A config still spelling either name, or the older `max_output_tokens`, is refused by name.
-- `models.summarizer.request_timeout_minutes` (22.1) is a **per-request guard**. It limits one summarizer POST, not the shard. It sits beside the sampling block rather than inside it, because it is how long the client waits and never goes on the wire - a key inside that block is splatted into the request body. It protects the day from one model request that accepts a connection and never replies: that item records `model_timed_out`, and the worker continues. The default is sized from the authoritative runner measurements in [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md): the worst 8B long article plus one cold prompt prefix, doubled. `run.shard_timeout_minutes` stays the outer bound for the whole shard.
+- `models.summarizer.request_timeout_minutes` is a **per-request guard**. It limits one summarizer POST, not the shard. It sits beside the sampling block rather than inside it, because it is how long the client waits and never goes on the wire - a key inside that block is splatted into the request body. It protects the day from one model request that accepts a connection and never replies: that item records `model_timed_out`, and the worker continues. Size it from current slowest-host item measurements in [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md). `run.shard_timeout_minutes` stays the outer bound for the whole shard.
 - `run.shard_timeout_minutes` is a **job backstop**, and it is the outer
   bound the previous line hands off to. Its current value is in
   [`config/idhazh.json`](../../../config/idhazh.json). It is not a budget: the
   stage has no clock of its own, and a worker killed here uploads nothing, so
   the run loses every item that worker held rather than the tail it could not
-  reach. It was raised as headroom for a planned two-call summariser, not
-  because a worker got slower. The pipeline has made one call per item since
-  2026-11-17, and the timeout was not lowered with it. It is sized from the
-  worst measured shard, not the median; the measurements are in
+  reach. It is sized from the worst measured shard on the active model and
+  slowest runner CPU family, not the median; the methodology lives in
   [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md#what-a-work-shard-costs).
-  A worker that runs long is still answered by lowering
-  `run.safety_ceiling_per_run`, never by raising this (Guardrail #2).
+  A worker that runs long is answered by lowering
+  `run.safety_ceiling_per_run`, never by raising this past the platform ceiling (Guardrail #2).
 - `collect.settled_failure_codes` is a **memory**, not a guard. It names the failure codes that will not change before tomorrow, and an address that failed today with one of them is not planned again today. Absent from it - and therefore retried - are the codes that can change within a day: a rate limit, a network error, a server error, an unreachable model. Measured over 2026-08-24 to 2026-08-29, 403 same-day repeats of a settled failure bought 2 items ([../../architecture/sources/freshness.md](../../architecture/sources/freshness.md)). An empty list restores the old behaviour exactly.
 - `run.visual_planner_budget_minutes` (40) was a **stage budget** and is gone. It said how long the separate visual planner stage could spend before it stopped asking the model and left the rest of the day undecided, sized *below* the `visuals` job's 50-minute timeout because a job killed at its timeout skips its upload step and loses every decision it had already made. Plan 11 row #6 retired the stage, the job and the knob on 2026-09-13: a picture is now decided inside the shard that read the article, so the only clock over it is `run.shard_timeout_minutes` ([../../architecture/publishing/visuals.md](../../architecture/publishing/visuals.md)).
 - `retention.site_budget_mb` (800) is an **alarm**: it logs the remaining headroom, fails no build and deletes nothing. Its 224 MiB margin below the platform cap gives time to respond. The planning target is 14 published days of warning, a maintenance allowance rather than a measured quantity. Check that margin against current built-site growth before claiming how many days it buys ([../../reference/site-weight.md](../../reference/site-weight.md#warning-and-hard-cap)). Deletion is governed separately by the [retention policy](../../architecture/publishing/retention.md).
@@ -87,42 +85,20 @@ A guard set near the working range is the worst of both. It fires on good runs, 
 
 ## Design rationale
 
-**`run.max_parallel` increased on 2026-10-07.** The maintainer chose the full
-worker width already supported by `digest.yml` for scheduled runs and the
-manual default. At the configured per-run ceiling, this reduces the largest
-shard. The trade-off is more runner time for model downloads and initialization;
-an earlier run at the wider setting published successfully and its slowest
-worker was faster than a run at the previous setting. Authority: maintainer,
-2026-10-07.
+**Shard fan-out (`run.max_parallel`) is the scaling lever for wall clock.**
+Each shard runs on its own runner with its own CPUs and RAM, so widening
+`run.max_parallel` shrinks the largest shard proportionally at the cost of
+additional runner setup and model cache restores.
 
-**`run.safety_ceiling_per_run` moved from 200 to 160 on 2026-08-26.** A guard is still sized, and this one is sized by the slowest thing that has to finish a full day of it. Two bounds disagreed with 200. An automatic run derives `min(ceil(items / run.shard_size), run.max_parallel)` = four shards, so 200 hands a worker 50 items; against the Qwen3.5-9B candidate that derives to 318 minutes one way and 345 the other, over a 330-minute job timeout that nobody may raise (Guardrail #2). At 160 the same arithmetic gives 40 items, 254 and 276 minutes, and clears both. The route stage says the same thing from the other side: its measured slow-host capacity is 166 items in a 50-minute budget, so 200 and the router never agreed and 160 does. The largest day ever planned is 149 items, so the move removes nothing a reader has ever had. The lever was the ceiling rather than the timeout, because the timeout is the platform; and rather than the shard count, because at the time `run.max_parallel` was four and `route` was unsharded either way ([../../reference/pipeline-cost.md](../../reference/pipeline-cost.md)). Authority: Carmack.
-
-**That paragraph's 9B arithmetic no longer clears the bound, and it was never a measurement.** The `work` job's bound was 150 minutes from 2026-08-27, not 330, so a 40-item 9B worker at 254 or 276 derived minutes does not fit it. A third derivation on the same page, taken from a live production observation rather than from length interpolation, puts the same worker at about 130 minutes and does fit. All three are estimates of a model this project has never run a day on, so none of them may hold a live bound open (Guardrail #10). **The adoption did not settle this.** Qwen3.5-9B-Q4_K_M became the configured summarizer on 2026-08-27 without a production worker ever being measured on it - the 95.2-minute figure the qualification recorded is a replay job under a different bound, not a worker ([Current shard-budget guidance](../../reference/pipeline-cost.md#what-a-work-shard-costs)). `run.shard_timeout_minutes` therefore still rests on the retired incumbent's worker population. The first scheduled day the configured model runs is what may move it; if that number needs the ceiling to move instead, the ceiling is still the lever.
-
-**That day ran on 2026-08-27, and it left both numbers where they are.** Run `33073809079` is the first scheduled day on Qwen3.5-9B-Q4_K_M: four workers, 40 items each, slowest worker **85.6 minutes** - inside the 83.5-to-94.5 minutes the retired 8B took at the same load, and 1.75x inside the 150-minute bound ([Current shard-budget guidance](../../reference/pipeline-cost.md#what-a-work-shard-costs)). So none of the three estimates was needed and none is vindicated: the measurement is 85.6, the closest estimate said 130, and the other two said 254 and 276. One run does not move a bound either way (Guardrail #10), and this one gives the next one something to be compared against.
-
-**Before 2026-10-07, `run.max_parallel` and the workflow's eight-shard ceiling were different numbers on purpose.** `digest.yml` let an operator dispatch up to eight workers, and one such run halved the slowest worker. The automatic path stayed at four because eight workers cost more runner time and did not shorten the unsharded `route` stage. The maintainer chose eight for the automatic path on 2026-10-07; the rationale above records that decision.
-
-**One dispatch at eight was authorized, fired and published.** Authority: the maintainer, 2026-08-27. What had blocked the raise was a run that lost its day at the commit step to an asset-name conflict, and that cause was removed the same day ([../../architecture/publishing/one-visual-one-file-and-the-race-between-two-runs.md](../../architecture/publishing/one-visual-one-file-and-the-race-between-two-runs.md)). Run `33114410534` then published the 2026-08-27 day at eight workers, against the four-worker run of the same date and the same model: **the slowest worker fell from 85.6 to 53.4 minutes, which is 1.60x**, and the day landed with every chart it names present ([Sizing parallel work](../../reference/pipeline-cost.md#where-the-work-jobs-bound-comes-from)).
-
-**Before 2026-10-07, `run.max_parallel` read 4.** Eight workers made the day ready about half an hour sooner and cost more machine time, while doing nothing for `route`, which is unsharded and starts after every worker has finished. The maintainer changed that trade-off on 2026-10-07 and raised the cap to eight.
-
-**The `work` job's bound moved to `run.shard_timeout_minutes` on 2026-08-27, and the config number did not move.** Neither its earlier workflow value nor the previous config value had a recorded basis, so the direction was decided by reading the wall-clock of all 106 `work` jobs the repository has: across 16 full days at four workers the slowest worker of a run took 83.5 to 117.5 minutes, and at the configured item ceiling then in force the worst was 94.5. The workflow now reads the configured value, with the reason written in the workflow. A long bound could not be honoured while the `visuals` job ran serially after the shard: scheduled runs share one concurrency group with `cancel-in-progress: false`, so a single hung worker could delay later digests ([../../reference/pipeline-cost.md](../../reference/pipeline-cost.md#what-a-work-shard-costs)). That job retired on 2026-09-13, which hands its former runtime back to the gap between runs rather than to this bound. Authority: Carmack.
-
-**The ceiling and worker timeout moved together on 2026-09-05.** The
-`run.safety_ceiling_per_run` change was editorial: it reduced the chance of
-publishing a second copy of a story already chosen or an item from a feed
-publishing badly (maintainer, 2026-09-05; the source sweep is in
-[../../architecture/sources/discovery.md](../../architecture/sources/discovery.md)).
-The `run.shard_timeout_minutes` change added headroom for a planned two-call
-summariser, whose second model call per item could take a worker past its
-previous bound. A killed worker uploads nothing, so the room was bought before
-that design landed rather than after it killed a run. The pipeline has made one
-call per item since 2026-11-17, and the timeout was not lowered with it. The
-timeout remains sized from the worst measured shard, not the median; the
-measurements and rationale are in
-[../../reference/pipeline-cost.md](../../reference/pipeline-cost.md#what-a-work-shard-costs).
-Authority: maintainer and Carmack.
+**`run.safety_ceiling_per_run` and `run.shard_timeout_minutes` are sized
+together from live worst-shard readings, never from a retired model's
+arithmetic.** When changing models, quantisations or prompt structure, measure
+the actual slowest-CPU shard population in `item-health` and `task-performance`
+rather than projecting from another model's throughput
+([../../reference/pipeline-cost.md](../../reference/pipeline-cost.md#what-a-work-shard-costs)).
+If a shard approaches `run.shard_timeout_minutes`, lower
+`run.safety_ceiling_per_run` or widen `run.max_parallel` rather than pushing a
+job timeout toward the 6-hour platform limit.
 
 ## Chart evidence bounds
 

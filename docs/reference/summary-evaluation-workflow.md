@@ -52,7 +52,7 @@ only to UniEval, never generation or HHEM. Native response controls must match
 the resolved request, including an explicit override rather than only the
 configured default. Optional
 `models_file` is a JSON path relative
-to `config/`, such as `models/ornith-1.5-9b-q5km.json`. The form default matches
+to `config/`, such as `models/ornith-1.5-9b-q4km.json`. The form default matches
 `config/idhazh.json.models_file`; blank uses that committed pointer. The existing
 model validator and declaration loader refuse invalid paths, missing assets and
 settings declared for different weights before model startup.

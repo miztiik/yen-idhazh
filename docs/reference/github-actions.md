@@ -36,7 +36,7 @@ The two independent inference workflows' [native scoring phase](pipeline-summary
 evaluates saved text in the same job; it changes neither generation products nor evaluator APIs.
 `yen-ai-pipeline.yml` accepts `models_file` and follows `config/idhazh.json`
 when it is blank. `ai-pipeline-tests.yml` uses only its `model` dropdown, defaulting to
-`models/ornith-1.5-9b-q5km.json`. Its fixed filename list lives in the workflow,
+`models/ornith-1.5-9b-q4km.json`. Its fixed filename list lives in the workflow,
 not a runtime directory scan. It has no separate model-path override or
 saved-handoff check job; the existing offline checks remain available locally.
 

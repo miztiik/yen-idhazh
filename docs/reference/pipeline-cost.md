@@ -1,6 +1,6 @@
 # What the Pipeline Costs to Run
 
-**Last Updated**: 2026-11-18
+**Last Updated**: 2026-12-03
 
 Where current runtime measurements live and how to use them when sizing work. This page does not keep a history of production runs or duplicate model readings.
 
@@ -28,6 +28,15 @@ Prefill is the model reading uncached prompt tokens. Decode is the model generat
 - Compare the same model, runtime settings, input geometry and cache state. A different article mix can change the rate without changing the engine.
 - Group by host capabilities when hardware differs. Preserve per-shard results so a slow host does not disappear into the mean.
 - Record failed and interrupted work as well as successful requests. A rate over survivors is not the cost of completing a run.
+
+### CPU runner invariants
+
+Hosted `ubuntu-latest` runners provide two physical CPU cores (four logical SMT processors), about 15.6 GiB of RAM and no GPU across multiple AMD EPYC and Intel Xeon families. Four runtime properties govern CPU decode throughput and memory safety independently of the specific model weights:
+
+- **Disable speculative `draft-mtp` decoding on 2-core CPU runners.** Small-batch verification (`M = 4`) misses x86 tiled GEMM thresholds (`M >= 8`), repeats recurrent state copies on hybrid models and runs the full vocabulary output projection on every draft pass, producing a net decode slowdown and higher RSS even at moderate draft acceptance.
+- **Use `f16` KV cache (`--cache-type-k f16 --cache-type-v f16`) with `--flash-attn on`.** Quantized KV (`q8_0`) disables CPU split-KV decode and tiled flash-attention prefill in the pinned `llama.cpp` runtime, adding per-head dequantization overhead as context grows.
+- **Keep weights at `1.0x` RAM when repacking.** Never pair `--load-mode mmap+mlock` with weight repacking: `mmap` locks the original GGUF beside the repacked buffer, doubling weight memory and risking OOM on 16 GiB runners. For x86-repackable formats (`Q4_K_M`, `Q4_0`, `IQ4_NL`), omit `--no-repack` and use `--load-mode none` (or `--load-mode mlock`, which sets `use_mmap=false`). For `Q5_K`/`Q6_K` formats, keep `--no-repack` because x86 `CPU_REPACK` does not cover them and AMX `tinygemm` degrades single-token decode.
+- **Use `--threads 2 --threads-batch 4` without CPU affinity pinning.** Single-token decode is memory-bandwidth and barrier bound and runs faster on one thread per physical core, while batched prefill stays compute bound and uses all four logical threads. Omit `--cpu-range` and `--cpu-strict` so the OS scheduler places the two decode threads on distinct physical cores rather than SMT siblings of core 0. Omit `--prio 1`, which Linux refuses on unprivileged runners.
 
 ### The ledger and the server agree about the read rate
 
