@@ -1,21 +1,21 @@
 {
   "first_date": "2026-08-24",
-  "harvested_date": "2026-11-26",
-  "last_date": "2026-11-26",
+  "harvested_date": "2026-12-03",
+  "last_date": "2026-12-03",
   "last_run": "2026-11-29",
   "models": {
-    "ornith-1-5-9b-q5-k-m": 364,
+    "ornith-1-5-9b-q5-k-m": 422,
     "qwen3-5-9b-q4-k-m": 695,
-    "qwen3-8b-q4-k-m": 941
+    "qwen3-8b-q4-k-m": 883
   },
-  "prompt_digest": "f05b7803fa7718f12bb4826838dc091221d136dcbde4bd45ed6ad882201914be",
+  "prompt_digest": "7cd6114a177bc05f6b76bae005785d0305ec6d109f7eb8ec8d03f07c609b8df3",
   "rows": 2000,
   "version": "2026-09-28T21:00",
   "verticals": {
-    "ai": 478,
-    "business-economy": 181,
-    "energy": 280,
-    "india": 594,
-    "world": 467
+    "ai": 479,
+    "business-economy": 186,
+    "energy": 277,
+    "india": 588,
+    "world": 470
   }
 }

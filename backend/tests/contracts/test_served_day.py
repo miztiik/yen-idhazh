@@ -172,7 +172,29 @@ def test_one_outlet_running_a_story_twice_is_named_once() -> None:
         ("ai-02", "Beta", 0.4),
         ("ai-03", "Beta", 0.8),
     )
-    assert stacks(day)["ai-01"] == [("Beta", "ai-03")]
+    found = stacks(day)
+    assert found["ai-01"] == [("Beta", "ai-03")]
+    assert found["ai-03"] == [("Alpha", "ai-01"), ("Beta", "ai-02")]
+
+
+def test_a_same_outlet_fold_stays_reachable_and_never_displaces_other_outlets() -> None:
+    """A same-outlet group still links its folded piece, behind any other outlets."""
+    same_only = a_group(("ai-01", "Alpha", 0.9), ("ai-02", "Alpha", 0.7))
+    assert stacks(same_only) == {
+        "ai-01": [("Alpha", "ai-02")],
+        "ai-02": [("Alpha", "ai-01")],
+    }
+
+    # Three other outlets fill COVERAGE_NAMES_MAX ahead of the same-outlet fold,
+    # even when the same-outlet piece has a higher rank_score.
+    crowded = a_group(
+        ("ai-01", "Alpha", 0.9),
+        ("ai-02", "Alpha", 0.85),
+        ("ai-03", "Beta", 0.8),
+        ("ai-04", "Gamma", 0.7),
+        ("ai-05", "Delta", 0.6),
+    )
+    assert stacks(crowded)["ai-01"] == [("Beta", "ai-03"), ("Gamma", "ai-04"), ("Delta", "ai-05")]
 
 
 def test_the_stack_stops_at_the_cap_and_the_count_carries_the_rest() -> None:
