@@ -1134,6 +1134,7 @@
     {"bytes": 23773,"items": 0,"path": "raw/feed-health/2026/12/03/01a23cc7-b080-86c8-bb9f-a21dcb2acc53.parquet","root": "state"},
     {"bytes": 23769,"items": 0,"path": "raw/feed-health/2026/12/03/01a23d20-b867-846b-88eb-0112b56ce922.parquet","root": "state"},
     {"bytes": 23776,"items": 0,"path": "raw/feed-health/2026/12/03/01a23d6f-8381-8708-ac4d-a6bce5eae8a3.parquet","root": "state"},
+    {"bytes": 23779,"items": 0,"path": "raw/feed-health/2026/12/03/01a23da2-8833-8eee-ba44-4ed689f33be5.parquet","root": "state"},
     {"bytes": 5626,"items": 0,"path": "raw/run-shards/2026/10/11/01a12b55-4743-8b65-b0ea-50d9081e4336.parquet","root": "state"},
     {"bytes": 5626,"items": 0,"path": "raw/run-shards/2026/10/11/01a12c0c-ffa5-8f85-9fd8-de8fc15684f8.parquet","root": "state"},
     {"bytes": 5682,"items": 0,"path": "raw/run-shards/2026/10/11/01a12d2f-f6c6-8e13-968b-e5d8f66aa6c4.parquet","root": "state"}
