@@ -14,13 +14,13 @@
   },
   "compaction_lag_days": 0,
   "covers_through": "2026-12-03",
-  "generated_at": "2026-12-03T16:00:00Z",
+  "generated_at": "2026-12-03T17:29:00Z",
   "routes": [
-    {"carries": "The model spent 14 h 6 m of this.","description": "Did the runs work, and what each stage cost.","href": "/console/","id": "pipelines","label": "Pipelines","severity": 3,"worst": "45 feeds resting"},
-    {"carries": "This day ran in 4 runs, 1.34x apart on read speed.","description": "What the model wrote, how long it took, and what it got wrong.","href": "/console/model/","id": "model","label": "Summaries","severity": 3,"worst": "54 items failed"},
-    {"carries": "266 articles on this day.","description": "The hardware the model ran on, and how much it varied between runs.","href": "/console/machine/","id": "machine","label": "Hardware","severity": 0,"worst": null},
+    {"carries": "The model spent 16 h 52 m of this.","description": "Did the runs work, and what each stage cost.","href": "/console/","id": "pipelines","label": "Pipelines","severity": 3,"worst": "44 feeds resting"},
+    {"carries": "This day ran in 5 runs, 1.34x apart on read speed.","description": "What the model wrote, how long it took, and what it got wrong.","href": "/console/model/","id": "model","label": "Summaries","severity": 3,"worst": "66 items failed"},
+    {"carries": "334 articles on this day.","description": "The hardware the model ran on, and how much it varied between runs.","href": "/console/machine/","id": "machine","label": "Hardware","severity": 0,"worst": null},
     {"carries": "Summary measurements and writing costs are on Summaries.","description": "Which stories the day merged, and how close the merge line sits to pairs a person marked apart.","href": "/console/judgement/","id": "judgement","label": "Judgement","severity": 0,"worst": null},
-    {"carries": "45 feeds rested over these 591 runs.","description": "Who supplied the day, and how far each feed is discounted.","href": "/console/voices/","id": "voices","label": "Voices","severity": 2,"worst": "6 feeds discounted to the floor"},
+    {"carries": "44 feeds rested over these 592 runs.","description": "Who supplied the day, and how far each feed is discounted.","href": "/console/voices/","id": "voices","label": "Voices","severity": 2,"worst": "6 feeds discounted to the floor"},
     {"carries": "Every published ledger the other routes draw from, open to a question of your own.","description": "What the ledgers hold, and whatever you ask of them.","href": "/console/data-explorer/","id": "data-explorer","label": "Data explorer","severity": 0,"worst": null}
   ],
   "rows_uncompacted": 0,
@@ -246,12 +246,12 @@
     "compared_from": "2026-09-14"
   },
   "size": {
-    "articles_to_cap": 461154,
-    "bytes": 91325836,
-    "cap_fraction": 0.08505381271243095,
-    "left_mb": 936.9048957824707,
+    "articles_to_cap": 461062,
+    "bytes": 91521861,
+    "cap_fraction": 0.08523637522011995,
+    "left_mb": 936.7179517745972,
     "measured_days": 88,
-    "sentence": "87.1 MB of the 1 GB limit - room for about 461,000 more articles."
+    "sentence": "87.3 MB of the 1 GB limit - room for about 461,000 more articles."
   },
   "verdict": {
     "date": "2026-12-03",
@@ -261,15 +261,16 @@
       {"health": "amber","label": "Run 1 is worth a look"},
       {"health": "amber","label": "Run 2 is worth a look"},
       {"health": "amber","label": "Run 3 is worth a look"},
-      {"health": "amber","label": "Run 4 is worth a look"}
+      {"health": "amber","label": "Run 4 is worth a look"},
+      {"health": "amber","label": "Run 5 is worth a look"}
     ],
-    "sentence": "2026-12-03 ran 4 runs and published 266 of 320 planned items. 54 items failed."
+    "sentence": "2026-12-03 ran 5 runs and published 334 of 400 planned items. 66 items failed."
   },
   "version": "2026-10-11T21:00",
   "worst": {
     "href": "/console/",
     "id": "pipelines",
     "label": "Pipelines",
-    "sentence": "45 feeds are resting, so nothing they carry reaches the digest. Each is asked again after 5 runs."
+    "sentence": "44 feeds are resting, so nothing they carry reaches the digest. Each is asked again after 5 runs."
   }
 }
