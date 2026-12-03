@@ -48,6 +48,7 @@ export interface SparklineMarks extends SparklineShape {
 	points: { x: number; y: number; column: number }[];
 	/** Dates from the first to the last reading, including supplied gaps. */
 	dates: string[];
+	measuredDates: string[];
 }
 
 /** What a line measures, as its strip names and prints it. */
@@ -97,7 +98,8 @@ export function sparklineMarks(readings: readonly SparkPoint[]): SparklineMarks 
 	const kept = readings.flatMap(({ date, value }, index) =>
 		value !== null && Number.isFinite(value) ? [{ date, value, index }] : []);
 	const shape = sparklineShape(kept.map((reading) => reading.value));
-	if (shape.empty) return { ...shape, points: [], dates: kept.map(({ date }) => date) };
+	const measuredDates = kept.map(({ date }) => date);
+	if (shape.empty) return { ...shape, points: [], dates: measuredDates, measuredDates };
 
 	const first = kept[0].index;
 	const last = kept[kept.length - 1].index;
@@ -109,7 +111,8 @@ export function sparklineMarks(readings: readonly SparkPoint[]): SparklineMarks 
 			y: span === 0 ? 0.5 : 1 - (value - shape.min) / span,
 			column: index - first
 		})),
-		dates: readings.slice(first, last + 1).map(({ date }) => date)
+		dates: readings.slice(first, last + 1).map(({ date }) => date),
+		measuredDates
 	};
 }
 

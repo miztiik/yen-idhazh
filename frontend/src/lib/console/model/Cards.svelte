@@ -38,7 +38,7 @@
 		<div class="cards" data-chart="cards" aria-label="The newest model readings and their measured daily history">
 			{#each cardColumns as column, index (column.key)}
 				{@const cardTrend = trends.get(column.key)}
-				{@const activeRule = cardModelRule(rule, cardTrend?.marks.dates ?? [])}
+				{@const activeRule = cardModelRule(rule, cardTrend?.marks.measuredDates ?? [])}
 				<KpiCard label={column.label} value={cardText(cardValue(newest, column.key), column.key)}
 					line={column.line} polarity={column.polarity} lede={index === 0} rule={activeRule}
 					movement={cardTrend?.marks.movement ?? null} ruleName={`card-${column.key}`}

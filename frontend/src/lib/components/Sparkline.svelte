@@ -69,7 +69,7 @@
 	let picked = $state<number | null>(null);
 	const at = $derived('onSelect' in strip ? strip.selected : picked);
 	const effectiveRules = $derived(modelRule === undefined ? rules : []);
-	const fullRule = $derived(modelRule === undefined ? undefined : completeModelRule(modelRule, marks.dates));
+	const fullRule = $derived(modelRule === undefined ? undefined : completeModelRule(modelRule, marks.measuredDates));
 	const boundaries = $derived(fullRule === undefined || 'declined' in fullRule ? [] : fullRule.changes.flatMap((change) => {
 		const point = marks.dates.findIndex((date) => date === change.date);
 		return point < 0 ? [] : [{ ...change, point }];

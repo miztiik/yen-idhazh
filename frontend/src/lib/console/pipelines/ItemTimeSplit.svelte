@@ -3,7 +3,7 @@
 	import { dateSeries } from '$lib/charts/d3/dateSeries';
 	import DateSeries from '$lib/charts/d3/DateSeries.svelte';
 	import { emptyState } from '$lib/charts/d3/empty';
-	import { MARGIN, chartWidth, observeWidth } from '$lib/charts/frame';
+	import { AXIS_LABEL_GAP_PX, MARGIN, chartWidth, labelWidth, observeWidth } from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import { shortDate } from '$lib/format';
 	import type { Row } from '$lib/data/ledger';
@@ -17,12 +17,19 @@
 	let measured = $state<number | null>(null);
 	const width = $derived(chartWidth(measured, knobs.chart_width));
 	const split = $derived(nativeTimeSplit(rows, calendar));
-	const geometry = $derived(dateSeries(split.series, {
-		frame: frame(width, knobs.chart_height, MARGIN), density: chart.tick_density,
-		valueTicks: 5, padding: 0.2, rule, stacked: true, reconciliation: split.reconciliation,
-		valueFormat: (ms) => `${formatNumber(ms / 1000, numberFormat, { si: false })} s`,
-		number_format: chart.number_format
-	}));
+	const geometry = $derived.by(() => {
+		const box = frame(width, knobs.chart_height, MARGIN);
+		const options = {
+			frame: box, density: chart.tick_density, valueTicks: 5, padding: 0.2, rule, stacked: true,
+			reconciliation: split.reconciliation,
+			valueFormat: (ms: number) => `${formatNumber(ms / 1000, numberFormat, { si: false })} s`,
+			number_format: chart.number_format
+		};
+		const plot = dateSeries(split.series, options);
+		if (plot === null) return null;
+		const left = AXIS_LABEL_GAP_PX + Math.ceil(Math.max(0, ...plot.axis.ticks.map((tick) => labelWidth(tick.text ?? '', box.labels))));
+		return left <= box.left ? plot : dateSeries(split.series, { ...options, frame: frame(width, knobs.chart_height, { ...MARGIN, left }) });
+	});
 	const readout = $derived(timeSplitReadout(split, numberFormat));
 </script>
 <div use:observeWidth={(next) => measured = next}>

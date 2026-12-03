@@ -27,7 +27,7 @@ export interface CardTrend {
  * together, rather than once per card.
  *
  * Each card keeps the slots between its first and last reading. Missing
- * readings inside that span break the line. A swap uses the first supplied
+ * readings inside that span break the line. A swap uses the first measured
  * date at or after the change, except at the left edge, where the line has
  * no earlier reading to compare.
  */
@@ -50,10 +50,10 @@ export function buildCardTrends<Day extends { date: string }>(
 			continue;
 		}
 		const rules = swaps.flatMap((swap) => {
-			const point = marks.dates.findIndex((date) => date >= swap.date);
-			if (point < 1) return [];
+			const index = marks.measuredDates.findIndex((date) => date >= swap.date);
+			if (index < 1) return [];
 			return [
-				{ point, label: `The model changed to ${swap.model} on ${shortDate(swap.date)}.` }
+				{ point: marks.points[index].column, label: `The model changed to ${swap.model} on ${shortDate(swap.date)}.` }
 			];
 		});
 		trends.set(key, { marks, rules });
