@@ -43,8 +43,9 @@ class DigestRunFragment(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "historical items and their recorded confidence decisions remain readable; "
-                "replay preserves sealed band/reason values while validating all other "
-                "saved content and run identity; historical source forms are read as recorded"
+                "replay preserves sealed band/reason values and inert source_kind provenance "
+                "while validating saved content and run identity; new items omit source_kind; "
+                "historical source forms are read as recorded"
             )
         }
     )
@@ -56,8 +57,8 @@ class DigestRunFragment(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-03",
-            change="Embedded digest items carry the observed source form or unknown.",
-            why="Replay preserves the extraction's form without consulting feed config.",
+            change="Use observed source form and omit publisher kind on new fragment items.",
+            why="Replay uses the article's metadata without consulting feed labels.",
         ),
         ChangelogEntry(
             version="2026-11-28",

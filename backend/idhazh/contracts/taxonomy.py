@@ -42,9 +42,6 @@ class LifecycleStatus(StrEnum):
     RETIRED = "retired"
 
 
-SourceKind = Slug
-"""An immutable publisher-kind identifier, including kinds no longer registered."""
-
 SourceTier = Annotated[int, Field(strict=True, gt=0)]
 """A numeric registry key, not an ordinal or a ranking weight."""
 
@@ -121,16 +118,6 @@ class Lifecycled(Model):
         if not retired and self.retired_on is not None:
             raise ValueError("retired_on is only meaningful on a retired entry")
         return self
-
-
-class SourceKindDefinition(Lifecycled):
-    """A publisher description and its existing display and lead safeguards."""
-
-    id: SourceKind
-    display_name: str = Field(min_length=1)
-    show_on_item: bool
-    counts_as_reporting: bool
-    requires_reporting_for_lead: bool
 
 
 class SourceTierDefinition(Lifecycled):
@@ -230,19 +217,11 @@ class ArticleKindDef(VocabularyEntry, Lifecycled):
     id: Slug
     opens_stance_gate: bool = Field(
         default=False,
-        description=(
-            "True when this story format always opens the political stance gate. "
-            "False for straight reporting and research so neutral coverage keeps "
-            "all stance fields at their decline value."
-        ),
+        description="Whether this format may publish political stances.",
     )
-    stance_gate_source_kinds: list[SourceKind] = Field(
-        default_factory=list,
-        description=(
-            "Publisher source kinds that open the stance gate for this format when "
-            "opens_stance_gate is false (for example government announcements, while "
-            "company press releases remain closed)."
-        ),
+    show_on_item: bool = Field(
+        default=False,
+        description="Whether to show the format label beside the publisher on a story card.",
     )
 
 
@@ -305,13 +284,18 @@ class Taxonomy(Contract):
     model_config = ConfigDict(
         json_schema_extra={
             "readCompatibility": (
-                "additive; absent article_kinds, sentiments, stance_axes, source_kinds, "
-                "source_tiers, default_source_kind, and default_entity_tier keep older "
-                "taxonomy files readable"
+                "absent article_kinds, sentiments, stance_axes, source_tiers, and "
+                "default_entity_tier keep earlier taxonomy files without registries readable; "
+                "live configuration no longer accepts publisher-kind rules"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-03",
+            change="Use article kinds for card format labels and remove publisher-kind rules.",
+            why="The kind is a property of the article, not of its publisher.",
+        ),
         ChangelogEntry(
             version="2026-11-28",
             change="Add article_kinds, sentiments, and stance_axes classification vocabularies.",
@@ -328,11 +312,6 @@ class Taxonomy(Contract):
             why="Nothing in the code stopped a desk going empty on a quiet day.",
         ),
         ChangelogEntry(
-            version="2026-09-13",
-            change="EventDef extends Lifecycled, so an event carries status and retired_on.",
-            why="Retire, never delete is the rule the other two vocabularies follow.",
-        ),
-        ChangelogEntry(
             version="2026-08-21",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
@@ -342,9 +321,7 @@ class Taxonomy(Contract):
     verticals: list[VerticalDef]
     lenses: list[LensDef]
     events: list[EventDef]
-    source_kinds: list[SourceKindDefinition] = Field(default_factory=list)
     source_tiers: list[SourceTierDefinition] = Field(default_factory=list)
-    default_source_kind: SourceKind | None = None
     default_entity_tier: SourceTier | None = None
     article_kinds: list[ArticleKindDef] = Field(default_factory=list)
     sentiments: list[SentimentDef] = Field(default_factory=list)
@@ -367,7 +344,6 @@ class Taxonomy(Contract):
             ("vertical", [item.id for item in self.verticals]),
             ("lens", [item.id for item in self.lenses]),
             ("event", [item.id for item in self.events]),
-            ("source kind", [item.id for item in self.source_kinds]),
             ("source tier", [item.id for item in self.source_tiers]),
             ("article kind", [item.id for item in self.article_kinds]),
             ("sentiment", [item.id for item in self.sentiments]),
@@ -376,16 +352,6 @@ class Taxonomy(Contract):
             if len(set(ids)) != len(ids):
                 raise ValueError(f"{kind} ids must be distinct")
         return self
-
-    def source_kind(self, kind: str) -> SourceKindDefinition | None:
-        """History may name a kind the current registry no longer holds."""
-        return next((entry for entry in self.source_kinds if entry.id == kind), None)
-
-    def source_kind_default(self) -> SourceKind:
-        """Historical taxonomy files need no defaults; live configuration does."""
-        if self.default_source_kind is None:
-            raise ValueError("taxonomy.default_source_kind is missing")
-        return self.default_source_kind
 
     def entity_tier_default(self) -> SourceTier:
         if self.default_entity_tier is None:
@@ -459,9 +425,7 @@ class Taxonomy(Contract):
         by, and the keywords say nothing without the lens they match for.
         """
         historical_fields = {
-            "source_kinds",
             "source_tiers",
-            "default_source_kind",
             "default_entity_tier",
             "article_kinds",
             "sentiments",
@@ -478,14 +442,12 @@ class Taxonomy(Contract):
     def active_stance_axes(self) -> list[StanceAxisDef]:
         return [axis for axis in self.stance_axes if axis.status is LifecycleStatus.ACTIVE]
 
-    def stance_gate_opens(self, article_kind: str, source_kind: str | None = None) -> bool:
-        """Whether political stances are kept for this story format and publisher kind."""
-        entry = next((item for item in self.article_kinds if item.id == article_kind), None)
-        if entry is None:
-            return False
-        if entry.opens_stance_gate:
-            return True
-        return source_kind is not None and source_kind in entry.stance_gate_source_kinds
+    def stance_gate_opens(self, article_kind: str | None) -> bool:
+        """Only an active story kind can open the political stance gate."""
+        return any(
+            entry.id == article_kind and entry.opens_stance_gate
+            for entry in self.active_article_kinds()
+        )
 
     def definition_block(self) -> str:
         """The definition sentences a labelling prompt is built from.

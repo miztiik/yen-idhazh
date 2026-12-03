@@ -76,7 +76,9 @@ def test_omitted_historical_fields_keep_their_original_meaning() -> None:
         (FIXTURES_DIR / "contracts/digest-day/two-runs.json").read_text(encoding="utf-8")
     )
     payload["items"][0].pop("source_kind", None)
-    assert DigestDay.model_validate(payload).items[0].source_kind == "reporting"
+    item = DigestDay.model_validate(payload).items[0]
+    assert item.source_kind is None
+    assert "source_kind" not in item.model_dump(mode="json")
     assert EntityFeed(id="old-feed", title="Old feed", url="https://example.test/rss").tier == 1
 
 
@@ -96,7 +98,6 @@ def test_historical_taxonomy_does_not_gain_unrecorded_registry_fields() -> None:
     written = taxonomy.to_json()
     assert json.loads(written) == json.loads(recorded)
     assert Taxonomy.from_json(written).to_json() == written
-    assert taxonomy.source_kinds == []
     assert taxonomy.source_tiers == []
 
 

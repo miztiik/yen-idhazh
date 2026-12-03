@@ -2,7 +2,6 @@
   "feeds": [
     {
       "id": "bbc-world",
-      "kind": "reporting",
       "retired_on": null,
       "status": "active",
       "tier": 1,
@@ -13,7 +12,6 @@
     },
     {
       "id": "shared-host-world",
-      "kind": "reporting",
       "retired_on": null,
       "status": "active",
       "tier": 2,
@@ -24,7 +22,6 @@
     },
     {
       "id": "shared-host-business",
-      "kind": "reporting",
       "retired_on": null,
       "status": "active",
       "tier": 2,

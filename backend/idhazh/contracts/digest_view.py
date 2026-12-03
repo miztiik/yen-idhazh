@@ -82,7 +82,6 @@ from idhazh.contracts.digest_day import (
 )
 from idhazh.contracts.eval_row import BandReason, ConfidenceBand
 from idhazh.contracts.item_health import TimeSource
-from idhazh.contracts.taxonomy import SourceKind
 from idhazh.contracts.visual_decision import VisualKind, VisualState
 
 #: How many publisher names a served item may carry.
@@ -258,10 +257,6 @@ class DigestViewItem(Model):
     visual: DigestViewVisual | None = None
     source_name: str = Field(min_length=1)
     source_id: Slug
-    source_kind: SourceKind = Field(
-        default="reporting",
-        description="Who is speaking. A vendor's own copy must not look like a reporter's.",
-    )
     source_url: Url
     published_at: Timestamp | None = None
     time_source: TimeSource | None = Field(
@@ -386,13 +381,19 @@ class DigestView(Contract):
     model_config = ConfigDict(
         json_schema_extra={
             "readCompatibility": (
-                "additive; absent article_kind, sentiment, and stances default to null; "
+                "source_kind is not projected from stored days; "
+                "absent article_kind, sentiment, and stances default to null; "
                 "retired visual kinds project to null; absent/null historical kinds "
                 "retain the chart path; cached-day ingestion applies the same rule"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-03",
+            change="Remove publisher kind from the reader view.",
+            why="Story cards use content-derived article kind without feed-label fallbacks.",
+        ),
         ChangelogEntry(
             version="2026-11-28",
             change="Project optional article_kind, sentiment, and gated stances to reader view.",
@@ -407,11 +408,6 @@ class DigestView(Contract):
             version="2026-10-28",
             change="Project optional visual kind for whowhat reader routing.",
             why="Older served visuals without kind retain the chart path.",
-        ),
-        ChangelogEntry(
-            version="2026-10-20",
-            change="Source classification accepts open kind and numeric tier identifiers.",
-            why="Registry membership can change without invalidating recorded payloads.",
         ),
         ChangelogEntry(
             version="2026-08-31T12:00",

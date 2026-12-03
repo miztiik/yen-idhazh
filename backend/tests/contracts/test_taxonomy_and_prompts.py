@@ -127,22 +127,26 @@ def test_classification_uses_compact_stance_questions_and_configured_choices() -
     for axis in committed.active_stance_axes():
         assert f"{axis.id}: {axis.question} (else {axis.decline_id})" in block
         assert all(pole.definition not in block for pole in axis.poles)
-    labels = summary_turn_schema(taxonomy=committed)["properties"]["classification"]["properties"]
+    schema = summary_turn_schema(taxonomy=committed)
+    choices, no_classification = schema["properties"]["classification"]["anyOf"]
+    labels = choices["properties"]
+    assert "classification" not in schema["required"]
+    assert no_classification == {"type": "null"}
+    assert "article_kind" not in choices["required"]
+    assert labels["article_kind"]["enum"] == [
+        *(entry.id for entry in committed.active_article_kinds()), None
+    ]
     assert labels["sentiment"]["enum"] == ["positive", "negative", "neutral"]
 
     # Config-driven stance gate rules: all committed active article kinds open the gate.
-    assert committed.stance_gate_opens("report", "reporting")
-    assert committed.stance_gate_opens("research", "research")
-    assert committed.stance_gate_opens("announcement", "announcement")
-    assert committed.stance_gate_opens("announcement", "government")
-    assert committed.stance_gate_opens("analysis", "reporting")
-    assert committed.stance_gate_opens("opinion", "reporting")
+    assert all(committed.stance_gate_opens(entry.id) for entry in committed.active_article_kinds())
+    assert not committed.stance_gate_opens(None)
 
     # Closing opens_stance_gate in config closes the gate without code changes
     closed = json.loads(committed.to_json())
     closed["article_kinds"][0]["opens_stance_gate"] = False
     closed_taxonomy = Taxonomy.model_validate(closed)
-    assert not closed_taxonomy.stance_gate_opens("report", "reporting")
+    assert not closed_taxonomy.stance_gate_opens("report")
 
     # Substitution: the configured question moves the prompt, not the decoder's choices.
     edited = json.loads(committed.to_json())
@@ -161,9 +165,8 @@ def test_classification_uses_compact_stance_questions_and_configured_choices() -
     draft_block = summary_system_prompt(
         taxonomy=draft_taxonomy, config_dir=CONFIG_DIR,
     )
-    draft_labels = summary_turn_schema(taxonomy=draft_taxonomy)["properties"]["classification"][
-        "properties"
-    ]
+    draft_classification = summary_turn_schema(taxonomy=draft_taxonomy)["properties"]["classification"]
+    draft_labels = draft_classification["anyOf"][0]["properties"]
     assert "negative" not in draft_labels["sentiment"]["enum"]
     assert committed.stance_axes[0].id not in draft_block
 

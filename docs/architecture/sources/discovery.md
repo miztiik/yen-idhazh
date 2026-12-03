@@ -1,6 +1,6 @@
 # Source Discovery
 
-**Last Updated**: 2026-11-17
+**Last Updated**: 2026-12-03
 What the Collect stage consults, how those sources are organised, and how that organisation is changed without breaking a payload an earlier run wrote. Collect is one of the two stages that see the whole day ([../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md)); this page owns the shape of what it sees.
 
 ## Three primitives, not one
@@ -87,7 +87,7 @@ An entity matches by the same one-sentence rule, with `aliases` in `config/watch
 
 ## Sources are tiered, and the tier is scaled by the feed's own weight
 
-The kind/tier registries, configured defaults, weights and publisher safeguards
+The tier registry, configured defaults and weights
 are owned by [source-classification.md](source-classification.md). Tier IDs are
 stable keys, not ordinal values. Adding one changes configuration only.
 
@@ -258,11 +258,10 @@ may not justify a design (Guardrail #10).
 
 A subject qualifies when both hold:
 
-- **`ui.lead_cluster_floor` distinct sources name the same registry entity in
- their published titles**, counting one story per source per entity, so a
- newsroom that filed four pieces is one source and not four.
-- **The cluster holds at least one `reporting` story.** A cluster of
- announcements about one company is a press schedule, not a story.
+- **`ui.lead_cluster_floor` distinct feeds name the same watchlisted entity in
+ their published titles.** Multiple stories from one feed count once.
+- **At least one story has a valid `report` article kind.** Analysis, research,
+ opinion, announcements and unknown kinds never supply reporting credit.
 
 The title, never the body and never fetched text: the matcher reads words we
 wrote and may only emit a slug the committed registry already holds, so a
@@ -270,9 +269,13 @@ hostile page can win a tag we already publish and can never mint one (Guardrail 
 
 **Four eligibility rules run before any score**, and each excludes whatever the
 story ranked: a `low` band story, a `truncated` one, one whose `time_source` is
-not the feed, and an `announcement` with no reporting in its cluster. A day
-published before `time_source` existed therefore draws no block at all, because
-every story reads null and a null is unknown rather than a claim about a clock.
+not the feed, and an announcement or unknown kind with no independent report
+on the same watchlisted subject. Independence requires both feeds to resolve
+to different reviewed `publisher_id` values in `config/sources.json`; a second
+feed from the same publisher, or an unknown publisher on either side, does not
+count. This check is separate from the distinct-feed floor for the bonus.
+Analysis, research and opinion remain eligible without that corroboration.
+Ineligible items stay in the regular stream.
 
 **Four caps then bound the block**, and each answers a different question: a
 desk may hold `ui.leading_per_desk`, a `source_id` may hold one, a **subject**
@@ -494,16 +497,9 @@ by accident.
 
 ## Design rationale
 
-**A source's `kind` is a judgement, not an article fact.** Its label can become
-stale, and reporting and announcements can overlap. New selection logic must
-treat it as a weak, configurable signal that can be set to zero, not as an age
-window, a required category count, or a reason to reject content by itself.
-Maintaining every source label by hand must not be a condition for a run to
-work. Article classification remains separate from the source label. Content
-formats such as text and video are a different dimension again; neither source
-kind nor today's format vocabulary describes every future format. These are
-design constraints for new selection logic, not a claim that the current
-ranker implements a new term.
+**Classify what a piece says, not who publishes it.** A single outlet can
+publish both reporting and its own announcements. Feed tiers still rank source
+authority, but never substitute for article evidence in the leading block.
 
 **The affiliate-page control sits at collection, not at the score.** An affiliate review that summarizes faithfully separates "the summary is wrong" from "the item should not be here" - every instrument in the eval ledger compares our summary to the article, and all of them pass. Collection is also the cheapest place a rejection can happen: a blocked address is never fetched, never summarized and never scored (Guardrail #2). Authority: maintainer, 2026-08-24, closing known defect 7.
 

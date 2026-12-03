@@ -139,9 +139,9 @@ owns freezing, blinded review, explicit capture and fully offline scoring.
 
 ## Recursive ledger types
 
-Source classification uses open string kind identifiers and positive integer
-tier identifiers. Historical readers do not require current registry membership.
-The migration and its compatibility checks are owned by
+Source tiers use positive integer identifiers. Historical digest items still
+accept recorded `source_kind` slugs, but fresh items and the reader view omit
+them. The source tier rules and historical read behavior are owned by
 [../sources/source-classification.md](../sources/source-classification.md).
 
 Saved similarity model identities use `Slug`, the same lowercase letters,

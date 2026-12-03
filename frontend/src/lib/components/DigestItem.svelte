@@ -26,12 +26,12 @@
 	 * re-measured 2026-09-12 - so the story's own stamp came back here, where every
 	 * story has one.
 	 */
-	import { sourceKindCopy } from '$lib/bands';
 	import { deskOf, markParts } from '$lib/day-shape';
 	import { itemTime, paragraphsOf, shortDate } from '$lib/format';
 	import type { DigestCoverage, DigestItem } from '$lib/payload/types';
 	import type { NumberFormatConfig } from '$lib/number-format';
 	import type { StoryChartGeometryConfig } from '$lib/server/config';
+	import { articleKindLabel } from '$lib/payload/classifiers';
 	import { shownLenses } from '$lib/payload/lenses';
 	import { deskTone } from '$lib/reader-tones';
 	import ClassifierPills from './ClassifierPills.svelte';
@@ -99,7 +99,7 @@
 	} = $props();
 
 	const lenses = $derived(shownLenses(item.lenses));
-	const kindCopy = $derived(sourceKindCopy(item.source_kind));
+	const kindLabel = $derived(articleKindLabel(item.article_kind));
 	/** The summary's paragraphs. One entry on every day published before
 	 * 2026-09-17 and on every short summary written since, so this draws exactly
 	 * what a single `<p>` drew before it existed. */
@@ -169,10 +169,9 @@
 
 				<span class="source">
 					{item.source_name}
-					<!-- Only where the speaker has something to gain. A reporter who
-					     checked and a ministry announcing its own policy were arriving
-					     in the same typeface. -->
-					{#if kindCopy.showOnItem}<span class="kind">{kindCopy.label}</span>{/if}
+					{#if kindLabel}
+						<span class="article-kind"><span aria-hidden="true">&middot;&nbsp;</span>{kindLabel}</span>
+					{/if}
 				</span>
 
 				{#if day}
@@ -335,7 +334,7 @@
 		color: var(--color-text-secondary);
 	}
 
-	.kind,
+	.article-kind,
 	.when {
 		color: var(--color-text-tertiary);
 	}

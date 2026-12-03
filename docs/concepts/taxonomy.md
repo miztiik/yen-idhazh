@@ -1,10 +1,10 @@
 # Taxonomy
 
-Source kinds and authority tiers are separate from article labels. Their
+Source authority tiers are separate from article labels. Their
 configuration and history rules live in
 [../architecture/sources/source-classification.md](../architecture/sources/source-classification.md).
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-03
 
 The words this project puts on a story, and which word answers which question.
 
@@ -133,9 +133,8 @@ state this vocabulary spent weeks in.
 `Taxonomy.definition_block()` renders the desk, lens, and event sentences.
 [Digest classification](../architecture/summarize/prompt.md#two-prefix-cached-turns-separate-summary-prose-from-visual-planning)
 uses this file for the allowed labels and the short stance questions.
-`Taxonomy.stance_gate_opens(article_kind, source_kind)` reads
-`opens_stance_gate` and `stance_gate_source_kinds` directly from
-`article_kinds` so gating policy stays config-driven.
+`Taxonomy.stance_gate_opens(article_kind)` reads `opens_stance_gate` on the
+active entry in `article_kinds`. No feed or publisher label participates.
 
 **Two bounds, and both have a reason rather than a taste behind them.**
 

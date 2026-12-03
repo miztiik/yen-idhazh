@@ -52,7 +52,6 @@ const COMMITTED_FIELDS: readonly string[] = [
 	'visual',
 	'source_name',
 	'source_id',
-	'source_kind',
 	'source_url',
 	'published_at',
 	'also_covered_by',
@@ -95,7 +94,6 @@ function committedItem(id: string, extra: Record<string, unknown>): Record<strin
 		visual: null,
 		source_name: 'Test',
 		source_id: 'test',
-		source_kind: 'reporting',
 		source_url: `https://example.test/${id}`,
 		published_at: '2026-08-23T14:05:00Z',
 		also_covered_by: [],
@@ -110,7 +108,10 @@ function committedItem(id: string, extra: Record<string, unknown>): Record<strin
 const LEGACY = JSON.stringify({
 	version: '2026-08-23T18:48',
 	date: '2026-08-23',
-	items: [committedItem('ai-0001', {}), committedItem('ai-0002', {})]
+	items: [
+		committedItem('ai-0001', { source_kind: 'reporting' }),
+		committedItem('ai-0002', { source_kind: 'government' })
+	]
 });
 
 /** A day published since, carrying all five - including the one pairing that
@@ -158,7 +159,7 @@ test('every day serves the shape the contract names', () => {
 	const [legacy, current] = DAYS as [Day, Day];
 	for (const item of legacy.committed.items) {
 		expect(Object.keys(item).sort(), 'the older fixture is not the older shape').toEqual(
-			[...COMMITTED_FIELDS].sort()
+			[...COMMITTED_FIELDS, 'source_kind'].sort()
 		);
 	}
 	for (const item of current.committed.items) {

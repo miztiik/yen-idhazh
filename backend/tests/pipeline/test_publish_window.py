@@ -190,19 +190,11 @@ def stage_visual_payloads(run_plan: RunPlan, items_dir: Path, *, text: str) -> N
         )
 
 
-def test_a_retired_feed_still_labels_the_items_it_published() -> None:
-    """Splitting the feed lists must not cost an older item its name or its kind.
-
-    A published item carries a `source_id` forever, and a feed can retire
-    between the plan and the assemble of the same day - four times more often
-    once the schedule moves to every six hours. Both label maps read the union,
-    so the maps that would otherwise fall back to the raw slug and to
-    `reporting` never get the chance.
-
-    The fallback is the failure: publishing an announcement as reporting is the
-    one thing `kind` was added to prevent.
-    """
-    sources = config.load(CONFIG_DIR).sources.model_copy(
+def test_a_retired_feed_still_identifies_its_publisher() -> None:
+    """A feed retiring between planning and assembly keeps its publisher identity."""
+    catalog = config.load(CONFIG_DIR).sources
+    publisher = catalog.publishers[0]
+    sources = catalog.model_copy(
         update={
             "feeds": [],
             "retired": [
@@ -212,7 +204,7 @@ def test_a_retired_feed_still_labels_the_items_it_published() -> None:
                     title="Defunct Daily",
                     url="https://defunct.example.com/rss",
                     tier=1,
-                    kind="announcement",
+                    publisher_id=publisher.id,
                     status=LifecycleStatus.RETIRED,
                     retired_on="2026-07-04",
                     weight=0.0,
@@ -221,7 +213,7 @@ def test_a_retired_feed_still_labels_the_items_it_published() -> None:
         }
     )
     assert assemble.source_names(sources)["defunct-daily"] == "Defunct Daily"
-    assert assemble.source_kinds(sources)["defunct-daily"] == "announcement"
+    assert assemble.source_publishers(sources)["defunct-daily"] == publisher.id
 
 
 def test_abstract_items_publish_a_sentence_not_a_badge() -> None:
@@ -230,7 +222,6 @@ def test_abstract_items_publish_a_sentence_not_a_badge() -> None:
         summary=summary(),
         band=row().band,
         source_name="NBER",
-        source_kind="research",
         run_n=1,
     )
 
@@ -247,7 +238,6 @@ def test_truncated_items_publish_the_partial_read_sentence() -> None:
         summary=summary(),
         band=row().band,
         source_name="Example Lab",
-        source_kind="reporting",
         run_n=1,
     )
 
@@ -273,7 +263,6 @@ def test_the_published_item_carries_the_plan_rows_own_ranking_signal() -> None:
         summary=summary(),
         band=row().band,
         source_name="Example Lab",
-        source_kind="reporting",
         run_n=1,
         planned=planned,
     )
@@ -292,7 +281,6 @@ def test_an_item_built_without_a_plan_row_publishes_no_signal_at_all() -> None:
         summary=summary(),
         band=row().band,
         source_name="Example Lab",
-        source_kind="reporting",
         run_n=1,
     )
 

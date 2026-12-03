@@ -98,11 +98,6 @@ def classification_taxonomy() -> dict[str, object]:
             {"id": "retired", "status": "retired", "definition": ""},
         ],
         "events": [{"id": "event", "display_name": "Event", "definition": "An event."}],
-        "source_kinds": [
-            {"id": "reporting", "display_name": "Reporting"},
-            {"id": "research", "display_name": "Research"},
-            {"id": "old", "display_name": "Old kind", "status": "retired"},
-        ],
     }
 
 
@@ -922,7 +917,7 @@ class ClassificationTests(unittest.TestCase):
         taxonomy = classification_taxonomy()
         before = json.dumps(taxonomy)
         tasks = read_classification_tasks(default_classification_tasks(taxonomy))
-        self.assertEqual(list(tasks), ["vertical", "desk", "lenses", "source_kind"])
+        self.assertEqual(list(tasks), ["vertical", "desk", "lenses"])
         self.assertEqual(
             tasks["desk"],
             {"labels": {"second": "Second desk.", "first": "First desk."}, "multi_label": False},
@@ -930,15 +925,8 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(tasks["vertical"], tasks["desk"])
         self.assertEqual(list(read_object(tasks["lenses"]["labels"])), ["lens-a", "lens-b"])
         self.assertTrue(tasks["lenses"]["multi_label"])
-        self.assertEqual(
-            tasks["source_kind"],
-            {
-                "labels": {"reporting": "Reporting", "research": "Research"},
-                "multi_label": False,
-            },
-        )
         self.assertEqual(json.dumps(taxonomy), before)
-        for field in ("verticals", "lenses", "source_kinds"):
+        for field in ("verticals", "lenses"):
             empty = {**taxonomy, field: []}
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "no active labels"):
                 default_classification_tasks(empty)

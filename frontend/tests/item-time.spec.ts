@@ -27,7 +27,6 @@ function story(id: string, at: string | null, source: string | null): DigestItem
         source_url: `https://example.test/${id}`,
         source_id: 'test',
         source_name: 'Test',
-        source_kind: 'reporting',
         published_at: at,
         time_source: source,
         summary: id,

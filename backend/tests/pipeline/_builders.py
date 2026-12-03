@@ -386,7 +386,6 @@ def digest_item(run_n: int = 1):  # type: ignore[no-untyped-def]
         summary=summary(),
         band=row().band,
         source_name="Example Lab",
-        source_kind="announcement",
         run_n=run_n,
     )
     return built.model_copy(

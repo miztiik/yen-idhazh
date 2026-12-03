@@ -445,7 +445,6 @@ def targets(args: argparse.Namespace, settings: config.Settings) -> list[FeedDef
                 title=url,
                 url=url,
                 tier=settings.taxonomy.entity_tier_default(),
-                kind=settings.taxonomy.source_kind_default(),
             )
             for url in args.url
         ]

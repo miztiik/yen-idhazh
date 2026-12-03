@@ -31,7 +31,6 @@ from idhazh.contracts.base import (
 from idhazh.contracts.taxonomy import (
     Lifecycled,
     LifecycleStatus,
-    SourceKind,
     SourceTier,
 )
 
@@ -48,10 +47,6 @@ class FeedDef(Lifecycled):
     title: str = Field(min_length=1)
     url: Url
     tier: SourceTier
-    kind: SourceKind = Field(
-        default="reporting",
-        description="Who is speaking. A reader needs this before they will share an item.",
-    )
     publisher_id: Slug | None = None
     retirement_reason: str | None = Field(
         default=None,
@@ -120,8 +115,8 @@ class Sources(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-03",
-            change="Remove feed-level form from active and retired feeds.",
-            why="The extracted page, not its feed, supplies evidence of form.",
+            change="Remove feed-level form and kind from active and retired feeds.",
+            why="The page supplies both observations; a feed identifies the source.",
         ),
         ChangelogEntry(
             version="2026-10-24T21:12:25",
@@ -159,11 +154,9 @@ class Sources(Contract):
         """Every feed this project has ever read, live or retired.
 
         A published item carries a `source_id`, and that id has to resolve to a
-        title and a kind long after the feed stopped being read - when an older
-        run is re-assembled, or when a source is retired between the plan and
-        the assemble of the same day. Reading `feeds` alone would put the raw
-        slug on the page and silently relabel an announcement as reporting,
-        which is the one thing `kind` exists to prevent.
+        title and reviewed publisher long after the feed stopped being read -
+        when an older run is re-assembled, or when a source is retired between
+        planning and assembly of the same day.
         """
         return [*self.feeds, *self.retired]
 
