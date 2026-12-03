@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-03
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -524,11 +524,13 @@ How a run uses them:
 
 The plan-time guard counts them. The busiest runner judges
 `ceil(draw / runners) + ceil(known-answer pairs / runners)` pairs. With 150 drawn pairs
-and eight known-answer pairs on eight runners, that is 19 + 1 = 20 pairs. The guard still
-uses 110.98 seconds per pair from the earlier benchmark: an estimate of 2,220 seconds
-against the [Council work window](llm-council.md#the-clock-a-unit-stops-on-and-the-upload-that-runs-either-way),
-not a measurement of current Qwen fit. A file that does not load stops the night in
-the planning job, before any runner restores its weights.
+and eight known-answer pairs on eight runners, that is 19 + 1 = 20 pairs. The guard
+checks that worst-shard count against `SECONDS_A_JUDGED_PAIR` in
+`backend/idhazh/similarity/budget.py` and the
+[Council work window](llm-council.md#the-clock-a-unit-stops-on-and-the-upload-that-runs-either-way);
+check live `pair-verdicts` `decode_seconds` and `task-performance` whenever the judge
+preset changes. A file that does not load stops the night in the planning job, before
+any runner restores its weights.
 
 The judge had never answered UNCLEAR on a real pair when the original set was chosen
 (2026-11-17). The aggregate agreement can move across revisions just because the case
@@ -1127,7 +1129,7 @@ Each is left out on purpose. None is a gap to fill unasked.
 | Using a judge threshold to decide what publishes | The site groups stories at its [separate configured floor](autotune-content-similarity.md#the-score-and-the-figure-veto) while the judge tracks the evidence, so the two can disagree | A request naming which threshold the site follows and which mistake costs more, merging two stories or publishing a duplicate; then a plan |
 | A trend of threshold moves or known-answer results | Read the full threshold history and known-answer records in Data explorer. [Judgement](console.md#judgement-draws-the-published-merges-and-the-holdout-labels) shows known-answer results for the selected digest. | A request naming the question a trend would answer; then a design consult |
 | Remembering judged pairs from earlier nights | A pair drawn again is judged again. In the old design's 14 nights, none of the 767 pairs that held a story of the night's own day had been judged on an earlier night | Repeats counted by `pair_key` over the first 10 nights of `pair-verdicts`. A bounded read of two nights plus a match on the meaning stamp prices it ([the reason](autotune-content-similarity.md#design-rationale)) |
-| Re-measuring the seconds a pair is budgeted at (`SECONDS_A_JUDGED_PAIR`) | The [fit check](#the-known-answer-pairs) still uses a different model's measured cost | 14 nights of `decode_seconds_total` in `threshold-history` ([the reading](../../reference/benchmarks/what-a-judge-pair-costs.md#how-to-take-this-reading-again)) |
+| Re-measuring the seconds a pair is budgeted at (`SECONDS_A_JUDGED_PAIR`) | The [fit check](#the-known-answer-pairs) uses a fixed planning constant in `budget.py` rather than live per-model timings | Read recent `decode_seconds` from `pair-verdicts` and `task-performance` ([pipeline-cost.md](../../reference/pipeline-cost.md#what-a-work-shard-costs)) |
 | Dating the other config files | A night's rows name the judge's own two files and no other tuning | A plan that gives every config file a `version` and a bump rule ([the rule so far](../../concepts/config.md#judge-config-files-carry-a-revision-date)) |
 
 Three more are stated with their reasons under [Design rationale](#design-rationale): reacting
