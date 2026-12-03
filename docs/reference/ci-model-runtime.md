@@ -1,6 +1,6 @@
 # The model on a runner
 
-**Last Updated**: 2026-11-13
+**Last Updated**: 2026-12-03
 
 How a job gets the inference runtime and the weights, and how it proves it got
 the ones it asked for. Every value here is exact: a pin, a cache key, a digest,
@@ -212,7 +212,8 @@ document and the application-level model-reference tests. **The shared runtime
 is the boundary**, because the download is a program now and a workflow that
 calls it names no host.
 
-The production entry is **5.68 GB** (`5,680,522,464` bytes).
+The declared weight size is read from `byte_count` in the active model file
+named by `config/idhazh.json` (`models_file`).
 
 ### The digest settles the bytes, and the declared size settles the document
 

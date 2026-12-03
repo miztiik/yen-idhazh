@@ -1,6 +1,6 @@
 # What the renormalised margin rule changes, 2026-09-21
 
-**Last Updated**: 2026-09-21
+**Last Updated**: 2026-12-03
 Living, one question one answer. The readings below were taken on one day and
 the date is in the title; a re-run of this measurement REPLACES this page and
 moves **Last Updated**, and git history holds what it said.
@@ -77,29 +77,17 @@ vocabulary offered one, and on the reply measured here it did exactly that.
 
 ## What this cannot settle
 
-**How far the two readings differ across the 82 rows.** The rows carry
-`first_token_probabilities` empty - the column was added on 2026-09-21 and the
-judge that fills it landed after those rows were judged - so there is no window
-on those rows to re-read, and one reply is not a distribution. **The instrument
-that could answer it is a re-judge of the same 82 pairs, priced at 82 x 94.53 s
-= 2.15 h on the judging runner.** The rows are deleted with their ledger, so that
-re-judge can no longer be run, and the question stays open until the live judge's own
-readings answer it. Nothing on this page should be read as a claim
-about the population.
+**How far the two readings differ across the historical rows.** Those rows
+carried `first_token_probabilities` empty and were retired with their earlier
+ledger, so the distribution of margin differences comes from live `pair-verdicts`
+rows rather than a historical replay.
 
-**Whether a reasoned verdict is a better verdict.** Not measured, and not
-estimated either. The plumbing for a reasoning span in front of the answer ships
-here behind a config entry that no committed file declares, and it stays shut
-until a replay says otherwise. **That replay is priced rather than guessed**:
-82 pairs at the measured 94.53 s a pair is 2.15 h for the cold setup, and the
-thinking setup at the measured 11.18 tokens a second is about 5.4 h at an
-estimated 800 reasoning tokens a call and about 8.3 h at 1,500 - past the 6 h
-job ceiling on one job, so it runs as a matrix on the council's own workflow.
-The 800 and the 1,500 are estimates and the measurement that would replace them
-is the run itself.
+**Whether a reasoned verdict is a better verdict.** Measure reasoning cost and
+accuracy directly on the active judge preset through the Council workflow and
+holdout verdicts rather than scaling from retired model timings.
 
-**What a margin THRESHOLD should be.** That is a reading over a judge's own
-replies under the new rule, and no such population exists yet.
+**What a margin THRESHOLD should be.** That is a reading over the active judge's
+own replies under the renormalised rule.
 
 ## See also
 

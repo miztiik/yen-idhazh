@@ -1,6 +1,6 @@
 # What the truncation cap costs
 
-**Last Updated**: 2026-11-17
+**Last Updated**: 2026-12-03
 The truncation cap removes words from an article before the model ever reads
 them, and nothing about a published summary says it happened. The console says
 it in four places across three routes, and this page is what each of them is
@@ -187,6 +187,5 @@ mismatch renames a persisted field.
 
 - [console.md](console.md) - the console index: the two questions every panel names, the five routes, the standing band and the shared window.
 - [../summarize/prompt.md](../summarize/prompt.md) - where the cap is applied, and what it is protecting.
-- [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md) - what the cap bites on, measured.
-- [../../reference/benchmarks/how-often-the-truncation-cap-bites.md](../../reference/benchmarks/how-often-the-truncation-cap-bites.md) - the run that priced how often it fires.
+- [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md) - current runtime cost methodology.
 - [../../concepts/summary-metrics.md](../../concepts/summary-metrics.md) - `truncation_flagged` and what one number about one summary can and cannot see.

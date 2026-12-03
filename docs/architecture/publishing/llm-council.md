@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-03
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -19,17 +19,15 @@ the room, and that judge is the one case being heard in it today.
 ## It is a separate workflow because of the budget, not the schedule
 
 At the same-story draw's cap of 150 pairs, judging both orders takes 300
-readings. An [earlier benchmark](../../reference/benchmarks/what-a-judge-pair-costs.md)
-put a serial draw at 3 hours 56 minutes at the measured average pair cost,
-longer than the work window of 175 minutes at the time. It does not measure the
-current Qwen preset.
+model calls. Running a full nightly draw serially inside a single job risks
+exhausting a worker window, so judging runs as its own sharded workflow.
 
-**The same draw is split across eight shards instead of four.** When Qwen
-shards missed their work deadline, widening the split reduced the largest
-share of the full draw from 38 to 19 pairs without changing the model, draw,
-or then-current 200-minute job limit. It costs up to four more runner starts
-per date. This reduces the work per shard; it does not guarantee that Qwen finishes within
-the window. The [inference timeout](how-the-content-similarity-judge-follows-its-thresholds.md#design-rationale)
+**The draw is split across eight shards.** Splitting 150 pairs across eight
+runners caps each shard's draw share at 19 pairs plus its share of known-answer
+checks, trading runner starts for per-shard wall-clock headroom independently
+of which judge preset is selected. Read current per-pair and per-shard timings
+from `pair-verdicts` and `task-performance` ([../../reference/pipeline-cost.md](../../reference/pipeline-cost.md#what-a-work-shard-costs)).
+The [inference timeout](how-the-content-similarity-judge-follows-its-thresholds.md#design-rationale)
 is a separate per-request clock.
 
 ### Design rationale: planning and collection keep separate total deadlines
