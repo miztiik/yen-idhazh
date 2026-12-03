@@ -408,15 +408,43 @@ test('a story no group holds, and a story naming an anchor this day lost, are na
 test('one outlet running a story twice is named once, by its stronger piece', () => {
 	// `also_covered_by` counts mastheads. A stack naming pieces would print
 	// three newsrooms under a sentence saying two.
+	const found = stacks(
+		grouped([
+			['ai-01', 'Alpha', 0.9],
+			['ai-02', 'Beta', 0.4],
+			['ai-03', 'Beta', 0.8]
+		])
+	);
+	expect(found['ai-01']).toEqual(['Beta@ai-03']);
+	expect(found['ai-03']).toEqual(['Alpha@ai-01', 'Beta@ai-02']);
+});
+
+test('a same-outlet fold stays reachable and never displaces other outlets', () => {
 	expect(
 		stacks(
 			grouped([
 				['ai-01', 'Alpha', 0.9],
-				['ai-02', 'Beta', 0.4],
-				['ai-03', 'Beta', 0.8]
+				['ai-02', 'Alpha', 0.7]
+			])
+		)
+	).toEqual({
+		'ai-01': ['Alpha@ai-02'],
+		'ai-02': ['Alpha@ai-01']
+	});
+
+	// Three other outlets fill COVERAGE_NAMES_MAX ahead of the same-outlet fold,
+	// even when the same-outlet piece has a higher rank_score.
+	expect(
+		stacks(
+			grouped([
+				['ai-01', 'Alpha', 0.9],
+				['ai-02', 'Alpha', 0.85],
+				['ai-03', 'Beta', 0.8],
+				['ai-04', 'Gamma', 0.7],
+				['ai-05', 'Delta', 0.6]
 			])
 		)['ai-01']
-	).toEqual(['Beta@ai-03']);
+	).toEqual(['Beta@ai-03', 'Gamma@ai-04', 'Delta@ai-05']);
 });
 
 test('the stack stops at the cap, and an unscored or tied story is ordered last', () => {

@@ -108,10 +108,10 @@ def coverage_names(items: Sequence[Mapping[str, Any]]) -> dict[str, list[dict[st
     published before the names existed, where a new field on `DigestDay` would
     give them an empty list until the day was rebuilt, which never happens.
 
-    One entry per OTHER OUTLET, never one per member: `also_covered_by` counts
-    mastheads, so a list that counted pieces would print a longer stack than the
-    sentence beside it admits to. The outlet's strongest piece is the one linked,
-    because that is the telling of the story we would rather the reader opened.
+    One entry per outlet, strongest piece first. Other outlets are listed ahead
+    of the item's own outlet so cross-source corroboration never loses a capped
+    slot to a same-publisher fold, while a same-publisher group still links its
+    folded piece so nothing disappears behind an empty stack.
 
     Ordered by `rank_score`, strongest first, with an unscored piece last and
     `item_id` breaking every tie - a total order, so the projector in the other
@@ -148,16 +148,23 @@ def coverage_names(items: Sequence[Mapping[str, Any]]) -> dict[str, list[dict[st
             continue
         ranked = sorted(members, key=strength)
         for item in members:
+            item_id = item.get("item_id")
             mine = item.get("source_name")
             seen: set[str] = set()
-            names: list[dict[str, Any]] = []
+            other_outlets: list[dict[str, Any]] = []
+            same_outlet: list[dict[str, Any]] = []
             for other in ranked:
+                other_id = other.get("item_id")
                 outlet = other.get("source_name")
-                if not isinstance(outlet, str) or outlet == mine or outlet in seen:
+                if other_id == item_id or not isinstance(outlet, str) or outlet in seen:
                     continue
                 seen.add(outlet)
-                names.append({"source_name": outlet, "item_id": other.get("item_id")})
-            covered[str(item.get("item_id"))] = names[:COVERAGE_NAMES_MAX]
+                entry = {"source_name": outlet, "item_id": other_id}
+                if outlet == mine:
+                    same_outlet.append(entry)
+                else:
+                    other_outlets.append(entry)
+            covered[str(item_id)] = (other_outlets + same_outlet)[:COVERAGE_NAMES_MAX]
     return covered
 
 
