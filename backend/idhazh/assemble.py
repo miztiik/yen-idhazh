@@ -774,7 +774,6 @@ class _Cluster:
     members: tuple[str, ...]
     centroid_sum: array[float]
     centroid_norm: float
-    outlets: frozenset[str]
     has_today: bool
     strength_order: _StrengthOrder
     title_centroid_sum: array[float] | None = None
@@ -788,7 +787,6 @@ class _Cluster:
             members=(item_id,),
             centroid_sum=array("d", day.unit_vectors[item_id]),
             centroid_norm=1.0,
-            outlets=frozenset((outlet_of(held),)),
             has_today=is_today,
             strength_order=_strength_order(held),
             title_centroid_sum=array("d", title_vector) if title_vector is not None else None,
@@ -823,7 +821,6 @@ class _Cluster:
             members=self.members + other.members,
             centroid_sum=combined_sum,
             centroid_norm=combined_norm,
-            outlets=self.outlets | other.outlets,
             has_today=self.has_today or other.has_today,
             strength_order=min(self.strength_order, other.strength_order),
             title_centroid_sum=combined_title_sum,
@@ -840,22 +837,20 @@ def _evaluate_merge(
 ) -> float | None:
     """Score a candidate cluster merge, or return None if any guard refuses it.
 
-    Merges require at least two distinct mastheads, at least one item from
-    today, no hard veto on any cross-pair, and one of three similarity paths:
-    all cross-pairs matching by reduced headline (1.0), any cross-pair matching
-    by reduced headline with centroid >= match_member_median_min and every
-    cross-pair >= effective guard floor, or centroid >= floor_min with median
-    cross-pair score >= match_member_median_min and every cross-pair >=
-    effective guard floor. When `use_title_vectors` is enabled and every member
-    in both clusters carries a title vector, merges with full centroid <
-    veto_full_ceiling and title centroid < veto_title_below are refused, and
-    the hard pairwise floor relaxes from guard_member_min to relax_member_min
-    when title centroid >= match_title_centroid_min and every cross-pair title
-    cosine >= guard_title_pair_min.
+    Merges require at least one item from today, no hard veto on any
+    cross-pair, and one of three similarity paths: all cross-pairs matching by
+    reduced headline (1.0), any cross-pair matching by reduced headline with
+    centroid >= match_member_median_min and every cross-pair >= effective guard
+    floor, or centroid >= floor_min with median cross-pair score >=
+    match_member_median_min and every cross-pair >= effective guard floor. When
+    `use_title_vectors` is enabled and every member in both clusters carries a
+    title vector, merges with full centroid < veto_full_ceiling and title
+    centroid < veto_title_below are refused, and the hard pairwise floor
+    relaxes from guard_member_min to relax_member_min when title centroid >=
+    match_title_centroid_min and every cross-pair title cosine >=
+    guard_title_pair_min.
     """
     if not (left.has_today or right.has_today):
-        return None
-    if len(left.outlets | right.outlets) < 2:
         return None
 
     knobs = day.knobs
@@ -1230,21 +1225,21 @@ def collapse_same_story(
     `use_title_vectors` is enabled and `title_vectors` supplies a vector for
     the item). A max-heap merges the single highest-scoring valid cluster pair
     at each step (breaking ties deterministically by lowest `_strength_order`
-    pair). A merge between clusters `(A, B)` requires at least two distinct
-    mastheads, at least one item from today, no hard veto on any cross-pair,
-    and one of: every cross-pair matching by reduced headline; at least one
-    cross-pair matching by reduced headline with centroid `>= match_member_median_min`
-    and every cross-pair clearing the effective guard floor; or centroid
-    `>= floor_min`, median cross-pair score `>= match_member_median_min`, and
-    every cross-pair clearing the effective guard floor. When every member in
-    both clusters carries a title vector and `use_title_vectors` is enabled, a
-    merge with full centroid `< veto_full_ceiling` and title centroid
-    `< veto_title_below` is refused, while a title centroid
-    `>= match_title_centroid_min` with every cross-pair title cosine
-    `>= guard_title_pair_min` relaxes the pairwise guard floor from
-    `guard_member_min` to `relax_member_min`. Setting `use_title_vectors` to
-    false reverts to full-vector agglomerative clustering, and setting all
-    three full floors equal restores strict all-pairs merging.
+    pair). A merge between clusters `(A, B)` requires at least one item from
+    today, no hard veto on any cross-pair, and one of: every cross-pair
+    matching by reduced headline; at least one cross-pair matching by reduced
+    headline with centroid `>= match_member_median_min` and every cross-pair
+    clearing the effective guard floor; or centroid `>= floor_min`, median
+    cross-pair score `>= match_member_median_min`, and every cross-pair
+    clearing the effective guard floor. When every member in both clusters
+    carries a title vector and `use_title_vectors` is enabled, a merge with
+    full centroid `< veto_full_ceiling` and title centroid `< veto_title_below`
+    is refused, while a title centroid `>= match_title_centroid_min` with every
+    cross-pair title cosine `>= guard_title_pair_min` relaxes the pairwise
+    guard floor from `guard_member_min` to `relax_member_min`. Setting
+    `use_title_vectors` to false reverts to full-vector agglomerative
+    clustering, and setting all three full floors equal restores strict
+    all-pairs merging.
 
     The headline is the load-bearing evidence rather than the vector: the
     vector is built from `title. summary`, the summary is our own prose about
@@ -1268,17 +1263,14 @@ def collapse_same_story(
     grouped, because a published null that becomes a number is a wider claim
     than this pass is allowed to make.
 
-    **A group is always across sources**, so `also_covered_by` is 1 or more on
-    every grouped item and 0 on every other item that carries a vector. One
-    outlet publishing twice is a different problem with a different control
-    (`collect.max_source_share_per_day`), and grouping it would buy the reader
-    nothing - the sentence on the survivor is the one it already had - while
-    still costing a story. It is also where the encoder is least trustworthy:
-    two press releases from one desk share their boilerplate, so the Federal
-    Reserve's June minutes and its July minutes score 0.9867 against each other
-    and are two different documents. The same holds for a headline: one desk
-    running one title on two days is a recurring slot, and the across-sources
-    rule is what keeps this pass away from it.
+    **Same-outlet articles cluster under the exact same similarity and veto
+    rules as cross-outlet articles.** `also_covered_by` still counts only other
+    distinct mastheads on this day (so a same-outlet-only group carries `0` and
+    never inflates corroboration), while folded same-outlet items stay reachable
+    through the card's link stack and cross-day same-outlet matches appear in
+    `also_ran_earlier` behind any other outlets. `cross_source_pairs` stays
+    strictly across mastheads so nightly Judge score-pool drift baselines remain
+    invariant.
 
     **The window is what lets it reach past midnight, and what bounds the read.**
     A story that breaks at 23:00 and is picked up at 07:00 is one story, and a
@@ -1416,23 +1408,27 @@ def collapse_same_story(
         for position, member in enumerate(mine):
             # The anchor is this day's strongest telling and never an earlier
             # one. A card the page does not hold is a fold onto nothing.
+            mine_outlet = outlet_of(by_id[member])
             keeper[member] = None if position == 0 else mine[0]
-            covered[member] = len(outlets - {outlet_of(by_id[member])})
-            seen = {outlet_of(by_id[member])}
-            earlier_names: list[EarlierStory] = []
+            covered[member] = len(outlets - {mine_outlet})
+            seen: set[str] = set()
+            earlier_other: list[EarlierStory] = []
+            earlier_same: list[EarlierStory] = []
             for other in before:
                 outlet = outlet_of(by_id[other])
                 if outlet in seen:
                     continue
                 seen.add(outlet)
-                earlier_names.append(
-                    EarlierStory(
-                        date=str(day_of[other]),
-                        item_id=other,
-                        source_name=by_id[other].source_name,
-                    )
+                entry = EarlierStory(
+                    date=str(day_of[other]),
+                    item_id=other,
+                    source_name=by_id[other].source_name,
                 )
-            ran_earlier[member] = tuple(earlier_names[:EARLIER_OUTLETS_MAX])
+                if outlet == mine_outlet:
+                    earlier_same.append(entry)
+                else:
+                    earlier_other.append(entry)
+            ran_earlier[member] = tuple((earlier_other + earlier_same)[:EARLIER_OUTLETS_MAX])
 
     return [
         item

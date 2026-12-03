@@ -273,15 +273,17 @@ def test_the_earlier_day_comes_back_exactly_as_it_went_in() -> None:
     assert [one.model_dump_json() for one in earlier[0].items] == before
 
 
-def test_one_outlet_picking_up_its_own_story_is_not_a_group() -> None:
-    """The across-outlets rule holds across days too, and it has to.
+def test_one_outlet_picking_up_its_own_story_names_the_earlier_piece() -> None:
+    """Same-outlet cross-day matches link to the earlier piece without inflating today's count.
 
-    One desk running one story on two days is a follow-up slot, which is the
-    shape this pass is least able to tell from a recurrence.
+    Today's item keeps its own card and `also_covered_by` stays 0, while
+    `also_ran_earlier` links back to the earlier piece from the same outlet.
+    Other outlets precede the item's own outlet when both matched earlier.
     """
     yesterday = item("world-01", source="wire", score=9.0, when="2026-08-30T22:00:00Z")
+    yesterday_other = item("world-03", source="paper", score=4.0, when="2026-08-30T21:00:00Z")
     today = item("world-02", source="wire", score=1.0, when="2026-08-31T04:00:00Z")
-    stamped = collapse_same_story(
+    solo = collapse_same_story(
         [today],
         block({"world-02": unit(0)}),
         same_story=at(0.9),
@@ -292,8 +294,26 @@ def test_one_outlet_picking_up_its_own_story_is_not_a_group() -> None:
             )
         ],
     )
+    assert solo[0].same_story_as is None
+    assert solo[0].also_covered_by == 0
+    assert [(one.date, one.item_id, one.source_name) for one in solo[0].also_ran_earlier] == [
+        ("2026-08-30", "world-01", "Wire")
+    ]
 
-    assert stamped[0].also_ran_earlier == ()
+    mixed = collapse_same_story(
+        [today],
+        block({"world-02": unit(0)}),
+        same_story=at(0.9),
+        window_hours=36.0,
+        earlier=[
+            EarlierDay(
+                date="2026-08-30",
+                items=[yesterday, yesterday_other],
+                embeddings=block({"world-01": unit(0), "world-03": unit(0)}),
+            )
+        ],
+    )
+    assert [one.item_id for one in mixed[0].also_ran_earlier] == ["world-03", "world-01"]
 
 
 def test_a_story_nothing_dated_never_reaches_across_a_day() -> None:
@@ -455,23 +475,20 @@ def test_nothing_is_unpublished() -> None:
     assert len([one for one in stamped if one.same_story_as is None]) == 1
 
 
-def test_one_outlet_publishing_twice_is_not_a_group() -> None:
-    """A group is across sources, because the sentence on it is about sources.
+def test_one_outlet_publishing_twice_groups_without_inflating_other_sources() -> None:
+    """Same-outlet articles cluster under the same similarity rules as any other pair.
 
-    Grouping one outlet's second piece would buy the reader nothing - the
-    survivor's sentence is the one it already had - and still cost a story. It
-    is also where the encoder is least trustworthy: the Federal Reserve's June
-    minutes and its July minutes score 0.9867 against each other on the
-    committed 2026-08-25 day and are two different documents.
+    The stronger piece stays as anchor and the second folds behind it while
+    `also_covered_by` stays 0 because no second outlet corroborated the story.
     """
     items = [item("world-01", source="wire", score=1.0), item("world-02", source="wire", score=9.0)]
     stamped = collapse_same_story(
         items, block({"world-01": unit(0), "world-02": unit(0)}), same_story=at(0.9)
     )
 
-    assert groups_of(stamped) == {}
+    assert groups_of(stamped) == {"world-02": ["world-01"]}
     assert [one.also_covered_by for one in stamped] == [0, 0]
-    assert [one.same_story_as for one in stamped] == [None, None]
+    assert [one.same_story_as for one in stamped] == ["world-02", None]
 
 
 def test_a_group_never_chains_through_its_middle() -> None:
@@ -595,14 +612,8 @@ def test_a_headline_does_not_chain_a_group_through_its_middle() -> None:
     assert [one.also_covered_by for one in stamped] == [1, 1, 0]
 
 
-def test_one_outlet_running_one_headline_twice_is_still_not_a_group() -> None:
-    """The across-sources rule holds over the new way in as well.
-
-    One desk running one title on two days is a recurring slot, not a story
-    covered twice. Over the twenty-five committed days, twelve of the 9,333
-    (source, headline) pairs repeat across days, and two of them are an
-    extraction failure the summariser titled.
-    """
+def test_one_outlet_running_one_headline_twice_groups_with_zero_other_sources() -> None:
+    """Matching reduced headlines fold same-outlet repeats too, while keeping count at 0."""
     items = [
         item("world-01", source="wire", score=1.0, title="Markets wrap"),
         item("world-02", source="wire", score=9.0, title="Markets wrap"),
@@ -613,7 +624,7 @@ def test_one_outlet_running_one_headline_twice_is_still_not_a_group() -> None:
         same_story=at(0.94),
     )
 
-    assert groups_of(stamped) == {}
+    assert groups_of(stamped) == {"world-02": ["world-01"]}
     assert [one.also_covered_by for one in stamped] == [0, 0]
 
 
@@ -669,14 +680,12 @@ def test_two_desks_printing_different_figures_are_two_groups() -> None:
     assert [one.also_covered_by for one in stamped] == [0, 0]
 
 
-def test_one_outlet_on_two_of_its_own_feeds_is_not_a_group() -> None:
-    """A feed is not a source. Measured defect, 2026-09-14.
+def test_one_outlet_on_two_of_its_own_feeds_groups_without_inflating_other_sources() -> None:
+    """A feed is not a second source even when two feeds from one newsroom fold together.
 
-    Four of our feeds are CGTN and two are The Straits Times. The rule used to
-    compare `source_id`, which is the feed, so one newsroom counted as two
-    sources and the card printed a corroboration the reader did not have: 3 of
-    the 43 groups on the committed days were CGTN grouped with CGTN. The
-    headlines here are identical, so only the outlet rule can refuse this.
+    Four of our feeds are CGTN and two are The Straits Times. Comparing masthead
+    (`source_name`) keeps `also_covered_by` at 0 when one newsroom runs the same
+    story on two of its own feeds, while still collapsing the duplicate card.
     """
     items = [
         item(
@@ -700,7 +709,7 @@ def test_one_outlet_on_two_of_its_own_feeds_is_not_a_group() -> None:
         same_story=at(committed_threshold()),
     )
 
-    assert groups_of(stamped) == {}
+    assert groups_of(stamped) == {"world-02": ["world-01"]}
     assert [one.also_covered_by for one in stamped] == [0, 0]
 
 
