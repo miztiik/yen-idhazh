@@ -15,6 +15,7 @@ export async function measureWorkflowMachineTask(input: Omit<
   Parameters<typeof captureWorkflowHostFingerprint>[0], "origin"
 > & { run: ServerRun; registryPath: string; memory: string | undefined }, plan: (measure?: MeasurePlannerRequest) => Promise<void>) {
   let planned: Promise<void> | undefined;
+  const startPlan = (measure?: MeasurePlannerRequest) => planned ??= Promise.resolve().then(() => plan(measure));
   try {
     const [server, config, settings] = await Promise.all([
       loadHonoSettings(input.root, "machine"),
@@ -34,14 +35,14 @@ export async function measureWorkflowMachineTask(input: Omit<
       },
       request: async (origin, signal) => {
         const host = await captureWorkflowHostFingerprint({ ...input, origin, signal });
+        signal.throwIfAborted();
         const measure = measurePlannerTask({
           origin, directory: input.directory, identity: input.identity, config, context: input.run.context,
           hostUnitId: host.host.status === "recorded" ? host.host.files[0]?.unit_id ?? null : null,
           ...(input.signal === undefined ? {} : { workflowSignal: input.signal }),
         });
         let measurement: ReturnType<MeasurePlannerRequest> | undefined;
-        planned = plan((...args) => measurement = measure(...args));
-        try { await planned; }
+        try { await startPlan((...args) => measurement = measure(...args)); }
         finally {
           // On child exit the supervisor can return before the final measurement request settles.
           await measurement?.then(() => {}, () => {});
@@ -53,7 +54,7 @@ export async function measureWorkflowMachineTask(input: Omit<
     if (planned === undefined) {
       try { await retainWorkflowHostFailure(input, error); }
       catch (retention) { failures.push(retention); }
-      if (!input.signal?.aborted) planned = plan();
+      if (!input.signal?.aborted) startPlan();
     }
     try { await planned; }
     catch (planningFailure) { if (planningFailure !== error) failures.push(planningFailure); }
