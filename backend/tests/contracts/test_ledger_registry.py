@@ -493,7 +493,7 @@ def test_the_claimed_roots_differ_from_the_base_only_by_the_names_given() -> Non
         "digest-fragments",
         "gardener",
         "raw",
-        "run-plan",
+        "digest",
         "run-shards",
         "task-performance",
         "pages-publications",

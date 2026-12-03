@@ -61,7 +61,8 @@ from idhazh.contracts.run_manifest import (
 )
 from idhazh.contracts.run_plan import PlannedItem, RunPlan, VerticalPlan
 from idhazh.contracts.search_index import SearchIndex, SearchIndexEntry
-from idhazh.contracts.sources import SourceForm, Sources
+from idhazh.contracts.source_form import SourceForm
+from idhazh.contracts.sources import Sources
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.taxonomy import LifecycleStatus, SourceKind, Taxonomy
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind
@@ -88,7 +89,7 @@ INDEX_ROOT: Final = Path("frontend/public/assist/index")
 #: `assemble.group_identical_titles`.
 GROUP_IDENTICAL_TITLES: Final = AssembleConfig().group_identical_titles
 _UNTITLED: Final = "Untitled item"
-_ABSTRACT_NOTE: Final = "This is a summary of the paper's abstract. The full paper is a PDF."
+_ABSTRACT_NOTE: Final = "This is a summary of the source's abstract."
 _SHARE_NOTE: Final = "We could only read the first {share} percent of this page."
 #: The same fact with the scale dropped, for a page whose length before the cut is unknown.
 _TRUNCATED_NOTE: Final = "We could only read the first part of this page."

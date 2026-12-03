@@ -26,7 +26,6 @@ from idhazh.contracts.item_health import TimeSource
 from idhazh.contracts.knobs.placement import PlacementConfig
 from idhazh.contracts.knobs.ui import UiConfig
 from idhazh.contracts.run_plan import PlannedItem
-from idhazh.contracts.sources import SourceForm
 from idhazh.contracts.taxonomy import SourceKind, Taxonomy, VerticalDef
 from idhazh.contracts.watchlist import EntityDef, Watchlist
 from idhazh.discover import Candidate
@@ -496,7 +495,6 @@ def test_rank_carriage_outranks_a_qualifying_shared_subject_in_the_block() -> No
                 source_id=source_id,
                 vertical=vertical,
                 tier=1,
-                source_form=SourceForm.ARTICLE,
                 title=title,
                 published_at=NOW,
                 weight=feed_weight,

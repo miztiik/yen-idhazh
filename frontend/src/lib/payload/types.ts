@@ -1,7 +1,7 @@
 /** Shapes the published payload carries, mirroring `DigestDay`. */
 
 export type ConfidenceBand = 'high' | 'medium' | 'low';
-export type SourceForm = 'article' | 'abstract';
+export type SourceForm = 'article' | 'abstract' | 'unknown';
 /** Retired kind tokens are historical metadata, never reader capabilities. */
 export type VisualKind = 'chart' | 'whowhat' | 'none';
 

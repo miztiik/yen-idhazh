@@ -139,7 +139,6 @@ def test_config_only_extension_reaches_plan_publication_and_frontend(tmp_path: P
         source_id=feed.id,
         vertical=feed.vertical,
         tier=feed.tier,
-        source_form=feed.form,
         title="An independent review",
         published_at="2026-10-20T06:00:00Z",
         weight=feed.weight,

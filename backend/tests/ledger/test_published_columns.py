@@ -181,15 +181,15 @@ def test_older_file_lacking_a_newer_column_passes_and_prints(
         ], ...
     ] = (
         (
-            RunPlan, LedgerName.RUN_PLAN, "run-plan/one-day.json",
+            RunPlan, LedgerName.DIGEST_RUN_PLAN, "run-plan/one-day.json",
             "items", "authority_score", True,
         ),
         (
-            RunPlan, LedgerName.RUN_PLAN, "run-plan/one-day.json",
+            RunPlan, LedgerName.DIGEST_RUN_PLAN, "run-plan/one-day.json",
             "items", "feed_reliability", True,
         ),
         (
-            RunPlan, LedgerName.RUN_PLAN, "run-plan/one-day.json",
+            RunPlan, LedgerName.DIGEST_RUN_PLAN, "run-plan/one-day.json",
             "items", "rank_score", False,
         ),
     )
@@ -276,7 +276,7 @@ def test_f2_shared_column_with_changed_type_fails_and_prints(
     nested_tree = tmp_path / "nested-type-change"
     row = RunPlan.from_json(read_text(CONTRACT_FIXTURES_DIR / "run-plan/one-day.json"))
     (nested_file,) = ledger.persist(
-        nested_tree / "state", [row], ledger=LedgerName.RUN_PLAN,
+        nested_tree / "state", [row], ledger=LedgerName.DIGEST_RUN_PLAN,
         covers=row.date, identity=_identity(), fmt=Format.PARQUET,
     )
     columns = file_columns(RunPlan)
@@ -293,7 +293,7 @@ def test_f2_shared_column_with_changed_type_fails_and_prints(
         for column in columns
     ), schema_version="2026-01-01")
     assert published_columns.check(
-        nested_tree, [LedgerName.RUN_PLAN],
+        nested_tree, [LedgerName.DIGEST_RUN_PLAN],
     ) == 1
     assert "column=items" in capsys.readouterr().out
 

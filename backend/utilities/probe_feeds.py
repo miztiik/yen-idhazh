@@ -308,7 +308,6 @@ def _probe_article(
         canonical_url=candidate.canonical_url,
         source_id=feed.id,
         tier=feed.tier,
-        source_form=feed.form,
         vertical=feed.vertical,
         title=candidate.title,
         rank_score=0.0,

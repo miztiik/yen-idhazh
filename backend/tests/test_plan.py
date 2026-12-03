@@ -925,7 +925,7 @@ def test_the_cap_flag_reaches_the_plan_stage(
 
     written = ledger.load_days(
         tmp_path / "state",
-        LedgerName.RUN_PLAN,
+        LedgerName.DIGEST_RUN_PLAN,
         [DATE],
         model=RunPlan,
     )[0]

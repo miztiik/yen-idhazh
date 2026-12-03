@@ -377,7 +377,9 @@ only way they differ:
  from days written since.
  2. **Nothing about the page is reconstructed.** The body goes through the same
  extractor a run uses, so the source form is computed from the bytes that came
- back. This is what a rebuild from an expired `evidence-*` artifact could not
+ back and stays `unknown` when the page cannot confirm it. Harvest from saved
+ work artifacts still uses the form recorded in that `Article`. This is what
+ a rebuild from an expired `evidence-*` artifact could not
  do: `EvidenceItem` carries no `source_form`, so the user turn would be a guess,
  and a guessed turn is the failure this corpus exists to prevent.
  3. **Lengths are measured again** against the body that came back. Its current

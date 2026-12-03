@@ -1,6 +1,6 @@
 # Item Health
 
-**Last Updated**: 2026-11-18
+**Last Updated**: 2026-12-03
 
 What every planned item did on every run, where that record lives, and which
 failures count against a source. This is item-grain evidence. Feed health is
@@ -32,6 +32,12 @@ The complete column list and field descriptions belong to
 [`ItemHealthRow`](../../../backend/idhazh/contracts/item_health.py).
 `csv_columns()` derives the list from the contract; this page does not keep a
 second copy or a fixed column count. Common fields are described further down.
+
+`source_form` comes from the `Article` result, both on the worker's row and
+when Assemble rebuilds one. `unknown` is a result without enough evidence;
+null means the row has no observation. Older values remain as recorded.
+[Extraction controls](../../concepts/config/summary-length.md#what-extraction-records-and-what-it-refuses)
+define the evidence and its effect on short text.
 
 **`stage_gap_ms` is the one to watch.** It is `item_total_ms` minus every named
 stage. Unattributed time is the only column that can catch a regression in a
@@ -607,9 +613,8 @@ rather than generous: each rides on an `ok` row while its `reject_*` switch is
 false, and a signal that publishes and still counted would charge a feed for
 every story it published. `too_short` is the fourth and is NOT on the list,
 because the committed config turns its switch on: a stub it rejects never
-publishes, so charging it is charging a real failure. The outcome rule is what
-keeps that honest for a feed registered as publishing abstracts, whose short
-items still publish and so still cost it nothing.
+publishes, so charging it is charging a real failure. A complete short piece
+can publish with the same signal; its `ok` outcome still costs the feed nothing.
 
 **Charging `too_short` moves no feed that is still active, and that is the
 design rather than a gap.** Measured over the 31 days to 2026-09-24, the day the
@@ -927,20 +932,10 @@ Each of the four has a switch that closes it
 ([../../concepts/config/summary-length.md](../../concepts/config/summary-length.md)). O3 is what the DEFAULT
 says, not what the code can express, and the difference matters: a curator who
 turns one on is taking a decision O3 left them, not overriding it. **The
-committed config turns `reject_too_short` on, so in production a short body
-also stops extract**; the other three switches are still false.
-`reject_too_short` additionally never fires on a feed registered as `abstract`,
-because short is the property that feed was registered for.
-
-A rejected item fails, but the feed is still charged nothing for it.
-`counts_against_source` asks only which code is on the row, and `too_short` is
-in the neutral set, so the switch changes what the reader sees and not what the
-source scores. The neutral set holds that code because the signal used to
-publish, and with the switch on it no longer does for an ordinary feed - so the
-reason and the membership have come apart. Closing that gap would have to spare
-a feed declared `abstract`, whose row still publishes, which means reading the
-row's outcome rather than its code. Left open deliberately: it moves what source
-yield means for every code at once, and the retirement loop reads that number.
+committed config turns `reject_too_short` on**; the other three switches are
+false. The [extraction controls](../../concepts/config/summary-length.md#what-extraction-records-and-what-it-refuses)
+describe which short pieces can continue. The row preserves both the signal
+and its outcome.
 
 **`contaminated` asks the page how long its own article is, rather than asking
 for a better extractor.** An extraction that returns a publisher's front page is

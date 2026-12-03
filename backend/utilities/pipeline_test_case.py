@@ -125,7 +125,7 @@ def _file_the_plan(drawn: RunPlan, *, trial_case_dirname: str, commit: str) -> N
         ledger.persist(
             Path(ledger.STATE_DIRNAME),
             [drawn],
-            ledger=LedgerName.RUN_PLAN,
+            ledger=LedgerName.DIGEST_RUN_PLAN,
             covers=drawn.date,
             identity=WriterIdentity(
                 run_id=drawn.run_id,

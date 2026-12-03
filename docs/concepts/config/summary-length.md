@@ -1,6 +1,6 @@
 # What gets summarized
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-12-03
 
 The knobs that decide how much of an article is read, whether it is summarized
 at all, what soft conciseness guides the digest prompt carries, and which
@@ -25,37 +25,27 @@ Extraction has three shape and access control groups:
 - `extract.paywall_markers` is the fallback when JSON-LD does not declare a
  paywall.
 
-Three enforcement switches default to false: `extract.reject_not_prose`,
-`extract.reject_boilerplate` and `extract.reject_too_short`. False means record
-the signal and publish, which is Maintainer override O3. True means reject the item.
-There were two until 2026-09-17, and the third's absence was an asymmetry nobody
-chose rather than a decision anybody took.
+The `extract.reject_*` switches default to false: record the selected signal
+without rejecting. The committed `config/idhazh.json` turns `reject_too_short`
+on. It rejects short text when the page cannot show that extraction got the
+whole piece. It does not reject a confirmed complete article or abstract for
+length alone. Either outcome still records `too_short`.
 
-**The committed `config/idhazh.json` turns `reject_too_short` on.** The default
-stays false, because O3 is about the default and a fresh clone still publishes a
-short item. Turning one on is the decision O3 left a curator, not an override of
-it. What it costs, measured over the 31 days to 2026-09-24: 196 short items
-published, and 159 of them came from three hosts that are now retired. The live
-cost is the other 37 - about one card a day out of 343, from 17 feeds, none of
-them losing more than 5 over the month. Every one of those bodies held between
-35 and 59 words against `extract.min_source_words` of 60, so the card carried a headline and
-almost no article. None were on a feed declared `abstract`, so the guard below
-spared nothing; it is insurance for a feed nobody has registered yet.
-
-**`reject_too_short` carries a guard the other two do not need: it never rejects
-a feed a curator registered as `abstract`.** That feed publishes abstracts
-because a person said so, and an abstract is short by definition - rejecting one
-would delete a source on the strength of the property it was registered for.
-Measured 2026-09-17: at 34 words both forms carry `too_short`, so the declared
-form is the only thing that can tell a curator's abstract from a truncated
-article. The signal is recorded on the row either way; what the form changes is
-the consequence, never the fact. Which feeds declare that form is
-[source-lifecycle.md](source-lifecycle.md#a-curator-may-declare-a-feed-publishes-abstracts).
+Python extraction compares the sanitized full body against page evidence
+before applying the model input cap. An exact match, ignoring whitespace and
+Unicode composition, can establish `article` from JSON-LD or microdata
+`articleBody`, or from an article container whose heading matches the page
+title. An explicit JSON-LD or microdata `abstract` matching the whole body
+identifies an abstract, not a full paper. A conflicting fuller declaration,
+insufficient evidence, or a clipped download leaves form `unknown`.
+Publisher identity and word count alone establish nothing. Paywall and other
+configured quality refusals still apply. The extractor follows no links to
+full text.
 
 `extract.min_source_words` is the shortest body, in words, that stops carrying
-`too_short`. A shorter one is also recorded as `brief` on its article, which
-nothing reads. It is a plain number: nothing derives it from another setting. It
-counts the **source body**, before `extract.truncation_cap_tokens` cuts it.
+`too_short`. An accepted shorter piece is recorded as `brief` on its article.
+The floor counts the **source body**, before `extract.truncation_cap_tokens`
+cuts it. The TypeScript parser [keeps its existing quality rules](../../architecture/sources/extraction-quality.md).
 
 ## What training reads
 

@@ -40,7 +40,7 @@ article text must go only to a model process controlled by the operator
 
 | Path | What | Committed |
 | --- | --- | --- |
-| `state/raw/run-plan/<YYYY>/<MM>/<DD>/` | The day's work list, one row per run that planned it, packed later under `state/compact/run-plan/` | **yes** |
+| `state/raw/digest/run-plan/<YYYY>/<MM>/<DD>/` | The day's work list, one row per run that planned it, packed later under `state/compact/digest/run-plan/` | **yes** |
 | `backend/var/run/<date>/items/*.json` | Per-item article, summary and eval | no - gitignored |
 | `frontend/public/digest/<YYYY>/<MM>/<DD>/` | `digest.json` and `run.json` | **yes** |
 | `state/raw/summary-quality-evals/<YYYY>/<MM>/<DD>/` | One row per scored item, packed later under `state/compact/summary-quality-evals/` | **yes** |

@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-03
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -491,7 +491,7 @@ The shapes, and where each one lives once written:
 | `Sources` | `sources` | `config/sources.json` |
 | `Taxonomy` | `taxonomy` | `config/taxonomy.json` |
 | `Watchlist` | `watchlist` | `config/watchlist.json` |
-| `RunPlan` | `run-plan` | one row of `state/raw/run-plan/<YYYY>/<MM>/<DD>/`, in the raw file the plan job files through the ledger door, packed later under `state/compact/run-plan/` |
+| `RunPlan` | `run-plan` | one row of `state/raw/digest/run-plan/<YYYY>/<MM>/<DD>/`, packed under `state/compact/digest/run-plan/`; see the [cutover](state-ledgers.md#what-each-ledger-answers) |
 | `Article` | `article` | one file per item under the run directory |
 | `Summary` | `summary` | one file per item under the run directory |
 | `VisualDecision` | `visual-decision` | one file per item under the run directory |

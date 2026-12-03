@@ -352,7 +352,7 @@ def test_an_opening_only_assemble_can_publish_without_a_digest_plan(
     remote = Repository(origin, git_dir=origin)
     committed = remote.entry("main", opening.path)
     assert committed is not None and remote.blob(committed.oid) == opening.data
-    assert not ledger.raw_root(repo / "state", LedgerName.RUN_PLAN).exists()
+    assert not ledger.raw_root(repo / "state", LedgerName.DIGEST_RUN_PLAN).exists()
 
 
 def save_chart_worker_output(

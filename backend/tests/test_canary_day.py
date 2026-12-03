@@ -26,7 +26,7 @@ from idhazh.contracts.digest_day import DigestItem
 from idhazh.contracts.eval_row import ConfidenceBand, EvalRow
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.sources import SourceForm
+from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.visual import VisualType
 from idhazh.contracts.visual_data import RENDERER_VERSION, VisualData
 from utilities import build_canary_day

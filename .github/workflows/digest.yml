@@ -120,8 +120,15 @@ jobs:
           FAITH="${{ inputs.faithfulness }}"
           [ -n "$FAITH" ] || FAITH=true
           echo "day_dir=frontend/public/digest/${DATE//-//}" >> "$GITHUB_OUTPUT"
-          # The run-plan ledger's folder for this day: the plan job hands it on.
-          echo "plan_dir=state/raw/run-plan/${DATE//-//}" >> "$GITHUB_OUTPUT"
+          python - "$DATE" >> "$GITHUB_OUTPUT" <<'PY'
+          import sys
+          from pathlib import Path
+          from idhazh.contracts.ledger_name import LedgerName
+          from idhazh.ledger.paths import STATE_DIRNAME, raw_day_folder
+
+          folder = raw_day_folder(Path(STATE_DIRNAME), LedgerName.DIGEST_RUN_PLAN, sys.argv[1])
+          print(f"plan_dir={folder.as_posix()}")
+          PY
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
           echo "faithfulness=$FAITH" >> "$GITHUB_OUTPUT"
 

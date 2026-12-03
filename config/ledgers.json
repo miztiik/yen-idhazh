@@ -313,16 +313,16 @@
       ]
     },
     {
-      "name": "run-plan",
+      "name": "digest",
       "lifecycle_status": "active",
-      "description": "The ranked plan that a UTC day hands to its later pipeline stages.",
-      "onboarded": "2026-10-05",
+      "description": "The ranked plan that the digest hands to its later stages.",
+      "onboarded": "2026-12-03",
       "ledgers": [
         {
           "name": "run-plan",
           "publish_to_data_explorer": false,
           "grain": "raw-and-compact",
-          "prefix": ["run-plan"],
+          "prefix": ["digest", "run-plan"],
           "suffix": null
         }
       ]

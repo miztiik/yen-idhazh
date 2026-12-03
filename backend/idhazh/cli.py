@@ -4,7 +4,7 @@ Each stage takes a file and writes a file, which is the whole reason the
 pipeline can be sharded across disposable machines and re-run cheaply. A stage
 that only works as part of the whole is a stage nobody can debug.
 
-    idhazh plan       read feeds, rank, record      -> state/raw/run-plan/
+    idhazh plan       read feeds, rank, record      -> state/raw/digest/run-plan/
     idhazh work       fetch, extract, summarize, score -> run/<date>/items/*
     idhazh record     commit what one shard settled -> state/
     idhazh assemble   collect what finished        -> frontend/public/... + state/

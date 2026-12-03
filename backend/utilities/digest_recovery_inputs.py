@@ -20,9 +20,10 @@ from idhazh.contracts.file_envelope import Tier
 from idhazh.contracts.fingerprint import PipelineInputs
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.run_plan import RunPlan
+from idhazh.contracts.run_plan import RUN_PLAN_LAYOUT_VERSION, RunPlan
 from idhazh.contracts.summary import Summary
 from idhazh.contracts.visual_decision import PAYLOAD_SUFFIX, VisualDecision
+from idhazh.ledger.paths import STATE_DIRNAME, raw_day_folder
 from idhazh.ledger.persist import load, read_registered_envelope
 from idhazh.stages import common
 from idhazh.telemetry.record import HEALTH_SUFFIX
@@ -86,7 +87,7 @@ def select_plan(
             raise RecoveryRefusalError(RefusalReason.NON_LEDGER_PLAN_FILE, (name,))
         target = safe_file(scratch, name, exists=False)
         target.write_bytes(data)
-        envelope = read_registered_envelope(target, ledger=LedgerName.RUN_PLAN)
+        envelope = read_registered_envelope(target, ledger=LedgerName.DIGEST_RUN_PLAN)
         if Path(name).stem != str(envelope.file_id):
             raise RecoveryRefusalError(RefusalReason.PLAN_FILENAME_NOT_FILE_IDENTITY, (name,))
         if envelope.tier is not Tier.RAW:
@@ -96,6 +97,8 @@ def select_plan(
             continue
         if identity.git_sha != commit or identity.job != ServerJob.PLAN or identity.shard != 0:
             raise RecoveryRefusalError(RefusalReason.PLAN_WRITER_MISMATCH, (name,))
+        if envelope.row_schema_version < RUN_PLAN_LAYOUT_VERSION:
+            raise RecoveryRefusalError(RefusalReason.PLAN_BEFORE_LAYOUT_CUTOVER, (name,))
         # Loading validates every row as a RunPlan, which already refuses a repeated item identity.
         stored = load([target], model=RunPlan)
         if len(stored) != 1:
@@ -206,7 +209,8 @@ def restore(
     )
     if plan.items and not items:
         raise RecoveryRefusalError(RefusalReason.NO_WORKER_OUTPUT)
-    plan_path = f"state/raw/run-plan/{plan.date.replace('-', '/')}/{name}"
+    plan_folder = raw_day_folder(Path(STATE_DIRNAME), LedgerName.DIGEST_RUN_PLAN, plan.date)
+    plan_path = (plan_folder / name).as_posix()
     item_root = f"backend/var/run/{plan.date}/items"
     incoming = {
         plan_path: plans[name],
@@ -248,7 +252,7 @@ def plan_import(
     path = safe_file(repo, restored.plan_path, exists=True)
     if hashlib.sha256(path.read_bytes()).hexdigest() != restored.plan_sha256:
         raise RecoveryRefusalError(RefusalReason.RESTORED_PLAN_BYTES_CHANGED, (restored.plan_path,))
-    envelope = read_registered_envelope(path, ledger=LedgerName.RUN_PLAN)
+    envelope = read_registered_envelope(path, ledger=LedgerName.DIGEST_RUN_PLAN)
     identity = envelope.identity
     if (
         identity.run_id != f"{restored.plan.date}-{execution}"

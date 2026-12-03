@@ -401,6 +401,14 @@ def raw_root(state_dir: Path, ledger: LedgerName, *, registry: DoorRegistry | No
     )
 
 
+def raw_day_folder(
+    state_dir: Path, ledger: LedgerName, date: str, *, registry: DoorRegistry | None = None
+) -> Path:
+    """Where the registered ledger keeps one UTC day's raw files."""
+    built = raw_root(state_dir, ledger, registry=registry).joinpath(*_day_segments(date))
+    return _under_the_two_roots(state_dir, built)
+
+
 def raw_path(
     state_dir: Path,
     ledger: LedgerName,
@@ -416,10 +424,7 @@ def raw_path(
     them off one path. The suffix is the format's own, so a JSON-lines file is
     `<file_id>.json`.
     """
-    year, month, day = _day_segments(date)
-    built = raw_root(state_dir, ledger, registry=registry).joinpath(
-        year, month, day, f"{file_id}.{fmt.value}"
-    )
+    built = raw_day_folder(state_dir, ledger, date, registry=registry) / f"{file_id}.{fmt.value}"
     return _under_the_two_roots(state_dir, built)
 
 

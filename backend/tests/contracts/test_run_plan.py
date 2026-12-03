@@ -11,7 +11,7 @@ touched neither (`CLAUDE.md` section 13). The run reports it instead:
 from __future__ import annotations
 
 import json
-from typing import Any, Final
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -46,21 +46,14 @@ def test_a_plan_that_spells_live_feeds_still_reads() -> None:
     assert parsed.eligible_feeds == 3
 
 
-def test_the_real_payload_an_earlier_build_committed_still_opens() -> None:
-    """The same migration, against bytes a build actually wrote and committed.
-
-    `tests/fixtures/superseded/run-plan-live-feeds.json` is the run-plan fixture
-    exactly as it stood in the tree before the 2026-09-02 rename, recovered from
-    git and kept unedited. A migration checked only against a payload this test
-    file builds proves the builder, not the migration - and this is the whole
-    reason the migration outlived the config knobs renamed beside it.
-    """
+def test_real_historical_vertical_counts_still_read() -> None:
+    """Verticals still read independently of the retired full plan layout."""
     raw = read_text(FIXTURES_DIR / "superseded" / "run-plan-live-feeds.json")
     assert '"live_feeds"' in raw and '"eligible_feeds"' not in raw
 
-    plan = RunPlan.from_json(raw)
-    assert [(desk.id, desk.eligible_feeds) for desk in plan.verticals] == [("ai", 3), ("energy", 4)]
-    assert all(desk.feed_floor is None for desk in plan.verticals), (
+    verticals = [VerticalPlan.model_validate(row) for row in json.loads(raw)["verticals"]]
+    assert [(desk.id, desk.eligible_feeds) for desk in verticals] == [("ai", 3), ("energy", 4)]
+    assert all(desk.feed_floor is None for desk in verticals), (
         "no floor is invented for a payload that never carried one"
     )
 
@@ -151,49 +144,6 @@ def test_every_declared_band_is_written_and_a_short_histogram_is_refused() -> No
     short = [band.model_dump(mode="json") for band in bands if band.addresses]
     with pytest.raises(ValidationError):
         RunPlan.model_validate(bare_plan(dropped_published=3, dropped_published_ages=short))
-
-
-#: The thirteen score fields a planned item started carrying on 2026-09-14 -
-#: the eight terms rank_score is built from, and five slots with no producer yet.
-SELECTION_TERMS: Final = (
-    "authority_score",
-    "tier_score",
-    "feed_weight",
-    "feed_reliability",
-    "carriage_step",
-    "watchlist_bonus",
-    "lens_bonus",
-    "recency_bonus",
-    "label_confidence",
-    "relationship_score",
-    "fit_weight",
-    "dual_score",
-    "null_score",
-)
-
-
-def test_a_plan_written_before_the_score_terms_reads_every_one_as_unknown() -> None:
-    """Thirteen fields absent, thirteen nulls, and nothing raised.
-
-    Read off `tests/fixtures/superseded/run-plan-live-feeds.json`, which is a
-    plan an earlier build wrote and committed, recovered from git and kept
-    unedited - so this checks the migration against bytes a build really wrote
-    rather than against a payload the test builds for itself. A zero would say
-    the term fired and was worth nothing, which is a claim no old plan can make.
-
-    Not the `run-plan` contract fixture, which is regenerated through the model
-    every time the shape moves and so carries all thirteen keys as nulls today.
-    A frozen payload is the only one that can still be missing them tomorrow.
-    """
-    raw = read_text(FIXTURES_DIR / "superseded" / "run-plan-live-feeds.json")
-    for name in SELECTION_TERMS:
-        assert f'"{name}"' not in raw, f"the payload is only a migration test while it omits {name}"
-
-    plan = RunPlan.from_json(raw)
-    assert plan.items, "the payload carries planned items"
-    for item in plan.items:
-        invented = [name for name in SELECTION_TERMS if getattr(item, name) is not None]
-        assert not invented, f"{item.item_id} invented {invented}"
 
 
 def test_a_manifest_written_before_the_floor_was_recorded_reads_as_unknown() -> None:

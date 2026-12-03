@@ -14,8 +14,8 @@
   },
   "month_deletes_dry_run": true,
   "owns": [
-    "state/raw/run-plan",
-    "state/compact/run-plan"
+    "state/raw/digest/run-plan",
+    "state/compact/digest/run-plan"
   ],
   "prune_refusal": null,
   "window": {

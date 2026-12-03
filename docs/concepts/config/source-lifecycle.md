@@ -1,6 +1,6 @@
 # When a feed is rested, retired, or kept out
 
-**Last Updated**: 2026-10-10
+**Last Updated**: 2026-12-03
 
 The knobs that decide how long a run keeps asking a feed that answers badly,
 when an address is given up on, and what keeps a link out of the candidate pool
@@ -74,13 +74,11 @@ sources and no false positive; at 1 it also names `cnn-world` on 1 of 7, a
 working feed. Both numbers and what they cost are in
 [../../architecture/sources/health.md](../../architecture/sources/health.md).
 
-## A curator may declare a feed publishes abstracts
+## A feed does not declare its articles' form
 
-`config.sources` can declare `form: "abstract"` on a feed. That is a curator's
-fact about the feed, not a detector over page text. NBER uses it; arXiv and SSRN
-should use the same field if those feeds are added. What the declaration then
-stops is a short-item rejection, in
-[summary-length.md](summary-length.md#what-extraction-records-and-what-it-refuses).
+There is no `form` field on active or retired feeds. One feed can link to both
+articles and abstracts. [Extraction](summary-length.md#what-extraction-records-and-what-it-refuses)
+records what it actually read, after fetching the page.
 
 ## An address may be kept out before anything is fetched
 

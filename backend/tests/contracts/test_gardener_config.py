@@ -97,9 +97,9 @@ MONTHS = {"unit": "months", "value": 14}
 PACKED_LIVE: Final = ("compact-host-fingerprint", "compact-item-health")
 
 RETENTION_LEDGERS: Final = (
-    "council-run-records", "counterfactual-scores", "feed-health",
+    "council-run-records", "counterfactual-scores", "digest-run-plan", "feed-health",
     "feed-retirements", "gardener", "host-fingerprint", "item-health",
-    "item-health-summary", "published", "run-plan", "seen", "summary-quality-evals",
+    "item-health-summary", "published", "seen", "summary-quality-evals",
     "run-shards",
     "task-performance",
     "visual-prunes",

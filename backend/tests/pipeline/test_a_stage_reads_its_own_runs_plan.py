@@ -58,7 +58,7 @@ def _file_two_plans(state: Path) -> None:
         ledger.persist(
             state,
             [filed],
-            ledger=LedgerName.RUN_PLAN,
+            ledger=LedgerName.DIGEST_RUN_PLAN,
             covers=DAY,
             identity=writer_identity(filed.run_id),
         )
@@ -112,7 +112,7 @@ def test_the_execution_a_step_passes_picks_the_plan_it_reads(
     ledger.persist(
         common.STATE_ROOT,
         [legacy],
-        ledger=LedgerName.RUN_PLAN,
+        ledger=LedgerName.DIGEST_RUN_PLAN,
         covers=DAY,
         identity=writer_identity(legacy.run_id),
     )

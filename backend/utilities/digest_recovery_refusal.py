@@ -35,6 +35,7 @@ class RefusalReason(StrEnum):
     PLAN_FILENAME_NOT_FILE_IDENTITY = "plan filename does not match its native file identity"
     PLAN_NOT_RAW_OUTPUT = "plan artifact is not raw planning output"
     PLAN_WRITER_MISMATCH = "source plan has mismatched writer identity"
+    PLAN_BEFORE_LAYOUT_CUTOVER = "source plan predates the active run-plan storage layout"
     PLAN_FILE_NOT_ONE_PLAN = "source plan file must contain one plan"
     PLAN_RUN_DATE_OR_SHARDS_MISMATCH = "source plan has mismatched run, date or missing shard count"
     NO_ONE_SOURCE_ATTEMPT_PLAN = "artifact must retain exactly one compatible source-attempt plan"
