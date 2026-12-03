@@ -207,6 +207,15 @@ CPU runners. In the pinned `llama.cpp` runtime, quantized KV (`q8_0`) disables
 both CPU split-KV decode and tiled flash-attention prefill, forcing per-head
 dequantization across the context on every generated token.
 
+Use `--threads 2` with `--threads-batch 4` on 2-physical-core / 4-logical-vCPU
+runners, and omit `--cpu-range` and `--cpu-strict`. Single-token decode is
+memory-bandwidth and barrier bound and runs faster on one thread per physical
+core than oversubscribed across SMT siblings, while batched prefill stays
+compute bound and benefits from all four logical threads. Omitting `--cpu-range`
+and `--cpu-strict` lets the OS scheduler place the two decode threads on
+separate physical cores instead of pinning CPUs 0 and 1 onto SMT siblings of
+the same core. Omit `--prio 1`, which Linux refuses on unprivileged runners.
+
 Earlier alias-blind recording could report long-spelled flags as
 `runtime-default` or omit an item setting. Corrected fingerprints may therefore
 change without a runtime setting changing. Historical records remain valid and
