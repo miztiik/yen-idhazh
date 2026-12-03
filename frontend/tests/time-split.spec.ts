@@ -128,18 +128,18 @@ test('daily wait and elapsed keep independent denominators and mark zero without
 	], [date, next, absent]);
 	const geometry = dateSeries(split.series, { ...options, reconciliation: split.reconciliation })!;
 	const work = geometry.reconciliation?.marks[0];
-	const { stem, dot } = geometry.reconciliation!.companions!;
+	const [wait, elapsed] = geometry.lines;
 	expect(geometry.bars.every((bar) => bar.date === date)).toBe(true);
 	expect(work).toMatchObject({ work: 800, y: geometry.axis.scale(800) });
-	expect(stem.marks).toMatchObject([{ date, value: 2500, y: geometry.axis.scale(2500) }, { date: next, value: 0, y: geometry.frame.bottom }]);
-	expect(dot.marks).toMatchObject([{ date, value: 9000, y: geometry.axis.scale(9000) }, { date: next, value: 0, y: geometry.frame.bottom }]);
+	expect(wait.points).toMatchObject([{ date, value: 2500, x: geometry.columns[0], y: geometry.axis.scale(2500) }, { date: next, value: 0, y: geometry.frame.bottom }]);
+	expect(elapsed.points).toMatchObject([{ date, value: 9000, x: geometry.columns[0], y: geometry.axis.scale(9000) }, { date: next, value: 0, y: geometry.frame.bottom }]);
+	expect(wait.path).toContain('L');
+	expect(elapsed.path).toContain('L');
 	expect(geometry.axis.domain[1]).toBeGreaterThanOrEqual(9000);
-	expect(work!.end).toBeLessThan(stem.marks[0].x);
-	expect(stem.marks[0].x).toBeLessThan(dot.marks[0].x);
 	const strip = timeSplitReadout(split, numberFormat);
 	expect(strip.series.find((row) => row.label === 'Parked wait')?.values).toEqual(['2.5 s (2 of 4)', '0 s (1 of 1)', null]);
 	expect(strip.series.find((row) => row.label === 'Recorded elapsed')?.values).toEqual(['9 s (1 of 4)', '0 s (1 of 1)', null]);
 	const onlyWait = nativeTimeSplit([{ date, queue_wait_ms: 0 }], [date]);
-	expect(dateSeries(onlyWait.series, { ...options, reconciliation: onlyWait.reconciliation })?.reconciliation?.companions?.stem.marks)
+	expect(dateSeries(onlyWait.series, { ...options, reconciliation: onlyWait.reconciliation })?.lines[0].points)
 		.toMatchObject([{ date, value: 0 }]);
 });

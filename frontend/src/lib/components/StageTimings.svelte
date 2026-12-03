@@ -65,6 +65,8 @@
 	} from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import { pointerReadout, readoutMarks, readoutOf } from '$lib/charts/readout';
+	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
+	import TrendDots from '$lib/charts/TrendDots.svelte';
 	import { indexedRuns } from '$lib/charts/indexed-runs';
 	import ChartReadout from './ChartReadout.svelte';
 	import { countDays, nameSpan } from '$lib/console/span-words';
@@ -552,17 +554,7 @@
 					</text>
 				{/each}
 
-				{#if guide !== null}
-					<line
-						x1={guide}
-						x2={guide}
-						y1={box.top}
-						y2={box.bottom}
-						stroke="var(--color-text-tertiary)"
-						stroke-opacity="0.5"
-						data-timing="guide"
-					/>
-				{/if}
+				<ChartCrosshair x={guide} top={box.top} bottom={box.bottom} attributes={{ 'data-timing': 'guide' }} />
 
 				{#each paths as path (path.stage.key)}
 					{#each path.runs as run, index (`${path.stage.key}-${index}`)}
@@ -577,26 +569,12 @@
 							/>
 						{/if}
 					{/each}
-					{#each path.marks as mark, index (`${path.stage.key}-point-${index}`)}
-						<circle
-							cx={mark.x}
-							cy={mark.y}
-							r="2.5"
-							fill={path.stage.colour}
-							data-stage-mark={path.stage.label}
-						/>
-					{/each}
-					{#each path.zeros as mark, index (`${path.stage.key}-zero-${index}`)}
-						<circle
-							cx={mark.x}
-							cy={mark.y}
-							r="3.5"
-							fill="none"
-							stroke={path.stage.colour}
-							stroke-width="1.5"
-							data-stage-zero={path.stage.label}
-						/>
-					{/each}
+				{/each}
+				{#each paths as path (path.stage.key)}
+					<TrendDots points={path.marks} paint={path.stage.colour} active={(mark) => mark.x === guide}
+						attributes={() => ({ 'data-stage-mark': path.stage.label })} />
+					<TrendDots points={path.zeros} paint={path.stage.colour} open active={(mark) => mark.x === guide}
+						attributes={() => ({ 'data-stage-zero': path.stage.label })} />
 				{/each}
 
 				<!-- The mark stays where the date is dropped: a reader counting columns

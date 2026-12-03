@@ -1,6 +1,6 @@
 # What the Pipelines route draws
 
-**Last Updated**: 2026-12-02
+**Last Updated**: 2026-12-03
 
 Moved plots use the shared width observer and redraw in the CSS-pixel frame
 their panel actually occupies. Private date axes retain missing days as null,
@@ -138,14 +138,15 @@ current manifest to both record a finite size; a missing size is not zero.
 reads only run, article, source and shard identifiers and the parked-wait
 clock over the selected UTC window, including eligible live records.
 Each run with article records has a column in run sequence, even when several
-share a date. A left tick marks the median (p50), a right tick marks p95, and
-a dot marks the actual longest recorded wait, all on one zero-based linear
-seconds scale. The percentiles interpolate linearly over individual measured
-waits across workers, not shard summaries. No line joins runs.
+share a date. The copper median (p50), dashed cobalt p95 and berry longest
+wait all use one zero-based linear seconds scale. Their dots mark recorded
+runs and their lines join adjacent measured runs. Readings that coincide use
+concentric dots at the same coordinate, not displaced values. The percentiles
+interpolate over individual measured waits across workers, not shard summaries.
 
 The readout shows measured and recorded article counts. Zero is measured; a run
-with no valid wait has a column and coverage but no marks. Select a column or
-use **Inspect run** to open the worker shards, ordered by their longest
+with no valid wait has a column and coverage but breaks all three lines.
+Select a column or use **Inspect run** to open the worker shards, ordered by their longest
 recorded wait. Within each shard, articles appear longest wait first, with
 unmeasured waits last. Articles without a recorded shard still count toward the
 run and remain inspectable under **No worker shard recorded**. Inspection uses
@@ -237,8 +238,9 @@ beside the other windowed timings.
 It retains positive finite `summarize_ms` grouped by actual run, numeric run
 ordering, and the configured measured-article floor. Its p50, p75, p90, p95
 and p99 are linearly interpolated and rounded to whole milliseconds; the five
-subplots share one seconds domain. Timed counts, under-floor run identities
-and counts, percentile readouts and settings-change evidence stay visible.
+subplots share one seconds domain. A recorded run below the sample floor
+breaks the traces; its timed count stays in the readout without a percentile.
+Settings-change evidence stays visible.
 Settings changes use dotted event lines without repeated on-plot labels;
 percentile traces remain solid. The caption names the event lines and the
 readout retains the recorded changes. A short method caption names linear
@@ -389,8 +391,10 @@ analyze, summarize and checking plus the signed stage gap must equal recorded
 item work, not the time from start to finish. Older records from before Analyze
 use zero for that stage.
 
-The stack and overlap deduction reconcile to the **Work** crossbar. A thin stem
-shows **Parked wait** and a dot shows **Recorded elapsed**, using the
+The stack and overlap deduction reconcile to the **Work** crossbar. Copper
+**Parked wait** and blue **Recorded elapsed** are separate lines with a dot for
+each measured day. Both use the same seconds scale as the stack and break
+independently when their measurements are missing, using the
 [article clock definitions](run-timeline.md#coverage-and-inspection). The two
 companion means each use their own measured articles, including rows without
 complete stage clocks. The readout shows coverage for each. Do not add or

@@ -28,6 +28,10 @@
 	} from '$lib/charts/frame';
 	import { useChartFrame, useChartLabels } from '$lib/charts/label-context';
 	import { pointerReadout, readoutMarks } from '$lib/charts/readout';
+	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
+	import TrendDots from '$lib/charts/TrendDots.svelte';
+	import { indexedRuns } from '$lib/charts/indexed-runs';
+	import { compareRuns } from '$lib/console/queries/shared';
 	import { shortDate } from '$lib/format';
 	import {
 		namesMoved,
@@ -82,13 +86,16 @@
 	let tailAt = $state<number | null>(null);
 
 	const tailRuns = $derived(inSpan(latency.runs, start, end));
+	const tailColumns = $derived([...tailRuns,
+		...inSpan(tooFew, start, end).map((run) => ({ ...run, ms: [] }))
+	].sort((a, b) => compareRuns(a.runId, b.runId)));
 	// A function of the runs alone, so a resize reuses them (as the context chain
 	// on its own panel does): the caption columns, the boundary set and the
 	// shared domain no longer rebuild on a drag.
-	const tailDates = $derived(firstOfDay(tailRuns));
+	const tailDates = $derived(firstOfDay(tailColumns));
 	const tailData = $derived(
-		latencyColumns(tailRuns, chart.number_format, {
-			lines: tailRuns.map((run) =>
+		latencyColumns(tailColumns, chart.number_format, {
+			lines: tailColumns.map((run) =>
 				tailBoundaries.has(run.date)
 					? [modelRuleRow(namesMovedShort(movedOn.get(run.date) ?? []))]
 					: []
@@ -118,11 +125,11 @@
 		return Math.round((tailY.scale(value) + at * (TAIL_CELL_PX + TAIL_GAP_PX)) * 10) / 10;
 	}
 	const tailX = $derived(
-		dayColumns(tailRuns.length, tailBox(0), MARK_PAD).map((x) => Math.round(x * 10) / 10)
+		dayColumns(tailColumns.length, tailBox(0), MARK_PAD).map((x) => Math.round(x * 10) / 10)
 	);
 	const tailAxis = $derived(
 		runTicks(
-			tailRuns.map((run) => run.date),
+			tailColumns.map((run) => run.date),
 			tailX,
 			chart.tick_density,
 			tailBox(0).labels
@@ -140,18 +147,21 @@
 			(one) =>
 				one.date >= start &&
 				one.date <= end &&
-				!tailRuns.some((run) => run.date === one.date)
+				!tailColumns.some((run) => run.date === one.date)
 		)
 	);
-	const tailMarks = $derived(readoutMarks(tailRuns.map((_, index) => tailX[index] ?? 0)));
-	function tailLine(at: number): string {
-		return tailRuns
-			.map((run, index) => `${tailX[index]},${tailAtY(at, (run.ms[at] ?? 0) / 1000)}`)
-			.join(' ');
-	}
-	/** One polyline a percentile, built once a span-and-width. Five were rebuilt
-	 * on every render before, once for each `{#each PERCENTILES}` pass. */
-	const tailLines = $derived(PERCENTILES.map((_, at) => tailLine(at)));
+	const tailMarks = $derived(readoutMarks(tailX));
+	const tailLines = $derived(PERCENTILES.map((_, at) => {
+		const slots = tailColumns.map((run, column) => {
+			const ms = run.ms[at];
+			return ms === undefined ? null : { column, x: tailX[column], y: tailAtY(at, ms / 1000) };
+		});
+		return {
+			points: slots.flatMap((point) => point ?? []),
+			paths: indexedRuns(slots, (point) => point !== null).filter((run) => run.length > 1)
+				.map((run) => run.map((column) => `${slots[column]?.x},${slots[column]?.y}`).join(' '))
+		};
+	}));
 	/** The runs' dates and the window's days, as the label names them. Where
 	 * every run is on one date, that date already says one day, so it stands
 	 * alone, never as a date to itself. */
@@ -231,7 +241,7 @@
 						viewBox={`0 0 ${tailW} ${tailH}`}
 						role="img"
 						tabindex="0"
-						aria-label="Per-item model time at the 50th, 75th, 90th, 95th and 99th percentile, one plot each and one mark per run, {tailSpan}. All five plots share one scale."
+						aria-label="Per-item model time at the 50th, 75th, 90th, 95th and 99th percentile, one plot each, {tailSpan}. All five plots share one scale. Runs without enough timings have no mark."
 						data-latency-runs={tailRuns.length}
 						use:pointerReadout={{
 							marks: tailMarks,
@@ -240,6 +250,8 @@
 							onSelect: (index) => (tailAt = index)
 						}}
 					>
+						<ChartCrosshair x={tailAt === null ? null : tailX[tailAt]} top={tailBox(0).top}
+							bottom={tailBox(PERCENTILES.length - 1).bottom} attributes={{ 'data-latency-guide': '' }} />
 						{#each PERCENTILES as percentile, at (percentile)}
 							{@const box = tailBox(at)}
 							<line
@@ -281,20 +293,11 @@
 							     quantiles, so a second colour would name a distinction that
 							     is not in the data. -->
 							<g data-latency-series={`p${percentile}`}>
-								<polyline
-									points={tailLines[at]}
-									fill="none"
-									stroke="var(--chart-measure)"
-									stroke-width="2"
-								/>
-								{#each tailRuns as run, index (run.runId)}
-									<circle
-										cx={tailX[index]}
-										cy={tailAtY(at, (run.ms[at] ?? 0) / 1000)}
-										r="2.5"
-										fill="var(--chart-measure)"
-									/>
+								{#each tailLines[at].paths as points, index (index)}
+									<polyline {points} fill="none" stroke="var(--chart-measure)" />
 								{/each}
+								<TrendDots points={tailLines[at].points} paint="var(--chart-measure)"
+									active={(point) => point.column === tailAt} />
 							</g>
 						{/each}
 
@@ -317,17 +320,6 @@
 							/>
 						{/each}
 
-						{#if tailAt !== null && tailX[tailAt] !== undefined}
-							<line
-								x1={tailX[tailAt]}
-								x2={tailX[tailAt]}
-								y1={tailBox(0).top}
-								y2={tailBox(PERCENTILES.length - 1).bottom}
-								stroke="var(--color-text-tertiary)"
-								stroke-opacity="0.5"
-								data-latency-guide
-							/>
-						{/if}
 
 						{#each tailAxis as label (label.index)}
 							{@const foot = tailBox(PERCENTILES.length - 1).bottom}
@@ -389,7 +381,7 @@
 				<p class="reads" data-latency-exclusions>
 					{tooFew.length}
 					{tooFew.length === 1 ? 'run' : 'runs'} timed fewer than
-					{floor} items and {tooFew.length === 1 ? 'is' : 'are'} excluded:
+					{floor} items and {tooFew.length === 1 ? 'has' : 'have'} no plotted percentile:
 					{tooFew.map((run) => `${run.runId} (${run.items})`).join(', ')}.
 				</p>
 			{/if}

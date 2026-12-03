@@ -249,7 +249,7 @@ test('quantity colours are explicit, keyed by name, while omitted part colours a
 	expect(geometry?.key.map((part) => part.token)).toEqual(['--chart-7', '--chart-1']);
 	expect(partsOfOne(rows, { order: ['reply', 'prompt'] })?.key.map((part) => part.token)).toEqual(['--chart-1', '--chart-2']);
 	expect(() => partsOfOne(rows, { order: ['reply', 'prompt'], tokens: ['--chart-1', '--chart-2'], quantityByLabel: { prompt: 'reading-prompt', reply: 'writing-reply' } })).toThrow(/both/);
-	expect(SERIES_TOKENS).toMatchObject({ fetch: '--chart-1', extract: '--chart-2', summarize: '--chart-3', 'label-call': '--chart-4', 'summary-call': '--chart-5', 'visual-plan': '--chart-6', checking: '--chart-7', other: '--chart-8', 'queue-wait': '--color-text-secondary' });
+	expect(SERIES_TOKENS).toMatchObject({ fetch: '--chart-1', extract: '--chart-2', summarize: '--chart-3', 'label-call': '--chart-4', 'summary-call': '--chart-5', 'visual-plan': '--chart-6', checking: '--chart-7', other: '--chart-8', 'queue-wait': '--chart-parked-wait', 'recorded-elapsed': '--chart-5' });
 	expect(await draw('PartsOfOne', { ...common, geometry })).toContain('data-readout-none=');
 	const stages = [{ label: 'fetch', arrived: 10, left: 8, drops: [{ label: 'failed', count: 2 }] }, { label: 'extract', arrived: 8, left: 7, drops: [{ label: 'failed', count: 1 }] }];
 	const flowed = flow(stages, { frame: box, narrow: true, nodeWidth: 12, nodeGap: 16 });

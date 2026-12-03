@@ -1,6 +1,6 @@
 # How the machine's work is drawn, and what may not be pooled
 
-**Last Updated**: 2026-11-22
+**Last Updated**: 2026-12-03
 
 The Hardware route and the run timeline draw one machine's work. One measurement
 shapes all of it: **a run does not get one machine.** Measured 2026-09-17 over
@@ -268,9 +268,9 @@ regions.
 **Read/write token volume keeps every recorded run.** Two categorical traces
 share one token scale: Read is solid and Written dashed. Monotone-X
 interpolation passes through the actual values without invented extrema; it
-does not average or smooth measurements. Only selected or isolated values need
-markers. Repeated UTC date labels thin through `runTicks`, never by dropping
-runs. The axis explicitly says run sequence, not elapsed time.
+does not average or smooth measurements. Every reading has a dot, with an
+outline at the inspected run. `runTicks` thins repeated UTC date labels
+without dropping runs. The axis explicitly says run sequence, not elapsed time.
 
 The existing readout snaps to an actual run for pointer, tap and keyboard
 selection. It prints exact Read/Written values, full run ID, UTC date and

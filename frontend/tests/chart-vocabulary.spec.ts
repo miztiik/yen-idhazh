@@ -862,7 +862,7 @@ test.describe('drawn by Svelte, rendered on the server', () => {
 		}
 	});
 
-	test('a run plot draws two traces, only isolated or selected markers, and the actual newest run readout', () => {
+	test('a run plot connects its traces and marks every measured run before selection', () => {
 		const geometry = runSeries(
 			[1, 2, 10].map((run) => ({ date: '2026-09-01', runId: `2026-09-01-${run}` })),
 			[
@@ -876,7 +876,8 @@ test.describe('drawn by Svelte, rendered on the server', () => {
 		expect(body).toContain('data-chart-type="runSeries"');
 		expect(body).toContain('data-readout-columns="3"');
 		expect(body.match(/data-run-trace=/g)).toHaveLength(2);
-		expect(body.match(/<circle/g)).toHaveLength(2);
+		expect(body.match(/data-trend-dot/g)).toHaveLength(6);
+		expect(body).not.toContain('data-trend-outline');
 		expect(body).toContain('2026-09-01-10 | 2026-09-01 UTC');
 		expect(body).toContain('9 tokens');
 		expect(body).toContain('3 tokens');

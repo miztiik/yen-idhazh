@@ -10,6 +10,7 @@
 	import { MAX_SIGNIFICANT_DIGITS, numberFormatter } from '$lib/number-format';
 	import type { ChartConfig } from '$lib/server/config';
 	import QueueWaitDetails from './QueueWaitDetails.svelte';
+	import { SERIES_TOKENS } from '$lib/console/series-tokens';
 	import { queueWaitHistory, type QueueWaitRun } from './queue-wait';
 
 	let { rows, chart }: { rows: readonly Row[]; chart: ChartConfig } = $props();
@@ -36,9 +37,9 @@
 			events: [{ label: 'Wait coverage', value: `${count(run.measured)} of ${count(run.recorded)} articles measured`, swatch: null }]
 		})),
 		[
-			{ label: 'Median', token: '--color-text-tertiary', mark: 'tick-left', dashed: false, values: readings('medianMs'), format: duration },
-			{ label: '95th percentile', token: '--color-text-secondary', mark: 'tick-right', dashed: false, values: readings('p95Ms'), format: duration },
-			{ label: 'Longest recorded wait', token: '--chart-measure', mark: 'dot', dashed: false, values: readings('maxMs'), format: duration }
+			{ label: 'Median', token: SERIES_TOKENS['queue-wait'], dashed: false, values: readings('medianMs'), format: duration },
+			{ label: '95th percentile', token: '--chart-2', dashed: true, open: true, values: readings('p95Ms'), format: duration },
+			{ label: 'Longest recorded wait', token: '--chart-3', dashed: false, open: true, values: readings('maxMs'), format: duration }
 		],
 		{ frame: box, density: chart.tick_density, valueTicks: chart.tick_density, number_format: chart.number_format,
 			rule: { declined: 'This panel isolates recorded queue waits, not the effect of model settings.' },
@@ -52,7 +53,7 @@
 	{/if}
 	<p data-comparison="Parked wait across recorded runs">
 		One column per run, in run sequence rather than elapsed time.
-		{#if longest?.stats}The dot marks each run's longest wait; the left tick is the median and the right tick is the 95th percentile.{/if}
+		{#if longest?.stats}Dots mark recorded runs; gaps mean no wait was measured.{/if}
 		Waits are in seconds and exclude the article's own fetch, extraction and analysis.
 	</p>
 	<div class="plot" use:observeWidth={(px) => (width = px)}>

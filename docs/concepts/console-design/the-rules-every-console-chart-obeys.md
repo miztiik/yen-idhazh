@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-03
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -284,7 +284,13 @@ column - four series or one - and the rules are not negotiable per chart:
  selection behavior. Its card title already identifies the marks, so it
  prints no colour key. At a glance uses this presentation; multi-series
  readouts keep their own heading line and keys.
-- **A vertical guide down the hovered column**, across every series.
+- **Visible dots at rest; an outline and vertical crosshair on inspection.**
+ A measured line has a dot at every recorded reading. Connect adjacent
+ readings, never across a missing slot. Threshold and settings lines are
+ references, not samples, and carry no dots. The same column owns the
+ crosshair, point outlines and readout on hover, keyboard or completed tap.
+ A missing column can be inspected without drawing a dot. An inspected
+ cumulative curve marks the selected bin's upper edge, not its synthetic start.
 - **Reachable by keyboard.** Left and Right step, Home and End jump, Escape
  returns to rest. **A tooltip is never the only place a value appears**: a
  tooltip needs a hover, and a hover is not a thing a thumb can do.

@@ -17,14 +17,11 @@ export interface RunColumn {
 	events?: readonly ReadoutLine[];
 }
 
-type RunMark = 'line' | 'tick-left' | 'tick-right' | 'dot';
-
 export interface RunTrace {
 	label: string;
 	token: ChartToken;
 	dashed: boolean;
-	/** Discrete marks compare readings within a run without connecting runs. */
-	mark?: RunMark;
+	open?: boolean;
 	/** One reading per supplied run, with known unmeasured runs left null. */
 	values: readonly (number | null)[];
 	/** Nullable query verdicts; only true adds a warning mark. */
@@ -45,7 +42,7 @@ export interface RunLine {
 	label: string;
 	token: ChartToken;
 	dashed: boolean;
-	mark: RunMark;
+	open: boolean;
 	path: string;
 	points: RunPoint[];
 }
@@ -128,9 +125,8 @@ export function runSeries(
 		if (segment.length) segments.push(segment);
 		const draw = line<RunPoint>().x((point) => point.x).y((point) => point.y).curve(curveMonotoneX);
 		return {
-			label: trace.label, token: trace.token, dashed: trace.dashed, mark: trace.mark ?? 'line',
-			path: trace.mark === undefined || trace.mark === 'line'
-				? segments.filter((part) => part.length > 1).map((part) => draw(part) ?? '').join('') : '',
+			label: trace.label, token: trace.token, dashed: trace.dashed, open: trace.open ?? false,
+			path: segments.filter((part) => part.length > 1).map((part) => draw(part) ?? '').join(''),
 			points: segments.flatMap((part) => part.map((point) => ({ ...point, alone: part.length === 1 })))
 		};
 	});
@@ -143,7 +139,8 @@ export function runSeries(
 			columns: ordered.map((run) => run.label ?? `${run.runId} | ${run.date} UTC`),
 			series: series.map((trace) => ({
 				label: trace.label, swatch: `var(${trace.token})`,
-				note: trace.mark === undefined || trace.mark === 'line' ? (trace.dashed ? 'dashed' : 'solid') : undefined,
+				swatchStyle: trace.open ? 'outline' : undefined,
+				note: trace.dashed ? 'dashed' : 'solid',
 				values: order.map((index) => trace.values[index]), format: trace.format
 			})),
 			events: { lines: ordered.map((run, index) => [...(run.events ?? []), ...events.lines[index]]) },

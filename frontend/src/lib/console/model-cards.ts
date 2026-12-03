@@ -26,15 +26,10 @@ export interface CardTrend {
  * same swap. So the window is walked once here and every column is filled
  * together, rather than once per card.
  *
- * Each column keeps its own dates, because a day the ledger left null for one
- * column is a point that column never drew - so a swap can land on a different
- * point from one card to the next, and that is the reading, not a rounding.
- * `read` returns a day's value for a column, or null where the ledger has no
- * answer, and the nulls are dropped the way the printed cells drop them. The
- * window is oldest first, so a line reads left to right in time and a swap's
- * point is the first drawn day at or after its date; a swap that lands on the
- * first drawn day draws no rule, because a rule across the left edge says the
- * ground moved before the line began.
+ * Each card keeps the slots between its first and last reading. Missing
+ * readings inside that span break the line. A swap uses the first supplied
+ * date at or after the change, except at the left edge, where the line has
+ * no earlier reading to compare.
  */
 export function buildCardTrends<Day extends { date: string }>(
 	keys: readonly string[],
