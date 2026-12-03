@@ -330,7 +330,7 @@ The remaining native copies are bound by
 `backend/idhazh/contracts/task_performance.py` owns `TaskPerformanceRow`. Its
 strict Zod copy in `packages/common-contracts/src/schemas/task-performance.schema.ts`
 uses the same field types, null defaults, vocabularies and explicit versions.
-Host Probes validates its [HTTP command](../../reference/host-probe-api.md#record)
+Task Performance validates its [HTTP command](../../reference/task-performance-api.md#record)
 separately before building a saved row. New writes carry the current stamp.
 Original raw and packed rows read missing generation and Council measurements
 as null and retain their original row stamp. Raw retries verify each of the

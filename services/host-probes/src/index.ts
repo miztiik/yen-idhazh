@@ -3,8 +3,9 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import { createRootContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
-import { loadConfig, loadTaskPerformanceSettings, TaskPerformanceExecutionSchema } from "./config";
-import { serveSamples } from "./api/server";
+import { loadTaskPerformanceSettings, TaskPerformanceExecutionSchema } from "@idhazh/task-performance/config";
+import { loadConfig } from "./config";
+import { serveSamples } from "./api/serve-probe-listener";
 import { sampleHost } from "./probe/sample-host";
 import { createProbeCompletionEvent, createProbeFailureEvent } from "./api/create-probe-event";
 import { runShardMemory } from "./diagnostics/shard-memory-cli";
@@ -37,8 +38,10 @@ async function main(context: OperationMetadata): Promise<void> {
   } else {
     const launch = launchFile === undefined ? undefined : RecordingLaunchSchema.parse(await Bun.file(launchFile).json());
     const recording = launch === undefined ? undefined : {
-      execution: launch.execution, settings: await loadTaskPerformanceSettings(), outputRoot: resolve(launch.state_root),
-      ...(launch.registry_path === undefined ? {} : { registryPath: resolve(launch.registry_path) }),
+      execution: launch.execution, outputRoot: resolve(launch.state_root),
+      settings: await loadTaskPerformanceSettings(new URL("../../../config/idhazh.json", import.meta.url)),
+      registryPath: launch.registry_path === undefined
+        ? new URL("../../../config/ledgers.json", import.meta.url) : resolve(launch.registry_path),
     };
     const server = serveSamples(config, { lifetimeContext: context }, recording);
     console.error(JSON.stringify({ listening: server.url.toString() }));

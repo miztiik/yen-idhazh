@@ -1,15 +1,19 @@
-/** How do fingerprint and profiling operations share a native application and cleanup? */
+/** Mount independent machine and task recording operations on one listener. */
 import { join, resolve } from "node:path";
 import { Hono } from "hono";
 import { createFingerprintHandler, FINGERPRINT_PATH, HEALTH_PATH } from "@idhazh/host-fingerprints/api";
 import { loadConfig as loadFingerprintConfig, loadSettings } from "@idhazh/host-fingerprints/config";
 import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/app";
-import { loadConfig, loadTaskPerformanceSettings } from "../config";
-import type { TaskPerformanceExecution } from "../config";
+import { RECORD_TASK_PERFORMANCE_PATH } from "@idhazh/task-performance/api";
+import type { TaskPerformanceRecordingOptions } from "@idhazh/task-performance/api";
+import { loadTaskPerformanceSettings } from "@idhazh/task-performance/config";
+import type { TaskPerformanceExecution } from "@idhazh/task-performance/config";
+import { configureJobProfiles, loadConfig } from "../config";
 import {
-  CACHE_LATENCY_PATH, createSampleHandler, RECORD_TASK_PERFORMANCE_PATH,
+  CACHE_LATENCY_PATH, createSampleHandler,
   SAMPLE_PATH, START_ITEM_WINDOW_PATH, START_TASK_PROFILE_PATH, STOP_ITEM_WINDOW_PATH, STOP_TASK_PROFILE_PATH,
 } from "./server";
+import { mountTaskPerformance } from "./mount-task-performance";
 
 type FingerprintOptions = Parameters<typeof createFingerprintHandler>;
 type ProbeOptions = Parameters<typeof createSampleHandler>;
@@ -20,8 +24,8 @@ export type MachineApiInputs = {
   };
   probes: {
     config: ProbeOptions[0]; context?: ProbeOptions[1]; report?: ProbeOptions[2]; diagnostics?: ProbeOptions[3];
-    recording?: ProbeOptions[4];
   };
+  recording?: TaskPerformanceRecordingOptions;
 };
 
 export async function loadMachineApiInputs(
@@ -46,7 +50,8 @@ export async function loadMachineApiInputs(
   };
   return {
     fingerprint: { config, settings, options: fingerprintOptions },
-    probes: { config: probes, ...(execution === undefined || recordingSettings === undefined ? {} : {
+    probes: { config: probes },
+    ...(execution === undefined || recordingSettings === undefined ? {} : {
       recording: { ...options, execution, settings: {
         ...recordingSettings,
         observability: {
@@ -54,7 +59,7 @@ export async function loadMachineApiInputs(
           memory_profiling_enabled: taskProfileMemoryEnabled ?? recordingSettings.observability.memory_profiling_enabled,
         },
       } },
-    }) },
+    }),
   };
 }
 
@@ -62,19 +67,27 @@ export function createMachineApp(input: MachineApiInputs): ApiApplication {
   const app = new Hono<{ Bindings: ApiBindings }>();
   const fingerprint = createFingerprintHandler(input.fingerprint.config, input.fingerprint.settings,
     input.fingerprint.options, input.fingerprint.diagnostics);
-  const probe = createSampleHandler(input.probes.config, input.probes.context, input.probes.report,
-    input.probes.diagnostics, input.probes.recording);
+  const config = input.recording === undefined ? input.probes.config : configureJobProfiles(
+    input.probes.config, input.recording.settings.observability.memory_profiling_enabled,
+  );
+  const probe = createSampleHandler(config, input.probes.context, input.probes.report, input.probes.diagnostics);
+  const tasks = mountTaskPerformance(config.max_request_body_bytes, input.recording, input.probes.diagnostics?.writeEvent);
   app.all(FINGERPRINT_PATH, c => fingerprint(c.req.raw));
   app.all(HEALTH_PATH, c => fingerprint(c.req.raw));
   for (const path of [SAMPLE_PATH, START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH, START_ITEM_WINDOW_PATH,
-    STOP_ITEM_WINDOW_PATH, CACHE_LATENCY_PATH, RECORD_TASK_PERFORMANCE_PATH]) {
+    STOP_ITEM_WINDOW_PATH, CACHE_LATENCY_PATH]) {
     app.all(path, c => probe(c.req.raw));
   }
+  app.all(RECORD_TASK_PERFORMANCE_PATH, c => tasks.fetch(c.req.raw));
   app.notFound(c => c.json({ code: "NOT_FOUND" }, 404));
   app.onError(error => { throw error; });
   return {
     maxRequestBodyBytes: Math.max(input.fingerprint.config.max_input_bytes, input.probes.config.max_request_body_bytes),
     fetch: (request, bindings) => app.fetch(request, bindings),
-    close: () => probe.close(),
+    async close() {
+      const results = await Promise.allSettled([probe.close(), tasks.close()]);
+      const failures = results.flatMap(result => result.status === "rejected" ? [result.reason] : []);
+      if (failures.length) throw new AggregateError(failures, "Machine application cleanup failed");
+    },
   };
 }

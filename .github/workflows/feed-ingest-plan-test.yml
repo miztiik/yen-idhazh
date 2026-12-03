@@ -55,6 +55,7 @@ jobs:
           persist-credentials: true
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /.mailmap
             /config/
             /packages/common-contracts/package.json
             /packages/common-contracts/bun.lock
@@ -75,6 +76,7 @@ jobs:
             /services/host-probes/package.json
             /services/host-probes/bun.lock
             /services/host-probes/src/
+            /services/task-performance/
             /services/serve-pipeline-apis/package.json
             /services/serve-pipeline-apis/bun.lock
             /services/serve-pipeline-apis/src/
@@ -97,6 +99,7 @@ jobs:
           bun install --frozen-lockfile --cwd packages/data-delivery
           bun install --frozen-lockfile --cwd packages/ledger-file-writer
           bun install --frozen-lockfile --cwd services/host-fingerprints
+          bun install --frozen-lockfile --cwd services/task-performance
           bun install --frozen-lockfile --cwd services/host-probes
           bun install --frozen-lockfile --cwd services/feed-ingest-plan
 

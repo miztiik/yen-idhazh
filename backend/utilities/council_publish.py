@@ -29,7 +29,6 @@ from idhazh.council.selection import Selection, from_environment
 from idhazh.council.tenancy import Tenant
 from idhazh.ledger.staging import staged_path
 from idhazh.telemetry import machine_api, machine_evidence
-from idhazh.telemetry.host_control import enabled as host_enabled
 from utilities import council_machine_delivery
 from utilities.council_matrix import VENUE_LEDGERS
 from utilities.publication_evidence import identified
@@ -65,14 +64,10 @@ def settle_and_publish(
         raise SystemExit(CouncilExit.REFUSED)
     dates = selection.dates
     active = selected.names(publish=True)
-    instrumented = host_enabled(settings.app.observability)
-    warn_opening = (
-        opening_attempted and instrumented and settings.app.observability.host_fingerprint
-    )
+    warn_opening = opening_attempted and settings.app.observability.host_fingerprint
     try:
         received = _import_work(
-            selected, matrix, settings.council, admit_readings=instrumented,
-            expect_opening=warn_opening,
+            selected, matrix, settings.council, expect_opening=warn_opening,
         )
     except (OSError, ValueError) as error:
         event_log.failed(error)
@@ -229,7 +224,7 @@ def settle_and_publish(
                 raise work_files.FileIntegrityError("settlement input integrity failed") from error
             raise
 
-    if active and instrumented:
+    if active:
         try:
             for proof in received:
                 include_machine(proof)
@@ -272,7 +267,7 @@ def settle_and_publish(
             event_log.failed(error)
     if active:
         try:
-            for judge in selected.judges if instrumented else ():
+            for judge in selected.judges:
                 if selected.trial(judge.tenant):
                     continue
                 for day in judge.dates:
@@ -340,7 +335,7 @@ def _publication_code(result: PublicationResult) -> CouncilExit:
 
 def _import_work(
     selected: Selection, matrix: str | None, council: CouncilConfig, *,
-    admit_readings: bool, expect_opening: bool,
+    expect_opening: bool,
 ) -> tuple[machine_evidence.VerifiedFile, ...]:
     """Admit only named planner and dispatched worker bundles, never merge trees."""
     root = session.COUNCIL_ROOT
@@ -362,7 +357,7 @@ def _import_work(
             proof for bundle in bundles if not bundle.runner.trial
             for proof in bundle.readings(downloads, expect_opening=expect_opening)
         )
-        if admit_readings and selected.names(publish=True) else ()
+        if selected.names(publish=True) else ()
     )
     planner = downloads.get(f"council-selection-{selected.anchor_date}")
     if planner is not None:

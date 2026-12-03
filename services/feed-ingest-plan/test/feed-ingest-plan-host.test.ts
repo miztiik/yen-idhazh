@@ -16,20 +16,19 @@ import { renderUnavailablePlanMarkdown } from "../src/reporting";
 import { metadataRegistrations, recordedWorkflowHost } from "./host-recordings";
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { createRootContext } from "@idhazh/common-contracts";
-import { captureWorkflowMachineTask } from "../scripts/capture-workflow-machine-task";
+import { measureWorkflowMachineTask } from "../scripts/measure-workflow-machine-task";
 import { createMachineApp } from "@idhazh/host-probes/machine-app";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { loadConfig as loadProbeConfig } from "../../host-probes/src/config";
 
 const identity = { run_id: "2026-10-21-700", attempt: 1, git_sha: "a".repeat(40), job: "isolated-plan" };
 
-test("a finite machine startup failure preserves completed fingerprint evidence without starting planning", async () => {
+test("a machine startup failure preserves completed evidence and runs planning once without measurement", async () => {
   const f = await fixture();
   try {
     const directory = join(f.directory, "evidence");
     await mkdir(join(f.directory, "config"));
     const settings = await Bun.file(new URL("../../../config/idhazh.json", import.meta.url)).json();
-    settings.observability.host_telemetry_enabled = true;
     settings.observability.host_fingerprint = true;
     await writeFile(join(f.directory, "config", "idhazh.json"), JSON.stringify(settings));
     await writeFile(join(f.directory, "config", "hono-server.json"), JSON.stringify({ version: "2026-11-07" }));
@@ -37,11 +36,16 @@ test("a finite machine startup failure preserves completed fingerprint evidence 
     const before = await readFile(join(directory, "host-fingerprint.json"));
     const files = host.response.files.map(file => join(directory, "state", file.path));
     const bytes = await Promise.all(files.map(file => readFile(file)));
-    await expect(captureWorkflowMachineTask({
+    let runs = 0;
+    await expect(measureWorkflowMachineTask({
       root: f.directory, directory, stateRoot: join(directory, "state"),
-      identity, registrations: host.registrations, registryPath: "config/ledgers.json",
+      identity, registrations: host.registrations, registryPath: "config/ledgers.json", memory: undefined,
       run: { run_id: "700", attempt: 1, started_at: "2026-10-21T00:00:00Z", context: createRootContext() },
+    }, async measure => {
+      expect(measure).toBeUndefined();
+      runs += 1;
     })).rejects.toThrow();
+    expect(runs).toBe(1);
     expect(await readFile(join(directory, "host-fingerprint.json"))).toEqual(before);
     expect(await Promise.all(files.map(file => readFile(file)))).toEqual(bytes);
     expect(await Bun.file(join(directory, "hono-server-machine.json")).exists()).toBe(false);
@@ -107,7 +111,7 @@ test("workflow collection retains the actual host fingerprint beside planner fil
     await mkdir(directory);
     const settings = await Bun.file(new URL("../../../config/idhazh.json", import.meta.url)).json();
     await writeFile(join(f.directory, "config", "idhazh.json"), JSON.stringify({ ...settings, observability: {
-      ...settings.observability, host_telemetry_enabled: true, host_fingerprint: true,
+      ...settings.observability, host_fingerprint: true,
       host_fingerprint_placement_enabled: false, host_fingerprint_bandwidth_jobs: [],
     } }));
     const config = { ...f.config, listen_port: await reservePort() };
@@ -147,27 +151,24 @@ test("workflow collection retains the actual host fingerprint beside planner fil
   } finally { await f.cleanup(); }
 });
 
-test("configured off does not start a listener, read missing host config, or create state", async () => {
+test("fingerprint off does not read missing host config or create state", async () => {
   const f = await fixture();
   try {
     await mkdir(join(f.directory, "config"));
     const directory = join(f.directory, "evidence");
     await mkdir(directory);
     const settings = await Bun.file(new URL("../../../config/idhazh.json", import.meta.url)).json();
-    for (const key of ["host_telemetry_enabled", "host_fingerprint"] as const) {
-      await writeFile(join(f.directory, "config", "idhazh.json"), JSON.stringify({ ...settings,
-        observability: { ...settings.observability, host_telemetry_enabled: true, host_fingerprint: true, [key]: false } }));
-      const evidence = await captureWorkflowHostFingerprint({
-        root: f.directory, directory, stateRoot: join(directory, "state"),
-        identity, registrations: await metadataRegistrations(),
-        origin: "http://127.0.0.1:1",
-      });
-      expect(evidence.host).toEqual({ status: "disabled", reason: `observability.${key}=false` });
-      const completed = await collectWorkflowFiles({ root: f.directory, directory, identity, registrations: await metadataRegistrations() });
-      expect(completed.paths).toEqual([]);
-      expect(completed.failures).toEqual([]);
-      await expect(stat(join(directory, "state"))).rejects.toMatchObject({ code: "ENOENT" });
-    }
+    await writeFile(join(f.directory, "config", "idhazh.json"), JSON.stringify({ ...settings,
+      observability: { ...settings.observability, host_fingerprint: false } }));
+    const evidence = await captureWorkflowHostFingerprint({
+      root: f.directory, directory, stateRoot: join(directory, "state"),
+      identity, registrations: await metadataRegistrations(),
+    });
+    expect(evidence.host).toEqual({ status: "disabled", reason: "observability.host_fingerprint=false" });
+    const completed = await collectWorkflowFiles({ root: f.directory, directory, identity, registrations: await metadataRegistrations() });
+    expect(completed.paths).toEqual([]);
+    expect(completed.failures).toEqual([]);
+    await expect(stat(join(directory, "state"))).rejects.toMatchObject({ code: "ENOENT" });
     f.settings.observability.host_fingerprint = false;
     const response = await captureLocalFingerprint({ date: "2026-10-21", writer: hostWriter(identity) },
       { ...f.config, listen_port: 0 }, f.settings, { outputRoot: join(directory, "disabled"), registryPath: "missing" });
@@ -196,7 +197,7 @@ test("native file validation refuses foreign receipts, provenance, altered rows 
     await expect(verifyHostFingerprint(state, host.response, host.registrations,
       { ...identity, git_sha: "b".repeat(40) })).rejects.toThrow("execution identity");
     await expect(verifyHostFingerprint(state, host.response, host.registrations,
-      { ...identity, job: "plan-typescript" })).rejects.toThrow("execution identity");
+      { ...identity, job: "plan-feed-ingestion" })).rejects.toThrow("execution identity");
     await expect(verifyHostFingerprint(state, host.response, { ...host.registrations,
       "host-fingerprint": { ...host.registrations["host-fingerprint"], prefix: ["other-host"] } }, identity)).rejects.toThrow("exact current");
     const escaped = join(f.directory, "escaped");

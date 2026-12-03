@@ -38,6 +38,7 @@
     "@idhazh/host-probes": "file:../../services/host-probes",
     "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
     "@idhazh/serve-pipeline-apis": "file:../../services/serve-pipeline-apis",
+    "@idhazh/task-performance": "file:../task-performance",
     "apache-arrow": "^21.2.0",
     "bottleneck": "2.19.5",
     "compromise": "14.19.0",

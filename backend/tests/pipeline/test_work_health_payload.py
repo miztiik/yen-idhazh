@@ -231,7 +231,6 @@ def test_an_empty_shard_needs_no_controller_or_host_instrument(
     tmp_path: Path, monkeypatch: MonkeyPatch, caplog: LogCaptureFixture,
 ) -> None:
     settings = config.load(CONFIG_DIR)
-    monkeypatch.setenv("IDHAZH_HOST_TELEMETRY_MODE", "typescript")
     monkeypatch.setattr(common, "VAR_ROOT", tmp_path / "run")
     run_plan = RunPlan(
         version=RunPlan.schema_version(), date="2026-09-15",
@@ -279,13 +278,12 @@ def native_item_listener(proc: Path, monkeypatch: MonkeyPatch) -> Iterator[None]
         assert child.returncode == 0, log.read()
 
 
-@pytest.mark.parametrize("collection", ["memory-on", "memory-off", "host-off"])
-def test_native_window_files_item_health_and_off_leaves_readings_unknown(
+@pytest.mark.parametrize("collection", ["memory-on", "memory-off"])
+def test_native_window_files_item_health_even_with_memory_off(
     tmp_path: Path, monkeypatch: MonkeyPatch, collection: str,
 ) -> None:
     """Replay concrete kernel snapshots through the real native HTTP route."""
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("IDHAZH_HOST_TELEMETRY_MODE", "off" if collection == "host-off" else "typescript")
     monkeypatch.setenv("MEMORY_PROFILING", "inherit")
     settings = config.load(CONFIG_DIR)
     settings.app.observability.memory_profiling_enabled = collection == "memory-on"
@@ -338,8 +336,7 @@ def test_native_window_files_item_health_and_off_leaves_readings_unknown(
     row = ItemHealthRow.from_json(read_text(items_dir / f"{item.item_id}{HEALTH_SUFFIX}"))
     assert row.summarize_ms is not None
     expected: dict[str, int | float | None] = dict.fromkeys(host.HostCells.__dataclass_fields__)
-    if collection != "host-off":
-        expected.update(cpu_busy_pct=2.67, cpu_busy_max=2.67, cpu_busy_min=2.67, load_1m=1.25)
+    expected.update(cpu_busy_pct=2.67, cpu_busy_max=2.67, cpu_busy_min=2.67, load_1m=1.25)
     if collection == "memory-on":
         expected.update(
             llama_rss_bytes=4096 * 1024, llama_rss_anon_bytes=2048 * 1024,

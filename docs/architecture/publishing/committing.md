@@ -178,8 +178,8 @@ it is not a persisted contract because no later run reads the request. The API
 accepts explicitly named completed files and independently
 declared whole-segment permissions, plus a caller-supplied Git committer
 identity. The caller finishes each file before handoff and must not change it
-during delivery. The manual planner test workflow reads that identity from
-[`config/data-delivery.json`](../../../config/data-delivery.json). Git delivery refuses immutable collisions,
+during delivery. Planner delivery resolves its canonical identity from the
+repository's [mailmap](../../../.mailmap). Git delivery refuses immutable collisions,
 checks source paths and modes before writing bytes as an unfiltered Git blob,
 uses a private candidate on fetched `main`, and
 retries with the named `config/push-retry.json` settings. Artifact-directory

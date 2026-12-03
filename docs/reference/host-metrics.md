@@ -37,7 +37,7 @@ operator console, not on the news-reading pages.
 | Producer | [`host-fingerprints`](../../services/host-fingerprints/src/index.ts) API/CLI. Python callers request captures and retain verified original files rather than collecting or rewriting them. |
 | Read by | `/console/machine/`, through the browser questions in `frontend/src/lib/console/queries/machine.ts` and shared helpers in `frontend/src/lib/console/machine/records.ts` |
 | Key | `date`, `run_id`, `pipeline_name`, `task_name`, `shard`; legacy rows use `job` instead. The current `job` is the actual workflow job, not a substitute for a pipeline task. |
-| Switch | `observability.host_telemetry_enabled` for the whole instrument; `host_fingerprint` for host-row writes; `host_fingerprint_placement_enabled` for placement metadata; `memory_profiling_enabled` for memory/page-fault observations only |
+| Switches | `host_fingerprint` for host-row writes; `host_fingerprint_placement_enabled` for placement metadata; `memory_profiling_enabled` for memory/page-fault observations only |
 | Committed | The caller owns publication of the files returned by the recorder |
 | Shown on news-reading pages | **no.** Operator surface only |
 
@@ -45,18 +45,12 @@ operator console, not on the news-reading pages.
 recorder or leave host telemetry out. Existing historical readings and recovery
 backups are not rewritten.
 
-The digest and manual TypeScript feed planner jobs start the
-[independent machine API server](serve-pipeline-apis.md) on the same
-runner as their planner, verify that child through HTTP, and submit the date,
-writer identity and an optional process pin before planning. Both use pipeline
-`feed-ingest-plan` and shard 0. The validated `GITHUB_JOB` supplies both `job`
-and `task_name`: `plan-typescript` for digest and `isolated-plan` for manual
-runs. A missing or invalid job fails the workflow adapter. The caller uses the
-committed instrument, placement and task-selected copy controls without
-overriding the copy-task list. A disabled instrument is an explicit skip with
-no host write or machine listener.
-The finite machine task stops after success or failure; the planning task
-uses its own server and retains its independently completed output.
+The Digest and manual feed planner jobs use the same local machine listener
+for their opening fingerprint and [terminal task measurement](task-performance-api.md#time-a-task).
+The Digest job captures under pipeline `digest`, job `plan-feed-ingestion`;
+the manual job keeps pipeline `feed-ingest-plan`, job `isolated-plan`.
+Task records use the API operation name, which is independent of the job.
+A disabled fingerprint skips the host write without disabling timing.
 
 The API writes its raw Parquet under the caller's run state root.
 `host-fingerprint.json` retains the request identity, validated row, unavailable
@@ -68,8 +62,7 @@ readable for delivery only when its task matches that invocation. Host
 persistence or validation failure remains failed evidence,
 not a fabricated row. Missing hardware stays unavailable. The Markdown report
 shows L3 and total machine RAM capacity in MiB; stored `l3_cache_bytes` and the
-hardware hash do not change. The manual workflow does not collect a live
-planner CPU or RAM profile. The independent copy/cache proof remains in CI and
+hardware hash do not change. The independent copy/cache proof remains in CI and
 its temporary host files are removed rather than published as real-run
 observations. See the
 [commit policy](../architecture/publishing/committing.md#design-rationale)
@@ -201,8 +194,7 @@ Other methods are refused. Neither endpoint is cacheable. No endpoint accepts
 an output path or metadata URL from the request.
 
 `--settings <file>` selects the caller's `idhazh.json`; the committed file is
-the default. Both `observability.host_telemetry_enabled` and `host_fingerprint`
-must permit collection. Either false returns `status: "disabled"`, `row: null`
+the default. `observability.host_fingerprint: false` returns `status: "disabled"`, `row: null`
 and empty files, without host reads or directory creation. The shared
 frequency and bandwidth fields remain authoritative. There is no competing
 host telemetry setting in the service config.
@@ -341,8 +333,8 @@ Digest measures the Python `plan`, shard `work`, and `assemble` commands on
 their own runners, after the existing machine listener verifies readiness.
 Checkout, dependency installation, server startup and publication are not part
 of those intervals. The closed profile is recorded through the
-[Host Probes API](host-probe-api.md#record) with the declared accounting day,
-run, attempt, shard and revision. Host telemetry off skips these observations.
+[Task Performance API](task-performance-api.md#record) with the declared accounting day,
+run, attempt, shard and revision.
 The memory selection governs PID and machine RAM without disabling task elapsed
 time or CPU. A task may link only to its own execution's verified native
 opening capture; measurement does not take a second fingerprint.
@@ -492,8 +484,8 @@ census unknown rather than partial; the 16 MiB combined JSONL limit stops
 the sampler before the next row group would cross it. The existing proc
 byte bound, safety expiry and shutdown deadline also apply. Missing inputs
 stay unavailable. An owned closing receipt seals the output without
-rereading or scanning the artifact files. Whole-telemetry off or memory
-off starts no shard sampler and writes no memory artifacts.
+rereading or scanning the artifact files. Memory off starts no shard sampler
+and writes no memory artifacts.
 
 ## Controls and precedence
 
@@ -504,43 +496,20 @@ A major page fault is a memory page retrieved from storage, not an application
 error or crash. Enabling collection attempts these readings; it does not make an
 unavailable source measurable.
 
-Table B - whole-instrument selection
-
-| ID | Setting | Meaning |
-| --- | --- | --- |
-| B1 | `observability.host_telemetry_enabled: true` | Allow native host collection. This is the committed default. |
-| B2 | `observability.host_telemetry_enabled: false` | Stop host collection for every caller; no workflow choice can override it. |
-| B3 | Caller uses the native capture and probe APIs | Collect with separate pipeline, task and shard identity. |
-| B4 | Caller does not record, or a workflow wrapper selects `off` | Leave host telemetry out for that invocation without changing stored data. Workflow dispatch controls are optional wrappers, not part of the recorder contract. |
-
-Table C - controls inside an enabled instrument
+Table C - separate collection controls
 
 | ID | Setting | Enables or stops | Does not control |
 | --- | --- | --- | --- |
-| C1 | `memory_profiling: inherit` | Read `observability.memory_profiling_enabled` from the selected `idhazh.json`; the committed value is true | Collector choice and the master switch |
+| C1 | `memory_profiling: inherit` | Read `observability.memory_profiling_enabled` from the selected `idhazh.json`; the committed value is true | Whether timing or CPU are measured |
 | C2 | `memory_profiling: on` | Enable OS memory, major page-fault and memory-artifact collection for the invocation | CPU/load collection or the separately selected copy benchmark |
 | C3 | `memory_profiling: off` | Stop those memory/fault observations; leave their cells unavailable | CPU/load, timing, identity, heartbeat, item health or memory copying |
 | C4 | `observability.host_fingerprint: false` | Stop raw job fingerprint writes/probes | The complete resource monitor or per-item memory/CPU observations |
 | C5 | Empty `host_fingerprint_bandwidth_jobs`, or zero `host_fingerprint_bandwidth_floor_mib` | Stop the copy benchmark | Other host observations |
 | C6 | `observability.host_fingerprint_placement_enabled: false` | Stop placement metadata reads and leave those cells empty | Local host readings, the fingerprint row or task observations |
 
-The master false value or caller's off choice wins first. Memory on cannot
-restart a disabled instrument. Whole off skips host readings, raw host
-writes and host-memory artifacts. It keeps work, item health and progress
-logging. No setting deletes existing readings.
-
 Placement metadata requires both the configured switch and the native capture
 caller's `ask_placement` choice. Either false value skips only the external
 read; local hardware and its ledger write remain available.
-
-Set the master field to false to stop collection for every caller:
-
-```json
-"host_telemetry_enabled": false
-```
-
-Changing `memory_profiling_enabled` to false is not equivalent: CPU/load
-telemetry remains enabled.
 
 **Memory-copy measurements are opt-in per task.** Set
 `observability.host_fingerprint_bandwidth_jobs` in `config/idhazh.json`.

@@ -38,13 +38,6 @@ on:
         description: 'One or more judge names from config/llm_council.json as JSON (["name"]). Active: publish as scheduled. Paused: download only, no commits. Retired: refused. Download council-results-<run_id>.'
         required: true
         type: string
-      host_telemetry:
-        description: 'TypeScript host telemetry or off'
-        type: choice
-        default: typescript
-        options:
-          - typescript
-          - 'off'
       memory_profiling:
         description: 'OS memory and fault collection; inherit reads shared config'
         type: choice
@@ -59,7 +52,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IDHAZH_HOST_TELEMETRY_MODE: ${{ inputs.host_telemetry || 'typescript' }}
   MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
 
 jobs:
@@ -71,7 +63,6 @@ jobs:
       planning_timeout_minutes: ${{ steps.bounds.outputs.planning_timeout_minutes }}
       collection_timeout_minutes: ${{ steps.bounds.outputs.collection_timeout_minutes }}
       run_id: ${{ steps.identity.outputs.run_id }}
-      host_telemetry_mode: ${{ steps.host_telemetry.outputs.mode }}
     steps:
       - uses: actions/checkout@v6
 
@@ -88,23 +79,14 @@ jobs:
         name: Mint the name this night files its rows under
         run: python -m idhazh.council.run_identity --platform-run-id "$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
 
-      - id: host_telemetry
-        name: Resolve host telemetry
-        run: |
-          set -euo pipefail
-          MODE=$(python backend/utilities/host_telemetry_control.py "$IDHAZH_HOST_TELEMETRY_MODE")
-          echo "IDHAZH_HOST_TELEMETRY_MODE=$MODE" >> "$GITHUB_ENV"
-          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
 
       - name: Prepare machine APIs
         continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
-          mode: ${{ steps.host_telemetry.outputs.mode }}
           pipeline: council
 
       - name: Capture the bounds runner
-        if: env.IDHAZH_HOST_TELEMETRY_MODE != 'off'
         continue-on-error: true
         env:
           COUNCIL_RUN_ID: ${{ steps.identity.outputs.run_id }}
@@ -122,7 +104,7 @@ jobs:
             python backend/utilities/council_machine.py bounds --phase job_bounds --run-id "$COUNCIL_RUN_ID" \
             >> "$GITHUB_OUTPUT"
 
-      - if: always() && steps.host_telemetry.outputs.mode != '' && steps.host_telemetry.outputs.mode != 'off'
+      - if: always()
         uses: actions/upload-artifact@v7
         with:
           name: council-bounds-${{ steps.identity.outputs.run_id }}-${{ github.run_attempt }}
@@ -135,7 +117,6 @@ jobs:
     env:
       COUNCIL_EVENT_FILE: backend/var/council/outgoing/planner/events/planner.jsonl
       COUNCIL_RUN_ID: ${{ needs.job_bounds.outputs.run_id }}
-      IDHAZH_HOST_TELEMETRY_MODE: ${{ needs.job_bounds.outputs.host_telemetry_mode }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -167,11 +148,9 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
-          mode: ${{ env.IDHAZH_HOST_TELEMETRY_MODE }}
           pipeline: council
 
       - name: Capture the draw runner
-        if: env.IDHAZH_HOST_TELEMETRY_MODE != 'off'
         continue-on-error: true
         run: |
           python backend/utilities/machine_task.py --run-id "$COUNCIL_RUN_ID" -- \
@@ -286,7 +265,6 @@ jobs:
       COUNCIL_SHARD: ${{ matrix.shard }}
       COUNCIL_SHARDS: ${{ matrix.shards }}
       COUNCIL_EVENT_FILE: backend/var/council/outgoing/shard-${{ matrix.tenant }}-${{ matrix.date }}-${{ matrix.shard }}/events/${{ matrix.tenant }}/${{ matrix.date }}/${{ matrix.shard }}.jsonl
-      IDHAZH_HOST_TELEMETRY_MODE: ${{ needs.job_bounds.outputs.host_telemetry_mode }}
     permissions:
       contents: read
       actions: read
@@ -322,13 +300,11 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
-          mode: ${{ env.IDHAZH_HOST_TELEMETRY_MODE }}
           date: ${{ matrix.date }}
           pipeline: council
           shard: ${{ matrix.shard }}
 
       - name: Capture this judging runner
-        if: env.IDHAZH_HOST_TELEMETRY_MODE != 'off'
         continue-on-error: true
         run: |
           python backend/utilities/machine_task.py --run-id "$COUNCIL_RUN_ID" -- \
@@ -421,7 +397,6 @@ jobs:
     env:
       COUNCIL_SELECTION: ${{ needs.draw.outputs.selection }}
       COUNCIL_RUN_ID: ${{ needs.job_bounds.outputs.run_id }}
-      IDHAZH_HOST_TELEMETRY_MODE: ${{ needs.job_bounds.outputs.host_telemetry_mode }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -436,6 +411,7 @@ jobs:
             services/serve-pipeline-apis
             services/host-fingerprints
             services/host-probes
+            services/task-performance
 
       - name: Keep collection sparse and disable implicit downloads
         run: |
@@ -455,11 +431,9 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
-          mode: ${{ env.IDHAZH_HOST_TELEMETRY_MODE }}
           pipeline: council
 
       - name: Capture the settlement runner
-        if: env.IDHAZH_HOST_TELEMETRY_MODE != 'off'
         continue-on-error: true
         run: |
           python backend/utilities/machine_task.py --run-id "$COUNCIL_RUN_ID" -- \

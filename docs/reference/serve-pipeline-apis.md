@@ -73,7 +73,7 @@ Table B - Route groups
 | Id | Group | Native modules and lifetime |
 | --- | --- | --- |
 | B1 | `planning` | Planning and its fetch/parse/collection/stage routes only; no machine inputs or controllers are initialized. |
-| B2 | `machine` | Fingerprint, sampling, task-profile and cache-probe routes together; planning and delivery are absent. |
+| B2 | `machine` | Fingerprint, sampling, task-profile, cache probe and [task recording](task-performance-api.md) share one listener; planning and delivery are absent. |
 | B3 | `delivery` | The existing private safe-persist handler only; no collection inputs or planner batches are loaded. |
 
 Each application forwards its current native JSON; it adds

@@ -17,7 +17,6 @@ from idhazh.council import run_identity, work_files
 from idhazh.council.selection import Selection
 from idhazh.council.tenancy import ShardResult
 from idhazh.telemetry import machine_api, machine_evidence, task_probe
-from idhazh.telemetry.host_control import enabled
 
 PIPELINE = "council"
 
@@ -64,7 +63,7 @@ class Runner:
     def capture(self, settings: config.Settings) -> None:
         """Capture on this runner only, before any of its work starts."""
         knobs = settings.app.observability
-        if not enabled(knobs) or not knobs.host_fingerprint:
+        if not knobs.host_fingerprint:
             return
         if machine_evidence.read_receipt(self.bundle, self.opening) is not None:
             return

@@ -26,8 +26,6 @@ from pathlib import Path
 from typing import Any, Final, cast
 
 from idhazh.telemetry import native_diagnostics
-from idhazh.telemetry.host_control import DEFAULT_MODE, HostTelemetryMode
-from idhazh.telemetry.host_control import mode as host_telemetry_mode
 
 REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$")
 GGUF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.gguf$")
@@ -233,7 +231,6 @@ def run_benchmarks(
     output: Path,
     resources_report: Path,
     memory_profiling_enabled: bool = True,
-    host_mode: HostTelemetryMode = DEFAULT_MODE,
 ) -> list[dict[str, Any]]:
     """Run the bench and hand back the rows it printed.
 
@@ -247,8 +244,6 @@ def run_benchmarks(
     rows: list[dict[str, Any]] = []
 
     def observe() -> dict[str, object] | None:
-        if host_mode == "off":
-            return {}
         return native_diagnostics.cgroup_snapshot(
             memory_profiling_enabled=memory_profiling_enabled,
         )
@@ -922,7 +917,6 @@ def run_bench(args: argparse.Namespace) -> int:
         {"on": True, "off": False}.get(getattr(args, "memory_profiling", None) or ""),
     )
     memory = settings.app.observability.memory_profiling_enabled
-    selected = host_telemetry_mode(settings.app.observability)
     models: list[Path] = []
     fetch_seconds: float | None = None
     args.weights_report.parent.mkdir(parents=True, exist_ok=True)
@@ -964,7 +958,6 @@ def run_bench(args: argparse.Namespace) -> int:
         output=args.output,
         resources_report=args.resources_report,
         memory_profiling_enabled=memory,
-        host_mode=selected,
     )
     subprocess.run(
         [sys.executable, str(Path(__file__).with_name("summarise_bench.py")), str(args.output)],

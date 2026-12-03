@@ -294,7 +294,6 @@
     "host_fingerprint_bandwidth_jobs": [],
     "host_fingerprint_frequency_enabled": false,
     "host_fingerprint_placement_enabled": true,
-    "host_telemetry_enabled": true,
     "memory_profiling_enabled": true,
     "sample_rate": 1.0,
     "tracing_enabled": true
@@ -406,7 +405,7 @@
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark"
   },
-  "version": "2026-12-02",
+  "version": "2026-12-03",
   "visuals": {
     "asset_base_url": "",
     "downgrade_enabled": false,

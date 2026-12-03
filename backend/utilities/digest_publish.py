@@ -27,7 +27,6 @@ from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.task_performance import TaskPerformanceOutcome
 from idhazh.ledger import staging
 from idhazh.telemetry import machine_api, machine_evidence, task_probe
-from idhazh.telemetry.host_control import enabled as host_enabled
 from utilities import digest_performance, machine_task, model_runtime, publication_evidence
 from utilities.publication_conflict import capture_publication_delta, replay_publication_delta
 from utilities.publication_git import Repository
@@ -81,7 +80,7 @@ def _flag(args: list[str], name: str, default: str = "") -> str:
 
 
 def measure(command: list[str]) -> int:
-    return machine_task.run(command, instrument=host_enabled(config.load().app.observability))
+    return machine_task.run(command)
 
 
 def identify(args: list[str], *, job: str) -> WriterIdentity:
@@ -121,19 +120,18 @@ def run(args: list[str]) -> int:
         native_host = None
         if verb in ("plan", "work", "assemble"):
             observability = config.load().app.observability
-            if host_enabled(observability):
-                repo = config.REPO_ROOT
-                opening = digest_performance.read_opening(repo, identity, date)
-                if verb == "work":
-                    if opening is not None and isinstance(opening.row, HostHardwareRow):
-                        native_host = opening.row
-                    elif observability.host_fingerprint:
-                        machine_api.warn("Digest work hardware unavailable: no verified opening")
-                profile = task_probe.profile(
-                    task_probe.Recording.for_job(repo, opening),
-                    digest_performance.task_file(identity, verb, date),
-                    digest_performance.bundle(repo, identity),
-                )
+            repo = config.REPO_ROOT
+            opening = digest_performance.read_opening(repo, identity, date)
+            if verb == "work":
+                if opening is not None and isinstance(opening.row, HostHardwareRow):
+                    native_host = opening.row
+                elif observability.host_fingerprint:
+                    machine_api.warn("Digest work hardware unavailable: no verified opening")
+            profile = task_probe.profile(
+                task_probe.Recording.for_job(repo, opening),
+                digest_performance.task_file(identity, verb, date),
+                digest_performance.bundle(repo, identity),
+            )
         with profile as observation, completed_writes.collect() as writes:
             result = (
                 cli.main(args, native_host=native_host)
@@ -174,8 +172,6 @@ def close_serving(args: list[str]) -> int:
         outcome = "success"
     repo = config.REPO_ROOT
     identity = identify(args, job="work")
-    if not host_enabled(config.load().app.observability):
-        return 0
     observation = model_runtime.close_serving_observation(repo / "config", "llama-server", outcome)
     recording = digest_performance.recording(repo, identity, parsed.date)
     if observation is not None and recording is not None:
@@ -269,12 +265,10 @@ def request_for(
         not contains(machine_evidence.raw_scope(machine_evidence.HOST, date), path)
         for path in hashes
     )
-    if host_enabled(settings.app.observability):
-        observer = digest_performance.evidence(repo, identity, date)
-        for path, digest in observer.items():
-            if path in hashes and hashes[path] != digest:
-                raise IntegrityError("completed receipts disagree about the same file", (path,))
-            hashes[path] = digest
+    for path, digest in digest_performance.evidence(repo, identity, date).items():
+        if path in hashes and hashes[path] != digest:
+            raise IntegrityError("completed receipts disagree about the same file", (path,))
+        hashes[path] = digest
     authority = permissions(job, date=date)
     mutable: tuple[str, ...] = (INVENTORY,)
     if job is ServerJob.ASSEMBLE:

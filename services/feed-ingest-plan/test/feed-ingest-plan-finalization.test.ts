@@ -25,8 +25,6 @@ async function recording(failCollection = false) {
   try {
     await writeFile(join(fixture.repository, "config", "feed-ingest-plan.json"),
       JSON.stringify(fixture.inputs.harvest.config));
-    await writeFile(join(fixture.repository, "config", "data-delivery.json"),
-      JSON.stringify({ name: "Fixture", email: "fixture@example.test" }));
     return {
       ...fixture,
       finalize: {
@@ -140,7 +138,7 @@ test("one Git delivery precedes the report and prepares only the selected handof
     await expect(finishRunOutput({ ...f.finish, artifactId: "" })).rejects.toThrow("Run output is incomplete");
     expect((await stat(f.directory)).isDirectory()).toBe(true);
     await expect(finishRunOutput({
-      ...f.finish, job: "plan-typescript", commitOutcome: "success", reportOutcome: "skipped", writeReport: false,
+      ...f.finish, job: "plan-feed-ingestion", commitOutcome: "success", reportOutcome: "skipped", writeReport: false,
     })).rejects.toThrow("Run output is incomplete");
     expect((await stat(f.directory)).isDirectory()).toBe(true);
     await finishRunOutput({ ...f.finish, commitOutcome: "success", reportOutcome: "skipped", writeReport: false });
@@ -176,7 +174,7 @@ test("a refused Git delivery still writes the report and prepares exact metadata
 test("scheduled recovery retains only verified metadata and re-delivers the original sealed bytes", async () => {
   const f = await publicationGitRecording();
   try {
-    const identity = { ...f.identity, job: "plan-typescript" };
+    const identity = { ...f.identity, job: "plan-feed-ingestion" };
     f.runtime.attempt = identity.attempt;
     f.inputs.harvest.config.harvest.request_headers.secondary = null;
     const unavailable = "https://news.example/not-found";

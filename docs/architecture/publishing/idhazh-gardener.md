@@ -262,7 +262,7 @@ one writer into an older day, and a compaction takes its file at the next wake
 
 After the writer run lands, dispatch **Idhazh Gardener** with
 `telemetry_proof=true` and `force=false`. For TypeScript capture, set
-`host_telemetry=typescript` and `memory_profiling=inherit`. The selector
+`memory_profiling=inherit`. The selector
 defaults off and admits only the active `compact-host-fingerprint` and
 `compact-task-performance` declarations. The standard-library planner and
 numbered shard runner read the same GitHub dispatch event, so the displayed

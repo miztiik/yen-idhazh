@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { SafePersistDataCommitterSchema } from "@idhazh/data-delivery";
 import { deliverPlannerFiles, metadataWritePermissions } from "../scripts/feed-ingest-plan-deliver";
 import type { MetadataLedger, MetadataRegistrations } from "../scripts/feed-ingest-plan-metadata";
 import { MetadataDeliveryResultSchema, SafePersistHttpRequestSchema, SafePersistHttpStartupSchema } from "../scripts/feed-ingest-plan-delivery-result";
@@ -26,13 +25,9 @@ function registrations(): MetadataRegistrations {
     "feed-health-state": registration("feed-health-state", ["generated", "health"]),
     "plan-runs": registration("plan-runs", ["generated", "runs"]),
     "host-fingerprint": registration("host-fingerprint", ["generated", "host"]),
+    "task-performance": registration("task-performance", ["task-performance"]),
   };
 }
-
-test("the configured Git committer satisfies the shared delivery contract", async () => {
-  const config = await Bun.file(new URL("../../../config/data-delivery.json", import.meta.url)).json();
-  expect(SafePersistDataCommitterSchema.safeParse(config).success).toBe(true);
-});
 
 test("the safe-persist HTTP contract reuses run, attempt, exact paths and the unchanged delivery receipt", () => {
   const request = { runNumber: "700", attempt: 3, paths: ["raw/generated/run.parquet"] };
@@ -58,7 +53,7 @@ test("the safe-persist HTTP contract reuses run, attempt, exact paths and the un
 test("safe-persist startup validates the job alongside the private loopback controls", async () => {
   const { startup, inputs } = await readPlannerStartupRecording();
   const controls = { nonce: startup.nonce, settings: startup.settings, output_root: startup.output_root,
-    git_sha: startup.runtime.git_sha, job: "plan-typescript" };
+    git_sha: startup.runtime.git_sha, job: "plan-feed-ingestion" };
   expect(SafePersistHttpStartupSchema.parse(controls)).toEqual(controls);
   expect(SafePersistHttpStartupSchema.safeParse({ ...controls, git_sha: "" }).success).toBe(false);
   expect(SafePersistHttpStartupSchema.safeParse({ ...controls, git_sha: undefined }).success).toBe(false);
@@ -101,5 +96,5 @@ test("planner delivery refuses output outside the current registered formats bef
     committer: { name: "Test Data Delivery", email: "delivery@example.test" },
     identity: { run_id: "2026-10-27-1", attempt: 1, git_sha: "a".repeat(40), job: "isolated-plan" },
     registrations: registrations(),
-  })).rejects.toThrow("exact current planner or host raw UUID Parquet path");
+  })).rejects.toThrow("exact registered workflow raw UUID Parquet path");
 });

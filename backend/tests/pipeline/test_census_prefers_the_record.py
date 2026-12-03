@@ -40,7 +40,6 @@ from idhazh.contracts.summary import Summary
 from idhazh.stages.assemble import stage_assemble
 from idhazh.stages.record import stage_record
 from idhazh.telemetry.census import EXTRACTION_CELLS
-from idhazh.telemetry.host_control import MODE_ENV
 from idhazh.telemetry.record import HEALTH_SUFFIX
 
 from ._builders import _work_stage, isolate_ledgers, plan
@@ -221,7 +220,6 @@ def test_an_item_whose_shard_sealed_nothing_still_gets_a_census_line(
     answer to "why is this column empty" is "no shard recorded this item", not
     "the census dropped it".
     """
-    monkeypatch.delenv(MODE_ENV, raising=False)
     run_plan, items_dir = worked(tmp_path, monkeypatch, with_opening=True)
     state = tmp_path / "state"
     orphan = run_plan.items[0]

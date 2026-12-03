@@ -30,8 +30,10 @@ Neither supplies native feed API execution, history, verification or reporting.
 The workflow entry is `scripts/run-feed-ingest-plan.ts`. Preparation lives in
 `scripts/feed-ingest-plan-workflow-inputs.ts`: it loads authored settings from
 the initial checkout, enables only this invocation and captures identity, effective policy and host
-controls. Host evidence is captured by a separate finite machine task after
-its actual readiness, before the planning task starts. Code identity comes from the checkout's validated `GITHUB_SHA`, or
+controls. The local machine listener captures opening host evidence, then
+stays available while the planner runs and records its
+[task performance](../../reference/task-performance-api.md#time-a-task).
+Code identity comes from the checkout's validated `GITHUB_SHA`, or
 an explicitly supplied runtime identity for a standalone caller. Missing or
 invalid identity fails before writes. Preparation, startup, output verification,
 reports and artifact packaging never query `HEAD` or invoke Git.
