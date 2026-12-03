@@ -24,7 +24,7 @@ on:
         description: Model JSON path relative to config/; blank uses the committed pointer
         required: false
         type: string
-        default: models/ornith-1.5-9b-q5km.json
+        default: models/ornith-1.5-9b-q4km.json
 
 permissions:
   contents: read

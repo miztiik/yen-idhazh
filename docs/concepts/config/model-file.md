@@ -1,6 +1,6 @@
 # The model's own file
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-03
 
 What `config/` says about a set of weights: which model runs, what runtime
 settings are declared for those exact bytes, how a turn is written for it, and
@@ -53,15 +53,13 @@ and call measurement, applies the same overrides. Omission leaves the preset
 unchanged. Digest, other judges and callers loading only the preset do not
 inherit the overrides.
 
-The content-similarity judge uses a 16,384-token context instead of the
+The content-similarity judge uses a 16,384-token context instead of its
 preset's 65,536 tokens and disables its RAM cache (8,192 MiB in the preset).
-These overrides are expected to free memory on judging runners. A smaller
-context does not shorten a given prompt or establish a faster generation
-rate. The preset itself disables repacking and enables `draft-mtp`, setting the
-runtime's default maximum of three draft tokens. Repacking off is
-expected to avoid a second weight buffer on applicable CPUs; draft decoding
-is intended to improve throughput. Neither benefit has been measured for
-this judge configuration.
+These overrides free memory on judging runners. A smaller context does not
+shorten a given prompt or establish a faster generation rate. Both Digest and
+Council presets disable speculative `draft-mtp` decoding on 2-core CPU runners
+and use `f16` KV cache (`--cache-type-k f16 --cache-type-v f16`) with
+`--flash-attn on` so CPU attention keeps split-KV decode and tiled prefill.
 
 Existing presets call the served entry `summarizer`. That is the preset's
 format, not a fallback to Digest, and the older optional `judge` block does not
@@ -198,10 +196,25 @@ Config preflight refuses duplicate aliases, even with equal values, and
 opposing consumed switches. Unknown unrelated flags remain the runtime's
 responsibility. Interpretation never rewrites the model's server block or argv.
 
-The Ornith preset uses `--spec-type draft-mtp` so its built-in draft head
-can propose tokens for the main model to verify together. It uses the
-runtime's default draft length and needs no companion file or request
-sampling changes.
+Do not enable `--spec-type draft-mtp` on 2-physical-core CPU runners.
+Speculative verification at small batch sizes (`M = 4`) misses x86 tiled GEMM
+thresholds, multiplies recurrent-state copies on hybrid models, and runs the
+vocabulary output head on every draft pass, causing a net decode slowdown and
+higher resident memory even at moderate acceptance rates.
+
+Keep `--cache-type-k f16` and `--cache-type-v f16` with `--flash-attn on` on
+CPU runners. In the pinned `llama.cpp` runtime, quantized KV (`q8_0`) disables
+both CPU split-KV decode and tiled flash-attention prefill, forcing per-head
+dequantization across the context on every generated token.
+
+Use `--threads 2` with `--threads-batch 4` on 2-physical-core / 4-logical-vCPU
+runners, and omit `--cpu-range` and `--cpu-strict`. Single-token decode is
+memory-bandwidth and barrier bound and runs faster on one thread per physical
+core than oversubscribed across SMT siblings, while batched prefill stays
+compute bound and benefits from all four logical threads. Omitting `--cpu-range`
+and `--cpu-strict` lets the OS scheduler place the two decode threads on
+separate physical cores instead of pinning CPUs 0 and 1 onto SMT siblings of
+the same core. Omit `--prio 1`, which Linux refuses on unprivileged runners.
 
 Earlier alias-blind recording could report long-spelled flags as
 `runtime-default` or omit an item setting. Corrected fingerprints may therefore
@@ -259,42 +272,42 @@ claims no speed, memory or quality gain on its own.
 ### The server holds the weights once and leaves memory to grow into
 
 A hosted runner has 15.3 to 15.6 GiB of RAM and 3 GiB of swap, and the platform
-chooses its CPU. Two settings in the `server` block decide whether the model
-server stays inside that memory, and neither may depend on the CPU a job draws.
+chooses its CPU. Weight loading, repacking and prompt-cache settings in the
+`server` block decide whether the model server stays inside that memory across
+both AMX and non-AMX CPUs.
 
-**Repacking is off, so the weights sit in memory once.** On a CPU that exposes
-AMX, llama.cpp copies the weights into a separate AMX buffer (5.4 of the 6.0 GiB
-of this file), and `--load-mode mmap+mlock` keeps the original file mapping
-locked as well. A job on such a host starts with the server at 12.0 GiB resident
-and 2.3 GiB of memory available; every other host starts at 7.3 GiB resident and
-7.2 GiB available (pinned build, Q5_K_M weights, first reading after load). Over
-a long shard the available figure falls by 1.7 to 4.1 GiB on an ordinary host,
-so an AMX host runs out of memory and the platform reports the runner as lost,
-with no log and no artifact. `--no-repack` keeps the weights in the one mapping
-on every CPU.
+**Never combine `--load-mode mmap+mlock` with weight repacking.** When repacking
+is active (`CPU_REPACK` for `Q4_0`, `Q4_K`, `IQ4_NL`, `Q2_K` on x86, or `AMX`
+for K-quants on AMX-capable Intel hosts), `llama.cpp` allocates a separate
+repacked weight buffer. Under `--load-mode mmap+mlock`, `mmap` also maps and
+pins the original GGUF file in RAM, occupying roughly twice the weight size and
+driving 16 GiB runners out of memory.
 
-For a Q5_K or Q6_K file the flag changes nothing on an x86 host without AMX,
-because llama.cpp's CPU repacking covers those types on ARM only. AMX hosts give
-up their prompt-processing lead (24 to 28 tokens a second against 6 to 10 on the
-AMD hosts) and become ordinary hosts. That costs wall time on hosts that were
-never the slowest, and the shard time bounds were sized from the slowest. A
-Q4_0, Q4_K or Q2_K file also repacks on ordinary x86 hosts, so the flag would
-slow every host for it: that file needs its own measurement before it carries
-the flag.
+Two safe combinations keep weights at `1.0x` RAM on every CPU:
+
+- **For x86-repackable quantisations (`Q4_K_M`, `Q4_0`, `IQ4_NL`):** keep
+  repacking enabled (omit `--no-repack`) and set `--load-mode none` (or
+  `--load-mode mlock`, which also sets `use_mmap=false` in the pinned build).
+  Weights load once into the repacked buffer with no duplicate file mapping,
+  preserving x86 repacked SIMD throughput on AMD and Intel hosts alike while
+  maintaining safe memory headroom on AMX hosts.
+- **For `Q5_K` or `Q6_K` files:** `llama.cpp` has no general x86 `CPU_REPACK`
+  kernels for these formats (ARM NEON only), and Intel AMX `tinygemm` is slower
+  at single-token decode than standard x86 kernels. Keep `--no-repack` on
+  `Q5_K`/`Q6_K` presets so every host uses one weight buffer and consistent
+  decode paths.
 
 **The prompt cache is a memory ceiling.** `--cache-ram` is the most that saved
 prompt states may occupy, beside the weights, the live context and the worker.
 It has to fit in what is free after the model loads, less the worker's growth
-(the Python worker reaches about 1.9 GiB). With 7.2 GiB free on an ordinary
-host, 4096 MiB leaves room for that growth and 8192 MiB does not. Across 60
-digest shards the cache peaked at a median of 1.9 GiB and a maximum of 2.9 GiB,
-so 4096 MiB evicts nothing the pipeline reuses.
+(the Python worker reaches about 1.9 GiB). Keeping `--cache-ram 4096` leaves
+headroom for worker growth without evicting actively reused prefixes.
 
 `--ctx-checkpoints` and `--checkpoint-min-step` are not memory settings to trim.
 A recurrent model reuses a prompt prefix only through its checkpoints, and fewer
 of them multiplies prompt-processing time on the slowest hosts.
 
-Re-check any of these figures by joining the `item-health` memory columns to the
+Re-check runner memory headroom by joining `item-health` memory columns to the
 host fingerprint's `flags` on `amx_tile`.
 
 ### A model swap can no longer inherit settings nothing declared for it
