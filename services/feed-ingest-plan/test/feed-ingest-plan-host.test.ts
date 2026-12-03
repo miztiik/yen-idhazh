@@ -199,7 +199,7 @@ test("native file validation refuses foreign receipts, provenance, altered rows 
     await expect(verifyHostFingerprint(state, host.response, host.registrations,
       { ...identity, job: "plan-feed-ingestion" })).rejects.toThrow("execution identity");
     await expect(verifyHostFingerprint(state, host.response, { ...host.registrations,
-      "host-fingerprint": { ...host.registrations["host-fingerprint"], prefix: ["other-host"] } }, identity)).rejects.toThrow("exact current");
+      "host-fingerprint": { ...host.registrations["host-fingerprint"], prefix: ["other-host"] } }, identity)).rejects.toThrow("registered workflow raw UUID Parquet path");
     const escaped = join(f.directory, "escaped");
     const day = dirname(file.path);
     await mkdir(dirname(join(escaped, day)), { recursive: true });
