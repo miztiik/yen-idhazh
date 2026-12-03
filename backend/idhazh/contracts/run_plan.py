@@ -33,8 +33,6 @@ from idhazh.contracts.base import (
 from idhazh.contracts.item_health import TimeSource
 from idhazh.contracts.taxonomy import SourceTier
 
-RUN_PLAN_LAYOUT_VERSION: Final = "2026-12-03"
-
 #: The day edges the already-published histogram is cut on, counted from the
 #: date an address was first published to the date of the run that refused it.
 #:
@@ -331,7 +329,7 @@ class RunPlan(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
-            version=RUN_PLAN_LAYOUT_VERSION,
+            version="2026-12-03",
             change="Remove source_form from planned items.",
             why="Document form is not known before extraction.",
         ),
