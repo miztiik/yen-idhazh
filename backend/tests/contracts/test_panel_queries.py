@@ -515,7 +515,7 @@ def test_real_unread_map_still_refuses_failed_field_without_rejecting_failed_rul
 
 
 def test_query_registry_tracks_the_current_host_schema() -> None:
-    assert ItemHealthRow.schema_version() == "2026-11-28"
+    assert ItemHealthRow.schema_version() == "2026-12-03"
     assert HostFingerprintRow.schema_version() == "2026-11-28"
     assert "response headers" in (ItemHealthRow.model_fields["fetch_ttfb_ms"].description or "")
 
@@ -523,7 +523,7 @@ def test_query_registry_tracks_the_current_host_schema() -> None:
 @pytest.mark.parametrize(
     ("model", "expected"),
     (
-        (ItemHealthRow, "7e0c5e9410280b1351010e65f1bb25490c24d4f73a6a82ff60a9ae137e2f62b0"),
+        (ItemHealthRow, "e09cead4571595c717c3462f6a3d5732b17de4374601237f9444f25845cda096"),
         (HostFingerprintRow, "5b01720740946d5ff37c2045ee201642e6072e5bc1c9d476f2b15c06c227f1b2"),
     ),
 )

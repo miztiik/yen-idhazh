@@ -10,6 +10,7 @@ import zlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final
 
 from pydantic import BaseModel, ValidationError
 
@@ -20,7 +21,7 @@ from idhazh.contracts.file_envelope import Tier
 from idhazh.contracts.fingerprint import PipelineInputs
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.run_plan import RUN_PLAN_LAYOUT_VERSION, RunPlan
+from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.summary import Summary
 from idhazh.contracts.visual_decision import PAYLOAD_SUFFIX, VisualDecision
 from idhazh.ledger.paths import STATE_DIRNAME, raw_day_folder
@@ -32,6 +33,9 @@ from utilities.publication_git import Repository
 from utilities.publication_request import Write, safe_file
 
 type WorkerPayload = Article | Summary | EvalRow | ItemHealthRow | VisualDecision
+
+# The first schema in the active storage layout, not the latest readable schema.
+_FIRST_RECOVERABLE_PLAN_SCHEMA_VERSION: Final = "2026-12-03"
 
 
 @dataclass(frozen=True)
@@ -97,7 +101,7 @@ def select_plan(
             continue
         if identity.git_sha != commit or identity.job != ServerJob.PLAN or identity.shard != 0:
             raise RecoveryRefusalError(RefusalReason.PLAN_WRITER_MISMATCH, (name,))
-        if envelope.row_schema_version < RUN_PLAN_LAYOUT_VERSION:
+        if envelope.row_schema_version < _FIRST_RECOVERABLE_PLAN_SCHEMA_VERSION:
             raise RecoveryRefusalError(RefusalReason.PLAN_BEFORE_LAYOUT_CUTOVER, (name,))
         # Loading validates every row as a RunPlan, which already refuses a repeated item identity.
         stored = load([target], model=RunPlan)
