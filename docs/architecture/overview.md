@@ -1,6 +1,6 @@
 # Architecture overview
 
-**Last Updated**: 2026-11-12
+**Last Updated**: 2026-12-03
 
 How the whole system fits together, in one page. Every box here has a deeper
 document behind it; this page exists so you can find the right one.
@@ -112,27 +112,21 @@ See [`contracts/schemas.md`](contracts/schemas.md).
 
 ## Where a number comes from
 
-Measured throughput, cost and quality figures name their instrument and when
-they were measured ([../../CLAUDE.md](../../CLAUDE.md) Guardrail #10).
-Hardware retains measured resource use and token volume, but no hypothetical
-currency panel. The numbers that currently shape the design:
+Measured throughput, cost and quality figures live in the committed telemetry
+ledgers rather than static tables, and every reading names its instrument,
+model identity and host hardware ([../../CLAUDE.md](../../CLAUDE.md) Guardrail #10).
+Hardware telemetry retains measured resource use and token volume, with no
+hypothetical currency panel.
 
-| Measured | Value | Where |
+| Fixed property | Value | Where |
 | --- | --- | --- |
-| Qwen3.5-9B decode, 4 threads (historical record) | 6.01 tok/s | `ubuntu-latest`, 2026-08-23 |
-| Qwen3-8B decode, 4 threads (retired incumbent, historical record) | 7.28 tok/s | `ubuntu-latest`, 2026-08-22 |
-| Blended seconds per article, retired incumbent (historical record) | 229 s | derived from the above |
-| Article length, p50 / p90 | 978 / 2769 words | 20 live articles, 2026-08-22 |
 | On-device search download | 43 MB | encoder + tokenizer + WASM |
 | One 512px CPU image, Z-Image-Turbo | ~79 min | `ubuntu-latest`, 2026-08-23 |
 
-There is no blended seconds-per-article figure for weights not measured by this
-method. Deriving one needs the tokenizer prompt count from the selected weights.
-The row is absent rather than filled from another model's arithmetic
-(Guardrail #10).
-
-The full ledger, including what is still unmeasured, is
-[`../reference/pipeline-cost.md`](../reference/pipeline-cost.md).
+Inference throughput and per-article wall clock depend on the active model,
+quantisation, runtime settings and assigned runner CPU. Read current values
+from the item-health, host-fingerprint and task-performance ledgers using the
+methodology in [`../reference/pipeline-cost.md`](../reference/pipeline-cost.md).
 
 ## Two features the measurements ruled out
 

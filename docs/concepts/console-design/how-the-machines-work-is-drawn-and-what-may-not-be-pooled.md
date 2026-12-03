@@ -228,12 +228,8 @@ What the readings say, and what the model behind the four-part shape is, are in
 
 Reading and writing are two series on one board, so the 20x rule binds: they
 share one domain while the larger is under 20x the smaller, and past that writing
-takes its own. The board measures the ratio from the run it is drawing and prints
-it, rather than choosing once and hoping. Measured 2026-09-20 over the three
-newest committed runs, a shard writes at 3.39 to 5.09 tokens a second; the read
-rates on the same ledger have run 9.73 to 41.98. That is about 12x at the widest,
-so the two share one scale today - and the panel will say so, or say the
-opposite, from whatever run it has.
+takes its own. The board measures the ratio dynamically from the run it is
+drawing and prints it, rather than hardcoding a model-specific range.
 
 The rate domain is the largest rate on the board and never a round number. A
 shard reading at a quarter of its neighbour draws a quarter-length bar, which is

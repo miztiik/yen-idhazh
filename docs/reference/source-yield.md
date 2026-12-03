@@ -1,6 +1,6 @@
 # What our sources give us
 
-**Last Updated**: 2026-09-18
+**Last Updated**: 2026-12-03
 
 What our sources actually give us, and what the rules around them cost: how many
 configured feeds resolve, what the `robots.txt` policy recovered, what the robots
@@ -41,12 +41,8 @@ Two figures from the same runs, both single observations and both a laptop
 rather than a runner: **one feed read takes roughly 0.5-4 s including its
 `robots.txt`**, and a whole 36-feed plan pass finishes in **under a minute**.
 That matters only as a shape: the planning step loads no weights, so fanning out
-afterwards is what costs, not deciding the day.
-
-**Summarization, Qwen3-4B-Q4_K_M, 4 threads, off the runner, 2026-08-21, n=1:** a
-2,557-token article took **89 s** end to end for 179 output tokens. One
-observation on a laptop, recorded because it is the first real per-article
-number this project has; it is not a runner figure and may not be used as one.
+afterwards is what costs, not deciding the day. Model inference timing belongs
+to [pipeline-cost.md](pipeline-cost.md) and the live telemetry ledgers.
 
 ## What the robots policy cost
 
@@ -231,7 +227,6 @@ movement count.
 
 - [pipeline-cost.md](pipeline-cost.md) - the producer: the model, the runner, memory and throughput.
 - [site-weight.md](site-weight.md) - what the reader downloads.
-- [../archive/measurements-2026-08.md](../archive/measurements-2026-08.md) - finished experiments and superseded levels.
 - [../architecture/sources/health.md](../architecture/sources/health.md) - the feed ledger and the quarantine rule these figures feed.
 - [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md) - the robots rule the parser enforces.
 - [../concepts/config/source-lifecycle.md](../concepts/config/source-lifecycle.md) - the source list and its floors.
