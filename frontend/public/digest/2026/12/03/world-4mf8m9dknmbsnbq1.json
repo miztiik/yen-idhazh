@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Share of respondents (%)",
+    "y": "Favorite dish type"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "world-4mf8m9dknmbsnbq1",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Cantonese (39.3%)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Sichuan and Hunan spicy (33.3%)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Hot pot or barbecue (20.2%)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-740-745","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "39.3"},
+    {"derived": null,"element_id": "quantity-785-790","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "33.3"},
+    {"derived": null,"element_id": "quantity-845-850","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "20.2"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Top Chinese dishes respondents enjoy most",
+  "type": "bar",
+  "version": "2026-11-25"
+}
