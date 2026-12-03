@@ -59,6 +59,9 @@
 	import ComparisonChart from '$lib/visual/ComparisonChart.svelte';
 	import HistogramChart from '$lib/visual/HistogramChart.svelte';
 	import PartsOfOne from '$lib/charts/d3/PartsOfOne.svelte';
+	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
+	import TrendDots from '$lib/charts/TrendDots.svelte';
+	import { pointerReadout, readoutMarks } from '$lib/charts/readout';
 	import PieChart from '$lib/visual/PieChart.svelte';
 	import { drawVisual, statedDrawing, type Drawing } from '$lib/visual/bar';
 	import { fitChartGeometry, fitChartTicks, whenChartFits, type ChartRoom } from '$lib/visual/viewport';
@@ -110,6 +113,8 @@
 			: null
 	);
 	const lineTitles = $derived(currentLoad?.type === 'line' ? currentLoad.axis_titles : null);
+	let inspected = $state<number | null>(null);
+	const lineMarks = $derived(readoutMarks(drawing?.type === 'line' ? drawing.columns : []));
 	const relationshipTitles = $derived(
 		currentLoad?.type === 'scatter' || currentLoad?.type === 'bubble' ? currentLoad.axis_titles : null
 	);
@@ -246,6 +251,7 @@
 		role="img"
 		aria-label={stated}
 		use:measured
+		use:pointerReadout={{ marks: lineMarks, width: drawing?.width ?? 0, onSelect: (column) => inspected = column }}
 	>
 		{#if drawing}
 			{#if drawing.title || lineTitles}
@@ -292,12 +298,18 @@
 				width={drawing.width}
 				height={drawing.height}
 				role="presentation"
+				data-story-line={drawing.type === 'line' ? '' : undefined}
+				style:--trend-stroke={`${storyChartGeometry.line_width_px}px`}
+				style:--trend-edge={`${storyChartGeometry.mark_outline_width_px}px`}
+				style:--trend-radius={`${storyChartGeometry.dot_radius_px}px`}
+				style:--trend-tracker="var(--color-text-tertiary)"
 			>
 				{#if drawing.type === 'bar' || drawing.type === 'dot'}
 					<ComparisonChart {drawing} geometry={storyChartGeometry} />
 				{:else if drawing.type === 'histogram'}
 					<HistogramChart drawing={drawing} geometry={storyChartGeometry} />
 				{:else if drawing.type === 'line'}
+					{@const guide = inspected === null ? null : drawing.columns[inspected]}
 					{#each drawing.axis.ticks as tick (tick.value)}
 						<line
 							class="grid"
@@ -324,6 +336,7 @@
 						x2={drawing.frame.right}
 						y2={drawing.frame.bottom}
 					/>
+					<ChartCrosshair x={guide} top={drawing.frame.top} bottom={drawing.frame.bottom} />
 					{#each drawing.lines as line (line.name)}
 						<path
 							class={`series-line chart-${line.color}`}
@@ -331,16 +344,15 @@
 							stroke-dasharray={line.dasharray}
 							stroke-width={storyChartGeometry.line_width_px}
 						/>
-						{#each line.points as point (`${line.name}-${point.date}`)}
-							<circle
-								class={`line-point chart-${line.color}`}
-								class:emphasized={point.emphasized}
-								stroke-width={storyChartGeometry.mark_outline_width_px}
-								cx={point.x}
-								cy={point.y}
-								r={storyChartGeometry.dot_radius_px}
-							/>
-						{/each}
+					{/each}
+					{#each drawing.lines as line (line.name)}
+						<TrendDots points={line.points} paint={`var(--chart-${line.color})`} open active={(point) => point.x === guide}
+							attributes={(point) => ({
+								class: `line-point${point.emphasized ? ' emphasized' : ''}`,
+								fill: point.emphasized ? 'var(--chart-2)' : 'var(--color-surface)',
+								stroke: point.emphasized ? 'var(--color-text)' : `var(--chart-${line.color})`,
+								'stroke-width': storyChartGeometry.mark_outline_width_px
+							})} />
 					{/each}
 					{#each drawing.ticks as tick (tick.index)}
 						<line
@@ -672,15 +684,6 @@
 		fill: none;
 		stroke-linecap: round;
 		stroke-linejoin: round;
-	}
-
-	.line-point {
-		fill: var(--color-surface);
-	}
-
-	.line-point.emphasized {
-		fill: var(--chart-2);
-		stroke: var(--color-text);
 	}
 
 	.column-label {

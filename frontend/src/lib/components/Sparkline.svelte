@@ -15,6 +15,9 @@
 	 * strips under ten rows would print one date ten times.
 	 */
 	import { pointerReadout, readoutMarks } from '$lib/charts/readout';
+	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
+	import TrendDots from '$lib/charts/TrendDots.svelte';
+	import { indexedRuns } from '$lib/charts/indexed-runs';
 	import {
 		SPARKLINE_SWATCH,
 		sparklineReadout,
@@ -66,7 +69,7 @@
 	let picked = $state<number | null>(null);
 	const at = $derived('onSelect' in strip ? strip.selected : picked);
 	const effectiveRules = $derived(modelRule === undefined ? rules : []);
-	const fullRule = $derived(modelRule === undefined ? undefined : completeModelRule(modelRule, marks.dates));
+	const fullRule = $derived(modelRule === undefined ? undefined : completeModelRule(modelRule, marks.measuredDates));
 	const boundaries = $derived(fullRule === undefined || 'declined' in fullRule ? [] : fullRule.changes.flatMap((change) => {
 		const point = marks.dates.findIndex((date) => date === change.date);
 		return point < 0 ? [] : [{ ...change, point }];
@@ -85,12 +88,15 @@
 	// outside the box.
 	const atX = $derived((x: number) => x * (width - 2) + 1);
 	const atY = $derived((y: number) => y * (height - 4) + 2);
-	const drawn = $derived(
-		marks.points.map((p) => `${atX(p.x).toFixed(2)},${atY(p.y).toFixed(2)}`).join(' ')
-	);
-	/** One column per drawn day, where the line draws it. */
-	const columns = $derived(readoutMarks(marks.points.map((p) => atX(p.x))));
-	const spot = $derived(at === null ? null : (marks.points[at] ?? null));
+	const samples = $derived(marks.points.map(({ x, y, column }) => ({ x: atX(x), y: atY(y), column })));
+	const byColumn = $derived(new Map(samples.map((point) => [point.column, point])));
+	const paths = $derived(indexedRuns(marks.dates, (_, column) => byColumn.has(column))
+		.filter((run) => run.length > 1)
+		.map((run) => run.map((column) => {
+			const point = byColumn.get(column)!;
+			return `${point.x},${point.y}`;
+		}).join(' ')));
+	const columns = $derived(readoutMarks(marks.dates.map((_, column) => atX(column / Math.max(1, marks.dates.length - 1)))));
 
 	function select(column: number | null): void {
 		if ('onSelect' in strip) strip.onSelect(column);
@@ -118,7 +124,7 @@
 		     the answer. Its sentence stays on it as its name, and the strip prints
 		     it on the day it lands on. -->
 		{#each effectiveRules as rule (rule.point)}
-			{@const x = atX(marks.points[rule.point]?.x ?? 0)}
+			{@const x = columns[rule.point]?.x ?? 0}
 			<line
 				class="spark-rule"
 				data-sparkline-rule={rule.point}
@@ -131,21 +137,17 @@
 			/>
 		{/each}
 		{#each boundaries as boundary (`${boundary.date}-${boundary.kind}`)}
-			{@const x = atX(marks.points[boundary.point]?.x ?? 0)}
+			{@const x = columns[boundary.point]?.x ?? 0}
 			<line x1={x} x2={x} y1="0" y2={height} stroke="var(--color-text-tertiary)"
 				stroke-dasharray={boundary.kind === 'checker' ? '1 3' : '3 3'}
 				data-model-rule-date={boundary.date} data-model-rule-line={boundary.date} data-model-rule-kind={boundary.kind} />
 		{/each}
-		<polyline points={drawn} style="stroke: {SPARKLINE_SWATCH}" />
-		{#if spot !== null}
-			<circle
-				cx={atX(spot.x).toFixed(2)}
-				cy={atY(spot.y).toFixed(2)}
-				r="2.5"
-				style="fill: {SPARKLINE_SWATCH}"
-				data-sparkline-at={at}
-			/>
-		{/if}
+		<ChartCrosshair x={at === null ? null : columns[at]?.x} top={0} bottom={height} />
+		{#each paths as points, index (index)}
+			<polyline {points} style="stroke: {SPARKLINE_SWATCH}" fill="none" />
+		{/each}
+		<TrendDots points={samples} paint={SPARKLINE_SWATCH} compact active={(point) => point.column === at}
+			attributes={(point) => ({ 'data-sparkline-at': point.column === at ? at : undefined })} />
 	</svg>
 {/snippet}
 

@@ -3,10 +3,8 @@
 	 *
 	 * Hand-written SVG from the geometry and nothing else, so the chart is
 	 * whole before any script runs and every number on it came out of the one
-	 * call that decided it. A reading with no neighbour on either side gets a
-	 * dot, because a line cannot draw a single point and a missing mark would
-	 * read as a missing day. Where there is no geometry it draws the empty
-	 * state it was handed, at the chart's own height.
+	 * call that decided it. Measured line readings get dots; reference rules
+	 * do not. A missing day breaks the line and supplies no dot.
 	 *
 	 * Pointer hover and the standing strip share every series of the selected
 	 * day. The plot is one tab stop; keys and taps keep the exact strip usable
@@ -21,6 +19,8 @@
 	import { columnPick, pointerReadout, readoutMarks, type Readout } from '$lib/charts/readout';
 	import type { HoverReadout } from '$lib/charts/readout-hover';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
+	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
+	import TrendDots from '$lib/charts/TrendDots.svelte';
 	import EmptyState from './EmptyState.svelte';
 	import type { SeriesBar, SeriesGeometry } from './dateSeries';
 	import type { EmptyDrawing } from './empty';
@@ -92,9 +92,6 @@
 	const TICK = 4;
 	/** A line is two pixels so it reads over the grid it crosses. */
 	const LINE = 2;
-	/** A lone reading's dot is as wide as the line it would have been part of,
-	 * and a little more, so it is seen as a mark and not a speck. */
-	const DOT = 2.5;
 	/** The line of ground drawn where two stacked segments meet. */
 	const JOIN = 1;
 	/** How far the outline of a day held open stands off its bar. */
@@ -110,8 +107,8 @@
 		if (readout.columns.length !== geometry.dates.length) {
 			throw new Error('A work reconciliation readout must contain every drawn day.');
 		}
-		const { work, overlap, companions } = geometry.reconciliation;
-		const labels = [work.label, overlap.label, companions?.stem.label, companions?.dot.label];
+		const { work, overlap } = geometry.reconciliation;
+		const labels = [work.label, overlap.label, ...geometry.lines.map((series) => series.label)];
 		return {
 			...readout,
 			series: [...readout.series, ...geometry.readout.series.filter((series) =>
@@ -329,31 +326,16 @@
 							pointer-events="none"
 						/>
 					{/each}
-				{:else}
-					{#each geometry.lines as series (series.label)}
-						{#if series.path}
-							<path d={series.path} fill="none" stroke="var({series.token})" stroke-width={LINE}
-								stroke-dasharray={series.dotted ? '1 3' : undefined} data-series-line={series.label} />
-						{/if}
-						{#each series.points.filter((point) => point.alone || (series.marker && geometry.step >= 2 * DOT)) as point (point.date)}
-							<circle cx={point.x} cy={point.y} r={DOT}
-								fill={series.marker === 'open' ? 'none' : `var(${series.token})`}
-								stroke={series.marker === 'open' ? `var(${series.token})` : undefined}
-								data-series-day={point.date} data-series-point={series.label} />
-						{/each}
-					{/each}
 				{/if}
 			</g>
 			{#if geometry.reconciliation !== undefined}
-				{@const companions = geometry.reconciliation.companions}
 				{#each geometry.reconciliation.marks as mark (mark.date)}
 					{#if mark.overlap > 0}
-						{@const edge = companions === undefined ? mark.end : mark.x}
 						<g stroke={`var(${geometry.reconciliation.overlap.token})`} fill="none"
 							data-stack-overlap={mark.date} data-overlap-value={mark.overlap}>
 							<line x1={mark.bracket} x2={mark.bracket} y1={mark.top} y2={mark.y} />
-							<line x1={edge} x2={mark.bracket} y1={mark.top} y2={mark.top} />
-							<line x1={edge} x2={mark.bracket} y1={mark.y} y2={mark.y} />
+							<line x1={mark.end} x2={mark.bracket} y1={mark.top} y2={mark.top} />
+							<line x1={mark.end} x2={mark.bracket} y1={mark.y} y2={mark.y} />
 						</g>
 					{/if}
 					<line x1={mark.x} x2={mark.end} y1={mark.y} y2={mark.y}
@@ -362,20 +344,6 @@
 						stroke={`var(${geometry.reconciliation.work.token})`} stroke-width={LINE}
 						data-stack-work={mark.date} data-work-value={mark.work} />
 				{/each}
-				{#if companions !== undefined}
-					{@const radius = Math.min(DOT, companions.laneWidth / 2)}
-					{#each companions.stem.marks as mark (mark.date)}
-						<line x1={mark.value === 0 ? mark.x - radius : mark.x}
-							x2={mark.value === 0 ? mark.x + radius : mark.x}
-							y1={box.bottom} y2={mark.y} stroke={`var(${companions.stem.token})`}
-							stroke-width={mark.value === 0 ? LINE : JOIN}
-							data-stack-stem={mark.date} data-readout-key={companions.stem.label} />
-					{/each}
-					{#each companions.dot.marks as mark (mark.date)}
-						<circle cx={mark.x} cy={mark.y} r={radius} fill={`var(${companions.dot.token})`}
-							data-stack-dot={mark.date} data-readout-key={companions.dot.label} />
-					{/each}
-				{/if}
 			{/if}
 
 			{#each guides as rule (rule.label)}
@@ -402,18 +370,26 @@
 					pointer-events="none"
 				/>
 			{/if}
-			{#if selected !== null && geometry.columns[selected] !== undefined}
-				<line
-					x1={geometry.columns[selected]}
-					x2={geometry.columns[selected]}
-					y1={box.top}
-					y2={box.bottom}
-					stroke="var(--color-text-tertiary)"
-					stroke-opacity="0.5"
-					data-date-series-guide
-					pointer-events="none"
-				/>
-			{/if}
+			<ChartCrosshair x={shown === null ? null : geometry.columns[shown]} top={box.top} bottom={box.bottom}
+				attributes={{ 'data-date-series-guide': '' }} />
+			<g class="trends" data-lede={!geometry.stacked && !geometry.overlaid && lede ? '' : undefined}>
+				{#each geometry.lines as series (series.label)}
+					{#if series.path}
+						{#if geometry.reconciliation}
+							<path class="trace-keyline" d={series.path} fill="none" stroke="var(--color-surface)" />
+						{/if}
+						<path d={series.path} fill="none" stroke="var({series.token})" stroke-width={LINE}
+							stroke-dasharray={series.dotted ? '1 3' : undefined} data-series-line={series.label} />
+					{/if}
+				{/each}
+				{#each geometry.lines.filter((series) => !series.dotted) as series (series.label)}
+					{@const activeDay = shown === null ? null : geometry.dates[shown]}
+					<TrendDots points={series.points} paint={`var(${series.token})`} open={series.marker === 'open'}
+						active={(point) => point.date === activeDay}
+						attributes={(point) => ({ 'data-series-day': point.date, 'data-series-point': series.label,
+							'data-readout-key': series.label })} />
+				{/each}
+			</g>
 		</svg>
 		{#if geometry.rules.length > 0}
 			<p class="guide-caption">
@@ -422,14 +398,14 @@
 			</p>
 		{/if}
 		{#if geometry.reconciliation !== undefined}
-			{@const { work, overlap, marks: workMarks, companions } = geometry.reconciliation}
+			{@const { work, overlap, marks: workMarks } = geometry.reconciliation}
+			{@const companionLabels = geometry.lines.filter((series) => series.points.length > 0).map((series) => series.label)}
 			<p class="model-rule-note" data-stack-reconciliation-key>
 				{#if workMarks.length > 0}
 					Solid crossbar: {work.label}.
 					Bracket beside the stack: {overlap.label}, deducted from the full stage durations.
 				{/if}
-				{#if companions && companions.stem.marks.length > 0}Thin stem: {companions.stem.label}.{/if}
-				{#if companions && companions.dot.marks.length > 0}Dot: {companions.dot.label}.{/if}
+				{#if companionLabels.length > 0}Separate readings: {companionLabels.join(' and ')}.{/if}
 			</p>
 		{/if}
 		{#if withEvents !== null && !sharedReadout}
@@ -454,6 +430,11 @@
 {/if}
 
 <style>
+	.date-series .trends .trace-keyline {
+		stroke-width: calc(var(--console-chart-line-width) + 2 * var(--console-chart-axis-width));
+		pointer-events: none;
+	}
+
 	.model-rule-note {
 		margin: var(--space-2) 0 0;
 		font-size: var(--text-sm);

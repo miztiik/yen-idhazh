@@ -52,7 +52,8 @@ const STRUCTURE = [
 	'--fill-medium',
 	'--fill-low',
 	'--judge-unclear',
-	'--judge-split'
+	'--judge-split',
+	'--chart-parked-wait'
 ] as const;
 
 export type ChartToken = ChartPaletteToken | (typeof STRUCTURE)[number];

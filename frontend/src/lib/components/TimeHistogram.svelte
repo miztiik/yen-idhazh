@@ -49,6 +49,8 @@
 	} from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import { pointerReadout, readoutMarks, readoutOf } from '$lib/charts/readout';
+	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
+	import TrendDots from '$lib/charts/TrendDots.svelte';
 	import ChartReadout from './ChartReadout.svelte';
 	import { plural } from '$lib/format';
 	import type { Distribution } from '../../routes/console/model/+page.server';
@@ -272,7 +274,7 @@
 	// but a reader aiming at a bar aims at the middle of it.
 	const centres = $derived(bars.map((bar) => (bar.x + bar.pointX) / 2));
 	const marks = $derived(readoutMarks(centres));
-	const guide = $derived(selected === null ? null : (centres[selected] ?? null));
+	const samples = $derived(bars.map((bar, index) => ({ index, x: round(bar.pointX), y: round(bar.pointY) })));
 </script>
 
 <div
@@ -383,17 +385,10 @@
 				data-histogram="cumulative"
 			/>
 
-			{#if guide !== null}
-				<line
-					x1={round(guide)}
-					x2={round(guide)}
-					y1={box.top}
-					y2={box.bottom}
-					stroke="var(--color-text-tertiary)"
-					stroke-opacity="0.5"
-					data-histogram="guide"
-				/>
-			{/if}
+			<ChartCrosshair x={selected === null ? null : samples[selected]?.x} top={box.top} bottom={box.bottom}
+				attributes={{ 'data-histogram': 'guide' }} />
+			<TrendDots points={samples} paint="var(--color-text)" active={(sample) => sample.index === selected}
+				attributes={(sample) => ({ 'data-trend-column': sample.index })} />
 
 			<!-- Dashed and in the tertiary ink, never on the confidence ramp. A
 			     median is where the work sits, not a fault. -->

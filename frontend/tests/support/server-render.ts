@@ -37,6 +37,7 @@ export function renderConfigured(
 }
 
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const TREND_MARKS = ['ChartCrosshair', 'TrendDots'] as const;
 
 /** One import a compiled module names, and the compiled copy it names instead. */
 export type Rewrite = readonly [from: string, to: string];
@@ -65,6 +66,12 @@ export function serverCompiler(directory: string): ServerCompile {
 		const module = path.join(directory, `${name}.server.mjs`);
 		let code = result.js.code;
 		for (const [from, to] of rewrite) code = code.split(`'${from}'`).join(`'${to}'`);
+		for (const mark of TREND_MARKS) {
+			const imported = `'$lib/charts/${mark}.svelte'`;
+			if (!code.includes(imported)) continue;
+			if (!css.has(mark)) await compiled(`src/lib/charts/${mark}.svelte`, mark, []);
+			code = code.replace(imported, `'./${mark}.server.mjs'`);
+		}
 		writeFileSync(module, code, 'utf8');
 		css.set(name, result.css?.code ?? '');
 		return module;
