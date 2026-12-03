@@ -321,9 +321,9 @@ test.describe('queue wait history', () => {
 		await expect(inspector).toHaveAttribute('data-queue-wait-run', latest);
 		await expect(plot.locator('[data-trend-active]')).toHaveCount(3);
 		await expect(readout.locator('[data-readout-row="Wait coverage"]')).toContainText('4 of 5 articles measured');
-		await expect(readout.locator('[data-readout-row="Median"]')).toContainText('3 s');
-		await expect(readout.locator('[data-readout-row="95th percentile"]')).toContainText('255.6 s');
-		await expect(readout.locator('[data-readout-row="Longest recorded wait"]')).toContainText('300 s');
+		await expect(readout.locator('[data-readout-row^="Median"]')).toContainText('3 s');
+		await expect(readout.locator('[data-readout-row^="95th percentile"]')).toContainText('255.6 s');
+		await expect(readout.locator('[data-readout-row^="Longest recorded wait"]')).toContainText('300 s');
 		const visible = panel.locator('details[open] [data-queue-wait-article]');
 		await panel.getByText('No worker shard recorded', { exact: true }).tap();
 		await expect(visible).toHaveText([/unassigned-longest.*300 s Run longest/s]);
