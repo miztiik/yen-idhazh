@@ -126,8 +126,7 @@ export function plannedDays(columns: readonly RunYieldDay[]): boolean[] {
  * moved.
  *
  * A run of one column is dropped. The component draws a dot at every column that
- * has a share, so a lone point is already on the page, and a one-point polyline
- * draws nothing at all. */
+ * has a share, so a lone point is already on the page and has no line. */
 export function yieldRuns(columns: readonly RunYieldDay[]): number[][] {
 	return indexedRuns(columns, (column) => column.yield !== null)
 		.filter((run) => run.length > 1);

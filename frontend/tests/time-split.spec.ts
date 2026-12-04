@@ -118,27 +118,28 @@ test('a fully timed zero remains measured and does not disappear into the missin
 });
 
 test('daily wait and elapsed keep independent denominators and mark zero without a work stack', () => {
-	const [date, next, absent] = ['2026-09-14', '2026-09-15', '2026-09-16'];
+	const [date, next, later, absent] = ['2026-09-14', '2026-09-15', '2026-09-16', '2026-09-17'];
 	const split = nativeTimeSplit([
 		fullyTimed({ queue_wait_ms: 5000 }),
 		{ date, queue_wait_ms: 0, item_started_at: `${date}T00:00:00Z`, item_ended_at: `${date}T00:00:09Z` },
 		{ date, queue_wait_ms: -1, item_started_at: `${date}T00:00:02Z`, item_ended_at: `${date}T00:00:01Z` },
 		{ date, item_started_at: '2026-02-31T00:00:00Z', item_ended_at: `${date}T00:00:02Z` },
-		{ date: next, queue_wait_ms: 0, item_started_at: `${next}T00:00:01Z`, item_ended_at: `${next}T00:00:01.000Z` }
-	], [date, next, absent]);
+		{ date: next, queue_wait_ms: 0, item_started_at: `${next}T00:00:01Z`, item_ended_at: `${next}T00:00:01.000Z` },
+		{ date: later, queue_wait_ms: 1000, item_started_at: `${later}T00:00:00Z`, item_ended_at: `${later}T00:00:02Z` }
+	], [date, next, later, absent]);
 	const geometry = dateSeries(split.series, { ...options, reconciliation: split.reconciliation })!;
 	const work = geometry.reconciliation?.marks[0];
 	const [wait, elapsed] = geometry.lines;
 	expect(geometry.bars.every((bar) => bar.date === date)).toBe(true);
 	expect(work).toMatchObject({ work: 800, y: geometry.axis.scale(800) });
-	expect(wait.points).toMatchObject([{ date, value: 2500, x: geometry.columns[0], y: geometry.axis.scale(2500) }, { date: next, value: 0, y: geometry.frame.bottom }]);
-	expect(elapsed.points).toMatchObject([{ date, value: 9000, x: geometry.columns[0], y: geometry.axis.scale(9000) }, { date: next, value: 0, y: geometry.frame.bottom }]);
-	expect(wait.path).toContain('L');
-	expect(elapsed.path).toContain('L');
+	expect(wait.points).toMatchObject([{ date, value: 2500, x: geometry.columns[0], y: geometry.axis.scale(2500) }, { date: next, value: 0, y: geometry.frame.bottom }, { date: later, value: 1000 }]);
+	expect(elapsed.points).toMatchObject([{ date, value: 9000, x: geometry.columns[0], y: geometry.axis.scale(9000) }, { date: next, value: 0, y: geometry.frame.bottom }, { date: later, value: 2000 }]);
+	expect(wait.path.match(/[MCL]/g)).toEqual(['M', 'C', 'C']);
+	expect(elapsed.path.match(/[MCL]/g)).toEqual(['M', 'C', 'C']);
 	expect(geometry.axis.domain[1]).toBeGreaterThanOrEqual(9000);
 	const strip = timeSplitReadout(split, numberFormat);
-	expect(strip.series.find((row) => row.label === 'Parked wait')?.values).toEqual(['2.5 s (2 of 4)', '0 s (1 of 1)', null]);
-	expect(strip.series.find((row) => row.label === 'Recorded elapsed')?.values).toEqual(['9 s (1 of 4)', '0 s (1 of 1)', null]);
+	expect(strip.series.find((row) => row.label === 'Parked wait')?.values).toEqual(['2.5 s (2 of 4)', '0 s (1 of 1)', '1 s (1 of 1)', null]);
+	expect(strip.series.find((row) => row.label === 'Recorded elapsed')?.values).toEqual(['9 s (1 of 4)', '0 s (1 of 1)', '2 s (1 of 1)', null]);
 	const onlyWait = nativeTimeSplit([{ date, queue_wait_ms: 0 }], [date]);
 	expect(dateSeries(onlyWait.series, { ...options, reconciliation: onlyWait.reconciliation })?.lines[0].points)
 		.toMatchObject([{ date, value: 0 }]);

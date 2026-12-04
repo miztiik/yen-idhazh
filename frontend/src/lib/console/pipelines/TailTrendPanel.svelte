@@ -30,7 +30,7 @@
 	import { pointerReadout, readoutMarks } from '$lib/charts/readout';
 	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
 	import TrendDots from '$lib/charts/TrendDots.svelte';
-	import { indexedRuns } from '$lib/charts/indexed-runs';
+	import { measuredTrendPath } from '$lib/charts/measured-trend';
 	import { compareRuns } from '$lib/console/queries/shared';
 	import { shortDate } from '$lib/format';
 	import {
@@ -158,8 +158,7 @@
 		});
 		return {
 			points: slots.flatMap((point) => point ?? []),
-			paths: indexedRuns(slots, (point) => point !== null).filter((run) => run.length > 1)
-				.map((run) => run.map((column) => `${slots[column]?.x},${slots[column]?.y}`).join(' '))
+			path: measuredTrendPath(slots)
 		};
 	}));
 	/** The runs' dates and the window's days, as the label names them. Where
@@ -293,9 +292,9 @@
 							     quantiles, so a second colour would name a distinction that
 							     is not in the data. -->
 							<g data-latency-series={`p${percentile}`}>
-								{#each tailLines[at].paths as points, index (index)}
-									<polyline {points} fill="none" stroke="var(--chart-measure)" />
-								{/each}
+								{#if tailLines[at].path}
+									<path d={tailLines[at].path} fill="none" stroke="var(--chart-measure)" />
+								{/if}
 								<TrendDots points={tailLines[at].points} paint="var(--chart-measure)"
 									active={(point) => point.column === tailAt} />
 							</g>

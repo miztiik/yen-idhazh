@@ -242,8 +242,8 @@ test.describe('summary prompts against their own recorded slots', () => {
         })!;
         const plotted = (label: string) => plot.lines.find((line) => line.label === label)!;
         const room = plotted('Room before reply');
-        expect(room.points.map(({ date }) => date)).toEqual([first, last]);
-        expect(room.path.match(/M/g)).toHaveLength(2);
+        expect(room.points.map(({ date, alone }) => [date, alone])).toEqual([[first, true], [last, true]]);
+        expect(room.path).toBe('');
         const small = plotted('Slot capacity (256)');
         const large = plotted('Slot capacity (1024)');
         expect([small.path, large.path]).toEqual(['', '']);

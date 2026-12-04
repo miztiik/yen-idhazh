@@ -159,7 +159,7 @@ test('daily refusal lines keep recorded zeros, unknown dates, partial counts and
 	expect(refusalLines(days, READ, { start: '2030-06-07', end: '2030-06-08' }, numberFormat)).toEqual([]);
 	const shape = dateSeries([invented.series], { frame: frame(760, 220), density: 6, valueTicks: 5, padding: 0.2 });
 	expect(shape?.lines[0].points.find((point) => point.date === '2030-06-06')).toMatchObject({ value: 1, alone: true });
-	expect(shape?.lines[0].path.match(/M/g)).toHaveLength(2);
+	expect(shape?.lines[0].path).toMatch(/^M[^A-Z]+L[^A-Z]+$/);
 });
 
 test('every recorded reason remains drawable beyond the shared plot vocabulary, including a lone day', () => {

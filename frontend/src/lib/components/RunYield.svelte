@@ -41,6 +41,7 @@
 	import { pointerReadout, type Readout } from '$lib/charts/readout';
 	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
 	import TrendDots from '$lib/charts/TrendDots.svelte';
+	import { measuredTrendPath } from '$lib/charts/measured-trend';
 	import {
 		placeOnYieldAxis,
 		plannedDays,
@@ -192,14 +193,6 @@
 		return `${day}: ${grouped(column.published)} published of the ${grouped(column.planned)} planned, ${grouped(column.failed)} failed, share published ${yieldPercent(column.yield)}`;
 	}
 
-	/** Each unbroken run of the line, placed in this frame's pixels. Where the
-	 * line breaks is the module's rule; this only puts the runs on the page. */
-	function segments(columns: readonly RunYieldDay[]): string[] {
-		return yieldRuns(columns).map((run) =>
-			run.map((index) => `${centre(index)},${rateY(columns[index].yield ?? 0)}`).join(' ')
-		);
-	}
-
 	const totals = $derived(
 		load.columns.reduce(
 			(sum, column) => ({
@@ -217,9 +210,11 @@
 	/** Where a pointer can land: one mark a day, on the day's own centre. */
 	const marks = $derived(slots.centres.map((x) => ({ x })));
 	const guide = $derived(selected === null ? null : (slots.centres[selected] ?? null));
-	const samples = $derived(load.columns.flatMap((column, index) => column.yield === null ? [] : [{
+	const yieldSlots = $derived(load.columns.map((column, index) => column.yield === null ? null : {
 		column, index, x: centre(index), y: rateY(column.yield)
-	}]));
+	}));
+	const samples = $derived(yieldSlots.flatMap((point) => point ?? []));
+	const paths = $derived(yieldRuns(load.columns).map((run) => measuredTrendPath(run.map((index) => yieldSlots[index]))));
 </script>
 
 <figure
@@ -353,9 +348,9 @@
 			{/each}
 
 			<ChartCrosshair x={guide} top={box.top} bottom={box.bottom} attributes={{ 'data-run-yield-chart': 'guide' }} />
-			{#each segments(load.columns) as points (points)}
-				<polyline
-					{points}
+			{#each paths as path, index (index)}
+				<path
+					d={path}
 					fill="none"
 					stroke="var({YIELD_LINE_TOKEN})"
 					stroke-width="1.75"

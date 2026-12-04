@@ -1,10 +1,8 @@
 /** Place the canary match line and returned-answer blocks on the same UTC date bands. */
-import { line } from 'd3-shape';
 import { bandScale, linearScale } from '../../../lib/charts/d3/scale';
 import { dayTicks, type Frame } from '../../../lib/charts/frame';
+import { measuredTrendPath, type TrendPoint } from '../../../lib/charts/measured-trend';
 import { CANARY_BANDS, CANARY_CATEGORIES, type CanaryDay } from '../../../lib/console/judge-canaries';
-
-type Point = [x: number, y: number];
 
 export function judgeCanaryTimeline(days: readonly CanaryDay[], box: Frame, density: number) {
 	const dates = days.map(({ date }) => date);
@@ -20,11 +18,10 @@ export function judgeCanaryTimeline(days: readonly CanaryDay[], box: Frame, dens
 	const changes = days.flatMap(({ date, setChanged }, index) => !setChanged || index === 0 ? [] : [
 		{ date, x: (centers[index - 1] + centers[index]) / 2 }
 	]);
-	const drawLine = line<Point>();
 	const timelines = CANARY_CATEGORIES.map(({ expected, label }) => {
-		let run: Point[] = [];
+		let run: TrendPoint[] = [];
 		let version: string | null = null;
-		const runs: Point[][] = [];
+		const runs: TrendPoint[][] = [];
 		const columns = days.map(({ date, record }, index) => {
 			const x = centers[index];
 			const group = record?.groups[expected];
@@ -42,7 +39,7 @@ export function judgeCanaryTimeline(days: readonly CanaryDay[], box: Frame, dens
 					run = [];
 					runs.push(run);
 				}
-				run.push([x, point.y]);
+				run.push({ x, y: point.y });
 				version = current;
 			}
 			let count = 0;
@@ -55,7 +52,7 @@ export function judgeCanaryTimeline(days: readonly CanaryDay[], box: Frame, dens
 			});
 			return { date, x, point, segments };
 		});
-		const path = runs.filter((points) => points.length > 1).map(drawLine).join(' ');
+		const path = runs.map(measuredTrendPath).join('');
 		return { expected, label, columns, path };
 	});
 	return { centers, ticks, changes, timelines, stripBottom, blockTop, blockWidth };
