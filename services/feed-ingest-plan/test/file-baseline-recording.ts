@@ -106,7 +106,7 @@ async function runRecordingAt(root: string) {
   const itemHealth = await writeRows(stateRoot, "item-health", day, healthContract, [publicationHealth, failure], writer(snapshot.run_id));
   const inputs = { ...loaded, root, outputRoot: join(root, "output", "state"), harvest, settings: {
     ...loaded.settings, enabled: true, listener: { ...loaded.settings.listener, parser_concurrency: 2 },
-    inputs: { ...loaded.settings.inputs, published_days: [{ day, raw_files: publications.files.map(file => `state/${file.path}`) }],
+    inputs: { ...loaded.settings.inputs,
       settled_failure_days: [{ day, raw_files: itemHealth.files.map(file => `state/${file.path}`) }],
       feed_health_days: [{ day: prior }] },
   } };
@@ -130,6 +130,8 @@ async function runRecordingAt(root: string) {
     const collection = getCollection(inputs, collectionId);
     const baseline = structuredClone(collection.state.baseline);
     assert.equal(baseline.discovered.rows.find(row => row.url_key === discovery.url_key)!.first_seen_at, discovery.first_seen_at);
+    assert.equal(baseline.exclusions.get(day)?.published_on.get(published.url_key), day,
+      "Default publication history must include the unindexed raw day");
     const changedHealth = healthRows.map(row => ({ ...row, availability: "eligible" as const, strikes: 0,
       rest_until: null, first_confirmed_failure_at: null,
       feed_requests: 99, article_requests: 99,
@@ -142,8 +144,9 @@ async function runRecordingAt(root: string) {
       [{ ...discovery, date: "2026-10-18", first_seen_at: "2026-10-18T00:00:00Z" }]);
     await compact("discovered-articles", DiscoveredArticleRowContract,
       [{ ...discovery, first_seen_at: `${prior}T01:00:00Z` }], prior, "daily");
-    const newPublication = await writeRows(stateRoot, "published", day, publishedContract,
-      [{ ...published, url_key: key("https://atom.example/entry") }], writer(`${day}-44`));
+    const newPublishedKey = key("https://atom.example/entry");
+    await writeRows(stateRoot, "published", day, publishedContract,
+      [{ ...published, url_key: newPublishedKey }], writer(`${day}-44`));
     for (const file of publications.files) await rm(join(stateRoot, file.path));
     for (const file of itemHealth.files) await rm(join(stateRoot, file.path));
     for (const feedId of begun.feeds) {
@@ -201,7 +204,6 @@ async function runRecordingAt(root: string) {
       term.term === "substance_quality_score")));
     assert.deepEqual(collection.state.baseline, baseline);
     const freshInputs = { ...inputs, settings: { ...inputs.settings, inputs: { ...inputs.settings.inputs,
-      published_days: [{ day, raw_files: newPublication.files.map(file => `state/${file.path}`) }],
       settled_failure_days: [{ day, raw_files: [] }],
     } } };
     const freshApp = createPlanTestServer(freshInputs, { ...runtime, run_number: "7301" });
@@ -215,7 +217,11 @@ async function runRecordingAt(root: string) {
       assert.equal(response.status, 200, await response.clone().text());
       const newRun = CollectionResponseSchema.parse(await response.json());
       assert(newRun.feeds.includes("recorded-resting"), "An independent execution must load current local evidence");
-      assert.notDeepEqual(getCollection(freshInputs, id).state.baseline, baseline);
+      const freshBaseline = getCollection(freshInputs, id).state.baseline;
+      assert.notDeepEqual(freshBaseline, baseline);
+      const freshPublished = freshBaseline.exclusions.get(day)?.published_on;
+      assert.equal(freshPublished?.get(newPublishedKey), day);
+      assert.equal(freshPublished?.has(published.url_key), false);
       await freshApp.request(`${PLANNER_API_PREFIX}${PLANNER_API_PATHS.cancelCollection}`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ traceId: id }),
       });

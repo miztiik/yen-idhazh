@@ -1,18 +1,20 @@
 /** Which named source serves one UTC day, with yearly-to-raw precedence? */
 import { createHash } from "node:crypto";
-import { readFile as readFileFromDisk, stat } from "node:fs/promises";
+import { readdir, readFile as readFileFromDisk, stat } from "node:fs/promises";
 import { dirname, join, basename } from "node:path";
 import {
   RAW_DAY_INDEX_VERSION, compactPeriods,
   CompactIndexSchema, DateStampSchema, LedgerNameSchema, RawDayIndexSchema,
 } from "@idhazh/common-contracts";
 import type { CompactIndex } from "@idhazh/common-contracts";
+import { regularPlannerPath } from "@idhazh/ledger-file-writer";
 import type { LedgerRowContract, StoredLedgerRow } from "@idhazh/ledger-file-writer";
 import { readLedgerParquet } from "./read-parquet";
 import type { LedgerRowProjectionContract, ReadLedgerFile } from "./read-parquet";
 import { LedgerHistoryReadError } from "./ledger-history-error";
 
 type Period = CompactIndex["period"];
+type RawDayDirectory = Readonly<{ root: string; path: string }>;
 export type LedgerDay<T extends object> = Readonly<{
   ledger: ReturnType<typeof LedgerNameSchema.parse>;
   day: string; status: "rows" | "empty" | "lost" | "missing";
@@ -28,6 +30,7 @@ export type NamedDayInput<T extends object> = Readonly<{
   indexes?: Readonly<Partial<Record<Period, string>>>;
   rawFiles?: readonly string[];
   rawIndex?: string;
+  rawDirectory?: RawDayDirectory;
   fileCache?: Map<string, Promise<ReadLedgerFile<T>>>;
   indexCache?: Map<string, Promise<unknown | undefined>>;
 }>;
@@ -60,6 +63,18 @@ async function readFile<T extends object>(input: NamedDayInput<T>, path: string)
   }
   return pending;
 }
+
+async function readRawDirectory(input: RawDayDirectory): Promise<string[]> {
+  const directory = await regularPlannerPath(input.root, input.path, "directory");
+  const files: string[] = [];
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (!entry.name.endsWith(".parquet")) continue;
+    if (!entry.isFile()) throw new LedgerHistoryReadError("Raw ledger day contains a nonregular Parquet member");
+    files.push(join(directory, entry.name));
+  }
+  return files.sort();
+}
+
 export async function readLedgerDay<T extends object>(input: NamedDayInput<T>): Promise<LedgerDay<T>> {
   const day = DateStampSchema.parse(input.day);
   if (new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) !== day) throw new Error("Requested UTC day is not a calendar date");
@@ -130,6 +145,16 @@ export async function readLedgerDay<T extends object>(input: NamedDayInput<T>): 
   }
   let rawFiles = input.rawFiles;
   let sizes: number[] | null = null;
+  if (input.rawDirectory !== undefined) {
+    if (rawFiles !== undefined || input.rawIndex !== undefined) throw new Error("Name only one source of raw files");
+    try {
+      rawFiles = await readRawDirectory(input.rawDirectory);
+    } catch (error) {
+      if (!missing(error)) throw error;
+      notices.push("raw-directory-missing");
+      return result("missing", "raw");
+    }
+  }
   if (input.rawIndex !== undefined) {
     if (rawFiles !== undefined) throw new Error("Name raw files or a raw index, not both");
     const value = await readIndex(input.rawIndex, input.indexCache);

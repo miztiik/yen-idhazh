@@ -57,7 +57,7 @@ test("native raw and daily reads preserve another family's original writer ident
       }],
     }));
     const reopened = await readLedgerDay({ ledger: "published", day, contract: publishedContract,
-      indexes: { daily: indexPath }, rawFiles: [path] });
+      indexes: { daily: indexPath }, rawDirectory: { root, path: `raw/published/${day.replaceAll("-", "/")}` } });
     expect(reopened.rows).toEqual(original.rows);
     expect(reopened.files[0]!.envelope.identity.attempt).toBe(9);
     expect(reopened.rows[0]!.identity.attempt).toBe(1);
@@ -194,6 +194,21 @@ test("explicit completed files distinguish missing membership from an explicitly
 
   } finally { await rm(root, { recursive: true, force: true }); }
 }, 60_000);
+
+test("raw publication days distinguish absent, empty and nonregular members", async () => {
+  const root = await mkdtemp(join(tmpdir(), "history-publication-directory-"));
+  try {
+    const path = `raw/published/${day.replaceAll("-", "/")}`;
+    const input: Parameters<typeof readLedgerDay>[0] = {
+      ledger: "published", day, contract: publishedContract, rawDirectory: { root, path },
+    };
+    expect(await readLedgerDay(input)).toMatchObject({ status: "missing", tier: "raw" });
+    await mkdir(join(root, path), { recursive: true });
+    expect(await readLedgerDay(input)).toMatchObject({ status: "empty", tier: "raw" });
+    await mkdir(join(root, path, "not-a-file.parquet"));
+    await expect(readLedgerDay(input)).rejects.toThrow("nonregular Parquet member");
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
 
 test("the surviving publication reader refuses genuine corrupt publication bytes", async () => {
   const root = await mkdtemp(join(tmpdir(), "history-publication-integrity-"));
