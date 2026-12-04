@@ -54,7 +54,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'band.ts', 'chrome.ts', 'completeness.ts', 'console-destinations.ts', 'console-style.ts', 'council-runs.ts', 'daily-figures.ts',
 		'duration-cohort.ts', 'eval-instruments.ts', 'failure-rules.ts',
 		'judge-canaries.ts', 'judge-cutoff-evidence.ts', 'judge-draw.ts', 'judge-metric-trends.ts', 'judge-observations.ts', 'judge-pair-evidence.ts',
-		'judge-trial-read.svelte.ts', 'model-cards.ts',
+		'judge-trial-read.svelte.ts', 'model-cards.ts', 'paint-slots.ts',
 		'query-state.ts', 'rates.ts', 'recording.ts', 'RecordNotes.svelte', 'route-console.ts', 'run-square.ts', 'series-tokens.ts', 'source-notes.ts',
 		'settings-moved.ts', 'span-words.ts', 'TimeCost.svelte', 'waiting.ts', 'window-coverage.ts', 'window-preference.ts', 'window-slot.ts'
 	],

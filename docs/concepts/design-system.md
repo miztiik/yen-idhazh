@@ -29,27 +29,26 @@ Inline styles are for genuinely dynamic values such as coordinates or computed w
 The console's `console_style` family is generated over the entire operator page,
 including its canvas and header, before paint. It supplies neutral light/dark
 surfaces, actions, six paired type roles, compact controls and panel spacing.
-These overrides are Console-only. Ordinary single-measure charts use violet for
-their marks and readings, not the first category colour. All Console
-categorical stacks take flat fills from one shared light and dark palette.
-Fetch is cyan, Extract is cobalt, Summarize is berry and Analyze uses charcoal in light mode
-and silver in dark mode so it does not duplicate the violet measurement role.
-A category keeps its colour wherever the same fact appears: a stage in a
-timing stack, failure stack and article inspection, or a reported capacity
-across Hardware windows. Use labels beside the fills, surface-coloured separators
-at stack joins and focus outlines against the surface rather than the fill.
-Distinct quantities and hardware groups use category colours; the axis paint
-is not a category fill. Absence keeps its reserved neutral. Status green,
+These overrides are Console-only. Ordinary single-measure charts use steel blue
+for their marks and readings, not the first category colour. Named quantities
+keep their colour when the plot palette changes. Fetch is cyan, Extract is
+cobalt, Summarize is berry, Analyze is charcoal or silver, and Checking is
+navy or periwinkle. Cache and visual planning keep their plum. Positional
+categories, such as Hardware capacity groups and Explorer's chosen columns,
+take flat fills from the selected palette. Use labels beside the fills,
+surface-coloured separators at stack joins and focus outlines against the
+surface rather than the fill. The axis paint is not a category fill. Absence
+keeps its reserved neutral. Status green,
 amber and red belong to verdicts, not ordinary measured lengths or counts.
 The sea green `--chart-published` role marks what reached the edition, not
-whether a run succeeded. It serves the At a glance cards, daily chart-type
-Published bars and Run health Published bars, with matching keys where shown.
+whether a run succeeded. It serves the At a glance cards, Chart drawing flow,
+daily chart-type bars and Run health bars, with matching keys where shown.
 The [available-memory scale](console-design/the-mark-shapes-a-panel-may-reach-for.md#a-mark-with-two-named-ends-is-not-a-range-mark-and-it-says-which-end-is-which)
 uses a separate, labelled dark-red-to-green scale for one continuous quantity,
 not status categories. Summary prompt use and room use their own green and
 orange, with a dotted red slot limit. Those marks distinguish token counts
 and a limit, not a verdict on a prompt. Parked wait uses copper in both timing
-panels, not the ordinary violet measurement role. Confidence and movement
+panels, not the ordinary measurement role. Confidence and movement
 retain their own roles.
 
 | Token family | Meaning |
@@ -58,7 +57,9 @@ retain their own roles.
 | `--fill-*` | The same status meanings expressed as filled marks |
 | `--chart-measure` | Ordinary measured marks, regardless of subject |
 | `--chart-published` | Published counts, not a success verdict |
-| `--chart-*` | Distinguishable categories, not good/bad verdicts |
+| `--chart-1` to `--chart-7` | Positional categories, not good/bad verdicts |
+| Named chart and judge roles | The same reading keeps its colour across presets |
+| `--chart-8` | Neutral absence, not failure |
 | `--movement-*` | Whether a change improved or worsened a measure |
 | `--source-swatch-*` | Source identity fill and paired ink (`-text`), plus the unread/read ring |
 | `--label-tone-*` | Perceptual OKLCH soft fills and paired inks for desks and lenses |
@@ -296,15 +297,12 @@ Do not introduce an engine that prerenders charts or requires a runtime server. 
 
 One token system and payload-driven states keep meaning consistent across pages and themes. The home page uses the available story width; other reading routes retain a measured prose block. Browser-drawn charts adapt to the actual device. Shared drawing data keeps marks, descriptions and narrow layouts consistent.
 
-The Console keeps its custom category order rather than adopting an external
-[categorical option group](https://www.carbondesignsystem.com/building-blocks/data-visualization/color-palettes#categorical-palettes).
-Measurement borrows Purple 70 and Purple 50 from the
-[same reference](https://www.carbondesignsystem.com/building-blocks/data-visualization/color-palettes#monochromatic);
-those two swatches are not a paired categorical group. Fixed category roles
-let operators recognize the same stage across charts; choosing a group by
-visible category count could change its colour when a series disappears.
-Hardware's job counts and capacities are already expressed by the marks and
-labels. Shading each segment again does not add a reading.
+The Console keeps its custom category order as the default. Presets restyle
+positional groups without changing what a familiar stage, status or control
+means. Steel is quiet enough for counts and lengths without borrowing the plum
+used to distinguish cache and planning. Hardware's job counts and capacities
+are already expressed by the marks and labels. Shading each segment again does
+not add a reading.
 
 The digest drawing and console share the locale, SI prefix threshold and
 significant digits declared in `visuals.number_format` in `config/idhazh.json`.

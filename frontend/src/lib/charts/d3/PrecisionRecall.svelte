@@ -44,7 +44,7 @@
 		{/each}
 		{#each drawing.markers as marker (marker.index)}
 			<path d={pathOf(marker.shape)} transform="translate({marker.x},{marker.y}) rotate({rotation(marker.shape)})"
-				fill="var(--chart-2)" stroke="var(--color-surface)" data-cutoff-marker={marker.shape}
+				fill="var(--judge-cutoff-marker)" stroke="var(--color-surface)" data-cutoff-marker={marker.shape}
 				data-readout-at={observations.length + marker.index}>
 				<title>{captions[marker.shape]}</title>
 			</path>

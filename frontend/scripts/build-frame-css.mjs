@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CONSOLE_PAINT_SLOTS } from '../src/lib/console/paint-slots.ts';
 import { resolveConsoleStyle } from '../src/lib/console/console-style.ts';
 import { COMPARISON_COLORS } from '../src/lib/visual/comparison-colors.ts';
 import {
@@ -108,23 +109,24 @@ async function consoleColors(style, mode, theme, choice) {
 		'tint-neutral': colors.inset,
 		'code-ground': colors.inset, 'code-text': colors.text,
 		'code-keyword': colors.accent_hover, 'code-comment': colors.text_tertiary,
-		'code-string': palette[2], 'code-number': palette[3],
 		'type-text': 'var(--code-string)', 'type-number': 'var(--code-number)',
-		'type-time': palette[0], 'type-truth': palette[1],
 		'gradient-panel': 'none', 'gradient-wash': 'none',
 		'shimmer-band': `color-mix(in srgb, ${colors.text} ${theme.surface_tint_alpha * 100}%, transparent)`
 	};
+	for (const roles of Object.values(CONSOLE_PAINT_SLOTS)) {
+		for (const [token, slot] of Object.entries(roles)) {
+			values[token.slice(2)] = colors.categorical[slot - 1];
+		}
+	}
 	palette.forEach((value, index) => { values[`chart-${index + 1}`] = value; });
-	if (choice !== 'categorical') {
-		values['gradient-wordmark'] = theme.gradient_enabled
-			? `linear-gradient(to right, ${palette.slice(0, -1).join(', ')})`
-			: `linear-gradient(${colors.accent}, ${colors.accent})`;
+	if (!theme.gradient_enabled) {
+		values['gradient-wordmark'] = `linear-gradient(${colors.accent}, ${colors.accent})`;
 	}
 	for (let index = 1; index <= 4; index += 1) values[`series-${index}`] = `var(--chart-${index})`;
 	for (const [name, band] of [['good', 'high'], ['warn', 'medium'], ['bad', 'low']]) {
 		values[`tint-${name}`] = `color-mix(in srgb, var(--band-${band}) ${theme.surface_tint_alpha * 100}%, ${colors.surface})`;
 	}
-	values['tint-info'] = `color-mix(in srgb, var(--chart-1) ${theme.surface_tint_alpha * 100}%, ${colors.surface})`;
+	values['tint-info'] = `color-mix(in srgb, var(--console-info) ${theme.surface_tint_alpha * 100}%, ${colors.surface})`;
 	return declarations(values);
 }
 

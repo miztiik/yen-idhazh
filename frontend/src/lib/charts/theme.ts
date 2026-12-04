@@ -15,9 +15,9 @@
  * and `charts.spec.ts` asserts none does.
  */
 
-/** Every token a chart may draw with, in the order a categorical series takes
- * them. A token that is not here cannot be used by a chart, which is the point:
- * it makes the palette a closed set rather than whatever someone typed. */
+import { CONSOLE_PAINT_SLOTS } from '../console/paint-slots.ts';
+
+/** Positional colours in the order a categorical series takes them. */
 export const PALETTE = [
 	'--chart-1',
 	'--chart-2',
@@ -56,12 +56,17 @@ const STRUCTURE = [
 	'--judge-unclear',
 	'--judge-split',
 	'--chart-parked-wait',
+	'--operation-failed',
 	PUBLISHED_TOKEN
 ] as const;
 
-export type ChartToken = ChartPaletteToken | (typeof STRUCTURE)[number];
+type ConsolePaintToken = keyof typeof CONSOLE_PAINT_SLOTS.chart;
 
-const TOKENS: readonly ChartToken[] = [...PALETTE, ...STRUCTURE];
+export type ChartToken = ChartPaletteToken | (typeof STRUCTURE)[number] | ConsolePaintToken;
+
+const TOKENS: readonly ChartToken[] = [
+	...PALETTE, ...STRUCTURE, ...Object.keys(CONSOLE_PAINT_SLOTS.chart) as ConsolePaintToken[]
+];
 
 /** `#ff00NN`. A reserved-looking magenta ramp no palette would choose, so a
  * sentinel that escapes the swap is loud rather than plausible. */

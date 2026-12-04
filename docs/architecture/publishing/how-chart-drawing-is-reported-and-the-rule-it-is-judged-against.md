@@ -131,8 +131,9 @@ axes align down columns. When the larger peak is at least 20x the smaller
 stacked single-series rows (Proposed outline above, Published solid below) on
 distinct integer scales with a scale note, obeying the
 [scale rule](../../concepts/console-design/the-rules-every-console-chart-obeys.md#thirteen-rules-hold-for-every-chart-on-this-console).
-In both layouts, Proposed keeps its violet outline and Published uses the
-[shared publication role](../../concepts/design-system.md#design-tokens).
+In both layouts, Proposed uses a steel-blue outline and Published uses the
+[shared publication role](../../concepts/design-system.md#design-tokens),
+as does the Published step of the Chart drawing flow.
 Quiet types with recorded zeros still draw their chart on an integer `[0, 1]`
 axis (ticks `0` and `1` only) with baseline zero marks on recorded days and gaps
 on unavailable days, visually subordinated to active cards.

@@ -1,6 +1,6 @@
 # The mark shapes a panel may reach for
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-04
 
 Chart types, the house style they draw with, five named mark shapes and
 three panel-level controls. **A panel is built from one chart type, and a mark
@@ -427,39 +427,14 @@ explorer's optional Flow count verdict retain their existing behaviour.
 
 ## A colour belongs to a quantity, not its position
 
-`frontend/src/lib/console/series-tokens.ts` owns the quantity table below.
+`frontend/src/lib/console/series-tokens.ts` assigns named quantities their colours.
 `partsOfOne.quantityByLabel` explicitly maps display labels to those names.
 It cannot be combined with an explicit caller `tokens` array. No component
-guesses a quantity from display text. A single unnamed quantity uses `--chart-1`.
-Machine keys still use `machine-colour.ts`; a spread uses its series' stop.
-
-| Quantity | Token or mark |
-| --- | --- |
-| fetch; failed-fetch tile | `--chart-1` |
-| extract | `--chart-2` |
-| analyze | `--chart-4`, shared with the label call's detail: analysis replaces that call, so only a day that spans the change shows both |
-| summarize; model time not split into calls | `--chart-3` |
-| label call | `--chart-4` |
-| summary call | `--chart-5` |
-| visual plan | `--chart-6` |
-| checking | `--chart-7` |
-| unattributed; other; never fetched; not recorded; never checked; fetch rest; other memory | `--chart-8` |
-| queue wait | `--color-text-secondary` stem beside the work stack |
-| reading a prompt; writing a reply | `--chart-6`; `--chart-7` |
-| done by then in a histogram | `--chart-3` |
-| model server memory; worker memory | `--chart-1`; `--chart-3` |
-| free memory | no fill; the empty track |
-| robots check | `--chart-3` |
-| waiting for headers; retries; connecting | `--chart-2`; `--chart-4`; `--chart-5` |
-| authority; recency; lens; watchlist; carriage | `--chart-1`; `--chart-2`; `--chart-4`; `--chart-5`; `--chart-7` |
-| cut off at the length limit; other ending; ended on its own | `--chart-4`; `--chart-2`; `--chart-axis` ground |
-| numbers not in the article; does not match; opening left out; maybe as fact | `--chart-1`; `--chart-2`; `--chart-4`; `--chart-5` |
-
-Susan, 2026-10-10: preserve explicit caller colours and the legacy categorical
-ramp, normalized once into a label-keyed lookup. `KEPT_TIME_TOKENS` and
-`KEPT_COST_TOKENS` preserve existing callers until they adopt semantic quantities.
-The reader keeps familiar colours; older panels do not yet gain cross-panel
-colour consistency. Dark `--chart-6` alone changes to the approved `#1ab6ff`.
+guesses a quantity from display text. The named role travels with both the
+mark and its key; an undeclared series in a categorical stack uses its position.
+Single-measure charts use the measurement role. A spread uses its series'
+colour. See the [design system](../design-system.md#design-tokens) for when
+to use a named role or a positional slot.
 
 ## A reading and the window it is read against are one track
 

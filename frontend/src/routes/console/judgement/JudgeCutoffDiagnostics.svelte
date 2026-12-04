@@ -145,5 +145,5 @@
 	p, h4 { margin: 0 0 var(--space-2); }
 	.cutoff-key { padding-inline-start: 0; list-style: none; }
 	.cutoff-key li { margin-block: var(--space-1); }
-	.glyph { color: var(--chart-2); }
+	.glyph { color: var(--judge-cutoff-marker); }
 </style>

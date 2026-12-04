@@ -145,7 +145,7 @@
 	.legend [data-key='failed'] { background: var(--operation-failed); }
 	.legend [data-key='deferred'] { background: var(--operation-deferred); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 	.legend [data-key='limit'] { background: transparent; border: 1px solid var(--chart-axis); border-radius: var(--radius-full); }
-	.legend [data-key='recovered'] { background: var(--chart-1); scale: .7; rotate: 45deg; }
+	.legend [data-key='recovered'] { background: var(--operation-recovered); scale: .7; rotate: 45deg; }
 	.receipt { background: var(--color-surface-raised); border: 1px solid var(--color-rule); border-radius: var(--console-control-radius); padding: var(--space-2) var(--space-3); }
 	dt { font-weight: 600; color: var(--color-text); }
 	summary { cursor: pointer; }

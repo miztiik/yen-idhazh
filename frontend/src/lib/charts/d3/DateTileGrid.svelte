@@ -111,7 +111,7 @@
 	[data-tile-state='failed'] { background: var(--operation-failed); }
 	[data-tile-state='deferred'], [data-tile-state='stopped'] { background: var(--operation-deferred); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 	[data-tile-state='limit'] { border: 1px solid var(--chart-axis); border-radius: var(--radius-full); }
-	[data-tile-state='recovered'] { background: var(--chart-1); scale: .65; rotate: 45deg; }
+	[data-tile-state='recovered'] { background: var(--operation-recovered); scale: .65; rotate: 45deg; }
 	.dense [data-tile-state] { max-block-size: var(--space-2); }
 	.dense [data-tile-state]:not([data-tile-state='unreported']) { block-size: var(--space-2); }
 	.dense [data-tile-state]:is([data-tile-state='deferred'], [data-tile-state='stopped'], [data-tile-state='failed'], [data-tile-state='limit']) {

@@ -36,9 +36,9 @@
 	const name = 'judge-coverage';
 	const label = 'Daily counts of pairs drawn and returned';
 	const legacyParts = [
-		{ label: 'Agreed YES or NO', token: '--chart-4', part: 'binary' },
-		{ label: 'Other returned', token: '--chart-3', part: 'other' },
-		{ label: 'Did not return', token: '--chart-8', part: 'lost' }
+		{ label: 'Agreed YES or NO', token: '--chart-measure', part: 'binary' },
+		{ label: 'Other returned', token: OUTCOME_STYLE.unclassified.token, part: 'other' },
+		{ label: 'Did not return', token: OUTCOME_STYLE.missing.token, part: 'lost' }
 	] as const;
 	const outcomeParts = ['yes', 'no', 'unclear', 'split', 'refused', 'unclassified', 'missing'] as const;
 	const verdicts = [

@@ -1,6 +1,6 @@
 # What the Hardware route draws
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-04
 
 `/console/machine/` asks what machine the work actually got and how much
 resource headroom that work left.
@@ -433,7 +433,8 @@ The headings identify the calls; the same flat fills identify cached and
 fresh tokens in every plot.
 The tooltip and keyboard readout print both shares, prompt tokens and article
 counts. Read/prefill and write/decode keep their respective colours elsewhere
-on Hardware. The memory partition keeps its violet available segment; the
+on Hardware, regardless of the plot preset. The memory partition uses steel
+blue for its available segment; the
 [least-memory ranking](../../concepts/console-design/the-mark-shapes-a-panel-may-reach-for.md#a-mark-with-two-named-ends-is-not-a-range-mark-and-it-says-which-end-is-which)
 uses a continuous scale to show how little is left.
 
