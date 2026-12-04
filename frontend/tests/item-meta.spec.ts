@@ -1,6 +1,14 @@
 /** Which publisher kinds should a reader see on a story? */
 import { expect, test } from '@playwright/test';
 import { KIND_WORTH_SAYING, SOURCE_KINDS, sourceKindCopy } from '../src/lib/bands';
+import { storyHref } from '../src/lib/links';
+
+test('coverage links open a dated story under the configured site base', () => {
+    const date = '2026-08-19';
+    const itemId = 'ai-0000000001';
+    expect(storyHref('/digest-site', date, itemId)).toBe('/digest-site/2026-08-19/#ai-0000000001');
+    expect(storyHref('', date, itemId)).toBe('/2026-08-19/#ai-0000000001');
+});
 
 test.describe('the item names the speaker only where the speaker has a stake', () => {
     test('four kinds, each with copy, and never the one that is most of the tree', () => {
