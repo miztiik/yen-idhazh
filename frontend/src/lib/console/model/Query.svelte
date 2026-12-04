@@ -15,14 +15,13 @@
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
 
 	let { queries, reach, common, preset, presets, retry, height, width, name, onAnswer,
-		requested, evidence, evidenceSources, children }: {
+		requested, evidence, children }: {
 		queries: readonly PanelQuery[]; reach: RouteReach | null; preset: number; presets: readonly number[];
 		common: TimeWindow | null;
 		retry: number; height: number; width: number; name: string;
 		onAnswer: (name: string, answer: SliceResult | LedgerReach | 'pending') => void;
-		requested?: Range | null;
+		requested?: Range;
 		evidence?: Snippet<[Answer, Range | null]>;
-		evidenceSources?: (answer: Answer) => SourceNote[];
 		children?: Snippet<[readonly Row[][], Range]>;
 	} = $props();
 	let rows = $state.raw<Row[][]>([]);
@@ -52,12 +51,6 @@
 		sourceNotes = [];
 		answer = 'pending';
 		onAnswer(name, 'pending');
-		if (requestedRange === null) {
-			answer = { state: 'quiet' };
-			panelState = 'quiet';
-			onAnswer(name, answer);
-			return;
-		}
 		if (currentReach === null && requestedRange === undefined) return;
 		void Promise.all(asked.map(async (query) => {
 			const selected = requestedRange ?? (currentReach === null ? { state: 'quiet' } as const :
@@ -82,7 +75,6 @@
 			rows = answers.map((answer) => 'rows' in answer ? answer.rows : []);
 			sourceNotes = results.flatMap(({ answer, selected }, index) =>
 				panelSourceNotes(asked[index].ledger, answer, 'from' in selected ? selected : null));
-			if (evidenceSources !== undefined) sourceNotes = [...sourceNotes, ...evidenceSources(worst)];
 			notes = results.flatMap(({ answer, selected }) =>
 				evidenceOf(answer, 'from' in selected ? selected : null));
 		}).catch((error: unknown) => {

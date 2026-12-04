@@ -64,7 +64,7 @@ export function useOperationReads(request: CompactWriteRequest) {
 		const session = readSession();
 		publish(pending);
 		async function read(): Promise<OperationReading | null> {
-			const reach = await routeReach([query.ledger], query.live);
+			const reach = await routeReach([query.ledger]);
 			if (!mounted || session !== readSession()) return null;
 			const requestRange = rangeFor(query, request.days, reach, request.presets);
 			if ('from' in requestRange) {

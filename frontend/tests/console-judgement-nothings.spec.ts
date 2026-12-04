@@ -37,7 +37,7 @@ test('a missing ledger, an unpublished day, a legacy row and no measurement are 
 test('the judge picker reaches a live reading past its compact records and names a gap', async () => {
 	const published = '2026-11-27', gap = '2026-11-28', liveDay = '2026-11-29';
 	const liveGeneratedAt = '2026-11-30T08:00:00Z';
-	const packed: LedgerReach = { state: 'ok', first: published, through: published, lastRows: null, fault: null };
+	const recorded: LedgerReach = { state: 'ok', first: published, through: liveDay, lastRows: null, fault: null };
 	const rows = [published, liveDay].map((date) => ({ date, run_id: '2026-11-30-10', attempt: 2 }));
 	const coverage: SliceResult['coverage'] = {
 		served: [{ from: published, to: published, source: 'staged' }, { from: liveDay, to: liveDay, source: 'live' }],
@@ -45,11 +45,10 @@ test('the judge picker reaches a live reading past its compact records and names
 		liveGeneratedAt
 	};
 	const queries = createQueryWindow({
-		reach: async (_ledger, live) => live ? { ...packed, through: liveDay } : packed,
-		rows: async (_ledger, { from, to }, live) => ({
-			state: 'ok', first: from, through: live ? liveDay : published, lostDays: [], setAside: {},
-			rows: (live ? rows : rows.slice(0, 1)).filter(({ date }) => date >= from && date <= to),
-			...(live && { coverage })
+		reach: async () => recorded,
+		rows: async (_ledger, { from, to }) => ({
+			state: 'ok', first: from, through: liveDay, lostDays: [], setAside: {},
+			rows: rows.filter(({ date }) => date >= from && date <= to), coverage
 		})
 	});
 

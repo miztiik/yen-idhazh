@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-11-30
 
-How uncompacted intraday ledger rows reach the Data explorer and opted-in
+How uncompacted intraday ledger rows reach the Data explorer and eligible
 Console panels before daily compaction runs, without duplicating packed days.
 
 ## Architecture and data flow
@@ -70,9 +70,9 @@ branch.
    - `frontend/src/lib/data/live-index.ts` mirrors `LiveIndex`,
      `LiveLedgerRecord`, `LiveDayEntry`, and `LIVE_INDEX_STAMP`, held in step
      by `backend/tests/contracts/test_frontend_index_shapes.py`.
-   - Data explorer (`ask-reader.ts`) and the opt-in panel reader (`panel-handoff.ts`)
+   - Data explorer (`ask-reader.ts`) and the shared panel reader (`panel-handoff.ts`)
      share manifest validation and live file addressing in `live-overlay.ts`.
-     Operations opts in for `pages-publications` and `live-telemetry-runs`.
+     Eligible chart ledgers use the live path by default.
      Its [packed-to-live handoff](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff)
      checks the archive for recent days packed after the site's last deploy
      before appending the provisional snapshot.

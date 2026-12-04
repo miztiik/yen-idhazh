@@ -9,9 +9,9 @@ export type SourceKind = PanelSource | 'build' | 'repository';
 export type SourceNote = DaySpan & { source: SourceKind; label: string; snapshot?: string | null };
 
 export const SOURCE_LABEL: Record<SourceKind, string> = {
-	staged: 'Staged packs',
-	archive: 'Bridged archive packs',
-	live: 'Provisional live data',
+	staged: 'Packed site history',
+	archive: 'Packed archive',
+	live: 'Live snapshot',
 	build: 'Included at build time',
 	repository: 'Packed repository records'
 };

@@ -1,18 +1,18 @@
 <script lang="ts">
 	/** Put the active route's covered dates and explicit refresh after its readings. */
-	import { clockUtc, shortDate } from '$lib/format';
+	import { shortDate } from '$lib/format';
 	import { groupSourceNotes, SOURCE_LABEL, type SourceNote } from '$lib/console/source-notes';
 	import type { SourceRefresh } from '$lib/console/window-slot';
 	import { utcSpan } from '$lib/console/window-coverage';
 
-	let { notes, status, buildTime, refresh, error }: {
+	let { notes, status, refresh, error }: {
 		notes: readonly SourceNote[];
 		status?: string;
-		buildTime: string | null;
 		refresh?: SourceRefresh;
 		error?: string;
 	} = $props();
 	const evidence = $derived(groupSourceNotes(notes));
+	const includesBuild = $derived(evidence.groups.some(({ source }) => source === 'build'));
 
 	function snapshotTime(snapshot: string): string {
 		const utc = new Date(snapshot).toISOString();
@@ -21,7 +21,7 @@
 </script>
 
 <details class="console-data-dates" data-console-data-dates>
-	<summary>Data sources and build time</summary>
+	<summary>Data sources</summary>
 	<div class="console-date-readings">
 		{#if status}<p data-source-status>{status}</p>{/if}
 		{#if evidence.groups.length > 0}
@@ -38,10 +38,8 @@
 		{#each evidence.snapshots as snapshot (snapshot)}
 			<p>Live snapshot generated: <time datetime={snapshot} data-live-snapshot>{snapshotTime(snapshot)}</time>.</p>
 		{/each}
-		{#if buildTime !== null}
-			<p>Site built: <time datetime={buildTime} data-site-build-time>{shortDate(buildTime.slice(0, 10))}, {clockUtc(buildTime)}</time>.</p>
-		{:else}
-			<p>Site build time unavailable.</p>
+		{#if includesBuild}
+			<p>Figures included at build time update when the site is published again.</p>
 		{/if}
 		{#if refresh}
 			<div class="source-action">

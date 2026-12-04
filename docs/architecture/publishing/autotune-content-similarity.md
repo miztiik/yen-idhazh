@@ -197,7 +197,8 @@ revision, the grouping algorithm version and a hash of the resolved grouping
 and encoder settings. Headline availability does not say any merge used a
 headline vector. Gardener keeps the latest accepted observation per digest
 date. [Summaries](console.md#summaries-draws-the-grouping-that-was-published)
-reads the packs in the browser. The independent
+reads accepted records from packed history and the recent live snapshot.
+The independent
 [holdout marks](../../how-to/label-the-similarity-holdout.md) stay in Data explorer;
 their score comparisons are not production grouping measurements.
 

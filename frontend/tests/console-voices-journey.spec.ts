@@ -94,9 +94,8 @@ test('Voices advances article panels without moving the paired feed comparison o
 
 	const dates = page.locator('[data-console-data-dates]');
 	await dates.locator('summary').press('Enter');
-	await expect(dates.locator('[data-source-kind="live"]')).toHaveText('Provisional live data: 22 Aug 2026 UTC (item-health).');
+	await expect(dates.locator('[data-source-kind="live"]')).toHaveText('Live snapshot: 22 Aug 2026 UTC (item-health).');
 	await expect(dates.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
-	const build = await dates.locator('[data-site-build-time]').getAttribute('datetime');
 	const before = manifestReads;
 	filePresent = false;
 	await dates.getByRole('button', { name: 'Refresh telemetry' }).press('Enter');
@@ -105,7 +104,6 @@ test('Voices advances article panels without moving the paired feed comparison o
 	await expect(failures.getByText(/awaiting feed reads/)).toHaveCount(0);
 	await expect(compared).toHaveAttribute('aria-label', `${packed}: fetch failures, 1`);
 	await expect(dates.locator('[data-source-kind="live"], [data-live-snapshot]')).toHaveCount(0);
-	await expect(dates.locator('[data-site-build-time]')).toHaveAttribute('datetime', build!);
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '1');
 	expect(manifestReads).toBe(before + 1);
 	expect(privateReads).toEqual([]);

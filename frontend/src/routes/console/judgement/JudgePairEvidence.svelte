@@ -31,7 +31,7 @@
 		const session = readSession();
 		let active = true;
 		pairReach = null;
-		void routeReach([judgePairTrialQuery.ledger], judgePairTrialQuery.live).then(({ ledgers }) => {
+		void routeReach([judgePairTrialQuery.ledger]).then(({ ledgers }) => {
 			if (active && session === readSession()) pairReach = ledgers[judgePairTrialQuery.ledger] ?? { state: 'missing', fault: 'not-packed' };
 		}, (error: unknown) => {
 			if (!active || session !== readSession()) return;

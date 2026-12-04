@@ -78,7 +78,7 @@ test('the integrated Summaries route reads the native record and keeps all panel
 	expect(faults).toEqual([]);
 });
 
-test('live item cost reaches past the shared evaluation endpoint and refreshes the same preset', async ({ page, context }, info) => {
+test('live Summaries reach past the deployed dates and keep grouping through packing and a snapshot failure', async ({ page, context }, info) => {
 	const itemsFirst = '2026-08-20';
 	const evaluationsFirst = '2026-08-21';
 	const commonEnd = '2026-08-22';
@@ -86,6 +86,7 @@ test('live item cost reaches past the shared evaluation endpoint and refreshes t
 	const staged = info.outputPath('summaries-staged');
 	const live = info.outputPath('summaries-live');
 	const replacement = info.outputPath('summaries-refreshed');
+	const groupingPack = info.outputPath('grouping-pack');
 	const items = {
 		run_id: 'summary-run', model_id: 'summary-model',
 		prefill_ms: 1000, decode_ms: 2000, input_tokens: 100, cached_tokens: 20, output_tokens: 20,
@@ -105,8 +106,15 @@ test('live item cost reaches past the shared evaluation endpoint and refreshes t
 			...evaluations, run_id: 'next-evaluation', hhem: 0.9, score_ms: 5000, summary_words: 50
 		} });
 	await buildLedger(replacement, { ledger: 'item-health', pinned: itemEnd, days: [{ ago: 0, rows: 2 }], columns: items });
+	await buildLedger(groupingPack, { ledger: 'story-grouping', pinned: itemEnd, days: [{ ago: 0, rows: 1 }],
+		columns: {
+			algorithm: 'guarded-centroid', algorithm_version: itemEnd, grouping_config_sha256: 'a'.repeat(64),
+			title_vector_status: 'built', items_published: 6, items_grouping_eligible: 5,
+			items_folded: 2, groups_with_folds: 1, largest_group_size: 3
+		} });
 	await serveToPage(context, staged, 'item-health');
 	await serveToPage(context, staged, 'summary-quality-evals');
+	await serveToPage(context, info.outputPath('grouping-not-packed'), 'story-grouping');
 
 	async function liveDay(root: string, ledger: string, covers: string, rows: number) {
 		const [year, month, day] = covers.split('-');
@@ -118,29 +126,40 @@ test('live item cost reaches past the shared evaluation endpoint and refreshes t
 	const shared = await liveDay(live, 'item-health', commonEnd, 1);
 	let newest = await liveDay(live, 'item-health', itemEnd, 1);
 	const score = await liveDay(live, 'summary-quality-evals', commonEnd, 2);
+	const folded = await liveDay(groupingPack, 'story-grouping', itemEnd, 1);
 	let generated = `${itemEnd}T12:00:00Z`;
 	let incomplete = true;
+	let malformed = false;
+	let groupingReads = 0;
 	await context.addInitScript(() => Object.defineProperty(globalThis, '__LIVE_BASE_URL__', {
 		value: `${location.origin}/summaries-live-fixture`
 	}));
 	await page.route('**/summaries-live-fixture/state/live/**', (route) => {
 		const path = new URL(route.request().url()).pathname;
 		if (path.endsWith('/index.json')) {
+			if (malformed) return route.fulfill({ body: 'not JSON' });
 			const manifest: LiveIndex = { version: LIVE_INDEX_STAMP, generated_at_utc: generated, max_tail_days: 7,
 				ledgers: {
 					'item-health': { compact_through: itemsFirst, days: [early.entry, shared.entry, newest.entry] },
-					'summary-quality-evals': { compact_through: evaluationsFirst, days: [score.entry] }
+					'summary-quality-evals': { compact_through: evaluationsFirst, days: [score.entry] },
+					'story-grouping': { compact_through: null, days: [folded.entry] }
 				} };
 			return route.fulfill({ json: manifest });
 		}
-		const file = [early, shared, newest, score].find((entry) => entry.path === path);
+		const file = [early, shared, newest, score, folded].find((entry) => entry.path === path);
 		if (file === undefined) throw new Error(`Unexpected live file request: ${path}`);
+		if (file === folded) groupingReads += 1;
 		return route.fulfill({ body: incomplete && file === score ? file.bytes.subarray(0, -1) : file.bytes });
 	});
 
 	await page.goto('/console/model/');
 	await page.locator('[data-window-preset="7"]').click();
 	const query = (id: string) => page.locator(`[data-model-query="${id}"]`);
+	const grouping = query('merged-stories');
+	const groupingTotal = grouping.locator('[data-grouping-total]');
+	await expect(grouping).toHaveAttribute('data-range-to', itemEnd);
+	await expect(groupingTotal).toContainText('2 of 5 assessed articles folded');
+	await expect(grouping.locator('[data-grouping-coverage]')).toContainText('1 of 7 dates with observations');
 	const itemCost = query('item-cost');
 	const itemRows = itemCost.locator('[data-item-cost-rows]');
 	await expect(itemCost).toHaveAttribute('data-range-from', itemsFirst);
@@ -168,8 +187,10 @@ test('live item cost reaches past the shared evaluation endpoint and refreshes t
 	const liveSources = dates.locator('[data-source-kind="live"]');
 	await expect(liveSources.filter({ hasText: 'summary-quality-evals' })).toHaveCount(0);
 	await expect(liveSources.filter({ hasText: 'item-health' }).and(dates.locator(`[data-range-to="${itemEnd}"]`))).toHaveCount(1);
+	await expect(liveSources.filter({ hasText: 'story-grouping' })).toHaveCount(1);
 	await expect(dates.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
-	const buildTime = await dates.locator('[data-site-build-time]').getAttribute('datetime');
+	await expect(dates.getByText('Figures included at build time update when the site is published again.')).toBeVisible();
+	await expect(dates.getByText('Site built:', { exact: false })).toHaveCount(0);
 	const cards = page.locator('[data-model-cards]');
 	await expect(cards.locator('[data-model-cards-note]')).toContainText(`Newest recorded day: ${itemsFirst} UTC.`);
 	await cards.getByText('Daily figures', { exact: true }).press('Enter');
@@ -189,9 +210,23 @@ test('live item cost reaches past the shared evaluation endpoint and refreshes t
 	await expect(query('summary-length').locator('[data-run-length="next-evaluation"]')).toHaveAttribute('data-run-median', '50');
 	await expect(page.locator('[data-model-partial]')).toHaveCount(0);
 	await expect(liveSources.filter({ hasText: 'summary-quality-evals' }))
-		.toHaveText('Provisional live data: 22 Aug 2026 UTC (summary-quality-evals).');
-	await expect(dates.locator('[data-site-build-time]')).toHaveAttribute('datetime', buildTime!);
+		.toHaveText('Live snapshot: 22 Aug 2026 UTC (summary-quality-evals).');
 	expect(await daily.innerText()).toBe(savedFigures);
+
+	await serveToPage(context, groupingPack, 'story-grouping');
+	const readsBeforePacking = groupingReads;
+	const refresh = dates.getByRole('button', { name: 'Refresh telemetry' });
+	await refresh.press('Enter');
+	await expect(dates.locator('[data-source-kind="staged"]').filter({ hasText: 'story-grouping' })).toHaveCount(1);
+	await expect(liveSources.filter({ hasText: 'story-grouping' })).toHaveCount(0);
+	await expect(groupingTotal).toContainText('2 of 5 assessed articles folded');
+	expect(groupingReads).toBe(readsBeforePacking);
+
+	malformed = true;
+	await refresh.press('Enter');
+	await expect(grouping.locator('[data-record-note]')).toContainText('Live snapshot could not confirm newer dates');
+	await expect(groupingTotal).toContainText('2 of 5 assessed articles folded');
+	await expect(grouping).toHaveAttribute('data-range-to', itemEnd);
 });
 
 for (const state of ['quiet', 'missing', 'unreachable'] as const) {

@@ -161,7 +161,7 @@ test.describe('ledger readers respect the fixture root', () => {
         });
         const presets = [1, 3, 7];
         const reaches = Object.fromEntries(await Promise.all(MACHINE_QUERY_GROUPS.map(async ({ id, ledgers }) =>
-            [id, await reader.routeReach(ledgers, true)] as const)));
+            [id, await reader.routeReach(ledgers)] as const)));
         for (const { id, queries } of MACHINE_QUERY_GROUPS) {
             for (const query of queries) {
                 const span = rangeFor(query, 1, reaches[id], presets);

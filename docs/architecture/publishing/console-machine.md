@@ -26,7 +26,7 @@ own what may not be pooled.
 
 The prerendered page carries configuration and words only. Its route load returns
 `machineConfig`; the shared layout supplies navigation, the route title/window
-and the closed `Data sources and build time` disclosure. It names only the
+and the closed `Data sources` disclosure. It names only the
 dates served by each source, plus gaps and the provisional snapshot's UTC
 generation time, separately from the last site build. The shared payload retains
 settings-change metadata for the dated panel rules. With scripts off, all nine

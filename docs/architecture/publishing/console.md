@@ -1,13 +1,15 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-04
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
 
 ## Rendering direction
 
-- Panels over published Parquet ledgers fetch their declared columns and dates in the browser through `sliceOnce`. Their ledger values are not embedded in HTML.
+- Panels over published Parquet ledgers fetch their declared columns and dates
+  in the browser through `sliceOnce`, with recent live snapshots by default
+  and packed history as the fallback. Their ledger values are not embedded in HTML.
 - All console charts use native components and d3 helpers. ECharts, its option builders and its server-side SVG renderer are absent. Keep the shared sizing, readout and loading rules.
 - Keep query and presentation logic shared across routes. A new panel must not add its own parser, data URL builder or independent interpretation of a recorded measurement.
 - Design loading, empty, missing and failed states per panel. A failed request must not blank the route or hide usable content.
@@ -156,12 +158,13 @@ remain published and shareable. The count is not a quality verdict. A daily
 readout gives the assessed and published counts, the number of groups with
 folds, and the largest group including its kept article.
 
-The browser slices the staged `story-grouping` ledger over the selected UTC
-period and divides the total folded by the total assessed. It reports how
-many dates it could observe and shows a baseline zero only when it has an
-assessed day. A gap does not move the requested dates or become a zero.
-Days may be absent until packing and deployment; older digests are not
-replayed. See [the grouping observation](autotune-content-similarity.md#what-the-console-measures).
+The browser slices the `story-grouping` ledger through the shared reader and
+divides total folds by total assessed across observed dates. The next live
+snapshot can supply a newly accepted digest before compaction or a site
+release. Packed history remains usable if the live snapshot fails. A gap does
+not move the requested dates or become a zero; a baseline zero requires
+assessed articles. Older digests are not replayed. See
+[the grouping observation](autotune-content-similarity.md#what-the-console-measures).
 
 ## Judgement draws the nightly Judge record
 
@@ -175,7 +178,7 @@ Judgement does not read them or the digest payloads.
 
 Under **Judge: Content Similarity**, one UTC digest picker leads the
 full-width panels. Missing readings are named at the chart; the shared
-**Data sources and build time** disclosure lists the dates actually read and
+**Data sources** disclosure lists the dates actually read and
 any gaps the reader found. The nightly Council record does not change what is merged:
 
 - `judge-coverage` draws pairs drawn and returned. Agreed YES or NO, other

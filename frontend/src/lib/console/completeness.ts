@@ -1,7 +1,7 @@
 /** When does the last console update need an absent or late-record warning?
  *
  * The band's `generated_at` dates that update, never the reach of every ledger.
- * A fresh timestamp belongs in the date disclosure, not a standing paragraph.
+ * A fresh report needs no standing paragraph.
  * Only the browser's UTC clock can establish lateness.
  */
 import { plural } from '$lib/format';
@@ -41,10 +41,10 @@ export function completenessOf(
 }
 
 export function completenessSentence(state: Completeness): string {
-	if (state.kind === 'unread') return 'The site build record did not load.';
+	if (state.kind === 'unread') return 'The digest pipeline report did not load.';
 	if (state.kind === 'complete') return '';
-	return state.missingDays === 0 ? 'The site build record is behind.'
-		: `No newer site build recorded for ${plural(state.missingDays, 'full UTC day', 'full UTC days')}.`;
+	return state.missingDays === 0 ? 'The digest pipeline report is behind.'
+		: `No newer digest pipeline report for ${plural(state.missingDays, 'full UTC day', 'full UTC days')}.`;
 }
 
 /** Milliseconds from `now` to the next 00:00 UTC, which is the only moment the

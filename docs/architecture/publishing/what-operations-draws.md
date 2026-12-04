@@ -44,7 +44,7 @@ does not draw a no-write mark. Retry asks only for the failed parts.
 Changing the visible window reuses the bounded reads. All four report ledgers
 read at most the widest preset, from the first indexed coverage or the bound,
 whichever is later. The panels draw only recorded execution days within the
-selected UTC window. **Data sources and build time** follows the panels and
+selected UTC window. **Data sources** follows the panels and
 names the served staged, bridged and provisional dates and any Council or
 Gardener report gaps. These are source dates, not the dates of the chart marks:
 Council files by digest date; Gardener, Pages publication, and Live telemetry

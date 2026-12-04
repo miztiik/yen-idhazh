@@ -114,7 +114,7 @@
 		if (needFetch) fetchAnswer = 'pending';
 		if (needCuts) cutsAnswer = 'pending';
 		if (needChosen) chosenAnswer = 'pending';
-		const found = await routeReach([feedsFailedQuery.ledger], feedsFailedQuery.live);
+		const found = await routeReach([feedsFailedQuery.ledger]);
 		if (!active()) return;
 		reach = found;
 		const f = rangeFor(feedsFailedQuery, days, found, console.window_presets);
