@@ -54,7 +54,7 @@ export interface CoverageSource {
  * file and fails if it and the contract disagree, which is what stops the two
  * halves of one payload drifting across two languages.
  */
-export const VIEW_VERSION = '2026-11-28';
+export const VIEW_VERSION = '2026-12-03';
 
 /** How many publisher names a served item may carry.
  *
@@ -136,7 +136,6 @@ export const ITEM_FIELDS: readonly string[] = [
 	'visual',
 	'source_name',
 	'source_id',
-	'source_kind',
 	'source_url',
 	'published_at',
 	'time_source',
@@ -228,10 +227,10 @@ const pick = (source: Json, fields: readonly string[]): Json =>
  * over one day and compares - two languages cannot be allowed to name two
  * different stacks for one story.
  *
- * One entry per OTHER OUTLET, never one per member: `also_covered_by` counts
- * mastheads, so a list counting pieces would print a longer stack than the
- * number beside it admits to. The outlet's strongest piece is the one linked,
- * because that is the telling we would rather the reader opened.
+ * One entry per outlet, strongest piece first. Other outlets are listed ahead of
+ * the item's own outlet so cross-source corroboration never loses a capped slot
+ * to a same-publisher fold, while a same-publisher group still links its folded
+ * piece so nothing disappears behind an empty stack.
  *
  * Ordered by `rank_score`, strongest first, with an unscored piece last and
  * `item_id` breaking every tie - a total order, so neither language can sort one
@@ -262,14 +261,22 @@ export function coverageOf(items: readonly CoverageSource[]): Map<string, Digest
 		);
 		for (const item of members) {
 			const seen = new Set<string>();
-			const names: DigestCoverage[] = [];
+			const otherOutlets: DigestCoverage[] = [];
+			const sameOutlet: DigestCoverage[] = [];
 			for (const other of ranked) {
 				const outlet = other.source_name;
-				if (typeof outlet !== 'string' || outlet === item.source_name || seen.has(outlet)) continue;
+				if (other.item_id === item.item_id || typeof outlet !== 'string' || seen.has(outlet)) {
+					continue;
+				}
 				seen.add(outlet);
-				names.push({ source_name: outlet, item_id: String(other.item_id) });
+				const entry: DigestCoverage = { source_name: outlet, item_id: String(other.item_id) };
+				if (outlet === item.source_name) sameOutlet.push(entry);
+				else otherOutlets.push(entry);
 			}
-			stacks.set(String(item.item_id), names.slice(0, COVERAGE_NAMES_MAX));
+			stacks.set(
+				String(item.item_id),
+				[...otherOutlets, ...sameOutlet].slice(0, COVERAGE_NAMES_MAX)
+			);
 		}
 	}
 	return stacks;

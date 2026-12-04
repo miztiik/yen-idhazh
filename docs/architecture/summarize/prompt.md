@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-03
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -123,18 +123,20 @@ runs up to two turns on the same model slot:
     `$sentiments`, or `$stance_axes` definitions. No chart instructions.
   - **User turn:** one sanitized, fenced block containing the headline and
     article body, with zero `ev`/`dt` evidence lines.
-  - **Reply schema:** `title`, `summary`, then `classification`
-    (`article_kind`, `sentiment`, `stances`). Asking for `summary` first reduces
-    interference but does not stop labels from appearing inside a string.
-    Turn 1 checks for duplicate metadata before normalizing the prose. Omitting
-    all `ev`/`dt` snippets keeps those request-only IDs out of this turn.
+  - **Reply schema:** required `title` and `summary`, then optional, nullable
+    `classification`. The model can omit `article_kind` or return null if the
+    article does not support a choice. A supplied classification object still
+    requires valid `sentiment` and all `stances`. Turn 1 checks reader prose for
+    classification metadata even when the object is missing. Only a trailing
+    duplicate of a validated value can be removed; other assignments fail.
+    No `ev`/`dt` snippets are in this turn.
   - **Code stance gate and logging:** `backend/idhazh/classify/editorial.py`
-    validates closed vocabulary IDs from `config/taxonomy.json`, evaluates
-    `Taxonomy.stance_gate_opens(article_kind, source_kind)` (open across all
-    active article kinds in committed config so model stances persist and render
-    on every story format), logs both raw and post-gate stances in `item-health`,
-    and stores effective `article_kind`, `sentiment`, and `stances` on `Summary`,
-    `DigestItem`, and `DigestViewItem`.
+    validates `config/taxonomy.json` vocabulary and gates stances solely on the
+    active article kind. Missing classification or missing, null, or unknown kind
+    logs a warning by item ID, not reply text. Valid prose still produces a
+    summary, with no kind or stances and with sentiment retained if validated.
+    With a valid kind the raw and effective stances still reach `item-health`.
+    Malformed summary or classification shapes still fail.
 - **Turn 2 (visual plan, chart-eligible items only after Turn 1 succeeds):**
   - **Exact prefix continuity:** starts byte-for-byte with Turn 1's rendered
     prompt plus Turn 1's assistant reply and turn-closing marker so `llama-server`

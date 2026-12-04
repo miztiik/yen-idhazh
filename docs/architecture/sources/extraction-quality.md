@@ -1,6 +1,6 @@
 # Measured extraction quality
 
-**Last Updated**: 2026-11-17
+**Last Updated**: 2026-12-03
 
 Which article-shape signals did the TypeScript parser measure, and what do
 they change? The shared `parseDocument` stage serves both `/parse` and `/plan`.
@@ -65,8 +65,9 @@ precedence: contamination, boilerplate if measured, non-prose, then short
 text. Only that selected signal's rejection flag applies. This preserves the
 native case where short non-prose text remains admitted when
 `reject_not_prose` is false, even if `reject_too_short` is true.
-An `abstract` is exempt only from the short-text rejection; its short-text
-measurement remains recorded.
+There is no form field or form-based exemption on this API.
+The [whole-piece exception](../../concepts/config/summary-length.md#what-extraction-records-and-what-it-refuses)
+belongs to Python digest extraction; it does not change `POST /parse-document`.
 
 The loader requires the existing extraction controls from `config/idhazh.json`,
 and `min_source_words` is a plain number it reads as written; nothing is derived

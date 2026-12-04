@@ -46,24 +46,23 @@ test.describe('route-owned console configuration', () => {
 		]);
 		expect(routes.pipelines.judged).toContain('slowest-articles');
 		expect(routes['data-explorer'].judged).toEqual(['data-explorer-rows', 'data-explorer-shape']);
-		const judgementPanels = ['merged-stories', 'holdout-margin'];
 		const observations = [
 			'judge-coverage', 'judge-cutoff-trend', 'judge-calibration-trend', 'judge-score-ranges', 'pair-score-drift'
 		];
 		expect(routes.judgement.panel_groups).toEqual([
-			{ id: 'judgement', title: 'Published grouping', panels: judgementPanels },
 			{ id: 'judge-observations', title: 'Judge: Content Similarity', panels: observations }
 		]);
-		expect(routes.judgement.judged).toEqual([...judgementPanels, ...observations]);
+		expect(routes.judgement.judged).toEqual(observations);
 		expect(routes.operations.judged).toEqual(['pages-publication', 'live-telemetry', 'council-runs', 'gardener-activity']);
 		const modelPanels = [
 			'model-cards', 'model-throughput', 'item-cost', 'call-ending',
 			'faithfulness',
-			'score-cost', 'summary-length'
+			'score-cost', 'summary-length', 'merged-stories'
 		];
 		expect(routes.model.panel_groups).toEqual([
 			{ id: 'what-the-model-spent', title: 'What the model spent', panels: modelPanels.slice(0, 3) },
-			{ id: 'how-the-summaries-held-up', title: 'How the summaries held up', panels: modelPanels.slice(3) }
+			{ id: 'how-the-summaries-held-up', title: 'How the summaries held up', panels: modelPanels.slice(3, -1) },
+			{ id: 'digest-grouping', title: 'Digest grouping', panels: ['merged-stories'] }
 		]);
 		expect(routes.model.panel_groups.flatMap((group) => group.panels)).toEqual(modelPanels);
 		expect(routes.model.judged).toEqual(modelPanels);
@@ -98,19 +97,6 @@ test.describe('route-owned console configuration', () => {
 		const files = routeFiles();
 		files.machine.knobs.read_write_default_metric = 2;
 		expect(() => routeConsolesFrom(files)).toThrow('knobs.read_write_default_metric must be 0 (Run total) or 1 (Median per article)');
-	});
-
-	test('refuses a hand-marks axis with no width, below or above the line', () => {
-		const refused: Record<string, number>[] = [
-			{ holdout_axis_below_line: 0, holdout_axis_above_line: 0.01 },
-			{ holdout_axis_below_line: 0.02, holdout_axis_above_line: -0.01 },
-			{ holdout_axis_below_line: 0.02 }
-		];
-		for (const knobs of refused) {
-			const files = routeFiles();
-			files.judgement.knobs = knobs;
-			expect(() => routeConsolesFrom(files)).toThrow(/judgement\.json knobs\.holdout_axis_below_line and knobs\.holdout_axis_above_line must both be set above zero/);
-		}
 	});
 
 	test('requires increasing PSI guides and a whole thin-sample limit for observations', () => {

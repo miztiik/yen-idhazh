@@ -3,7 +3,6 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   safe_persist_data,
-  SafePersistDataCommitterSchema,
   SafePersistDataInputSchema,
 } from "@idhazh/data-delivery";
 import type { SafePersistDataCommitter, SafePersistDataInput } from "@idhazh/data-delivery";
@@ -20,6 +19,7 @@ import { writeJsonLine } from "../src/logging/structured-logger";
 import { createRootContext, OperationMetadataSchema } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { readWorkflowJob } from "./feed-ingest-plan-workflow-inputs";
+import { resolvePublicationCommitter } from "./resolve-publication-committer";
 
 export function metadataWritePermissions(registrations: MetadataRegistrations): string[] {
   return Object.values(registrations).map(({ prefix }) => `state/raw/${prefix.join("/")}`);
@@ -95,7 +95,7 @@ export async function deliverWorkflowMetadata(input: {
       ...context,
       message: "Record feed planner and host outcomes",
       retry: await Bun.file(join(input.root, "config", "push-retry.json")).json(),
-      committer: SafePersistDataCommitterSchema.parse(await Bun.file(join(input.root, "config", "data-delivery.json")).json()),
+      committer: await resolvePublicationCommitter(input.root),
     }));
     await writeFile(join(input.directory, "delivery-result.json"), JSON.stringify(result));
     return result;

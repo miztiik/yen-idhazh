@@ -28,7 +28,6 @@ from idhazh.contracts.knobs.model_server import ModelServerConfig, is_loopback, 
 from idhazh.contracts.knobs.observability import LoggingConfig, ObservabilityConfig
 from idhazh.contracts.knobs.placement import SameStoryConfig
 from idhazh.contracts.knobs.retention import PAGES_HARD_CAP_MB, RetentionConfig
-from idhazh.contracts.knobs.similarity import SimilarityConfig
 from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.text_analysis import TextAnalysisConfig
 from idhazh.contracts.knobs.ui import UiConfig, VisualSide
@@ -974,19 +973,6 @@ def test_the_leading_block_is_a_knob_the_frontend_agrees_with() -> None:
     assert int(mirrored.group(1)) == UiConfig().leading_stories
 
 
-def test_the_holdout_reach_is_a_knob_the_frontend_agrees_with() -> None:
-    """The Judgement route's own copy of the reach is the contract's default.
-
-    The route reads `similarity.holdout_reach_days` off the file, falling back to
-    its own copy on a clone with no `config/`. A drift between the two copies
-    would let a bare clone draw a different set of marks than a configured one.
-    """
-    reader = read_text(REPO_ROOT / "frontend" / "src" / "lib" / "server" / "config.ts")
-    mirrored = re.search(r"const HOLDOUT_REACH_DAYS = (\d+);", reader)
-    assert mirrored is not None, "the frontend dropped its holdout_reach_days fallback"
-    assert int(mirrored.group(1)) == SimilarityConfig().holdout_reach_days
-
-
 def test_the_archive_bounds_are_knobs_the_frontend_agrees_with() -> None:
     """A fresh clone must use the native browsing and Top defaults in both languages."""
     reader = read_text(REPO_ROOT / "frontend" / "src" / "lib" / "server" / "config.ts")
@@ -1087,7 +1073,6 @@ def test_the_item_health_census_is_not_switchable() -> None:
         "evaluation_enabled",
         "tracing_enabled",
         "host_fingerprint",
-        "host_telemetry_enabled",
         "memory_profiling_enabled",
         "host_fingerprint_frequency_enabled",
         "host_fingerprint_placement_enabled",
@@ -1100,6 +1085,19 @@ def test_the_host_fingerprint_placement_switch_refuses_anything_but_a_boolean() 
             ObservabilityConfig.model_validate(
                 {"host_fingerprint_placement_enabled": invalid}
             )
+
+
+def test_an_old_master_switch_does_not_disable_individual_instruments() -> None:
+    old_config = {
+        "version": "2026-12-02",
+        "models_file": "models/test.json",
+        "observability": {"host_telemetry_enabled": False, "memory_profiling_enabled": False},
+    }
+    old = AppConfig.model_validate(old_config)
+    assert old.observability.host_fingerprint
+    assert not old.observability.memory_profiling_enabled
+    with pytest.raises(ValidationError, match="extra_forbidden"):
+        AppConfig.model_validate({**old_config, "version": AppConfig.schema_version()})
 
 
 def test_a_sample_rate_of_zero_is_refused_because_the_toggle_already_says_off() -> None:

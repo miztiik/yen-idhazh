@@ -162,6 +162,11 @@ test('integrated actual canary smoke: narrow viewport, with cross-page navigatio
 	await expect(page.locator('[data-contract-blocked]')).toHaveCount(0);
 	await expect(page.locator('[data-console-band], [data-console-route-issue], [data-console-carry]')).toHaveCount(0);
 	await expect(page.locator('[data-console-data-dates]')).not.toHaveAttribute('open', '');
+	const health = page.locator('[data-run-health-figures]');
+	const publishedBar = health.locator('[data-run-bar="published"]').first();
+	await expect(publishedBar).toHaveAttribute('fill', 'var(--chart-published)');
+	await expect(health.locator('[data-readout-row="Published"] .readout-swatch'))
+		.toHaveCSS('background-color', await publishedBar.evaluate((bar) => getComputedStyle(bar).fill));
 	const totals = await page.locator('[data-published-total]').evaluateAll((nodes) =>
 		nodes.map((node) => Number(node.getAttribute('data-published-total'))));
 	for (const width of [1440, 390]) {
@@ -270,7 +275,10 @@ test.describe('queue wait history', () => {
 		const gap = `${THROUGH}-9`;
 		const latest = `${THROUGH}-10`;
 		const root = await packedPipelines('queue-wait', [
-			{ covers: earlier, rows: [nativeRow(earlier, { item_id: 'earlier', queue_wait_ms: 90_000 })] },
+			{ covers: earlier, rows: [
+				nativeRow(earlier, { item_id: 'earlier', queue_wait_ms: 90_000 }),
+				nativeRow(earlier, { run_id: `${earlier}-2`, item_id: 'second', queue_wait_ms: 120_000 })
+			] },
 			{ covers: THROUGH, rows: [
 				nativeRow(THROUGH, { run_id: gap, item_id: 'missing-run-wait' }),
 				nativeRow(THROUGH, { run_id: latest, item_id: 'zero', machine_shard: 7, queue_wait_ms: 0 }),
@@ -290,22 +298,37 @@ test.describe('queue wait history', () => {
 		const plot = panel.locator('[data-chart-name="queue-wait"]');
 		const readout = panel.locator('[data-readout="queue-wait"]');
 		const inspector = panel.locator('[data-queue-wait-run]');
-		await expect(panel.locator('[data-readout-columns]')).toHaveAttribute('data-readout-columns', '3');
-		await expect(plot.locator('[data-run-trace]')).toHaveCount(0);
+		await expect(panel.locator('[data-readout-columns]')).toHaveAttribute('data-readout-columns', '4');
+		const traces = plot.locator('[data-run-trace]');
+		await expect(traces).toHaveCount(3);
+		for (const path of await traces.evaluateAll((lines) => lines.map((line) => line.getAttribute('d') ?? ''))) {
+			// Only the two adjacent measured runs connect. Neither edge of the gap does.
+			expect(path.match(/[LC]/g)).toHaveLength(1);
+		}
 		await plot.press('Home');
 		await expect(inspector).toHaveAttribute('data-queue-wait-run', `${earlier}-1`);
+		await expect(plot.locator('[data-trend-active]')).toHaveCount(3);
+		await expect(plot.locator('[data-trend-outline]')).toHaveCount(1);
+		const tied = await plot.locator('[data-trend-active]').evaluateAll((dots) => dots.map((dot) =>
+			[dot.getAttribute('cx'), dot.getAttribute('cy'), getComputedStyle(dot).r]));
+		expect(new Set(tied.map(([x, y]) => `${x},${y}`)).size).toBe(1);
+		expect(new Set(tied.map(([, , r]) => r)).size).toBe(3);
+		await plot.press('ArrowRight');
 		await plot.press('ArrowRight');
 		await expect(inspector).toHaveAttribute('data-queue-wait-run', gap);
 		await expect(readout).toContainText('No waits measured in this run.');
 		await expect(readout.locator('[data-readout-row="Wait coverage"]')).toContainText('0 of 1 articles measured');
 		await expect(plot.locator(`[data-run-marker][data-run-id="${gap}"]`)).toHaveCount(0);
+		await expect(plot.locator('[data-chart-crosshair]')).toHaveCount(1);
+		await expect(plot.locator('[data-trend-active]')).toHaveCount(0);
 
 		await plot.locator(`[data-run-marker="Longest recorded wait"][data-run-id="${latest}"]`).tap();
 		await expect(inspector).toHaveAttribute('data-queue-wait-run', latest);
+		await expect(plot.locator('[data-trend-active]')).toHaveCount(3);
 		await expect(readout.locator('[data-readout-row="Wait coverage"]')).toContainText('4 of 5 articles measured');
-		await expect(readout.locator('[data-readout-row="Median"]')).toContainText('3 s');
-		await expect(readout.locator('[data-readout-row="95th percentile"]')).toContainText('255.6 s');
-		await expect(readout.locator('[data-readout-row="Longest recorded wait"]')).toContainText('300 s');
+		await expect(readout.locator('[data-readout-row^="Median"]')).toContainText('3 s');
+		await expect(readout.locator('[data-readout-row^="95th percentile"]')).toContainText('255.6 s');
+		await expect(readout.locator('[data-readout-row^="Longest recorded wait"]')).toContainText('300 s');
 		const visible = panel.locator('details[open] [data-queue-wait-article]');
 		await panel.getByText('No worker shard recorded', { exact: true }).tap();
 		await expect(visible).toHaveText([/unassigned-longest.*300 s Run longest/s]);

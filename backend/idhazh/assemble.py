@@ -61,9 +61,10 @@ from idhazh.contracts.run_manifest import (
 )
 from idhazh.contracts.run_plan import PlannedItem, RunPlan, VerticalPlan
 from idhazh.contracts.search_index import SearchIndex, SearchIndexEntry
-from idhazh.contracts.sources import SourceForm, Sources
+from idhazh.contracts.source_form import SourceForm
+from idhazh.contracts.sources import Sources
 from idhazh.contracts.summary import Summary, SummaryStatus
-from idhazh.contracts.taxonomy import LifecycleStatus, SourceKind, Taxonomy
+from idhazh.contracts.taxonomy import LifecycleStatus, Taxonomy
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind
 from idhazh.contracts.watchlist import Watchlist
 from idhazh.embed import (
@@ -88,7 +89,7 @@ INDEX_ROOT: Final = Path("frontend/public/assist/index")
 #: `assemble.group_identical_titles`.
 GROUP_IDENTICAL_TITLES: Final = AssembleConfig().group_identical_titles
 _UNTITLED: Final = "Untitled item"
-_ABSTRACT_NOTE: Final = "This is a summary of the paper's abstract. The full paper is a PDF."
+_ABSTRACT_NOTE: Final = "This is a summary of the source's abstract."
 _SHARE_NOTE: Final = "We could only read the first {share} percent of this page."
 #: The same fact with the scale dropped, for a page whose length before the cut is unknown.
 _TRUNCATED_NOTE: Final = "We could only read the first part of this page."
@@ -110,7 +111,6 @@ def to_digest_item(
     summary: Summary,
     band: ConfidenceBand,
     source_name: str,
-    source_kind: SourceKind,
     run_n: int,
     decision: VisualDecision | None = None,
     band_reason: BandReason | None = None,
@@ -155,7 +155,6 @@ def to_digest_item(
         source_url=article.canonical_url,
         source_id=article.source_id,
         source_name=source_name,
-        source_kind=source_kind,
         published_at=article.published_at,
         # Extract copies the plan row's `published_at` onto the article verbatim,
         # so this label describes the time above and not a second one.
@@ -241,9 +240,13 @@ def source_names(sources: Sources) -> dict[str, str]:
     return {feed.id: feed.title for feed in sources.known_feeds()}
 
 
-def source_kinds(sources: Sources) -> dict[str, SourceKind]:
-    """Retired feeds included. Missing here means published as `reporting`."""
-    return {feed.id: feed.kind for feed in sources.known_feeds()}
+def source_publishers(sources: Sources) -> dict[str, str]:
+    """Resolve reviewed publisher identities, including for retired feeds."""
+    return {
+        feed.id: feed.publisher_id
+        for feed in sources.known_feeds()
+        if feed.publisher_id is not None
+    }
 
 
 def vertical_names(taxonomy: Taxonomy) -> dict[str, str]:
@@ -774,7 +777,6 @@ class _Cluster:
     members: tuple[str, ...]
     centroid_sum: array[float]
     centroid_norm: float
-    outlets: frozenset[str]
     has_today: bool
     strength_order: _StrengthOrder
     title_centroid_sum: array[float] | None = None
@@ -788,7 +790,6 @@ class _Cluster:
             members=(item_id,),
             centroid_sum=array("d", day.unit_vectors[item_id]),
             centroid_norm=1.0,
-            outlets=frozenset((outlet_of(held),)),
             has_today=is_today,
             strength_order=_strength_order(held),
             title_centroid_sum=array("d", title_vector) if title_vector is not None else None,
@@ -823,7 +824,6 @@ class _Cluster:
             members=self.members + other.members,
             centroid_sum=combined_sum,
             centroid_norm=combined_norm,
-            outlets=self.outlets | other.outlets,
             has_today=self.has_today or other.has_today,
             strength_order=min(self.strength_order, other.strength_order),
             title_centroid_sum=combined_title_sum,
@@ -840,22 +840,20 @@ def _evaluate_merge(
 ) -> float | None:
     """Score a candidate cluster merge, or return None if any guard refuses it.
 
-    Merges require at least two distinct mastheads, at least one item from
-    today, no hard veto on any cross-pair, and one of three similarity paths:
-    all cross-pairs matching by reduced headline (1.0), any cross-pair matching
-    by reduced headline with centroid >= match_member_median_min and every
-    cross-pair >= effective guard floor, or centroid >= floor_min with median
-    cross-pair score >= match_member_median_min and every cross-pair >=
-    effective guard floor. When `use_title_vectors` is enabled and every member
-    in both clusters carries a title vector, merges with full centroid <
-    veto_full_ceiling and title centroid < veto_title_below are refused, and
-    the hard pairwise floor relaxes from guard_member_min to relax_member_min
-    when title centroid >= match_title_centroid_min and every cross-pair title
-    cosine >= guard_title_pair_min.
+    Merges require at least one item from today, no hard veto on any
+    cross-pair, and one of three similarity paths: all cross-pairs matching by
+    reduced headline (1.0), any cross-pair matching by reduced headline with
+    centroid >= match_member_median_min and every cross-pair >= effective guard
+    floor, or centroid >= floor_min with median cross-pair score >=
+    match_member_median_min and every cross-pair >= effective guard floor. When
+    `use_title_vectors` is enabled and every member in both clusters carries a
+    title vector, merges with full centroid < veto_full_ceiling and title
+    centroid < veto_title_below are refused, and the hard pairwise floor
+    relaxes from guard_member_min to relax_member_min when title centroid >=
+    match_title_centroid_min and every cross-pair title cosine >=
+    guard_title_pair_min.
     """
     if not (left.has_today or right.has_today):
-        return None
-    if len(left.outlets | right.outlets) < 2:
         return None
 
     knobs = day.knobs
@@ -1230,21 +1228,21 @@ def collapse_same_story(
     `use_title_vectors` is enabled and `title_vectors` supplies a vector for
     the item). A max-heap merges the single highest-scoring valid cluster pair
     at each step (breaking ties deterministically by lowest `_strength_order`
-    pair). A merge between clusters `(A, B)` requires at least two distinct
-    mastheads, at least one item from today, no hard veto on any cross-pair,
-    and one of: every cross-pair matching by reduced headline; at least one
-    cross-pair matching by reduced headline with centroid `>= match_member_median_min`
-    and every cross-pair clearing the effective guard floor; or centroid
-    `>= floor_min`, median cross-pair score `>= match_member_median_min`, and
-    every cross-pair clearing the effective guard floor. When every member in
-    both clusters carries a title vector and `use_title_vectors` is enabled, a
-    merge with full centroid `< veto_full_ceiling` and title centroid
-    `< veto_title_below` is refused, while a title centroid
-    `>= match_title_centroid_min` with every cross-pair title cosine
-    `>= guard_title_pair_min` relaxes the pairwise guard floor from
-    `guard_member_min` to `relax_member_min`. Setting `use_title_vectors` to
-    false reverts to full-vector agglomerative clustering, and setting all
-    three full floors equal restores strict all-pairs merging.
+    pair). A merge between clusters `(A, B)` requires at least one item from
+    today, no hard veto on any cross-pair, and one of: every cross-pair
+    matching by reduced headline; at least one cross-pair matching by reduced
+    headline with centroid `>= match_member_median_min` and every cross-pair
+    clearing the effective guard floor; or centroid `>= floor_min`, median
+    cross-pair score `>= match_member_median_min`, and every cross-pair
+    clearing the effective guard floor. When every member in both clusters
+    carries a title vector and `use_title_vectors` is enabled, a merge with
+    full centroid `< veto_full_ceiling` and title centroid `< veto_title_below`
+    is refused, while a title centroid `>= match_title_centroid_min` with every
+    cross-pair title cosine `>= guard_title_pair_min` relaxes the pairwise
+    guard floor from `guard_member_min` to `relax_member_min`. Setting
+    `use_title_vectors` to false reverts to full-vector agglomerative
+    clustering, and setting all three full floors equal restores strict
+    all-pairs merging.
 
     The headline is the load-bearing evidence rather than the vector: the
     vector is built from `title. summary`, the summary is our own prose about
@@ -1268,17 +1266,14 @@ def collapse_same_story(
     grouped, because a published null that becomes a number is a wider claim
     than this pass is allowed to make.
 
-    **A group is always across sources**, so `also_covered_by` is 1 or more on
-    every grouped item and 0 on every other item that carries a vector. One
-    outlet publishing twice is a different problem with a different control
-    (`collect.max_source_share_per_day`), and grouping it would buy the reader
-    nothing - the sentence on the survivor is the one it already had - while
-    still costing a story. It is also where the encoder is least trustworthy:
-    two press releases from one desk share their boilerplate, so the Federal
-    Reserve's June minutes and its July minutes score 0.9867 against each other
-    and are two different documents. The same holds for a headline: one desk
-    running one title on two days is a recurring slot, and the across-sources
-    rule is what keeps this pass away from it.
+    **Same-outlet articles cluster under the exact same similarity and veto
+    rules as cross-outlet articles.** `also_covered_by` still counts only other
+    distinct mastheads on this day (so a same-outlet-only group carries `0` and
+    never inflates corroboration), while folded same-outlet items stay reachable
+    through the card's link stack and cross-day same-outlet matches appear in
+    `also_ran_earlier` behind any other outlets. `cross_source_pairs` stays
+    strictly across mastheads so nightly Judge score-pool drift baselines remain
+    invariant.
 
     **The window is what lets it reach past midnight, and what bounds the read.**
     A story that breaks at 23:00 and is picked up at 07:00 is one story, and a
@@ -1416,23 +1411,27 @@ def collapse_same_story(
         for position, member in enumerate(mine):
             # The anchor is this day's strongest telling and never an earlier
             # one. A card the page does not hold is a fold onto nothing.
+            mine_outlet = outlet_of(by_id[member])
             keeper[member] = None if position == 0 else mine[0]
-            covered[member] = len(outlets - {outlet_of(by_id[member])})
-            seen = {outlet_of(by_id[member])}
-            earlier_names: list[EarlierStory] = []
+            covered[member] = len(outlets - {mine_outlet})
+            seen: set[str] = set()
+            earlier_other: list[EarlierStory] = []
+            earlier_same: list[EarlierStory] = []
             for other in before:
                 outlet = outlet_of(by_id[other])
                 if outlet in seen:
                     continue
                 seen.add(outlet)
-                earlier_names.append(
-                    EarlierStory(
-                        date=str(day_of[other]),
-                        item_id=other,
-                        source_name=by_id[other].source_name,
-                    )
+                entry = EarlierStory(
+                    date=str(day_of[other]),
+                    item_id=other,
+                    source_name=by_id[other].source_name,
                 )
-            ran_earlier[member] = tuple(earlier_names[:EARLIER_OUTLETS_MAX])
+                if outlet == mine_outlet:
+                    earlier_same.append(entry)
+                else:
+                    earlier_other.append(entry)
+            ran_earlier[member] = tuple((earlier_other + earlier_same)[:EARLIER_OUTLETS_MAX])
 
     return [
         item
@@ -1489,6 +1488,8 @@ _DESK_LINE: Final = "The lead story on our {desk} desk."
 
 #: The band a lead may hold, best first. `low` never leads.
 _LEAD_BANDS: Final = (ConfidenceBand.HIGH, ConfidenceBand.MEDIUM)
+_REPORT_KIND: Final = "report"
+_ANNOUNCEMENT_KIND: Final = "announcement"
 
 
 def _spelled(count: int) -> str:
@@ -1499,25 +1500,24 @@ def _spelled(count: int) -> str:
 class SubjectCluster:
     """Every story of one day whose published title names one registry entity.
 
-    `sources` counts one story per source per entity, so a publication that
-    filed four pieces on a subject is one source and not four.
+    `sources` counts distinct feeds, not stories or publishers. Only stories
+    classified as reports contribute `reporting_sources`.
     """
 
     entity: str
     display_name: str
     item_ids: tuple[str, ...]
     sources: frozenset[str]
-    holds_reporting: bool
+    reporting_sources: frozenset[str]
 
     def qualifies(self, floor: int) -> bool:
         """Whether this cluster is evidence rather than a coincidence.
 
         Two rules, and the second is the one that matters. Below the floor the
-        sources are too few to say a subject is running. And a cluster with no
-        reporting in it is a set of announcements about one company, which is a
-        press schedule and not a story.
+        feeds are too few to say a subject is running. And without a report,
+        several pieces on the same subject do not establish reported coverage.
         """
-        return len(self.sources) >= floor and self.holds_reporting
+        return len(self.sources) >= floor and bool(self.reporting_sources)
 
 
 def subject_clusters(
@@ -1536,6 +1536,7 @@ def subject_clusters(
     measurements.
     """
     terms = watchlist.entity_terms()
+    report_is_active = any(entry.id == _REPORT_KIND for entry in taxonomy.active_article_kinds())
     names = {
         entity.id: entity.display_name
         for entity in watchlist.entities
@@ -1551,10 +1552,10 @@ def subject_clusters(
             display_name=names.get(entity, entity),
             item_ids=tuple(item.item_id for item in found),
             sources=frozenset(item.source_id for item in found),
-            holds_reporting=any(
-                definition is not None and definition.counts_as_reporting
+            reporting_sources=frozenset(
+                item.source_id
                 for item in found
-                for definition in (taxonomy.source_kind(item.source_kind),)
+                if report_is_active and item.article_kind == _REPORT_KIND
             ),
         )
         for entity, found in sorted(members.items())
@@ -1689,7 +1690,8 @@ def _eligible(
     item: DigestItem,
     *,
     clusters_by_item: Mapping[str, tuple[SubjectCluster, ...]],
-    taxonomy: Taxonomy,
+    active_kinds: Container[str],
+    publisher_ids_by_feed: Mapping[str, str],
 ) -> str | None:
     """Why this story may not lead, or None when it may.
 
@@ -1705,13 +1707,19 @@ def _eligible(
         # A time we inferred is our clock, not the story's. A lead states when
         # something happened, so it may only lead on the feed's own answer.
         return "clock-not-the-feed"
-    kind = taxonomy.source_kind(item.source_kind)
-    if (kind is None or kind.requires_reporting_for_lead) and not any(
-        cluster.holds_reporting for cluster in clusters_by_item.get(item.item_id, ())
+    kind = item.article_kind
+    if kind is not None and kind != _ANNOUNCEMENT_KIND and kind in active_kinds:
+        return None
+    publisher_id = publisher_ids_by_feed.get(item.source_id)
+    if publisher_id is None or not any(
+        publisher_ids_by_feed.get(source_id) not in (None, publisher_id)
+        for cluster in clusters_by_item.get(item.item_id, ())
+        for source_id in cluster.reporting_sources
     ):
-        # A company announcing itself leads only where somebody reported the
-        # same subject. On its own it is a press release at the top of the day.
-        return "announcement-uncorroborated"
+        return (
+            "announcement-uncorroborated"
+            if kind == _ANNOUNCEMENT_KIND else "unknown-kind-uncorroborated"
+        )
     return None
 
 
@@ -1725,6 +1733,7 @@ def leading_stories(
     placement: PlacementConfig,
     now: str,
     desk_names: Mapping[str, str] | None = None,
+    publisher_ids_by_feed: Mapping[str, str] | None = None,
 ) -> list[DigestLead]:
     """The day's leading stories, strongest first, or nothing at all.
 
@@ -1756,6 +1765,8 @@ def leading_stories(
     the stream.
     """
     clusters = subject_clusters(items, watchlist, taxonomy=taxonomy)
+    active_kinds = frozenset(entry.id for entry in taxonomy.active_article_kinds())
+    publishers = publisher_ids_by_feed or {}
     floor = ui.lead_cluster_floor
     clusters_by_item: dict[str, tuple[SubjectCluster, ...]] = {}
     for cluster in clusters:
@@ -1766,7 +1777,12 @@ def leading_stories(
     omitted: dict[str, str] = {}
     candidates: list[LeadCandidate] = []
     for item in items:
-        refusal = _eligible(item, clusters_by_item=clusters_by_item, taxonomy=taxonomy)
+        refusal = _eligible(
+            item,
+            clusters_by_item=clusters_by_item,
+            active_kinds=active_kinds,
+            publisher_ids_by_feed=publishers,
+        )
         if refusal is None:
             named = clusters_by_item.get(item.item_id, ())
             reason, fallback = _reason_for(
@@ -2136,6 +2152,7 @@ def build_day(
     embeddings: DigestEmbeddings | None = None,
     item_health_rows: Sequence[ItemHealthRow] | None = None,
     watchlist: Watchlist | None = None,
+    publisher_ids_by_feed: Mapping[str, str] | None = None,
     ui: UiConfig | None = None,
     placement: PlacementConfig | None = None,
     same_story: SameStoryConfig | None = None,
@@ -2296,6 +2313,7 @@ def build_day(
             placement=frame,
             now=generated_at,
             desk_names=names,
+            publisher_ids_by_feed=publisher_ids_by_feed,
         ),
         embeddings=merged,
     )
@@ -2379,6 +2397,7 @@ def assemble_day(
     taxonomy: Taxonomy,
     retention_window_months: int,
     watchlist: Watchlist | None = None,
+    publisher_ids_by_feed: Mapping[str, str] | None = None,
     ui: UiConfig | None = None,
     placement: PlacementConfig | None = None,
     same_story: SameStoryConfig | None = None,
@@ -2533,6 +2552,7 @@ def assemble_day(
             placement=frame,
             now=generated_at,
             desk_names=names,
+            publisher_ids_by_feed=publisher_ids_by_feed,
         ),
         embeddings=merged,
     )

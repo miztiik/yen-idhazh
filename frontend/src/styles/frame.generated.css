@@ -284,6 +284,8 @@
 	--chart-grid: #393932;
 	--chart-label: #c1bcb1;
 	--chart-measure: #a56eff;
+	--chart-published: #4dd8b2;
+	--chart-parked-wait: #f3a579;
 	--chart-context-used: #54cf83;
 	--chart-context-room: #ff9a48;
 	--chart-context-limit: #fa6f7a;
@@ -360,6 +362,8 @@
 	--chart-grid: #dad6cb;
 	--chart-label: #625e55;
 	--chart-measure: #6929c4;
+	--chart-published: #007a64;
+	--chart-parked-wait: #a64f2a;
 	--chart-context-used: #23804a;
 	--chart-context-room: #c6530a;
 	--chart-context-limit: #c33442;

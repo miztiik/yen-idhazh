@@ -1,0 +1,52 @@
+# Task Performance API
+
+How does a pipeline task record its elapsed time and resource use?
+
+`services/task-performance` owns the command. The existing loopback machine
+listener mounts it beside Host Probes and Host Fingerprints; there is no
+separate listener. All callers write to the same
+[`task-performance` ledger](../architecture/contracts/ledger-registry.md#task-performance).
+
+## Time a task
+
+TypeScript callers use `startTaskTimer` from `@idhazh/task-performance/timer`
+before the work and stop it once upon success, failure, or cancellation.
+Elapsed time uses a monotonic clock; the start and end are UTC. No process
+sampling is required. If a caller needs CPU or RAM, start and stop a
+[Host Probes profile](host-probe-api.md) for the actual process doing the work
+and send only the summarized resource readings, not samples, PIDs or handles.
+
+The Digest job and API task are both named `plan-feed-ingestion`. The workflow
+times the planner's HTTP request, profiles the verified planner child, and
+files the result under pipeline `digest`. Python continues to write task `plan`
+and supply the Digest workers. The standalone planner uses the same API task
+name under pipeline `feed-ingest-plan`. Saving planning time does not require
+an available CPU counter, RAM measurement, or fingerprint.
+
+## Record
+
+`POST /api/2026-11-26/record-task-performance` files one completed
+[task row](../architecture/contracts/schemas.md#task-performance) without
+sampling again. The same listener accepts a trusted launch file with
+`--serve --recording-context launch.json`, or a private `task_performance`
+startup control. The launch owns the state root, registry and execution:
+`run_id`, `attempt`, `pipeline_name`, `shard`, `git_sha`, and distinct UTC
+`accounting_days`. Without a trusted execution the command refuses writes.
+
+The body contains `date`, `writer` (the execution identity without
+`accounting_days`, plus `task_name`) and `measurement`. A workflow task
+requires `task_kind`, terminal `outcome` and `elapsed_ms`. Unknown CPU or RAM
+is null, not zero. Memory off refuses non-null RAM readings, not elapsed time
+or CPU. A supplied `host_unit_id` must match a verified fingerprint for the
+same execution. The caller cannot set the destination or output identity.
+
+`written` returns the validated `row` and its one completed `files` receipt.
+The existing work-unit producer key `host-probes` and saved row versions are
+preserved. An equal retry returns the original receipt even after restart;
+different evidence for the same task and attempt returns 409. A paused or
+retired ledger returns `skipped` with no row or files. Bad input returns 400,
+a foreign execution returns 403, and persistence failure returns 500.
+The command refuses browser origins and bounds the JSON body.
+
+The receipt is not publication permission. Callers verify the finished file
+and deliver it through their [ordinary publisher](../architecture/publishing/committing.md#evidence-is-not-permission).

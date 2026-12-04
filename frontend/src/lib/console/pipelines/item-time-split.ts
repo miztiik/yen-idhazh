@@ -21,24 +21,25 @@ export function nativeTimeSplit(rows: readonly Row[], calendar?: readonly string
 		return { ...day, wait: dailyMean(clocks.map((clock) => clock.queueMs)),
 			elapsed: dailyMean(clocks.map((clock) => clock.elapsedMs)) };
 	});
-	const stem = {
+	const wait = {
 		label: 'Parked wait', token: SERIES_TOKENS['queue-wait'],
 		points: days.map(({ date, wait }) => ({ date, value: wait.value }))
 	} satisfies SeriesInput;
-	const dot = {
-		label: 'Recorded elapsed', token: '--chart-measure',
+	const elapsed = {
+		label: 'Recorded elapsed', token: SERIES_TOKENS['recorded-elapsed'], marker: 'open',
 		points: days.map(({ date, elapsed }) => ({ date, value: elapsed.value }))
 	} satisfies SeriesInput;
-	return { ...split, days, reconciliation: { ...split.reconciliation, companions: { stem, dot } } };
+	return { ...split, days, reconciliation: { ...split.reconciliation, companions: [wait, elapsed] as const } };
 }
 
 export function timeSplitReadout(split: ReturnType<typeof nativeTimeSplit>, numberFormat: NumberFormatConfig) {
 	const seconds = (value: number) => `${formatNumber(value / 1000, numberFormat, { si: false })} s`;
 	const exact = (value: number) => formatNumber(value, numberFormat, { exact: true });
-	const { work, overlap, companions } = split.reconciliation;
+	const { work, overlap, companions: [wait, elapsed] } = split.reconciliation;
 	const clockReading = (series: SeriesInput, key: 'wait' | 'elapsed') => ({
 		label: series.label,
 		swatch: series.points.some(({ value }) => value !== null) ? `var(${series.token})` : null,
+		swatchStyle: series.marker === 'open' ? 'outline' as const : undefined,
 		values: split.days.map((day) => {
 			if (day.recorded === 0) return null;
 			const { value, timed } = day[key];
@@ -52,8 +53,8 @@ export function timeSplitReadout(split: ReturnType<typeof nativeTimeSplit>, numb
 			...[...split.series, work, overlap].map((series) => ({
 				label: series.label, swatch: `var(${series.token})`, values: series.points.map((point) => point.value), format: seconds
 			})),
-			clockReading(companions.stem, 'wait'),
-			clockReading(companions.dot, 'elapsed'),
+			clockReading(wait, 'wait'),
+			clockReading(elapsed, 'elapsed'),
 			...DURATION_DETAILS.flatMap(([, label], index) => split.days.some((day) => day.details[index].timed > 0) ? [{
 				label, swatch: null,
 				values: split.days.map((day) => day.details[index].value), format: seconds,

@@ -71,7 +71,7 @@ def test_two_separate_declaration_selections_change_real_assets_flags_and_reques
 ) -> None:
     selected_root(tmp_path)
     pointer = (tmp_path / "config" / "idhazh.json").read_bytes()
-    first = select_model(tmp_path, "models/ornith-1.5-9b-q5km.json")
+    first = select_model(tmp_path, "models/ornith-1.5-9b-q4km.json")
     second = select_model(tmp_path, "models/qwen3.5-9b-q4km.json")
     assert first.identity.models_file != second.identity.models_file
     assert first.identity.sha256 != second.identity.sha256
@@ -91,7 +91,7 @@ def test_two_separate_declaration_selections_change_real_assets_flags_and_reques
 @pytest.mark.parametrize(
     "name",
     [
-        "models/ornith-1.5-9b-q5km.json",
+        "models/ornith-1.5-9b-q4km.json",
         "models/qwen3.5-9b-q4km.json",
     ],
 )

@@ -33,7 +33,6 @@ from idhazh.contracts.item_health import TimeSource
 from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.knobs.collect import CollectConfig
 from idhazh.contracts.run_plan import PlannedItem, VerticalPlan
-from idhazh.contracts.sources import SourceForm
 from idhazh.contracts.taxonomy import SourceTier, VerticalDef
 from idhazh.discover import Candidate
 from idhazh.embed import Embedder
@@ -76,7 +75,6 @@ def _candidate(
         source_id=source_id,
         vertical="ai",
         tier=tier,
-        source_form=SourceForm.ARTICLE,
         title="A story",
         published_at=None,
         weight=weight,
@@ -185,7 +183,6 @@ def _story(
     lens_bonus: float = 0.0,
     appeared: str | None = "2026-09-13T11:00:00Z",
     reliability: float = 1.0,
-    source_form: SourceForm = SourceForm.ARTICLE,
     title: str = "A story",
 ) -> float:
     """One story's score, built from nothing but these arguments.
@@ -203,7 +200,6 @@ def _story(
             source_id=f"{name}-{index}",
             vertical="ai",
             tier=tier,
-            source_form=source_form,
             title=title,
             published_at=appeared,
             weight=weight,
@@ -241,9 +237,6 @@ def test_a_field_the_order_does_not_read_never_moves_it() -> None:
     """The half a sampled test cannot do, and the half that catches an undeclared
     term: two stories differing only in something the score never reads.
     """
-    assert _story("a", source_form=SourceForm.ARTICLE) == _story(
-        "a", source_form=SourceForm.ABSTRACT
-    )
     assert _story("a", title="A story") == _story("a", title="A story " * 40)
 
 
@@ -261,7 +254,6 @@ def _addressed(name: str, *, tier: SourceTier = 2) -> Candidate:
         source_id=name,
         vertical="ai",
         tier=tier,
-        source_form=SourceForm.ARTICLE,
         title="A story",
         published_at="2026-09-13T11:00:00Z",
         weight=1.0,
@@ -476,7 +468,6 @@ def _carrier(url: str, source_id: str, tier: SourceTier, weight: float) -> Candi
         source_id=source_id,
         vertical="ai",
         tier=tier,
-        source_form=SourceForm.ARTICLE,
         title="A story",
         published_at="2026-09-13T11:00:00Z",
         weight=weight,
@@ -607,7 +598,6 @@ def _one_slot_desk() -> tuple[dict[str, Any], list[Candidate]]:
             source_id=entry["source_id"],
             vertical=fixture["vertical"],
             tier=int(entry["tier"]),
-            source_form=SourceForm(entry["source_form"]),
             title=entry["title"],
             published_at=entry["published_at"],
         )

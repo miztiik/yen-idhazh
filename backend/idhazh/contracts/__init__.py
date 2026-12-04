@@ -103,13 +103,15 @@ from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.search_index import SearchIndex
 from idhazh.contracts.seen import PublishedRow, SeenRow
 from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
+from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.source_health_view import SourceHealthView
-from idhazh.contracts.sources import FeedDef, SalienceFeedDef, SourceForm, Sources
+from idhazh.contracts.sources import FeedDef, SalienceFeedDef, Sources
 from idhazh.contracts.story_encoder_candidate import (
     CandidateVectorState,
     CandidateVectorUnit,
     PinnedEncoderCandidate,
 )
+from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDrawSampling
 from idhazh.contracts.story_similarity_judge_feedback import JudgeFeedback
 from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
@@ -125,8 +127,6 @@ from idhazh.contracts.taxonomy import (
     LensDef,
     Lifecycled,
     LifecycleStatus,
-    SourceKind,
-    SourceKindDefinition,
     SourceTier,
     SourceTierDefinition,
     Taxonomy,
@@ -211,6 +211,7 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     SimilarityHoldoutPair,
     SourceHealthView,
     Sources,
+    StoryGroupingRow,
     StorySimilarityPairVerdict,
     StorySimilarityRunnerReport,
     StorySimilarityThresholdHistoryRow,
@@ -288,8 +289,6 @@ __all__ = [
     "RunStatus",
     "SalienceFeedDef",
     "SourceForm",
-    "SourceKind",
-    "SourceKindDefinition",
     "SourceTier",
     "SourceTierDefinition",
     "Sources",

@@ -308,7 +308,6 @@ def _probe_article(
         canonical_url=candidate.canonical_url,
         source_id=feed.id,
         tier=feed.tier,
-        source_form=feed.form,
         vertical=feed.vertical,
         title=candidate.title,
         rank_score=0.0,
@@ -446,7 +445,6 @@ def targets(args: argparse.Namespace, settings: config.Settings) -> list[FeedDef
                 title=url,
                 url=url,
                 tier=settings.taxonomy.entity_tier_default(),
-                kind=settings.taxonomy.source_kind_default(),
             )
             for url in args.url
         ]

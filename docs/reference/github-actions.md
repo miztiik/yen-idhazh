@@ -36,7 +36,7 @@ The two independent inference workflows' [native scoring phase](pipeline-summary
 evaluates saved text in the same job; it changes neither generation products nor evaluator APIs.
 `yen-ai-pipeline.yml` accepts `models_file` and follows `config/idhazh.json`
 when it is blank. `ai-pipeline-tests.yml` uses only its `model` dropdown, defaulting to
-`models/ornith-1.5-9b-q5km.json`. Its fixed filename list lives in the workflow,
+`models/ornith-1.5-9b-q4km.json`. Its fixed filename list lives in the workflow,
 not a runtime directory scan. It has no separate model-path override or
 saved-handoff check job; the existing offline checks remain available locally.
 
@@ -69,7 +69,7 @@ counts and job bounds from config before the work matrix starts. Workers must
 not plan separately: they would read changing feeds and could skip or duplicate
 articles.
 
-The independent `plan-typescript` job calls the local feed planner API and
+The independent `plan-feed-ingestion` job calls the local feed planner API and
 commits the existing [feed planner ledgers](feed-planner-ledgers.md) for the
 live UTC day. If collection reported a run ID and the Git delivery step did
 not succeed, recovery can still run after cancellation. If verified output

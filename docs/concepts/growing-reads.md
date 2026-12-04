@@ -315,35 +315,11 @@ the last day there was.
 | --- | --- | --- |
 | `ledger-rows.itemHealthRows`, `ledger-rows.evalRows`, `ledger-rows.feedHealthRows` | the ledger's compact indexes, then the packed days of the item-health, summary-quality-evals or feed-health ledger inside the window the caller hands over, through the query door's `sliceFromDisk`. Never a raw file. A span that reaches a packed year reads that year's whole file | the window: a console route hands over its widest preset, 90 days that end on the site's newest published day, and no day before it is read, even when the packed days in it hold no row. `yearly.json` grows by one entry a year, and a year file is kept for ever: a published ledger that packs years ships one more file a year to the site |
 | `payload.feedResults` | through `ledger-rows.feedHealthRows` above | the same window |
-| `content-similarity-holdout.holdoutReading` | the packed holdout marks inside the reach, through `content-similarity-holdout.markedPairs` and the query door's `sliceFromDisk`, then one published day payload for each distinct date those marks name | `similarity.holdout_reach_days`, 730 days that end on the site's newest published day, then the marks inside it - see below |
+| Summaries' `storyGroupingQuery` | named count and provenance fields from packed `story-grouping` | the shared UTC preset ending on the site's newest digest day |
 | Hardware's declared questions in `frontend/src/lib/console/queries/machine.ts` | published compact indexes and selected native cells from host-fingerprint, item-health and run-shards through the browser query door. `console/machine/records.ts` and `console/machine/counters.ts` consume those answers, not private manifests | each question declares `newest-day`, `window` or `widest`; the route's selected window or widest configured preset bounds the read. `runShardsQuery` uses `widest` for the exact recorded shard counts |
 | `payload.dayMetrics` | one record a date | the dates handed in |
 | `payload.indexMonths` | the published search-index listing, sliced to the newest months | `LEDGER_WINDOW_MONTHS`, where the caller takes it |
 
-**The holdout read is the one on this page that reaches outside the window, and
-its cover is a reach of its own.** It asks whether the merge line still sits
-clear of every pair a person marked as two different stories, and that question
-is about those marks: a published day nothing marks is never opened, and a
-marked pair on a day the window no longer reaches still sets a floor the line has
-to stay above. So the bound is not the window preset. It is
-`similarity.holdout_reach_days`, 730 days back from the day the read is about,
-both ends named: the marks filed in those days are read and no others, and a
-mark filed before them stops counting until somebody harvests it again. The
-marks were one file a person rewrote whole, read whole, until they moved onto the
-ledger door. A door ledger gains a file with every harvest, so its read names a
-fixed number of days instead (Guardrail #12), and the loader refuses a
-compaction that keeps fewer.
-
-What it costs: the marks' three compact indexes and the packed files of the
-reach's days that hold marks - at most about two years of day, month and year
-files - then at most two day payloads a mark, de-duplicated to one read a
-distinct date. The 200 marks harvested on 2026-09-19 name 25 distinct dates, so
-a read opens 25 day payloads. **Another year of archive adds none of them.**
-Another hundred marks add at most a hundred, and they are added by a person or a
-labelling run rather than by the pipeline - which is the distinction Guardrail
-#12 draws: cost that rises because somebody asked for more is priced where they
-asked, and cost that rises because a run appended another day is the cost this
-page exists to refuse.
 
 The read is bounded inside each file too. The addresses and the dates the marks
 name are worked out before the first day is opened, so a day payload is parsed

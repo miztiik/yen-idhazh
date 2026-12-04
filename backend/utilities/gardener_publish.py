@@ -140,7 +140,6 @@ from idhazh.ledger import paths as ledger_paths
 from idhazh.ledger import staging
 from idhazh.site_weight import BYTES_PER_MB
 from idhazh.telemetry import machine_api, machine_evidence
-from idhazh.telemetry.host_control import mode as host_mode
 from utilities import gardener_shards
 from utilities.publication_git import Repository
 from utilities.publication_request import (
@@ -806,10 +805,8 @@ def _run_and_land(
         started_at=started_at,
         say=say,
     )
-    collector = host_mode(settings.app.observability)
     if ran.landing is None:
-        if collector != "off":
-            machine_api.warn(f"gardener shard {shard} refused before any measurement could land")
+        machine_api.warn(f"gardener shard {shard} refused before any measurement could land")
         return ran, run.published(ran.exit_code, ran=ran, stopped=ShardStop.CHECK_REFUSED)
     unlisted_deletions = sorted(ran.landing.deleted_paths - listing.listed())
     if unlisted_deletions:

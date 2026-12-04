@@ -22,21 +22,12 @@ import {
 	type GlanceDay
 } from '../src/lib/charts/glance';
 import { dailyFiguresPointer, dailyFiguresRows, dailyFiguresSummary } from '../src/lib/console/daily-figures';
-import {
-	mergeNote as mergeNoteWithFormat,
-	mergeRate as mergeRateWithFormat,
-	mergeTotals
-} from '../src/lib/console/merged-stories';
 import { quietSentence } from '../src/lib/console/waiting';
 import { numberFormat } from './support/number-format';
 
 const coverageSentence = (found: Parameters<typeof coverageSentenceWithFormat>[0], lead: string) =>
 	coverageSentenceWithFormat(found, lead, numberFormat);
 const horizonRate = (rate: number, days: number) => horizonRateWithFormat(rate, days, numberFormat);
-const mergeNote = (totals: Parameters<typeof mergeNoteWithFormat>[0], span: number) =>
-	mergeNoteWithFormat(totals, span, numberFormat);
-const mergeRate = (totals: Parameters<typeof mergeRateWithFormat>[0], span: number) =>
-	mergeRateWithFormat(totals, span, numberFormat);
 
 test('a quiet panel says the days it read held nothing', () => {
 	expect(quietSentence(1, null)).toBe(
@@ -98,14 +89,4 @@ test('the cap estimate distinguishes a single publishing day from a median rate'
 	// The rate stays a rate at one day; it is that day's own count.
 	expect(horizonRate(300, 1)).toBe('300 articles per publishing day');
 	expect(horizonRate(334.4, 7)).toBe('a median of 334 articles per publishing day');
-});
-
-test('the merge sentences name the days they counted', () => {
-	const quiet = mergeTotals([{ date: '2026-10-06', published: 10, merges: 0, groups: 0, largest: 0 }]);
-	expect(mergeNote(quiet, 1)).toBe('No story in this one day was grouped with another. Every one ran on its own.');
-	expect(mergeNote(quiet, 7)).toBe('No story in these 7 days was grouped with another. Every one ran on its own.');
-
-	const folded = mergeTotals([{ date: '2026-10-06', published: 10, merges: 1, groups: 1, largest: 2 }]);
-	expect(mergeRate(folded, 1)).toBe('That is 10% of the 10 stories this one day published.');
-	expect(mergeRate(folded, 7)).toBe('That is 10% of the 10 stories these 7 days published.');
 });

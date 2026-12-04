@@ -11,7 +11,6 @@ from idhazh.contracts.base import derive_output_digest, derive_url_key
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.feed_health import FetchOutcome
 from idhazh.contracts.run_plan import PlannedItem
-from idhazh.contracts.sources import SourceForm
 from idhazh.corpus import Published
 from idhazh.extract import to_article_with_source
 from idhazh.fetch import FetchResult
@@ -40,7 +39,6 @@ def refetched(
     *,
     url: str = REFILL_URL,
     item_id: str = "energy-01",
-    form: SourceForm = SourceForm.ARTICLE,
 ) -> tuple[Article, str]:
     item = PlannedItem(
         item_id=item_id,
@@ -50,7 +48,6 @@ def refetched(
         source_id="grid-newsroom",
         tier=1,
         vertical="energy",
-        source_form=form,
         title="Nordic grid publishes its winter outlook",
         rank_score=1.0,
     )

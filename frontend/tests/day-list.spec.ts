@@ -90,7 +90,6 @@ function buildDay(stories: number, seed: number): BuiltDay {
 			source_url: `https://example.invalid/${n}`,
 			source_id: 'example',
 			source_name: 'Example',
-			source_kind: 'reporting',
 			published_at:
 				roll() < 0.08
 					? null

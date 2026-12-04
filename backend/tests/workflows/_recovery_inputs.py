@@ -49,7 +49,7 @@ def saved_inputs(root: Path, source: str) -> tuple[RunPlan, SourceRun, dict[str,
     paths = ledger.persist(
         root / "saved-state",
         [saved],
-        ledger=LedgerName.RUN_PLAN,
+        ledger=LedgerName.DIGEST_RUN_PLAN,
         covers=saved.date,
         identity=identity,
     )

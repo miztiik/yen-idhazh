@@ -26,8 +26,7 @@ from idhazh.contracts.item_health import TimeSource
 from idhazh.contracts.knobs.placement import PlacementConfig
 from idhazh.contracts.knobs.ui import UiConfig
 from idhazh.contracts.run_plan import PlannedItem
-from idhazh.contracts.sources import SourceForm
-from idhazh.contracts.taxonomy import SourceKind, Taxonomy, VerticalDef
+from idhazh.contracts.taxonomy import VerticalDef
 from idhazh.contracts.watchlist import EntityDef, Watchlist
 from idhazh.discover import Candidate
 from idhazh.rank import plan_vertical
@@ -78,7 +77,7 @@ def story(
     truncated: bool = False,
     published_at: str | None = "2026-08-31T09:00:00Z",
     time_source: TimeSource | None = TimeSource.FEED,
-    source_kind: SourceKind = "reporting",
+    article_kind: str | None = "report",
 ) -> DigestItem:
     """One published story, with every field the block reads set explicitly."""
     return DigestItem(
@@ -88,7 +87,7 @@ def story(
         source_url=f"https://example.test/{item_id}",
         source_id=source_id,
         source_name=source_id,
-        source_kind=source_kind,
+        article_kind=article_kind,
         published_at=published_at,
         time_source=time_source,
         summary="A summary.",
@@ -125,18 +124,19 @@ def choose(
     wl: Watchlist = EMPTY,
     now: str = NOW,
     placement: PlacementConfig | None = None,
-    taxonomy: Taxonomy | None = None,
+    publishers: dict[str, str] | None = None,
     **knobs: object,
 ) -> list[str]:
     leads = leading_stories(
         items,
         date="2026-08-31",
         watchlist=wl,
-        taxonomy=taxonomy or load().taxonomy,
+        taxonomy=load().taxonomy,
         ui=UiConfig(**knobs),  # type: ignore[arg-type]
         placement=placement or PlacementConfig(),
         now=now,
         desk_names=DESKS,
+        publisher_ids_by_feed=publishers,
     )
     return [lead.item_id for lead in leads]
 
@@ -496,7 +496,6 @@ def test_rank_carriage_outranks_a_qualifying_shared_subject_in_the_block() -> No
                 source_id=source_id,
                 vertical=vertical,
                 tier=1,
-                source_form=SourceForm.ARTICLE,
                 title=title,
                 published_at=NOW,
                 weight=feed_weight,
@@ -690,12 +689,13 @@ def test_a_story_with_no_time_at_all_cannot_lead() -> None:
     assert items[0].item_id not in choose(items)
 
 
-def test_an_announcement_leads_only_where_somebody_reported_the_same_subject() -> None:
+def test_an_announcement_needs_a_report_on_the_subject_from_another_publisher() -> None:
     items = five_desks()
-    items[0] = items[0].model_copy(update={"source_kind": "announcement", "rank_score": 99.0})
-    assert items[0].item_id not in choose(items)
-
-    corroborated = items[0].model_copy(update={"title": "Nvidia ships a chip"})
+    items[0] = items[0].model_copy(
+        update={"article_kind": "announcement", "title": "Nvidia ships a chip", "rank_score": 99.0}
+    )
+    announcement = items[0]
+    assert announcement.item_id not in choose(items, wl=REGISTRY)
     reporter = story(
         "world-0000000099",
         vertical="world",
@@ -703,54 +703,13 @@ def test_an_announcement_leads_only_where_somebody_reported_the_same_subject() -
         title="Nvidia ships a chip, say analysts",
         rank_score=0.1,
     )
-    assert corroborated.item_id in choose([corroborated, *items[1:], reporter], wl=REGISTRY)
-
-
-def test_registry_properties_not_kind_names_control_lead_safety() -> None:
-    taxonomy = load().taxonomy
-    reporting = taxonomy.source_kind("reporting")
-    announcement = taxonomy.source_kind("announcement")
-    assert reporting is not None and announcement is not None
-    taxonomy = taxonomy.model_copy(
-        update={
-            "source_kinds": [
-                *taxonomy.source_kinds,
-                reporting.model_copy(update={"id": "independent-review"}),
-                announcement.model_copy(update={"id": "publisher-statement"}),
-            ]
-        }
-    )
-    items = five_desks()
-    statement = items[0].model_copy(
-        update={
-            "source_kind": "publisher-statement",
-            "rank_score": 99.0,
-            "title": "Nvidia ships a chip",
-        }
-    )
-    assert statement.item_id not in choose([statement, *items[1:]], taxonomy=taxonomy)
-    reporter = story(
-        "world-0000000099",
-        vertical="world",
-        source_id="independent",
-        title="Nvidia ships a chip, say analysts",
-        source_kind="independent-review",
-        rank_score=0.1,
-    )
-    assert statement.item_id in choose(
-        [statement, *items[1:], reporter], wl=REGISTRY, taxonomy=taxonomy
-    )
-    no_reporting = taxonomy.model_copy(
-        update={
-            "source_kinds": [
-                entry.model_copy(update={"counts_as_reporting": False})
-                for entry in taxonomy.source_kinds
-            ]
-        }
-    )
-    assert statement.item_id not in choose(
-        [statement, *items[1:], reporter], wl=REGISTRY, taxonomy=no_reporting
-    )
+    stories = [*items, reporter]
+    publishers = {announcement.source_id: "one-publication"}
+    assert announcement.item_id not in choose(stories, wl=REGISTRY, publishers=publishers)
+    publishers[reporter.source_id] = "one-publication"
+    assert announcement.item_id not in choose(stories, wl=REGISTRY, publishers=publishers)
+    publishers[reporter.source_id] = "another-publication"
+    assert announcement.item_id in choose(stories, wl=REGISTRY, publishers=publishers)
 
 
 def test_an_excluded_story_is_still_in_the_day() -> None:
@@ -801,7 +760,7 @@ def test_an_excluded_story_is_still_in_the_day() -> None:
 # --- the shared-subject term ------------------------------------------------
 
 
-def carriers(entity: str, count: int, *, kind: SourceKind = "reporting") -> list[DigestItem]:
+def carriers(entity: str, count: int) -> list[DigestItem]:
     return [
         story(
             f"world-{900 + index:010d}",
@@ -809,7 +768,6 @@ def carriers(entity: str, count: int, *, kind: SourceKind = "reporting") -> list
             source_id=f"carrier-{index}",
             title=f"{entity} in the news",
             rank_score=0.5,
-            source_kind=kind,
         )
         for index in range(count)
     ]
@@ -882,11 +840,15 @@ def test_one_source_filing_four_pieces_is_one_source() -> None:
     assert cluster.qualifies(3) is False
 
 
-def test_a_cluster_of_announcements_is_a_press_schedule_and_not_a_story() -> None:
-    announced = subject_clusters(
-        carriers("Nvidia", 4, kind="announcement"), REGISTRY, taxonomy=load().taxonomy
-    )
-    assert [cluster.qualifies(3) for cluster in announced] == [False]
+def test_a_cluster_without_a_report_does_not_earn_the_shared_subject_bonus() -> None:
+    items = [
+        item.model_copy(update={"article_kind": kind})
+        for item, kind in zip(
+            carriers("Nvidia", 4), ("announcement", "research", "analysis", "opinion"), strict=True
+        )
+    ]
+    clusters = subject_clusters(items, REGISTRY, taxonomy=load().taxonomy)
+    assert [cluster.qualifies(3) for cluster in clusters] == [False]
 
 
 def test_a_story_naming_two_subjects_takes_the_larger_weight_and_never_the_sum() -> None:

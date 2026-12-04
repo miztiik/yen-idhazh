@@ -50,7 +50,7 @@ export interface SeriesInput {
 	points: readonly SeriesPoint[];
 	/** Held readings step at the next observation; simultaneous readings may use points only. */
 	lineStyle?: SeriesLineStyle;
-	/** Mark neighbouring readings as well as isolated ones when there is room. */
+	/** Measured line points are filled unless the series calls for an outline. */
 	marker?: SeriesMarker;
 	/** A paint of the series' own in place of its token: a step of an ordered
 	 * ramp, which is a mix of a token and not a token. */
@@ -67,12 +67,6 @@ export interface SeriesInput {
 	 * for each edge, keyed by the band's own paint, so a band is never drawn
 	 * without the figures that bound it. */
 	spreadLabels?: SpreadLabels;
-}
-
-interface CompanionMarks {
-	label: string;
-	token: ChartToken;
-	marks: { date: string; value: number; x: number; y: number }[];
 }
 
 export interface DateSeriesOptions {
@@ -104,8 +98,8 @@ export interface DateSeriesOptions {
 	reconciliation?: {
 		work: SeriesInput;
 		overlap: SeriesInput;
-		/** Independent measurements share the value axis but never enter the stack. */
-		companions?: { stem: SeriesInput; dot: SeriesInput };
+		/** Independent trends share the value axis but never enter the stack. */
+		companions?: readonly SeriesInput[];
 	};
 }
 
@@ -176,7 +170,7 @@ export interface SeriesGeometry {
 	axis: ValueAxis;
 	stacked: boolean;
 	overlaid: boolean;
-	/** Empty when stacked or overlaid. */
+	/** Stacked charts may also carry independent companion lines. */
 	lines: SeriesLine[];
 	/** Empty when lines. */
 	bars: SeriesBar[];
@@ -200,7 +194,6 @@ export interface SeriesGeometry {
 			end: number;
 			bracket: number;
 		}[];
-		companions?: { stem: CompanionMarks; dot: CompanionMarks; laneWidth: number };
 	};
 }
 
@@ -284,9 +277,8 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		throw new Error('Work reconciliation needs stacked durations with space between their bars.');
 	}
 	const readings = byDay(series);
-	const companions = reconciliation?.companions;
-	const extra = reconciliation === undefined ? [] : [reconciliation.work, reconciliation.overlap,
-		...(companions === undefined ? [] : [companions.stem, companions.dot])];
+	const companions = reconciliation?.companions ?? [];
+	const extra = reconciliation === undefined ? [] : [reconciliation.work, reconciliation.overlap, ...companions];
 	for (const entry of extra) {
 		for (const point of entry.points) {
 			if (point.value !== null && (!Number.isFinite(point.value) || point.value < 0)) {
@@ -334,7 +326,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 				return [{
 					label: entry.label,
 					swatch: entry.fill ?? `var(${entry.token})`,
-					...(entry.outline ? { swatchStyle: 'outline' as const } : {}),
+					...(entry.outline || entry.marker === 'open' ? { swatchStyle: 'outline' as const } : {}),
 					values: dates.map((date) => allReadings[index].get(date) ?? null),
 					format
 				}, ...spreadRows(entry, dates, format)];
@@ -368,10 +360,9 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		return { ...placed, domain: [low, high], scale, ticks: placed.ticks.filter((tick) => tick.value >= low && tick.value <= high).map((tick) => ({ ...tick, at: scale(tick.value) })) };
 	}
 
-	if (!barsMode) {
-		const axis = axisFor(values);
-		const lines = series.map((entry, index) => {
-			const row = dates.map((date) => readings[index].get(date) ?? null);
+	function placeLines(entries: readonly SeriesInput[], cells: readonly Map<string, number | null>[], axis: ValueAxis): SeriesLine[] {
+		return entries.map((entry, index) => {
+			const row = dates.map((date) => cells[index].get(date) ?? null);
 			const pointsOnly = entry.lineStyle === 'points';
 			const stepped = entry.lineStyle === 'step' || entry.lineStyle === 'step-guide';
 			const curve = stepped ? curveStepAfter : curveLinear;
@@ -400,6 +391,11 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			return { label: entry.label, token: entry.token, path: pointsOnly ? '' : draw(row) ?? '', points,
 				spread, marker: entry.marker, ...(entry.lineStyle === 'step-guide' ? { dotted: true } : {}) };
 		});
+	}
+
+	if (!barsMode) {
+		const axis = axisFor(values);
+		const lines = placeLines(series, readings, axis);
 		return { frame: box, dates, columns, bandwidth: band.bandwidth(), step: band.step(), ticks, axis, stacked: false, overlaid: false, lines, bars: [], joins: [], ...metadata, rules: rules.map((named) => ({ ...named, y: axis.scale(named.at) })) };
 	}
 
@@ -509,20 +505,8 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		return [{ date, total, work, overlap }];
 	});
 	const axis = axisFor([0, ...totals, ...reconciled.map((point) => point.work), ...companionValues]);
-	// The stack gets two slots; each independent mark gets one, even when its reading is missing.
-	const laneWidth = companions === undefined ? 0 : band.bandwidth() / 4;
-	const stackWidth = band.bandwidth() - 2 * laneWidth;
+	const stackWidth = band.bandwidth();
 	const bracketGap = (band.step() - band.bandwidth()) / 2;
-	const placeCompanion = (entry: SeriesInput, readings: Map<string, number | null>, lane: number): CompanionMarks => ({
-		label: entry.label, token: entry.token,
-		marks: dates.flatMap((date) => {
-			const value = readings.get(date) ?? null;
-			return value === null ? [] : [{
-				date, value, x: (band(date) ?? box.left) + stackWidth + (lane + 0.5) * laneWidth,
-				y: axis.scale(value)
-			}];
-		})
-	});
 	const strokeWidth = band.bandwidth() >= 10 ? 1.5 : 1;
 	const bars = layers.flatMap((layer, index) =>
 		layer.flatMap((span, at) => {
@@ -556,7 +540,8 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		.filter((bar) => bar.y > (highest.get(bar.date) ?? bar.y))
 		.map((bar) => ({ x: bar.x, y: bar.y, width: bar.width }));
 	return {
-		frame: box, dates, columns, bandwidth: band.bandwidth(), step: band.step(), ticks, axis, stacked, overlaid: false, lines: [], bars, joins,
+		frame: box, dates, columns, bandwidth: band.bandwidth(), step: band.step(), ticks, axis, stacked, overlaid: false,
+		lines: placeLines(companions, extraReadings.slice(2), axis), bars, joins,
 		...metadata, rules: rules.map((named) => ({ ...named, y: axis.scale(named.at) })),
 		...(reconciliation === undefined ? {} : {
 			reconciliation: {
@@ -568,14 +553,9 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 					return {
 						date: point.date, work: point.work, overlap: point.overlap,
 						top: axis.scale(point.total), y: axis.scale(point.work), x, end,
-						bracket: companions === undefined ? end + bracketGap : x - bracketGap
+						bracket: end + bracketGap
 					};
-				}),
-				...(companions === undefined ? {} : { companions: {
-					stem: placeCompanion(companions.stem, extraReadings[2], 0),
-					dot: placeCompanion(companions.dot, extraReadings[3], 1),
-					laneWidth
-				} })
+				})
 			}
 		})
 	};

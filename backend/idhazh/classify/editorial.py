@@ -29,10 +29,10 @@ __all__ = [
 class EditorialClassification(NamedTuple):
     """Turn 1's validated classification with both untouched raw stances and gated values."""
 
-    article_kind: str
+    article_kind: str | None
     sentiment: str
     raw_stances: dict[str, str]
-    stances: dict[str, str]
+    stances: dict[str, str] | None
     stance_gate_open: bool
 
 
@@ -97,9 +97,9 @@ def classification_schema(taxonomy: Taxonomy | None) -> dict[str, Any] | None:
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": ["article_kind", "sentiment", "stances"],
+        "required": ["sentiment", "stances"],
         "properties": {
-            "article_kind": {"type": "string", "enum": kinds},
+            "article_kind": {"enum": [*kinds, None]},
             "sentiment": {"type": "string", "enum": sentiments},
             "stances": {
                 "type": "object",
@@ -112,29 +112,30 @@ def classification_schema(taxonomy: Taxonomy | None) -> dict[str, Any] | None:
 
 
 def apply_stance_gate(
-    raw: Mapping[str, Any],
+    raw: object,
     *,
     taxonomy: Taxonomy,
-    source_kind: str | None = None,
 ) -> EditorialClassification:
     """Validate Turn 1's classification against Taxonomy and gate stances by story format."""
     if not isinstance(raw, Mapping):
         raise ValueError("classification must be a JSON object")
-    expected_top = {"article_kind", "sentiment", "stances"}
-    if set(raw.keys()) != expected_top:
-        raise ValueError("classification must carry exactly article_kind, sentiment, and stances")
+    if set(raw) - {"article_kind"} != {"sentiment", "stances"}:
+        raise ValueError(
+            "classification must carry sentiment, stances, and optionally article_kind"
+        )
 
     active_kinds = {entry.id for entry in taxonomy.active_article_kinds()}
     active_sentiments = {entry.id for entry in taxonomy.active_sentiments()}
     active_axes = taxonomy.active_stance_axes()
 
-    article_kind = raw["article_kind"]
-    if not isinstance(article_kind, str) or article_kind not in active_kinds:
-        raise ValueError(f"unknown article_kind: {article_kind!r}")
+    reported_kind = raw.get("article_kind")
+    if reported_kind is not None and not isinstance(reported_kind, str):
+        raise ValueError("article_kind must be a string or null")
+    article_kind = reported_kind if reported_kind in active_kinds else None
 
     sentiment = raw["sentiment"]
     if not isinstance(sentiment, str) or sentiment not in active_sentiments:
-        raise ValueError(f"unknown sentiment: {sentiment!r}")
+        raise ValueError("unknown sentiment")
 
     raw_stances_obj = raw["stances"]
     if not isinstance(raw_stances_obj, Mapping):
@@ -148,15 +149,17 @@ def apply_stance_gate(
         allowed = {*(pole.id for pole in axis.poles), axis.decline_id}
         value = raw_stances_obj[axis.id]
         if not isinstance(value, str) or value not in allowed:
-            raise ValueError(f"unknown stance value for {axis.id}: {value!r}")
+            raise ValueError(f"unknown stance value for {axis.id}")
         raw_stances[axis.id] = value
 
-    gate_open = taxonomy.stance_gate_opens(article_kind, source_kind)
-    stances = (
-        dict(raw_stances)
-        if gate_open
-        else {axis.id: axis.decline_id for axis in active_axes}
-    )
+    gate_open = taxonomy.stance_gate_opens(article_kind)
+    stances = None
+    if article_kind is not None:
+        stances = (
+            dict(raw_stances)
+            if gate_open
+            else {axis.id: axis.decline_id for axis in active_axes}
+        )
     return EditorialClassification(
         article_kind=article_kind,
         sentiment=sentiment,
@@ -175,15 +178,26 @@ def _metadata_assignment(line: str, keys: set[str]) -> tuple[str, str] | None:
 
 
 def clean_classification_prose(
-    *, title: str, summary: str, classified: EditorialClassification
+    *,
+    title: str,
+    summary: str,
+    classified: EditorialClassification | None,
+    taxonomy: Taxonomy,
 ) -> str:
     """Remove only trailing assignments that duplicate validated classification."""
-    values = {
-        **classified.raw_stances,
-        "article_kind": classified.article_kind,
-        "sentiment": classified.sentiment,
+    values = (
+        {
+            **classified.raw_stances,
+            "article_kind": classified.article_kind,
+            "sentiment": classified.sentiment,
+        }
+        if classified is not None
+        else {}
+    )
+    keys = {
+        "article_kind", "sentiment", "classification", "stances",
+        *(axis.id for axis in taxonomy.active_stance_axes()),
     }
-    keys = {*values, "classification", "stances"}
     if any(_metadata_assignment(line, keys) for line in title.splitlines()):
         raise ClassificationProseError("the title contains classification metadata")
 

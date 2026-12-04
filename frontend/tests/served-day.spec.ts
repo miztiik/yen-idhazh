@@ -52,7 +52,6 @@ const COMMITTED_FIELDS: readonly string[] = [
 	'visual',
 	'source_name',
 	'source_id',
-	'source_kind',
 	'source_url',
 	'published_at',
 	'also_covered_by',
@@ -95,7 +94,6 @@ function committedItem(id: string, extra: Record<string, unknown>): Record<strin
 		visual: null,
 		source_name: 'Test',
 		source_id: 'test',
-		source_kind: 'reporting',
 		source_url: `https://example.test/${id}`,
 		published_at: '2026-08-23T14:05:00Z',
 		also_covered_by: [],
@@ -110,7 +108,10 @@ function committedItem(id: string, extra: Record<string, unknown>): Record<strin
 const LEGACY = JSON.stringify({
 	version: '2026-08-23T18:48',
 	date: '2026-08-23',
-	items: [committedItem('ai-0001', {}), committedItem('ai-0002', {})]
+	items: [
+		committedItem('ai-0001', { source_kind: 'reporting' }),
+		committedItem('ai-0002', { source_kind: 'government' })
+	]
 });
 
 /** A day published since, carrying all five - including the one pairing that
@@ -158,7 +159,7 @@ test('every day serves the shape the contract names', () => {
 	const [legacy, current] = DAYS as [Day, Day];
 	for (const item of legacy.committed.items) {
 		expect(Object.keys(item).sort(), 'the older fixture is not the older shape').toEqual(
-			[...COMMITTED_FIELDS].sort()
+			[...COMMITTED_FIELDS, 'source_kind'].sort()
 		);
 	}
 	for (const item of current.committed.items) {
@@ -408,15 +409,43 @@ test('a story no group holds, and a story naming an anchor this day lost, are na
 test('one outlet running a story twice is named once, by its stronger piece', () => {
 	// `also_covered_by` counts mastheads. A stack naming pieces would print
 	// three newsrooms under a sentence saying two.
+	const found = stacks(
+		grouped([
+			['ai-01', 'Alpha', 0.9],
+			['ai-02', 'Beta', 0.4],
+			['ai-03', 'Beta', 0.8]
+		])
+	);
+	expect(found['ai-01']).toEqual(['Beta@ai-03']);
+	expect(found['ai-03']).toEqual(['Alpha@ai-01', 'Beta@ai-02']);
+});
+
+test('a same-outlet fold stays reachable and never displaces other outlets', () => {
 	expect(
 		stacks(
 			grouped([
 				['ai-01', 'Alpha', 0.9],
-				['ai-02', 'Beta', 0.4],
-				['ai-03', 'Beta', 0.8]
+				['ai-02', 'Alpha', 0.7]
+			])
+		)
+	).toEqual({
+		'ai-01': ['Alpha@ai-02'],
+		'ai-02': ['Alpha@ai-01']
+	});
+
+	// Three other outlets fill COVERAGE_NAMES_MAX ahead of the same-outlet fold,
+	// even when the same-outlet piece has a higher rank_score.
+	expect(
+		stacks(
+			grouped([
+				['ai-01', 'Alpha', 0.9],
+				['ai-02', 'Alpha', 0.85],
+				['ai-03', 'Beta', 0.8],
+				['ai-04', 'Gamma', 0.7],
+				['ai-05', 'Delta', 0.6]
 			])
 		)['ai-01']
-	).toEqual(['Beta@ai-03']);
+	).toEqual(['Beta@ai-03', 'Gamma@ai-04', 'Delta@ai-05']);
 });
 
 test('the stack stops at the cap, and an unscored or tied story is ordered last', () => {

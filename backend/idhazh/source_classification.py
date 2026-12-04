@@ -12,27 +12,15 @@ def bind_source_classification(
     *, taxonomy: Taxonomy, sources: Sources, watchlist: Watchlist, collect: CollectConfig
 ) -> None:
     """Refuse broken references before a run can fetch or rank a source."""
-    kinds = {entry.id: entry for entry in taxonomy.source_kinds}
     tiers = {entry.id: entry for entry in taxonomy.source_tiers}
-    default_kind = taxonomy.source_kind_default()
     default_tier = taxonomy.entity_tier_default()
-    if default_kind not in kinds:
-        raise ValueError("taxonomy.default_source_kind must name a registered source kind")
     if default_tier not in tiers:
         raise ValueError("taxonomy.default_entity_tier must name a registered source tier")
-    if kinds[default_kind].status is not LifecycleStatus.ACTIVE:
-        raise ValueError("taxonomy.default_source_kind must name an active source kind")
     if tiers[default_tier].status is not LifecycleStatus.ACTIVE:
         raise ValueError("taxonomy.default_entity_tier must name an active source tier")
     verticals = {entry.id: entry for entry in taxonomy.verticals}
     for feed in sources.known_feeds():
-        if "kind" not in feed.model_fields_set:
-            feed.kind = default_kind
         live = feed.status is not LifecycleStatus.RETIRED
-        if live and (
-            feed.kind not in kinds or kinds[feed.kind].status is not LifecycleStatus.ACTIVE
-        ):
-            raise ValueError(f"source {feed.id} kind {feed.kind} is not active and registered")
         if live and (
             feed.tier not in tiers or tiers[feed.tier].status is not LifecycleStatus.ACTIVE
         ):

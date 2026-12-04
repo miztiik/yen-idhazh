@@ -1,7 +1,7 @@
 /** Which private controls start a machine-only child without any feed configuration? */
 import { z } from "zod";
 import { ApiHostStartupSchema, ApiReadySchema, enabledModules, PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
-import { TaskPerformanceExecutionSchema } from "../config";
+import { TaskPerformanceExecutionSchema } from "@idhazh/task-performance/config";
 
 export const MachineApiStartupSchema = z.strictObject({
   ...ApiHostStartupSchema.shape,

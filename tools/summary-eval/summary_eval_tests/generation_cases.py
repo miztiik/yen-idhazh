@@ -35,6 +35,7 @@ def selected_root(directory: Path) -> None:
     (config / "models").mkdir(parents=True)
     for name in (
         "idhazh.json",
+        "models/ornith-1.5-9b-q4km.json",
         "models/ornith-1.5-9b-q5km.json",
         "models/qwen3.5-9b-q4km.json",
         "summary-evals/workflow.json",
@@ -103,7 +104,7 @@ def handoff_case() -> tuple[ManualInputs, PreparedRun, GenerationReceipt]:
 def recorded_selection(directory: Path) -> SelectedModel:
     """Declare the response's captured alias; no runtime or weights are simulated."""
     selected_root(directory)
-    name = "models/ornith-1.5-9b-q5km.json"
+    name = "models/ornith-1.5-9b-q4km.json"
     path = directory / "config" / name
     declaration = json.loads(path.read_bytes())
     response = json.loads(

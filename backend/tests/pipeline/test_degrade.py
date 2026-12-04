@@ -120,7 +120,6 @@ def test_a_headless_article_publishes_with_the_generated_headline(
             summary=summary,
             band=ConfidenceBand.HIGH,
             source_name="Fixture source",
-            source_kind="announcement",
             run_n=1,
         )
         assert published.title == summary.title

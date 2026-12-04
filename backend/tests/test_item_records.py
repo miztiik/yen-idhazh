@@ -115,7 +115,6 @@ def _planned(article: Article) -> PlannedItem:
         canonical_url=article.canonical_url,
         source_id=article.source_id,
         tier=article.tier,
-        source_form=article.source_form,
         vertical=article.vertical,
         title=article.title,
         published_at=article.fetched_at,

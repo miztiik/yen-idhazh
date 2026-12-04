@@ -9,6 +9,7 @@
 	import { AXIS_LABEL_GAP_PX, MARGIN, chartWidth, labelWidth, observeWidth } from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import { readoutOf } from '$lib/charts/readout';
+	import { PUBLISHED_TOKEN } from '$lib/charts/theme';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
 	import { longDate } from '$lib/format';
 	import { formatNumber } from '$lib/number-format';
@@ -18,7 +19,7 @@
 	let { history, chart, seriesFloorShare }: { history: ChartTypeHistory; chart: ChartConfig; seriesFloorShare: number } = $props();
 	const frame = useChartFrame(() => chart);
 	const stages = ['proposed', 'published'] as const;
-	const measurement = '--chart-measure';
+	const stageTokens = { proposed: '--chart-measure', published: PUBLISHED_TOKEN } as const;
 	const rule = { declined: 'Counts come from visual decisions and the final published edition, not model settings.' } as const;
 	let mounted = $state(false);
 	let picked = $state<{ type: string; plot: string; column: number } | null>(null);
@@ -55,7 +56,7 @@
 				series: [
 					{
 						label: TYPE_STAGE_LABELS.proposed,
-						swatch: row.proposed.days > 0 ? `var(${measurement})` : null,
+						swatch: row.proposed.days > 0 ? `var(${stageTokens.proposed})` : null,
 						swatchStyle: 'outline',
 						format: counts,
 						values: row.proposed.points.map(({ value }) => value ?? 'Not available')
@@ -68,7 +69,7 @@
 					},
 					{
 						label: TYPE_STAGE_LABELS.published,
-						swatch: row.published.days > 0 ? `var(${measurement})` : null,
+						swatch: row.published.days > 0 ? `var(${stageTokens.published})` : null,
 						format: counts,
 						values: row.published.points.map(({ value }) => value ?? 'Not available')
 					}
@@ -76,8 +77,8 @@
 			});
 			const box = frame(width, split ? splitHeight : singleHeight, { ...MARGIN, left: leftMargin });
 			const overlaid = split || !mounted ? null : dateSeries([
-				{ label: TYPE_STAGE_LABELS.proposed, token: measurement, outline: true, points: row.proposed.points },
-				{ label: TYPE_STAGE_LABELS.published, token: measurement, points: row.published.points }
+				{ label: TYPE_STAGE_LABELS.proposed, token: stageTokens.proposed, outline: true, points: row.proposed.points },
+				{ label: TYPE_STAGE_LABELS.published, token: stageTokens.published, points: row.published.points }
 			], {
 				frame: box, overlaid: true, integerTicks: true, markBarZeros: true,
 				padding: 0.25, density: chart.tick_density, valueTicks: Math.min(chart.tick_density, 4),
@@ -86,7 +87,7 @@
 			const plots = !split ? [] : stages.map((stage) => ({
 				stage,
 				geometry: !mounted ? null : dateSeries([{
-					label: TYPE_STAGE_LABELS[stage], token: measurement, outline: stage === 'proposed', points: row[stage].points
+					label: TYPE_STAGE_LABELS[stage], token: stageTokens[stage], outline: stage === 'proposed', points: row[stage].points
 				}], {
 					frame: box, stacked: true, integerTicks: true, markBarZeros: true,
 					padding: 0.25, density: chart.tick_density, valueTicks: Math.min(chart.tick_density, 3),

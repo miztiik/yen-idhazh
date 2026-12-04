@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any, ClassVar, Final, Self
 
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from idhazh.contracts.article import UntrustedLine
 from idhazh.contracts.base import (
@@ -31,7 +31,6 @@ from idhazh.contracts.base import (
     derive_url_key,
 )
 from idhazh.contracts.item_health import TimeSource
-from idhazh.contracts.sources import SourceForm
 from idhazh.contracts.taxonomy import SourceTier
 
 #: The day edges the already-published histogram is cut on, counted from the
@@ -114,10 +113,6 @@ class PlannedItem(Model):
     canonical_url: Url = Field(description="After canonicalisation. url_key derives from it.")
     source_id: Slug = Field(description="The feed that carried it first.")
     tier: SourceTier
-    source_form: SourceForm = Field(
-        default=SourceForm.ARTICLE,
-        description="Declared feed form, carried from config so workers never infer it.",
-    )
     vertical: Slug
     title: UntrustedLine | None = None
     published_at: Timestamp | None = None
@@ -303,10 +298,8 @@ class VerticalPlan(Model):
         without this a plan an earlier build wrote would be refused outright
         (section 11).
 
-        This one stays. The config knobs renamed alongside it were removed on
-        2026-09-03, because a config file is a file somebody can edit; a plan
-        payload is not. A run that has already been written cannot be rewritten,
-        so the reader has to keep opening it.
+        Digest fragments embed this shape separately from the active run-plan
+        layout. Those fragments still need their vertical counts read as written.
         """
         if isinstance(data, dict) and "live_feeds" in data and "eligible_feeds" not in data:
             migrated = dict(data)
@@ -329,7 +322,17 @@ class RunPlan(Contract):
     """What the plan job decided, before a single byte of an article was fetched."""
 
     __schema_stem__: ClassVar[str] = "run-plan"
+    model_config = ConfigDict(
+        json_schema_extra={
+            "readCompatibility": "The active ledger and recovery exclude plans with the old layout."
+        }
+    )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-03",
+            change="Remove source_form from planned items.",
+            why="Document form is not known before extraction.",
+        ),
         ChangelogEntry(
             version="2026-10-20",
             change="Source classification accepts open kind and numeric tier identifiers.",
@@ -344,11 +347,6 @@ class RunPlan(Contract):
             version="2026-09-14",
             change="A planned item carries the eight terms that add up to rank_score.",
             why="Only the total survived, so nobody could read why a story ranked where it did.",
-        ),
-        ChangelogEntry(
-            version="2026-09-12T18:40",
-            change="item_id accepts a second shape: sixteen Crockford base32 symbols.",
-            why="Ten decimal digits is 33 bits of an address, which collides on a busy day.",
         ),
         ChangelogEntry(
             version="2026-08-21T04:00",

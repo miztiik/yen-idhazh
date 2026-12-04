@@ -23,7 +23,8 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
 from idhazh.contracts.run_manifest import RunManifest
 from idhazh.contracts.run_plan import RunPlan, VerticalPlan
-from idhazh.contracts.sources import FeedDef, SourceForm
+from idhazh.contracts.source_form import SourceForm
+from idhazh.contracts.sources import FeedDef
 from idhazh.contracts.taxonomy import LifecycleStatus
 from idhazh.contracts.visual_decision import VisualDecision
 from idhazh.fetch import FetchResult
@@ -189,19 +190,11 @@ def stage_visual_payloads(run_plan: RunPlan, items_dir: Path, *, text: str) -> N
         )
 
 
-def test_a_retired_feed_still_labels_the_items_it_published() -> None:
-    """Splitting the feed lists must not cost an older item its name or its kind.
-
-    A published item carries a `source_id` forever, and a feed can retire
-    between the plan and the assemble of the same day - four times more often
-    once the schedule moves to every six hours. Both label maps read the union,
-    so the maps that would otherwise fall back to the raw slug and to
-    `reporting` never get the chance.
-
-    The fallback is the failure: publishing an announcement as reporting is the
-    one thing `kind` was added to prevent.
-    """
-    sources = config.load(CONFIG_DIR).sources.model_copy(
+def test_a_retired_feed_still_identifies_its_publisher() -> None:
+    """A feed retiring between planning and assembly keeps its publisher identity."""
+    catalog = config.load(CONFIG_DIR).sources
+    publisher = catalog.publishers[0]
+    sources = catalog.model_copy(
         update={
             "feeds": [],
             "retired": [
@@ -211,7 +204,7 @@ def test_a_retired_feed_still_labels_the_items_it_published() -> None:
                     title="Defunct Daily",
                     url="https://defunct.example.com/rss",
                     tier=1,
-                    kind="announcement",
+                    publisher_id=publisher.id,
                     status=LifecycleStatus.RETIRED,
                     retired_on="2026-07-04",
                     weight=0.0,
@@ -220,7 +213,7 @@ def test_a_retired_feed_still_labels_the_items_it_published() -> None:
         }
     )
     assert assemble.source_names(sources)["defunct-daily"] == "Defunct Daily"
-    assert assemble.source_kinds(sources)["defunct-daily"] == "announcement"
+    assert assemble.source_publishers(sources)["defunct-daily"] == publisher.id
 
 
 def test_abstract_items_publish_a_sentence_not_a_badge() -> None:
@@ -229,14 +222,13 @@ def test_abstract_items_publish_a_sentence_not_a_badge() -> None:
         summary=summary(),
         band=row().band,
         source_name="NBER",
-        source_kind="research",
         run_n=1,
     )
 
     assert item.source_form is SourceForm.ABSTRACT
     assert (
         item.reader_note
-        == "This is a summary of the paper's abstract. The full paper is a PDF."
+        == "This is a summary of the source's abstract."
     )
 
 
@@ -246,7 +238,6 @@ def test_truncated_items_publish_the_partial_read_sentence() -> None:
         summary=summary(),
         band=row().band,
         source_name="Example Lab",
-        source_kind="reporting",
         run_n=1,
     )
 
@@ -272,7 +263,6 @@ def test_the_published_item_carries_the_plan_rows_own_ranking_signal() -> None:
         summary=summary(),
         band=row().band,
         source_name="Example Lab",
-        source_kind="reporting",
         run_n=1,
         planned=planned,
     )
@@ -291,7 +281,6 @@ def test_an_item_built_without_a_plan_row_publishes_no_signal_at_all() -> None:
         summary=summary(),
         band=row().band,
         source_name="Example Lab",
-        source_kind="reporting",
         run_n=1,
     )
 
@@ -343,7 +332,7 @@ def test_an_abstract_that_was_also_cut_carries_both_facts() -> None:
     note = assemble.reader_note(cut_article(read=1320, total=5280, abstract=True))
 
     assert note == (
-        "This is a summary of the paper's abstract. The full paper is a PDF. "
+        "This is a summary of the source's abstract. "
         "We could only read the first 25 percent of this page."
     )
 

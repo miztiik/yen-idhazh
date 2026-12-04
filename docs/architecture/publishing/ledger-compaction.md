@@ -1025,7 +1025,7 @@ the bundle gate's line of 2,200 gzipped bytes for a file under
 `state/compact/<ledger>/index/` in about 150 years (measured 2026-10-05: the
 155th entry crosses it). The bundle gate is the alarm: it fails the build when
 an index file crosses that line. It covers only a ledger the site publishes.
-`compact-run-plan` also packs years and is not published, so its yearly index
+`compact-digest-run-plan` also packs years and is not published, so its yearly index
 has no alarm yet. Fowler review, 2026-10-04; maintainer to confirm.
 
 | # | Option | Why rejected | What it would cost to take |

@@ -25,7 +25,7 @@ export type PersistenceOptions = {
 };
 export async function persistFingerprint(input: unknown, config: ServiceConfig, settings: SelectedSettings, options: PersistenceOptions) {
   const capture = CaptureContextSchema.parse(input);
-  if (!settings.observability.host_telemetry_enabled || !settings.observability.host_fingerprint) {
+  if (!settings.observability.host_fingerprint) {
     return { status: "disabled" as const, row: null, files: [], unavailable: {} };
   }
   const registry = RegistrySchema.parse(await Bun.file(options.registryPath ?? new URL("config/ledgers.json", REPOSITORY_ROOT)).json());

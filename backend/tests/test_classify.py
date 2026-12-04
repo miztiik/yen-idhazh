@@ -1285,7 +1285,7 @@ def test_two_turn_split_isolates_turn1_from_evidence_ids_and_reuses_prefix_in_tu
 
 
 def test_turn1_classification_gates_stances_and_logs_both_raw_and_effective_values(
-    article_ok: Article, tmp_path: Path,
+    article_ok: Article, tmp_path: Path, caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Committed config keeps live stances on reports and opinions; closed config clears effective stances while logging raw values."""
     from idhazh.stages.summarize_one_item import _silent_recorder
@@ -1314,7 +1314,9 @@ def test_turn1_classification_gates_stances_and_logs_both_raw_and_effective_valu
         "stop": True,
     }).encode()
     bogus_reply = json.dumps({
-        "content": a_summary_reply(article_kind="not-a-kind", sentiment="neutral"),
+        "content": a_summary_reply(
+            article_kind="not-a-kind", sentiment="neutral", stances=live_stances
+        ),
         "stop": True,
     }).encode()
 
@@ -1359,17 +1361,26 @@ def test_turn1_classification_gates_stances_and_logs_both_raw_and_effective_valu
     assert retired_refused.summary.status is SummaryStatus.FAILED
     assert retired_refused.summary.failure_code is FailureCode.BAD_SHAPE
 
+    rec_without_kind = _silent_recorder()
     with RecordedEndpoint(200, bogus_reply) as server:
-        refused = summarize_one_item(
+        unclassified = summarize_one_item(
             article_ok, settings, date="2026-11-28",
-            endpoint=server.endpoint, render_root=tmp_path,
+            endpoint=server.endpoint, render_root=tmp_path, recorder=rec_without_kind,
         )
-    assert refused.summary.status is SummaryStatus.FAILED
-    assert refused.summary.failure_code is FailureCode.BAD_SHAPE
-    assert refused.decision is None
+    assert unclassified.summary.status is SummaryStatus.OK
+    assert unclassified.summary.summary
+    assert unclassified.summary.article_kind is None
+    assert unclassified.summary.sentiment == "neutral"
+    assert unclassified.summary.stances is None
+    assert unclassified.summary.raw_stances is None
+    assert rec_without_kind.get("sentiment") == "neutral"
+    assert rec_without_kind.get("stance_gate_open") is False
+    assert rec_without_kind.get("stance_on_borders") is None
+    assert "summary article kind unavailable" in caplog.text
+    assert "not-a-kind" not in caplog.text
 
 
-def test_classification_propagates_to_digest_view_and_census_with_government_gate(
+def test_classification_propagates_to_digest_view_and_census(
     article_ok: Article,
 ) -> None:
     """Committed config keeps stances on all announcements; closed config still clears effective stances while keeping raw."""
@@ -1397,22 +1408,21 @@ def test_classification_propagates_to_digest_view_and_census_with_government_gat
             "stance-on-personal-sphere": "not-applicable",
         },
     }
-    gov = apply_stance_gate(raw_payload, taxonomy=taxonomy, source_kind="government")
-    co = apply_stance_gate(raw_payload, taxonomy=taxonomy, source_kind="company-blog")
-    assert gov.stance_gate_open is True and gov.stances["stance-on-state-power"] == "statism"
-    assert co.stance_gate_open is True and co.stances["stance-on-state-power"] == "statism"
+    announcement = apply_stance_gate(raw_payload, taxonomy=taxonomy)
+    assert announcement.stance_gate_open is True
+    assert announcement.stances is not None
+    assert announcement.stances["stance-on-state-power"] == "statism"
 
-    # Config override closing announcement still clears effective stances while preserving raw
     closed_data = json.loads(taxonomy.to_json())
     for entry in closed_data["article_kinds"]:
         if entry["id"] == "announcement":
             entry["opens_stance_gate"] = False
-            entry["stance_gate_source_kinds"] = ["government"]
     closed_taxonomy = Taxonomy.model_validate(closed_data)
-    closed_co = apply_stance_gate(raw_payload, taxonomy=closed_taxonomy, source_kind="company-blog")
-    assert closed_co.stance_gate_open is False
-    assert all(v == "not-applicable" for v in closed_co.stances.values())
-    assert closed_co.raw_stances["stance-on-state-power"] == "statism"
+    closed = apply_stance_gate(raw_payload, taxonomy=closed_taxonomy)
+    assert closed.stance_gate_open is False
+    assert closed.stances is not None
+    assert all(v == "not-applicable" for v in closed.stances.values())
+    assert closed.raw_stances["stance-on-state-power"] == "statism"
 
     article = article_ok
     title = "Policy launch"
@@ -1424,11 +1434,11 @@ def test_classification_propagates_to_digest_view_and_census_with_government_gat
         status=SummaryStatus.OK,
         title=title,
         summary=summary_text,
-        article_kind=gov.article_kind,
-        sentiment=gov.sentiment,
-        stances=gov.stances,
-        raw_stances=gov.raw_stances,
-        stance_gate_open=gov.stance_gate_open,
+        article_kind=announcement.article_kind,
+        sentiment=announcement.sentiment,
+        stances=announcement.stances,
+        raw_stances=announcement.raw_stances,
+        stance_gate_open=announcement.stance_gate_open,
         model_id="qwen-test",
         generated_at="2026-11-28T06:00:00Z",
         output_digest=derive_output_digest(summary_text, title=title),
@@ -1438,7 +1448,6 @@ def test_classification_propagates_to_digest_view_and_census_with_government_gat
         summary=summary,
         band=ConfidenceBand.HIGH,
         source_name="Gov Feed",
-        source_kind="government",
         run_n=1,
     )
     view = DigestView.project({"items": [digest_item.model_dump(mode="json")]})
@@ -1446,7 +1455,7 @@ def test_classification_propagates_to_digest_view_and_census_with_government_gat
     assert served.article_kind == "announcement"
     assert served.sentiment == "positive"
     assert served.stances == [
-        DigestStance(axis=axis, value=value) for axis, value in gov.stances.items()
+        DigestStance(axis=axis, value=value) for axis, value in announcement.stances.items()
     ]
 
     planned = PlannedItem(

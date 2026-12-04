@@ -469,9 +469,8 @@ Use the composite once. For the isolated TypeScript planner, retain curated
 source weight and tier as the editorial starting priority, and replace the RSS
 reliability penalty with a normalized, source-attributed operational-waste
 penalty after its evidence rules pass. Do not stack both operational penalties.
-This is not permission to change production Python planning. Publisher names
-and source kinds remain factual; a poor operational result does not rename a
-publisher or make an institution a community source.
+This is not permission to change production Python planning. A poor operational
+result does not rename a publisher or change its curated tier.
 
 | Selection input | Place in the proposed system |
 | --- | --- |

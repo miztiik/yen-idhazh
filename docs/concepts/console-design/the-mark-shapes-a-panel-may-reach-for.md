@@ -1,6 +1,6 @@
 # The mark shapes a panel may reach for
 
-**Last Updated**: 2026-12-02
+**Last Updated**: 2026-12-03
 
 Chart types, the house style they draw with, five named mark shapes and
 three panel-level controls. **A panel is built from one chart type, and a mark
@@ -55,12 +55,11 @@ a listed type with no module both fail the build.
 A drawn-score histogram uses the saved interval widths and divides each share by its
 interval width for height. A coarse interval must not look heavier than a fine one
 with the same number of draws. Zoom keeps a single linear score scale and names the
-omitted draws; it does not change the denominator. The [Judgement panel](../../architecture/publishing/console.md#judgement-draws-the-published-merges-and-the-holdout-labels)
+omitted draws; it does not change the denominator. The [Judgement panel](../../architecture/publishing/console.md#judgement-draws-the-nightly-judge-record)
 owns its provenance markers and availability states.
 
-`runSeries` defaults to `RunTrace.mark: 'line'`. Use `tick-left`, `tick-right`
-or `dot` for discrete readings on each run's equally spaced column, without
-a connecting path. Null draws no mark; zero is a real reading. `keepUnmeasured`
+`runSeries` draws a dot for each recorded reading and connects adjacent runs.
+Null draws no mark and breaks the line; zero is a real reading. `keepUnmeasured`
 keeps known run columns and readouts even when all values are null, with no
 value ticks or marks. Position in the sequence does not measure time between
 runs.

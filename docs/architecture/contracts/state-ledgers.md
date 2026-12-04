@@ -1,6 +1,6 @@
 # The ledgers under state/
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-03
 
 `state/` is the only memory this pipeline has. Every run starts on a fresh machine with a fresh checkout, so anything one run needs to tell the next is committed (CLAUDE.md Guardrail #1). This page says what each committed ledger answers and why it files at the grain it does.
 
@@ -30,8 +30,9 @@ A window lets the reader name the files it wants and skip the rest. Without one 
 | `state/raw/visual-prunes/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is the picture backlog shrinking? One file per run | raw and compact | the whole tree |
 | `state/raw/visual-design-attempts/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did each actual visual-design attempt request and deliver, or why did it refuse? Includes none and render failure | raw and compact, lossless | named UTC days within the configured retention window |
 | `state/raw/gardener/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did each gardener task see, take and leave at one wake? One file per shard | raw and compact | none yet |
-| `state/raw/run-plan/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What plan did the day hand to its later stages? One row per plan execution | raw and compact | the named UTC day |
+| `state/raw/digest/run-plan/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What plan did the day hand to its later stages? One row per plan execution | raw and compact | the named UTC day |
 | `state/raw/run-shards/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How many shards did the manifest record for this run? Only date, run identity and nullable count | raw and compact | the widest console window |
+| `state/raw/story-grouping/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How many articles did the production grouping pass fold behind other articles in this digest? Counts and provenance, no article or pair data | raw and compact | the selected Summaries window |
 | `state/raw/council-run-records/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which step ran for each hosted judge, how it ended and what it cost | raw and compact | the judged UTC day |
 | `state/raw/feed-ingest-plan/discovered-articles/<YYYY>/<MM>/<DD>/<file_id>.parquet` | When was this canonical URL first seen globally? | raw and compact | configured named discovery days |
 | `state/raw/feed-ingest-plan/selected-articles/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which metadata, scores and assignments did one selection produce? No article bodies | raw and compact | named run/day |
@@ -61,6 +62,16 @@ from, which is older than the plan. Every later step names its run with
 the newest plan of the day can be the other run's. Without `--execution` a
 stage reads the newest plan of the day, which is right only where one process
 planned alone, as `idhazh run` does.
+
+**Run-plan cutover.** Before deploying the layout that removes `source_form`,
+stop new digest and recovery dispatches and drain old runs, including any
+needed recovery under the old revision. Let any active run-plan compaction
+finish. Deploy the registry, workflow and compaction declaration together,
+then resume dispatches. New planning, workers, assembly and compaction use
+the registry's `digest/run-plan` prefix under both storage roots. Recovery
+rejects pre-cutover plan artifacts even if they contain no items.
+`state/raw/run-plan/` and `state/compact/run-plan/` stay in place as history;
+there is no migration or fallback read.
 
 The council save job files each judged date's run records through the ledger
 door. Each row names the step and part, while the envelope names the save job,

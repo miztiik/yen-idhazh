@@ -1,6 +1,6 @@
 # When two items are one story, and the line that decides it
 
-**Last Updated**: 2026-12-02
+**Last Updated**: 2026-12-03
 
 Which items on a published day are one story, and what line decides it? This page
 owns the grouping that runs at build time and the merge line it applies - the score
@@ -20,14 +20,14 @@ A day often runs the same story from more than one of our feeds. The published i
 | --- | --- | --- |
 | `also_covered_by` | How many **other outlets** carried the same story today. | Not `carried_by`, which counts syndication of one address and reads 1 when two outlets write their own piece. Not a count across days - an earlier telling is a name, never a number here. |
 | `same_story_as` | The item the page draws for this story. | Not a deletion. The story keeps its address, its browse entry and its month search entry. **Not a link to another day**: a fold onto a card this page does not hold is a fold onto nothing. |
-| `covered_by` | Which other outlets ran it, **by name**, strongest first, capped at three. | Not on the committed day. The projector derives it, so a day committed before the names existed still serves them. |
+| `covered_by` | Which outlets ran it, **by name**, strongest first (other outlets ahead of the item's own outlet), capped at three. | Not on the committed day. The projector derives it, so a day committed before the names existed still serves them. |
 | `also_ran_earlier` | Which outlets ran the same story on an **earlier published day**, with the day and the address. | Not derived and not a fold. It is on the committed item, because a projector sees one day and could not look the name up. |
 
 **Two items become one story down this path, and nowhere else.** `collapse_same_story` in [../../../backend/idhazh/assemble.py](../../../backend/idhazh/assemble.py) is the only thing that writes the grouping fields; `covered_by` is derived from what it wrote. Every rule below the diagram is one of its boxes.
 
 ```mermaid
 flowchart TD
-  start["Every vectorized item (today + 36 h window)<br/>starts as a singleton with a spherical full-text centroid<br/>(plus an ephemeral title centroid when use_title_vectors is on)"] --> pair["Candidate pair (A, B) with >= 1 today item<br/>and >= 2 distinct mastheads"]
+  start["Every vectorized item (today + 36 h window)<br/>starts as a singleton with a spherical full-text centroid<br/>(plus an ephemeral title centroid when use_title_vectors is on)"] --> pair["Candidate pair (A, B) with >= 1 today item"]
   pair --> veto{"Any cross-pair shares source_url,<br/>exceeds 36 h across days, or clashes<br/>on a headline figure?"}
   veto -- yes --> apart["Refused.<br/>Clusters stay apart"]
   veto -- no --> allhl{"Every cross-pair matches<br/>by reduced headline?"}
@@ -75,7 +75,7 @@ fragment. The payload and the grouping are unchanged.
 
 **The names are derived at read time rather than written onto the committed day**, and that is the reason they work at all. Every committed day already carries `same_story_as` and none of them carries a name list; a new field on `DigestDay` would be empty on every one of them until the day was rebuilt, which never happens. Two readers derive them and both run on every build, so the names are recomputed for every day the site serves: the projector that writes the served copy a browser fetches, and `loadDay`, which reads the committed tree for the stories a prerendered document carries. **Both, or neither** - a document seeded without them would fold a group behind a card with no way out of it until the fetch landed, and `frontend/tests/day-seam.spec.ts` is what holds the two halves to one shape. `coverage_names` in [../../../backend/idhazh/contracts/digest_view.py](../../../backend/idhazh/contracts/digest_view.py) and `coverageOf` in [../../../frontend/src/lib/payload/project.ts](../../../frontend/src/lib/payload/project.ts) are the two implementations, and the same cases are asserted against both so one cannot move without the other going red.
 
-**One entry per outlet, never one per piece.** A group can hold two pieces from one masthead, and `also_covered_by` counts mastheads - so a list counting pieces would print a longer stack than the sentence beside it admits to. The outlet's strongest piece is the one linked. The order is `rank_score`, strongest first, with an unscored piece last and the item id breaking every tie: a total order, so two builds of one day agree and so do two languages.
+**One entry per outlet, never one per piece.** A group can hold two pieces from one masthead, and `also_covered_by` counts other mastheads only. Other outlets are listed ahead of the item's own outlet so cross-source corroboration never loses a capped slot to a same-outlet fold, while a same-outlet group still links its strongest folded piece under `More from` so nothing disappears behind an empty stack. The order is `rank_score`, strongest first, with an unscored piece last and the item id breaking every tie: a total order, so two builds of one day agree and so do two languages.
 
 **The two names cost 1.92 gzipped bytes a story, which is 0.4 percent of what a served story already weighs.** Measured 2026-09-16 on a developer machine / Python 3.14.2 over the 26 committed days and 9,554 stories: `gzip -9` over the staged projection reads 458.56 bytes a story with the two keys and 456.64 without them. Arithmetic over committed payloads, so the spread is zero by construction. It is the same order as `desk` at +1.16, and it is cheap for the reason the fold is worth having: almost every story carries a null and an empty list, because almost no story is in a group.
 
@@ -95,16 +95,15 @@ same question before it counts its population, spends its budget or assigns
 shards ([which pairs the draw can take](how-the-content-similarity-judge-follows-its-thresholds.md#which-pairs-the-draw-can-take)).
 This does not discover URL aliases, rename sources or remove repeated placements.
 
-**A group is always across outlets**, and that is a rule rather than an observation. The sentence a reader gets is about sources, so a group of one source has nothing to say - the survivor's line is the one it already had, and forming it would still cost a story. It is also where the encoder is least trustworthy: two press releases off one desk share their boilerplate and differ only in a date, so a central bank's June minutes and its July minutes score **0.9867** against each other on the committed 2026-08-25 day and are two different documents. One outlet publishing twice is bounded by `collect.max_source_share_per_day` instead.
+**Same-outlet articles cluster under the exact same similarity and veto rules as cross-outlet articles.** Removing the distinct-masthead filter lets assembly collapse same-publisher duplicates (wire repeats across two URLs, multi-feed mastheads such as CGTN, and same-day rewrite pairs) without special-case outlet checks. `also_covered_by` still counts only *other* distinct mastheads on this day (so a same-outlet-only group carries `0` and never inflates corroboration), while `coverage_names` / `coverageOf` keeps folded same-outlet items clickable in the card stack (listed behind any other outlets and labelled `More from` when no other outlet is present) and `also_ran_earlier` links cross-day same-outlet matches behind other outlets. `cross_source_pairs` remains strictly across mastheads so nightly Judge score-pool drift baselines stay comparable across runs.
 
-**The unit is the masthead, not the feed.** `source_id` names a feed, and four of our feeds are one broadcaster's and two are one newspaper's, so comparing `source_id` counts one newsroom as several sources. Measured 2026-09-15 over the twenty-six committed days, that comparison grouped one outlet with itself in **3 of the 43 groups** formed, each printing a corroboration the reader did not have. `outlet_of` returns `source_name`, which is the masthead and separates 143 of our 160 feeds. It deliberately stops there: a newspaper and its business edition are different papers with different desks, so a reader who sees both has two newsrooms rather than one, and folding them would cost a group that is genuinely corroborated.
+**The unit of `also_covered_by` is the masthead, not the feed.** `source_id` names a feed, and four of our feeds are one broadcaster's and two are one newspaper's, so comparing `source_id` counts one newsroom as several sources. Measured 2026-09-15 over the twenty-six committed days, that comparison counted one outlet as two sources in **3 of the 43 groups** formed, each printing a corroboration the reader did not have. `outlet_of` returns `source_name`, which is the masthead and separates 143 of our 160 feeds. It deliberately stops there: a newspaper and its business edition are different papers with different desks, so a reader who sees both has two newsrooms rather than one.
 
 **Multi-item clusters use bottom-up agglomerative guarded-centroid clustering with optional ephemeral title vectors, not greedy seeding or single-link chaining.** Every vectorized item (today's items and earlier-day items inside the 36-hour window) starts as a singleton cluster with its spherical full-text unit-vector centroid and, when `use_title_vectors` is enabled and its headline is readable, a parallel ephemeral spherical title centroid built in memory by `assemble.build_title_vectors`. A sparse candidate graph keeps pairs that contain at least one today item and either match by reduced headline or score at least `relax_member_min` when title vectors are active (otherwise `guard_member_min`); rare earlier-to-earlier pairs are evaluated lazily only when a merge involves clusters that already hold earlier items. A max-heap merges the single highest-scoring valid cluster pair at each step, breaking ties deterministically by the lowest `_strength_order` pair, and recomputes the spherical centroids as the sums of member unit vectors. A merge of clusters `(A, B)` is valid only when:
 
-1. Combined outlets span at least two distinct mastheads (`len(A.outlets | B.outlets) >= 2`).
-2. At least one of `A` or `B` contains a today item (two earlier-only clusters never merge).
-3. Every cross-pair `(a in A, b in B)` passes `_pair_terms` without a hard veto (distinct canonical `source_url`, no headline figure clash, and within `same_story_window_hours` across days).
-4. Over the cross-pairs `A x B` (where `centroid` is `cosine_weight` times the spherical cosine between `A` and `B` full-text centroids), either every cross-pair matches by reduced headline (`all_headlines`, score `1.0`), or all of the following hold:
+1. At least one of `A` or `B` contains a today item (two earlier-only clusters never merge).
+2. Every cross-pair `(a in A, b in B)` passes `_pair_terms` without a hard veto (distinct canonical `source_url`, no headline figure clash, and within `same_story_window_hours` across days).
+3. Over the cross-pairs `A x B` (where `centroid` is `cosine_weight` times the spherical cosine between `A` and `B` full-text centroids), either every cross-pair matches by reduced headline (`all_headlines`, score `1.0`), or all of the following hold:
    - **Title veto (when `use_title_vectors` is enabled and every member in both clusters carries a title vector):** if `centroid < veto_full_ceiling` and `title_centroid < veto_title_below`, the merge is refused. A full centroid at or above `veto_full_ceiling` bypasses the title veto so metaphorical or divergent headlines with strongly matching summaries still merge.
    - **Effective pairwise guard floor:** every non-headline cross-pair must clear `guard_member_min`, unless `use_title_vectors` is enabled, every member in both clusters carries a title vector, `title_centroid >= match_title_centroid_min`, and `min(cross_title_scores) >= guard_title_pair_min`, in which case the pairwise guard relaxes to `relax_member_min`. If any member in either cluster lacks a title vector (for example an unreadable non-Latin headline) or `use_title_vectors` is `false`, both the title veto and the relaxation are skipped and the pass falls back cleanly to `guard_member_min`.
    - **Similarity gate:** either at least one cross-pair matches by reduced headline (`any_headline`) with `centroid >= match_member_median_min` (merge score `max(centroid, floor_min)`), or `centroid >= floor_min` with `median(cross_scores) >= match_member_median_min` (merge score `centroid`).
@@ -167,7 +166,7 @@ The one false merge at 0.93 is on 2026-08-30: Ontario's pushback against the lak
 
 **The configured line is now 0.85, down from 0.94.** All four recorded marked-apart scores clear 0.85, with the highest **0.0907 above** it. These are score comparisons, not evidence of four folds: outlet and URL eligibility, the headline rules, and the cross-pair guard, median and veto checks still govern grouping. The 0.94 readings above describe the former line, not the result of running the new line on old days.
 
-`backend/idhazh/stages/assemble.py` reads `settings.app.assemble.same_story` from `config/idhazh.json`. The run records the value in `same_story_floor_applied`, so a committed `run.json` says which floor grouped its day; a run committed before the field existed carries none. Judgement compares the labelled pairs with the current config, not that historical run value. Changing the setting does not regroup already committed days.
+`backend/idhazh/stages/assemble.py` reads `settings.app.assemble.same_story` from `config/idhazh.json`. The run records the value in `same_story_floor_applied`, so a committed `run.json` says which floor grouped its day; a run committed before the field existed carries none. Changing the setting does not regroup already committed days.
 
 **The Judge samples the configured line; it does not set it.** At preparation it reads
 `settings.app.assemble.same_story.floor_min` and centers the upper band on that exact
@@ -182,23 +181,25 @@ learned upper threshold, the reporting cutoff or any Judge advice.
 
 **What is not decided.** Whether the hand marks should become a live floor that refuses to apply a line at or below the highest pair marked as two stories, rather than a number copied into config. That rule would have refused the former 0.94 as well as the current 0.85, but all four marks it would rest on come from one news cluster.
 
-## What the Judgement page draws from the holdout labels
+## What the Console measures
 
-The Judgement page of the console draws the margin above: the line minus the highest score among the pairs marked as separate stories, and how many pairs marked as one story sit below the line. The line is `assemble.same_story.floor_min` from the committed config, and the route's build-time `load` scores every labelled pair itself (`frontend/src/routes/console/judgement/`, `frontend/src/lib/console/holdout.ts` and `frontend/src/lib/server/content-similarity-holdout.ts`).
+The assembly stage files `StoryGroupingRow` through
+`telemetry/publish/story_grouping.py`, from the whole digest it just grouped.
+`same_story_as` counts one folded article and names its kept same-day article.
+An earlier-day link folds nothing. `also_covered_by` being present means
+the article was assessed; zero other outlets still counts. The largest
+group includes its kept article. All counts describe published articles,
+even on a partial day. No candidate pair, vector, headline or article
+identity is copied to the ledger.
 
-**The page scores the marks because nothing else has.** No run scores these pairs. They are marks rather than judged pairs, and nothing writes a score for them anywhere, so this is the first derivation and not a second opinion about one. A judged pair is the opposite case - its score is already on its row, and recomputing that in a page would be two verdicts about one number.
-
-**The marks are a ledger read over a reach.** A person saves each labelling with `backend/utilities/sample_sheet.py --harvest`, as one file under `state/raw/content-similarity-judge/holdout-pairs/` for the day the marks were made, and the gardener packs it under `state/compact/content-similarity-judge/holdout-pairs/` ([label-the-similarity-holdout.md](../../how-to/label-the-similarity-holdout.md)). The page reads packed days only, `similarity.holdout_reach_days` UTC days back from the day it is about - 730 in `config/idhazh.json` - and no further. So the read stays one size however long the ledger grows (Guardrail #12): a new mark reaches the panel once the gardener has packed its day, and a mark older than the reach stops counting until somebody harvests it again. The marks' compaction may not delete a day inside the reach, and the gardener's loader refuses one that would. **A pair marked again is read once, with its newest mark.** Packing a day keeps one row for each pair of addresses, the one with the newer `marked_on`, and the page applies the same rule across the days of the reach, so a corrected mark replaces the one it corrects rather than counting beside it.
-
-**It measures the line, not the judge.** A mark carries no verdict and no model is called. A score at or above the line clears the score check; the panel does not replay grouping. How well the judge agrees with independent annotations is a different measurement, which [the offline evaluation procedure](../../how-to/evaluate-content-similarity-judge.md) owns. The marks are also not the judge's known-answer pairs: the marks check the line, and [the known-answer pairs](how-the-content-similarity-judge-follows-its-thresholds.md#the-known-answer-pairs) check the judge.
-
-**Counts, and never one rate.** With 196 of the 200 marks on one side, always answering "one story" scores 98 percent and measures nothing. So the panel reports each count beside the population it came from - how many of the pairs marked apart sit at or above the line, and how many of the pairs marked as one story sit below it - and keeps the two directions of a mistake apart: a missed group shows the reader one story twice, and a false merge hides one of them.
-
-**A mark the published days cannot answer for is counted, never drawn as a pass.** Retention deletes published days the marks still name, and a mark can name an article that carries no vector. The panel says how many marks it could not check and why, because a blank dot would say the margin is fine.
-
-**One term is reproduced and two overrides are not.** The panel computes `cosine_weight * cosine`, which is exactly what the floor is applied to. It does not reproduce the two overrides in `_pair_terms`: a matching reduced headline joining at 1.0, and a clash of figures refusing outright. Neither is a function of the line - they fire or they do not whatever the floor is set to - so neither can move the margin the panel measures, and counting them would credit the line with a merge it did not make.
-
-**What that costs the reader, stated.** A pair somebody marked apart whose headlines reduce identically would be merged at 1.0 whatever the line is, and the panel would show it sitting harmlessly below the rule. None of the four marked-apart pairs is such a pair today: all four score below 1.0 on their words, and none of them clashes on a figure either. That is a reading of today's file and not a property of the design, so it is the thing to re-check when a mark is added.
+The record carries the digest's hash and run ordinal, the assembly code
+revision, the grouping algorithm version and a hash of the resolved grouping
+and encoder settings. Headline availability does not say any merge used a
+headline vector. Gardener keeps the latest accepted observation per digest
+date. [Summaries](console.md#summaries-draws-the-grouping-that-was-published)
+reads the packs in the browser. The independent
+[holdout marks](../../how-to/label-the-similarity-holdout.md) stay in Data explorer;
+their score comparisons are not production grouping measurements.
 
 ## One headline, two outlets, and why no threshold fixes it
 
@@ -271,9 +272,14 @@ Two passes read the finished day inside `assemble.build_day`: the grouping and t
 
 **The order changes nothing today, and that is measured rather than assumed.** The grouping writes `also_covered_by`, `same_story_as` and `also_ran_earlier`. Lead selection reads `also_covered_by` as one weighted term whose weight, `ui.lead_also_covered_weight`, ships at 0.0, and it reads neither of the other two. So the order is invisible while that weight is 0.0, and it becomes a rule the day the weight is raised: a block chosen before the grouping would score every story's corroboration as zero. Rebuilding both passes in each order over the eleven committed days - 4,086 items, 2026-09-01, a developer machine / Python 3.14.2 - gives the identical block on every day. Ten of the eleven produce no block at all, because a lead may only run on the feed's own clock and `time_source` landed on 2026-08-31; the one day that does produce a block holds five leads over eight groups, and **none of the five is a collapsed item and no group holds two of them**.
 
-**What is still not a rule.** Nothing forbids a lead being a story the grouping folded, or two members of one group both leading - the source cap does not catch that, because a group is always across outlets. The first leaves no dead link: the block is resolved against the list the page holds, which is the list after the fold, so a folded lead is not in the block at all. The block is one entry shorter and the story is still behind the anchor's pill, which is the trade the fold makes everywhere else. The second would print one story twice at the top of the page, which is what the block exists to avoid, and it has never fired on a committed day. Both are rules to write when the first day produces one.
+**What is still not a rule.** Nothing forbids a lead being a story the grouping folded, or two cross-outlet members of one group both leading - the source cap catches only same-source repeats. The first leaves no dead link: the block is resolved against the list the page holds, which is the list after the fold, so a folded lead is not in the block at all. The block is one entry shorter and the story is still behind the anchor's pill, which is the trade the fold makes everywhere else. The second would print one story twice at the top of the page, which is what the block exists to avoid, and it has never fired on a committed day. Both are rules to write when the first day produces one.
 
 ## Design rationale
+
+**Record accepted grouping instead of replaying it.** Digest membership can
+recover counts but not the exact setup, rejected pairs or accuracy. A compact
+ledger records accepted results without shipping whole digests, replaying
+history, or widening private day metrics.
 
 **Bottom-up agglomerative guarded-centroid clustering replaces both strict all-pairs and single-pass greedy seeding.**
 Two prior approaches left major multi-outlet stories fragmented:
@@ -301,7 +307,9 @@ Over the 11-day span, agglomerative guarded-centroid folds **127 more cards (+41
 
 **Ephemeral title vectors are isolated from the nightly Judge and persisted schemas.** Title vectors never enter `DigestDay`, `DigestRunFragment`, `RunManifest`, `assemble._pair_terms`, or `assemble.cross_source_pairs`. Keeping `cross_source_pairs` strictly on the stored int8 full-text vectors and reduced-headline rules ensures nightly Judge sampling, `pair-verdicts`, `threshold-history`, and the Judgement Holdout page stay completely invariant whether `use_title_vectors` is on or off. Setting `use_title_vectors` to `false` reverts assembly identically to full-vector agglomerative clustering with zero persisted-payload migration.
 
-**Pure stdlib sparse-heap implementation over external clustering libraries.** Because the merge gate enforces custom domain invariants on every candidate merge (masthead diversity, cross-day `today` presence, canonical URL and headline-figure vetoes, partial headline matching, and dual median/guard floors), standard dense hierarchical clustering libraries cannot express the predicate without re-evaluating it in Python anyway. Building a sparse candidate adjacency graph over pairs clearing `guard_member_min` (or matching headlines) with a stdlib `heapq` max-heap and lazy `earlier x earlier` pair caching adds zero dependencies to `pyproject.toml` and runs in 136.74 s across 12 days (11.4 s/day average). Setting `match_member_median_min` and `guard_member_min` equal to `floor_min` is the exact config revert to strict all-pairs merging.
+**Including same-outlet articles in assembly clustering removes special-case outlet filtering while keeping corroboration counts honest.** Measured 2026-12-03 on a developer machine (Windows 11 / Python 3.14.10; deterministic replay, zero spread) across the 12 full committed days from `2026-11-21` to `2026-12-02` (4,661 items, 36-hour window, ephemeral title vectors enabled): assembly forms **224 clusters** (59.4 percent size-2, **513** folded items, largest 32), including **21 same-outlet-only clusters** (22 folded duplicates such as multi-feed wire repeats and same-day rewrite pairs) and **39 cross-day same-outlet links**, with **0** unreachable folds across every projected `DigestView`. `cross_source_pairs` remains cross-outlet so nightly Judge score-pool drift baselines and threshold history stay invariant.
+
+**Pure stdlib sparse-heap implementation over external clustering libraries.** Because the merge gate enforces custom domain invariants on every candidate merge (cross-day `today` presence, canonical URL and headline-figure vetoes, partial headline matching, and dual median/guard floors), standard dense hierarchical clustering libraries cannot express the predicate without re-evaluating it in Python anyway. Building a sparse candidate adjacency graph over pairs clearing `guard_member_min` (or matching headlines) with a stdlib `heapq` max-heap and lazy `earlier x earlier` pair caching adds zero dependencies to `pyproject.toml` and runs in 136.74 s across 12 days (11.4 s/day average). Setting `match_member_median_min` and `guard_member_min` equal to `floor_min` is the exact config revert to strict all-pairs merging.
 
 **The score-only merge floor is an Assembly setting, not a learned Judge bound.**
 The [saved draw declaration](how-the-content-similarity-judge-follows-its-thresholds.md#saved-draw-and-feedback)

@@ -229,7 +229,7 @@ test("normalized URL duplicate detection is stable", () => {
 test("catalog validation preserves defaults, classifications, lifecycle, bounds and duplicates", async () => {
   const entry = { id: "recorded-feed", url: "https://feed.example/rss", status: "active" } as const;
   expect(parseSourceCatalog({ feeds: [entry] }).sources).toEqual([{
-    ...entry, added_on: null, form: "article", kind: "reporting", publisher_id: null,
+    ...entry, added_on: null, publisher_id: null,
     retired_on: null, retirement_reason: null, tier: 1, title: "Configured feed", weight: 1,
   }]);
   const classified = { ...entry, tier: 3, weight: 0, publisher_id: "recorded-publisher", vertical: "science" };

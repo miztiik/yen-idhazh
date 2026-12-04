@@ -115,7 +115,7 @@ Table A. All twenty-two production declarations use the same packing and expiry 
 | A7 | `compact-item-health` | 45 days / 93 days / 36 calendar months |
 | A8 | `compact-item-health-summary` | 45 days / 93 days / 36 calendar months |
 | A9 | `compact-published` | 45 days / 93 days / 36 calendar months |
-| A10 | `compact-run-plan` | 45 days / 93 days / 36 calendar months |
+| A10 | `compact-digest-run-plan` | 45 days / 93 days / 36 calendar months |
 | A11 | `compact-seen` | 45 days / 93 days / 36 calendar months |
 | A12 | `compact-summary-quality-evals` | 45 days / 93 days / 36 calendar months |
 | A13 | `compact-visual-prunes` | 45 days / 93 days / 36 calendar months |

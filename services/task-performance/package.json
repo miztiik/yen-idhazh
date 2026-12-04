@@ -1,0 +1,18 @@
+{
+  "name": "@idhazh/task-performance",
+  "version": "2026.12.03",
+  "private": true,
+  "type": "module",
+  "description": "Time named pipeline tasks and file their verified terminal measurements. The shared writer handles Parquet; shared contracts and Zod validate inputs. No separate listener or browser bundle.",
+  "exports": {
+    "./api": "./src/record-task-performance-route.ts",
+    "./config": "./src/config.ts",
+    "./timer": "./src/start-task-timer.ts"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
+    "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
+    "zod": "^4.1.12"
+  }
+}

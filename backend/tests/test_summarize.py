@@ -41,7 +41,7 @@ from idhazh.contracts.base import (
 from idhazh.contracts.call_cost import CallKind
 from idhazh.contracts.item_health import FailureCode
 from idhazh.contracts.knobs.models import ModelsConfig
-from idhazh.contracts.sources import SourceForm
+from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.llm.reasoning import split_reasoning
 from idhazh.llm.server import (
@@ -151,7 +151,7 @@ def test_the_article_arrives_fenced_and_labelled() -> None:
     assert turn.count(FENCE_CLOSE) == 1
 
 
-def test_declared_source_form_arrives_outside_the_untrusted_block() -> None:
+def test_observed_source_form_arrives_outside_the_untrusted_block() -> None:
     source = article().model_copy(update={"source_form": SourceForm.ABSTRACT})
     turn = user_turn(source)
     before_fence, fenced = turn.split(FENCE_OPEN, 1)

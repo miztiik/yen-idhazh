@@ -25,6 +25,7 @@ from idhazh.contracts.ledgers import LedgersConfig
 from idhazh.contracts.live_telemetry_run import LiveTelemetryRunRow
 from idhazh.contracts.pages_publication import PagesPublicationRow
 from idhazh.contracts.run_shards import RunShards
+from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.story_similarity_diagnostics import (
     JudgeProbabilityEvidence,
     JudgeProbabilityStatus,
@@ -68,7 +69,7 @@ EXPECTED_NAMES: Final = {
     "model": (
         "modelThroughputQuery", "itemCostQuery", "callEndingQuery", "faithfulnessQuery",
         "scoreCostQuery",
-        "summaryLengthQuery",
+        "summaryLengthQuery", "storyGroupingQuery",
     ),
     "machine": (
         "runShardsQuery",
@@ -117,6 +118,11 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     "writeCostQuery": ("date", "summarize_ms"),
     "scoreCostQuery": ("date", "score_ms"),
     "summaryLengthQuery": ("date", "run_id", "model_id", "summary_words", "compression"),
+    "storyGroupingQuery": (
+        "date", "items_published", "items_grouping_eligible", "items_folded", "groups_with_folds",
+        "largest_group_size", "algorithm", "algorithm_version", "grouping_config_sha256",
+        "title_vector_status",
+    ),
     "slowerMachinesQuery": (
         "date", "run_id", "attempt", "machine_job", "machine_pipeline_name", "machine_task_name", "machine_shard",
         "cpu_model", "prefill_ms", "input_tokens", "cached_tokens", "decode_ms", "output_tokens",
@@ -277,6 +283,7 @@ def row_columns() -> dict[str, tuple[str, ...]]:
         "pages-publications": tuple(PagesPublicationRow.model_fields),
         "live-telemetry-runs": tuple(LiveTelemetryRunRow.model_fields),
         "run-shards": tuple(RunShards.model_fields),
+        "story-grouping": tuple(StoryGroupingRow.model_fields),
         "item-health": (*ItemHealthRow.csv_columns(), "attempt"),
         "host-fingerprint": (*HostFingerprintRow.csv_columns(), "attempt", "unit_id"),
         "task-performance": (*TaskPerformanceRow.model_fields, "attempt"),
@@ -515,7 +522,7 @@ def test_real_unread_map_still_refuses_failed_field_without_rejecting_failed_rul
 
 
 def test_query_registry_tracks_the_current_host_schema() -> None:
-    assert ItemHealthRow.schema_version() == "2026-11-28"
+    assert ItemHealthRow.schema_version() == "2026-12-03"
     assert HostFingerprintRow.schema_version() == "2026-11-28"
     assert "response headers" in (ItemHealthRow.model_fields["fetch_ttfb_ms"].description or "")
 
@@ -523,7 +530,7 @@ def test_query_registry_tracks_the_current_host_schema() -> None:
 @pytest.mark.parametrize(
     ("model", "expected"),
     (
-        (ItemHealthRow, "7e0c5e9410280b1351010e65f1bb25490c24d4f73a6a82ff60a9ae137e2f62b0"),
+        (ItemHealthRow, "e09cead4571595c717c3462f6a3d5732b17de4374601237f9444f25845cda096"),
         (HostFingerprintRow, "5b01720740946d5ff37c2045ee201642e6072e5bc1c9d476f2b15c06c227f1b2"),
     ),
 )

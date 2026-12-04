@@ -43,8 +43,9 @@ class DigestRunFragment(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "historical items and their recorded confidence decisions remain readable; "
-                "replay preserves sealed band/reason values while validating all other "
-                "saved content and run identity"
+                "replay preserves sealed band/reason values and inert source_kind provenance "
+                "while validating saved content and run identity; new items omit source_kind; "
+                "historical source forms are read as recorded"
             )
         }
     )
@@ -54,6 +55,11 @@ class DigestRunFragment(Contract):
     #: separates them so the assembly is reproducible rather than arbitrary.
     __sort_key__: ClassVar[tuple[str, str]] = ("completed_at", "run_id")
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-03",
+            change="Use observed source form and omit publisher kind on new fragment items.",
+            why="Replay uses the article's metadata without consulting feed labels.",
+        ),
         ChangelogEntry(
             version="2026-11-28",
             change="Embedded DigestItem carries optional article_kind, sentiment, and stances.",
@@ -71,8 +77,8 @@ class DigestRunFragment(Contract):
         ),
         ChangelogEntry(
             version="2026-09-22",
-            change="First version.",
-            why="A file with one writer needs no merge, and two runs of a day had one.",
+            change="Earlier changes are in this file's git history.",
+            why="A changelog says what moved lately; git is the archive.",
         ),
     )
 

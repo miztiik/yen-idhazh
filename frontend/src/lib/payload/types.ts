@@ -1,7 +1,7 @@
 /** Shapes the published payload carries, mirroring `DigestDay`. */
 
 export type ConfidenceBand = 'high' | 'medium' | 'low';
-export type SourceForm = 'article' | 'abstract';
+export type SourceForm = 'article' | 'abstract' | 'unknown';
 /** Retired kind tokens are historical metadata, never reader capabilities. */
 export type VisualKind = 'chart' | 'whowhat' | 'none';
 
@@ -11,9 +11,6 @@ export type BandReason =
 	| 'lead_missing'
 	| 'hedge_dropped'
 	| 'faithfulness';
-
-/** Membership is configured; historical identifiers remain readable. */
-export type SourceKind = string;
 
 /** Which clock an item's `published_at` came from. `unknown` means neither the
  * feed nor our own first sight gave a time, so the item carries none. */
@@ -115,7 +112,6 @@ export interface DigestItem {
 	source_url: string;
 	source_id: string;
 	source_name: string;
-	source_kind: SourceKind;
 	published_at: string | null;
 	summary: string;
 	lenses: string[];
@@ -322,7 +318,6 @@ export type DigestViewItem = Pick<
 	| 'truncated'
 	| 'source_name'
 	| 'source_id'
-	| 'source_kind'
 	| 'source_url'
 	| 'published_at'
 	| 'time_source'

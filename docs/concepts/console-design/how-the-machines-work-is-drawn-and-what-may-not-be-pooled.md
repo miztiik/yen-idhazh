@@ -1,6 +1,6 @@
 # How the machine's work is drawn, and what may not be pooled
 
-**Last Updated**: 2026-11-22
+**Last Updated**: 2026-12-03
 
 The Hardware route and the run timeline draw one machine's work. One measurement
 shapes all of it: **a run does not get one machine.** Measured 2026-09-17 over
@@ -228,12 +228,8 @@ What the readings say, and what the model behind the four-part shape is, are in
 
 Reading and writing are two series on one board, so the 20x rule binds: they
 share one domain while the larger is under 20x the smaller, and past that writing
-takes its own. The board measures the ratio from the run it is drawing and prints
-it, rather than choosing once and hoping. Measured 2026-09-20 over the three
-newest committed runs, a shard writes at 3.39 to 5.09 tokens a second; the read
-rates on the same ledger have run 9.73 to 41.98. That is about 12x at the widest,
-so the two share one scale today - and the panel will say so, or say the
-opposite, from whatever run it has.
+takes its own. The board measures the ratio dynamically from the run it is
+drawing and prints it, rather than hardcoding a model-specific range.
 
 The rate domain is the largest rate on the board and never a round number. A
 shard reading at a quarter of its neighbour draws a quarter-length bar, which is
@@ -268,9 +264,9 @@ regions.
 **Read/write token volume keeps every recorded run.** Two categorical traces
 share one token scale: Read is solid and Written dashed. Monotone-X
 interpolation passes through the actual values without invented extrema; it
-does not average or smooth measurements. Only selected or isolated values need
-markers. Repeated UTC date labels thin through `runTicks`, never by dropping
-runs. The axis explicitly says run sequence, not elapsed time.
+does not average or smooth measurements. Every reading has a dot, with an
+outline at the inspected run. `runTicks` thins repeated UTC date labels
+without dropping runs. The axis explicitly says run sequence, not elapsed time.
 
 The existing readout snaps to an actual run for pointer, tap and keyboard
 selection. It prints exact Read/Written values, full run ID, UTC date and

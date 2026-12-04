@@ -1,6 +1,6 @@
 # Serve pipeline APIs
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-12-04
 
 Which independently owned local servers serve planning, machine measurements
 and output delivery?
@@ -73,7 +73,7 @@ Table B - Route groups
 | Id | Group | Native modules and lifetime |
 | --- | --- | --- |
 | B1 | `planning` | Planning and its fetch/parse/collection/stage routes only; no machine inputs or controllers are initialized. |
-| B2 | `machine` | Fingerprint, sampling, task-profile and cache-probe routes together; planning and delivery are absent. |
+| B2 | `machine` | Fingerprint, sampling, task-profile, cache probe and [task recording](task-performance-api.md) share one listener; planning and delivery are absent. |
 | B3 | `delivery` | The existing private safe-persist handler only; no collection inputs or planner batches are loaded. |
 
 Each application forwards its current native JSON; it adds
@@ -270,6 +270,8 @@ Native construction reuses the real Hono planner and delivery applications and
 machine handlers. Feed-ingest-plan owns planning and delivery assembly;
 host-probes composes the existing fingerprint and profile implementations.
 Shared hosting imports none of them in production or dependency metadata.
+The dependency check bundles every export in the shared package manifest and
+the named host tests. New exports are checked without maintaining a second list.
 Named native contract tests compose their real applications. Typed construction arguments carry the application, failure policy,
 diagnostic decoder and bound evidence validator without a plugin framework.
 Only validated JSON-shaped controls cross the private process pipe.

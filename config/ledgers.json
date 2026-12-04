@@ -59,6 +59,21 @@
       ]
     },
     {
+      "name": "story-grouping",
+      "lifecycle_status": "active",
+      "description": "How the production grouping pass folded articles in each accepted UTC digest.",
+      "onboarded": "2026-12-04",
+      "ledgers": [
+        {
+          "name": "story-grouping",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["story-grouping"],
+          "suffix": null
+        }
+      ]
+    },
+    {
       "name": "seen",
       "lifecycle_status": "active",
       "description": "When each article address was first seen, so an article whose feed gave no date still has an age.",
@@ -313,16 +328,16 @@
       ]
     },
     {
-      "name": "run-plan",
+      "name": "digest",
       "lifecycle_status": "active",
-      "description": "The ranked plan that a UTC day hands to its later pipeline stages.",
-      "onboarded": "2026-10-05",
+      "description": "The ranked plan that the digest hands to its later stages.",
+      "onboarded": "2026-12-03",
       "ledgers": [
         {
           "name": "run-plan",
           "publish_to_data_explorer": false,
           "grain": "raw-and-compact",
-          "prefix": ["run-plan"],
+          "prefix": ["digest", "run-plan"],
           "suffix": null
         }
       ]

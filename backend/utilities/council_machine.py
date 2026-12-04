@@ -19,7 +19,6 @@ from idhazh.council.model_selection import verify_model
 from idhazh.council.selection import from_environment
 from idhazh.publication_paths import IntegrityError
 from idhazh.telemetry import machine_api, task_probe
-from idhazh.telemetry.host_control import mode
 from utilities import machine_task, model_runtime, shard_bound
 
 _BOUNDS_CONFIG = "llm_council_job_timeouts.json"
@@ -81,7 +80,6 @@ def main(argv: list[str] | None = None) -> int:
     if (job := os.environ.get("GITHUB_JOB")) and job != phase:
         raise IntegrityError("Council machine evidence does not name this workflow job")
     settings = config.load(args.config_root)
-    selected = mode(settings.app.observability)
     if args.verb == "measure" and phase is performance.Phase.JUDGE:
         # machine_task execs on Linux. Own the server inside its child, where the
         # machine API is already scoped to this runner and cleanup can still run.
@@ -90,8 +88,6 @@ def main(argv: list[str] | None = None) -> int:
             "--phase", phase.value, "--run-id", run_id, "--config-root", str(args.config_root),
             "--", *command,
         ]
-    if args.verb == "measure" and selected == "off":
-        return machine_task.run(command, instrument=False)
     if phase is performance.Phase.JUDGE or (
         args.verb == "measure" and phase in (performance.Phase.DRAW, performance.Phase.SETTLE)
     ):

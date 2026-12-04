@@ -15,7 +15,6 @@ everybody who has to put a name on an id.
 
 from __future__ import annotations
 
-from enum import StrEnum
 from typing import ClassVar, Self
 
 from pydantic import Field, model_validator
@@ -32,14 +31,8 @@ from idhazh.contracts.base import (
 from idhazh.contracts.taxonomy import (
     Lifecycled,
     LifecycleStatus,
-    SourceKind,
     SourceTier,
 )
-
-
-class SourceForm(StrEnum):
-    ARTICLE = "article"
-    ABSTRACT = "abstract"
 
 
 class FeedDef(Lifecycled):
@@ -54,22 +47,11 @@ class FeedDef(Lifecycled):
     title: str = Field(min_length=1)
     url: Url
     tier: SourceTier
-    kind: SourceKind = Field(
-        default="reporting",
-        description="Who is speaking. A reader needs this before they will share an item.",
-    )
     publisher_id: Slug | None = None
     retirement_reason: str | None = Field(
         default=None,
         min_length=1,
         description="Open lowercase reason for retirement; null means unknown or not retired.",
-    )
-    form: SourceForm = Field(
-        default=SourceForm.ARTICLE,
-        description=(
-            "What the feed publishes. Abstract feeds are declared by a curator, never "
-            "detected from source text."
-        ),
     )
     weight: float = Field(
         default=1.0,
@@ -132,6 +114,11 @@ class Sources(Contract):
     __schema_stem__: ClassVar[str] = "sources"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-03",
+            change="Remove feed-level form and kind from active and retired feeds.",
+            why="The page supplies both observations; a feed identifies the source.",
+        ),
+        ChangelogEntry(
             version="2026-10-24T21:12:25",
             change="Keep publisher definitions to identity fields and add feed lifecycle metadata.",
             why="Publisher identity is stable; lifecycle belongs to each feed.",
@@ -145,11 +132,6 @@ class Sources(Contract):
             version="2026-10-20",
             change="Source classification accepts open kind and numeric tier identifiers.",
             why="Registry membership can change without invalidating recorded payloads.",
-        ),
-        ChangelogEntry(
-            version="2026-09-13T18:00",
-            change="A salience feed's description no longer prices a front-page vote.",
-            why="The knob that paid for the vote was removed in the same commit.",
         ),
         ChangelogEntry(
             version="2026-08-21",
@@ -172,11 +154,9 @@ class Sources(Contract):
         """Every feed this project has ever read, live or retired.
 
         A published item carries a `source_id`, and that id has to resolve to a
-        title and a kind long after the feed stopped being read - when an older
-        run is re-assembled, or when a source is retired between the plan and
-        the assemble of the same day. Reading `feeds` alone would put the raw
-        slug on the page and silently relabel an announcement as reporting,
-        which is the one thing `kind` exists to prevent.
+        title and reviewed publisher long after the feed stopped being read -
+        when an older run is re-assembled, or when a source is retired between
+        planning and assembly of the same day.
         """
         return [*self.feeds, *self.retired]
 

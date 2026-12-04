@@ -82,7 +82,6 @@ from idhazh.contracts.digest_day import (
 )
 from idhazh.contracts.eval_row import BandReason, ConfidenceBand
 from idhazh.contracts.item_health import TimeSource
-from idhazh.contracts.taxonomy import SourceKind
 from idhazh.contracts.visual_decision import VisualKind, VisualState
 
 #: How many publisher names a served item may carry.
@@ -108,10 +107,10 @@ def coverage_names(items: Sequence[Mapping[str, Any]]) -> dict[str, list[dict[st
     published before the names existed, where a new field on `DigestDay` would
     give them an empty list until the day was rebuilt, which never happens.
 
-    One entry per OTHER OUTLET, never one per member: `also_covered_by` counts
-    mastheads, so a list that counted pieces would print a longer stack than the
-    sentence beside it admits to. The outlet's strongest piece is the one linked,
-    because that is the telling of the story we would rather the reader opened.
+    One entry per outlet, strongest piece first. Other outlets are listed ahead
+    of the item's own outlet so cross-source corroboration never loses a capped
+    slot to a same-publisher fold, while a same-publisher group still links its
+    folded piece so nothing disappears behind an empty stack.
 
     Ordered by `rank_score`, strongest first, with an unscored piece last and
     `item_id` breaking every tie - a total order, so the projector in the other
@@ -148,16 +147,23 @@ def coverage_names(items: Sequence[Mapping[str, Any]]) -> dict[str, list[dict[st
             continue
         ranked = sorted(members, key=strength)
         for item in members:
+            item_id = item.get("item_id")
             mine = item.get("source_name")
             seen: set[str] = set()
-            names: list[dict[str, Any]] = []
+            other_outlets: list[dict[str, Any]] = []
+            same_outlet: list[dict[str, Any]] = []
             for other in ranked:
+                other_id = other.get("item_id")
                 outlet = other.get("source_name")
-                if not isinstance(outlet, str) or outlet == mine or outlet in seen:
+                if other_id == item_id or not isinstance(outlet, str) or outlet in seen:
                     continue
                 seen.add(outlet)
-                names.append({"source_name": outlet, "item_id": other.get("item_id")})
-            covered[str(item.get("item_id"))] = names[:COVERAGE_NAMES_MAX]
+                entry = {"source_name": outlet, "item_id": other_id}
+                if outlet == mine:
+                    same_outlet.append(entry)
+                else:
+                    other_outlets.append(entry)
+            covered[str(item_id)] = (other_outlets + same_outlet)[:COVERAGE_NAMES_MAX]
     return covered
 
 
@@ -251,10 +257,6 @@ class DigestViewItem(Model):
     visual: DigestViewVisual | None = None
     source_name: str = Field(min_length=1)
     source_id: Slug
-    source_kind: SourceKind = Field(
-        default="reporting",
-        description="Who is speaking. A vendor's own copy must not look like a reporter's.",
-    )
     source_url: Url
     published_at: Timestamp | None = None
     time_source: TimeSource | None = Field(
@@ -379,13 +381,19 @@ class DigestView(Contract):
     model_config = ConfigDict(
         json_schema_extra={
             "readCompatibility": (
-                "additive; absent article_kind, sentiment, and stances default to null; "
+                "source_kind is not projected from stored days; "
+                "absent article_kind, sentiment, and stances default to null; "
                 "retired visual kinds project to null; absent/null historical kinds "
                 "retain the chart path; cached-day ingestion applies the same rule"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-03",
+            change="Remove publisher kind from the reader view.",
+            why="Story cards use content-derived article kind without feed-label fallbacks.",
+        ),
         ChangelogEntry(
             version="2026-11-28",
             change="Project optional article_kind, sentiment, and gated stances to reader view.",
@@ -400,11 +408,6 @@ class DigestView(Contract):
             version="2026-10-28",
             change="Project optional visual kind for whowhat reader routing.",
             why="Older served visuals without kind retain the chart path.",
-        ),
-        ChangelogEntry(
-            version="2026-10-20",
-            change="Source classification accepts open kind and numeric tier identifiers.",
-            why="Registry membership can change without invalidating recorded payloads.",
         ),
         ChangelogEntry(
             version="2026-08-31T12:00",

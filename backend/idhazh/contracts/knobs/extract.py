@@ -85,14 +85,9 @@ class ExtractConfig(Model):
     reject_too_short: bool = Field(
         default=False,
         description=(
-            "If true, a too_short signal rejects the item. Default records and "
-            "publishes, which is Maintainer override O3. **A feed a curator declared "
-            "`abstract` is never rejected by this, whatever it is set to.** That "
-            "feed publishes abstracts because a person said so, and abstracts are "
-            "short by definition - rejecting one would delete a source on the "
-            "strength of the property it was registered for. The signal is still "
-            "recorded on its row either way: the item IS short, and the census "
-            "says so. What the form changes is the consequence, never the fact."
+            "If true, a too_short signal rejects the item unless the extracted text "
+            "matches a whole article or abstract on an unclipped page. The signal "
+            "is recorded either way. The model default records without rejecting."
         ),
     )
     reject_boilerplate: bool = Field(

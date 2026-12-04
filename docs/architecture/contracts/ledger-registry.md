@@ -131,7 +131,7 @@ This rule concerns committed row storage. Scratch CSV passed between jobs of one
 
 `task-performance` is an active standalone raw-and-compact family. It opts
 into the Data explorer, with a budget for its compact indexes once they
-exist. The TypeScript Host Probes API is the designated producer through the
+exist. The [Task Performance API](../../reference/task-performance-api.md) is the producer through the
 shared writer. Digest delivers its declared tasks through the
 [ordinary publisher](../publishing/committing.md#evidence-is-not-permission).
 `compact-task-performance` owns both roots and uses the
@@ -472,8 +472,6 @@ through the same door and packs under the same retention chain as the other two,
 one flag and one index cap of the same size. The rows are already committed to a public
 repository, so consent exposes nothing the repository does not already show; it lets an
 operator query the marks beside the verdicts and thresholds without opening Parquet by hand.
-The Judgement page keeps reading the marks at build time: a ledger's consent decides what the
-explorer offers, and moves no panel onto a browser fetch.
 
 ## See also
 

@@ -63,7 +63,7 @@ def test_count_settlement_is_not_run_plan_first_wins(tmp_path: Path) -> None:
     assert [r.row.shards for r in ledger.settle_rows(files, ("date", "run_id"))] == [3]
     assert [r.row.shards for r in ledger.settle_rows(list(reversed(files)), ("date", "run_id"))] == [3]
     assert ledger.preference_for(("date", "run_id")) is None
-    assert ledger.door_key(LedgerName.RUN_PLAN) == ("date", "run_id")
+    assert ledger.door_key(LedgerName.DIGEST_RUN_PLAN) == ("date", "run_id")
 
 
 def writer(*, attempt: int = 1, producer: str = "test") -> WriterIdentity:

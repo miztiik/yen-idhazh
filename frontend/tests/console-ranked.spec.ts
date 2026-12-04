@@ -105,10 +105,10 @@ test.describe('the sparkline shape', () => {
         expect(s.points[1].y).toBeCloseTo(0, 10);
         expect(s.points[2].y).toBeCloseTo(0.5, 10);
     });
-    test('a reading nobody took is dropped with its date, never drawn as a zero', () => {
+    test('a missing reading keeps its column without producing a point at zero', () => {
         const s = sparklineMarks(readings([4, null, 6]));
         expect(s.values).toEqual([4, 6]);
-        expect(s.dates).toEqual(['2026-09-01', '2026-09-03']);
-        expect(s.points).toHaveLength(2);
+        expect(s.dates).toEqual(['2026-09-01', '2026-09-02', '2026-09-03']);
+        expect(s.points.map((point) => point.column)).toEqual([0, 2]);
     });
 });

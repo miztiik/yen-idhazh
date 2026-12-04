@@ -89,12 +89,7 @@ class SimilarityHoldoutPair(Contract):
             "straddled midnight."
         )
     )
-    left_title: OneLine = Field(
-        description=(
-            "The headline, so a reader of the holdout panel can tell which pair a mark "
-            "belongs to."
-        )
-    )
+    left_title: OneLine = Field(description="The headline that identifies the marked article.")
     right_title: OneLine = Field(description="The other headline.")
     same_story: bool = Field(
         description=(

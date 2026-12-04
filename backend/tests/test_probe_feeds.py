@@ -33,8 +33,6 @@ def source_catalog(feed_url: str, feed_id: str) -> Sources:
             "feeds": [
                 {
                     "added_on": "2026-10-26",
-                    "form": "article",
-                    "kind": "analysis",
                     "publisher_id": None,
                     "retirement_reason": None,
                     "retired_on": None,

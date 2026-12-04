@@ -217,9 +217,8 @@ def summary_turn_schema(*, taxonomy: Taxonomy | None = None) -> dict[str, Any]:
     if extra is None:
         return schema
     properties = dict(schema["properties"])
-    properties["classification"] = extra
-    required = [*schema["required"], "classification"]
-    return {**schema, "properties": properties, "required": required}
+    properties["classification"] = {"anyOf": [extra, {"type": "null"}]}
+    return {**schema, "properties": properties}
 
 
 def _bind_date_ids(node: Any) -> None:
@@ -430,7 +429,6 @@ def split_turn1_classification(
     completion: Completion,
     *,
     taxonomy: Taxonomy | None,
-    source_kind: str | None = None,
 ) -> tuple[Completion, EditorialClassification | None, bool]:
     """Separate validated classification from prose and report any removed metadata."""
     if not has_classification_vocabulary(taxonomy):
@@ -438,16 +436,13 @@ def split_turn1_classification(
     assert taxonomy is not None
     content = _reply_content(completion.content)
     parsed = json.loads(content)
-    if not isinstance(parsed, dict) or "classification" not in parsed:
-        raise ValueError("Turn 1 reply is missing required classification")
-    classified = apply_stance_gate(
-        parsed["classification"], taxonomy=taxonomy, source_kind=source_kind
-    )
-    draft = summarize.SummaryDraft.model_validate(
-        {key: value for key, value in parsed.items() if key != "classification"}
-    )
+    if not isinstance(parsed, dict):
+        raise ValueError("Turn 1 reply must be a JSON object")
+    raw = parsed.pop("classification", None)
+    draft = summarize.SummaryDraft.model_validate(parsed)
+    classified = None if raw is None else apply_stance_gate(raw, taxonomy=taxonomy)
     cleaned = clean_classification_prose(
-        title=draft.title, summary=draft.summary, classified=classified
+        title=draft.title, summary=draft.summary, classified=classified, taxonomy=taxonomy
     )
     removed = cleaned != draft.summary
     draft.summary = cleaned

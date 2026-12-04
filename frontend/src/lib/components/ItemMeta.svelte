@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** The item's footer: other coverage, listening and the original article. */
 	import { base } from '$app/paths';
+	import { storyHref } from '$lib/links';
 	import type { DigestCoverage, DigestItem } from '$lib/payload/types';
 	import ReadAloud from './ReadAloud.svelte';
 	import SourceLink from './SourceLink.svelte';
@@ -52,12 +53,17 @@
 	 * The stack is capped and it drops a name this page cannot reach, so the count
 	 * and the names part company and the difference is owed to the reader - a card
 	 * saying two newsrooms on a story five carried is a wrong number, which is the
-	 * one thing this whole block exists to avoid. `also_covered_by` is the count and
-	 * it is whole, so the subtraction is the honest remainder. Never below zero: on
-	 * a day published before the count existed it is null, and a stack of two would
-	 * otherwise print "and -2 more".
+	 * one thing this whole block exists to avoid. `also_covered_by` counts other
+	 * outlets only, so same-outlet pills in `stack` are excluded when computing
+	 * the remainder. Never below zero: on a day published before the count existed
+	 * it is null, and a stack of two would otherwise print "and -2 more".
 	 */
-	const more = $derived(Math.max((item.also_covered_by ?? stack.length) - stack.length, 0));
+	const otherOutletsShown = $derived(
+		stack.filter((other) => other.source_name !== item.source_name).length
+	);
+	const more = $derived(
+		Math.max((item.also_covered_by ?? otherOutletsShown) - otherOutletsShown, 0)
+	);
 
 	/** The newsrooms that ran this same story on an EARLIER day.
 	 *
@@ -71,6 +77,11 @@
 	 * to stop, and the date is also what the link goes to.
 	 */
 	const earlier = $derived(item.also_ran_earlier ?? []);
+	const sameOutletOnly = $derived(
+		more === 0 &&
+			stack.every((other) => other.source_name === item.source_name) &&
+			earlier.every((ran) => ran.source_name === item.source_name)
+	);
 
 	/** `Friday` inside the week, the plain date past it.
 	 *
@@ -108,16 +119,16 @@
 	     not lost it. -->
 	{#if stack.length > 0 || earlier.length > 0}
 		<span class="stack" data-item-stack={stack.length}>
-			<span class="stack-label">Also covered by</span>
+			<span class="stack-label">{sameOutletOnly ? 'More from' : 'Also covered by'}</span>
 			{#each stack as other (other.item_id)}
-				<a class="pill" href="{base}/{onDate}/#{other.item_id}" data-coverage-pill={other.item_id}>
+				<a class="pill" href={storyHref(base, onDate, other.item_id)} data-coverage-pill={other.item_id}>
 					{other.source_name}
 				</a>
 			{/each}
 			{#each earlier as ran (ran.item_id)}
 				<a
 					class="pill"
-					href="/{ran.date.replaceAll('-', '/')}/#{ran.item_id}"
+					href={storyHref(base, ran.date, ran.item_id)}
 					data-earlier-pill={ran.item_id}
 				>
 					{ran.source_name}

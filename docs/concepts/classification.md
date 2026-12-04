@@ -1,6 +1,6 @@
 # Classification
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-03
 
 Every label this project puts on an article: what the word means, who decided
 it, and whether a reader ever sees it.
@@ -39,13 +39,12 @@ encoding fails.
 | --- | --- | --- | --- |
 | `vertical` | `verticals` in `config/taxonomy.json` | the feed that carried the item, through `FeedDef.vertical` | the desk heading, and the item's own address |
 | `desk` | active vertical definitions in `config/taxonomy.json` | the article classifier, when the configured confidence and ambiguity rules allow one | the desk heading |
-| `source_kind` | `SourceKind`, a closed enum | the feed's own declaration in `config/sources.json` | a mark on four of the six kinds, and nothing on the other two |
 | `lenses` | active entries in `config/taxonomy.json` | the article classifier, with phrase tags as the encoder-failure fallback | a tinted chip the item earned, in one wrapper |
 | `events` | active entries in `config/taxonomy.json` | the article classifier, with phrase tags as the encoder-failure fallback | **nothing** |
 | `entities` | active organisation entries in `config/watchlist.json` | the article classifier, requiring a configured name or alias as evidence | **nothing** |
-| `article_kinds` | active entries in `config/taxonomy.json` | Turn 1 digest model classification, validated against config | **nothing** (persisted on payloads for stance gating and console inspection) |
+| `article_kind` | active entries in `config/taxonomy.json` | Turn 1 classifies the article itself, not the feed | configured format label for Announcement, Research and Opinion |
 | `sentiments` | active entries in `config/taxonomy.json` | Turn 1 digest model classification (`positive`, `negative`, `neutral`; `mixed` retired 2026-11-29) | tinted outcome pill on the card eyebrow with hover/focus/tap taxonomy tooltip, mapped via `display_name` |
-| `stance_axes` | active axes in `config/taxonomy.json` | Turn 1 digest model classification, gated via `Taxonomy.stance_gate_opens()` (open on all active story formats) | tinted stance pills on the card eyebrow for non-declined axes with hover/focus/tap taxonomy tooltips showing axis name and pole definition; raw and effective stances logged in `item-health` |
+| `stance_axes` | active axes in `config/taxonomy.json` | Turn 1 digest model classification, gated by a recognized article kind | tinted stance pills on the card eyebrow for non-declined axes with hover/focus/tap taxonomy tooltips; raw and effective stances recorded in `item-health` for classified kinds |
 
 The article classifier uses a local encoder and configured comparison text; it
 does not ask a prompt to name a lens or event. The article's sanitized title and
@@ -61,8 +60,7 @@ stored, versioned and schema-gated, and `FORBIDDEN_FIELDS` in
 payload. That is a cost carried knowingly rather than a defect: it is written
 down here so the next person meets it as a decision rather than as a surprise.
 
-How each mark is drawn - the chip, its tint, the four-child cap above the title,
-and why `reporting` and `analysis` carry no mark - is
+How each mark is drawn, and why reports and analysis carry no format label, is
 [../architecture/publishing/what-a-story-shows-and-where-each-fact-sits.md](../architecture/publishing/what-a-story-shows-and-where-each-fact-sits.md).
 This page does not restate it.
 
@@ -82,11 +80,11 @@ meaning is not a measurement against the new one, so keep its taxonomy version.
 them, because `ai` sits inside `said`. A rule that cannot be stated in the
 vocabulary file has to be written in it.
 
-**4. Label the exceptions, never the rule.** A mark that appears on nearly every
-item is wallpaper by item four, and a mark that is wallpaper warns nobody about
-anything. This is why the two commonest source kinds carry no mark at all.
+**4. Label the exceptions, never the rule.** A format label is useful only when
+it adds something about how to read the piece. Missing or unknown kind is not a
+label and never inherits one from the feed.
 
-**5. Describe who is talking, never what is missing.** "Unverified" describes an
+**5. Describe the piece, never what is missing.** "Unverified" describes an
 absence; an absence is somebody's fault; a reader decides the fault is the
 publisher's, and the mark becomes a verdict on a newsroom. "The company's own
 account" describes a presence. Same warning to the reader, and no blame.

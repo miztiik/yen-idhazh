@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { runtimeFailureExecution, withPlannerFailure } from "../src/api/plan-failure";
 import { retainFailureThroughCleanup } from "../src/api/retain-failure-through-cleanup";
 import { retainWorkflowFailure } from "./retain-workflow-failure";
-import { captureWorkflowMachineTask } from "./capture-workflow-machine-task";
+import { measureWorkflowMachineTask } from "./measure-workflow-machine-task";
 import { operationMetadata } from "../src/api/operation-context";
 
 export async function runWorkflow(signal: AbortSignal, options: { serverEntry?: string } = {}) {
@@ -24,19 +24,19 @@ export async function runWorkflow(signal: AbortSignal, options: { serverEntry?: 
       dump_raw_document_contents: String(inputs.settings.dump_raw_document_contents),
       current_run_files: "[]", parsed_articles_artifact: "",
     });
-    try {
-      await captureWorkflowMachineTask({
-        root, directory, stateRoot: inputs.outputRoot, identity, registrations, signal,
-        registryPath: inputs.settings.inputs.registrations,
-        run: { run_id: startup.runtime.run_number, attempt: startup.runtime.attempt,
-          started_at: startup.runtime.captured_at, context: operationMetadata(startup.runtime) },
+    await measureWorkflowMachineTask({
+      root, directory, stateRoot: inputs.outputRoot, identity, registrations, signal,
+      registryPath: inputs.settings.inputs.registrations, memory: process.env.MEMORY_PROFILING,
+      run: { run_id: startup.runtime.run_number, attempt: startup.runtime.attempt,
+        started_at: startup.runtime.captured_at, context: operationMetadata(startup.runtime) },
+    }, async measure => {
+      result = await invokePlannerHttp(inputs, startup, request, directory, {
+        signal, ...options, ...(measure === undefined ? {} : { measure }),
       });
-    } catch (error) { failure = withPlannerFailure(error, capture); }
-    result = await invokePlannerHttp(inputs, startup, request, directory, { signal, ...options });
-    if (!result.summary.planning_complete || result.summary.failure !== null || result.http_status !== 200) process.exitCode = 2;
+      if (!result.summary.planning_complete || result.summary.failure !== null || result.http_status !== 200) process.exitCode = 2;
+    });
   } catch (error) {
-    failure = withPlannerFailure(failure === undefined ? error
-      : new AggregateError([failure, error], "Independent API tasks failed"), capture);
+    failure = withPlannerFailure(error, capture);
   }
   const finish = async () => {
     const completed = await collectWorkflowFiles({ root, directory, identity, registrations });

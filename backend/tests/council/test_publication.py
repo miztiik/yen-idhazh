@@ -147,7 +147,6 @@ def test_many_tenants_and_later_dates_survive_a_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     quiet_git(tmp_path, monkeypatch)
-    monkeypatch.setenv("IDHAZH_HOST_TELEMETRY_MODE", "off")
     origin, repo = an_origin(
         tmp_path,
         {
@@ -233,7 +232,6 @@ def test_council_lands_original_runner_bytes_and_keeps_trials_private(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: bool,
 ) -> None:
     quiet_git(tmp_path, monkeypatch)
-    monkeypatch.setenv("IDHAZH_HOST_TELEMETRY_MODE", "typescript")
     origin, repo = an_origin(tmp_path, {
         "config/push-retry.json": '{"deadline_seconds":{"default":300},"base_step_seconds":0.001,'
         '"ceiling_seconds":0.001,"ceiling_after":1}\n',

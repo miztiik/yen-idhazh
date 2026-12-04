@@ -36,3 +36,10 @@ export const summaryLengthQuery = {
 	columns: ['date', 'run_id', 'model_id', 'summary_words', 'compression'],
 	span: 'window', live: true
 } as const satisfies PanelQuery;
+
+export const storyGroupingQuery = {
+	name: 'storyGroupingQuery', ledger: 'story-grouping',
+	columns: ['date', 'items_published', 'items_grouping_eligible', 'items_folded', 'groups_with_folds',
+		'largest_group_size', 'algorithm', 'algorithm_version', 'grouping_config_sha256', 'title_vector_status'],
+	span: 'window', live: false
+} as const satisfies PanelQuery;

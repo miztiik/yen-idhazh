@@ -14,7 +14,6 @@ function item(id: string, vertical: string): DigestItem {
         source_url: `https://example.test/${id}`,
         source_id: 'test',
         source_name: 'Test',
-        source_kind: 'reporting',
         published_at: null,
         summary: id,
         lenses: [],

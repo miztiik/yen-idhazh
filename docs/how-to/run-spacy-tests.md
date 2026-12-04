@@ -43,8 +43,7 @@ GLiNER requests; the API itself independently defaults each flag to false.
 GLiNER also classifies the unchanged source in one separate request. The workflow
 has no classification-task input and uses the configured default tasks from
 `config/taxonomy.json`: single-label `vertical` and `desk` use active vertical
-definitions, multi-label `lenses` uses active lens definitions, and single-label
-`source_kind` uses active source-kind display names without new definitions.
+definitions, and multi-label `lenses` uses active lens definitions.
 Draft and retired entries are excluded. The caller validates these defaults with
 the native `Taxonomy` model and converts them into ordered native
 `schema.classifications` entries. Invalid defaults fail classification explicitly
@@ -56,8 +55,7 @@ Caller-defined tasks remain supported by the underlying
 [native GLiNER API](../reference/gliner-api.md), not the workflow dispatch form.
 
 These are model selections for the requested tasks only. Text alone supplies
-no feed provenance, so `vertical` is not a factual source vertical and
-`source_kind` is not the feed-declared source kind. Nothing changes production
+no feed provenance, so `vertical` is not a factual source vertical. Nothing changes production
 article identity, desk placement or publication policy. An `events`
 classification task remains caller-defined; it is independent of the
 configured event-record extraction.

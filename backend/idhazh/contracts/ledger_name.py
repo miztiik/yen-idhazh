@@ -62,7 +62,7 @@ class LedgerName(StrEnum):
     DAY_METRICS = "day-metrics"
     DIGEST_FRAGMENTS = "digest-fragments"
     GARDENER = "gardener"
-    RUN_PLAN = "run-plan"
+    DIGEST_RUN_PLAN = "run-plan"
     RUN_SHARDS = "run-shards"
     COUNCIL_RUN_RECORDS = "council-run-records"
     FEED_INGEST_PLAN_DISCOVERED_ARTICLES = "discovered-articles"
@@ -72,3 +72,4 @@ class LedgerName(StrEnum):
     FEED_INGEST_PLAN_PLAN_RUNS = "plan-runs"
     PAGES_PUBLICATIONS = "pages-publications"
     LIVE_TELEMETRY_RUNS = "live-telemetry-runs"
+    STORY_GROUPING = "story-grouping"

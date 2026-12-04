@@ -48,7 +48,6 @@ from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_plan import PlannedItem
-from idhazh.contracts.sources import SourceForm
 from idhazh.contracts.taxonomy import LifecycleStatus, SourceTier
 from idhazh.ledger import STATE_DIRNAME
 from idhazh.stages import common
@@ -336,7 +335,6 @@ class _Entry(NamedTuple):
 
     published: corpus.Published
     source_id: str
-    source_form: SourceForm
     published_at: str | None
 
 
@@ -371,7 +369,6 @@ def _digest_items(digest_root: Path) -> dict[str, _Entry]:
                     summary=item.summary,
                 ),
                 source_id=item.source_id,
-                source_form=item.source_form,
                 published_at=item.published_at,
             )
     return found
@@ -401,7 +398,6 @@ def _planned(
         canonical_url=row.source_url,
         source_id=entry.source_id,
         tier=tiers.get(entry.source_id, fallback_tier),
-        source_form=entry.source_form,
         vertical=row.vertical,
         title=row.title,
         published_at=entry.published_at,

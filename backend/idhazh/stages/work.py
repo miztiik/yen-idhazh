@@ -72,7 +72,6 @@ from idhazh.stages.common import (
 )
 from idhazh.stages.summarize_one_item import summarize_one_item
 from idhazh.telemetry import census, host, visual_attempts
-from idhazh.telemetry.host_control import mode as host_telemetry_mode
 from idhazh.telemetry.item_heartbeat import ItemHeartbeat
 from idhazh.telemetry.item_window import ItemWindow, item_listener, item_server_pin
 from idhazh.telemetry.machine_api import ProfileIdentity
@@ -222,7 +221,6 @@ def _planned_cells(item: PlannedItem, *, index: int) -> dict[str, Any]:
         "watchlist_hit": item.watchlist_hit,
         "on_front_page": item.on_front_page,
         "tier": item.tier,
-        "source_form": item.source_form,
         "published_at": item.published_at,
         "time_source": item.time_source,
     }
@@ -238,6 +236,7 @@ def _article_cells(article: Article) -> dict[str, Any]:
     """
     text = article.text or ""
     return {
+        "source_form": article.source_form,
         "source_chars": len(text),
         "source_words": article.word_count,
         "source_words_before_cap": article.source_word_count,
@@ -332,16 +331,14 @@ def stage_work(
     if shards < 1 or not 0 <= shard < shards:
         raise ValueError("work shard must be inside the selected fanout")
     mine = shard_of(plan, shard=shard, shards=shards)
-    host_mode = host_telemetry_mode(settings.app.observability)
-    collect_host = host_mode != "off"
     if not mine:
         LOG.info("working shard=%s/%s items=0", shard, shards)
         return
-    if collect_host and settings.app.observability.memory_profiling_enabled and server_pid is None:
+    if settings.app.observability.memory_profiling_enabled and server_pid is None:
         LOG.warning(
             "model-server PID not supplied; process memory and page faults are unrecorded"
         )
-    item_probe = item_listener() if host_mode == "typescript" else None
+    item_probe = item_listener()
     item_probe_identity = ProfileIdentity(
         run_id=plan.run_id, pipeline_name="digest", task_name="work-item",
     )
@@ -425,16 +422,11 @@ def stage_work(
         model.id,
     )
     flags = Flags.of(settings.app.logging)
-    # The workflow passes the PID written by the model-server maintainer. Looking
-    # through the process table could select an unrelated server.
-    if host_mode == "typescript":
-        shard_facts = host.HostFacts(
-            cpu_model=None if native_host is None else native_host.cpu_model,
-            runner_name=None if native_host is None else native_host.runner_name,
-            job=ServerJob.WORK, pipeline_name="digest", task_name=ServerJob.WORK,
-        )
-    else:
-        shard_facts = host.HostFacts(cpu_model=None, runner_name=None, job=ServerJob.WORK)
+    shard_facts = host.HostFacts(
+        cpu_model=None if native_host is None else native_host.cpu_model,
+        runner_name=None if native_host is None else native_host.runner_name,
+        job=ServerJob.WORK, pipeline_name="digest", task_name=ServerJob.WORK,
+    )
     shard_cells = _shard_cells(settings, shard=shard, shard_item_count=len(mine), facts=shard_facts)
     failures: dict[str, int] = {}
     finished: list[ItemHealthRow] = []

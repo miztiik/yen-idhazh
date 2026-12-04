@@ -6,14 +6,14 @@ import dataclasses
 import hashlib
 import re
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from datetime import date as date_type
 from pathlib import Path
 from uuid import uuid4
 
-from idhazh import completed_writes, config, corpus
-from idhazh.contracts.file_envelope import Period
+from idhazh import completed_writes, config, corpus, ledger
+from idhazh.contracts.file_envelope import Period, WriterIdentity
 from idhazh.contracts.knobs.collect import UNBOUNDED_WINDOW
 from idhazh.contracts.knobs.windows import months_a_window_can_touch
 from idhazh.contracts.ledger_index import CompactIndex, EntryState
@@ -21,7 +21,9 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain
 from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.run_plan import RunPlan
+from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.ledger import paths, staging
+from idhazh.ledger.persist import rows_for_model
 from idhazh.path_classes import DERIVED
 from utilities import publication_evidence
 from utilities.publication_git import Repository
@@ -95,8 +97,6 @@ def resolved_inputs(
     git: Repository, tree: str, *, date: str, settings: config.Settings
 ) -> tuple[str, ...]:
     """Resolve permanent heads and recorded-day windows from three named indexes."""
-    from idhazh import ledger
-
     asked = set(input_paths(date=date, settings=settings))
     count = max(
         settings.app.console.max_window_days,
@@ -204,6 +204,41 @@ def resolved_inputs(
 def count_scope(date: str) -> str:
     """Only this assemble day's newly completed count corrections may be added."""
     return f"{staging.staged_path(LedgerName.RUN_SHARDS)}/{date.replace('-', '/')}"
+
+
+def grouping_scope(date: str) -> str:
+    return f"{staging.staged_path(LedgerName.STORY_GROUPING)}/{date.replace('-', '/')}"
+
+
+def grouping_candidate(
+    root: Path, date: str, identity: WriterIdentity, hashes: Mapping[str, str]
+) -> str | None:
+    """A replaceable observation can only attest to this candidate's own digest."""
+    scope = grouping_scope(date)
+    prefix = staging.staged_path(LedgerName.STORY_GROUPING)
+    named = tuple(path for path in hashes if contains(prefix, path))
+    if not named:
+        return None
+    if len(named) != 1:
+        raise IntegrityError("expected one grouping observation per candidate", named)
+    (path,) = named
+    if Path(path).parent.as_posix() != scope:
+        raise IntegrityError("grouping observation is not in this candidate's day", (path,))
+    publication_evidence.identified(root, identity, {path: hashes[path]})
+    stored = ledger.load_registered_stored(
+        [safe_file(root, path, exists=True)], ledger=LedgerName.STORY_GROUPING,
+        model=StoryGroupingRow,
+    )
+    if len(stored) != 1 or stored[0].day != date:
+        raise IntegrityError("grouping observation does not hold one row for this day", (path,))
+    (row,) = rows_for_model(stored, model=StoryGroupingRow)
+    digest = f"frontend/public/digest/{date.replace('-', '/')}/digest.json"
+    if (
+        row.date != date or row.assembly_git_sha != identity.git_sha
+        or row.digest_sha256 != hashes.get(digest)
+    ):
+        raise IntegrityError("grouping observation does not name this digest candidate", (path,))
+    return path
 
 
 def preparation(
@@ -334,8 +369,20 @@ def preparation(
                 for path, write in immutable.items()
             }
             count_day = count_scope(date)
-            for target, digest in rebuilt.items():
-                path = target.relative_to(scratch).as_posix()
+            rebuilt_hashes = {
+                target.relative_to(scratch).as_posix(): digest for target, digest in rebuilt.items()
+            }
+            grouping = grouping_candidate(
+                scratch, date, original.identity, rebuilt_hashes,
+            )
+            for path, digest in rebuilt_hashes.items():
+                if path == grouping:
+                    if path in immutable or git.entry(base, path) is not None:
+                        raise IntegrityError(
+                            "grouping would replace committed raw evidence", (path,)
+                        )
+                    writes[path] = Write(digest, None, baseline_tip=base)
+                    continue
                 if contains(count_day, path) and target.suffix == ".parquet":
                     if path in immutable or git.entry(base, path) is not None:
                         raise IntegrityError(

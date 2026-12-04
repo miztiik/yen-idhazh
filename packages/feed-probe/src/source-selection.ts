@@ -12,9 +12,7 @@ import type { FeedProbeCliOptions } from "./cli-options";
 
 const CatalogSourceSchema = z.object({
   added_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().default(null),
-  form: z.string().optional().default("article"),
   id: SlugSchema,
-  kind: z.string().optional().default("reporting"),
   publisher_id: SlugSchema.nullable().optional().default(null),
   retired_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().default(null),
   retirement_reason: z.string().nullable().optional().default(null),

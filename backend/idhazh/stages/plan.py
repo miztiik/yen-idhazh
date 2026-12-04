@@ -469,7 +469,7 @@ def stage_plan(
     plan_files = ledger.persist(
         state,
         [plan],
-        ledger=LedgerName.RUN_PLAN,
+        ledger=LedgerName.DIGEST_RUN_PLAN,
         covers=date,
         identity=identity,
     )

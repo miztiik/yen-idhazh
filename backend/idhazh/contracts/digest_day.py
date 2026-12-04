@@ -77,8 +77,7 @@ from idhazh.contracts.base import (
 )
 from idhazh.contracts.eval_row import BandReason, ConfidenceBand
 from idhazh.contracts.item_health import TimeSource
-from idhazh.contracts.sources import SourceForm
-from idhazh.contracts.taxonomy import SourceKind
+from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.visual_decision import VisualKind, VisualState
 
 
@@ -348,9 +347,10 @@ class DigestItem(Model):
     source_url: Url
     source_id: Slug
     source_name: str = Field(min_length=1)
-    source_kind: SourceKind = Field(
-        default="reporting",
-        description="Who is speaking. A vendor's own copy must not look like a reporter's.",
+    source_kind: Slug | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Recorded publisher kind on historical items only; never used as article kind.",
     )
     published_at: Timestamp | None = None
     time_source: TimeSource | None = Field(
@@ -392,8 +392,8 @@ class DigestItem(Model):
         ),
     )
     source_form: SourceForm = Field(
-        default=SourceForm.ARTICLE,
-        description="Declared feed form, so a reader can see when an item is an abstract.",
+        default=SourceForm.UNKNOWN,
+        description="Form observed by extraction; unknown when not established.",
     )
     reader_note: str | None = Field(
         default=None,
@@ -581,11 +581,18 @@ class DigestDay(Contract):
                 "historical visual metadata remains readable; absent/null kinds are charts; "
                 "retired actor pointers project to no visual without rewriting stored days; "
                 "historical confidence decisions remain readable without regrading items; "
+                "historical source forms are read as recorded and absent form is unknown; "
+                "historical source_kind is inert, and new items omit it; "
                 "the wrapper version is not item-level scoring provenance"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-03",
+            change="Use observed source form and omit publisher kind on new digest items.",
+            why="Article metadata comes from the page, not the feed that linked to it.",
+        ),
         ChangelogEntry(
             version="2026-11-28",
             change="Add optional article_kind, sentiment, and gated stances to DigestItem.",
@@ -600,11 +607,6 @@ class DigestDay(Contract):
             version="2026-11-11",
             change="Retire actor-grid publication while preserving historical visual metadata.",
             why="Readers suppress retired visual pointers and keep legacy chart kinds readable.",
-        ),
-        ChangelogEntry(
-            version="2026-10-28",
-            change="DigestVisual.kind names the separate whowhat grid format.",
-            why="Historical visuals without kind remain charts; grids need a distinct reader.",
         ),
         ChangelogEntry(
             version="2026-08-21",

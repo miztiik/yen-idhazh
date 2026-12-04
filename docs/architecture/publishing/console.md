@@ -15,7 +15,7 @@ reader what happened in the world. This page owns the routes and panel placement
 Private inputs remain build-time exceptions: Pipelines reads manifests, published
 item facts and day metrics; Summaries keeps its retained cards, daily coherence
 and bounded publication dates; Voices keeps the source census, source decisions and feed
-inputs; Judgement keeps its published merge counts and hand marks. Those inputs
+inputs. Those inputs
 are not newly published by removing the chart engine. Hardware's page carries
 configuration and words, then asks its three native ledgers in the browser.
 Existing route shells remain prerendered; Operations uses a static app shell and Data explorer uses the fallback
@@ -76,8 +76,8 @@ legible, tables must fit their container, and titles must use plain words.
 | `/console/` | **Pipelines** | Did the runs work, and what did each stage cost? |
 | `/console/operations/` | **Operations** | When did Pages publish, how many ledgers did Live telemetry pack, what did Council report, and what did Gardener write, defer or repair? |
 | `/console/machine/` | **Hardware** | Which hardware ran the work, and how much did it vary? |
-| `/console/model/` | **Summaries** | What was written, how long did it take, and what went wrong? |
-| `/console/judgement/` | **Judgement** | Which stories did the day merge, and where is the merge line relative to pairs marked as separate stories? |
+| `/console/model/` | **Summaries** | What was written, what did it cost, and how did the digest group the articles? |
+| `/console/judgement/` | **Judgement** | What did the nightly content-similarity Judge see and decide? |
 | `/console/voices/` | **Voices** | Who supplied the day, and how are feeds discounted? |
 | `/console/data-explorer/` | **Data explorer** | What do the ledgers hold, and what does a question of my own return? |
 
@@ -147,47 +147,31 @@ the Gardener write calendar separate under the same UTC preset. Judge results st
 on Judgement, digest production stays on Pipelines, and resource measurements
 stay on Hardware.
 
-## Judgement draws the published merges and the holdout labels
+## Summaries draws the grouping that was published
+
+The full-width **Digest grouping** section follows **How the summaries held
+up**. **Articles folded in the digest** shows daily counts and the selected
+period's share of assessed articles. Related articles share a card; they
+remain published and shareable. The count is not a quality verdict. A daily
+readout gives the assessed and published counts, the number of groups with
+folds, and the largest group including its kept article.
+
+The browser slices the staged `story-grouping` ledger over the selected UTC
+period and divides the total folded by the total assessed. It reports how
+many dates it could observe and shows a baseline zero only when it has an
+assessed day. A gap does not move the requested dates or become a zero.
+Days may be absent until packing and deployment; older digests are not
+replayed. See [the grouping observation](autotune-content-similarity.md#what-the-console-measures).
+
+## Judgement draws the nightly Judge record
 
 Optional trial charts keep their own reserved waiting frames after their read
 starts. A deferred chart does not make the route busy. The saved eligible-pair
 histogram stays visible while its independently checked reference is pending;
 the reference reports preparation only while its asynchronous check is active.
 
-The tab separates **Published grouping** and **Judge: Content Similarity**.
-Published grouping has two full-width panels,
-in this order:
-
-- `merged-stories` counts the published `same_story_as` decisions. Daily columns
-  count stories merged behind another; dots count the largest group, including
-  its retained story. The merge share stays in words with its denominator.
-- `holdout-margin`, titled `Pairs marked as separate stories`, compares the
-  labelled scores with the merge line, which is `floor_min` in the committed
-  config. The original labels came from a model, not a human review. The panel
-  keeps the score-range strip for pairs marked one story and the margin. These
-  are score comparisons, not a replay of the published grouping decisions shown
-  in the first panel. See the
-  [holdout drawing rule](../../concepts/console-design/the-rules-every-console-chart-obeys.md#the-holdout-margin-is-drawn-at-the-scale-of-the-margin-not-of-the-score).
-
-Both panels span the full row, so the margin keeps its drawn width. The margin's
-axis reaches `holdout_axis_below_line` score points below the merge line and
-`holdout_axis_above_line` above it, both route knobs in
-`config/console/judgement.json` that must be above zero; a pair beyond either
-edge is drawn as a chip at that edge. The line is the current configuration,
-not a record of the floor that grouped an older digest.
-
-Both panels keep their build-time reads. The digest days are not published
-ledgers. The holdout labels are in a ledger, `holdout-pairs` in the Data explorer,
-but this page still reads their packed files at build time and does not fetch
-them in the browser. `content-similarity-holdout.ts` stays under
-`frontend/src/lib/server/`; the browser must not import it. Reads keep their
-existing window and holdout-reach bounds. The browser changes the window over
-those inlined results, without a fetch; only `merged-stories` follows it, because
-the marks are read over their own reach.
-
-The grouping panels distinguish absent records from successful empty reads.
-The holdout carries its own coverage and shows available partial records
-without claiming there were no marks on an unread day.
+The holdout labels remain available as `holdout-pairs` in Data explorer.
+Judgement does not read them or the digest payloads.
 
 Under **Judge: Content Similarity**, one UTC digest picker leads the
 full-width panels. Missing readings are named at the chart; the shared
@@ -223,7 +207,7 @@ calibration apart from drift, so neither implies a PSI reading.
 The trends share the selected UTC digest with the score ranges and details.
 Arrow keys inspect; Enter, click, tap or the date control changes the selection. The
 selected preset ends at the newest eligible `threshold-history` digest date,
-including the provisional tail, not at the last published grouping date.
+including the provisional tail, independently of Summaries' grouping record.
 The [panel door](how-the-query-door-answers-a-panel.md) reads named columns from
 staged packs, recent archive packs and live snapshots. For each digest it keeps
 the newest Council run and then the highest attempt. One selected-date query opens
@@ -247,8 +231,8 @@ A recorded zero produces an explicit zero-draw state, not an unavailable measure
 The declared lower band is teal, the coarse middle is muted periwinkle, the
 upper band is pink and high-score checks are striped. These colors identify
 sampling bands, not judge verdicts. Brackets anchor the saved band extents.
-The solid guide marks the current **Assembly merge floor**, read from the same
-committed setting as the holdout panel. If the floor falls inside the lower
+The solid guide marks the current **Assembly merge floor**, read from committed
+config rather than the selected digest. If the floor falls inside the lower
 tail, the plot keeps that tail so the guide stays visible. The dotted lower
 guide marks the saved grid center. A separate dashed guide marks a different
 saved upper sampling center. Older attempts draw their recorded historical
@@ -360,9 +344,7 @@ writers and historical normalizers do not change for an ownership-only edit.
 Judgement's standard nightly panels read the filed aggregate. The separate
 visual trial uses bounded pair projections only where per-pair scores or
 both verdicts are needed; it never replaces the filed draw totals.
-Published grouping is independent: it reads committed outcomes and compares
-holdout labels with the current `floor_min`, not with a nightly draw bound
-or the recorded floor of an older run.
+Grouping observations are independent of the nightly draw and its bounds.
 
 Judgement's score ranges are ordered categories, not a continuous score axis.
 a line would imply readings between differently sized slices. The default

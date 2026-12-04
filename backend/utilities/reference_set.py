@@ -145,7 +145,7 @@ def write_queue(reference_dir: Path, tasks: Sequence[Task]) -> None:
 
 
 def source_form_of(user: str) -> str:
-    """The curator-declared form, read off the line `user_turn` writes first."""
+    """The recorded form, read off the line `user_turn` writes first."""
     head = user.split("\n", 1)[0]
     return head.removeprefix(_FORM_PREFIX).strip() if head.startswith(_FORM_PREFIX) else "unknown"
 
