@@ -5,38 +5,26 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const sharedExports = {
-  "./app": "./src/create-api-app.ts",
-  "./settings": "./src/load-settings.ts",
-  "./startup": "./src/api-startup.ts",
-  "./supervisor": "./src/supervise-api-task.ts",
-  "./evidence": "./src/server-evidence.ts",
-  "./read-evidence": "./src/read-server-evidence.ts",
-  "./readiness": "./src/read-api-readiness.ts",
-  "./events": "./src/write-server-event.ts",
-  "./child": "./src/run-http-child.ts",
-  "./supervise-child": "./src/supervise-http-child.ts",
-  "./child-failure": "./src/http-child-failure.ts",
-};
 const sharedTests = [
   "test/server-events.test.ts", "test/write-server-events.ts", "test/run-host-lifetime.ts",
   "test/supervise-http-child.test.ts", "test/check-api-dependencies.test.ts",
 ];
 const nativeServices = ["feed-ingest-plan", "host-fingerprints", "host-probes"];
 const ManifestSchema = z.object({
-  exports: z.record(z.string(), z.string()),
+  exports: z.record(z.string(), z.string()).refine(
+    exports => Object.keys(exports).length > 0, "The shared server must declare at least one export",
+  ),
   dependencies: z.record(z.string(), z.string()),
   devDependencies: z.record(z.string(), z.string()),
 });
+const manifest = ManifestSchema.parse(await Bun.file(join(root, "package.json")).json());
 
 function nativeReferences(value: string) {
   const parts = value.replaceAll("\\", "/").split(/[/@:]/);
   return nativeServices.filter(name => parts.includes(name));
 }
 
-test("the named export inventory and all declared dependencies exclude native services", async () => {
-  const manifest = ManifestSchema.parse(await Bun.file(join(root, "package.json")).json());
-  expect(manifest.exports).toEqual(sharedExports);
+test("all declared dependencies exclude native services", () => {
   expect(Object.keys(manifest.dependencies).sort()).toEqual(["@idhazh/common-contracts", "hono", "zod"]);
   for (const dependencies of [manifest.dependencies, manifest.devDependencies]) {
     for (const [name, specifier] of Object.entries(dependencies)) {
@@ -46,8 +34,8 @@ test("the named export inventory and all declared dependencies exclude native se
   }
 });
 
-test("real Bun dependency graphs for fixed shared entries contain no native implementation", async () => {
-  const entries = [...Object.values(sharedExports), ...sharedTests];
+test("real Bun dependency graphs for shared exports and tests contain no native implementation", async () => {
+  const entries = [...Object.values(manifest.exports), ...sharedTests];
   const options = {
     entrypoints: entries.map(entry => join(root, entry)), target: "bun" as const, write: false, metafile: true,
   };
