@@ -56,7 +56,9 @@ test('the integrated Summaries route reads the native record and keeps all panel
 	expect(days.length).toBeGreaterThan(0);
 	expect(days.every((day) => day >= '2026-08-14' && day <= '2026-08-20')).toBe(true);
 	const grouping = page.locator('#merged-stories');
-	await expect(grouping.locator('[data-series-zero="2026-08-20"]')).toBeVisible();
+	const zero = grouping.locator('[data-series-zero="2026-08-20"]');
+	await expect(zero).toBeAttached();
+	await expect(zero).toHaveAttribute('stroke', 'var(--chart-measure)');
 	await expect(grouping.locator('[data-grouping-total]')).toContainText('0 of 8 assessed articles folded');
 	await expect(grouping.locator('[data-grouping-coverage]')).toContainText('1 of 7 dates with observations');
 	const packed = (suffix: string) => requests.filter((path) => path.includes('/story-grouping/') && path.endsWith(suffix));

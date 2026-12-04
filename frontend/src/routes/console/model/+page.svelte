@@ -153,7 +153,7 @@
 		{#if recording?.coveredElsewhere != null}<p data-recording="covered-elsewhere">{recording.coveredElsewhere}</p>{/if}
 	</div>
 	<RecordNotes notes={data.recordNotes[String(windowDays)] ?? []} />
-	<p>A dashed line marks a day a recorded setting changed: the model, its settings, the prompt, the chat template, the runtime or the weights file. A dotted line in the faithfulness plot marks a day its scorer changed.</p>
+	<p>In the model and quality charts, a dashed line marks a day the recorded model setup changed: its settings, prompt, chat template, runtime or weights. A dotted line in the faithfulness plot marks a day its scorer changed.</p>
 	{#each configured.panel_groups as group (group.id)}
 		<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
 			{#each group.panels as id (id)}

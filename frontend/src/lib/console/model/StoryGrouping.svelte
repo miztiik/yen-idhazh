@@ -17,7 +17,7 @@
 
 	let { answer, range, chart }: { answer: Answer; range: Range | null; chart: ChartConfig } = $props();
 	const numberFormat = useNumberFormat();
-	const count = (value: number) => formatNumber(value, numberFormat, { si: false });
+	const count = (value: number) => formatNumber(value, numberFormat, { exact: true });
 	const frame = useChartFrame(() => chart);
 	let measured = $state<number | null>(null);
 	const box = $derived(frame(chartWidth(measured, chart.width_px), chart.height_px));
@@ -26,18 +26,20 @@
 	const last = $derived(readings.at(-1)?.date);
 	const dates = $derived(first === undefined || last === undefined ? [] : daysBetween(first, last));
 	const byDay = $derived(new Map(readings.map((row) => [row.date, row])));
+	const assessed = (date: string) => {
+		const row = byDay.get(date);
+		return row !== undefined && row.items_grouping_eligible > 0 ? row : null;
+	};
 	const totals = $derived(summarizeGrouping(readings));
 	const packed = $derived(answer !== 'pending' && 'lostDays' in answer ? answer : null);
 	const lost = $derived(new Set(packed?.lostDays ?? []));
 	const setAside = $derived(Object.values(packed?.setAside ?? {}).reduce((sum, value) => sum + value, 0));
-	const values = $derived(dates.map((date) => {
-		const row = byDay.get(date);
-		return row === undefined || row.items_grouping_eligible === 0 ? null : row.items_folded;
-	}));
+	const values = $derived(dates.map((date) => assessed(date)?.items_folded ?? null));
+	const setupChange = 'First recorded day with a different grouping setup';
 	const rule = $derived({
 		note: null,
 		changes: readings.flatMap((row, i) => i > 0 && groupingSetup(row) !== groupingSetup(readings[i - 1])
-			? [{ date: row.date, kind: 'settings' as const, words: 'Different grouping setup first observed' }]
+			? [{ date: row.date, kind: 'settings' as const, words: setupChange }]
 			: [])
 	});
 	const geometry = $derived(dateSeries([{
@@ -53,10 +55,10 @@
 			{ label: 'Articles folded', swatch: 'var(--chart-measure)', values, format: count },
 			{ label: 'Published', swatch: null, values: dates.map((day) => byDay.get(day)?.items_published ?? null), format: count },
 			{ label: 'Assessed', swatch: null, values: dates.map((day) => byDay.get(day)?.items_grouping_eligible ?? null), format: count },
-			{ label: 'Groups with folds', swatch: null, values: dates.map((day) => byDay.get(day)?.groups_with_folds ?? null), format: count },
+			{ label: 'Groups with folds', swatch: null, values: dates.map((day) => assessed(day)?.groups_with_folds ?? null), format: count },
 			{ label: 'Largest group', swatch: null, values: dates.map((day) => {
-				const row = byDay.get(day);
-				return row === undefined ? null : row.largest_group_size || 'No group';
+				const row = assessed(day);
+				return row === null ? null : row.largest_group_size || 'No group';
 			}), format: count }
 		],
 		notMeasured: 'No observation',
@@ -67,7 +69,9 @@
 			if (row?.items_grouping_eligible === 0) return 'No articles assessed';
 			return null;
 		}),
-		events: { lines: geometry?.readout.events ?? dates.map(() => []) }
+		events: { lines: dates.map((day) => rule.changes.some((change) => change.date === day)
+			? [{ label: 'Grouping setup', value: setupChange, swatch: 'var(--color-text-tertiary)' }]
+			: []) }
 	}));
 	const empty = $derived.by(() => {
 		if (answer === 'pending') return emptyState('loading');
@@ -91,7 +95,7 @@
 {#if totals.share !== null}
 	<p data-lede data-grouping-total>{count(totals.folded)} of {count(totals.assessed)} assessed articles folded
 		({formatNumber(totals.share * 100, numberFormat, { si: false })}%).</p>
-	<p data-comparison="folded articles out of assessed articles">Each column counts articles folded that UTC day.</p>
+	<p data-comparison="folded articles against assessed articles">Each column counts articles folded that UTC day.</p>
 {/if}
 {#if range !== null && answer !== 'pending'}
 	<p data-grouping-coverage>{count(readings.length)} of {count(range.asked)} dates with observations
@@ -115,6 +119,9 @@
 			{#if setAside} {count(setAside)} record files were set aside unread. {/if}
 		</p>
 	{/if}
+{/if}
+{#if rule.changes.length && geometry !== null}
+	<p data-record-note>Dashed line: {setupChange}.</p>
 {/if}
 <div use:observeWidth={(width) => (measured = width)}>
 	<DateSeries {geometry} {readout} {empty} name="merged-stories" label="Articles folded by UTC date"
