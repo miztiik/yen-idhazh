@@ -15,7 +15,6 @@ from idhazh.contracts.file_envelope import HOST_FINGERPRINT_PRODUCER, WriterIden
 from idhazh.contracts.host_fingerprint import HostHardwareRow
 from idhazh.publication_paths import IntegrityError, safe_file
 from idhazh.telemetry import machine_api, machine_evidence
-from idhazh.telemetry.host_control import enabled
 
 _CLI = "services/host-fingerprints/src/index.ts"
 
@@ -82,7 +81,7 @@ def file_opening(
     date: str, writer: WriterIdentity, state: Path,
     settings: config.Settings | config.GardenerSettings, ask_placement: bool = True,
 ) -> tuple[HostHardwareRow | None, list[Path]]:
-    if not enabled(settings.app.observability) or not settings.app.observability.host_fingerprint:
+    if not settings.app.observability.host_fingerprint:
         return None, []
     try:
         reading = _capture(date, writer, settings, ask_placement=ask_placement)

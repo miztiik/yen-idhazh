@@ -2,10 +2,6 @@ name: Machine APIs runtime
 description: Prepare the existing machine-only listener for this runner's measured commands.
 
 inputs:
-  mode:
-    description: The caller's resolved host telemetry mode.
-    required: false
-    default: 'typescript'
   date:
     description: Default UTC accounting day for the caller's measured command.
     required: false
@@ -29,19 +25,18 @@ runs:
   using: composite
   steps:
     - uses: oven-sh/setup-bun@v2
-      if: inputs.mode != 'off' && inputs.publication_runtime_ready != 'true'
+      if: inputs.publication_runtime_ready != 'true'
       with:
         bun-version: '1.3.13'
 
     - name: Prepare the locked machine listener
-      if: inputs.mode != 'off'
       shell: bash
       working-directory: ${{ github.workspace }}/${{ inputs.checkout_path }}
       env:
         PUBLICATION_RUNTIME_READY: ${{ inputs.publication_runtime_ready }}
       run: |
         set -euo pipefail
-        packages=(services/serve-pipeline-apis services/host-fingerprints services/host-probes)
+        packages=(services/serve-pipeline-apis services/host-fingerprints services/task-performance services/host-probes)
         if [ "$PUBLICATION_RUNTIME_READY" != true ]; then
           packages=(packages/common-contracts packages/ledger-file-writer "${packages[@]}")
         fi
@@ -54,20 +49,15 @@ runs:
       if: inputs.pipeline != '' || inputs.date != ''
       shell: bash
       env:
-        MODE: ${{ inputs.mode }}
         ACCOUNTING_DAY: ${{ inputs.date }}
         PIPELINE: ${{ inputs.pipeline }}
         TASK_SHARD: ${{ inputs.shard }}
       run: |
         set -euo pipefail
-        if [ "$MODE" = off ]; then
-          echo "IDHAZH_MACHINE_APIS_READY=false" >> "$GITHUB_ENV"
-        else
-          : "${PIPELINE:?A measured command requires a pipeline name}"
-          {
-            echo "IDHAZH_MACHINE_APIS_READY=true"
-            echo "IDHAZH_MACHINE_ACCOUNTING_DAY=$ACCOUNTING_DAY"
-            echo "IDHAZH_MACHINE_PIPELINE=$PIPELINE"
-            echo "IDHAZH_MACHINE_SHARD=$TASK_SHARD"
-          } >> "$GITHUB_ENV"
-        fi
+        : "${PIPELINE:?A measured command requires a pipeline name}"
+        {
+          echo "IDHAZH_MACHINE_APIS_READY=true"
+          echo "IDHAZH_MACHINE_ACCOUNTING_DAY=$ACCOUNTING_DAY"
+          echo "IDHAZH_MACHINE_PIPELINE=$PIPELINE"
+          echo "IDHAZH_MACHINE_SHARD=$TASK_SHARD"
+        } >> "$GITHUB_ENV"

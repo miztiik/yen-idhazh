@@ -1073,7 +1073,6 @@ def test_the_item_health_census_is_not_switchable() -> None:
         "evaluation_enabled",
         "tracing_enabled",
         "host_fingerprint",
-        "host_telemetry_enabled",
         "memory_profiling_enabled",
         "host_fingerprint_frequency_enabled",
         "host_fingerprint_placement_enabled",
@@ -1086,6 +1085,19 @@ def test_the_host_fingerprint_placement_switch_refuses_anything_but_a_boolean() 
             ObservabilityConfig.model_validate(
                 {"host_fingerprint_placement_enabled": invalid}
             )
+
+
+def test_an_old_master_switch_does_not_disable_individual_instruments() -> None:
+    old_config = {
+        "version": "2026-12-02",
+        "models_file": "models/test.json",
+        "observability": {"host_telemetry_enabled": False, "memory_profiling_enabled": False},
+    }
+    old = AppConfig.model_validate(old_config)
+    assert old.observability.host_fingerprint
+    assert not old.observability.memory_profiling_enabled
+    with pytest.raises(ValidationError, match="extra_forbidden"):
+        AppConfig.model_validate({**old_config, "version": AppConfig.schema_version()})
 
 
 def test_a_sample_rate_of_zero_is_refused_because_the_toggle_already_says_off() -> None:

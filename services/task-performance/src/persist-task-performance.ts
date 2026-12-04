@@ -16,7 +16,7 @@ import type { TaskPerformanceExecution, TaskPerformanceSettings } from "./config
 const TASK_LEDGER = "task-performance";
 const HOST_LEDGER = "host-fingerprint";
 // This producer is part of the shared writer's work-unit identity.
-const PRODUCER = "host-probes";
+export const TASK_PERFORMANCE_PRODUCER = "host-probes";
 const taskContract = { schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION };
 const legacyTaskContract = { schema: LegacyTaskPerformanceRowSchema, schemaVersion: LEGACY_TASK_PERFORMANCE_VERSION };
 const generationTaskContract = { schema: GenerationTaskPerformanceRowSchema, schemaVersion: GENERATION_TASK_PERFORMANCE_VERSION };
@@ -28,13 +28,12 @@ const registrySchema = z.object({ families: z.array(z.object({
 
 export type TaskPerformanceRecordingOptions = {
   outputRoot: string;
-  registryPath?: string | URL;
+  registryPath: string | URL;
   execution: TaskPerformanceExecution;
   settings: TaskPerformanceSettings;
 };
 export type TaskPerformanceRecorded = { status: "written"; row: StoredTaskPerformanceRow; files: [PersistedLedgerFile] };
 export type TaskPerformanceResult = TaskPerformanceRecorded
-  | { status: "disabled"; reason: "configured_off"; row: null; files: [] }
   | { status: "skipped"; reason: "ledger_not_active"; row: null; files: [] };
 export type TaskPerformanceWriter = Pick<WriterIdentity, "run_id" | "attempt" | "shard" | "git_sha">
   & Pick<CurrentTaskPerformanceRow, "pipeline_name" | "task_name">;
@@ -78,7 +77,7 @@ async function findRecordedTask(
     if (recorded !== undefined || file.rows.length !== 1 || held?.row.date !== row.date) {
       throw new Error("A task attempt must have exactly one recorded row");
     }
-    if (identity.producer !== PRODUCER || identity.job !== null || identity.git_sha !== writer.git_sha
+    if (identity.producer !== TASK_PERFORMANCE_PRODUCER || identity.job !== null || identity.git_sha !== writer.git_sha
       || taskEvidence(held.row) !== taskEvidence(row)) {
       throw new TaskPerformanceRequestError(409, "Task performance was already recorded with different evidence");
     }
@@ -107,7 +106,7 @@ async function verifyHostCapture(
 export function createTaskPerformanceRecorder(options: TaskPerformanceRecordingOptions) {
   const execution = TaskPerformanceExecutionSchema.parse(options.execution);
   const outputRoot = resolve(z.string().min(1).parse(options.outputRoot));
-  const registryPath = options.registryPath ?? new URL("../../../config/ledgers.json", import.meta.url);
+  const { registryPath } = options;
   const { observability, ledger: ledgerSettings } = options.settings;
   const pending = new Map<string, Promise<void>>();
   let closing = false;
@@ -125,7 +124,7 @@ export function createTaskPerformanceRecorder(options: TaskPerformanceRecordingO
     }
     const result = await persistLedger({
       ledger: TASK_LEDGER, rowContract: taskContract, outputRoot, registryEntry, ledgerSettings,
-      writerContext: { ...writer, job: null, producer: PRODUCER },
+      writerContext: { ...writer, job: null, producer: TASK_PERFORMANCE_PRODUCER },
       period: { tier: "raw", covers: row.date }, rows: [row],
     });
     const receipt = result.files[0];
@@ -142,9 +141,6 @@ export function createTaskPerformanceRecorder(options: TaskPerformanceRecordingO
         || execution.pipeline_name !== writer.pipeline_name || execution.shard !== writer.shard
         || execution.git_sha !== writer.git_sha || !execution.accounting_days.includes(row.date)) {
         throw new TaskPerformanceRequestError(403, "Task performance does not match the launched execution");
-      }
-      if (!observability.host_telemetry_enabled) {
-        return { status: "disabled", reason: "configured_off", row: null, files: [] };
       }
       if (!observability.memory_profiling_enabled
         && (row.machine_memory_available_min_kib !== null || row.worker_rss_peak_kib !== null)) {

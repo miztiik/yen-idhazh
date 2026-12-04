@@ -6,6 +6,7 @@
   "description": "Reusable local listener, owned-child lifetime and validated evidence envelopes. Native API packages assemble their own operations. Hono and Zod support hosting and validation; no published-site bytes.",
   "exports": {
     "./app": "./src/create-api-app.ts",
+    "./operator-command": "./src/read-operator-command.ts",
     "./settings": "./src/load-settings.ts",
     "./startup": "./src/api-startup.ts",
     "./supervisor": "./src/supervise-api-task.ts",

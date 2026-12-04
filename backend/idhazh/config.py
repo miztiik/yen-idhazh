@@ -326,7 +326,7 @@ def load(config_dir: Path = DEFAULT_CONFIG_DIR, *, models_file: str | None = Non
         watchlist=settings.watchlist,
         collect=settings.app.collect,
     )
-    from idhazh.telemetry.host_control import memory_override
+    from idhazh.telemetry.memory_control import memory_override
 
     return with_memory_profiling_override(settings, memory_override())
 
@@ -447,7 +447,7 @@ def load_gardener(config_dir: Path = DEFAULT_CONFIG_DIR) -> GardenerSettings:
     tasks = _declarations(config_dir, gardener.task_names)
     app = AppConfig.from_json((config_dir / _FILES[0]).read_text(encoding="utf-8"))
     ledgers = _read_ledgers((config_dir / "ledgers.json").read_text(encoding="utf-8"))
-    from idhazh.telemetry.host_control import memory_override
+    from idhazh.telemetry.memory_control import memory_override
 
     override = memory_override()
     if override is not None:

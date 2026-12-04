@@ -107,7 +107,6 @@ def test_telemetry_proof_shards_pack_eligible_days_and_leave_current_receipts_ra
     event.write_text('{"inputs":{"telemetry_proof":"true","force":"false"}}', encoding="ascii")
     monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
-    monkeypatch.setenv("IDHAZH_HOST_TELEMETRY_MODE", "off")
     settings = config.load_gardener(root)
     state = tmp_path / "state"
     day, current = "2026-11-24", "2026-11-26"

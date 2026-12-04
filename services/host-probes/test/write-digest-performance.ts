@@ -2,11 +2,13 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { loadConfig, loadTaskPerformanceSettings, TaskPerformanceExecutionSchema } from "../src/config";
+import { loadTaskPerformanceSettings, TaskPerformanceExecutionSchema } from "@idhazh/task-performance/config";
 import {
-  createSampleHandler, RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceResponseSchema,
-  RecordTaskPerformanceRequestSchema, START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH,
-} from "../src/api/server";
+  RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceResponseSchema, RecordTaskPerformanceRequestSchema,
+} from "@idhazh/task-performance/api";
+import { mountTaskPerformance } from "../src/api/mount-task-performance";
+import { createSampleHandler, START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "../src/api/server";
+import { configureJobProfiles, loadConfig } from "../src/config";
 import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "../src/api/task-command-schema";
 import { summarizeClosedTaskProfile } from "../src/task-profile/summarize-closed-profile";
 
@@ -32,14 +34,18 @@ const stat = (cpu: number) => {
 };
 await Bun.write(join(worker, "stat"), stat(2));
 await Bun.write(join(procRoot, "stat"), "cpu 2 0 2 2 0 0 0 0 0 0\n");
-const handler = createSampleHandler(probes, { platform: "linux", procRoot }, undefined, undefined, {
-  outputRoot: input.private_root, execution: input.execution,
-  settings: await loadTaskPerformanceSettings(),
+const settings = await loadTaskPerformanceSettings(new URL("../../../config/idhazh.json", import.meta.url));
+const handler = createSampleHandler(configureJobProfiles(probes, settings.observability.memory_profiling_enabled),
+  { platform: "linux", procRoot });
+const recorder = mountTaskPerformance(probes.max_request_body_bytes, {
+  outputRoot: input.private_root, execution: input.execution, settings,
+  registryPath: new URL("../../../config/ledgers.json", import.meta.url),
 });
 async function call<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T> {
-  const reply = await handler(new Request(`http://localhost${path}`, {
+  const request = new Request(`http://localhost${path}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  }));
+  });
+  const reply = await (path === RECORD_TASK_PERFORMANCE_PATH ? recorder.fetch(request) : handler(request));
   if (!reply.ok) throw new Error(`Native ${path} returned ${reply.status}: ${await reply.text()}`);
   return schema.parse(await reply.json());
 }
@@ -68,5 +74,5 @@ try {
     console.log(JSON.stringify(written));
   }
 } finally {
-  await handler.close();
+  await Promise.all([handler.close(), recorder.close()]);
 }

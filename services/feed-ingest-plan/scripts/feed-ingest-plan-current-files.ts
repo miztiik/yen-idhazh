@@ -1,7 +1,9 @@
 /** Which completed files remain recoverable even when another producer fails? */
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { PlannerSavedResponseSchema } from "@idhazh/common-contracts";
+import { CurrentTaskPerformanceRowSchema, PlannerSavedResponseSchema } from "@idhazh/common-contracts";
+import { RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
 import { ServiceSettingsSchema } from "../src/config/service-settings";
 import { PlanResponseSchema } from "../src/api/plan-response.schema";
 import { verifyWorkflowHostRequest, WorkflowHostFingerprintSchema } from "./feed-ingest-plan-host-fingerprint";
@@ -9,6 +11,7 @@ import { ExecutionIdentitySchema, readMetadataRegistrations, verifyMetadataFile 
 import type { ExecutionIdentity, MetadataRegistrations } from "./feed-ingest-plan-metadata";
 import { verifyHostFingerprint } from "./feed-ingest-plan-host-verification";
 import { plannerReceiptsForDelivery, verifyPlanningCompletion } from "./feed-ingest-plan-verification";
+import { PLANNER_TASK_RECEIPT } from "./workflow-plan-task";
 
 export async function readWorkflowDeliveryContext(input: {
   root: string; directory: string; runNumber: string; attempt: number; gitSha: string; job: string;
@@ -31,14 +34,36 @@ export async function collectWorkflowFiles(input: {
   const paths: string[] = [];
   const failures: unknown[] = [];
   let response: ReturnType<typeof PlanResponseSchema.parse> | undefined;
+  let hostUnitId: string | null = null;
   const hostFile = Bun.file(join(input.directory, "host-fingerprint.json"));
   if (await hostFile.exists()) {
     try {
       const evidence = WorkflowHostFingerprintSchema.parse(await hostFile.json());
       verifyWorkflowHostRequest(evidence.host_request, input.identity);
-      if (evidence.host.status === "recorded") paths.push(...await verifyHostFingerprint(stateRoot,
-        { ...evidence.host, status: "written" }, input.registrations, input.identity));
-      else if (evidence.host.status === "failed") throw new Error(evidence.host.reason);
+      if (evidence.host.status === "recorded") {
+        paths.push(...await verifyHostFingerprint(stateRoot,
+          { ...evidence.host, status: "written" }, input.registrations, input.identity));
+        hostUnitId = evidence.host.files[0]?.unit_id ?? null;
+      } else if (evidence.host.status === "failed") throw new Error(evidence.host.reason);
+    } catch (error) { failures.push(error); }
+  }
+  const performance = Bun.file(join(input.directory, PLANNER_TASK_RECEIPT));
+  if (await performance.exists()) {
+    try {
+      const evidence = RecordTaskPerformanceResponseSchema.parse(await performance.json());
+      if (evidence.status === "written") {
+        const [file] = evidence.files;
+        const actual = await verifyMetadataFile(stateRoot, file.path, input.registrations, input.identity);
+        if (actual.ledger !== "task-performance" || actual.envelope.file_id !== file.file_id
+          || !("unit_id" in actual.envelope) || actual.envelope.unit_id !== file.unit_id
+          || actual.envelope.covers !== file.covers || actual.content_sha256 !== file.content_sha256
+          || actual.row_count !== file.row_count
+          || evidence.row.host_unit_id !== hostUnitId
+          || !isDeepStrictEqual(actual.rows, [CurrentTaskPerformanceRowSchema.parse(evidence.row)])) {
+          throw new Error("Task Performance receipt differs from the completed Parquet");
+        }
+        paths.push(file.path);
+      }
     } catch (error) { failures.push(error); }
   }
   const result = Bun.file(join(input.directory, "response.json"));

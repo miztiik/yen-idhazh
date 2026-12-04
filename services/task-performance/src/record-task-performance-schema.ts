@@ -89,6 +89,5 @@ const writtenRow = z.strictObject({
 
 export const RecordTaskPerformanceResponseSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("written"), row: writtenRow, files: z.tuple([PersistedLedgerFileSchema]) }),
-  z.strictObject({ status: z.literal("disabled"), reason: z.literal("configured_off"), row: z.null(), files: z.tuple([]) }),
   z.strictObject({ status: z.literal("skipped"), reason: z.literal("ledger_not_active"), row: z.null(), files: z.tuple([]) }),
 ]);

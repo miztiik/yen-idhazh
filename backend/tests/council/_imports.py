@@ -138,7 +138,7 @@ MODULE_NAMES = (
     "idhazh.telemetry.census",
     "idhazh.telemetry.events",
     "idhazh.telemetry.host",
-    "idhazh.telemetry.host_control",
+    "idhazh.telemetry.memory_control",
     "idhazh.telemetry.machine_api",
     "idhazh.telemetry.machine_evidence",
     "idhazh.telemetry.sinks",

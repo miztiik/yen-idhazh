@@ -202,7 +202,6 @@ def test_native_digest_work_and_serving_land_together_without_widening_authority
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
 ) -> None:
     quiet_git(tmp_path, monkeypatch)
-    monkeypatch.setenv("IDHAZH_HOST_TELEMETRY_MODE", "typescript")
     monkeypatch.setenv("GITHUB_JOB", "work")
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
     monkeypatch.delenv(machine_api.ORIGIN_ENV, raising=False)
@@ -335,7 +334,6 @@ def test_an_opening_only_assemble_can_publish_without_a_digest_plan(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     quiet_git(tmp_path, monkeypatch)
-    monkeypatch.setenv("IDHAZH_HOST_TELEMETRY_MODE", "typescript")
     origin, repo = an_origin(tmp_path, {
         "config/push-retry.json": (CONFIG_DIR / "push-retry.json").read_text(encoding="utf-8"),
     })

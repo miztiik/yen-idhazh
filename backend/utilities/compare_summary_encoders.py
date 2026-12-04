@@ -285,14 +285,11 @@ def stage_score(args: argparse.Namespace) -> None:
     from idhazh.contracts.base import ServerJob
     from idhazh.stages import common
     from idhazh.telemetry import machine_api, machine_evidence, native_capture, task_probe
-    from idhazh.telemetry.host_control import memory_override, mode
+    from idhazh.telemetry.memory_control import memory_override
     from utilities.encoder_host_record import stage_local_host
 
     host_settings = config.with_memory_profiling_override(config.load(), memory_override())
-    selected = mode(host_settings.app.observability)
-    memory = selected != "off" and (
-        host_settings.app.observability.memory_profiling_enabled
-    )
+    memory = host_settings.app.observability.memory_profiling_enabled
     date = args.date
     execution = args.execution or os.environ.get("GITHUB_RUN_ID")
     commit = args.commit or os.environ.get("GITHUB_SHA")
@@ -300,7 +297,7 @@ def stage_score(args: argparse.Namespace) -> None:
     def score() -> bool:
         return _score(args, memory_profiling_enabled=memory)
 
-    if not execution or not commit or selected == "off":
+    if not execution or not commit:
         score()
         return
     run_id = f"{date}-{execution}"
