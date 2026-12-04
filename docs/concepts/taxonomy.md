@@ -193,12 +193,10 @@ climate desk and lens (11), and four more nobody has built yet. Roughly one
 article in five had been filed on a desk that named nothing about it, mostly
 absorbed by `business-economy` as a shrug.
 
-**They are drafts until they have a feed.** Their `status` is separate from the
-collection floor: a draft needs neither feeds nor a floor entry, while an active
-desk with feeds must have `collect.vertical_feed_floors` for that id. The config
-loader refuses an active desk that has feeds without its floor, and no floor is
-required for a desk with no feed declared. Promotion is a person adding feeds,
-the matching floor and flipping the status word.
+The two desks are active and the climate lens remains a draft. A desk's status
+is separate from its collection floor: an active desk with feeds must have an
+entry in `collect.vertical_feed_floors`, while a draft needs none. The config
+loader refuses an active desk with feeds and no floor.
 
 **The eight tie-breaks below are the interesting part, and every one of them came
 from a labeller who hit it and could not resolve it from the definitions alone.**
@@ -296,6 +294,11 @@ tombstoned `source_id` that stops resolving shows its slug rather than
 relabelling the item.
 
 ## Design rationale
+
+**A new desk needs enough feeds to avoid becoming a one-source page.** Science
+and climate use a feed floor of 6, matching the existing per-desk daily floor.
+The source catalog added 39 feeds on 2026-12-04: science moved from 0 to 6 feeds
+and can plan, while climate moved from 0 to 1 and stays silent until it reaches 6.
 
 **The closed enum was a second copy of the vocabulary, and it was the expensive
 one.** `LensId` and `EventType` were `StrEnum`s until 2026-09-12, which made the
