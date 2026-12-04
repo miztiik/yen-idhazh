@@ -616,8 +616,8 @@ class AppearanceConfig(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "additive; absent archive controls and console_style blocks/leaves use "
-                "declared defaults, including measurement, memory scale, Operations, "
-                "judge draw and outcome colors, and summary context colors; "
+                "declared defaults, including measurement, published count, memory scale, "
+                "Operations, judge draw and outcome colors, and summary context colors; "
                 "absent story comparison color and reader_palette settings use declared defaults; "
                 "style arrays replace whole; numeric console frame "
                 "maxima retain their caps and null selects the full window; "
@@ -627,6 +627,11 @@ class AppearanceConfig(Contract):
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-04",
+            change="Add separate light and dark colors for Console published counts.",
+            why="Older appearance files inherit the colors without changing chart data.",
+        ),
         ChangelogEntry(
             version="2026-11-30",
             change="Add theme colors for summary context, agreed UNCLEAR, and split judge answers.",
@@ -641,11 +646,6 @@ class AppearanceConfig(Contract):
             version="2026-11-27",
             change="Add theme fills for ordinary and signed story comparisons.",
             why="Older appearance files inherit the reader fills without changing chart data.",
-        ),
-        ChangelogEntry(
-            version="2026-11-26",
-            change="Set separate light and dark status colors for Operations marks.",
-            why="Older settings inherit the new colors without changing existing charts.",
         ),
         ChangelogEntry(
             version="2026-09-30",

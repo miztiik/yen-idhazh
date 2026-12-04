@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-04
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -39,8 +39,11 @@ timing stack, failure stack and article inspection, or a reported capacity
 across Hardware windows. Use labels beside the fills, surface-coloured separators
 at stack joins and focus outlines against the surface rather than the fill.
 Distinct quantities and hardware groups use category colours; the axis paint
-is not a category fill. Absence keeps its reserved neutral. Green, amber and
-red express a declared status, not an ordinary measured length or count.
+is not a category fill. Absence keeps its reserved neutral. Status green,
+amber and red belong to verdicts, not ordinary measured lengths or counts.
+The sea green `--chart-published` role marks what reached the edition, not
+whether a run succeeded. It serves the At a glance cards, daily chart-type
+Published bars and Run health Published bars, with matching keys where shown.
 The [available-memory scale](console-design/the-mark-shapes-a-panel-may-reach-for.md#a-mark-with-two-named-ends-is-not-a-range-mark-and-it-says-which-end-is-which)
 uses a separate, labelled dark-red-to-green scale for one continuous quantity,
 not status categories. Summary prompt use and room use their own green and
@@ -54,6 +57,7 @@ retain their own roles.
 | `--band-*` | Confidence expressed as readable text |
 | `--fill-*` | The same status meanings expressed as filled marks |
 | `--chart-measure` | Ordinary measured marks, regardless of subject |
+| `--chart-published` | Published counts, not a success verdict |
 | `--chart-*` | Distinguishable categories, not good/bad verdicts |
 | `--movement-*` | Whether a change improved or worsened a measure |
 | `--source-swatch-*` | Source identity fill and paired ink (`-text`), plus the unread/read ring |
