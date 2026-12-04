@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { frame } from '../src/lib/charts/frame';
 import { type FlowGeometry } from '../src/lib/charts/d3/flow';
+import { PUBLISHED_TOKEN } from '../src/lib/charts/theme';
 import { flow } from './support/number-format';
 import { chartFlow, type FlowDay } from '../src/lib/console/pipelines/drawing-flow';
 
@@ -72,7 +73,7 @@ test('a loss sits beside the stage it left on the same count scale', () => {
 });
 
 test('stage colours survive layout and every loss keeps the colour of the stage it left', () => {
-	const tokens = ['--chart-1', '--chart-2', '--chart-3', '--chart-4'];
+	const tokens = ['--chart-flow-reached', '--chart-flow-decisions', '--chart-flow-drafted', PUBLISHED_TOKEN];
 	const wide = diagram(DAYS);
 	expect(wide.nodes.filter((node) => !node.drop).map((node) => node.token)).toEqual(tokens);
 	for (const ribbon of wide.ribbons) {
