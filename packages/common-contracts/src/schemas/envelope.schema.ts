@@ -16,7 +16,7 @@ export const LedgerNameSchema = z.enum([
   "traces", "day-metrics", "digest-fragments",
   "gardener", "run-plan", "run-shards", "council-run-records",
   "discovered-articles", "selected-articles", "rejected-articles", "feed-health-state", "plan-runs",
-  "pages-publications", "live-telemetry-runs",
+  "pages-publications", "live-telemetry-runs", "story-grouping",
 ]);
 export const TierSchema = z.enum(["raw", "compact"]);
 export const PeriodSchema = z.enum(["daily", "monthly", "yearly"]);

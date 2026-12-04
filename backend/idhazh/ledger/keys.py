@@ -35,6 +35,7 @@ from idhazh.contracts.pages_publication import PagesPublicationRow
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.seen import PublishedRow, SeenRow
+from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.task_performance import TaskPerformanceRow
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.contracts.visual_telemetry import VisualAttemptRow
@@ -174,6 +175,8 @@ PAGES_PUBLICATIONS_KEY: Final = ("date", "workflow_run_id", "workflow_run_attemp
 #: One Live telemetry snapshot record per workflow run attempt on its execution UTC day.
 LIVE_TELEMETRY_RUNS_KEY: Final = ("date", "workflow_run_id", "workflow_run_attempt")
 
+STORY_GROUPING_KEY: Final = ("date",)
+
 # Planning settlement retains each run/attempt before applying these row keys.
 # Dispatch identity stays inside content rather than copying persisted fields.
 #: What makes two eval rows the same measurement. The address says which article,
@@ -268,10 +271,21 @@ ITEM_HEALTH_RULE: Final[Preference] = _item_health_rule
 HOLDOUT_PAIR_RULE: Final[Preference] = _holdout_pair_rule
 
 
+def _story_grouping_rule(later: dict[str, str], kept: dict[str, str]) -> bool:
+    """Keep the newest accepted observation, not the newest workflow attempt."""
+    incoming, existing = int(later["observation_revision"]), int(kept["observation_revision"])
+    if incoming == existing and later != kept:
+        raise ValueError(
+            f"story-grouping {later['date']} has conflicting observations at revision {incoming}"
+        )
+    return incoming > existing
+
+
 _PREFERENCES: Final[dict[tuple[str, ...], Preference]] = {
     FEED_HEALTH_KEY: FEED_HEALTH_RULE,
     ITEM_HEALTH_KEY: ITEM_HEALTH_RULE,
     HOLDOUT_PAIR_KEY: HOLDOUT_PAIR_RULE,
+    STORY_GROUPING_KEY: _story_grouping_rule,
 }
 
 
@@ -326,6 +340,7 @@ _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
     LedgerName.LIVE_TELEMETRY_RUNS: _DoorShape(
         LIVE_TELEMETRY_RUNS_KEY, LiveTelemetryRunRow
     ),
+    LedgerName.STORY_GROUPING: _DoorShape(STORY_GROUPING_KEY, StoryGroupingRow),
 }
 
 

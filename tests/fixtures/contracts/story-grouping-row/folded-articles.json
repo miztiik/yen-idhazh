@@ -1,0 +1,17 @@
+{
+  "version": "2026-12-04",
+  "date": "2026-12-04",
+  "observation_revision": 1,
+  "digest_revision": 2,
+  "digest_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "assembly_git_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "algorithm": "guarded-centroid",
+  "algorithm_version": "2026-12-03",
+  "grouping_config_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "title_vector_status": "built",
+  "items_published": 10,
+  "items_grouping_eligible": 8,
+  "items_folded": 3,
+  "groups_with_folds": 2,
+  "largest_group_size": 3
+}

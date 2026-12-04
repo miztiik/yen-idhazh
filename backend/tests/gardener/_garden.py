@@ -61,6 +61,7 @@ COMMITTED_DECLARATIONS: Final = (
     "compact-item-health.json",
     "compact-published.json",
     "compact-seen.json",
+    "compact-story-grouping.json",
     "compact-summary-quality-evals.json",
     "compact-visual-prunes.json",
     "compact-visual-design-attempts.json",
