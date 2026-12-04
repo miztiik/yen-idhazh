@@ -164,8 +164,10 @@
     "vertical_feed_floors": {
       "ai": 35,
       "business-economy": 21,
+      "climate": 6,
       "energy": 21,
       "india": 21,
+      "science": 6,
       "world": 21
     },
     "watchlist_bonus": 0.5
