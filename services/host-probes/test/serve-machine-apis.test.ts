@@ -14,9 +14,8 @@ import { fixture as fingerprintFixture } from "../../host-fingerprints/test/fixt
 import { createMachineApp } from "../src/api/create-machine-app";
 import { superviseMachineApiTask } from "../src/api/supervise-machine-api-task";
 import { MachineServerEvidenceSchema, readMachineServerEvidence } from "../src/api/create-machine-server-evidence";
-import {
-  RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceResponseSchema, START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH,
-} from "../src/api/server";
+import { RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
+import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "../src/api/server";
 import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "../src/api/task-command-schema";
 import { loadConfig } from "../src/config";
 import { parseProcessStat, readProcessIdentity } from "../src/task-profile/process-stat";

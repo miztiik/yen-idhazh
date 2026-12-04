@@ -64,17 +64,15 @@ test("the private shard receipt seals the named artifacts with counts and one se
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test("the native command does not create shard artifacts when memory or telemetry is off", async () => {
+test("the native command does not create shard artifacts when memory is off", async () => {
   const root = await mkdtemp(join(tmpdir(), "idhazh-shard-memory-off-"));
   const config = await loadConfig();
   try {
-    for (const [mode, memory] of [["typescript", "off"], ["off", "on"]]) {
-      const environment = { IDHAZH_HOST_TELEMETRY_MODE: mode, MEMORY_PROFILING: memory };
-      await runShardMemory("sample", config, root, environment);
-      await runShardMemory("finish", config, root, environment);
-      for (const name of ["rss-samples.jsonl", "python-procs.jsonl", "memory-peak.txt"]) {
-        expect(await Bun.file(join(root, name)).exists()).toBe(false);
-      }
+    const environment = { MEMORY_PROFILING: "off" };
+    await runShardMemory("sample", config, root, environment);
+    await runShardMemory("finish", config, root, environment);
+    for (const name of ["rss-samples.jsonl", "python-procs.jsonl", "memory-peak.txt"]) {
+      expect(await Bun.file(join(root, name)).exists()).toBe(false);
     }
   } finally { await rm(root, { recursive: true, force: true }); }
 });

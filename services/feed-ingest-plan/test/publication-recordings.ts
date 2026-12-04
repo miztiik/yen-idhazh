@@ -9,6 +9,8 @@ import { fixtureGit } from "./fixture-git";
 import { writePlannerOutputRecording } from "./planner-output-recordings";
 import { ServiceSettingsSchema } from "../src/config/service-settings";
 
+export const PUBLICATION_COMMITTER = { name: "Recorded Publisher", email: "publisher@example.test" };
+
 export async function publicationGitRecording() {
   const plan = await recordedPlan();
   try {
@@ -18,9 +20,11 @@ export async function publicationGitRecording() {
     await mkdir(join(repository, "config"), { recursive: true });
     await fixtureGit(plan.directory, ["init", "--bare", "--initial-branch=main", origin]);
     await fixtureGit(repository, ["init", "--initial-branch=main"]);
-    for (const name of ["ledgers.json", "feed-ingest-plan-service.json", "data-delivery.json"]) {
+    for (const name of ["ledgers.json", "feed-ingest-plan-service.json"]) {
       await copyFile(new URL(`../../../config/${name}`, import.meta.url), join(repository, "config", name));
     }
+    await writeFile(join(repository, ".mailmap"),
+      `${PUBLICATION_COMMITTER.name} <${PUBLICATION_COMMITTER.email}> <noreply@github.com>\n`);
     const settingsPath = join(repository, "config", "feed-ingest-plan-service.json");
     const settings = ServiceSettingsSchema.parse(await Bun.file(settingsPath).json());
     const reservation = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
@@ -34,8 +38,8 @@ export async function publicationGitRecording() {
     await writeFile(settingsPath, JSON.stringify(settings));
     const retry = await Bun.file(new URL("../../../config/push-retry.json", import.meta.url)).json();
     await writeFile(join(repository, "config", "push-retry.json"), JSON.stringify(retry));
-    await fixtureGit(repository, ["add", "--", "config/ledgers.json",
-      "config/feed-ingest-plan-service.json", "config/push-retry.json", "config/data-delivery.json",
+    await fixtureGit(repository, ["add", "--", ".mailmap", "config/ledgers.json",
+      "config/feed-ingest-plan-service.json", "config/push-retry.json",
       "config/hono-server.json"]);
     await fixtureGit(repository, ["commit", "-m", "Create generated publication inputs"]);
     await fixtureGit(repository, ["remote", "add", "origin", origin]);

@@ -40,21 +40,6 @@ on:
       article_limit:
         description: 'Plan at most this many articles, best first, for a short test run. Blank plans the full day.'
         default: ''
-      memory_profiling:
-        description: 'OS memory and fault collection; inherit reads shared config'
-        type: choice
-        default: inherit
-        options:
-          - inherit
-          - 'on'
-          - 'off'
-      host_telemetry:
-        description: 'TypeScript host telemetry or off'
-        type: choice
-        default: typescript
-        options:
-          - typescript
-          - 'off'
 
 permissions:
   contents: write
@@ -65,8 +50,6 @@ permissions:
 env:
   # Runner-local health probe; inference uses model_server.base_url from config.
   MODEL_SERVER_PROBE: 'http://127.0.0.1:8080'
-  IDHAZH_HOST_TELEMETRY_MODE: ${{ inputs.host_telemetry || 'typescript' }}
-  MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
 
 jobs:
   plan:
@@ -81,7 +64,6 @@ jobs:
       shard_timeout_minutes: ${{ steps.bounds.outputs.shard_timeout_minutes }}
       faithfulness: ${{ steps.decide.outputs.faithfulness }}
       llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
-      host_telemetry: ${{ steps.host_telemetry.outputs.mode }}
     steps:
       - uses: actions/checkout@v6
 
@@ -93,15 +75,6 @@ jobs:
 
       - name: Install
         run: pip install -e .
-      - name: Resolve host telemetry
-        id: host_telemetry
-        env:
-          REQUESTED: ${{ env.IDHAZH_HOST_TELEMETRY_MODE }}
-        run: |
-          set -euo pipefail
-          MODE=$(python backend/utilities/host_telemetry_control.py "$REQUESTED" --config-root config)
-          echo "IDHAZH_HOST_TELEMETRY_MODE=$MODE" >> "$GITHUB_ENV"
-          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
 
       - id: decide
         env:
@@ -166,13 +139,11 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
-          mode: ${{ env.IDHAZH_HOST_TELEMETRY_MODE }}
           date: ${{ steps.decide.outputs.date }}
           pipeline: digest
 
       # Take the one opening fingerprint before the measured work starts.
       - name: What machine this job drew
-        if: env.IDHAZH_HOST_TELEMETRY_MODE != 'off'
         continue-on-error: true
         run: |
           set -euo pipefail
@@ -190,7 +161,6 @@ jobs:
         env:
           # Pass dispatch input as data, not interpolated shell code.
           DISPATCH_ARTICLE_LIMIT: ${{ inputs.article_limit }}
-          MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
           DISPATCH_SHARDS: ${{ inputs.shards }}
         run: |
           set -euo pipefail
@@ -206,15 +176,10 @@ jobs:
           if [ -n "${DISPATCH_SHARDS:-}" ]; then
             SHARD_ARGS=(--shards "$DISPATCH_SHARDS")
           fi
-          MEMORY_ARGS=()
-          if [ "$MEMORY_PROFILING" != "inherit" ]; then
-            MEMORY_ARGS=(--memory-profiling "$MEMORY_PROFILING")
-          fi
           TASK=(python backend/utilities/digest_publish.py run plan \
             --date "${{ steps.decide.outputs.date }}" \
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
-            "${MEMORY_ARGS[@]}" \
             "${LIMIT[@]}" \
             "${SHARD_ARGS[@]}")
           python backend/utilities/digest_publish.py measure "${TASK[@]}"
@@ -255,7 +220,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  plan-typescript:
+  plan-feed-ingestion:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     # Pages listens for a successful Content refresh, even though only Python drives it.
@@ -266,6 +231,7 @@ jobs:
           persist-credentials: true
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /.mailmap
             /.github/actions/machine-apis/
             /config/
             /packages/common-contracts/
@@ -275,6 +241,7 @@ jobs:
             /services/host-fingerprints/
             /services/host-probes/
             /services/serve-pipeline-apis/
+            /services/task-performance/
             /state/raw/feed-ingest-plan/
             /state/compact/feed-ingest-plan/
             /state/raw/published/
@@ -365,15 +332,6 @@ jobs:
             pip install --index-url https://download.pytorch.org/whl/cpu torch
             pip install -e ".[faithfulness]"
           fi
-      - name: Resolve host telemetry
-        id: host_telemetry
-        env:
-          REQUESTED: ${{ needs.plan.outputs.host_telemetry }}
-        run: |
-          set -euo pipefail
-          MODE=$(python backend/utilities/host_telemetry_control.py "$REQUESTED" --config-root config)
-          echo "IDHAZH_HOST_TELEMETRY_MODE=$MODE" >> "$GITHUB_ENV"
-          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
 
       - uses: actions/download-artifact@v8
         with:
@@ -384,14 +342,12 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
-          mode: ${{ env.IDHAZH_HOST_TELEMETRY_MODE }}
           date: ${{ needs.plan.outputs.date }}
           pipeline: digest
           shard: ${{ matrix.shard }}
 
       # Probe before the model server consumes memory and bandwidth.
       - name: What machine this job drew
-        if: env.IDHAZH_HOST_TELEMETRY_MODE != 'off'
         continue-on-error: true
         run: |
           set -euo pipefail
@@ -418,7 +374,7 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           probe_url: ${{ env.MODEL_SERVER_PROBE }}
           llama_cpp_build: ${{ needs.plan.outputs.llama_cpp_build }}
-          observe_serving: ${{ env.IDHAZH_HOST_TELEMETRY_MODE != 'off' }}
+          observe_serving: 'true'
 
       # Verify each server's template, prefix cache, grammar, architecture and window.
       # A healthy endpoint alone does not prove the configured model entry is correct.
@@ -435,7 +391,7 @@ jobs:
 
       # Record host, runtime and weights even if the shard fails.
       - name: What this runner is
-        if: always() && env.IDHAZH_HOST_TELEMETRY_MODE != 'off'
+        if: always()
         env:
           LLAMA_CPP_BUILD: ${{ needs.plan.outputs.llama_cpp_build }}
           MODEL_PATH: ${{ steps.model_server.outputs.weights_path }}
@@ -449,7 +405,6 @@ jobs:
           sha256sum "${MODEL_PATH}" || true
 
       - name: Start TypeScript shard memory
-        if: env.IDHAZH_HOST_TELEMETRY_MODE == 'typescript'
         continue-on-error: true
         run: python3 -m utilities.start_shard_memory
 
@@ -457,16 +412,11 @@ jobs:
       - name: Work the shard
         env:
           LLAMA_CPP_BUILD: ${{ needs.plan.outputs.llama_cpp_build }}
-          MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
           MODEL_SERVER_OUTCOME: ${{ steps.model_server.outcome }}
         run: |
           set -euo pipefail
-          MEMORY_ARGS=()
-          if [ "$MEMORY_PROFILING" != "inherit" ]; then
-            MEMORY_ARGS=(--memory-profiling "$MEMORY_PROFILING")
-          fi
           SERVER_ARGS=()
-          RESOLVED=$(python3 backend/utilities/memory_profiling_control.py "$MEMORY_PROFILING")
+          RESOLVED=$(python3 backend/utilities/memory_profiling_control.py inherit)
           if [ "$RESOLVED" = "on" ] && [ "$MODEL_SERVER_OUTCOME" = "success" ]; then
             SERVER_ARGS=(--server-pid "$(cat llama-server.pid)")
           fi
@@ -476,7 +426,6 @@ jobs:
             --commit "${{ github.sha }}" \
             --shard ${{ matrix.shard }} \
             --shards ${{ needs.plan.outputs.shards }} \
-            "${MEMORY_ARGS[@]}" \
             "${SERVER_ARGS[@]}" \
             ${{ needs.plan.outputs.faithfulness == 'false' && '--no-faithfulness' || '' }})
           python backend/utilities/digest_publish.py measure "${TASK[@]}"
@@ -506,10 +455,9 @@ jobs:
             --shards ${{ needs.plan.outputs.shards }}
 
       - name: What the server counted
-        if: always() && env.IDHAZH_HOST_TELEMETRY_MODE != 'off'
+        if: always()
         continue-on-error: true
         env:
-          MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
           MODEL_OUTCOME: ${{ steps.model_server.outcome }}
           RUNTIME_OUTCOME: ${{ steps.model_server.outcome == 'success' && steps.prove_model.outcome || steps.model_server.outcome }}
         run: |
@@ -534,7 +482,7 @@ jobs:
           fi
 
       - name: Finish TypeScript shard memory
-        if: always() && env.IDHAZH_HOST_TELEMETRY_MODE == 'typescript'
+        if: always()
         continue-on-error: true
         run: |
           bun run --no-install services/host-probes/src/index.ts --finish-shard-memory
@@ -593,7 +541,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload host measurements
-        if: always() && env.IDHAZH_HOST_TELEMETRY_MODE != 'off'
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: host-measurements-${{ matrix.shard }}
@@ -655,15 +603,6 @@ jobs:
 
       - name: Install
         run: pip install -e .
-      - name: Resolve host telemetry
-        id: host_telemetry
-        env:
-          REQUESTED: ${{ needs.plan.outputs.host_telemetry }}
-        run: |
-          set -euo pipefail
-          MODE=$(python backend/utilities/host_telemetry_control.py "$REQUESTED" --config-root config)
-          echo "IDHAZH_HOST_TELEMETRY_MODE=$MODE" >> "$GITHUB_ENV"
-          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
 
       - uses: actions/download-artifact@v8
         with:
@@ -674,7 +613,6 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
-          mode: ${{ env.IDHAZH_HOST_TELEMETRY_MODE }}
           date: ${{ needs.plan.outputs.date }}
           pipeline: digest
           publication_runtime_ready: 'true'
@@ -682,7 +620,6 @@ jobs:
       # Before the embeddings and the site build, which want the runner the
       # bandwidth reading wants.
       - name: What machine this job drew
-        if: env.IDHAZH_HOST_TELEMETRY_MODE != 'off'
         continue-on-error: true
         run: |
           set -euo pipefail
@@ -701,19 +638,12 @@ jobs:
           path: backend/var/run/${{ needs.plan.outputs.date }}/items/
 
       - name: Assemble and publish
-        env:
-          MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
         run: |
           set -euo pipefail
-          MEMORY_ARGS=()
-          if [ "$MEMORY_PROFILING" != "inherit" ]; then
-            MEMORY_ARGS=(--memory-profiling "$MEMORY_PROFILING")
-          fi
           TASK=(python backend/utilities/digest_publish.py run assemble \
             --date "${{ needs.plan.outputs.date }}" \
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
-            "${MEMORY_ARGS[@]}" \
             --runner ubuntu-latest)
           python backend/utilities/digest_publish.py measure "${TASK[@]}"
 

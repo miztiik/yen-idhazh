@@ -15,7 +15,6 @@ from idhazh.atomic_write import write_atomic
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.host_fingerprint import HostHardwareRow
 from idhazh.telemetry import native_capture
-from idhazh.telemetry.host_control import MODE_ENV
 from utilities.compare_summary_encoders import (
     read_config,
     select_encoders,
@@ -142,7 +141,6 @@ def test_render_saved_readings_leaves_the_measurement_and_manifest_unchanged(
 def test_local_artifact_keeps_only_this_scores_completed_native_capture(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv(MODE_ENV, "typescript")
     settings = config.load()
     day = "2026-11-26"
     revision = "a" * 40

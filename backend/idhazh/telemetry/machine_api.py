@@ -59,8 +59,8 @@ class Written(Model):
 
 
 class NotWritten(Model):
-    status: Literal["disabled", "skipped"]
-    reason: Literal["configured_off", "ledger_not_active"]
+    status: Literal["skipped"]
+    reason: Literal["ledger_not_active"]
     row: None
     files: tuple[()]
 

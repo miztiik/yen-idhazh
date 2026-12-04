@@ -14,11 +14,13 @@ import { FingerprintResponseSchema } from "@idhazh/host-fingerprints/response";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
+import { RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
 import { fixture as fingerprintFixture } from "../../host-fingerprints/test/fixture";
 import { createMachineApp } from "../src/api/create-machine-app";
 import type { ProbeEvent } from "../src/api/create-probe-event";
+import { mountTaskPerformance } from "../src/api/mount-task-performance";
+import { serveSamples } from "../src/api/serve-probe-listener";
 import {
-  createSampleHandler, RecordTaskPerformanceResponseSchema, serveSamples,
   SAMPLE_PATH, START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH,
 } from "../src/api/server";
 import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "../src/api/task-command-schema";
@@ -39,12 +41,13 @@ const work = {
 };
 const generation = { server_generation_tokens: 43, server_generation_seconds: 1.25 };
 const settings = {
-  observability: { host_telemetry_enabled: true, memory_profiling_enabled: true },
+  observability: { memory_profiling_enabled: true },
   ledger: { format: "parquet", compression_raw: "snappy", compression_compact: "zstd" },
 } as const;
 
 const options = (outputRoot: string) => ({
   outputRoot, execution: { ...execution, accounting_days: [DAY] }, settings,
+  registryPath: join(root, "config", "ledgers.json"),
 });
 const json = (body: unknown, headers: HeadersInit = {}): RequestInit => ({
   method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body),
@@ -103,15 +106,15 @@ async function writeLegacyServing(outputRoot: string, generationLayout = false) 
   return { request: { date: DAY, writer, measurement }, row, file, pack };
 }
 
-test("the native probe refuses foreign commands and fails closed on damaged evidence", async () => {
+test("Task Performance refuses foreign commands and fails closed on damaged evidence", async () => {
   const outputRoot = await mkdtemp(join(tmpdir(), "idhazh-task-recording-"));
   const config = await loadConfig();
   const events: ProbeEvent[] = [];
-  const diagnostics = { writeEvent: (event: ProbeEvent) => { events.push(event); } };
-  const unconfigured = createSampleHandler(config, { platform: "unsupported" }, undefined, diagnostics);
-  const handler = createSampleHandler(config, { platform: "unsupported" }, undefined, diagnostics, options(outputRoot));
+  const writeEvent = (event: ProbeEvent) => { events.push(event); };
+  const unconfigured = mountTaskPerformance(config.max_request_body_bytes, undefined, writeEvent);
+  const { fetch: handler, close } = mountTaskPerformance(config.max_request_body_bytes, options(outputRoot), writeEvent);
   try {
-    expect((await unconfigured(command(work))).status).toBe(403);
+    expect((await unconfigured.fetch(command(work))).status).toBe(403);
     const refused = [
       command({ ...work, writer: { ...work.writer, producer: "other", job: null } }),
       command({ ...work, outputRoot: "PRIVATE_DESTINATION" }),
@@ -149,46 +152,40 @@ test("the native probe refuses foreign commands and fails closed on damaged evid
     expect(events.at(-1)).toMatchObject({ type: "host_probe_failed", data: { code: "HOST_PROBE_FAILED" } });
     expect(JSON.stringify(events)).not.toMatch(/PRIVATE_|host_unit_id|elapsed_ms|\.parquet/);
   } finally {
-    await Promise.all([unconfigured.close(), handler.close()]);
+    await Promise.all([unconfigured.close(), close()]);
     await rm(outputRoot, { recursive: true, force: true });
   }
 });
 
-test("recording reports master off and paused families; memory off does not disable measured tasks", async () => {
+test("recording respects a paused ledger; memory off still records measured time", async () => {
   const outputRoot = await mkdtemp(join(tmpdir(), "idhazh-task-recording-controls-"));
   const config = await loadConfig();
   const events: ProbeEvent[] = [];
-  const diagnostics = { writeEvent: (event: ProbeEvent) => { events.push(event); } };
+  const writeEvent = (event: ProbeEvent) => { events.push(event); };
   const launch = options(outputRoot);
   const registryPath = join(outputRoot, "paused-registry.json");
   await Bun.write(registryPath, JSON.stringify({ families: [{
     name: "task-performance", lifecycle_status: "paused",
     ledgers: [{ name: "task-performance", grain: "raw-and-compact", prefix: ["task-performance"] }],
   }] }));
-  const disabled = createSampleHandler(config, {}, undefined, diagnostics, {
-    ...launch, settings: { ...settings, observability: { ...settings.observability, host_telemetry_enabled: false } },
-  });
-  const paused = createSampleHandler(config, {}, undefined, diagnostics, { ...launch, registryPath });
-  const memoryOff = createSampleHandler(config, {}, undefined, diagnostics, {
+  const paused = mountTaskPerformance(config.max_request_body_bytes, { ...launch, registryPath }, writeEvent);
+  const memoryOff = mountTaskPerformance(config.max_request_body_bytes, {
     ...launch, settings: { ...settings, observability: { ...settings.observability, memory_profiling_enabled: false } },
-  });
+  }, writeEvent);
   try {
-    expect(await (await disabled(command(work))).json()).toEqual({
-      status: "disabled", reason: "configured_off", row: null, files: [],
-    });
-    expect(await (await paused(command(work))).json()).toEqual({
+    expect(await (await paused.fetch(command(work))).json()).toEqual({
       status: "skipped", reason: "ledger_not_active", row: null, files: [],
     });
     expect(events.map(event => event.data)).toEqual([
-      { operation: "record-task-performance", outcome: "disabled" },
       { operation: "record-task-performance", outcome: "skipped" },
     ]);
     await expect(lstat(join(outputRoot, "raw"))).rejects.toMatchObject({ code: "ENOENT" });
-    expect((await memoryOff(command({ ...work, measurement: { ...work.measurement, worker_rss_peak_kib: 1 } }))).status)
+    expect((await memoryOff.fetch(command({ ...work, measurement: { ...work.measurement, worker_rss_peak_kib: 1 } }))).status)
       .toBe(400);
-    expect((await written(await memoryOff(command(work)))).row.worker_rss_peak_kib).toBeNull();
+    expect((await written(await memoryOff.fetch(command(work)))).row)
+      .toMatchObject({ elapsed_ms: work.measurement.elapsed_ms, worker_rss_peak_kib: null });
   } finally {
-    await Promise.all([disabled.close(), paused.close(), memoryOff.close()]);
+    await Promise.all([paused.close(), memoryOff.close()]);
     await rm(outputRoot, { recursive: true, force: true });
   }
 });
@@ -277,7 +274,8 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
         fingerprint: { config: host.config, settings: host.settings, options: {
           outputRoot, registryPath: join(root, "config", "ledgers.json"), inspection: host.inspection,
         } },
-        probes: { config, recording: launch, context: { platform: "linux", procRoot }, report() {},
+        recording: launch,
+        probes: { config, context: { platform: "linux", procRoot }, report() {},
           diagnostics: { writeEvent() {} } },
       }),
     }));
@@ -328,14 +326,14 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
 
       await composed.stop(true);
       const laterExecution = { ...launch.execution, attempt: execution.attempt + 1 };
-      const later = createSampleHandler(config, {}, undefined, { writeEvent() {} }, { ...launch, execution: laterExecution });
+      const later = mountTaskPerformance(config.max_request_body_bytes, { ...launch, execution: laterExecution }, () => {});
       let higherAttempt;
       try {
         const writer = { ...work.writer, attempt: laterExecution.attempt };
-        expect((await later(command({ ...work, writer, measurement: {
+        expect((await later.fetch(command({ ...work, writer, measurement: {
           ...work.measurement, host_unit_id: fingerprint.files[0].unit_id,
         } }))).status).toBe(400);
-        higherAttempt = await written(await later(command({ ...work, writer, measurement: {
+        higherAttempt = await written(await later.fetch(command({ ...work, writer, measurement: {
           ...work.measurement, elapsed_ms: 20.25,
         } })));
         expect(higherAttempt.files[0].unit_id).toBe(first.files[0].unit_id);

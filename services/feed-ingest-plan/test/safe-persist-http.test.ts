@@ -6,7 +6,6 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext, PLANNER_API_PATHS, DELIVERY_API_PATHS, PLANNER_API_PREFIX, PlannerErrorResponseSchema, readCloudEvent, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
 import { PIPELINE_API_EVENT_SOURCE } from "../../serve-pipeline-apis/src/declare-event-source";
-import { SafePersistDataCommitterSchema } from "@idhazh/data-delivery";
 import { createSafePersistApp } from "../scripts/safe-persist-http-api";
 import { createDeliveryCompletionEvent, DeliveryCompletionDiagnosticSchema, readDeliveryEvent } from "../scripts/safe-persist-http-diagnostic";
 import type { DeliveryEventOutput, DeliveryEvent } from "../scripts/safe-persist-http-diagnostic";
@@ -18,7 +17,7 @@ import {
 } from "../scripts/feed-ingest-plan-delivery-result";
 import type { SafePersistHttpRequest } from "../scripts/feed-ingest-plan-delivery-result";
 import { ServiceSettingsSchema } from "../src/config/service-settings";
-import { publicationGitRecording, publicationRecording } from "./publication-recordings";
+import { PUBLICATION_COMMITTER, publicationGitRecording, publicationRecording } from "./publication-recordings";
 import { fixtureGit } from "./fixture-git";
 import { writeRecordedHostOutput } from "./host-output-recordings";
 import { recordedWorkflowHost } from "./host-recordings";
@@ -162,9 +161,8 @@ test("HTTP delivery lands exact remote bytes and repeats without changing comple
       "rev-parse", ...f.paths.map(path => `main:state/${path}`)]))
       .toBe(await fixtureGit(f.repository, ["hash-object", "--no-filters",
         ...f.paths.map(path => join(f.directory, "state", path))]));
-    const committer = SafePersistDataCommitterSchema.parse(await Bun.file(join(f.repository, "config", "data-delivery.json")).json());
     expect(await fixtureGit(f.origin, ["--git-dir", f.origin, "log", "-1", "--format=%cn <%ce>"]))
-      .toBe(`${committer.name} <${committer.email}>`);
+      .toBe(`${PUBLICATION_COMMITTER.name} <${PUBLICATION_COMMITTER.email}>`);
     const repeated = await api.post(requestFor(f));
     expect(repeated.status).toBe(200);
     expect(MetadataDeliveryResultSchema.parse(await repeated.json())).toEqual({
@@ -333,7 +331,7 @@ test("HTTP rejects malformed controls and retains the adapter's existing identit
       { repository: "outside" }, { sourceRoot: "outside" }, { directory: "outside" },
       { permittedPaths: ["state"] }, { destination: { kind: "git", repository: "outside" } },
       { committer: { name: "Fixture", email: "fixture@example.test" } }, { retry: {} }, { message: "Other commit" },
-      { article_text: "Not a delivery control" }, { job: "plan-typescript" },
+      { article_text: "Not a delivery control" }, { job: "plan-feed-ingestion" },
     ]) {
       const before = events.length;
       await checkFailure(await api.post({ ...requestFor(f), ...controls }, writeTraceContext(parent)), 400, before);
@@ -359,7 +357,7 @@ test("HTTP rejects malformed controls and retains the adapter's existing identit
 test("the delivery child delivers a completed host file only for its private workflow job", async () => {
   const f = await publicationGitRecording();
   try {
-    const job = "plan-typescript";
+    const job = "plan-feed-ingestion";
     const host = await recordedWorkflowHost(f.directory, { ...f.identity, job });
     const paths = host.response.files.map(file => file.path);
     const input = { ...inputFor(f), currentRunFiles: JSON.stringify(paths) };

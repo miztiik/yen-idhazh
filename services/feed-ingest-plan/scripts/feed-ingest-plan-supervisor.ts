@@ -7,6 +7,7 @@ import type { PlannerStartup } from "../src/config/planner-startup";
 import type { PlanInputs } from "../src/load-plan-inputs";
 import type { PlanRequest } from "../src/api/plan-request";
 import { requestPlannerHttp } from "./feed-ingest-plan-http-client";
+import type { MeasurePlannerRequest } from "./feed-ingest-plan-http-client";
 import { superviseFeedApiTask } from "./supervise-feed-api-task";
 import { loadHonoSettings } from "../../serve-pipeline-apis/src/load-settings";
 import { runtimeFailureExecution } from "../src/api/plan-failure";
@@ -22,9 +23,10 @@ export function createPlannerStartup(inputs: PlanInputs, runtime: PlannerStartup
 export async function invokePlannerHttp(
   inputs: PlanInputs, startup: PlannerStartup, request: PlanRequest, directory: string,
   options: {
-    signal?: AbortSignal; serverEntry?: string;
+    signal?: AbortSignal; serverEntry?: string; measure?: MeasurePlannerRequest;
   } = {},
 ) {
+  const { measure } = options;
   return superviseFeedApiTask({
     root: inputs.root,
     startup: {
@@ -38,8 +40,9 @@ export async function invokePlannerHttp(
       limits: inputs.settings.diagnostics.failure },
     ...(options.serverEntry === undefined ? {} : { serverEntry: options.serverEntry }),
     ...(options.signal === undefined ? {} : { signal: options.signal }),
-    request: (origin, signal) => requestPlannerHttp(
+    request: (origin, signal, identity) => requestPlannerHttp(
       `${origin}${PLANNER_API_PREFIX}`, inputs, request, directory, signal, operationMetadata(startup.runtime),
+      measure === undefined ? undefined : execute => measure(identity.pid, signal, execute),
     ),
   });
 }

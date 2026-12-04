@@ -414,12 +414,11 @@ throughput claim.
 
 ## Host fingerprint
 
-The workflow uses the existing fingerprint settings and records one host row in
-the native ledger. It does not collect a live planner CPU or RAM profile, run
-the separate controlled host-probe proof or add a memory-profile dispatch
-option. The host row is validated and committed with the planner files through
-the shared safe-delivery API. If that commit is not confirmed, the exact files
-remain available in the recovery artifact.
+The workflow records a host fingerprint and the planner's
+[task measurements](../reference/task-performance-api.md#time-a-task). RAM
+sampling follows the selected configuration. The shared safe-delivery API
+validates and commits the records with the planner files. If that commit is
+not confirmed, the exact files remain available in the recovery artifact.
 
 ## Design rationale
 

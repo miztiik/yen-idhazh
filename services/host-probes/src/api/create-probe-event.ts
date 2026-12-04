@@ -21,7 +21,7 @@ const CompletionDataSchema = z.discriminatedUnion("operation", [
   }),
   z.strictObject({
     operation: z.literal("record-task-performance"),
-    outcome: z.enum(["written", "disabled", "skipped"]),
+    outcome: z.enum(["written", "skipped"]),
   }),
 ]).meta(diagnosticContract);
 const CompletionEventSchema = NativeEnvelopeSchema.safeExtend({

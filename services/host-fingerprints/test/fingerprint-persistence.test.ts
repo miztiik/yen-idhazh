@@ -112,10 +112,10 @@ test("health and inspection GET have no side effects; malformed caller input nev
     expect((await handler(request(f.apiInput))).status).toBe(413);
   } finally { await f.cleanup(); }
 });
-test.each(["host_telemetry_enabled", "host_fingerprint"] as const)("%s off skips reads and all writes but still validates caller identity", async (key) => {
+test("fingerprint off skips reads and all writes but still validates caller identity", async () => {
   const f = await fixture();
   try {
-    f.settings.observability[key] = false;
+    f.settings.observability.host_fingerprint = false;
     const outputRoot = join(f.directory, "disabled");
     const result = await persistFingerprint(f.capture, f.config, f.settings, { outputRoot, registryPath: join(f.directory, "missing-registry") });
     expect(result).toEqual({ status: "disabled", row: null, files: [], unavailable: {} });
@@ -252,7 +252,7 @@ test("actual CLI writes readable Parquet, honors selected settings, and exits no
     const obsolete = Bun.spawn(args, { stdout: "pipe", stderr: "pipe" });
     expect(await obsolete.exited).not.toBe(0);
     await writeFile(contextPath, JSON.stringify(f.capture));
-    f.settings.observability.host_telemetry_enabled = false;
+    f.settings.observability.host_fingerprint = false;
     await writeFile(settingsPath, JSON.stringify(f.settings));
     const disabled = Bun.spawn(args, { stdout: "pipe", stderr: "pipe" });
     expect(await disabled.exited).toBe(0);
