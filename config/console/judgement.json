@@ -1,14 +1,6 @@
 {
   "panel_groups": [
     {
-      "id": "judgement",
-      "title": "Published grouping",
-      "panels": [
-        "merged-stories",
-        "holdout-margin"
-      ]
-    },
-    {
       "id": "judge-observations",
       "title": "Judge: Content Similarity",
       "panels": [
@@ -21,8 +13,6 @@
     }
   ],
   "judged": [
-    "merged-stories",
-    "holdout-margin",
     "judge-coverage",
     "judge-cutoff-trend",
     "judge-calibration-trend",
@@ -30,8 +20,6 @@
     "pair-score-drift"
   ],
   "knobs": {
-    "holdout_axis_below_line": 0.02,
-    "holdout_axis_above_line": 0.01,
     "psi_moderate_min": 0.10,
     "psi_significant_above": 0.25,
     "judge_thin_sample_pairs": 20,

@@ -42,21 +42,6 @@ export function tokenDeviationRules(knobs: Readonly<Record<string, number>>): To
 	});
 }
 
-/** How far the hand-marks axis reaches below and above the merge line, in score units.
- *
- * Both are required and above zero: an axis with no width draws no margin. The
- * names are the keys of `config/console/judgement.json`, the one home of these
- * numbers.
- */
-export function holdoutAxisRules(knobs: Readonly<Record<string, number>>): { below: number; above: number } {
-	const below = knobs.holdout_axis_below_line;
-	const above = knobs.holdout_axis_above_line;
-	if (!(below > 0 && above > 0)) {
-		throw new Error('config/console/judgement.json knobs.holdout_axis_below_line and knobs.holdout_axis_above_line must both be set above zero');
-	}
-	return { below, above };
-}
-
 export function judgeObservationRules(knobs: Readonly<Record<string, number>>) {
 	const low = knobs.psi_moderate_min;
 	const high = knobs.psi_significant_above;
@@ -161,8 +146,6 @@ export function routeConsolesFrom(files: Readonly<Record<string, unknown>>): Rou
 		}
 		if (route === 'machine' && ['read_write_history_runs', 'read_write_min_prior_runs', 'read_write_stddev_multiplier']
 			.some((key) => Object.hasOwn(finite, key))) tokenDeviationRules(finite);
-		if (route === 'judgement' && ['holdout_axis_below_line', 'holdout_axis_above_line']
-			.some((key) => Object.hasOwn(finite, key))) holdoutAxisRules(finite);
 		if (route === 'judgement' && ['judge-coverage', 'judge-cutoff-trend', 'judge-calibration-trend', 'judge-score-ranges', 'pair-score-drift']
 			.some((id) => panels.has(id))) judgeObservationRules(finite);
 		if (route === 'voices' && Object.hasOwn(finite, 'feed_preview_rows') &&

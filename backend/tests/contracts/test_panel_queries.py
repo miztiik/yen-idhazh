@@ -25,6 +25,7 @@ from idhazh.contracts.ledgers import LedgersConfig
 from idhazh.contracts.live_telemetry_run import LiveTelemetryRunRow
 from idhazh.contracts.pages_publication import PagesPublicationRow
 from idhazh.contracts.run_shards import RunShards
+from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.story_similarity_diagnostics import (
     JudgeProbabilityEvidence,
     JudgeProbabilityStatus,
@@ -68,7 +69,7 @@ EXPECTED_NAMES: Final = {
     "model": (
         "modelThroughputQuery", "itemCostQuery", "callEndingQuery", "faithfulnessQuery",
         "scoreCostQuery",
-        "summaryLengthQuery",
+        "summaryLengthQuery", "storyGroupingQuery",
     ),
     "machine": (
         "runShardsQuery",
@@ -117,6 +118,11 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     "writeCostQuery": ("date", "summarize_ms"),
     "scoreCostQuery": ("date", "score_ms"),
     "summaryLengthQuery": ("date", "run_id", "model_id", "summary_words", "compression"),
+    "storyGroupingQuery": (
+        "date", "items_published", "items_grouping_eligible", "items_folded", "groups_with_folds",
+        "largest_group_size", "algorithm", "algorithm_version", "grouping_config_sha256",
+        "title_vector_status",
+    ),
     "slowerMachinesQuery": (
         "date", "run_id", "attempt", "machine_job", "machine_pipeline_name", "machine_task_name", "machine_shard",
         "cpu_model", "prefill_ms", "input_tokens", "cached_tokens", "decode_ms", "output_tokens",
@@ -277,6 +283,7 @@ def row_columns() -> dict[str, tuple[str, ...]]:
         "pages-publications": tuple(PagesPublicationRow.model_fields),
         "live-telemetry-runs": tuple(LiveTelemetryRunRow.model_fields),
         "run-shards": tuple(RunShards.model_fields),
+        "story-grouping": tuple(StoryGroupingRow.model_fields),
         "item-health": (*ItemHealthRow.csv_columns(), "attempt"),
         "host-fingerprint": (*HostFingerprintRow.csv_columns(), "attempt", "unit_id"),
         "task-performance": (*TaskPerformanceRow.model_fields, "attempt"),

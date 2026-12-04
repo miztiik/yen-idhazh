@@ -13,6 +13,8 @@
 	import { windowFromDates, windowOfDays } from '$lib/charts/viewport';
 	import { nameSpan } from '$lib/console/span-words';
 	import { recordWindowBounds } from '$lib/console/waiting';
+	import { groupingReadings, groupingSetup } from '$lib/console/model/story-grouping';
+	import { rowsOf, type Answer } from '$lib/console/voices/record';
 	import RecordNotes from '$lib/console/RecordNotes.svelte';
 	import RouteStatus from '$lib/components/RouteStatus.svelte';
 	import WindowControlSource from '$lib/components/WindowControlSource.svelte';
@@ -22,6 +24,7 @@
 	import Cards from '$lib/console/model/Cards.svelte';
 	import Query from '$lib/console/model/Query.svelte';
 	import Panels from '$lib/console/model/Panels.svelte';
+	import StoryGrouping from '$lib/console/model/StoryGrouping.svelte';
 	import { panelQueries, titles, modelRuleFor } from '$lib/console/model/panels';
 	let { data } = $props();
 	const knobs = consoleKnobs();
@@ -35,6 +38,7 @@
 	let nativeRevision = 0;
 	let ready = $state(false);
 	let retry = $state(0);
+	let groupingRetry = $state(0);
 	let answers = $state<Record<string, SliceResult | LedgerReach | 'pending'>>({});
 	const ids = $derived(configured.panel_groups.flatMap((group) => group.panels));
 	const doorIds = $derived(ids.filter((id) => id in panelQueries));
@@ -47,6 +51,11 @@
 	const record = $derived({ asked: windowDays, first, through: reach?.through ?? null });
 	const nativeWindow = $derived(recordWindowBounds(record));
 	const publishedWindow = $derived(windowFromDates(data.publishedDates, windowDays));
+	const groupingRange = $derived.by(() => {
+		if (publishedWindow === null) return null;
+		const { start, end } = windowOfDays(publishedWindow.end, windowDays, 'right');
+		return { from: start, to: end, days: windowDays, asked: windowDays };
+	});
 	const span = $derived(publishedWindow ?? windowOfDays(data.windowDay, windowDays, 'right'));
 	const cardCoverage = $derived(windowFromDates(Object.values(data.cardReads).flatMap((read) =>
 		read.state === 'read' ? [read.first, read.through] : []), windowDays));
@@ -100,12 +109,28 @@
 		const failed = doorIds.filter((id) => {
 			const answer = answers[id] ?? 'pending';
 			return isPartial(answer) || (answer !== 'pending' &&
-				(answer.state === 'unreachable' || (id === 'item-cost' && answer.state === 'missing')));
+				(answer.state === 'unreachable' ||
+					((id === 'item-cost' || id === 'merged-stories') && answer.state === 'missing')));
 		});
 		retryAsks(failed.flatMap((id) => panelQueries[id]));
 		for (const id of failed) answers[id] = 'pending';
 		if (failed.includes('item-cost')) void refreshItemCost(windowDays, true);
-		if (failed.some((id) => id !== 'item-cost')) void refresh().then((current) => { if (current) retry += 1; });
+		if (failed.includes('merged-stories')) groupingRetry += 1;
+		if (failed.some((id) => id !== 'item-cost' && id !== 'merged-stories')) {
+			void refresh().then((current) => { if (current) retry += 1; });
+		}
+	}
+	function groupingSources(answer: Answer) {
+		const bySetup = new Map<string, string[]>();
+		for (const row of groupingReadings(rowsOf(answer)) ?? []) {
+			const title = row.title_vector_status === 'built' ? 'headline vectors built' :
+				row.title_vector_status === 'disabled' ? 'headline vectors disabled' : 'no headline vectors built';
+			const label = `${groupingSetup(row)} (${title})`;
+			const dates = bySetup.get(label) ?? [];
+			dates.push(row.date);
+			bySetup.set(label, dates);
+		}
+		return [...bySetup].flatMap(([label, dates]) => datedSourceNotes('staged', label, dates));
 	}
 	function show(days: number) {
 		choice.select(days);
@@ -132,13 +157,23 @@
 	{#each configured.panel_groups as group (group.id)}
 		<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
 			{#each group.panels as id (id)}
-				<Panel {id} title={titles[id]} verdict={id === 'model-cards'}
+				<Panel {id} title={titles[id]} verdict={id === 'model-cards'} wide={id === 'merged-stories'}
+					heading={id === 'merged-stories' ? 'h3' : 'h2'}
 					note={id === 'model-cards' ? "Model work and summary checks for each recorded day's articles." : null}>
 					<div data-panel-question={titles[id]}>
 					{#if id === 'model-cards'}
 						<WindowCoverage span={cardCoverage} common={publishedWindow} />
 						<Cards days={data.cardDays} reads={data.cardReads} instruments={data.instruments} start={cardSpan.start} end={cardSpan.end}
 							rule={cardRule} chart={data.chart} {windowDays} />
+					{:else if id === 'merged-stories'}
+						<Query queries={panelQueries[id]} reach={null} common={publishedWindow}
+							requested={groupingRange} preset={windowDays} presets={knobs.window_presets}
+							retry={groupingRetry + telemetryGeneration()} height={knobs.chart_height} width={knobs.chart_width} name={id}
+							evidenceSources={groupingSources} onAnswer={(name, answer) => { answers[name] = answer; }}>
+							{#snippet evidence(answer, range)}
+								<StoryGrouping {answer} {range} chart={data.chart} />
+							{/snippet}
+						</Query>
 					{:else if id in panelQueries}
 						{#if id === 'faithfulness'}<a href={data.faithfulnessReference}>How each of these measures is scored</a>{/if}
 						<Query queries={panelQueries[id]} reach={id === 'item-cost' ? itemCostReach : reach} common={nativeWindow} preset={windowDays} presets={knobs.window_presets}

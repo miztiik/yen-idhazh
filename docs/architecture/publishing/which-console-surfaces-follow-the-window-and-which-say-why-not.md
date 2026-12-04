@@ -29,8 +29,8 @@ owns the retained span bounds.
 **Chart axes end at their own source's available data, not the current day or
 another chart's endpoint.** `windowFromDates` bounds published charts to the
 published dates in their payload. Packed visual-attempt charts use their
-attempt dates; Judgement's hand-mark comparison uses its returned record
-coverage. Internal missing days remain gaps. An empty source invents no date.
+attempt dates; Summaries' grouping plot uses its returned observation dates.
+Internal missing days remain gaps. An empty source invents no date.
 Build-time loading still uses `windowDay()` in
 `frontend/src/lib/server/window-day.ts` to bound the read to the site's newest
 published day. A route reads the widest configured window and no day before it
@@ -88,6 +88,10 @@ an empty private window nor an unavailable native read moves either clock.
 Successful native reads add no standing summary. Quiet, missing and failed
 standings still name their native scope. Lost-day and unread-file notes remain
 visible beside the affected readings.
+
+Summaries' grouping request ends on the newest published digest date, not the
+common item/evaluation endpoint or the grouping pack's watermark. Its plot can
+end earlier than the request, with the packing delay stated beside it.
 
 Moved timing panels keep their original endpoint groups. Summaries' `item-cost`
 uses item-health alone, independently of its other native panels' common

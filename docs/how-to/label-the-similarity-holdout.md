@@ -208,16 +208,12 @@ change turned 200 labelled pairs into 129. The benchmark accumulates instead.
 
 **A harvest adds marks, and rewrites none.** Name the batches labelled since
 the last harvest. A batch named again saves its marks again under the new day,
-which is harmless: a pair is read once, with the mark it was given last, so a
-corrected mark replaces the one it corrects. A harvest that finds no label saves
-nothing.
+which is harmless: compaction keeps the newest mark for a pair within a day.
+For a correction filed on a later day, choose the newest mark across the
+selected dates in Data explorer. A harvest that finds no label saves nothing.
 
-**A mark counts for `similarity.holdout_reach_days` after the day it was filed
-under** - 730 days in `config/idhazh.json`. The console's holdout panel reads
-that many days back and no more, and the marks' compaction never deletes a day
-inside it, so the read stays the same size however long the ledger grows. A mark
-filed before that stops counting until somebody harvests it again or widens the
-knob.
+`similarity.holdout_reach_days` is a retention floor from the UTC day the
+mark is filed. It no longer selects a Console read window.
 
 It prints what landed, and what did not:
 
@@ -232,7 +228,7 @@ Widen `--draw-root` rather than editing the batch.
 
 **Nothing schedules it.** A person labels when they choose rather than when a day
 publishes, so no workflow runs the harvest and no job stages what it writes.
-Commit the raw file yourself. The console and the Data explorer read the marks
+Commit the raw file yourself. Data explorer reads the marks
 once the gardener has packed their day, within about two days of the day they
 are filed under. The explorer offers them as the `holdout-pairs` ledger, beside
 `pair-verdicts` and `threshold-history`.
@@ -251,10 +247,8 @@ a spelling can go wrong: its values are JSON booleans.
 ## Two things a mark is not
 
 **It is not a verdict anything consumes.** Nothing moves the line, so nothing
-reads the marks to move it. The console's holdout
-panel draws the marks, scores each one against the published days it names, and
-reports the gap between the highest two-story mark and the line in force
-([../concepts/console-design/the-rules-every-console-chart-obeys.md](../concepts/console-design/the-rules-every-console-chart-obeys.md#the-holdout-margin-is-drawn-at-the-scale-of-the-margin-not-of-the-score)).
+reads the marks to move it. The saved labels are independent research
+evidence, not a record of what grouping published.
 
 **It is not a rate over a day.** The sheet is band-stratified by construction, so
 a share taken off it describes the sheet. The committed 200 are 50 well-below,
