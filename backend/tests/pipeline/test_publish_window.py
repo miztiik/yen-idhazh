@@ -23,7 +23,8 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
 from idhazh.contracts.run_manifest import RunManifest
 from idhazh.contracts.run_plan import RunPlan, VerticalPlan
-from idhazh.contracts.sources import FeedDef, SourceForm
+from idhazh.contracts.source_form import SourceForm
+from idhazh.contracts.sources import FeedDef
 from idhazh.contracts.taxonomy import LifecycleStatus
 from idhazh.contracts.visual_decision import VisualDecision
 from idhazh.fetch import FetchResult
@@ -236,7 +237,7 @@ def test_abstract_items_publish_a_sentence_not_a_badge() -> None:
     assert item.source_form is SourceForm.ABSTRACT
     assert (
         item.reader_note
-        == "This is a summary of the paper's abstract. The full paper is a PDF."
+        == "This is a summary of the source's abstract."
     )
 
 
@@ -343,7 +344,7 @@ def test_an_abstract_that_was_also_cut_carries_both_facts() -> None:
     note = assemble.reader_note(cut_article(read=1320, total=5280, abstract=True))
 
     assert note == (
-        "This is a summary of the paper's abstract. The full paper is a PDF. "
+        "This is a summary of the source's abstract. "
         "We could only read the first 25 percent of this page."
     )
 

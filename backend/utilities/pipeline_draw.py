@@ -52,7 +52,6 @@ def plan(args: argparse.Namespace) -> int:
                 canonical_url=canonical,
                 source_id=feed.id,
                 tier=feed.tier,
-                source_form=feed.form,
                 vertical=feed.vertical,
                 title=headlines[address],
                 rank_score=0.0,

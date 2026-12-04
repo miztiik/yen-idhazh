@@ -329,7 +329,7 @@ _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
     LedgerName.FEED_HEALTH: _DoorShape(FEED_HEALTH_KEY, FeedHealthRow),
     LedgerName.SEEN: _DoorShape(SEEN_KEY, SeenRow),
     LedgerName.PUBLISHED: _DoorShape(PUBLISHED_KEY, PublishedRow),
-    LedgerName.RUN_PLAN: _DoorShape(RUN_PLAN_KEY, RunPlan),
+    LedgerName.DIGEST_RUN_PLAN: _DoorShape(RUN_PLAN_KEY, RunPlan),
     LedgerName.RUN_SHARDS: _DoorShape(("date", "run_id"), RunShards),
     LedgerName.COUNCIL_RUN_RECORDS: _DoorShape(
         COUNCIL_RUN_RECORD_KEY, CouncilRunRecord

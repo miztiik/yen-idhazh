@@ -14,8 +14,11 @@ from __future__ import annotations
 import copy
 import json
 import re
+from collections.abc import Iterator
+from http import HTTPStatus
 from importlib.metadata import version
 from typing import Any, Final, Literal, NamedTuple
+from unicodedata import normalize
 from urllib.parse import urlsplit
 
 from idhazh.contracts.article import Article, ArticleStatus, TitleSource, UntrustedLine
@@ -24,7 +27,7 @@ from idhazh.contracts.feed_health import FetchOutcome
 from idhazh.contracts.item_health import FailureCode
 from idhazh.contracts.knobs.extract import ExtractConfig
 from idhazh.contracts.run_plan import PlannedItem
-from idhazh.contracts.sources import SourceForm
+from idhazh.contracts.source_form import SourceForm
 from idhazh.discover import clean_title
 from idhazh.evals.metrics import _SENTENCE_SPLIT
 from idhazh.fetch import FetchResult
@@ -34,7 +37,7 @@ from idhazh.sanitize import SANITIZER_VERSION, sanitize
 #: Bumped when extraction changes shape. It is a fingerprint input, because a
 #: different extractor over the same page is a different input to the model.
 #: Metadata does not initialize the parser's optional downloader before logging.
-EXTRACTOR_VERSION: Final = f"trafilatura-{version('trafilatura')}-idhazh-4"
+EXTRACTOR_VERSION: Final = f"trafilatura-{version('trafilatura')}-idhazh-5"
 
 #: How long a page's own `<title>` may be and still be a headline. A feed
 #: headline is bounded by editorial practice before it reaches us and keeps
@@ -110,6 +113,7 @@ def _failed(
     detail: str,
     fetched_at: str,
     failure_code: FailureCode | None = None,
+    source_form: SourceForm = SourceForm.UNKNOWN,
 ) -> Article:
     return Article(
         version=Article.schema_version(),
@@ -119,7 +123,7 @@ def _failed(
         canonical_url=item.canonical_url,
         source_id=item.source_id,
         tier=item.tier,
-        source_form=item.source_form,
+        source_form=source_form,
         vertical=item.vertical,
         carried_by=item.carried_by,
         rank_score=item.rank_score,
@@ -242,25 +246,12 @@ def _in_a_page_of_its_own(tree: Any, node: Any) -> Any:
     return page
 
 
-def _container_words(tree: Any) -> int:
-    """Words in the one container whose own heading is the page's `og:title`.
-
-    The load-bearing witness, and the only one that caught the page this gate
-    was written for: that publisher declares one `Article` node carrying no
-    `articleBody` and no microdata at all.
-
-    It stops at the first container that matches, which is a bound on work a
-    stranger would otherwise set. Matching is a string comparison and the
-    extraction that follows it is the expensive half, so a page listing five
-    thousand articles under one repeated heading would otherwise buy five
-    thousand extractions with one heading.
-    """
-    import trafilatura
-
+def _named_article(tree: Any) -> Any:
+    """Take the first article whose own heading matches the page's `og:title`."""
     declared = tree.xpath("//meta[@property='og:title']/@content")
     wanted = _reduced(str(declared[0])) if declared else ""
     if not wanted:
-        return 0
+        return None
     for node in tree.xpath("//article"):
         headings = node.xpath(".//h1 | .//h2")
         if not headings:
@@ -268,50 +259,90 @@ def _container_words(tree: Any) -> int:
         heading = _reduced(str(headings[0].text_content()))
         if not heading or (heading not in wanted and wanted not in heading):
             continue
-        body = trafilatura.extract(
-            _in_a_page_of_its_own(tree, node),
-            include_comments=False,
-            include_tables=False,
-            favor_precision=True,
-        )
-        return len(str(body or "").split())
-    return 0
+        return node
+    return None
 
 
-def _json_ld_words(html: str) -> int:
-    """Words in the longest `articleBody` the page's own JSON-LD declares.
+def _element_text(node: Any) -> str:
+    return " ".join(node.itertext())
 
-    Read from the markup rather than from the tree, through the same regex the
-    paywall reader uses, so the two agree about what a JSON-LD block is. A
-    malformed block is skipped rather than raised on: a publisher's broken JSON
-    is one page's data being wrong, which degrades that page's witness and no
-    other.
-    """
-    most = 0
-    for match in _JSON_LD.finditer(html):
-        try:
-            payload = json.loads(match.group("body"))
-        except json.JSONDecodeError:
+
+def _body_key(text: str) -> str:
+    return " ".join(sanitize(normalize("NFC", text)).split())
+
+
+class _PageEvidence(NamedTuple):
+    """In-memory text witnesses; only a count and a closed form can leave extraction."""
+
+    article_bodies: tuple[str, ...]
+    abstracts: tuple[str, ...]
+    container_text: str
+    longest_body_words: int
+
+    def corroborated_words(self, *, min_words: int) -> int | None:
+        return self.longest_body_words if self.longest_body_words >= min_words else None
+
+    def observed_form(self, body: str) -> SourceForm:
+        text = " ".join(body.split())
+        articles = {_body_key(witness) for witness in self.article_bodies} - {""}
+        # A teaser in the matching container cannot overrule a declared fuller body.
+        if articles and (
+            text not in articles or any(len(witness) > len(text) for witness in articles)
+        ):
+            return SourceForm.UNKNOWN
+        if any(text == _body_key(abstract) for abstract in self.abstracts):
+            return SourceForm.ABSTRACT
+        if articles or text == _body_key(self.container_text):
+            return SourceForm.ARTICLE
+        return SourceForm.UNKNOWN
+
+
+def _page_evidence(html: str) -> _PageEvidence:
+    """Read declared bodies and the matching article container from one page."""
+    import trafilatura
+
+    tree = trafilatura.load_html(html)
+    if tree is None:
+        return _PageEvidence((), (), "", 0)
+    for node in tree.xpath("//script | //style | //noscript"):
+        if node.getparent() is not None:
+            node.drop_tree()
+
+    body_nodes = tree.xpath("//*[@itemprop='articleBody']")
+    longest = max((len(str(node.text_content()).split()) for node in body_nodes), default=0)
+    article_bodies = [_element_text(node) for node in body_nodes]
+    abstracts = [_element_text(node) for node in tree.xpath("//*[@itemprop='abstract']")]
+    for node in _json_ld_nodes(html):
+        declared = node.get("@type")
+        named = declared if isinstance(declared, list) else [declared]
+        types = {name for name in named if isinstance(name, str)}
+        counts_for_corroboration = not types.isdisjoint(_ARTICLE_LD_TYPES)
+        if not counts_for_corroboration and "ScholarlyArticle" not in types:
             continue
-        for node in _json_ld_values(payload):
-            if not isinstance(node, dict):
-                continue
-            declared = node.get("@type")
-            named = declared if isinstance(declared, list) else [declared]
-            if not any(isinstance(name, str) and name in _ARTICLE_LD_TYPES for name in named):
-                continue
-            body = node.get("articleBody")
-            if isinstance(body, str):
-                most = max(most, len(body.split()))
-    return most
+        article_body = node.get("articleBody")
+        abstract = node.get("abstract")
+        if isinstance(article_body, str):
+            article_bodies.append(article_body)
+            if counts_for_corroboration:
+                longest = max(longest, len(article_body.split()))
+        if isinstance(abstract, str):
+            abstracts.append(abstract)
 
-
-def _microdata_words(tree: Any) -> int:
-    """Words in the longest microdata `articleBody` the page marks up."""
-    counts = [
-        len(str(node.text_content()).split()) for node in tree.xpath("//*[@itemprop='articleBody']")
-    ]
-    return max(counts, default=0)
+    container = _named_article(tree)
+    if container is None:
+        return _PageEvidence(tuple(article_bodies), tuple(abstracts), "", longest)
+    body = trafilatura.extract(
+        _in_a_page_of_its_own(tree, container),
+        include_comments=False,
+        include_tables=False,
+        favor_precision=True,
+    )
+    return _PageEvidence(
+        tuple(article_bodies),
+        tuple(abstracts),
+        _element_text(container),
+        max(longest, len(str(body or "").split())),
+    )
 
 
 def corroborated_words(html: str, *, min_words: int) -> int | None:
@@ -364,16 +395,7 @@ def corroborated_words(html: str, *, min_words: int) -> int | None:
     than a change here** - named so that the next person has it, not performed,
     because 33 ms does not buy it today.
     """
-    import trafilatura
-
-    tree = trafilatura.load_html(html)
-    if tree is None:
-        return None
-    for node in tree.xpath("//script | //style | //noscript"):
-        if node.getparent() is not None:
-            node.drop_tree()
-    best = max(_container_words(tree), _json_ld_words(html), _microdata_words(tree))
-    return best if best >= min_words else None
+    return _page_evidence(html).corroborated_words(min_words=min_words)
 
 
 def is_contaminated(word_total: int, corroborated: int | None, config: ExtractConfig) -> bool:
@@ -406,24 +428,18 @@ def _is_false(value: object) -> bool:
     return value is False or (isinstance(value, str) and value.strip().lower() == "false")
 
 
-def _declares_paywall(payload: object) -> bool:
-    nodes = [node for node in _json_ld_values(payload) if isinstance(node, dict)]
-    for node in nodes:
-        if _is_false(node.get("isAccessibleForFree")):
-            return True
-    return False
-
-
-def declares_paywall(html: str) -> bool:
-    """Read publisher-declared JSON-LD paywall markup."""
+def _json_ld_nodes(html: str) -> Iterator[dict[str, Any]]:
     for match in _JSON_LD.finditer(html):
         try:
             payload = json.loads(match.group("body"))
         except json.JSONDecodeError:
             continue
-        if _declares_paywall(payload):
-            return True
-    return False
+        yield from (node for node in _json_ld_values(payload) if isinstance(node, dict))
+
+
+def declares_paywall(html: str) -> bool:
+    """Read publisher-declared JSON-LD paywall markup."""
+    return any(_is_false(node.get("isAccessibleForFree")) for node in _json_ld_nodes(html))
 
 
 def _marker_paywall(html: str, markers: list[str]) -> bool:
@@ -565,7 +581,13 @@ def to_article_with_source(
 
     text, truncated, cut_at = truncate_to_tokens(body, config.truncation_cap_tokens)
     total_words = len(body.split())
-    corroborated = corroborated_words(html, min_words=config.corroboration_min_words)
+    evidence = _page_evidence(html)
+    corroborated = evidence.corroborated_words(min_words=config.corroboration_min_words)
+    source_form = (
+        SourceForm.UNKNOWN
+        if result.body_truncated or result.status == HTTPStatus.PARTIAL_CONTENT
+        else evidence.observed_form(body)
+    )
     signal_code: FailureCode | None = None
     ratio = boilerplate_ratio(_lines(body), seen_elsewhere or set())
     # Contamination is read first of the four, on two counts. It is the only one
@@ -592,6 +614,7 @@ def to_article_with_source(
                 detail="extracted text is far longer than the page says its article is",
                 fetched_at=fetched_at,
                 failure_code=FailureCode.CONTAMINATED,
+                source_form=source_form,
             ),
             "",
         )
@@ -603,6 +626,7 @@ def to_article_with_source(
                 detail="extracted text is mostly sibling boilerplate",
                 fetched_at=fetched_at,
                 failure_code=FailureCode.BOILERPLATE,
+                source_form=source_form,
             ),
             "",
         )
@@ -614,23 +638,15 @@ def to_article_with_source(
                 detail="extracted text does not match prose shape",
                 fetched_at=fetched_at,
                 failure_code=FailureCode.NOT_PROSE,
+                source_form=source_form,
             ),
             "",
         )
-    # The last of the four, and the only guard that reads anything but its own
-    # config flag. A curator who registered a feed as `abstract` declared that it
-    # publishes abstracts, and an abstract is short by definition - so rejecting
-    # one here would delete a source on the strength of the property it was
-    # registered for. Measured
-    # 2026-09-17: both forms carry `too_short` at 34 words, so the form is the
-    # only thing that can tell a declared abstract from a truncated article.
-    #
-    # The signal stays on the row either way. The item IS short and the census
-    # says so; what the form changes is the consequence, never the fact.
+    # Completeness changes only the length refusal, not the recorded signal.
     if (
         signal_code is FailureCode.TOO_SHORT
         and config.reject_too_short
-        and item.source_form is not SourceForm.ABSTRACT
+        and source_form is SourceForm.UNKNOWN
     ):
         return Extracted(
             _failed(
@@ -663,6 +679,7 @@ def to_article_with_source(
             canonical_url=item.canonical_url,
             source_id=item.source_id,
             tier=item.tier,
+            source_form=source_form,
             vertical=item.vertical,
             carried_by=item.carried_by,
             rank_score=item.rank_score,
@@ -674,7 +691,7 @@ def to_article_with_source(
             corroborated_word_count=corroborated,
             token_count=approx_tokens(len(text.split())),
             brief=(
-                item.source_form is SourceForm.ABSTRACT
+                source_form is SourceForm.ABSTRACT
                 or total_words < config.min_source_words
                 or signal_code is not None
             ),

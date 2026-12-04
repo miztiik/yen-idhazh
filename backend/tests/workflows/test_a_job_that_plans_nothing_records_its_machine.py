@@ -104,7 +104,7 @@ def test_the_fingerprint_verb_records_a_machine_on_a_day_no_run_planned(
     assert (file.envelope.identity.job, file.envelope.identity.task_name) == (
         row.job, row.task_name,
     )
-    assert not ledger.raw_root(common.STATE_ROOT, LedgerName.RUN_PLAN).exists(), (
+    assert not ledger.raw_root(common.STATE_ROOT, LedgerName.DIGEST_RUN_PLAN).exists(), (
         "the verb read no plan, so it may not have written one either"
     )
 

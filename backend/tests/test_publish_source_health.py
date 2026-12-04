@@ -35,7 +35,7 @@ from idhazh.contracts.source_health_view import (
     SourceHealthView,
     SourcePermission,
 )
-from idhazh.contracts.sources import FeedDef, SourceForm
+from idhazh.contracts.sources import FeedDef
 from idhazh.ledger import ledger_files, raw_files
 from idhazh.telemetry.publish import source_health
 from idhazh.telemetry.source_health import reliability
@@ -52,7 +52,6 @@ def feed(feed_id: str, *, vertical: str = "ai") -> FeedDef:
         url=f"https://{feed_id}.example.com/feed.xml",
         tier=2,
         kind="reporting",
-        form=SourceForm.ARTICLE,
     )
 
 

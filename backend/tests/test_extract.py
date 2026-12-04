@@ -35,7 +35,7 @@ from idhazh.contracts.feed_health import FetchOutcome, RobotsOutcome
 from idhazh.contracts.item_health import FailureCode, ItemHealthRow
 from idhazh.contracts.knobs.extract import ExtractConfig
 from idhazh.contracts.run_plan import PlannedItem
-from idhazh.contracts.sources import SourceForm
+from idhazh.contracts.source_form import SourceForm
 from idhazh.discover import TITLE_MAX_CHARS, clean_title
 from idhazh.extract import (
     EXTRACTOR_VERSION,
@@ -103,7 +103,6 @@ def fixture_item(source_id: str, url: str, index: int = 1) -> PlannedItem:
         canonical_url=url,
         source_id=source_id,
         tier=1,
-        source_form=SourceForm.ABSTRACT if source_id == "nber-new" else SourceForm.ARTICLE,
         vertical="energy",
         title=f"{source_id} fixture",
         rank_score=1.0,
@@ -1078,7 +1077,7 @@ def test_boilerplate_signal_publishes_by_default_and_can_reject() -> None:
     assert rejected.failure_code is FailureCode.BOILERPLATE
 
 
-# --- The short floor, and the one feed it may never close on ------------------
+# --- Short text and evidence that the whole piece was read --------------------
 
 #: Prose-shaped on purpose - three sentences of eight words or more - so the
 #: `not_prose` branch above `too_short` does not catch it first. 34 words, which
@@ -1092,55 +1091,40 @@ SHORT_BUT_PROSE = (
 )
 
 
-def short_item(form: SourceForm) -> PlannedItem:
-    return ITEM.model_copy(update={"source_form": form})
-
-
-def read_short(form: SourceForm, config: ExtractConfig) -> Article:
+def read_short(config: ExtractConfig, html: str = SHORT_BUT_PROSE) -> Article:
     return to_article(
-        short_item(form),
-        FetchResult(FetchOutcome.OK, status=200, body=SHORT_BUT_PROSE.encode("utf-8")),
+        ITEM,
+        FetchResult(FetchOutcome.OK, status=200, body=html.encode("utf-8")),
         config=config,
         fetched_at=FETCHED_AT,
     )
 
 
-def test_a_short_item_publishes_by_default_whatever_form_declared_it() -> None:
-    """Maintainer override O3: a shape signal is recorded and the item continues."""
-    for form in (SourceForm.ARTICLE, SourceForm.ABSTRACT):
-        article = read_short(form, ExtractConfig())
+def test_a_short_item_publishes_by_default_without_form_evidence() -> None:
+    article = read_short(ExtractConfig())
 
-        assert article.status is ArticleStatus.OK
-        assert article.brief
-        assert article.failure_code is FailureCode.TOO_SHORT
+    assert article.status is ArticleStatus.OK
+    assert article.brief
+    assert article.failure_code is FailureCode.TOO_SHORT
+    assert article.source_form is SourceForm.UNKNOWN
 
 
-def test_the_short_floor_closes_on_an_article_when_it_is_switched_on() -> None:
-    rejected = read_short(SourceForm.ARTICLE, ExtractConfig(reject_too_short=True))
+def test_the_short_floor_closes_without_form_evidence_when_switched_on() -> None:
+    rejected = read_short(ExtractConfig(reject_too_short=True))
 
     assert rejected.status is ArticleStatus.EXTRACT_FAILED
     assert rejected.failure_code is FailureCode.TOO_SHORT
 
 
-def test_the_short_floor_never_closes_on_a_feed_declared_as_abstracts() -> None:
-    """The guard, and it is the whole reason this knob is safe to own.
+def test_the_short_floor_keeps_a_whole_piece_whose_markup_confirms_its_form() -> None:
+    for property_name, form in (("abstract", SourceForm.ABSTRACT), ("articleBody", SourceForm.ARTICLE)):
+        html = SHORT_BUT_PROSE.replace("<article>", f'<article itemprop="{property_name}">')
+        published = read_short(ExtractConfig(reject_too_short=True), html)
 
-    A curator who registered a feed as `abstract` declared that it publishes
-    abstracts, and an abstract is short by definition. Rejecting one would
-    delete a source on the strength of the property it was registered for.
-
-    Measured 2026-09-17: at 34 words BOTH forms carry `too_short`, so the
-    declared form is the only thing that can tell a curator's abstract from a
-    truncated article. Plan row #17 asserted an abstract carried no code at all;
-    it does, and this test is what that correction rests on.
-    """
-    published = read_short(SourceForm.ABSTRACT, ExtractConfig(reject_too_short=True))
-
-    assert published.status is ArticleStatus.OK
-    assert published.brief
-    # The signal is still on the row. The item IS short and the census says so;
-    # what the form changed is the consequence, never the fact.
-    assert published.failure_code is FailureCode.TOO_SHORT
+        assert published.status is ArticleStatus.OK
+        assert published.brief
+        assert published.source_form is form
+        assert published.failure_code is FailureCode.TOO_SHORT
 
 
 def test_the_four_shape_signals_each_have_a_switch_and_they_read_alike() -> None:

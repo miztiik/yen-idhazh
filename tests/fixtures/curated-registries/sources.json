@@ -11,7 +11,6 @@
       "added_on": null,
       "publisher_id": null,
       "retirement_reason": null,
-      "form": "abstract",
       "weight": 0.35,
       "status": "draft",
       "retired_on": null
@@ -26,7 +25,6 @@
       "added_on": null,
       "publisher_id": null,
       "retirement_reason": null,
-      "form": "article",
       "weight": 1.0,
       "status": "active",
       "retired_on": null
@@ -59,7 +57,6 @@
       "added_on": null,
       "publisher_id": null,
       "retirement_reason": null,
-      "form": "article",
       "weight": 0.15,
       "status": "retired",
       "retired_on": "2026-09-15"

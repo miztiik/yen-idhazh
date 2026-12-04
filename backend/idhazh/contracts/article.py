@@ -28,7 +28,7 @@ from idhazh.contracts.base import (
     derive_url_key,
 )
 from idhazh.contracts.item_health import FAILURE_CODE_STAGES, FailureCode, ItemStage
-from idhazh.contracts.sources import SourceForm
+from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.taxonomy import SourceTier
 
 # Structural bounds on untrusted text that reaches a page or a log line. Not a
@@ -71,6 +71,11 @@ class Article(Contract):
     __schema_stem__: ClassVar[str] = "article"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-03",
+            change="Record page-observed source form, including unknown.",
+            why="A feed does not establish what the extractor read.",
+        ),
+        ChangelogEntry(
             version="2026-10-20",
             change="Source classification accepts open kind and numeric tier identifiers.",
             why="Registry membership can change without invalidating recorded payloads.",
@@ -84,11 +89,6 @@ class Article(Contract):
             version="2026-09-22",
             change="Added corroborated_word_count; FailureCode gained contaminated.",
             why="The page states its own article's length, so an extraction can be checked.",
-        ),
-        ChangelogEntry(
-            version="2026-09-15T22:10",
-            change="FailureCode gained model_timed_out and shard_out_of_time.",
-            why="Both were being reported under a name that sends an operator to the wrong place.",
         ),
         ChangelogEntry(
             version="2026-08-21",
@@ -108,8 +108,8 @@ class Article(Contract):
     source_id: Slug = Field(description="The feed that carried it.")
     tier: SourceTier
     source_form: SourceForm = Field(
-        default=SourceForm.ARTICLE,
-        description="Declared by the feed config. Never inferred from extracted text.",
+        default=SourceForm.UNKNOWN,
+        description="Form supported by the fetched page. Unknown when evidence is insufficient.",
     )
 
     vertical: Slug = Field(

@@ -35,6 +35,7 @@ from idhazh.contracts.item_health import (
     editorial_classification_cells,
 )
 from idhazh.contracts.run_plan import PlannedItem
+from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.elements import ExtractionHealth
 from idhazh.fetch import BLOCKED_REASONS, ROBOTS_REFUSALS
@@ -223,6 +224,7 @@ def classify_item(
             extraction=extraction,
             stage=stage,
             outcome=ItemOutcome.FAILED,
+            source_form=article.source_form,
             code=code,
             http_status=status,
             source_chars=len(article.text or "") if article.text is not None else None,
@@ -243,6 +245,7 @@ def classify_item(
                 extraction=extraction,
                     stage=ItemStage.PUBLISH,
                 outcome=ItemOutcome.OK,
+                source_form=article.source_form,
                 code=article.failure_code,
                 source_chars=len(article.text or ""),
                 source_words=article.word_count,
@@ -258,6 +261,7 @@ def classify_item(
             extraction=extraction,
             stage=ItemStage.SUMMARIZE,
             outcome=ItemOutcome.FAILED,
+            source_form=article.source_form,
             code=FailureCode.UNKNOWN,
             source_chars=len(article.text or ""),
             source_words=article.word_count,
@@ -283,6 +287,7 @@ def classify_item(
             extraction=extraction,
             stage=ItemStage.SUMMARIZE,
             outcome=ItemOutcome.FAILED,
+            source_form=article.source_form,
             code=code,
             source_chars=len(article.text or ""),
             source_words=article.word_count,
@@ -313,6 +318,7 @@ def classify_item(
         extraction=extraction,
         stage=ItemStage.PUBLISH,
         outcome=ItemOutcome.OK,
+        source_form=article.source_form,
         code=article.failure_code,
         source_chars=len(article.text or ""),
         source_words=article.word_count,
@@ -372,6 +378,7 @@ def _row(
     outcome: ItemOutcome,
     shard: int | None = None,
     job: ServerJob | None = None,
+    source_form: SourceForm | None = None,
     code: FailureCode | None = None,
     http_status: int | None = None,
     source_chars: int | None = None,
@@ -403,6 +410,7 @@ def _row(
         source_id=planned.source_id,
         stage=stage,
         outcome=outcome,
+        source_form=source_form,
         code=code,
         http_status=http_status,
         source_chars=source_chars,

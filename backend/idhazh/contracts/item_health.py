@@ -35,7 +35,7 @@ from idhazh.contracts.base import (
     without_retired_keys,
 )
 from idhazh.contracts.call_cost import COST_FIELDS, CallKind
-from idhazh.contracts.sources import SourceForm
+from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.taxonomy import SourceTier
 from idhazh.contracts.visual_outcome import validate_visual_outcome
 from idhazh.contracts.visual_type import VisualType
@@ -655,6 +655,11 @@ class ItemHealthRow(Contract):
     __schema_stem__: ClassVar[str] = "item-health-row"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-03",
+            change="Record extraction's observed source form instead of the feed label.",
+            why="A planned or unread page cannot establish its form.",
+        ),
+        ChangelogEntry(
             version="2026-11-28",
             change="Append editorial classification, stance_gate_open, gated and raw stances.",
             why="Item ledger records both raw model stances and post-filter values for audit.",
@@ -668,11 +673,6 @@ class ItemHealthRow(Contract):
             version="2026-10-27T11:32",
             change="Append the visual decision join key.",
             why="A human review label needs to identify the exact decision.",
-        ),
-        ChangelogEntry(
-            version="2026-10-25",
-            change="Append requested and delivered visual types, replacement depth and marks.",
-            why="The existing item ledger retains visual refusals and fallback evidence.",
         ),
         ChangelogEntry(
             version="2026-09-21",
@@ -894,7 +894,8 @@ class ItemHealthRow(Contract):
         default=None, description="The source's tier at the moment of the run."
     )
     source_form: SourceForm | None = Field(
-        default=None, description="The source's form at the moment of the run."
+        default=None,
+        description="Observed article form; null when no extraction result was recorded.",
     )
     published_at: Timestamp | None = Field(
         default=None,

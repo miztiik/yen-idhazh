@@ -11,7 +11,6 @@
       "url_key": "e3fdeb78b986ebc675a336c7d03f7a3b96dc3b8aeef5fc1cea6ded84f93f8b1c",
       "source_id": "lab-blog",
       "tier": 1,
-      "source_form": "article",
       "title": "A note the probe asks for in both pools",
       "published_at": "2026-08-21T08:00:00Z"
     },
@@ -20,7 +19,6 @@
       "url_key": "74e4a07ec73d27c6c9532ea4c41e8a8450907598c7d248449b79a031332b0310",
       "source_id": "trade-press",
       "tier": 1,
-      "source_form": "article",
       "title": "The sibling whose presence used to move the probe",
       "published_at": "2026-08-21T08:00:00Z"
     }

@@ -27,7 +27,7 @@ from idhazh.contracts.base import TIMESTAMP_PATTERN, derive_url_key
 from idhazh.contracts.feed_health import FeedHealthRow, FetchOutcome, RobotsOutcome
 from idhazh.contracts.item_health import TimeSource
 from idhazh.contracts.run_plan import PlannedItem
-from idhazh.contracts.sources import FeedDef, SourceForm
+from idhazh.contracts.sources import FeedDef
 from idhazh.contracts.taxonomy import LifecycleStatus, SourceTierDefinition, VerticalDef
 from idhazh.discover import (
     Candidate,
@@ -376,7 +376,6 @@ def offered(url: str) -> Candidate:
         source_id="cnn-world",
         vertical="world",
         tier=2,
-        source_form=SourceForm.ARTICLE,
         title="Experts: this is the best cash back card of 2022",
         published_at=NOW,
     )
@@ -1096,7 +1095,6 @@ def _colliding_pool(fixture: dict[str, Any], name: str) -> list[Candidate]:
                 source_id=entry["source_id"],
                 vertical=fixture["vertical"],
                 tier=int(entry["tier"]),
-                source_form=SourceForm(entry["source_form"]),
                 title=entry["title"],
                 published_at=entry["published_at"],
             )

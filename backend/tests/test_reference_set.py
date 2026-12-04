@@ -17,7 +17,7 @@ from idhazh import config, corpus, summarize
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.article import Article
 from idhazh.contracts.corpus import ChatRole, ChatTurn, CorpusMeta, CorpusRow
-from idhazh.contracts.sources import SourceForm
+from idhazh.contracts.source_form import SourceForm
 from utilities import reference_set
 
 VERTICALS = ("ai", "energy", "world")

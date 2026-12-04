@@ -98,8 +98,9 @@ from idhazh.contracts.pages_publication import (
 )
 from idhazh.contracts.run_manifest import ModelRole, ModelUse, RunManifest, RunRecord, RunStatus
 from idhazh.contracts.seen import PublishedRow, SeenRow
+from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.source_health_view import SourceHealthView
-from idhazh.contracts.sources import FeedDef, SourceForm
+from idhazh.contracts.sources import FeedDef
 from idhazh.contracts.story_grouping_row import TitleVectorStatus
 from idhazh.contracts.task_performance import TaskPerformanceRow
 from idhazh.contracts.visual import VisualPlan, VisualType
@@ -1254,7 +1255,6 @@ def _feed_defs() -> list[FeedDef]:
             url=f"https://{feed_id}.example.com/feed.xml",
             tier=2,
             kind="reporting",
-            form=SourceForm.ARTICLE,
         )
         for feed_id, title, vertical in CANARY_FEEDS
     ]

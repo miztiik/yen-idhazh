@@ -117,7 +117,6 @@ GROUPS: Final[tuple[Group, ...]] = (
             "carried_by",
             "watchlist_hit",
             "tier",
-            "source_form",
             "published_at",
             "time_source",
         ),
@@ -127,6 +126,7 @@ GROUPS: Final[tuple[Group, ...]] = (
         "How long the fetched body was, whether a cap cut it, and what its own "
         "numbers say it could carry.",
         (
+            "source_form",
             "source_chars",
             "source_words",
             "source_words_before_cap",

@@ -598,7 +598,7 @@ def _load_plan(date: str, run_id: str | None = None, *, state_dir: Path | None =
     `STATE_ROOT` moved onto its trial folder.
     """
     state = state_dir if state_dir is not None else STATE_ROOT
-    plans = ledger.load_days(state, LedgerName.RUN_PLAN, [date], model=RunPlan)
+    plans = ledger.load_days(state, LedgerName.DIGEST_RUN_PLAN, [date], model=RunPlan)
     if run_id is not None:
         plans = [plan for plan in plans if plan.run_id == run_id]
     if not plans:

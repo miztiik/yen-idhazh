@@ -93,7 +93,7 @@ def retained(
         producer="stages.plan", git_sha="a" * 40,
     )
     paths = ledger.persist(
-        root / "source-state", [saved], ledger=LedgerName.RUN_PLAN,
+        root / "source-state", [saved], ledger=LedgerName.DIGEST_RUN_PLAN,
         covers=saved.date, identity=writer,
     )
     archives = {
@@ -172,7 +172,7 @@ def test_real_item_major_calls_keep_native_assets_captures_and_provenance_privat
         assert server.served == 4
         requests = server.sent
 
-    envelope = read_registered_envelope(root / plan_file, ledger=LedgerName.RUN_PLAN)
+    envelope = read_registered_envelope(root / plan_file, ledger=LedgerName.DIGEST_RUN_PLAN)
     assert envelope.identity.git_sha == source.head_sha != identity.git_sha
     assert identity.model_dump_json() in caplog.messages
     for index, article in enumerate(articles):

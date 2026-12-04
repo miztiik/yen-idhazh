@@ -1,6 +1,6 @@
 # Digest
 
-**Last Updated**: 2026-11-17
+**Last Updated**: 2026-12-03
 
 What a reader actually gets: the published surface, the item, and the rule that decides whether an item gets a picture. This page fixes the vocabulary and the invariants; the concrete layout and typography are Jony's territory and live in [ui-shell.md](ui-shell.md) and [design-system.md](design-system.md).
 
@@ -22,7 +22,7 @@ An item is the unit a reader consumes. It carries, at minimum:
 | **The title** | Ours, not the source's. A headline is written to win a click; a digest line has to say what happened. The summarizer writes it from the article body rather than from the headline, under the same attribution and certainty rules as the summary, because it is the one line every reader sees. Where the rewrite misses, the item falls back to the source's headline rather than failing ([../architecture/summarize/prompt.md](../architecture/summarize/prompt.md)). |
 | **The source link** | The reader's means of verification and their exit. It is a first-class element, not a footnote. Burying it is a dark pattern. |
 | **The summary** | Our own text, of a pinned shape. Never the article body - that is never committed and never served. |
-| **A source-limit sentence** | Shown only when the reader would otherwise be surprised. An abstract says: "This is a summary of the paper's abstract. The full paper is a PDF." A cut read says: "We could only read the first N percent of this page." An item carries **every** limit that applies to it, so a cut abstract says both. It is a sentence in the summary voice, never a badge or coloured pill. |
+| **A source-limit sentence** | Shown only when the reader would otherwise be surprised. A confirmed abstract says: "This is a summary of the source's abstract." A cut read says: "We could only read the first N percent of this page." An item carries **every** limit that applies to it, so a cut abstract says both. It is a sentence in the summary voice, never a badge or coloured pill. |
 | **A confidence signal** | Where the item scored low, or where the source was truncated, the reader is told, in their words, before they find out by clicking through. |
 | **A visual, or deliberately none** | See below. |
 
@@ -230,7 +230,7 @@ The noun stays "page", not "article", because the same sentence has to be true o
 
 The note used to return on the first limit it found, so an item that was both an abstract and cut published only the abstract sentence and dropped the cut in silence. That is the failure this page polices hardest: a reader who is not told what is missing has been misled, however accurate the words are.
 
-It has never fired. Nothing in extract exempts an abstract from the cap - the cut runs on every body - but the one feed that declares the abstract form produced 28 items across `state/item-health/2026-08.csv` on 2026-08-29 and the longest body among them was 330 words, against a cut point of 1,923. Being unreachable today is not a reason to keep a shape that drops a fact.
+The cap still applies to every body, including a confirmed abstract.
 
 So the fixture reaches it instead. The canary day the browser suite runs against publishes one item that is both an abstract and cut, and the suite reads the joined sentence back off the page as a single paragraph. Before that the pair had a unit test and nothing that rendered it: measured 2026-08-29 over every committed `frontend/public/digest/**/digest.json`, no published item carries an abstract note at all, so the two sentences a reader would meet were two sentences no browser had ever drawn. The share the fixture prints is 75 percent, which is 2,100 words read of 2,800 - a number, because a note that says "the first 100 percent" is worse than one that states no scale.
 

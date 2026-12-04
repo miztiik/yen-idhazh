@@ -55,7 +55,7 @@ and the pipeline replayable.
 
 | Stage | Input | Output | Owns |
 | --- | --- | --- | --- |
-| `plan` | feed list | one row of the run-plan ledger, `state/raw/run-plan/` | Which URLs get worked today, and their order. Loads no model. |
+| `plan` | feed list | one row of the run-plan ledger, `state/raw/digest/run-plan/` | Which URLs get worked today, and their order. Loads no model. |
 | `work` | one shard of the plan | `*.article.json`, `*.summary.json`, `*.eval.json`, `*.health.json` | Fetching, sanitising, summarizing, scoring. |
 | `visuals` | article + summary | `*.visual.json` + an SVG | Whether an item gets a picture, and drawing it. |
 | `assemble` | everything above | `digest.json`, `run.json`, ledger rows | The published day. |

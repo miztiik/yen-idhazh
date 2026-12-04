@@ -49,7 +49,8 @@ would be honest is a trend against previous days, and that is the console's job.
 Authority: Jony and Reader, 2026-08-24.
 
 **Source limits are sentences**, not chips. An abstract item says "This is a
-summary of the paper's abstract. The full paper is a PDF." A truncated item says
+summary of the source's abstract." An unknown form makes no abstract claim.
+A truncated item says
 "We could only read the first part of this page." Reader wanted specific
 warnings they could act on rather than a grade, and Jony rejected another badge.
 

@@ -298,7 +298,7 @@ def persist_plan(
     root: Path, rows: Sequence[RunPlan], writer: WriterIdentity, fmt: Format | None = None
 ) -> dict[str, bytes]:
     written = ledger.persist(
-        root, list(rows), ledger=LedgerName.RUN_PLAN, covers=rows[0].date, identity=writer, fmt=fmt
+        root, list(rows), ledger=LedgerName.DIGEST_RUN_PLAN, covers=rows[0].date, identity=writer, fmt=fmt
     )
     return {path.name: path.read_bytes() for path in written}
 

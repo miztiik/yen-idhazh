@@ -15,7 +15,6 @@ everybody who has to put a name on an id.
 
 from __future__ import annotations
 
-from enum import StrEnum
 from typing import ClassVar, Self
 
 from pydantic import Field, model_validator
@@ -35,11 +34,6 @@ from idhazh.contracts.taxonomy import (
     SourceKind,
     SourceTier,
 )
-
-
-class SourceForm(StrEnum):
-    ARTICLE = "article"
-    ABSTRACT = "abstract"
 
 
 class FeedDef(Lifecycled):
@@ -63,13 +57,6 @@ class FeedDef(Lifecycled):
         default=None,
         min_length=1,
         description="Open lowercase reason for retirement; null means unknown or not retired.",
-    )
-    form: SourceForm = Field(
-        default=SourceForm.ARTICLE,
-        description=(
-            "What the feed publishes. Abstract feeds are declared by a curator, never "
-            "detected from source text."
-        ),
     )
     weight: float = Field(
         default=1.0,
@@ -132,6 +119,11 @@ class Sources(Contract):
     __schema_stem__: ClassVar[str] = "sources"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-03",
+            change="Remove feed-level form from active and retired feeds.",
+            why="The extracted page, not its feed, supplies evidence of form.",
+        ),
+        ChangelogEntry(
             version="2026-10-24T21:12:25",
             change="Keep publisher definitions to identity fields and add feed lifecycle metadata.",
             why="Publisher identity is stable; lifecycle belongs to each feed.",
@@ -145,11 +137,6 @@ class Sources(Contract):
             version="2026-10-20",
             change="Source classification accepts open kind and numeric tier identifiers.",
             why="Registry membership can change without invalidating recorded payloads.",
-        ),
-        ChangelogEntry(
-            version="2026-09-13T18:00",
-            change="A salience feed's description no longer prices a front-page vote.",
-            why="The knob that paid for the vote was removed in the same commit.",
         ),
         ChangelogEntry(
             version="2026-08-21",

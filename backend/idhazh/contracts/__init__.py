@@ -103,8 +103,9 @@ from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.search_index import SearchIndex
 from idhazh.contracts.seen import PublishedRow, SeenRow
 from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
+from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.source_health_view import SourceHealthView
-from idhazh.contracts.sources import FeedDef, SalienceFeedDef, SourceForm, Sources
+from idhazh.contracts.sources import FeedDef, SalienceFeedDef, Sources
 from idhazh.contracts.story_encoder_candidate import (
     CandidateVectorState,
     CandidateVectorUnit,

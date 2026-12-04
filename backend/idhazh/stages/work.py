@@ -221,7 +221,6 @@ def _planned_cells(item: PlannedItem, *, index: int) -> dict[str, Any]:
         "watchlist_hit": item.watchlist_hit,
         "on_front_page": item.on_front_page,
         "tier": item.tier,
-        "source_form": item.source_form,
         "published_at": item.published_at,
         "time_source": item.time_source,
     }
@@ -237,6 +236,7 @@ def _article_cells(article: Article) -> dict[str, Any]:
     """
     text = article.text or ""
     return {
+        "source_form": article.source_form,
         "source_chars": len(text),
         "source_words": article.word_count,
         "source_words_before_cap": article.source_word_count,
