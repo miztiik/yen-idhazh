@@ -23,13 +23,10 @@ import pytest
 from fixture_git import command as fixture_git_command
 
 from idhazh.contracts.corpus import CorpusMeta
-from utilities import corpus_history, publication_git
+from utilities import corpus_history
+from utilities.publication_identity import git_identity_env, load_publication_identity
 
 from ._garden import SEED_IDENTITY, a_config, quiet_git, write
-
-#: The one identity the repository commits as, read from the commit program so a
-#: squash that drifted to another name is caught on the commits it made.
-THE_REPOSITORY: Final = f"{publication_git.COMMITTER_NAME} <{publication_git.COMMITTER_EMAIL}>"
 
 #: The wake every case runs at, and the cut its 60-day window gives: 00:00 UTC on 2026-04-16.
 TODAY: Final = "2026-06-15"
@@ -66,13 +63,15 @@ def _epoch(instant: str) -> str:
     return f"{int(datetime.fromisoformat(instant).timestamp())} +0000"
 
 
-def dated_git(repo: Path, instant: str, *args: str) -> str:
-    """One git command as the seed's author, authored and committed at `instant`."""
+def dated_git(repo: Path, instant: str, *args: str, committed_at: str | None = None) -> str:
+    """One Git call with explicit UTC author and committer dates."""
     done = subprocess.run(
         fixture_git_command(repo, *SEED_IDENTITY, *args),
         cwd=repo,
-        env=os.environ
-        | {"GIT_AUTHOR_DATE": _epoch(instant), "GIT_COMMITTER_DATE": _epoch(instant)},
+        env=os.environ | {
+            "GIT_AUTHOR_DATE": _epoch(instant),
+            "GIT_COMMITTER_DATE": _epoch(committed_at or instant),
+        },
         capture_output=True,
         text=True,
         check=False,
@@ -200,12 +199,18 @@ def a_racer_before_every_push(checkout: Path, racer: Path, body: str) -> None:
 
 
 def test_the_squash_collapses_the_commits_at_or_before_the_cut_and_keeps_every_later_one(
-    history: History, capsys: pytest.CaptureFixture[str]
+    history: History, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The oracle: one new root holding the boundary's tree, then every later commit, trees intact."""
     checkout = history.publish()
+    declared = json.loads((checkout / "config/data-delivery.json").read_text(encoding="utf-8"))
+    identity = f"{declared['name']} <{declared['email']}>"
     tip = git(checkout, "rev-parse", "HEAD").strip()
     boundary = history.shas["a change at the cut"]
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "Inherited Author")
+    monkeypatch.setenv("GIT_AUTHOR_EMAIL", "inherited-author@example.invalid")
+    monkeypatch.setenv("GIT_COMMITTER_NAME", "Inherited Committer")
+    monkeypatch.setenv("GIT_COMMITTER_EMAIL", "inherited-committer@example.invalid")
 
     assert squash(checkout) == 0
 
@@ -236,7 +241,7 @@ def test_the_squash_collapses_the_commits_at_or_before_the_cut_and_keeps_every_l
     assert datetime.fromisoformat(authored) == datetime.fromisoformat(AT_THE_CUT)
     for made in (root, recorded):
         assert history.on_origin("log", "-1", "--format=%an <%ae>|%cn <%ce>", made).strip() == (
-            f"{THE_REPOSITORY}|{THE_REPOSITORY}"
+            f"{identity}|{identity}"
         )
     assert history.on_origin("log", "-1", "--format=%B", root).strip() == (
         "corpus: squash history older than 60 days"
@@ -383,7 +388,11 @@ def test_a_resolved_merge_conflict_keeps_its_exact_tree(
     )
     write(history.author / "docs" / "line.md", "both\n")
     dated_git(history.author, "2026-05-03T09:00:00Z", "add", "--all")
-    dated_git(history.author, "2026-05-03T09:00:00Z", "commit", "--quiet", "--no-edit")
+    dated_git(
+        history.author, "2026-05-03T09:00:00Z", "commit", "--quiet", "--no-edit",
+        "--author", "Historical Author <historical-author@example.invalid>",
+        committed_at="2026-05-04T10:00:00Z",
+    )
     checkout = history.publish()
     tip = git(checkout, "rev-parse", "HEAD").strip()
 
@@ -391,6 +400,10 @@ def test_a_resolved_merge_conflict_keeps_its_exact_tree(
 
     assert history.on_origin("show", "main~1:docs/line.md").strip() == "both"
     assert history.tree("main~1") == tree(checkout, tip)
+    identity_and_dates = "--format=%an <%ae>|%aI|%cn <%ce>|%cI"
+    assert history.on_origin("log", "-1", identity_and_dates, "main~1") == git(
+        checkout, "log", "-1", identity_and_dates, tip
+    )
 
 
 @pytest.mark.parametrize("bare_repository_policy", ("explicit",))
@@ -659,12 +672,26 @@ def test_a_run_it_cannot_record_names_where_it_broke_and_never_what_the_stamp_ho
 
 def test_a_boundary_that_is_not_a_commit_is_refused(history: History) -> None:
     checkout = history.publish()
+    commit_env = git_identity_env(load_publication_identity(checkout))
     with pytest.raises(corpus_history.CannotRewriteError, match="not a commit"):
-        corpus_history.squash_below(checkout, boundary="0" * 40, message="unused")
+        corpus_history.squash_below(checkout, boundary="0" * 40, message="unused", commit_env=commit_env)
 
 
-def test_it_commits_as_the_one_identity_the_commit_program_sets() -> None:
-    assert (corpus_history.COMMITTER_NAME, corpus_history.COMMITTER_EMAIL) == (
-        publication_git.COMMITTER_NAME,
-        publication_git.COMMITTER_EMAIL,
+def test_an_invalid_commit_identity_refuses_to_rewrite_or_record(
+    history: History, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tip = history.add(
+        "2026-06-02T09:00:00Z",
+        "an invalid publication config",
+        {"config/data-delivery.json": json.dumps({"name": "Fixture", "email": FETCHED})},
     )
+    checkout = history.publish()
+
+    assert squash(checkout) == corpus_history.EXIT_CANNOT_REWRITE
+
+    err = capsys.readouterr().err
+    assert "nothing was rewritten: config/data-delivery.json is invalid" in err
+    assert PLANTED not in err
+    assert git(checkout, "rev-parse", "HEAD").strip() == tip
+    assert history.on_origin("rev-parse", "main").strip() == tip
+    assert last_run_on_origin(history) is None

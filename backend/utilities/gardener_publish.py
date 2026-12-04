@@ -154,11 +154,6 @@ from utilities.publish_to_repo import PublicationResult, Status
 from utilities.publish_to_repo import publish as publish_request
 from utilities.push_retry import DEFAULT_CONFIG, load_retry
 
-#: The one identity every commit in this repository carries. The same two values
-#: `backend/utilities/publication_git.py` sets, which a test holds in step.
-COMMITTER_NAME: Final = "miztiik"
-COMMITTER_EMAIL: Final = "miztiik@users.noreply.github.com"
-
 #: The branch every shard lands on, and the remote it is fetched from.
 REMOTE: Final = "origin"
 BRANCH: Final = "main"

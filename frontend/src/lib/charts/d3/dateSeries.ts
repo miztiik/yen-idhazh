@@ -15,6 +15,7 @@
 import { area, curveLinear, curveStepAfter, line, stack, stackOrderDescending } from 'd3-shape';
 
 import { dayTicks, type DayTick, type Frame } from '../frame';
+import { measuredTrendPath } from '../measured-trend';
 import type { ChartToken } from '../theme';
 import { valueAxis, type ValueAxis } from './axis';
 import { bandScale } from './scale';
@@ -366,29 +367,25 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			const pointsOnly = entry.lineStyle === 'points';
 			const stepped = entry.lineStyle === 'step' || entry.lineStyle === 'step-guide';
 			const curve = stepped ? curveStepAfter : curveLinear;
-			const draw = line<number | null>().curve(curve)
-				.defined((value) => value !== null)
-				.x((_, at) => columns[at])
-				.y((value) => axis.scale(value as number));
 			const byDate = new Map(entry.points.map((point) => [point.date, point]));
-			const points = row.flatMap((value, at) =>
-				value === null
-					? []
-					: [
-							{
-								date: dates[at],
-								value,
-								x: columns[at] + (byDate.get(dates[at])?.columnOffset ?? 0) * band.bandwidth(),
-								y: axis.scale(value),
-								alone: pointsOnly || ((row[at - 1] ?? null) === null && (row[at + 1] ?? null) === null)
-							}
-						]
-			);
+			const slots = row.map((value, at) => value === null ? null : {
+				date: dates[at],
+				value,
+				x: columns[at] + (byDate.get(dates[at])?.columnOffset ?? 0) * band.bandwidth(),
+				y: axis.scale(value),
+				alone: pointsOnly || ((row[at - 1] ?? null) === null && (row[at + 1] ?? null) === null)
+			});
 			const spread = area<string>().curve(curve).defined((date) => byDate.get(date)?.spread !== undefined)
 				.x((_, at) => columns[at])
 				.y0((date) => axis.scale(byDate.get(date)?.spread?.low ?? 0))
 				.y1((date) => axis.scale(byDate.get(date)?.spread?.high ?? 0))(dates) ?? '';
-			return { label: entry.label, token: entry.token, path: pointsOnly ? '' : draw(row) ?? '', points,
+			// A trace with a band follows its edges' interpolation so it cannot leave the band between dates.
+			const path = pointsOnly ? '' : stepped || spread
+				? line<PlacedPoint | null>().curve(curve)
+					.defined((point) => point !== null)
+					.x((point) => point!.x).y((point) => point!.y)(slots) ?? ''
+				: measuredTrendPath(slots);
+			return { label: entry.label, token: entry.token, path, points: slots.flatMap((point) => point ?? []),
 				spread, marker: entry.marker, ...(entry.lineStyle === 'step-guide' ? { dotted: true } : {}) };
 		});
 	}

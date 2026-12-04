@@ -163,6 +163,22 @@ test('settings and checker share a boundary, keep both readout rows, and never p
 	expect(await draw('DateSeries', { ...common, geometry })).toContain('data-readout="contract"');
 });
 
+test('held steps, point-only readings and a collapsed spread retain their drawing', () => {
+	const trend = points.map(({ date, value }) => ({ date, value }));
+	const [band, step, guide, dots] = dateSeries([
+		{ ...counted, points: trend.map((point) => ({ ...point, spread: { low: point.value, high: point.value } })) },
+		{ label: 'Step', token: '--chart-1', points: trend, lineStyle: 'step' },
+		{ label: 'Guide', token: '--chart-1', points: trend, lineStyle: 'step-guide' },
+		{ label: 'Dots', token: '--chart-1', points: trend, lineStyle: 'points' }
+	], options)!.lines;
+	expect(band.path).toMatch(/^M[^A-Z]+L[^A-Z]+L[^A-Z]+$/);
+	expect(band.spread.startsWith(band.path)).toBe(true);
+	expect(step.path.match(/L/g)).toHaveLength(4);
+	expect(guide).toMatchObject({ path: step.path, dotted: true });
+	expect(dots.path).toBe('');
+	expect(dots.points.map(({ alone }) => alone)).toEqual([true, true, true]);
+});
+
 test('a first-column boundary stays inside the frame; no changes print their note; short declines fail', async () => {
 	expect(() => checkedRule({ declined: 'No dates here.' })).toThrow(/five words/);
 	const geometry = dateSeries([counted], { ...options, rule: { changes: [{ date: '2026-09-01', kind: 'settings', words: 'The prompt changed.' }], note: null } });
@@ -357,13 +373,11 @@ test('identity-free reasons show rules, known codes and missing counts without i
 
 test('stage timings preserve structured rule availability and both kinds of readout event without changing legacy defaults', async () => {
 	const props = {
-		days: [
-			{ date: '2026-09-01', items: 1, fetch: { ms: 20, timed: 1 },
-				extract: { ms: 0, timed: 1 }, summarize: { ms: 1000, timed: 1 } },
-			{ date: '2026-09-02', items: 1, fetch: { ms: 30, timed: 1 },
-				extract: { ms: null, timed: 0 }, summarize: { ms: 2000, timed: 1 } }
-		],
-		span: { start: '2026-09-01', end: '2026-09-02' },
+		days: [20, 30, 10, 0, 30, 10].map((ms, index) => ({
+			date: `2026-09-0${index + 1}`, items: 1, fetch: { ms, timed: 1 },
+			extract: { ms: null, timed: 0 }, summarize: { ms: 1000, timed: 1 }
+		})),
+		span: { start: '2026-09-01', end: '2026-09-06' },
 		height: 220, width: 390, tickDensity: 6, readoutMaxShare: 1
 	};
 	const old = await draw('StageTimings', { ...props, modelChanges: ['2026-09-02'] });
@@ -371,8 +385,8 @@ test('stage timings preserve structured rule availability and both kinds of read
 	expect(old).toContain('data-model-rule-label="2026-09-02"');
 	const rule: ModelRule = { changes: [
 		{ date: '2026-09-01', kind: 'checker', words: 'The scoring weights changed.' },
-		{ date: '2026-09-02', kind: 'settings', words: 'The summary prompt changed.' },
-		{ date: '2026-09-02', kind: 'checker', words: 'The score checker changed.' }
+		{ date: '2026-09-06', kind: 'settings', words: 'The summary prompt changed.' },
+		{ date: '2026-09-06', kind: 'checker', words: 'The score checker changed.' }
 	], note: 'Compared with the preceding recorded settings.' };
 	const html = await draw('StageTimings', { ...props, rule });
 	expect(html).toContain('data-model-rule-kind="checker"');
@@ -382,6 +396,9 @@ test('stage timings preserve structured rule availability and both kinds of read
 	expect(html).not.toContain('data-model-rule-label=');
 	expect(html.split('</svg>')[0]).not.toContain('The summary prompt changed.');
 	expect(html).toContain('data-timing-zero-key');
+	expect(html).toContain('data-stage-zero="fetch"');
+	const fetchPath = /<path d="([^"]+)"[^>]+data-stage-mark="fetch"/.exec(html)?.[1];
+	expect(fetchPath?.match(/[MCL]/g)).toEqual(['M', 'C', 'C', 'M', 'L']);
 	const unavailable = await draw('StageTimings', { ...props, rule: declined });
 	expect(unavailable).toContain('data-model-rule="no"');
 	expect(unavailable).toContain(declined.declined);

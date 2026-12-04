@@ -1,6 +1,6 @@
 # Console Charts
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-04
 
 What console charts must share: sizing, interaction, loading states and honest
 marks for missing measurements. Panel placement and the private build-time
@@ -74,13 +74,12 @@ names the measured lengths.
 
 ## A share under the floor gets no mark
 
-Hand-written line runs split at every caller-defined gap through
-[indexedRuns](../../../frontend/src/lib/charts/indexed-runs.ts). The helper
-retains original positions and every nonempty run. Each chart owns its gap
-predicate and singleton rendering: four draw lines only for two or more
-points; stage timings also break at measured zero and keep singleton runs
-without drawing them as lines. The d3 date-series chart keeps its library's
-`line().defined()` rule.
+Pass measured positions to the [shared trend path](../../../frontend/src/lib/charts/measured-trend.ts)
+for the [Console's line-join rule](../../concepts/console-design.md#design-rationale).
+Each chart owns its gaps and dots. Pass a null slot or start a separate path
+where the connection must break, such as a log-scale zero or a canary set
+change. A single measured point does not draw a line. Non-time curves, such as
+the histogram's cumulative share, do not use this helper.
 
 Where a panel declares `console.min_attempts_for_rate`, a share below that floor
 gets no mark; the readout strip and the column's accessible name print the counts
@@ -122,8 +121,8 @@ the axis, never narrows it below the two marks.
 Jony ruled that a day the window spans but no run judged keeps its place as an
 empty column: it draws no dot, carries no accessible name of its own, and
 breaks each rate's line the same way a day under the floor does. Spacing
-columns by the days that happen to hold a reading would join two read days
-with a straight line across a day nobody measured, which draws a value there.
+columns by the days that happen to hold a reading would connect two read days
+across a day nobody measured, which implies a value there.
 The column still answers a pointer, a tap or an arrow key, and the readout
 strip says why it holds no reading instead of a measurement.
 

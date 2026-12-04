@@ -10,6 +10,11 @@ from enum import StrEnum
 from pathlib import Path
 
 from utilities.publication_git import INVOCATION_DEADLINE, Repository
+from utilities.publication_identity import (
+    PublicationIdentityError,
+    git_identity_env,
+    load_publication_identity,
+)
 from utilities.publication_request import Entry, IntegrityError, PublicationRequest, contains
 from utilities.push_retry import PushRetry
 
@@ -142,6 +147,7 @@ def publish(
     """One ordinary pusher; retry builds candidates, never replays producer work."""
     git = Repository(repo)
     candidate: str | None = None
+    commit_env: dict[str, str] | None = None
     base: str | None = None
     observed: str | None = None
     pushes = 0
@@ -196,7 +202,9 @@ def publish(
             base = observed
             active.validate(repo)
             entries = git.objects(active)
-            candidate = git.candidate(base, active, entries)
+            if commit_env is None:
+                commit_env = git_identity_env(load_publication_identity(repo))
+            candidate = git.candidate(base, active, entries, commit_env=commit_env)
             if time.monotonic() >= deadline:
                 break
             pushes += 1
@@ -219,6 +227,8 @@ def publish(
         return result(Status.LOST if base is not None and observed != base else Status.REFUSED)
     except IntegrityError as error:
         return result(Status.INTEGRITY_REFUSED, error.paths, str(error))
+    except PublicationIdentityError as error:
+        return result(Status.PREPARATION_FAILURE, detail=str(error))
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         # A transport error is not proof that a push failed.
         if candidate is not None:
