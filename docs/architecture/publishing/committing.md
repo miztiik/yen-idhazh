@@ -90,6 +90,13 @@ missing charts from saved decisions only for stories that still reference them,
 preserves referenced chart bytes already on `main`, and records the inventory
 afterward. The consistency check still refuses unreferenced files from `main`.
 
+The grouping observation is part of the digest candidate. A rebuild may
+replace its own unpublished observation, not an already committed raw file.
+The observation must match the candidate digest hash and the executing
+writer. It advances the observation sequence from the fresh tip's named UTC
+day; an unchanged result files nothing new. The digest and any new
+observation become visible in the same commit.
+
 ASSEMBLE rolls actual incoming completed corpus rows into the latest corpus with
 `corpus.roll`, deduplication, the configured row window and a checked census.
 Two rolled snapshots are never unioned. A failed rebuild publishes no partial

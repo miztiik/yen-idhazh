@@ -36,6 +36,7 @@ from idhazh.contracts.run_manifest import ModelRole, ModelUse, RunManifest
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.seen import PublishedRow
 from idhazh.contracts.source_health_view import SourceHealthView
+from idhazh.contracts.story_grouping_row import TitleVectorStatus
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind
 from idhazh.embed import Embedder
@@ -55,7 +56,7 @@ from idhazh.stages.common import (
     _run_dir,
 )
 from idhazh.telemetry import run_shards, source_health
-from idhazh.telemetry.publish import day_metrics, dispatch
+from idhazh.telemetry.publish import day_metrics, dispatch, story_grouping
 from idhazh.telemetry.publish import source_health as source_health_publish
 
 #: The shard element of this job's segment names. `assemble` runs once for the
@@ -275,6 +276,14 @@ def stage_assemble(
     generated_at = assemble.utc_now()
     same_story = settings.app.assemble.same_story
     embedder = Embedder(config.REPO_ROOT, settings.app.assist)
+    identity = writer_identity or WriterIdentity(
+        run_id=run_id,
+        attempt=run_context.run_attempt(),
+        job=ServerJob.ASSEMBLE,
+        shard=ASSEMBLE_SHARD,
+        producer=PRODUCER,
+        git_sha=commit_sha,
+    )
 
     # This run's own block, under a name no other run of the day can reach, so
     # there is nothing here for a rebase to merge. It is written before the day
@@ -360,7 +369,16 @@ def stage_assemble(
             earlier_days=earlier_days,
             title_vectors=title_vectors,
         )
-        atomic_write.write_atomic(target / "digest.json", day.to_json())
+        digest_json = day.to_json()
+        atomic_write.write_atomic(target / "digest.json", digest_json)
+        vector_status: TitleVectorStatus = (
+            "disabled" if title_vectors is None else ("built" if title_vectors else "empty")
+        )
+        story_grouping.record(
+            common.STATE_ROOT, day, digest_json, grouping=settings.app.assemble,
+            encoder=settings.app.assist, title_vector_status=vector_status, identity=identity,
+            reuse_draft=not regenerate_only,
+        )
 
     # Each format has its own writer. In particular, a grid decision must never
     # be parsed as VisualData by the chart writer. Both run before inventory
@@ -426,14 +444,6 @@ def stage_assemble(
     # same items hours ago on another runner, and each files its own file through
     # the ledger door; the settlement keeps one row an item. `assemble` runs once
     # for the whole day, so it is shard 0 of one.
-    identity = writer_identity or WriterIdentity(
-        run_id=run_id,
-        attempt=run_context.run_attempt(),
-        job=ServerJob.ASSEMBLE,
-        shard=ASSEMBLE_SHARD,
-        producer=PRODUCER,
-        git_sha=commit_sha,
-    )
     run_shards.record(common.STATE_ROOT, manifest, identity=identity)
     published = (
         0
