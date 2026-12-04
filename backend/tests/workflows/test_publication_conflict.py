@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -152,12 +153,17 @@ def test_two_checkouts_keep_both_real_publication_updates(
     _git(tmp_path, environment, "init", "--bare", "--initial-branch=main", str(origin))
     _git(tmp_path, environment, "clone", str(origin), str(seed))
     _write(seed / ".gitattributes", read_text(REPO_ROOT / ".gitattributes"))
+    delivery = {"name": "Fixture Publisher", "email": "fixture-publisher@example.invalid"}
+    _write(seed / "config/data-delivery.json", json.dumps(delivery))
     public_root = seed / "frontend" / "public"
     initialize_inventory(
         public_root,
         seed=PublicationInventory(version=PublicationInventory.schema_version(), dates=[]),
     )
-    _git(seed, environment, "add", ".gitattributes", "frontend/public/publication.json")
+    _git(
+        seed, environment, "add", ".gitattributes", "config/data-delivery.json",
+        "frontend/public/publication.json",
+    )
     _git(seed, environment, "commit", "-m", "seed publication inventory")
     _git(seed, environment, "push", "-u", "origin", "main")
 
@@ -184,10 +190,10 @@ def test_two_checkouts_keep_both_real_publication_updates(
     assert first_result.returncode == 0, first_result.stderr
     assert second_result.returncode == 0, second_result.stderr
     assert '"prepared": true' in second_result.stdout
-    assert _git(origin, environment, "log", "--format=%an <%ae>", "main", "-2").splitlines() == [
-        "miztiik <miztiik@users.noreply.github.com>",
-        "miztiik <miztiik@users.noreply.github.com>",
-    ]
+    identity = f"{delivery['name']} <{delivery['email']}>"
+    assert _git(
+        origin, environment, "log", "--format=%an <%ae>", "main", "-2"
+    ).splitlines() == [identity, identity]
 
     payload = _git(origin, environment, "show", "main:frontend/public/publication.json")
     inventory = PublicationInventory.model_validate_json(payload)

@@ -1,7 +1,8 @@
 /** Does real loopback delivery reuse verified metadata, the existing Git engine and owned-child cleanup? */
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext, PLANNER_API_PATHS, DELIVERY_API_PATHS, PLANNER_API_PREFIX, PlannerErrorResponseSchema, readCloudEvent, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
@@ -27,6 +28,7 @@ import { HonoServerConfigSchema, loadHonoSettings } from "../../serve-pipeline-a
 import { ServerEventDataSchema, serverLogFilename } from "../../serve-pipeline-apis/src/server-evidence";
 import { readFeedApiReadiness } from "../scripts/read-feed-api-readiness";
 import { captureFeedApiFailure } from "../scripts/capture-feed-api-failure";
+import { resolvePublicationCommitter } from "../scripts/resolve-publication-committer";
 
 type Recording = Awaited<ReturnType<typeof publicationGitRecording>>;
 const serverEntry = fileURLToPath(new URL("../scripts/serve-feed-apis.ts", import.meta.url));
@@ -161,8 +163,9 @@ test("HTTP delivery lands exact remote bytes and repeats without changing comple
       "rev-parse", ...f.paths.map(path => `main:state/${path}`)]))
       .toBe(await fixtureGit(f.repository, ["hash-object", "--no-filters",
         ...f.paths.map(path => join(f.directory, "state", path))]));
-    expect(await fixtureGit(f.origin, ["--git-dir", f.origin, "log", "-1", "--format=%cn <%ce>"]))
-      .toBe(`${PUBLICATION_COMMITTER.name} <${PUBLICATION_COMMITTER.email}>`);
+    const identity = `${PUBLICATION_COMMITTER.name} <${PUBLICATION_COMMITTER.email}>`;
+    expect(await fixtureGit(f.origin, ["--git-dir", f.origin, "log", "-1", "--format=%an <%ae>|%cn <%ce>"]))
+      .toBe(`${identity}|${identity}`);
     const repeated = await api.post(requestFor(f));
     expect(repeated.status).toBe(200);
     expect(MetadataDeliveryResultSchema.parse(await repeated.json())).toEqual({
@@ -175,6 +178,25 @@ test("HTTP delivery lands exact remote bytes and repeats without changing comple
     expect(await readFile(join(f.repository, f.summary.selected_articles_artifact!))).toEqual(selectedBefore);
     expect((await fetch(`${api.base}${PLANNER_API_PATHS.plan}`, { method: "POST", body: "{}" })).status).toBe(404);
   } finally { await api.server.stop(true); await f.close(); }
+});
+
+test("planner commit identity errors describe the config without exposing its contents", async () => {
+  const root = await mkdtemp(join(tmpdir(), "planner-identity-"));
+  try {
+    await expect(resolvePublicationCommitter(root)).rejects.toThrow(/^config\/data-delivery\.json is missing$/);
+    await mkdir(join(root, "config"));
+    const path = join(root, "config", "data-delivery.json");
+    for (const invalid of [
+      "private-malformed-value",
+      JSON.stringify({ ...PUBLICATION_COMMITTER, email: "private-invalid-email" }),
+      JSON.stringify({ ...PUBLICATION_COMMITTER, name: "<private-invalid-name>" }),
+    ]) {
+      await writeFile(path, invalid);
+      await expect(resolvePublicationCommitter(root)).rejects.toThrow(
+        /^config\/data-delivery\.json is invalid: expected only a single-line name and a valid email$/,
+      );
+    }
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 test("two actual delivery request operations survive native stderr, the completion relay and mirror readback", async () => {

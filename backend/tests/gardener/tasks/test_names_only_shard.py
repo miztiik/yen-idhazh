@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -71,6 +72,9 @@ def origins(root: Path, count: int) -> tuple[Path, list[Path]]:
     wake hashes it.
     """
     seed = build(root / "seed")
+    identity = seed / "config" / "data-delivery.json"
+    identity.parent.mkdir(exist_ok=True)
+    shutil.copyfile(CONFIG_DIR / identity.name, identity)
     (seed / ".gitattributes").write_text("* text=auto eol=lf\n", encoding="ascii")
     git(seed, "init", "--quiet", "-b", "main")
     git(seed, "add", "--all")

@@ -12,8 +12,6 @@ from uuid import uuid4
 
 from utilities.publication_request import PLAIN_MODE, Entry, IntegrityError, PublicationRequest
 
-COMMITTER_NAME = "miztiik"
-COMMITTER_EMAIL = "miztiik@users.noreply.github.com"
 INVOCATION_DEADLINE: ContextVar[float | None] = ContextVar("publication-deadline", default=None)
 
 
@@ -63,8 +61,11 @@ class Repository:
         data: bytes | None = None,
         index: Path | None = None,
         fetches: bool = False,
+        extra_env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess[bytes]:
         env = dict(os.environ)
+        if extra_env is not None:
+            env.update(extra_env)
         env.pop("GIT_INDEX_FILE", None)
         if not fetches:
             env["GIT_NO_LAZY_FETCH"] = "1"
@@ -98,8 +99,9 @@ class Repository:
         data: bytes | None = None,
         index: Path | None = None,
         fetches: bool = False,
+        extra_env: dict[str, str] | None = None,
     ) -> str:
-        done = self.run(*args, data=data, index=index, fetches=fetches)
+        done = self.run(*args, data=data, index=index, fetches=fetches, extra_env=extra_env)
         if done.returncode:
             raise RuntimeError(f"git {args[0]}: {done.stderr.decode('utf-8', errors='replace')}")
         return done.stdout.decode("utf-8")
@@ -187,7 +189,14 @@ class Repository:
             entries[path] = Entry(PLAIN_MODE, oid)
         return entries
 
-    def candidate(self, base: str, request: PublicationRequest, entries: dict[str, Entry]) -> str:
+    def candidate(
+        self,
+        base: str,
+        request: PublicationRequest,
+        entries: dict[str, Entry],
+        *,
+        commit_env: dict[str, str],
+    ) -> str:
         named = self.git("rev-parse", "--git-path", f"publish-{uuid4().hex}.index").strip()
         index = Path(named)
         if not index.is_absolute():
@@ -226,16 +235,13 @@ class Repository:
             if changed - request.writes.keys() - request.deletions.keys():
                 raise IntegrityError("candidate contains foreign changes", tuple(sorted(changed)))
             return self.git(
-                "-c",
-                f"user.name={COMMITTER_NAME}",
-                "-c",
-                f"user.email={COMMITTER_EMAIL}",
                 "commit-tree",
                 tree,
                 "-p",
                 base,
                 "-m",
                 request.message,
+                extra_env=commit_env,
             ).strip()
         finally:
             index.unlink(missing_ok=True)

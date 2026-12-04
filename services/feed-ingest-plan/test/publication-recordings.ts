@@ -23,8 +23,7 @@ export async function publicationGitRecording() {
     for (const name of ["ledgers.json", "feed-ingest-plan-service.json"]) {
       await copyFile(new URL(`../../../config/${name}`, import.meta.url), join(repository, "config", name));
     }
-    await writeFile(join(repository, ".mailmap"),
-      `${PUBLICATION_COMMITTER.name} <${PUBLICATION_COMMITTER.email}> <noreply@github.com>\n`);
+    await writeFile(join(repository, "config", "data-delivery.json"), JSON.stringify(PUBLICATION_COMMITTER));
     const settingsPath = join(repository, "config", "feed-ingest-plan-service.json");
     const settings = ServiceSettingsSchema.parse(await Bun.file(settingsPath).json());
     const reservation = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
@@ -38,7 +37,7 @@ export async function publicationGitRecording() {
     await writeFile(settingsPath, JSON.stringify(settings));
     const retry = await Bun.file(new URL("../../../config/push-retry.json", import.meta.url)).json();
     await writeFile(join(repository, "config", "push-retry.json"), JSON.stringify(retry));
-    await fixtureGit(repository, ["add", "--", ".mailmap", "config/ledgers.json",
+    await fixtureGit(repository, ["add", "--", "config/data-delivery.json", "config/ledgers.json",
       "config/feed-ingest-plan-service.json", "config/push-retry.json",
       "config/hono-server.json"]);
     await fixtureGit(repository, ["commit", "-m", "Create generated publication inputs"]);

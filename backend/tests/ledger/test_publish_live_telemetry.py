@@ -21,7 +21,7 @@ from idhazh.contracts.ledger_index import CompactEntry, CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.live_index import LiveIndex
 from idhazh.contracts.seen import PublishedRow
-from utilities import publication_git, publish_live_telemetry
+from utilities import publish_live_telemetry
 
 pytestmark = [pytest.mark.contract, pytest.mark.slow]
 
@@ -73,6 +73,7 @@ def _init_fixture_repo(
     config_dir = work / "config"
     config_dir.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(CONFIG_DIR / "ledgers.json", config_dir / "ledgers.json")
+    shutil.copyfile(CONFIG_DIR / "data-delivery.json", config_dir / "data-delivery.json")
     app_payload = json.loads((CONFIG_DIR / "idhazh.json").read_text(encoding="utf-8"))
     app_payload["ledger"]["live_branch"] = live_branch
     (config_dir / "idhazh.json").write_text(json.dumps(app_payload), encoding="utf-8")
@@ -119,16 +120,6 @@ def _write_daily_index(state_dir: Path, ledger_name: LedgerName, days: list[str]
     path = ledger.compact_index_path(state_dir, ledger_name, Period.DAILY)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(index.to_json(), encoding="ascii")
-
-
-def test_committer_identity_matches_publication_git() -> None:
-    assert (
-        publish_live_telemetry.COMMITTER_NAME,
-        publish_live_telemetry.COMMITTER_EMAIL,
-    ) == (
-        publication_git.COMMITTER_NAME,
-        publication_git.COMMITTER_EMAIL,
-    )
 
 
 @pytest.mark.parametrize("bare_policy", ["explicit", "all"])
@@ -182,12 +173,20 @@ def test_orphan_push_replace_skip_unchanged_and_leave_main_untouched(
         origin,
         "show",
         "--no-patch",
-        "--format=%an <%ae>|%cn <%ce>",
+        "--format=%an <%ae>|%cn <%ce>|%aI|%cI",
         "refs/heads/live-telemetry",
         bare_policy=bare_policy,
     ).strip()
-    expected_id = f"{publication_git.COMMITTER_NAME} <{publication_git.COMMITTER_EMAIL}>"
-    assert ident == f"{expected_id}|{expected_id}"
+    config = work / "config/data-delivery.json"
+    declared = json.loads(config.read_text(encoding="utf-8"))
+    expected_id = f"{declared['name']} <{declared['email']}>"
+    author, committer, authored, committed = ident.split("|")
+    assert author == committer == expected_id
+    expected_instant = datetime(2026, 11, 12, 10, 50, tzinfo=UTC).isoformat()
+    assert [datetime.fromisoformat(value).isoformat() for value in (authored, committed)] == [
+        expected_instant,
+        expected_instant,
+    ]
 
     tree_1 = set(
         _git(
@@ -206,6 +205,7 @@ def test_orphan_push_replace_skip_unchanged_and_leave_main_untouched(
     }
 
     # Unchanged data at a later timestamp skips pushing and keeps the exact same commit.
+    config.unlink()
     unchanged = publish_live_telemetry.publish_live_telemetry(
         repo_root=work,
         today="2026-11-12",
@@ -220,6 +220,8 @@ def test_orphan_push_replace_skip_unchanged_and_leave_main_untouched(
     assert tip_after_skip == first.commit_sha
 
     # Compact 11Nov and advance to 13Nov -> second push replaces single commit and evicts 11Nov.
+    name, email = "Snapshot Publisher", "snapshot-publisher@example.invalid"
+    config.write_text(json.dumps({"name": name, "email": email}), encoding="utf-8")
     _write_daily_index(state_dir, LedgerName.PUBLISHED, ["2026-11-10", "2026-11-11"])
     second = publish_live_telemetry.publish_live_telemetry(
         repo_root=work,
@@ -230,6 +232,11 @@ def test_orphan_push_replace_skip_unchanged_and_leave_main_untouched(
     assert second.previous_tip == first.commit_sha
     assert second.commit_sha is not None and second.commit_sha != first.commit_sha
     assert second.file_count == 1
+    updated_id = f"{name} <{email}>"
+    assert _git(
+        origin, "show", "--no-patch", "--format=%an <%ae>|%cn <%ce>", second.commit_sha,
+        bare_policy=bare_policy,
+    ).strip() == f"{updated_id}|{updated_id}"
 
     count_2 = _git(
         origin, "rev-list", "--count", "refs/heads/live-telemetry", bare_policy=bare_policy
