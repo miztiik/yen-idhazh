@@ -516,15 +516,23 @@ test.describe('the nine types', () => {
 		{ label: 'second', token: '--chart-2', points: [{ date: '2026-09-02', value: 3 }] }
 	];
 
-	test('dateSeries breaks a line at a missing day and gives a lone reading a dot', () => {
-		const series = dateSeries(lines, { frame: box, density: 6, valueTicks: 4, padding: 0.2 });
-		expect(series?.dates).toEqual(['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04']);
-		expect(series?.ticks.length).toBeGreaterThan(0);
-		const first = series?.lines[0];
-		expect(first?.path.match(/M/g)?.length, 'a gap is a break in the line, never a zero').toBe(2);
-		expect(first?.points.find((point) => point.date === '2026-09-01')?.alone).toBe(true);
-		expect(first?.points.find((point) => point.date === '2026-09-03')?.alone).toBe(false);
-		expect(series?.lines[1].points[0].alone).toBe(true);
+	test('dateSeries curves through measured positions, breaks at gaps and keeps lone readings as dots', () => {
+		const points = [2, 0, 4, null, 0, null, 4, 5].map((value, index) => ({
+			date: `2026-09-0${index + 1}`, value
+		}));
+		const series = dateSeries([{ ...lines[0], points }, lines[1]], { frame: box, density: 6, valueTicks: 4, padding: 0.2 })!;
+		const [first, second] = series.lines;
+		const commands = [...first.path.matchAll(/([MCL])([^MCL]+)/g)];
+		expect(commands.map(([, command]) => command)).toEqual(['M', 'C', 'C', 'M', 'L']);
+		expect(first.points.filter((point) => point.alone)).toMatchObject([{ date: '2026-09-05', value: 0 }]);
+		expect(second.path).toBe('');
+		expect(second.points[0].alone).toBe(true);
+		const connected = [0, 1, 2, 6, 7];
+		for (const [at, [, , coordinates]] of commands.entries()) {
+			const [x, y] = coordinates.split(',').slice(-2).map(Number);
+			expect(x).toBeCloseTo(series.columns[connected[at]], 3);
+			expect(y).toBeCloseTo(series.axis.scale(points[connected[at]].value!), 3);
+		}
 		expect(dateSeries([{ label: 'none', token: '--chart-1', points: [{ date: '2026-09-01', value: null }] }], {
 			frame: box,
 			density: 6,

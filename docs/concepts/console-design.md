@@ -1,6 +1,6 @@
 # Console Design
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-12-04
 
 How a figure on the operator console is worded, coloured, ranked and drawn. This
 page rules the words and the states; four pages under it rule the drawing. It is
@@ -398,6 +398,14 @@ explorer is one workbench, not a stack of independent panels to split up.
 The same group links remain available in the existing narrow navigation.
 
 ## Design rationale
+
+**Measured time and run trends use monotone-X joins.** The curve passes through
+each measured point without inventing peaks or dips between neighbours. Two
+points or a flat stretch may still look straight. This changes how the line is
+drawn, not what was measured: marks, readouts, and gaps stay where they were.
+Held steps, dotted step guides, points-only marks, and reference lines keep
+their shapes. A trace inside a spread band follows the same interpolation as
+the edges so it cannot appear outside its own band.
 
 The console needs evidence in its first viewport, not a second header above
 every route. Labelled rail navigation and a compact factual band leave room for

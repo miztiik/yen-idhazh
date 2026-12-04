@@ -178,15 +178,15 @@ const canaryReference = {
 	canary_kappa: 0.5, canary_kappa_pairs: 6
 };
 
-test('canary lines use fixed endpoints, keep incomplete days visible, and never bridge a gap or set change', () => {
-	const days = ['20', '21', '22', '23', '24', '25', '26', '27'].map((day) => `2026-11-${day}`);
+test('canary lines curve within a set, keep incomplete days visible, and never bridge a gap or set change', () => {
+	const days = ['20', '21', '22', '23', '24', '25', '26', '27', '28'].map((day) => `2026-11-${day}`);
 	const complete = { canary_expectations: '{"same":"YES"}', canary_answers: '{"same":["YES","YES"]}' };
 	const older = { ...complete, config_versions: setVersion('2026-11-18') };
 	const recent = { ...complete, config_versions: canaryReference.config_versions };
 	const mixed = { ...recent, canary_expectations: '{"a":"YES","b":"YES","c":"YES","d":"YES"}',
 		canary_answers: '{"a":["NO","NO"],"b":["UNCLEAR","UNCLEAR"],"c":["YES","YES"],"d":["UNCLEAR","UNCLEAR"]}' };
 	const readings = latestJudgeReadings([
-		older, older, canaryReference, mixed, { canary_answers: canaryReference.canary_answers },
+		older, older, canaryReference, mixed, recent, { canary_answers: canaryReference.canary_answers },
 		{ ...recent, canary_answers: '{"same":[null,"YES"]}' }, recent, { ...recent, config_versions: null }
 	].map((cells, index) => ({ ...canaryReference, ...cells, date: days[index],
 		canary_expectations: 'canary_expectations' in cells ? cells.canary_expectations : null })));
@@ -203,11 +203,10 @@ test('canary lines use fixed endpoints, keep incomplete days visible, and never 
 	expect(segments.map(({ band, height: part }) => [band, part / height]))
 		.toEqual([['YES', 0.25], ['UNCLEAR', 0.5], ['NO', 0.25]]);
 	expect(same.columns[3].point?.y).toBeCloseTo(plot.stripBottom - (plot.stripBottom - box.top) * 0.25);
-	expect(same.columns[4]).toMatchObject({ point: null, segments: [] });
-	expect(same.columns[5]).toMatchObject({ point: { y: plot.stripBottom, incomplete: true }, segments: [{ band: 'invalid' }] });
-	expect(same.columns[7].point?.y).toBe(box.top);
-	expect(same.path.match(/M/g)).toHaveLength(2);
-	expect(same.path.match(/L/g)).toHaveLength(2);
+	expect(same.columns[5]).toMatchObject({ point: null, segments: [] });
+	expect(same.columns[6]).toMatchObject({ point: { y: plot.stripBottom, incomplete: true }, segments: [{ band: 'invalid' }] });
+	expect(same.columns[8].point?.y).toBe(box.top);
+	expect(same.path.match(/[MCL]/g)).toEqual(['M', 'L', 'M', 'C', 'C']);
 	expect(plot.changes).toEqual([{ date: days[2], x: (same.columns[1].x + same.columns[2].x) / 2 }]);
 });
 

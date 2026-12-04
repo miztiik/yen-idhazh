@@ -1,9 +1,8 @@
 <script lang="ts">
 	/** Direction at a glance, inside a card or a list row.
 	 *
-	 * Drawn as markup rather than by the engine: it is finished before any
-	 * script runs, it costs no chunk, and a hundred of them are a hundred
-	 * polylines - which is what a failure ledger with one a row needs.
+	 * Drawn as lightweight SVG markup: a failure ledger can keep one line per
+	 * row without a chart instance per row.
 	 *
 	 * One colour, never the trend ramp. A rising line is not a good line - a
 	 * failure code climbing is the same shape as a published count climbing, and
@@ -17,7 +16,7 @@
 	import { pointerReadout, readoutMarks } from '$lib/charts/readout';
 	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
 	import TrendDots from '$lib/charts/TrendDots.svelte';
-	import { indexedRuns } from '$lib/charts/indexed-runs';
+	import { measuredTrendPath } from '$lib/charts/measured-trend';
 	import {
 		SPARKLINE_SWATCH,
 		sparklineReadout,
@@ -90,12 +89,7 @@
 	const atY = $derived((y: number) => y * (height - 4) + 2);
 	const samples = $derived(marks.points.map(({ x, y, column }) => ({ x: atX(x), y: atY(y), column })));
 	const byColumn = $derived(new Map(samples.map((point) => [point.column, point])));
-	const paths = $derived(indexedRuns(marks.dates, (_, column) => byColumn.has(column))
-		.filter((run) => run.length > 1)
-		.map((run) => run.map((column) => {
-			const point = byColumn.get(column)!;
-			return `${point.x},${point.y}`;
-		}).join(' ')));
+	const path = $derived(measuredTrendPath(marks.dates.map((_, column) => byColumn.get(column) ?? null)));
 	const columns = $derived(readoutMarks(marks.dates.map((_, column) => atX(column / Math.max(1, marks.dates.length - 1)))));
 
 	function select(column: number | null): void {
@@ -143,9 +137,9 @@
 				data-model-rule-date={boundary.date} data-model-rule-line={boundary.date} data-model-rule-kind={boundary.kind} />
 		{/each}
 		<ChartCrosshair x={at === null ? null : columns[at]?.x} top={0} bottom={height} />
-		{#each paths as points, index (index)}
-			<polyline {points} style="stroke: {SPARKLINE_SWATCH}" fill="none" />
-		{/each}
+		{#if path}
+			<path class="spark-trace" d={path} style="stroke: {SPARKLINE_SWATCH}" fill="none" />
+		{/if}
 		<TrendDots points={samples} paint={SPARKLINE_SWATCH} compact active={(point) => point.column === at}
 			attributes={(point) => ({ 'data-sparkline-at': point.column === at ? at : undefined })} />
 	</svg>
@@ -191,7 +185,7 @@
 		outline-offset: 2px;
 	}
 
-	.spark polyline {
+	.spark-trace {
 		fill: none;
 		stroke-width: 1.75;
 		stroke-linecap: round;

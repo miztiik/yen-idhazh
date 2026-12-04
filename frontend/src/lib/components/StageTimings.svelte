@@ -67,7 +67,7 @@
 	import { pointerReadout, readoutMarks, readoutOf } from '$lib/charts/readout';
 	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
 	import TrendDots from '$lib/charts/TrendDots.svelte';
-	import { indexedRuns } from '$lib/charts/indexed-runs';
+	import { measuredTrendPath, type TrendPoint } from '$lib/charts/measured-trend';
 	import ChartReadout from './ChartReadout.svelte';
 	import { countDays, nameSpan } from '$lib/console/span-words';
 	import { shortDate } from '$lib/format';
@@ -127,11 +127,6 @@
 	 * is the signature of the scale. Stubs on the axis only - 32 full-width
 	 * rules is a hatch, not an axis. */
 	const MINOR_STEPS = [2, 3, 4, 5, 6, 7, 8, 9];
-
-	interface Point {
-		x: number;
-		y: number;
-	}
 
 	/** The server draws at the knob; the client redraws once it has measured the
 	 * column it actually got, so one unit is one CSS pixel. */
@@ -243,22 +238,23 @@
 	 * four. Null where every day was timed in full: a sentence that only ever
 	 * says "all of it" is noise. */
 	const coverageNote = $derived(coverageSentence(covered, 'We timed', numberFormat, timedItems));
-	/** Every drawn stage's geometry, built once. The runs, the marks and the
-	 * zeros were three functions the template called per stage on every render,
-	 * so a pointer move walked the window three times a stage for a picture that
-	 * had not moved. Held here they rebuild only when the data or the plot box
-	 * does. */
-	const paths = $derived(
-		drawn.map((stage) => ({
-			stage,
-			runs: runs(stage.key),
-			marks: marksOf(stage.key),
-			zeros: zeros(stage.key)
-		}))
+	/** Missing timings and measured zeros both break the log-scale trace.
+	 * The latter keep their own open marks on the baseline. */
+	const traces = $derived(
+		drawn.map((stage) => {
+			const slots = calendar.map((date, index) => {
+				const ms = at(date, stage.key);
+				return ms !== null && ms > 0 ? { x: x(index), y: y(ms) } : null;
+			});
+			return {
+				stage, path: measuredTrendPath(slots),
+				marks: slots.flatMap((point) => point ?? []), zeros: zeros(stage.key)
+			};
+		})
 	);
 	/** Whether any stage drew an open dot, so the sentence that explains one is
 	 * printed where there is one and nowhere else. */
-	const anyZero = $derived(paths.some((path) => path.zeros.length > 0));
+	const anyZero = $derived(traces.some((trace) => trace.zeros.length > 0));
 
 	/** One column per day, whether or not the day timed anything. A column the
 	 * strip skipped would be a day an arrow key steps over without saying so.
@@ -321,43 +317,13 @@
 		return scale.scale(ms);
 	}
 
-	/** Every day a stage has a positive number for, as a point of its own.
-	 *
-	 * The line carries the trend and the point carries the day: without a mark
-	 * there is nothing to aim a pointer at and nothing for an arrow key to land
-	 * on, and a spike between two labelled columns could not be dated at all. */
-	function marksOf(key: Stage['key']): Point[] {
-		return calendar
-			.map((date, index) => ({ ms: at(date, key), index }))
-			.filter((day): day is { ms: number; index: number } => day.ms !== null && day.ms > 0)
-			.map((day) => ({ x: x(day.index), y: y(day.ms) }));
-	}
-
-	/** Each unbroken stretch of days with a positive number, so an absent day
-	 * and a measured zero both break the line and neither is a straight line
-	 * drawn through nothing. A stretch of one is a dot: a stage that runs on
-	 * alternate days used to draw nothing at all, because only a one-day window
-	 * got dots. */
-	function runs(key: Stage['key']): Point[][] {
-		const values = calendar.map((date) => at(date, key));
-		return indexedRuns(values, (ms) => ms !== null && ms > 0)
-			.map((run) => run.flatMap((index) => {
-				const ms = values[index];
-				return ms === null ? [] : [{ x: x(index), y: y(ms) }];
-			}));
-	}
-
 	/** The days a stage was measured at zero. They sit on the baseline rule,
 	 * which is the one place on a decade axis that is not a claim about size. */
-	function zeros(key: Stage['key']): Point[] {
+	function zeros(key: Stage['key']): TrendPoint[] {
 		return calendar
 			.map((date, index) => ({ date, index }))
 			.filter((day) => at(day.date, key) === 0)
 			.map((day) => ({ x: x(day.index), y: box.bottom }));
-	}
-
-	function points(run: Point[]): string {
-		return run.map((point) => `${point.x},${point.y}`).join(' ');
 	}
 
 	function duration(ms: number): string {
@@ -556,25 +522,17 @@
 
 				<ChartCrosshair x={guide} top={box.top} bottom={box.bottom} attributes={{ 'data-timing': 'guide' }} />
 
-				{#each paths as path (path.stage.key)}
-					{#each path.runs as run, index (`${path.stage.key}-${index}`)}
-						{#if run.length > 1}
-							<polyline
-								points={points(run)}
-								fill="none"
-								stroke={path.stage.colour}
-								stroke-width="1.5"
-								stroke-linejoin="round"
-								data-stage-mark={path.stage.label}
-							/>
-						{/if}
-					{/each}
+				{#each traces as trace (trace.stage.key)}
+					{#if trace.path}
+						<path d={trace.path} fill="none" stroke={trace.stage.colour} stroke-width="1.5"
+							stroke-linejoin="round" data-stage-mark={trace.stage.label} />
+					{/if}
 				{/each}
-				{#each paths as path (path.stage.key)}
-					<TrendDots points={path.marks} paint={path.stage.colour} active={(mark) => mark.x === guide}
-						attributes={() => ({ 'data-stage-mark': path.stage.label })} />
-					<TrendDots points={path.zeros} paint={path.stage.colour} open active={(mark) => mark.x === guide}
-						attributes={() => ({ 'data-stage-zero': path.stage.label })} />
+				{#each traces as trace (trace.stage.key)}
+					<TrendDots points={trace.marks} paint={trace.stage.colour} active={(mark) => mark.x === guide}
+						attributes={() => ({ 'data-stage-mark': trace.stage.label })} />
+					<TrendDots points={trace.zeros} paint={trace.stage.colour} open active={(mark) => mark.x === guide}
+						attributes={() => ({ 'data-stage-zero': trace.stage.label })} />
 				{/each}
 
 				<!-- The mark stays where the date is dropped: a reader counting columns

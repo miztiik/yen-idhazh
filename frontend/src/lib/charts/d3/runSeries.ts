@@ -1,9 +1,9 @@
 /** What changes between recorded runs, with sequence spacing rather than elapsed time. */
-import { curveMonotoneX, line } from 'd3-shape';
 import { compareRuns } from '../../console/queries/shared';
 import { firstOfDay, MARK_PAD, runTicks } from '../../console/machine/run-axis';
 import { isDay } from '../../data/slice-shapes';
 import { dayColumns, type DayTick, type Frame } from '../frame';
+import { measuredTrendPath } from '../measured-trend';
 import { readoutOf, type Readout, type ReadoutLine } from '../readout';
 import type { ChartToken } from '../theme';
 import type { NumberFormatConfig } from '../../number-format';
@@ -123,10 +123,9 @@ export function runSeries(
 			}
 		}
 		if (segment.length) segments.push(segment);
-		const draw = line<RunPoint>().x((point) => point.x).y((point) => point.y).curve(curveMonotoneX);
 		return {
 			label: trace.label, token: trace.token, dashed: trace.dashed, open: trace.open ?? false,
-			path: segments.filter((part) => part.length > 1).map((part) => draw(part) ?? '').join(''),
+			path: segments.map(measuredTrendPath).join(''),
 			points: segments.flatMap((part) => part.map((point) => ({ ...point, alone: part.length === 1 })))
 		};
 	});
