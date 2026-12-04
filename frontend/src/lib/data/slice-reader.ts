@@ -407,7 +407,7 @@ export async function readPanelSlice(
 		...(plan.unknownTail && { unknownTail: plan.unknownTail })
 	};
 	const [firstGap] = gaps;
-	if (rows.length === 0 && firstGap !== undefined) {
+	if (rows.length === 0 && spans.length === 0 && firstGap !== undefined) {
 		return {
 			state: 'unreachable', rows: [], at: firstGap.from, coverage,
 			fault: firstGap.reason === 'file-missing' ? 'file-missing'

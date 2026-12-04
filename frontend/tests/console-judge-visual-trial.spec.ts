@@ -284,9 +284,9 @@ test('trial projections ignore an earlier verdict attempt until the exact live p
 	const queries = createQueryWindow({
 		currentSession: () => session,
 		reach: async () => ({ state: 'quiet' }),
-		rows: async (ledger, { from, to }, live) => {
+		rows: async (ledger, { from, to }) => {
 			const source = ledger === judgePairTrialQuery.ledger ? verdicts : [threshold];
-			const rows = live ? source.filter(({ date }) => typeof date === 'string' && date >= from && date <= to) : [];
+			const rows = source.filter(({ date }) => typeof date === 'string' && date >= from && date <= to);
 			const evidence = { first: from, through: to, lostDays: [], setAside: {} };
 			return rows.length > 0 ? { state: 'ok', rows, ...evidence } : { state: 'quiet', rows: [], ...evidence };
 		}

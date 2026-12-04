@@ -431,7 +431,7 @@ test('Hardware draws newer live item readings without moving the host or run-cou
 	await expect(tokens.locator('[data-token-warning]')).toHaveCount(0);
 	const reuse = page.locator('[data-console-panel-id="prompt-reuse"]');
 	await expect(reuse.locator('[data-prompt-reuse-partial]')).toHaveText(
-		'Partial record. See Data sources and build time for coverage.');
+		'Partial record. See Data sources for coverage.');
 	await expect(reuse.locator(`[data-series-day="${gap}"]`)).toHaveCount(0);
 	const summary = reuse.locator('[data-readout="prompt-reuse-summarize"]');
 	const visual = reuse.locator('[data-readout="prompt-reuse-visual_plan"]');
@@ -448,10 +448,9 @@ test('Hardware draws newer live item readings without moving the host or run-cou
 
 	const dates = page.locator('.console-route-content + [data-console-data-dates]');
 	await dates.locator('summary').press('Enter');
-	await expect(dates.locator('[data-source-kind="live"]')).toHaveText('Provisional live data: 22 Aug 2026 UTC (item-health).');
+	await expect(dates.locator('[data-source-kind="live"]')).toHaveText('Live snapshot: 22 Aug 2026 UTC (item-health).');
 	await expect(dates.locator('[data-source-status]')).toContainText('item-health: Live snapshot unavailable for 21 Aug 2026 UTC');
 	await expect(dates.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
-	const built = (await dates.locator('[data-site-build-time]').getAttribute('datetime'))!;
 	const before = liveIndexReads;
 	generated = `${live}T12:00:30Z`;
 	bytes = replacement;
@@ -459,7 +458,6 @@ test('Hardware draws newer live item readings without moving the host or run-cou
 	await refresh.press('Enter');
 	await expect(dates.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
 	await expect(dates.locator('[data-live-snapshot]')).toHaveText('22 Aug 2026, 12:00:30 UTC');
-	await expect(dates.locator('[data-site-build-time]')).toHaveAttribute('datetime', built);
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
 	await plot.press('End');
 	await expect(summary.locator('[data-readout-row="Cached"]')).toContainText('75%');
@@ -564,7 +562,6 @@ test('actual prerendered Hardware contains words and reserved frames, never ledg
 		await dates.locator('summary').press('Enter');
 		await expect(dates.locator('[data-source-status]')).toHaveText('No source dates available.');
 		await expect(dates.locator('button')).toHaveCount(0);
-		await expect(dates.locator('[data-site-build-time]')).toBeVisible();
 		await expect(page.locator('[data-machine-refused], [data-cost-figures], [data-fleet-job]')).toHaveCount(0);
 		const html = await response!.text();
 		expect(html).not.toMatch(/machineCounters:|machineRuns:|runShards:|RunManifest|RunPlan/);

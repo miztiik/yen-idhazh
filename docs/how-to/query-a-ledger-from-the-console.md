@@ -8,7 +8,7 @@ Use the Data explorer page when the console has the data you need but no purpose
 
 Data explorer offers the ledgers with [explicit consent](../architecture/contracts/ledger-registry.md#explorer-consent-and-its-runtime-catalog). It reads the current registry and compact files from the committed repository address in `ledger.archive_base_url`. An explicitly empty address uses site fixtures. It never switches to a site copy after a repository error.
 
-When `ledger.live_base_url` is set, the explorer also overlays settled intraday snapshots from `state/live/index.json` for UTC days strictly newer than each ledger's compact coverage (including ledgers not compacted yet). Compact files always take precedence once a day is compacted. If `state/live/index.json` returns 404, the page falls back cleanly to compact-only. Consent does not promise data exists. A ledger without packed or live records says so; missing or invalid named files produce an error, not a zero-row answer. To read the registry, compact indexes and live snapshot afresh, open `Data sources and build time` after the results and select `Refresh registry`. It clears the old answer but runs no question: press Run afterward.
+When `ledger.live_base_url` is set, the explorer also overlays settled intraday snapshots from `state/live/index.json` for UTC days strictly newer than each ledger's compact coverage (including ledgers not compacted yet). Compact files always take precedence once a day is compacted. If `state/live/index.json` returns 404, the page falls back cleanly to compact-only. Consent does not promise data exists. A ledger without packed or live records says so; missing or invalid named files produce an error, not a zero-row answer. To read the registry, compact indexes and live snapshot afresh, open `Data sources` after the results and select `Refresh registry`. It clears the old answer but runs no question: press Run afterward.
 
 Days before a ledger's first compact period are cut from that ledger's answer and named below it. The selected dates do not move.
 
@@ -48,7 +48,7 @@ The answer table prints every cell as text. It never turns a cell into a link, i
 
 To draw the answer another way, press a tile under `Draw it as`, then press a pill above the drawing to pick the column for that role - for example which column runs along the bottom, or which numbers draw as lines. A pill lists only the columns that fit its role, and its `Find a column` filter finds a name by any part of it. A chart these columns cannot draw says what it needs in its box. Your choices hold while you run other questions on the page, and they are not saved with a question or carried in a link.
 
-`Data sources and build time` names the UTC spans the answer covered, including
+`Data sources` names the UTC spans the answer covered, including
 any provisional live days and their snapshot time. Before a query has an
 answer, the disclosure labels the coverage as planned. Once an answer arrives,
 editing the dates or SQL does not change those spans until another Run.

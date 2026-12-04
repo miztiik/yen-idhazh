@@ -112,7 +112,7 @@
 			const chosen = selected.filter((query) => names.has(query.name));
 			if (chosen.length === 0) return;
 			const previous = retryWindow ? reaches[group.id] ?? null : null;
-			const refreshed = await routeReach(group.ledgers, true);
+			const refreshed = await routeReach(group.ledgers);
 			if (!current()) return;
 			const nextReach = pipelinesReach(group.id, refreshed, previous);
 			reaches = { ...reaches, [group.id]: nextReach };
@@ -214,7 +214,7 @@
 {#snippet partialRecord(used: readonly PanelQuery[])}
 	{@const { gaps, provisional } = partialNotes(used)}
 	{#if gaps.length > 0}
-		<p class="evidence" data-pipelines-partial><strong>Partial record.</strong> {(provisional ? 'Includes provisional live data. ' : '') + gaps.join(' ')}</p>
+		<p class="evidence" data-pipelines-partial><strong>Partial record.</strong> {(provisional ? 'Includes live snapshot readings. ' : '') + gaps.join(' ')}</p>
 	{/if}
 {/snippet}
 <WindowControlSource route="pipelines" days={windowDays} presets={knobs.window_presets} ready={mounted} {busy} {sourceNotes} onChange={show} />

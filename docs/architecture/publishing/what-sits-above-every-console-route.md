@@ -1,6 +1,6 @@
 # What sits above every console route
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-04
 
 How the console keeps navigation, the selected window and dated evidence in reach
 without putting a screen of repeated status ahead of the first useful reading.
@@ -72,15 +72,15 @@ site title. Client navigation updates it just as a direct load does.
 
 ## Run completion and record reach are different dates
 
-`Data sources and build time` follows the content on every Console route. It
-groups identical UTC spans by source and names the records behind them.
-It distinguishes packed site files, recent archive packs, provisional live
-days, and data included at build time. An index or a requested window cannot
-stand in for a read. Gaps stay gaps, and panels keep local notes about missing
-evidence, comparisons on different windows, or the latest run. A live
-snapshot's generation time comes from the live index for the days actually
-served. `Site built` comes from `generated_at` in the pipeline's
-`console/band.json`. Neither timestamp is the date range of a reading.
+`Data sources` follows the content on every Console route. It groups identical
+UTC spans by source and names the records behind them: packed site history,
+packed archive, live snapshots, and figures included at build time. Figures
+included at build time say that they update with site publication. An index or a
+requested window cannot stand in for a read. Gaps stay gaps, and panels keep
+local notes about missing evidence, comparisons on different windows, or the
+latest run. The live snapshot's generation time appears only if it served
+dates. The digest pipeline's report timestamp is not a site build time or a
+measure of chart coverage; the disclosure does not present it as either.
 
 `Refresh telemetry` starts a fresh browser reader for the active chart route.
 It keeps the selected preset and the existing build-time data. Both successful
@@ -88,12 +88,11 @@ and failed reads are forgotten; outstanding answers from the retired reader
 cannot replace new ones. The reader releases its files when outstanding work
 settles. A panel's Retry still re-asks only its unsuccessful questions.
 
-The last-update timestamp is metadata, not a claim that every ledger reaches
-that instant. A fresh completion produces no standing paragraph. The browser
-still compares UTC days using `console.completeness_grace_days`, rechecks at UTC
-midnight and on visibility, and leaves a late or unread completion warning
-visible outside the disclosure. `covers_through` and zero compaction lag cannot
-establish freshness.
+A fresh digest pipeline report produces no standing paragraph. The browser
+compares its `generated_at` in `console/band.json` against UTC days using
+`console.completeness_grace_days`, rechecks at UTC midnight and on visibility,
+and leaves a late or unread report warning outside the disclosure.
+`covers_through` and zero compaction lag cannot establish freshness.
 
 ## Useful panels lead, not repeated summaries
 

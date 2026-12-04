@@ -157,7 +157,7 @@ async function captureWarnings<T>(run: () => Promise<T>): Promise<{ result: T; w
 	}
 }
 
-test.describe('Opted-in panel handoff', () => {
+test.describe('Panel handoff', () => {
 	const ledger = 'published';
 	const stageDay = '2026-10-30';
 	const archiveDay = '2026-10-31';
@@ -290,7 +290,7 @@ test.describe('Opted-in panel handoff', () => {
 				if (failure === 'archive') unlinkSync(diskPath(roots.archive, monthPath));
 				if (failure === 'corrupt archive') writeFileSync(diskPath(roots.archive, monthPath), Buffer.alloc(monthBytes));
 				if (missing === 'live') unlinkSync(diskPath(roots.live, dayPath(liveDay)));
-				const query = { name: 'handoff', ledger, columns: span.columns, span: 'window', live: true } satisfies PanelQuery;
+				const query = { name: 'handoff', ledger, columns: span.columns, span: 'window' } satisfies PanelQuery;
 				const window = createQueryWindow({ reach: bound.reader.reach, rows: bound.reader.slice });
 				const range = { from: span.from, to: span.to, days: 3, asked: 3 };
 				const { result } = await captureWarnings(() => window.sliceOnce(query, range));
@@ -349,15 +349,26 @@ test.describe('Opted-in panel handoff', () => {
 		} finally { await bound.release(); }
 	});
 
-	for (const failure of ['disabled', 'incomplete', 'wrong-prefix'] as const) {
-		test(`keeps staged readings and no live files when the packed watermark is unverified (${failure})`, async ({}, info) => {
+	for (const failure of ['disabled', 'incomplete', 'wrong-prefix', 'behind'] as const) {
+		test(`keeps verified compact readings when the live tail cannot be confirmed (${failure})`, async ({}, info) => {
 			const roots = rootsFor(info.outputPath('unverified'));
 			await stagedReport(roots.staged);
 			if (failure === 'incomplete') {
 				await monthlyBridge(roots.archive);
 				unlinkSync(diskPath(roots.archive, indexPath(configuredCatalog, ledger, 'yearly')));
 			}
-			await liveReport(roots.live, archiveDay);
+			const keepArchive = failure === 'behind';
+			if (keepArchive) {
+				await monthlyBridge(roots.archive);
+				const newer = '2026-11-02';
+				const day = await writeLiveDay(roots.live, ledger, newer, [{ label: 'live' }]);
+				writeLiveManifest(roots.live, {
+					version: LIVE_INDEX_STAMP, generated_at_utc: `${newer}T11:50:00Z`, max_tail_days: 7,
+					ledgers: { [ledger]: { compact_through: liveDay, days: [day] } }
+				});
+			} else {
+				await liveReport(roots.live, archiveDay);
+			}
 			const archiveCatalog = failure === 'wrong-prefix' ? parseLedgerCatalog({ families: [{
 				name: 'other', lifecycle_status: 'active', description: 'Other published ledgers', onboarded: stageDay,
 				ledgers: [{ name: ledger, prefix: ['other', ledger], grain: 'raw-and-compact', publish_to_data_explorer: true }]
@@ -366,10 +377,12 @@ test.describe('Opted-in panel handoff', () => {
 			try {
 				const { result } = await captureWarnings(() => bound.reader.slice(ledger, span));
 				expect(result).toMatchObject({
-					state: 'ok', rows: [{ covers: stageDay, label: 'staged' }], through: stageDay,
-					coverage: { issues: [{ source: 'archive', from: archiveDay, to: liveDay }] }
+					state: 'ok', rows: [{ covers: stageDay, label: 'staged' },
+						...(keepArchive ? [{ covers: archiveDay, label: 'archive' }] : [])],
+					through: keepArchive ? archiveDay : stageDay,
+					coverage: { issues: [{ source: 'archive', from: keepArchive ? liveDay : archiveDay, to: liveDay }] }
 				});
-				expect(parquetPaths(bound.archive)).toEqual([]);
+				expect(parquetPaths(bound.archive)).toEqual(keepArchive ? [monthPath] : []);
 				expect(parquetPaths(bound.live)).toEqual([]);
 				if (archiveCatalog) expect([...bound.archive.asked, ...bound.live.asked]).toEqual([]);
 			} finally { await bound.release(); }
@@ -399,23 +412,49 @@ test.describe('Opted-in panel handoff', () => {
 		});
 	}
 
-	for (const cap of ['files', 'bytes'] as const) {
-		test(`prices the full remote month and live day before fetching either (${cap} cap)`, async ({}, info) => {
+	test('a failed live tail does not erase verified empty compact history', async ({}, info) => {
+		const roots = rootsFor(info.outputPath('quiet-packed'));
+		await buildRows(roots.staged, ledger, [{ covers: stageDay, rows: [] }]);
+		await liveReport(roots.live, stageDay);
+		unlinkSync(diskPath(roots.live, dayPath(liveDay)));
+		const bound = bind(roots, { archiveEnabled: false });
+		try {
+			const { result } = await captureWarnings(() => bound.reader.slice(ledger, span));
+			expect(result).toMatchObject({
+				state: 'quiet', through: stageDay,
+				coverage: {
+					served: [{ from: stageDay, to: stageDay, source: 'staged' }],
+					issues: [
+						{ source: 'live', from: archiveDay, to: archiveDay, reason: 'day-unlisted' },
+						{ source: 'live', from: liveDay, to: liveDay, reason: 'file-missing' }
+					]
+				}
+			});
+		} finally { await bound.release(); }
+	});
+
+	for (const cap of ['files', 'bytes', 'below archive size'] as const) {
+		test(`keeps only the compact files that fit when the live tail exceeds the ${cap} cap`, async ({}, info) => {
 			const roots = rootsFor(info.outputPath('budget'));
 			await stagedReport(roots.staged);
 			const monthBytes = await monthlyBridge(roots.archive);
 			const liveLength = await liveReport(roots.live, archiveDay);
-			const bound = bind(roots, cap === 'files' ? { maxFiles: 1 } : { maxBytes: monthBytes + liveLength - 1 });
+			const keepArchive = cap !== 'below archive size';
+			const bound = bind(roots, cap === 'files' ? { maxFiles: 1 }
+				: { maxBytes: keepArchive ? monthBytes + liveLength - 1 : monthBytes - 1 });
 			try {
 				const { result } = await captureWarnings(() => bound.reader.slice(ledger, span));
 				expect(result).toMatchObject({
-					state: 'ok', rows: [{ covers: stageDay, label: 'staged' }], through: stageDay,
+					state: 'ok', rows: [{ covers: stageDay, label: 'staged' },
+						...(keepArchive ? [{ covers: archiveDay, label: 'archive' }] : [])],
+					through: keepArchive ? archiveDay : stageDay,
 					coverage: { issues: [
-						{ source: 'archive', from: archiveDay, to: archiveDay, reason: 'budget' },
+						...(keepArchive ? [] : [{ source: 'archive', from: archiveDay, to: archiveDay, reason: 'budget' }]),
 						{ source: 'live', from: liveDay, to: liveDay, reason: 'budget' }
 					] }
 				});
-				expect([...parquetPaths(bound.archive), ...parquetPaths(bound.live)]).toEqual([]);
+				expect(parquetPaths(bound.archive)).toEqual(keepArchive ? [monthPath] : []);
+				expect(parquetPaths(bound.live)).toEqual([]);
 			} finally { await bound.release(); }
 		});
 	}

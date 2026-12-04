@@ -152,7 +152,6 @@
 		{/if}
 		<div class="console-route-content">{@render children()}</div>
 		<ConsoleSources notes={sourceNotes} status={sourceStatus} {refresh}
-			buildTime={completeness.kind === 'unread' ? null : new Date(completeness.finished).toISOString()}
 			error={windowSource.sourceError ?? (refreshError?.route === active ? refreshError.message : undefined)} />
 	</div>
 	<ChartTooltip enabled={hoverEnabled} />

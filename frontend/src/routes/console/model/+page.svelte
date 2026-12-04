@@ -13,8 +13,6 @@
 	import { windowFromDates, windowOfDays } from '$lib/charts/viewport';
 	import { nameSpan } from '$lib/console/span-words';
 	import { recordWindowBounds } from '$lib/console/waiting';
-	import { groupingReadings, groupingSetup } from '$lib/console/model/story-grouping';
-	import { rowsOf, type Answer } from '$lib/console/voices/record';
 	import RecordNotes from '$lib/console/RecordNotes.svelte';
 	import RouteStatus from '$lib/components/RouteStatus.svelte';
 	import WindowControlSource from '$lib/components/WindowControlSource.svelte';
@@ -34,11 +32,13 @@
 	const windowDays = $derived(choice.days);
 	let reach = $state<RouteReach | null>(null);
 	let itemCostReach = $state<RouteReach | null>(null);
+	let groupingReach = $state<RouteReach | null>(null);
+	let groupingThrough = $state<string | null>(null);
 	let itemCostRevision = 0;
+	let groupingRevision = 0;
 	let nativeRevision = 0;
 	let ready = $state(false);
 	let retry = $state(0);
-	let groupingRetry = $state(0);
 	let answers = $state<Record<string, SliceResult | LedgerReach | 'pending'>>({});
 	const ids = $derived(configured.panel_groups.flatMap((group) => group.panels));
 	const doorIds = $derived(ids.filter((id) => id in panelQueries));
@@ -52,8 +52,10 @@
 	const nativeWindow = $derived(recordWindowBounds(record));
 	const publishedWindow = $derived(windowFromDates(data.publishedDates, windowDays));
 	const groupingRange = $derived.by(() => {
-		if (publishedWindow === null) return null;
-		const { start, end } = windowOfDays(publishedWindow.end, windowDays, 'right');
+		if (groupingReach === null) return undefined;
+		const through = [groupingThrough, publishedWindow?.end].filter((day): day is string => day != null).sort().at(-1);
+		if (through === undefined) return undefined;
+		const { start, end } = windowOfDays(through, windowDays, 'right');
 		return { from: start, to: end, days: windowDays, asked: windowDays };
 	});
 	const span = $derived(publishedWindow ?? windowOfDays(data.windowDay, windowDays, 'right'));
@@ -71,13 +73,14 @@
 	]);
 	onMount(() => {
 		ready = true;
-		return () => { itemCostRevision += 1; nativeRevision += 1; };
+		return () => { itemCostRevision += 1; nativeRevision += 1; groupingRevision += 1; };
 	});
 	$effect(() => {
 		telemetryGeneration();
 		if (!ready) return;
 		reach = null;
 		void refresh();
+		void refreshGrouping();
 	});
 	$effect(() => {
 		const days = windowDays;
@@ -87,7 +90,7 @@
 	async function refresh() {
 		const ticket = ++nativeRevision;
 		const session = readSession();
-		const refreshed = await routeReach([queries.modelThroughputQuery.ledger, queries.faithfulnessQuery.ledger], true);
+		const refreshed = await routeReach([queries.modelThroughputQuery.ledger, queries.faithfulnessQuery.ledger]);
 		if (ticket !== nativeRevision || session !== readSession()) return false;
 		reach = refreshed;
 		return true;
@@ -98,9 +101,21 @@
 		const previous = itemCostReach;
 		itemCostReach = null;
 		answers['item-cost'] = 'pending';
-		const refreshed = await routeReach([queries.itemCostQuery.ledger], queries.itemCostQuery.live);
+		const refreshed = await routeReach([queries.itemCostQuery.ledger]);
 		if (ticket !== itemCostRevision || session !== readSession() || days !== windowDays) return;
 		itemCostReach = retryWindow ? retryReach(previous, refreshed) : refreshed;
+	}
+	async function refreshGrouping() {
+		const ticket = ++groupingRevision;
+		const session = readSession();
+		groupingReach = null;
+		const refreshed = await routeReach([queries.storyGroupingQuery.ledger]);
+		if (ticket !== groupingRevision || session !== readSession()) return;
+		// A temporary source failure must not move this mounted window into the past.
+		if (refreshed.through !== null && (groupingThrough === null || refreshed.through > groupingThrough)) {
+			groupingThrough = refreshed.through;
+		}
+		groupingReach = refreshed;
 	}
 	function isPartial(answer: SliceResult | LedgerReach | 'pending'): boolean {
 		return answer !== 'pending' && 'coverage' in answer && partialCoverage(answer.coverage);
@@ -115,22 +130,10 @@
 		retryAsks(failed.flatMap((id) => panelQueries[id]));
 		for (const id of failed) answers[id] = 'pending';
 		if (failed.includes('item-cost')) void refreshItemCost(windowDays, true);
-		if (failed.includes('merged-stories')) groupingRetry += 1;
+		if (failed.includes('merged-stories')) void refreshGrouping();
 		if (failed.some((id) => id !== 'item-cost' && id !== 'merged-stories')) {
 			void refresh().then((current) => { if (current) retry += 1; });
 		}
-	}
-	function groupingSources(answer: Answer) {
-		const bySetup = new Map<string, string[]>();
-		for (const row of groupingReadings(rowsOf(answer)) ?? []) {
-			const title = row.title_vector_status === 'built' ? 'headline vectors built' :
-				row.title_vector_status === 'disabled' ? 'headline vectors disabled' : 'no headline vectors built';
-			const label = `${groupingSetup(row)} (${title})`;
-			const dates = bySetup.get(label) ?? [];
-			dates.push(row.date);
-			bySetup.set(label, dates);
-		}
-		return [...bySetup].flatMap(([label, dates]) => datedSourceNotes('staged', label, dates));
 	}
 	function show(days: number) {
 		choice.select(days);
@@ -167,10 +170,10 @@
 						<Cards days={data.cardDays} reads={data.cardReads} instruments={data.instruments} start={cardSpan.start} end={cardSpan.end}
 							rule={cardRule} chart={data.chart} {windowDays} />
 					{:else if id === 'merged-stories'}
-						<Query queries={panelQueries[id]} reach={null} common={publishedWindow}
+						<Query queries={panelQueries[id]} reach={groupingReach} common={publishedWindow}
 							requested={groupingRange} preset={windowDays} presets={knobs.window_presets}
-							retry={groupingRetry + telemetryGeneration()} height={knobs.chart_height} width={knobs.chart_width} name={id}
-							evidenceSources={groupingSources} onAnswer={(name, answer) => { answers[name] = answer; }}>
+							retry={0} height={knobs.chart_height} width={knobs.chart_width} name={id}
+							onAnswer={(name, answer) => { answers[name] = answer; }}>
 							{#snippet evidence(answer, range)}
 								<StoryGrouping {answer} {range} chart={data.chart} />
 							{/snippet}

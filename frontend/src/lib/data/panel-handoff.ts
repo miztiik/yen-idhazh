@@ -1,4 +1,4 @@
-/** Which days may an opted-in panel read from staged history, the archive and live telemetry? */
+/** Which days may a panel read from staged history, the archive and live telemetry? */
 
 import { preflight, readIndexes } from './ask-reader';
 import { COMPACT_PERIODS } from './compact-index';
@@ -161,13 +161,12 @@ export function panelHandoff(stagedKeeper: PageKeeper, sources: PanelSources): {
 			warn('archive', packed.failure);
 			blocked = { source: 'archive', reason: 'index-unavailable' };
 		} else {
+			archive = packed;
 			const authority = packed === null ? staged.through : packed.through;
 			const required = latest(staged.through, claim);
 			if (required !== null && (authority === null || authority < required)) {
 				warn('archive', 'packed coverage could not be confirmed, so newer live days are not read');
 				blocked = { source: 'archive', reason: 'watermark-unverified' };
-			} else {
-				archive = packed;
 			}
 		}
 		if (blocked === undefined && reading !== null && 'refused' in reading) {
@@ -252,13 +251,19 @@ export function panelHandoff(stagedKeeper: PageKeeper, sources: PanelSources): {
 					}
 				}
 				const remote = plan.files.filter((file) => file.source !== 'staged');
-				const cost = { files: remote.length, bytes: remote.reduce((sum, file) => sum + file.wanted.bytes, 0) };
-				if (remote.length > 0 && preflight(cost, maxFiles, maxBytes) !== null) {
+				function overBudget(files: PanelFile[]): boolean {
+					const cost = { files: files.length, bytes: files.reduce((sum, file) => sum + file.wanted.bytes, 0) };
+					if (preflight(cost, maxFiles, maxBytes) === null) return false;
 					warn('archive/live', `needed files exceed the read limit (${cost.files}/${maxFiles} files, ${cost.bytes}/${maxBytes} bytes)`);
-					for (const { source, spans } of remote) {
+					return true;
+				}
+				if (overBudget(remote)) {
+					const keepArchive = !overBudget(remote.filter((file) => file.source === 'archive'));
+					plan.files = plan.files.filter(({ source, spans }) => {
+						if (source === 'staged' || (source === 'archive' && keepArchive)) return true;
 						for (const span of spans) noteIssue(plan, { ...span, source, reason: 'budget' });
-					}
-					plan.files = plan.files.filter((file) => file.source === 'staged');
+						return false;
+					});
 				}
 				return plan;
 			}

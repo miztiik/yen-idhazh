@@ -8,7 +8,7 @@ export const failedRuleQuery = {
 	name: 'failedRuleQuery',
 	ledger: 'item-health',
 	columns: ['date', 'stage', 'outcome', 'code', 'failed_rule'],
-	span: 'window', live: true
+	span: 'window'
 } as const satisfies PanelQuery;
 
 /** RunId is a UTC date followed by a decimal run number, not a lexical suffix. */

@@ -111,7 +111,7 @@
 		tokenHistory = null;
 		tokenHistoryRange = null;
 
-		const hostReach = routeReach([queries.platformMixQuery.ledger], queries.platformMixQuery.live);
+		const hostReach = routeReach([queries.platformMixQuery.ledger]);
 		async function readQuery(query: PanelQuery, plan: () => Range | LedgerReach | Promise<Range | LedgerReach>) {
 			try {
 				const range = await plan();
@@ -152,7 +152,7 @@
 		}
 		void Promise.all(MACHINE_QUERY_GROUPS.map(async (group) => {
 			try {
-				const found = await (group.id === 'host' ? hostReach : routeReach(group.ledgers, true));
+				const found = await (group.id === 'host' ? hostReach : routeReach(group.ledgers));
 				if (!current()) return;
 				reaches = { ...reaches, [group.id]: found };
 				const reads = group.queries.map((query) => readQuery(query, () => rangeFor(query, days, found, presets)));
@@ -166,7 +166,7 @@
 					const query = queries.servingSpeedQuery;
 					const hosts = rangeFor(queries.platformMixQuery, days, found, presets);
 					if ('from' in hosts) reads.push(readQuery(query, async () => {
-						const serving = await routeReach([query.ledger], query.live);
+						const serving = await routeReach([query.ledger]);
 						if (current()) reaches = { ...reaches, serving };
 						return matchingHardwareRange(hosts, serving.ledgers[query.ledger] ?? { state: 'unreachable' });
 					}));
@@ -228,7 +228,7 @@
 		}));
 	const routeState = $derived(tallyAsks(routeAnswers).state);
 	const countUnavailable = $derived(routeState !== 'loading' && countedRuns === undefined && countFault === null);
-	const partialRecord = 'See Data sources and build time for coverage.';
+	const partialRecord = 'See Data sources for coverage.';
 	function gaps(name: string) {
 		return evidenceOf(answers[name] ?? 'pending', ranges[name] ?? null);
 	}

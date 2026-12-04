@@ -10,7 +10,7 @@ test.describe('how complete the record is, as arithmetic', () => {
         expect(completenessOf(null, at, 1)).toEqual({ kind: 'unread' });
         expect(completenessOf('not a time', at, 1)).toEqual({ kind: 'unread' });
         expect(completenessOf(FINISHED, null, 1)).toEqual({ kind: 'complete', finished: at });
-        expect(completenessSentence({ kind: 'unread' })).toBe('The site build record did not load.');
+        expect(completenessSentence({ kind: 'unread' })).toBe('The digest pipeline report did not load.');
     });
     test('the day boundary is 00:00 UTC, and the grace moves only when the count is said', () => {
         expect(completenessOf(FINISHED, midnight + DAY_MS - 1, 1).kind).toBe('complete');
@@ -36,8 +36,8 @@ test.describe('how complete the record is, as arithmetic', () => {
     });
     test('the top labels a missing build update without claiming telemetry has stopped', () => {
         expect(completenessSentence({ kind: 'complete', finished: at })).toBe('');
-        expect(completenessSentence({ kind: 'behind', finished: at, missingDays: 1 })).toBe('No newer site build recorded for 1 full UTC day.');
-        expect(completenessSentence({ kind: 'behind', finished: at, missingDays: 4 })).toBe('No newer site build recorded for 4 full UTC days.');
+        expect(completenessSentence({ kind: 'behind', finished: at, missingDays: 1 })).toBe('No newer digest pipeline report for 1 full UTC day.');
+        expect(completenessSentence({ kind: 'behind', finished: at, missingDays: 4 })).toBe('No newer digest pipeline report for 4 full UTC days.');
     });
     test('the page looks again at the next 00:00 UTC and not before', () => {
         expect(untilNextUtcDay(at)).toBe(midnight + DAY_MS - at);

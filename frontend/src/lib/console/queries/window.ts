@@ -11,7 +11,6 @@ export interface PanelQuery {
 	readonly columns: readonly string[];
 	readonly where?: readonly Predicate[];
 	readonly span: 'window' | 'newest-day' | 'widest';
-	readonly live?: boolean;
 }
 
 export interface RouteReach {
@@ -75,12 +74,12 @@ export function rangeFor(
 /** The real browser door, or its disk twin in a correctness test. */
 export interface PanelDoor {
 	readonly currentSession?: () => symbol;
-	readonly reach: (ledger: LedgerName, live?: boolean) => Promise<LedgerReach>;
-	readonly rows: (ledger: LedgerName, options: SliceOptions, live?: boolean) => Promise<SliceResult>;
+	readonly reach: (ledger: LedgerName) => Promise<LedgerReach>;
+	readonly rows: (ledger: LedgerName, options: SliceOptions) => Promise<SliceResult>;
 }
 
 export interface QueryWindow {
-	routeReach(ledgers: readonly LedgerName[], live?: boolean): Promise<RouteReach>;
+	routeReach(ledgers: readonly LedgerName[]): Promise<RouteReach>;
 	sliceOnce(query: PanelQuery, range: Range): Promise<SliceResult>;
 	heldSlice(query: PanelQuery, range: Range): SliceResult | null;
 	/** Forget selected answers before retry; the door retries failed fetches itself. */
@@ -96,7 +95,7 @@ interface HeldSlice {
 export function createQueryWindow(door: PanelDoor, rangeLimit = 1): QueryWindow {
 	positiveDays(rangeLimit, 'rangeLimit');
 	const held = new Map<string, Map<string, HeldSlice>>();
-	const identity = (query: PanelQuery) => JSON.stringify([query.name, query.ledger, query.columns, query.where ?? [], query.live === true]);
+	const identity = (query: PanelQuery) => JSON.stringify([query.name, query.ledger, query.columns, query.where ?? []]);
 	const sliceKey = (range: Range) => JSON.stringify([range.from, range.to]);
 	let session = door.currentSession?.();
 	function syncSession() {
@@ -111,9 +110,9 @@ export function createQueryWindow(door: PanelDoor, rangeLimit = 1): QueryWindow 
 		windows.set(key, value);
 	}
 	return {
-		async routeReach(ledgers, live = false) {
+		async routeReach(ledgers) {
 			const entries = await Promise.all([...new Set(ledgers)].map(async (ledger) =>
-				[ledger, await door.reach(ledger, live)] as const));
+				[ledger, await door.reach(ledger)] as const));
 			const days = entries.flatMap(([, reach]) => reach.state === 'ok' ? [reach.through] : []);
 			return { through: days.sort()[0] ?? null, ledgers: Object.fromEntries(entries) };
 		},
@@ -144,7 +143,7 @@ export function createQueryWindow(door: PanelDoor, rangeLimit = 1): QueryWindow 
 				promise: door.rows(query.ledger, {
 					columns: query.columns, from: range.from, to: range.to,
 					...(query.where === undefined ? {} : { where: query.where })
-				}, query.live === true).then(
+				}).then(
 					(result) => {
 						if (result.state === 'missing' || result.state === 'unreachable' || partialCoverage(result.coverage)) forget(entry.promise);
 						else entry.answer = result;
@@ -167,10 +166,10 @@ export function createQueryWindow(door: PanelDoor, rangeLimit = 1): QueryWindow 
 
 const page = createQueryWindow({
 	currentSession: readSession,
-	reach: async (ledger, live = false) => (await import('../../data/ledger')).ledgerReach(ledger, live),
-	rows: async (ledger, options, live = false) => {
+	reach: async (ledger) => (await import('../../data/ledger')).ledgerReach(ledger),
+	rows: async (ledger, options) => {
 		const { slice } = await import('../../data/ledger');
-		return slice(ledger, options, live);
+		return slice(ledger, options);
 	}
 }, typeof __CONSOLE__ === 'undefined' ? 1 : __CONSOLE__.shared.window_presets.length);
 

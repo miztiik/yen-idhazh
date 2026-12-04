@@ -15,12 +15,12 @@ export const judgeHistoryQuery = {
 		'judge_probability_baseline_brier_score', 'judge_probability_ece',
 		'canary_answers', 'canary_expectations', 'canary_kappa', 'canary_kappa_pairs', 'config_versions'
 	],
-	span: 'window', live: true
+	span: 'window'
 } as const satisfies PanelQuery;
 
 export async function reachJudgeHistory(days: number, reachLedgers = routeReach) {
-	const { ledger, live } = judgeHistoryQuery;
-	const { ledgers } = await reachLedgers([ledger], live);
+	const { ledger } = judgeHistoryQuery;
+	const { ledgers } = await reachLedgers([ledger]);
 	const reach = ledgers[ledger]!;
 	const range = reach.state === 'ok' ? judgeRange(windowOfDays(reach.through, days, 'right'), reach) : null;
 	return { reach, range };
@@ -41,7 +41,7 @@ export const judgeDayQuery = {
 		'judge_probability_evidence', 'judge_probability_status', 'judge_probability_brier_score',
 		'judge_probability_baseline_brier_score', 'judge_probability_ece'
 	],
-	span: 'window', live: true
+	span: 'window'
 } as const satisfies PanelQuery;
 
 export const judgeDrawTrialQuery = {
@@ -51,7 +51,7 @@ export const judgeDrawTrialQuery = {
 		'date', 'run_id', 'attempt', 'pairs_drawn', 'pairs_returned', 'sample_status', 'slice_outcomes', 'draw_sampling',
 		'lower_threshold_before', 'upper_threshold_before', 'lower_threshold_after', 'upper_threshold_after'
 	],
-	span: 'window', live: true
+	span: 'window'
 } as const satisfies PanelQuery;
 
 export const judgePairTrialQuery = {
@@ -62,7 +62,7 @@ export const judgePairTrialQuery = {
 		'lower_threshold_in_force', 'upper_threshold_in_force', 'scorer_model', 'cosine_weight',
 		'judge_model', 'prompt_digest', 'grammar_digest', 'judge_policy_version', 'judge_temperature'
 	],
-	span: 'window', live: true
+	span: 'window'
 } as const satisfies PanelQuery;
 
 export const judgeCutoffTrialQuery = {
@@ -74,5 +74,5 @@ export const judgeCutoffTrialQuery = {
 		'lower_estimate', 'lower_nights_used', 'lower_usable_pairs_used', 'lower_held_because', 'lower_move_limited_by',
 		'upper_estimate', 'upper_nights_used', 'upper_usable_pairs_used', 'upper_held_because', 'upper_move_limited_by'
 	],
-	span: 'window', live: true
+	span: 'window'
 } as const satisfies PanelQuery;

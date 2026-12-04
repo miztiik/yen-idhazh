@@ -10,7 +10,7 @@
 	import { emptyState } from '$lib/charts/d3/empty';
 	import { daysBetween } from '$lib/data/slice';
 	import type { ChartConfig } from '$lib/server/config';
-	import { rowsOf, type Answer } from '../voices/record';
+	import { evidenceOf, rowsOf, type Answer } from '../voices/record';
 	import { utcSpan } from '../window-coverage';
 	import type { Range } from '../queries/window';
 	import { groupingReadings, groupingSetup, summarizeGrouping } from './story-grouping';
@@ -22,18 +22,16 @@
 	let measured = $state<number | null>(null);
 	const box = $derived(frame(chartWidth(measured, chart.width_px), chart.height_px));
 	const readings = $derived(groupingReadings(rowsOf(answer)) ?? []);
-	const first = $derived(readings[0]?.date);
 	const last = $derived(readings.at(-1)?.date);
-	const dates = $derived(first === undefined || last === undefined ? [] : daysBetween(first, last));
+	const dates = $derived(range === null ? [] : daysBetween(range.from, range.to));
 	const byDay = $derived(new Map(readings.map((row) => [row.date, row])));
 	const assessed = (date: string) => {
 		const row = byDay.get(date);
 		return row !== undefined && row.items_grouping_eligible > 0 ? row : null;
 	};
 	const totals = $derived(summarizeGrouping(readings));
-	const packed = $derived(answer !== 'pending' && 'lostDays' in answer ? answer : null);
-	const lost = $derived(new Set(packed?.lostDays ?? []));
-	const setAside = $derived(Object.values(packed?.setAside ?? {}).reduce((sum, value) => sum + value, 0));
+	const lost = $derived(new Set(answer !== 'pending' && 'lostDays' in answer ? answer.lostDays : []));
+	const notes = $derived(evidenceOf(answer, range));
 	const values = $derived(dates.map((date) => assessed(date)?.items_folded ?? null));
 	const setupChange = 'First recorded day with a different grouping setup';
 	const rule = $derived({
@@ -75,16 +73,13 @@
 	}));
 	const empty = $derived.by(() => {
 		if (answer === 'pending') return emptyState('loading');
-		if (answer.state === 'missing') return emptyState('missing', 'Grouping records are not packed yet.');
+		if (answer.state === 'missing') return emptyState('missing', 'No grouping observations have been published yet.');
 		if (answer.state === 'unreachable') {
 			const at = 'at' in answer ? ` for ${longDate(answer.at)} UTC` : '';
 			const missing = 'fault' in answer && answer.fault === 'day-missing';
 			return emptyState('unreachable', missing ? `No grouping record was listed${at}.` : `The grouping record could not be read${at}.`);
 		}
 		if (range === null) return emptyState('quiet', 'There is no published digest date to read.');
-		if (packed?.through != null && range.from > packed.through) {
-			return emptyState('quiet', 'The selected dates are newer than the packed grouping record.');
-		}
 		if (readings.length && totals.published === 0) return emptyState('quiet', 'No articles were published on the recorded dates.');
 		if (readings.length && totals.assessed === 0) return emptyState('quiet', 'No published articles were assessed on the recorded dates.');
 		return emptyState('quiet', 'No grouping observations are available for this period.');
@@ -106,19 +101,8 @@
 		{/if}
 	</p>
 {/if}
-{#if packed !== null && range !== null}
-	{#if packed.through !== null && packed.through < range.to}
-		<p data-record-note>Packed through {longDate(packed.through)} UTC. Later dates are not packed yet.</p>
-	{/if}
-	{#if packed.first > range.from && packed.through !== null && packed.first <= packed.through}
-		<p data-record-note>Earlier dates are outside the available grouping record.</p>
-	{/if}
-	{#if lost.size || setAside}
-		<p data-record-note><strong>Partial record.</strong>
-			{#if lost.size} Lost record: {[...lost].map(longDate).join(', ')} UTC. {/if}
-			{#if setAside} {count(setAside)} record files were set aside unread. {/if}
-		</p>
-	{/if}
+{#if notes.length}
+	<p data-record-note><strong>Partial record.</strong> {notes.join(' ')}</p>
 {/if}
 {#if rule.changes.length && geometry !== null}
 	<p data-record-note>Dashed line: {setupChange}.</p>

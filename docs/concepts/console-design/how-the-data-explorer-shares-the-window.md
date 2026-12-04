@@ -14,7 +14,7 @@ The day tiles and the `From (UTC)` and `To (UTC)` dates stand in the editor's he
 
 The result region has one tab strip. It is one line from 640 px and two below it, in both tabs: the tabs, then the open tab's own controls, which need the phone's whole width. The `Table` tab shows the answer table; `Copy as JSON` and `Copy as table` sit at the strip's end while it is selected. The `Chart` tab shows the drawing; `Draw it as` sits at the strip's end while it is selected, with a tile for every chart the explorer draws, in one order, on every answer. Where the tiles are wider than their line, they scroll sideways inside their own group from the first tile, and the page never scrolls with them. The strip holds still and the drawing scrolls in its own box beneath it, so nothing passes under the shape tiles. What a copy did is said in the page's floating notice.
 
-`Data sources and build time` follows the answer region in normal page flow,
+`Data sources` follows the answer region in normal page flow,
 outside both result tabs. It owns the executed dates and the provisional
 snapshot; neither the Table note nor the Chart foot repeats them. Before the
 first answer, the disclosure labels the draft's dates as planned. Dates do not
