@@ -158,6 +158,7 @@
 		<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
 			{#each group.panels as id (id)}
 				<Panel {id} title={titles[id]} verdict={id === 'model-cards'} wide={id === 'merged-stories'}
+					anchor={id === 'merged-stories' ? id : null}
 					heading={id === 'merged-stories' ? 'h3' : 'h2'}
 					note={id === 'model-cards' ? "Model work and summary checks for each recorded day's articles." : null}>
 					<div data-panel-question={titles[id]}>
