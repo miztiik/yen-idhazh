@@ -1,6 +1,6 @@
 # Serve pipeline APIs
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-12-04
 
 Which independently owned local servers serve planning, machine measurements
 and output delivery?
@@ -270,6 +270,8 @@ Native construction reuses the real Hono planner and delivery applications and
 machine handlers. Feed-ingest-plan owns planning and delivery assembly;
 host-probes composes the existing fingerprint and profile implementations.
 Shared hosting imports none of them in production or dependency metadata.
+The dependency check bundles every export in the shared package manifest and
+the named host tests. New exports are checked without maintaining a second list.
 Named native contract tests compose their real applications. Typed construction arguments carry the application, failure policy,
 diagnostic decoder and bound evidence validator without a plugin framework.
 Only validated JSON-shaped controls cross the private process pipe.
