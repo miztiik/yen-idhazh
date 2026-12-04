@@ -199,6 +199,7 @@
         "chart_axis": "#b6afa0",
         "chart_grid": "#dad6cb",
         "chart_measure": "#6929c4",
+        "chart_published": "#007a64",
         "chart_parked_wait": "#a64f2a",
         "chart_context_used": "#23804a",
         "chart_context_room": "#c6530a",
@@ -242,6 +243,7 @@
         "chart_axis": "#565348",
         "chart_grid": "#393932",
         "chart_measure": "#a56eff",
+        "chart_published": "#4dd8b2",
         "chart_parked_wait": "#f3a579",
         "chart_context_used": "#54cf83",
         "chart_context_room": "#ff9a48",
@@ -660,5 +662,5 @@
     "movement_good_light": "#2f6f5e",
     "surface_tint_alpha": 0.07
   },
-  "version": "2026-11-30"
+  "version": "2026-12-04"
 }

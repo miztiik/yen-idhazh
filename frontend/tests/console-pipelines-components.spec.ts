@@ -63,8 +63,10 @@ test('the visual flow and dated bars retain exact counts, shares and missing day
 	await expect(scatterPlot.locator('[data-series-zero="2030-06-02"][data-readout-key="Published"]')).toHaveCount(1);
 	const lineCard = page.locator('[data-chart-type-history="line"]');
 	await expect(lineCard).toContainText('Different count scales keep the smaller series readable.');
-	await expect(lineCard.locator('[data-chart-name="chart-types-line-proposed"] [data-series-bar="Proposed"][data-series-bar-style="outline"]')).toHaveCount(1);
-	await expect(lineCard.locator('[data-chart-name="chart-types-line-published"] [data-series-bar="Published"]')).toHaveCount(1);
+	await expect(lineCard.locator('[data-chart-name="chart-types-line-proposed"] [data-series-bar="Proposed"][data-series-bar-style="outline"]'))
+		.toHaveAttribute('stroke', 'var(--chart-measure)');
+	await expect(lineCard.locator('[data-chart-name="chart-types-line-published"] [data-series-bar="Published"]'))
+		.toHaveAttribute('style', /fill:\s*var\(--chart-published\)/);
 	await page.setViewportSize({ width: 390, height: 900 });
 	await expect(page.locator('[data-flow-shape="stepped"]')).toBeVisible();
 	expect(await page.locator('.stage-swatch').evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).style.background)))
@@ -74,20 +76,24 @@ test('the visual flow and dated bars retain exact counts, shares and missing day
 	const barPlot = bar.locator('[data-chart-name="chart-types-bar"]');
 	await expect(barPlot).toHaveCount(1);
 	await expect(bar).toContainText('3 recorded in 2 of 3 UTC days');
-	await expect(barPlot.locator('[data-series-bar="Proposed"][data-series-bar-style="outline"][data-series-day="2030-06-01"]')).toHaveCount(1);
-	await expect(barPlot.locator('[data-series-bar="Published"][data-series-day="2030-06-01"]')).toHaveCount(1);
+	await expect(barPlot.locator('[data-series-bar="Proposed"][data-series-bar-style="outline"][data-series-day="2030-06-01"]'))
+		.toHaveAttribute('stroke', 'var(--chart-measure)');
+	await expect(barPlot.locator('[data-series-bar="Published"][data-series-day="2030-06-01"]'))
+		.toHaveAttribute('style', /fill:\s*var\(--chart-published\)/);
 	await expect(barPlot.locator('[data-readout-key="Proposed"][data-series-day="2030-06-02"]')).toHaveCount(0);
 	await expect(barPlot.locator('[data-readout-key="Proposed"][data-series-zero="2030-06-02"]')).toHaveCount(0);
 	const knownZero = dot.locator('[data-chart-name="chart-types-dot"] [data-series-zero="2030-06-02"][data-readout-key="Published"]');
-	await expect(knownZero).toHaveCount(1);
+	await expect(knownZero).toHaveAttribute('stroke', 'var(--chart-published)');
 	expect(await knownZero.evaluate((line) => Number(line.getAttribute('x2')) > Number(line.getAttribute('x1')) &&
 		Number(getComputedStyle(line).strokeWidth.replace('px', '')) > 0)).toBe(true);
 	await barPlot.press('Home');
 	await barPlot.press('ArrowRight');
 	const strip = bar.locator('[data-readout="chart-types-bar"]');
-	await expect(strip.locator('[data-readout-row="Proposed"] .readout-swatch.outline')).toHaveCount(1);
+	await expect(strip.locator('[data-readout-row="Proposed"] .readout-swatch.outline'))
+		.toHaveAttribute('style', /border-color:\s*var\(--chart-measure\)/);
 	await expect(strip.locator('[data-readout-row="Saved by worker"] .readout-swatch')).toHaveCount(0);
-	await expect(strip.locator('[data-readout-row="Published"] .readout-swatch:not(.outline)')).toHaveCount(1);
+	await expect(strip.locator('[data-readout-row="Published"] .readout-swatch:not(.outline)'))
+		.toHaveAttribute('style', /background:\s*var\(--chart-published\)/);
 	await expect(strip.locator('[data-readout-row="Proposed"]')).toContainText('Not available');
 	await expect(strip.locator('[data-readout-row="Published"]')).toContainText('9');
 	await barPlot.locator('[data-series-bar="Published"][data-series-day="2030-06-02"]').tap();

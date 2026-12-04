@@ -1,6 +1,6 @@
 # How chart drawing is reported, and the rule it is judged against
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-04
 
 `Visuals drawn for articles` is a Pipelines section with a flow of recorded
 counts, the two figures the retirement rule names, daily bars by chart type, and a
@@ -131,6 +131,8 @@ axes align down columns. When the larger peak is at least 20x the smaller
 stacked single-series rows (Proposed outline above, Published solid below) on
 distinct integer scales with a scale note, obeying the
 [scale rule](../../concepts/console-design/the-rules-every-console-chart-obeys.md#thirteen-rules-hold-for-every-chart-on-this-console).
+In both layouts, Proposed keeps its violet outline and Published uses the
+[shared publication role](../../concepts/design-system.md#design-tokens).
 Quiet types with recorded zeros still draw their chart on an integer `[0, 1]`
 axis (ticks `0` and `1` only) with baseline zero marks on recorded days and gaps
 on unavailable days, visually subordinated to active cards.
@@ -138,8 +140,9 @@ on unavailable days, visually subordinated to active cards.
 The standing readout below each card (and the hover tooltip) gives exact
 Proposed, Saved by worker, and Published counts for the selected date. Proposed
 carries an outline swatch and Published a solid swatch whenever that series has
-recorded days in the window; Saved by worker carries no swatch because it is
-never plotted as a bar. One interaction hint above the grid covers every card.
+recorded days in the window; each swatch matches its bar. Saved by worker
+carries no swatch because it is never plotted as a bar. One interaction hint
+above the grid covers every card.
 
 **Proposed** counts `planned_type`
 and **Saved by worker** counts `rendered_type` from the packed

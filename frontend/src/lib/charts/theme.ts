@@ -31,6 +31,8 @@ export const PALETTE = [
 
 export type ChartPaletteToken = (typeof PALETTE)[number];
 
+export const PUBLISHED_TOKEN = '--chart-published';
+
 const STRUCTURE = [
 	'--chart-grid',
 	'--chart-axis',
@@ -53,7 +55,8 @@ const STRUCTURE = [
 	'--fill-low',
 	'--judge-unclear',
 	'--judge-split',
-	'--chart-parked-wait'
+	'--chart-parked-wait',
+	PUBLISHED_TOKEN
 ] as const;
 
 export type ChartToken = ChartPaletteToken | (typeof STRUCTURE)[number];

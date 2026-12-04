@@ -162,6 +162,11 @@ test('integrated actual canary smoke: narrow viewport, with cross-page navigatio
 	await expect(page.locator('[data-contract-blocked]')).toHaveCount(0);
 	await expect(page.locator('[data-console-band], [data-console-route-issue], [data-console-carry]')).toHaveCount(0);
 	await expect(page.locator('[data-console-data-dates]')).not.toHaveAttribute('open', '');
+	const health = page.locator('[data-run-health-figures]');
+	const publishedBar = health.locator('[data-run-bar="published"]').first();
+	await expect(publishedBar).toHaveAttribute('fill', 'var(--chart-published)');
+	await expect(health.locator('[data-readout-row="Published"] .readout-swatch'))
+		.toHaveCSS('background-color', await publishedBar.evaluate((bar) => getComputedStyle(bar).fill));
 	const totals = await page.locator('[data-published-total]').evaluateAll((nodes) =>
 		nodes.map((node) => Number(node.getAttribute('data-published-total'))));
 	for (const width of [1440, 390]) {
