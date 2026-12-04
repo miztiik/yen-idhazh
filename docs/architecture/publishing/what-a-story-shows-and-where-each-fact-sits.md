@@ -108,6 +108,12 @@ in configured taxonomy order with screen-reader group prefixes.
 
 **Below the summary is document order.** Home, dated and topic pages also paint the footer below the summary. Archive results can move it into a column beside the prose at the side-rail breakpoint. The document order remains the same without stylesheets and for screen readers.
 
+**Coverage links open our summaries.** Same-day and earlier-day links use the
+same [dated story route](layout.md#two-contracts-not-one) under the configured
+site base, with a dashed edition date and the item ID after `#`. Slash-separated
+dates belong to the digest data path, not the reader link. `Read the original`
+is the separate link to the publisher.
+
 **What it weighs: nothing worth a sentence, which is the answer that had to be measured.** Two builds on a developer machine / / node 24.12.0, 2026-09-01, over the same 12 committed days and 4,468 items - one of this branch, one of the same worktree with the five changed source files checked out at `8d658de3`. `gzip -9` on each prerendered document, treated minus control:
 
 | Route | Control | This change | Move |

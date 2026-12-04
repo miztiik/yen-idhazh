@@ -76,11 +76,10 @@ export async function captureWorkflowHostFingerprint(input: {
     host_request: request,
     host: { status: "unavailable", reason: "Host collection has not finished" },
   };
-  if (!settings.observability.host_telemetry_enabled || !settings.observability.host_fingerprint) {
+  if (!settings.observability.host_fingerprint) {
     evidence.host = {
       status: "disabled",
-      reason: !settings.observability.host_telemetry_enabled
-        ? "observability.host_telemetry_enabled=false" : "observability.host_fingerprint=false",
+      reason: "observability.host_fingerprint=false",
     };
   } else {
     try {

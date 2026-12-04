@@ -18,7 +18,7 @@ export function createFingerprintHandler(
     const path = new URL(request.url).pathname;
     if (path === HEALTH_PATH && request.method === "GET") {
       return Response.json(FingerprintHealthSchema.parse({
-        status: "ok", enabled: settings.observability.host_telemetry_enabled && settings.observability.host_fingerprint,
+        status: "ok", enabled: settings.observability.host_fingerprint,
       }), { headers: { "Cache-Control": "no-store" } });
     }
     if (path !== FINGERPRINT_PATH && path !== HEALTH_PATH) return Response.json({ error: "Not found" }, { status: 404 });

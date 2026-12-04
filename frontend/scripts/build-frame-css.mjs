@@ -87,6 +87,7 @@ async function consoleColors(style, mode, theme, choice) {
 		'color-focus': colors.focus, 'color-mark': colors.selected, 'console-selected': colors.selected,
 		'chart-axis': colors.chart_axis, 'chart-grid': colors.chart_grid, 'chart-label': colors.text_secondary,
 		'chart-measure': colors.chart_measure,
+		'chart-parked-wait': colors.chart_parked_wait,
 		'chart-context-used': colors.chart_context_used, 'chart-context-room': colors.chart_context_room,
 		'chart-context-limit': colors.chart_context_limit,
 		'judge-draw-lower': colors.judge_draw_lower, 'judge-draw-middle': colors.judge_draw_middle,

@@ -5,9 +5,10 @@ import { FingerprintRequestSchema, loadConfig, loadSettings } from "@idhazh/host
 import { FingerprintResponseSchema } from "@idhazh/host-fingerprints/response";
 import {
   RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceRequestSchema,
-} from "../src/api/record-task-performance-route";
-import { createSampleHandler } from "../src/api/server";
-import { loadConfig as loadProbeConfig, loadTaskPerformanceSettings } from "../src/config";
+} from "@idhazh/task-performance/api";
+import { loadTaskPerformanceSettings } from "@idhazh/task-performance/config";
+import { mountTaskPerformance } from "../src/api/mount-task-performance";
+import { loadConfig as loadProbeConfig } from "../src/config";
 
 const captures = z.array(z.strictObject({
   state: z.string(), request: FingerprintRequestSchema,
@@ -17,7 +18,7 @@ const configRoot = new URL("../../../config/", import.meta.url);
 const config = await loadConfig(new URL("host-fingerprints.json", configRoot));
 const settings = await loadSettings(new URL("idhazh.json", configRoot));
 const probes = await loadProbeConfig();
-const performance = await loadTaskPerformanceSettings();
+const performance = await loadTaskPerformanceSettings(new URL("idhazh.json", configRoot));
 const registryPath = new URL("ledgers.json", configRoot);
 settings.observability.host_fingerprint_placement_enabled = false;
 settings.observability.host_fingerprint_bandwidth_jobs = [];
@@ -38,7 +39,7 @@ for (const { state, request, tasks } of captures) {
   if (opening.status !== "written") throw new Error("The runner did not capture its opening");
   const { run_id, attempt, shard, git_sha, job, pipeline_name } = request.writer;
   if (job === null || pipeline_name === null) throw new Error("A hosted runner needs both identities");
-  const recorder = createSampleHandler(probes, {}, undefined, undefined, {
+  const recorder = mountTaskPerformance(probes.max_request_body_bytes, {
     outputRoot: state, registryPath, settings: performance,
     execution: {
       run_id, attempt, shard, git_sha, pipeline_name, accounting_days: [request.date],
@@ -48,7 +49,7 @@ for (const { state, request, tasks } of captures) {
   try {
     const recorded: unknown[] = [];
     for (const task of tasks) {
-      const response = await recorder(command(RECORD_TASK_PERFORMANCE_PATH, {
+      const response = await recorder.fetch(command(RECORD_TASK_PERFORMANCE_PATH, {
         ...task, measurement: { ...task.measurement, host_unit_id: opening.files[0]!.unit_id },
       }));
       if (!response.ok) throw new Error(`${response.status}: ${await response.text()}`);

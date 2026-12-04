@@ -90,6 +90,13 @@ missing charts from saved decisions only for stories that still reference them,
 preserves referenced chart bytes already on `main`, and records the inventory
 afterward. The consistency check still refuses unreferenced files from `main`.
 
+The grouping observation is part of the digest candidate. A rebuild may
+replace its own unpublished observation, not an already committed raw file.
+The observation must match the candidate digest hash and the executing
+writer. It advances the observation sequence from the fresh tip's named UTC
+day; an unchanged result files nothing new. The digest and any new
+observation become visible in the same commit.
+
 ASSEMBLE rolls actual incoming completed corpus rows into the latest corpus with
 `corpus.roll`, deduplication, the configured row window and a checked census.
 Two rolled snapshots are never unioned. A failed rebuild publishes no partial
@@ -178,8 +185,8 @@ it is not a persisted contract because no later run reads the request. The API
 accepts explicitly named completed files and independently
 declared whole-segment permissions, plus a caller-supplied Git committer
 identity. The caller finishes each file before handoff and must not change it
-during delivery. The manual planner test workflow reads that identity from
-[`config/data-delivery.json`](../../../config/data-delivery.json). Git delivery refuses immutable collisions,
+during delivery. Planner delivery resolves its canonical identity from the
+repository's [mailmap](../../../.mailmap). Git delivery refuses immutable collisions,
 checks source paths and modes before writing bytes as an unfiltered Git blob,
 uses a private candidate on fetched `main`, and
 retries with the named `config/push-retry.json` settings. Artifact-directory

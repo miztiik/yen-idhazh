@@ -1,10 +1,11 @@
 <script lang="ts">
 	/** Draw ordered runs and read only actual run values through the shared strip. */
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
+	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
+	import TrendDots from '$lib/charts/TrendDots.svelte';
 	import { AXIS_LABEL_GAP_PX } from '$lib/charts/frame';
 	import { pointerReadout, readoutMarks } from '$lib/charts/readout';
 	import { ruleDeclaration } from '$lib/charts/d3/model-rule';
-	import { MARK_PAD } from '$lib/console/machine/run-axis';
 	import type { RunSeriesGeometry } from '$lib/charts/d3/runSeries';
 	import type { EmptyDrawing } from '$lib/charts/d3/empty';
 	import EmptyState from './EmptyState.svelte';
@@ -26,8 +27,23 @@
 	const reading = $derived(selected ?? picked);
 	const showing = $derived(reading !== null && reading < marks.length ? reading : geometry?.readout.resting ?? null);
 	const hasValues = $derived(geometry?.lines.some((trace) => trace.points.length > 0) ?? false);
-	const markRoom = $derived(marks.length > 1 ? Math.min(MARK_PAD, (marks[1].x - marks[0].x) / 3) : MARK_PAD);
 	const declaration = $derived(geometry === null ? null : ruleDeclaration(geometry.rule));
+	const samples = $derived.by(() => {
+		const levels = new Map<string, number>();
+		const traces = (geometry?.lines ?? []).map((trace) => ({
+			...trace, points: trace.points.map((point) => {
+				const key = `${point.column}/${point.value}`;
+				const tier = levels.get(key) ?? 0;
+				levels.set(key, tier + 1);
+				return { ...point, key, tier };
+			})
+		}));
+		return traces.reverse().map((trace) => ({
+			...trace, points: trace.points.map((point) => ({
+				...point, outermost: point.tier + 1 === levels.get(point.key)
+			}))
+		}));
+	});
 
 	/** A shorter reading must not clamp a bottom-of-page viewport and clear its hover. */
 	function keepReadoutRoom(node: HTMLDivElement) {
@@ -68,33 +84,26 @@
 						font-size={box.labels.fontSize}>{tick.text}</text>
 				{/if}
 			{/each}
-			{#each geometry.lines as trace (trace.label)}
-				{#if trace.mark === 'line'}
+			{#each [...geometry.lines].reverse() as trace (trace.label)}
+				{#if trace.path}
 					<path class="trace" class:dashed={trace.dashed} d={trace.path} fill="none" stroke="var({trace.token})"
 						data-run-trace={trace.label} />
 				{/if}
-				{#each trace.mark === 'line' ? trace.points.filter((point) => point.alone || point.column === showing) : trace.points as point (point.column)}
-					{#if trace.mark === 'tick-left' || trace.mark === 'tick-right'}
-						<line class="run-tick" x1={point.x} x2={point.x + (trace.mark === 'tick-left' ? -markRoom : markRoom)}
-							y1={point.y} y2={point.y} stroke="var({trace.token})"
-							data-run-marker={trace.label} data-run-id={geometry.runs[point.column].runId} data-run-value={point.value} />
-					{:else}
-						<circle class:discrete={trace.mark === 'dot'} style:--run-mark-room={trace.mark === 'dot' ? `${markRoom}px` : undefined}
-							cx={point.x} cy={point.y} fill="var({trace.token})" stroke="var(--color-surface)"
-							data-run-marker={trace.label} data-run-id={geometry.runs[point.column].runId}
-							data-run-value={point.value} />
-					{/if}
-				{/each}
 			{/each}
 			{#each geometry.boundaries as boundary (`${boundary.date}/${boundary.kind}`)}
 				<line x1={boundary.x} x2={boundary.x} y1={box.top} y2={box.bottom}
 					stroke="var(--color-text-tertiary)" class="boundary" class:checker={boundary.kind === 'checker'}
 					data-model-rule-line={boundary.date} data-model-rule-kind={boundary.kind} />
 			{/each}
-			{#if showing !== null}
-				<line x1={geometry.columns[showing]} x2={geometry.columns[showing]} y1={box.top} y2={box.bottom}
-					stroke="var(--chart-axis)" data-run-guide />
-			{/if}
+			<ChartCrosshair x={reading === null ? null : geometry.columns[reading]} top={box.top} bottom={box.bottom}
+				attributes={{ 'data-run-guide': '' }} />
+			{#each samples as trace (trace.label)}
+				<TrendDots points={trace.points} paint={`var(${trace.token})`}
+					open={(point) => trace.open || point.tier > 0} tier={(point) => point.tier} showRing={(point) => point.outermost}
+					active={(point) => point.column === reading}
+					attributes={(point) => ({ 'data-run-marker': trace.label,
+						'data-run-id': geometry.runs[point.column].runId, 'data-run-value': point.value })} />
+			{/each}
 			{#each geometry.lines as trace (trace.label)}
 				{#each trace.points.filter((point) => point.warning) as point (point.column)}
 					<path class="warning" d="M -1 0 L 0 -1 L 1 0 L 0 1 Z"
@@ -127,9 +136,6 @@
 	.run-series:focus-visible { outline: var(--console-chart-line-width) solid var(--color-focus); outline-offset: var(--space-1); }
 	.trace.dashed, .boundary { stroke-dasharray: calc(var(--console-chart-line-width) * 4) calc(var(--console-chart-line-width) * 2); }
 	.boundary.checker { stroke-dasharray: var(--console-chart-line-width) calc(var(--console-chart-line-width) * 2); }
-	circle { r: calc(var(--console-chart-line-width) * 2); stroke-width: var(--console-chart-line-width); }
-	.discrete { r: min(calc(var(--console-chart-line-width) * 2), var(--run-mark-room)); stroke-width: var(--console-chart-axis-width); }
-	.run-tick { stroke-width: var(--console-chart-line-width); }
 	.warning { stroke-width: var(--console-chart-line-width); }
 	.readout-room { display: flow-root; }
 </style>

@@ -170,7 +170,6 @@ def test_task_performance_compaction_lands_its_own_receipt_only_after_the_pass(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     quiet_git(tmp_path, monkeypatch)
-    monkeypatch.setenv("IDHAZH_HOST_TELEMETRY_MODE", "off")
     origin, repo = an_origin(tmp_path, {"seed": "seed\n"})
     name = "compact-task-performance"
     chosen = LedgerName.TASK_PERFORMANCE
@@ -273,7 +272,6 @@ def test_a_shard_without_a_listener_records_work_without_host_evidence(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
 ) -> None:
     _, checkout, settings = a_garden(tmp_path, monkeypatch, "runner", RUNNER_FILES)
-    monkeypatch.setenv("IDHAZH_HOST_TELEMETRY_MODE", "typescript")
     monkeypatch.delenv(machine_api.ORIGIN_ENV, raising=False)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
 

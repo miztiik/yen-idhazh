@@ -12,7 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from idhazh import config, run_context
 from idhazh.telemetry import machine_api
-from idhazh.telemetry.host_control import DEFAULT_MODE, MODE_ENV
 from utilities import memory_profiling_control
 
 
@@ -38,7 +37,7 @@ def run(
             env["IDHAZH_MACHINE_PIPELINE"], env["IDHAZH_MACHINE_SHARD"],
             env["GITHUB_SHA"], "on" if memory else "off", *command,
         ]
-    elif instrument and env.get(MODE_ENV) == DEFAULT_MODE:
+    elif instrument and env.get("GITHUB_ACTIONS") == "true":
         print(
             "::warning title=Task Performance::Machine API runtime was not prepared",
             file=sys.stderr,

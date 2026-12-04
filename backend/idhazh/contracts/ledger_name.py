@@ -72,3 +72,4 @@ class LedgerName(StrEnum):
     FEED_INGEST_PLAN_PLAN_RUNS = "plan-runs"
     PAGES_PUBLICATIONS = "pages-publications"
     LIVE_TELEMETRY_RUNS = "live-telemetry-runs"
+    STORY_GROUPING = "story-grouping"

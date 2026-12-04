@@ -4,7 +4,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { createRootContext } from "@idhazh/common-contracts";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
-import { loadConfig, TaskPerformanceExecutionSchema } from "../config";
+import { TaskPerformanceExecutionSchema } from "@idhazh/task-performance/config";
+import { loadConfig } from "../config";
 import { superviseMachineApiTask } from "./supervise-machine-api-task";
 
 async function run() {

@@ -111,6 +111,7 @@ from idhazh.contracts.story_encoder_candidate import (
     CandidateVectorUnit,
     PinnedEncoderCandidate,
 )
+from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDrawSampling
 from idhazh.contracts.story_similarity_judge_feedback import JudgeFeedback
 from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
@@ -210,6 +211,7 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     SimilarityHoldoutPair,
     SourceHealthView,
     Sources,
+    StoryGroupingRow,
     StorySimilarityPairVerdict,
     StorySimilarityRunnerReport,
     StorySimilarityThresholdHistoryRow,

@@ -161,67 +161,8 @@ have no HTTP command.
 
 ## Record
 
-`POST /api/2026-11-26/record-task-performance` files one completed
-[Task Performance row](../architecture/contracts/schemas.md#task-performance)
-without sampling again. The standalone listener takes a trusted launch file
-with `--serve --recording-context launch.json`. It contains `state_root`,
-optional `registry_path` (defaults to `config/ledgers.json`), and `execution`:
-`run_id`, `attempt`, `pipeline_name`, `shard`, `git_sha`, and the distinct
-`accounting_days` the caller admits. Explicit paths are relative to the
-launcher's working directory unless absolute. The composed machine child
-takes the same execution fields as `task_performance` on its private startup
-pipe and reuses its selected state root and registry. Start only one recording
-listener at a time for that private root. Without a trusted execution the
-record route refuses writes; existing commands keep their defaults.
-
-The JSON body contains `date`, `writer` (the execution identity without
-`accounting_days`, plus `task_name`), and `measurement`, including `task_kind`
-and `outcome`. The service owns the HTTP schema and maps admitted fields
-explicitly into the separately validated saved row. The request cannot name
-the destination or set `version`, `producer`, `job` or substitute row identity.
-The writer stamps `producer: "host-probes"` and `job: null`. Use only the
-flat summary of a closed profile, not its samples, PIDs or handle. TypeScript
-callers can use `summarizeClosedTaskProfile` to select the whole-interval CPU,
-RAM and elapsed readings. Independently measured phases or model-serving
-sessions can send their typed evidence without a profile or handle. If supplied,
-`host_unit_id` must match a verified native hardware capture in the same
-private root, admitted days and execution; omit it when no capture was available.
-Model-serving measurements can also include the optional
-`server_generation_tokens` and `server_generation_seconds` pair. Omit both or
-send both as null when unavailable. The [counter definitions](host-metrics.md#retained-model-readings)
-state what the shared closing capture measures.
-
-When the launched job enables the master `observability.host_telemetry_enabled`
-switch, the existing task profiler is enabled and both profile memory settings
-follow `observability.memory_profiling_enabled` unless the composed caller
-supplies its resolved workflow memory choice on the private startup pipe.
-Memory off refuses non-null RAM
-readings, not independently measured elapsed time or model counters. Request
-bodies cannot change these settings.
-
-`written` returns the validated `row` and its one completed `files` receipt.
-The row's `version` names the saved format, not the command URL. A replay of
-an original-format row keeps that stamp and does not add generation keys to
-the response. Digest and Council launch the caller and listener from the
-same checkout so both can read newly written row formats.
-Master off returns `disabled` / `configured_off`; a paused or retired family
-returns `skipped` / `ledger_not_active`. Both have `row: null` and `files: []`.
-The writer verifies the exact raw UTC day in the private root before writing.
-An equal retry returns the original relative path, ID and digest, even after
-restart. Omitted nullable values and explicit nulls compare equally. A changed
-row for the same task and attempt returns 409 without replacement. Another
-named task or attempt can have its own record. No retry can recover a
-measurement that never closed or a lost private root.
-
-Bad JSON or measurements return 400, an unmatched launch context returns 403,
-and unreadable or unverifiable persistence returns 500. The existing JSON
-body bound and browser-origin refusal apply. The receipt is not a publication
-action; [delivery checks](../architecture/publishing/committing.md#evidence-is-not-permission)
-remain the caller's responsibility.
-
-The offline recording test sends its exact Parquet files to the ordinary
-Python reader and packer. Run it with the installed backend environment
-(`IDHAZH_PYTHON` selects the interpreter when it is not `python`).
+The [Task Performance API](task-performance-api.md#record) records a completed
+measurement on the same listener. Host Probes only supplies resource readings.
 
 ## Native command diagnostics
 
@@ -294,7 +235,7 @@ Table B - native probe event payloads
 | B3 | `host_probe_cleanup_failed` | `code: "HOST_PROBE_CLEANUP_FAILED"` |
 | B4 | `host_probe_body_cleanup_failed` | `code: "HOST_PROBE_BODY_CLEANUP_FAILED"` |
 | B5 | `task_profile_failed` | `code: "TASK_PROFILE_FAILED"` |
-| B6 | `host_probe_completed` | `operation: "record-task-performance"`; `outcome`: `written`, `disabled` or `skipped`. |
+| B6 | `host_probe_completed` | The machine listener relays Task Performance recording with `operation: "record-task-performance"` and `outcome`: `written` or `skipped`. |
 
 ## Embedded use
 

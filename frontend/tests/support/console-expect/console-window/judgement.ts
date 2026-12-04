@@ -1,7 +1,7 @@
-/** The holdout owns its reach; the selected-day ranges follow the selected digest. */
+/** The selected-day ranges follow the Judge's selected digest. */
 import type { RouteExpect } from './index';
 
 export const EXPECT: RouteExpect | null = {
-	windowed: ['merged-stories', 'judge-coverage', 'pair-score-drift', 'judge-canaries'],
+	windowed: ['judge-coverage', 'pair-score-drift', 'judge-canaries'],
 	dailyTable: false
 };

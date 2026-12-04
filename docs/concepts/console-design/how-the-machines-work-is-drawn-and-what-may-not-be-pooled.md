@@ -264,9 +264,9 @@ regions.
 **Read/write token volume keeps every recorded run.** Two categorical traces
 share one token scale: Read is solid and Written dashed. Monotone-X
 interpolation passes through the actual values without invented extrema; it
-does not average or smooth measurements. Only selected or isolated values need
-markers. Repeated UTC date labels thin through `runTicks`, never by dropping
-runs. The axis explicitly says run sequence, not elapsed time.
+does not average or smooth measurements. Every reading has a dot, with an
+outline at the inspected run. `runTicks` thins repeated UTC date labels
+without dropping runs. The axis explicitly says run sequence, not elapsed time.
 
 The existing readout snaps to an actual run for pointer, tap and keyboard
 selection. It prints exact Read/Written values, full run ID, UTC date and

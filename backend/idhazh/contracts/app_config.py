@@ -118,6 +118,7 @@ class AppConfig(Contract):
                 "match_member_median_min, guard_member_min, and ephemeral title-vector "
                 "veto and relaxation knobs (absent fields use defaults); "
                 "absent live telemetry ledger fields use the declared defaults; "
+                "the retired master host-collection setting is discarded; "
                 "absent summarize length-guide fields use the declared defaults; "
                 "absent visual evidence bounds use the declared defaults; "
                 "absent prompt_files or task paths use the declared defaults; "
@@ -134,6 +135,11 @@ class AppConfig(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-03",
+            change="Remove the master host-collection switch.",
+            why="Task recording and optional resource sampling have separate controls.",
+        ),
+        ChangelogEntry(
             version="2026-12-02",
             change="Replace member_floor_min with agglomerative guard, median, and title knobs.",
             why="Agglomerative clustering separates median cohesion, guards, and title checks.",
@@ -147,11 +153,6 @@ class AppConfig(Contract):
             version="2026-11-29",
             change="Add live telemetry base URL, branch, and tail-day knobs to ledger.",
             why="Absent live telemetry ledger fields use the declared defaults.",
-        ),
-        ChangelogEntry(
-            version="2026-11-28",
-            change="Add config-driven soft length and paragraph-band guides to summarize.",
-            why="Absent summarize guide fields use the declared defaults.",
         ),
         ChangelogEntry(
             version="2026-09-28",
@@ -215,6 +216,19 @@ class AppConfig(Contract):
         lines went.
         """
         return refuse_a_removed_knob("config", data, SUPERSEDED_APP_NAMES)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_host_collection_switch(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-03"
+            and isinstance(observability := data.get("observability"), dict)
+        ):
+            settings = observability.copy()
+            settings.pop("host_telemetry_enabled", None)
+            return {**data, "observability": settings}
+        return data
 
     @model_validator(mode="after")
     def _finetune_names_models_that_exist(self) -> Self:

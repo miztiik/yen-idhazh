@@ -29,14 +29,14 @@
 	import JudgeVisualTrial from './JudgeVisualTrial.svelte';
 	import PairScoreDrift from './PairScoreDrift.svelte';
 
-	let { windowDays, group, rules, knobs, chart, assemblyFloor, published }: {
+	let { windowDays, group, rules, knobs, chart, assemblyFloor, windowControl }: {
 		windowDays: number;
 		group: ConsolePanelGroup;
 		rules: ReturnType<typeof judgeObservationRules>;
 		knobs: ConsoleConfig;
 		chart: ChartConfig;
 		assemblyFloor: number;
-		published: Snippet<[ready: boolean, busy: boolean, sourceStatus: string | undefined]>;
+		windowControl: Snippet<[ready: boolean, busy: boolean, sourceStatus: string | undefined]>;
 	} = $props();
 
 	let ready = $state(false);
@@ -171,7 +171,7 @@
 
 <RouteStatus route="judgement" {answers} days={windowDays} {through} recordScope={group.title}
 	shimmerAfterMs={knobs.shimmer_after_ms} onRetry={retry}>
-	{@render published(ready, answers.includes('pending'), sourceStatus())}
+	{@render windowControl(ready, answers.includes('pending'), sourceStatus())}
 	<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
 		<div class="digest-control">
 			<label>

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Final
+from typing import Final, get_args
 
 import pytest
 from support.paths import REPO_ROOT, read_text
@@ -23,6 +23,7 @@ from support.paths import REPO_ROOT, read_text
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.ledgers import LEDGER_SEGMENT_PATTERN, Grain, LedgerLifecycleStatus
 from idhazh.contracts.machine_panels import WatchedFlag
+from idhazh.contracts.story_grouping_row import GroupingAlgorithm, TitleVectorStatus
 
 pytestmark = pytest.mark.contract
 
@@ -60,3 +61,11 @@ def test_frontend_catalog_vocabularies_match_registry_contract() -> None:
         member.value for member in LedgerLifecycleStatus
     )
     assert f"export const LEDGER_SEGMENT_PATTERN = '{LEDGER_SEGMENT_PATTERN}';" in source
+
+
+def test_grouping_reader_names_the_producer_vocabularies() -> None:
+    source = read_text(
+        REPO_ROOT / "frontend" / "src" / "lib" / "console" / "model" / "story-grouping.ts"
+    )
+    assert members(source, "GROUPING_ALGORITHMS") == get_args(GroupingAlgorithm)
+    assert members(source, "TITLE_VECTOR_STATUSES") == get_args(TitleVectorStatus)

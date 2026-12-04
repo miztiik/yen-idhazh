@@ -5,6 +5,8 @@
 	import { chartWidth, MARGIN, observeWidth } from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import { columnPick, factsOf, pointerReadout, readoutMarks, readoutOf } from '$lib/charts/readout';
+	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
+	import TrendDots from '$lib/charts/TrendDots.svelte';
 	import { CANARY_BANDS, CANARY_CATEGORIES, judgeCanaryDays, type CanaryDay, type CanaryGroup } from '$lib/console/judge-canaries';
 	import type { JudgeReading, Verdict } from '$lib/console/judge-observations';
 	import { longDate } from '$lib/format';
@@ -32,7 +34,6 @@
 		missing: { ...OUTCOME_STYLE.missing, label: 'No reply' }
 	};
 	const TICK = 4;
-	const DOT = 2.5;
 	let measured = $state<number | null>(null);
 	let inspected = $state<{ date: string; expected: Verdict } | null>(null);
 	const frame = useChartFrame(() => chart);
@@ -41,6 +42,8 @@
 	const picked = $derived(calendar.indexOf(selected));
 	const inspectedAt = $derived(inspected === null ? -1 : calendar.indexOf(inspected.date));
 	const drawing = $derived(judgeCanaryTimeline(days, box, chart.tick_density));
+	const samples = $derived(drawing.timelines.map((timeline) => timeline.columns.flatMap((column, index) =>
+		column.point === null ? [] : [{ ...column.point, x: column.x, date: column.date, index }])));
 	const marks = $derived(readoutMarks(drawing.centers));
 	const number = $derived(numberFormatter(chart.number_format));
 	const exact = (n: number) => number(n, { exact: true });
@@ -121,15 +124,8 @@
 								hover: { name: chartName, readout: byCategory[category] } }}
 							use:columnPick={{ marks, width: box.width, showing: active >= 0 ? active : null,
 								onPick: (index) => onPick(calendar[index]) }}>
-							{#if timeline.columns[picked]}
-								{@const x = timeline.columns[picked].x}
-								<line x1={x} x2={x} y1={box.top} y2={box.bottom + TICK}
-									stroke="var(--color-focus)" data-canary-selection={selected} />
-							{/if}
-							{#if active !== picked && timeline.columns[active]}
-								<line x1={timeline.columns[active].x} x2={timeline.columns[active].x} y1={box.top}
-									y2={box.bottom} stroke="var(--chart-axis)" />
-							{/if}
+							<ChartCrosshair x={timeline.columns[active]?.x} top={box.top} bottom={box.bottom}
+								attributes={active === picked ? { 'data-canary-selection': selected } : undefined} />
 							<text x={box.left - TICK} y={box.top} dy="0.32em" text-anchor="end">100%</text>
 							<text x={box.left - TICK} y={drawing.stripBottom} dy="0.32em" text-anchor="end">0%</text>
 							<line x1={box.left} x2={box.right} y1={drawing.stripBottom} y2={drawing.stripBottom} stroke="var(--chart-grid)" />
@@ -143,9 +139,6 @@
 							{/if}
 							{#each timeline.columns as column (column.date)}
 								{#if column.point}
-									<circle cx={column.x} cy={column.point.y} r={DOT} stroke="var(--chart-measure)" stroke-width="2"
-										fill={column.point.incomplete ? 'var(--color-surface)' : 'var(--chart-measure)'}
-										data-canary-point={column.date} data-incomplete={column.point.incomplete} />
 									<g data-canary-block={column.date}>
 										{#each column.segments as part, index (part.band)}
 											<rect x={column.x - drawing.blockWidth / 2} y={part.top} width={drawing.blockWidth}
@@ -155,6 +148,9 @@
 													y1={part.top} y2={part.top} stroke="var(--color-surface)" />
 											{/if}
 										{/each}
+										<TrendDots points={samples[category]} paint="var(--chart-measure)" open={(sample) => sample.incomplete}
+											active={(sample) => sample.index === active}
+											attributes={(sample) => ({ 'data-canary-point': sample.date, 'data-incomplete': sample.incomplete })} />
 									</g>
 								{/if}
 							{/each}

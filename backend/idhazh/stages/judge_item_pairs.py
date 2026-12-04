@@ -44,7 +44,7 @@ from idhazh.similarity.statistics import reading_statistics
 from idhazh.stages import judge_canary_pairs
 from idhazh.stages.assemble import _earlier_days
 from idhazh.stages.common import LOG, _load_day
-from idhazh.telemetry import cpu_throttle, host_control
+from idhazh.telemetry import cpu_throttle
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,7 +183,6 @@ def stage_judge_item_pairs(
     decode_seconds = 0.0
     decode_seconds_max: float | None = None
     outcome = ShardOutcome.COMPLETED if drawn else ShardOutcome.NOTHING_TO_DO
-    observe_host = host_control.enabled(settings.app.observability)
     draw_started = None
     throttle_start = None
     for row in drawn:
@@ -199,7 +198,7 @@ def stage_judge_item_pairs(
             )
             break
         if draw_started is None:
-            throttle_start = cpu_throttle.sample() if observe_host else None
+            throttle_start = cpu_throttle.sample()
             draw_started = time.monotonic()
         left = items.get(row.left_url_key)
         right = items.get(row.right_url_key)

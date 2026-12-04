@@ -13,19 +13,29 @@ import { readPlannerResponseError, withPlannerFailure } from "../src/api/plan-fa
 import { retainFailureThroughCleanup } from "../src/api/retain-failure-through-cleanup";
 import { retainWorkflowFailure } from "./retain-workflow-failure";
 
+type PlannerReply = { status: number; body: unknown };
+export type MeasurePlannerRequest = (
+  pid: number, signal: AbortSignal, execute: () => Promise<PlannerReply>,
+) => Promise<PlannerReply>;
+
 export async function requestPlannerHttp(
   base: string, inputs: PlanInputs, request: PlanRequest, directory: string, signal?: AbortSignal,
   caller: OperationMetadata = createRootContext(),
+  measure?: (execute: () => Promise<PlannerReply>) => Promise<PlannerReply>,
 ) {
   const healthResponse = await fetch(`${base}${PLANNER_API_PATHS.health}`, { signal: signal ?? null });
   const listener: unknown = await healthResponse.json();
   if (healthResponse.status !== 200 || typeof listener !== "object" || listener === null
     || !("planner_enabled" in listener) || listener.planner_enabled !== true) throw new Error("Planner listener is not enabled and responsive");
-  const response = await fetch(`${base}${PLANNER_API_PATHS.plan}`, {
-    method: "POST", headers: { "content-type": "application/json", ...writeTraceContext(caller) },
-    body: JSON.stringify(request), timeout: false, signal: signal ?? null,
-  });
-  const body: unknown = await response.json();
+  const post = async (): Promise<PlannerReply> => {
+    const response = await fetch(`${base}${PLANNER_API_PATHS.plan}`, {
+      method: "POST", headers: { "content-type": "application/json", ...writeTraceContext(caller) },
+      body: JSON.stringify(request), timeout: false, signal: signal ?? null,
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  const response = await (measure === undefined ? post() : measure(post));
+  const { body } = response;
   const parsed = PlanResponseSchema.safeParse(body);
   if (!parsed.success && response.status !== 200) {
     const error = readPlannerResponseError(body, { operation: "plan", limits: inputs.settings.diagnostics.failure });

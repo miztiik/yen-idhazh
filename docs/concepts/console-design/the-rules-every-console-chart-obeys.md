@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-03
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -53,8 +53,7 @@ which shape a panel reaches for is
     the edge with its own figure printed rather than drawn. This is the one case
     that narrows the domain, so it carries a condition: **the breach side has to
     stay inside the window**, or it is the clipped breach the first case already
-    refuses. Shipped once, on the holdout panel of `/console/judgement/` - see
-    [the holdout margin](#the-holdout-margin-is-drawn-at-the-scale-of-the-margin-not-of-the-score).
+    refuses.
 
   **The cost this rule accepts, stated rather than hidden:** an adaptive axis
   re-nices when the reader moves the window, so the same panel on two days is not
@@ -284,7 +283,13 @@ column - four series or one - and the rules are not negotiable per chart:
  selection behavior. Its card title already identifies the marks, so it
  prints no colour key. At a glance uses this presentation; multi-series
  readouts keep their own heading line and keys.
-- **A vertical guide down the hovered column**, across every series.
+- **Visible dots at rest; an outline and vertical crosshair on inspection.**
+ A measured line has a dot at every recorded reading. Connect adjacent
+ readings, never across a missing slot. Threshold and settings lines are
+ references, not samples, and carry no dots. The same column owns the
+ crosshair, point outlines and readout on hover, keyboard or completed tap.
+ A missing column can be inspected without drawing a dot. An inspected
+ cumulative curve marks the selected bin's upper edge, not its synthetic start.
 - **Reachable by keyboard.** Left and Right step, Home and End jump, Escape
  returns to rest. **A tooltip is never the only place a value appears**: a
  tooltip needs a hover, and a hover is not a thing a thumb can do.
@@ -427,65 +432,6 @@ must draw it, without an in-chart swatch or native tooltip. The strip must
 include the named mark's words and figures and print a day as `27 Sep 2026`,
 not `2026-09-27`. A `none` reason names where the full facts are printed; an
 attribute alone tells a reader nothing.
-
-## The holdout margin is drawn at the scale of the margin, not of the score
-
-`Pairs marked as separate stories` on `/console/judgement/` asks which
-marked-apart scores clear the merge line. It does not check what folded.
-**The comparison it draws: how far the highest marked-apart score sits from
-the line.** The September reading was **0.0007** above the former 0.94 line,
-while the full score range ran from 0.73 to 0.99. Drawing the full range would
-hide that small distance.
-
-**So the axis is the line and a narrow window either side of it, never the
-band.** It runs from `holdout_axis_below_line` under the line to
-`holdout_axis_above_line` over it, two numbers in score units in
-`config/console/judgement.json` (0.02 and 0.01). The line is the floor in the
-committed config, `assemble.same_story.floor_min`. Nothing fits or moves it, so
-the panel reads the current config and not a run record, which describes an
-earlier grouping decision. The axis keeps the same width as the line moves.
-Measured on the built page at 1440: the margin drew at **5.8 px of a 1033 px
-plot** on the 0.88 to 1.00 band, and **24 px** on this one. At 5.8 px a dot 13 px
-across sits on top of the rule it is measured against, so a reader cannot see
-which side of the line the closest call is on - which is the whole of what the
-panel is for. The test gates on the 14 px a dot needs, not on the 24, because
-the reading moves whenever either knob does. The panel takes the full row for
-the same reason: in half a row the plot is half as wide, and the same margin
-draws at half the pixels, under the 14 px a dot needs.
-
-**It reaches further below the line than above it.** A mark below the line is
-the clear state and wants context; a mark above it is the state the panel exists
-for, and needs room only to be read in.
-
-**The rule stays neutral and the marks take the hue.** A line is a setting, so
-drawing it red would report a fault every day of its life. A dot is what changes hue - a
-mark at or above the line is drawn in `--fill-low` - because the fault is the
-reading, not the setting. The panel around them stays a neutral surface
-([console-design.md](../console-design.md)).
-
-**Both costs of the line are drawn, not one.** The pairs marked as two stories
-are dots; the pairs marked as one story are a range strip on the same axis.
-117 of the 196 one-story marks scored below the former 0.94 line, so those
-pairs did not clear the score check. Only their scores reach the document - 1.7 KB
-against 88 KB for the same rows carrying their addresses and headlines, which
-the strip does not draw. **They are carried at six decimal places and that is
-load-bearing**: the count is a comparison against the line, two of the 196 sit
-between 0.93995 and 0.94. At four places they round onto the former line and
-the panel would print 115 instead of 117.
-
-**This panel is not a time series.** It has the distance and no date: four marks
-spanning 0.0064 on a 0.12-tall axis is 10 px of a 190 px plot, and four rules
-inside 10 px is one grey smear, which is why the window is narrow.
-
-**What the reader loses.** A mark beyond either edge is counted there, with
-its score printed in words rather than plotted at a false position. At 0.85
-all four recorded marked-apart scores exceed the upper edge of 0.86; the
-upper chip counts them, and the margin still includes the highest. The
-collapsed table under the panel retains every marked-apart pair and its score.
-
-**This is the fifth case in the thirteen rules above, and the only one that
-narrows a domain.** The fixed window is allowed here because the edge chips,
-margin and table still report scores outside it; the axis does not erase them.
 
 ## Design rationale
 

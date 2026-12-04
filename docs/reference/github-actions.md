@@ -69,7 +69,7 @@ counts and job bounds from config before the work matrix starts. Workers must
 not plan separately: they would read changing feeds and could skip or duplicate
 articles.
 
-The independent `plan-typescript` job calls the local feed planner API and
+The independent `plan-feed-ingestion` job calls the local feed planner API and
 commits the existing [feed planner ledgers](feed-planner-ledgers.md) for the
 live UTC day. If collection reported a run ID and the Git delivery step did
 not succeed, recovery can still run after cancellation. If verified output

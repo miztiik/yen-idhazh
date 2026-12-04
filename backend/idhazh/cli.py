@@ -90,7 +90,6 @@ from idhazh.telemetry import (
     cli as telemetry_cli,
 )
 from idhazh.telemetry import native_capture
-from idhazh.telemetry.host_control import enabled as host_telemetry_enabled
 
 
 def _today() -> str:
@@ -495,7 +494,6 @@ def _main(
         settings = config.with_memory_profiling_override(
             config.load(args.config), args.memory_profiling
         )
-        host_telemetry_enabled(settings.app.observability)
     except ValueError as error:
         parser.error(str(error))
     if council_command:

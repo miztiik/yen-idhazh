@@ -1,23 +1,24 @@
 /** Return exact native receipts to the offline workflow publisher oracles. */
 import { z } from "zod";
-import { loadConfig, loadTaskPerformanceSettings, TaskPerformanceExecutionSchema } from "../src/config";
-import {
-  createSampleHandler, RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceRequestSchema,
-} from "../src/api/server";
+import { RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceRequestSchema } from "@idhazh/task-performance/api";
+import { loadTaskPerformanceSettings, TaskPerformanceExecutionSchema } from "@idhazh/task-performance/config";
+import { mountTaskPerformance } from "../src/api/mount-task-performance";
+import { loadConfig } from "../src/config";
 
 const batches = z.array(z.strictObject({
   state: z.string(), execution: TaskPerformanceExecutionSchema,
   requests: z.array(RecordTaskPerformanceRequestSchema),
 })).parse(JSON.parse(await Bun.stdin.text()));
-const settings = await loadTaskPerformanceSettings();
+const settings = await loadTaskPerformanceSettings(new URL("../../../config/idhazh.json", import.meta.url));
+const registryPath = new URL("../../../config/ledgers.json", import.meta.url);
 const config = await loadConfig();
 for (const { state, execution, requests } of batches) {
-  const handler = createSampleHandler(config, undefined, undefined, undefined, {
-    outputRoot: state, execution, settings,
+  const handler = mountTaskPerformance(config.max_request_body_bytes, {
+    outputRoot: state, execution, settings, registryPath,
   });
   try {
     for (const input of requests) {
-      const reply = await handler(new Request(`http://localhost${RECORD_TASK_PERFORMANCE_PATH}`, {
+      const reply = await handler.fetch(new Request(`http://localhost${RECORD_TASK_PERFORMANCE_PATH}`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
       }));
       if (!reply.ok) throw new Error(`${reply.status}: ${await reply.text()}`);

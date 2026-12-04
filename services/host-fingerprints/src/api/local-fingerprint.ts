@@ -53,7 +53,7 @@ export async function requestFingerprint(
   const health = FingerprintHealthSchema.parse(await readResponse(
     await fetch(new URL(HEALTH_PATH, base), { redirect: "error", ...(signal === undefined ? {} : { signal }) }), config.max_input_bytes,
   ));
-  const enabled = settings.observability.host_telemetry_enabled && settings.observability.host_fingerprint;
+  const enabled = settings.observability.host_fingerprint;
   if (health.enabled !== enabled) throw new Error("Fingerprint health differs from the selected instrument controls");
   const response = FingerprintResponseSchema.parse(await readResponse(
     await fetch(new URL(FINGERPRINT_PATH, base), {

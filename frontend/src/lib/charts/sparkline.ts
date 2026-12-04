@@ -9,8 +9,8 @@
  * and anchoring at zero flattens every series whose variation is small next to
  * its level - which is most of them.
  *
- * Its strip is built here too, from the same points the line is drawn from, so
- * a day the line drops cannot leave its date behind under another day's value.
+ * The strip keeps the same dates as the plot, including unmeasured slots
+ * between readings.
  */
 
 import { shortDate } from '../format';
@@ -34,8 +34,7 @@ export interface SparklineShape {
 }
 
 /** One reading of a line: the day it was taken, in the ledger's spelling, and
- * its value, or null where the ledger has none. The date travels with the
- * value, so a reading that is dropped takes its date with it. */
+ * its value, or null where the ledger has none. */
 export interface SparkPoint {
 	date: string;
 	value: number | null;
@@ -46,9 +45,10 @@ export interface SparkPoint {
 export interface SparklineMarks extends SparklineShape {
 	/** The points in the unit square, y measured downward the way SVG does. A
 	 * flat series sits on the middle line rather than on an edge. */
-	points: { x: number; y: number }[];
-	/** The day of each finite value, one per value and in the same order. */
+	points: { x: number; y: number; column: number }[];
+	/** Dates from the first to the last reading, including supplied gaps. */
 	dates: string[];
+	measuredDates: string[];
 }
 
 /** What a line measures, as its strip names and prints it. */
@@ -70,9 +70,6 @@ export interface SparklineRule {
 /** The colour a line is drawn in, and so the swatch its strip prints as its key. */
 export const SPARKLINE_SWATCH = 'var(--chart-measure)';
 
-/** What a strip prints for a day with no value. A line drops a missing reading
- * before it draws, so no column it keeps is ever unmeasured; this is the one
- * sentence the builder asks every strip for. */
 const NOT_MEASURED = 'Nothing was recorded on this day.';
 
 export function sparklineShape(values: readonly number[]): SparklineShape {
@@ -98,22 +95,24 @@ export function sparklineShape(values: readonly number[]): SparklineShape {
 
 /** The line a component draws, from its readings oldest first. */
 export function sparklineMarks(readings: readonly SparkPoint[]): SparklineMarks {
-	const kept = readings.filter(
-		(reading): reading is { date: string; value: number } =>
-			reading.value !== null && Number.isFinite(reading.value)
-	);
-	const dates = kept.map((reading) => reading.date);
+	const kept = readings.flatMap(({ date, value }, index) =>
+		value !== null && Number.isFinite(value) ? [{ date, value, index }] : []);
 	const shape = sparklineShape(kept.map((reading) => reading.value));
-	if (shape.empty) return { ...shape, points: [], dates };
+	const measuredDates = kept.map(({ date }) => date);
+	if (shape.empty) return { ...shape, points: [], dates: measuredDates, measuredDates };
 
+	const first = kept[0].index;
+	const last = kept[kept.length - 1].index;
 	const span = shape.max - shape.min;
 	return {
 		...shape,
-		points: shape.values.map((v, i) => ({
-			x: i / (shape.values.length - 1),
-			y: span === 0 ? 0.5 : 1 - (v - shape.min) / span
+		points: kept.map(({ value, index }) => ({
+			x: (index - first) / (last - first),
+			y: span === 0 ? 0.5 : 1 - (value - shape.min) / span,
+			column: index - first
 		})),
-		dates
+		dates: readings.slice(first, last + 1).map(({ date }) => date),
+		measuredDates
 	};
 }
 
@@ -130,6 +129,8 @@ export function sparklineReadout(
 	rules: readonly SparklineRule[]
 ): Readout {
 	const dates = marks.empty ? [] : marks.dates;
+	const values = dates.map<number | null>(() => null);
+	marks.points.forEach(({ column }, index) => { values[column] = marks.values[index]; });
 	return readoutOf({
 		type: 'dateSeries',
 		columns: dates.map(shortDate),
@@ -137,7 +138,7 @@ export function sparklineReadout(
 			{
 				label: series.label,
 				swatch: SPARKLINE_SWATCH,
-				values: marks.empty ? [] : marks.values,
+				values,
 				format: (value, column) => series.format(value, dates[column])
 			}
 		],

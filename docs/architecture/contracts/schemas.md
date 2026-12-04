@@ -330,7 +330,7 @@ The remaining native copies are bound by
 `backend/idhazh/contracts/task_performance.py` owns `TaskPerformanceRow`. Its
 strict Zod copy in `packages/common-contracts/src/schemas/task-performance.schema.ts`
 uses the same field types, null defaults, vocabularies and explicit versions.
-Host Probes validates its [HTTP command](../../reference/host-probe-api.md#record)
+Task Performance validates its [HTTP command](../../reference/task-performance-api.md#record)
 separately before building a saved row. New writes carry the current stamp.
 Original raw and packed rows read missing generation and Council measurements
 as null and retain their original row stamp. Raw retries verify each of the
@@ -596,7 +596,7 @@ mirrors the digest tree its rows are derived from.
 | `state/raw/feed-retirements/` | a file per writer, by day | is this address gone for good? | no - a retirement is permanent for one endpoint |
 | `state/day-metrics/` | day files | what did one published day do, in totals? | it is addressed by day: the site opens the dates a page names and walks nothing |
 | `state/raw/visual-prunes/` | a file per writer, by day | is the picture backlog shrinking? | no, and the layout saves this read nothing - see below |
-| `state/raw/content-similarity-judge/holdout-pairs/` and `state/compact/content-similarity-judge/holdout-pairs/` | a raw file per harvest by the day the marks were made, packed into day, month and year files | which pairs did a person judge, and how? | yes, `similarity.holdout_reach_days`: the console's holdout panel opens that many days back and no more, and a pair marked again is read once with its newest mark. The loader refuses a compaction that keeps fewer days than the reach |
+| `state/raw/content-similarity-judge/holdout-pairs/` and `state/compact/content-similarity-judge/holdout-pairs/` | a raw file per harvest by the day the marks were made, packed into day, month and year files | how were the saved pairs labelled? | `similarity.holdout_reach_days` is a retention floor; Data explorer chooses its own bounded read |
 | `state/raw/content-similarity-judge/pair-verdicts/` and `state/compact/content-similarity-judge/pair-verdicts/` | a raw file per write by day, packed into day, month and year files | what did the judge say about each pair the draw took, and how likely was the draw to take it? | yes - a reader names the days it wants, and `load_pair_verdicts` opens only those through `ledger.load_days` |
 | `state/raw/content-similarity-judge/threshold-history/` and `state/compact/content-similarity-judge/threshold-history/` | a raw file per write by day, packed into day, month and year files | where did the two thresholds stand each night, and why did they move or hold? | yes - a reader names the nights it wants, and `load_threshold_history` opens only those through `ledger.load_days` |
 

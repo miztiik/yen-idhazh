@@ -9,12 +9,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from idhazh import run_context
+from idhazh import config, run_context
 from idhazh.gardener.control_fingerprints import Job, expected
 from idhazh.publication_paths import IntegrityError
-from idhazh.telemetry import machine_api, machine_evidence
-from idhazh.telemetry.host_control import MODE_ENV
-from utilities import host_telemetry_control, machine_task
+from idhazh.telemetry import machine_evidence
+from utilities import machine_task
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -30,21 +29,13 @@ def main(argv: list[str] | None = None) -> int:
         args.job, run_id=args.run_id, attempt=run_context.run_attempt(),
         revision=os.environ["GITHUB_SHA"],
     )
-    requested = os.environ.get(MODE_ENV, "typescript")
     if args.command:
         if args.command[0] != "--" or len(args.command) < 2:
             parser.error("pass the trusted command after --")
-        try:
-            instrument = host_telemetry_control.resolve(requested, Path("config")) != "off"
-        except (OSError, ValueError) as error:
-            machine_api.unavailable(args.job, "control selection", error)
-            instrument = False
-        return machine_task.run(
-            args.command[1:], run_id=args.run_id, days=(wanted.date,), instrument=instrument,
-        )
+        return machine_task.run(args.command[1:], run_id=args.run_id, days=(wanted.date,))
     if args.out is None:
         parser.error("opening capture requires --out")
-    if host_telemetry_control.resolve(requested, Path("config")) == "off":
+    if not config.load_gardener().app.observability.host_fingerprint:
         return 0
     if machine_evidence.read_receipt(args.out, wanted) is not None:
         raise IntegrityError("this runner already has a captured opening")

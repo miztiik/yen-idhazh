@@ -1,6 +1,6 @@
 # Console Charts
 
-**Last Updated**: 2026-12-02
+**Last Updated**: 2026-12-03
 
 What console charts must share: sizing, interaction, loading states and honest
 marks for missing measurements. Panel placement and the private build-time
@@ -56,8 +56,8 @@ denominator. `console.failure_list_max` bounds the visible rule list. This is
 an identity-free rule ranking, not an article or source failure disclosure.
 
 **Where an item's time went:** The stage stack and overlap deduction reconcile
-to work. Draw parked wait as a separate stem and recorded elapsed as a separate
-dot on the same seconds scale. Their means are not additive. The
+to work. Draw parked wait and recorded elapsed as separate lines above the
+stack, on the same seconds scale. Their means are not additive. The
 [panel's work and coverage rules](what-the-pipelines-route-draws.md#where-an-items-time-went)
 define which article clocks supply each mark.
 
