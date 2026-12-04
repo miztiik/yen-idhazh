@@ -10,7 +10,6 @@ from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import HOST_FINGERPRINT_PRODUCER, WriterIdentity
 from idhazh.publication_paths import IntegrityError
 from idhazh.telemetry import machine_api, machine_evidence, task_probe
-from idhazh.telemetry.host_control import HostTelemetryMode
 
 PIPELINE = "gardener"
 
@@ -30,11 +29,8 @@ def task_file(execution: WriterIdentity, name: str) -> machine_evidence.Expected
 
 
 def record_in_private(
-    repo: Path, execution: WriterIdentity, *,
-    collector: HostTelemetryMode, capture_fingerprint: bool,
+    repo: Path, execution: WriterIdentity, *, capture_fingerprint: bool,
 ) -> task_probe.Recording | None:
-    if collector == "off":
-        return None
     if not os.environ.get(machine_api.ORIGIN_ENV):
         if capture_fingerprint:
             machine_api.warn("Gardener shard fingerprint unavailable: no machine listener")

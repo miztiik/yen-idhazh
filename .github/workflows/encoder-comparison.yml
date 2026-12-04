@@ -31,21 +31,6 @@ on:
         description: 'Reuse the committed pair set and retain saved readings'
         type: boolean
         default: false
-      host_telemetry:
-        description: 'TypeScript host telemetry or off'
-        type: choice
-        default: typescript
-        options:
-          - typescript
-          - 'off'
-      memory_profiling:
-        description: 'OS memory and fault collection; inherit reads shared config'
-        type: choice
-        default: inherit
-        options:
-          - inherit
-          - 'on'
-          - 'off'
 
 permissions:
   contents: write
@@ -62,8 +47,6 @@ concurrency:
 env:
   SET_DIRECTORY: corpus/encoder-comparison-1
   PYTHONPATH: ${{ github.workspace }}/backend
-  IDHAZH_HOST_TELEMETRY_MODE: ${{ inputs.host_telemetry || 'typescript' }}
-  MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
 
 jobs:
   pairs:
@@ -155,21 +138,10 @@ jobs:
           cache-dependency-path: pyproject.toml
       - name: Install
         run: pip install --quiet -e .
-      - name: Resolve host telemetry
-        id: host_telemetry
-        env:
-          REQUESTED: ${{ inputs.host_telemetry || 'typescript' }}
-        run: |
-          set -euo pipefail
-          MODE=$(python backend/utilities/host_telemetry_control.py "$REQUESTED" --config-root config)
-          echo "IDHAZH_HOST_TELEMETRY_MODE=$MODE" >> "$GITHUB_ENV"
-          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
 
       - name: Prepare native encoder measurement
-        if: steps.host_telemetry.outputs.mode == 'typescript'
         uses: ./.github/actions/machine-apis
         with:
-          mode: typescript
           pipeline: encoder-comparison
           shard: ${{ strategy.job-index }}
 
@@ -228,19 +200,13 @@ jobs:
             --execution "$GITHUB_RUN_ID" \
             --commit "$GITHUB_SHA" \
             --shard "$ENCODER_SHARD")
-          if [ "$IDHAZH_HOST_TELEMETRY_MODE" != off ]; then
-            mkdir -p backend/var
-            HOST_RECORD="$(mktemp -d backend/var/encoder-host-record.XXXXXX)/record"
-            printf 'host_record=%s\n' "$HOST_RECORD" >> "$GITHUB_OUTPUT"
-            COMMAND+=(--host-record-dir "$HOST_RECORD")
-          fi
-          if [ "$IDHAZH_HOST_TELEMETRY_MODE" = typescript ]; then
-            export IDHAZH_MACHINE_ACCOUNTING_DAY="$DATE"
-            python3 backend/utilities/machine_task.py --run-id "$DATE-$GITHUB_RUN_ID" -- \
-              "${COMMAND[@]}" 2>&1 | tee "logs/$ENCODER.log"
-          else
+          mkdir -p backend/var
+          HOST_RECORD="$(mktemp -d backend/var/encoder-host-record.XXXXXX)/record"
+          printf 'host_record=%s\n' "$HOST_RECORD" >> "$GITHUB_OUTPUT"
+          COMMAND+=(--host-record-dir "$HOST_RECORD")
+          export IDHAZH_MACHINE_ACCOUNTING_DAY="$DATE"
+          python3 backend/utilities/machine_task.py --run-id "$DATE-$GITHUB_RUN_ID" -- \
             "${COMMAND[@]}" 2>&1 | tee "logs/$ENCODER.log"
-          fi
           python3 -c 'import json, os, sys
           reading = json.load(open("readings/" + os.environ["ENCODER"] + ".json"))
           if reading["state"] != "measured":

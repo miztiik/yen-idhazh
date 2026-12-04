@@ -68,30 +68,11 @@ on:
         description: 'Run only active host fingerprint and task performance compaction; skip history. Cannot be combined with force'
         type: boolean
         default: false
-      host_telemetry:
-        description: 'TypeScript host telemetry or off'
-        type: choice
-        default: typescript
-        options:
-          - typescript
-          - 'off'
-      memory_profiling:
-        description: 'OS memory and fault collection; inherit reads shared config'
-        type: choice
-        default: inherit
-        options:
-          - inherit
-          - 'on'
-          - 'off'
 
 # Reading only, at workflow level. Each job names the whole of what it uses, so
 # the job that force-pushes holds no Actions permission it never calls.
 permissions:
   contents: read
-
-env:
-  IDHAZH_HOST_TELEMETRY_MODE: ${{ inputs.host_telemetry || 'typescript' }}
-  MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
 
 # Never two of these at once, and never cancelled half way: the history job
 # rewrites a branch, and a second copy racing the first would push two different
@@ -132,6 +113,7 @@ jobs:
             services/serve-pipeline-apis
             services/host-fingerprints
             services/host-probes
+            services/task-performance
 
       # Minted once. A partial retry can receive this output from an earlier try.
       - id: identity
@@ -140,12 +122,10 @@ jobs:
           echo "run_id=$(date -u +%F)-${GITHUB_RUN_ID}" | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       - name: Prepare machine APIs
-        if: env.IDHAZH_HOST_TELEMETRY_MODE != 'off'
         id: instrument
         continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
-          mode: ${{ env.IDHAZH_HOST_TELEMETRY_MODE }}
           pipeline: gardener
 
       - name: Capture the planner's opening fingerprint
@@ -159,8 +139,6 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/gardener-instrument-venv"
           PY="$RUNNER_TEMP/gardener-instrument-venv/bin/python"
           "$PY" -m pip install -q -e .
-          MODE=$("$PY" backend/utilities/host_telemetry_control.py "$IDHAZH_HOST_TELEMETRY_MODE")
-          [ "$MODE" != off ] || exit 0
           echo "ready=true" >> "$GITHUB_OUTPUT"
           "$PY" backend/utilities/machine_task.py --run-id "$RUN_ID" -- \
             "$PY" backend/utilities/gardener_fingerprint.py --run-id "$RUN_ID" \
@@ -247,6 +225,7 @@ jobs:
             services/serve-pipeline-apis
             services/host-fingerprints
             services/host-probes
+            services/task-performance
             state/raw/feed-ingest-plan
             state/compact/feed-ingest-plan
 
@@ -270,21 +249,11 @@ jobs:
           bun install --frozen-lockfile --cwd packages/common-contracts
           bun install --frozen-lockfile --cwd packages/ledger-file-writer
 
-      - name: Resolve host telemetry
-        id: host_telemetry
-        env:
-          REQUESTED: ${{ env.IDHAZH_HOST_TELEMETRY_MODE }}
-        run: |
-          set -euo pipefail
-          MODE=$(python backend/utilities/host_telemetry_control.py "$REQUESTED" --config-root config)
-          echo "IDHAZH_HOST_TELEMETRY_MODE=$MODE" >> "$GITHUB_ENV"
-          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
 
       - name: Prepare machine APIs
         continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
-          mode: ${{ steps.host_telemetry.outputs.mode }}
           pipeline: gardener
           shard: ${{ matrix.shard }}
           publication_runtime_ready: ${{ contains(join(matrix.task_names, ','), 'compact-feed-ingest-plan-') }}
@@ -329,7 +298,6 @@ jobs:
       # Take the instrument from the workflow revision, not the newer tip the
       # actual history job must read and rewrite. Do not retain its credential.
       - id: instrument_checkout
-        if: env.IDHAZH_HOST_TELEMETRY_MODE != 'off'
         continue-on-error: true
         uses: actions/checkout@v6
         with:
@@ -348,6 +316,7 @@ jobs:
             services/serve-pipeline-apis
             services/host-fingerprints
             services/host-probes
+            services/task-performance
 
       - name: Prepare machine APIs
         id: instrument
@@ -355,7 +324,6 @@ jobs:
         continue-on-error: true
         uses: ./gardener-instrument/.github/actions/machine-apis
         with:
-          mode: ${{ env.IDHAZH_HOST_TELEMETRY_MODE }}
           pipeline: gardener
           checkout_path: gardener-instrument
 
@@ -373,8 +341,6 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/gardener-instrument-venv"
           PY="$RUNNER_TEMP/gardener-instrument-venv/bin/python"
           "$PY" -m pip install -q -e .
-          MODE=$("$PY" backend/utilities/host_telemetry_control.py "$IDHAZH_HOST_TELEMETRY_MODE")
-          [ "$MODE" != off ] || exit 0
           echo "ready=true" >> "$GITHUB_OUTPUT"
           "$PY" backend/utilities/machine_task.py --run-id "$RUN_ID" -- \
             "$PY" backend/utilities/gardener_fingerprint.py --run-id "$RUN_ID" \
@@ -500,7 +466,7 @@ jobs:
 
   publish-fingerprints:
     needs: [plan, history]
-    if: always() && !cancelled() && inputs.host_telemetry != 'off'
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -526,27 +492,22 @@ jobs:
             services/serve-pipeline-apis
             services/host-fingerprints
             services/host-probes
+            services/task-performance
 
       - name: Prepare the control evidence verifier
-        id: host_telemetry
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/gardener-instrument-venv"
           PY="$RUNNER_TEMP/gardener-instrument-venv/bin/python"
           "$PY" -m pip install -q -e .
-          MODE=$("$PY" backend/utilities/host_telemetry_control.py "$IDHAZH_HOST_TELEMETRY_MODE")
-          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
-          echo "IDHAZH_HOST_TELEMETRY_MODE=$MODE" >> "$GITHUB_ENV"
 
       - name: Prepare machine APIs
         continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
-          mode: ${{ steps.host_telemetry.outputs.mode }}
           pipeline: gardener
 
       - name: Capture the append runner's opening fingerprint
-        if: env.IDHAZH_HOST_TELEMETRY_MODE != 'off'
         id: opening
         continue-on-error: true
         run: |
@@ -570,7 +531,7 @@ jobs:
           if [ -n "$HISTORY_ARTIFACT" ]; then ids+=("$HISTORY_ARTIFACT"); fi
           (IFS=,; echo "ids=${ids[*]}") >> "$GITHUB_OUTPUT"
 
-      - if: env.IDHAZH_HOST_TELEMETRY_MODE != 'off' && steps.downloads.outputs.ids != ''
+      - if: steps.downloads.outputs.ids != ''
         uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ steps.downloads.outputs.ids }}
@@ -580,7 +541,6 @@ jobs:
           merge-multiple: false
 
       - name: Verify and append the named control evidence
-        if: env.IDHAZH_HOST_TELEMETRY_MODE != 'off'
         env:
           CAPTURE_RUN_ID: ${{ steps.opening.outputs.run_id }}
         run: |

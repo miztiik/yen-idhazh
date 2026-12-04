@@ -24,26 +24,22 @@ under `backend/var/canary/`, reachable only because the build reads
 from __future__ import annotations
 
 import argparse
-import base64
 import csv
 import hashlib
 import json
-import math
 import re
 import shutil
-from array import array
 from collections.abc import Sequence
 from datetime import date as calendar_date
 from datetime import timedelta
-from itertools import combinations
 from pathlib import Path
 from typing import Final, NamedTuple
 
 from idhazh import config, ledger
 from idhazh.assemble import (
     build_embeddings,
+    build_title_vectors,
     collapse_same_story,
-    cosine_int8,
     day_dir,
     month_of,
     reader_note,
@@ -81,9 +77,11 @@ from idhazh.contracts.host_fingerprint import (
 )
 from idhazh.contracts.item_health import FailureCode as ItemFailureCode
 from idhazh.contracts.item_health import ItemHealthRow, ItemOutcome, ItemStage, TimeSource
+from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.knobs.models import ModelRef
+from idhazh.contracts.knobs.placement import AssembleConfig
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.live_telemetry_run import (
@@ -100,10 +98,10 @@ from idhazh.contracts.pages_publication import (
 )
 from idhazh.contracts.run_manifest import ModelRole, ModelUse, RunManifest, RunRecord, RunStatus
 from idhazh.contracts.seen import PublishedRow, SeenRow
-from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
 from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.source_health_view import SourceHealthView
 from idhazh.contracts.sources import FeedDef
+from idhazh.contracts.story_grouping_row import TitleVectorStatus
 from idhazh.contracts.task_performance import TaskPerformanceRow
 from idhazh.contracts.visual import VisualPlan, VisualType
 from idhazh.contracts.visual_data import (
@@ -126,6 +124,7 @@ from idhazh.telemetry.publish import (
     day_metrics,
     series,
     source_health,
+    story_grouping,
 )
 from idhazh.visual_vocabulary import PLAN_VOCABULARY_VERSION
 
@@ -781,7 +780,11 @@ def published_items(
     ]
 
 
-def build(target: Path, evaluation: EvaluationConfig, visuals: VisualsConfig) -> DigestDay:
+def build(
+    target: Path, evaluation: EvaluationConfig, visuals: VisualsConfig, *,
+    grouping: AssembleConfig | None = None, encoder: AssistConfig | None = None,
+    grouping_state: Path | None = None,
+) -> DigestDay:
     items = published_items(evaluation)
     items = [
         item.model_copy(
@@ -796,8 +799,17 @@ def build(target: Path, evaluation: EvaluationConfig, visuals: VisualsConfig) ->
     # The same pass `build_day` runs, so the fixture carries the two fields a
     # real day carries. Eight items on one desk: nothing here is the same story,
     # so every item reads 0 - which is the sentence the reader sees most.
-    embeddings = build_embeddings(items, Embedder(Path.cwd()))
-    items = collapse_same_story(items, embeddings)
+    grouping = grouping or AssembleConfig()
+    encoder = encoder or AssistConfig()
+    embedder = Embedder(config.REPO_ROOT, encoder)
+    embeddings = build_embeddings(items, embedder)
+    title_vectors = (
+        build_title_vectors(items, embedder) if grouping.same_story.use_title_vectors else None
+    )
+    items = collapse_same_story(
+        items, embeddings, same_story=grouping.same_story,
+        group_identical_titles=grouping.group_identical_titles, title_vectors=title_vectors,
+    )
     day = DigestDay(
         version=DigestDay.schema_version(),
         date=DATE,
@@ -838,7 +850,16 @@ def build(target: Path, evaluation: EvaluationConfig, visuals: VisualsConfig) ->
         embeddings=embeddings,
         leads=[DigestLead(item_id=items[0].item_id, reason="Published in today's digest.")],
     )
-    write_atomic(day_dir(target, DATE) / "digest.json", day.to_json())
+    digest_json = day.to_json()
+    write_atomic(day_dir(target, DATE) / "digest.json", digest_json)
+    if grouping_state is not None:
+        title_status: TitleVectorStatus = (
+            "disabled" if title_vectors is None else ("built" if title_vectors else "empty")
+        )
+        story_grouping.record(
+            grouping_state, day, digest_json, grouping=grouping, encoder=encoder,
+            title_vector_status=title_status, identity=_fixture_writer(SCORE_RUN_ID),
+        )
     return day
 
 
@@ -1010,7 +1031,7 @@ def earlier_days() -> list[str]:
     ]
 
 
-def quiet_day(target: Path, date: str) -> None:
+def quiet_day(target: Path, date: str) -> DigestDay:
     """A day that ran, published nothing, and still wrote both files.
 
     It carries no items on purpose. One hostile day is the fixture; copying its
@@ -1039,6 +1060,7 @@ def quiet_day(target: Path, date: str) -> None:
         runs=[_record(date, 1, RunStatus.COMPLETED, planned=0, succeeded=0, failed=0, skipped=0)],
     )
     write_atomic(day_dir(target, date) / "run.json", runs.to_json())
+    return day
 
 
 def _health(
@@ -1180,109 +1202,6 @@ def health(state: Path) -> int:
             ),
         )
     return len(rows)
-
-
-def holdout(state: Path, day: DigestDay) -> int:
-    """The hand-marked holdout pairs, filed through the ledger door as a fixture for the panel.
-
-    Four marks, for four of the things the panel has to do: draw the closest
-    marked-apart pair, draw one that is nowhere near the line, draw a pair marked
-    as one story, and count a mark whose day the tree cannot answer for. The
-    Judgement page reads packed days only, so `pack_fixture_ledgers` packs them.
-
-    **It does not reach the panel's worst state, and it cannot.** That state is a
-    line that sits at or below a pair somebody read as two different stories.
-    This function picks its pairs out of `day`, which `collapse_same_story` has
-    already grouped at the floor, so every surviving pair scores below the floor
-    by construction - the opposite of what a violation needs. Measured on the
-    committed canary: the top surviving pair scores 0.555091 against a floor of
-    0.94, a margin of +0.3849, and the panel draws `clear`, with every pair off
-    its scale. Reaching `violation` needs a score written independently of the
-    collapsed day.
-
-    Fixture, not measurement. Nobody read these articles and the marks are false;
-    what is true about them is the shape, which is what the panel draws.
-    """
-    vectors = {
-        item_id: array("b", base64.b64decode(raw))
-        for item_id, raw in (day.embeddings.vectors if day.embeddings else {}).items()
-    }
-    by_id = {item.item_id: item for item in day.items}
-    scored: list[tuple[float, DigestItem, DigestItem]] = []
-    for left, right in combinations(sorted(vectors), 2):
-        one, other = by_id.get(left), by_id.get(right)
-        # Every canary item carries one masthead, so there is no cross-source
-        # rule to apply here. Two distinct addresses is the whole of what the
-        # contract asks of a pair.
-        if one is None or other is None or one.source_url == other.source_url:
-            continue
-        scored.append(
-            (
-                cosine_int8(
-                    vectors[left],
-                    vectors[right],
-                    left_norm=_vector_norm(vectors[left]),
-                    right_norm=_vector_norm(vectors[right]),
-                ),
-                one,
-                other,
-            )
-        )
-    scored.sort(key=lambda entry: entry[0], reverse=True)
-    if not scored:
-        return 0
-
-    def pair(one: DigestItem, other: DigestItem, *, same: bool, why: str) -> SimilarityHoldoutPair:
-        return SimilarityHoldoutPair(
-            version=SimilarityHoldoutPair.schema_version(),
-            left_url=one.source_url,
-            right_url=other.source_url,
-            left_date=DATE,
-            right_date=DATE,
-            left_title=one.title,
-            right_title=other.title,
-            same_story=same,
-            marked_on=DATE,
-            note=why,
-        )
-
-    rows = [pair(scored[0][1], scored[0][2], same=False, why="fixture: the closest call")]
-    if len(scored) > 1:
-        weakest = scored[-1]
-        rows.append(pair(weakest[1], weakest[2], same=False, why="fixture: clear of the line"))
-    if len(scored) > 2:
-        rows.append(pair(scored[1][1], scored[1][2], same=True, why="fixture: one story"))
-    # A mark whose day the tree cannot answer for. The panel counts the skip and
-    # its reason rather than drawing a dot that would say the margin is fine. Its
-    # two addresses are its own: the ledger keeps one mark a pair, so a pair the
-    # marks above name would read as that pair marked again.
-    rows.append(
-        SimilarityHoldoutPair(
-            version=SimilarityHoldoutPair.schema_version(),
-            left_url="https://canary.example.com/holdout/unpublished-left",
-            right_url="https://canary.example.com/holdout/unpublished-right",
-            left_date="2020-01-01",
-            right_date="2020-01-01",
-            left_title="Canary story from a day the tree does not hold",
-            right_title="Another canary story from that day",
-            same_story=False,
-            marked_on=DATE,
-            note="fixture: a day the tree does not hold",
-        )
-    )
-
-    ledger.persist(
-        state,
-        rows,
-        ledger=LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS,
-        covers=DATE,
-        identity=_fixture_writer(SCORE_RUN_ID),
-    )
-    return len(rows)
-
-
-def _vector_norm(vector: array[int]) -> float:
-    return math.sqrt(sum(value * value for value in vector)) or 1.0
 
 
 def _fixture_digest(*parts: str) -> str:
@@ -2114,17 +2033,24 @@ def main() -> int:
         return 0
     clear_output(args.out, args.state)
 
-    evaluation = config.load().app.evaluation
-    visuals = config.load().app.visuals
+    app = config.load().app
     quiet = earlier_days()
-    for date in quiet:
+    first = quiet_day(args.out, quiet[0])
+    for date in quiet[1:]:
         quiet_day(args.out, date)
-    day = build(args.out, evaluation, visuals)
+    story_grouping.record(
+        args.state, first, first.to_json(), grouping=app.assemble, encoder=app.assist,
+        title_vector_status="empty" if app.assemble.same_story.use_title_vectors else "disabled",
+        identity=_fixture_writer(f"{first.date}-1"),
+    )
+    day = build(
+        args.out, app.evaluation, app.visuals, grouping=app.assemble, encoder=app.assist,
+        grouping_state=args.state,
+    )
     runs = manifest(args.out, len(day.items))
     checks = health(args.state)
-    marks = holdout(args.state, day)
     census = write_source_health(args.out.parent)
-    scored = file_scores(args.state, day.items, evaluation)
+    scored = file_scores(args.state, day.items, app.evaluation)
     # The day record the console now reads its per-day counts back from, written
     # by the same producer the pipeline's publication step calls - one writer, so
     # the fixture record is built exactly as a real one is (Fowler). The attack
@@ -2160,10 +2086,6 @@ def main() -> int:
     print(
         f"filed {checks} feed results into {LedgerName.FEED_HEALTH.value} "
         "through the ledger door"
-    )
-    print(
-        f"filed {marks} hand-marked pairs into "
-        f"{LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS.value} through the ledger door"
     )
     print(
         f"wrote {(args.out.parent / source_health.PUBLIC_FILENAME).as_posix()}: "

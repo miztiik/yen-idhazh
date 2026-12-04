@@ -23,11 +23,6 @@ import {
 	type ScatterInput
 } from '../../src/lib/charts/d3/pairedScatter';
 import { tooFewSentence as writeTooFewSentence } from '../../src/lib/console/waiting';
-import {
-	mergeNote as writeMergeNote,
-	mergeRate as writeMergeRate,
-	type MergeTotals
-} from '../../src/lib/console/merged-stories';
 import { faithfulness as reduceFaithfulness } from '../../src/lib/console/model/faithfulness';
 import { numberFormatter } from '../../src/lib/number-format';
 import type { NumberFormatConfig } from '../../src/lib/number-format';
@@ -105,14 +100,6 @@ export function coverageSentence(
 
 export function horizonRate(rate: number, days: number): string {
 	return writeHorizonRate(rate, days, numberFormat);
-}
-
-export function mergeNote(totals: MergeTotals, days: number): string {
-	return writeMergeNote(totals, days, numberFormat);
-}
-
-export function mergeRate(totals: MergeTotals, days: number): string | null {
-	return writeMergeRate(totals, days, numberFormat);
 }
 
 export function faithfulness(

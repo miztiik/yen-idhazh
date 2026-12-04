@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import { z } from "zod";
 import type { ProbeConfig } from "../config";
-import { loadTaskPerformanceSettings } from "../config";
+import { loadTaskPerformanceSettings, resolveTaskMemory } from "@idhazh/task-performance/config";
 import { readLinuxFile } from "../probe/proc-reader";
 import { finishShardMemory, recordShardMemory } from "./shard-memory";
 
@@ -10,15 +10,11 @@ import { finishShardMemory, recordShardMemory } from "./shard-memory";
 const ModelServerPinSchema = z.strictObject({
   version: z.literal("2026-11-26"), pid: z.int().positive(), start_ticks: z.int().nonnegative(), started_at: z.iso.datetime(),
 });
-const MemoryChoice = z.enum(["inherit", "on", "off"]);
-
 export async function runShardMemory(
   command: "sample" | "finish", config: ProbeConfig, root = process.cwd(), environment = process.env,
 ): Promise<void> {
-  const { observability } = await loadTaskPerformanceSettings();
-  const memory = MemoryChoice.parse(environment.MEMORY_PROFILING ?? "inherit");
-  if (environment.IDHAZH_HOST_TELEMETRY_MODE !== "typescript" || !observability.host_telemetry_enabled
-    || !(memory === "inherit" ? observability.memory_profiling_enabled : memory === "on")) {
+  const settings = await loadTaskPerformanceSettings(new URL("../../../../config/idhazh.json", import.meta.url));
+  if (!resolveTaskMemory(environment.MEMORY_PROFILING, settings)) {
     console.error("Shard memory diagnostics configured off");
     return;
   }

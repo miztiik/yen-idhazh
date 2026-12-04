@@ -5,7 +5,7 @@
 	import EmptyState from '../../charts/d3/EmptyState.svelte';
 	import { recordEmptyState } from '../../charts/d3/empty';
 	import { modelSlice } from './slice';
-	import { evidenceOf } from '../voices/record';
+	import { evidenceOf, type Answer } from '../voices/record';
 	import type { TimeWindow } from '$lib/charts/viewport';
 	import { rangeBounds } from '../window-coverage';
 	import { panelSourceNotes, type SourceNote } from '../source-notes';
@@ -14,12 +14,16 @@
 	import { partialCoverage } from '../../data/slice-shapes';
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
 
-	let { queries, reach, common, preset, presets, retry, height, width, name, onAnswer, children }: {
+	let { queries, reach, common, preset, presets, retry, height, width, name, onAnswer,
+		requested, evidence, evidenceSources, children }: {
 		queries: readonly PanelQuery[]; reach: RouteReach | null; preset: number; presets: readonly number[];
 		common: TimeWindow | null;
 		retry: number; height: number; width: number; name: string;
 		onAnswer: (name: string, answer: SliceResult | LedgerReach | 'pending') => void;
-		children: Snippet<[readonly Row[][], Range]>;
+		requested?: Range | null;
+		evidence?: Snippet<[Answer, Range | null]>;
+		evidenceSources?: (answer: Answer) => SourceNote[];
+		children?: Snippet<[readonly Row[][], Range]>;
 	} = $props();
 	let rows = $state.raw<Row[][]>([]);
 	let range = $state<Range | null>(null);
@@ -28,9 +32,11 @@
 	let partial = $state(false);
 	let notes = $state<string[]>([]);
 	let sourceNotes = $state.raw<SourceNote[]>([]);
+	let answer = $state.raw<Answer>('pending');
 	registerSourceNotes('model', () => sourceNotes);
 	$effect(() => {
 		const currentReach = reach;
+		const requestedRange = requested;
 		const currentPreset = preset;
 		const revision = retry;
 		const asked = queries;
@@ -44,16 +50,25 @@
 		partial = false;
 		notes = [];
 		sourceNotes = [];
+		answer = 'pending';
 		onAnswer(name, 'pending');
-		if (currentReach === null) return;
+		if (requestedRange === null) {
+			answer = { state: 'quiet' };
+			panelState = 'quiet';
+			onAnswer(name, answer);
+			return;
+		}
+		if (currentReach === null && requestedRange === undefined) return;
 		void Promise.all(asked.map(async (query) => {
-			const selected = rangeFor(query, currentPreset, currentReach, presets);
+			const selected = requestedRange ?? (currentReach === null ? { state: 'quiet' } as const :
+				rangeFor(query, currentPreset, currentReach, presets));
 			return { selected, answer: 'from' in selected ? await modelSlice(query, selected) : selected };
 		})).then((results) => {
 			if (!current || session !== readSession()) return;
 			const answers = results.map(({ answer }) => answer);
 			const worst = answers.find((a) => a.state === 'unreachable') ?? answers.find((a) => a.state === 'missing') ??
 				answers.find((a) => a.state === 'ok') ?? answers[0];
+			answer = worst;
 			onAnswer(name, worst);
 			panelState = worst.state === 'ok' ? 'ready' : worst.state;
 			const selected = results.find((r) => 'from' in r.selected)?.selected;
@@ -67,8 +82,16 @@
 			rows = answers.map((answer) => 'rows' in answer ? answer.rows : []);
 			sourceNotes = results.flatMap(({ answer, selected }, index) =>
 				panelSourceNotes(asked[index].ledger, answer, 'from' in selected ? selected : null));
+			if (evidenceSources !== undefined) sourceNotes = [...sourceNotes, ...evidenceSources(worst)];
 			notes = results.flatMap(({ answer, selected }) =>
 				evidenceOf(answer, 'from' in selected ? selected : null));
+		}).catch((error: unknown) => {
+			if (!current || session !== readSession()) return;
+			console.warn(`[console] ${name} could not read its ledger.`, error);
+			range = requestedRange ?? null;
+			answer = { state: 'unreachable' };
+			panelState = 'unreachable';
+			onAnswer(name, answer);
 		});
 		return () => { current = false; };
 	});
@@ -77,6 +100,9 @@
 <div data-readout-fetched={queries.map((query) => query.ledger).join(' ')} data-model-query={name}
 	data-query-state={panelState} data-query-asked={range?.asked} data-window-days={range?.days}
 	data-range-from={range?.from} data-range-to={range?.to}>
+	{#if evidence !== undefined}
+		{@render evidence(answer, range ?? requested ?? null)}
+	{:else}
 	{#if panelState === 'ready' || panelState === 'quiet'}
 		<WindowCoverage span={servedWindow} {common} />
 	{/if}
@@ -84,7 +110,7 @@
 		<p data-record-note data-model-partial><strong>Partial record.</strong> {notes.join(' ')}</p>
 	{/if}
 	{#if panelState === 'ready'}
-		{#if range !== null}
+		{#if range !== null && children !== undefined}
 			{@render children(rows, range)}
 		{/if}
 	{:else}
@@ -92,5 +118,6 @@
 	{/if}
 	{#if !partial}
 		{#each notes as note}<p data-record-note>{note}</p>{/each}
+	{/if}
 	{/if}
 </div>

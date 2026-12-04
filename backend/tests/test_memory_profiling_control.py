@@ -13,7 +13,7 @@ from idhazh import cli, config
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.knobs.gardener import GardenerConfig
 from idhazh.contracts.knobs.observability import ObservabilityConfig
-from idhazh.telemetry.host_control import memory_override
+from idhazh.telemetry.memory_control import memory_override
 from utilities.memory_profiling_control import resolve, write_override
 
 
@@ -92,7 +92,6 @@ def test_yaml_control_inherits_validated_config_and_accepts_only_protocol_values
     root = tmp_path / "config"
     root.mkdir()
     app = config.load(CONFIG_DIR).app
-    app.observability.host_telemetry_enabled = True
     app.observability.memory_profiling_enabled = True
     (root / "idhazh.json").write_text(app.to_json(), encoding="utf-8", newline="\n")
     assert resolve("inherit", root)

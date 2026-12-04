@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Metric (crash simulation error)",
+    "y": "Accuracy gain over specialists (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m4",
+      "m5"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "ai-3k5q6fhpnntd61a6",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Displacement error lower by %","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Plastic strain error lower by %","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-8487-8491","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "2.7"},
+    {"derived": null,"element_id": "quantity-8513-8517","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "4.8"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Crashtral (8 vehicles)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Crashtral (8 vehicles)","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Crashtral accuracy gains vs specialist models at peak size",
+  "type": "bar",
+  "version": "2026-11-25"
+}

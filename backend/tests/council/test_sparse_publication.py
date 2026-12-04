@@ -48,7 +48,7 @@ def seed(root: Path) -> tuple[Path, dict[str, str]]:
     app_config = target / "idhazh.json"
     settings = json.loads(app_config.read_text(encoding="utf-8"))
     # These tests cover council collection, not host telemetry or its metadata lookup.
-    settings["observability"]["host_telemetry_enabled"] = False
+    settings["observability"]["host_fingerprint"] = False
     app_config.write_text(json.dumps(settings), encoding="utf-8", newline="\n")
     a_venue(
         root / "modules",

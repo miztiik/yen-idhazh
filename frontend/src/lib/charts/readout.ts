@@ -497,8 +497,16 @@ export function pointerReadout(
 		return column.at(((clientX - rect.left) * current.width) / rect.width);
 	};
 
+	const atPointer = (event: MouseEvent): number | null => {
+		const target = event.target instanceof Element ? event.target.getAttribute('data-trend-column') : null;
+		// A cumulative dot sits at its bin's upper edge, not its hit area's center.
+		const index = target === null ? -1 : Number(target);
+		return Number.isInteger(index) && index >= 0 && index < current.marks.length ? index : nearest(event.clientX);
+	};
+
 	const track = (event: PointerEvent) => {
-		const index = nearest(event.clientX);
+		if (event.pointerType === 'touch') return;
+		const index = atPointer(event);
 		select(index);
 		hover.show(event, index);
 	};
@@ -508,7 +516,7 @@ export function pointerReadout(
 	 * mouse leaving the plot clears it. */
 	const leave = (event: PointerEvent) => {
 		hover.hide();
-		if (event.pointerType === 'mouse') select(null);
+		if (event.pointerType !== 'touch') select(null);
 	};
 
 	const enter = () => {
@@ -522,7 +530,7 @@ export function pointerReadout(
 	 * scroll is cancelled and never gets here, which is the whole difference
 	 * between a tap and the start of a touch. */
 	const tap = (event: MouseEvent) => {
-		const index = nearest(event.clientX);
+		const index = atPointer(event);
 		if (index === null) return;
 		select(index);
 		current.onPick?.(index);

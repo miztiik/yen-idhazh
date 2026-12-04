@@ -9,7 +9,6 @@ from idhazh import config
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import HOST_FINGERPRINT_PRODUCER, WriterIdentity
 from idhazh.telemetry import machine_api, machine_evidence, task_probe
-from idhazh.telemetry.host_control import enabled
 from utilities.publication_request import IntegrityError
 
 PIPELINE = "digest"
@@ -54,7 +53,7 @@ def read_opening(repo: Path, job: WriterIdentity, day: str) -> machine_evidence.
 
 
 def capture(repo: Path, job: WriterIdentity, day: str, settings: config.Settings) -> None:
-    if not enabled(settings.app.observability) or not settings.app.observability.host_fingerprint:
+    if not settings.app.observability.host_fingerprint:
         return
     if (actual := os.environ.get("GITHUB_JOB")) and actual != job.job:
         raise IntegrityError("opening fingerprint does not name this digest runner")

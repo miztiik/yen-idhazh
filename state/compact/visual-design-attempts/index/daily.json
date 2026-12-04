@@ -33,7 +33,9 @@
     {"bytes": 47285,"covers": "2026-11-27","rows": 397},
     {"bytes": 36146,"covers": "2026-11-28","rows": 271},
     {"bytes": 55078,"covers": "2026-11-29","rows": 503},
-    {"bytes": 45560,"covers": "2026-11-30","rows": 384}
+    {"bytes": 45560,"covers": "2026-11-30","rows": 384},
+    {"bytes": 47065,"covers": "2026-12-01","rows": 407},
+    {"bytes": 54264,"covers": "2026-12-02","rows": 474}
   ],
   "ledger": "visual-design-attempts",
   "period": "daily",

@@ -39,6 +39,8 @@
 	} from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import { pointerReadout, type Readout } from '$lib/charts/readout';
+	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
+	import TrendDots from '$lib/charts/TrendDots.svelte';
 	import {
 		placeOnYieldAxis,
 		plannedDays,
@@ -215,6 +217,9 @@
 	/** Where a pointer can land: one mark a day, on the day's own centre. */
 	const marks = $derived(slots.centres.map((x) => ({ x })));
 	const guide = $derived(selected === null ? null : (slots.centres[selected] ?? null));
+	const samples = $derived(load.columns.flatMap((column, index) => column.yield === null ? [] : [{
+		column, index, x: centre(index), y: rateY(column.yield)
+	}]));
 </script>
 
 <figure
@@ -266,17 +271,6 @@
 					data-coverage-empty-to={span.to}
 				/>
 			{/each}
-			{#if guide !== null}
-				<line
-					x1={guide}
-					x2={guide}
-					y1={box.top}
-					y2={box.bottom}
-					stroke="var(--color-text-tertiary)"
-					stroke-opacity="0.5"
-					data-run-yield-chart="guide"
-				/>
-			{/if}
 			<text x="0" y={box.labels.fontSize} fill="var(--color-text-tertiary)" font-size={box.labels.fontSize}>Articles</text>
 			<!-- Not `Share` on its own. The eye is on this axis at the moment it asks
 			     "75 percent of what?", so the answer has to be here rather than in the
@@ -358,6 +352,7 @@
 				{/if}
 			{/each}
 
+			<ChartCrosshair x={guide} top={box.top} bottom={box.bottom} attributes={{ 'data-run-yield-chart': 'guide' }} />
 			{#each segments(load.columns) as points (points)}
 				<polyline
 					{points}
@@ -367,19 +362,8 @@
 					data-yield-line
 				/>
 			{/each}
-			{#each load.columns as column, index (column.date)}
-				{#if column.yield !== null}
-					<circle
-						cx={centre(index)}
-						cy={rateY(column.yield)}
-						r="2.5"
-						fill="var({YIELD_LINE_TOKEN})"
-						role="img"
-						aria-label={sentence(column)}
-						data-yield-mark={column.date}
-					/>
-				{/if}
-			{/each}
+			<TrendDots points={samples} paint={`var(${YIELD_LINE_TOKEN})`} active={(sample) => sample.index === selected}
+				attributes={({ column }) => ({ 'data-yield-mark': column.date, role: 'img', 'aria-label': sentence(column) })} />
 		</svg>
 	{/if}
 	{#if below}{@render below(slots, narrow)}{/if}

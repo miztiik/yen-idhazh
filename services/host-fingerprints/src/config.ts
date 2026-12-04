@@ -17,7 +17,6 @@ export const ServiceConfigSchema = z.strictObject({
 });
 export const SelectedSettingsSchema = z.object({
   observability: z.object({
-    host_telemetry_enabled: z.boolean(),
     host_fingerprint: z.boolean(),
     host_fingerprint_frequency_enabled: z.boolean(),
     host_fingerprint_placement_enabled: z.boolean(),

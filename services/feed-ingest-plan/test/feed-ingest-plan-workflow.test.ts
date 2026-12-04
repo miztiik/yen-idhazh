@@ -30,8 +30,8 @@ test("workflow preparation, supervised missing-history refusal, reports and outp
     await writeFile(join(fixture.directory, "config", "sources.json"),
       JSON.stringify({ feeds: [], retired: [], publishers: [] }));
     const selected = await Bun.file(join(fixture.directory, "config", "idhazh.json")).json();
-    selected.observability.host_telemetry_enabled = true;
     selected.observability.host_fingerprint = true;
+    selected.observability.memory_profiling_enabled = true;
     selected.observability.host_fingerprint_placement_enabled = false;
     selected.observability.host_fingerprint_bandwidth_jobs = [];
     await writeFile(join(fixture.directory, "config", "idhazh.json"), JSON.stringify(selected));
@@ -57,17 +57,37 @@ test("workflow preparation, supervised missing-history refusal, reports and outp
       'assert.match(outputs, /^parsed_articles_artifact<<(\\w+)\\n\\n\\1$/m);',
       'const host = await Bun.file(join(directory, "host-fingerprint.json")).json();',
       'assert.equal(host.host.status, "recorded");',
-      'assert.equal(host.host.row.job, "plan-typescript");',
-      'assert.equal(host.host.row.task_name, "plan-typescript");',
+      'assert.equal(host.host.row.job, "plan-feed-ingestion");',
+      'assert.equal(host.host.row.task_name, "plan-feed-ingestion");',
       'const server = await Bun.file(join(directory, "hono-server-planning.json")).json();',
       'assert.equal(server.startup, "ready");',
       'assert.equal(server.shutdown, "stopped");',
+      'const taskReceipt = await Bun.file(join(directory, "task-performance.json")).json();',
+      'assert.equal(taskReceipt.status, "written");',
+      'assert.equal(taskReceipt.row.pipeline_name, "digest");',
+      'assert.equal(taskReceipt.row.task_name, "plan-feed-ingestion");',
+      'assert.equal(taskReceipt.row.outcome, "error");',
+      'assert(taskReceipt.row.elapsed_ms > 0);',
+      'assert.equal(taskReceipt.row.host_unit_id, host.host.files[0].unit_id);',
+      'if (process.platform === "linux") {',
+      '  const machine = await Bun.file(join(directory, "hono-server-machine.json")).json();',
+      '  const profile = machine.reported_profiles[0];',
+      '  assert.equal(profile.processes.worker.closing.pid, server.pid);',
+      '  assert.notEqual(taskReceipt.row.worker_cpu_time_ms, null);',
+      '  assert(taskReceipt.row.worker_rss_peak_kib > 0);',
+      '} else {',
+      '  assert.equal(taskReceipt.row.worker_cpu_time_ms, null);',
+      '  assert.equal(taskReceipt.row.worker_rss_peak_kib, null);',
+      '}',
       'const input = { root: process.cwd(), directory, runNumber: controls.environment.GITHUB_RUN_ID, attempt: 3, gitSha: controls.environment.GITHUB_SHA, job: controls.environment.GITHUB_JOB, summaryPath: join(directory, "job-summary.md") };',
       'const context = await readWorkflowDeliveryContext(input);',
       'assert.equal(context.identity.git_sha, input.gitSha);',
       'const file = await verifyMetadataFile(join(directory, "state"), host.host.files[0].path, context.registrations, context.identity);',
-      'assert.equal(file.envelope.identity.job, "plan-typescript");',
-      'assert.equal(file.envelope.identity.task_name, "plan-typescript");',
+      'assert.equal(file.envelope.identity.job, "plan-feed-ingestion");',
+      'assert.equal(file.envelope.identity.task_name, "plan-feed-ingestion");',
+      'const taskFile = await verifyMetadataFile(join(directory, "state"), taskReceipt.files[0].path, context.registrations, context.identity);',
+      'assert.equal(taskFile.envelope.identity.task_name, "plan-feed-ingestion");',
+      'assert(outputs.includes(taskReceipt.files[0].path));',
       'await assert.rejects(readWorkflowDeliveryContext({ ...input, gitSha: "b".repeat(40) }));',
       'await writeWorkflowReport(input);',
       'const artifacts = await prepareWorkflowArtifacts(input);',
@@ -81,7 +101,7 @@ test("workflow preparation, supervised missing-history refusal, reports and outp
         environment: {
           RUNNER_TEMP: join(fixture.directory, "runner"),
           GITHUB_OUTPUT: join(fixture.directory, "workflow-outputs"),
-          GITHUB_RUN_ID: "700", GITHUB_RUN_ATTEMPT: "3", GITHUB_SHA: fixture.runtime.git_sha, GITHUB_JOB: "plan-typescript",
+          GITHUB_RUN_ID: "700", GITHUB_RUN_ATTEMPT: "3", GITHUB_SHA: fixture.runtime.git_sha, GITHUB_JOB: "plan-feed-ingestion",
           PERSIST_ARTICLE_TEXT: "true",
         },
       })]),

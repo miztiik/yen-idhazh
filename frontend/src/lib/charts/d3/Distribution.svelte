@@ -13,6 +13,8 @@
 	import { DEFAULT_CHART_LABELS, tickAnchor } from '$lib/charts/frame';
 	import type { EmptyDrawing } from './empty';
 	import { pointerReadout, readoutMarks, readoutOf } from '$lib/charts/readout';
+	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
+	import TrendDots from '$lib/charts/TrendDots.svelte';
 	import { formatNumber } from '$lib/number-format';
 	import { useNumberFormat } from '$lib/number-format-context';
 
@@ -55,6 +57,11 @@
 		resting: geometry.bins.reduce((best, bin, index, bins) => bin.count > bins[best].count ? index : best, 0)
 	}));
 	const marks = $derived(geometry === null ? [] : readoutMarks(geometry.bins.map((bin) => bin.left + bin.width / 2)));
+	const samples = $derived.by(() => {
+		if (geometry === null) return [];
+		const { bins, x, share } = geometry;
+		return bins.map((bin, index) => ({ index, x: x.scale(bin.x1), y: share.scale(bin.share) }));
+	});
 </script>
 
 {#if geometry === null}
@@ -138,6 +145,9 @@
 				font-size={box.labels.fontSize}>{rule.label}</text
 			>
 		{/each}
+		<ChartCrosshair x={selected === null ? null : samples[selected]?.x} top={box.top} bottom={box.bottom} />
+		<TrendDots points={samples} paint="var(--color-text)" active={(sample) => sample.index === selected}
+			attributes={(sample) => ({ 'data-trend-column': sample.index })} />
 	</svg>
 	{#if readout !== null}
 		{@const at = selected ?? readout.resting}

@@ -119,7 +119,6 @@ def set_host_fingerprint_placement(target: Path, enabled: bool) -> None:
     raw = json.loads(path.read_text(encoding="utf-8"))
     raw["observability"].update(
         {
-            "host_telemetry_enabled": True,
             "host_fingerprint": True,
             "host_fingerprint_bandwidth_jobs": [],
             "host_fingerprint_placement_enabled": enabled,

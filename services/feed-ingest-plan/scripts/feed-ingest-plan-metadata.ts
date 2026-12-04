@@ -1,24 +1,26 @@
-/** Which five registered raw ledgers may this workflow deliver? */
+/** Which registered raw ledger files belong to this planner execution? */
 import { lstat, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
-  DateStampSchema, HostFingerprintRowSchema, HOST_FINGERPRINT_PRODUCER,
+  CurrentTaskPerformanceRowSchema, TASK_PERFORMANCE_VERSION, DateStampSchema, HostFingerprintRowSchema, HOST_FINGERPRINT_PRODUCER,
   HOST_HARDWARE_VERSION, HostHardwareRowSchema, JobNameSchema, PlannerLedgerNameSchema, WriterIdentitySchema,
 } from "../../../packages/common-contracts/src/index";
 import type { HostFingerprintRow, HostHardwareRow } from "../../../packages/common-contracts/src/index";
 import type { LedgerRegistration, LedgerRowContract } from "../../../packages/ledger-file-writer/src/index";
+import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
 import { readLedgerParquet } from "../src/read-ledger-history/read-parquet";
 import { readPlannerParquet } from "../src/read-ledger-history/read-planner-parquet";
 import { plannerContracts } from "./feed-ingest-plan-verification";
+import { plannerPipeline, plannerTaskWriter } from "./workflow-plan-task";
 
 export const ExecutionIdentitySchema = z.strictObject({
   run_id: WriterIdentitySchema.shape.run_id, attempt: WriterIdentitySchema.shape.attempt,
   git_sha: WriterIdentitySchema.shape.git_sha, job: JobNameSchema,
 });
 export type ExecutionIdentity = z.infer<typeof ExecutionIdentitySchema>;
-const LedgerSchema = z.enum([...PlannerLedgerNameSchema.options, "host-fingerprint"]);
+const LedgerSchema = z.enum([...PlannerLedgerNameSchema.options, "host-fingerprint", "task-performance"]);
 export type MetadataLedger = z.infer<typeof LedgerSchema>;
 export type MetadataRegistrations = Readonly<Record<MetadataLedger, LedgerRegistration>>;
 const RegistrySchema = z.object({
@@ -61,20 +63,21 @@ export async function readMetadataRegistrations(path: string | URL): Promise<Met
     "rejected-articles": registration("rejected-articles"),
     "feed-health-state": registration("feed-health-state"), "plan-runs": registration("plan-runs"),
     "host-fingerprint": registration("host-fingerprint"),
+    "task-performance": registration("task-performance"),
   };
 }
 
 export function hostWriter(identity: ExecutionIdentity, historical = false) {
   const { job, ...execution } = ExecutionIdentitySchema.parse(identity);
   return WriterIdentitySchema.parse({
-    ...execution, job: historical ? null : job, pipeline_name: "feed-ingest-plan",
+    ...execution, job: historical ? null : job, pipeline_name: plannerPipeline(job),
     task_name: job, shard: 0, producer: HOST_FINGERPRINT_PRODUCER,
   });
 }
 
 export function identifyMetadataPath(path: string, registrations: MetadataRegistrations) {
   const name = LedgerSchema.options.find(name => path.startsWith(`raw/${registrations[name].prefix.join("/")}/`));
-  if (name === undefined) throw new Error("delivery: expected one exact current planner or host raw UUID Parquet path");
+  if (name === undefined) throw new Error("delivery: expected one exact registered workflow raw UUID Parquet path");
   const registration = registrations[name];
   if (registration.name !== name || registration.lifecycle_status !== "active"
     || registration.grain !== "raw-and-compact" || registration.prefix.some(part => !/^[a-z0-9][a-z0-9-]*$/.test(part))) {
@@ -84,7 +87,7 @@ export function identifyMetadataPath(path: string, registrations: MetadataRegist
   const file = suffix[3];
   if (suffix.length !== 4 || file === undefined
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.parquet$/.test(file)) {
-    throw new Error("delivery: expected one exact current planner or host raw UUID Parquet path");
+    throw new Error("delivery: expected one exact registered workflow raw UUID Parquet path");
   }
   const covers = DateStampSchema.parse(suffix.slice(0, 3).join("-"));
   return { ledger: name, covers, file_id: file.slice(0, -8) };
@@ -110,6 +113,22 @@ export async function verifyMetadataFile(root: string, path: string, registratio
   const expected = ExecutionIdentitySchema.parse(identity);
   const named = identifyMetadataPath(path, registrations);
   const file = await resolveMetadataFile(root, path);
+  if (named.ledger === "task-performance") {
+    const actual = await readLedgerParquet(file, named.ledger, {
+      schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION,
+    });
+    const writer = plannerTaskWriter(expected);
+    const row = actual.rows[0]?.row;
+    if (actual.envelope.tier !== "raw" || actual.envelope.covers !== named.covers
+      || named.covers !== expected.run_id.slice(0, 10) || actual.envelope.file_id !== named.file_id
+      || !isDeepStrictEqual(actual.envelope.identity, { ...writer, job: null, producer: TASK_PERFORMANCE_PRODUCER })
+      || actual.rows.length !== 1 || row?.date !== named.covers || row.run_id !== writer.run_id || row.shard !== writer.shard
+      || row.pipeline_name !== writer.pipeline_name || row.task_name !== writer.task_name || row.task_kind !== "workflow-task") {
+      throw new Error("delivery: task performance differs from its current planner execution");
+    }
+    return { ...named, envelope: actual.envelope, rows: [row],
+      content_sha256: actual.envelope.content_sha256, row_count: actual.rows.length };
+  }
   if (named.ledger === "host-fingerprint") {
     const actual = await readLedgerParquet<HostHardwareRow | HostFingerprintRow>(file, named.ledger, [
       { schema: HostHardwareRowSchema, schemaVersion: HOST_HARDWARE_VERSION },

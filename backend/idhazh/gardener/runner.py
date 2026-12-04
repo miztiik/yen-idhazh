@@ -120,7 +120,6 @@ from idhazh.gardener.period_inputs import paths_for_task, scheduled_range
 from idhazh.ledger import staging
 from idhazh.site_weight import BYTES_PER_MB
 from idhazh.telemetry import native_capture, task_probe
-from idhazh.telemetry.host_control import mode as host_mode
 
 #: The name the record's writer carries in its envelope. This module writes it.
 PRODUCER: Final = "gardener.runner"
@@ -653,16 +652,15 @@ def run(
     finished: list[TaskFinished] = []
     too_heavy: str | None = None
     downloaded_bytes: int | None = None
-    collector = host_mode(settings.app.observability)
     machine: list[Path] = []
     try:
-        if standalone and collector == "typescript":
+        if standalone:
             _, machine = native_capture.file_opening(
                 date=run_id[:10], writer=performance.opening_file(identity).writer,
                 state=state_dir, settings=settings,
             )
         recording = None if standalone else performance.record_in_private(
-            repo_root, identity, collector=collector,
+            repo_root, identity,
             capture_fingerprint=settings.app.observability.host_fingerprint,
         )
         # Resolve ownership before the first task runs.

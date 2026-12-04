@@ -104,17 +104,20 @@ test('the timing key follows the painted marks, not the unplotted call details',
 	await expect(readout.locator('[data-readout-row="Work"]')).toContainText('0.77 s');
 	await expect(readout.locator('[data-readout-row="Parked wait"]')).toContainText('1.3 s (2 of 5)');
 	await expect(readout.locator('[data-readout-row="Recorded elapsed"]')).toContainText('3 s (1 of 5)');
-	await expect(plot.locator(`[data-series-day="${THROUGH}"]`)).toHaveCount(6);
+	await expect(plot.locator(`[data-series-bar][data-series-day="${THROUGH}"]`)).toHaveCount(6);
 	await expect(plot.locator('[data-stack-overlap]')).toHaveCount(1);
-	await expect(plot.locator('line[data-stack-stem]')).toHaveCount(1);
-	await expect(plot.locator('circle[data-stack-dot]')).toHaveCount(1);
-	const comparePaint = () => section.locator('[data-series-bar], [data-stack-work], [data-stack-overlap], [data-stack-stem], [data-stack-dot]')
+	const waitDot = plot.locator('[data-series-point="Parked wait"]');
+	const elapsedDot = plot.locator('[data-series-point="Recorded elapsed"]');
+	await expect(waitDot).toHaveCount(1);
+	await expect(elapsedDot).toHaveCount(1);
+	const comparePaint = () => section.locator('[data-series-bar], [data-stack-work], [data-stack-overlap], [data-series-point]')
 		.evaluateAll((marks) => marks.map((mark) => {
 			const stage = mark.getAttribute('data-series-bar');
-			const label = stage ?? mark.getAttribute('data-readout-key') ?? (mark.hasAttribute('data-stack-work') ? 'Work' : 'Overlap');
-			const paint = getComputedStyle(mark)[stage !== null || mark.hasAttribute('data-stack-dot') ? 'fill' : 'stroke'];
+			const label = stage ?? mark.getAttribute('data-series-point') ?? (mark.hasAttribute('data-stack-work') ? 'Work' : 'Overlap');
+			const filled = stage !== null || label === 'Parked wait';
+			const paint = getComputedStyle(mark)[filled ? 'fill' : 'stroke'];
 			const swatch = mark.closest('[data-windowed]')?.querySelector(`[data-readout-row="${label}"] .readout-swatch`);
-			return { label, paint, swatch: swatch ? getComputedStyle(swatch).backgroundColor : null };
+			return { label, paint, swatch: swatch ? getComputedStyle(swatch)[label === 'Recorded elapsed' ? 'borderTopColor' : 'backgroundColor'] : null };
 		}));
 	const theme = page.locator('html');
 	const first = await theme.getAttribute('data-theme');
@@ -137,12 +140,18 @@ test('the timing key follows the painted marks, not the unplotted call details',
 	await expect(details).toContainText('Historical planning estimates describe time within the summary call.');
 	await expect(details).toContainText('2 of 5 used; 1 missing, 1 invalid, 1 inconsistent; 1 with overlap.');
 	await expect(details.getByText('0.06 s (2 of 2 timed)')).toBeVisible();
+	await waitDot.hover();
+	await expect(plot.locator('[data-trend-active]')).toHaveCount(2);
+	await expect(plot.locator('[data-trend-outline]')).toHaveCount(2);
+	const x = await waitDot.getAttribute('cx');
+	await expect(plot.locator('[data-chart-crosshair]')).toHaveAttribute('x1', x!);
 	await plot.press('ArrowLeft');
 	await expect(readout.locator('[data-readout-day]')).toHaveText(shortDate(incomplete));
 	await expect(readout.locator('[data-readout-row="Fetch"]')).toContainText('Not measured for the complete cohort');
 	await expect(readout.locator('[data-readout-row="Parked wait"]')).toContainText('Not measured (0 of 1)');
 	await expect(readout.locator('[data-readout-row="Recorded elapsed"]')).toContainText('Not measured (0 of 1)');
 	await expect(plot.locator(`[data-series-day="${incomplete}"]`)).toHaveCount(0);
+	await expect(plot.locator('[data-trend-outline]')).toHaveCount(0);
 });
 
 test('THE ORACLE: before a script reads the window, each panel holds its waiting box and says nothing of the window', async ({ page }) => {

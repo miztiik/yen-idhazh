@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-03
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -45,8 +45,9 @@ The [available-memory scale](console-design/the-mark-shapes-a-panel-may-reach-fo
 uses a separate, labelled dark-red-to-green scale for one continuous quantity,
 not status categories. Summary prompt use and room use their own green and
 orange, with a dotted red slot limit. Those marks distinguish token counts
-and a limit, not a verdict on a prompt. Confidence and movement retain their
-own roles.
+and a limit, not a verdict on a prompt. Parked wait uses copper in both timing
+panels, not the ordinary violet measurement role. Confidence and movement
+retain their own roles.
 
 | Token family | Meaning |
 | --- | --- |

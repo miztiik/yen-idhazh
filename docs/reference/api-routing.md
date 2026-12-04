@@ -73,10 +73,11 @@ owns input/result validation, safe refusals and its independent listener.
 
 ## Current host and shared family
 
-The host operations and shared process health use the fixed HTTP date
-`2026-11-05`. Their existing exported constants remain the caller authority in
+Host operations and shared process health use the version dates below.
+Their exported constants remain the caller authority in
 `services/host-fingerprints/src/api/server.ts`,
-`services/host-probes/src/api/server.ts` and
+`services/host-probes/src/api/server.ts`,
+`services/task-performance/src/record-task-performance-route.ts` and
 `services/serve-pipeline-apis/src/declare-api-identity.ts` (re-exported by
 `api-startup.ts`). Shared hosting mounts the
 same native handlers; it does not wrap their payloads or select another module
@@ -93,6 +94,7 @@ Table C - Host and shared operations
 | C5 | POST | `/api/2026-11-05/stop-task-profile` | Close or read the retained result for its genuine profile handle. |
 | C6 | POST | `/api/2026-11-05/measure-cache-latency` | Run the configured optional cache instrument, without a task handle. |
 | C7 | GET | `/api/2026-11-05/get-api-health` | Read the exact shared process identity, not a native module's readiness. |
+| C8 | POST | `/api/2026-11-26/record-task-performance` | File [one completed measurement](task-performance-api.md#record), with or without a resource profile. |
 
 The old host operations and unversioned shared `/health` return HTTP 404,
 without aliases or redirects. Native host operations retain HTTP 405 and

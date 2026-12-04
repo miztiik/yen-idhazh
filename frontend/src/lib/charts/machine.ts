@@ -80,8 +80,7 @@ export interface LatencyRun {
 export interface LatencyHistory {
 	/** Oldest first, so the newest run is the last mark on every multiple. */
 	runs: LatencyRun[];
-	/** Runs with too few items to quote a p99, and how few. Printed, never
-	 * drawn: a p99 over four items is the fourth item. */
+	/** Runs without enough timings keep their position but supply no percentile. */
 	tooFew: { runId: string; date: string; items: number }[];
 	floor: number;
 }
@@ -99,11 +98,10 @@ export function percentileHistory(
 ): LatencyHistory {
 	const byRun = new Map<string, { date: string; ms: number[] }>();
 	for (const row of health) {
-		const ms = Number(row.summarize_ms);
-		if (row.summarize_ms === '' || !Number.isFinite(ms) || ms <= 0) continue;
 		const runId = row.run_id ?? '';
 		const bucket = byRun.get(runId) ?? { date: row.date ?? '', ms: [] };
-		bucket.ms.push(ms);
+		const ms = Number(row.summarize_ms);
+		if (Number.isFinite(ms) && ms > 0) bucket.ms.push(ms);
 		byRun.set(runId, bucket);
 	}
 
@@ -152,7 +150,7 @@ export function latencyColumns(
 			...PERCENTILES.map((percentile, at) => ({
 				label: `p${percentile}`,
 				swatch: null,
-				values: runs.map((run) => run.ms[at] ?? 0),
+				values: runs.map((run) => run.ms[at] ?? null),
 				format: (ms: number) => seconds(ms / 1000, numberFormat)
 			})),
 			{
@@ -163,7 +161,7 @@ export function latencyColumns(
 			}
 		],
 		...(events === undefined ? {} : { events }),
-		notMeasured: 'This run timed no item',
+		notMeasured: 'Not enough timings for this percentile',
 		resting: 'last'
 	});
 }

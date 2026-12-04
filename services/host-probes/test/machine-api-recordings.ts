@@ -27,7 +27,7 @@ export async function recordedMachineTask() {
     await Bun.write(settingsPath, JSON.stringify(listeners));
     const settings = await Bun.file(join(root, "config", "idhazh.json")).json();
     Object.assign(settings.observability, {
-      host_telemetry_enabled: true, host_fingerprint: true,
+      host_fingerprint: true,
       host_fingerprint_placement_enabled: false, host_fingerprint_bandwidth_jobs: [],
     });
     await Bun.write(join(root, "config", "idhazh.json"), JSON.stringify(settings));

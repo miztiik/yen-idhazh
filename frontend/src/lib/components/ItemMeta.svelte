@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** The item's footer: other coverage, listening and the original article. */
 	import { base } from '$app/paths';
+	import { storyHref } from '$lib/links';
 	import type { DigestCoverage, DigestItem } from '$lib/payload/types';
 	import ReadAloud from './ReadAloud.svelte';
 	import SourceLink from './SourceLink.svelte';
@@ -120,14 +121,14 @@
 		<span class="stack" data-item-stack={stack.length}>
 			<span class="stack-label">{sameOutletOnly ? 'More from' : 'Also covered by'}</span>
 			{#each stack as other (other.item_id)}
-				<a class="pill" href="{base}/{onDate}/#{other.item_id}" data-coverage-pill={other.item_id}>
+				<a class="pill" href={storyHref(base, onDate, other.item_id)} data-coverage-pill={other.item_id}>
 					{other.source_name}
 				</a>
 			{/each}
 			{#each earlier as ran (ran.item_id)}
 				<a
 					class="pill"
-					href="/{ran.date.replaceAll('-', '/')}/#{ran.item_id}"
+					href={storyHref(base, ran.date, ran.item_id)}
 					data-earlier-pill={ran.item_id}
 				>
 					{ran.source_name}
