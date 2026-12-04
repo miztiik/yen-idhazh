@@ -31,14 +31,6 @@ on:
         description: 'Reuse the committed pair set and retain saved readings'
         type: boolean
         default: false
-      memory_profiling:
-        description: 'OS memory and fault collection; inherit reads shared config'
-        type: choice
-        default: inherit
-        options:
-          - inherit
-          - 'on'
-          - 'off'
 
 permissions:
   contents: write
@@ -55,7 +47,6 @@ concurrency:
 env:
   SET_DIRECTORY: corpus/encoder-comparison-1
   PYTHONPATH: ${{ github.workspace }}/backend
-  MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
 
 jobs:
   pairs:

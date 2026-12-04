@@ -404,8 +404,7 @@ stop, expiry, process exit or reuse and shutdown retain that same context.
 The genuine resource handle, process pins and all measurements remain separate.
 Profiles contain no article text or paths. The
 [operator API](../architecture/sources/feed-operator-api.md) defines the
-fetch/parse boundaries. The manual planner workflow records host fingerprints
-but does not collect a live planner CPU or RAM profile.
+fetch/parse boundaries.
 Copying measures median read-plus-write throughput with two cache-sized
 buffers; it does not measure L3 hit or miss counts and runs outside fetch/parse
 CPU windows.
@@ -491,6 +490,7 @@ and writes no memory artifacts.
 
 The normally selected shared file is `config/idhazh.json`. A workflow that
 prepares a candidate configuration uses that selected configuration instead.
+Scheduled and manual workflow runs both read that file for memory sampling.
 "Shared" means these jobs read the same setting, not that data is sent elsewhere.
 A major page fault is a memory page retrieved from storage, not an application
 error or crash. Enabling collection attempts these readings; it does not make an
@@ -500,12 +500,10 @@ Table C - separate collection controls
 
 | ID | Setting | Enables or stops | Does not control |
 | --- | --- | --- | --- |
-| C1 | `memory_profiling: inherit` | Read `observability.memory_profiling_enabled` from the selected `idhazh.json`; the committed value is true | Whether timing or CPU are measured |
-| C2 | `memory_profiling: on` | Enable OS memory, major page-fault and memory-artifact collection for the invocation | CPU/load collection or the separately selected copy benchmark |
-| C3 | `memory_profiling: off` | Stop those memory/fault observations; leave their cells unavailable | CPU/load, timing, identity, heartbeat, item health or memory copying |
-| C4 | `observability.host_fingerprint: false` | Stop raw job fingerprint writes/probes | The complete resource monitor or per-item memory/CPU observations |
-| C5 | Empty `host_fingerprint_bandwidth_jobs`, or zero `host_fingerprint_bandwidth_floor_mib` | Stop the copy benchmark | Other host observations |
-| C6 | `observability.host_fingerprint_placement_enabled: false` | Stop placement metadata reads and leave those cells empty | Local host readings, the fingerprint row or task observations |
+| C1 | `observability.memory_profiling_enabled` | Collect OS memory, major page faults and memory artifacts when true, the committed default | CPU/load, timing, identity, heartbeat, item health or memory copying |
+| C2 | `observability.host_fingerprint: false` | Stop raw job fingerprint writes/probes | The complete resource monitor or per-item memory/CPU observations |
+| C3 | Empty `host_fingerprint_bandwidth_jobs`, or zero `host_fingerprint_bandwidth_floor_mib` | Stop the copy benchmark | Other host observations |
+| C4 | `observability.host_fingerprint_placement_enabled: false` | Stop placement metadata reads and leave those cells empty | Local host readings, the fingerprint row or task observations |
 
 Placement metadata requires both the configured switch and the native capture
 caller's `ask_placement` choice. Either false value skips only the external
@@ -520,7 +518,8 @@ hardware fields still record when the copy is off. An unselected task has
 copying when it is zero.
 
 **Any pipeline can record its task.** Capture opening hardware through
-Host Fingerprints and file the closed observation through [Host Probes](host-probe-api.md#record).
+Host Fingerprints and file the closed observation through
+[Task Performance](task-performance-api.md#record).
 Pipeline and task names are separate validated strings, not workflow enums.
 The caller owns publication and may omit either optional instrument.
 
@@ -575,12 +574,10 @@ Neither table repeats the other's cells.
 
 Set `observability.memory_profiling_enabled` to false to disable OS process and
 machine memory, major-fault, job-rollcall and runtime-memory artifact collection.
-The command-line override is `--memory-profiling on|off`; workflow dispatches use
-`inherit|on|off`. False leaves memory and fault cells empty with a disabled
-reason. It does not stop CPU/load collection, process start-tick identity,
-heartbeat, the item census or the separately controlled memory-bandwidth copy.
-The whole-instrument off control bypasses collection and keeps only the
-waiting heartbeat.
+The command-line override is `--memory-profiling on|off`. False leaves memory
+and fault cells empty with a disabled reason. It does not stop CPU/load
+collection, process start-tick identity, heartbeat, the item census or the
+separately controlled memory-bandwidth copy.
 
 ## Identity
 

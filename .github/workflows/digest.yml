@@ -40,14 +40,6 @@ on:
       article_limit:
         description: 'Plan at most this many articles, best first, for a short test run. Blank plans the full day.'
         default: ''
-      memory_profiling:
-        description: 'OS memory and fault collection; inherit reads shared config'
-        type: choice
-        default: inherit
-        options:
-          - inherit
-          - 'on'
-          - 'off'
 
 permissions:
   contents: write
@@ -58,7 +50,6 @@ permissions:
 env:
   # Runner-local health probe; inference uses model_server.base_url from config.
   MODEL_SERVER_PROBE: 'http://127.0.0.1:8080'
-  MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
 
 jobs:
   plan:
@@ -170,7 +161,6 @@ jobs:
         env:
           # Pass dispatch input as data, not interpolated shell code.
           DISPATCH_ARTICLE_LIMIT: ${{ inputs.article_limit }}
-          MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
           DISPATCH_SHARDS: ${{ inputs.shards }}
         run: |
           set -euo pipefail
@@ -186,15 +176,10 @@ jobs:
           if [ -n "${DISPATCH_SHARDS:-}" ]; then
             SHARD_ARGS=(--shards "$DISPATCH_SHARDS")
           fi
-          MEMORY_ARGS=()
-          if [ "$MEMORY_PROFILING" != "inherit" ]; then
-            MEMORY_ARGS=(--memory-profiling "$MEMORY_PROFILING")
-          fi
           TASK=(python backend/utilities/digest_publish.py run plan \
             --date "${{ steps.decide.outputs.date }}" \
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
-            "${MEMORY_ARGS[@]}" \
             "${LIMIT[@]}" \
             "${SHARD_ARGS[@]}")
           python backend/utilities/digest_publish.py measure "${TASK[@]}"
@@ -427,16 +412,11 @@ jobs:
       - name: Work the shard
         env:
           LLAMA_CPP_BUILD: ${{ needs.plan.outputs.llama_cpp_build }}
-          MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
           MODEL_SERVER_OUTCOME: ${{ steps.model_server.outcome }}
         run: |
           set -euo pipefail
-          MEMORY_ARGS=()
-          if [ "$MEMORY_PROFILING" != "inherit" ]; then
-            MEMORY_ARGS=(--memory-profiling "$MEMORY_PROFILING")
-          fi
           SERVER_ARGS=()
-          RESOLVED=$(python3 backend/utilities/memory_profiling_control.py "$MEMORY_PROFILING")
+          RESOLVED=$(python3 backend/utilities/memory_profiling_control.py inherit)
           if [ "$RESOLVED" = "on" ] && [ "$MODEL_SERVER_OUTCOME" = "success" ]; then
             SERVER_ARGS=(--server-pid "$(cat llama-server.pid)")
           fi
@@ -446,7 +426,6 @@ jobs:
             --commit "${{ github.sha }}" \
             --shard ${{ matrix.shard }} \
             --shards ${{ needs.plan.outputs.shards }} \
-            "${MEMORY_ARGS[@]}" \
             "${SERVER_ARGS[@]}" \
             ${{ needs.plan.outputs.faithfulness == 'false' && '--no-faithfulness' || '' }})
           python backend/utilities/digest_publish.py measure "${TASK[@]}"
@@ -479,7 +458,6 @@ jobs:
         if: always()
         continue-on-error: true
         env:
-          MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
           MODEL_OUTCOME: ${{ steps.model_server.outcome }}
           RUNTIME_OUTCOME: ${{ steps.model_server.outcome == 'success' && steps.prove_model.outcome || steps.model_server.outcome }}
         run: |
@@ -660,19 +638,12 @@ jobs:
           path: backend/var/run/${{ needs.plan.outputs.date }}/items/
 
       - name: Assemble and publish
-        env:
-          MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
         run: |
           set -euo pipefail
-          MEMORY_ARGS=()
-          if [ "$MEMORY_PROFILING" != "inherit" ]; then
-            MEMORY_ARGS=(--memory-profiling "$MEMORY_PROFILING")
-          fi
           TASK=(python backend/utilities/digest_publish.py run assemble \
             --date "${{ needs.plan.outputs.date }}" \
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
-            "${MEMORY_ARGS[@]}" \
             --runner ubuntu-latest)
           python backend/utilities/digest_publish.py measure "${TASK[@]}"
 

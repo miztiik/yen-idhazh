@@ -38,21 +38,10 @@ on:
         description: 'One or more judge names from config/llm_council.json as JSON (["name"]). Active: publish as scheduled. Paused: download only, no commits. Retired: refused. Download council-results-<run_id>.'
         required: true
         type: string
-      memory_profiling:
-        description: 'OS memory and fault collection; inherit reads shared config'
-        type: choice
-        default: inherit
-        options:
-          - inherit
-          - 'on'
-          - 'off'
 
 concurrency:
   group: llm-council
   cancel-in-progress: false
-
-env:
-  MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
 
 jobs:
   job_bounds:
@@ -458,7 +447,6 @@ jobs:
           COUNCIL_UNITS_RESULT: ${{ needs.judge.result }}
           COUNCIL_PLANNING_RESULT: ${{ needs.draw.result }}
           COUNCIL_MATRIX: ${{ needs.draw.outputs.matrix }}
-          MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
         run: |
           set -euo pipefail
           python backend/utilities/council_machine.py measure --phase save_council_results --run-id "$COUNCIL_RUN_ID" -- \

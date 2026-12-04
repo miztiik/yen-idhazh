@@ -68,22 +68,11 @@ on:
         description: 'Run only active host fingerprint and task performance compaction; skip history. Cannot be combined with force'
         type: boolean
         default: false
-      memory_profiling:
-        description: 'OS memory and fault collection; inherit reads shared config'
-        type: choice
-        default: inherit
-        options:
-          - inherit
-          - 'on'
-          - 'off'
 
 # Reading only, at workflow level. Each job names the whole of what it uses, so
 # the job that force-pushes holds no Actions permission it never calls.
 permissions:
   contents: read
-
-env:
-  MEMORY_PROFILING: ${{ inputs.memory_profiling || 'inherit' }}
 
 # Never two of these at once, and never cancelled half way: the history job
 # rewrites a branch, and a second copy racing the first would push two different
