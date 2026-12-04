@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Sequence
@@ -32,6 +33,8 @@ from pathlib import Path
 from typing import Final, Literal
 from uuid import uuid4
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from idhazh import atomic_write
 from idhazh.command_logging import configure_command_logging
 from idhazh.contracts.app_config import AppConfig
@@ -39,14 +42,12 @@ from idhazh.contracts.base import StalePayloadError
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.live_index import LiveIndex
 from idhazh.ledger import live_snapshot, paths
+from utilities.publication_identity import git_identity_env, load_publication_identity
 
 #: Checkout root containing `config/` and `state/`.
 REPO_ROOT: Final = Path(__file__).resolve().parents[2]
 #: Default Git remote name.
 DEFAULT_REMOTE: Final = "origin"
-#: The one commit identity used across repository commits (CLAUDE.md section 7).
-COMMITTER_NAME: Final = "miztiik"
-COMMITTER_EMAIL: Final = "miztiik@users.noreply.github.com"
 #: Protected branch spellings that live snapshot publishing must always refuse.
 _REFUSED_BRANCHES: Final = frozenset({"main", "refs/heads/main"})
 
@@ -274,6 +275,7 @@ def _build_orphan_commit(
     temp_dir: Path,
     today_str: str,
     commit_instant: datetime,
+    commit_env: dict[str, str],
 ) -> tuple[str, str]:
     """Build a parentless single-commit tree using a private `GIT_INDEX_FILE`."""
     entries: list[tuple[str, Path]] = [(live_snapshot.LIVE_INDEX_RELPATH, snapshot.index_path)]
@@ -315,19 +317,11 @@ def _build_orphan_commit(
     commit_sha = (
         _git(
             repo_root,
-            "-c",
-            f"user.name={COMMITTER_NAME}",
-            "-c",
-            f"user.email={COMMITTER_EMAIL}",
             "commit-tree",
             tree_sha,
             "-m",
             message,
-            extra_env={
-                "GIT_AUTHOR_NAME": COMMITTER_NAME,
-                "GIT_AUTHOR_EMAIL": COMMITTER_EMAIL,
-                "GIT_COMMITTER_NAME": COMMITTER_NAME,
-                "GIT_COMMITTER_EMAIL": COMMITTER_EMAIL,
+            extra_env=commit_env | {
                 "GIT_AUTHOR_DATE": commit_epoch,
                 "GIT_COMMITTER_DATE": commit_epoch,
             },
@@ -454,6 +448,7 @@ def publish_live_telemetry(
                 )
             )
 
+        commit_env = git_identity_env(load_publication_identity(resolved_root))
         tree_sha, commit_sha = _build_orphan_commit(
             resolved_root,
             output_dir,
@@ -461,6 +456,7 @@ def publish_live_telemetry(
             temp_dir=temp_dir,
             today_str=today_str,
             commit_instant=instant,
+            commit_env=commit_env,
         )
         lease = f"--force-with-lease=refs/heads/{target_branch}:{old_tip or ''}"
         _git(

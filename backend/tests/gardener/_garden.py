@@ -45,6 +45,7 @@ COMMITTED_FILES: Final = (
     "idhazh.json",
     "ledgers.json",
     "appearance.json",
+    "data-delivery.json",
     "gardener/config/idhazh_gardener.json",
 )
 
@@ -303,6 +304,10 @@ def a_bare_origin(root: Path, files: dict[str, str]) -> Path:
     copied here, so the commit behind it is paid once. The copy is the test's
     own: it pushes to it, and nothing writes to what was copied.
     """
+    files = {
+        "config/data-delivery.json": (CONFIG_DIR / "data-delivery.json").read_text(encoding="utf-8"),
+        **files,
+    }
     held = hashlib.sha256(json.dumps(files, sort_keys=True).encode("utf-8")).hexdigest()
     built, unbuilt = template(("garden", held))
     if unbuilt:

@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-04
 
 Start here when a workflow delivers generated files. Python jobs use
 [`backend/utilities/publish_to_repo.py`](../../../backend/utilities/publish_to_repo.py)
@@ -163,6 +163,15 @@ After fresh-base preparation, completion is checked again. An empty operation
 set returns `no-changes`; operations already present return `already-on-main`.
 Neither creates an empty commit or spends a push attempt.
 
+The invoking checkout's [data delivery config](../../../config/data-delivery.json)
+is the single source of the Git `name` and `email` for Python publishers and
+TypeScript planner delivery. Both set the author and committer explicitly and
+keep that identity across retries, even when the candidate's base changes.
+A missing or invalid file stops delivery without falling back to local Git
+settings or inherited identity variables. Live telemetry snapshots, new
+corpus squash roots and prune records use the same file. Replayed commits
+retain their original identities and dates.
+
 Results distinguish `landed`, `already-on-main`, `no-changes`, `stale`, `lost`,
 `integrity-refused`, `refused` and `preparation-failure`, with candidate/base/tip,
 push count, refusal paths and preparation status. The shared publisher's
@@ -185,8 +194,8 @@ it is not a persisted contract because no later run reads the request. The API
 accepts explicitly named completed files and independently
 declared whole-segment permissions, plus a caller-supplied Git committer
 identity. The caller finishes each file before handoff and must not change it
-during delivery. Planner delivery resolves its canonical identity from the
-repository's [mailmap](../../../.mailmap). Git delivery refuses immutable collisions,
+during delivery. Planner delivery supplies the configured identity described
+above. Git delivery refuses immutable collisions,
 checks source paths and modes before writing bytes as an unfiltered Git blob,
 uses a private candidate on fetched `main`, and
 retries with the named `config/push-retry.json` settings. Artifact-directory
@@ -316,9 +325,10 @@ retain repository, output, registration, committer and retry inputs; the request
 names only the run, attempt and completed paths. A separate finalization child
 preserves completed output after collection failure without restarting collection.
 
-The Git committer identity belongs to the caller, not the reusable delivery
-API. This keeps generated commits from claiming the workflow operator's
-identity and lets each caller use its own committed configuration.
+The configured identity belongs to the invoking checkout, not the reusable
+delivery API or the fetched candidate base. This keeps generated commits
+from claiming the workflow operator's identity and prevents a concurrent
+change on `main` from changing attribution mid-run.
 
 The gardener's existing publisher still lands compact planner changes. Its
 Python scheduler receives a TypeScript maintenance receipt containing the

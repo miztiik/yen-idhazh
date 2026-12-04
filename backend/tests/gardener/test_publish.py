@@ -16,6 +16,7 @@ The loop is `backend/utilities/gardener_publish.py`, because nothing under
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
@@ -37,7 +38,7 @@ from idhazh.gardener.outcome import (
     Shard,
     worst,
 )
-from utilities import gardener_publish, publication_git
+from utilities import gardener_publish
 from utilities.gardener_publish import PushOutcome
 
 from ._garden import (
@@ -56,6 +57,7 @@ RECORD = "state/raw/gardener/2026/09/27/record.json"
 AGED = "state/old/2026-01-01.txt"
 KEPT = "state/old/2026-09-26.txt"
 MESSAGE = "gardener: old on 2026-09-27"
+DELIVERY_CONFIG = "config/data-delivery.json"
 SEEDED = {AGED: "aged\n", KEPT: "kept\n", "state/dir/a.txt": "a\n", ".gitignore": "*.skip\n"}
 
 #: A pre-receive hook that moves `main` to the next prepared commit, `refs/race/<n>`
@@ -132,6 +134,14 @@ def test_a_shard_lands_its_writes_and_deletions_in_one_commit(
 ) -> None:
     origin, checkout = a_checkout(tmp_path, monkeypatch)
     (checkout / AGED).unlink()
+    before_identity = on_origin(origin, DELIVERY_CONFIG)
+    assert before_identity is not None
+    name, email = "Local Publisher", "local-publisher@example.invalid"
+    write(checkout / DELIVERY_CONFIG, json.dumps({"name": name, "email": email}))
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "Inherited Author")
+    monkeypatch.setenv("GIT_AUTHOR_EMAIL", "inherited-author@example.invalid")
+    monkeypatch.setenv("GIT_COMMITTER_NAME", "Inherited Committer")
+    monkeypatch.setenv("GIT_COMMITTER_EMAIL", "inherited-committer@example.invalid")
 
     pushed, said = landed(a_shard(deleted={AGED}), checkout)
 
@@ -140,12 +150,33 @@ def test_a_shard_lands_its_writes_and_deletions_in_one_commit(
     assert on_origin(origin, RECORD) == '{"task": "old"}\n'
     assert on_origin(origin, AGED) is None
     assert on_origin(origin, KEPT) == "kept\n", "a file the shard did not delete went"
-    identity = f"{publication_git.COMMITTER_NAME} <{publication_git.COMMITTER_EMAIL}>"
-    assert commits_on(origin)[0] == f"{identity}: {MESSAGE}"
-    assert (gardener_publish.COMMITTER_NAME, gardener_publish.COMMITTER_EMAIL) == (
-        publication_git.COMMITTER_NAME,
-        publication_git.COMMITTER_EMAIL,
+    identity = f"{name} <{email}>"
+    assert git(origin, "log", "-1", "--format=%an <%ae>|%cn <%ce>|%s", "main").strip() == (
+        f"{identity}|{identity}|{MESSAGE}"
     )
+    assert on_origin(origin, DELIVERY_CONFIG) == before_identity
+
+
+@pytest.mark.parametrize(
+    ("contents", "reason"),
+    [(None, "missing"), ('{"name":"Fixture Publisher","email":"private-invalid-value"}', "invalid")],
+)
+def test_missing_or_invalid_commit_identity_refuses_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, contents: str | None, reason: str
+) -> None:
+    origin, checkout = a_checkout(tmp_path, monkeypatch)
+    tip = git(origin, "rev-parse", "main").strip()
+    config = checkout / DELIVERY_CONFIG
+    if contents is None:
+        config.unlink()
+    else:
+        write(config, contents)
+
+    with pytest.raises(RuntimeError, match=rf"config/data-delivery\.json is {reason}") as refusal:
+        landed(a_shard(), checkout)
+
+    assert "private-invalid-value" not in str(refusal.value)
+    assert git(origin, "rev-parse", "main").strip() == tip
 
 
 @pytest.mark.parametrize("deleting", [False, True], ids=("replacement", "deletion"))
@@ -231,6 +262,7 @@ def test_running_it_twice_leaves_the_tree_running_it_once_left(
 
     assert landed(shard, checkout)[0].exit_code == EXIT_OK
     once = git(origin, "rev-parse", "main^{tree}"), len(commits_on(origin))
+    (checkout / DELIVERY_CONFIG).unlink()
     pushed, said = landed(shard, checkout)
 
     assert pushed == PushOutcome(EXIT_OK, ShardLanding.ALREADY_ON_MAIN, 1)
@@ -350,15 +382,19 @@ def test_a_push_that_lost_is_tried_again_on_the_new_tip(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     origin, checkout = a_checkout(tmp_path, monkeypatch)
+    config = checkout / DELIVERY_CONFIG
     a_hook(
         origin,
-        'if [ -f "$GIT_DIR/lost-once" ]; then exit 0; fi\ntouch "$GIT_DIR/lost-once"\nexit 1',
+        'if [ -f "$GIT_DIR/lost-once" ]; then exit 0; fi\n'
+        f'rm "{config.as_posix()}" || exit 2\n'
+        'touch "$GIT_DIR/lost-once"\nexit 1',
     )
 
     pushed, said = landed(a_shard(), checkout, attempts=2)
 
     assert pushed == PushOutcome(EXIT_OK, ShardLanding.LANDED, 2), "a try that lost was not retried"
     assert said == []
+    assert not config.exists(), "the retry only tests reuse if the first push removed the file"
     assert on_origin(origin, RECORD) is not None
 
 

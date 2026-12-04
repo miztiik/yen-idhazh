@@ -24,11 +24,9 @@ without force when nothing was rewritten. An unrecorded run is due again at the
 next wake, and a clone and an install every day is what that costs. Only a run
 whose every push was refused is left unrecorded.
 
-**The boundary is read off author dates, because a squash rewrites committer
-dates.** The replay gives every commit it moves the day of the squash as its
-committer date, so when `every_days` is no longer than the window, a cut read off
-committer dates would find nothing at the next due wakes, and history would reach
-back further than the window plus `every_days`.
+**The boundary is read off author dates.** Replay preserves both original dates,
+and the new root keeps the boundary's author date rather than using the time of
+the squash.
 The cut is 00:00 UTC on `today` minus the window, so the hour the job woke cannot
 move it. The boundary is the last commit of the unbroken run, from the root
 along first parents, whose author dates are all at or before the cut - so a
@@ -62,9 +60,8 @@ left unrecorded, and the squash is due again the next day - one wake, not one
 cadence.
 
 It sits here and not in the task package because it runs git. Its module scope
-is the standard library alone: `idhazh` is imported by the one function
-that reads the declaration and binds the task, and `idhazh.crash_trace` where
-a crash is printed, so a run that cannot be recorded names the exception's type
+uses the standard library alone. The declaration, task and publication identity
+are loaded when needed. A run that cannot be recorded names the exception's type
 and frames and never its text.
 
 Exit codes:
@@ -72,7 +69,8 @@ Exit codes:
   1  every push was refused because origin's tip moved, so the run is not recorded
   2  this cannot rewrite the repository: a detached head, a dirty tree, a boundary
      that does not resolve, a commit-object replay that moves the tip's tree, a
-     declaration that does not load or is not active, or a run it cannot record
+     declaration that does not load or is not active, an unusable publication
+     identity, or a run it cannot record
 A git command that fails ends the program with git's own exit code, and so does
 a push git refused while origin's tip stayed where this run read it.
 """
@@ -96,11 +94,6 @@ REPO_ROOT: Final = Path(__file__).resolve().parents[2]
 #: The branch that is rewritten, and the remote it is pushed back to.
 REMOTE: Final = "origin"
 BRANCH: Final = "main"
-
-#: The one identity every commit in this repository carries. The same two values
-#: `backend/utilities/publication_git.py` sets, which a test holds in step.
-COMMITTER_NAME: Final = "miztiik"
-COMMITTER_EMAIL: Final = "miztiik@users.noreply.github.com"
 
 #: The new root's message: the one line a person greps rewritten history for.
 SQUASH_MESSAGE: Final = "corpus: squash history older than {keep_days} days"
@@ -149,9 +142,9 @@ class MainMovedError(Exception):
 def _run(
     repo: Path, *args: str, env: dict[str, str] | None = None, data: str | None = None
 ) -> subprocess.CompletedProcess[str]:
-    """One git call in `repo`, as the repository's own committer, whatever it returns."""
+    """One Git call in `repo`, with caller-supplied environment overrides."""
     return subprocess.run(
-        ["git", "-c", f"user.name={COMMITTER_NAME}", "-c", f"user.email={COMMITTER_EMAIL}", *args],
+        ["git", *args],
         cwd=repo,
         env=None if env is None else {**os.environ, **env},
         input=data,
@@ -233,7 +226,7 @@ def boundary_commit(repo: Path, *, keep_days: int, today: date) -> str | None:
     return boundary
 
 
-def squash_below(repo: Path, *, boundary: str, message: str) -> str:
+def squash_below(repo: Path, *, boundary: str, message: str, commit_env: dict[str, str]) -> str:
     """Collapse everything at or before `boundary` into one orphan root. Returns its sha.
 
     The root holds the boundary's complete tree, so no data is lost - only the
@@ -246,7 +239,9 @@ def squash_below(repo: Path, *, boundary: str, message: str) -> str:
         raise CannotRewriteError(f"the boundary {boundary} is not a commit in this repository")
     authored = _git(repo, "log", "-1", "--format=%aI", boundary).strip()
     tree = f"{boundary}^{{tree}}"
-    root = _git(repo, "commit-tree", tree, "-m", message, env={"GIT_AUTHOR_DATE": authored})
+    root = _git(
+        repo, "commit-tree", tree, "-m", message, env=commit_env | {"GIT_AUTHOR_DATE": authored}
+    )
     return root.strip()
 
 
@@ -324,13 +319,16 @@ def _refuse_a_moved_tree(repo: Path, tip_before: str) -> None:
         )
 
 
-def _commit_the_record(repo: Path, written: Sequence[str], *, today: date) -> None:
+def _commit_the_record(
+    repo: Path, written: Sequence[str], *, today: date, commit_env: dict[str, str]
+) -> None:
     """Commit exactly the files the task wrote. A run already recorded today commits nothing."""
     _git(repo, "add", "--", *written)
     if _run(repo, "diff", "--cached", "--quiet").returncode == 0:
         print("the stamp did not move")
         return
-    _git(repo, "commit", "--quiet", "-m", RECORD_MESSAGE.format(today=today.isoformat()))
+    message = RECORD_MESSAGE.format(today=today.isoformat())
+    _git(repo, "commit", "--quiet", "-m", message, env=commit_env)
 
 
 def _push(repo: Path, *, tip_before: str, rewritten: bool) -> int:
@@ -435,12 +433,24 @@ def squash_history(
         _say_what_a_squash_would_do(repo, boundary)
         return EXIT_OK
 
+    from utilities.publication_identity import (
+        PublicationIdentityError,
+        git_identity_env,
+        load_publication_identity,
+    )
+
+    try:
+        commit_env = git_identity_env(load_publication_identity(repo))
+    except PublicationIdentityError as refusal:
+        print(f"nothing was rewritten: {refusal}", file=sys.stderr)
+        return EXIT_CANNOT_REWRITE
+
     push = 1
     while True:
         try:
             if boundary is not None:
                 behind = int(_git(repo, "rev-list", "--count", boundary))
-                root = squash_below(repo, boundary=boundary, message=message)
+                root = squash_below(repo, boundary=boundary, message=message, commit_env=commit_env)
                 replay_above(repo, boundary=boundary, onto=root)
                 _refuse_a_moved_tree(repo, tip_before)
                 print(f"{behind} commits collapsed into {root}")
@@ -455,7 +465,7 @@ def squash_history(
             print("nothing was pushed: the run could not be recorded", file=sys.stderr)
             return EXIT_CANNOT_REWRITE
 
-        _commit_the_record(repo, written, today=today)
+        _commit_the_record(repo, written, today=today, commit_env=commit_env)
         rewritten = boundary is not None
         if push >= push_attempts:
             return push_rewritten(repo, tip_before=tip_before, rewritten=rewritten)
