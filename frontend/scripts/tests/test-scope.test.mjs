@@ -84,12 +84,6 @@ test('the browser config keeps the local inventory and offline safety dependency
 	})));
 });
 
-test('Judgement evidence stays in the real integration tier', () => {
-	const inventory = groupedSpecs(join(FRONTEND, 'tests'));
-	assert.ok(inventory.logic.includes('judgement-evidence.spec.ts'));
-	assert.deepEqual(selectPaths(['frontend/tests/judgement-evidence.spec.ts']).groups, ['logic']);
-});
-
 test('a window helper edit selects all its console consumers under either path convention', () => {
 	for (const name of ['controls', 'readout', 'server-panels']) {
 		for (const separator of ['/', '\\']) {

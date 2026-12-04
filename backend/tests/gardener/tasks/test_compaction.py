@@ -59,6 +59,7 @@ from idhazh.contracts.ledger_index import (
 )
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
+from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.gardener import event_log, report, schedule
 from idhazh.gardener.one_at_a_time import Pass
@@ -864,6 +865,47 @@ def test_a_late_re_run_re_opens_its_month_and_the_month_holds_each_key_once_as_s
     assert mark(root, Period.MONTHLY, GARDENER) == "2026-08", "a re-open moves no mark"
     assert mark(root, Period.DAILY, GARDENER) == new, "the pass's new days still packed"
     assert daily_covers(root, GARDENER)[-1] == new
+
+
+def test_grouping_keeps_the_latest_accepted_revision_through_a_reopened_month(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "checkout"
+    which, task = LedgerName.STORY_GROUPING, "compact-story-grouping"
+    first, second = "2026-08-20", "2026-08-22"
+
+    def file(day: str, revision: int, folded: int, *, run: int) -> None:
+        identity = WriterIdentity(
+            run_id=f"{day}-{run}", attempt=1, job=ServerJob.ASSEMBLE, shard=0,
+            producer="stages.assemble", git_sha="a" * 40,
+        )
+        row = StoryGroupingRow(
+            version=StoryGroupingRow.schema_version(),
+            date=day, observation_revision=revision, digest_revision=1,
+            digest_sha256=f"{revision:064x}", assembly_git_sha=identity.git_sha,
+            algorithm="guarded-centroid", algorithm_version="2026-12-03",
+            grouping_config_sha256="b" * 64, title_vector_status="empty",
+            items_published=2, items_grouping_eligible=2, items_folded=folded,
+            groups_with_folds=folded, largest_group_size=folded + 1 if folded else 0,
+        )
+        (written,) = ledger.persist(state(root), [row], ledger=which, covers=day, identity=identity)
+        assert written.is_file()
+
+    file(first, 1, 0, run=1)
+    file(second, 1, 0, run=2)
+    compact(root, date(2026, 8, 24), task=task)
+    for _ in range(2):
+        compact(root, date(2026, 10, 20), task=task, max_periods_per_run=100)
+    assert mark(root, Period.MONTHLY, which) == "2026-08"
+    file(first, 2, 1, run=3)
+    compact(root, date(2026, 10, 22), task=task, max_periods_per_run=100)
+
+    rows = ledger.load_days(
+        state(root), which, [first, "2026-08-21", second], model=StoryGroupingRow
+    )
+    assert [(row.date, row.observation_revision, row.items_folded) for row in rows] == [
+        (first, 2, 1), (second, 1, 0)
+    ]
 
 
 def test_a_wake_re_opens_a_closed_month_a_re_run_landed_in_and_a_lost_day_is_lost_no_more(

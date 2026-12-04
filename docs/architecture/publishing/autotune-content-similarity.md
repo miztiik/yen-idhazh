@@ -166,7 +166,7 @@ The one false merge at 0.93 is on 2026-08-30: Ontario's pushback against the lak
 
 **The configured line is now 0.85, down from 0.94.** All four recorded marked-apart scores clear 0.85, with the highest **0.0907 above** it. These are score comparisons, not evidence of four folds: outlet and URL eligibility, the headline rules, and the cross-pair guard, median and veto checks still govern grouping. The 0.94 readings above describe the former line, not the result of running the new line on old days.
 
-`backend/idhazh/stages/assemble.py` reads `settings.app.assemble.same_story` from `config/idhazh.json`. The run records the value in `same_story_floor_applied`, so a committed `run.json` says which floor grouped its day; a run committed before the field existed carries none. Judgement compares the labelled pairs with the current config, not that historical run value. Changing the setting does not regroup already committed days.
+`backend/idhazh/stages/assemble.py` reads `settings.app.assemble.same_story` from `config/idhazh.json`. The run records the value in `same_story_floor_applied`, so a committed `run.json` says which floor grouped its day; a run committed before the field existed carries none. Changing the setting does not regroup already committed days.
 
 **The Judge samples the configured line; it does not set it.** At preparation it reads
 `settings.app.assemble.same_story.floor_min` and centers the upper band on that exact
@@ -181,23 +181,25 @@ learned upper threshold, the reporting cutoff or any Judge advice.
 
 **What is not decided.** Whether the hand marks should become a live floor that refuses to apply a line at or below the highest pair marked as two stories, rather than a number copied into config. That rule would have refused the former 0.94 as well as the current 0.85, but all four marks it would rest on come from one news cluster.
 
-## What the Judgement page draws from the holdout labels
+## What the Console measures
 
-The Judgement page of the console draws the margin above: the line minus the highest score among the pairs marked as separate stories, and how many pairs marked as one story sit below the line. The line is `assemble.same_story.floor_min` from the committed config, and the route's build-time `load` scores every labelled pair itself (`frontend/src/routes/console/judgement/`, `frontend/src/lib/console/holdout.ts` and `frontend/src/lib/server/content-similarity-holdout.ts`).
+The assembly stage files `StoryGroupingRow` through
+`telemetry/publish/story_grouping.py`, from the whole digest it just grouped.
+`same_story_as` counts one folded article and names its kept same-day article.
+An earlier-day link folds nothing. `also_covered_by` being present means
+the article was assessed; zero other outlets still counts. The largest
+group includes its kept article. All counts describe published articles,
+even on a partial day. No candidate pair, vector, headline or article
+identity is copied to the ledger.
 
-**The page scores the marks because nothing else has.** No run scores these pairs. They are marks rather than judged pairs, and nothing writes a score for them anywhere, so this is the first derivation and not a second opinion about one. A judged pair is the opposite case - its score is already on its row, and recomputing that in a page would be two verdicts about one number.
-
-**The marks are a ledger read over a reach.** A person saves each labelling with `backend/utilities/sample_sheet.py --harvest`, as one file under `state/raw/content-similarity-judge/holdout-pairs/` for the day the marks were made, and the gardener packs it under `state/compact/content-similarity-judge/holdout-pairs/` ([label-the-similarity-holdout.md](../../how-to/label-the-similarity-holdout.md)). The page reads packed days only, `similarity.holdout_reach_days` UTC days back from the day it is about - 730 in `config/idhazh.json` - and no further. So the read stays one size however long the ledger grows (Guardrail #12): a new mark reaches the panel once the gardener has packed its day, and a mark older than the reach stops counting until somebody harvests it again. The marks' compaction may not delete a day inside the reach, and the gardener's loader refuses one that would. **A pair marked again is read once, with its newest mark.** Packing a day keeps one row for each pair of addresses, the one with the newer `marked_on`, and the page applies the same rule across the days of the reach, so a corrected mark replaces the one it corrects rather than counting beside it.
-
-**It measures the line, not the judge.** A mark carries no verdict and no model is called. A score at or above the line clears the score check; the panel does not replay grouping. How well the judge agrees with independent annotations is a different measurement, which [the offline evaluation procedure](../../how-to/evaluate-content-similarity-judge.md) owns. The marks are also not the judge's known-answer pairs: the marks check the line, and [the known-answer pairs](how-the-content-similarity-judge-follows-its-thresholds.md#the-known-answer-pairs) check the judge.
-
-**Counts, and never one rate.** With 196 of the 200 marks on one side, always answering "one story" scores 98 percent and measures nothing. So the panel reports each count beside the population it came from - how many of the pairs marked apart sit at or above the line, and how many of the pairs marked as one story sit below it - and keeps the two directions of a mistake apart: a missed group shows the reader one story twice, and a false merge hides one of them.
-
-**A mark the published days cannot answer for is counted, never drawn as a pass.** Retention deletes published days the marks still name, and a mark can name an article that carries no vector. The panel says how many marks it could not check and why, because a blank dot would say the margin is fine.
-
-**One term is reproduced and two overrides are not.** The panel computes `cosine_weight * cosine`, which is exactly what the floor is applied to. It does not reproduce the two overrides in `_pair_terms`: a matching reduced headline joining at 1.0, and a clash of figures refusing outright. Neither is a function of the line - they fire or they do not whatever the floor is set to - so neither can move the margin the panel measures, and counting them would credit the line with a merge it did not make.
-
-**What that costs the reader, stated.** A pair somebody marked apart whose headlines reduce identically would be merged at 1.0 whatever the line is, and the panel would show it sitting harmlessly below the rule. None of the four marked-apart pairs is such a pair today: all four score below 1.0 on their words, and none of them clashes on a figure either. That is a reading of today's file and not a property of the design, so it is the thing to re-check when a mark is added.
+The record carries the digest's hash and run ordinal, the assembly code
+revision, the grouping algorithm version and a hash of the resolved grouping
+and encoder settings. Headline availability does not say any merge used a
+headline vector. Gardener keeps the latest accepted observation per digest
+date. [Summaries](console.md#summaries-draws-the-grouping-that-was-published)
+reads the packs in the browser. The independent
+[holdout marks](../../how-to/label-the-similarity-holdout.md) stay in Data explorer;
+their score comparisons are not production grouping measurements.
 
 ## One headline, two outlets, and why no threshold fixes it
 
@@ -273,6 +275,11 @@ Two passes read the finished day inside `assemble.build_day`: the grouping and t
 **What is still not a rule.** Nothing forbids a lead being a story the grouping folded, or two cross-outlet members of one group both leading - the source cap catches only same-source repeats. The first leaves no dead link: the block is resolved against the list the page holds, which is the list after the fold, so a folded lead is not in the block at all. The block is one entry shorter and the story is still behind the anchor's pill, which is the trade the fold makes everywhere else. The second would print one story twice at the top of the page, which is what the block exists to avoid, and it has never fired on a committed day. Both are rules to write when the first day produces one.
 
 ## Design rationale
+
+**Record accepted grouping instead of replaying it.** Digest membership can
+recover counts but not the exact setup, rejected pairs or accuracy. A compact
+ledger records accepted results without shipping whole digests, replaying
+history, or widening private day metrics.
 
 **Bottom-up agglomerative guarded-centroid clustering replaces both strict all-pairs and single-pass greedy seeding.**
 Two prior approaches left major multi-outlet stories fragmented:

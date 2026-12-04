@@ -5,6 +5,7 @@
 	let {
 		title,
 		id = null,
+		anchor = null,
 		note = null,
 		tone = 'neutral',
 		wide = false,
@@ -18,6 +19,7 @@
 		 * check holds the page to: the title is prose, and a row that rewrites
 		 * prose would otherwise move every address with it. */
 		id?: string | null;
+		anchor?: string | null;
 		note?: string | null;
 		/** The hue of what the panel means, never of how important it looks. */
 		tone?: 'neutral' | 'info' | 'good' | 'warn' | 'bad';
@@ -39,6 +41,7 @@
 
 <section
 	class="panel-block"
+	id={anchor ?? undefined}
 	data-console-panel={title}
 	data-console-panel-id={id ?? undefined}
 	data-tone={tone}

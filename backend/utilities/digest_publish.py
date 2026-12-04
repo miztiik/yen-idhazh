@@ -271,8 +271,10 @@ def request_for(
         hashes[path] = digest
     authority = permissions(job, date=date)
     mutable: tuple[str, ...] = (INVENTORY,)
+    grouping_mutable: tuple[str, ...] = ()
     if job is ServerJob.ASSEMBLE:
         from idhazh.path_classes import DERIVED
+        from utilities import digest_assemble
 
         day = "frontend/public/digest/" + date.replace("-", "/")
         mutable = (
@@ -281,12 +283,24 @@ def request_for(
             "corpus/corpus.jsonl",
             "corpus/corpus.meta.json",
         )
+        grouping = digest_assemble.grouping_candidate(repo, date, identity, hashes)
+        if grouping is not None:
+            previous = git.entry(source, grouping)
+            if previous is not None:
+                previous_hash = hashlib.sha256(git.blob(previous.oid, fetches=True)).hexdigest()
+                if previous_hash != hashes[grouping]:
+                    raise IntegrityError(
+                        "grouping would replace committed raw evidence", (grouping,)
+                    )
+                del hashes[grouping]
+            else:
+                grouping_mutable = (grouping,)
     writes = publication_evidence.confirmed(
         git,
         hashes,
         source=source,
         permissions=authority,
-        mutable=mutable,
+        mutable=(*mutable, *grouping_mutable),
         code_source=head,
     )
     request = PublicationRequest(
@@ -306,7 +320,9 @@ def request_for(
         from utilities import digest_assemble
 
         request = dataclasses.replace(
-            request, preparation_scopes=(*mutable, digest_assemble.count_scope(date))
+            request, preparation_scopes=(
+                *mutable, digest_assemble.count_scope(date), digest_assemble.grouping_scope(date),
+            )
         )
         rebuild = digest_assemble.preparation(
             repo,

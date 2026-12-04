@@ -75,6 +75,7 @@ MODULE_NAMES = (
     "idhazh.contracts.run_manifest",
     "idhazh.contracts.seen",
     "idhazh.contracts.sources",
+    "idhazh.contracts.story_grouping_row",
     "idhazh.contracts.summary",
     "idhazh.contracts.task_performance",
     "idhazh.contracts.taxonomy",

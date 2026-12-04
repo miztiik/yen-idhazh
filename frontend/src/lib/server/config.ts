@@ -518,10 +518,6 @@ const VISUALS_DEFAULTS: VisualsConfig = {
 };
 // `SameStoryConfig.floor_min`'s own default, for a checkout with no config file.
 const SAME_STORY_FLOOR = 0.94;
-// `SameStoryConfig`'s own default for the one term of the score. The whole of
-// it on the cosine, which is how the floor above was measured and now the only
-// legal value.
-const SAME_STORY_WEIGHTS = { cosine_weight: 1.0 };
 const RETENTION_DEFAULTS: RetentionConfig = { site_budget_mb: 800 };
 // The same three values `ObservabilityConfig` declares in the contract, so a
 // checkout with no config file prices a run at the documented starting rate
@@ -721,11 +717,8 @@ interface RawConfig {
 	assemble?: {
 		same_story?: {
 			floor_min?: number;
-			cosine_weight?: number;
 		};
 	};
-	/** The one `similarity` knob the site reads: how far back the hand marks count. */
-	similarity?: { holdout_reach_days?: number };
 }
 
 /** Keys the `digest` block carries that no page reads.
@@ -964,42 +957,9 @@ export function runConfig(): RunConfig {
 	return { ...RUN_DEFAULTS, ...(raw().run ?? {}) };
 }
 
-/** The merge line: the floor in the committed config, which nothing fits or moves.
- *
- * What the hand-marks panel draws its rule at and measures every marked pair
- * against. A checkout with no config file falls back to the contract's own
- * default.
- */
+/** The current assembly floor, shown beside the Judge's recorded sampling references. */
 export function committedFloor(): number {
 	return raw().assemble?.same_story?.floor_min ?? SAME_STORY_FLOOR;
-}
-
-/** What the one term of the score is worth, in the committed config.
- *
- * The weight the hand marks are scored under: the one `assemble` scores a pair
- * with, so the margin is read under the ruler the line is applied to.
- */
-export function committedWeights(): { cosine_weight: number } {
-	const block = raw().assemble?.same_story;
-	return {
-		cosine_weight: block?.cosine_weight ?? SAME_STORY_WEIGHTS.cosine_weight
-	};
-}
-
-/** How many UTC days back from the site's newest published day the hand marks are read.
- *
- * Read on its own, like `shell_seed_items`: only the Judgement route's `load`
- * reads it, and the page draws what it is handed. Both ends are named, as the
- * backend's reader names them, so 730 reads 731 days and a mark filed before
- * that stops counting.
- *
- * The fallback is the same number `SimilarityConfig.holdout_reach_days`
- * defaults to, and `backend/tests/contracts/` fails if the two copies drift.
- */
-const HOLDOUT_REACH_DAYS = 730;
-
-export function holdoutReachDays(): number {
-	return raw().similarity?.holdout_reach_days ?? HOLDOUT_REACH_DAYS;
 }
 
 /** The visual planner's floor, and only that.

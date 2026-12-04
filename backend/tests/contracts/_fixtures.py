@@ -101,6 +101,7 @@ FIXTURE_FILES: Final = (
     "label-row/unsupported.json",
     "live-index/two-ledgers.json",
     "live-telemetry-run-row/pushed.json",
+    "story-grouping-row/folded-articles.json",
     "machine-panels/nothing-recorded-this-run.json",
     "machine-panels/three-machines-one-run.json",
     "pages-publication-row/deployed.json",

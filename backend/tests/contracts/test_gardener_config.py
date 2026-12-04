@@ -101,6 +101,7 @@ RETENTION_LEDGERS: Final = (
     "feed-retirements", "gardener", "host-fingerprint", "item-health",
     "item-health-summary", "published", "run-plan", "seen", "summary-quality-evals",
     "run-shards",
+    "story-grouping",
     "task-performance",
     "visual-prunes",
 )
@@ -587,7 +588,7 @@ def test_the_lens_window_is_held_against_the_counterfactual_compaction(
 def test_the_holdout_reach_is_held_against_the_marks_compaction(
     tmp_path: Path, monthly: dict[str, Any], loads: bool
 ) -> None:
-    """The Judgement page opens `similarity.holdout_reach_days`, so nothing deletes inside it.
+    """Compaction preserves marks inside the declared `similarity.holdout_reach_days`.
 
     A mark the compaction deleted inside the reach would be a mark the page looks
     for and finds gone. One month reaches back 73 days, far under the committed 730.

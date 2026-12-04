@@ -28,7 +28,6 @@ from idhazh.contracts.knobs.model_server import ModelServerConfig, is_loopback, 
 from idhazh.contracts.knobs.observability import LoggingConfig, ObservabilityConfig
 from idhazh.contracts.knobs.placement import SameStoryConfig
 from idhazh.contracts.knobs.retention import PAGES_HARD_CAP_MB, RetentionConfig
-from idhazh.contracts.knobs.similarity import SimilarityConfig
 from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.text_analysis import TextAnalysisConfig
 from idhazh.contracts.knobs.ui import UiConfig, VisualSide
@@ -972,19 +971,6 @@ def test_the_leading_block_is_a_knob_the_frontend_agrees_with() -> None:
     mirrored = re.search(r"const LEADING_STORIES = (\d+);", reader)
     assert mirrored is not None, "the frontend dropped its leading_stories fallback"
     assert int(mirrored.group(1)) == UiConfig().leading_stories
-
-
-def test_the_holdout_reach_is_a_knob_the_frontend_agrees_with() -> None:
-    """The Judgement route's own copy of the reach is the contract's default.
-
-    The route reads `similarity.holdout_reach_days` off the file, falling back to
-    its own copy on a clone with no `config/`. A drift between the two copies
-    would let a bare clone draw a different set of marks than a configured one.
-    """
-    reader = read_text(REPO_ROOT / "frontend" / "src" / "lib" / "server" / "config.ts")
-    mirrored = re.search(r"const HOLDOUT_REACH_DAYS = (\d+);", reader)
-    assert mirrored is not None, "the frontend dropped its holdout_reach_days fallback"
-    assert int(mirrored.group(1)) == SimilarityConfig().holdout_reach_days
 
 
 def test_the_archive_bounds_are_knobs_the_frontend_agrees_with() -> None:

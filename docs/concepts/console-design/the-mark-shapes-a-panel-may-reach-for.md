@@ -55,7 +55,7 @@ a listed type with no module both fail the build.
 A drawn-score histogram uses the saved interval widths and divides each share by its
 interval width for height. A coarse interval must not look heavier than a fine one
 with the same number of draws. Zoom keeps a single linear score scale and names the
-omitted draws; it does not change the denominator. The [Judgement panel](../../architecture/publishing/console.md#judgement-draws-the-published-merges-and-the-holdout-labels)
+omitted draws; it does not change the denominator. The [Judgement panel](../../architecture/publishing/console.md#judgement-draws-the-nightly-judge-record)
 owns its provenance markers and availability states.
 
 `runSeries` draws a dot for each recorded reading and connects adjacent runs.
