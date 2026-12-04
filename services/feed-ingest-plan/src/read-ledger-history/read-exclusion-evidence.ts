@@ -15,8 +15,7 @@ import type { LedgerDay } from "./read-period";
 import type { ReadLedgerFile } from "./read-parquet";
 import { mapPool } from "../harvest-feeds/harvest-pool";
 
-function defaultInput(prefix: readonly string[], day: string): LedgerDayInput {
-  const base = prefix.join("/");
+function defaultInput(base: string, day: string, rawIndex?: string): LedgerDayInput {
   return LedgerDayInputSchema.parse({
     day,
     indexes: {
@@ -24,13 +23,13 @@ function defaultInput(prefix: readonly string[], day: string): LedgerDayInput {
       monthly: `state/compact/${base}/index/monthly.json`,
       daily: `state/compact/${base}/index/daily.json`,
     },
-    raw_index: `state/raw/${base}/${day.replaceAll("-", "/")}/index.json`,
+    ...(rawIndex === undefined ? {} : { raw_index: rawIndex }),
   });
 }
 
 function namedDays(
   prefix: readonly string[], required: readonly string[], authored: readonly LedgerDayInput[],
-  name: string,
+  name: "published_days" | "settled_failure_days",
 ) {
   const parsed = authored.map(input => LedgerDayInputSchema.parse(input));
   const byDay = new Map<string, LedgerDayInput>();
@@ -39,9 +38,14 @@ function namedDays(
     if (!required.includes(input.day)) throw new Error(`${name}.${index}.day is outside the configured UTC window`);
     byDay.set(input.day, input);
   }
+  const base = prefix.join("/");
   return required.map(day => {
-    const input = byDay.get(day) ?? defaultInput(prefix, day);
-    return { input };
+    const input = byDay.get(day);
+    if (input !== undefined) return { input };
+    const rawPath = `state/raw/${base}/${day.replaceAll("-", "/")}`;
+    return name === "published_days"
+      ? { input: defaultInput(base, day), rawDirectory: rawPath }
+      : { input: defaultInput(base, day, `${rawPath}/index.json`) };
   });
 }
 
@@ -85,11 +89,12 @@ export async function readExclusionEvidence(input: {
     input.publishedDays, "published_days");
   const publishedFileCache = new Map<string, Promise<ReadLedgerFile<PublishedRow>>>();
   const indexCache = new Map<string, Promise<unknown | undefined>>();
-  const publishedHeld = await mapPool(publishedNamed, input.concurrency ?? publishedNamed.length, async ({ input: day }) => ({
+  const publishedHeld = await mapPool(publishedNamed, input.concurrency ?? publishedNamed.length, async ({ input: day, rawDirectory }) => ({
     input: day,
     held: await readLedgerDay({
       ...folderInputs(input.root, day), ledger: "published", day: day.day, contract: PublishedRowProjectionContract,
       fileCache: publishedFileCache, indexCache,
+      ...(rawDirectory === undefined ? {} : { rawDirectory: { root: input.root, path: rawDirectory } }),
     }),
   }));
   const publishedOn = new Map<string, string>();

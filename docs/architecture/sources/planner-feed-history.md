@@ -1,6 +1,6 @@
 # Feed history used by the TypeScript planner
 
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-12-04
 
 Which saved observations can change feed rest and measured reliability?
 The isolated planner reads required `feed-health-state` fields from intact
@@ -75,6 +75,13 @@ historical rows need not satisfy the current full-row format to cross a stage.
 Selection reads current field-based evidence instead of that saved list.
 
 ## Raw and compact copies
+
+The Python digest writes recent `published` rows under
+`state/raw/published/YYYY/MM/DD/`. For a UTC day not covered by the compact
+indexes, the planner reads the completed Parquet files in that day's folder
+directly. It needs no raw `index.json` and does not wait for compaction. A
+missing raw folder is missing evidence, not a known-empty day. Compact
+coverage and explicit `published_days` inputs keep their existing precedence.
 
 The current planner family reads late raw rows beside the selected compact
 period. Identical representations count once. Distinct attempts retain their
