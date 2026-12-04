@@ -9,14 +9,14 @@ import {
 type Metric = { column: string; label: string; token: ChartToken };
 
 const CUTOFF_METRICS: readonly Metric[] = [
-	{ column: 'sample_precision', label: 'Precision', token: '--chart-1' },
-	{ column: 'sample_recall', label: 'Recall', token: '--chart-2' },
-	{ column: 'sample_average_precision', label: 'Average precision', token: '--chart-3' },
-	{ column: 'cutoff_brier_score', label: 'Hard-decision Brier', token: '--chart-4' }
+	{ column: 'sample_precision', label: 'Precision', token: '--judge-precision' },
+	{ column: 'sample_recall', label: 'Recall', token: '--judge-recall' },
+	{ column: 'sample_average_precision', label: 'Average precision', token: '--judge-average-precision' },
+	{ column: 'cutoff_brier_score', label: 'Hard-decision Brier', token: '--judge-cutoff-brier' }
 ];
 const BRIER_METRICS: readonly Metric[] = [
-	{ column: 'judge_probability_brier_score', label: 'Probability Brier', token: '--chart-1' },
-	{ column: 'judge_probability_baseline_brier_score', label: 'Baseline Brier', token: '--chart-2' }
+	{ column: 'judge_probability_brier_score', label: 'Probability Brier', token: '--judge-probability-brier' },
+	{ column: 'judge_probability_baseline_brier_score', label: 'Baseline Brier', token: '--judge-baseline-brier' }
 ];
 const ECE_METRICS: readonly Metric[] = [
 	{ column: 'judge_probability_ece', label: 'Calibration error', token: '--chart-measure' }

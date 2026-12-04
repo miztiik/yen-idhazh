@@ -34,10 +34,10 @@ test('the visual flow and dated bars retain exact counts, shares and missing day
 		], { start: '2030-06-01', end: '2030-06-03' }),
 		windowDays: 3, knobs: consoleConfig(), chart: chartConfig(), seriesFloorShare: explorerConfig().series_floor_share
 	});
-	const expected = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-1', '--chart-2', '--chart-3'];
+	const stages = ['--chart-flow-reached', '--chart-flow-decisions', '--chart-flow-drafted', '--chart-published'];
 	await expect(page.locator('[data-flow-shape="diagram"]')).toBeVisible();
 	expect(await page.locator('[data-flow-shape="diagram"] rect').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('fill'))))
-		.toEqual(expected.map((token) => `var(${token})`));
+		.toEqual([...stages, ...stages.slice(0, -1)].map((token) => `var(${token})`));
 	await expect(page.locator('[data-flow-shape="diagram"]')).toContainText('70 (70%)');
 	await expect(page.locator('[data-flow-shares]')).toContainText('100 recorded items reached on 1 of 3');
 	await page.locator('[data-flow-shape="diagram"]').press('End');
@@ -70,7 +70,7 @@ test('the visual flow and dated bars retain exact counts, shares and missing day
 	await page.setViewportSize({ width: 390, height: 900 });
 	await expect(page.locator('[data-flow-shape="stepped"]')).toBeVisible();
 	expect(await page.locator('.stage-swatch').evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).style.background)))
-		.toEqual(['--chart-1', '--chart-1', '--chart-2', '--chart-2', '--chart-3', '--chart-3', '--chart-4'].map((token) => `var(${token})`));
+		.toEqual(stages.flatMap((token) => token === '--chart-published' ? [token] : [token, token]).map((token) => `var(${token})`));
 	await expect(page.locator('[data-flow-shape="stepped"]')).toContainText('Drafts minus published: 10 (10%)');
 	const bar = page.locator('[data-chart-type-history="bar"]');
 	const barPlot = bar.locator('[data-chart-name="chart-types-bar"]');

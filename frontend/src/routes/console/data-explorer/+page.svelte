@@ -1217,7 +1217,7 @@
 	}
 
 	.result-tabs > [role='tab'][aria-selected='true'] {
-		border-block-end-color: var(--chart-1);
+		border-block-end-color: var(--console-info);
 		color: var(--color-text);
 	}
 

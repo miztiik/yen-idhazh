@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2026-12-01
+**Last Updated**: 2026-12-04
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, reported
 Council work, and retained Gardener writes under one UTC interval without
@@ -26,8 +26,8 @@ recent archive packs and provisional live days through the shared
   outcome, gate reason, and trigger.
 - **Live telemetry (`live-telemetry`)** reads `live-telemetry-runs` (ledger
   counts and fault totals only; no byte or file-size series) and shades each
-  packed run along the non-violet `--chart-1` ocean cyan-teal gradient across
-  whole-record integer ledger buckets so changing presets never shifts a run's
+  packed run along the steel-blue measurement ramp across whole-record integer
+  ledger buckets. Changing the plot palette or the window never shifts a run's
   colour. Unchanged runs draw hollow, partial failures (set-aside raw files or
   failed ledgers) draw amber vertical stripes, and hard failures draw rose
   diagonal stripes.

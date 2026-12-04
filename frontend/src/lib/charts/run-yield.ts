@@ -140,9 +140,9 @@ export function yieldRuns(columns: readonly RunYieldDay[]): number[][] {
  * three axis rules in that colour - so the quantity everything else is measured
  * against would have been painted as the frame it sits in. */
 export const YIELD_SERIES = [
-	{ key: 'planned', label: 'Planned', token: '--chart-1' },
+	{ key: 'planned', label: 'Planned', token: '--chart-run-planned' },
 	{ key: 'published', label: 'Published', token: PUBLISHED_TOKEN },
-	{ key: 'failed', label: 'Failed', token: '--chart-8' }
+	{ key: 'failed', label: 'Failed', token: '--operation-failed' }
 ] as const;
 
 export type YieldKey = (typeof YIELD_SERIES)[number]['key'];

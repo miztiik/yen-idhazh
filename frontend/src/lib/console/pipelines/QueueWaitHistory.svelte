@@ -38,8 +38,8 @@
 		})),
 		[
 			{ label: 'Median', token: SERIES_TOKENS['queue-wait'], dashed: false, values: readings('medianMs'), format: duration },
-			{ label: '95th percentile', token: '--chart-2', dashed: true, open: true, values: readings('p95Ms'), format: duration },
-			{ label: 'Longest recorded wait', token: '--chart-3', dashed: false, open: true, values: readings('maxMs'), format: duration }
+			{ label: '95th percentile', token: '--chart-wait-p95', dashed: true, open: true, values: readings('p95Ms'), format: duration },
+			{ label: 'Longest recorded wait', token: '--chart-wait-longest', dashed: false, open: true, values: readings('maxMs'), format: duration }
 		],
 		{ frame: box, density: chart.tick_density, valueTicks: chart.tick_density, number_format: chart.number_format,
 			rule: { declined: 'This panel isolates recorded queue waits, not the effect of model settings.' },

@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Show Live telemetry snapshot runs as dense daily blocks shaded by ledgers packed (non-violet). */
+	/** Show Live telemetry snapshot runs as dense daily blocks shaded by ledgers packed. */
 	import StatusBlocks from '$lib/charts/d3/StatusBlocks.svelte';
 	import { emptyState } from '$lib/charts/d3/empty';
 	import { statusBlocks, type StatusBlockItem } from '$lib/charts/d3/statusBlocks';
@@ -219,7 +219,7 @@
 		block-size: var(--space-3);
 	}
 	.packed {
-		background: var(--chart-1);
+		background: var(--chart-measure);
 	}
 	.receipt {
 		background: var(--color-surface-raised);

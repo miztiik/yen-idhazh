@@ -1,6 +1,6 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-04
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
@@ -266,9 +266,10 @@ Turning it off restores the standard views and skips the trial's queries.
 Remove trial-only views and reads after the usage review unless chosen to stay.
 
 - **Pairs drawn and returned:** The daily coverage bars distinguish agreed YES
-  (green), agreed NO (red) and agreed UNCLEAR (warm amber). These colors hold
-  across the judge charts. Split answers are warm gray because neither answer
-  was agreed; refused, unclassified and missing returns keep their neutral
+  (cyan), agreed NO (berry) and agreed UNCLEAR (warm amber). These name answers,
+  not success or failure, and hold across the judge charts and plot presets.
+  Split answers are slate because neither answer was agreed; refused,
+  unclassified and missing returns keep their neutral
   fills. The coverage and interval charts share one
   exact-attempt draw projection. The panel explains the [judge's three
   answers and two story orders](how-the-content-similarity-judge-follows-its-thresholds.md#how-the-judge-reads-a-pair).
@@ -288,7 +289,7 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   pair rows. Each percentage scale runs from 0% to 100% in its outcome hue.
   Entropy instead uses only two valid orders per pair and groups split with
   agreed UNCLEAR. One populated group gives zero bits; equal thirds give
-  `log2(3)` bits. Its red-to-amber-to-green scale runs from one group to an
+  `log2(3)` bits. Its steel-blue lightness scale runs from one group to an
   even mix; it measures entropy, not verdict identity or accuracy. Show
   support and distinguish zero from no evidence. Changes in
   the mix or in recorded settings are not proof of judge drift. Negative

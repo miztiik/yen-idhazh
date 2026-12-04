@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-04
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -311,13 +311,16 @@ retirement does not remove them. Design review follows the
 [representative-browser policy](../design-system.md#sufficiency-is-a-gate-not-a-taste),
 not a plot-width quota or a panel-picture matrix.
 
-The committed `chart.palette` is `categorical`. Console category marks,
-including Hardware's reported L3 groups, use the `console_style.colors`
-palette in each theme.
-The selector still accepts `piyg`, `spectral`, and `sequential` (D3 Blues).
-`console_style.colors.{light,dark}.chart_measure` independently sets the violet
-used by ordinary single-measure charts. Older appearance files use the
-declared default for this role. Reader colours remain untouched.
+The committed `chart.palette` is `categorical`. It uses
+`console_style.colors.{light,dark}.categorical` for positional marks, including
+Hardware's reported L3 groups. `piyg`, `spectral` and `sequential` (D3 Blues)
+replace only the first seven positional colours. The same configured list
+supplies the named chart and interface roles through one unremapped slot
+mapping, even when a stock positional palette is selected. Explorer syntax,
+column types and info tints therefore do not change with the plot palette.
+`console_style.colors.{light,dark}.chart_measure` independently sets the steel
+blue used by ordinary single-measure charts. Older files use the declared
+default if they omit this role. Reader colours remain untouched.
 `chart_memory_low` and `chart_memory_high` in the same theme blocks set the
 endpoints of Hardware's available-memory gradient. They do not replace the
 Console palette, status colours, or the free-memory fill in the memory split.
@@ -340,8 +343,9 @@ These tools load through native asynchronous ESM only for a stock-palette choice
 callers await the completed CSS. Default and explicit
 categorical CSS remain dependency-free for native contract readers; selecting a
 stock scheme without its build tools fails rather than falling back.
-`theme.gradient_enabled` still controls the Console wordmark when an alternative
-palette is selected; it does not shade categorical chart marks or their swatches.
+`theme.gradient_enabled` controls the Console wordmark independently of the
+plot palette. On uses the shared wordmark gradient; off uses the Console
+accent. It never shades categorical chart marks or their swatches.
 `machine_colour_floor_share` remains a setting of the ordered speed ramp, not
 of the capacity fills.
 

@@ -81,6 +81,7 @@ def test_real_css_producer_substitutes_nondefault_style_without_changing_reader_
     assert "--color-bg:" not in reader
     assert "--chart-measure:" not in reader
     assert "--chart-published:" not in reader
+    assert "--chart-stage-fetch:" not in reader
     assert "--chart-memory-" not in reader
     assert "--chart-context-" not in reader
     assert "--judge-" not in reader
@@ -101,6 +102,12 @@ def test_real_css_producer_substitutes_nondefault_style_without_changing_reader_
     assert "--judge-draw-lower: #57bda5;" in operator
     assert "--judge-unclear: #a76b24;" in operator
     assert "--judge-split: #82796e;" in operator
+    dark, light = operator.split("[data-theme='light'] {", 1)
+    for theme, colors in ((dark, style.colors.dark), (light, style.colors.light)):
+        assert f"--chart-stage-fetch: {colors.categorical[0]};" in theme
+        assert f"--chart-prompt-cached: {colors.categorical[5]};" in theme
+        assert f"--console-info: {colors.categorical[0]};" in theme
+        assert f"--code-string: {colors.categorical[2]};" in theme
     assert f"--operation-written: {style.colors.light.operation_written};" in operator
     assert f"--operation-deferred: {style.colors.dark.operation_deferred};" in operator
     assert f"--operation-failed: {style.colors.dark.operation_failed};" in operator

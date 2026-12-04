@@ -17,6 +17,8 @@ import { runInNewContext } from 'node:vm';
 import type { RouteId } from '../src/lib/console/band';
 import { consoleDestinationIds } from '../src/lib/console/console-destinations';
 import { resolveConsoleStyle, type ConsoleStyleConfig } from '../src/lib/console/console-style';
+import { SERIES_TOKENS } from '../src/lib/console/series-tokens';
+import { OUTCOME_STYLE } from '../src/routes/console/judgement/judge-trial-style';
 import { renderFrameCss } from '../scripts/build-frame-css.mjs';
 import { consolePalette } from '../scripts/console-palette';
 
@@ -288,28 +290,53 @@ test.describe('the committed appearance file', () => {
 		expect(operator).toContain('--color-bg: #1a1a18;');
 	});
 
-	test('PiYG aligns console categories while keeping neutral absence, explicit controls and reader tokens', async () => {
-		const style = resolveConsoleStyle();
-		for (const mode of ['light', 'dark'] as const) {
-			const colors = style.colors[mode];
-			const before = structuredClone(colors);
-			const palette = consolePalette(colors, mode, 'piyg');
-			expect(palette.slice(0, 7)).not.toEqual(colors.categorical.slice(0, 7));
-			expect(palette[7]).toBe(colors.categorical[7]);
-			expect(new Set(palette).size).toBe(8);
-			expect(colors).toEqual(before);
-		}
-		const original = await renderFrameCss();
-		const aligned = await renderFrameCss({
-			chart: { palette: 'piyg' },
-			console_style: { colors: { light: { accent: '#145a55', focus: '#7d2359', selected: '#e5eee7' } } }
+	test('all plot presets change only positional colors in both Console themes', async () => {
+		const style = resolveConsoleStyle({
+			colors: { light: { accent: '#145a55', focus: '#7d2359', selected: '#e5eee7' } }
 		});
-		const marker = '/* The selector includes the outer canvas';
-		expect(aligned.split(marker)[0]).toBe(original.split(marker)[0]);
-		expect(aligned).toContain('--color-accent: #145a55;');
-		expect(aligned).toContain('--color-focus: #7d2359;');
-		expect(aligned).toContain('--console-selected: #e5eee7;');
-		expect(aligned).toContain('--gradient-wordmark: linear-gradient(to right,');
+		const withoutPositions = (css: string) => css.replace(/^\t--chart-[1-7]: [^;]+;\n/gm, '');
+		const original = await renderFrameCss({ console_style: style });
+		const originalWithoutPositions = withoutPositions(original);
+		const before = structuredClone(style);
+		const scope = ":root:has([data-surface='operator'])";
+		const bindings = [
+			[SERIES_TOKENS.fetch, 0], [SERIES_TOKENS.extract, 1], [SERIES_TOKENS.summarize, 2],
+			[SERIES_TOKENS.analyze, 3], [SERIES_TOKENS.checking, 6],
+			[SERIES_TOKENS['recorded-elapsed'], 4], ['--chart-wait-p95', 1], ['--chart-wait-longest', 2],
+			[SERIES_TOKENS['reading-prompt'], 0], [SERIES_TOKENS['writing-reply'], 6], [SERIES_TOKENS['cached-prompt'], 5],
+			[OUTCOME_STYLE.yes.token, 0], [OUTCOME_STYLE.no.token, 2],
+			['--console-info', 0], ['--code-string', 2], ['--code-number', 3], ['--type-time', 0], ['--type-truth', 1]
+		] as const;
+		for (const palette of ['categorical', 'piyg', 'spectral', 'sequential'] as const) {
+			const generated = await renderFrameCss({ chart: { palette }, console_style: style });
+			expect(withoutPositions(generated), palette).toBe(originalWithoutPositions);
+			expect(generated).not.toContain('--gradient-wordmark:');
+			const [, dark, light] = generated.split(scope);
+			for (const [mode, css] of [['light', light], ['dark', dark]] as const) {
+				const colors = style.colors[mode];
+				const expected = consolePalette(colors, mode, palette);
+				const slots = [...css.matchAll(/^\t--chart-[1-8]: (#[a-f0-9]{6});$/gm)].map(([, fill]) => fill);
+				expect(slots, `${palette}, ${mode}`).toEqual(expected);
+				if (palette !== 'categorical') expect(slots.slice(0, 7)).not.toEqual(colors.categorical.slice(0, 7));
+				expect(slots[7]).toBe(colors.categorical[7]);
+				expect(new Set(slots).size).toBe(8);
+				for (const [token, slot] of bindings) expect(css).toContain(`${token}: ${colors.categorical[slot]};`);
+				expect(css).toContain(`--chart-measure: ${colors.chart_measure};`);
+				expect(css).toContain(`--chart-published: ${colors.chart_published};`);
+				expect(css).toContain(`--chart-parked-wait: ${colors.chart_parked_wait};`);
+				expect(css).toContain('--tint-info: color-mix(in srgb, var(--console-info)');
+			}
+		}
+		expect(style).toEqual(before);
+		expect(original).toContain('--color-focus: #7d2359;');
+		expect(original).toContain('--console-selected: #e5eee7;');
+		const solid = await renderFrameCss({ chart: { palette: 'sequential' }, console_style: style, theme: { gradient_enabled: false } });
+		const [reader, dark, light] = solid.split(scope);
+		expect(reader).not.toContain('--gradient-wordmark:');
+		for (const [mode, css] of [['light', light], ['dark', dark]] as const) {
+			const accent = style.colors[mode].accent;
+			expect(css).toContain(`--gradient-wordmark: linear-gradient(${accent}, ${accent});`);
+		}
 	});
 
 	test('console font and elevation switches use existing fallbacks without new assets', async () => {

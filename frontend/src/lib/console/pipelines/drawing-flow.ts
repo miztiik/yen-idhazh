@@ -1,5 +1,5 @@
 /** Which recorded drawing counts can be compared on the same UTC days? */
-import type { ChartToken } from '../../charts/theme';
+import { PUBLISHED_TOKEN, type ChartToken } from '../../charts/theme';
 
 export interface FlowDay {
 	date?: string;
@@ -10,10 +10,10 @@ export interface FlowDay {
 }
 
 const STAGES = [
-	{ key: 'reached', label: 'Reached', token: '--chart-1' },
-	{ key: 'asked', label: 'Decisions received', token: '--chart-2' },
-	{ key: 'drafted', label: 'Drafted', token: '--chart-3' },
-	{ key: 'published', label: 'Published', token: '--chart-4' }
+	{ key: 'reached', label: 'Reached', token: '--chart-flow-reached' },
+	{ key: 'asked', label: 'Decisions received', token: '--chart-flow-decisions' },
+	{ key: 'drafted', label: 'Drafted', token: '--chart-flow-drafted' },
+	{ key: 'published', label: 'Published', token: PUBLISHED_TOKEN }
 ] as const satisfies readonly { key: Exclude<keyof FlowDay, 'date'>; label: string; token: ChartToken }[];
 
 const LOSSES = ['Answered without a visual', 'No chart intent counted', 'Drafts minus published'];

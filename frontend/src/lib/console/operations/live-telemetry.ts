@@ -1,7 +1,7 @@
 /** Place Live telemetry runs onto UTC days as dense blocks coloured by ledgers packed.
  *
- * Uses the non-violet `--chart-1` ocean cyan-teal ramp via `stepColour` for
- * ledgers packed, hollow outline for unchanged runs, amber vertical stripe for
+ * Uses a measurement ramp for ledgers packed, a hollow outline for unchanged
+ * runs, amber vertical stripe for
  * partial failures (set-aside or failed ledgers), and rose diagonal stripe for
  * hard failures. Never plots file sizes or byte counts.
  */
@@ -37,6 +37,8 @@ export interface LiveRampKeyStop {
 }
 
 const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\dZ$/;
+const PACKED_COUNT_TOKEN = '--chart-measure';
+const PACKED_COUNT_SWATCH = `var(${PACKED_COUNT_TOKEN})`;
 
 function nonNegInt(value: Row[string] | undefined): number | null {
 	return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -105,17 +107,17 @@ export function parseLiveTelemetryRuns(rows: readonly Row[]) {
 	return { byDay, ignored, maxLedgersInRecord };
 }
 
-/** Whole-record non-violet teal gradient stops for integer ledgers-packed buckets. */
+/** Whole-record measurement stops for integer ledgers-packed buckets. */
 export function liveLedgerRamp(maxLedgers: number, maxStops: number, floorShare: number) {
 	if (maxLedgers <= 0) {
 		return {
 			stops: [] as LiveRampKeyStop[],
 			stepFor: () => 1,
-			colourFor: () => 'var(--chart-1)'
+			colourFor: () => PACKED_COUNT_SWATCH
 		};
 	}
 	const activeStops = Math.min(maxStops, maxLedgers);
-	const colourOf = (step: number) => stepColour('--chart-1', step, activeStops, floorShare);
+	const colourOf = (step: number) => stepColour(PACKED_COUNT_TOKEN, step, activeStops, floorShare);
 	const stepFor = (count: number) => Math.min(activeStops, Math.max(1, Math.ceil((count / maxLedgers) * activeStops)));
 	const stops: LiveRampKeyStop[] = [];
 	for (let step = 1; step <= activeStops; step += 1) {
@@ -239,7 +241,7 @@ export function liveTelemetryActivity(
 				format: String
 			},
 			{
-				label: 'Packed runs', swatch: 'var(--chart-1)',
+				label: 'Packed runs', swatch: PACKED_COUNT_SWATCH,
 				values: dayTotals.map(({ day, counts }) => lost.has(day) ? null : counts.packed),
 				format: String
 			},
@@ -285,7 +287,7 @@ export function liveTelemetryActivity(
 					lines.push({
 						label: 'Busiest run',
 						value: `${clockUtc(busiest.recordedAt)} (${busiest.ledgersPacked} ${busiest.ledgersPacked === 1 ? 'ledger' : 'ledgers'} packed)`,
-						swatch: 'var(--chart-1)'
+						swatch: PACKED_COUNT_SWATCH
 					});
 				} else {
 					lines.push({
