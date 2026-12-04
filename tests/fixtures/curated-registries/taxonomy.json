@@ -61,26 +61,6 @@
       "retired_on": "2026-09-14"
     }
   ],
-  "source_kinds": [
-    {
-      "id": "zeta-note",
-      "display_name": "Zeta research note",
-      "show_on_item": true,
-      "counts_as_reporting": false,
-      "requires_reporting_for_lead": true,
-      "status": "active",
-      "retired_on": null
-    },
-    {
-      "id": "alpha-report",
-      "display_name": "Alpha reporting",
-      "show_on_item": false,
-      "counts_as_reporting": true,
-      "requires_reporting_for_lead": false,
-      "status": "retired",
-      "retired_on": "2026-09-13"
-    }
-  ],
   "source_tiers": [
     {
       "id": 7,
@@ -97,7 +77,6 @@
       "retired_on": "2026-09-12"
     }
   ],
-  "default_source_kind": "zeta-note",
   "default_entity_tier": 7,
   "article_kinds": [
     {
@@ -105,7 +84,7 @@
       "display_name": "Zeta opinion",
       "definition": "A named author arguing a viewpoint.",
       "opens_stance_gate": true,
-      "stance_gate_source_kinds": [],
+      "show_on_item": true,
       "status": "active",
       "retired_on": null
     },
@@ -114,7 +93,7 @@
       "display_name": "Alpha notice",
       "definition": "",
       "opens_stance_gate": false,
-      "stance_gate_source_kinds": ["zeta-note"],
+      "show_on_item": false,
       "status": "retired",
       "retired_on": "2026-09-11"
     }

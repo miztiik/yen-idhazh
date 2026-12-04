@@ -1,13 +1,12 @@
 {
   "article_kinds": [
-    {"definition": "Reports events with attributed claims.","display_name": "Report","id": "report","opens_stance_gate": true,"retired_on": null,"stance_gate_source_kinds": [],"status": "active"},
-    {"definition": "Explains why events happened without direct stake.","display_name": "Analysis","id": "analysis","opens_stance_gate": true,"retired_on": null,"stance_gate_source_kinds": [],"status": "active"},
-    {"definition": "Reports a study or benchmark with a checkable method.","display_name": "Research","id": "research","opens_stance_gate": true,"retired_on": null,"stance_gate_source_kinds": [],"status": "active"},
-    {"definition": "Organisation or government announcing its own news.","display_name": "Announcement","id": "announcement","opens_stance_gate": true,"retired_on": null,"stance_gate_source_kinds": [],"status": "active"},
-    {"definition": "Named author or editorial board arguing a viewpoint.","display_name": "Opinion","id": "opinion","opens_stance_gate": true,"retired_on": null,"stance_gate_source_kinds": [],"status": "active"}
+    {"definition": "Reports events with attributed claims.","display_name": "Report","id": "report","opens_stance_gate": true,"retired_on": null,"show_on_item": false,"status": "active"},
+    {"definition": "Explains why events happened without direct stake.","display_name": "Analysis","id": "analysis","opens_stance_gate": true,"retired_on": null,"show_on_item": false,"status": "active"},
+    {"definition": "Reports a study or benchmark with a checkable method.","display_name": "Research","id": "research","opens_stance_gate": true,"retired_on": null,"show_on_item": true,"status": "active"},
+    {"definition": "Organisation or government announcing its own news.","display_name": "Announcement","id": "announcement","opens_stance_gate": true,"retired_on": null,"show_on_item": true,"status": "active"},
+    {"definition": "Named author or editorial board arguing a viewpoint.","display_name": "Opinion","id": "opinion","opens_stance_gate": true,"retired_on": null,"show_on_item": true,"status": "active"}
   ],
   "default_entity_tier": 1,
-  "default_source_kind": "reporting",
   "events": [
     {"definition": "Something was made available to use or buy for the first time, or a new version of it was.","display_name": "Release","id": "release","keywords": ["released","launch","launched","unveiled","now available","general availability","rolled out","new version"],"retired_on": null,"status": "active"},
     {"definition": "One organisation bought another, or a controlling share of it.","display_name": "Acquisition","id": "acquisition","keywords": ["acquired","acquisition","takeover","buyout","merger","to buy"],"retired_on": null,"status": "active"},
@@ -31,14 +30,6 @@
     {"definition": "Material gains and setbacks balanced for main subject.","display_name": "Mixed","id": "mixed","retired_on": "2026-11-29","status": "retired"},
     {"definition": "Routine or descriptive with no clear gain or loss.","display_name": "Neutral","id": "neutral","retired_on": null,"status": "active"}
   ],
-  "source_kinds": [
-    {"counts_as_reporting": true,"display_name": "Reporting","id": "reporting","requires_reporting_for_lead": false,"retired_on": null,"show_on_item": false,"status": "active"},
-    {"counts_as_reporting": false,"display_name": "Announcement","id": "announcement","requires_reporting_for_lead": true,"retired_on": null,"show_on_item": true,"status": "active"},
-    {"counts_as_reporting": false,"display_name": "Research","id": "research","requires_reporting_for_lead": false,"retired_on": null,"show_on_item": true,"status": "active"},
-    {"counts_as_reporting": false,"display_name": "Analysis","id": "analysis","requires_reporting_for_lead": false,"retired_on": null,"show_on_item": false,"status": "active"},
-    {"counts_as_reporting": false,"display_name": "Official","id": "government","requires_reporting_for_lead": false,"retired_on": null,"show_on_item": true,"status": "active"},
-    {"counts_as_reporting": false,"display_name": "Community","id": "community","requires_reporting_for_lead": false,"retired_on": null,"show_on_item": true,"status": "active"}
-  ],
   "source_tiers": [
     {"display_name": "Institution","id": 1,"retired_on": null,"status": "active","weight": 1.0},
     {"display_name": "Trade press","id": 2,"retired_on": null,"status": "active","weight": 0.6},
@@ -51,7 +42,7 @@
     {"decline_definition": "No clear position on nationalism versus globalism.","decline_id": "not-applicable","display_name": "Nationalism vs Globalism","id": "stance-on-borders","poles": [{"definition": "Borders, sovereignty, or local industry come first.","display_name": "Nationalism","id": "nationalism"},{"definition": "Open trade, treaties, and global integration beat going alone.","display_name": "Globalism","id": "globalism"}],"question": "Nationalism or Globalism?","retired_on": null,"status": "active"},
     {"decline_definition": "No clear position on personal privacy versus community standards.","decline_id": "not-applicable","display_name": "Personal Freedom vs Community Rules","id": "stance-on-personal-sphere","poles": [{"definition": "Data, body, speech, and beliefs stay off-limits.","display_name": "Civil libertarianism","id": "civil-libertarianism"},{"definition": "Public safety or shared norms justify restricting choices.","display_name": "Communitarianism","id": "communitarianism"}],"question": "Private life off-limits to states and companies?","retired_on": null,"status": "active"}
   ],
-  "version": "2026-11-28",
+  "version": "2026-12-03",
   "verticals": [
     {"ceiling": 0.35,"definition": "The story is mainly about artificial intelligence - the models, the people and companies building or selling them, the machines and data centres they run on, or the rules being written for them.","display_name": "AI","floor": 6,"id": "ai","is_auto_discovered": false,"retired_on": null,"status": "active"},
     {"ceiling": 0.25,"definition": "The story is mainly about how energy is made, moved, stored or paid for - electricity, oil, gas, renewables, nuclear power and the grids that carry them.","display_name": "Energy","floor": 6,"id": "energy","is_auto_discovered": false,"retired_on": null,"status": "active"},

@@ -1,4 +1,4 @@
-/** Map a story's editorial classification slugs to reader-facing pills from config/taxonomy.json. */
+/** Map a story's editorial classification to reader labels from config/taxonomy.json. */
 import taxonomy from '../../../../config/taxonomy.json' with { type: 'json' };
 import type { DigestStance } from './types';
 
@@ -57,10 +57,18 @@ const STANCE_AXES: Readonly<Record<string, AxisEntry>> = Object.fromEntries(
 
 const DEFAULT_DECLINE_ID = 'not-applicable';
 
-/** Ordered editorial classification pills for one story, skipping declined stances.
+const ARTICLE_KIND_LABELS = new Map(
+	taxonomy.article_kinds
+		.filter((entry) => entry.status === 'active' && entry.show_on_item)
+		.map((entry) => [entry.id, entry.display_name])
+);
+
+export function articleKindLabel(kind?: string | null): string | null {
+	return kind ? (ARTICLE_KIND_LABELS.get(kind) ?? null) : null;
+}
+
+/** Ordered sentiment and stance pills for one story, skipping declined stances.
  *
- * `article_kind` stays persisted on the payload for stance gating and console
- * inspection rather than repeating a default format label on reader cards.
  * Older stories published without Turn 1 classification return an empty list so
  * the card renders nothing and reserves no space. Unknown historical identifiers
  * stay visible rather than disappearing silently.

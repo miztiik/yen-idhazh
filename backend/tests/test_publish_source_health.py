@@ -51,7 +51,6 @@ def feed(feed_id: str, *, vertical: str = "ai") -> FeedDef:
         title=f"{feed_id} title",
         url=f"https://{feed_id}.example.com/feed.xml",
         tier=2,
-        kind="reporting",
     )
 
 

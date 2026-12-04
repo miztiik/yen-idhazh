@@ -54,7 +54,7 @@ export interface CoverageSource {
  * file and fails if it and the contract disagree, which is what stops the two
  * halves of one payload drifting across two languages.
  */
-export const VIEW_VERSION = '2026-11-28';
+export const VIEW_VERSION = '2026-12-03';
 
 /** How many publisher names a served item may carry.
  *
@@ -136,7 +136,6 @@ export const ITEM_FIELDS: readonly string[] = [
 	'visual',
 	'source_name',
 	'source_id',
-	'source_kind',
 	'source_url',
 	'published_at',
 	'time_source',

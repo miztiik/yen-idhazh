@@ -10,7 +10,6 @@ function item(id: string, title: string, summary = ''): DigestItem {
         source_url: `https://example.test/${id}`,
         source_id: 'test',
         source_name: 'Test',
-        source_kind: 'reporting',
         published_at: null,
         summary,
         lenses: [],

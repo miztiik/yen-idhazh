@@ -58,7 +58,7 @@ story is worth, multiplied by what its age has done to that.
 | Term | Knob | Ships at | What it is |
 | --- | --- | ---: | --- |
 | Plan-time score | `ui.lead_rank_weight` | 1.0 | `rank_score`, the number every story in the day carries |
-| A shared subject | `ui.lead_shared_subject_weight` | 0.2 | A flat step where `ui.lead_cluster_floor` sources named one entity in their published titles |
+| A shared subject | `ui.lead_shared_subject_weight` | 0.2 | A flat step where distinct feeds reach `ui.lead_cluster_floor` and at least one story is a report; see the [shared-subject rule](../sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories) |
 | Other sources carrying it | `ui.lead_also_covered_weight` | 0.0 | `also_covered_by`, per other source. Null scores 0 |
 | Age, at the hour it was chosen | `placement.freshness_offset_hours`, `placement.freshness_scale_hours`, `placement.freshness_decay_at_scale` | 6.0, 24.0, 0.5 | A multiplier from 1.0 down. [placement.md](../../concepts/placement.md) owns the curve |
 

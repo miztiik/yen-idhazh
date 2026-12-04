@@ -125,12 +125,6 @@ def check(
         axis.id: (axis.decline_id, tuple(pole.id for pole in axis.poles))
         for axis in taxonomy.active_stance_axes()
     }
-    gate_kinds = {
-        entry.id
-        for entry in taxonomy.active_article_kinds()
-        if entry.opens_stance_gate or bool(entry.stance_gate_source_kinds)
-    }
-
     if labels.desk not in desks:
         refuse(f"desk {labels.desk!r} is not an active vertical")
     unknown = [lens for lens in labels.lenses if lens not in lenses]
@@ -146,7 +140,7 @@ def check(
         decline_id, poles = stances[axis]
         if value != decline_id and value not in poles:
             refuse(f"{axis} may not be {value!r}")
-    if labels.article_kind not in gate_kinds:
+    if not taxonomy.stance_gate_opens(labels.article_kind):
         live = [
             axis
             for axis, value in labels.stances.items()

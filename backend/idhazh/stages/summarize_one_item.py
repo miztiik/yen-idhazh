@@ -193,14 +193,6 @@ def _cost(kind: CallKind, reply: Completion) -> CallCost:
     )
 
 
-def _source_kind_for(article: Article, settings: config.Settings) -> str | None:
-    feed = next(
-        (entry for entry in settings.sources.known_feeds() if entry.id == article.source_id),
-        None,
-    )
-    return None if feed is None else feed.kind
-
-
 def _with_classification(
     summary: Summary, classified: editorial.EditorialClassification | None
 ) -> Summary:
@@ -212,7 +204,7 @@ def _with_classification(
             "article_kind": classified.article_kind,
             "sentiment": classified.sentiment,
             "stances": classified.stances,
-            "raw_stances": classified.raw_stances,
+            "raw_stances": classified.raw_stances if classified.article_kind is not None else None,
             "stance_gate_open": classified.stance_gate_open,
         }
     )
@@ -630,14 +622,18 @@ def summarize_one_item(
                     turn = calls.split_turn1_classification(
                         reply,
                         taxonomy=settings.taxonomy,
-                        source_kind=_source_kind_for(article, settings),
                     )
                     summary_reply, classified, removed_metadata = turn
+                    if classified is None:
+                        if editorial.has_classification_vocabulary(settings.taxonomy):
+                            LOG.warning("summary classification missing id=%s", article.item_id)
+                    elif classified.article_kind is None:
+                        LOG.warning("summary article kind unavailable id=%s", article.item_id)
                     if removed_metadata:
                         LOG.info(
                             "removed duplicated classification from summary id=%s", article.item_id
                         )
-                except (ValueError, json.JSONDecodeError) as error:
+                except ValueError as error:
                     classification_error = error
             if classification_error is not None:
                 err_name = type(classification_error).__name__
@@ -669,11 +665,11 @@ def summarize_one_item(
             if classified is not None and summary.status is SummaryStatus.OK:
                 kept.note(
                     **editorial.item_health_cells(
-                        article_kind=classified.article_kind,
-                        sentiment=classified.sentiment,
-                        stance_gate_open=classified.stance_gate_open,
-                        stances=classified.stances,
-                        raw_stances=classified.raw_stances,
+                        article_kind=summary.article_kind,
+                        sentiment=summary.sentiment,
+                        stance_gate_open=summary.stance_gate_open,
+                        stances=summary.stances,
+                        raw_stances=summary.raw_stances,
                     )
                 )
             telemetry.summary_attributes(span, summary)

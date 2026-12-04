@@ -315,7 +315,7 @@ test(journey, async ({ page }) => {
 		const opinionEyebrow = page.locator(`article.item[id="${opinionCard.item_id}"] [data-item-eyebrow]`);
 		const opinionRow = opinionEyebrow.locator('[data-item-classifiers]');
 		await expect(opinionRow).toBeVisible();
-		await expect(opinionRow.locator('[data-classifier-group="article_kind"]')).toHaveCount(0);
+		await expect(opinionEyebrow.locator('.source .article-kind')).toContainText('Opinion');
 		await expect(opinionRow.locator('[data-classifier-group="sentiment"]')).toContainText('Negative');
 		await expect(opinionRow.locator('[data-classifier-group="stance"]')).toHaveCount(2);
 		await expect(opinionRow.locator('[data-classifier-id="globalism"]')).toContainText('Globalism');
@@ -326,10 +326,11 @@ test(journey, async ({ page }) => {
 			return Math.abs(mark.getBoundingClientRect().left - heading.getBoundingClientRect().left);
 		});
 		expect(flushAlignment).toBeLessThanOrEqual(1);
-		const reportRow = page.locator(
-			`article.item[id="${reportCard.item_id}"] [data-item-eyebrow] [data-item-classifiers]`
+		const reportEyebrow = page.locator(
+			`article.item[id="${reportCard.item_id}"] [data-item-eyebrow]`
 		);
-		await expect(reportRow.locator('[data-classifier-group="article_kind"]')).toHaveCount(0);
+		const reportRow = reportEyebrow.locator('[data-item-classifiers]');
+		await expect(reportEyebrow.locator('.article-kind')).toHaveCount(0);
 		await expect(reportRow.locator('[data-classifier-group="sentiment"]')).toContainText('Neutral');
 		await expect(reportRow.locator('[data-classifier-group="stance"]')).toHaveCount(1);
 		const [negBg, neuBg, progBg, globBg] = await Promise.all([
@@ -343,6 +344,9 @@ test(journey, async ({ page }) => {
 		expect(progBg).not.toBe(negBg);
 		const hoveredPill = reportRow.locator('[data-classifier-group="stance"]').first();
 		await expect(hoveredPill).toContainText('Constitutionalism');
+		// Scroll closes the tooltip, so settle the card before starting hover.
+		await hoveredPill.evaluate((pill) => pill.scrollIntoView({ block: 'center', behavior: 'instant' }));
+		await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 		await hoveredPill.hover();
 		const pillTooltip = page.locator('[data-classifier-tooltip="constitutionalism"]');
 		await expect(pillTooltip).toBeVisible();
@@ -352,7 +356,8 @@ test(journey, async ({ page }) => {
 		await page.keyboard.press('Escape');
 		await expect(page.locator('[data-classifier-tooltip]')).toHaveCount(0);
 		await expect(
-			page.locator(`article.item[id="${unclassifiedCard.item_id}"] [data-item-classifiers]`)
+			page.locator(`article.item[id="${unclassifiedCard.item_id}"]`)
+				.locator('.article-kind, [data-item-classifiers]')
 		).toHaveCount(0);
 		chartCase = {
 			date, itemId: chart.item_id, path: chart.visual.data_path, data: chartData,

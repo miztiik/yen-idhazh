@@ -56,7 +56,7 @@ warnings they could act on rather than a grade, and Jony rejected another badge.
 
 **Where Reader still wins:** if most items land low, the page will look like something is wrong, and it will be right. The fix belongs in the pipeline, not in the palette.
 
-## Source identity, and the field Reader asked for
+## Source identity and article kind
 
 A build-time monogram plus the publication name in type. No fetched favicon - that is a runtime third-party request that announces every reader to every publisher, and its failure mode is a broken-image glyph mid-page. No per-publisher artwork either: 37 marks and growing, each one somebody's trademark at 16px.
 
@@ -66,11 +66,12 @@ Unread is filled with the source's own swatch and read is hollow, with a hairlin
 
 When `ui.source_mark` is off the mark is not drawn, and the read state falls back to the title's weight and colour alone. That is what turning a scanning aid off costs, and the knob's maintainer is the one turning it.
 
-Reader named one thing an item did not carry that they wanted before they would share it: **what kind of source it is.** "A company said its product is faster" and "a reporter measured it" are not the same claim, and they were arriving in the same typeface. `source_kind` is now on the payload, and the item prints it beside the publication name on the eyebrow, only where the speaker has a stake worth naming.
-
-**Four kinds get named, since 2026-09-01.** `announcement` and `community` were the first two; `government` and `research` joined them because a ministry announcing its own policy and a paper nobody has reviewed are also a speaker with something to gain. Over the 12 committed days and 4,598 items on 2026-09-01, that is **340 more items labelled** - 241 `research` and 99 `government` - so 696 in all, 15.1 percent, up from 356 and 7.7 percent. The 340 is the part that holds still; the shares move with every publish.
-
-**`reporting` and `analysis` stay out, and the share is the argument.** The label is a warning, so it only works while most items do not carry one, and `reporting` alone is 79.2 percent of the committed tree. `analysis` is a publication's own reading of a story it does not stand to gain from, which is the line the other four are on the wrong side of. `frontend/tests/item-meta.spec.ts` holds the set and holds the labelled share under a third, so a later widening that turns the mark into wallpaper fails rather than merely looking odd. Authority: Editor, plan row #16.
+The publication name says who ran the piece. The optional label beside it says
+what kind of piece it is. `config/taxonomy.json` names the active kinds to show:
+Announcement, Research and Opinion. Report and Analysis do not add a label.
+A quiet dot separates a shown kind from the publication name. Missing or
+unknown kinds leave the name alone, without a separator, gap, or inherited
+Official or Community label.
 
 ## The item's facts sit in two places, and the place says what they are about
 
@@ -83,7 +84,7 @@ They now split by what they are a claim about.
 | the source monogram, flush left at the start of the eyebrow | the coverage sentence |
 | the desk, as a soft-rect tinted tag | the confidence sentence |
 | the lens chips the item's words earned, in one wrapper | `Listen` |
-| who is speaking, and its kind where the kind is worth saying | `Read the original`, at the trailing edge |
+| the publication name and article kind if shown | `Read the original`, at the trailing edge |
 | when - the story's own published time on a dated page, and the day it was found on in a search result | |
 | editorial classification pills (`sentiment` and live post-gate `stances`) on the trailing edge of the eyebrow, wrapping flush left on narrow screens | |
 
@@ -94,10 +95,9 @@ axis name above each stance pole and its taxonomy definition). Sentiment pills
 take curated polarity tones (`--pill-sentiment-*`) and opposing stance poles
 take contrasting curated pair tones (`--pill-stance-*`) from
 `config/appearance.json`, separate from pipeline confidence hues.
-`article_kind` stays persisted on the payload for stance gating and console
-inspection rather than rendering a format pill on reader cards. Stories
-published without Turn 1 classification render no classifier group and reserve
-no space. Declined (`not-applicable`) stance axes are omitted; live axes appear
+Article kind is plain text in the source line, not an inspectable pill. Stories
+without sentiment or live stances render no classifier group and reserve no
+space. Declined (`not-applicable`) stance axes are omitted; live axes appear
 in configured taxonomy order with screen-reader group prefixes.
 
 **The cap is four child elements above the title.** The count is of elements, not of facts: an item that earned three lens chips still spends one slot, because they arrive inside one wrapper, and the kind sits inside the source element it qualifies. An element count does not change with width - CSS wraps a line but never adds an element to it, and no item component renders differently by width - so `frontend/tests/item-meta.spec.ts` checks it once, at 360.
@@ -237,6 +237,11 @@ Three cues, and only one of them is brightness:
 The reason the fill was needed at all: dim text plus a lighter weight is one signal twice. Both are less ink, so both fail in the same conditions, and on that page the reader had no third cue. Authority: Susan, 2026-08-31.
 
 ## Design rationale
+
+A publisher can report an event and announce its own news. Labeling the same
+publisher differently on those cards is useful; applying a feed label to both
+is not. The label shares the publication-name element so it does not add a
+new lane or control to the card.
 
 Spending the colour per item rather than at the day level is the resolution of a genuine conflict between a maintainer instruction and a persona's ruling, and it took two passes to land. The maintainer asked for a colourful confidence signal; Reader argued that per-item confidence badges are the project talking to itself. The first answer put the aggregate at the top and the proportionate signal on the item. The aggregate then had four months of data behind it and never moved, so it was deleted: colour belongs where it varies, and where a reader can click through and check. Authority: maintainer (section 0), designed by Jony, constrained by Reader.
 

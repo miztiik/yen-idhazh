@@ -199,7 +199,6 @@ def stage_assemble(
     publication.read_inventory(common.PUBLIC_ROOT.parent)
     items_dir = _run_dir(plan.date) / "items"
     names = assemble.source_names(settings.sources)
-    kinds = assemble.source_kinds(settings.sources)
     target = assemble.day_dir(common.PUBLIC_ROOT, plan.date)
     previous_day = _load_day(target / "digest.json")
     previous_manifest = _load_manifest(target / "run.json", day=previous_day)
@@ -265,7 +264,6 @@ def stage_assemble(
                 band=decided.band,
                 band_reason=decided.reason,
                 source_name=names.get(article.source_id, article.source_id),
-                source_kind=kinds.get(article.source_id, settings.taxonomy.source_kind_default()),
                 run_n=1,
                 decision=decision,
                 planned=payload.planned,
@@ -301,15 +299,13 @@ def stage_assemble(
     retained_fragment = (
         DigestRunFragment.read(fragment_file) if reuse_fragment and fragment_file.exists() else None
     )
+    sealed_fields = {"band", "band_reason", "source_kind"}
     if retained_fragment is not None and (
         retained_fragment.date != plan.date
         or retained_fragment.run_id != run_id
-        # Confidence is a sealed publication decision, not a content mismatch
-        # when the policy changes. Every other item field still has to agree.
-        or [
-            item.model_dump(exclude={"band", "band_reason"}) for item in retained_fragment.items
-        ]
-        != [item.model_dump(exclude={"band", "band_reason"}) for item in digest_items]
+        # Sealed confidence and historical publisher provenance are not content mismatches.
+        or [item.model_dump(exclude=sealed_fields) for item in retained_fragment.items]
+        != [item.model_dump(exclude=sealed_fields) for item in digest_items]
         or retained_fragment.items_planned != len(plan.items)
         or retained_fragment.failed_item_ids != failed_item_ids
         or retained_fragment.verticals != list(plan.verticals)
@@ -361,6 +357,7 @@ def stage_assemble(
             taxonomy=settings.taxonomy,
             retention_window_months=settings.app.retention.image_months,
             watchlist=settings.watchlist,
+            publisher_ids_by_feed=assemble.source_publishers(settings.sources),
             ui=settings.app.ui,
             placement=settings.app.placement,
             same_story=same_story,

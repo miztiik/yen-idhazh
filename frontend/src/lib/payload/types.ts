@@ -12,9 +12,6 @@ export type BandReason =
 	| 'hedge_dropped'
 	| 'faithfulness';
 
-/** Membership is configured; historical identifiers remain readable. */
-export type SourceKind = string;
-
 /** Which clock an item's `published_at` came from. `unknown` means neither the
  * feed nor our own first sight gave a time, so the item carries none. */
 export type TimeSource = 'feed' | 'first_seen' | 'unknown';
@@ -115,7 +112,6 @@ export interface DigestItem {
 	source_url: string;
 	source_id: string;
 	source_name: string;
-	source_kind: SourceKind;
 	published_at: string | null;
 	summary: string;
 	lenses: string[];
@@ -322,7 +318,6 @@ export type DigestViewItem = Pick<
 	| 'truncated'
 	| 'source_name'
 	| 'source_id'
-	| 'source_kind'
 	| 'source_url'
 	| 'published_at'
 	| 'time_source'

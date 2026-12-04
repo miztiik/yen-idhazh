@@ -484,7 +484,6 @@ def to_item(
         source_url=str(canary["source_url"]),
         source_id="canary",
         source_name="Canary fixture",
-        source_kind="reporting",
         published_at=appeared_at,
         time_source=time_source,
         summary=summary_for(index, raw_text),
@@ -1254,7 +1253,6 @@ def _feed_defs() -> list[FeedDef]:
             title=title,
             url=f"https://{feed_id}.example.com/feed.xml",
             tier=2,
-            kind="reporting",
         )
         for feed_id, title, vertical in CANARY_FEEDS
     ]
