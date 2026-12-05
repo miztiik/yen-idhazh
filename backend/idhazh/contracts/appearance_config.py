@@ -630,10 +630,7 @@ class AppearanceConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-05",
-            change=(
-                "Use clear blue for Console measures and separate Run health, Extract "
-                "and chart-type proposal colors."
-            ),
+            change="Set clear blue and split Run health, Extract and chart-type proposal colors.",
             why="Older appearance files inherit missing roles and retain explicit color overrides.",
         ),
         ChangelogEntry(

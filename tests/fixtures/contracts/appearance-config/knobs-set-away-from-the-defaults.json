@@ -211,6 +211,9 @@
         "accent_hover": "#095e59", "on_accent": "#fffffe", "focus": "#0c756f",
         "selected": "#ddeceb", "chart_axis": "#b7b0a1", "chart_grid": "#dbd7cc", "chart_measure": "#496688",
         "chart_published": "#1a675c",
+        "chart_type_proposed": "#314b87", "chart_stage_extract": "#325181",
+        "chart_run_planned": "#777d86", "chart_run_published": "#226257",
+        "chart_run_failed": "#ac4a64", "chart_run_share": "#23476b", "chart_run_warning": "#b87a48",
         "chart_parked_wait": "#9f502e",
         "chart_context_used": "#207641", "chart_context_room": "#bf600c", "chart_context_limit": "#ba3345",
         "judge_draw_lower": "#286f67", "judge_draw_middle": "#75779e", "judge_draw_upper": "#b9437a",
@@ -226,6 +229,9 @@
         "accent_hover": "#95dad1", "on_accent": "#132823", "focus": "#6cc8bf",
         "selected": "#273e39", "chart_axis": "#575449", "chart_grid": "#3a3a33", "chart_measure": "#9eb8d4",
         "chart_published": "#76c9b2",
+        "chart_type_proposed": "#94b2ed", "chart_stage_extract": "#8d9bc9",
+        "chart_run_planned": "#8c939a", "chart_run_published": "#83c8ae",
+        "chart_run_failed": "#e4778a", "chart_run_share": "#d2e5f4", "chart_run_warning": "#dfb487",
         "chart_parked_wait": "#f8ae87",
         "chart_context_used": "#70d592", "chart_context_room": "#ffad55", "chart_context_limit": "#f9736c",
         "judge_draw_lower": "#65bca8", "judge_draw_middle": "#929ac4", "judge_draw_upper": "#ec90be",
@@ -475,5 +481,5 @@
     "movement_good_light": "#2f6f5e",
     "surface_tint_alpha": 0.07
   },
-  "version": "2026-12-04"
+  "version": "2026-12-05"
 }
