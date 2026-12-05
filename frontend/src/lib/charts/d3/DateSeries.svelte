@@ -382,7 +382,7 @@
 							stroke-dasharray={series.dotted ? '1 3' : undefined} data-series-line={series.label} />
 					{/if}
 				{/each}
-				{#each geometry.lines.filter((series) => !series.dotted) as series (series.label)}
+				{#each geometry.lines.filter((series) => !series.guide) as series (series.label)}
 					{@const activeDay = selected === null ? null : geometry.dates[selected]}
 					<TrendDots points={series.points} paint={`var(${series.token})`} open={series.marker === 'open'}
 						active={(point) => point.date === activeDay}

@@ -152,18 +152,22 @@ stay on Hardware.
 ## Summaries draws the grouping that was published
 
 The full-width **Digest grouping** section follows **How the summaries held
-up**. **Articles folded in the digest** shows daily counts and the selected
-period's share of assessed articles. Related articles share a card; they
-remain published and shareable. The count is not a quality verdict. A daily
-readout gives the assessed and published counts, the number of groups with
-folds, and the largest group including its kept article.
+up**. **Story groups in the digest** shows two daily lines on one article
+count axis: all articles in story groups and the size of the largest group.
+The second line is dotted so equal readings can share a path. Related
+articles share a card; they remain published and shareable. The count is not
+a quality verdict. The daily readout also gives published and assessed counts
+and the number of story groups.
 
 The browser slices the `story-grouping` ledger through the shared reader and
-divides total folds by total assessed across observed dates. The next live
-snapshot can supply a newly accepted digest before compaction or a site
+adds one lead per group to the recorded folds. The largest group already
+includes its lead. The window share divides grouped articles by assessed
+articles on observed dates; assessed-versus-published coverage stays visible.
+The next live snapshot can supply a newly accepted digest before compaction or a site
 release. Packed history remains usable if the live snapshot fails. A gap does
-not move the requested dates or become a zero; a baseline zero requires
-assessed articles. Older digests are not replayed. See
+not move the requested dates or become a zero; days with no assessment also
+break both lines. A zero requires an assessment with no groups.
+Older digests are not replayed. See
 [the grouping observation](autotune-content-similarity.md#what-the-console-measures).
 
 ## Judgement draws the nightly Judge record

@@ -48,16 +48,33 @@ export function groupingSetup(row: GroupingReading): string {
 	return `${row.algorithm} ${row.algorithm_version}, settings ${row.grouping_config_sha256}`;
 }
 
+function groupedArticles(row: GroupingReading): number {
+	return row.items_folded + row.groups_with_folds;
+}
+
+export function groupingDays(rows: readonly GroupingReading[], dates: readonly string[]) {
+	const byDay = new Map(rows.map((row) => [row.date, row]));
+	return dates.map((date) => {
+		const row = byDay.get(date);
+		const measured = row !== undefined && row.items_grouping_eligible > 0 ? row : null;
+		return {
+			date, published: row?.items_published ?? null, assessed: row?.items_grouping_eligible ?? null,
+			grouped: measured === null ? null : groupedArticles(measured),
+			groups: measured?.groups_with_folds ?? null, largest: measured?.largest_group_size ?? null
+		};
+	});
+}
+
 export function summarizeGrouping(rows: readonly GroupingReading[]) {
-	let folded = 0, assessed = 0, published = 0;
+	let grouped = 0, assessed = 0, published = 0;
 	let largest: GroupingReading | null = null;
 	for (const row of rows) {
-		folded += row.items_folded;
+		grouped += groupedArticles(row);
 		assessed += row.items_grouping_eligible;
 		published += row.items_published;
 		if (row.largest_group_size > 0 && (largest === null ||
 			row.largest_group_size > largest.largest_group_size ||
 			(row.largest_group_size === largest.largest_group_size && row.date > largest.date))) largest = row;
 	}
-	return { folded, assessed, published, largest, share: assessed > 0 ? folded / assessed : null };
+	return { grouped, assessed, published, largest, share: assessed > 0 ? grouped / assessed : null };
 }
