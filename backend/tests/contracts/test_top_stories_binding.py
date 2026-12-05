@@ -8,6 +8,7 @@ import subprocess
 from typing import Any, cast
 
 import pytest
+from pydantic import ValidationError
 from support.paths import CONFIG_DIR, REPO_ROOT
 
 from idhazh.ask_top_stories import (
@@ -15,11 +16,17 @@ from idhazh.ask_top_stories import (
     TOP_STORIES_ALGORITHM,
     TOP_STORIES_CONTRACT_VERSION,
     SelectTopStoriesRequestPayload,
+    TopStoriesPolicyPayload,
     TopStoriesSelectionResult,
     committed_assembly_origin,
 )
 from idhazh.contracts.knobs.placement import PlacementConfig
 from idhazh.contracts.knobs.ui import UiConfig
+from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
+from idhazh.telemetry.publish.top_stories import (
+    _PLACEMENT_SELECTION_KNOBS,
+    _UI_SELECTION_KNOBS,
+)
 
 from .test_native_typescript_bindings import normalized_shape
 
@@ -143,3 +150,66 @@ def test_committed_assembly_listener_matches_hono_server_config() -> None:
     listener = raw["listeners"]["assembly"]
     expected = f"http://{listener['hostname']}:{listener['port']}"
     assert committed_assembly_origin(CONFIG_DIR) == expected
+
+
+def _valid_selected_top_story_row(**overrides: Any) -> dict[str, Any]:
+    return {
+        "version": SelectedTopStoryRow.schema_version(),
+        "date": "2026-12-05",
+        "run_id": "2026-12-05-1",
+        "digest_revision": 1,
+        "digest_sha256": "a" * 64,
+        "assembly_git_sha": "b" * 40,
+        "algorithm": TOP_STORIES_ALGORITHM,
+        "algorithm_version": TOP_STORIES_CONTRACT_VERSION,
+        "selection_config_sha256": "c" * 64,
+        "position": 1,
+        "leads_selected": 3,
+        "item_id": "world-01",
+        "desk": "world",
+        "source_id": "feed-1",
+        "cluster_anchor_item_id": "world-01",
+        "score": 1.5,
+        "rank_score": 1.2,
+        "shared_subject_term": 0.0,
+        "multi_outlet_term": 0.3,
+        "also_covered_by": 3,
+        "faithful_outlets_today": 3,
+        "freshness": 1.0,
+        "reason_kind": "multi-outlet-cluster",
+        "from_yesterday": False,
+        "from_desk_fallback": False,
+        **overrides,
+    }
+
+
+def test_selected_top_story_row_enforces_position_dates_finiteness_and_additive_nulls() -> None:
+    minimal = SelectedTopStoryRow.model_validate(
+        _valid_selected_top_story_row(
+            version="2026-12-04",
+            rank_score=None,
+            also_covered_by=None,
+        )
+    )
+    assert minimal.rank_score is None
+    assert minimal.also_covered_by is None
+    assert "title" not in SelectedTopStoryRow.model_fields
+    assert "reason" not in SelectedTopStoryRow.model_fields
+    assert (_UI_SELECTION_KNOBS | _PLACEMENT_SELECTION_KNOBS) == set(
+        TopStoriesPolicyPayload.model_fields
+    )
+
+    for bad in (
+        {"position": 0},
+        {"position": 4, "leads_selected": 3},
+        {"date": "2026-02-29"},
+        {"algorithm_version": "2026-02-29"},
+        {"freshness": -0.1},
+        {"freshness": float("nan")},
+        {"shared_subject_term": -0.01},
+        {"multi_outlet_term": float("inf")},
+        {"score": float("nan")},
+        {"title": "untrusted headline"},
+    ):
+        with pytest.raises(ValidationError):
+            SelectedTopStoryRow.model_validate(_valid_selected_top_story_row(**bad))

@@ -423,6 +423,21 @@
           "suffix": null
         }
       ]
+    },
+    {
+      "name": "top-stories",
+      "lifecycle_status": "active",
+      "description": "Selected front-page Top stories and their scoring signals for each assembled UTC digest.",
+      "onboarded": "2026-12-05",
+      "ledgers": [
+        {
+          "name": "selected-top-stories",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["top-stories", "selected-top-stories"],
+          "suffix": null
+        }
+      ]
     }
   ]
 }

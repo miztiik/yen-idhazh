@@ -272,6 +272,7 @@ def request_for(
     authority = permissions(job, date=date)
     mutable: tuple[str, ...] = (INVENTORY,)
     grouping_mutable: tuple[str, ...] = ()
+    top_stories_mutable: tuple[str, ...] = ()
     if job is ServerJob.ASSEMBLE:
         from idhazh.path_classes import DERIVED
         from utilities import digest_assemble
@@ -295,12 +296,25 @@ def request_for(
                 del hashes[grouping]
             else:
                 grouping_mutable = (grouping,)
+        selected_top_stories = digest_assemble.top_stories_candidate(repo, date, identity, hashes)
+        if selected_top_stories is not None:
+            previous = git.entry(source, selected_top_stories)
+            if previous is not None:
+                previous_hash = hashlib.sha256(git.blob(previous.oid, fetches=True)).hexdigest()
+                if previous_hash != hashes[selected_top_stories]:
+                    raise IntegrityError(
+                        "top stories observation would replace committed raw evidence",
+                        (selected_top_stories,),
+                    )
+                del hashes[selected_top_stories]
+            else:
+                top_stories_mutable = (selected_top_stories,)
     writes = publication_evidence.confirmed(
         git,
         hashes,
         source=source,
         permissions=authority,
-        mutable=(*mutable, *grouping_mutable),
+        mutable=(*mutable, *grouping_mutable, *top_stories_mutable),
         code_source=head,
     )
     request = PublicationRequest(
@@ -321,7 +335,10 @@ def request_for(
 
         request = dataclasses.replace(
             request, preparation_scopes=(
-                *mutable, digest_assemble.count_scope(date), digest_assemble.grouping_scope(date),
+                *mutable,
+                digest_assemble.count_scope(date),
+                digest_assemble.grouping_scope(date),
+                digest_assemble.top_stories_scope(date),
             )
         )
         rebuild = digest_assemble.preparation(

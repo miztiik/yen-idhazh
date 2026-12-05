@@ -56,8 +56,12 @@ When `assemble.top_stories_api.enabled` is true, `stage_assemble` sends the
 day's placed items, cluster signals from `assemble.group_same_story`, active
 watchlist entries and selection policy to the local TypeScript service
 (`services/top-stories`, bound to `listeners.assembly` in
-`config/hono-server.json`). The score is a weighted sum of what the story is
-worth, multiplied by what its age has done to that.
+`config/hono-server.json`). Each assemble run that selects leads records one
+`SelectedTopStoryRow` per lead (keyed by `(date, run_id, position)`, with zero
+rows on zero-lead runs and no untrusted prose) under
+`state/raw/top-stories/selected-top-stories/`
+([state-ledgers.md](../contracts/state-ledgers.md)). The score is a weighted
+sum of what the story is worth, multiplied by what its age has done to that.
 
 | Term | Knob | Ships at | What it is |
 | --- | --- | ---: | --- |
