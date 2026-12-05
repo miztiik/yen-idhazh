@@ -15,7 +15,8 @@ export const itemCostQuery = {
 
 export const callEndingQuery = {
 	name: 'callEndingQuery', ledger: 'item-health',
-	columns: ['date', 'summary_finish_reason', 'label_finish_reason'],
+	columns: ['date', 'summary_finish_reason', 'label_finish_reason', 'run_id', 'item_id', 'source_id',
+		'item_ended_at', 'item_total_ms', 'source_words'],
 	span: 'window'
 } as const satisfies PanelQuery;
 
@@ -27,8 +28,8 @@ export const faithfulnessQuery = {
 
 export const scoreCostQuery = {
 	name: 'scoreCostQuery', ledger: 'summary-quality-evals',
-	columns: ['date', 'score_ms'],
-	span: 'window'
+	columns: ['date', 'scored_at', 'summary_words', 'score_ms'],
+	span: 'window', previousFiledDay: true
 } as const satisfies PanelQuery;
 
 export const summaryLengthQuery = {

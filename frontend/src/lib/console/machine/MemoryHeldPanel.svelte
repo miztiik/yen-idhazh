@@ -15,33 +15,40 @@
 	 * server and reclaimable by the kernel at the same time.
 	 */
 	import Panel from '$lib/components/Panel.svelte';
-	import { memoryHeldWithin, type MemoryHeldRecord } from '$lib/console/machine/memory-held';
-	import { countDays, nameSpan, openWithSpan } from '$lib/console/span-words';
+	import { memoryHeld, memoryHeldWithin } from '$lib/console/machine/memory-held';
 	import { useNumberFormat } from '$lib/number-format-context';
 	import { formatNumber } from '$lib/number-format';
 	import { SERIES_TOKENS } from '$lib/console/series-tokens';
 	import { factsOf } from '$lib/charts/readout';
 	import { hoverReadout } from '$lib/charts/readout-hover';
+	import type { ChartConfig } from '$lib/server/config';
+	import type { Row } from '$lib/data/ledger';
+	import type { Range } from '../queries/window';
+	import { daysInWindow } from '$lib/charts/viewport';
+	import { textRows } from './records';
+	import { dailyMemoryHeld } from './memory-history';
+	import MemoryHistory from './MemoryHistory.svelte';
 
-	let {
-		record,
-		start,
-		end,
-		days
-	}: {
-		record: MemoryHeldRecord;
-		start: string;
-		end: string;
-		days: number;
-	} = $props();
+	let { rows, range, chart }: { rows: readonly Row[]; range: Range; chart: ChartConfig } = $props();
 	const numberFormat = useNumberFormat();
+	let opened = $state(false);
+	let picked = $state<string | null>(null);
+	const history = $derived(dailyMemoryHeld(rows, daysInWindow({ start: range.from, end: range.to })));
+	const sample = $derived(history.find(({ date }) => date === picked)?.max ?? null);
+	const end = $derived(sample === null ? range.to : String(sample.row.date));
+	const record = $derived(memoryHeld(textRows(sample === null ? rows.filter(({ date }) => date === end) : [sample.row]), numberFormat));
+	function inspect(date: string) {
+		if (!history.some((day) => day.date === date && day.max !== null)) return;
+		picked = date;
+		opened = true;
+	}
 	const paint = {
 		free: SERIES_TOKENS['free-memory'], held: SERIES_TOKENS['held-memory'],
 		server: SERIES_TOKENS['model-server-memory'], worker: SERIES_TOKENS['worker-memory'],
 		rest: SERIES_TOKENS['other-memory']
 	};
 
-	const view = $derived(memoryHeldWithin(record, start, end));
+	const view = $derived(memoryHeldWithin(record, end, end));
 	const latest = $derived(view.days.at(-1));
 	const readings = $derived(view.days.map((day) => factsOf(`${day.date} UTC`, [
 		{ label: 'Article', value: day.itemId },
@@ -64,31 +71,27 @@
 	heading="h3"
 	id="memory-held"
 	title="What is holding the machine's memory"
-	note="The two parts of the bar add up to the machine and the two brackets under it do not, which is why they are drawn overlapping rather than side by side - {days ===
-	1
-		? `one bar for the tightest moment of ${nameSpan(days)}`
-		: `one bar for the tightest moment of each day, over ${nameSpan(days)}`}."
 	wide
 >
+	<MemoryHistory days={history} {chart} picked={sample === null ? null : picked} onPick={inspect} />
+	<details bind:open={opened} data-memory-snapshot
+		data-window-exempt={sample === null ? 'newest-run' : undefined}>
+	<summary>{sample === null ? 'Tightest recorded snapshot on the newest day' : `Maximum held on ${picked} UTC`}</summary>
+	{#if sample !== null}
+		<p>Run {sample.row.run_id ?? 'not recorded'}, attempt {sample.row.attempt ?? 'not recorded'}, shard {sample.row.machine_shard ?? 'not recorded'}.
+			<button type="button" onclick={() => { picked = null; }}>Show newest-day snapshot</button>
+		</p>
+	{/if}
+	<p>The bar partitions memory; the resident-set brackets underneath overlap and cannot be added.</p>
 	<p class="lede" data-lede
 		data-model-rule-name="machine-memory-held"
 		data-model-rule="no" data-model-rule-none="This is one day's memory partition, not a comparison between days.">
 		{serverShare === null ? 'The model server did not record its memory bound.'
-			: `At most ${formatNumber(serverShare, numberFormat, { si: false })} percent of the machine's memory was resident in the model server at the tightest recorded moment.`}
+			: `At most ${formatNumber(serverShare, numberFormat, { si: false })} percent of the machine's memory was resident in the model server at this recorded moment.`}
 	</p>
 	<p data-comparison="The model server's memory against everything else">The model server's memory against everything else.</p>
 	{#if view.empty}
-		<p class="empty" data-machine-panel-empty="memory-held">
-			{#if record.firstDate === null}
-				No day this ledger holds recorded what the machine itself had, so there is nothing to
-				split up. Read over {countDays(record.daysRead)}.
-			{:else}
-				{days === 1
-					? `${openWithSpan(days)} did not record what the machine itself had.`
-					: `No day in ${nameSpan(days)} recorded what the machine itself had.`}
-				The reading begins on {record.firstDate}.
-			{/if}
-		</p>
+		<p class="empty" data-machine-panel-empty="memory-held">No machine memory breakdown was recorded for this snapshot.</p>
 	{:else}
 		<ul
 			class="days"
@@ -103,7 +106,7 @@
 					<p class="when">
 						<time datetime={day.date}>{day.date}</time>
 						<span class="inline-quiet">
-							at its tightest moment, in
+							{sample === null ? 'at its tightest moment, in' : 'at the selected article end, in'}
 							<span data-memory-item={day.itemId}>{day.itemId}</span>, on a
 							{day.totalFigure} machine
 						</span>
@@ -210,21 +213,9 @@
 		</ul>
 
 		<p class="reads" data-memory-shapes="{view.fourShape}/{view.twoShape}">
-			{#if view.fourShape > 0 && view.twoShape > 0}
-				{view.fourShape} of these days split the held part into what each process holds on its own;
-				the other {view.twoShape} draw one held part, because the run that wrote them recorded no
-				such reading.
-			{:else if view.fourShape > 0}
-				{days === 1
-					? `${openWithSpan(days)} splits the held part into what each process holds on its own.`
-					: 'Every day here splits the held part into what each process holds on its own.'}
-			{:else if days === 1}
-				{openWithSpan(days)} draws one held part rather than splitting it, because no run that wrote
-				the day recorded what each process holds on its own.
-			{:else}
-				Every day here draws one held part rather than splitting it, because no run that wrote
-				these days recorded what each process holds on its own.
-			{/if}
+			{view.fourShape > 0
+				? 'This snapshot records what each process holds on its own.'
+				: 'This snapshot records total held memory, not what each process holds on its own.'}
 		</p>
 
 		<p class="reads">
@@ -234,18 +225,13 @@
 			and neither may be added to a part of the bar.
 		</p>
 
-		<!-- With one day of ledger there is no day before the reading began, and
-		     the bar already shows the reading, so the line says nothing then. -->
-		{#if record.firstDate !== null && record.daysRead > 1}
-			<p class="reads" data-memory-begins={record.firstDate}>
-				The machine's own reading begins on {record.firstDate}, over {countDays(record.daysRead)} of
-				ledger; a day before it draws no bar rather than an empty one.
-			</p>
-		{/if}
 	{/if}
+	</details>
 </Panel>
 
 <style>
+	details { margin-block: var(--space-3); }
+	summary { cursor: pointer; }
 	.lede { font-size: var(--text-xl); font-weight: 600; line-height: var(--leading-tight); }
 	.empty,
 	.reads,

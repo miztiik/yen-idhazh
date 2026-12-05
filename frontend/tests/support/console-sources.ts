@@ -29,7 +29,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'theme.ts', 'viewport.ts'
 	],
 	'src/lib/charts/d3': [
-		'axis.ts', 'DateSeries.svelte', 'DateTileGrid.svelte', 'dateSeries.ts', 'DiagnosticGrid.svelte', 'diagnosticGrid.ts', 'Distribution.svelte', 'distribution.ts', 'drawSliceDistribution.ts',
+		'axis.ts', 'CutoffBubbles.svelte', 'cutoffBubbles.ts', 'DateSeries.svelte', 'DateTileGrid.svelte', 'dateSeries.ts', 'DiagnosticGrid.svelte', 'diagnosticGrid.ts', 'Distribution.svelte', 'distribution.ts', 'drawSliceDistribution.ts',
 		'empty.ts', 'EmptyState.svelte', 'Flow.svelte', 'flow.ts', 'model-rule.ts', 'motion.ts', 'ordered-colour.ts',
 		'overlapTimeline.ts', 'paired.ts', 'PairedScatter.svelte', 'pairedScatter.ts',
 		'PartsOfOne.svelte', 'partsOfOne.ts', 'PrecisionRecall.svelte', 'precisionRecall.ts', 'rankedList.ts',
@@ -57,17 +57,17 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'judge-canaries.ts', 'judge-cutoff-evidence.ts', 'judge-draw.ts', 'judge-metric-trends.ts', 'judge-observations.ts', 'judge-pair-evidence.ts',
 		'judge-trial-read.svelte.ts', 'model-cards.ts', 'paint-slots.ts',
 		'query-state.ts', 'rates.ts', 'recording.ts', 'RecordNotes.svelte', 'route-console.ts', 'run-square.ts', 'series-tokens.ts', 'source-notes.ts',
-		'settings-moved.ts', 'span-words.ts', 'TimeCost.svelte', 'waiting.ts', 'window-coverage.ts', 'window-preference.ts', 'window-slot.ts'
+		'settings-moved.ts', 'span-words.ts', 'TimeCost.svelte', 'TimingHeatmap.svelte', 'timing-heatmap.ts', 'waiting.ts', 'window-coverage.ts', 'window-preference.ts', 'window-slot.ts'
 	],
 	'src/lib/console/queries': ['judgement.ts', 'machine.ts', 'model.ts', 'operations.ts', 'pipelines.ts', 'queue-wait.ts', 'shared.ts', 'voices.ts', 'window.ts'],
 	'src/lib/console/pipelines': [
 		'ArticleAge.svelte', 'AtAGlance.svelte', 'ChartDrawing.svelte', 'ChartTypeHistory.svelte',
 		'FailureMix.svelte', 'ItemTimeSplit.svelte', 'QueueWaitDetails.svelte', 'QueueWaitHistory.svelte', 'RunHealth.svelte',
-		'RunTimeline.svelte', 'SlowestArticles.svelte', 'SiteCostPerItem.svelte', 'TailTrendPanel.svelte', 'StageTimings.svelte',
+		'RunTimeline.svelte', 'ShardRates.svelte', 'SlowestArticles.svelte', 'SiteCostPerItem.svelte', 'TailTrendPanel.svelte', 'StageTimings.svelte',
 		'VisualRefusals.svelte',
 		'article-age.ts', 'article-clocks.ts', 'at-a-glance.ts', 'attempt-notes.ts', 'chart-drawing.ts', 'drawing-flow.ts', 'failure-mix.ts',
 		'item-time-split.ts', 'query-groups.ts', 'queue-wait.ts', 'record-window.ts', 'run-health.ts', 'slowest-articles.ts',
-		'run-timeline.ts', 'site-cost-per-item.ts', 'stage-timings.ts', 'visual-attempts.ts', 'visual-refusals.ts'
+		'run-timeline.ts', 'shard-rates.ts', 'site-cost-per-item.ts', 'stage-timings.ts', 'visual-attempts.ts', 'visual-refusals.ts'
 	],
 	'src/lib/console/operations': [
 		'GardenerActivity.svelte', 'GardenerTaskReports.svelte', 'LiveTelemetryPanel.svelte', 'OutcomeSwatch.svelte', 'PagesPublicationPanel.svelte',
@@ -76,7 +76,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/lib/console/model': [
 		'rows.ts', 'call-ending.ts', 'faithfulness.ts', 'summary-length.ts',
 		'model-throughput.ts', 'model-rule.ts', 'cost.ts', 'item-cost.ts', 'ItemCost.svelte', 'Query.svelte', 'Series.svelte',
-		'CallCutoffs.svelte', 'Cards.svelte', 'cards.ts', 'Panels.svelte', 'panels.ts', 'slice.ts', 'work.ts',
+		'CallCutoffs.svelte', 'CutoffDetail.svelte', 'cutoff-detail.ts', 'Cards.svelte', 'cards.ts', 'Panels.svelte', 'panels.ts', 'slice.ts', 'work.ts',
 		'story-grouping.ts', 'StoryGrouping.svelte'
 	],
 	'src/lib/console/voices': [
@@ -97,7 +97,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/lib/console/machine': [
 		'article-cost.ts', 'ArticleCostPanel.svelte', 'FleetDots.svelte',
 		'MachineCharts.svelte', 'RecordFrame.svelte', 'counters.ts', 'host-types.ts', 'records.ts', 'memory-held.ts',
-		'MemoryHeldPanel.svelte', 'PlatformMixPanel.svelte', 'prompt-reuse.ts', 'PromptReusePanel.svelte',
+		'MemoryHeldPanel.svelte', 'MemoryHistory.svelte', 'memory-history.ts', 'PlatformMixPanel.svelte', 'prompt-reuse.ts', 'PromptReusePanel.svelte',
 		'query-groups.ts', 'refused-runs.ts', 'run-axis.ts', 'ReadWritePanel.svelte', 'SlowerOnSameWork.svelte', 'slower-on-same-work.ts'
 	],
 	'src/lib/data': [

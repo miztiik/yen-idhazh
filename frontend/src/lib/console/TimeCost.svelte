@@ -1,22 +1,31 @@
 <script lang="ts">
-	import type { Row } from '../data/ledger';
+	import type { Row, SliceResult, LedgerReach } from '../data/ledger';
 	import type { Range } from './queries/window';
 	import type { ChartConfig } from '../server/config';
+	import type { ModelRule } from '../charts/d3/model-rule';
 	import TimeHistogram from '../components/TimeHistogram.svelte';
+	import TimingHeatmap from './TimingHeatmap.svelte';
 	import { cost } from './model/cost';
 	import { grouped as formatGrouped } from '../charts/series';
 	import { useNumberFormat } from '../number-format-context';
 	import { formatNumber } from '../number-format';
 	import { nameSpan } from './span-words';
 
-	let { id, rows, range, chart }: {
+	let { id, rows, range, chart, rule, minimum, cuts, answer }: {
 		id: 'write-cost' | 'score-cost'; rows: readonly Row[]; range: Range; chart: ChartConfig;
+		rule: ModelRule; minimum: number; cuts?: readonly number[];
+		answer?: SliceResult | LedgerReach | 'pending';
 	} = $props();
 	const numberFormat = useNumberFormat();
 	const grouped = (value: number) => formatGrouped(value, numberFormat);
-	const times = $derived(cost(rows, id === 'write-cost' ? 'summarize_ms' : 'score_ms'));
+	const times = $derived(cost(rows.filter(({ date }) =>
+		typeof date === 'string' && date >= range.from && date <= range.to),
+		id === 'write-cost' ? 'summarize_ms' : 'score_ms'));
 </script>
 
+<TimingHeatmap {id} {rows} {range} {chart} {rule} {minimum} {cuts} {answer} />
+<details>
+<summary>Distribution in this window</summary>
 <p data-lede class="lede">{times.times === null ? 'not measured' : formatNumber(times.times.median / 1000, numberFormat, { si: false })} median seconds</p>
 <p data-comparison="each time band's count against the share done by then">Each time band's count against the share done by then.</p>
 {#if times.times !== null}
@@ -34,7 +43,10 @@
 	{times.untimed} rows had no measured clock.
 	{#if id === 'score-cost'}The checker runs after the model has finished; this clock is not part of the model's writing time.{/if}
 </p>
+</details>
 
 <style>
 	.lede { font-size: var(--text-xl); line-height: var(--leading-xl); font-weight: var(--console-value-weight); }
+	details { margin-block: var(--space-3); }
+	summary { cursor: pointer; }
 </style>

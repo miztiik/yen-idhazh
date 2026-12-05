@@ -20,8 +20,8 @@ export const titles: Readonly<Record<string, string>> = {
 	'merged-stories': 'Story groups in the digest'
 };
 export function modelRuleFor(id: string, shell: ConsoleShell, range: Range) {
-	if (['item-cost', 'score-cost'].includes(id)) {
-		return { declined: 'One ranking or distribution pools the window and has no dated change position.' } as const;
+	if (id === 'item-cost') {
+		return { declined: 'One ranking pools the window and has no dated change position.' } as const;
 	}
-	return settingsRules(shell, range, id === 'faithfulness' ? 'score' : 'none', 'the saved part of this window');
+	return settingsRules(shell, range, id === 'faithfulness' || id === 'score-cost' ? 'score' : 'none', 'the saved part of this window');
 }
