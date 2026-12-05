@@ -30,6 +30,8 @@ from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
 from idhazh.stages.common import _load_day
 
+pytestmark = pytest.mark.usefixtures("live_top_stories_api")
+
 
 def full_plan() -> RunPlan:
     return RunPlan.from_json(read_text(CONTRACT_FIXTURES_DIR / "run-plan" / "one-day.json"))

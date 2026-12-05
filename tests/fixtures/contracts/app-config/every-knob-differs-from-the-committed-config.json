@@ -13,7 +13,12 @@
       "veto_full_ceiling": 0.95,
       "veto_title_below": 0.52
     },
-    "same_story_window_hours": 18.0
+    "same_story_window_hours": 18.0,
+    "top_stories_api": {
+      "enabled": false,
+      "max_response_bytes": 262144,
+      "request_timeout_seconds": 5.0
+    }
   },
   "assist": {
     "archive_search_months": 2,
@@ -394,7 +399,11 @@
     "items_per_topic": 5,
     "lead_also_covered_weight": 0.05,
     "lead_cluster_floor": 2,
+    "lead_cluster_min_summary_words": 12,
     "lead_max_yesterday": 0,
+    "lead_multi_outlet_cap": 1.2,
+    "lead_multi_outlet_floor": 4,
+    "lead_multi_outlet_weight": 0.35,
     "lead_rank_weight": 0.8,
     "lead_shared_subject_weight": 0.15,
     "leading_min": 2,

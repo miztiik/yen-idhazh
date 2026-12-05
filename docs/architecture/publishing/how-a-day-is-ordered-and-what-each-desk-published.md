@@ -1,6 +1,6 @@
 # How a day is ordered, and what each desk published
 
-**Last Updated**: 2026-12-02
+**Last Updated**: 2026-12-05
 
 Two orders run over one day and they answer different questions: the stream is
 every story in the order each run added it, and the leading block is the day's
@@ -24,11 +24,11 @@ flowchart TD
     signals["source tier, feed weight, feed reliability,<br/>carriage, watchlist, lens, age"] --> rank["rank.score<br/>writes rank_score, once, and never again"]
   end
   subgraph assemble["assemble - after each scheduled read"]
-    rank --> fold["collapse_same_story<br/>agglomerative guarded-centroid clustering<br/>with veto, headline rule, and ephemeral title vectors"]
+    rank --> fold["group_same_story<br/>agglomerative guarded-centroid clustering<br/>with lead-eligible anchors and cluster signals"]
     fold --> stream["placement.place<br/>orders inside what each run added,<br/>then the desk rules and the head frame"]
-    fold --> lead["leading_stories<br/>a weighted score across the WHOLE day"]
+    fold --> lead["services/top-stories (loopback)<br/>weighted score across the WHOLE day"]
     subject["a subject several sources named"] --> lead
-    covered["how many other sources<br/>carried the story"] --> lead
+    covered["distinct faithful outlets<br/>in today's story cluster"] --> lead
     age["how old the story is NOW"] --> lead
   end
   stream --> page["the published day"]
@@ -52,14 +52,19 @@ in an earlier run is ever weighed against one found in a later run.
 
 ### The weighted score that chooses the leading block
 
-`assemble.LeadCandidate.score` is the whole of it: a weighted sum of what the
-story is worth, multiplied by what its age has done to that.
+When `assemble.top_stories_api.enabled` is true, `stage_assemble` sends the
+day's placed items, cluster signals from `assemble.group_same_story`, active
+watchlist entries and selection policy to the local TypeScript service
+(`services/top-stories`, bound to `listeners.assembly` in
+`config/hono-server.json`). The score is a weighted sum of what the story is
+worth, multiplied by what its age has done to that.
 
 | Term | Knob | Ships at | What it is |
 | --- | --- | ---: | --- |
 | Plan-time score | `ui.lead_rank_weight` | 1.0 | `rank_score`, the number every story in the day carries |
-| A shared subject | `ui.lead_shared_subject_weight` | 0.2 | A flat step where distinct feeds reach `ui.lead_cluster_floor` and at least one story is a report; see the [shared-subject rule](../sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories) |
-| Other sources carrying it | `ui.lead_also_covered_weight` | 0.0 | `also_covered_by`, per other source. Null scores 0 |
+| A shared subject | `ui.lead_shared_subject_weight` | 0.2 | A flat step where distinct feeds reach `ui.lead_cluster_floor`; see the [shared-subject rule](../sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories) |
+| Multi-outlet cluster prominence | `ui.lead_multi_outlet_floor`, `ui.lead_multi_outlet_weight`, `ui.lead_multi_outlet_cap` | 3, 0.5, 1.5 | Sublinear capped bonus `min(cap, weight * log1p(faithful_outlets_today - floor + 1))` when `faithful_outlets_today >= floor` and the cluster clears the boilerplate guard (`ui.lead_cluster_min_summary_words`, default 10) |
+| Legacy linear coverage count | `ui.lead_also_covered_weight` | 0.0 | Retained at 0.0 for the fallback path when `assemble.top_stories_api.enabled` is false |
 | Age, at the hour it was chosen | `placement.freshness_offset_hours`, `placement.freshness_scale_hours`, `placement.freshness_decay_at_scale` | 6.0, 24.0, 0.5 | A multiplier from 1.0 down. [placement.md](../../concepts/placement.md) owns the curve |
 
 **The weights do not have to sum to anything, unlike `same_story`'s.** That
@@ -72,19 +77,15 @@ term, a fresh but worthless story would outrank a strong one at some age, which
 is the single failure this ordering exists to refuse. As a multiplier it keeps
 the shape of how good a story is and moves only where that sits in time.
 
-**`ui.lead_also_covered_weight` ships at zero, and that is the honest reading of
-what the pass can support.** At today's recall the count is 0 on most genuinely
-multi-source stories, so a weight on it would reward the pass for having found a
-group rather than the story for having been carried. The term is computed and
-logged from the day it lands; what turns it on is a measured recall for the
-same-story pass that the maintainer accepts, and that measurement is the labelling
-study. Until then there is no number here a person could defend.
-
-**It landed changing no published block, and that is what the shipped weights
-are for.** All the weight is on `rank_score` and the shared-subject step keeps
-the value it already had, so the sum is arithmetically what the block scored
-before it was a sum. A test sets the two new weights to zero and asserts the
-order is the plan-time order.
+**`ui.lead_multi_outlet_weight` ships at 0.5 with floor 3 and cap 1.5.**
+Calibrated 2026-12-05 on a local Windows development machine over the 14
+committed digests from 2026-11-22 through 2026-12-05 (70 lead slots): against
+the `0.0` baseline, multi-outlet clusters of at least 3 faithful outlets in Top
+stories rose from 7 of 88 to 33 of 88 (+26), and clusters of at least 4 outlets
+rose from 2 of 49 to 22 of 49 (+20), while keeping 70 of 70 real reasons, zero
+boilerplate false positives, and zero boost on two-outlet wire pairs. Setting
+`assemble.top_stories_api.enabled` to false or `ui.lead_multi_outlet_weight` to
+0.0 reverts scoring without code changes.
 
 ## A topic says why it ran what it ran
 
@@ -174,7 +175,7 @@ The copy, its three clauses and where the threshold lives are in
 | Reading a clock in the stream's own order | The same day placed again at a later hour would re-order a block somebody has already read. Only the leading block reads one, because it is the only order taken across the whole day. |
 | Age as one more weighted term in the leading score | A fresh but worthless story would outrank a strong one at some age, which is the single failure this ordering exists to refuse. As a multiplier it keeps the shape of how good a story is and moves only where that sits in time. |
 | A sum rule over the leading block's weights | That score is only ever compared against another candidate's, never against a floor, so a sum rule would be ceremony. `same_story`'s weights need one because its score meets a floor. |
-| Turning on `ui.lead_also_covered_weight` today | At today's recall the count is 0 on most genuinely multi-source stories, so a weight on it would reward the pass for having found a group rather than the story for having been carried. |
+| Uncapped linear `ui.lead_also_covered_weight` | An uncapped linear bonus on raw `also_covered_by` rewards two-outlet wire noise and lets mega-clusters drown out freshness and rank. Replaced by the floored, sublinear, capped `multi_outlet_term` over faithful outlets. |
 | Adding a day's runs together for `considered`, `too_old` or `below_feed_floor` | A later run drops what the day has already published before it counts anything, so it sees a smaller pool of the same stories - and adding the runs would print a number the feeds never offered. |
 | A pill for a desk with a `desk_count` of 0 | A pill is a way in, and one leading to an empty room is a dead end. |
 

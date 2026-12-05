@@ -1039,6 +1039,20 @@ def test_a_leading_block_that_could_never_draw_is_refused() -> None:
         UiConfig(leading_stories=3, leading_per_desk=4)
 
 
+def test_legacy_config_without_top_stories_api_or_multi_outlet_knobs_uses_defaults() -> None:
+    legacy = AppConfig.model_validate({
+        "version": "2026-12-03",
+        "models_file": "models/test.json",
+    })
+    assert legacy.assemble.top_stories_api.enabled is False
+    assert legacy.assemble.top_stories_api.request_timeout_seconds == 10.0
+    assert legacy.assemble.top_stories_api.max_response_bytes == 1_048_576
+    assert legacy.ui.lead_multi_outlet_floor == 3
+    assert legacy.ui.lead_multi_outlet_weight == 0.0
+    assert legacy.ui.lead_multi_outlet_cap == 1.5
+    assert legacy.ui.lead_cluster_min_summary_words == 10
+
+
 
 
 def test_historical_copying_config_preserves_only_the_corpus_length_cutoff() -> None:

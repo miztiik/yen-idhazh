@@ -9,6 +9,7 @@ from pathlib import Path
 import origin_template
 import pytest
 from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
+from support.top_stories_service import TopStoriesServer
 
 from idhazh.contracts.article import Article
 from idhazh.contracts.digest_day import DigestDay
@@ -54,6 +55,22 @@ def isolate_committed_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 def isolate_run_attempt(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the hosting CI attempt out of tests unless they select another."""
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+
+
+@pytest.fixture(scope="session")
+def top_stories_server() -> Iterator[TopStoriesServer]:
+    """One real loopback TypeScript Top stories listener per pytest worker when requested."""
+    with TopStoriesServer() as server:
+        yield server
+
+
+@pytest.fixture
+def live_top_stories_api(
+    top_stories_server: TopStoriesServer, monkeypatch: pytest.MonkeyPatch
+) -> str:
+    """Point `stage_assemble` at this worker's real loopback Top stories listener."""
+    monkeypatch.setattr(common, "TOP_STORIES_ORIGIN", top_stories_server.origin)
+    return top_stories_server.origin
 
 
 @pytest.fixture

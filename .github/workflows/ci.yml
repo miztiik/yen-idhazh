@@ -73,6 +73,9 @@ jobs:
         with:
           publication_runtime_ready: 'true'
 
+      - name: Install Top stories API for Python tests
+        run: bun install --frozen-lockfile --cwd services/top-stories
+
       - name: Python checks and tests
         run: |
           pip install -e ".[dev]"

@@ -700,6 +700,11 @@ jobs:
           merge-multiple: true
           path: backend/var/run/${{ needs.plan.outputs.date }}/items/
 
+      - name: Install Top stories API
+        run: |
+          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd services/top-stories
+
       - name: Assemble and publish
         run: |
           set -euo pipefail
@@ -708,7 +713,9 @@ jobs:
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
             --runner ubuntu-latest)
-          python backend/utilities/digest_publish.py measure "${TASK[@]}"
+          bun run --no-install services/top-stories/src/run-top-stories-task.ts \
+            "${{ github.run_id }}" "${{ github.run_attempt }}" -- \
+            python backend/utilities/digest_publish.py measure "${TASK[@]}"
 
 
       - name: Harvest the training corpus
@@ -753,6 +760,8 @@ jobs:
         env:
           COMMIT_MESSAGE: "digest: ${{ needs.plan.outputs.date }}"
         run: >-
+          bun run --no-install services/top-stories/src/run-top-stories-task.ts
+          "${{ github.run_id }}" "${{ github.run_attempt }}" --
           python backend/utilities/digest_publish.py assemble
           --date "${{ needs.plan.outputs.date }}"
           --execution "${{ github.run_id }}" --commit "${{ github.sha }}"

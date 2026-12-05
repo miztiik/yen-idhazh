@@ -13,7 +13,12 @@
       "veto_full_ceiling": 0.88,
       "veto_title_below": 0.55
     },
-    "same_story_window_hours": 36.0
+    "same_story_window_hours": 36.0,
+    "top_stories_api": {
+      "enabled": true,
+      "max_response_bytes": 1048576,
+      "request_timeout_seconds": 10.0
+    }
   },
   "assist": {
     "max_tokens": 256,
@@ -390,7 +395,11 @@
     "archive_page_size": 25,
     "lead_also_covered_weight": 0.0,
     "lead_cluster_floor": 3,
+    "lead_cluster_min_summary_words": 10,
     "lead_max_yesterday": 1,
+    "lead_multi_outlet_cap": 1.5,
+    "lead_multi_outlet_floor": 3,
+    "lead_multi_outlet_weight": 0.5,
     "lead_rank_weight": 1.0,
     "lead_shared_subject_weight": 0.2,
     "leading_min": 3,
@@ -410,7 +419,7 @@
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark"
   },
-  "version": "2026-12-03",
+  "version": "2026-12-05",
   "visuals": {
     "asset_base_url": "",
     "downgrade_enabled": false,

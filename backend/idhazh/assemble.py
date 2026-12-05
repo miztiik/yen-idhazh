@@ -424,6 +424,14 @@ def _median(values: list[float]) -> float:
     return (ordered[mid - 1] + ordered[mid]) / 2.0
 
 
+def _median_int(values: Sequence[int]) -> int:
+    ordered = sorted(values)
+    mid = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[mid]
+    return (ordered[mid - 1] + ordered[mid]) // 2
+
+
 def _strength_order(item: DigestItem) -> tuple[float, float, int, str]:
     """Strongest first, and settled where nothing separates two items.
 
@@ -439,6 +447,22 @@ def _strength_order(item: DigestItem) -> tuple[float, float, int, str]:
         item.introduced_by_run,
         item.item_id,
     )
+
+
+def _anchor_order(item: DigestItem) -> tuple[int, float, float, int, str]:
+    """Prefer lead-eligible tellings as today's cluster anchor, then strongest first.
+
+    A low-confidence, truncated, non-feed-timed or placeholder telling must not
+    anchor a multi-outlet cluster ahead of a lead-eligible telling and hide the
+    story from Top stories.
+    """
+    eligible = (
+        item.band in _LEAD_BANDS
+        and not item.truncated
+        and item.time_source is TimeSource.FEED
+        and _has_readable_text(item)
+    )
+    return (0 if eligible else 1, *_strength_order(item))
 
 
 #: Everything that is not a letter, a digit or an underscore, in any script.
@@ -1194,6 +1218,232 @@ def cross_source_pairs(
         )
 
 
+@dataclass(frozen=True, slots=True)
+class StoryClusterSummary:
+    """Today's cluster signal computed from agglomerative same-story grouping."""
+
+    anchor_item_id: str
+    member_item_ids: tuple[str, ...]
+    faithful_outlets_today: int
+    total_outlets_today: int
+    earlier_outlets_36h: int
+    centroid_mean_cosine: float | None
+    centroid_min_cosine: float | None
+    unique_summary_count: int
+    median_summary_words: int
+
+
+def _today_centroid_cosines(
+    mine: Sequence[str], day: _DayScoring
+) -> tuple[float | None, float | None]:
+    vectors = [day.unit_vectors[member] for member in mine if member in day.unit_vectors]
+    if len(vectors) < 2:
+        return None, None
+    dims = len(vectors[0])
+    centroid_sum = array("d", (sum(vector[index] for vector in vectors) for index in range(dims)))
+    norm = math.sqrt(sum(value * value for value in centroid_sum))
+    if norm <= 0.0:
+        return None, None
+    centroid = array("d", (value / norm for value in centroid_sum))
+    cosines = [max(-1.0, min(1.0, _cosine_unit(vector, centroid))) for vector in vectors]
+    return sum(cosines) / len(cosines), min(cosines)
+
+
+def group_same_story(
+    items: Sequence[DigestItem],
+    embeddings: DigestEmbeddings | None,
+    *,
+    same_story: SameStoryConfig | None = None,
+    group_identical_titles: bool = GROUP_IDENTICAL_TITLES,
+    window_hours: float = 0.0,
+    earlier: Sequence[EarlierDay] = (),
+    title_vectors: Mapping[str, Sequence[float]] | None = None,
+) -> tuple[list[DigestItem], list[StoryClusterSummary]]:
+    """Group the day on what it already carries and emit today's cluster signals.
+
+    Returns the stamped items alongside one `StoryClusterSummary` per cluster
+    that contains at least one of today's vectorized items. `collapse_same_story`
+    wraps this for callers that only need the stamped items.
+    """
+    knobs = same_story or SameStoryConfig()
+    today = {item.item_id for item in items}
+    day = _day_scoring(
+        items,
+        embeddings,
+        same_story=knobs,
+        group_identical_titles=group_identical_titles,
+        window_hours=window_hours,
+        earlier=earlier,
+        title_vectors=title_vectors,
+    )
+    if day is None:
+        return list(items), []
+    by_id, day_of = day.by_id, day.day_of
+
+    today_ids = [item.item_id for item in items if item.item_id in day.vectors]
+    earlier_ids = sorted(day.earlier)
+    candidate_floor = (
+        knobs.relax_member_min
+        if knobs.use_title_vectors and day.title_unit_vectors
+        else knobs.guard_member_min
+    )
+
+    # Every eligible vectorized item (today and earlier within window) starts
+    # as a singleton cluster with its unit-vector spherical centroid.
+    active: dict[int, _Cluster] = {}
+    cid_of: dict[str, int] = {}
+    next_id = 0
+    for item_id in today_ids:
+        active[next_id] = _Cluster.singleton(item_id, day, is_today=True)
+        cid_of[item_id] = next_id
+        next_id += 1
+    for item_id in earlier_ids:
+        active[next_id] = _Cluster.singleton(item_id, day, is_today=False)
+        cid_of[item_id] = next_id
+        next_id += 1
+
+    # Build sparse candidate adjacency over pairs containing at least one today
+    # item where `_pair_terms` succeeds and reaches `candidate_floor` (or
+    # matches by reduced headline, which scores 1.0). Earlier-to-earlier pairs
+    # are never merged on their own and are computed lazily if a multi-item
+    # merge involving earlier stories needs them.
+    today_pairs: dict[tuple[str, str], _Terms] = {}
+    earlier_pairs: dict[tuple[str, str], _Terms | None] = {}
+    adj: dict[int, set[int]] = {cid: set() for cid in active}
+    heap: list[_MergeEntry] = []
+
+    def register_initial_pair(left_item: str, right_item: str) -> None:
+        terms = _pair_terms(left_item, right_item, day)
+        if terms is None or (not terms.headline and terms.score < candidate_floor):
+            return
+        key = (left_item, right_item) if left_item < right_item else (right_item, left_item)
+        today_pairs[key] = terms
+        left_cid, right_cid = cid_of[left_item], cid_of[right_item]
+        adj[left_cid].add(right_cid)
+        adj[right_cid].add(left_cid)
+        left_cluster, right_cluster = active[left_cid], active[right_cid]
+        score = _evaluate_merge(left_cluster, right_cluster, day, today_pairs, earlier_pairs)
+        if score is not None:
+            _push_merge(heap, score, left_cid, left_cluster, right_cid, right_cluster)
+
+    for index, left_item in enumerate(today_ids):
+        for right_item in today_ids[index + 1 :]:
+            register_initial_pair(left_item, right_item)
+        for earlier_item in earlier_ids:
+            register_initial_pair(left_item, earlier_item)
+
+    while heap:
+        _, _, _, left_id, right_id = heappop(heap)
+        if left_id not in active or right_id not in active:
+            continue
+        left_cluster = active.pop(left_id)
+        right_cluster = active.pop(right_id)
+        merged = left_cluster.merged_with(right_cluster)
+        merged_id = next_id
+        next_id += 1
+        active[merged_id] = merged
+
+        neighbors = (adj.pop(left_id, set()) | adj.pop(right_id, set())) - {left_id, right_id}
+        adj[merged_id] = neighbors
+        for neighbor_id in neighbors:
+            neighbor_adj = adj[neighbor_id]
+            neighbor_adj.discard(left_id)
+            neighbor_adj.discard(right_id)
+            neighbor_adj.add(merged_id)
+
+        for neighbor_id in neighbors:
+            neighbor_cluster = active[neighbor_id]
+            score = _evaluate_merge(merged, neighbor_cluster, day, today_pairs, earlier_pairs)
+            if score is not None:
+                _push_merge(heap, score, merged_id, merged, neighbor_id, neighbor_cluster)
+
+    # An earlier story nothing joined is not a cluster; it is yesterday's page.
+    # Sort today's members by `_anchor_order` so a lead-eligible telling anchors
+    # the cluster ahead of ineligible ones, and earlier members by strength.
+    clusters: list[tuple[list[str], list[str]]] = []
+    for cluster in active.values():
+        if not cluster.has_today:
+            continue
+        mine = sorted(
+            (member for member in cluster.members if member in today),
+            key=lambda member: _anchor_order(by_id[member]),
+        )
+        before = sorted(
+            (member for member in cluster.members if member not in today),
+            key=lambda member: _strength_order(by_id[member]),
+        )
+        clusters.append((mine, before))
+    clusters.sort(key=lambda pair: _strength_order(by_id[pair[0][0]]))
+    _log_groups([mine + before for mine, before in clusters], day)
+
+    keeper: dict[str, str | None] = {}
+    covered: dict[str, int] = {}
+    ran_earlier: dict[str, tuple[EarlierStory, ...]] = {}
+    summaries: list[StoryClusterSummary] = []
+    for mine, before in clusters:
+        outlets = {outlet_of(by_id[member]) for member in mine}
+        faithful_outlets = {
+            outlet_of(by_id[member])
+            for member in mine
+            if by_id[member].band in _LEAD_BANDS and _has_readable_text(by_id[member])
+        }
+        earlier_outlets = {outlet_of(by_id[other]) for other in before}
+        mean_cos, min_cos = _today_centroid_cosines(mine, day)
+        unique_summaries = {" ".join(by_id[member].summary.lower().split()) for member in mine}
+        summary_words = [len(by_id[member].summary.split()) for member in mine]
+        summaries.append(
+            StoryClusterSummary(
+                anchor_item_id=mine[0],
+                member_item_ids=tuple(mine),
+                faithful_outlets_today=len(faithful_outlets),
+                total_outlets_today=len(outlets),
+                earlier_outlets_36h=len(earlier_outlets),
+                centroid_mean_cosine=mean_cos,
+                centroid_min_cosine=min_cos,
+                unique_summary_count=len(unique_summaries),
+                median_summary_words=_median_int(summary_words),
+            )
+        )
+        for position, member in enumerate(mine):
+            # The anchor is this day's best eligible telling and never an earlier
+            # one. A card the page does not hold is a fold onto nothing.
+            mine_outlet = outlet_of(by_id[member])
+            keeper[member] = None if position == 0 else mine[0]
+            covered[member] = len(outlets - {mine_outlet})
+            seen: set[str] = set()
+            earlier_other: list[EarlierStory] = []
+            earlier_same: list[EarlierStory] = []
+            for other in before:
+                outlet = outlet_of(by_id[other])
+                if outlet in seen:
+                    continue
+                seen.add(outlet)
+                entry = EarlierStory(
+                    date=str(day_of[other]),
+                    item_id=other,
+                    source_name=by_id[other].source_name,
+                )
+                if outlet == mine_outlet:
+                    earlier_same.append(entry)
+                else:
+                    earlier_other.append(entry)
+            ran_earlier[member] = tuple((earlier_other + earlier_same)[:EARLIER_OUTLETS_MAX])
+
+    stamped = [
+        item
+        if item.item_id not in covered
+        else item.model_copy(
+            update={
+                "also_covered_by": covered[item.item_id],
+                "same_story_as": keeper[item.item_id],
+                "also_ran_earlier": ran_earlier[item.item_id],
+            }
+        )
+        for item in items
+    ]
+    return stamped, summaries
+
+
 def collapse_same_story(
     items: Sequence[DigestItem],
     embeddings: DigestEmbeddings | None,
@@ -1292,159 +1542,16 @@ def collapse_same_story(
     leave the reader with nothing to open. Two stories from earlier days are
     never grouped with each other.
     """
-    knobs = same_story or SameStoryConfig()
-    today = {item.item_id for item in items}
-    day = _day_scoring(
+    stamped, _ = group_same_story(
         items,
         embeddings,
-        same_story=knobs,
+        same_story=same_story,
         group_identical_titles=group_identical_titles,
         window_hours=window_hours,
         earlier=earlier,
         title_vectors=title_vectors,
     )
-    if day is None:
-        return list(items)
-    by_id, day_of = day.by_id, day.day_of
-
-    today_ids = [item.item_id for item in items if item.item_id in day.vectors]
-    earlier_ids = sorted(day.earlier)
-    candidate_floor = (
-        knobs.relax_member_min
-        if knobs.use_title_vectors and day.title_unit_vectors
-        else knobs.guard_member_min
-    )
-
-    # Every eligible vectorized item (today and earlier within window) starts
-    # as a singleton cluster with its unit-vector spherical centroid.
-    active: dict[int, _Cluster] = {}
-    cid_of: dict[str, int] = {}
-    next_id = 0
-    for item_id in today_ids:
-        active[next_id] = _Cluster.singleton(item_id, day, is_today=True)
-        cid_of[item_id] = next_id
-        next_id += 1
-    for item_id in earlier_ids:
-        active[next_id] = _Cluster.singleton(item_id, day, is_today=False)
-        cid_of[item_id] = next_id
-        next_id += 1
-
-    # Build sparse candidate adjacency over pairs containing at least one today
-    # item where `_pair_terms` succeeds and reaches `candidate_floor` (or
-    # matches by reduced headline, which scores 1.0). Earlier-to-earlier pairs
-    # are never merged on their own and are computed lazily if a multi-item
-    # merge involving earlier stories needs them.
-    today_pairs: dict[tuple[str, str], _Terms] = {}
-    earlier_pairs: dict[tuple[str, str], _Terms | None] = {}
-    adj: dict[int, set[int]] = {cid: set() for cid in active}
-    heap: list[_MergeEntry] = []
-
-    def register_initial_pair(left_item: str, right_item: str) -> None:
-        terms = _pair_terms(left_item, right_item, day)
-        if terms is None or (not terms.headline and terms.score < candidate_floor):
-            return
-        key = (left_item, right_item) if left_item < right_item else (right_item, left_item)
-        today_pairs[key] = terms
-        left_cid, right_cid = cid_of[left_item], cid_of[right_item]
-        adj[left_cid].add(right_cid)
-        adj[right_cid].add(left_cid)
-        left_cluster, right_cluster = active[left_cid], active[right_cid]
-        score = _evaluate_merge(left_cluster, right_cluster, day, today_pairs, earlier_pairs)
-        if score is not None:
-            _push_merge(heap, score, left_cid, left_cluster, right_cid, right_cluster)
-
-    for index, left_item in enumerate(today_ids):
-        for right_item in today_ids[index + 1 :]:
-            register_initial_pair(left_item, right_item)
-        for earlier_item in earlier_ids:
-            register_initial_pair(left_item, earlier_item)
-
-    while heap:
-        _, _, _, left_id, right_id = heappop(heap)
-        if left_id not in active or right_id not in active:
-            continue
-        left_cluster = active.pop(left_id)
-        right_cluster = active.pop(right_id)
-        merged = left_cluster.merged_with(right_cluster)
-        merged_id = next_id
-        next_id += 1
-        active[merged_id] = merged
-
-        neighbors = (adj.pop(left_id, set()) | adj.pop(right_id, set())) - {left_id, right_id}
-        adj[merged_id] = neighbors
-        for neighbor_id in neighbors:
-            neighbor_adj = adj[neighbor_id]
-            neighbor_adj.discard(left_id)
-            neighbor_adj.discard(right_id)
-            neighbor_adj.add(merged_id)
-
-        for neighbor_id in neighbors:
-            neighbor_cluster = active[neighbor_id]
-            score = _evaluate_merge(merged, neighbor_cluster, day, today_pairs, earlier_pairs)
-            if score is not None:
-                _push_merge(heap, score, merged_id, merged, neighbor_id, neighbor_cluster)
-
-    # An earlier story nothing joined is not a cluster; it is yesterday's page.
-    # Sort each cluster's today members and earlier members explicitly by
-    # `_strength_order` before selecting the anchor and slicing earlier names.
-    clusters: list[tuple[list[str], list[str]]] = []
-    for cluster in active.values():
-        if not cluster.has_today:
-            continue
-        mine = sorted(
-            (member for member in cluster.members if member in today),
-            key=lambda member: _strength_order(by_id[member]),
-        )
-        before = sorted(
-            (member for member in cluster.members if member not in today),
-            key=lambda member: _strength_order(by_id[member]),
-        )
-        clusters.append((mine, before))
-    clusters.sort(key=lambda pair: _strength_order(by_id[pair[0][0]]))
-    _log_groups([mine + before for mine, before in clusters], day)
-
-    keeper: dict[str, str | None] = {}
-    covered: dict[str, int] = {}
-    ran_earlier: dict[str, tuple[EarlierStory, ...]] = {}
-    for mine, before in clusters:
-        outlets = {outlet_of(by_id[member]) for member in mine}
-        for position, member in enumerate(mine):
-            # The anchor is this day's strongest telling and never an earlier
-            # one. A card the page does not hold is a fold onto nothing.
-            mine_outlet = outlet_of(by_id[member])
-            keeper[member] = None if position == 0 else mine[0]
-            covered[member] = len(outlets - {mine_outlet})
-            seen: set[str] = set()
-            earlier_other: list[EarlierStory] = []
-            earlier_same: list[EarlierStory] = []
-            for other in before:
-                outlet = outlet_of(by_id[other])
-                if outlet in seen:
-                    continue
-                seen.add(outlet)
-                entry = EarlierStory(
-                    date=str(day_of[other]),
-                    item_id=other,
-                    source_name=by_id[other].source_name,
-                )
-                if outlet == mine_outlet:
-                    earlier_same.append(entry)
-                else:
-                    earlier_other.append(entry)
-            ran_earlier[member] = tuple((earlier_other + earlier_same)[:EARLIER_OUTLETS_MAX])
-
-    return [
-        item
-        if item.item_id not in covered
-        else item.model_copy(
-            update={
-                "also_covered_by": covered[item.item_id],
-                "same_story_as": keeper[item.item_id],
-                "also_ran_earlier": ran_earlier[item.item_id],
-            }
-        )
-        for item in items
-    ]
+    return stamped
 
 
 def month_of(date: str) -> str:
@@ -2360,45 +2467,33 @@ def run_ordinal(day: DigestDay, run_id: str) -> int:
     return day.runs[-1].n + 1
 
 
-def assemble_day(
+@dataclass(frozen=True, slots=True)
+class PreparedDay:
+    """Fragments merged, grouped and placed, ready for lead selection."""
+
+    date: str
+    generated_at: str
+    ordered_fragments: tuple[DigestRunFragment, ...]
+    items: tuple[DigestItem, ...]
+    clusters: tuple[StoryClusterSummary, ...]
+    embeddings: DigestEmbeddings | None
+    failed_item_ids: frozenset[str]
+    items_planned: int
+    desk_names: Mapping[str, str]
+
+
+def prepare_day(
     fragments: Sequence[DigestRunFragment],
     *,
     taxonomy: Taxonomy,
-    retention_window_months: int,
-    watchlist: Watchlist | None = None,
-    ui: UiConfig | None = None,
     placement: PlacementConfig | None = None,
     same_story: SameStoryConfig | None = None,
     group_identical_titles: bool = GROUP_IDENTICAL_TITLES,
     same_story_window_hours: float = 0.0,
     earlier_days: Sequence[EarlierDay] = (),
     title_vectors: Mapping[str, Sequence[float]] | None = None,
-) -> DigestDay:
-    """Assemble one published day out of the blocks its runs filed.
-
-    **Whole blocks, in landing order, never interleaved.** A run's stories stay
-    together and a block keeps the position it landed in, which is what lets a
-    reader come back to a page and find what they were part-way through where
-    they left it. `n` is that position, assigned here by counting down the
-    sorted fragments - no run picks it, because no run can see what else landed.
-
-    Seeing fewer fragments is not an error and needs no special case. The
-    result is a valid prefix of the day, and the next assembly appends the rest
-    rather than recomputing where anything sits.
-
-    **`generated_at` is the newest block's completion, not this function's own
-    clock.** A wall clock would make two assemblies of one set of blocks emit
-    different bytes, which is the collision this shape exists to remove, put
-    back on the one file a reader actually opens. The cost of the rule is that a
-    rewrite adding no run - a deleted drawing, say - leaves the stamp where it
-    was, so a browser already holding the day can draw a path that has since
-    gone, until it reloads.
-
-    An item an earlier block already carried is dropped from a later one, so the
-    block that first published a story keeps it. The three passes that follow
-    are `build_day`'s, in `build_day`'s order and for `build_day`'s reasons:
-    group, then lead, then place.
-    """
+) -> PreparedDay:
+    """Merge fragments, group same-story clusters and apply desk placement once."""
     ordered = sorted(fragments, key=_landing_order)
     if not ordered:
         raise ValueError("a day is assembled from at least one fragment")
@@ -2424,7 +2519,7 @@ def assemble_day(
         failed.update(fragment.failed_item_ids)
         planned = max(planned, fragment.items_planned)
 
-    combined = collapse_same_story(
+    combined, clusters = group_same_story(
         combined,
         merged,
         same_story=same_story,
@@ -2454,13 +2549,34 @@ def assemble_day(
     # the same set of blocks always gives the same stamp.
     generated_at = ordered[-1].completed_at
 
-    names = vertical_names(taxonomy)
+    return PreparedDay(
+        date=date,
+        generated_at=generated_at,
+        ordered_fragments=tuple(ordered),
+        items=tuple(combined),
+        clusters=tuple(clusters),
+        embeddings=merged,
+        failed_item_ids=frozenset(failed),
+        items_planned=planned,
+        desk_names=vertical_names(taxonomy),
+    )
+
+
+def build_assembled_day(
+    prepared: PreparedDay,
+    *,
+    retention_window_months: int,
+    leads: Sequence[DigestLead],
+) -> DigestDay:
+    """Materialize a `DigestDay` from a prepared day and its selected leads."""
+    combined = list(prepared.items)
+    names = prepared.desk_names
     # Why each desk ran what it ran, run by run, because `desk_ref` owns the rule
     # for merging one run's plan into what an earlier run already said. The two
     # counts come from the finished day, so they are set in the second pass
     # below rather than carried through this one.
     shortfall: dict[str, DigestVerticalRef] = {}
-    for fragment in ordered:
+    for fragment in prepared.ordered_fragments:
         for vertical in fragment.verticals:
             shortfall[vertical.id] = desk_ref(
                 vertical.id,
@@ -2481,11 +2597,11 @@ def assemble_day(
 
     return DigestDay(
         version=DigestDay.schema_version(),
-        date=date,
-        generated_at=generated_at,
-        partial=bool(failed),
-        items_planned=max(planned, len(combined) + len(failed)),
-        items_failed=len(failed),
+        date=prepared.date,
+        generated_at=prepared.generated_at,
+        partial=bool(prepared.failed_item_ids),
+        items_planned=max(prepared.items_planned, len(combined) + len(prepared.failed_item_ids)),
+        items_failed=len(prepared.failed_item_ids),
         retention_window_months=retention_window_months,
         runs=[
             DigestRunRef(
@@ -2495,7 +2611,7 @@ def assemble_day(
                 run_id=fragment.run_id,
                 completed_at=fragment.completed_at,
             )
-            for n, fragment in enumerate(ordered, start=1)
+            for n, fragment in enumerate(prepared.ordered_fragments, start=1)
         ],
         verticals=[
             desk_ref(
@@ -2511,16 +2627,80 @@ def assemble_day(
             for vertical_id in present
         ],
         items=combined,
-        leads=leading_stories(
-            combined,
-            date=date,
+        leads=list(leads),
+        embeddings=prepared.embeddings,
+    )
+
+
+def assemble_day(
+    fragments: Sequence[DigestRunFragment],
+    *,
+    taxonomy: Taxonomy,
+    retention_window_months: int,
+    watchlist: Watchlist | None = None,
+    ui: UiConfig | None = None,
+    placement: PlacementConfig | None = None,
+    same_story: SameStoryConfig | None = None,
+    group_identical_titles: bool = GROUP_IDENTICAL_TITLES,
+    same_story_window_hours: float = 0.0,
+    earlier_days: Sequence[EarlierDay] = (),
+    title_vectors: Mapping[str, Sequence[float]] | None = None,
+    leads: Sequence[DigestLead] | None = None,
+) -> DigestDay:
+    """Assemble one published day out of the blocks its runs filed.
+
+    **Whole blocks, in landing order, never interleaved.** A run's stories stay
+    together and a block keeps the position it landed in, which is what lets a
+    reader come back to a page and find what they were part-way through where
+    they left it. `n` is that position, assigned here by counting down the
+    sorted fragments - no run picks it, because no run can see what else landed.
+
+    Seeing fewer fragments is not an error and needs no special case. The
+    result is a valid prefix of the day, and the next assembly appends the rest
+    rather than recomputing where anything sits.
+
+    **`generated_at` is the newest block's completion, not this function's own
+    clock.** A wall clock would make two assemblies of one set of blocks emit
+    different bytes, which is the collision this shape exists to remove, put
+    back on the one file a reader actually opens. The cost of the rule is that a
+    rewrite adding no run - a deleted drawing, say - leaves the stamp where it
+    was, so a browser already holding the day can draw a path that has since
+    gone, until it reloads.
+
+    An item an earlier block already carried is dropped from a later one, so the
+    block that first published a story keeps it. The three passes that follow
+    are `build_day`'s, in `build_day`'s order and for `build_day`'s reasons:
+    group, then lead, then place. When `leads` is supplied, those precomputed
+    leads are attached without re-running local lead selection.
+    """
+    frame = placement or PlacementConfig()
+    prepared = prepare_day(
+        fragments,
+        taxonomy=taxonomy,
+        placement=frame,
+        same_story=same_story,
+        group_identical_titles=group_identical_titles,
+        same_story_window_hours=same_story_window_hours,
+        earlier_days=earlier_days,
+        title_vectors=title_vectors,
+    )
+    chosen_leads = (
+        list(leads)
+        if leads is not None
+        else leading_stories(
+            prepared.items,
+            date=prepared.date,
             watchlist=watchlist or Watchlist(version=Watchlist.schema_version(), entities=[]),
             ui=ui or UiConfig(),
             placement=frame,
-            now=generated_at,
-            desk_names=names,
-        ),
-        embeddings=merged,
+            now=prepared.generated_at,
+            desk_names=prepared.desk_names,
+        )
+    )
+    return build_assembled_day(
+        prepared,
+        retention_window_months=retention_window_months,
+        leads=chosen_leads,
     )
 
 

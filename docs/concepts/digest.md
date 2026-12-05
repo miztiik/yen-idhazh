@@ -1,6 +1,6 @@
 # Digest
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-05
 
 What a reader actually gets: the published surface, the item, and the rule that decides whether an item gets a picture. This page fixes the vocabulary and the invariants; the concrete layout and typography are Jony's territory and live in [ui-shell.md](ui-shell.md) and [design-system.md](design-system.md).
 
@@ -113,18 +113,19 @@ of 2026-08-30 meant 15 stories shown and 416 one click away. The stream now
 carries the whole day and the topic pill row is the way to a desk, where every
 topic is already its own route.
 
-**Why-lines are true or they are absent.** There are four, and a lead carries
+**Why-lines are true or they are absent.** There are five, and a lead carries
 the strongest one that is true of it:
 
 | Sentence | When it is true |
 | --- | --- |
+| `Four of our sources covered this story today.` | Distinct faithful newsrooms covering the same clustered story today reach `ui.lead_multi_outlet_floor` and pass the boilerplate-collapse guard. |
 | `Four of today's stories are about Nvidia.` | Enough of our sources named that subject in their own headlines today. |
 | `Nvidia is on our watchlist.` | The story's title names an entry in our registry. |
 | `The same report reached us through three of our feeds.` | Several feeds carried the same address. Never "three sources covered this": that is a different claim and the number does not support it. |
 | `The lead story on our Energy desk.` | It is the strongest story on that desk today. |
 
 A story with nothing true to say does not lead. That is the whole of the rule
-and it is why there is no fifth, vaguer sentence: a block that invents its
+and it is why there is no sixth, vaguer sentence: a block that invents its
 reasons is worse than no block, and it would spend the same trust the summary
 marks are protecting.
 

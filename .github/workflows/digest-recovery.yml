@@ -43,6 +43,10 @@ jobs:
       - name: Install the site
         working-directory: frontend
         run: npm ci
+      - name: Install Top stories API
+        run: |
+          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd services/top-stories
       - name: Recover assembly through the normal publication checks
         id: recover
         env:
@@ -55,7 +59,9 @@ jobs:
           if [ "$CHECK_ONLY" = "true" ]; then
             MODE=(--check-only)
           fi
-          python backend/utilities/digest_recover.py "$SOURCE_RUN" "${MODE[@]}"
+          bun run --no-install services/top-stories/src/run-top-stories-task.ts \
+            "${{ github.run_id }}" "${{ github.run_attempt }}" -- \
+            python backend/utilities/digest_recover.py "$SOURCE_RUN" "${MODE[@]}"
       - name: Retain recovery evidence
         if: always()
         uses: actions/upload-artifact@v7

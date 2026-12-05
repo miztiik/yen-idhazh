@@ -235,6 +235,43 @@ class UiConfig(Model):
             "that study sets it above zero."
         ),
     )
+    lead_multi_outlet_floor: int = Field(
+        default=3,
+        ge=2,
+        description=(
+            "Minimum distinct faithful outlets covering a clustered story today "
+            "before multi-outlet prominence applies and emits the multi-outlet "
+            "reason. Three filters out routine two-outlet wire syndication while "
+            "promoting genuine broad breaking coverage."
+        ),
+    )
+    lead_multi_outlet_weight: float = Field(
+        default=0.0,
+        ge=0.0,
+        description=(
+            "Coefficient on log1p(faithful_outlets_today - floor + 1) for stories "
+            "clearing lead_multi_outlet_floor. Defaults to 0.0 for backward-compatible "
+            "scoring; committed config sets the calibrated value."
+        ),
+    )
+    lead_multi_outlet_cap: float = Field(
+        default=1.5,
+        ge=0.0,
+        description=(
+            "Maximum additive multi-outlet prominence bonus before freshness "
+            "multiplication, preventing very large wire clusters from swamping "
+            "rank and freshness signals."
+        ),
+    )
+    lead_cluster_min_summary_words: int = Field(
+        default=10,
+        ge=0,
+        description=(
+            "Minimum median summary word count required for a single-summary "
+            "multi-outlet cluster with at least three outlets to pass the "
+            "boilerplate-collapse guard."
+        ),
+    )
     topic_pills_max: int = Field(
         default=5,
         ge=1,
