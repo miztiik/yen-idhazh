@@ -266,7 +266,7 @@ pairs fall like this:
 | `fully_dissimilar` | 8 | 8 |
 | `lower_thin` | 3, 5, 7, 7, 5, 3 (previously 5 each) | 30 |
 | `middle_coarse` | 15 | 15 |
-| `upper_thin` | 8, 8, 8, 8, 8, 8, 7, 7, 7, 7, 7, 7 | 90 |
+| `upper_thin` | 5, 6, 7, 8, 9, 10, 10, 9, 8, 7, 6, 5 | 90 |
 | `fully_similar` | 7 | 7 |
 
 Because the grid auto-coarsens every funded multi-slice bucket to at most `B` slices,
@@ -1029,7 +1029,7 @@ nothing below 0.88 had been judged.
 | `draw.coarse_slice_width` | 0.04 | Coarse slice width, a whole number of thin slices |
 | `draw.bucket_weights` | 5, 20, 10, 60, 5 | Relative weights for `fully_dissimilar`, `lower_thin`, `middle_coarse`, `upper_thin` and `fully_similar` |
 | `draw.lower_slice_edge_ratio` | 0.25 (even split if omitted or null) | Lower band's edge weight relative to its center, greater than zero and at most one; changes no bucket's budget |
-| `draw.upper_slice_edge_ratio` | Omitted (even split) | Upper band's edge weight relative to the exact Assembly floor, greater than zero and at most one; null also keeps the even split |
+| `draw.upper_slice_edge_ratio` | 0.25 (even split if omitted or null) | Upper band's edge weight relative to the exact Assembly floor, greater than zero and at most one; changes no bucket's budget |
 | `draw.slice_overflow_factor` | 1.5 | Multiplier on each bucket's average per-slice share (`ceil((B / k) * factor)`) capping sibling absorption inside a bucket |
 | `draw.min_pairs_per_slice` | 3 | Target minimum planned pairs per slice in funded multi-slice buckets; smaller budgets coarsen slice steps while retaining the centers as edges when two slices fit |
 | `draw.thresholds_lookback_days` | 14 | How old the newest threshold-history row may be |
@@ -1168,11 +1168,12 @@ scale from config with no fixed pair floor or crash at small budgets.
 **Tapering moves draws toward an anchor without enlarging the draw.** The lower taper
 follows the learned lower grid anchor; the optional upper taper follows the exact
 Assembly floor. They share the [linear weighting rule](#how-many-pairs-each-slice-gives),
-not their settings or budgets. The upper reserve protects drawn coverage, not usable
-verdicts. Keep the upper band even until a comparison at the same budget finds more
-usable judgments in the slices just below and above the floor without losing support
-near the learned upper threshold or in the slices required by
-[bound advice](#bound-advice). Existing configs and saved draws need no migration.
+and both use the same relative edge weight in the committed config. Their settings
+and budgets stay independent. The upper reserve protects drawn coverage, not usable
+verdicts. Compare usable judgments just below and above the floor with the even
+split at the same budget, and check support near the learned upper threshold and in
+the slices required by [bound advice](#bound-advice). Removing the upper ratio
+restores the even split without changing the lower taper or old draw records.
 
 **Keep advice and sampling separate from a decision about publication.** A repeatable
 Judge can identify an unsupported interval even when there are too few verdicts to

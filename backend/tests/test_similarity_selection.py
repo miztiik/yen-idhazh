@@ -249,7 +249,7 @@ def test_each_slice_gives_the_number_the_allocation_names_and_the_row_says_what_
     pairs = a_night_of_pairs()
     drawn = select(pairs, grid=GRID, draw=DRAW, date=DATE, stamp=stamp())
 
-    expected = [8, 3, 5, 7, 7, 5, 3, *[5] * 3, *[8] * 6, *[7] * 6, 7]
+    expected = [8, 3, 5, 7, 7, 5, 3, *[5] * 3, 5, 6, 7, 8, 9, 10, 10, 9, 8, 7, 6, 5, 7]
     assert [taken_by_slice(drawn)[edges] for edges in SLICE_EDGES] == expected
     assert len(drawn.taken) == DRAW.pair_budget
     assert drawn.pairs_available == sum(HELD)
@@ -881,7 +881,7 @@ def _settings_at_floor(floor: float) -> config.Settings:
     return replace(original, app=original.app.model_copy(update={"assemble": moved}))
 
 
-def test_configured_upper_taper_is_drawn_and_filed_around_an_off_grid_floor(
+def test_committed_upper_taper_is_filed_around_an_off_grid_floor(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     floor = 0.855
@@ -896,19 +896,19 @@ def test_configured_upper_taper_is_drawn_and_filed_around_an_off_grid_floor(
         [0.0] * 12 + [math.degrees(math.acos(score)) for score in scores],
     )
     settings = _settings_at_floor(floor)
-    _, flat = draw_the_night(tmp_path, monkeypatch, settings=settings, out="flat")
+    _, tapered = draw_the_night(tmp_path, monkeypatch, settings=settings, out="tapered")
 
     config_dir = tmp_path / "config"
     judge_file = config_dir / judge_settings.JUDGE_FILE
     judge_file.parent.mkdir(parents=True)
     raw = json.loads((CONFIG_DIR / judge_settings.JUDGE_FILE).read_text(encoding="utf-8"))
-    raw["draw"]["upper_slice_edge_ratio"] = 0.25
+    del raw["draw"]["upper_slice_edge_ratio"]
     judge_file.write_text(json.dumps(raw), encoding="utf-8")
     (config_dir / judge_settings.CANARY_FILE).write_bytes(
         (CONFIG_DIR / judge_settings.CANARY_FILE).read_bytes()
     )
-    _, tapered = draw_the_night(
-        tmp_path, monkeypatch, settings=replace(settings, config_dir=config_dir), out="tapered",
+    _, flat = draw_the_night(
+        tmp_path, monkeypatch, settings=replace(settings, config_dir=config_dir), out="flat",
     )
 
     def filed_counts(rows: list[StorySimilarityPairVerdict]) -> list[int]:
