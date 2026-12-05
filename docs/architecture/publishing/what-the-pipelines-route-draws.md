@@ -1,6 +1,6 @@
 # What the Pipelines route draws
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-05
 
 Moved plots use the shared width observer and redraw in the CSS-pixel frame
 their panel actually occupies. Private date axes retain missing days as null,
@@ -275,6 +275,11 @@ One heading and explanation introduce both figures. One readout sits under
 both. Keyboard instructions and square scoring rules remain accessible on the
 figures; a touch hint points to the standing reading.
 
+- **The readout keys match the marks.** Planned is grey, Published is teal,
+  and Failed is rose. The share line and its dots use a separate blue.
+  The amber run square has its own fill, so adjusting its weight does not
+  recolour other status marks. The counts and run outcomes still identify
+  each reading in words.
 - **Both figures take their x from one function.** `daySlots` in
   [../../../frontend/src/lib/charts/day-slots.ts](../../../frontend/src/lib/charts/day-slots.ts)
   turns the chart's drawn width, its number of days and its margins into one

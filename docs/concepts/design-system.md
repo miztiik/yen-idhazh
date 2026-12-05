@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-05
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -29,11 +29,11 @@ Inline styles are for genuinely dynamic values such as coordinates or computed w
 The console's `console_style` family is generated over the entire operator page,
 including its canvas and header, before paint. It supplies neutral light/dark
 surfaces, actions, six paired type roles, compact controls and panel spacing.
-These overrides are Console-only. Ordinary single-measure charts use steel blue
+These overrides are Console-only. Ordinary single-measure charts use clear blue
 for their marks and readings, not the first category colour. Named quantities
 keep their colour when the plot palette changes. Fetch is cyan, Extract is
-cobalt, Summarize is berry, Analyze is charcoal or silver, and Checking is
-navy or periwinkle. Cache and visual planning keep their plum. Positional
+navy or muted periwinkle, Summarize is berry, Analyze is charcoal or silver,
+and Checking is navy or periwinkle. Cache and visual planning keep their plum. Positional
 categories, such as Hardware capacity groups and Explorer's chosen columns,
 take flat fills from the selected palette. Use labels beside the fills,
 surface-coloured separators at stack joins and focus outlines against the
@@ -42,7 +42,11 @@ keeps its reserved neutral. Status green,
 amber and red belong to verdicts, not ordinary measured lengths or counts.
 The sea green `--chart-published` role marks what reached the edition, not
 whether a run succeeded. It serves the At a glance cards, Chart drawing flow,
-daily chart-type bars and Run health bars, with matching keys where shown.
+and daily chart-type fills, with matching keys where shown.
+[Run health](../architecture/publishing/what-the-pipelines-route-draws.md#run-health-is-one-panel-the-days-articles-and-every-run-under-them)
+uses its own roles so its Published bar stays distinct from the other delivery
+marks. Chart-type Proposed outlines have their own blue rather than using the
+ordinary measurement role.
 The [available-memory scale](console-design/the-mark-shapes-a-panel-may-reach-for.md#a-mark-with-two-named-ends-is-not-a-range-mark-and-it-says-which-end-is-which)
 uses a separate, labelled dark-red-to-green scale for one continuous quantity,
 not status categories. Summary prompt use and room use their own green and
@@ -299,10 +303,10 @@ One token system and payload-driven states keep meaning consistent across pages 
 
 The Console keeps its custom category order as the default. Presets restyle
 positional groups without changing what a familiar stage, status or control
-means. Steel is quiet enough for counts and lengths without borrowing the plum
-used to distinguish cache and planning. Hardware's job counts and capacities
-are already expressed by the marks and labels. Shading each segment again does
-not add a reading.
+means. Clear blue makes ordinary measurements easy to pick out without
+borrowing the colours used to identify a stage or a verdict. Hardware's job
+counts and capacities are already expressed by the marks and labels. Shading
+each segment again does not add a reading.
 
 The digest drawing and console share the locale, SI prefix threshold and
 significant digits declared in `visuals.number_format` in `config/idhazh.json`.

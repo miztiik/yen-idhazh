@@ -2,7 +2,6 @@
 export const CONSOLE_PAINT_SLOTS = {
 	chart: {
 		'--chart-stage-fetch': 1,
-		'--chart-stage-extract': 2,
 		'--chart-stage-summarize': 3,
 		'--chart-stage-analyze': 4,
 		'--chart-stage-checking': 7,
@@ -11,7 +10,6 @@ export const CONSOLE_PAINT_SLOTS = {
 		'--chart-recorded-elapsed': 5,
 		'--chart-wait-p95': 2,
 		'--chart-wait-longest': 3,
-		'--chart-run-planned': 1,
 		'--chart-flow-reached': 1,
 		'--chart-flow-decisions': 2,
 		'--chart-flow-drafted': 3,

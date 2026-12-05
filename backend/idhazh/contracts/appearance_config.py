@@ -616,8 +616,9 @@ class AppearanceConfig(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "additive; absent archive controls and console_style blocks/leaves use "
-                "declared defaults, including measurement, published count, memory scale, "
-                "Operations, judge draw and outcome colors, and summary context colors; "
+                "declared defaults, including measurement, published count, chart-type proposal, "
+                "Extract, Run health, memory scale, Operations, judge draw and outcome, "
+                "and summary context colors; "
                 "absent story comparison color and reader_palette settings use declared defaults; "
                 "style arrays replace whole; numeric console frame "
                 "maxima retain their caps and null selects the full window; "
@@ -627,6 +628,14 @@ class AppearanceConfig(Contract):
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-05",
+            change=(
+                "Use clear blue for Console measures and separate Run health, Extract "
+                "and chart-type proposal colors."
+            ),
+            why="Older appearance files inherit missing roles and retain explicit color overrides.",
+        ),
         ChangelogEntry(
             version="2026-12-04",
             change="Add separate light and dark colors for Console published counts.",
@@ -641,11 +650,6 @@ class AppearanceConfig(Contract):
             version="2026-11-29",
             change="Add Judge draw-band fills and reader pill, label, and source palette settings.",
             why="Older appearance files inherit the defaults without changing existing surfaces.",
-        ),
-        ChangelogEntry(
-            version="2026-11-27",
-            change="Add theme fills for ordinary and signed story comparisons.",
-            why="Older appearance files inherit the reader fills without changing chart data.",
         ),
         ChangelogEntry(
             version="2026-09-30",

@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-05
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -156,6 +156,10 @@ The route ids are declared by the browser Console destination inventory. The
 route id is a file name, not the label an operator sees. Operations mark colors
 are separate light and dark `console_style.colors` values; they do not change
 confidence or category colors.
+`chart_stage_extract`, `chart_type_proposed` and the `chart_run_*` colors are
+explicit theme values, independent of positional slots, generic publication
+and confidence colors. Older appearance files use these defaults when the
+roles are absent and retain any explicit color overrides.
 Judgement's draw histogram uses `judge_draw_lower`, `judge_draw_middle` and
 `judge_draw_upper` in each `console_style.colors` theme. They are sampling band
 fills, not verdicts or publication decisions. High-score checks use the upper

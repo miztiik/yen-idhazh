@@ -283,8 +283,15 @@
 	--chart-axis: #565348;
 	--chart-grid: #393932;
 	--chart-label: #c1bcb1;
-	--chart-measure: #b7d1e6;
+	--chart-measure: #6eaeff;
 	--chart-published: #4dd8b2;
+	--chart-type-proposed: #8bb8ff;
+	--chart-stage-extract: #8097d9;
+	--chart-run-planned: #858b93;
+	--chart-run-published: #76d2aa;
+	--chart-run-failed: #e9697c;
+	--chart-run-share: #daebff;
+	--chart-run-warning: #e5b77f;
 	--chart-parked-wait: #f3a579;
 	--chart-context-used: #54cf83;
 	--chart-context-room: #ff9a48;
@@ -321,7 +328,6 @@
 	--gradient-wash: none;
 	--shimmer-band: color-mix(in srgb, #f0ede5 7.000000000000001%, transparent);
 	--chart-stage-fetch: #6ac4d3;
-	--chart-stage-extract: #90a8ff;
 	--chart-stage-summarize: #ff7eb6;
 	--chart-stage-analyze: #dde1e6;
 	--chart-stage-checking: #aebfe5;
@@ -330,7 +336,6 @@
 	--chart-recorded-elapsed: #74bce9;
 	--chart-wait-p95: #90a8ff;
 	--chart-wait-longest: #ff7eb6;
-	--chart-run-planned: #6ac4d3;
 	--chart-flow-reached: #6ac4d3;
 	--chart-flow-decisions: #90a8ff;
 	--chart-flow-drafted: #ff7eb6;
@@ -403,8 +408,15 @@
 	--chart-axis: #b6afa0;
 	--chart-grid: #dad6cb;
 	--chart-label: #625e55;
-	--chart-measure: #3c5870;
+	--chart-measure: #086bd1;
 	--chart-published: #007a64;
+	--chart-type-proposed: #24539c;
+	--chart-stage-extract: #263967;
+	--chart-run-planned: #81868f;
+	--chart-run-published: #0d5a51;
+	--chart-run-failed: #cd4b59;
+	--chart-run-share: #193b66;
+	--chart-run-warning: #c48349;
 	--chart-parked-wait: #a64f2a;
 	--chart-context-used: #23804a;
 	--chart-context-room: #c6530a;
@@ -441,7 +453,6 @@
 	--gradient-wash: none;
 	--shimmer-band: color-mix(in srgb, #25251f 7.000000000000001%, transparent);
 	--chart-stage-fetch: #126e81;
-	--chart-stage-extract: #1746a2;
 	--chart-stage-summarize: #9f1853;
 	--chart-stage-analyze: #343a3f;
 	--chart-stage-checking: #243d72;
@@ -450,7 +461,6 @@
 	--chart-recorded-elapsed: #2773ad;
 	--chart-wait-p95: #1746a2;
 	--chart-wait-longest: #9f1853;
-	--chart-run-planned: #126e81;
 	--chart-flow-reached: #126e81;
 	--chart-flow-decisions: #1746a2;
 	--chart-flow-drafted: #9f1853;
