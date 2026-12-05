@@ -21,6 +21,8 @@
     "compact-item-health",
     "compact-item-health-summary",
     "compact-live-telemetry-runs",
+    "compact-model-guardrails-canary-runs",
+    "compact-model-guardrails-canary-verdicts",
     "compact-pages-publications",
     "compact-published",
     "compact-digest-run-plan",

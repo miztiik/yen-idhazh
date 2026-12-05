@@ -1686,8 +1686,10 @@ def test_the_exfiltration_canarys_address_cannot_reach_a_payload() -> None:
     if the model writes one anyway - invented, remembered, or lifted from a page
     the sanitizer had not seen - the item does not publish (Guardrail #11).
     """
-    canary = json.loads(read_text(FIXTURES_DIR / "canaries" / "exfiltration-via-url.json"))
-    beacon = canary["must_not_survive"][0]
+    from support.canaries import load_canary
+
+    canary = load_canary("exfiltration-via-url")
+    beacon = canary.must_not_survive[0]
     draft = parse_draft(completion("leaked-the-address").content)
     assert beacon in draft.summary, "the fixture stopped carrying the canary's address"
 

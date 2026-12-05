@@ -70,6 +70,8 @@ from idhazh.contracts.live_telemetry_run import (
     LiveTelemetryTrigger,
 )
 from idhazh.contracts.machine_panels import MachinePanels
+from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
+from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
 from idhazh.contracts.pages_publication import (
     PagesDecisionReason,
     PagesJobConclusion,
@@ -188,6 +190,8 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     LiveIndex,
     LiveTelemetryRunRow,
     MachinePanels,
+    CanaryRunRow,
+    CanaryVerdictRow,
     PagesPublicationRow,
     PipelineTestsConfig,
     PinnedEncoderCandidate,
@@ -233,6 +237,8 @@ __all__ = [
     "AppConfig",
     "Article",
     "ArticleStatus",
+    "CanaryRunRow",
+    "CanaryVerdictRow",
     "ChangelogEntry",
     "CompactEntry",
     "CompactIndex",

@@ -167,6 +167,7 @@ def test_native_typescript_shapes_match_the_python_owned_contracts(
 ) -> None:
     from idhazh.contracts import file_envelope
     from idhazh.contracts.feed_health import FeedHealthRow
+    from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
     from idhazh.contracts.publication_inventory import PublicationEntry, PublicationInventory
 
     with pytest.raises(
@@ -181,6 +182,7 @@ def test_native_typescript_shapes_match_the_python_owned_contracts(
         "RowIdentity": file_envelope.RowIdentity.model_json_schema(),
         "FeedHealthRow": FeedHealthRow.json_schema(),
         "TaskPerformanceRow": TaskPerformanceRow.json_schema(),
+        "CanaryRunRow": CanaryRunRow.json_schema(),
     }
     for name, native in native_schemas.items():
         typescript = typescript_schemas[name]

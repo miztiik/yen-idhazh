@@ -138,6 +138,12 @@ STORY_SIMILARITY_PAIR_VERDICT_KEY: Final = ("date", "run_id", "work_part_index",
 #: `_JUDGE_DOOR_SHAPES`.
 STORY_SIMILARITY_THRESHOLD_HISTORY_KEY: Final = ("date", "run_id")
 
+#: One canary run per canary ID per digest execution on a UTC day.
+MODEL_GUARDRAILS_CANARY_RUN_KEY: Final = ("date", "run_id", "canary_id")
+
+#: One council verdict per canary ID per source canary run on a UTC day.
+MODEL_GUARDRAILS_CANARY_VERDICT_KEY: Final = ("date", "canary_run_id", "canary_id")
+
 
 #: What makes two retirement rows the same record. The address and nothing else:
 #: a retirement is permanent for one endpoint key, so a second row for it says
@@ -367,6 +373,20 @@ def _story_similarity_threshold_history_row() -> type[Contract]:
     return StorySimilarityThresholdHistoryRow
 
 
+def _model_guardrails_canary_run_row() -> type[Contract]:
+    """The canary run row contract, imported when its ledger is first asked about."""
+    from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
+
+    return CanaryRunRow
+
+
+def _model_guardrails_canary_verdict_row() -> type[Contract]:
+    """The canary verdict row contract, imported when its ledger is first asked about."""
+    from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
+
+    return CanaryVerdictRow
+
+
 #: The door ledgers a judge writes, each with its key and the function that
 #: imports the contract one of its rows is read by. The rest of the door table
 #: imports its contracts as this module loads. A judge's waits for the first
@@ -388,6 +408,14 @@ _JUDGE_DOOR_SHAPES: Final[
     LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY: (
         STORY_SIMILARITY_THRESHOLD_HISTORY_KEY,
         _story_similarity_threshold_history_row,
+    ),
+    LedgerName.MODEL_GUARDRAILS_CANARY_RUNS: (
+        MODEL_GUARDRAILS_CANARY_RUN_KEY,
+        _model_guardrails_canary_run_row,
+    ),
+    LedgerName.MODEL_GUARDRAILS_CANARY_VERDICTS: (
+        MODEL_GUARDRAILS_CANARY_VERDICT_KEY,
+        _model_guardrails_canary_verdict_row,
     ),
 }
 
