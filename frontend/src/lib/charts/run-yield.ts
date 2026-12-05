@@ -24,7 +24,6 @@ import type { ReadoutInputSeries } from './readout';
 import { grouped } from './series';
 import type { NumberFormatConfig } from '../number-format';
 import { indexedRuns } from './indexed-runs';
-import { PUBLISHED_TOKEN } from './theme';
 import { daysInWindow, type TimeWindow } from './viewport';
 
 /** The cells this chart reads, and only those.
@@ -141,14 +140,14 @@ export function yieldRuns(columns: readonly RunYieldDay[]): number[][] {
  * against would have been painted as the frame it sits in. */
 export const YIELD_SERIES = [
 	{ key: 'planned', label: 'Planned', token: '--chart-run-planned' },
-	{ key: 'published', label: 'Published', token: PUBLISHED_TOKEN },
-	{ key: 'failed', label: 'Failed', token: '--operation-failed' }
+	{ key: 'published', label: 'Published', token: '--chart-run-published' },
+	{ key: 'failed', label: 'Failed', token: '--chart-run-failed' }
 ] as const;
 
 export type YieldKey = (typeof YIELD_SERIES)[number]['key'];
 
 /** The share line's own colour, so it reads as the one mark on the other axis. */
-export const YIELD_LINE_TOKEN = '--chart-marker';
+export const YIELD_LINE_TOKEN = '--chart-run-share';
 
 /** One of a day's three counts, by name. */
 export function yieldCount(column: RunYieldDay, key: YieldKey): number {

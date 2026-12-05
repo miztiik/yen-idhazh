@@ -1,6 +1,6 @@
 # How chart drawing is reported, and the rule it is judged against
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-05
 
 `Visuals drawn for articles` is a Pipelines section with a flow of recorded
 counts, the two figures the retirement rule names, daily bars by chart type, and a
@@ -131,7 +131,7 @@ axes align down columns. When the larger peak is at least 20x the smaller
 stacked single-series rows (Proposed outline above, Published solid below) on
 distinct integer scales with a scale note, obeying the
 [scale rule](../../concepts/console-design/the-rules-every-console-chart-obeys.md#thirteen-rules-hold-for-every-chart-on-this-console).
-In both layouts, Proposed uses a steel-blue outline and Published uses the
+In both layouts, Proposed uses its own blue outline and Published uses the
 [shared publication role](../../concepts/design-system.md#design-tokens),
 as does the Published step of the Chart drawing flow.
 Quiet types with recorded zeros still draw their chart on an integer `[0, 1]`

@@ -34,13 +34,10 @@ export interface DayColumn {
 	squares: RunSquare[];
 }
 
-/** The fill ramp, not the band ramp. The band tokens are text colours and a
- * solid square is not text: at text weight the light theme drew olive and
- * brick. `tokens.css` carries both ramps, and `docs/concepts/design-system.md`
- * the band a fill has to land in. */
+/** Keep the common good and bad fills; run warnings have their own amber. */
 export const HEALTH_FILL: Record<Health, string> = {
 	green: 'var(--fill-high)',
-	amber: 'var(--fill-medium)',
+	amber: 'var(--chart-run-warning)',
 	red: 'var(--fill-low)'
 };
 

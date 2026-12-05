@@ -19,7 +19,7 @@
 	let { history, chart, seriesFloorShare }: { history: ChartTypeHistory; chart: ChartConfig; seriesFloorShare: number } = $props();
 	const frame = useChartFrame(() => chart);
 	const stages = ['proposed', 'published'] as const;
-	const stageTokens = { proposed: '--chart-measure', published: PUBLISHED_TOKEN } as const;
+	const stageTokens = { proposed: '--chart-type-proposed', published: PUBLISHED_TOKEN } as const;
 	const rule = { declined: 'Counts come from visual decisions and the final published edition, not model settings.' } as const;
 	let mounted = $state(false);
 	let picked = $state<{ type: string; plot: string; column: number } | null>(null);

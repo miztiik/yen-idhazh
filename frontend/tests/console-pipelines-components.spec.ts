@@ -64,7 +64,7 @@ test('the visual flow and dated bars retain exact counts, shares and missing day
 	const lineCard = page.locator('[data-chart-type-history="line"]');
 	await expect(lineCard).toContainText('Different count scales keep the smaller series readable.');
 	await expect(lineCard.locator('[data-chart-name="chart-types-line-proposed"] [data-series-bar="Proposed"][data-series-bar-style="outline"]'))
-		.toHaveAttribute('stroke', 'var(--chart-measure)');
+		.toHaveAttribute('stroke', 'var(--chart-type-proposed)');
 	await expect(lineCard.locator('[data-chart-name="chart-types-line-published"] [data-series-bar="Published"]'))
 		.toHaveAttribute('style', /fill:\s*var\(--chart-published\)/);
 	await page.setViewportSize({ width: 390, height: 900 });
@@ -77,7 +77,7 @@ test('the visual flow and dated bars retain exact counts, shares and missing day
 	await expect(barPlot).toHaveCount(1);
 	await expect(bar).toContainText('3 recorded in 2 of 3 UTC days');
 	await expect(barPlot.locator('[data-series-bar="Proposed"][data-series-bar-style="outline"][data-series-day="2030-06-01"]'))
-		.toHaveAttribute('stroke', 'var(--chart-measure)');
+		.toHaveAttribute('stroke', 'var(--chart-type-proposed)');
 	await expect(barPlot.locator('[data-series-bar="Published"][data-series-day="2030-06-01"]'))
 		.toHaveAttribute('style', /fill:\s*var\(--chart-published\)/);
 	await expect(barPlot.locator('[data-readout-key="Proposed"][data-series-day="2030-06-02"]')).toHaveCount(0);
@@ -90,7 +90,7 @@ test('the visual flow and dated bars retain exact counts, shares and missing day
 	await barPlot.press('ArrowRight');
 	const strip = bar.locator('[data-readout="chart-types-bar"]');
 	await expect(strip.locator('[data-readout-row="Proposed"] .readout-swatch.outline'))
-		.toHaveAttribute('style', /border-color:\s*var\(--chart-measure\)/);
+		.toHaveAttribute('style', /border-color:\s*var\(--chart-type-proposed\)/);
 	await expect(strip.locator('[data-readout-row="Saved by worker"] .readout-swatch')).toHaveCount(0);
 	await expect(strip.locator('[data-readout-row="Published"] .readout-swatch:not(.outline)'))
 		.toHaveAttribute('style', /background:\s*var\(--chart-published\)/);
