@@ -4,6 +4,8 @@ import { dayTicks, type Frame } from '../../../lib/charts/frame';
 import { measuredTrendPath, type TrendPoint } from '../../../lib/charts/measured-trend';
 import { CANARY_BANDS, CANARY_CATEGORIES, type CanaryDay } from '../../../lib/console/judge-canaries';
 
+type CanaryPoint = TrendPoint & { incomplete: boolean; alone: boolean };
+
 export function judgeCanaryTimeline(days: readonly CanaryDay[], box: Frame, density: number) {
 	const dates = days.map(({ date }) => date);
 	const bands = bandScale(dates, box, 'x', 0.25);
@@ -19,7 +21,7 @@ export function judgeCanaryTimeline(days: readonly CanaryDay[], box: Frame, dens
 		{ date, x: (centers[index - 1] + centers[index]) / 2 }
 	]);
 	const timelines = CANARY_CATEGORIES.map(({ expected, label }) => {
-		let run: TrendPoint[] = [];
+		let run: CanaryPoint[] = [];
 		let version: string | null = null;
 		const runs: TrendPoint[][] = [];
 		const columns = days.map(({ date, record }, index) => {
@@ -30,7 +32,7 @@ export function judgeCanaryTimeline(days: readonly CanaryDay[], box: Frame, dens
 				return { date, x, point: null, segments: [] };
 			}
 			const incomplete = group.counts.invalid > 0 || group.counts.missing > 0;
-			const point = { y: y(group.matched / group.expected), incomplete };
+			const point = { x, y: y(group.matched / group.expected), incomplete, alone: true };
 			const current = record?.setVersion ?? null;
 			if (incomplete || current === null) {
 				version = null;
@@ -39,7 +41,12 @@ export function judgeCanaryTimeline(days: readonly CanaryDay[], box: Frame, dens
 					run = [];
 					runs.push(run);
 				}
-				run.push({ x, y: point.y });
+				const previous = run.at(-1);
+				if (previous !== undefined) {
+					previous.alone = false;
+					point.alone = false;
+				}
+				run.push(point);
 				version = current;
 			}
 			let count = 0;

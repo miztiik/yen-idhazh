@@ -346,7 +346,7 @@
 						/>
 					{/each}
 					{#each drawing.lines as line (line.name)}
-						<TrendDots points={line.points} paint={`var(--chart-${line.color})`} open active={(point) => point.x === guide}
+						<TrendDots points={line.points} paint={`var(--chart-${line.color})`} open keepAtRest active={(point) => point.x === guide}
 							attributes={(point) => ({
 								class: `line-point${point.emphasized ? ' emphasized' : ''}`,
 								fill: point.emphasized ? 'var(--chart-2)' : 'var(--color-surface)',

@@ -870,21 +870,22 @@ test.describe('drawn by Svelte, rendered on the server', () => {
 		}
 	});
 
-	test('a run plot connects its traces and marks every measured run before selection', () => {
+	test('a run plot shows traces and only their isolated readings before selection', () => {
 		const geometry = runSeries(
-			[1, 2, 10].map((run) => ({ date: '2026-09-01', runId: `2026-09-01-${run}` })),
+			[1, 2, 3, 10].map((run) => ({ date: '2026-09-01', runId: `2026-09-01-${run}` })),
 			[
-				{ label: 'Read', token: '--chart-1', dashed: false, values: [5, 7, 9], format: (value) => `${value} tokens` },
-				{ label: 'Written', token: '--chart-2', dashed: true, values: [1, 2, 3], format: (value) => `${value} tokens` }
+				{ label: 'Read', token: '--chart-1', dashed: false, values: [5, 7, null, 9], format: (value) => `${value} tokens` },
+				{ label: 'Written', token: '--chart-2', dashed: true, values: [1, 2, null, 3], format: (value) => `${value} tokens` }
 			],
 			{ frame: box, density: 6, valueTicks: 4, number_format: numberFormat,
 				rule: { declined: 'This reading compares recorded runs, not a settings change.' }, notMeasured: 'No paired reading.' }
 		);
 		const body = draw.RunSeries({ ...sized, geometry, empty: emptyState('quiet', 'Nothing.'), readoutMaxShare: 1 });
 		expect(body).toContain('data-chart-type="runSeries"');
-		expect(body).toContain('data-readout-columns="3"');
+		expect(body).toContain('data-readout-columns="4"');
 		expect(body.match(/data-run-trace=/g)).toHaveLength(2);
-		expect(body.match(/data-trend-dot/g)).toHaveLength(6);
+		expect([...body.matchAll(/data-run-marker="[^"]+" data-run-id="([^"]+)"/g)].map(([, id]) => id))
+			.toEqual(['2026-09-01-10', '2026-09-01-10']);
 		expect(body).not.toContain('data-trend-outline');
 		expect(body).toContain('2026-09-01-10 | 2026-09-01 UTC');
 		expect(body).toContain('9 tokens');
@@ -899,7 +900,9 @@ test.describe('drawn by Svelte, rendered on the server', () => {
 			[{ label: 'one', token: '--chart-1', points: [{ date: '2026-09-01', value: 1 }, { date: '2026-09-02', value: 2 }] }],
 			{ frame: box, density: 6, valueTicks: 4, padding: 0.2 }
 		);
-		expect(draw.DateSeries({ ...sized, geometry: series, empty }).match(/<path/g)).toHaveLength(1);
+		const lineOnly = draw.DateSeries({ ...sized, geometry: series, empty });
+		expect(lineOnly.match(/<path/g)).toHaveLength(1);
+		expect(lineOnly).not.toContain('data-trend-dot');
 		const stacked = dateSeries(
 			[
 				{ label: 'one', token: '--chart-1', points: [{ date: '2026-09-01', value: 1 }] },

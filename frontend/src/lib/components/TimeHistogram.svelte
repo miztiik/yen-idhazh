@@ -270,11 +270,8 @@
 			resting: 'last'
 		})
 	);
-	// The bar's centre, not its right edge: the curve's point sits on the edge,
-	// but a reader aiming at a bar aims at the middle of it.
-	const centres = $derived(bars.map((bar) => (bar.x + bar.pointX) / 2));
-	const marks = $derived(readoutMarks(centres));
 	const samples = $derived(bars.map((bar, index) => ({ index, x: round(bar.pointX), y: round(bar.pointY) })));
+	const marks = $derived(readoutMarks(samples.map(({ x }) => x)));
 </script>
 
 <div
@@ -301,6 +298,7 @@
 			aria-label={description}
 			use:pointerReadout={{
 				marks,
+				binUpperEdges: true,
 				width: box.width,
 				hover: { name, readout },
 				onSelect: (index) => (selected = index)
@@ -387,8 +385,7 @@
 
 			<ChartCrosshair x={selected === null ? null : samples[selected]?.x} top={box.top} bottom={box.bottom}
 				attributes={{ 'data-histogram': 'guide' }} />
-			<TrendDots points={samples} paint="var(--color-text)" active={(sample) => sample.index === selected}
-				attributes={(sample) => ({ 'data-trend-column': sample.index })} />
+			<TrendDots points={samples} paint="var(--color-text)" active={(sample) => sample.index === selected} />
 
 			<!-- Dashed and in the tertiary ink, never on the confidence ramp. A
 			     median is where the work sits, not a fault. -->

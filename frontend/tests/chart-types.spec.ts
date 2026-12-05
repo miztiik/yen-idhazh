@@ -372,11 +372,11 @@ test('identity-free reasons show rules, known codes and missing counts without i
 
 test('stage timings preserve structured rule availability and both kinds of readout event without changing legacy defaults', async () => {
 	const props = {
-		days: [20, 30, 10, 0, 30, 10].map((ms, index) => ({
-			date: `2026-09-0${index + 1}`, items: 1, fetch: { ms, timed: 1 },
+		days: [20, 30, 10, 0, 30, 10, null, 10].map((ms, index) => ({
+			date: `2026-09-0${index + 1}`, items: 1, fetch: { ms, timed: ms === null ? 0 : 1 },
 			extract: { ms: null, timed: 0 }, summarize: { ms: 1000, timed: 1 }
 		})),
-		span: { start: '2026-09-01', end: '2026-09-06' },
+		span: { start: '2026-09-01', end: '2026-09-08' },
 		height: 220, width: 390, tickDensity: 6, readoutMaxShare: 1
 	};
 	const old = await draw('StageTimings', { ...props, modelChanges: ['2026-09-02'] });
@@ -384,8 +384,8 @@ test('stage timings preserve structured rule availability and both kinds of read
 	expect(old).toContain('data-model-rule-label="2026-09-02"');
 	const rule: ModelRule = { changes: [
 		{ date: '2026-09-01', kind: 'checker', words: 'The scoring weights changed.' },
-		{ date: '2026-09-06', kind: 'settings', words: 'The summary prompt changed.' },
-		{ date: '2026-09-06', kind: 'checker', words: 'The score checker changed.' }
+		{ date: '2026-09-08', kind: 'settings', words: 'The summary prompt changed.' },
+		{ date: '2026-09-08', kind: 'checker', words: 'The score checker changed.' }
 	], note: 'Compared with the preceding recorded settings.' };
 	const html = await draw('StageTimings', { ...props, rule });
 	expect(html).toContain('data-model-rule-kind="checker"');
@@ -396,6 +396,7 @@ test('stage timings preserve structured rule availability and both kinds of read
 	expect(html.split('</svg>')[0]).not.toContain('The summary prompt changed.');
 	expect(html).toContain('data-timing-zero-key');
 	expect(html).toContain('data-stage-zero="fetch"');
+	expect(html.match(/<circle[^>]+data-stage-mark="fetch"/g)).toHaveLength(1);
 	const fetchPath = /<path d="([^"]+)"[^>]+data-stage-mark="fetch"/.exec(html)?.[1];
 	expect(fetchPath?.match(/[MCL]/g)).toEqual(['M', 'C', 'C', 'M', 'L']);
 	const unavailable = await draw('StageTimings', { ...props, rule: declined });

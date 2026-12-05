@@ -124,8 +124,7 @@ export function plannedDays(columns: readonly RunYieldDay[]): boolean[] {
  * ran, and every arithmetic case would stay green because no number would have
  * moved.
  *
- * A run of one column is dropped. The component draws a dot at every column that
- * has a share, so a lone point is already on the page and has no line. */
+ * A run of one column has no line; its dot carries the reading. */
 export function yieldRuns(columns: readonly RunYieldDay[]): number[][] {
 	return indexedRuns(columns, (column) => column.yield !== null)
 		.filter((run) => run.length > 1);

@@ -66,7 +66,7 @@
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<svg class="run-series" viewBox="0 0 {box.width} {box.height}" width={box.width} height={box.height}
 			role="img" aria-label={label} tabindex="0" data-chart-type="runSeries" data-chart-name={name}
-			use:pointerReadout={{ marks, width: box.width, selected: showing, hover: { name, readout: geometry.readout }, onSelect: (index) => (selected = index), onPick }}>
+			use:pointerReadout={{ marks, width: box.width, selected, resting: showing, hover: { name, readout: geometry.readout }, onSelect: (index) => (selected = index), onPick }}>
 			{#each hasValues ? geometry.axis.ticks : [] as tick (tick.value)}
 				<line x1={box.left} x2={box.right} y1={tick.at} y2={tick.at} stroke="var(--chart-grid)" />
 				{#if tick.text}
@@ -100,7 +100,7 @@
 			{#each samples as trace (trace.label)}
 				<TrendDots points={trace.points} paint={`var(${trace.token})`}
 					open={(point) => trace.open || point.tier > 0} tier={(point) => point.tier} showRing={(point) => point.outermost}
-					active={(point) => point.column === reading}
+					active={(point) => point.column === selected}
 					attributes={(point) => ({ 'data-run-marker': trace.label,
 						'data-run-id': geometry.runs[point.column].runId, 'data-run-value': point.value })} />
 			{/each}

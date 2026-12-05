@@ -41,7 +41,7 @@
 	import { pointerReadout, type Readout } from '$lib/charts/readout';
 	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
 	import TrendDots from '$lib/charts/TrendDots.svelte';
-	import { measuredTrendPath } from '$lib/charts/measured-trend';
+	import { measuredTrendPath, measuredTrendPoints } from '$lib/charts/measured-trend';
 	import {
 		placeOnYieldAxis,
 		plannedDays,
@@ -213,7 +213,7 @@
 	const yieldSlots = $derived(load.columns.map((column, index) => column.yield === null ? null : {
 		column, index, x: centre(index), y: rateY(column.yield)
 	}));
-	const samples = $derived(yieldSlots.flatMap((point) => point ?? []));
+	const samples = $derived(measuredTrendPoints(yieldSlots));
 	const paths = $derived(yieldRuns(load.columns).map((run) => measuredTrendPath(run.map((index) => yieldSlots[index]))));
 </script>
 

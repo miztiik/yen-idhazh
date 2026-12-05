@@ -16,7 +16,7 @@
 	import { pointerReadout, readoutMarks } from '$lib/charts/readout';
 	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
 	import TrendDots from '$lib/charts/TrendDots.svelte';
-	import { measuredTrendPath } from '$lib/charts/measured-trend';
+	import { measuredTrendPath, measuredTrendPoints } from '$lib/charts/measured-trend';
 	import {
 		SPARKLINE_SWATCH,
 		sparklineReadout,
@@ -87,9 +87,12 @@
 	// outside the box.
 	const atX = $derived((x: number) => x * (width - 2) + 1);
 	const atY = $derived((y: number) => y * (height - 4) + 2);
-	const samples = $derived(marks.points.map(({ x, y, column }) => ({ x: atX(x), y: atY(y), column })));
-	const byColumn = $derived(new Map(samples.map((point) => [point.column, point])));
-	const path = $derived(measuredTrendPath(marks.dates.map((_, column) => byColumn.get(column) ?? null)));
+	const slots = $derived.by(() => {
+		const byColumn = new Map(marks.points.map(({ x, y, column }) => [column, { x: atX(x), y: atY(y), column }]));
+		return marks.dates.map((_, column) => byColumn.get(column) ?? null);
+	});
+	const path = $derived(measuredTrendPath(slots));
+	const samples = $derived(measuredTrendPoints(slots));
 	const columns = $derived(readoutMarks(marks.dates.map((_, column) => atX(column / Math.max(1, marks.dates.length - 1)))));
 
 	function select(column: number | null): void {
