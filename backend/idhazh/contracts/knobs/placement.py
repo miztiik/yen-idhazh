@@ -230,6 +230,43 @@ class SameStoryConfig(Model):
         return self
 
 
+class TopStoriesApiConfig(Model):
+    """How `stage_assemble` talks to the local TypeScript Top stories API.
+
+    The listener address comes from committed `config/hono-server.json`
+    (`listeners.assembly`) rather than an arbitrary URL knob or environment
+    variable (Guardrail #11). This block holds only the switch and local
+    transport bounds.
+    """
+
+    enabled: bool = Field(
+        default=False,
+        description=(
+            "Whether `stage_assemble` calls the local TypeScript Top stories "
+            "service over loopback instead of the legacy in-process Python lead "
+            "selector. Defaults to false for standalone clones without a running "
+            "listener; committed config/idhazh.json enables it in production."
+        ),
+    )
+    request_timeout_seconds: float = Field(
+        default=10.0,
+        gt=0.0,
+        le=60.0,
+        description=(
+            "Maximum seconds to wait for the local Top stories listener to answer "
+            "one selection request before failing fast."
+        ),
+    )
+    max_response_bytes: int = Field(
+        default=1_048_576,
+        ge=4096,
+        description=(
+            "Maximum response size in bytes accepted from the local Top stories "
+            "listener before refusing the reply."
+        ),
+    )
+
+
 class AssembleConfig(Model):
     """What the published day does with the items a run finished.
 
@@ -240,6 +277,7 @@ class AssembleConfig(Model):
     """
 
     same_story: SameStoryConfig = Field(default_factory=SameStoryConfig)
+    top_stories_api: TopStoriesApiConfig = Field(default_factory=TopStoriesApiConfig)
 
     same_story_window_hours: float = Field(
         default=36.0,

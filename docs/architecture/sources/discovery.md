@@ -234,12 +234,24 @@ the first stories on the page are the top of whichever desk sorted first in run
 The arithmetic is one line:
 
 ```
-lead_score = rank_score + shared_subject_term
+lead_score = (lead_rank_weight * rank_score + shared_subject_term + multi_outlet_term) * freshness
 ```
 
-`rank_score` is the published term above, unchanged. The shared-subject term is
-computed at assemble over the finished day, and it obeys the same two rules the
-rest of this page does.
+`rank_score` is the published term above, unchanged. `shared_subject_term` and
+`multi_outlet_term` are computed at assemble over the finished day. When
+`assemble.top_stories_api.enabled` is true, `stage_assemble` calls the local
+TypeScript service (`services/top-stories`, bound to `listeners.assembly` in
+`config/hono-server.json`) over loopback through `backend/idhazh/ask_top_stories.py`
+and fails fast on transport, contract or item-identity errors.
+
+`group_same_story` prefers lead-eligible tellings (`high` or `medium` band, not
+truncated, `feed` clock and readable text) as a cluster's anchor ahead of
+ineligible tellings so a `low`-band item cannot hide a multi-outlet story. When
+`faithful_outlets_today >= ui.lead_multi_outlet_floor`, `multi_outlet_term` adds
+`min(lead_multi_outlet_cap, lead_multi_outlet_weight * log1p(faithful_outlets_today - floor + 1))`.
+A collapse guard refuses clusters with at least three outlets whose summaries
+collapsed to one identical text that is shorter than
+`ui.lead_cluster_min_summary_words` or sits at `centroid_mean_cosine >= 0.999`.
 
 **One fact earns one bonus.** A story takes the largest weight it earned and
 never the sum, which is the rule `lens_bonus` already follows: two of the day's
@@ -264,23 +276,24 @@ The title, never the body and never fetched text: the matcher reads words we
 wrote and may only emit a slug the committed registry already holds, so a
 hostile page can win a tag we already publish and can never mint one (Guardrail #11).
 
-**Five eligibility rules run before any score**, and each excludes whatever the
+**Six eligibility rules run before any score**, and each excludes whatever the
 story ranked: a `low` band story, a `truncated` one, one whose `time_source` is
-not the feed, a folded cluster member (`same_story_as` is set), and a
-punctuation-only or untitled placeholder with no readable words. Article kind
-never gates Top stories eligibility. Ineligible items stay in the regular stream.
+not the feed, a folded cluster member (`same_story_as` is set), a
+punctuation-only or untitled placeholder with no readable words, and a cluster
+that trips the boilerplate-collapse guard. Article kind never gates Top stories
+eligibility. Ineligible items stay in the regular stream.
 
-**Four caps then bound the block**, and each answers a different question: a
-desk may hold `ui.leading_per_desk`, a `source_id` may hold one, a **subject**
-may hold one, and stories the feed dated to the previous day may take
-`ui.lead_max_yesterday` seats ahead of today's. The subject cap is the one that is not obvious. A
-running story crosses desks and sources, so the first three do not bound it -
-three of five would clear all of them - and a subject that genuinely deserves
-two of five means the day had fewer than five distinct stories worth leading.
-The per-desk cap matters more than it looks for the same reason: most of the
-committed registry is technology companies, so the shared-subject term is
-structurally biased toward the AI and business desks and this cap is the only
-thing holding it.
+**Five caps then bound the block**, and each answers a different question: a
+desk may hold `ui.leading_per_desk`, a `source_id` may hold one, a story
+**cluster** may hold one, a **subject** may hold one, and stories the feed dated
+to the previous day may take `ui.lead_max_yesterday` seats ahead of today's. The
+subject cap is the one that is not obvious. A running story crosses desks and
+sources, so the first three do not bound it - three of five would clear all of
+them - and a subject that genuinely deserves two of five means the day had fewer
+than five distinct stories worth leading. The per-desk cap matters more than it
+looks for the same reason: most of the committed registry is technology
+companies, so the shared-subject term is structurally biased toward the AI and
+business desks and this cap is the only thing holding it.
 
 Ties break on higher `carried_by`, then `high` before `medium`, then the newer
 story, then `item_id` ascending. The last is derived from the address, so it

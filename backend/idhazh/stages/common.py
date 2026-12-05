@@ -93,6 +93,12 @@ CORPUS_ROOT: Final = config.REPO_ROOT / corpus.CORPUS_ROOT_RELPATH
 STATE_ROOT: Path = config.REPO_ROOT / ledger.STATE_DIRNAME
 
 
+#: Loopback override for isolated test listeners on ephemeral ports. Always None
+#: in production, so `ask_top_stories` resolves strictly from committed
+#: `config/hono-server.json`.
+TOP_STORIES_ORIGIN: str | None = None
+
+
 def state_root_of(settings: config.Settings, *, base: Path) -> Path:
     """Where a run under these settings files its ledgers.
 

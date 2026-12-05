@@ -113,7 +113,9 @@ class AppConfig(Contract):
     model_config = ConfigDict(
         json_schema_extra={
             "readCompatibility": (
-                "additive; absent archive controls use defaults; "
+                "additive; absent assemble.top_stories_api and ui multi-outlet lead "
+                "knobs use declared defaults; "
+                "absent archive controls use defaults; "
                 "assemble.same_story.member_floor_min was removed and replaced by "
                 "match_member_median_min, guard_member_min, and ephemeral title-vector "
                 "veto and relaxation knobs (absent fields use defaults); "
@@ -135,6 +137,11 @@ class AppConfig(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-05",
+            change="Add assemble.top_stories_api and multi-outlet lead prominence knobs.",
+            why="Absent Top stories API and multi-outlet knobs use declared defaults.",
+        ),
+        ChangelogEntry(
             version="2026-12-03",
             change="Remove the master host-collection switch.",
             why="Task recording and optional resource sampling have separate controls.",
@@ -148,11 +155,6 @@ class AppConfig(Contract):
             version="2026-11-30",
             change="Name the digest editorial classification instruction file.",
             why="Older configurations use the declared classification path by default.",
-        ),
-        ChangelogEntry(
-            version="2026-11-29",
-            change="Add live telemetry base URL, branch, and tail-day knobs to ledger.",
-            why="Absent live telemetry ledger fields use the declared defaults.",
         ),
         ChangelogEntry(
             version="2026-09-28",

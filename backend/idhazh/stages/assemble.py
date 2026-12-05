@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Final
 
 from idhazh import (
+    ask_top_stories,
     assemble,
     atomic_write,
     completed_writes,
@@ -180,6 +181,31 @@ def _report_nothing_published(day: DigestDay, plan: RunPlan) -> None:
     LOG.error("%s", message)
 
 
+def _log_api_leads(result: ask_top_stories.TopStoriesSelectionResult) -> None:
+    """Log the Top stories service selection counters and refusal summary."""
+    selected = result.stats.selected_count
+    real = result.stats.real_reason_count
+    LOG.info(
+        "leading stories date=%s block=%s real_reasons=%s coverage=%s from_yesterday=%s "
+        "algorithm=%s version=%s candidates=%s",
+        result.date,
+        selected,
+        real,
+        f"{real / selected:.2f}" if selected else "n/a",
+        result.stats.from_yesterday_count,
+        result.algorithm,
+        result.algorithm_version,
+        result.stats.candidate_count,
+    )
+    for entry in result.omitted:
+        LOG.info(
+            "leading stories date=%s omitted item=%s because=%s",
+            result.date,
+            entry.item_id,
+            entry.refusal,
+        )
+
+
 def stage_assemble(
     plan: RunPlan,
     *,
@@ -189,6 +215,7 @@ def stage_assemble(
     regenerate_only: bool = False,
     writer_identity: WriterIdentity | None = None,
     reuse_fragment: bool = False,
+    top_stories_origin: str | None = None,
 ) -> DigestDay:
     """Collect whatever finished, publish it, and append the ledger.
 
@@ -352,18 +379,52 @@ def stage_assemble(
                 *(item for earlier in earlier_days for item in earlier.items),
             ]
             title_vectors = assemble.build_title_vectors(window_items, embedder)
-        day = assemble.assemble_day(
+        prepared = assemble.prepare_day(
             fragments,
             taxonomy=settings.taxonomy,
-            retention_window_months=settings.app.retention.image_months,
-            watchlist=settings.watchlist,
-            ui=settings.app.ui,
             placement=settings.app.placement,
             same_story=same_story,
             group_identical_titles=settings.app.assemble.group_identical_titles,
             same_story_window_hours=settings.app.assemble.same_story_window_hours,
             earlier_days=earlier_days,
             title_vectors=title_vectors,
+        )
+        top_stories_selection: ask_top_stories.TopStoriesSelectionResult | None = None
+        if settings.app.assemble.top_stories_api.enabled:
+            origin = (
+                top_stories_origin
+                if top_stories_origin is not None
+                else common.TOP_STORIES_ORIGIN
+            )
+            top_stories_selection = ask_top_stories.select_top_stories(
+                date=prepared.date,
+                now=prepared.generated_at,
+                items=prepared.items,
+                story_clusters=prepared.clusters,
+                watchlist=settings.watchlist,
+                desk_names=prepared.desk_names,
+                ui=settings.app.ui,
+                placement=settings.app.placement,
+                api=settings.app.assemble.top_stories_api,
+                config_dir=settings.config_dir,
+                origin=origin,
+            )
+            _log_api_leads(top_stories_selection)
+            leads = top_stories_selection.to_digest_leads()
+        else:
+            leads = assemble.leading_stories(
+                prepared.items,
+                date=prepared.date,
+                watchlist=settings.watchlist,
+                ui=settings.app.ui,
+                placement=settings.app.placement,
+                now=prepared.generated_at,
+                desk_names=prepared.desk_names,
+            )
+        day = assemble.build_assembled_day(
+            prepared,
+            retention_window_months=settings.app.retention.image_months,
+            leads=leads,
         )
         digest_json = day.to_json()
         atomic_write.write_atomic(target / "digest.json", digest_json)

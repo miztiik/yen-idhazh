@@ -729,7 +729,7 @@ interface RawConfig {
  * `archive_recent_days` - the archive's day list is decided in its `load` and
  * the page draws what it is handed. `archive_window_days` is the span the
  * archive's window control opens on, read the same way in the archive's `load`
- * so it never rides to a page that has no such control. The six
+ * so it never rides to a page that has no such control. The
  * leading-block
  * knobs are read by the pipeline, which decides the block at assemble and
  * publishes the answer on the day - the page draws what it is handed and
@@ -750,6 +750,12 @@ const BUILD_ONLY_KEYS = [
 	'lead_cluster_floor',
 	'lead_shared_subject_weight',
 	'lead_max_yesterday',
+	'lead_rank_weight',
+	'lead_also_covered_weight',
+	'lead_multi_outlet_floor',
+	'lead_multi_outlet_weight',
+	'lead_multi_outlet_cap',
+	'lead_cluster_min_summary_words',
 	'offline_version',
 	'offline_retired_through',
 	'offline_days_kept',
