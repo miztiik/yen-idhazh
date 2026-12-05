@@ -554,3 +554,28 @@ def test_scored_counts_distinct_published_items_not_ledger_rows(tmp_path: Path) 
     # The instrument still reads all four rows, matching the console reducer.
     assert _instrument(metrics, "hhem").stat.count == 4
 
+    correction = DigestRunRef(
+        n=2, at=f"{DATE}T19:00:00Z", items_added=0, run_id=f"{DATE}-2",
+        completed_at=f"{DATE}T19:00:00Z",
+    )
+    revised = day.items[0].model_copy(
+        update={
+            "summary": "This replacement was not measured by the original run.",
+            "updated_at": correction.at,
+            "updated_by_run": correction.n,
+        }
+    )
+    corrected = DigestDay.model_validate(
+        day.model_dump() | {"items": [revised, day.items[1]], "runs": [*day.runs, correction]}
+    )
+    corrected_manifest = manifest.model_copy(
+        update={"runs": [*manifest.runs, _run(2, planned=0, succeeded=0, failed=0, skipped=0)]}
+    )
+    metrics = DayMetrics.read(
+        day_metrics.publish(
+            state_root=state_root, date=DATE, day=corrected, manifest=corrected_manifest
+        )
+    )
+    assert metrics.summaries_scored == 1
+    assert _instrument(metrics, "hhem").stat.count == 4
+

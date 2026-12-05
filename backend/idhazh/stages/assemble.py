@@ -228,6 +228,10 @@ def stage_assemble(
     names = assemble.source_names(settings.sources)
     target = assemble.day_dir(common.PUBLIC_ROOT, plan.date)
     previous_day = _load_day(target / "digest.json")
+    if previous_day is not None and any(
+        item.updated_by_run is not None for item in previous_day.items
+    ):
+        raise ValueError("cannot rebuild a corrected edition from its original fragments")
     previous_manifest = _load_manifest(target / "run.json", day=previous_day)
     # The plan's own id, because the work shards filed their ledger rows under it
     # and this stage writes the day's census into the same files. Deriving a

@@ -10,6 +10,7 @@ from support.paths import CONFIG_DIR, read_text
 
 from idhazh import assemble, cli, config
 from idhazh.contracts.base import derive_output_digest
+from idhazh.contracts.digest_day import DigestDay, DigestRunRef
 from idhazh.contracts.digest_run_fragment import DigestRunFragment
 from idhazh.contracts.eval_row import BandReason, ConfidenceBand, EvalRow
 from idhazh.contracts.item_health import FailureCode
@@ -153,6 +154,40 @@ def test_replaying_a_fragment_still_refuses_changed_content_or_identity(
         stage_assemble(
             run_plan, settings=settings, commit_sha="a" * 40, runner="fixture", reuse_fragment=True
         )
+
+
+def test_replaying_original_fragments_cannot_overwrite_a_corrected_edition(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    run_plan = _saved_completed_item(tmp_path, monkeypatch)
+    settings = config.load(CONFIG_DIR)
+    day = stage_assemble(run_plan, settings=settings, commit_sha="a" * 40, runner="fixture")
+    correction = DigestRunRef(
+        n=day.runs[-1].n + 1,
+        at=day.generated_at,
+        items_added=0,
+        run_id=f"{day.date}-99",
+        completed_at=day.generated_at,
+    )
+    item = day.items[0].model_copy(
+        update={
+            "summary": "Officials reported approval for twelve reactors after the review.",
+            "updated_at": day.generated_at,
+            "updated_by_run": correction.n,
+        }
+    )
+    corrected = DigestDay.model_validate(
+        day.model_dump() | {"items": [item], "runs": [*day.runs, correction]}
+    )
+    path = assemble.day_dir(common.PUBLIC_ROOT, day.date) / "digest.json"
+    path.write_text(corrected.to_json(), encoding="utf-8")
+    before = path.read_bytes()
+
+    with pytest.raises(ValueError, match="cannot rebuild a corrected edition"):
+        stage_assemble(
+            run_plan, settings=settings, commit_sha="a" * 40, runner="fixture", reuse_fragment=True
+        )
+    assert path.read_bytes() == before
 
 
 def test_a_scorer_that_will_not_load_costs_rows_not_the_digest(monkeypatch) -> None:  # type: ignore[no-untyped-def]

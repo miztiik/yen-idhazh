@@ -58,11 +58,21 @@ carries two fields that say so. The rule that decides it - the score, the headli
 joiner, the figure veto, the window past midnight and what each costs - is
 [autotune-content-similarity.md](autotune-content-similarity.md).
 
-## The two revision fields stay, unwritten
+## A correction names the run that wrote it
 
-**"A revision is visible or it does not happen" is a rule a revision would have
-to meet, and never a description of shipped code.** No run can revise an item, so
-nothing has ever had the chance to be visible or silent.
+Ordinary runs leave each published item's words unchanged. A correction of
+unusable content in a closed edition preserves the item ID, original link,
+order, and introducing run. It records the correction time in `updated_at`
+and the run that generated the replacement in `updated_by_run`. The run
+manifest names the model that wrote the current words.
+
+Keep the original fragments and measurements. A recovery replay has only
+those fragments, so assembly refuses to rebuild a corrected edition from them.
+The corrected digest and manifest are the record to preserve. The correction
+also refreshes the affected search shard and publication inventory, and a
+score from before the correction does not grade the new text.
+
+### Why the archive kept the fields before corrections used them
 
 **Deleting the fields is not the cheap option it looks like.** Every persisted model is `extra="forbid"`, so a model without the two fields rejects every payload that carries them. Measured on this checkout, 2026-08-26: six committed days, 2,121 items, 2,121 carrying `updated_at`, 2,107 carrying `updated_by_run`, and **zero** carrying a value in either. Removal costs a read-side migration that strips two keys from every day forever, or a rewrite of all six committed payloads. Retention deletes nothing today (every `config/gardener/<task>.json` carries `dry_run: true`, and the 13-month window `image_months` took on 2026-09-13 reaches no committed day), so waiting for the old payloads to age out is not available either. That is the whole price, and the reader gets nothing for it.
 

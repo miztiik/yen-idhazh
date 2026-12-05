@@ -10,10 +10,9 @@ an item looks and may never change where it sits, whether it appears, or how it
 ranks. An item introduced by a later run appends after the items already there,
 which is why `introduced_by_run` may never decrease down the list.
 
-`updated_at` and `updated_by_run` are reserved and nothing writes them. An
-item's words are written once, by the run that introduced it. The two fields
-hold the join to the run manifest that names the model, so that join stays true
-if a run ever does rewrite an item's words.
+Ordinary assembly does not revise an item's words. A closed-edition correction
+records `updated_at` and `updated_by_run` together so the run manifest names
+the model that wrote the current text.
 
 `carried_by`, `watchlist_hit`, `on_front_page` and `rank_score` are the terms
 the planning step scored the story on, and `time_source` is the clock behind
@@ -475,21 +474,16 @@ class DigestItem(Model):
     updated_at: Timestamp | None = Field(
         default=None,
         description=(
-            "Reserved. Null in every payload ever written, because no run can revise "
-            "an item: `rank.plan_vertical` drops a candidate already in the published "
-            "ledger, `cli` supplies that set, and "
-            "`assemble.build_day` drops an item the day already holds. If a run ever "
-            "does revise, the rule it must keep is that the item says so."
+            "UTC time of a closed-edition correction. Null if the item has not "
+            "been revised. Ordinary assembly never changes an existing item's words."
         ),
     )
     updated_by_run: int | None = Field(
         default=None,
         ge=1,
         description=(
-            "Reserved, and null everywhere for the same reason as `updated_at`. It "
-            "would name the run that wrote the words this item carries, so the join to "
-            "the run manifest answers with the right model. Until then "
-            "`assemble.run_that_wrote` answers with `introduced_by_run`."
+            "The run ordinal that wrote the corrected text. Null when the introducing "
+            "run still owns the words. The run manifest names the model."
         ),
     )
 

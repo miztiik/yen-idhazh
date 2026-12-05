@@ -286,15 +286,26 @@ def _scored_items(
     rows, and a run may score an item it then drops. Measured 2026-09-07 over the
     committed ledger, four of eighteen days carry more rows than the day
     published. A day's instrument distributions still read every row, as the
-    console does; only these per-item counts join to the published set.
+    console does; only these per-item counts join to the published set. A
+    corrected item only counts a score from the run that wrote its current text.
     """
     published = {item.item_id for item in day.items}
+    run_ids = {run.n: run.run_id for run in day.runs}
+    revisions = {
+        item.item_id: run_ids[item.updated_by_run]
+        for item in day.items
+        if item.updated_by_run is not None
+    }
     scored: set[str] = set()
     suspect: set[str] = set()
     for row in score_rows:
         item_id = row.get("item_id", "")
         if item_id not in published:
             continue
+        if item_id in revisions:
+            revised_run = revisions[item_id]
+            if revised_run is None or row.get("run_id") != revised_run:
+                continue
         scored.add(item_id)
         if _flag(row.get("extraction_suspect")):
             suspect.add(item_id)
