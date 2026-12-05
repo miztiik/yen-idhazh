@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import type { Route } from '@playwright/test';
+import type { Locator, Route } from '@playwright/test';
 import { expect, test } from './support/door-page';
 import { buildRows, compactIndex, daysBefore, type BuiltRowsDay } from './support/ledger-lifecycle';
 import { COMPACT_PERIODS } from '../src/lib/data/compact-index';
@@ -58,6 +58,21 @@ function servePack(route: Route, bytes: Buffer) {
 	const end = parsed[1] === '' || parsed[2] === '' ? bytes.length - 1 : Math.min(bytes.length - 1, Number(parsed[2]));
 	return route.fulfill({ status: 206, headers: { ...headers, 'content-range': `bytes ${start}-${end}/${bytes.length}`,
 		'content-length': String(end - start + 1) }, body: bytes.subarray(start, end + 1) });
+}
+
+function blockPaints(plot: Locator, tone: string) {
+	return plot.locator(`[data-block-tone="${tone}"]`).evaluateAll((marks) => marks.map((mark) => {
+		const fill = mark.getAttribute('fill');
+		const ref = /^url\(#([^)]+)\)$/.exec(fill ?? '')?.[1];
+		if (ref !== undefined) {
+			const pattern = mark.ownerDocument.getElementById(ref);
+			return [
+				pattern?.hasAttribute('patternTransform') ? 'stripe-diagonal' : 'stripe-vertical',
+				pattern?.querySelector('rect')?.getAttribute('fill')
+			];
+		}
+		return fill === 'none' ? ['outline', mark.getAttribute('stroke')] : ['solid', fill];
+	}));
 }
 
 test('slow pack and report reads leave ready evidence visible and reuse settled windows', async ({ page }, info) => {
@@ -192,21 +207,36 @@ test('live Operations reports use execution days without making a pack receipt',
 	const earlier = daysBefore(DAY, 1);
 	const generated = `${DAY}T12:00:00Z`;
 	const workflow = { date: DAY, workflow_run_id: 1, workflow_run_attempt: 1, trigger_event: 'workflow_dispatch' };
+	const deploy = {
+		...workflow, recorded_at_utc: `${DAY}T07:00:00Z`, publish_decided: true, decision_reason: 'manual_dispatch',
+		outcome: 'deployed', decide_conclusion: 'success', build_conclusion: 'success', deploy_conclusion: 'success',
+		site_bytes: 100, site_files: 1
+	};
+	const pack = {
+		...workflow, recorded_at_utc: `${DAY}T11:00:00Z`, status: 'pushed', consented_ledger_count: 4,
+		ledgers_packed: 1, ledgers_changed: 1, set_aside_count: 0, failed_ledger_count: 0
+	};
 	const inputs: Record<string, readonly BuiltRowsDay[]> = {
 		'council-run-records': [
 			{ covers: earlier, rows: [councilPrepare(earlier, DAY), { ...councilPrepare(earlier), outcome: 'failed' }] },
 			{ covers: DAY, rows: [{ ...councilPrepare(DAY), evaluation_step: 'combine_judge_results' }] }
 		],
 		gardener: [{ covers: DAY, rows: [gardenerReport(DAY)] }],
-		'pages-publications': [{ covers: DAY, rows: [{
-			...workflow, recorded_at_utc: `${DAY}T07:00:00Z`, publish_decided: true, decision_reason: 'manual_dispatch',
-			outcome: 'deployed', decide_conclusion: 'success', build_conclusion: 'success', deploy_conclusion: 'success',
-			site_bytes: 100, site_files: 1
-		}]}],
-		'live-telemetry-runs': [{ covers: DAY, rows: [{
-			...workflow, recorded_at_utc: `${DAY}T11:00:00Z`, status: 'pushed', consented_ledger_count: 1, ledgers_packed: 1,
-			ledgers_changed: 1, set_aside_count: 0, failed_ledger_count: 0
-		}]}]
+		'pages-publications': [{ covers: DAY, rows: [
+			deploy,
+			{ ...deploy, workflow_run_id: 2, publish_decided: false, decision_reason: 'same_as_deployed',
+				outcome: 'skipped_by_decide', build_conclusion: 'skipped', deploy_conclusion: 'skipped', site_bytes: null, site_files: null },
+			{ ...deploy, workflow_run_id: 3, outcome: 'cancelled', deploy_conclusion: 'cancelled' },
+			{ ...deploy, workflow_run_id: 4, outcome: 'deploy_failed', deploy_conclusion: 'failure' }
+		]}],
+		'live-telemetry-runs': [{ covers: DAY, rows: [
+			pack,
+			{ ...pack, workflow_run_id: 2, recorded_at_utc: `${DAY}T11:01:00Z`, ledgers_packed: 4, ledgers_changed: 2 },
+			{ ...pack, workflow_run_id: 3, status: 'unchanged', ledgers_packed: 4, ledgers_changed: 0 },
+			{ ...pack, workflow_run_id: 4, status: 'partial_failure', ledgers_packed: 2, set_aside_count: 1 },
+			{ ...pack, workflow_run_id: 5, status: 'failed', ledgers_packed: 0, ledgers_changed: 0 },
+			{ ...pack, workflow_run_id: 6, status: 'cancelled', ledgers_packed: 0, ledgers_changed: 0 }
+		]}]
 	};
 	const manifest: LiveIndex = { version: LIVE_INDEX_STAMP, generated_at_utc: generated, max_tail_days: 7, ledgers: {} };
 	const liveFiles = new Map<string, Buffer>();
@@ -266,9 +296,28 @@ test('live Operations reports use execution days without making a pack receipt',
 	await expect(gardener.locator('[data-tile-state="deferred"]')).toBeVisible();
 	const pages = page.locator('[data-pages-totals]');
 	const liveRuns = page.locator('[data-live-totals]');
-	await expect(pages).toContainText('1 deployed / 1 run');
-	await expect(liveRuns).toContainText('1 packed / 1 run');
-	await expect(page.getByText('the footer does not establish a dated Gardener write', { exact: false })).toHaveCount(1);
+	await expect(pages).toContainText('1 deployed / 4 runs');
+	await expect(liveRuns).toContainText('2 packed / 6 runs');
+	const pagesPlot = page.locator('svg[data-chart-name="pages-publication"]');
+	const livePlot = page.locator('svg[data-chart-name="live-telemetry"]');
+	for (const [pagesTone, liveTone, count, pattern, paint] of [
+		['deployed', 'packed', 2, 'solid', 'var(--operation-written)'],
+		['skipped', 'unchanged', 1, 'outline', 'var(--chart-axis)'],
+		['cancelled', 'partial', 1, 'stripe-vertical', 'var(--operation-deferred)'],
+		['failed', 'failed', 2, 'stripe-diagonal', 'var(--operation-failed)']
+	] as const) {
+		expect(await blockPaints(pagesPlot, pagesTone)).toEqual([[pattern, paint]]);
+		expect(await blockPaints(livePlot, liveTone)).toEqual(Array.from({ length: count }, () => [pattern, paint]));
+	}
+	const live = page.locator('[data-console-panel-id="live-telemetry"]');
+	await expect(live.locator('[data-latest-live-pack]')).toContainText('4 ledgers packed');
+	await expect(live.locator('.key > span')).toHaveText(['Packed', 'Unchanged (0)', 'Partial failure', 'Failed']);
+	await expect(live.locator('[data-readout-row="Ledgers / run"]')).toContainText('1-4');
+	await livePlot.locator('[data-block-tone="packed"]').last().hover();
+	await expect(live.locator('[data-readout-row="Selected run"]')).toContainText('4 ledgers packed (2 changed, workflow dispatch)');
+	await live.locator('details summary').click();
+	await expect(live.locator('details li').filter({ hasText: '11:01 UTC' })).toContainText('/ Pushed / 4 ledgers');
+	await expect(page.getByText(`${pathFor('gardener', earlier)} has invalid write metadata`, { exact: false })).toHaveCount(1);
 	await expect(gardener.locator('[data-tile-state="written"]')).toHaveCount(0);
 
 	const sources = page.locator('.console-route-content + [data-console-data-dates]');

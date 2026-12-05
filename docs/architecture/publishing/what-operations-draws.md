@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-05
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, reported
 Council work, and retained Gardener writes under one UTC interval without
@@ -25,12 +25,19 @@ recent archive packs and provisional live days through the shared
   rose diagonal stripe for failures. Selecting a day lists each run's UTC clock,
   outcome, gate reason, and trigger.
 - **Live telemetry (`live-telemetry`)** reads `live-telemetry-runs` (ledger
-  counts and fault totals only; no byte or file-size series) and shades each
-  packed run along the steel-blue measurement ramp across whole-record integer
-  ledger buckets. Changing the plot palette or the window never shifts a run's
-  colour. Unchanged runs draw hollow, partial failures (set-aside raw files or
-  failed ledgers) draw amber vertical stripes, and hard failures draw rose
-  diagonal stripes.
+  counts and fault totals only; no byte or file-size series). It uses the same
+  marks as Pages publication: solid green for packed, neutral hollow for
+  unchanged, amber vertical stripes for partial failures, and rose diagonal
+  stripes for failed runs. A cancelled Live telemetry run stays in its failed
+  bucket; it does not take the Pages cancellation mark. The headline, run
+  details and readout still give ledger counts.
+
+## Design rationale
+
+Both panels mark how each run ended. Sharing the outcome colours and patterns
+lets operators scan both without relearning the key. Packing more ledgers does
+not make a run more successful, so count stays in the reading rather than the
+paint.
 
 ## Route readiness and loading
 

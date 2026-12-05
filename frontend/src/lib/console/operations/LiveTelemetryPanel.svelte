@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Show Live telemetry snapshot runs as dense daily blocks shaded by ledgers packed. */
+	/** Show Live telemetry snapshot runs as dense daily blocks by outcome. */
 	import StatusBlocks from '$lib/charts/d3/StatusBlocks.svelte';
 	import { emptyState } from '$lib/charts/d3/empty';
 	import { statusBlocks, type StatusBlockItem } from '$lib/charts/d3/statusBlocks';
@@ -13,11 +13,13 @@
 	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
 	import { utcTime } from './gardener-activity';
 	import {
+		liveBucketStyle,
 		liveStatusLabel,
 		liveTelemetryActivity,
 		parseLiveTelemetryRuns
 	} from './live-telemetry';
 	import type { OperationReading } from './operation-reads.svelte';
+	import OutcomeSwatch from './OutcomeSwatch.svelte';
 	import type { OperationsBlockRules } from './status-block-rules';
 
 	let { viewport, days, knobs, chart, rules, reading }: {
@@ -40,17 +42,7 @@
 	const panelState = $derived(viewport === null ? 'loading' : stateOf(reading.answer));
 	const readable = $derived(panelState === 'ready' || panelState === 'quiet');
 	const notes = $derived(evidenceOf(reading.answer, reading.range));
-	const activity = $derived(
-		liveTelemetryActivity(
-			parsed.byDay,
-			calendar,
-			unavailableDays,
-			parsed.maxLedgersInRecord,
-			rules.liveColourStops,
-			rules.liveColourFloorShare,
-			hovered
-		)
-	);
+	const activity = $derived(liveTelemetryActivity(parsed.byDay, calendar, unavailableDays, hovered));
 	const plotWidth = $derived(chartWidth(measured, knobs.chart_width));
 	const geometry = $derived(
 		!readable || activity.totals.total === 0
@@ -111,7 +103,7 @@
 				{#if readable}
 					<div class="lead">
 						<p class="milestone" data-latest-live-pack>
-							<span class="swatch packed" aria-hidden="true"></span>
+							<OutcomeSwatch paint={liveBucketStyle.packed} headline />
 							{#if activity.latestPacked}
 								<strong>Latest packed run:</strong>
 								<time datetime={activity.latestPacked.recordedAt}>{utcTime(activity.latestPacked.recordedAt)}</time>
@@ -137,7 +129,7 @@
 						{geometry}
 						{empty}
 						name="live-telemetry"
-						label="Live telemetry ledgers packed by UTC day"
+						label="Live telemetry outcomes by UTC day"
 						width={plotWidth}
 						height={knobs.chart_height}
 						readout={activity.readout}
@@ -148,15 +140,10 @@
 					/>
 
 					<p class="key">
-						<span><i class="unchanged"></i> Unchanged (0)</span>
-						{#each activity.rampStops as stop, idx (stop.step)}
-							<span>
-								<i style:background={stop.colour}></i>
-								{stop.label}{idx === activity.rampStops.length - 1 ? ' ledgers' : ''}
-							</span>
-						{/each}
-						<span><i class="partial"></i> Partial failure</span>
-						<span><i class="failed"></i> Failed</span>
+						<span><OutcomeSwatch paint={liveBucketStyle.packed} /> Packed</span>
+						<span><OutcomeSwatch paint={liveBucketStyle.unchanged} /> Unchanged (0)</span>
+						<span><OutcomeSwatch paint={liveBucketStyle.partial} /> Partial failure</span>
+						<span><OutcomeSwatch paint={liveBucketStyle.failed} /> Failed</span>
 						{#if activity.hasUnavailable}
 							<span><i class="unavailable"></i> Evidence unavailable</span>
 						{/if}
@@ -214,13 +201,6 @@
 		gap: var(--space-2);
 		margin-block-start: var(--space-1);
 	}
-	.swatch {
-		inline-size: var(--space-3);
-		block-size: var(--space-3);
-	}
-	.packed {
-		background: var(--chart-measure);
-	}
 	.receipt {
 		background: var(--color-surface-raised);
 		border: 1px solid var(--color-rule);
@@ -243,24 +223,10 @@
 		align-items: center;
 		gap: var(--space-1);
 	}
-	.key i {
+	.unavailable {
 		inline-size: var(--space-2);
 		block-size: var(--space-2);
 		box-sizing: border-box;
-	}
-	.unchanged {
-		background: transparent;
-		border: 1px solid var(--chart-axis);
-	}
-	.partial {
-		background: var(--operation-deferred);
-		background-image: repeating-linear-gradient(90deg, transparent 0 2px, var(--color-surface) 2px 3px);
-	}
-	.failed {
-		background: var(--operation-failed);
-		background-image: repeating-linear-gradient(45deg, transparent 0 3px, var(--color-surface) 3px 4px);
-	}
-	.unavailable {
 		border: 1px solid var(--chart-grid);
 		background: repeating-linear-gradient(135deg, transparent 0 2px, var(--chart-8) 2px 3px);
 	}
