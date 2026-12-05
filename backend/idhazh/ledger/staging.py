@@ -238,10 +238,11 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     ),
     LedgerName.MODEL_GUARDRAILS_CANARY_VERDICTS: LedgerStaging(
         writer=(
-            "model-guardrails-judge council tenant through the ledger door in "
-            "llm-council.yml; writer follows its registered contract"
+            "idhazh.stages.judge_model_guardrails.stage_file_canary_verdicts, through the "
+            "ledger door, called from the model-guardrails-judge council tenant in "
+            "llm-council.yml"
         ),
-        symbol=None,
+        symbol="idhazh.stages.judge_model_guardrails.stage_file_canary_verdicts",
         job_labels=frozenset(),
     ),
     LedgerName.TRACES: LedgerStaging(

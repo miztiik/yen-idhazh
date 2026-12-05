@@ -1,7 +1,8 @@
 {
   "first_night": "2026-09-19",
   "judge_names": [
-    "content-similarity-judge"
+    "content-similarity-judge",
+    "model-guardrails-judge"
   ],
   "repair_dates_a_night": 1,
   "repair_window_nights": 7,

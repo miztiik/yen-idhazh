@@ -29,7 +29,8 @@ from .test_lifecycle import room
 def test_judge_preset_is_independent_and_admission_binds_its_bytes(tmp_path: Path) -> None:
     root = copy_config(tmp_path)
     council = config.load_council(root)
-    (name,) = council.running()
+    name = "content-similarity-judge"
+    assert name in council.running()
     judge_file = root / "judges" / f"{name}.json"
     declaration = json.loads(judge_file.read_text(encoding="utf-8"))
     digest_preset = config.load_app(root).models_file
@@ -107,7 +108,8 @@ def test_model_admission_refuses_invalid_server_overrides(
 ) -> None:
     root = copy_config(tmp_path)
     council = config.load_council(root)
-    (name,) = council.running()
+    name = "content-similarity-judge"
+    assert name in council.running()
     path = root / "judges" / f"{name}.json"
     judge = json.loads(path.read_text(encoding="utf-8"))
     judge["server_overrides"] = flags
