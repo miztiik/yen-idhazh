@@ -30,7 +30,8 @@
     {"covers": "2026-11-29","state": "empty"},
     {"covers": "2026-11-30","state": "empty"},
     {"covers": "2026-12-01","state": "empty"},
-    {"covers": "2026-12-02","state": "empty"}
+    {"covers": "2026-12-02","state": "empty"},
+    {"covers": "2026-12-03","state": "empty"}
   ],
   "entries": [
     {"bytes": 44560,"covers": "2026-11-13","rows": 1}
