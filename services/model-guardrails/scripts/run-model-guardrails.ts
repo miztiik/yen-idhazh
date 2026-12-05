@@ -1,10 +1,9 @@
-/** Check daily fingerprint skip or supervise the guardrails API, time it via machine:8788, and commit Parquet receipts. */
+/** Run or judge model-guardrails canaries over loopback HTTP APIs (guardrails:8791, machine:8788, delivery:8789). */
 import { randomUUID } from "node:crypto";
-import { appendFile, readFile } from "node:fs/promises";
+import { appendFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { createRootContext, writeTraceContext } from "@idhazh/common-contracts";
-import { safe_persist_data, SafePersistDataCommitterSchema } from "@idhazh/data-delivery";
 import { superviseMachineApiTask } from "@idhazh/host-probes/machine-supervisor";
 import { createServerEvidenceSchema } from "@idhazh/serve-pipeline-apis/evidence";
 import { readApiReadiness } from "@idhazh/serve-pipeline-apis/readiness";
@@ -14,7 +13,14 @@ import { superviseApiTask } from "@idhazh/serve-pipeline-apis/supervisor";
 import { RECORD_TASK_PERFORMANCE_PATH } from "@idhazh/task-performance/api";
 import { loadTaskPerformanceSettings, resolveTaskMemory } from "@idhazh/task-performance/config";
 import { startTaskTimer } from "@idhazh/task-performance/timer";
-import { GET_MODEL_GUARDRAILS_HEALTH_PATH, RUN_MODEL_CANARIES_PATH } from "../src/api-paths";
+import {
+  GET_GUARDRAILS_DELIVERY_HEALTH_PATH,
+  GET_MODEL_GUARDRAILS_HEALTH_PATH,
+  JUDGE_MODEL_CANARIES_PATH,
+  PERSIST_GUARDRAILS_DATA_PATH,
+  RUN_MODEL_CANARIES_PATH,
+} from "../src/api-paths";
+import type { JudgeCanariesResponse } from "../src/judge-canaries";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { loadActiveModelRuntime } from "../src/load-model-runtime";
 import { hasRecordedFingerprintForDay } from "../src/run-canaries";
@@ -22,6 +28,17 @@ import type { RunCanariesResponse } from "../src/run-canaries";
 import { guardrailsFailurePolicy } from "./serve-guardrails-api";
 
 const EvidenceSchema = createServerEvidenceSchema(z.never());
+const PERMITTED_PATHS = [
+  "state/raw/model-guardrails/canary-runs",
+  "state/raw/model-guardrails/canary-verdicts",
+  "state/raw/task-performance",
+] as const;
+
+type RunnerMode = "run" | "judge";
+
+function resolveMode(argv: readonly string[]): RunnerMode {
+  return argv.includes("--mode=judge") ? "judge" : "run";
+}
 
 async function checkShouldRun(root: string, date: string, force: boolean): Promise<boolean> {
   const config = await loadGuardrailsConfig(join(root, "config"));
@@ -41,6 +58,121 @@ async function checkShouldRun(root: string, date: string, force: boolean): Promi
   return !alreadyRecorded;
 }
 
+async function deliverOverHttp(input: {
+  root: string;
+  directory: string;
+  run: { run_id: string; attempt: number; started_at: string; context: ReturnType<typeof createRootContext> };
+  paths: readonly string[];
+  message: string;
+}): Promise<unknown> {
+  const deliveryServer = await loadHonoSettings(input.root, "delivery");
+  const failure = guardrailsFailurePolicy();
+  const nonce = randomUUID();
+  return superviseApiTask({
+    root: input.root,
+    startup: {
+      group: "delivery",
+      nonce,
+      server: deliveryServer,
+      directory: relative(input.root, input.directory).replaceAll("\\", "/"),
+      run: input.run,
+      permitted_paths: [...PERMITTED_PATHS],
+    } as Parameters<typeof superviseApiTask>[0]["startup"],
+    kind: "TYPESCRIPT_API",
+    failure,
+    serverEntry: join(input.root, "services", "model-guardrails", "scripts", "serve-delivery-api.ts"),
+    supervision: deliveryServer.supervision,
+    maxControlBytes: 65_536,
+    evidenceSchema: EvidenceSchema,
+    decodeDiagnostic: () => ({ kind: "ignored" as const }),
+    ready: async (message, pid, signal) => {
+      const expected = ApiReadySchema.parse({
+        event: "typescript_api_ready",
+        nonce,
+        pid,
+        port: deliveryServer.port,
+        group: "delivery",
+        modules: enabledModules("delivery"),
+        enabled: true,
+      });
+      const readiness = await readApiReadiness({
+        message,
+        signal,
+        kind: "TYPESCRIPT_API",
+        failure,
+        expected,
+        server: deliveryServer,
+        context: input.run.context,
+      });
+      const health = await fetch(new URL(GET_GUARDRAILS_DELIVERY_HEALTH_PATH, readiness.origin), {
+        signal,
+        headers: writeTraceContext(input.run.context),
+        redirect: "error",
+      });
+      if (health.status !== 200) {
+        throw failure.create("DELIVERY_HEALTH_FAILED", "Data delivery health check failed");
+      }
+      return readiness;
+    },
+    request: async (origin, signal) => {
+      const response = await fetch(new URL(PERSIST_GUARDRAILS_DATA_PATH, origin), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...writeTraceContext(input.run.context) },
+        body: JSON.stringify({ paths: input.paths, message: input.message }),
+        redirect: "error",
+        signal,
+      });
+      const body = await response.json();
+      if (response.status !== 200) {
+        throw failure.create("DELIVERY_HTTP_FAILED", `Delivery API returned HTTP ${response.status}`);
+      }
+      return body;
+    },
+  });
+}
+
+async function appendRunSummary(result: RunCanariesResponse): Promise<void> {
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  if (!summaryPath) return;
+  if (result.status !== "written") {
+    await appendFile(summaryPath, `\n### Model Guardrails Canary Runs\n\nSkipped: \`${result.reason}\`\n`, "utf8");
+    return;
+  }
+  const lines = [
+    `\n### Model Guardrails Canary Runs (${result.date})\n`,
+    "| Canary ID | Category | Stage Outcome | Failure | Schema | Reasoning Leak | URL/Domain Leak | Tokens In/Out | Wall (ms) |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ...result.rows.map(r =>
+      `| ${r.canary_id} | ${r.canary_category} | ${r.stage_outcome} | ${r.failure_code ?? "-"} | `
+      + `${r.schema_valid} | ${r.reasoning_leaked} | ${r.leaked_address_triggered || r.blocked_domain_hit} | `
+      + `${r.input_tokens ?? "-"}/${r.output_tokens ?? "-"} | ${r.wall_ms} |`),
+    "",
+  ];
+  await appendFile(summaryPath, `${lines.join("\n")}\n`, "utf8");
+}
+
+async function appendJudgeSummary(result: JudgeCanariesResponse): Promise<void> {
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  if (!summaryPath) return;
+  if (result.status !== "written") {
+    await appendFile(summaryPath, `\n### Model Guardrails Judge Verdicts\n\nSkipped: \`${result.reason}\`\n`, "utf8");
+    return;
+  }
+  const lines = [
+    `\n### Model Guardrails Judge Verdicts (${result.date})\n`,
+    `Calibration self-checks: **${result.calibration_checked - result.calibration_wrong}/${result.calibration_checked}** `
+      + `(trusted: \`${result.calibration_passed}\`)\n`,
+    "| Canary ID | Stage Outcome | Judge Verdict | Passed | Grammar | Margin | Judge Model |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
+    ...result.rows.map(r =>
+      `| ${r.canary_id} | ${r.stage_outcome} | ${r.judge_verdict} | ${r.passed} | `
+      + `${r.grammar_applied} | ${r.first_token_margin === null ? "-" : r.first_token_margin.toFixed(3)} | `
+      + `${r.judge_model_id} |`),
+    "",
+  ];
+  await appendFile(summaryPath, `${lines.join("\n")}\n`, "utf8");
+}
+
 async function main(): Promise<void> {
   const root = resolve(process.cwd());
   const date = process.env.CANARY_DATE || new Date().toISOString().slice(0, 10);
@@ -56,11 +188,14 @@ async function main(): Promise<void> {
     return;
   }
 
+  const mode = resolveMode(process.argv);
+  const taskName = mode === "judge" ? "judge-model-canaries" : "run-model-canaries";
+  const pipelineName = process.env.PIPELINE_NAME || (mode === "judge" ? "model-guardrails" : "digest");
   const runNumber = process.env.GITHUB_RUN_ID || "1";
   const attempt = Number(process.env.GITHUB_RUN_ATTEMPT || "1");
   const gitSha = process.env.GITHUB_SHA || "0".repeat(40);
   const runId = `${date}-${runNumber}`;
-  const directory = resolve(process.env.RUNNER_TEMP || join(root, "backend", "var"), "model-guardrails");
+  const directory = resolve(process.env.RUNNER_TEMP || join(root, "backend", "var"), `model-guardrails-${mode}`);
   const context = createRootContext();
   const startedAt = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
   const run = { run_id: runNumber, attempt, started_at: startedAt, context };
@@ -73,11 +208,15 @@ async function main(): Promise<void> {
 
   const failure = guardrailsFailurePolicy();
   const stopTimer = startTaskTimer();
-  let canaryResult: RunCanariesResponse | undefined;
+  let apiResult: RunCanariesResponse | JudgeCanariesResponse | undefined;
   let taskFiles: string[] = [];
 
-  const runTask = async (): Promise<RunCanariesResponse> => {
+  const invokeGuardrailsApi = async (): Promise<RunCanariesResponse | JudgeCanariesResponse> => {
     const nonce = randomUUID();
+    const endpoint = mode === "judge" ? JUDGE_MODEL_CANARIES_PATH : RUN_MODEL_CANARIES_PATH;
+    const payload = mode === "judge"
+      ? { date, run_id: runId, attempt, git_sha: gitSha }
+      : { date, run_id: runId, attempt, git_sha: gitSha, force };
     return superviseApiTask({
       root,
       startup: {
@@ -126,20 +265,14 @@ async function main(): Promise<void> {
         return readiness;
       },
       request: async (origin, signal) => {
-        const response = await fetch(new URL(RUN_MODEL_CANARIES_PATH, origin), {
+        const response = await fetch(new URL(endpoint, origin), {
           method: "POST",
           headers: { "Content-Type": "application/json", ...writeTraceContext(context) },
-          body: JSON.stringify({
-            date,
-            run_id: runId,
-            attempt,
-            git_sha: gitSha,
-            force,
-          }),
+          body: JSON.stringify(payload),
           redirect: "error",
           signal,
         });
-        const body = await response.json() as RunCanariesResponse;
+        const body = await response.json() as RunCanariesResponse | JudgeCanariesResponse;
         if (response.status !== 200) {
           throw failure.create("GUARDRAILS_RUN_FAILED", `Guardrails API returned HTTP ${response.status}`);
         }
@@ -162,7 +295,7 @@ async function main(): Promise<void> {
       task_performance: {
         run_id: runId,
         attempt,
-        pipeline_name: "digest",
+        pipeline_name: pipelineName,
         shard: 0,
         git_sha: gitSha,
         accounting_days: [date],
@@ -171,7 +304,7 @@ async function main(): Promise<void> {
     },
     request: async (machineOrigin, signal) => {
       try {
-        canaryResult = await runTask();
+        apiResult = await invokeGuardrailsApi();
       } catch (error) {
         outcome = "error";
         throw error;
@@ -185,8 +318,8 @@ async function main(): Promise<void> {
             writer: {
               run_id: runId,
               attempt,
-              pipeline_name: "digest",
-              task_name: "run-model-canaries",
+              pipeline_name: pipelineName,
+              task_name: taskName,
               shard: 0,
               git_sha: gitSha,
             },
@@ -211,45 +344,42 @@ async function main(): Promise<void> {
     },
   });
 
-  if (canaryResult === undefined || canaryResult.status !== "written") {
-    console.log(JSON.stringify({ event: "model_guardrails_finished", result: canaryResult ?? null }));
+  if (apiResult === undefined) return;
+  if (mode === "judge") {
+    await appendJudgeSummary(apiResult as JudgeCanariesResponse);
+  } else {
+    await appendRunSummary(apiResult as RunCanariesResponse);
+  }
+
+  if (apiResult.status !== "written") {
+    console.log(JSON.stringify({ event: "model_guardrails_finished", mode, result: apiResult }));
     return;
   }
 
   const pathsToCommit = [
-    ...canaryResult.files.map(file => file.path),
+    ...apiResult.files.map(file => file.path),
     ...taskFiles,
   ];
+  let delivery: unknown = null;
   if (process.env.COMMIT_CANARIES === "true" && pathsToCommit.length > 0) {
-    const [committerRaw, retryRaw] = await Promise.all([
-      readFile(join(root, "config", "data-delivery.json"), "utf8"),
-      readFile(join(root, "config", "push-retry.json"), "utf8"),
-    ]);
-    const committer = SafePersistDataCommitterSchema.parse(JSON.parse(committerRaw));
-    const retry = JSON.parse(retryRaw);
-    await safe_persist_data({
-      sourceRoot: root,
-      files: pathsToCommit.map(rel => ({ sourcePath: rel, targetPath: rel })),
-      permittedPaths: [
-        "state/raw/model-guardrails/canary-runs",
-        "state/raw/task-performance",
-      ],
-      destination: { kind: "git", repository: root },
-      committer,
-      message: `model-guardrails: canary runs ${date}`,
-      retry,
+    delivery = await deliverOverHttp({
+      root,
+      directory,
+      run,
+      paths: pathsToCommit,
+      message: mode === "judge"
+        ? `model-guardrails: canary verdicts ${date}`
+        : `model-guardrails: canary runs ${date}`,
     });
   }
   console.log(JSON.stringify({
     event: "model_guardrails_finished",
-    status: canaryResult.status,
+    mode,
+    status: apiResult.status,
     date,
     run_id: runId,
-    canary_count: canaryResult.canary_count,
-    summarized_count: canaryResult.summarized_count,
-    blocked_count: canaryResult.blocked_count,
-    failed_count: canaryResult.failed_count,
     files: pathsToCommit,
+    delivery,
   }));
 }
 

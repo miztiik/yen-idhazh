@@ -1,0 +1,185 @@
+name: Model guardrails canaries
+
+# Standalone on-demand workflow to run all committed polluted-input canaries
+# against the active summarizer model and grade them with the cross-family
+# judge model over loopback HTTP APIs (guardrails:8791, machine:8788,
+# delivery:8789), without running feed planning, live articles, or site build.
+
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'UTC accounting date (YYYY-MM-DD). Blank defaults to today UTC.'
+        required: false
+        default: ''
+      force:
+        description: 'Run even if today already recorded this fingerprint.'
+        type: boolean
+        default: true
+      run_judge:
+        description: 'Also run the cross-family judge API after canary generation.'
+        type: boolean
+        default: true
+      commit_ledgers:
+        description: 'Commit raw canary-runs and canary-verdicts Parquet files to main via delivery:8789.'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+env:
+  MODEL_SERVER_PROBE: 'http://127.0.0.1:8080'
+
+jobs:
+  run-canaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      date: ${{ steps.decide.outputs.date }}
+      llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: true
+
+      - id: decide
+        env:
+          DISPATCH_DATE: ${{ inputs.date }}
+        run: |
+          set -euo pipefail
+          DATE="${DISPATCH_DATE:-}"
+          [ -n "$DATE" ] || DATE=$(date -u +%F)
+          if ! [[ "$DATE" =~ ^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$ ]]; then
+            echo "date must be YYYY-MM-DD" >&2
+            exit 1
+          fi
+          echo "date=$DATE" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install Python runtime for model-server startup
+        run: pip install -e .
+
+      - id: runtime
+        name: Read pinned llama.cpp build
+        run: |
+          set -euo pipefail
+          python3 backend/utilities/model_runtime.py print-pinned-build \
+            | tee /dev/stderr >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/machine-apis
+        with:
+          date: ${{ steps.decide.outputs.date }}
+          pipeline: model-guardrails
+
+      - name: Install locked model-guardrails packages
+        run: |
+          bun install --frozen-lockfile --cwd packages/data-delivery
+          bun install --frozen-lockfile --cwd services/model-guardrails
+
+      - uses: ./.github/actions/model-server
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          probe_url: ${{ env.MODEL_SERVER_PROBE }}
+          llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+
+      - name: Run model-guardrails canaries over HTTP APIs
+        env:
+          CANARY_DATE: ${{ steps.decide.outputs.date }}
+          FORCE_CANARIES: ${{ inputs.force && 'true' || 'false' }}
+          COMMIT_CANARIES: ${{ inputs.commit_ledgers && 'true' || 'false' }}
+          PIPELINE_NAME: model-guardrails
+        run: bun run services/model-guardrails/scripts/run-model-guardrails.ts --mode=run
+
+      - name: Upload canary-runs Parquet artifact for judge handoff
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: model-guardrails-canary-runs-${{ github.run_id }}
+          path: state/raw/model-guardrails/canary-runs/
+          retention-days: 3
+          if-no-files-found: ignore
+
+  judge-canaries:
+    needs: run-canaries
+    if: ${{ !cancelled() && needs.run-canaries.result == 'success' && inputs.run_judge }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: true
+
+      - name: Download canary-runs handoff artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: model-guardrails-canary-runs-${{ github.run_id }}
+          path: state/raw/model-guardrails/canary-runs/
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install Python runtime for model-server startup
+        run: pip install -e .
+
+      - name: Read judge model declaration
+        id: judge_model
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+          cfg = json.loads(Path("config/judges/model-guardrails-judge.json").read_text(encoding="utf-8"))
+          print(f"models_file={cfg['models_file']}")
+          PY
+
+      - name: Prepare judge model config with judge server overrides
+        uses: ./.github/actions/candidate-config
+        with:
+          models_file: ${{ steps.judge_model.outputs.models_file }}
+
+      - name: Apply judge server overrides to scratch config
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          cfg = json.loads(Path("config/judges/model-guardrails-judge.json").read_text(encoding="utf-8"))
+          model_path = Path("backend/var/candidate-config") / cfg["models_file"]
+          data = json.loads(model_path.read_text(encoding="utf-8"))
+          for key, value in cfg.get("server_overrides", {}).items():
+              data["summarizer"]["server"][key] = value
+          model_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+          PY
+
+      - uses: ./.github/actions/machine-apis
+        with:
+          date: ${{ needs.run-canaries.outputs.date }}
+          pipeline: model-guardrails
+
+      - name: Install locked model-guardrails packages
+        run: |
+          bun install --frozen-lockfile --cwd packages/data-delivery
+          bun install --frozen-lockfile --cwd services/model-guardrails
+
+      - uses: ./.github/actions/model-server
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          probe_url: ${{ env.MODEL_SERVER_PROBE }}
+          llama_cpp_build: ${{ needs.run-canaries.outputs.llama_cpp_build }}
+          config_root: backend/var/candidate-config
+
+      - name: Judge canary runs over HTTP APIs
+        env:
+          CANARY_DATE: ${{ needs.run-canaries.outputs.date }}
+          COMMIT_CANARIES: ${{ inputs.commit_ledgers && 'true' || 'false' }}
+          PIPELINE_NAME: model-guardrails
+        run: bun run services/model-guardrails/scripts/run-model-guardrails.ts --mode=judge
