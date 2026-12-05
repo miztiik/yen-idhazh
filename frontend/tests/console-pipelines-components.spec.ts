@@ -122,7 +122,8 @@ test.describe('daily refusal inspection', () => {
 		await plot.press('ArrowRight');
 		await expect(strip).toContainText('3 Jun 2030 UTC');
 		await expect(strip).toContainText('No visual attempt is recorded');
-		await plot.locator('circle').tap();
+		const box = await plot.boundingBox();
+		await plot.tap({ position: { x: box!.width - 2, y: 20 } });
 		await expect(strip).toContainText('4 Jun 2030 UTC');
 		await expect(strip.locator('[data-readout-row="Failed checks"]')).toContainText('1 attempt');
 		await expect(strip.locator('[data-readout-row="Recorded attempts"]')).toContainText('1 attempt');
