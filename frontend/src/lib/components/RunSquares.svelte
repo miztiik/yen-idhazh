@@ -3,7 +3,7 @@
 	 *
 	 * Two shapes, one question. Under the chart the squares take the chart's own
 	 * day slots, so a day's runs stand under that day's bars and a reader reading
-	 * down lands on the day he read across. Where the chart draws its narrow shape,
+	 * down lands on the day he read across. Where the chart frame is narrow,
 	 * or where a slot cannot hold even the smallest square, they keep the strip
 	 * they have always had: 16px squares with a date row of their own, scrolling
 	 * sideways and opening on the newest day.
@@ -37,13 +37,14 @@
 		tickDensity,
 		readout = null,
 		selected = $bindable(null),
-		descriptionId
+		descriptionId,
+		onPick
 	}: {
 		/** One entry per day of the window, oldest first. */
 		days: DayColumn[];
 		/** Where the chart above put each day, in its own pixels. */
 		slots: DaySlots;
-		/** The chart above is drawing its narrow shape. */
+		/** The squares need a separate strip at this chart width. */
 		narrow: boolean;
 		/** `chart.tick_density`, for the strip's own date row. */
 		tickDensity: number;
@@ -51,6 +52,7 @@
 		/** The day both figures are showing, or null for the newest. */
 		selected?: number | null;
 		descriptionId?: string;
+		onPick?: (index: number) => void;
 	} = $props();
 
 	/** The square under the chart, or null where the strip has to be drawn. */
@@ -139,6 +141,11 @@
 		if (box.left < room.left) node.scrollLeft -= room.left - box.left;
 		else if (box.right > room.right) node.scrollLeft += box.right - room.right;
 	}
+
+	function pick(index: number): void {
+		reveal(index);
+		onPick?.(index);
+	}
 </script>
 
 {#if under !== null}
@@ -162,7 +169,7 @@
 			hover: { name: 'run-health', readout },
 			onSelect: (index) => (selected = index),
 			selected,
-			onPick: reveal
+			onPick: pick
 		}}
 	>
 		{#each days as day, index (day.date)}
@@ -215,7 +222,7 @@
 				hover: { name: 'run-health', readout },
 				onSelect: (index) => (selected = index),
 				selected,
-				onPick: reveal
+				onPick: pick
 			}}
 		>
 			{#each days as day, index (day.date)}

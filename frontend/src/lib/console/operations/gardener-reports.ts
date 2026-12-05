@@ -18,6 +18,11 @@ export const GARDENER_OUTCOME_LABELS = {
 	failed: 'Failed', deferred: 'Deferred', limit: 'Limit reached', recovered: 'Recovery'
 } as const;
 const MARKS = ['failed', 'deferred', 'limit', 'recovered'] as const;
+const MARK_HELP: Partial<Record<(typeof MARKS)[number], string>> = {
+	recovered: 'The task recorded or handled an exception and continued. It may not have fixed the problem.',
+	limit: 'The task hit its work limit with work still to do.',
+	deferred: 'A prerequisite blocked the work. This is not a failure.'
+};
 
 export function gardenerFaultLabel(fault: string): string {
 	return fault === 'packed-file-unreadable' ? 'Pack unreadable' : fault.replaceAll('-', ' ');
@@ -103,6 +108,7 @@ export function gardenerOutcomes(calendar: readonly string[], byDay: ReadonlyMap
 	});
 	const lanes = MARKS.map((state) => ({
 		name: GARDENER_OUTCOME_LABELS[state],
+		help: MARK_HELP[state],
 		cells: tracks.map((track) => {
 			const reports = track[state];
 			const n = reports.length;

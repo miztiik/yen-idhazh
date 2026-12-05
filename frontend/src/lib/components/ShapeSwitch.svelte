@@ -35,16 +35,18 @@
 		/** Unique per panel: two radio groups sharing a name are one group. */
 		name: string;
 		label?: string;
-		options?: { value: T; text: string }[];
+		options?: { value: T; text: string; paint?: string }[];
 	} = $props();
+	const painted = $derived(options.length > 0 && options.every((option) => option.paint !== undefined));
 </script>
 
-<fieldset class="switch" data-shape-switch={name} data-shape={shape}>
-	<legend class="sr-only">{label}</legend>
+<fieldset class="switch" class:painted data-shape-switch={name} data-shape={shape}>
+	<legend class:sr-only={!painted}>{label}</legend>
 	{#each options as option (option.value)}
-		<label class="segment" data-shape-option={option.value}>
+		<label class="segment" data-shape-option={option.value} style:--choice-paint={option.paint}>
 			<input type="radio" name="shape-{name}" value={option.value} bind:group={shape} />
 			<span>{option.text}</span>
+			{#if painted}<span class="picked-mark" aria-hidden="true"></span>{/if}
 		</label>
 	{/each}
 </fieldset>
@@ -93,4 +95,51 @@
 		outline: 2px solid var(--color-focus);
 		outline-offset: 2px;
 	}
+
+	.switch.painted {
+		flex-wrap: wrap;
+		max-inline-size: 100%;
+		min-inline-size: 0;
+		gap: var(--space-1);
+		margin: var(--space-2) 0;
+		padding: var(--space-1);
+		border-radius: var(--console-control-radius);
+	}
+
+	.painted legend {
+		color: var(--color-text-secondary);
+		font-size: var(--console-small-size);
+	}
+
+	.painted .segment {
+		flex: 1 1 auto;
+		min-inline-size: 0;
+		gap: var(--space-1);
+		justify-content: center;
+		min-block-size: var(--console-control-min-height);
+		padding-inline: var(--space-2);
+		border-radius: var(--console-control-radius);
+		font-size: var(--console-control-size);
+		line-height: var(--console-control-leading);
+		text-transform: capitalize;
+		overflow-wrap: anywhere;
+	}
+
+	.painted .segment:has(input:checked) {
+		background: var(--choice-paint);
+		color: var(--color-surface);
+		font-weight: var(--console-panel-title-weight);
+	}
+
+	.picked-mark {
+		flex: none;
+		inline-size: var(--space-2);
+		block-size: calc(var(--space-2) + var(--space-1));
+		border: solid currentColor;
+		border-width: 0 var(--console-chart-line-width) var(--console-chart-line-width) 0;
+		transform: rotate(45deg) scale(.75);
+		visibility: hidden;
+	}
+
+	.segment:has(input:checked) .picked-mark { visibility: visible; }
 </style>

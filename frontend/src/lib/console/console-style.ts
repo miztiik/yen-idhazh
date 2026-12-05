@@ -25,6 +25,8 @@ export interface ConsoleColors {
 	chart_published: string;
 	chart_type_proposed: string;
 	chart_stage_extract: string;
+	chart_failure_fetch: string;
+	chart_failure_extract: string;
 	chart_run_planned: string;
 	chart_run_published: string;
 	chart_run_failed: string;
@@ -63,6 +65,7 @@ export interface ConsoleShadow {
 
 export interface ConsoleStyleConfig {
 	colors: { light: ConsoleColors; dark: ConsoleColors };
+	hardware_l3: Record<string, { light: string; dark: string }>;
 	typography: {
 		ui_face: ConsoleFontFace;
 		heading_face: ConsoleFontFace;
@@ -114,9 +117,11 @@ export type ConsoleStyleInput = {
 							? Partial<ConsoleType>
 							: ConsoleStyleConfig['typography'][P];
 				}
-			: K extends 'elevation'
-				? { [M in 'light' | 'dark']?: { panel?: Partial<ConsoleShadow>; floating?: Partial<ConsoleShadow> } }
-				: Partial<ConsoleStyleConfig[K]>;
+			: K extends 'hardware_l3'
+				? ConsoleStyleConfig[K]
+				: K extends 'elevation'
+					? { [M in 'light' | 'dark']?: { panel?: Partial<ConsoleShadow>; floating?: Partial<ConsoleShadow> } }
+					: Partial<ConsoleStyleConfig[K]>;
 };
 
 export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
@@ -129,11 +134,12 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			selected: '#e6f5d0', chart_axis: '#b6afa0', chart_grid: '#dad6cb',
 			chart_measure: '#086bd1', chart_published: '#007a64', chart_type_proposed: '#24539c',
 			chart_stage_extract: '#263967', chart_run_planned: '#258e64', chart_run_published: '#086bd1',
+			chart_failure_fetch: '#00758f', chart_failure_extract: '#527b08',
 			chart_run_failed: '#cd4b59', chart_run_share: '#193b66', chart_run_warning: '#c48349',
 			chart_parked_wait: '#a64f2a',
 			chart_context_used: '#23804a', chart_context_room: '#c6530a', chart_context_limit: '#c33442',
 			judge_draw_lower: '#267d75', judge_draw_middle: '#777fad', judge_draw_upper: '#c35088',
-			judge_unclear: '#b87422', judge_split: '#555f7a',
+			judge_unclear: '#e8ce24', judge_split: '#78cbee',
 			chart_memory_low: '#a02b43', chart_memory_high: '#206e49',
 			operation_written: '#258e64', operation_deferred: '#b8780d', operation_failed: '#d7485d',
 			categorical: ['#126e81', '#1746a2', '#9f1853', '#343a3f', '#2773ad', '#8b538e', '#243d72', '#6a7078']
@@ -146,15 +152,22 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			selected: '#1b4612', chart_axis: '#565348', chart_grid: '#393932',
 			chart_measure: '#6eaeff', chart_published: '#4dd8b2', chart_type_proposed: '#8bb8ff',
 			chart_stage_extract: '#8097d9', chart_run_planned: '#48c99b', chart_run_published: '#6eaeff',
+			chart_failure_fetch: '#48cae6', chart_failure_extract: '#b6de4f',
 			chart_run_failed: '#e9697c', chart_run_share: '#daebff', chart_run_warning: '#e5b77f',
 			chart_parked_wait: '#f3a579',
 			chart_context_used: '#54cf83', chart_context_room: '#ff9a48', chart_context_limit: '#fa6f7a',
 			judge_draw_lower: '#5cc3b3', judge_draw_middle: '#8b97c9', judge_draw_upper: '#e986b8',
-			judge_unclear: '#efb45f', judge_split: '#8798bf',
+			judge_unclear: '#ffe252', judge_split: '#78cbee',
 			chart_memory_low: '#bb4e5a', chart_memory_high: '#64bb88',
 			operation_written: '#48c99b', operation_deferred: '#f2b54b', operation_failed: '#ff677b',
 			categorical: ['#6ac4d3', '#90a8ff', '#ff7eb6', '#dde1e6', '#74bce9', '#d397d9', '#aebfe5', '#a3aab4']
 		}
+	},
+	hardware_l3: {
+		'503316480': { light: '#2646cb', dark: '#6f90ff' },
+		'272629760': { light: '#f4d521', dark: '#ffe35d' },
+		'50331648': { light: '#28751c', dark: '#78d64b' },
+		'33554432': { light: '#cc288d', dark: '#ff72d1' }
 	},
 	typography: {
 		ui_face: 'inter', heading_face: 'inter', data_face: 'inter',
@@ -190,6 +203,7 @@ export function resolveConsoleStyle(input: ConsoleStyleInput = {}): ConsoleStyle
 			light: { ...defaults.colors.light, ...input.colors?.light },
 			dark: { ...defaults.colors.dark, ...input.colors?.dark }
 		},
+		hardware_l3: input.hardware_l3 ?? defaults.hardware_l3,
 		typography: {
 			...defaults.typography, ...type,
 			small: { ...defaults.typography.small, ...type?.small },

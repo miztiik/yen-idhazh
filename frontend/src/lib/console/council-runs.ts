@@ -169,7 +169,7 @@ export function councilActivity(attempts: readonly CouncilAttempt[], calendar: r
 			const names = COUNCIL_OUTCOMES.filter((outcome) => outcomes.has(outcome)).map((outcome) => OUTCOME_LABEL[outcome]);
 			return {
 				state, text: state === 'checked' ? 'No work assigned' : `Reported: ${names.join(', ')}`,
-				...(state === 'reported' && step !== 'evaluate_work_part' ? { completionSwatch: COUNCIL_COMPLETION_SWATCH } : {})
+				...(state === 'reported' ? { completionSwatch: COUNCIL_COMPLETION_SWATCH } : {})
 			} as const;
 		})
 	}));

@@ -43,7 +43,7 @@
 <div class="stack-ends" aria-hidden="true"><span>0%</span><span>100%</span></div>
 <ul class="stack-key" aria-label="Score range outcomes">
 	{#each settings as { label, token } (label)}
-		<li><span style:background="var({token})" aria-hidden="true"></span>{label}</li>
+		<li><span data-judge-swatch={token} style:background="var({token})" aria-hidden="true"></span>{label}</li>
 	{/each}
 </ul>
 <PartsOfOne {geometry} {readout} empty={null} name="judge-percent-stacks" label="Share of drawn pairs by answer and score range"

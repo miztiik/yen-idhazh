@@ -33,9 +33,11 @@ These overrides are Console-only. Ordinary single-measure charts use clear blue
 for their marks and readings, not the first category colour. Named quantities
 keep their colour when the plot palette changes. Fetch is cyan, Extract is
 navy or muted periwinkle, Summarize is berry, Analyze is charcoal or silver,
-and Checking is navy or periwinkle. Cache and visual planning keep their plum. Positional
-categories, such as Hardware capacity groups and Explorer's chosen columns,
-take flat fills from the selected palette. Use labels beside the fills,
+and Checking is navy or periwinkle. The failure-stage stack and its picker
+use their own Fetch and Extract fills. Cache and visual planning keep their
+plum. Positional categories, such as Explorer's chosen columns, take flat
+fills from the selected palette. Hardware uses configured fills for known
+exact L3 capacities and the selected palette for the rest. Use labels beside the fills,
 surface-coloured separators at stack joins and focus outlines against the
 surface rather than the fill. The axis paint is not a category fill. Absence
 keeps its reserved neutral. Status green,

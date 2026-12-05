@@ -332,10 +332,11 @@ The date-series contract requires one `ModelRule` in `opts.rule`. It is either
 reason has at least five words. The component derives `data-model-rule="yes"`
 or `"no"` and `data-model-rule-none` from that same value.
 
-A settings change draws a one-pixel dashed vertical; a checker change draws a
-dotted vertical. Each lies before its day's column, between that column and the
-preceding one. The first-column boundary lies at the frame's left edge. Both
-changes on one date draw only the dashed line, but retain both rows in
+A settings change draws a thin dotted vertical in `--chart-change` ink; a
+checker-only change keeps its neutral dotted vertical. Neither uses the paint
+of a target or scale guide. Each lies before its day's column, between that
+column and the preceding one. The first-column boundary lies at the frame's
+left edge. Both changes on one date draw only the settings line, but retain both rows in
 `ReadoutInput.events`. Their words are under the plot, never on it. A non-null
 note prints as `data-model-rule-empty` with no changes, otherwise
 `data-model-rule-note`. Susan and Andre: the declaration and mark must never

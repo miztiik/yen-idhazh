@@ -57,6 +57,7 @@ async function compileDrawing(name: string): Promise<{ default: Component<Record
 		['ChartReadout', 'src/lib/components/ChartReadout.svelte'],
 		['RankedList', 'src/lib/components/RankedList.svelte'],
 		['Sparkline', 'src/lib/components/Sparkline.svelte'],
+		['ShapeSwitch', 'src/lib/components/ShapeSwitch.svelte'],
 		['FailureRuleRanking', 'src/lib/components/FailureRuleRanking.svelte']
 	];
 	const rewrites = files.flatMap(([child]) => [
@@ -288,7 +289,7 @@ test('cards require their semantic rule and explicit failure stages keep the nat
 	expect(picked).not.toContain('Fetch rule');
 	expect(picked).not.toContain('old-extract');
 	expect(picked.match(/type="radio"/g)?.length).toBe(2);
-	expect(picked).toContain('>Show reasons for stage</legend>');
+	expect(picked).toContain('>Stage</legend>');
 	const single = await draw('FailureList', { ...failure, ranking, stages: { options: ['extract'], chosen: 'extract' } });
 	expect(single).not.toContain('type="radio"');
 	expect(single).toContain('Extract rule');

@@ -130,7 +130,7 @@
 			<p data-comparison="Pairs returned against pairs drawn.">Each column shows the draw split by what came back.</p>
 			<ul class="verdict-key" aria-label="What the judge answers mean">
 				{#each verdicts as verdict (verdict.answer)}
-					<li><span class="swatch" style:background="var({verdict.token})" aria-hidden="true"></span>
+					<li><span class="swatch" data-judge-swatch={verdict.token} style:background="var({verdict.token})" aria-hidden="true"></span>
 						<strong>{verdict.answer}:</strong> {verdict.meaning}</li>
 				{/each}
 			</ul>

@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CONSOLE_PAINT_SLOTS } from '../src/lib/console/paint-slots.ts';
+import { CONSOLE_PAINT_SLOTS, l3CapacityToken } from '../src/lib/console/paint-slots.ts';
 import { resolveConsoleStyle } from '../src/lib/console/console-style.ts';
 import { COMPARISON_COLORS } from '../src/lib/visual/comparison-colors.ts';
 import {
@@ -91,6 +91,7 @@ async function consoleColors(style, mode, theme, choice) {
 		'chart-published': colors.chart_published,
 		'chart-type-proposed': colors.chart_type_proposed,
 		'chart-stage-extract': colors.chart_stage_extract,
+		'chart-failure-fetch': colors.chart_failure_fetch, 'chart-failure-extract': colors.chart_failure_extract,
 		'chart-run-planned': colors.chart_run_planned, 'chart-run-published': colors.chart_run_published,
 		'chart-run-failed': colors.chart_run_failed, 'chart-run-share': colors.chart_run_share,
 		'chart-run-warning': colors.chart_run_warning,
@@ -100,9 +101,10 @@ async function consoleColors(style, mode, theme, choice) {
 		'judge-draw-lower': colors.judge_draw_lower, 'judge-draw-middle': colors.judge_draw_middle,
 		'judge-draw-upper': colors.judge_draw_upper,
 		'judge-unclear': colors.judge_unclear, 'judge-split': colors.judge_split,
+		'judge-entropy-middle': 'var(--judge-unclear)',
 		'chart-memory-low': colors.chart_memory_low, 'chart-memory-high': colors.chart_memory_high,
 		'operation-written': colors.operation_written, 'operation-deferred': colors.operation_deferred,
-		'operation-failed': colors.operation_failed, 'operation-recovered': colors.text_tertiary,
+		'operation-failed': colors.operation_failed,
 		'chart-marker': colors.text_secondary, 'chart-readout-bg': colors.inset, 'chart-readout-text': colors.text,
 		'item-edge': colors.rule,
 		'shadow-sm': shadow(depth.panel, theme.elevation_enabled),
@@ -121,6 +123,9 @@ async function consoleColors(style, mode, theme, choice) {
 	for (const roles of Object.values(CONSOLE_PAINT_SLOTS)) {
 		for (const [token, slot] of Object.entries(roles)) {
 			values[token.slice(2)] = colors.categorical[slot - 1];
+		}
+		for (const [bytes, paints] of Object.entries(style.hardware_l3)) {
+			values[l3CapacityToken(bytes).slice(2)] = paints[mode];
 		}
 	}
 	palette.forEach((value, index) => { values[`chart-${index + 1}`] = value; });

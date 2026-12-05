@@ -51,6 +51,7 @@ def test_frontend_fields_defaults_and_partial_leaves_match_native_style() -> Non
         {
             "typography": {"small": {"weight": 500}},
             "colors": {"dark": {"accent": "#58bab0", "chart_memory_low": "#b44d56"}},
+            "hardware_l3": {"33554432": {"light": "#ad277a", "dark": "#e477c2"}},
             "elevation": {"light": {"floating": {"y_px": 8}}},
             "chart": {"grid_dash_px": [2, 4]},
         },

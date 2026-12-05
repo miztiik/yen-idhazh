@@ -1,3 +1,6 @@
+/** A capacity's named paint stays attached to its exact byte count. */
+export const l3CapacityToken = (bytes: string | number) => `--chart-l3-${bytes}`;
+
 /** Which unremapped, one-based Console slots supply named chart and interface roles? */
 export const CONSOLE_PAINT_SLOTS = {
 	chart: {
@@ -29,6 +32,7 @@ export const CONSOLE_PAINT_SLOTS = {
 		'--chart-rank-lens': 4,
 		'--chart-rank-watchlist': 5,
 		'--chart-rank-carriage': 7,
+		'--operation-recovered': 6,
 		'--judge-return-other': 4,
 		'--judge-precision': 1,
 		'--judge-recall': 2,

@@ -13,6 +13,7 @@ test.use({ hasTouch: true });
 test.beforeAll(async () => {
 	code = await clientCode([
 		['FailureList', './src/lib/components/FailureList.svelte'],
+		['RunHealthPanel', './src/routes/console/RunHealthPanel.svelte'],
 		['StageTimings', './src/lib/components/StageTimings.svelte'],
 		['TimeHistogram', './src/lib/components/TimeHistogram.svelte'],
 		['DurationStack', './tests/fixtures/panels/DurationStack.svelte'],
@@ -20,6 +21,51 @@ test.beforeAll(async () => {
 		['VisualRefusals', './src/lib/console/pipelines/VisualRefusals.svelte'],
 		['ChartDrawing', './src/lib/console/pipelines/ChartDrawing.svelte']
 	]);
+});
+
+test('Run health keeps the same groups and daily reading on a phone', async ({ page }) => {
+	const oldest = '2030-06-01';
+	const newest = '2030-08-29';
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await drawClient(page, code, 'RunHealthPanel', {
+		yieldDays: [
+			{ date: oldest, itemsPlanned: 7, itemsPublished: 5, itemsFailed: 1 },
+			{ date: newest, itemsPlanned: 20, itemsPublished: 13, itemsFailed: 4 }
+		],
+		grid: [], window: { start: oldest, end: newest },
+		floorPct: 70, width: 760, height: 220, tickDensity: 6, readoutMaxShare: 1
+	});
+	const chart = page.locator('svg[data-run-yield-chart]');
+	const bars = chart.locator(`[data-run-bar-day="${newest}"]`);
+	const reading = page.locator('[data-readout="run-health"]');
+	const readBars = () => bars.evaluateAll((marks) => marks.map((mark) => mark.getAttribute('aria-label')));
+	const readCounts = () => reading.locator('[data-readout-row]').evaluateAll((rows) => rows.map((row) => [
+		row.getAttribute('data-readout-row'), row.querySelector('.readout-value')?.textContent
+	]));
+	const desktop = await readBars();
+	expect(desktop).toEqual(['29 Aug 2030: 20 planned', '29 Aug 2030: 13 published', '29 Aug 2030: 4 failed']);
+	const counts = await readCounts();
+	await page.setViewportSize({ width: 390, height: 844 });
+	const scroll = page.locator('[data-run-yield-scroll]');
+	await expect(scroll).toBeVisible();
+	await expect.poll(() => scroll.evaluate((node) => node.scrollWidth - node.clientWidth - node.scrollLeft)).toBeLessThan(1);
+	expect(await readBars()).toEqual(desktop);
+	expect(await readCounts()).toEqual(counts);
+	const positions = await bars.evaluateAll((marks) => marks.map((mark) => ({
+		x: Number(mark.getAttribute('x')), width: Number(mark.getAttribute('width'))
+	})));
+	for (let index = 0; index < positions.length; index++) {
+		const { x, width } = positions[index];
+		expect(width).toBeGreaterThanOrEqual(1);
+		if (index > 0) expect(x).toBeCloseTo(positions[index - 1].x + positions[index - 1].width);
+	}
+	await chart.press('Home');
+	await expect.poll(() => scroll.evaluate((node) => node.scrollLeft)).toBe(0);
+	await expect(reading.locator('[data-readout-row="Planned"] .readout-value')).toHaveText('7');
+	await chart.press('Escape');
+	await expect.poll(() => scroll.evaluate((node) => node.scrollWidth - node.clientWidth - node.scrollLeft)).toBeLessThan(1);
+	await expect(reading.locator('[data-readout-row="Failed"] .readout-value')).toHaveText('4');
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 test('the visual flow and dated bars retain exact counts, shares and missing days', async ({ page }, info) => {
@@ -167,11 +213,20 @@ test('the stage choices change only the identity-free failure reasons', async ({
 	await expect(page.locator('[data-failed-rule-divisor]')).toContainText('2 recorded failures at fetch');
 	await expect(page.locator('[data-failed-rule-unknown]')).toContainText('0 of 2');
 	await expect(page.locator('[data-failure-ledger]')).toContainText('Error code: network');
-	await page.getByRole('radio', { name: 'extract', exact: true }).check();
+	const extract = page.getByRole('radio', { name: 'extract', exact: true });
+	const fetch = page.getByRole('radio', { name: 'fetch', exact: true });
+	await page.locator('[data-failure-stages] [data-shape-option="extract"]').tap();
+	await expect(extract).toBeChecked();
+	await expect(page.locator('[data-shape-option="extract"]')).toHaveAttribute('style', /var\(--chart-failure-extract\)/);
 	await expect(page.locator('[data-failed-rule-divisor]')).toContainText('1 recorded failure at extract');
 	await expect(page.locator('[data-failure-ledger]')).toContainText('Empty body');
 	await expect(page.locator('[data-failure-ledger]')).not.toContainText('Source permission');
 	await expect(page.locator('[data-failure-item], [data-source-losses], [data-failure-rows]')).toHaveCount(0);
+	await extract.press('ArrowLeft');
+	await expect(fetch).toBeChecked();
+	await expect(page.locator('[data-shape-option="fetch"]')).toHaveAttribute('style', /var\(--chart-failure-fetch\)/);
+	await expect(page.locator('[data-failed-rule-divisor]')).toContainText('2 recorded failures at fetch');
+	await fetch.press('ArrowRight');
 	await page.locator('[data-failure-ranking]').focus();
 	await page.keyboard.press('ArrowLeft');
 	await expect(page.locator('[data-readout="failed-rule-trends"]')).toContainText('0 failures');

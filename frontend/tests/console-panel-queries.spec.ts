@@ -83,15 +83,19 @@ test('Council activity distinguishes reported steps, explicit no work, and silen
 		{ ...prep, date: '2026-11-21', started_at: '2026-11-25T00:02:00Z', evaluation_step: 'combine_judge_results', work_part_count: 0, outcome: 'nothing_to_do' },
 		{ ...prep, date: '2026-11-21', work_part_count: 0, outcome: 'nothing_to_do' },
 		{ ...prep, judge_id: 'quiet-judge', work_part_count: 0, outcome: 'nothing_to_do' },
-		{ ...prep, judge_id: 'historic-judge', started_at: '2026-11-23T23:57:00Z' }
+		{ ...prep, judge_id: 'historic-judge', started_at: '2026-11-23T23:57:00Z' },
+		{ ...prep, judge_id: 'historic-judge', started_at: '2026-11-23T23:59:00Z',
+			evaluation_step: 'evaluate_work_part', work_part_index: 0 }
 	]);
-	const lanes = councilActivity(history.attempts, ['2026-11-24', '2026-11-25']);
+	const lanes = councilActivity(history.attempts, ['2026-11-23', '2026-11-24', '2026-11-25']);
 	expect(lanes.map(({ name, cells }) => [name, ...cells.map(({ state }) => state)])).toEqual([
-		['Prepare work', 'reported', 'unreported'],
-		['Judge parts', 'stopped', 'failed'],
-		['Combine results', 'unreported', 'checked']
+		['Prepare work', 'reported', 'reported', 'unreported'],
+		['Judge parts', 'reported', 'stopped', 'failed'],
+		['Combine results', 'unreported', 'unreported', 'checked']
 	]);
-	expect(lanes[1].cells[1].text).toBe('Reported: Completed, Failed');
+	expect(lanes[0].cells[0]).toHaveProperty('completionSwatch');
+	expect(lanes[1].cells[0]).toEqual(lanes[0].cells[0]);
+	expect(lanes[1].cells[2].text).toBe('Reported: Completed, Failed');
 	expect(councilActivity(history.attempts, ['2026-11-25'], true)[0].cells[0].text)
 		.toBe('No report returned; evidence is incomplete');
 });

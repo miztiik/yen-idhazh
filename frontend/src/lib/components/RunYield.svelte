@@ -84,8 +84,8 @@
 		descriptionId?: string;
 		/** A deliberate pick on this chart - a step key or a tap, never a hover. */
 		onPick?: (index: number) => void;
-		/** What stands under the chart's date row, handed the chart's own day slots
-		 * and whether the chart is drawing its narrow shape. */
+		/** What stands under the chart's date row, handed the visible frame's day
+		 * slots and whether the run squares need their own strip. */
 		below?: Snippet<[DaySlots, boolean]>;
 	} = $props();
 	const numberFormat = useNumberFormat();
@@ -98,47 +98,39 @@
 	 * which is the same shape with the same two scales. */
 	const CHART_MARGIN = { top: 26, right: 46, bottom: 26, left: 42 };
 
-	/** Below this the three bars of a day are under two pixels each at a
-	 * thirty-day window, which is a colour rather than a length. Measured on the
-	 * built console at a 390px viewport: the panel draws 326px wide, leaving
-	 * 242px of plot and a 8.1px slot. The narrow shape keeps the planned bar and
-	 * the line, and the readout still prints all four numbers. */
-	const NARROW_PX = 480;
+	/** Below this visible chart width the squares keep their own date strip. */
+	const RUN_STRIP_BELOW_PX = 480;
 
-	/** The widest a grouped set may be drawn, and the narrowest. A day with the
-	 * plot to itself should not draw one bar half the frame wide. */
+	/** Leave at least one CSS pixel per bar and one between groups. */
 	const GROUP_MAX = 30;
-	const GROUP_MIN = 3;
+	const GROUP_MIN = YIELD_SERIES.length;
 
 	let measured = $state<number | null>(null);
+	let plotScroll = $state<HTMLDivElement>();
 
 	const windowDays = $derived(load.columns.length);
-
-	const box = $derived(frame(chartWidth(measured, width), height, CHART_MARGIN));
-	/** Every day's slot, computed once and used by every mark on this chart and by
-	 * whatever stands under it. */
+	const visibleWidth = $derived(chartWidth(measured, width));
+	const minWidth = $derived(CHART_MARGIN.left + CHART_MARGIN.right + windowDays * (GROUP_MIN + 1));
+	const scrolling = $derived(minWidth > visibleWidth);
+	const box = $derived(frame(Math.max(visibleWidth, minWidth), height, CHART_MARGIN));
+	const plotLeft = $derived(scrolling ? box.left : 0);
+	const plotWidth = $derived(scrolling ? box.innerWidth : box.width);
 	const slots = $derived(daySlots(box.width, load.columns.length, box.margin));
+	const squareSlots = $derived(scrolling ? daySlots(visibleWidth, windowDays, box.margin) : slots);
 	const volume = $derived(linearAxis([0, load.peak], [box.bottom, box.top]));
 	// A count of items has no half. A domain of two draws ticks at 0.5, and a
 	// console cell never prints a decimal.
 	const volumeTicks = $derived(volume.ticks.filter((tick) => Number.isInteger(tick)));
-	const narrow = $derived(box.width < NARROW_PX);
-	/** The whole group, three bars wide, or one bar where the group will not fit. */
+	const runStrip = $derived(scrolling || visibleWidth < RUN_STRIP_BELOW_PX);
 	const group = $derived(Math.max(GROUP_MIN, Math.min(GROUP_MAX, slots.slot - 2)));
-	const barWidth = $derived(narrow ? group : group / YIELD_SERIES.length);
-	/** Which series are drawn as bars. On a phone the published bar leaves the
-	 * plot and stays in the readout: the line already carries it as a share, and
-	 * three 2px bars carry nothing. */
-	const bars = $derived(narrow ? YIELD_SERIES.slice(0, 1) : YIELD_SERIES);
+	const barWidth = $derived(group / YIELD_SERIES.length);
 
 	function centre(index: number): number {
 		return slots.centres[index] ?? slots.left;
 	}
 
 	function barX(index: number, position: number): number {
-		return narrow
-			? centre(index) - group / 2
-			: centre(index) - group / 2 + position * (group / YIELD_SERIES.length);
+		return centre(index) - group / 2 + position * barWidth;
 	}
 
 	function barTop(value: number): number {
@@ -208,14 +200,55 @@
 	);
 
 	/** Where a pointer can land: one mark a day, on the day's own centre. */
-	const marks = $derived(slots.centres.map((x) => ({ x })));
+	const marks = $derived(slots.centres.map((x) => ({ x: x - plotLeft })));
 	const guide = $derived(selected === null ? null : (slots.centres[selected] ?? null));
 	const yieldSlots = $derived(load.columns.map((column, index) => column.yield === null ? null : {
 		column, index, x: centre(index), y: rateY(column.yield)
 	}));
 	const samples = $derived(measuredTrendPoints(yieldSlots));
 	const paths = $derived(yieldRuns(load.columns).map((run) => measuredTrendPath(run.map((index) => yieldSlots[index]))));
+
+	$effect(() => {
+		const newest = windowDays - 1;
+		if (!scrolling || !plotScroll) return;
+		const request = requestAnimationFrame(() => reveal(newest));
+		return () => cancelAnimationFrame(request);
+	});
+
+	/** Follow an intentional pick, not hover or the start of a swipe. */
+	export function reveal(index: number): void {
+		const node = plotScroll;
+		const mark = marks[index];
+		if (!scrolling || !node || !mark) return;
+		const left = mark.x - slots.slot / 2;
+		const right = mark.x + slots.slot / 2;
+		if (left < node.scrollLeft) node.scrollLeft = left;
+		else if (right > node.scrollLeft + node.clientWidth) node.scrollLeft = right - node.clientWidth;
+	}
 </script>
+
+{#snippet axisTitles(right: number)}
+	<text x="0" y={box.labels.fontSize} fill="var(--color-text-tertiary)" font-size={box.labels.fontSize}>Articles</text>
+	<text x={right} y={box.labels.fontSize} text-anchor="end" fill="var(--color-text-tertiary)" font-size={box.labels.fontSize}
+		>Published, % of planned</text>
+{/snippet}
+
+{#snippet countAxis()}
+	{#each volumeTicks as tick (tick)}
+		<text x={box.left - 5} y={volume.scale(tick) + 3.5} text-anchor="end"
+			fill="var(--color-text-tertiary)" font-size={box.labels.fontSize}>{grouped(tick)}</text>
+	{/each}
+	<line x1={box.left} x2={box.left} y1={box.top} y2={box.bottom} stroke="var(--chart-axis)" />
+{/snippet}
+
+{#snippet shareAxis()}
+	{#each YIELD_AXIS_TICKS as tick (tick)}
+		<text x={box.right + 5} y={rateY(tick) + 3.5} text-anchor="start"
+			fill="var(--color-text-tertiary)" font-size={box.labels.fontSize}
+			data-yield-tick={tick}>{Math.round(tick * 100)}%</text>
+	{/each}
+	<line x1={box.right} x2={box.right} y1={box.top} y2={box.bottom} stroke="var(--chart-axis)" />
+{/snippet}
 
 <figure
 	class="mt-4"
@@ -227,28 +260,40 @@
 			No run planned an article in {nameSpan(windowDays)}.
 		</p>
 	{:else}
-		<!-- `max-w-full` because the server renders this before anything has measured
-		     the column, so `width` is the `console.chart_width` fallback. Uncapped,
-		     that fallback is the document's width until the page hydrates - 800px
-		     inside a 360px phone, which is a sideways scrollbar on the first paint. -->
+		<div class="yield-frame" class:scrolling
+			style:--count-axis-width={`${box.left}px`} style:--share-axis-width={`${box.width - box.right}px`}>
+		{#if scrolling}
+			<svg class="axis-titles" width={visibleWidth} height={box.top} aria-hidden="true">
+				{@render axisTitles(visibleWidth)}
+			</svg>
+			<svg class="fixed-axis" width={box.left} height={box.height} aria-hidden="true">
+				{@render countAxis()}
+			</svg>
+		{/if}
+		<div class="yield-scroll" data-run-yield-scroll={scrolling ? '' : undefined} bind:this={plotScroll}>
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<svg
-			class="block max-w-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-			width={box.width}
+			class="yield-plot block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+			class:max-w-full={!scrolling}
+			width={plotWidth}
 			height={box.height}
-			viewBox={`0 0 ${box.width} ${box.height}`}
+			viewBox={`${plotLeft} 0 ${plotWidth} ${box.height}`}
 			role="img"
 			tabindex="0"
 			aria-label={headline}
 			aria-describedby={descriptionId}
 			data-run-yield-chart
+			onkeydowncapture={(event) => {
+				if (event.key === 'Escape') reveal(windowDays - 1);
+			}}
 			use:pointerReadout={{
 				marks,
-				width: box.width,
+				width: plotWidth,
 				hover: { name: 'run-health', readout },
 				onSelect: (index) => (selected = index),
 				selected,
-				onPick
+				resting: scrolling ? windowDays - 1 : undefined,
+				onPick: (index) => { reveal(index); onPick?.(index); }
 			}}
 		>
 			<!-- The span nothing was planned on, drawn before the grid so the tint sits
@@ -266,13 +311,7 @@
 					data-coverage-empty-to={span.to}
 				/>
 			{/each}
-			<text x="0" y={box.labels.fontSize} fill="var(--color-text-tertiary)" font-size={box.labels.fontSize}>Articles</text>
-			<!-- Not `Share` on its own. The eye is on this axis at the moment it asks
-			     "75 percent of what?", so the answer has to be here rather than in the
-			     readout below. -->
-			<text x={box.width} y={box.labels.fontSize} text-anchor="end" fill="var(--color-text-tertiary)" font-size={box.labels.fontSize}
-				>Published, % of planned</text
-			>
+			{#if !scrolling}{@render axisTitles(box.width)}{/if}
 
 			{#each volumeTicks as tick (tick)}
 				<line
@@ -282,32 +321,13 @@
 					y2={volume.scale(tick)}
 					stroke="var(--chart-grid)"
 				/>
-				<text
-					x={box.left - 5}
-					y={volume.scale(tick) + 3.5}
-					text-anchor="end"
-					fill="var(--color-text-tertiary)"
-					font-size={box.labels.fontSize}>{grouped(tick)}</text
-				>
 			{/each}
 
-			{#each YIELD_AXIS_TICKS as tick (tick)}
-				<text
-					x={box.right + 5}
-					y={rateY(tick) + 3.5}
-					text-anchor="start"
-					fill="var(--color-text-tertiary)"
-					font-size={box.labels.fontSize}
-					data-yield-tick={tick}>{Math.round(tick * 100)}%</text
-				>
-			{/each}
-
-			<line x1={box.left} x2={box.left} y1={box.top} y2={box.bottom} stroke="var(--chart-axis)" />
-			<line x1={box.right} x2={box.right} y1={box.top} y2={box.bottom} stroke="var(--chart-axis)" />
+			{#if !scrolling}{@render countAxis()}{@render shareAxis()}{/if}
 			<line x1={box.left} x2={box.right} y1={box.bottom} y2={box.bottom} stroke="var(--chart-axis)" />
 
 			{#each load.columns as column, index (column.date)}
-				{#each bars as entry, position (entry.key)}
+				{#each YIELD_SERIES as entry, position (entry.key)}
 					{#if yieldCount(column, entry.key) > 0}
 						<rect
 							x={barX(index, position)}
@@ -360,8 +380,17 @@
 			<TrendDots points={samples} paint={`var(${YIELD_LINE_TOKEN})`} active={(sample) => sample.index === selected}
 				attributes={({ column }) => ({ 'data-yield-mark': column.date, role: 'img', 'aria-label': sentence(column) })} />
 		</svg>
+		</div>
+		{#if scrolling}
+			<svg class="fixed-axis" width={box.width - box.right} height={box.height}
+				viewBox={`${box.right} 0 ${box.width - box.right} ${box.height}`} aria-hidden="true">
+				{@render shareAxis()}
+			</svg>
+		{/if}
+		</div>
+		{#if scrolling}<p class="pan-hint">Scroll the chart for earlier days.</p>{/if}
 	{/if}
-	{#if below}{@render below(slots, narrow)}{/if}
+	{#if below}{@render below(squareSlots, runStrip)}{/if}
 </figure>
 
 {#if !load.empty}
@@ -373,3 +402,16 @@
 		{/each}
 	</ul>
 {/if}
+
+<style>
+	.yield-frame.scrolling {
+		position: relative;
+		display: grid;
+		grid-template-columns: var(--count-axis-width) minmax(0, 1fr) var(--share-axis-width);
+	}
+	.scrolling .yield-scroll { overflow-x: auto; }
+	.scrolling .yield-plot { max-inline-size: none; outline-offset: calc(-1 * var(--space-1)); }
+	.fixed-axis { overflow: visible; }
+	.axis-titles { position: absolute; inset-block-start: 0; pointer-events: none; }
+	.pan-hint { margin: 0; color: var(--color-text-secondary); font-size: var(--console-small-size); }
+</style>

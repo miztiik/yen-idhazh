@@ -10,7 +10,7 @@
 
 	let { days, lanes, activityNotes, name, label, chosen, onPick, width, density, maxShare }: {
 		days: readonly string[];
-		lanes: readonly { name: string; cells: readonly {
+		lanes: readonly { name: string; help?: string; cells: readonly {
 			state: 'written' | 'reported' | 'checked' | 'unreported' | 'unavailable' | 'failed' | 'stopped' | 'deferred' | 'limit' | 'recovered';
 			text: string; draw?: boolean; completionSwatch?: string;
 		}[] }[];
@@ -23,6 +23,7 @@
 		density: number;
 		maxShare: number;
 	} = $props();
+	const id = $props.id();
 	const labels = useChartLabels();
 	let measured = $state<number | null>(null);
 	let pointed = $state<string | null>(null);
@@ -44,8 +45,23 @@
 </script>
 
 <div class="tile-grid" class:dense={square === null} style:--date-columns={days.length} style:--lane-count={lanes.length}>
-	<div class="lanes" aria-hidden="true">
-		{#each lanes as lane (lane.name)}<span>{lane.name}</span>{/each}
+	<div class="lanes">
+		{#each lanes as lane (lane.name)}
+			<div class="lane">
+				<span aria-hidden="true">{lane.name}</span>
+				{#if lane.help}
+					<details class="lane-help" name={`${id}-lane-help`}>
+						<summary aria-label={`About ${lane.name}`}>
+							<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+								<circle cx="8" cy="8" r="7" />
+								<path d="M8 7v5m0-8v1" />
+							</svg>
+						</summary>
+						<p>{lane.help}</p>
+					</details>
+				{/if}
+			</div>
+		{/each}
 	</div>
 	<div use:observeWidth={(next) => measured = next} class="plot">
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex (One stop for the shared day readout.) -->
@@ -89,14 +105,30 @@
 <ChartReadout readout={reading} at={at} {name} {maxShare} hint="" touchHint={square !== null} />
 
 <style>
-	.tile-grid { display: grid; grid-template-columns: fit-content(35%) minmax(0, 1fr);
+	.tile-grid { container-type: inline-size; display: grid; grid-template-columns: fit-content(35%) minmax(0, 1fr);
 		grid-template-rows: repeat(var(--lane-count), minmax(var(--space-5), auto)) auto auto; column-gap: var(--space-2); }
 	.lanes, .plot, .tracks { display: grid; grid-template-rows: subgrid; }
 	.lanes { grid-column: 1; grid-row: 1 / span var(--lane-count); overflow-wrap: anywhere;
 		color: var(--color-text-secondary); font-size: var(--console-small-size); }
 	.plot { grid-column: 2; grid-row: 1 / -2; container-type: inline-size; }
 	.tracks { grid-row: 1 / span var(--lane-count); }
-	.lanes span, .slot { min-block-size: var(--space-5); display: grid; align-items: center; }
+	.lane, .slot { min-block-size: var(--space-5); display: grid; align-items: center; }
+	.lane { position: relative; display: flex; }
+	.lane-help { flex: none; }
+	.lane-help summary {
+		display: grid; place-items: center; list-style: none; cursor: pointer; color: var(--color-text);
+		inline-size: var(--space-5); block-size: var(--space-5); border-radius: var(--console-control-radius);
+	}
+	.lane-help summary::-webkit-details-marker { display: none; }
+	.lane-help summary:focus-visible { outline: var(--console-chart-line-width) solid var(--color-focus); }
+	.lane-help svg { inline-size: var(--space-3); block-size: var(--space-3); }
+	.lane-help p {
+		position: absolute; z-index: 1; inset-block-start: 0; inset-inline-start: 100%; margin: 0;
+		inline-size: max-content; max-inline-size: min(var(--console-rail-width), calc(65cqi - var(--space-2)));
+		padding: var(--space-2) var(--space-3); border: 1px solid var(--color-rule);
+		border-radius: var(--console-control-radius); background: var(--color-surface-raised);
+		color: var(--color-text); box-shadow: var(--shadow-sm);
+	}
 	.track, .axis { display: grid; grid-template-columns: repeat(var(--date-columns), minmax(0, 1fr)); }
 	.slot { position: relative; justify-items: center; }
 	.slot.chosen { background: var(--color-surface-sunken); }
