@@ -4,7 +4,7 @@ import { z } from "zod";
 import { ApiGroupSchema } from "./declare-api-identity";
 import type { ApiGroup } from "./declare-api-identity";
 
-export const HONO_SETTINGS_VERSION = "2026-11-07";
+export const HONO_SETTINGS_VERSION = "2026-12-05";
 export const ListenerAddressSchema = z.strictObject({
   hostname: z.enum(["127.0.0.1", "::1"]),
   port: z.int().positive().max(65535),
@@ -42,7 +42,10 @@ export const HonoServerConfigSchema = z.strictObject({
 }).meta({
   version: HONO_SETTINGS_VERSION,
   readCompatibility: "current_only; committed listener maps replace the shared address",
-  changelog: [{ version: HONO_SETTINGS_VERSION, change: "Select explicit listeners for independent native API servers." }],
+  changelog: [
+    { version: HONO_SETTINGS_VERSION, change: "Add assembly listener group for Top stories selection." },
+    { version: "2026-11-07", change: "Select explicit listeners for independent native API servers." },
+  ],
 });
 
 export function selectHonoSettings(input: unknown, group: ApiGroup): HonoServerSettings {

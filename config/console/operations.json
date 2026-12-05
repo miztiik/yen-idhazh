@@ -17,8 +17,6 @@
     "status_blocks_min_plot_height_px": 80,
     "status_blocks_slider_below_slot_px": 12,
     "status_blocks_top_pad_px": 8,
-    "status_blocks_axis_band_px": 26,
-    "live_colour_stops": 4,
-    "live_colour_floor_share": 0.45
+    "status_blocks_axis_band_px": 26
   }
 }

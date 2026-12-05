@@ -1,6 +1,6 @@
 # What the Pipelines route draws
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-05
 
 Moved plots use the shared width observer and redraw in the CSS-pixel frame
 their panel actually occupies. Private date axes retain missing days as null,
@@ -139,9 +139,9 @@ reads only run, article, source and shard identifiers and the parked-wait
 clock over the selected UTC window, including eligible live records.
 Each run with article records has a column in run sequence, even when several
 share a date. The copper median (p50), dashed cobalt p95 and berry longest
-wait all use one zero-based linear seconds scale. Their dots mark recorded
-runs and their lines join adjacent measured runs. Readings that coincide use
-concentric dots at the same coordinate, not displaced values. The percentiles
+wait all use one zero-based linear seconds scale. Their lines join adjacent
+measured runs. On inspection, readings that coincide use concentric dots at
+the same coordinate, not displaced values. The percentiles
 interpolate over individual measured waits across workers, not shard summaries.
 
 The readout shows measured and recorded article counts. Zero is measured; a run
@@ -275,6 +275,14 @@ One heading and explanation introduce both figures. One readout sits under
 both. Keyboard instructions and square scoring rules remain accessible on the
 figures; a touch hint points to the standing reading.
 
+- **The readout keys match the marks.** Planned is green, Published is clear
+  blue, and Failed is red. Published shares the same role as the Articles
+  published and Visuals published bars, with the same default blue as
+  **What one more article costs** in both themes. The share line and its dots
+  use a separate blue.
+  The amber run square has its own fill, so adjusting its weight does not
+  recolour other status marks. The counts and run outcomes still identify
+  each reading in words.
 - **Both figures take their x from one function.** `daySlots` in
   [../../../frontend/src/lib/charts/day-slots.ts](../../../frontend/src/lib/charts/day-slots.ts)
   turns the chart's drawn width, its number of days and its margins into one
@@ -392,8 +400,8 @@ item work, not the time from start to finish. Older records from before Analyze
 use zero for that stage.
 
 The stack and overlap deduction reconcile to the **Work** crossbar. Copper
-**Parked wait** and blue **Recorded elapsed** are separate lines with a dot for
-each measured day. Both use the same seconds scale as the stack and break
+**Parked wait** and blue **Recorded elapsed** are separate measured lines.
+Both use the same seconds scale as the stack and break
 independently when their measurements are missing, using the
 [article clock definitions](run-timeline.md#coverage-and-inspection). The two
 companion means each use their own measured articles, including rows without

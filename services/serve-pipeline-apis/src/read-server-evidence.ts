@@ -1,4 +1,4 @@
-/** Read only the three named current-task outcomes, never discover a growing log directory. */
+/** Read only the named current-task outcomes, never discover a growing log directory. */
 import { join } from "node:path";
 import type { z } from "zod";
 import { ApiGroupSchema, serverEvidenceFilename } from "./server-evidence";

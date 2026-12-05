@@ -4,6 +4,7 @@ import { isDay, type Row } from '../data/slice-shapes';
 
 export const COUNCIL_STEPS = ['select_judge_work', 'evaluate_work_part', 'combine_judge_results'] as const;
 export const COUNCIL_OUTCOMES = ['completed', 'stopped_on_deadline', 'nothing_to_do', 'failed'] as const;
+export const COUNCIL_COMPLETION_SWATCH = 'var(--operation-written)';
 type Step = typeof COUNCIL_STEPS[number];
 type Outcome = typeof COUNCIL_OUTCOMES[number];
 const STEP_LABEL: Record<Step, string> = {
@@ -166,7 +167,10 @@ export function councilActivity(attempts: readonly CouncilAttempt[], calendar: r
 			const state = outcomes.has('failed') ? 'failed' : outcomes.has('stopped_on_deadline') ? 'stopped'
 				: outcomes.has('completed') ? 'reported' : 'checked';
 			const names = COUNCIL_OUTCOMES.filter((outcome) => outcomes.has(outcome)).map((outcome) => OUTCOME_LABEL[outcome]);
-			return { state, text: state === 'checked' ? 'No work assigned' : `Reported: ${names.join(', ')}` } as const;
+			return {
+				state, text: state === 'checked' ? 'No work assigned' : `Reported: ${names.join(', ')}`,
+				...(state === 'reported' && step !== 'evaluate_work_part' ? { completionSwatch: COUNCIL_COMPLETION_SWATCH } : {})
+			} as const;
 		})
 	}));
 }

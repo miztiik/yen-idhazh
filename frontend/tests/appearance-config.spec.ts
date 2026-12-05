@@ -18,7 +18,6 @@ import type { RouteId } from '../src/lib/console/band';
 import { consoleDestinationIds } from '../src/lib/console/console-destinations';
 import { resolveConsoleStyle, type ConsoleStyleConfig } from '../src/lib/console/console-style';
 import { SERIES_TOKENS } from '../src/lib/console/series-tokens';
-import { OUTCOME_STYLE } from '../src/routes/console/judgement/judge-trial-style';
 import { renderFrameCss } from '../scripts/build-frame-css.mjs';
 import { consolePalette } from '../scripts/console-palette';
 
@@ -292,7 +291,10 @@ test.describe('the committed appearance file', () => {
 
 	test('all plot presets change only positional colors in both Console themes', async () => {
 		const style = resolveConsoleStyle({
-			colors: { light: { accent: '#145a55', focus: '#7d2359', selected: '#e5eee7' } }
+			colors: { light: {
+				accent: '#145a55', focus: '#7d2359', selected: '#e5eee7',
+				chart_stage_extract: '#325181', chart_run_planned: '#777d86'
+			} }
 		});
 		const withoutPositions = (css: string) => css.replace(/^\t--chart-[1-7]: [^;]+;\n/gm, '');
 		const original = await renderFrameCss({ console_style: style });
@@ -300,18 +302,23 @@ test.describe('the committed appearance file', () => {
 		const before = structuredClone(style);
 		const scope = ":root:has([data-surface='operator'])";
 		const bindings = [
-			[SERIES_TOKENS.fetch, 0], [SERIES_TOKENS.extract, 1], [SERIES_TOKENS.summarize, 2],
+			[SERIES_TOKENS.fetch, 0], [SERIES_TOKENS.summarize, 2],
 			[SERIES_TOKENS.analyze, 3], [SERIES_TOKENS.checking, 6],
 			[SERIES_TOKENS['recorded-elapsed'], 4], ['--chart-wait-p95', 1], ['--chart-wait-longest', 2],
+			['--chart-flow-reached', 0], ['--chart-flow-decisions', 1],
 			[SERIES_TOKENS['reading-prompt'], 0], [SERIES_TOKENS['writing-reply'], 6], [SERIES_TOKENS['cached-prompt'], 5],
-			[OUTCOME_STYLE.yes.token, 0], [OUTCOME_STYLE.no.token, 2],
 			['--console-info', 0], ['--code-string', 2], ['--code-number', 3], ['--type-time', 0], ['--type-truth', 1]
+		] as const;
+		const namedRoles = [
+			'chart_measure', 'chart_published', 'chart_parked_wait', 'chart_stage_extract', 'chart_type_proposed',
+			'chart_run_planned', 'chart_run_published', 'chart_run_failed', 'chart_run_share', 'chart_run_warning'
 		] as const;
 		for (const palette of ['categorical', 'piyg', 'spectral', 'sequential'] as const) {
 			const generated = await renderFrameCss({ chart: { palette }, console_style: style });
 			expect(withoutPositions(generated), palette).toBe(originalWithoutPositions);
 			expect(generated).not.toContain('--gradient-wordmark:');
-			const [, dark, light] = generated.split(scope);
+			const [reader, dark, light] = generated.split(scope);
+			for (const role of namedRoles) expect(reader).not.toContain(`--${role.replaceAll('_', '-')}:`);
 			for (const [mode, css] of [['light', light], ['dark', dark]] as const) {
 				const colors = style.colors[mode];
 				const expected = consolePalette(colors, mode, palette);
@@ -321,9 +328,8 @@ test.describe('the committed appearance file', () => {
 				expect(slots[7]).toBe(colors.categorical[7]);
 				expect(new Set(slots).size).toBe(8);
 				for (const [token, slot] of bindings) expect(css).toContain(`${token}: ${colors.categorical[slot]};`);
-				expect(css).toContain(`--chart-measure: ${colors.chart_measure};`);
-				expect(css).toContain(`--chart-published: ${colors.chart_published};`);
-				expect(css).toContain(`--chart-parked-wait: ${colors.chart_parked_wait};`);
+				for (const role of namedRoles) expect(css).toContain(`--${role.replaceAll('_', '-')}: ${colors[role]};`);
+				expect(css).toContain(`--operation-recovered: ${colors.text_tertiary};`);
 				expect(css).toContain('--tint-info: color-mix(in srgb, var(--console-info)');
 			}
 		}

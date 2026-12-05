@@ -1,6 +1,7 @@
 /** Place recorded Pages publication runs onto UTC days as dense status blocks. */
 
-import type { BlockPattern, StatusBlockDay, StatusBlockItem } from '../../charts/d3/statusBlocks';
+import { statusBlockReadoutSwatch, statusBlockStyle, type StatusBlockStyle } from '../../charts/d3/status-block-style';
+import type { StatusBlockDay, StatusBlockItem } from '../../charts/d3/statusBlocks';
 import { readoutOf, type Readout, type ReadoutLine } from '../../charts/readout';
 import { isDay, type Row } from '../../data/slice-shapes';
 import { clockUtc, longDate } from '../../format';
@@ -49,12 +50,12 @@ const REASON_LABEL: Record<string, string> = {
 	other: 'other'
 };
 
-const BUCKET_STYLE: Record<PagesBucket, { fill: string; pattern: BlockPattern }> = {
-	deployed: { fill: 'var(--operation-written)', pattern: 'solid' },
-	skipped: { fill: 'var(--chart-axis)', pattern: 'outline' },
-	cancelled: { fill: 'var(--operation-deferred)', pattern: 'stripe-vertical' },
-	failed: { fill: 'var(--operation-failed)', pattern: 'stripe-diagonal' }
-};
+export const pagesBucketStyle = {
+	deployed: statusBlockStyle.written,
+	skipped: statusBlockStyle.neutral,
+	cancelled: statusBlockStyle.deferred,
+	failed: statusBlockStyle.failed
+} satisfies Record<PagesBucket, StatusBlockStyle>;
 
 function bucketOf(outcome: PagesOutcome): PagesBucket {
 	if (outcome === 'deployed') return 'deployed';
@@ -143,13 +144,11 @@ export function pagesActivity(
 		date: day,
 		unavailable: lost.has(day),
 		items: runs.map((run): StatusBlockItem => {
-			const style = BUCKET_STYLE[run.bucket];
 			const reasonSuffix = run.bucket === 'skipped' ? ` - ${pagesReasonLabel(run.reason)}` : '';
 			return {
 				id: run.id,
 				tone: run.bucket,
-				fill: style.fill,
-				pattern: style.pattern,
+				...pagesBucketStyle[run.bucket],
 				label: `${clockUtc(run.recordedAt)} - ${OUTCOME_LABEL[run.outcome]}`,
 				detail: `${clockUtc(run.recordedAt)} - ${OUTCOME_LABEL[run.outcome]}${reasonSuffix} (${run.trigger.replaceAll('_', ' ')})`
 			};
@@ -166,22 +165,22 @@ export function pagesActivity(
 				format: String
 			},
 			{
-				label: 'Deployed', swatch: 'var(--operation-written)',
+				label: 'Deployed', ...statusBlockReadoutSwatch(pagesBucketStyle.deployed),
 				values: dayTotals.map(({ day, counts }) => lost.has(day) ? null : counts.deployed),
 				format: String
 			},
 			{
-				label: 'Skipped', swatch: 'var(--chart-axis)', swatchStyle: 'outline',
+				label: 'Skipped', ...statusBlockReadoutSwatch(pagesBucketStyle.skipped),
 				values: dayTotals.map(({ day, counts }) => lost.has(day) ? null : counts.skipped),
 				format: String
 			},
 			{
-				label: 'Cancelled', swatch: 'var(--operation-deferred)',
+				label: 'Cancelled', ...statusBlockReadoutSwatch(pagesBucketStyle.cancelled),
 				values: dayTotals.map(({ day, counts }) => lost.has(day) ? null : counts.cancelled),
 				format: String
 			},
 			{
-				label: 'Failed', swatch: 'var(--operation-failed)',
+				label: 'Failed', ...statusBlockReadoutSwatch(pagesBucketStyle.failed),
 				values: dayTotals.map(({ day, counts }) => lost.has(day) ? null : counts.failed),
 				format: String
 			}
@@ -195,12 +194,12 @@ export function pagesActivity(
 				}
 				if (counts.failed > 0) {
 					const stages = [...failureStages.entries()].map(([name, n]) => `${n} ${name.toLowerCase()}`).join(', ');
-					lines.push({ label: 'Failures', value: stages, swatch: 'var(--operation-failed)' });
+					lines.push({ label: 'Failures', value: stages, swatch: pagesBucketStyle.failed.fill });
 				} else if (dayLatestDeploy !== null) {
 					lines.push({
 						label: 'Latest deploy',
 						value: `${clockUtc(dayLatestDeploy.recordedAt)} (${dayLatestDeploy.trigger.replaceAll('_', ' ')})`,
-						swatch: 'var(--operation-written)'
+						swatch: pagesBucketStyle.deployed.fill
 					});
 				} else if (counts.cancelled > 0) {
 					lines.push({ label: 'Activity', value: `${counts.cancelled} cancelled, ${counts.skipped} skipped`, swatch: null });

@@ -19,6 +19,7 @@
       "fully_similar": 5
     },
     "lower_slice_edge_ratio": 0.25,
+    "upper_slice_edge_ratio": 0.25,
     "slice_overflow_factor": 1.5,
     "min_pairs_per_slice": 3,
     "thresholds_lookback_days": 14
@@ -62,5 +63,5 @@
     "end_token_ids": [248069, 271]
   },
   "request_timeout_minutes": 30,
-  "version": "2026-11-30"
+  "version": "2026-12-05"
 }

@@ -97,9 +97,9 @@ def classification_schema(taxonomy: Taxonomy | None) -> dict[str, Any] | None:
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": ["sentiment", "stances"],
+        "required": ["article_kind", "sentiment", "stances"],
         "properties": {
-            "article_kind": {"enum": [*kinds, None]},
+            "article_kind": {"type": "string", "enum": kinds},
             "sentiment": {"type": "string", "enum": sentiments},
             "stances": {
                 "type": "object",

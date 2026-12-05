@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-05
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, reported
 Council work, and retained Gardener writes under one UTC interval without
@@ -25,12 +25,19 @@ recent archive packs and provisional live days through the shared
   rose diagonal stripe for failures. Selecting a day lists each run's UTC clock,
   outcome, gate reason, and trigger.
 - **Live telemetry (`live-telemetry`)** reads `live-telemetry-runs` (ledger
-  counts and fault totals only; no byte or file-size series) and shades each
-  packed run along the steel-blue measurement ramp across whole-record integer
-  ledger buckets. Changing the plot palette or the window never shifts a run's
-  colour. Unchanged runs draw hollow, partial failures (set-aside raw files or
-  failed ledgers) draw amber vertical stripes, and hard failures draw rose
-  diagonal stripes.
+  counts and fault totals only; no byte or file-size series). It uses the same
+  marks as Pages publication: solid green for packed, neutral hollow for
+  unchanged, amber vertical stripes for partial failures, and rose diagonal
+  stripes for failed runs. A cancelled Live telemetry run stays in its failed
+  bucket; it does not take the Pages cancellation mark. The headline, run
+  details and readout still give ledger counts.
+
+## Design rationale
+
+Both panels mark how each run ended. Sharing the outcome colours and patterns
+lets operators scan both without relearning the key. Packing more ledgers does
+not make a run more successful, so count stays in the reading rather than the
+paint.
 
 ## Route readiness and loading
 
@@ -60,7 +67,8 @@ is not a full census of backfills.
 LLM Console follows Pages publication and Live telemetry on Operations. Its rows are Prepare work, Judge parts and
 Combine results; each reported step belongs to its own UTC start day. A
 reported failure takes the red square, otherwise a deadline stop takes the
-amber triangle. Completed steps without either get a neutral filled mark.
+amber triangle. Prepare work and Combine results use completion green in the
+timeline, key and day reading. Judge parts retain their blue overview mark.
 Inspection names all outcomes returned for the cell. An outline is explicit
 no work without another activity report. A dash means no report was returned,
 not a missed, cancelled or unscheduled run. Partial reads qualify silence.
@@ -72,9 +80,9 @@ combine charts group work by the first recorded step of each digest and
 reported attempt. They retain completed, failed and deadline-stopped parts,
 explicit no-work, missing parts, and combine outcomes without linking to
 attempts or workflows. A part cannot satisfy another judge, digest or retry.
-Green names an explicitly completed part or combine in the judge panel only.
-No overview tile certifies a workflow or publication: the producer records
-individual steps, not the invocation's final state.
+The judge panel also uses green for an explicitly completed part or combine.
+Green names reported completion, not workflow success or site publication:
+the producer records individual steps, not the invocation's final state.
 
 ## Gardener's write calendar
 
@@ -103,11 +111,14 @@ replacement or expiry.
 The `gardener` ledger supplies task stops and recovery notes on their reported
 UTC work-end day, including before compaction. These reports never supply a
 pack-write mark; only a verified staged footer can do that. The marks are
-discrete: an amber triangle marks Deferred,
-a hollow neutral circle marks Limit reached, and a red square marks an
-explicit failure. Blue diamonds still mark recovery. The selected day's
-reading counts each outcome and groups recorded reasons by task. A write and
-a deferral can be true on the same day. Pack unreadable means a needed pack
+discrete: a warm gray diamond marks Recovery, a hollow neutral circle marks
+Limit reached, an amber triangle marks Deferred, and a red square marks an
+explicit failure. The write-mark disclosure also explains these task marks:
+Recovery is an exception the task recorded or handled without stopping, not
+proof of repair; Limit reached leaves work to do; Deferred means a prerequisite
+blocked work, not that it failed. See [the task report](idhazh-gardener.md).
+The selected day's reading counts each outcome and groups recorded reasons by
+task. A write and a deferral can be true on the same day. Pack unreadable means a needed pack
 could not be found or read, so that task deferred its work. It does not mean
 the job failed. Cleanup is a detail of inspected task
 reports: preview counts are not removals, and numbers for compaction input

@@ -164,9 +164,14 @@ test('integrated actual canary smoke: narrow viewport, with cross-page navigatio
 	await expect(page.locator('[data-console-data-dates]')).not.toHaveAttribute('open', '');
 	const health = page.locator('[data-run-health-figures]');
 	const publishedBar = health.locator('[data-run-bar="published"]').first();
-	await expect(publishedBar).toHaveAttribute('fill', 'var(--chart-published)');
+	await expect(publishedBar).toHaveAttribute('fill', 'var(--chart-run-published)');
+	const publishedPaint = await publishedBar.evaluate((bar) => getComputedStyle(bar).fill);
+	for (const measure of ['articles', 'visuals']) {
+		await expect(page.locator(`[data-published-measure="${measure}"] [data-published-bar]`).last())
+			.toHaveCSS('fill', publishedPaint);
+	}
 	await expect(health.locator('[data-readout-row="Published"] .readout-swatch'))
-		.toHaveCSS('background-color', await publishedBar.evaluate((bar) => getComputedStyle(bar).fill));
+		.toHaveCSS('background-color', publishedPaint);
 	const totals = await page.locator('[data-published-total]').evaluateAll((nodes) =>
 		nodes.map((node) => Number(node.getAttribute('data-published-total'))));
 	for (const width of [1440, 390]) {
@@ -305,6 +310,16 @@ test.describe('queue wait history', () => {
 			// Only the two adjacent measured runs connect. Neither edge of the gap does.
 			expect(path.match(/[LC]/g)).toHaveLength(1);
 		}
+		await expect(plot.locator('[data-trend-dot]')).toHaveCount(3);
+		await expect(plot.locator(`[data-run-marker][data-run-id="${latest}"]`)).toHaveCount(3);
+		await expect(plot.locator('[data-trend-active]')).toHaveCount(0);
+		const box = await plot.boundingBox();
+		const lastColumn = { x: box!.width - 2, y: 10 };
+		await plot.hover({ position: lastColumn });
+		await expect(plot.locator('[data-trend-active]')).toHaveCount(3);
+		await expect(readout.locator('[data-readout-row^="Longest recorded wait"]')).toContainText('300 s');
+		await page.mouse.move(1, 1);
+		await expect(plot.locator('[data-trend-active]')).toHaveCount(0);
 		await plot.press('Home');
 		await expect(inspector).toHaveAttribute('data-queue-wait-run', `${earlier}-1`);
 		await expect(plot.locator('[data-trend-active]')).toHaveCount(3);
@@ -322,9 +337,10 @@ test.describe('queue wait history', () => {
 		await expect(plot.locator('[data-chart-crosshair]')).toHaveCount(1);
 		await expect(plot.locator('[data-trend-active]')).toHaveCount(0);
 
-		await plot.locator(`[data-run-marker="Longest recorded wait"][data-run-id="${latest}"]`).tap();
+		await plot.tap({ position: lastColumn });
 		await expect(inspector).toHaveAttribute('data-queue-wait-run', latest);
 		await expect(plot.locator('[data-trend-active]')).toHaveCount(3);
+		await expect(page.locator('[data-chart-tooltip]')).toHaveCount(0);
 		await expect(readout.locator('[data-readout-row="Wait coverage"]')).toContainText('4 of 5 articles measured');
 		await expect(readout.locator('[data-readout-row^="Median"]')).toContainText('3 s');
 		await expect(readout.locator('[data-readout-row^="95th percentile"]')).toContainText('255.6 s');

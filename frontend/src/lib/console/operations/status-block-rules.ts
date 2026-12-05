@@ -1,4 +1,4 @@
-/** Validate Operations status-block geometry and non-violet colour ramp knobs from config. */
+/** Validate Operations status-block geometry knobs from config. */
 
 export interface OperationsBlockRules {
 	readonly boxMaxPx: number;
@@ -11,8 +11,6 @@ export interface OperationsBlockRules {
 	readonly sliderBelowSlotPx: number;
 	readonly topPadPx: number;
 	readonly axisBandPx: number;
-	readonly liveColourStops: number;
-	readonly liveColourFloorShare: number;
 }
 
 function positiveInt(knobs: Readonly<Record<string, number>>, key: string): number {
@@ -23,7 +21,7 @@ function positiveInt(knobs: Readonly<Record<string, number>>, key: string): numb
 	return value;
 }
 
-/** Extract validated Operations status-block layout and colour-ramp settings. */
+/** Extract validated Operations status-block layout settings. */
 export function operationsBlockRules(knobs: Readonly<Record<string, number>>): OperationsBlockRules {
 	const boxMaxPx = positiveInt(knobs, 'status_blocks_box_max_px');
 	const boxMinPx = positiveInt(knobs, 'status_blocks_box_min_px');
@@ -35,11 +33,6 @@ export function operationsBlockRules(knobs: Readonly<Record<string, number>>): O
 	const sliderBelowSlotPx = positiveInt(knobs, 'status_blocks_slider_below_slot_px');
 	const topPadPx = positiveInt(knobs, 'status_blocks_top_pad_px');
 	const axisBandPx = positiveInt(knobs, 'status_blocks_axis_band_px');
-	const liveColourStops = positiveInt(knobs, 'live_colour_stops');
-	const liveColourFloorShare = knobs.live_colour_floor_share;
-	if (!(liveColourFloorShare > 0 && liveColourFloorShare < 1)) {
-		throw new Error('config/console/operations.json knobs.live_colour_floor_share must be between 0 and 1');
-	}
 	if (microBoxMinPx > boxMinPx || boxMinPx > boxMaxPx) {
 		throw new Error('config/console/operations.json status_blocks box sizes must ascend');
 	}
@@ -56,8 +49,6 @@ export function operationsBlockRules(knobs: Readonly<Record<string, number>>): O
 		minPlotHeightPx,
 		sliderBelowSlotPx,
 		topPadPx,
-		axisBandPx,
-		liveColourStops,
-		liveColourFloorShare
+		axisBandPx
 	};
 }

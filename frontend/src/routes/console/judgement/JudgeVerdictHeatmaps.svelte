@@ -29,9 +29,14 @@
 	const tone = (key: ClassifiedOutcome) => `var(${OUTCOME_STYLE[key].token})`;
 	const faint = (colour: string) =>
 		`color-mix(in oklab, ${colour} calc(100% * var(--chart-spread-mix)), var(--color-surface))`;
-	const entropyHigh = 'var(--chart-measure)';
-	const entropyLow = faint(entropyHigh);
+	const [entropyLow, entropyMiddle, entropyHigh] = ['var(--fill-low)', 'var(--judge-unclear)', 'var(--fill-high)'];
 	const mix = (from: string, to: string, share: number) => `color-mix(in oklab, ${to} ${100 * share}%, ${from})`;
+	function entropyPaint(bits: number): string {
+		const position = Math.min(1, bits / MAX_ENTROPY_BITS);
+		return position <= 0.5
+			? mix(entropyLow, entropyMiddle, position * 2)
+			: mix(entropyMiddle, entropyHigh, position * 2 - 1);
+	}
 	const number = $derived(numberFormatter(chart.number_format));
 	const exact = (n: number) => number(n, { exact: true });
 	const bandText = (band: ScoreBand) =>
@@ -60,7 +65,7 @@
 			const valid = n - countsAt.refused;
 			const entropy = view.key === 'entropy' ? judgeEntropy(countsAt) : null;
 			const paint = view.key === 'entropy'
-				? entropy === null ? null : mix(entropyLow, entropyHigh, Math.min(1, entropy / MAX_ENTROPY_BITS))
+				? entropy === null ? null : entropyPaint(entropy)
 				: mix(faint(tone(view.key)), tone(view.key), countsAt[view.key] / n);
 			const day = days.get(date);
 			return { paint, facts: factsOf(heading, [
@@ -98,7 +103,7 @@
 						{#if view.key === 'entropy'}
 							<div class="key">
 								<span>0 bits (one group)</span>
-								<span class="ramp" style:--from={entropyLow} style:--to={entropyHigh} aria-hidden="true"></span>
+								<span class="ramp entropy" style:--from={entropyLow} style:--middle={entropyMiddle} style:--to={entropyHigh} aria-hidden="true"></span>
 								<span>{number(MAX_ENTROPY_BITS, { si: false })} bits (even mix)</span>
 							</div>
 							<p>Color shows how mixed the answers were, not which answer was more common. Changes are not proof of judge drift.</p>
@@ -119,4 +124,5 @@
 	section { margin-block-start: var(--console-panel-gap); }
 	.key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--console-small-size); }
 	.ramp { inline-size: var(--space-8); block-size: var(--space-2); background: linear-gradient(90deg in oklab, var(--from), var(--to)); }
+	.ramp.entropy { background: linear-gradient(90deg in oklab, var(--from), var(--middle), var(--to)); }
 </style>

@@ -73,7 +73,7 @@ def test_a_night_with_pairs_everywhere_spends_the_budget_by_the_weights() -> Non
         8,
         3, 5, 7, 7, 5, 3,
         5, 5, 5,
-        8, 8, 8, 8, 8, 8, 7, 7, 7, 7, 7, 7,
+        5, 6, 7, 8, 9, 10, 10, 9, 8, 7, 6, 5,
         7,
     )
     assert sum(takes) == DRAW.pair_budget
@@ -244,10 +244,9 @@ def test_slice_overflow_factor_scales_per_slice_cap_without_exceeding_bucket_cei
     assert allocate(GRID, one_upper, draw=DRAW)[10:22] == (12, *([0] * 11))
 
     eight_upper = pools_of(upper=0)
-    for index in range(10, 18):
-        eight_upper[index] = 100
+    eight_upper[10:18] = [100] * 8
     eight_takes = allocate(GRID, eight_upper, draw=DRAW)[10:22]
-    assert eight_takes == (12, 12, 11, 11, 11, 11, 11, 11, 0, 0, 0, 0)
+    assert eight_takes == (8, 10, 12, 12, 12, 12, 12, 12, 0, 0, 0, 0)
     assert sum(eight_takes) == 90
 
     # Scaling pair_budget scales per_slice_cap linearly with bucket budget.

@@ -357,7 +357,6 @@ def stage_assemble(
             taxonomy=settings.taxonomy,
             retention_window_months=settings.app.retention.image_months,
             watchlist=settings.watchlist,
-            publisher_ids_by_feed=assemble.source_publishers(settings.sources),
             ui=settings.app.ui,
             placement=settings.app.placement,
             same_story=same_story,

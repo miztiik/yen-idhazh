@@ -64,7 +64,7 @@ test('the visual flow and dated bars retain exact counts, shares and missing day
 	const lineCard = page.locator('[data-chart-type-history="line"]');
 	await expect(lineCard).toContainText('Different count scales keep the smaller series readable.');
 	await expect(lineCard.locator('[data-chart-name="chart-types-line-proposed"] [data-series-bar="Proposed"][data-series-bar-style="outline"]'))
-		.toHaveAttribute('stroke', 'var(--chart-measure)');
+		.toHaveAttribute('stroke', 'var(--chart-type-proposed)');
 	await expect(lineCard.locator('[data-chart-name="chart-types-line-published"] [data-series-bar="Published"]'))
 		.toHaveAttribute('style', /fill:\s*var\(--chart-published\)/);
 	await page.setViewportSize({ width: 390, height: 900 });
@@ -77,7 +77,7 @@ test('the visual flow and dated bars retain exact counts, shares and missing day
 	await expect(barPlot).toHaveCount(1);
 	await expect(bar).toContainText('3 recorded in 2 of 3 UTC days');
 	await expect(barPlot.locator('[data-series-bar="Proposed"][data-series-bar-style="outline"][data-series-day="2030-06-01"]'))
-		.toHaveAttribute('stroke', 'var(--chart-measure)');
+		.toHaveAttribute('stroke', 'var(--chart-type-proposed)');
 	await expect(barPlot.locator('[data-series-bar="Published"][data-series-day="2030-06-01"]'))
 		.toHaveAttribute('style', /fill:\s*var\(--chart-published\)/);
 	await expect(barPlot.locator('[data-readout-key="Proposed"][data-series-day="2030-06-02"]')).toHaveCount(0);
@@ -90,7 +90,7 @@ test('the visual flow and dated bars retain exact counts, shares and missing day
 	await barPlot.press('ArrowRight');
 	const strip = bar.locator('[data-readout="chart-types-bar"]');
 	await expect(strip.locator('[data-readout-row="Proposed"] .readout-swatch.outline'))
-		.toHaveAttribute('style', /border-color:\s*var\(--chart-measure\)/);
+		.toHaveAttribute('style', /border-color:\s*var\(--chart-type-proposed\)/);
 	await expect(strip.locator('[data-readout-row="Saved by worker"] .readout-swatch')).toHaveCount(0);
 	await expect(strip.locator('[data-readout-row="Published"] .readout-swatch:not(.outline)'))
 		.toHaveAttribute('style', /background:\s*var\(--chart-published\)/);
@@ -122,7 +122,8 @@ test.describe('daily refusal inspection', () => {
 		await plot.press('ArrowRight');
 		await expect(strip).toContainText('3 Jun 2030 UTC');
 		await expect(strip).toContainText('No visual attempt is recorded');
-		await plot.locator('circle').tap();
+		const box = await plot.boundingBox();
+		await plot.tap({ position: { x: box!.width - 2, y: 20 } });
 		await expect(strip).toContainText('4 Jun 2030 UTC');
 		await expect(strip.locator('[data-readout-row="Failed checks"]')).toContainText('1 attempt');
 		await expect(strip.locator('[data-readout-row="Recorded attempts"]')).toContainText('1 attempt');
@@ -201,10 +202,10 @@ test('timing-rule inspection keeps both events on a changed day', async ({ page 
 	await expect(page.locator('[data-readout="timings"]')).toContainText('The score checker changed.');
 });
 
-test('histogram bars and inspection swatches agree on the measurement color', async ({ page }) => {
+test('histogram bins select the cumulative endpoint without a dot at rest', async ({ page }) => {
 	await drawClient(page, code, 'TimeHistogram', {
-		times: { n: 2, median: 1000, p95: 2000, fastest: 500, slowest: 2000,
-			bins: [{ from: 0, to: 1, n: 1, throughPct: 50 }, { from: 1, to: 2, n: 1, throughPct: 100 }] },
+		times: { n: 2, median: 1000, p95: 4000, fastest: 500, slowest: 4000,
+			bins: [{ from: 0, to: 1, n: 1, throughPct: 50 }, { from: 1, to: 4, n: 1, throughPct: 100 }] },
 		name: 'reading', subject: 'Seconds to read a prompt', verb: 'read', noun: 'prompt', nouns: 'prompts',
 		noRuleReason: 'This pooled window has no date axis.', width: 390, height: 220
 	});
@@ -212,7 +213,16 @@ test('histogram bars and inspection swatches agree on the measurement color', as
 	await expect(page.locator('[data-hist-bin] rect').first()).toHaveAttribute('fill', ink);
 	expect(await page.locator('[data-readout-row="Read in this band"] .readout-swatch').evaluate((node) => (node as HTMLElement).style.background)).toBe(ink);
 	await expect(page.locator('[data-histogram="cumulative"]')).toHaveAttribute('stroke', 'var(--color-text)');
-	await expect(page.locator('svg[data-chart="time-histogram"]')).toHaveAttribute('data-chart-name', 'reading');
+	const plot = page.locator('svg[data-chart="time-histogram"]');
+	await expect(plot).toHaveAttribute('data-chart-name', 'reading');
+	await expect(plot.locator('[data-trend-dot]')).toHaveCount(0);
+	const secondBin = Number(await plot.locator('[data-hist-bin="1"] rect').getAttribute('x'));
+	await plot.hover({ position: { x: secondBin + 10, y: 10 } });
+	await expect(page.locator('[data-readout-day]')).toHaveText('1 to 4 seconds');
+	await expect(page.locator('[data-readout-row="Done by then"]')).toContainText('100%');
+	const dot = plot.locator('[data-trend-active]');
+	await expect(dot).toHaveCount(1);
+	await expect(plot.locator('[data-histogram="guide"]')).toHaveAttribute('x1', (await dot.getAttribute('cx'))!);
 });
 
 test('work markers stay inside a narrow frame and retain a zero beside an unknown day', async ({ page }) => {

@@ -56,10 +56,10 @@ test('the integrated Summaries route reads the native record and keeps all panel
 	expect(days.length).toBeGreaterThan(0);
 	expect(days.every((day) => day >= '2026-08-14' && day <= '2026-08-20')).toBe(true);
 	const grouping = page.locator('#merged-stories');
-	const zero = grouping.locator('[data-series-zero="2026-08-20"]');
-	await expect(zero).toBeAttached();
-	await expect(zero).toHaveAttribute('stroke', 'var(--chart-measure)');
-	await expect(grouping.locator('[data-grouping-total]')).toContainText('0 of 8 assessed articles folded');
+	const zero = grouping.locator('[data-series-point][data-series-day="2026-08-20"]');
+	await expect(zero).toHaveCount(2);
+	await expect(grouping.locator('[data-series-bar], [data-series-zero]')).toHaveCount(0);
+	await expect(grouping.locator('[data-grouping-total]')).toContainText('0 of 8 assessed articles were in story groups');
 	await expect(grouping.locator('[data-grouping-coverage]')).toContainText('1 of 7 dates with observations');
 	const packed = (suffix: string) => requests.filter((path) => path.includes('/story-grouping/') && path.endsWith(suffix));
 	expect(packed('2026/08/20.parquet')).not.toHaveLength(0);
@@ -67,7 +67,7 @@ test('the integrated Summaries route reads the native record and keeps all panel
 	await page.locator('[data-window-preset="30"]').click();
 	await expect(grouping.locator('[data-grouping-coverage]')).toContainText('2 of 30 dates with observations');
 	expect(packed('2026/08/01.parquet')).not.toHaveLength(0);
-	await expect(grouping.locator('[data-series-zero="2026-08-01"], [data-series-zero="2026-08-19"]')).toHaveCount(0);
+	await expect(grouping.locator('[data-series-point]:is([data-series-day="2026-08-01"], [data-series-day="2026-08-19"])')).toHaveCount(0);
 	expect(requests.filter((path) => /\/digest\/.*\/digest\.json|holdout-pairs/.test(path))).toEqual([]);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 	await grouping.screenshot({ path: test.info().outputPath('summaries-grouping.png') });
@@ -106,12 +106,15 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 			...evaluations, run_id: 'next-evaluation', hhem: 0.9, score_ms: 5000, summary_words: 50
 		} });
 	await buildLedger(replacement, { ledger: 'item-health', pinned: itemEnd, days: [{ ago: 0, rows: 2 }], columns: items });
-	await buildLedger(groupingPack, { ledger: 'story-grouping', pinned: itemEnd, days: [{ ago: 0, rows: 1 }],
-		columns: {
-			algorithm: 'guarded-centroid', algorithm_version: itemEnd, grouping_config_sha256: 'a'.repeat(64),
-			title_vector_status: 'built', items_published: 6, items_grouping_eligible: 5,
-			items_folded: 2, groups_with_folds: 1, largest_group_size: 3
-		} });
+	const setup = {
+		algorithm: 'guarded-centroid', algorithm_version: itemEnd, grouping_config_sha256: 'a'.repeat(64), title_vector_status: 'built'
+	};
+	await buildRows(groupingPack, 'story-grouping', [
+		{ covers: commonEnd, rows: [{ ...setup, date: commonEnd, items_published: 4, items_grouping_eligible: 3,
+			items_folded: 0, groups_with_folds: 0, largest_group_size: 0 }] },
+		{ covers: itemEnd, rows: [{ ...setup, date: itemEnd, items_published: 6, items_grouping_eligible: 5,
+			items_folded: 2, groups_with_folds: 2, largest_group_size: 2 }] }
+	]);
 	await serveToPage(context, staged, 'item-health');
 	await serveToPage(context, staged, 'summary-quality-evals');
 	await serveToPage(context, info.outputPath('grouping-not-packed'), 'story-grouping');
@@ -126,6 +129,7 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 	const shared = await liveDay(live, 'item-health', commonEnd, 1);
 	let newest = await liveDay(live, 'item-health', itemEnd, 1);
 	const score = await liveDay(live, 'summary-quality-evals', commonEnd, 2);
+	const noGroups = await liveDay(groupingPack, 'story-grouping', commonEnd, 1);
 	const folded = await liveDay(groupingPack, 'story-grouping', itemEnd, 1);
 	let generated = `${itemEnd}T12:00:00Z`;
 	let incomplete = true;
@@ -142,11 +146,11 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 				ledgers: {
 					'item-health': { compact_through: itemsFirst, days: [early.entry, shared.entry, newest.entry] },
 					'summary-quality-evals': { compact_through: evaluationsFirst, days: [score.entry] },
-					'story-grouping': { compact_through: null, days: [folded.entry] }
+					'story-grouping': { compact_through: null, days: [noGroups.entry, folded.entry] }
 				} };
 			return route.fulfill({ json: manifest });
 		}
-		const file = [early, shared, newest, score, folded].find((entry) => entry.path === path);
+		const file = [early, shared, newest, score, noGroups, folded].find((entry) => entry.path === path);
 		if (file === undefined) throw new Error(`Unexpected live file request: ${path}`);
 		if (file === folded) groupingReads += 1;
 		return route.fulfill({ body: incomplete && file === score ? file.bytes.subarray(0, -1) : file.bytes });
@@ -158,8 +162,19 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 	const grouping = query('merged-stories');
 	const groupingTotal = grouping.locator('[data-grouping-total]');
 	await expect(grouping).toHaveAttribute('data-range-to', itemEnd);
-	await expect(groupingTotal).toContainText('2 of 5 assessed articles folded');
-	await expect(grouping.locator('[data-grouping-coverage]')).toContainText('1 of 7 dates with observations');
+	await expect(groupingTotal).toContainText('4 of 8 assessed articles were in story groups (50%)');
+	await expect(grouping.locator('[data-grouping-coverage]')).toContainText('2 of 7 dates with observations');
+	await expect(grouping.locator('[data-grouping-coverage]')).toContainText('8 of 10 published articles assessed');
+	const groupedLine = grouping.locator('[data-series-line="Articles in story groups"]');
+	const largestLine = grouping.locator('[data-series-line="Largest group (articles)"]');
+	await expect(groupedLine).toBeVisible();
+	await expect(largestLine).toHaveAttribute('stroke-dasharray', '1 3');
+	expect(await largestLine.getAttribute('d')).not.toBe(await groupedLine.getAttribute('d'));
+	const dayReading = grouping.locator('[data-readout="merged-stories"]');
+	for (const [label, value] of [['Articles in story groups', '4'], ['Largest group (articles)', '2'],
+		['Published', '6'], ['Assessed', '5'], ['Story groups', '2']]) {
+		await expect(dayReading.locator(`[data-readout-row="${label}"] .readout-value`)).toHaveText(value);
+	}
 	const itemCost = query('item-cost');
 	const itemRows = itemCost.locator('[data-item-cost-rows]');
 	await expect(itemCost).toHaveAttribute('data-range-from', itemsFirst);
@@ -219,13 +234,13 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 	await refresh.press('Enter');
 	await expect(dates.locator('[data-source-kind="staged"]').filter({ hasText: 'story-grouping' })).toHaveCount(1);
 	await expect(liveSources.filter({ hasText: 'story-grouping' })).toHaveCount(0);
-	await expect(groupingTotal).toContainText('2 of 5 assessed articles folded');
+	await expect(groupingTotal).toContainText('4 of 8 assessed articles were in story groups');
 	expect(groupingReads).toBe(readsBeforePacking);
 
 	malformed = true;
 	await refresh.press('Enter');
 	await expect(grouping.locator('[data-record-note]')).toContainText('Live snapshot could not confirm newer dates');
-	await expect(groupingTotal).toContainText('2 of 5 assessed articles folded');
+	await expect(groupingTotal).toContainText('4 of 8 assessed articles were in story groups');
 	await expect(grouping).toHaveAttribute('data-range-to', itemEnd);
 });
 

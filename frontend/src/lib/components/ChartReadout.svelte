@@ -149,7 +149,7 @@
 			{'\u00a0'}
 		</p>
 	{/if}
-	{#if tap}<p class="readout-hint tap-hint mt-2 text-text-tertiary">Tap a point to read its value.</p>{/if}
+	{#if tap}<p class="readout-hint tap-hint mt-2 text-text-tertiary">Tap the plot to read its values.</p>{/if}
 {/if}
 
 <style>

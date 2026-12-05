@@ -48,7 +48,7 @@ export function readoutView(
 		? readout.series.map((series) => ({
 			label: series.note === undefined ? series.label : `${series.label} (${series.note})`,
 			value: series.values[column] ?? readout.notMeasured,
-			swatch: series.swatch,
+			swatch: series.swatches === undefined ? series.swatch : series.swatches[column],
 			...(series.swatchStyle === undefined ? {} : { swatchStyle: series.swatchStyle }),
 			reserve: widest(series.values, readout.notMeasured, counted)
 		}))

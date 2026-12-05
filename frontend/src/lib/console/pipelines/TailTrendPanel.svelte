@@ -30,7 +30,7 @@
 	import { pointerReadout, readoutMarks } from '$lib/charts/readout';
 	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
 	import TrendDots from '$lib/charts/TrendDots.svelte';
-	import { measuredTrendPath } from '$lib/charts/measured-trend';
+	import { measuredTrendPath, measuredTrendPoints } from '$lib/charts/measured-trend';
 	import { compareRuns } from '$lib/console/queries/shared';
 	import { shortDate } from '$lib/format';
 	import {
@@ -157,7 +157,7 @@
 			return ms === undefined ? null : { column, x: tailX[column], y: tailAtY(at, ms / 1000) };
 		});
 		return {
-			points: slots.flatMap((point) => point ?? []),
+			points: measuredTrendPoints(slots),
 			path: measuredTrendPath(slots)
 		};
 	}));

@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-05
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -123,10 +123,13 @@ runs up to two turns on the same model slot:
     `$sentiments`, or `$stance_axes` definitions. No chart instructions.
   - **User turn:** one sanitized, fenced block containing the headline and
     article body, with zero `ev`/`dt` evidence lines.
-  - **Reply schema:** required `title` and `summary`, then optional, nullable
-    `classification`. The model can omit `article_kind` or return null if the
-    article does not support a choice. A supplied classification object still
-    requires valid `sentiment` and all `stances`. Turn 1 checks reader prose for
+  - **Reply schema:** required `title`, `summary`, and `classification` when
+    the taxonomy offers active classification vocabularies. Inside
+    `classification`, `article_kind`, `sentiment`, and all active `stances` are
+    required non-null enum values so grammar-constrained decoding cannot skip
+    classification or default `article_kind` to null. Read-side parsing still
+    accepts historical or degraded payloads with missing classification or null
+    `article_kind` without dropping valid prose. Turn 1 checks reader prose for
     classification metadata even when the object is missing. Only a trailing
     duplicate of a validated value can be removed; other assignments fail.
     No `ev`/`dt` snippets are in this turn.

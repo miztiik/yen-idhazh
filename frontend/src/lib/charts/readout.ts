@@ -41,6 +41,8 @@ export interface ReadoutInputSeries {
 	label: string;
 	/** The colour the chart draws the series in, so the strip is the key. */
 	swatch: string | null;
+	/** Categorical marks can have a different swatch on each inspected day. */
+	swatches?: readonly (string | null)[];
 	/** Defaults to a solid swatch; set `'outline'` for hollow bar marks. */
 	swatchStyle?: SwatchStyle;
 	/** One reading per column, in draw order. */
@@ -84,6 +86,7 @@ export interface ReadoutInput {
 export interface ReadoutSeries {
 	label: string;
 	swatch: string | null;
+	swatches?: readonly (string | null)[];
 	swatchStyle?: SwatchStyle;
 	/** One per column; null prints the not-measured word. */
 	values: (string | null)[];
@@ -197,6 +200,9 @@ export function readoutOf(input: ReadoutInput): Readout {
 				`readout series "${one.label}" has ${one.values.length} readings for ${count} columns`
 			);
 		}
+		if (one.swatches !== undefined && one.swatches.length !== count) {
+			throw new Error(`readout series "${one.label}" has ${one.swatches.length} swatches for ${count} columns`);
+		}
 	}
 	const lines = input.events?.lines ?? [];
 	if (input.events !== undefined && lines.length !== count) {
@@ -212,6 +218,7 @@ export function readoutOf(input: ReadoutInput): Readout {
 			.map((one) => ({
 				label: one.label,
 				swatch: one.swatch,
+				...(one.swatches === undefined ? {} : { swatches: one.swatches }),
 				...(one.swatchStyle === undefined ? {} : { swatchStyle: one.swatchStyle }),
 				values: one.values.map((value, column) =>
 					printed(value, (number) => one.format(number, column), `"${one.label}" at column ${column}`)
@@ -440,6 +447,8 @@ export function nearestColumn(marks: readonly ReadoutMark[]): ColumnLookup {
 
 export interface ReadoutOptions {
 	marks: ReadoutMark[];
+	/** Cumulative samples sit at increasing bin upper edges; pick the containing bin. */
+	binUpperEdges?: boolean;
 	/** The width the chart drew at, so a client x can be scaled into chart
 	 * pixels even in the frame before the resize observer has reported. */
 	width: number;
@@ -450,6 +459,8 @@ export interface ReadoutOptions {
 	 * an arrow key steps on from the day the reader is on rather than from the
 	 * day this figure last saw. Left out, the action keeps its own position. */
 	selected?: number | null;
+	/** The starting column for inspection keys. Focus alone keeps the standing readout. */
+	resting?: number | null;
 	/** Told of a deliberate pick - a step key, or a tap or click that finished -
 	 * and never of a hover or the start of a touch. A figure that scrolls another
 	 * into view does it here, so a page scroll that starts on the chart cannot
@@ -457,6 +468,12 @@ export interface ReadoutOptions {
 	onPick?: (index: number) => void;
 	/** The same typed reading the standing strip prints, for visible console hover. */
 	hover?: HoverReadout;
+}
+
+function pointerColumn({ marks, binUpperEdges }: ReadoutOptions): ColumnLookup['at'] {
+	if (!binUpperEdges) return nearestColumn(marks).at;
+	const edges = marks.map(({ x }) => x);
+	return (x) => edges.length === 0 ? null : Math.min(firstAtOrPast(edges, x, edges.length), edges.length - 1);
 }
 
 /** Report which column the reader is pointing at, or has stepped to.
@@ -478,7 +495,7 @@ export function pointerReadout(
 ): { update: (next: ReadoutOptions) => void; destroy: () => void } {
 	let current = options;
 	let at: number | null = options.selected ?? null;
-	let column = nearestColumn(options.marks);
+	let column = pointerColumn(options);
 	const hover = createHoverReadout(node, options.hover);
 
 	const select = (next: number | null) => {
@@ -487,21 +504,12 @@ export function pointerReadout(
 		current.onSelect(next);
 	};
 
-	/** Nearest mark by x, never by straight-line distance. Two articles of the
-	 * same length sit on top of each other, and a reader pointing at a column
-	 * means the column rather than whichever of them is nearer the pointer. */
-	const nearest = (clientX: number): number | null => {
+	/** Pick by x, never by straight-line distance or by hitting a sample dot. */
+	const atPointer = ({ clientX }: MouseEvent): number | null => {
 		if (current.marks.length === 0) return null;
 		const rect = node.getBoundingClientRect();
 		if (rect.width === 0) return null;
-		return column.at(((clientX - rect.left) * current.width) / rect.width);
-	};
-
-	const atPointer = (event: MouseEvent): number | null => {
-		const target = event.target instanceof Element ? event.target.getAttribute('data-trend-column') : null;
-		// A cumulative dot sits at its bin's upper edge, not its hit area's center.
-		const index = target === null ? -1 : Number(target);
-		return Number.isInteger(index) && index >= 0 && index < current.marks.length ? index : nearest(event.clientX);
+		return column(((clientX - rect.left) * current.width) / rect.width);
 	};
 
 	const track = (event: PointerEvent) => {
@@ -521,7 +529,7 @@ export function pointerReadout(
 
 	const enter = () => {
 		hover.hide();
-		if (at === null && current.marks.length > 0) select(current.selected ?? 0);
+		if (at === null && current.resting === undefined && current.marks.length > 0) select(current.selected ?? 0);
 	};
 
 	const away = () => { hover.hide(); select(null); };
@@ -540,7 +548,7 @@ export function pointerReadout(
 		hover.hide();
 		const last = current.marks.length - 1;
 		if (last < 0) return;
-		const from = at ?? current.selected ?? 0;
+		const from = at ?? current.resting ?? current.selected ?? 0;
 		if (event.key === 'ArrowLeft') select(Math.max(0, from - 1));
 		else if (event.key === 'ArrowRight') select(Math.min(last, from + 1));
 		else if (event.key === 'Home') select(0);
@@ -578,7 +586,7 @@ export function pointerReadout(
 			hover.update(next.hover);
 			// The layout of the marks is settled here rather than on every pointer
 			// move, which is the whole of what this action costs a dragging thumb.
-			if (next.marks !== current.marks) column = nearestColumn(next.marks);
+			if (next.marks !== current.marks || next.binUpperEdges !== current.binUpperEdges) column = pointerColumn(next);
 			current = next;
 			// Another figure moved the shared pick. Take it as this figure's own,
 			// silently: reporting it back would be the pick answering itself.

@@ -3,8 +3,8 @@
 	 *
 	 * Hand-written SVG from the geometry and nothing else, so the chart is
 	 * whole before any script runs and every number on it came out of the one
-	 * call that decided it. Measured line readings get dots; reference rules
-	 * do not. A missing day breaks the line and supplies no dot.
+	 * call that decided it. A dot identifies an inspected or unconnected reading.
+	 * A missing day breaks the line; it and reference rules supply no dot.
 	 *
 	 * Pointer hover and the standing strip share every series of the selected
 	 * day. The plot is one tab stop; keys and taps keep the exact strip usable
@@ -165,7 +165,7 @@
 			tabindex={supplied === null ? undefined : 0}
 			data-chart-type="dateSeries"
 			data-chart-name={name}
-			use:pointerReadout={{ marks, width: box.width, selected: picked === null ? undefined : shown,
+			use:pointerReadout={{ marks, width: box.width, selected, resting: picked === null ? undefined : showing,
 				hover: hover ?? { name, readout: withEvents }, onSelect: (index) => { selected = index; onInspect?.(index); } }}
 			use:columnPick={{ marks, width: box.width, showing, onPick: (index) => onPick?.(index) }}
 		>
@@ -382,8 +382,8 @@
 							stroke-dasharray={series.dotted ? '1 3' : undefined} data-series-line={series.label} />
 					{/if}
 				{/each}
-				{#each geometry.lines.filter((series) => !series.dotted) as series (series.label)}
-					{@const activeDay = shown === null ? null : geometry.dates[shown]}
+				{#each geometry.lines.filter((series) => !series.guide) as series (series.label)}
+					{@const activeDay = selected === null ? null : geometry.dates[selected]}
 					<TrendDots points={series.points} paint={`var(${series.token})`} open={series.marker === 'open'}
 						active={(point) => point.date === activeDay}
 						attributes={(point) => ({ 'data-series-day': point.date, 'data-series-point': series.label,

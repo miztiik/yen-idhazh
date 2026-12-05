@@ -3,8 +3,8 @@ import type { ChartToken } from '$lib/charts/theme';
 
 export const DRAW_PARTS = ['yes', 'no', 'unclear', 'split', 'refused', 'missing'] as const;
 export const OUTCOME_STYLE = {
-	yes: { label: 'Agreed YES', token: '--judge-yes' },
-	no: { label: 'Agreed NO', token: '--judge-no' },
+	yes: { label: 'Agreed YES', token: '--fill-high' },
+	no: { label: 'Agreed NO', token: '--fill-low' },
 	unclear: { label: 'Agreed UNCLEAR', token: '--judge-unclear' },
 	split: { label: 'Split on reversal', token: '--judge-split' },
 	refused: { label: 'Refused', token: '--judge-return-other' },

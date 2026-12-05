@@ -24,8 +24,8 @@ import type { ReadoutInputSeries } from './readout';
 import { grouped } from './series';
 import type { NumberFormatConfig } from '../number-format';
 import { indexedRuns } from './indexed-runs';
-import { PUBLISHED_TOKEN } from './theme';
 import { daysInWindow, type TimeWindow } from './viewport';
+import { PIPELINE_PUBLISHED_TOKEN } from './theme';
 
 /** The cells this chart reads, and only those.
  *
@@ -125,8 +125,7 @@ export function plannedDays(columns: readonly RunYieldDay[]): boolean[] {
  * ran, and every arithmetic case would stay green because no number would have
  * moved.
  *
- * A run of one column is dropped. The component draws a dot at every column that
- * has a share, so a lone point is already on the page and has no line. */
+ * A run of one column has no line; its dot carries the reading. */
 export function yieldRuns(columns: readonly RunYieldDay[]): number[][] {
 	return indexedRuns(columns, (column) => column.yield !== null)
 		.filter((run) => run.length > 1);
@@ -141,14 +140,14 @@ export function yieldRuns(columns: readonly RunYieldDay[]): number[][] {
  * against would have been painted as the frame it sits in. */
 export const YIELD_SERIES = [
 	{ key: 'planned', label: 'Planned', token: '--chart-run-planned' },
-	{ key: 'published', label: 'Published', token: PUBLISHED_TOKEN },
-	{ key: 'failed', label: 'Failed', token: '--operation-failed' }
+	{ key: 'published', label: 'Published', token: PIPELINE_PUBLISHED_TOKEN },
+	{ key: 'failed', label: 'Failed', token: '--chart-run-failed' }
 ] as const;
 
 export type YieldKey = (typeof YIELD_SERIES)[number]['key'];
 
 /** The share line's own colour, so it reads as the one mark on the other axis. */
-export const YIELD_LINE_TOKEN = '--chart-marker';
+export const YIELD_LINE_TOKEN = '--chart-run-share';
 
 /** One of a day's three counts, by name. */
 export function yieldCount(column: RunYieldDay, key: YieldKey): number {

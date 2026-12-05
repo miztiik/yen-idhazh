@@ -76,7 +76,9 @@ names the measured lengths.
 
 Pass measured positions to the [shared trend path](../../../frontend/src/lib/charts/measured-trend.ts)
 for the [Console's line-join rule](../../concepts/console-design.md#design-rationale).
-Each chart owns its gaps and dots. Pass a null slot or start a separate path
+Each chart supplies its gaps to the shared path and follows the
+[shared inspection rules](../../concepts/console-design/the-rules-every-console-chart-obeys.md#a-chart-with-a-shared-column-prints-every-series-together-in-a-fixed-strip)
+for sample dots. Pass a null slot or start a separate path
 where the connection must break, such as a log-scale zero or a canary set
 change. A single measured point does not draw a line. Non-time curves, such as
 the histogram's cumulative share, do not use this helper.

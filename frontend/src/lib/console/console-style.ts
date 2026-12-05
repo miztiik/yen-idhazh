@@ -23,6 +23,13 @@ export interface ConsoleColors {
 	chart_grid: string;
 	chart_measure: string;
 	chart_published: string;
+	chart_type_proposed: string;
+	chart_stage_extract: string;
+	chart_run_planned: string;
+	chart_run_published: string;
+	chart_run_failed: string;
+	chart_run_share: string;
+	chart_run_warning: string;
 	chart_parked_wait: string;
 	chart_context_used: string;
 	chart_context_room: string;
@@ -120,7 +127,10 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			rule: '#dad6cb', rule_strong: '#b6afa0', accent: '#276419',
 			accent_hover: '#1b4612', on_accent: '#ffffff', focus: '#8e0152',
 			selected: '#e6f5d0', chart_axis: '#b6afa0', chart_grid: '#dad6cb',
-			chart_measure: '#3c5870', chart_published: '#007a64', chart_parked_wait: '#a64f2a',
+			chart_measure: '#086bd1', chart_published: '#007a64', chart_type_proposed: '#24539c',
+			chart_stage_extract: '#263967', chart_run_planned: '#258e64', chart_run_published: '#086bd1',
+			chart_run_failed: '#cd4b59', chart_run_share: '#193b66', chart_run_warning: '#c48349',
+			chart_parked_wait: '#a64f2a',
 			chart_context_used: '#23804a', chart_context_room: '#c6530a', chart_context_limit: '#c33442',
 			judge_draw_lower: '#267d75', judge_draw_middle: '#777fad', judge_draw_upper: '#c35088',
 			judge_unclear: '#b87422', judge_split: '#555f7a',
@@ -134,7 +144,10 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			rule: '#393932', rule_strong: '#565348', accent: '#b8e186',
 			accent_hover: '#e6f5d0', on_accent: '#122722', focus: '#de77ae',
 			selected: '#1b4612', chart_axis: '#565348', chart_grid: '#393932',
-			chart_measure: '#b7d1e6', chart_published: '#4dd8b2', chart_parked_wait: '#f3a579',
+			chart_measure: '#6eaeff', chart_published: '#4dd8b2', chart_type_proposed: '#8bb8ff',
+			chart_stage_extract: '#8097d9', chart_run_planned: '#48c99b', chart_run_published: '#6eaeff',
+			chart_run_failed: '#e9697c', chart_run_share: '#daebff', chart_run_warning: '#e5b77f',
+			chart_parked_wait: '#f3a579',
 			chart_context_used: '#54cf83', chart_context_room: '#ff9a48', chart_context_limit: '#fa6f7a',
 			judge_draw_lower: '#5cc3b3', judge_draw_middle: '#8b97c9', judge_draw_upper: '#e986b8',
 			judge_unclear: '#efb45f', judge_split: '#8798bf',

@@ -1488,40 +1488,38 @@ _DESK_LINE: Final = "The lead story on our {desk} desk."
 
 #: The band a lead may hold, best first. `low` never leads.
 _LEAD_BANDS: Final = (ConfidenceBand.HIGH, ConfidenceBand.MEDIUM)
-_REPORT_KIND: Final = "report"
-_ANNOUNCEMENT_KIND: Final = "announcement"
 
 
 def _spelled(count: int) -> str:
     return _COUNT_WORDS[count] if 1 <= count < len(_COUNT_WORDS) else str(count)
 
 
+def _has_readable_text(item: DigestItem) -> bool:
+    """True when both title and summary hold real words rather than placeholders."""
+    return story_key(item.title) is not None and any(
+        character.isalnum() for character in item.summary
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class SubjectCluster:
     """Every story of one day whose published title names one registry entity.
 
-    `sources` counts distinct feeds, not stories or publishers. Only stories
-    classified as reports contribute `reporting_sources`.
+    `sources` counts distinct feeds, not stories or publishers.
     """
 
     entity: str
     display_name: str
     item_ids: tuple[str, ...]
     sources: frozenset[str]
-    reporting_sources: frozenset[str]
 
     def qualifies(self, floor: int) -> bool:
-        """Whether this cluster is evidence rather than a coincidence.
-
-        Two rules, and the second is the one that matters. Below the floor the
-        feeds are too few to say a subject is running. And without a report,
-        several pieces on the same subject do not establish reported coverage.
-        """
-        return len(self.sources) >= floor and bool(self.reporting_sources)
+        """Whether enough distinct feeds named this subject for it to count."""
+        return len(self.sources) >= floor
 
 
 def subject_clusters(
-    items: Sequence[DigestItem], watchlist: Watchlist, *, taxonomy: Taxonomy
+    items: Sequence[DigestItem], watchlist: Watchlist
 ) -> list[SubjectCluster]:
     """The day's shared subjects, matched on our own published titles.
 
@@ -1536,7 +1534,6 @@ def subject_clusters(
     measurements.
     """
     terms = watchlist.entity_terms()
-    report_is_active = any(entry.id == _REPORT_KIND for entry in taxonomy.active_article_kinds())
     names = {
         entity.id: entity.display_name
         for entity in watchlist.entities
@@ -1552,11 +1549,6 @@ def subject_clusters(
             display_name=names.get(entity, entity),
             item_ids=tuple(item.item_id for item in found),
             sources=frozenset(item.source_id for item in found),
-            reporting_sources=frozenset(
-                item.source_id
-                for item in found
-                if report_is_active and item.article_kind == _REPORT_KIND
-            ),
         )
         for entity, found in sorted(members.items())
     ]
@@ -1686,18 +1678,12 @@ def _reason_for(
     return None, False
 
 
-def _eligible(
-    item: DigestItem,
-    *,
-    clusters_by_item: Mapping[str, tuple[SubjectCluster, ...]],
-    active_kinds: Container[str],
-    publisher_ids_by_feed: Mapping[str, str],
-) -> str | None:
+def _eligible(item: DigestItem) -> str | None:
     """Why this story may not lead, or None when it may.
 
-    Four rules, applied before any score, and each one excludes whatever the
-    story ranked. A story excluded here still publishes, in the stream, marked
-    the way every other story is.
+    Five rules, applied before any score, and each one excludes whatever the
+    story ranked. Article kind never gates eligibility; a story excluded here
+    still publishes in the stream, marked the way every other story is.
     """
     if item.band not in _LEAD_BANDS:
         return "band-low"
@@ -1707,19 +1693,12 @@ def _eligible(
         # A time we inferred is our clock, not the story's. A lead states when
         # something happened, so it may only lead on the feed's own answer.
         return "clock-not-the-feed"
-    kind = item.article_kind
-    if kind is not None and kind != _ANNOUNCEMENT_KIND and kind in active_kinds:
-        return None
-    publisher_id = publisher_ids_by_feed.get(item.source_id)
-    if publisher_id is None or not any(
-        publisher_ids_by_feed.get(source_id) not in (None, publisher_id)
-        for cluster in clusters_by_item.get(item.item_id, ())
-        for source_id in cluster.reporting_sources
-    ):
-        return (
-            "announcement-uncorroborated"
-            if kind == _ANNOUNCEMENT_KIND else "unknown-kind-uncorroborated"
-        )
+    if item.same_story_as is not None:
+        # Folded cluster members are hidden behind their anchor on the reading
+        # page, so pointing Top stories at one would drop the lead on screen.
+        return "folded-into-cluster"
+    if not _has_readable_text(item):
+        return "degenerate-text"
     return None
 
 
@@ -1728,12 +1707,10 @@ def leading_stories(
     *,
     date: str,
     watchlist: Watchlist,
-    taxonomy: Taxonomy,
     ui: UiConfig,
     placement: PlacementConfig,
     now: str,
     desk_names: Mapping[str, str] | None = None,
-    publisher_ids_by_feed: Mapping[str, str] | None = None,
 ) -> list[DigestLead]:
     """The day's leading stories, strongest first, or nothing at all.
 
@@ -1764,9 +1741,7 @@ def leading_stories(
     five with one filler, and a day with too few is a day that goes straight to
     the stream.
     """
-    clusters = subject_clusters(items, watchlist, taxonomy=taxonomy)
-    active_kinds = frozenset(entry.id for entry in taxonomy.active_article_kinds())
-    publishers = publisher_ids_by_feed or {}
+    clusters = subject_clusters(items, watchlist)
     floor = ui.lead_cluster_floor
     clusters_by_item: dict[str, tuple[SubjectCluster, ...]] = {}
     for cluster in clusters:
@@ -1777,12 +1752,7 @@ def leading_stories(
     omitted: dict[str, str] = {}
     candidates: list[LeadCandidate] = []
     for item in items:
-        refusal = _eligible(
-            item,
-            clusters_by_item=clusters_by_item,
-            active_kinds=active_kinds,
-            publisher_ids_by_feed=publishers,
-        )
+        refusal = _eligible(item)
         if refusal is None:
             named = clusters_by_item.get(item.item_id, ())
             reason, fallback = _reason_for(
@@ -1845,6 +1815,8 @@ def _desk_leads(items: Sequence[DigestItem]) -> dict[str, str]:
 
     best: dict[str, DigestItem] = {}
     for item in items:
+        if item.same_story_as is not None or not _has_readable_text(item):
+            continue
         held = best.get(item.vertical)
         if held is None or strength(item) < strength(held):
             best[item.vertical] = item
@@ -2152,7 +2124,6 @@ def build_day(
     embeddings: DigestEmbeddings | None = None,
     item_health_rows: Sequence[ItemHealthRow] | None = None,
     watchlist: Watchlist | None = None,
-    publisher_ids_by_feed: Mapping[str, str] | None = None,
     ui: UiConfig | None = None,
     placement: PlacementConfig | None = None,
     same_story: SameStoryConfig | None = None,
@@ -2306,14 +2277,12 @@ def build_day(
         items=combined,
         leads=leading_stories(
             combined,
-            taxonomy=taxonomy,
             date=plan.date,
             watchlist=watchlist or Watchlist(version=Watchlist.schema_version(), entities=[]),
             ui=ui or UiConfig(),
             placement=frame,
             now=generated_at,
             desk_names=names,
-            publisher_ids_by_feed=publisher_ids_by_feed,
         ),
         embeddings=merged,
     )
@@ -2397,7 +2366,6 @@ def assemble_day(
     taxonomy: Taxonomy,
     retention_window_months: int,
     watchlist: Watchlist | None = None,
-    publisher_ids_by_feed: Mapping[str, str] | None = None,
     ui: UiConfig | None = None,
     placement: PlacementConfig | None = None,
     same_story: SameStoryConfig | None = None,
@@ -2545,14 +2513,12 @@ def assemble_day(
         items=combined,
         leads=leading_stories(
             combined,
-            taxonomy=taxonomy,
             date=date,
             watchlist=watchlist or Watchlist(version=Watchlist.schema_version(), entities=[]),
             ui=ui or UiConfig(),
             placement=frame,
             now=generated_at,
             desk_names=names,
-            publisher_ids_by_feed=publisher_ids_by_feed,
         ),
         embeddings=merged,
     )

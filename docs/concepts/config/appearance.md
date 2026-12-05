@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-05
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -155,14 +155,22 @@ order, judged ids and route-only numeric knobs in `config/console/<route>.json`.
 The route ids are declared by the browser Console destination inventory. The
 route id is a file name, not the label an operator sees. Operations mark colors
 are separate light and dark `console_style.colors` values; they do not change
-confidence or category colors.
+confidence or category colors. The Recovery diamond uses the theme's neutral
+`text_tertiary` value, not a categorical slot.
+`chart_stage_extract`, `chart_type_proposed` and the `chart_run_*` colors are
+explicit theme values, independent of positional slots, generic publication
+and confidence colors. `chart_run_published` supplies the three publication
+bar charts on Pipelines and defaults to the same clear blue as `chart_measure`.
+Older appearance files use these defaults when the roles are absent and
+retain any explicit color overrides.
 Judgement's draw histogram uses `judge_draw_lower`, `judge_draw_middle` and
 `judge_draw_upper` in each `console_style.colors` theme. They are sampling band
 fills, not verdicts or publication decisions. High-score checks use the upper
 fill with the panel surface as a stripe. Older settings inherit these roles
 without changing the categorical palette or the reader surface.
-The judge outcome charts share `judge_unclear` for warm amber and `judge_split`
-for warm gray. These fills do not change the generic confidence or category colors.
+The judge outcome charts use the existing green and red status fills for YES
+and NO, `judge_unclear` for warm amber, and `judge_split` for slate. These
+roles do not change the generic status or category colors.
 Summary prompt use, room, and slot capacity use `chart_context_used`,
 `chart_context_room`, and `chart_context_limit` in each `console_style.colors`
 theme. Older settings inherit these chart-only defaults.
@@ -318,7 +326,7 @@ replace only the first seven positional colours. The same configured list
 supplies the named chart and interface roles through one unremapped slot
 mapping, even when a stock positional palette is selected. Explorer syntax,
 column types and info tints therefore do not change with the plot palette.
-`console_style.colors.{light,dark}.chart_measure` independently sets the steel
+`console_style.colors.{light,dark}.chart_measure` independently sets the clear
 blue used by ordinary single-measure charts. Older files use the declared
 default if they omit this role. Reader colours remain untouched.
 `chart_memory_low` and `chart_memory_high` in the same theme blocks set the

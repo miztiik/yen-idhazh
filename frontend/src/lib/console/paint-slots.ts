@@ -2,7 +2,6 @@
 export const CONSOLE_PAINT_SLOTS = {
 	chart: {
 		'--chart-stage-fetch': 1,
-		'--chart-stage-extract': 2,
 		'--chart-stage-summarize': 3,
 		'--chart-stage-analyze': 4,
 		'--chart-stage-checking': 7,
@@ -11,7 +10,6 @@ export const CONSOLE_PAINT_SLOTS = {
 		'--chart-recorded-elapsed': 5,
 		'--chart-wait-p95': 2,
 		'--chart-wait-longest': 3,
-		'--chart-run-planned': 1,
 		'--chart-flow-reached': 1,
 		'--chart-flow-decisions': 2,
 		'--chart-flow-drafted': 3,
@@ -31,8 +29,6 @@ export const CONSOLE_PAINT_SLOTS = {
 		'--chart-rank-lens': 4,
 		'--chart-rank-watchlist': 5,
 		'--chart-rank-carriage': 7,
-		'--judge-yes': 1,
-		'--judge-no': 3,
 		'--judge-return-other': 4,
 		'--judge-precision': 1,
 		'--judge-recall': 2,
@@ -40,8 +36,7 @@ export const CONSOLE_PAINT_SLOTS = {
 		'--judge-cutoff-brier': 4,
 		'--judge-probability-brier': 1,
 		'--judge-baseline-brier': 2,
-		'--judge-cutoff-marker': 2,
-		'--operation-recovered': 1
+		'--judge-cutoff-marker': 2
 	},
 	chrome: {
 		'--console-info': 1,
