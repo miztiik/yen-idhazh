@@ -1,6 +1,6 @@
 # Identity contracts
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-12-05
 
 How files, work units, content, event occurrences and operations retain distinct identities.
 
@@ -170,6 +170,7 @@ Table B - verified API and producer bindings
 | B6 | Shared listener: health, lifecycle and request-error boundary | `/services/serve-pipeline-apis`; `services/serve-pipeline-apis/src/declare-event-source.ts` | The host constructs its own request-failure event and relays validated producer events unchanged. `supervise-http-child.test.ts`, `server-events.test.ts` and `serve-feed-apis.test.ts` exercise real listeners and error paths without reverse native dependencies. |
 | B7 | Non-HTTP inference experiment and upload inventory | `/workflows/ai-pipeline` in `.github/scripts/ai-pipeline.ts`; upload inventory reuses B1 | The workflow and inventory emit real native events without a registry file. `tools/ai-pipeline-experiment/test/workflow-handoff.test.ts` and planner `operation-logging.test.ts` preserve saved handoff, upload facts and source identities. |
 | B8 | Full-analysis CLI and summary-only workflow caller | `/workflows/summary-generator-tests`; `tools/summary-generator-caller/declare-event-source.ts` | `analysis-events.test.ts` retains private full-analysis events and historical source readback; `summary-workflow.test.ts` captures the real summary API response, prompt/input identity and distinct caller/API carriers. The API does not write either caller's report. |
+| B9 | Top stories assembly HTTP: selection and health | `/services/top-stories`; `services/top-stories/src/declare-event-source.ts` | Selection emits bounded count/timing CloudEvents and preserves incoming W3C trace context; read-only health emits no work event. `top-stories-api.test.ts` and `supervise-top-stories-api.test.ts` cover contracts, safe refusals and real supervised loopback calls. |
 
 The listener and data delivery use distinct sources so log filters can tell
 lifecycle and request-boundary failures from delivery outcomes. The former

@@ -86,6 +86,7 @@ jobs:
           other_services=(
             services/feed-ingest-plan
             services/summary-generator
+            services/top-stories
             tools/summary-generator-caller
             packages/feed-probe
           )

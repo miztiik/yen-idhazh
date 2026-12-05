@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-11-09
+**Last Updated**: 2026-12-05
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -206,6 +206,25 @@ Unknown and trailing-slash paths return 404. Wrong methods retain 405 and
 `Allow`; there are no permanent aliases. The
 [GLiNER reference](gliner-api.md) owns strict payloads, model settings,
 safe refusals and diagnostics.
+
+## Current assembly family
+
+The native TypeScript Top stories service (`services/top-stories`) uses the
+fixed HTTP date `2026-12-05` under the `assembly` listener group. Its path
+constants live in `services/top-stories/src/declare-api-paths.ts`.
+
+Table G - Assembly operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| G1 | POST | `/api/2026-12-05/select-top-stories` | Select the day's leading stories from multi-outlet story clusters, watchlist subjects and ranked candidates. |
+| G2 | GET | `/api/2026-12-05/get-top-stories-health` | Read configured operational request and item/cluster limits without emitting a work event. |
+
+Unknown and trailing-slash paths return HTTP 404 without redirects. Wrong
+methods return HTTP 405 with `Allow`. Operational bounds live in
+`config/top-stories.json`; listener host and port live exclusively in
+`config/hono-server.json`. The [listener reference](serve-pipeline-apis.md)
+owns the `assembly` group's owned-child lifetime and diagnostics.
 
 ## Upstream native-protocol exception
 

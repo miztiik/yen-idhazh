@@ -1,9 +1,9 @@
 # Serve pipeline APIs
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-05
 
-Which independently owned local servers serve planning, machine measurements
-and output delivery?
+Which independently owned local servers serve planning, machine measurements,
+output delivery and assembly selection?
 `services/serve-pipeline-apis` hosts a native-built application through one
 local HTTP server per task. The native API packages assemble their existing
 Hono handlers; shared hosting supplies the Bun listener and its lifetime.
@@ -22,15 +22,16 @@ Table A - Listener settings
 
 | Id | Field | Default and meaning |
 | --- | --- | --- |
-| A1 | `version` | `2026-11-07`; the current committed listener-map contract. The former flat address is refused. |
+| A1 | `version` | `2026-12-05`; the current committed listener-map contract. The former flat address is refused. |
 | A2 | `listeners.<group>.hostname` | `127.0.0.1`; only this loopback address and `::1` are accepted. |
 | A3 | `listeners.planning.port` | `8787`; retains the planning address. An occupied port fails startup without adopting or stopping its listener. |
 | A4 | `listeners.machine.port` | `8788`; separates machine operations from the former planning listener. |
 | A5 | `listeners.delivery.port` | `8789`; gives the existing delivery task its own address. |
-| A6 | `idle_timeout_seconds` | The existing 30 seconds; active planning and delivery disable the per-request idle timer. |
-| A7 | `supervision.readiness_timeout_ms` | The existing 30000 milliseconds; startup and owned-child readiness must finish within this wait. |
-| A8 | `supervision.shutdown_timeout_ms` | The existing 10000 milliseconds; allows graceful application and worker cleanup before forced exit. |
-| A9 | `supervision.forced_exit_timeout_ms` | The existing 5000 milliseconds; bounds confirmation after killing only the spawned child. |
+| A6 | `listeners.assembly.port` | `8790`; isolates Top stories selection on its own assembly listener. |
+| A7 | `idle_timeout_seconds` | The existing 30 seconds; active planning and delivery disable the per-request idle timer. |
+| A8 | `supervision.readiness_timeout_ms` | The existing 30000 milliseconds; startup and owned-child readiness must finish within this wait. |
+| A9 | `supervision.shutdown_timeout_ms` | The existing 10000 milliseconds; allows graceful application and worker cleanup before forced exit. |
+| A10 | `supervision.forced_exit_timeout_ms` | The existing 5000 milliseconds; bounds confirmation after killing only the spawned child. |
 
 The native loader requires an explicit group and validates the exhaustive map
 before selecting its address. Missing or unknown groups and duplicate
@@ -51,7 +52,8 @@ workflow address. No new collector, endpoint-specific process or proxy is added.
 
 The feed package's `scripts/serve-feed-apis.ts` receives planning or delivery
 startup; the probe package's `src/api/serve-machine-apis.ts` receives machine
-startup. Each native entry validates its complete private packet and builds
+startup; the Top stories package's `src/serve-top-stories-api.ts` receives
+assembly startup. Each native entry validates its complete private packet and builds
 the application under the shared child lifetime. The caller selects the
 trusted entry and fixed group before startup, not through an API request.
 There is no shared native entry or request-selected import.
@@ -75,6 +77,7 @@ Table B - Route groups
 | B1 | `planning` | Planning and its fetch/parse/collection/stage routes only; no machine inputs or controllers are initialized. |
 | B2 | `machine` | Fingerprint, sampling, task-profile, cache probe and [task recording](task-performance-api.md) share one listener; planning and delivery are absent. |
 | B3 | `delivery` | The existing private safe-persist handler only; no collection inputs or planner batches are loaded. |
+| B4 | `assembly` | Native Top stories selection and its read-only health check only; no planner, machine or delivery handlers are mounted. |
 
 Each application forwards its current native JSON; it adds
 no identity aliases or response wrapper. The existing
@@ -194,10 +197,12 @@ then delegates machine events to the probe package. Fingerprint's
 `./diagnostic` export validates `host_fingerprint_completed` and
 `host_fingerprint_failed`; probe's `./diagnostic` export validates
 `host_probe_completed`, `host_probe_failed`, `host_probe_cleanup_failed`,
-`host_probe_body_cleanup_failed` and `task_profile_failed`. Their safe data
-contains only native status, command/outcome or the declared failure code,
-never a host row, profile, measurement or path. A handled command does not
-claim that a measurement was available.
+`host_probe_body_cleanup_failed` and `task_profile_failed`; Top stories'
+`./diagnostic` export validates `top_stories_selection_completed` and
+`top_stories_selection_failed`. Their safe data
+contains only native status, command/outcome, safe counts/timings or the
+declared failure code, never article text, a host row, profile, measurement or
+path. A handled command does not claim that a measurement was available.
 
 Shared hosting validates its own `typescript_api_request_failed` subtype,
 with only `API_OPERATION_FAILED` in its data. It imports no native package.
@@ -227,8 +232,9 @@ no log quota, rotation worker or custom retention policy. Actual request,
 process and cleanup failures still fail the task.
 
 Each task writes its current observation atomically to the named
-`hono-server-planning.json`, `hono-server-machine.json` or
-`hono-server-delivery.json` in the disposable run directory.
+`hono-server-planning.json`, `hono-server-machine.json`,
+`hono-server-delivery.json` or `hono-server-assembly.json` in the disposable
+run directory.
 `src/server-evidence.ts` owns the versioned envelope. The probe package's
 `src/api/create-machine-server-evidence.ts` binds it to the real native profile
 validator for both machine and feed readers. Current `2026-11-07` evidence
