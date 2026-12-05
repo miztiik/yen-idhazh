@@ -32,6 +32,7 @@ export const PALETTE = [
 export type ChartPaletteToken = (typeof PALETTE)[number];
 
 export const PUBLISHED_TOKEN = '--chart-published';
+export const PIPELINE_PUBLISHED_TOKEN = '--chart-run-published';
 
 const STRUCTURE = [
 	'--chart-grid',
@@ -50,7 +51,7 @@ const STRUCTURE = [
 	'--chart-type-proposed',
 	'--chart-stage-extract',
 	'--chart-run-planned',
-	'--chart-run-published',
+	PIPELINE_PUBLISHED_TOKEN,
 	'--chart-run-failed',
 	'--chart-run-share',
 	'--chart-run-warning',

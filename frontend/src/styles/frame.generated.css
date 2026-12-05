@@ -287,8 +287,8 @@
 	--chart-published: #4dd8b2;
 	--chart-type-proposed: #8bb8ff;
 	--chart-stage-extract: #8097d9;
-	--chart-run-planned: #858b93;
-	--chart-run-published: #76d2aa;
+	--chart-run-planned: #48c99b;
+	--chart-run-published: #6eaeff;
 	--chart-run-failed: #e9697c;
 	--chart-run-share: #daebff;
 	--chart-run-warning: #e5b77f;
@@ -306,6 +306,7 @@
 	--operation-written: #48c99b;
 	--operation-deferred: #f2b54b;
 	--operation-failed: #ff677b;
+	--operation-recovered: #a39c8f;
 	--chart-marker: #c1bcb1;
 	--chart-readout-bg: #151513;
 	--chart-readout-text: #f0ede5;
@@ -355,8 +356,6 @@
 	--chart-rank-lens: #dde1e6;
 	--chart-rank-watchlist: #74bce9;
 	--chart-rank-carriage: #aebfe5;
-	--judge-yes: #6ac4d3;
-	--judge-no: #ff7eb6;
 	--judge-return-other: #dde1e6;
 	--judge-precision: #6ac4d3;
 	--judge-recall: #90a8ff;
@@ -365,7 +364,6 @@
 	--judge-probability-brier: #6ac4d3;
 	--judge-baseline-brier: #90a8ff;
 	--judge-cutoff-marker: #90a8ff;
-	--operation-recovered: #6ac4d3;
 	--console-info: #6ac4d3;
 	--code-string: #ff7eb6;
 	--code-number: #dde1e6;
@@ -412,8 +410,8 @@
 	--chart-published: #007a64;
 	--chart-type-proposed: #24539c;
 	--chart-stage-extract: #263967;
-	--chart-run-planned: #81868f;
-	--chart-run-published: #0d5a51;
+	--chart-run-planned: #258e64;
+	--chart-run-published: #086bd1;
 	--chart-run-failed: #cd4b59;
 	--chart-run-share: #193b66;
 	--chart-run-warning: #c48349;
@@ -431,6 +429,7 @@
 	--operation-written: #258e64;
 	--operation-deferred: #b8780d;
 	--operation-failed: #d7485d;
+	--operation-recovered: #746f64;
 	--chart-marker: #625e55;
 	--chart-readout-bg: #e9e7e1;
 	--chart-readout-text: #25251f;
@@ -480,8 +479,6 @@
 	--chart-rank-lens: #343a3f;
 	--chart-rank-watchlist: #2773ad;
 	--chart-rank-carriage: #243d72;
-	--judge-yes: #126e81;
-	--judge-no: #9f1853;
 	--judge-return-other: #343a3f;
 	--judge-precision: #126e81;
 	--judge-recall: #1746a2;
@@ -490,7 +487,6 @@
 	--judge-probability-brier: #126e81;
 	--judge-baseline-brier: #1746a2;
 	--judge-cutoff-marker: #1746a2;
-	--operation-recovered: #126e81;
 	--console-info: #126e81;
 	--code-string: #9f1853;
 	--code-number: #343a3f;

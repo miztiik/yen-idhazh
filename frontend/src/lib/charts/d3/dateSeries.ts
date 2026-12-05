@@ -42,14 +42,14 @@ export interface SpreadLabels {
 	high: string;
 }
 
-type SeriesLineStyle = 'step' | 'step-guide' | 'points';
+type SeriesLineStyle = 'step' | 'step-guide' | 'dotted' | 'points';
 type SeriesMarker = 'filled' | 'open';
 
 export interface SeriesInput {
 	label: string;
 	token: ChartToken;
 	points: readonly SeriesPoint[];
-	/** Held readings step at the next observation; simultaneous readings may use points only. */
+	/** Held readings step; measured lines may be dotted to distinguish overlapping series. */
 	lineStyle?: SeriesLineStyle;
 	/** Measured line points are filled unless the series calls for an outline. */
 	marker?: SeriesMarker;
@@ -126,6 +126,7 @@ export interface SeriesLine {
 	points: PlacedPoint[];
 	spread: string;
 	dotted?: boolean;
+	guide?: boolean;
 	marker?: SeriesMarker;
 }
 
@@ -386,7 +387,9 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 					.x((point) => point!.x).y((point) => point!.y)(slots) ?? ''
 				: measuredTrendPath(slots);
 			return { label: entry.label, token: entry.token, path, points: slots.flatMap((point) => point ?? []),
-				spread, marker: entry.marker, ...(entry.lineStyle === 'step-guide' ? { dotted: true } : {}) };
+				spread, marker: entry.marker,
+				...(entry.lineStyle === 'step-guide' ? { dotted: true, guide: true }
+					: entry.lineStyle === 'dotted' ? { dotted: true } : {}) };
 		});
 	}
 

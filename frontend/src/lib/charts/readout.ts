@@ -41,6 +41,8 @@ export interface ReadoutInputSeries {
 	label: string;
 	/** The colour the chart draws the series in, so the strip is the key. */
 	swatch: string | null;
+	/** Categorical marks can have a different swatch on each inspected day. */
+	swatches?: readonly (string | null)[];
 	/** Defaults to a solid swatch; set `'outline'` for hollow bar marks. */
 	swatchStyle?: SwatchStyle;
 	/** One reading per column, in draw order. */
@@ -84,6 +86,7 @@ export interface ReadoutInput {
 export interface ReadoutSeries {
 	label: string;
 	swatch: string | null;
+	swatches?: readonly (string | null)[];
 	swatchStyle?: SwatchStyle;
 	/** One per column; null prints the not-measured word. */
 	values: (string | null)[];
@@ -197,6 +200,9 @@ export function readoutOf(input: ReadoutInput): Readout {
 				`readout series "${one.label}" has ${one.values.length} readings for ${count} columns`
 			);
 		}
+		if (one.swatches !== undefined && one.swatches.length !== count) {
+			throw new Error(`readout series "${one.label}" has ${one.swatches.length} swatches for ${count} columns`);
+		}
 	}
 	const lines = input.events?.lines ?? [];
 	if (input.events !== undefined && lines.length !== count) {
@@ -212,6 +218,7 @@ export function readoutOf(input: ReadoutInput): Readout {
 			.map((one) => ({
 				label: one.label,
 				swatch: one.swatch,
+				...(one.swatches === undefined ? {} : { swatches: one.swatches }),
 				...(one.swatchStyle === undefined ? {} : { swatchStyle: one.swatchStyle }),
 				values: one.values.map((value, column) =>
 					printed(value, (number) => one.format(number, column), `"${one.label}" at column ${column}`)

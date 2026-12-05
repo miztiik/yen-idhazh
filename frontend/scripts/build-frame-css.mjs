@@ -102,7 +102,7 @@ async function consoleColors(style, mode, theme, choice) {
 		'judge-unclear': colors.judge_unclear, 'judge-split': colors.judge_split,
 		'chart-memory-low': colors.chart_memory_low, 'chart-memory-high': colors.chart_memory_high,
 		'operation-written': colors.operation_written, 'operation-deferred': colors.operation_deferred,
-		'operation-failed': colors.operation_failed,
+		'operation-failed': colors.operation_failed, 'operation-recovered': colors.text_tertiary,
 		'chart-marker': colors.text_secondary, 'chart-readout-bg': colors.inset, 'chart-readout-text': colors.text,
 		'item-edge': colors.rule,
 		'shadow-sm': shadow(depth.panel, theme.elevation_enabled),

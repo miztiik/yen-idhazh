@@ -110,10 +110,21 @@
 				<span class="legend"><i data-key={key} aria-hidden="true"></i> {label}</span>
 			{/each}
 		</p>
-		<details>
-			<summary>What the write marks mean</summary>
+		<details class="mark-help">
+			<summary>
+				<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+					<circle cx="8" cy="8" r="7" />
+					<path d="M8 7v5m0-8v1" />
+				</svg>
+				What the Gardener marks mean
+			</summary>
 			<p>A green check marks the recorded write time of a retained pack, not a workflow result.</p>
 			<p>Hatched means the check was incomplete; outlined means no write was found in the packs checked. Older daily packs can be merged or expire.</p>
+			<dl>
+				<div><dt>{GARDENER_OUTCOME_LABELS.recovered}</dt><dd>The task recorded or handled an exception and continued. It may not have fixed the problem.</dd></div>
+				<div><dt>{GARDENER_OUTCOME_LABELS.limit}</dt><dd>The task hit its work limit with work still to do.</dd></div>
+				<div><dt>{GARDENER_OUTCOME_LABELS.deferred}</dt><dd>A prerequisite blocked the work. This is not a failure.</dd></div>
+			</dl>
 			{#if limited}<p>The read limit allowed up to {tracks.daily?.days} covered days per ledger for this {days}-day window.</p>{/if}
 		</details>
 		{#if selected.length > 1}
@@ -149,6 +160,10 @@
 	.receipt { background: var(--color-surface-raised); border: 1px solid var(--color-rule); border-radius: var(--console-control-radius); padding: var(--space-2) var(--space-3); }
 	dt { font-weight: 600; color: var(--color-text); }
 	summary { cursor: pointer; }
+	.mark-help summary { padding-block: var(--console-control-padding-block); }
+	.mark-help summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+	.mark-help svg { display: inline-block; inline-size: var(--space-4); block-size: var(--space-4); vertical-align: text-bottom; }
+	.mark-help dl { display: grid; gap: var(--space-2); margin-block: var(--space-2); }
 	button { text-decoration: underline; }
 	ul { margin-block: var(--space-1); padding-inline-start: var(--space-4); }
 </style>

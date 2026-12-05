@@ -17,7 +17,7 @@ export const titles: Readonly<Record<string, string>> = {
 	'call-ending': 'Model calls cut off at the length limit',
 	faithfulness: 'Summary faithfulness, day by day',
 	'score-cost': 'What checking one summary cost', 'summary-length': 'How long summaries came out',
-	'merged-stories': 'Articles folded in the digest'
+	'merged-stories': 'Story groups in the digest'
 };
 export function modelRuleFor(id: string, shell: ConsoleShell, range: Range) {
 	if (['item-cost', 'score-cost'].includes(id)) {

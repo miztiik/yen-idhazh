@@ -18,7 +18,6 @@ import type { RouteId } from '../src/lib/console/band';
 import { consoleDestinationIds } from '../src/lib/console/console-destinations';
 import { resolveConsoleStyle, type ConsoleStyleConfig } from '../src/lib/console/console-style';
 import { SERIES_TOKENS } from '../src/lib/console/series-tokens';
-import { OUTCOME_STYLE } from '../src/routes/console/judgement/judge-trial-style';
 import { renderFrameCss } from '../scripts/build-frame-css.mjs';
 import { consolePalette } from '../scripts/console-palette';
 
@@ -308,7 +307,6 @@ test.describe('the committed appearance file', () => {
 			[SERIES_TOKENS['recorded-elapsed'], 4], ['--chart-wait-p95', 1], ['--chart-wait-longest', 2],
 			['--chart-flow-reached', 0], ['--chart-flow-decisions', 1],
 			[SERIES_TOKENS['reading-prompt'], 0], [SERIES_TOKENS['writing-reply'], 6], [SERIES_TOKENS['cached-prompt'], 5],
-			[OUTCOME_STYLE.yes.token, 0], [OUTCOME_STYLE.no.token, 2],
 			['--console-info', 0], ['--code-string', 2], ['--code-number', 3], ['--type-time', 0], ['--type-truth', 1]
 		] as const;
 		const namedRoles = [
@@ -331,6 +329,7 @@ test.describe('the committed appearance file', () => {
 				expect(new Set(slots).size).toBe(8);
 				for (const [token, slot] of bindings) expect(css).toContain(`${token}: ${colors.categorical[slot]};`);
 				for (const role of namedRoles) expect(css).toContain(`--${role.replaceAll('_', '-')}: ${colors[role]};`);
+				expect(css).toContain(`--operation-recovered: ${colors.text_tertiary};`);
 				expect(css).toContain('--tint-info: color-mix(in srgb, var(--console-info)');
 			}
 		}

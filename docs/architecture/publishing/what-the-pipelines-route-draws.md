@@ -275,8 +275,11 @@ One heading and explanation introduce both figures. One readout sits under
 both. Keyboard instructions and square scoring rules remain accessible on the
 figures; a touch hint points to the standing reading.
 
-- **The readout keys match the marks.** Planned is grey, Published is teal,
-  and Failed is rose. The share line and its dots use a separate blue.
+- **The readout keys match the marks.** Planned is green, Published is clear
+  blue, and Failed is red. Published shares the same role as the Articles
+  published and Visuals published bars, with the same default blue as
+  **What one more article costs** in both themes. The share line and its dots
+  use a separate blue.
   The amber run square has its own fill, so adjusting its weight does not
   recolour other status marks. The counts and run outcomes still identify
   each reading in words.
