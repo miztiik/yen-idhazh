@@ -80,7 +80,7 @@ export function rangeFor(
 
 /** The real browser door, or its disk twin in a correctness test. */
 export interface PanelDoor {
-	readonly currentSession?: () => symbol;
+	readonly currentSession?: (ledger: LedgerName) => symbol;
 	readonly reach: (ledger: LedgerName) => Promise<LedgerReach>;
 	readonly rows: (ledger: LedgerName, options: SliceOptions) => Promise<SliceResult>;
 }
@@ -101,16 +101,12 @@ interface HeldSlice {
 /** Keep a bounded set of recent windows per declared query for this read session. */
 export function createQueryWindow(door: PanelDoor, rangeLimit = 1): QueryWindow {
 	positiveDays(rangeLimit, 'rangeLimit');
-	const held = new Map<string, Map<string, HeldSlice>>();
+	const held = new Map<string, { session: symbol | undefined; windows: Map<string, HeldSlice> }>();
 	const identity = (query: PanelQuery) => JSON.stringify([query.name, query.ledger, query.columns, query.where ?? []]);
 	const sliceKey = (range: Range) => JSON.stringify([range.readFrom ?? range.from, range.to]);
-	let session = door.currentSession?.();
-	function syncSession() {
-		const current = door.currentSession?.();
-		if (current !== session) {
-			held.clear();
-			session = current;
-		}
+	function keptWindows(query: PanelQuery, key: string) {
+		const entry = held.get(key);
+		return entry?.session === door.currentSession?.(query.ledger) ? entry?.windows : undefined;
 	}
 	function reuse(windows: Map<string, HeldSlice>, key: string, value: HeldSlice) {
 		windows.delete(key);
@@ -124,8 +120,7 @@ export function createQueryWindow(door: PanelDoor, rangeLimit = 1): QueryWindow 
 			return { through: days.sort()[0] ?? null, ledgers: Object.fromEntries(entries) };
 		},
 		heldSlice(query, range) {
-			syncSession();
-			const windows = held.get(identity(query));
+			const windows = keptWindows(query, identity(query));
 			const key = sliceKey(range);
 			const entry = windows?.get(key);
 			if (windows === undefined || entry === undefined || entry.answer === null) return null;
@@ -133,10 +128,9 @@ export function createQueryWindow(door: PanelDoor, rangeLimit = 1): QueryWindow 
 			return entry.answer;
 		},
 		sliceOnce(query, range) {
-			syncSession();
 			const key = identity(query);
 			const window = sliceKey(range);
-			const windows = held.get(key) ?? new Map<string, HeldSlice>();
+			const windows = keptWindows(query, key) ?? new Map<string, HeldSlice>();
 			const previous = windows.get(window);
 			if (previous !== undefined) {
 				reuse(windows, window, previous);
@@ -160,7 +154,7 @@ export function createQueryWindow(door: PanelDoor, rangeLimit = 1): QueryWindow 
 				)
 			};
 			windows.set(window, entry);
-			held.set(key, windows);
+			held.set(key, { session: door.currentSession?.(query.ledger), windows });
 			while (windows.size > rangeLimit) windows.delete(windows.keys().next().value!);
 			return entry.promise;
 		},

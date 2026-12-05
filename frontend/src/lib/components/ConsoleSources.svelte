@@ -5,14 +5,17 @@
 	import type { SourceRefresh } from '$lib/console/window-slot';
 	import { utcSpan } from '$lib/console/window-coverage';
 
-	let { notes, status, refresh, error }: {
+	let { notes, status, refresh, liveRefresh, liveStatus, error }: {
 		notes: readonly SourceNote[];
 		status?: string;
 		refresh?: SourceRefresh;
+		liveRefresh?: SourceRefresh;
+		liveStatus?: string;
 		error?: string;
 	} = $props();
 	const evidence = $derived(groupSourceNotes(notes));
 	const includesBuild = $derived(evidence.groups.some(({ source }) => source === 'build'));
+	const refreshFeedback = $derived(error ?? liveStatus);
 
 	function snapshotTime(snapshot: string): string {
 		const utc = new Date(snapshot).toISOString();
@@ -41,15 +44,21 @@
 		{#if includesBuild}
 			<p>Figures included at build time update when the site is published again.</p>
 		{/if}
-		{#if refresh}
+		{#if liveRefresh || refresh}
 			<div class="source-action">
-				<button type="button" aria-disabled={refresh.blocked || refresh.busy} aria-busy={refresh.busy}
-					aria-describedby={refresh.warning ? 'console-refresh-warning' : undefined}
-					onclick={() => { if (!refresh.blocked && !refresh.busy) refresh.run(); }}>{refresh.label}</button>
-				{#if refresh.warning}<p id="console-refresh-warning">{refresh.warning}</p>{/if}
+				{#each [liveRefresh, refresh] as action, index}
+					{#if action}
+						{@const warningId = index === 0 ? 'console-live-refresh-warning' : 'console-refresh-warning'}
+						<button type="button" aria-disabled={action.blocked || action.busy} aria-busy={action.busy}
+							aria-describedby={action.warning ? warningId : undefined}
+							onclick={() => { if (!action.blocked && !action.busy) action.run(); }}>{action.label}</button>
+						{#if action.warning}<p id={warningId}>{action.warning}</p>{/if}
+					{/if}
+				{/each}
 			</div>
 		{/if}
-		{#if error}<p role="status">{error}</p>{/if}
+		<p role="status" class:sr-only={!refreshFeedback}
+			data-live-refresh-status={liveStatus && !error ? '' : undefined}>{refreshFeedback ?? ''}</p>
 	</div>
 </details>
 

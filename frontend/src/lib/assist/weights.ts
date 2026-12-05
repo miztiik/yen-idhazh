@@ -29,6 +29,8 @@
  * hold a digest for cannot be asked for at all.
  */
 
+import { sha256Hex } from '../sha256';
+
 /** Where the encoder may be fetched from, and what it must hash to. */
 export interface EncoderSource {
 	/** The repository prefix, or `''` when there is no second origin. */
@@ -95,13 +97,7 @@ export function remoteUrl(source: EncoderSource, path: string): string {
 	return `${source.baseUrl}/resolve/${source.revision}/${path}`;
 }
 
-/** SHA-256 of what arrived, as lower-case hex. */
-export async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
-	const digest = await crypto.subtle.digest('SHA-256', bytes);
-	return Array.from(new Uint8Array(digest))
-		.map((byte) => byte.toString(16).padStart(2, '0'))
-		.join('');
-}
+export { sha256Hex };
 
 /** The files a set is made of: every path the committed manifest names. */
 export function manifestPaths(source: EncoderSource): string[] {

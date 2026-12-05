@@ -20,6 +20,7 @@
 	import { provideChartLabels, measureChartLabels } from '$lib/charts/label-context';
 	import type { ChartLabels } from '$lib/charts/frame';
 	import { plural } from '$lib/format';
+	import { liveBaseUrl } from '$lib/data/fetched-bytes';
 
 	let { data, children } = $props();
 	// svelte-ignore state_referenced_locally
@@ -39,10 +40,12 @@
 	let handed = $state.raw<WindowSource | null>(null);
 	let panelNotes = $state.raw<readonly RouteSourceNotes[]>([]);
 	let generation = $state(0);
+	let liveGeneration = $state(0);
 	provideWindowSlot((source) => { handed = source; }, {
 		get days() { return chosen; },
 		select: preference.select
-	}, () => now === null ? null : dayKey(new Date(now)), () => generation, (notes) => { panelNotes = notes; });
+	}, () => now === null ? null : dayKey(new Date(now)),
+	(includesLive) => generation + (includesLive ? liveGeneration : 0), (notes) => { panelNotes = notes; });
 	const windowSource = $derived<WindowSource>(handed !== null && handed.route === active ? handed : {
 		route: active, days: chosen, presets: configured.window_presets, busy: false, ready: false,
 		onChange: preference.select
@@ -53,32 +56,58 @@
 	]);
 	const sourceStatus = $derived(windowSource.sourceStatus ??
 		(windowSource.ready && windowSource.busy && sourceNotes.length === 0 ? 'Reading telemetry...' : undefined));
-	let refreshRoute = $state<WindowSource['route'] | null>(null);
+	type RefreshKind = 'all' | 'live';
+	let attempt = $state<{ route: WindowSource['route']; kind: RefreshKind } | null>(null);
 	let startingRefresh = $state(false);
 	let refreshError = $state<{ route: WindowSource['route']; message: string } | null>(null);
-	const refreshing = $derived(refreshRoute === active);
+	let liveNotice = $state<WindowSource['route'] | null>(null);
+	const liveEnabled = liveBaseUrl() !== '';
+	const refreshing = $derived(attempt?.route === active);
+	const refreshingLive = $derived(refreshing && attempt?.kind === 'live');
+	const refreshingAll = $derived(refreshing && attempt?.kind === 'all');
 	const refresh = $derived<SourceRefresh | undefined>(explorer ? windowSource.refresh : windowSource.ready ? {
-		label: refreshing ? 'Refreshing telemetry...' : 'Refresh telemetry', busy: refreshing,
-		blocked: startingRefresh, run: () => void refreshTelemetry()
+		label: refreshingAll ? 'Refreshing telemetry...' : liveEnabled ? 'Refresh all telemetry' : 'Refresh telemetry',
+		busy: refreshingAll, blocked: startingRefresh || refreshing, run: () => void refreshTelemetry('all')
+	} : undefined);
+	const liveRefresh = $derived<SourceRefresh | undefined>(!explorer && liveEnabled && windowSource.ready ? {
+		label: refreshingLive ? 'Checking live telemetry...' : 'Refresh live telemetry',
+		busy: refreshingLive, blocked: startingRefresh || refreshing, run: () => void refreshTelemetry('live')
 	} : undefined);
 	$effect(() => {
-		if (!startingRefresh && refreshRoute !== null && (active !== refreshRoute || !windowSource.busy)) refreshRoute = null;
+		if (!startingRefresh && attempt !== null && (active !== attempt.route || !windowSource.busy)) attempt = null;
 	});
 
-	async function refreshTelemetry() {
+	async function refreshTelemetry(kind: RefreshKind) {
 		const routeId = active;
 		if (explorer || startingRefresh || refreshing || !windowSource.ready) return;
 		refreshError = null;
-		refreshRoute = routeId;
+		liveNotice = null;
+		attempt = { route: routeId, kind };
 		startingRefresh = true;
 		try {
-			const { startAfresh } = await import('$lib/data/ledger');
+			const { refreshLiveTelemetry, startAfresh } = await import('$lib/data/ledger');
 			if (active !== routeId) return;
-			const retired = startAfresh();
-			const reading = ++generation;
+			let retired: Promise<void>;
+			if (kind === 'live') {
+				const checked = await refreshLiveTelemetry();
+				if (checked.state !== 'changed') {
+					attempt = null;
+					if (checked.state === 'unchanged') liveNotice = routeId;
+					if (checked.state === 'unavailable') refreshError = {
+						route: routeId, message: 'Live telemetry could not be checked. Previous readings may be out of date. Try again.'
+					};
+					return;
+				}
+				retired = checked.retired;
+				liveGeneration += 1;
+			} else {
+				retired = startAfresh();
+				generation += 1;
+			}
+			const reading = generation + liveGeneration;
 			void retired.catch((error: unknown) => {
 				console.warn('[console] Previous telemetry files could not be released.', error);
-				if (generation === reading) refreshError = { route: routeId, message: 'Previous telemetry files could not be released. Reload this page if it slows down.' };
+				if (generation + liveGeneration === reading) refreshError = { route: routeId, message: 'Previous telemetry files could not be released. Reload this page if it slows down.' };
 			});
 			await tick();
 		} catch (error) {
@@ -151,7 +180,8 @@
 			{/if}
 		{/if}
 		<div class="console-route-content">{@render children()}</div>
-		<ConsoleSources notes={sourceNotes} status={sourceStatus} {refresh}
+		<ConsoleSources notes={sourceNotes} status={sourceStatus} {refresh} {liveRefresh}
+			liveStatus={liveNotice === active ? 'Live snapshot unchanged. Readings were not reloaded.' : undefined}
 			error={windowSource.sourceError ?? (refreshError?.route === active ? refreshError.message : undefined)} />
 	</div>
 	<ChartTooltip enabled={hoverEnabled} />

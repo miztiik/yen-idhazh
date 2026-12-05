@@ -261,9 +261,12 @@ indexes as the disk holds them then, and drops every file it registered when the
 call ends: a build reads many ledgers in one process, and a development server
 reads `state/` again as it changes.
 
-**What an open tab shows after a deploy: the data it opened with.** A day
-compacted after the page opened appears only after a reload. A day file the
-deploy re-packed or removed, and that the page had not read yet, answers
+**What an open tab shows after a deploy: the staged data it opened with.** The
+[Console refresh controls](what-sits-above-every-console-route.md#run-completion-and-record-reach-are-different-dates)
+can replace the live snapshot and recheck its archive handoff without
+discarding packed files. Full refresh or a reload also replaces the staged
+inventory. A day file the deploy re-packed or removed, and that the page
+had not read yet, answers
 `unreachable`, and the console says why - it arrived at a length its kept entry
 does not give, or it is not there, which is `file-missing`. A reload fixes both.
 

@@ -44,7 +44,7 @@ export interface RouteSourceNotes {
 interface WindowSlot {
 	choice: WindowChoice;
 	utcDay(): string | null;
-	generation(): number;
+	generation(includesLive: boolean): number;
 	fill(source: WindowSource): void;
 	/** Empty the slot, but only if it still holds this source. */
 	clear(source: WindowSource): void;
@@ -58,7 +58,7 @@ export function provideWindowSlot(
 	show: (source: WindowSource | null) => void,
 	choice: WindowChoice,
 	utcDay: () => string | null,
-	generation: () => number,
+	generation: WindowSlot['generation'],
 	showNotes: (notes: readonly RouteSourceNotes[]) => void
 ): void {
 	let holder: WindowSource | null = null;
@@ -100,8 +100,9 @@ export function useConsoleUtcDay(): () => string | null {
 	return slot.utcDay;
 }
 
-export function useTelemetryGeneration(): () => number {
-	return getContext<WindowSlot | undefined>(SLOT)?.generation ?? (() => 0);
+export function useTelemetryGeneration(includesLive = true): () => number {
+	const slot = getContext<WindowSlot | undefined>(SLOT);
+	return () => slot?.generation(includesLive) ?? 0;
 }
 
 /** A nested panel may report its own answers without replacing the route's window. */

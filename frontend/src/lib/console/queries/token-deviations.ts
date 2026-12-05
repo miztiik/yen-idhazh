@@ -67,7 +67,7 @@ let held: { key: string; session: symbol; answer: Promise<TokenHistory> } | null
 
 export function tokenDeviationsOnce(range: Range, options: TokenDeviationOptions): Promise<TokenHistory> {
 	const key = JSON.stringify([range.from, range.to, options]);
-	const session = readSession();
+	const session = readSession('item-health');
 	if (held?.key === key && held.session === session) return held.answer;
 	const answer = import('../../data/ledger').then(({ tokenDeviations }) =>
 		tokenDeviations(range.from, range.to, options)).then((result): TokenHistory => {

@@ -182,7 +182,7 @@ test.describe('Panel handoff', () => {
 		const archive = serveDir(roots.archive, COMPACT_PREFIX, 'state');
 		const live = serveDir(roots.live, LIVE_PREFIX, 'state/live');
 		const stagedKeeper = pageKeeper(fetchedBytes(STAGED_PREFIX, staged.fetcher), engine.open, configuredCatalog);
-		const archiveKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, archive.fetcher), engine.open, options.archiveCatalog ?? configuredCatalog);
+		let archiveKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, archive.fetcher), engine.open, options.archiveCatalog ?? configuredCatalog);
 		const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
 		let registryReads = 0;
 		const reader = panelHandoff(stagedKeeper, {
@@ -192,6 +192,7 @@ test.describe('Panel handoff', () => {
 		});
 		return {
 			reader, archive, live, get registryReads() { return registryReads; },
+			refreshArchive() { archiveKeeper = archiveKeeper.freshIndexes(); },
 			release: () => Promise.all([stagedKeeper.release(), archiveKeeper.release(), liveKeeper.release()])
 		};
 	}
@@ -222,6 +223,36 @@ test.describe('Panel handoff', () => {
 		});
 		return statSync(diskPath(root, monthPath)).size;
 	}
+
+	test('a fresh archive inventory takes over a live day without rereading the existing pack', async ({}, info) => {
+		const roots = rootsFor(info.outputPath('live-handoff-refresh'));
+		await stagedReport(roots.staged);
+		await buildRows(roots.archive, ledger, [
+			{ covers: archiveDay, rows: [{ label: 'archive' }] },
+			{ covers: liveDay, rows: [{ label: 'newly packed' }] }
+		]);
+		await liveReport(roots.live, archiveDay);
+		const dayPack = (day: DateStamp) => dataPath(configuredCatalog, ledger, 'daily', day);
+		const daily = diskPath(roots.archive, indexPath(configuredCatalog, ledger, 'daily'));
+		const compacted = readFileSync(daily);
+		writeFileSync(daily, JSON.stringify(compactIndex(ledger, 'daily', [
+			{ covers: archiveDay, rows: 1, bytes: statSync(diskPath(roots.archive, dayPack(archiveDay))).size }
+		])));
+
+		const bound = bind(roots);
+		try {
+			const before = await bound.reader.slice(ledger, span);
+			expect(before.rows.map(({ label }) => label)).toEqual(['staged', 'archive', 'live']);
+			writeFileSync(daily, compacted);
+			bound.refreshArchive();
+			const after = await bound.reader.slice(ledger, span);
+			expect(after.rows.map(({ label }) => label)).toEqual(['staged', 'archive', 'newly packed']);
+			expect(parquetPaths(bound.archive)).toEqual([dayPack(archiveDay), dayPack(liveDay)]);
+			expect(parquetPaths(bound.live)).toEqual([dayPath(liveDay)]);
+		} finally {
+			await bound.release();
+		}
+	});
 
 	test('Hardware token history spans staged, bridged and live rows but withholds warnings after a file fails', async ({}, info) => {
 		const rowsForTokens = (date: string, input: number, run: number) => ({
