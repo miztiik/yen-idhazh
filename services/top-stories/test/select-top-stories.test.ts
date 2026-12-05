@@ -113,20 +113,44 @@ test("multi-outlet clusters score sublinearly with a cap and never reward centro
   }));
 
   expect(response.stats).toEqual({
+    items_in: 4,
+    eligible_items: 4,
     candidate_count: 4,
     selected_count: 4,
     real_reason_count: 4,
     from_yesterday_count: 0,
+    yesterday_overflow_count: 0,
     under_leading_min: false,
+    eligible_multi_outlet_clusters: 3,
+    selected_multi_outlet_clusters: 3,
+    omitted_band_low: 0,
+    omitted_truncated: 0,
+    omitted_clock_not_feed: 0,
+    omitted_folded_into_cluster: 0,
+    omitted_degenerate_text: 0,
+    omitted_boilerplate_cluster: 0,
+    omitted_no_reason: 0,
+    omitted_desk_full: 0,
+    omitted_source_cap: 0,
+    omitted_cluster_cap: 0,
+    omitted_subject_cap: 0,
+    omitted_block_full: 0,
+    cutoff_score: 0.55,
+    best_uncapped_omitted_score: null,
+    capped_above_cutoff_count: 0,
+    best_capped_score: null,
   });
   const mega = response.leads[0]!;
   expect(mega.item_id).toBe("mega");
   expect(mega.position).toBe(1);
   expect(mega.reason).toBe("70 of our sources covered this story today.");
   expect(mega.reason_kind).toBe("multi-outlet-cluster");
+  expect(mega.rank_term).toBe(0.4);
   expect(mega.multi_outlet_term).toBe(1.5);
   expect(mega.also_covered_by).toBe(71);
   expect(mega.faithful_outlets_today).toBe(70);
+  expect(mega.age_hours).toBe(2);
+  expect(mega.primary_subject_id).toBeNull();
 
   const highCos = response.leads.find(lead => lead.item_id === "mid-high-cos")!;
   const lowCos = response.leads.find(lead => lead.item_id === "mid-low-cos")!;
@@ -239,6 +263,19 @@ test("eligibility filters reject low band, truncated, non-feed clocks, folded it
   expect(refused.get("blank-summary")).toBe("degenerate-text");
   expect(refused.get("no-reason")).toBe("no-true-reason");
   expect(response.leads.map(lead => lead.item_id)).toEqual(["keep-1", "keep-2", "keep-3"]);
+  expect(response.stats).toMatchObject({
+    items_in: 10,
+    eligible_items: 4,
+    candidate_count: 3,
+    selected_count: 3,
+    omitted_band_low: 1,
+    omitted_truncated: 1,
+    omitted_clock_not_feed: 1,
+    omitted_folded_into_cluster: 1,
+    omitted_degenerate_text: 2,
+    omitted_boilerplate_cluster: 0,
+    omitted_no_reason: 1,
+  });
 });
 
 test("watchlist matching uses whole-word punctuation folding and applies one shared-subject weight", () => {
@@ -266,6 +303,7 @@ test("watchlist matching uses whole-word punctuation folding and applies one sha
 
   const w1 = response.leads.find(lead => lead.item_id === "w1")!;
   expect(w1.matched_subjects).toEqual(["acme", "ai-roi"]);
+  expect(w1.primary_subject_id).toBe("ai-roi");
   // Largest single qualifying weight (0.25), never summed to 0.50.
   expect(w1.shared_subject_term).toBe(0.25);
   expect(w1.score).toBeCloseTo(0.85, 12);
@@ -274,6 +312,7 @@ test("watchlist matching uses whole-word punctuation folding and applies one sha
 
   const nonMatch = response.leads.find(lead => lead.item_id === "non-match")!;
   expect(nonMatch.matched_subjects).toEqual([]);
+  expect(nonMatch.primary_subject_id).toBeNull();
   expect(nonMatch.reason_kind).toBe("desk-fallback");
   expect(nonMatch.from_desk_fallback).toBe(true);
   expect(nonMatch.reason).toBe("The lead story on our AI desk.");
@@ -283,6 +322,13 @@ test("watchlist matching uses whole-word punctuation folding and applies one sha
   expect(refused.get("w2")).toBe("subject-already-leading:acme");
   expect(refused.get("w3")).toBe("subject-already-leading:acme");
   expect(refused.get("w4")).toBe("subject-already-leading:ai-roi");
+  expect(response.stats).toMatchObject({
+    omitted_subject_cap: 3,
+    cutoff_score: 0.4,
+    best_uncapped_omitted_score: null,
+    capped_above_cutoff_count: 3,
+  });
+  expect(response.stats.best_capped_score).toBeCloseTo(0.8, 12);
 });
 
 test("reason priority ladder picks the strongest true claim and desk fallback uses filed desk", () => {
@@ -345,7 +391,23 @@ test("caps enforce block size, filed desk cap, source cap, cluster cap, yesterda
   // First pass takes yest-1 (1st yesterday), sets aside yest-2 and yest-3, takes today-ai-1 and today-ai-2;
   // short-day fill then promotes yest-2 into slot 4 while yest-3 hits block-full.
   expect(response.leads.map(lead => lead.item_id)).toEqual(["yest-1", "today-ai-1", "today-ai-2", "yest-2"]);
-  expect(response.stats.from_yesterday_count).toBe(2);
+  expect(response.stats).toMatchObject({
+    items_in: 8,
+    eligible_items: 8,
+    candidate_count: 8,
+    selected_count: 4,
+    from_yesterday_count: 2,
+    yesterday_overflow_count: 1,
+    omitted_desk_full: 1,
+    omitted_source_cap: 1,
+    omitted_cluster_cap: 1,
+    omitted_subject_cap: 0,
+    omitted_block_full: 1,
+    cutoff_score: 0.98,
+    best_uncapped_omitted_score: 0.97,
+    capped_above_cutoff_count: 0,
+    best_capped_score: null,
+  });
   const refused = new Map(response.omitted.map(entry => [entry.item_id, entry.refusal]));
   expect(refused.get("today-ai-dup-source")).toBe("source-already-leading:s1");
   expect(refused.get("today-ai-dup-cluster")).toBe("cluster-already-leading:today-ai-1");
@@ -354,15 +416,54 @@ test("caps enforce block size, filed desk cap, source cap, cluster cap, yesterda
 
   const tooShort = selectTopStories(baseRequest({
     items: [
-      item({ item_id: "only-1", vertical: "tech", rank_score: 0.9, carried_by: 2 }),
-      item({ item_id: "only-2", vertical: "energy", rank_score: 0.8, carried_by: 2 }),
+      item({ item_id: "only-1", vertical: "tech", source_id: "s1", rank_score: 0.9, carried_by: 2 }),
+      item({ item_id: "only-2", vertical: "energy", source_id: "s2", rank_score: 0.8, carried_by: 2 }),
+      item({ item_id: "dup-src", vertical: "markets", source_id: "s1", rank_score: 0.85, carried_by: 2 }),
+      item({ item_id: "low-band", vertical: "policy", source_id: "s3", band: "low", carried_by: 3 }),
+      item({ item_id: "no-sig", vertical: "tech", source_id: "s4", rank_score: 0.1, carried_by: 1 }),
+    ],
+    story_clusters: [
+      cluster("only-1", {
+        faithful_outlets_today: 4,
+        total_outlets_today: 4,
+        unique_summary_count: 4,
+      }),
     ],
     policy: TopStoriesPolicySchema.parse({ leading_min: 3 }),
   }));
   expect(tooShort.leads).toEqual([]);
-  expect(tooShort.stats.under_leading_min).toBe(true);
-  expect(tooShort.stats.selected_count).toBe(0);
+  expect(tooShort.stats).toEqual({
+    items_in: 5,
+    eligible_items: 4,
+    candidate_count: 3,
+    selected_count: 0,
+    real_reason_count: 0,
+    from_yesterday_count: 0,
+    yesterday_overflow_count: 0,
+    under_leading_min: true,
+    eligible_multi_outlet_clusters: 1,
+    selected_multi_outlet_clusters: 0,
+    omitted_band_low: 1,
+    omitted_truncated: 0,
+    omitted_clock_not_feed: 0,
+    omitted_folded_into_cluster: 0,
+    omitted_degenerate_text: 0,
+    omitted_boilerplate_cluster: 0,
+    omitted_no_reason: 1,
+    omitted_desk_full: 0,
+    omitted_source_cap: 1,
+    omitted_cluster_cap: 0,
+    omitted_subject_cap: 0,
+    omitted_block_full: 0,
+    cutoff_score: null,
+    best_uncapped_omitted_score: null,
+    capped_above_cutoff_count: 0,
+    best_capped_score: null,
+  });
   expect(tooShort.omitted).toEqual([
+    { item_id: "dup-src", refusal: "source-already-leading:s1" },
+    { item_id: "low-band", refusal: "band-low" },
+    { item_id: "no-sig", refusal: "no-true-reason" },
     { item_id: "only-1", refusal: "block-under-leading-min" },
     { item_id: "only-2", refusal: "block-under-leading-min" },
   ]);
@@ -397,4 +498,118 @@ test("tie-breaks follow carried_by desc, band high-before-medium, published_at d
     "a-id",
     "b-id",
   ]);
+});
+
+test("per-lead rank_term, age_hours, primary_subject_id, multi-outlet recall and cap-tax boundary scores are exact", () => {
+  const response = selectTopStories(baseRequest({
+    watchlist: [
+      { id: "grid", display_name: "National Grid", terms: ["National Grid"] },
+      { id: "chips", display_name: "Silicon Works", terms: ["Silicon Works"] },
+    ],
+    items: [
+      // Multi-outlet cluster with watchlist match (below shared-subject cluster floor) and scaled rank_term.
+      item({
+        item_id: "lead-1",
+        vertical: "policy",
+        source_id: "s1",
+        title: "National Grid unveils interconnector plan",
+        published_at: "2026-12-05T19:00:00Z", // Future timestamp clamps age_hours to 0.
+        rank_score: 0.8,
+        carried_by: 2,
+      }),
+      // Diversity-capped above cutoff (same source s1 as lead-1, higher score than lead-3).
+      item({
+        item_id: "capped-high",
+        vertical: "energy",
+        source_id: "s1",
+        title: "Offshore wind auction closes",
+        published_at: "2026-12-05T15:00:00Z",
+        rank_score: 0.9,
+        carried_by: 2,
+      }),
+      // Eligible multi-outlet cluster also capped by source s1 (excluded from selected recall).
+      item({
+        item_id: "capped-cluster",
+        vertical: "markets",
+        source_id: "s1",
+        title: "Regional bank merger clears review",
+        published_at: "2026-12-05T14:00:00Z",
+        rank_score: 0.5,
+      }),
+      // Multi-outlet cluster with null rank_score and null published_at plus watchlist match.
+      item({
+        item_id: "lead-2",
+        vertical: "tech",
+        source_id: "s2",
+        title: "Silicon Works opens fabrication line",
+        published_at: null,
+        rank_score: null,
+        carried_by: 2,
+      }),
+      item({
+        item_id: "lead-3",
+        vertical: "ai",
+        source_id: "s3",
+        title: "Research consortium releases benchmark",
+        published_at: "2026-12-05T12:30:00Z",
+        rank_score: 0.3,
+        carried_by: 2,
+      }),
+      // Uncapped candidate omitted only because block is full.
+      item({
+        item_id: "block-full-next",
+        vertical: "markets",
+        source_id: "s4",
+        title: "Treasury auction sees steady bids",
+        published_at: "2026-12-05T14:00:00Z",
+        rank_score: 0.1,
+        carried_by: 2,
+      }),
+    ],
+    story_clusters: [
+      cluster("lead-1", { faithful_outlets_today: 4, total_outlets_today: 4, unique_summary_count: 4 }),
+      cluster("capped-cluster", { faithful_outlets_today: 3, total_outlets_today: 3, unique_summary_count: 3 }),
+      cluster("lead-2", { faithful_outlets_today: 3, total_outlets_today: 3, unique_summary_count: 3 }),
+    ],
+    policy: TopStoriesPolicySchema.parse({
+      leading_stories: 3,
+      leading_min: 3,
+      lead_rank_weight: 2.0,
+      lead_multi_outlet_floor: 3,
+      lead_multi_outlet_weight: 0.5,
+      lead_multi_outlet_cap: 1.5,
+    }),
+  }));
+
+  expect(response.leads.map(lead => lead.item_id)).toEqual(["lead-1", "lead-3", "lead-2"]);
+  const lead1 = response.leads[0]!;
+  expect(lead1.rank_term).toBeCloseTo(1.6, 12);
+  expect(lead1.age_hours).toBe(0);
+  expect(lead1.primary_subject_id).toBe("grid");
+
+  const lead3 = response.leads[1]!;
+  expect(lead3.rank_term).toBeCloseTo(0.6, 12);
+  expect(lead3.age_hours).toBe(3.5);
+  expect(lead3.primary_subject_id).toBeNull();
+
+  const lead2 = response.leads[2]!;
+  expect(lead2.rank_score).toBeNull();
+  expect(lead2.rank_term).toBe(0);
+  expect(lead2.age_hours).toBeNull();
+  expect(lead2.primary_subject_id).toBe("chips");
+
+  expect(response.stats).toMatchObject({
+    items_in: 6,
+    eligible_items: 6,
+    candidate_count: 6,
+    selected_count: 3,
+    eligible_multi_outlet_clusters: 3,
+    selected_multi_outlet_clusters: 2,
+    omitted_source_cap: 2,
+    omitted_block_full: 1,
+    capped_above_cutoff_count: 2,
+  });
+  expect(response.stats.cutoff_score).toBeCloseTo(0.5 * Math.log1p(1), 12);
+  expect(response.stats.best_uncapped_omitted_score).toBeCloseTo(0.2, 12);
+  expect(response.stats.best_capped_score).toBeCloseTo(1.8, 12);
 });
