@@ -11,6 +11,8 @@ export interface PanelQuery {
 	readonly columns: readonly string[];
 	readonly where?: readonly Predicate[];
 	readonly span: 'window' | 'newest-day' | 'widest';
+	/** Read the preceding filed day for charts keyed on actual completion UTC. */
+	readonly previousFiledDay?: boolean;
 }
 
 export interface RouteReach {
@@ -23,6 +25,7 @@ export interface Range {
 	readonly to: DateStamp;
 	readonly days: number;
 	readonly asked: number;
+	readonly readFrom?: DateStamp;
 }
 
 /** UTC milliseconds in one day; a calendar unit, not a tunable. */
@@ -65,7 +68,11 @@ export function rangeFor(
 	// A ledger that began after the common end has no day in this route's window.
 	if (ledger.first > reach.through) return { state: 'quiet' };
 	if (query.span === 'newest-day') return windowRange(1, reach.through, ledger.first);
-	if (query.span === 'window') return windowRange(preset, reach.through, ledger.first);
+	if (query.span === 'window') {
+		const range = windowRange(preset, reach.through, ledger.first);
+		if (!query.previousFiledDay || range.from === ledger.first) return range;
+		return { ...range, readFrom: new Date(dayMillis(range.from, 'from') - DAY_MS).toISOString().slice(0, 10) };
+	}
 	if (windowPresets.length === 0) throw new Error(`${query.name}: window_presets names no preset`);
 	for (const days of windowPresets) positiveDays(days, `${query.name}: window_presets`);
 	return windowRange(Math.max(...windowPresets), reach.through, ledger.first);
@@ -96,7 +103,7 @@ export function createQueryWindow(door: PanelDoor, rangeLimit = 1): QueryWindow 
 	positiveDays(rangeLimit, 'rangeLimit');
 	const held = new Map<string, { session: symbol | undefined; windows: Map<string, HeldSlice> }>();
 	const identity = (query: PanelQuery) => JSON.stringify([query.name, query.ledger, query.columns, query.where ?? []]);
-	const sliceKey = (range: Range) => JSON.stringify([range.from, range.to]);
+	const sliceKey = (range: Range) => JSON.stringify([range.readFrom ?? range.from, range.to]);
 	function keptWindows(query: PanelQuery, key: string) {
 		const entry = held.get(key);
 		return entry?.session === door.currentSession?.(query.ledger) ? entry?.windows : undefined;
@@ -135,7 +142,7 @@ export function createQueryWindow(door: PanelDoor, rangeLimit = 1): QueryWindow 
 			const entry: HeldSlice = {
 				answer: null,
 				promise: door.rows(query.ledger, {
-					columns: query.columns, from: range.from, to: range.to,
+					columns: query.columns, from: range.readFrom ?? range.from, to: range.to,
 					...(query.where === undefined ? {} : { where: query.where })
 				}).then(
 					(result) => {

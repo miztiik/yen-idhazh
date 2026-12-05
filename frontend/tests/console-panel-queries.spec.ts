@@ -25,7 +25,8 @@ import { reachFromDisk, sliceFromDisk } from '../src/lib/server/ledger-disk';
 import { buildRows } from './support/ledger-lifecycle';
 import { readSession, renewReadSession } from '../src/lib/data/read-session';
 import { panelQueries as modelPanels } from '../src/lib/console/model/panels';
-import { failedRuleQuery as pipelinesFailedRuleQuery } from '../src/lib/console/queries/pipelines';
+import { failedRuleQuery as pipelinesFailedRuleQuery, writeCostQuery } from '../src/lib/console/queries/pipelines';
+import { dailyShardRates } from '../src/lib/console/pipelines/shard-rates';
 import { nativeFailureMix } from '../src/lib/console/pipelines/failure-mix';
 import { failureRuleRows, failureRules } from '../src/lib/console/failure-rules';
 import { PIPELINES_QUERY_GROUPS } from '../src/lib/console/pipelines/query-groups';
@@ -843,4 +844,30 @@ test('the reference wins by qualifying count then name, and fixed median work is
 		freshInput: null, output: null
 	});
 	expect(failedRuleQuery.columns).toEqual(['date', 'stage', 'outcome', 'code', 'failed_rule']);
+});
+test('completion-time questions read one extra filed day without widening the displayed window', () => {
+	const found: RouteReach = { through: '2026-11-11', ledgers: {
+		'item-health': { state: 'ok', first: '2026-11-09', through: '2026-11-11', lastRows: null, fault: null }
+	} };
+	expect(rangeFor(writeCostQuery, 1, found, [1])).toEqual({
+		from: '2026-11-11', to: '2026-11-11', readFrom: '2026-11-10', days: 1, asked: 1
+	});
+	expect(rangeFor(writeCostQuery, 7, found, [7])).not.toHaveProperty('readFrom');
+});
+
+test('shard percentiles weight workers, not items, and exclude incomplete attempts', () => {
+	const date = '2026-11-10';
+	const row: Row = { date, run_id: `${date}-1`, attempt: 1, machine_shard: 0, shard_item_count: 1,
+		item_started_at: `${date}T00:00:00Z`, item_ended_at: `${date}T00:01:00Z`, outcome: 'failed' };
+	const rates = dailyShardRates([
+		row,
+		{ ...row, attempt: 2, shard_item_count: 2 },
+		{ ...row, attempt: 2, shard_item_count: 2, outcome: 'ok', item_ended_at: `${date}T00:00:30Z` },
+		{ ...row, machine_shard: 1, shard_item_count: 2 },
+		{ ...row, machine_shard: 2, item_ended_at: null }
+	], [date, '2026-11-11']);
+	expect(rates).toEqual([
+		{ date, complete: 2, recorded: 4, median: 2, p10: 1, p90: 2, p95: 2 },
+		{ date: '2026-11-11', complete: 0, recorded: 0, median: null, p10: null, p90: null, p95: null }
+	]);
 });

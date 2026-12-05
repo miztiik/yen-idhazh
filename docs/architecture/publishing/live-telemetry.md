@@ -1,6 +1,6 @@
 # Live telemetry snapshots
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-05
 
 How uncompacted intraday ledger rows reach the Data explorer and eligible
 Console panels before daily compaction runs, without duplicating packed days.
@@ -43,13 +43,12 @@ branch.
    - Invoked by `.github/workflows/live-telemetry.yml` under concurrency group
      `live-telemetry` (`cancel-in-progress: false`).
    - Triggers on `workflow_run` completion of `Content refresh`, `LLM-COUNCIL`,
-     and `Idhazh Gardener` on `main`, an hourly UTC schedule (`50 * * * *`),
+     `Idhazh Gardener`, and `Pages publication` on `main`, an hourly UTC schedule (`50 * * * *`),
      and `workflow_dispatch`.
    - Reads `ledger.live_branch` (default `live-telemetry`) and refuses `main`,
      `refs/heads/main`, or any branch matching the remote default branch.
    - Compares the freshly built snapshot against the current remote branch tip
-     before writing a commit, excluding `live-telemetry-runs` itself from the
-     change diff so recording each run to `main` never creates a push loop: if
+     before writing a commit, including `live-telemetry-runs`: if
      `max_tail_days`, ledger watermarks, day lists, row counts, `set_aside`
      counts, and file digests match (falling back to the Parquet footer
      `content_sha256` for TypeScript planner ledgers whose writer mints a
@@ -60,6 +59,10 @@ branch.
      under `if: always()` to append one `LiveTelemetryRunRow` (`pushed`,
      `partial_failure`, `unchanged`, `failed`, or `cancelled`) to
      `state/raw/live-telemetry-runs/` via `publish_to_repo.py`.
+   - After a successful record step, runs the snapshot publisher once more to
+     include that completed run. This pass does not overwrite the first publish
+     summary or record another run. Run-record changes can refresh the branch
+     without increasing the reported count of changed content ledgers.
    - Otherwise, writes blobs and a parentless commit tree using a private
      `GIT_INDEX_FILE` and pushes with `--no-thin --force-with-lease`. Keeping
      the branch parentless bounds its history to exactly one commit. The
@@ -129,6 +132,17 @@ validated by `LedgerConfig` (`backend/idhazh/contracts/knobs/ledger.py`):
 | `ledger.live_max_tail_days` | `7` | Bounded UTC lookback ceiling (`1..31`) scanned strictly after `compact_through` per ledger. |
 
 ## Design rationale
+
+**Publish completed operation records without a recursive workflow trigger.**
+Pages records its result after deployment, so its completion must refresh the
+live snapshot rather than wait for an unrelated producer or the hourly fallback.
+Live telemetry records its own first publish result and then publishes that
+record in one final pass. This repeats the bounded snapshot build, but avoids a
+new writer or a self-triggering workflow chain. The final pass records nothing,
+and live-branch pushes still use the default token, so the sequence terminates.
+Without comparing run records, a content-unchanged run could leave its own
+Operations panel stale indefinitely. Open Console pages keep their read session
+until **Refresh telemetry** is used; publishing does not push updates to a tab.
 
 **Settled daily Parquet on a single-commit orphan branch avoids main-branch bloat and browser fan-out.**
 Several alternatives were weighed against static-first publication (Guardrail #1)

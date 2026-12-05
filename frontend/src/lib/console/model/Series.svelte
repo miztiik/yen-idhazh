@@ -8,11 +8,16 @@
 	import type { ChartConfig } from '../../server/config';
 	import { completeModelRule } from './model-rule';
 	import { shortDate } from '../../format';
+	import type { ReadoutLine } from '../../charts/readout';
 
-	let { series, rule, chart, name, rules = [], domain, note = 'No reading was recorded in this window.' }: {
+	let { series, rule, chart, name, rules = [], domain, note = 'No reading was recorded in this window.',
+		details, picked, onPick }: {
 		series: readonly SeriesInput[]; rule: ModelRule; chart: ChartConfig; name: string;
 		rules?: readonly { at: number; label: string }[];
 		domain?: [number, number]; note?: string;
+		details?: ReadonlyMap<string, readonly ReadoutLine[]>;
+		picked?: string | null;
+		onPick?: (date: string) => void;
 	} = $props();
 	const frame = useChartFrame(() => chart);
 	let measured = $state<number | null>(null);
@@ -24,13 +29,21 @@
 	}));
 	const readout = $derived(geometry === null ? null : {
 		...geometry.readout,
-		columns: geometry.dates.map(shortDate)
+		columns: geometry.dates.map(shortDate),
+		events: geometry.dates.map((date, index) => [
+			...(details?.get(date) ?? []), ...geometry.readout.events[index]
+		])
 	});
 </script>
 
 <div use:observeWidth={(value) => (measured = value)}>
 	<DateSeries {geometry} {readout} empty={emptyState('quiet', note)} {name} label={name}
-		width={box.width} height={box.height} readoutMaxShare={chart.readout_max_share} />
+		width={box.width} height={box.height} readoutMaxShare={chart.readout_max_share}
+		picked={picked == null || !geometry?.dates.includes(picked) ? null : geometry.dates.indexOf(picked)}
+		onPick={onPick === undefined ? undefined : (index) => {
+			const date = geometry?.dates[index];
+			if (date !== undefined) onPick?.(date);
+		}} />
 </div>
 {#if geometry === null && 'changes' in fullRule && fullRule.note !== null}
 	<p data-model-rule-empty={fullRule.changes.length === 0 ? name : undefined} data-model-rule-note={name}>{fullRule.note}</p>

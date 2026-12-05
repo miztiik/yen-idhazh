@@ -19,7 +19,7 @@ export const PIPELINES_QUERY_GROUPS = [
 	{
 		id: 'article-timing',
 		ledgers: ['item-health'],
-		queries: [queries.slowestArticlesQuery, queries.tailTrendQuery, queueWaitQuery]
+		queries: [queries.slowestArticlesQuery, queries.tailTrendQuery, queries.shardRateQuery, queueWaitQuery]
 	},
 	{
 		id: 'write-cost',

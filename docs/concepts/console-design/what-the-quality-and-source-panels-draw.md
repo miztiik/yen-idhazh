@@ -109,11 +109,21 @@ no reasons is a gap. A cutoff can still produce a usable reply, and a missing
 reason does not establish a failure. A true attempt-level failure rate would
 need a record of every attempted call and its outcome.
 
+**Article detail** uses the same rows one filed day at a time. It positions
+articles by actual UTC end and recorded work minutes excluding measured parked
+wait. Bubble area shows post-cap source words. Only a reported summary `length`
+ending gets a cutoff ring; a missing finish reason is unknown, and a label
+ending never enters that status. The bracket spans observed cutoff work times,
+not a time limit or a cause. Separate status and word-size keys sit below the
+plot; the shared readout names the exact article, source and run even when
+individual labels cannot fit.
+
 ## A distribution answers what a median refuses to
 
-`What one summary cost` on Pipelines is a log-binned histogram of the time to write one
-summary, with a cumulative curve on a second axis and a rule at the median and
-at the 95th, each printing its own value.
+`What one summary cost` on Pipelines and `What checking one summary cost` on
+Summaries keep a log-binned histogram under **Distribution in this window**.
+It has a cumulative curve on a second axis and a rule at the median and at the
+95th, each printing its own value.
 
 A median answers "how long does one take" and refuses "how bad does it get".
 Both ends of the distribution matter when deciding whether work fits the
@@ -136,6 +146,13 @@ configured shard timeout.
 derive and draw each one after the browser read. Checking happens after writing
 and is not another model-writing clock. Nonpositive or missing readings remain
 counted as untimed, not instant.
+
+The checking heatmap groups positive `score_ms` by the actual UTC scoring
+day and the same evaluation row's `summary_words`. Configured word cuts apply
+to all dates. It shows daily median seconds against the band's typical
+median using the [Pipelines timing heatmap's colour rule](../../architecture/publishing/what-the-pipelines-route-draws.md#what-one-summary-cost-keeps-its-whole-summary-clock).
+Its readout also gives P95 and timed-check count. It does not divide checking
+time by words or measure the cost of writing.
 
 ## Summary length is three marks a run
 

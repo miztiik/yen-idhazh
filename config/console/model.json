@@ -5,5 +5,10 @@
     { "id": "digest-grouping", "title": "Digest grouping", "panels": ["merged-stories"] }
   ],
   "judged": ["model-cards", "model-throughput", "item-cost", "call-ending", "faithfulness", "score-cost", "summary-length", "merged-stories"],
-  "knobs": {}
+  "knobs": {
+    "score_cost_min_samples": 10,
+    "score_cost_first_word_band": 100,
+    "score_cost_second_word_band": 160,
+    "score_cost_third_word_band": 200
+  }
 }

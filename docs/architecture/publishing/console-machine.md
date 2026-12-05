@@ -39,8 +39,9 @@ ledgers through the bounded
 [packed-to-live handoff](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff).
 Article timing, memory, context, cost, cache use and token volume reach as far
 as `item-health` without waiting for machine or shard records. Following panels
-use the chosen preset; the memory snapshot uses the newest item day and names the
-recorded reading rather than falling back to an older one. The run count and
+use the chosen preset. The memory history groups actual article-end UTC dates;
+its default breakdown still uses the newest item day rather than falling back
+to an older one. The run count and
 refusals use the oldest common end of `item-health`, `host-fingerprint` and
 `run-shards`, and require all three to have served the counted dates. A missing
 or partly read day is not an empty run count. Host mix follows
@@ -131,7 +132,7 @@ Membership and order live in `config/console/machine.json`.
 | | `platform-mix` | Recorded jobs grouped across vendors by exact reported L3 capacity: one square a job below the configured floor, otherwise stacked day bars; never unique physical-machine counts or a probability of the next draw |
 | Where the time went | `slower-on-same-work` | One dated seconds reading for a fixed typical article on one reference machine |
 | How close we are to the limits | `closest-to-memory` | Dated articles ranked by minimum available memory, least GiB first |
-| | `memory-held` | Existing memory split and overlapping process brackets, for the newest day |
+| | `memory-held` | Daily median and maximum observed held memory; inspect the actual maximum or the newest-day snapshot |
 | | `context-headroom` | Largest observed prompt share and a daily prompt, room and slot limit chart |
 | What the model spends | `article-cost` | Three measured ranges over the chosen window, each with its own unit and sample |
 | | `prompt-reuse` | Summary, Visual planning and measured historical calls on the same UTC calendar, with cached and fresh prompt shares and dashed settings changes on their actual dates |
@@ -139,6 +140,13 @@ Membership and order live in `config/console/machine.json`.
 
 Every settled panel has one largest lede, one comparison,
 one model-rule declaration and a plot on the panel's own ground.
+
+Held memory is total minus available RAM, once per valid article-end
+sample. Its daily median represents samples, not machines. Its maximum is one
+observed row, not a sum, an in-item minimum of available RAM, or a continuous
+peak. The readout names sample count, timestamp and shard. Selecting a day
+opens the existing memory split and overlapping process brackets for that
+maximum row rather than fabricating a breakdown for the median.
 
 ### What may not be pooled
 

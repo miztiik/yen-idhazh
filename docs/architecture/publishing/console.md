@@ -344,10 +344,10 @@ silently dropped. Shared knobs follow the same production-reader audit, as
 defines. This changes neither native ledger shapes nor private publication.
 
 The host registry distinguishes recorded metadata from cells selected by a live
-console query. Item `n_threads`, `n_batch`, `shard_item_count`,
-`cpu_busy_max`, `cpu_busy_min` and `load_1m` remain recorded in `UNREAD_CELLS`.
-No current item query selects the last four. A column list, normalization or
-unused counter field is not an answer that reads a cell. Schema versions,
+console query. The daily shard rate uses `shard_item_count` to exclude
+incomplete workers. Item `cpu_busy_max`, `cpu_busy_min` and `load_1m` remain
+in `UNREAD_CELLS`. A column list, normalization or unused counter field is not
+an answer that reads a cell. Schema versions,
 writers and historical normalizers do not change for an ownership-only edit.
 
 Judgement's standard nightly panels read the filed aggregate. The separate

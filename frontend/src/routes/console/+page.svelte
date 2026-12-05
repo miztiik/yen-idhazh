@@ -37,6 +37,7 @@
 	import QueueWaitHistory from '$lib/console/pipelines/QueueWaitHistory.svelte';
 	import RecordFrame from '$lib/console/machine/RecordFrame.svelte';
 	import RunTimeline from '$lib/console/pipelines/RunTimeline.svelte';
+	import ShardRates from '$lib/console/pipelines/ShardRates.svelte';
 	import SlowestArticles from '$lib/console/pipelines/SlowestArticles.svelte';
 	import ChartDrawing from '$lib/console/pipelines/ChartDrawing.svelte';
 	import ArticleAge from '$lib/console/pipelines/ArticleAge.svelte';
@@ -45,6 +46,7 @@
 	let { data } = $props();
 	const knobs = consoleKnobs();
 	const configured = routeConsole('pipelines');
+	const timing = routeKnobs('pipelines', ['write_cost_min_samples']);
 	const ranking = routeKnobs('machine', ['slowest_articles_rows']);
 	const asks: readonly PanelQuery[] = PIPELINES_QUERY_GROUPS.flatMap((group) => [...group.queries]);
 	const readers: Record<string, (range: Range) => Promise<SliceResult>> = {
@@ -56,6 +58,7 @@
 		[queries.tailTrendQuery.name]: (range) => sliceOnce(queries.tailTrendQuery, range),
 		[queueWaitQuery.name]: (range) => sliceOnce(queueWaitQuery, range),
 		[queries.runTimelineQuery.name]: (range) => sliceOnce(queries.runTimelineQuery, range),
+		[queries.shardRateQuery.name]: (range) => sliceOnce(queries.shardRateQuery, range),
 		[queries.slowestArticlesQuery.name]: (range) => sliceOnce(queries.slowestArticlesQuery, range),
 		[queries.articleAgeQuery.name]: (range) => sliceOnce(queries.articleAgeQuery, range)
 	};
@@ -263,6 +266,15 @@
 						{:else if id === 'run-timeline'}
 							{@render partialRecord([queries.runTimelineQuery])}
 							<RunTimeline {knobs} chart={data.chart} answer={answers[queries.runTimelineQuery.name]} />
+							{@const historyRange = ranges[queries.shardRateQuery.name]}
+							{@render partialRecord([queries.shardRateQuery])}
+							{#if historyRange !== undefined}
+								<WindowCoverage span={coverage(queries.shardRateQuery)} common={nativeWindow} />
+								<Reserved record panelState={panelState(queries.shardRateQuery)} height={knobs.chart_height}
+									width={knobs.chart_width} name="shard-rates" label="Daily attempts per minute by shard">
+									<ShardRates rows={rows(queries.shardRateQuery)} range={historyRange} chart={data.chart} rule={queryRule(queries.shardRateQuery)} />
+								</Reserved>
+							{/if}
 						{:else if id === 'failure-mix'}
 							<WindowCoverage span={coverage(queries.failureMixQuery)} common={nativeWindow} />
 							{@render partialRecord([queries.failureMixQuery, queries.failedRuleQuery])}
@@ -290,7 +302,8 @@
 								{:else if id === 'queue-wait'}
 									<QueueWaitHistory rows={rows(query)} chart={data.chart} />
 								{:else if id === 'write-cost'}
-									<TimeCost id="write-cost" rows={rows(query)} range={ranges[query.name]} chart={data.chart} />
+									<TimeCost id="write-cost" rows={rows(query)} range={ranges[query.name]} chart={data.chart}
+										minimum={timing.write_cost_min_samples} rule={queryRule(query)} answer={answers[query.name]} />
 								{:else if id === 'article-age'}
 									<ArticleAge rows={rows(query)} {knobs} />
 								{:else if id === 'slowest-articles'}

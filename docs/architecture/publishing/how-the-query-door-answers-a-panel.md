@@ -27,6 +27,11 @@ const result = await slice('host-fingerprint', {
 });
 ```
 
+An elapsed run may file its rows under the run day after an observation crossed
+midnight. Completion-day timing and memory panels request one preceding filed
+day when it exists, then clip observations by their own UTC timestamp. This
+does not enlarge the displayed window or include that day in filed-day counts.
+
 The ledger name is checked against the catalog bound to the page keeper, so a
 panel names a registered ledger and never a path. A filter is a column, an
 operator and a value; the value is bound as a query

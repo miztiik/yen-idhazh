@@ -108,6 +108,7 @@ slice's first day; narrowing a preset does not claim that earlier records vanish
 Pipelines' `tail-trend` uses item-health alone, shared with the timeline and
 slowest ranking but using the selected preset rather than a newest-day snapshot.
 Unused host and dispatch-count records cannot backdate article-only readings.
+The additional daily shard-rate comparison also follows that item-health window.
 The tail's settings markers cover the full selected preset at its own
 endpoint. Its selected-window label belongs to the persistent state frame,
 so waiting, quiet and unavailable records still name the chosen span without
@@ -115,8 +116,9 @@ inventing dates.
 
 [Hardware's item readings](console-machine.md#the-publication-boundary)
 follow live-aware item-health, while host mix follows the host record. The
-run count alone uses the shared item, host and shard-count dates. The newest
-memory reading uses the newest item day. Fixed-work settings markers use
+run count alone uses the shared item, host and shard-count dates. Held-memory
+history follows the item window; its newest-day breakdown remains a snapshot.
+Fixed-work settings markers use
 that panel's own clamped item window; the read/write assessment uses the
 widest configured item window regardless of the current preset. Optional
 host and serving evidence only enriches matching readings and does not
@@ -186,9 +188,9 @@ recorded shard-count answers supply the arithmetic; unknown counts remain
 unknown instead of being derived from the hosts that happened to answer.
 
 **A newest-day question is a snapshot, not a selected-window aggregate.**
-The Hardware memory-held panel names
-the newest day or its newest recorded run. They do not fall back to an older
-successful run when the newest one was refused. The widest host population
+The Hardware memory breakdown defaults to the newest item day, not to an
+older successful reading. The daily held-memory chart beside it follows the
+selected window. The widest host population
 supplies canonical full-identity palette slots and name qualifiers, so changing
 the selected span cannot recolour or rename a machine.
 
@@ -219,7 +221,7 @@ Each one says so on the page.
 | `Sources we may ask, and what they yield` | Voices | Permission, reading and retirement read every run on record; the publishing record reads `collect.source_yield_min_complete_days` complete days | It renders the run's own decisions, and the run rests on the whole count. The publishing record has a fixed span because that span is also its readability bar - one question, one number. |
 | `What the ranking makes of each feed` | Voices | Reads the factor the run applied, over the span the run reduced it on | The run reduced it over `collect.reliability_window_days` when it happened. Redrawing it over seven days would print a number no run ever applied. |
 | `Minutes per visual` | Pipelines | Prints `The rule reads 14 days. Widen the window to see it.` under 14 days | The retirement rule is stated over 14 days. A median of the wrong span is the same figure with a different meaning and nothing on the page to say which one is being read. |
-| `Article timings by recorded shard` and `Longest article work in the latest recorded run` | Pipelines | Read the newest recorded run in item-health, not a history of the selected days | The timeline compares shards of one run, and the ranking uses that run's median work as its comparison. |
+| Shard bars in `Article timings by recorded shard`, and `Longest article work in the latest recorded run` | Pipelines | Read the newest recorded run in item-health | The bars compare shards of one run, and the ranking uses that run's median work. Only the added daily rate comparison follows the preset. |
 
 Source truncation and item-cost panels now derive their answers from declared
 native queries over the selected window. Their old per-preset telemetry copies

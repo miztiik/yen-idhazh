@@ -1,9 +1,9 @@
 # The mark shapes a panel may reach for
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-05
 
 Chart types, the house style they draw with, five named mark shapes and
-three panel-level controls. **A panel is built from one chart type, and a mark
+three panel-level controls. **Each view in a panel uses one chart type, and a mark
 shape is drawn inside a type** - a range mark is a row of a ranked list, a tile
 strip is what the `tileStrip` type lays out. Each shape is here because a reader
 was doing arithmetic the drawing should have done for them, and each carries what
@@ -50,7 +50,8 @@ a listed type with no module both fail the build.
 | 12 | `diagnosticGrid` | which intersections have the most of a measured outcome | rows or columns do not share their declared denominator, or missing cells look like a measured zero | Susan | `DiagnosticGrid.svelte` |
 | 13 | `precisionRecall` | which trade-offs the observed scores support at a cutoff | pooled cohorts or interpolated points would be mistaken for observed cutoffs | Susan | `PrecisionRecall.svelte` |
 | 14 | `statusBlocks` | how each UTC day's discrete runs ended, and where volume or faults clustered | runs are continuous measures needing a value axis (use `dateSeries` or `runSeries`), or each day has at most one boolean reading (use `tileStrip`) | Susan, 2026-11-29 | `StatusBlocks.svelte` |
-| 14 | `drawSliceDistribution` | where one attempt actually drew its pairs | unequal score widths are given unadjusted count heights, or selected-attempt counts have not been verified | Saved draw geometry | `frontend/src/routes/console/judgement/JudgeDrawHistogram.svelte` |
+| 15 | `drawSliceDistribution` | where one attempt actually drew its pairs | unequal score widths are given unadjusted count heights, or selected-attempt counts have not been verified | Saved draw geometry | `frontend/src/routes/console/judgement/JudgeDrawHistogram.svelte` |
+| 16 | `cutoffBubbles` | which timed article records share a reported summary cutoff and how their work and length compare | sizes or endings are inferred, or a selected sample is presented as a threshold or a cause | Susan, 2026-12-05 | `CutoffBubbles.svelte` |
 
 A drawn-score histogram uses the saved interval widths and divides each share by its
 interval width for height. A coarse interval must not look heavier than a fine one
@@ -65,6 +66,25 @@ Null draws no mark and breaks the line; zero is a real reading. `keepUnmeasured`
 keeps known run columns and readouts even when all values are null, with no
 value ticks or marks. Position in the sequence does not measure time between
 runs.
+
+`cutoffBubbles` is the Article detail view of **Model calls cut off at the length
+limit**. The daily all-call count stays the default. Both views use the same
+answer. Detail takes just one selected digest accounting day, initially the
+latest with a plottable summary cutoff or else the newest day in the open window.
+X is the recorded UTC article end, including the date when it falls on another
+day. Y is recorded item work in minutes, with parked wait already excluded.
+Bubble area is proportional to post-cap source words within the selected day;
+zero words uses a point, not a minimum-size bubble.
+
+The summary slot alone determines the glyph: a ring for `length`, a muted
+filled mark for another reported ending, a dashed outline when no ending was
+reported. The bracket at the side spans the shortest and longest **plotted**
+cutoff work readings, not a time or word threshold. Size and ending keys stay
+outside the plot. At most four direct labels favour the duration extremes and
+first and last cutoff; they move out of the way or yield if they cannot fit.
+The shared readout keeps the original time, exact work and words, ending,
+run and source for every plotted record, even without a direct label.
+Arrow keys and touch step controls reach coincident bubbles without moving them.
 
 Five rules hold every type.
 
@@ -82,7 +102,8 @@ Five rules hold every type.
  component's props onto the geometry type in the same commit. `paired` keeps
  its pure geometry; the retired Summaries comparison supplies no renderer.
 - **Susan's current advice is to avoid** a pie, a donut over anything but a single
- completed share, a gauge, a dial, a radar, a treemap, a word cloud, a bubble,
+ completed share, a gauge, a dial, a radar, a treemap, a word cloud, a bubble
+ outside the named `cutoffBubbles` view,
  anything in three dimensions, and a bar of a rate over fewer attempts than the
  rate floor, because a listed type answers each of those questions better.
  Changing that advice is her call.

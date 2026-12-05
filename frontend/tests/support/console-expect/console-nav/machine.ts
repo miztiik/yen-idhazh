@@ -15,7 +15,7 @@ export const EXPECT: RouteExpect = {
 		minimumPanelCount: 5,
 		emptyPanels: '[data-machine-panel-empty]',
 		minimumEmptyLength: 20,
-		newestRunExemption: '[data-panel-query="memory-held"][data-window-exempt="newest-run"]',
+		newestRunExemption: '[data-panel-query="memory-held"] [data-memory-snapshot][data-window-exempt="newest-run"]',
 		newestRunWords: 'the newest run'
 	}
 };

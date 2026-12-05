@@ -51,8 +51,10 @@ export const closestToMemoryQuery = {
 
 export const memoryHeldQuery = {
 	name: 'memoryHeldQuery', ledger: 'item-health',
-	columns: ['date', 'item_id', 'os_mem_total_bytes', 'os_mem_available_bytes', 'llama_rss_bytes', 'python_rss_bytes', 'llama_rss_anon_bytes', 'python_rss_anon_bytes', 'os_swap_total_bytes', 'os_swap_free_bytes'],
-	span: 'newest-day'
+	columns: ['date', 'item_id', 'item_ended_at', 'run_id', 'attempt', 'machine_shard',
+		'os_mem_total_bytes', 'os_mem_available_bytes', 'llama_rss_bytes', 'python_rss_bytes',
+		'llama_rss_anon_bytes', 'python_rss_anon_bytes', 'os_swap_total_bytes', 'os_swap_free_bytes'],
+	span: 'window', previousFiledDay: true
 } as const satisfies PanelQuery;
 
 export const contextHeadroomQuery = {
