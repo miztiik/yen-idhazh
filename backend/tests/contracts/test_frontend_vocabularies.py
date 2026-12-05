@@ -23,6 +23,8 @@ from support.paths import REPO_ROOT, read_text
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.ledgers import LEDGER_SEGMENT_PATTERN, Grain, LedgerLifecycleStatus
 from idhazh.contracts.machine_panels import WatchedFlag
+from idhazh.contracts.selected_top_story_row import TopStoryReasonKind
+from idhazh.contracts.selection_run_row import TopStoriesSelectionMode
 from idhazh.contracts.story_grouping_row import GroupingAlgorithm, TitleVectorStatus
 
 pytestmark = pytest.mark.contract
@@ -69,3 +71,11 @@ def test_grouping_reader_names_the_producer_vocabularies() -> None:
     )
     assert members(source, "GROUPING_ALGORITHMS") == get_args(GroupingAlgorithm)
     assert members(source, "TITLE_VECTOR_STATUSES") == get_args(TitleVectorStatus)
+
+
+def test_top_stories_reader_names_the_producer_vocabularies() -> None:
+    source = read_text(
+        REPO_ROOT / "frontend" / "src" / "lib" / "console" / "model" / "top-stories-rows.ts"
+    )
+    assert members(source, "TOP_STORIES_SELECTION_MODES") == get_args(TopStoriesSelectionMode)
+    assert members(source, "TOP_STORY_REASON_KINDS") == get_args(TopStoryReasonKind)

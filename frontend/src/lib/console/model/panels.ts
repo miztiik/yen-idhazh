@@ -9,7 +9,10 @@ export const panelQueries: Readonly<Record<string, readonly PanelQuery[]>> = {
 	faithfulness: [queries.faithfulnessQuery],
 	'score-cost': [queries.scoreCostQuery],
 	'summary-length': [queries.summaryLengthQuery],
-	'merged-stories': [queries.storyGroupingQuery]
+	'merged-stories': [queries.storyGroupingQuery],
+	'top-stories-coverage': [queries.selectionRunsQuery],
+	'top-stories-reasons': [queries.selectedTopStoriesQuery, queries.selectionRunsQuery],
+	'top-stories-cuts': [queries.selectionRunsQuery]
 };
 export const titles: Readonly<Record<string, string>> = {
 	'model-cards': 'Model figures by recorded day', 'model-throughput': 'Model tokens per second',
@@ -17,7 +20,10 @@ export const titles: Readonly<Record<string, string>> = {
 	'call-ending': 'Model calls cut off at the length limit',
 	faithfulness: 'Summary faithfulness, day by day',
 	'score-cost': 'What checking one summary cost', 'summary-length': 'How long summaries came out',
-	'merged-stories': 'Story groups in the digest'
+	'merged-stories': 'Story groups in the digest',
+	'top-stories-coverage': 'Top stories selected and multi-outlet recall',
+	'top-stories-reasons': 'Why top stories won',
+	'top-stories-cuts': 'Candidate omissions and cap tax'
 };
 export function modelRuleFor(id: string, shell: ConsoleShell, range: Range) {
 	if (id === 'item-cost') {

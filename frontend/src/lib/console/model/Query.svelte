@@ -21,7 +21,7 @@
 		retry: number; height: number; width: number; name: string;
 		onAnswer: (name: string, answer: SliceResult | LedgerReach | 'pending') => void;
 		requested?: Range;
-		evidence?: Snippet<[Answer, Range | null]>;
+		evidence?: Snippet<[Answer, Range | null, readonly Answer[]]>;
 		children?: Snippet<[readonly Row[][], Range]>;
 	} = $props();
 	let rows = $state.raw<Row[][]>([]);
@@ -32,6 +32,7 @@
 	let notes = $state<string[]>([]);
 	let sourceNotes = $state.raw<SourceNote[]>([]);
 	let answer = $state.raw<Answer>('pending');
+	let allAnswers = $state.raw<readonly Answer[]>([]);
 	registerSourceNotes('model', () => sourceNotes);
 	$effect(() => {
 		const currentReach = reach;
@@ -50,6 +51,7 @@
 		notes = [];
 		sourceNotes = [];
 		answer = 'pending';
+		allAnswers = asked.map(() => 'pending');
 		onAnswer(name, 'pending');
 		if (currentReach === null && requestedRange === undefined) return;
 		void Promise.all(asked.map(async (query) => {
@@ -62,6 +64,7 @@
 			const worst = answers.find((a) => a.state === 'unreachable') ?? answers.find((a) => a.state === 'missing') ??
 				answers.find((a) => a.state === 'ok') ?? answers[0];
 			answer = worst;
+			allAnswers = answers;
 			onAnswer(name, worst);
 			panelState = worst.state === 'ok' ? 'ready' : worst.state;
 			const selected = results.find((r) => 'from' in r.selected)?.selected;
@@ -84,6 +87,7 @@
 			console.warn(`[console] ${name} could not read its ledger.`, error);
 			range = requestedRange ?? null;
 			answer = { state: 'unreachable' };
+			allAnswers = asked.map(() => ({ state: 'unreachable' }));
 			panelState = 'unreachable';
 			onAnswer(name, answer);
 		});
@@ -95,7 +99,7 @@
 	data-query-state={panelState} data-query-asked={range?.asked} data-window-days={range?.days}
 	data-range-from={range?.from} data-range-to={range?.to}>
 	{#if evidence !== undefined}
-		{@render evidence(answer, range ?? requested ?? null)}
+		{@render evidence(answer, range ?? requested ?? null, allAnswers)}
 	{:else}
 	{#if panelState === 'ready' || panelState === 'quiet'}
 		<WindowCoverage span={servedWindow} {common} />

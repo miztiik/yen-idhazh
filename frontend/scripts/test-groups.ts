@@ -47,6 +47,7 @@ const FILES: Record<FrontendGroup, readonly string[]> = {
 		'recorded-slices', 'run-axis', 'run-yield', 'served-day', 'settings-moved',
 		'span-sentences', 'span-words', 'statement', 'story-grouping',
 		'telemetry-hold', 'throughput-window', 'time-split', 'tokens',
+		'top-stories-console',
 		'topics', 'vocabulary', 'weights'
 	],
 	reader: ['payload-state', 'reading-page', 'visual-legibility'],

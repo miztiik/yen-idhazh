@@ -294,9 +294,10 @@ export function servedFrom(root: string, prefix: string): { fetcher: Fetcher; as
  *  Ordinary panel reads also retain their site source. */
 export async function serveToPage(context: BrowserContext, root: string, ledger: LedgerName): Promise<void> {
 	const archive = ledgerArchiveBaseUrl();
+	const folder = ledgerFolder(configuredCatalog, ledger);
 	await context.addInitScript(() => Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '', configurable: true }));
 	await context.route(
-		(url) => (archive === '' || !url.href.startsWith(`${archive}/`)) && url.pathname.includes(`/state/compact/${ledger}/`),
+		(url) => (archive === '' || !url.href.startsWith(`${archive}/`)) && url.pathname.includes(`/state/compact/${folder}/`),
 		(route) => {
 			const pathname = new URL(route.request().url()).pathname;
 			const bytes = servedFile(root, pathname.slice(pathname.indexOf('/state/') + '/state/'.length));

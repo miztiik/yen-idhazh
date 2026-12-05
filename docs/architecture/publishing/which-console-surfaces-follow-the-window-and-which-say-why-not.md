@@ -89,11 +89,13 @@ Successful native reads add no standing summary. Quiet, missing and failed
 standings still name their native scope. Lost-day and unread-file notes remain
 visible beside the affected readings.
 
-Summaries' grouping request uses the later of the newest published digest
-date included in the site and the shared reader's grouping reach. A new accepted
-day can arrive without a rebuild. Once the mounted view knows a later date,
-an unavailable recent source leaves a gap instead of moving the selected window
-back. Its plot keeps the requested dates even when only some have observations.
+Summaries' grouping and Top stories requests each use the later of the newest
+published digest date included in the site and their own shared-reader reach
+(`story-grouping` for Digest grouping; the latest of `selection-runs` and
+`selected-top-stories` for Top stories). A new accepted day can arrive without a
+rebuild. Once the mounted view knows a later date, an unavailable recent source
+leaves a gap instead of moving the selected window back. Each plot keeps the
+requested dates even when only some have observations.
 
 Moved timing panels keep their original endpoint groups. Summaries' `item-cost`
 uses item-health alone, independently of its other native panels' common
