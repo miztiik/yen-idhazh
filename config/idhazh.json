@@ -335,7 +335,8 @@
       "state/compact/story-grouping/index/": 2200,
       "state/compact/summary-quality-evals/index/": 2200,
       "state/compact/task-performance/index/": 2200,
-      "state/compact/top-stories/selected-top-stories/index/": 2200
+      "state/compact/top-stories/selected-top-stories/index/": 2200,
+      "state/compact/top-stories/selection-runs/index/": 2200
     }
   },
   "placement": {

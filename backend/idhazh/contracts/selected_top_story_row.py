@@ -34,15 +34,14 @@ class SelectedTopStoryRow(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-05",
-            change="Record per-lead Top stories selection signals and digest provenance.",
-            why="Track front-page selection evolution and scoring inputs across runs.",
+            change="Record per-lead Top stories scores, attribution and digest provenance.",
+            why="Track front-page selection evolution, attribution and scoring inputs across runs.",
         ),
     )
     model_config = ConfigDict(
         json_schema_extra={
             "readCompatibility": (
-                "Initial shape; additive nullable fields (such as future topic "
-                "attribution) default to null on older rows."
+                "Initial shape; additive nullable fields default to null on older rows."
             )
         }
     )
@@ -111,6 +110,21 @@ class SelectedTopStoryRow(Contract):
     )
     from_desk_fallback: bool = Field(
         description="True when the lead filled a slot via desk fallback."
+    )
+    rank_term: float | None = Field(
+        default=None,
+        allow_inf_nan=False,
+        description="Weighted plan-time rank term before freshness decay, or null on earlier rows.",
+    )
+    age_hours: float | None = Field(
+        default=None,
+        ge=0.0,
+        allow_inf_nan=False,
+        description="UTC hours from article published_at to selection clock, or null if unknown.",
+    )
+    primary_subject_id: Slug | None = Field(
+        default=None,
+        description="Strongest matched watchlist entity slug on the lead title, or null if none.",
     )
 
     @model_validator(mode="after")

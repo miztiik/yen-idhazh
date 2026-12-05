@@ -117,6 +117,7 @@ MOVED_LEDGER_TASKS: Final = (
     "compact-model-guardrails-canary-runs",
     "compact-model-guardrails-canary-verdicts",
     "compact-top-stories-selected-top-stories",
+    "compact-top-stories-selection-runs",
 )
 
 

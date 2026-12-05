@@ -24,6 +24,7 @@ from idhazh.ask_top_stories import (
 from idhazh.contracts.knobs.placement import PlacementConfig
 from idhazh.contracts.knobs.ui import UiConfig
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
+from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.telemetry.publish.top_stories import (
     _PLACEMENT_SELECTION_KNOBS,
     _UI_SELECTION_KNOBS,
@@ -249,6 +250,19 @@ def test_selected_top_story_row_enforces_position_dates_finiteness_and_additive_
     )
     assert minimal.rank_score is None
     assert minimal.also_covered_by is None
+    assert minimal.rank_term is None
+    assert minimal.age_hours is None
+    assert minimal.primary_subject_id is None
+    with_attribution = SelectedTopStoryRow.model_validate(
+        _valid_selected_top_story_row(
+            rank_term=1.2,
+            age_hours=2.5,
+            primary_subject_id="nvidia",
+        )
+    )
+    assert with_attribution.rank_term == 1.2
+    assert with_attribution.age_hours == 2.5
+    assert with_attribution.primary_subject_id == "nvidia"
     assert "title" not in SelectedTopStoryRow.model_fields
     assert "reason" not in SelectedTopStoryRow.model_fields
     assert (_UI_SELECTION_KNOBS | _PLACEMENT_SELECTION_KNOBS) == set(
@@ -265,7 +279,161 @@ def test_selected_top_story_row_enforces_position_dates_finiteness_and_additive_
         {"shared_subject_term": -0.01},
         {"multi_outlet_term": float("inf")},
         {"score": float("nan")},
+        {"rank_term": float("nan")},
+        {"age_hours": -0.1},
+        {"age_hours": float("inf")},
+        {"primary_subject_id": "Not A Slug"},
         {"title": "untrusted headline"},
     ):
         with pytest.raises(ValidationError):
             SelectedTopStoryRow.model_validate(_valid_selected_top_story_row(**bad))
+
+
+def _valid_selection_run_row(**overrides: Any) -> dict[str, Any]:
+    return {
+        "version": SelectionRunRow.schema_version(),
+        "date": "2026-12-05",
+        "run_id": "2026-12-05-1",
+        "digest_revision": 1,
+        "digest_sha256": "a" * 64,
+        "assembly_git_sha": "b" * 40,
+        "selection_mode": "api",
+        "algorithm": TOP_STORIES_ALGORITHM,
+        "algorithm_version": TOP_STORIES_CONTRACT_VERSION,
+        "selection_config_sha256": "c" * 64,
+        "items_in": 12,
+        "selected_count": 3,
+        "real_reason_count": 3,
+        "from_yesterday_count": 1,
+        "under_leading_min": False,
+        "eligible_items": 8,
+        "candidate_count": 6,
+        "yesterday_overflow_count": 0,
+        "eligible_multi_outlet_clusters": 2,
+        "selected_multi_outlet_clusters": 1,
+        "omitted_band_low": 1,
+        "omitted_truncated": 1,
+        "omitted_clock_not_feed": 1,
+        "omitted_folded_into_cluster": 1,
+        "omitted_degenerate_text": 0,
+        "omitted_boilerplate_cluster": 0,
+        "omitted_no_reason": 2,
+        "omitted_desk_full": 1,
+        "omitted_source_cap": 1,
+        "omitted_cluster_cap": 0,
+        "omitted_subject_cap": 0,
+        "omitted_block_full": 1,
+        "cutoff_score": 1.1,
+        "best_uncapped_omitted_score": 0.9,
+        "capped_above_cutoff_count": 1,
+        "best_capped_score": 1.75,
+        **overrides,
+    }
+
+
+def test_selection_run_row_validates_api_blackout_and_legacy_fallback_invariants() -> None:
+    api_row = SelectionRunRow.model_validate(_valid_selection_run_row())
+    assert api_row.selection_mode == "api"
+    assert api_row.capped_above_cutoff_count == 1
+    assert "title" not in SelectionRunRow.model_fields
+    assert "reason" not in SelectionRunRow.model_fields
+    assert "summary" not in SelectionRunRow.model_fields
+
+    blackout = SelectionRunRow.model_validate(
+        _valid_selection_run_row(
+            items_in=4,
+            selected_count=0,
+            real_reason_count=0,
+            from_yesterday_count=0,
+            under_leading_min=True,
+            eligible_items=3,
+            candidate_count=2,
+            yesterday_overflow_count=0,
+            eligible_multi_outlet_clusters=1,
+            selected_multi_outlet_clusters=0,
+            omitted_band_low=1,
+            omitted_truncated=0,
+            omitted_clock_not_feed=0,
+            omitted_folded_into_cluster=0,
+            omitted_degenerate_text=0,
+            omitted_boilerplate_cluster=0,
+            omitted_no_reason=1,
+            omitted_desk_full=0,
+            omitted_source_cap=0,
+            omitted_cluster_cap=0,
+            omitted_subject_cap=0,
+            omitted_block_full=0,
+            cutoff_score=None,
+            best_uncapped_omitted_score=None,
+            capped_above_cutoff_count=0,
+            best_capped_score=None,
+        )
+    )
+    assert blackout.under_leading_min is True
+    assert blackout.cutoff_score is None
+
+    legacy = SelectionRunRow.model_validate(
+        {
+            "version": SelectionRunRow.schema_version(),
+            "date": "2026-12-05",
+            "run_id": "2026-12-05-1",
+            "digest_revision": 1,
+            "digest_sha256": "a" * 64,
+            "assembly_git_sha": "b" * 40,
+            "selection_mode": "fallback-legacy",
+            "algorithm": "legacy-leading-stories",
+            "algorithm_version": "2026-12-05",
+            "selection_config_sha256": "c" * 64,
+            "items_in": 5,
+            "selected_count": 3,
+            "real_reason_count": 2,
+            "from_yesterday_count": 1,
+            "under_leading_min": False,
+        }
+    )
+    assert legacy.eligible_items is None
+    assert legacy.cutoff_score is None
+    assert legacy.omitted_desk_full is None
+
+    for bad_api in (
+        {"date": "2026-02-29"},
+        {"algorithm_version": "2026-02-29"},
+        {"real_reason_count": 4},
+        {"from_yesterday_count": 4},
+        {"selected_count": 13},
+        {"items_in": 13},
+        {"eligible_items": 9},
+        {"candidate_count": 5},
+        {"selected_multi_outlet_clusters": 3},
+        {"yesterday_overflow_count": 2},
+        {"omitted_desk_full": None},
+        {"omitted_block_full": 0, "best_uncapped_omitted_score": 0.9},
+        {"omitted_block_full": 1, "best_uncapped_omitted_score": None},
+        {"capped_above_cutoff_count": 0, "best_capped_score": 1.75},
+        {"capped_above_cutoff_count": 1, "best_capped_score": 1.1},
+        {"capped_above_cutoff_count": 3},
+        {
+            "selected_count": 0,
+            "under_leading_min": True,
+            "real_reason_count": 0,
+            "from_yesterday_count": 0,
+            "selected_multi_outlet_clusters": 0,
+            "omitted_block_full": 0,
+            "capped_above_cutoff_count": 0,
+            "best_capped_score": None,
+            "best_uncapped_omitted_score": None,
+            "cutoff_score": 0.5,
+        },
+        {"title": "untrusted headline"},
+    ):
+        with pytest.raises(ValidationError):
+            SelectionRunRow.model_validate(_valid_selection_run_row(**bad_api))
+
+    for bad_legacy in (
+        {"eligible_items": 0},
+        {"omitted_band_low": 0},
+        {"capped_above_cutoff_count": 0},
+        {"cutoff_score": 1.0},
+    ):
+        with pytest.raises(ValidationError):
+            SelectionRunRow.model_validate({**legacy.model_dump(), **bad_legacy})

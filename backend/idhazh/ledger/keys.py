@@ -36,6 +36,7 @@ from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.seen import PublishedRow, SeenRow
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
+from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.task_performance import TaskPerformanceRow
 from idhazh.contracts.visual_prune import VisualPruneRow
@@ -188,6 +189,10 @@ STORY_GROUPING_KEY: Final = ("date",)
 #: evolution across runs and preventing ghost positions when a later run
 #: selects fewer leads.
 SELECTED_TOP_STORIES_KEY: Final = ("date", "run_id", "position")
+
+#: One Top stories selection run summary per assemble run, including zero-lead
+#: and legacy-fallback runs.
+TOP_STORIES_SELECTION_RUNS_KEY: Final = ("date", "run_id")
 
 # Planning settlement retains each run/attempt before applying these row keys.
 # Dispatch identity stays inside content rather than copying persisted fields.
@@ -355,6 +360,9 @@ _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
     LedgerName.STORY_GROUPING: _DoorShape(STORY_GROUPING_KEY, StoryGroupingRow),
     LedgerName.TOP_STORIES_SELECTED_TOP_STORIES: _DoorShape(
         SELECTED_TOP_STORIES_KEY, SelectedTopStoryRow
+    ),
+    LedgerName.TOP_STORIES_SELECTION_RUNS: _DoorShape(
+        TOP_STORIES_SELECTION_RUNS_KEY, SelectionRunRow
     ),
 }
 

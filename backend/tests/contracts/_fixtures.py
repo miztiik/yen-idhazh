@@ -132,6 +132,7 @@ FIXTURE_FILES: Final = (
     "search-index/one-month.json",
     "seen-row/first-sight.json",
     "selected-top-story-row/multi-outlet-lead.json",
+    "selection-run-row/api-run.json",
     "similarity-holdout-pair/two-stories-a-person-marked-apart.json",
     "source-health-view/four-facts.json",
     "sources/two-verticals.json",

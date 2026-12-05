@@ -22,6 +22,7 @@ from idhazh.contracts.ledgers import Grain
 from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
+from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.ledger import paths, staging
 from idhazh.ledger.persist import rows_for_model
@@ -218,6 +219,13 @@ def top_stories_scope(date: str) -> str:
     )
 
 
+def selection_run_scope(date: str) -> str:
+    return (
+        f"{staging.staged_path(LedgerName.TOP_STORIES_SELECTION_RUNS)}/"
+        f"{date.replace('-', '/')}"
+    )
+
+
 def grouping_candidate(
     root: Path, date: str, identity: WriterIdentity, hashes: Mapping[str, str]
 ) -> str | None:
@@ -289,6 +297,47 @@ def top_stories_candidate(
     ):
         raise IntegrityError(
             "top stories observation does not name this digest candidate", (path,)
+        )
+    return path
+
+
+def selection_run_candidate(
+    root: Path, date: str, identity: WriterIdentity, hashes: Mapping[str, str]
+) -> str | None:
+    """A replaceable Top stories run observation can only attest to this candidate's own digest."""
+    scope = selection_run_scope(date)
+    prefix = staging.staged_path(LedgerName.TOP_STORIES_SELECTION_RUNS)
+    named = tuple(path for path in hashes if contains(prefix, path))
+    if not named:
+        return None
+    if len(named) != 1:
+        raise IntegrityError("expected one top stories run observation per candidate", named)
+    (path,) = named
+    if Path(path).parent.as_posix() != scope:
+        raise IntegrityError(
+            "top stories run observation is not in this candidate's day", (path,)
+        )
+    publication_evidence.identified(root, identity, {path: hashes[path]})
+    stored = ledger.load_registered_stored(
+        [safe_file(root, path, exists=True)],
+        ledger=LedgerName.TOP_STORIES_SELECTION_RUNS,
+        model=SelectionRunRow,
+    )
+    if len(stored) != 1 or stored[0].day != date:
+        raise IntegrityError(
+            "top stories run observation does not hold one row for this day", (path,)
+        )
+    (row,) = rows_for_model(stored, model=SelectionRunRow)
+    digest = f"frontend/public/digest/{date.replace('-', '/')}/digest.json"
+    expected_digest = hashes.get(digest)
+    if (
+        row.date != date
+        or row.run_id != identity.run_id
+        or row.assembly_git_sha != identity.git_sha
+        or row.digest_sha256 != expected_digest
+    ):
+        raise IntegrityError(
+            "top stories run observation does not name this digest candidate", (path,)
         )
     return path
 
@@ -430,6 +479,9 @@ def preparation(
             selected_top_stories = top_stories_candidate(
                 scratch, date, original.identity, rebuilt_hashes,
             )
+            selection_run = selection_run_candidate(
+                scratch, date, original.identity, rebuilt_hashes,
+            )
             for path, digest in rebuilt_hashes.items():
                 if path == grouping:
                     if path in immutable or git.entry(base, path) is not None:
@@ -442,6 +494,14 @@ def preparation(
                     if path in immutable or git.entry(base, path) is not None:
                         raise IntegrityError(
                             "top stories observation would replace committed raw evidence",
+                            (path,),
+                        )
+                    writes[path] = Write(digest, None, baseline_tip=base)
+                    continue
+                if path == selection_run:
+                    if path in immutable or git.entry(base, path) is not None:
+                        raise IntegrityError(
+                            "top stories run observation would replace committed raw evidence",
                             (path,),
                         )
                     writes[path] = Write(digest, None, baseline_tip=base)

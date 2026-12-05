@@ -28,6 +28,7 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
+from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.task_performance import TaskPerformanceRow
@@ -611,6 +612,9 @@ def test_top_stories_rebase_replaces_stale_draft_and_refuses_mismatched_digest_h
     scope = digest_assemble.top_stories_scope(covers)
     (draft,) = [path for path in evidence if path.parent == repo / scope]
     draft_rel = draft.relative_to(repo).as_posix()
+    run_scope = digest_assemble.selection_run_scope(covers)
+    (run_draft,) = [path for path in evidence if path.parent == repo / run_scope]
+    run_draft_rel = run_draft.relative_to(repo).as_posix()
     digest_rel = f"frontend/public/digest/{covers.replace('-', '/')}/digest.json"
     bad_hashes = {
         draft_rel: evidence[draft],
@@ -618,6 +622,12 @@ def test_top_stories_rebase_replaces_stale_draft_and_refuses_mismatched_digest_h
     }
     with pytest.raises(IntegrityError, match="does not name this digest candidate"):
         digest_assemble.top_stories_candidate(repo, covers, identity, bad_hashes)
+    bad_run_hashes = {
+        run_draft_rel: evidence[run_draft],
+        digest_rel: "0" * 64,
+    }
+    with pytest.raises(IntegrityError, match="does not name this digest candidate"):
+        digest_assemble.selection_run_candidate(repo, covers, identity, bad_run_hashes)
 
     # Rival earlier run lands on main before this assemble publishes, forcing a fresh-main rebuild.
     rival = tmp_path / "rival"
@@ -675,5 +685,24 @@ def test_top_stories_rebase_replaces_stale_draft_and_refuses_mismatched_digest_h
         and row.digest_revision == rebuilt_day.runs[-1].n == 2
         and row.run_id == identity.run_id
         and row.leads_selected == 3
+        and row.rank_term is not None
+        and row.age_hours is not None
         for row in rows
     )
+
+    assert remote.entry("main", run_draft_rel) is None
+    (run_obs_path,) = git(
+        origin, "diff", "--name-only", result.base, "main", "--", run_scope
+    ).splitlines()
+    run_obs_entry = remote.entry("main", run_obs_path)
+    assert run_obs_entry is not None
+    run_obs_file = tmp_path / "accepted-selection-run.parquet"
+    run_obs_file.write_bytes(remote.blob(run_obs_entry.oid))
+    (run_row,) = ledger.load([run_obs_file], model=SelectionRunRow)
+    assert run_row.date == covers
+    assert run_row.run_id == identity.run_id
+    assert run_row.digest_sha256 == expected_sha
+    assert run_row.digest_revision == rebuilt_day.runs[-1].n == 2
+    assert run_row.selection_mode == "api"
+    assert run_row.selected_count == 3
+    assert run_row.under_leading_min is False

@@ -23,5 +23,8 @@
   "freshness": 1.0,
   "reason_kind": "multi-outlet-cluster",
   "from_yesterday": false,
-  "from_desk_fallback": false
+  "from_desk_fallback": false,
+  "rank_term": 1.5,
+  "age_hours": 2.0,
+  "primary_subject_id": null
 }

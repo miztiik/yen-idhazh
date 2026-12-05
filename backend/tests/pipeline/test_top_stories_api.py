@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import threading
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,7 @@ from idhazh.contracts.knobs.ui import UiConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_plan import PlannedItem, RunPlan, VerticalPlan
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
+from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.summary import Summary
 from idhazh.contracts.watchlist import EntityDef, Watchlist
 from idhazh.embed import DIMENSIONS, DTYPE, EMBEDDER_ID, to_base64
@@ -378,14 +380,30 @@ def test_stage_assemble_fails_fast_when_enabled_and_falls_back_when_disabled(
         },
         app=committed.app.model_copy(update={"assemble": disabled_assemble}),
     )
-    day = stage_assemble(
-        run_plan,
-        settings=disabled_settings,
-        commit_sha="a" * 40,
-        runner="fixture",
-        top_stories_origin=closed,
-    )
+    with completed_writes.collect() as fallback_evidence:
+        day = stage_assemble(
+            run_plan,
+            settings=disabled_settings,
+            commit_sha="a" * 40,
+            runner="fixture",
+            top_stories_origin=closed,
+        )
     assert len(day.items) == 1
+    assert not ledger.raw_root(
+        common.STATE_ROOT, LedgerName.TOP_STORIES_SELECTED_TOP_STORIES
+    ).exists()
+    fallback_run_dir = ledger.raw_root(
+        common.STATE_ROOT, LedgerName.TOP_STORIES_SELECTION_RUNS
+    ) / day.date.replace("-", "/")
+    (fallback_run_path,) = [
+        path for path in fallback_evidence if path.parent == fallback_run_dir
+    ]
+    (fallback_run,) = ledger.load([fallback_run_path], model=SelectionRunRow)
+    assert fallback_run.selection_mode == "fallback-legacy"
+    assert fallback_run.items_in == 1
+    assert fallback_run.selected_count == 0
+    assert fallback_run.under_leading_min is True
+    assert fallback_run.eligible_items is None
 
 
 @pytest.mark.parametrize(
@@ -640,6 +658,10 @@ def test_stage_assemble_writes_selected_top_stories_parquet_and_skips_zero_lead_
     expected_config_sha = top_stories.selection_config_digest(
         committed.app.ui, committed.app.placement
     )
+    expected_age_hours = (
+        datetime.fromisoformat(day.generated_at)
+        - datetime.fromisoformat(f"{day_stamp}T10:00:00+00:00")
+    ).total_seconds() / 3600.0
     assert [row.position for row in rows] == [1, 2, 3]
     assert [row.item_id for row in rows] == [lead.item_id for lead in day.leads]
     assert all(
@@ -650,97 +672,85 @@ def test_stage_assemble_writes_selected_top_stories_parquet_and_skips_zero_lead_
         and row.assembly_git_sha == identity.git_sha
         and row.selection_config_sha256 == expected_config_sha
         and row.leads_selected == 3
+        and row.rank_term is not None
+        and row.age_hours == pytest.approx(expected_age_hours)
         for row in rows
     )
+    nvidia_row = next(row for row in rows if row.desk == "ai")
+    world_row = next(row for row in rows if row.desk == "world")
+    assert nvidia_row.primary_subject_id == "nvidia"
+    assert world_row.primary_subject_id is None
 
-    replayed = top_stories.record(
-        common.STATE_ROOT,
-        day,
-        digest_json,
-        selection=ask_top_stories.TopStoriesSelectionResult(
-            version=ask_top_stories.TOP_STORIES_CONTRACT_VERSION,
-            algorithm=ask_top_stories.TOP_STORIES_ALGORITHM,
-            algorithm_version=ask_top_stories.TOP_STORIES_CONTRACT_VERSION,
-            date=day_stamp,
-            leads=[
-                ask_top_stories.SelectedTopStory(
-                    position=row.position,
-                    item_id=row.item_id,
-                    reason="Verified lead.",
-                    reason_kind=row.reason_kind,
-                    desk=row.desk,
-                    source_id=row.source_id,
-                    score=row.score,
-                    rank_score=row.rank_score,
-                    rank_term=row.rank_score or 0.0,
-                    shared_subject_term=row.shared_subject_term,
-                    multi_outlet_term=row.multi_outlet_term,
-                    also_covered_by=row.also_covered_by,
-                    faithful_outlets_today=row.faithful_outlets_today,
-                    age_hours=2.0,
-                    freshness=row.freshness,
-                    from_yesterday=row.from_yesterday,
-                    from_desk_fallback=row.from_desk_fallback,
-                    cluster_anchor_item_id=row.cluster_anchor_item_id,
-                    primary_subject_id=None,
-                    matched_subjects=[],
-                )
-                for row in rows
-            ],
-            omitted=[],
-            stats=ask_top_stories.TopStoriesStats(
-                items_in=3,
-                eligible_items=3,
-                candidate_count=3,
-                selected_count=3,
-                real_reason_count=3,
-                from_yesterday_count=0,
-                yesterday_overflow_count=0,
-                under_leading_min=False,
-                eligible_multi_outlet_clusters=0,
-                selected_multi_outlet_clusters=0,
-                omitted_band_low=0,
-                omitted_truncated=0,
-                omitted_clock_not_feed=0,
-                omitted_folded_into_cluster=0,
-                omitted_degenerate_text=0,
-                omitted_boilerplate_cluster=0,
-                omitted_no_reason=0,
-                omitted_desk_full=0,
-                omitted_source_cap=0,
-                omitted_cluster_cap=0,
-                omitted_subject_cap=0,
-                omitted_block_full=0,
-                cutoff_score=rows[-1].score,
-                best_uncapped_omitted_score=None,
-                capped_above_cutoff_count=0,
-                best_capped_score=None,
-            ),
-        ),
-        ui=committed.app.ui,
-        placement=committed.app.placement,
-        identity=identity,
-        reuse_draft=True,
-    )
-    assert replayed == parquet_path
+    run_raw_day_dir = ledger.raw_root(
+        common.STATE_ROOT, LedgerName.TOP_STORIES_SELECTION_RUNS
+    ) / day_stamp.replace("-", "/")
+    (run_parquet_path,) = [path for path in evidence if path.parent == run_raw_day_dir]
+    assert run_parquet_path.is_file()
+    (run_row,) = ledger.load([run_parquet_path], model=SelectionRunRow)
+    assert run_row.date == day_stamp
+    assert run_row.run_id == run_id
+    assert run_row.digest_revision == 1
+    assert run_row.digest_sha256 == expected_digest_sha
+    assert run_row.assembly_git_sha == identity.git_sha
+    assert run_row.selection_mode == "api"
+    assert run_row.algorithm == ask_top_stories.TOP_STORIES_ALGORITHM
+    assert run_row.algorithm_version == ask_top_stories.TOP_STORIES_CONTRACT_VERSION
+    assert run_row.selection_config_sha256 == expected_config_sha
+    assert run_row.items_in == 3
+    assert run_row.eligible_items == 3
+    assert run_row.candidate_count == 3
+    assert run_row.selected_count == 3
+    assert run_row.real_reason_count == 3
+    assert run_row.from_yesterday_count == 0
+    assert run_row.yesterday_overflow_count == 0
+    assert run_row.under_leading_min is False
+    assert run_row.cutoff_score == pytest.approx(rows[-1].score)
+    assert run_row.best_uncapped_omitted_score is None
+    assert run_row.capped_above_cutoff_count == 0
+    assert run_row.best_capped_score is None
 
-    empty_state = tmp_path / "zero-leads-state"
-    zero_selection = ask_top_stories.TopStoriesSelectionResult(
+    replay_selection = ask_top_stories.TopStoriesSelectionResult(
         version=ask_top_stories.TOP_STORIES_CONTRACT_VERSION,
         algorithm=ask_top_stories.TOP_STORIES_ALGORITHM,
         algorithm_version=ask_top_stories.TOP_STORIES_CONTRACT_VERSION,
         date=day_stamp,
-        leads=[],
+        leads=[
+            ask_top_stories.SelectedTopStory(
+                position=row.position,
+                item_id=row.item_id,
+                reason="Verified lead.",
+                reason_kind=row.reason_kind,
+                desk=row.desk,
+                source_id=row.source_id,
+                score=row.score,
+                rank_score=row.rank_score,
+                rank_term=row.rank_term if row.rank_term is not None else 0.0,
+                shared_subject_term=row.shared_subject_term,
+                multi_outlet_term=row.multi_outlet_term,
+                also_covered_by=row.also_covered_by,
+                faithful_outlets_today=row.faithful_outlets_today,
+                age_hours=row.age_hours,
+                freshness=row.freshness,
+                from_yesterday=row.from_yesterday,
+                from_desk_fallback=row.from_desk_fallback,
+                cluster_anchor_item_id=row.cluster_anchor_item_id,
+                primary_subject_id=row.primary_subject_id,
+                matched_subjects=(
+                    [row.primary_subject_id] if row.primary_subject_id is not None else []
+                ),
+            )
+            for row in rows
+        ],
         omitted=[],
         stats=ask_top_stories.TopStoriesStats(
-            items_in=0,
-            eligible_items=0,
-            candidate_count=0,
-            selected_count=0,
-            real_reason_count=0,
+            items_in=3,
+            eligible_items=3,
+            candidate_count=3,
+            selected_count=3,
+            real_reason_count=3,
             from_yesterday_count=0,
             yesterday_overflow_count=0,
-            under_leading_min=True,
+            under_leading_min=False,
             eligible_multi_outlet_clusters=0,
             selected_multi_outlet_clusters=0,
             omitted_band_low=0,
@@ -755,6 +765,68 @@ def test_stage_assemble_writes_selected_top_stories_parquet_and_skips_zero_lead_
             omitted_cluster_cap=0,
             omitted_subject_cap=0,
             omitted_block_full=0,
+            cutoff_score=rows[-1].score,
+            best_uncapped_omitted_score=None,
+            capped_above_cutoff_count=0,
+            best_capped_score=None,
+        ),
+    )
+    replayed = top_stories.record(
+        common.STATE_ROOT,
+        day,
+        digest_json,
+        selection=replay_selection,
+        ui=committed.app.ui,
+        placement=committed.app.placement,
+        identity=identity,
+        reuse_draft=True,
+    )
+    assert replayed == parquet_path
+    replayed_run = top_stories.record_selection_run(
+        common.STATE_ROOT,
+        day,
+        digest_json,
+        selection=replay_selection,
+        ui=committed.app.ui,
+        placement=committed.app.placement,
+        identity=identity,
+        reuse_draft=True,
+    )
+    assert replayed_run == run_parquet_path
+
+    empty_state = tmp_path / "zero-leads-state"
+    blackout_day = day.model_copy(update={"leads": []})
+    blackout_json = blackout_day.to_json()
+    zero_selection = ask_top_stories.TopStoriesSelectionResult(
+        version=ask_top_stories.TOP_STORIES_CONTRACT_VERSION,
+        algorithm=ask_top_stories.TOP_STORIES_ALGORITHM,
+        algorithm_version=ask_top_stories.TOP_STORIES_CONTRACT_VERSION,
+        date=day_stamp,
+        leads=[],
+        omitted=[],
+        stats=ask_top_stories.TopStoriesStats(
+            items_in=3,
+            eligible_items=2,
+            candidate_count=1,
+            selected_count=0,
+            real_reason_count=0,
+            from_yesterday_count=0,
+            yesterday_overflow_count=0,
+            under_leading_min=True,
+            eligible_multi_outlet_clusters=0,
+            selected_multi_outlet_clusters=0,
+            omitted_band_low=1,
+            omitted_truncated=0,
+            omitted_clock_not_feed=0,
+            omitted_folded_into_cluster=0,
+            omitted_degenerate_text=0,
+            omitted_boilerplate_cluster=0,
+            omitted_no_reason=1,
+            omitted_desk_full=0,
+            omitted_source_cap=0,
+            omitted_cluster_cap=0,
+            omitted_subject_cap=0,
+            omitted_block_full=0,
             cutoff_score=None,
             best_uncapped_omitted_score=None,
             capped_above_cutoff_count=0,
@@ -764,8 +836,8 @@ def test_stage_assemble_writes_selected_top_stories_parquet_and_skips_zero_lead_
     assert (
         top_stories.record(
             empty_state,
-            day,
-            digest_json,
+            blackout_day,
+            blackout_json,
             selection=zero_selection,
             ui=committed.app.ui,
             placement=committed.app.placement,
@@ -788,6 +860,69 @@ def test_stage_assemble_writes_selected_top_stories_parquet_and_skips_zero_lead_
     assert not ledger.raw_root(
         empty_state, LedgerName.TOP_STORIES_SELECTED_TOP_STORIES
     ).exists()
+
+    blackout_run_path = top_stories.record_selection_run(
+        empty_state,
+        blackout_day,
+        blackout_json,
+        selection=zero_selection,
+        ui=committed.app.ui,
+        placement=committed.app.placement,
+        identity=identity,
+    )
+    assert blackout_run_path is not None and blackout_run_path.is_file()
+    (blackout_run,) = ledger.load([blackout_run_path], model=SelectionRunRow)
+    assert blackout_run.selection_mode == "api"
+    assert blackout_run.items_in == 3
+    assert blackout_run.eligible_items == 2
+    assert blackout_run.candidate_count == 1
+    assert blackout_run.selected_count == 0
+    assert blackout_run.under_leading_min is True
+    assert blackout_run.omitted_band_low == 1
+    assert blackout_run.omitted_no_reason == 1
+    assert blackout_run.cutoff_score is None
+    assert blackout_run.digest_sha256 == derive_text_digest(blackout_json)
+
+    legacy_state = tmp_path / "legacy-state"
+    legacy_items = [
+        day.items[0].model_copy(update={"published_at": "2026-12-04T22:00:00Z"}),
+        day.items[1],
+        day.items[2],
+    ]
+    legacy_leads = [
+        day.leads[0].model_copy(update={"reason": "Nvidia is on our watchlist."}),
+        day.leads[1].model_copy(update={"reason": "The lead story on our World desk."}),
+        day.leads[2].model_copy(
+            update={"reason": "The same report reached us through two of our feeds."}
+        ),
+    ]
+    legacy_day = day.model_copy(update={"items": legacy_items, "leads": legacy_leads})
+    legacy_json = legacy_day.to_json()
+    legacy_run_path = top_stories.record_selection_run(
+        legacy_state,
+        legacy_day,
+        legacy_json,
+        selection=None,
+        ui=committed.app.ui,
+        placement=committed.app.placement,
+        identity=identity,
+    )
+    assert legacy_run_path is not None and legacy_run_path.is_file()
+    (legacy_run,) = ledger.load([legacy_run_path], model=SelectionRunRow)
+    assert legacy_run.selection_mode == "fallback-legacy"
+    assert legacy_run.algorithm == top_stories.LEGACY_TOP_STORIES_ALGORITHM
+    assert legacy_run.items_in == 3
+    assert legacy_run.selected_count == 3
+    assert legacy_run.real_reason_count == 2
+    assert legacy_run.from_yesterday_count == 1
+    assert legacy_run.under_leading_min is False
+    assert legacy_run.eligible_items is None
+    assert legacy_run.candidate_count is None
+    assert legacy_run.omitted_band_low is None
+    assert legacy_run.omitted_desk_full is None
+    assert legacy_run.cutoff_score is None
+    assert legacy_run.capped_above_cutoff_count is None
+    assert legacy_run.digest_sha256 == derive_text_digest(legacy_json)
 
 
 def test_selected_top_stories_settlement_preserves_runs_and_avoids_ghost_positions(
