@@ -450,6 +450,16 @@ def stage_assemble(
             identity=identity,
             reuse_draft=not regenerate_only,
         )
+        top_stories.record_selection_run(
+            common.STATE_ROOT,
+            day,
+            digest_json,
+            selection=top_stories_selection,
+            ui=settings.app.ui,
+            placement=settings.app.placement,
+            identity=identity,
+            reuse_draft=not regenerate_only,
+        )
 
     # Each format has its own writer. In particular, a grid decision must never
     # be parsed as VisualData by the chart writer. Both run before inventory

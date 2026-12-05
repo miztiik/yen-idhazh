@@ -273,6 +273,7 @@ def request_for(
     mutable: tuple[str, ...] = (INVENTORY,)
     grouping_mutable: tuple[str, ...] = ()
     top_stories_mutable: tuple[str, ...] = ()
+    selection_run_mutable: tuple[str, ...] = ()
     if job is ServerJob.ASSEMBLE:
         from idhazh.path_classes import DERIVED
         from utilities import digest_assemble
@@ -309,12 +310,25 @@ def request_for(
                 del hashes[selected_top_stories]
             else:
                 top_stories_mutable = (selected_top_stories,)
+        selection_run = digest_assemble.selection_run_candidate(repo, date, identity, hashes)
+        if selection_run is not None:
+            previous = git.entry(source, selection_run)
+            if previous is not None:
+                previous_hash = hashlib.sha256(git.blob(previous.oid, fetches=True)).hexdigest()
+                if previous_hash != hashes[selection_run]:
+                    raise IntegrityError(
+                        "top stories run observation would replace committed raw evidence",
+                        (selection_run,),
+                    )
+                del hashes[selection_run]
+            else:
+                selection_run_mutable = (selection_run,)
     writes = publication_evidence.confirmed(
         git,
         hashes,
         source=source,
         permissions=authority,
-        mutable=(*mutable, *grouping_mutable, *top_stories_mutable),
+        mutable=(*mutable, *grouping_mutable, *top_stories_mutable, *selection_run_mutable),
         code_source=head,
     )
     request = PublicationRequest(
@@ -339,6 +353,7 @@ def request_for(
                 digest_assemble.count_scope(date),
                 digest_assemble.grouping_scope(date),
                 digest_assemble.top_stories_scope(date),
+                digest_assemble.selection_run_scope(date),
             )
         )
         rebuild = digest_assemble.preparation(

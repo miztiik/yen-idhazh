@@ -427,7 +427,7 @@
     {
       "name": "top-stories",
       "lifecycle_status": "active",
-      "description": "Selected front-page Top stories and their scoring signals for each assembled UTC digest.",
+      "description": "Selected front-page Top stories and per-run selection funnel, recall, refusal and boundary metrics for each assembled UTC digest.",
       "onboarded": "2026-12-05",
       "ledgers": [
         {
@@ -435,6 +435,13 @@
           "publish_to_data_explorer": true,
           "grain": "raw-and-compact",
           "prefix": ["top-stories", "selected-top-stories"],
+          "suffix": null
+        },
+        {
+          "name": "selection-runs",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["top-stories", "selection-runs"],
           "suffix": null
         }
       ]

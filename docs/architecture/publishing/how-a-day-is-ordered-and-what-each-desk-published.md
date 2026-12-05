@@ -57,14 +57,16 @@ day's placed items, cluster signals from `assemble.group_same_story`, active
 watchlist entries and selection policy to the local TypeScript service
 (`services/top-stories`, bound to `listeners.assembly` in
 `config/hono-server.json`). Each assemble run that selects leads records one
-`SelectedTopStoryRow` per lead (keyed by `(date, run_id, position)`, with zero
-rows on zero-lead runs and no untrusted prose) under
-`state/raw/top-stories/selected-top-stories/`
-([state-ledgers.md](../contracts/state-ledgers.md)). The selection response
-carries per-lead attribution (`rank_term`, `age_hours`, `primary_subject_id`)
-alongside run-level funnel, multi-outlet recall, closed refusal, overflow, and
-cap-tax boundary stats (`TopStoriesStats`) enforced by both the TypeScript Zod
-schemas and Python client contract. The score is a weighted
+`SelectedTopStoryRow` per lead (keyed by `(date, run_id, position)`, carrying
+scoring terms and per-lead attribution `rank_term`, `age_hours`, and
+`primary_subject_id`, with zero rows on zero-lead runs and no untrusted prose)
+under `state/raw/top-stories/selected-top-stories/`, and every assemble run
+records one `SelectionRunRow` (keyed by `(date, run_id)`, carrying funnel,
+multi-outlet recall, closed refusal, overflow, and cap-tax boundary metrics on
+API runs, or always-known counts with null API fields on `fallback-legacy`
+runs) under `state/raw/top-stories/selection-runs/`
+([state-ledgers.md](../contracts/state-ledgers.md)). Both shapes are enforced by
+the TypeScript Zod schemas and Python contracts. The score is a weighted
 sum of what the story is worth, multiplied by what its age has done to that.
 
 Assemble reads the multi-outlet floor, weight, cap, and minimum summary length
