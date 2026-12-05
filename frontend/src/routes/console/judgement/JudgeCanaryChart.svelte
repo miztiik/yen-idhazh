@@ -43,7 +43,7 @@
 	const inspectedAt = $derived(inspected === null ? -1 : calendar.indexOf(inspected.date));
 	const drawing = $derived(judgeCanaryTimeline(days, box, chart.tick_density));
 	const samples = $derived(drawing.timelines.map((timeline) => timeline.columns.flatMap((column, index) =>
-		column.point === null ? [] : [{ ...column.point, x: column.x, date: column.date, index }])));
+		column.point === null ? [] : [{ ...column.point, date: column.date, index }])));
 	const marks = $derived(readoutMarks(drawing.centers));
 	const number = $derived(numberFormatter(chart.number_format));
 	const exact = (n: number) => number(n, { exact: true });
@@ -111,7 +111,8 @@
 			</div>
 			<div class="timelines">
 				{#each drawing.timelines as timeline, category (timeline.expected)}
-					{@const active = inspected?.expected === timeline.expected && inspectedAt >= 0 ? inspectedAt : picked}
+					{@const active = inspected?.expected === timeline.expected && inspectedAt >= 0 ? inspectedAt : null}
+					{@const shown = active ?? picked}
 					{@const chartName = `${name}-${timeline.expected.toLowerCase()}`}
 					<section class="timeline" aria-labelledby={`${chartName}-title`}>
 						<h4 id={`${chartName}-title`}>{timeline.label} <span>({timeline.expected})</span></h4>
@@ -120,12 +121,13 @@
 							font-size={box.labels.fontSize} role="img" aria-labelledby={`${chartName}-title`}
 							aria-describedby="judge-canary-guide" tabindex="0"
 							data-chart-type="canaryTimeline" data-chart-name={chartName}
-							use:pointerReadout={{ marks, width: box.width, selected: active, onSelect: (index) => inspect(timeline.expected, index),
+							use:pointerReadout={{ marks, width: box.width, selected: active, resting: picked >= 0 ? picked : null,
+								onSelect: (index) => inspect(timeline.expected, index),
 								hover: { name: chartName, readout: byCategory[category] } }}
-							use:columnPick={{ marks, width: box.width, showing: active >= 0 ? active : null,
+							use:columnPick={{ marks, width: box.width, showing: shown >= 0 ? shown : null,
 								onPick: (index) => onPick(calendar[index]) }}>
-							<ChartCrosshair x={timeline.columns[active]?.x} top={box.top} bottom={box.bottom}
-								attributes={active === picked ? { 'data-canary-selection': selected } : undefined} />
+							<ChartCrosshair x={timeline.columns[shown]?.x} top={box.top} bottom={box.bottom}
+								attributes={shown === picked ? { 'data-canary-selection': selected } : undefined} />
 							<text x={box.left - TICK} y={box.top} dy="0.32em" text-anchor="end">100%</text>
 							<text x={box.left - TICK} y={drawing.stripBottom} dy="0.32em" text-anchor="end">0%</text>
 							<line x1={box.left} x2={box.right} y1={drawing.stripBottom} y2={drawing.stripBottom} stroke="var(--chart-grid)" />

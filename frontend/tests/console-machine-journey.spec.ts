@@ -242,7 +242,8 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(context.getByText('Largest measured prompt share', { exact: true })).toBeVisible();
 	await expect(contextPlot.locator('[data-series-line="Slot capacity"]')).toHaveAttribute('stroke-dasharray', '1 3');
 	await expect(contextPlot.locator('[data-series-line="Prompt used (p90)"]')).toHaveAttribute('stroke', 'var(--chart-context-used)');
-	await expect(contextPlot.locator('[data-series-point="Room before reply"]').first()).toHaveAttribute('fill', 'none');
+	await contextPlot.press('End');
+	await expect(contextPlot.locator('[data-series-point="Room before reply"][data-trend-active]')).toHaveAttribute('fill', 'none');
 	await expect(contextReadout).toContainText('Room before reply');
 	await expect(contextReadout).toContainText('Matched prompts');
 	const phases = page.locator('[data-machine-phases]');
@@ -426,6 +427,7 @@ test('Hardware draws newer live item readings without moving the host or run-cou
 	await expect(page.locator('[data-machine-phases]')).toContainText('L3 record unavailable');
 	await expect(page.locator('[data-recording="machine-destroyed"]').filter({ hasText: live })).toHaveCount(0);
 	const tokens = page.locator('[data-panel-query="read-against-written"]');
+	await tokens.locator('svg[data-chart-type="runSeries"]').press('End');
 	await expect(tokens.locator(`[data-run-marker="Read"][data-run-id="${live}-1"]`)).toHaveAttribute('data-run-value', '900');
 	await expect(tokens.locator('[data-readout]')).toContainText('Unassessed: the fixed history contains lost days or unread files.');
 	await expect(tokens.locator('[data-token-warning]')).toHaveCount(0);

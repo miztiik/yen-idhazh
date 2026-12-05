@@ -56,12 +56,12 @@
 		notMeasured: 'No readings in this bin.',
 		resting: geometry.bins.reduce((best, bin, index, bins) => bin.count > bins[best].count ? index : best, 0)
 	}));
-	const marks = $derived(geometry === null ? [] : readoutMarks(geometry.bins.map((bin) => bin.left + bin.width / 2)));
 	const samples = $derived.by(() => {
 		if (geometry === null) return [];
 		const { bins, x, share } = geometry;
 		return bins.map((bin, index) => ({ index, x: x.scale(bin.x1), y: share.scale(bin.share) }));
 	});
+	const marks = $derived(readoutMarks(samples.map(({ x }) => x)));
 </script>
 
 {#if geometry === null}
@@ -80,7 +80,7 @@
 		data-chart-type="distribution"
 		data-chart-name={name}
 		tabindex="0"
-		use:pointerReadout={{ marks, width: box.width, hover: { name, readout }, onSelect: (index) => selected = index }}
+		use:pointerReadout={{ marks, binUpperEdges: true, width: box.width, hover: { name, readout }, onSelect: (index) => selected = index }}
 	>
 		{#each geometry.y.ticks as tick (tick.value)}
 			<line x1={box.left} x2={box.right} y1={tick.at} y2={tick.at} stroke="var(--chart-grid)" />
@@ -146,8 +146,7 @@
 			>
 		{/each}
 		<ChartCrosshair x={selected === null ? null : samples[selected]?.x} top={box.top} bottom={box.bottom} />
-		<TrendDots points={samples} paint="var(--color-text)" active={(sample) => sample.index === selected}
-			attributes={(sample) => ({ 'data-trend-column': sample.index })} />
+		<TrendDots points={samples} paint="var(--color-text)" active={(sample) => sample.index === selected} />
 	</svg>
 	{#if readout !== null}
 		{@const at = selected ?? readout.resting}

@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-05
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -89,7 +89,7 @@ which shape a panel reaches for is
   integer axis bounds and ticks (`0, 1`, never fractional steps).
   Summary prompt use, room and slot capacity keep one token scale even when
   their ranges differ more: equality and zero room have meaning only on the
-  shared axis. Points and the exact readout keep small readings visible.
+  shared axis. The inspection marks and exact readout keep small readings visible.
 - **A panel may carry a shape switch or a grain switch where ONE builder call
   returns every shape it offers.** Never two calls, never a second fetch. That is
   what preserves the reason behind the no-re-shaping rule - two derivations that
@@ -283,13 +283,18 @@ column - four series or one - and the rules are not negotiable per chart:
  selection behavior. Its card title already identifies the marks, so it
  prints no colour key. At a glance uses this presentation; multi-series
  readouts keep their own heading line and keys.
-- **Visible dots at rest; an outline and vertical crosshair on inspection.**
- A measured line has a dot at every recorded reading. Connect adjacent
- readings, never across a missing slot. Threshold and settings lines are
- references, not samples, and carry no dots. The same column owns the
- crosshair, point outlines and readout on hover, keyboard or completed tap.
- A missing column can be inspected without drawing a dot. An inspected
- cumulative curve marks the selected bin's upper edge, not its synthetic start.
+- **Lines at rest; outlined dots and one vertical guide on inspection.**
+ Repeated dots compete with the trend, especially in a dense window. Connect
+ adjacent readings, never across a missing slot. Keep a dot at rest when no
+ segment carries the reading or when the dot itself carries a fact, such as a
+ measured zero on a log scale or an incomplete reply. Point-only plots keep
+ their marks. Threshold and settings lines are references and carry no sample
+ dots. Hover, keyboard and completed tap select the same column without
+ requiring a hit on a dot. Show its measured points in their series colours and
+ keep coincident values at their true coordinates. The standing readout lists
+ every series and does not activate a dot on its own. Missing readings get no
+ dot. An inspected cumulative curve marks the containing bin's upper edge,
+ never its synthetic start.
 - **Reachable by keyboard.** Left and Right step, Home and End jump, Escape
  returns to rest. **A tooltip is never the only place a value appears**: a
  tooltip needs a hover, and a hover is not a thing a thumb can do.

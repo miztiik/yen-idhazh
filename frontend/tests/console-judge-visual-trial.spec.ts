@@ -193,9 +193,9 @@ test('canary lines curve within a set, keep incomplete days visible, and never b
 	const box = frame(520, 108);
 	const plot = judgeCanaryTimeline(judgeCanaryDays(days, readings), box, 6);
 	const [same, unclear, different] = plot.timelines;
-	expect(same.columns[2].point).toEqual({ y: box.top, incomplete: false });
-	expect(unclear.columns[2].point).toEqual({ y: plot.stripBottom, incomplete: false });
-	expect(different.columns[2].point).toEqual({ y: box.top, incomplete: false });
+	expect(same.columns[2].point).toMatchObject({ y: box.top, incomplete: false, alone: false });
+	expect(unclear.columns[2].point).toMatchObject({ y: plot.stripBottom, incomplete: false, alone: true });
+	expect(different.columns[2].point).toMatchObject({ y: box.top, incomplete: false, alone: true });
 	expect([same, unclear, different].map(({ columns }) => columns[2].segments.map(({ band }) => band)))
 		.toEqual([['YES'], ['NO'], ['NO']]);
 	const segments = same.columns[3].segments;
@@ -204,8 +204,8 @@ test('canary lines curve within a set, keep incomplete days visible, and never b
 		.toEqual([['YES', 0.25], ['UNCLEAR', 0.5], ['NO', 0.25]]);
 	expect(same.columns[3].point?.y).toBeCloseTo(plot.stripBottom - (plot.stripBottom - box.top) * 0.25);
 	expect(same.columns[5]).toMatchObject({ point: null, segments: [] });
-	expect(same.columns[6]).toMatchObject({ point: { y: plot.stripBottom, incomplete: true }, segments: [{ band: 'invalid' }] });
-	expect(same.columns[8].point?.y).toBe(box.top);
+	expect(same.columns[6]).toMatchObject({ point: { y: plot.stripBottom, incomplete: true, alone: true }, segments: [{ band: 'invalid' }] });
+	expect(same.columns[8].point).toMatchObject({ y: box.top, alone: true });
 	expect(same.path.match(/[MCL]/g)).toEqual(['M', 'L', 'M', 'C', 'C']);
 	expect(plot.changes).toEqual([{ date: days[2], x: (same.columns[1].x + same.columns[2].x) / 2 }]);
 });

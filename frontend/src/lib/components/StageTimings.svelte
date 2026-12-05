@@ -67,7 +67,7 @@
 	import { pointerReadout, readoutMarks, readoutOf } from '$lib/charts/readout';
 	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
 	import TrendDots from '$lib/charts/TrendDots.svelte';
-	import { measuredTrendPath, type TrendPoint } from '$lib/charts/measured-trend';
+	import { measuredTrendPath, measuredTrendPoints, type TrendPoint } from '$lib/charts/measured-trend';
 	import ChartReadout from './ChartReadout.svelte';
 	import { countDays, nameSpan } from '$lib/console/span-words';
 	import { shortDate } from '$lib/format';
@@ -248,7 +248,7 @@
 			});
 			return {
 				stage, path: measuredTrendPath(slots),
-				marks: slots.flatMap((point) => point ?? []), zeros: zeros(stage.key)
+				marks: measuredTrendPoints(slots), zeros: zeros(stage.key)
 			};
 		})
 	);
@@ -531,7 +531,7 @@
 				{#each traces as trace (trace.stage.key)}
 					<TrendDots points={trace.marks} paint={trace.stage.colour} active={(mark) => mark.x === guide}
 						attributes={() => ({ 'data-stage-mark': trace.stage.label })} />
-					<TrendDots points={trace.zeros} paint={trace.stage.colour} open active={(mark) => mark.x === guide}
+					<TrendDots points={trace.zeros} paint={trace.stage.colour} open keepAtRest active={(mark) => mark.x === guide}
 						attributes={() => ({ 'data-stage-zero': trace.stage.label })} />
 				{/each}
 

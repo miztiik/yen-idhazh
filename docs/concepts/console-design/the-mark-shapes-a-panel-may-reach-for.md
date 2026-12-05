@@ -58,7 +58,9 @@ with the same number of draws. Zoom keeps a single linear score scale and names 
 omitted draws; it does not change the denominator. The [Judgement panel](../../architecture/publishing/console.md#judgement-draws-the-nightly-judge-record)
 owns its provenance markers and availability states.
 
-`runSeries` draws a dot for each recorded reading and connects adjacent runs.
+`runSeries` connects adjacent measured runs and follows the
+[shared inspection rules](the-rules-every-console-chart-obeys.md#a-chart-with-a-shared-column-prints-every-series-together-in-a-fixed-strip)
+for sample dots.
 Null draws no mark and breaks the line; zero is a real reading. `keepUnmeasured`
 keeps known run columns and readouts even when all values are null, with no
 value ticks or marks. Position in the sequence does not measure time between

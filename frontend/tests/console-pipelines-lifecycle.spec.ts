@@ -305,6 +305,16 @@ test.describe('queue wait history', () => {
 			// Only the two adjacent measured runs connect. Neither edge of the gap does.
 			expect(path.match(/[LC]/g)).toHaveLength(1);
 		}
+		await expect(plot.locator('[data-trend-dot]')).toHaveCount(3);
+		await expect(plot.locator(`[data-run-marker][data-run-id="${latest}"]`)).toHaveCount(3);
+		await expect(plot.locator('[data-trend-active]')).toHaveCount(0);
+		const box = await plot.boundingBox();
+		const lastColumn = { x: box!.width - 2, y: 10 };
+		await plot.hover({ position: lastColumn });
+		await expect(plot.locator('[data-trend-active]')).toHaveCount(3);
+		await expect(page.locator('[data-chart-tooltip]')).toContainText('300 s');
+		await page.mouse.move(1, 1);
+		await expect(plot.locator('[data-trend-active]')).toHaveCount(0);
 		await plot.press('Home');
 		await expect(inspector).toHaveAttribute('data-queue-wait-run', `${earlier}-1`);
 		await expect(plot.locator('[data-trend-active]')).toHaveCount(3);
@@ -322,9 +332,10 @@ test.describe('queue wait history', () => {
 		await expect(plot.locator('[data-chart-crosshair]')).toHaveCount(1);
 		await expect(plot.locator('[data-trend-active]')).toHaveCount(0);
 
-		await plot.locator(`[data-run-marker="Longest recorded wait"][data-run-id="${latest}"]`).tap();
+		await plot.tap({ position: lastColumn });
 		await expect(inspector).toHaveAttribute('data-queue-wait-run', latest);
 		await expect(plot.locator('[data-trend-active]')).toHaveCount(3);
+		await expect(page.locator('[data-chart-tooltip]')).toHaveCount(0);
 		await expect(readout.locator('[data-readout-row="Wait coverage"]')).toContainText('4 of 5 articles measured');
 		await expect(readout.locator('[data-readout-row^="Median"]')).toContainText('3 s');
 		await expect(readout.locator('[data-readout-row^="95th percentile"]')).toContainText('255.6 s');
