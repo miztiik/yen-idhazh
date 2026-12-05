@@ -114,7 +114,7 @@ without fictitious bars; settled record frames use the shared words:
 "Nothing recorded," "Not published yet" and "Did not arrive." A successful empty
 record is not a publication absence or a failed request.
 
-Changing the preset asks that range. Refresh telemetry starts a fresh read
+Changing the preset asks that range. Full telemetry refresh starts a fresh read
 session at the same preset; it does not refresh the build-time feed record or
 source decisions. Retry re-asks failed slices and retains successful answers.
 The shared disclosure names only served spans and the live snapshot time;

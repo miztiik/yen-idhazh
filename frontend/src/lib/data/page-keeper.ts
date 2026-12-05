@@ -124,10 +124,15 @@ function forget<T>(held: Map<string, T>, key: string, value: T): void {
 }
 
 /** A keeper that reads through `source` and registers with the engine `openEngine` starts. */
-export function pageKeeper(source: ByteSource, openEngine: EngineOpener, catalog: LedgerCatalog): PageKeeper {
-	const indexes = new Map<string, Promise<Uint8Array | null>>();
+interface RenewableIndexes extends PageKeeper {
+	/** Start another inventory read without dropping registered data or changing in-flight reads. */
+	freshIndexes(): RenewableIndexes;
+}
+
+export function pageKeeper(source: ByteSource, openEngine: EngineOpener, catalog: LedgerCatalog): RenewableIndexes {
 	/** Data files in flight, files that were not there, and bytes waiting for the engine. */
 	const arrivals = new Map<string, Promise<Arrival>>();
+	const absent = new Set<string>();
 	/** The name the engine holds each registered file under, and each registration in flight. */
 	const names = new Map<string, Promise<Registration>>();
 	/** Whole files the engine keeps for this page, by key. */
@@ -136,13 +141,25 @@ export function pageKeeper(source: ByteSource, openEngine: EngineOpener, catalog
 	const told = new Set<string>();
 	let registeredWith: QueryEngine | null = null;
 
-	function index(path: string): Promise<Uint8Array | null> {
-		const kept = indexes.get(path);
-		if (kept !== undefined) return kept;
-		const asked = source.index(path);
-		indexes.set(path, asked);
-		asked.catch(() => forget(indexes, path, asked));
-		return asked;
+	function freshIndexes(): RenewableIndexes {
+		for (const key of absent) arrivals.delete(key);
+		absent.clear();
+		const indexes = new Map<string, Promise<Uint8Array | null>>();
+		return {
+			catalog, hold, heldBytes, warn, freshIndexes,
+			index(path) {
+				const kept = indexes.get(path);
+				if (kept !== undefined) return kept;
+				const asked = source.index(path);
+				indexes.set(path, asked);
+				asked.catch(() => forget(indexes, path, asked));
+				return asked;
+			},
+			release() {
+				indexes.clear();
+				return release();
+			}
+		};
 	}
 
 	function arrive(file: WantedFile, key: string): Promise<Arrival> {
@@ -158,7 +175,10 @@ export function pageKeeper(source: ByteSource, openEngine: EngineOpener, catalog
 		);
 		arrivals.set(key, arriving);
 		void arriving.then((arrival) => {
-			if ('reason' in arrival && arrival.reason !== 'absent') forget(arrivals, key, arriving);
+			if (!('reason' in arrival)) return;
+			if (arrival.reason === 'absent') {
+				if (arrivals.get(key) === arriving) absent.add(key);
+			} else forget(arrivals, key, arriving);
 		});
 		return arriving;
 	}
@@ -300,8 +320,8 @@ export function pageKeeper(source: ByteSource, openEngine: EngineOpener, catalog
 
 	async function release(): Promise<void> {
 		const settled = await Promise.allSettled([...names.values()]);
-		indexes.clear();
 		arrivals.clear();
+		absent.clear();
 		names.clear();
 		heldLengths.clear();
 		const held = settled.flatMap((one) => (one.status === 'fulfilled' && 'name' in one.value ? [one.value.name] : []));
@@ -320,5 +340,5 @@ export function pageKeeper(source: ByteSource, openEngine: EngineOpener, catalog
 		console.warn(line);
 	}
 
-	return { catalog, index, hold, release, heldBytes, warn };
+	return freshIndexes();
 }

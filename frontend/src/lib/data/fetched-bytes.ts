@@ -66,6 +66,17 @@ export function compactBytes(prefix: string, fetcher: Fetcher): ByteSource {
 	return { index: source.index, data: source.data };
 }
 
+/** An empty archive fixture disables live reads unless it supplies its own live source. */
+export function liveBaseUrl(): string {
+	const globals = globalThis as typeof globalThis & {
+		__ARCHIVE_BASE_URL__?: unknown;
+		__LIVE_BASE_URL__?: unknown;
+	};
+	if (typeof globals.__LIVE_BASE_URL__ === 'string') return globals.__LIVE_BASE_URL__;
+	if (globals.__ARCHIVE_BASE_URL__ === '') return '';
+	return typeof __LIVE_BASE_URL__ === 'string' ? __LIVE_BASE_URL__ : '';
+}
+
 /** A live telemetry snapshot source under `<prefix>/state/live/`, always uncached and never handed to the engine. */
 export function liveBytes(prefix: string, fetcher: Fetcher): ByteSource {
 	const root = `${prefix.replace(/\/+$/, '')}/state/live/`;

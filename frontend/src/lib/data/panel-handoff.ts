@@ -4,7 +4,7 @@ import { preflight, readIndexes } from './ask-reader';
 import { COMPACT_PERIODS } from './compact-index';
 import { readReach, type LedgerReach } from './ledger-reach';
 import { explainLiveRefusal } from './live-index';
-import { readLiveIndexFrom, wantedLiveFile } from './live-overlay';
+import { hasLiveLedger, readLiveIndexFrom, wantedLiveFile } from './live-overlay';
 import type { PageKeeper, WantedFile } from './page-keeper';
 import { siteKeepsFrom } from './site-window';
 import { appendSpan, compactDays, dayWasLost, firstNamed, newestHeld, newestNamed, shiftDay } from './slice';
@@ -33,6 +33,7 @@ export type PanelSpanPlan = {
 
 interface PanelSources {
 	live?: PageKeeper;
+	retryLive?: () => void;
 	archive?: () => Promise<PageKeeper>;
 	maxTailDays: number;
 	maxFiles: number;
@@ -110,11 +111,7 @@ export function panelHandoff(stagedKeeper: PageKeeper, sources: PanelSources): {
 	slice(ledger: LedgerName, options: SliceOptions): Promise<SliceResult>;
 	tokenDeviations(from: DateStamp, to: DateStamp, options: TokenDeviationOptions): Promise<SliceResult>;
 } {
-	const { live: liveKeeper, archive: openArchive, maxTailDays, maxFiles, maxBytes } = sources;
-	function eligible(ledger: LedgerName): boolean {
-		const entry = stagedKeeper.catalog.get(ledger);
-		return liveKeeper !== undefined && entry?.grain === 'raw-and-compact' && entry.publish_to_data_explorer;
-	}
+	const { live: liveKeeper, retryLive, archive: openArchive, maxTailDays, maxFiles, maxBytes } = sources;
 
 	async function resolve(ledger: LedgerName, live: PageKeeper): Promise<{
 		reach: LedgerReach; span(request: DaySpan): PanelSpanPlan;
@@ -173,6 +170,7 @@ export function panelHandoff(stagedKeeper: PageKeeper, sources: PanelSources): {
 			warn('live', explainLiveRefusal(reading.refused));
 			blocked = { source: 'live', reason: 'index-unavailable' };
 		}
+		if (blocked !== undefined) retryLive?.();
 
 		const packedThrough = latest(staged.through, archive?.through);
 		const liveDays = blocked !== undefined ? [] : (record?.days ?? []).filter(
@@ -271,15 +269,22 @@ export function panelHandoff(stagedKeeper: PageKeeper, sources: PanelSources): {
 	}
 
 	async function slice(ledger: LedgerName, options: SliceOptions, tokenHistory?: TokenDeviationOptions) {
-		if (liveKeeper === undefined || !eligible(ledger)) return readSlice(stagedKeeper, ledger, options, tokenHistory);
+		if (liveKeeper === undefined || !hasLiveLedger(stagedKeeper.catalog, ledger)) return readSlice(stagedKeeper, ledger, options, tokenHistory);
 		const request = checkedRequest(options);
 		const handoff = await resolve(ledger, liveKeeper);
-		return readPanelSlice(stagedKeeper, ledger, request, handoff.span(request), tokenHistory);
+		const plan = handoff.span(request);
+		const answer = await readPanelSlice(stagedKeeper, ledger, request, plan, tokenHistory);
+		if (answer.coverage?.issues.some(({ source, reason }) =>
+			source !== 'staged' && (reason === 'file-missing' || reason === 'file-unreadable')) ||
+			(answer.state === 'unreachable' && answer.coverage === undefined && plan.files.some(({ source }) => source === 'live'))) {
+			retryLive?.();
+		}
+		return answer;
 	}
 
 	return {
 		async reach(ledger) {
-			if (liveKeeper === undefined || !eligible(ledger)) return readReach(stagedKeeper, ledger);
+			if (liveKeeper === undefined || !hasLiveLedger(stagedKeeper.catalog, ledger)) return readReach(stagedKeeper, ledger);
 			return (await resolve(ledger, liveKeeper)).reach;
 		},
 		slice: (ledger, options) => slice(ledger, options),

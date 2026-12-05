@@ -5,7 +5,13 @@ import { liveDataVersion, readLiveIndex, type LiveDayEntry, type LiveIndexReadin
 import type { PageKeeper, WantedFile } from './page-keeper';
 import type { DateStamp, LedgerName } from './slice-shapes';
 
-const LIVE_INDEX_FILE = 'index.json';
+export const LIVE_INDEX_FILE = 'index.json';
+const readings = new WeakMap<Uint8Array, LiveIndexReading>();
+
+export function hasLiveLedger(catalog: LedgerCatalog, ledger: LedgerName): boolean {
+	const entry = catalog.get(ledger);
+	return entry?.grain === 'raw-and-compact' && entry.publish_to_data_explorer;
+}
 
 /** Where one live daily Parquet file sits under `<prefix>/state/live/`. */
 export function liveDataPath(catalog: LedgerCatalog, ledger: LedgerName, covers: DateStamp): string {
@@ -36,12 +42,19 @@ export async function readLiveIndexFrom(keeper: PageKeeper): Promise<LiveIndexRe
 		const detail = error instanceof Error ? error.message : String(error);
 		return { refused: { reason: 'unreadable', detail: `it could not be fetched (${detail})` } };
 	}
-	if (bytes === null) return null;
+	return bytes === null ? null : readLiveIndexBytes(bytes);
+}
+
+export function readLiveIndexBytes(bytes: Uint8Array): LiveIndexReading {
+	const kept = readings.get(bytes);
+	if (kept !== undefined) return kept;
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(new TextDecoder().decode(bytes));
 	} catch {
 		return { refused: { reason: 'unreadable', detail: 'it is not JSON' } };
 	}
-	return readLiveIndex(parsed);
+	const reading = readLiveIndex(parsed);
+	readings.set(bytes, reading);
+	return reading;
 }

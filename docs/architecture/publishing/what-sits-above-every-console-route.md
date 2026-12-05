@@ -82,7 +82,22 @@ latest run. The live snapshot's generation time appears only if it served
 dates. The digest pipeline's report timestamp is not a site build time or a
 measure of chart coverage; the disclosure does not present it as either.
 
-`Refresh telemetry` starts a fresh browser reader for the active chart route.
+`Refresh live telemetry` reads the live index once when live telemetry is
+configured. The same index leaves the displayed readings and their files
+alone. A changed index replaces the live snapshot as a whole, fetching only
+the live files the open panels need. A same-named file can change without a
+new timestamp; the digest already in the index makes that a different index.
+The packed reader keeps its registered files. The next live read checks the
+archive indexes again so a day newly packed there takes precedence.
+
+An absent or empty live index leaves packed data visible. A refused or failed
+index leaves previous readings in place with a freshness warning. If a live
+file fails or does not match the index, verified files still answer and the
+panel names the gap. The next live refresh can retry even if the index is
+unchanged.
+
+`Refresh all telemetry` (`Refresh telemetry` when live reads are disabled)
+starts a fresh browser reader for the active chart route.
 It keeps the selected preset and the existing build-time data. Both successful
 and failed reads are forgotten; outstanding answers from the retired reader
 cannot replace new ones. The reader releases its files when outstanding work

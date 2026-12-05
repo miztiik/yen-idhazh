@@ -276,6 +276,7 @@ test('live Operations reports use execution days without making a pack receipt',
 		covers: earlier, rows: [{ ...gardenerReport(earlier), stopped_because: 'exhausted', fault: null }]
 	}]);
 	const stagedPack = await readFile(join(root, 'compact', ...pathFor('gardener', earlier).split('/')));
+	let packedReads = 0;
 	await page.route((url) => url.pathname.includes('/state/compact/'), (route) => {
 		const relative = new URL(route.request().url()).pathname.split('/state/compact/')[1];
 		const indexed = /^(.*)\/index\/(daily|monthly|yearly)\.json$/.exec(relative);
@@ -286,7 +287,10 @@ test('live Operations reports use execution days without making a pack receipt',
 				? [{ covers: earlier, rows: 1, bytes: stagedPack.length }] : [];
 			return route.fulfill({ json: compactIndex(ledger, period, entries) });
 		}
-		if (relative === pathFor('gardener', earlier)) return servePack(route, stagedPack);
+		if (relative === pathFor('gardener', earlier)) {
+			packedReads++;
+			return servePack(route, stagedPack);
+		}
 		return route.fallback();
 	});
 
@@ -296,10 +300,15 @@ test('live Operations reports use execution days without making a pack receipt',
 	});
 	const failedPath = `council-run-records/${dayPath(DAY)}`;
 	const liveAttempts: string[] = [];
+	let indexReads = 0;
+	let indexUnreadable = false;
 	let councilAvailable = false;
 	await page.route('**/operations-fixture/state/live/**', (route) => {
 		const relative = new URL(route.request().url()).pathname.split('/state/live/')[1];
-		if (relative === 'index.json') return route.fulfill({ json: manifest });
+		if (relative === 'index.json') {
+			indexReads++;
+			return indexUnreadable ? route.fulfill({ body: 'not JSON' }) : route.fulfill({ json: manifest });
+		}
 		liveAttempts.push(relative);
 		if (relative === failedPath && !councilAvailable) return route.fulfill({ status: 503 });
 		const bytes = liveFiles.get(relative);
@@ -362,4 +371,52 @@ test('live Operations reports use execution days without making a pack receipt',
 	expect(liveAttempts.slice(before)).toEqual([failedPath]);
 	await expect(gardener.locator('[data-tile-state="deferred"]')).toBeVisible();
 	await expect(gardener.locator('[data-tile-state="written"]')).toHaveCount(0);
+
+	const refresh = sources.getByRole('button', { name: 'Refresh live telemetry', exact: true });
+	async function refreshLive() {
+		const previous = indexReads;
+		await refresh.click();
+		await expect(refresh).toBeEnabled();
+		expect(indexReads - previous).toBe(1);
+	}
+	const packedBeforeRefresh = packedReads;
+	await refreshLive(); // Clear the prior degraded snapshot.
+	const warm = liveAttempts.length;
+	const chart = await council.elementHandle();
+	await refreshLive();
+	await expect(sources.locator('[data-live-refresh-status]')).toHaveText('Live snapshot unchanged. Readings were not reloaded.');
+	expect(liveAttempts).toHaveLength(warm);
+	expect(await council.evaluate((element, original) => element === original, chart)).toBe(true);
+	await chart.dispose();
+
+	indexUnreadable = true;
+	await refreshLive();
+	await expect(sources.getByRole('status')).toContainText('Previous readings may be out of date.');
+	await expect(council.locator('[data-tile-state="reported"]')).toHaveCount(2);
+	expect(liveAttempts).toHaveLength(warm);
+	indexUnreadable = false;
+
+	await buildRows(root, 'council-run-records', [{ covers: DAY, rows: [
+		{ ...councilPrepare(DAY), evaluation_step: 'combine_judge_results', outcome: 'failed' }
+	] }]);
+	const replacement = await readFile(join(root, 'compact', ...pathFor('council-run-records').split('/')));
+	const previous = manifest.ledgers['council-run-records'].days.find(({ covers }) => covers === DAY)!;
+	previous.file_sha256 = createHash('sha256').update(replacement).digest('hex');
+	previous.bytes = replacement.length;
+
+	const wrongVersion = Buffer.from(replacement);
+	wrongVersion[0] ^= 1;
+	liveFiles.set(failedPath, wrongVersion);
+	const refusal = page.waitForEvent('console', (message) => message.type() === 'warning' &&
+		message.text().includes('does not match its published SHA-256'));
+	await refreshLive();
+	await refusal;
+	await expect(sources.locator('[data-source-status]')).toContainText(gap);
+	await expect(gardener.locator('[data-tile-state="deferred"]')).toBeVisible();
+	expect(new Set(liveAttempts.slice(warm))).toEqual(new Set(liveFiles.keys()));
+	liveFiles.set(failedPath, replacement);
+	await refreshLive();
+	await expect(council.locator('[data-tile-state="failed"]')).toHaveCount(2);
+	await expect(sources.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
+	expect(packedReads).toBe(packedBeforeRefresh);
 });

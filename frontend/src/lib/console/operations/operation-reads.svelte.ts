@@ -48,6 +48,7 @@ export function useOperationReads(request: CompactWriteRequest) {
 	let retryingPacks = $state(false);
 	let mounted = $state(false);
 	const telemetryGeneration = useTelemetryGeneration();
+	const packedGeneration = useTelemetryGeneration(false);
 	const tracks: PackTracks = $derived(Object.fromEntries(COMPACT_PERIODS.flatMap((period) => {
 		const reading = packs[period];
 		return reading ? [[period, reading.track] as const] : [];
@@ -61,11 +62,11 @@ export function useOperationReads(request: CompactWriteRequest) {
 	const busy = $derived(answers.includes('pending'));
 
 	function readReport(query: ReportQuery, publish: (next: OperationReading) => void) {
-		const session = readSession();
+		const session = readSession(query.ledger);
 		publish(pending);
 		async function read(): Promise<OperationReading | null> {
 			const reach = await routeReach([query.ledger]);
-			if (!mounted || session !== readSession()) return null;
+			if (!mounted || session !== readSession(query.ledger)) return null;
 			const requestRange = rangeFor(query, request.days, reach, request.presets);
 			if ('from' in requestRange) {
 				const held = heldSlice(query, requestRange);
@@ -74,9 +75,9 @@ export function useOperationReads(request: CompactWriteRequest) {
 			return { range: null, answer: requestRange };
 		}
 		void read().then((reading) => {
-			if (reading !== null && mounted && session === readSession()) publish(reading);
+			if (reading !== null && mounted && session === readSession(query.ledger)) publish(reading);
 		}, (error: unknown) => {
-			if (!mounted || session !== readSession()) return;
+			if (!mounted || session !== readSession(query.ledger)) return;
 			console.warn(`[operations] The ${query.ledger} record could not be read.`, error);
 			publish({ range: null, answer: { state: 'unreachable' } });
 		});
@@ -128,8 +129,11 @@ export function useOperationReads(request: CompactWriteRequest) {
 			readLiveTelemetry();
 			readCouncil();
 			readGardener();
-			readPacks(COMPACT_PERIODS);
 		});
+	});
+	$effect(() => {
+		packedGeneration();
+		if (mounted) untrack(() => readPacks(COMPACT_PERIODS));
 	});
 
 	return {
