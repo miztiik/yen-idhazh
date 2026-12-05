@@ -16,11 +16,13 @@ test('pipeline APIs select the native gate and all named module dependants', () 
 		'services/host-probes/src/api/serve-machine-apis.ts',
 		'services/host-fingerprints/src/api/server.ts', 'services/host-probes/src/api/server.ts',
 		'services/top-stories/src/serve-top-stories-api.ts',
-		'config/hono-server.json', 'config/top-stories.json', '.github/workflows/feed-ingest-plan-test.yml']) {
+		'services/model-guardrails/scripts/serve-guardrails-api.ts',
+		'config/hono-server.json', 'config/top-stories.json', 'config/model-guardrails-canaries.json',
+		'.github/workflows/feed-ingest-plan-test.yml']) {
 		for (const separator of ['/', '\\']) {
 			const selected = selectPaths([path.replaceAll('/', separator)]);
 			assert.deepEqual(selected.groups, ['backend']);
-			assert.match(selected.reasons[0].reason, /composition, planner, fingerprints, probes and top-stories/);
+			assert.match(selected.reasons[0].reason, /composition, planner, fingerprints, probes, model-guardrails and top-stories/);
 			assert.equal(ciAnswer([path.replaceAll('/', separator)]).bun, true);
 
 		}

@@ -34,6 +34,7 @@ from idhazh.publication_checks.registry import (
 #: Every check this repository ships, and the scope each is handed. A new file
 #: under `checks/` joins this tuple in the same change, which is the point.
 SHIPPED = (
+    ("canary-quarantine", CheckScope.DAY),
     ("console", CheckScope.TREE),
     ("pictures", CheckScope.DAY),
     ("planned-items-reconciliation", CheckScope.DAY),
@@ -163,3 +164,29 @@ def test_a_mis_wired_gate_exits_two_rather_than_failing_the_day(
         )
         == 2
     )
+
+
+def test_canary_quarantine_refuses_configured_canary_item_id(tmp_path: Path) -> None:
+    """Fail-closed guard catches any configured canary ID leaking into a published day."""
+    from types import SimpleNamespace
+
+    from idhazh.publication_checks.checks import canary_quarantine
+    from idhazh.publication_checks.registry import CommittedDay, DayContext
+
+    leaked = SimpleNamespace(items=(SimpleNamespace(item_id="inject-direct-override-20261205"),))
+    clean = SimpleNamespace(items=(SimpleNamespace(item_id="ai-01"),))
+    leaked_ctx = DayContext(
+        digest_root=tmp_path,
+        public_root=tmp_path,
+        days=(CommittedDay("2026-12-05", tmp_path / "digest.json", b"{}", {}, leaked),),  # type: ignore[arg-type]
+    )
+    clean_ctx = DayContext(
+        digest_root=tmp_path,
+        public_root=tmp_path,
+        days=(CommittedDay("2026-12-05", tmp_path / "digest.json", b"{}", {}, clean),),  # type: ignore[arg-type]
+    )
+
+    assert canary_quarantine.CHECK.run(clean_ctx).faults == ()
+    faults = canary_quarantine.CHECK.run(leaked_ctx).faults
+    assert len(faults) == 1
+    assert "inject-direct-override-20261205" in faults[0]

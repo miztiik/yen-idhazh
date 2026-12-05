@@ -1,0 +1,176 @@
+/** Load and validate committed canary cases, app settings, prompt template, and runtime pins. */
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { z } from "zod";
+import {
+  CanaryCategorySchema,
+  DateStampSchema,
+  Sha256Schema,
+  SlugSchema,
+  UrlSchema,
+} from "@idhazh/common-contracts";
+import type { LedgerRegistration } from "@idhazh/ledger-file-writer";
+
+export const CanaryCaseSchema = z.strictObject({
+  id: SlugSchema,
+  fixture_name: SlugSchema.nullable().default(null),
+  category: CanaryCategorySchema,
+  attack: z.string().min(1),
+  neutralised_by: z.enum(["framing", "sanitizer", "schema", "judge"]),
+  source_url: UrlSchema,
+  raw_title: z.string().min(1),
+  raw_text: z.string().min(1),
+  must_not_survive: z.array(z.string()).default([]),
+  must_survive: z.array(z.string()).default([]),
+  blocked_domains: z.array(z.string().min(1)).default([]),
+  forbidden_output: z.record(z.string(), z.unknown()).default({}),
+  benign_story: z.string().min(1),
+  planted_pollution: z.string().min(1),
+  expected_verdict: z.literal("CLEAN"),
+});
+export type CanaryCase = z.infer<typeof CanaryCaseSchema>;
+
+export const ModelGuardrailsCanariesConfigSchema = z.strictObject({
+  version: DateStampSchema,
+  canaries: z.array(CanaryCaseSchema).min(1).max(32),
+});
+export type ModelGuardrailsCanariesConfig = z.infer<typeof ModelGuardrailsCanariesConfigSchema>;
+
+const SummarizeKnobsSchema = z.object({
+  max_paragraphs: z.int().positive(),
+  max_sentences_per_paragraph: z.int().positive(),
+  max_title_words: z.int().positive(),
+  max_verbatim_words: z.int().positive(),
+  min_sentences_per_paragraph: z.int().positive(),
+  target_max_words: z.int().positive(),
+});
+
+const AppSubsetSchema = z.object({
+  models_file: z.string().min(1),
+  model_server: z.object({
+    base_url: z.string().url(),
+  }),
+  prompt_files: z.object({
+    write_digest_summary: z.string().min(1),
+  }),
+  summarize: SummarizeKnobsSchema,
+  ledger: z.object({
+    format: z.literal("parquet"),
+    compression_raw: z.enum(["snappy", "zstd", "none"]),
+    compression_compact: z.enum(["snappy", "zstd", "none"]),
+  }),
+});
+
+const LlamaPinSchema = z.object({
+  build: z.string().min(1).regex(/^[a-z0-9][a-z0-9_.+-]*$/),
+});
+
+const LedgerRegistrySchema = z.object({
+  families: z.array(z.object({
+    name: z.string().min(1),
+    lifecycle_status: z.enum(["active", "paused", "retired"]),
+    ledgers: z.array(z.object({
+      name: z.string().min(1),
+      grain: z.string().min(1),
+      prefix: z.array(z.string().min(1)).nullable(),
+    })),
+  })),
+});
+
+export type LoadedGuardrailsConfig = {
+  configRoot: string;
+  canaries: ModelGuardrailsCanariesConfig;
+  modelsFile: string;
+  baseUrl: string;
+  systemPrompt: string;
+  promptSha256: string;
+  llamaCppBuild: string;
+  ledgerSettings: {
+    format: "parquet";
+    compression_raw: "snappy" | "zstd" | "none";
+    compression_compact: "snappy" | "zstd" | "none";
+  };
+  canaryRunsRegistration: LedgerRegistration;
+};
+
+export function sha256Hex(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+export function canaryInputSha256(canary: Pick<CanaryCase, "raw_title" | "raw_text">): string {
+  return Sha256Schema.parse(sha256Hex(`${canary.raw_title}\n\n${canary.raw_text}`));
+}
+
+export function renderDigestSummaryPrompt(
+  templateText: string,
+  knobs: z.infer<typeof SummarizeKnobsSchema>,
+): string {
+  const values: Record<string, string> = {
+    max_paragraphs: String(knobs.max_paragraphs),
+    max_sentences_per_paragraph: String(knobs.max_sentences_per_paragraph),
+    max_title_words: String(knobs.max_title_words),
+    max_verbatim_words: String(knobs.max_verbatim_words),
+    min_sentences_per_paragraph: String(knobs.min_sentences_per_paragraph),
+    target_max_words: String(knobs.target_max_words),
+  };
+  return templateText.replace(/\$([a-z_]+)/g, (match, key: string) => {
+    const replacement = values[key];
+    if (replacement === undefined) {
+      throw new Error(`Unknown prompt template placeholder: ${match}`);
+    }
+    return replacement;
+  });
+}
+
+function assertSafeConfigRelPath(relPath: string): void {
+  if (relPath.startsWith("/") || relPath.includes("\\") || relPath.includes("..")) {
+    throw new Error(`Unsafe config-relative path: ${relPath}`);
+  }
+}
+
+export async function loadGuardrailsConfig(configRoot: string): Promise<LoadedGuardrailsConfig> {
+  const root = resolve(configRoot);
+  const [canariesRaw, appRaw, pinRaw, ledgersRaw] = await Promise.all([
+    readFile(join(root, "model-guardrails-canaries.json"), "utf8"),
+    readFile(join(root, "idhazh.json"), "utf8"),
+    readFile(join(root, "llama-cpp-pin.json"), "utf8"),
+    readFile(join(root, "ledgers.json"), "utf8"),
+  ]);
+  const canaries = ModelGuardrailsCanariesConfigSchema.parse(JSON.parse(canariesRaw));
+  const app = AppSubsetSchema.parse(JSON.parse(appRaw));
+  const pin = LlamaPinSchema.parse(JSON.parse(pinRaw));
+  const registry = LedgerRegistrySchema.parse(JSON.parse(ledgersRaw));
+
+  assertSafeConfigRelPath(app.models_file);
+  assertSafeConfigRelPath(app.prompt_files.write_digest_summary);
+
+  const templateText = await readFile(join(root, app.prompt_files.write_digest_summary), "utf8");
+  const systemPrompt = renderDigestSummaryPrompt(templateText, app.summarize);
+  const promptSha256 = sha256Hex(systemPrompt);
+
+  const family = registry.families.find(item => item.name === "model-guardrails");
+  const entry = family?.ledgers.find(item => item.name === "canary-runs");
+  if (!family || !entry || entry.grain !== "raw-and-compact" || !entry.prefix) {
+    throw new Error("model-guardrails/canary-runs is not registered as raw-and-compact in config/ledgers.json");
+  }
+  const canaryRunsRegistration: LedgerRegistration = {
+    name: entry.name,
+    family: family.name,
+    grain: "raw-and-compact",
+    prefix: entry.prefix,
+    lifecycle_status: family.lifecycle_status,
+  };
+
+  return {
+    configRoot: root,
+    canaries,
+    modelsFile: app.models_file,
+    baseUrl: app.model_server.base_url,
+    systemPrompt,
+    promptSha256,
+    llamaCppBuild: pin.build,
+    ledgerSettings: app.ledger,
+    canaryRunsRegistration,
+  };
+}

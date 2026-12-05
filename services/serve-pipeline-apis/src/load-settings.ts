@@ -43,7 +43,7 @@ export const HonoServerConfigSchema = z.strictObject({
   version: HONO_SETTINGS_VERSION,
   readCompatibility: "current_only; committed listener maps replace the shared address",
   changelog: [
-    { version: HONO_SETTINGS_VERSION, change: "Add assembly listener group for Top stories selection." },
+    { version: HONO_SETTINGS_VERSION, change: "Add assembly and guardrails listener groups." },
     { version: "2026-11-07", change: "Select explicit listeners for independent native API servers." },
   ],
 });
