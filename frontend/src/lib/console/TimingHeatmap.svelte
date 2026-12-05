@@ -5,7 +5,7 @@
 	import { ruleDeclaration, ruleEvents, type ModelRule } from '../charts/d3/model-rule';
 	import { daysInWindow } from '../charts/viewport';
 	import { factsOf } from '../charts/readout';
-	import { shortDate } from '../format';
+	import { dayMonth } from '../format';
 	import { formatNumber } from '../number-format';
 	import { useNumberFormat } from '../number-format-context';
 	import type { ChartConfig } from '../server/config';
@@ -42,14 +42,14 @@
 	}
 	function paint(change: number | null, extent: number): string {
 		if (change === null || change === 0 || extent === 0) return 'var(--color-surface)';
-		const share = 100 * Math.abs(change) / extent;
+		const share = 100 * Math.min(1, Math.abs(change) / extent);
 		const token = change < 0 ? '--color-movement-good' : '--color-movement-bad';
 		return `color-mix(in oklch, var(${token}) calc(${share}% * var(--chart-spread-mix)), var(--color-surface))`;
 	}
 	const labels = $derived(result.bands.map(({ low, high }) => high === null ? `${quantity(low)}+` : `${quantity(low)}-${quantity(high)}`));
 	const drawing = $derived(result.measured === 0 ? null : diagnosticGrid(
 		labels.map((label) => ({ label })),
-		dates.map((date, index) => ({ label: shortDate(date), title: `${date} UTC`, change: (events?.[index].length ?? 0) > 0 })),
+		dates.map((date, index) => ({ label: dayMonth(date), title: `${date} UTC`, change: (events?.[index].length ?? 0) > 0 })),
 		result.bands.map(({ cells, reference, referenceDays }, band) => cells.map((cell, index) => ({
 			paint: cell.primary === null ? null : paint(cell.change, result.extent),
 			text: cell.primary === null ? '' : cell.change === null ? seconds(cell.primary) : difference(cell.change),
@@ -77,6 +77,7 @@
 		</p>
 		<p class="key">
 			<span class="faster">- Faster</span><span>0% Typical</span><span class="slower">+ Slower</span><span>Hatched: not measured</span>
+			{#if result.extent > 0}<span>Full colour at {formatNumber(result.extent * 100, numberFormat, { si: false })}% change</span>{/if}
 		</p>
 		<DiagnosticGrid {drawing} name={`${id}-heatmap`} label={`${statistic} time by ${subject.toLowerCase()} and UTC day`}
 			corner={`${subject} / UTC day`} maxShare={chart.readout_max_share} />

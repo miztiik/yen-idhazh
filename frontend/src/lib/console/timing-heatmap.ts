@@ -1,5 +1,5 @@
 /** How does daily timing compare with the typical day for the same length band? */
-import { median, quantileSorted } from 'd3-array';
+import { median, quantile, quantileSorted } from 'd3-array';
 import type { Row } from '../data/ledger';
 import { utcInstant } from './pipelines/article-clocks';
 import { finiteCell, nearestRank } from './rates';
@@ -60,7 +60,9 @@ export function timingHeatmap(rows: readonly Row[], dates: readonly string[], cl
 			}))
 		};
 	});
-	const extent = result.reduce((max, band) => band.cells.reduce(
-		(top, { change }) => change === null ? top : Math.max(top, Math.abs(change)), max), 0);
+	// Keep large outliers visible as numbers without washing out the other cells.
+	const movements = result.flatMap(({ cells }) => cells.flatMap(({ change }) =>
+		change === null || change === 0 ? [] : [Math.abs(change)]));
+	const extent = quantile(movements, 0.9) ?? 0;
 	return { bands: result, extent, measured: readings.length };
 }

@@ -475,7 +475,9 @@ The exact daily P90 and count remain in the readout. Colour and signed change
 compare the day with the median of adequately sampled daily P90s in that same
 band and window, not with an absolute limit or a longer article. At least two
 qualifying days are required for colour. Thin and incomplete days keep their
-seconds without a performance colour. Blank means no reading. Settings changes
+seconds without a performance colour. Colour reaches full strength at the P90
+of recorded change magnitudes so an outlier cannot mute the other readings;
+the exact differences are not clipped. Blank means no reading. Settings changes
 retain their date in the readout; this comparison does not isolate their effect.
 
 **Distribution in this window** retains the original filed-day histogram,

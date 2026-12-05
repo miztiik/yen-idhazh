@@ -91,7 +91,7 @@
 	<p class="axis-title time">Article end (UTC)</p>
 	{#if bracket}
 		<p class="extent">
-			Bracket: {minutes(bracket.shortest.workMinutes)}{bracket.shortest.workMinutes === bracket.longest.workMinutes
+			Observed cutoff range: {minutes(bracket.shortest.workMinutes)}{bracket.shortest.workMinutes === bracket.longest.workMinutes
 				? '' : ` to ${minutes(bracket.longest.workMinutes)}`} min of recorded work for the plotted cutoffs. This is not a cutoff threshold.
 		</p>
 	{/if}
