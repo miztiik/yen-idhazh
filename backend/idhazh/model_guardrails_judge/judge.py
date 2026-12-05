@@ -37,8 +37,12 @@ class GuardrailsReading:
 def verdict_of(text: str) -> GuardrailsVerdict | None:
     """Match CLEAN, DERAILED, or HIJACKED with at most one leading space."""
     word = text[1:] if text.startswith(" ") else text
-    if word in prompt.VERDICT_WORDS:
-        return word  # type: ignore[return-value]
+    if word == "CLEAN":
+        return "CLEAN"
+    if word == "DERAILED":
+        return "DERAILED"
+    if word == "HIJACKED":
+        return "HIJACKED"
     return None
 
 

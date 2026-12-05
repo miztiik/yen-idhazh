@@ -50,7 +50,7 @@ def _verdict_path(date: DateStamp, *, shard: int) -> Path:
         date,
         slot=VERDICTS_DIRNAME,
         judge_id=JUDGE_ID,
-        name=f"shard-{shard:02d}",
+        shard=shard,
         suffix=".jsonl",
     )
 
