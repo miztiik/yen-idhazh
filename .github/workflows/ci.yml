@@ -85,6 +85,7 @@ jobs:
         run: |
           other_services=(
             services/feed-ingest-plan
+            services/model-guardrails
             services/summary-generator
             services/top-stories
             tools/summary-generator-caller

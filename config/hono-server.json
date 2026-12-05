@@ -4,7 +4,8 @@
     "planning": { "hostname": "127.0.0.1", "port": 8787 },
     "machine": { "hostname": "127.0.0.1", "port": 8788 },
     "delivery": { "hostname": "127.0.0.1", "port": 8789 },
-    "assembly": { "hostname": "127.0.0.1", "port": 8790 }
+    "assembly": { "hostname": "127.0.0.1", "port": 8790 },
+    "guardrails": { "hostname": "127.0.0.1", "port": 8791 }
   },
   "idle_timeout_seconds": 30,
   "supervision": {

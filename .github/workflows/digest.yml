@@ -308,6 +308,62 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  run-model-canaries:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # Canaries never block live digest publication or automatic Pages deployment.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: true
+
+      - uses: ./.github/actions/machine-apis
+        with:
+          date: ${{ needs.plan.outputs.date }}
+          pipeline: digest
+
+      - name: Install locked model-guardrails packages
+        run: |
+          bun install --frozen-lockfile --cwd packages/data-delivery
+          bun install --frozen-lockfile --cwd services/model-guardrails
+
+      # Skip model load when today already recorded this model, prompt, runtime, and canary set.
+      - name: Check whether today's fingerprint still needs a canary run
+        id: check
+        env:
+          CANARY_DATE: ${{ needs.plan.outputs.date }}
+          FORCE_CANARIES: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
+        run: bun run services/model-guardrails/scripts/run-model-guardrails.ts --check-needed
+
+      - uses: actions/setup-python@v7
+        if: steps.check.outputs.needed == 'true'
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install Python runtime for model-server startup
+        if: steps.check.outputs.needed == 'true'
+        run: pip install -e .
+
+      - uses: ./.github/actions/model-server
+        if: steps.check.outputs.needed == 'true'
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          probe_url: ${{ env.MODEL_SERVER_PROBE }}
+          llama_cpp_build: ${{ needs.plan.outputs.llama_cpp_build }}
+
+      - name: Run model-guardrails canaries and commit raw ledger
+        if: steps.check.outputs.needed == 'true'
+        env:
+          CANARY_DATE: ${{ needs.plan.outputs.date }}
+          FORCE_CANARIES: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
+          COMMIT_CANARIES: 'true'
+        run: bun run services/model-guardrails/scripts/run-model-guardrails.ts
+
+
 
   # The worker timeout comes from run.shard_timeout_minutes in config.
   work:
