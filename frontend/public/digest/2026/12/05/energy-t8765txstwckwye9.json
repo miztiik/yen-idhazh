@@ -1,0 +1,70 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Miles driven on one charge (test)",
+    "y": "Range, miles"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m12",
+      "m13",
+      "m14",
+      "m15",
+      "m16",
+      "m17"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "energy-t8765txstwckwye9",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "BMW i3 WLTP range","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "BMW i3 test distance","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Mercedes C-Class WLTP range","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Mercedes C-Class test distance","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Tesla Model 3 WLTP range","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Tesla Model 3 test distance","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1307-1316","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "mile","value": "546"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1843-1852"],"source_unit": null,"unit": "mile","unit_table_version": null,"value": "-250","version": "2026-11-25"},"element_id": null,"mark_id": "m7","source_text": "250 miles","text": null,"time": null,"unit": "mile","value": "-250"},
+    {"derived": null,"element_id": "quantity-1471-1480","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "mile","value": "433"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2096-2105"],"source_unit": null,"unit": "mile","unit_table_version": null,"value": "-325","version": "2026-11-25"},"element_id": null,"mark_id": "m9","source_text": "325 miles","text": null,"time": null,"unit": "mile","value": "-325"},
+    {"derived": null,"element_id": "quantity-1569-1578","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "mile","value": "466"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2110-2119"],"source_unit": null,"unit": "mile","unit_table_version": null,"value": "-108","version": "2026-11-25"},"element_id": null,"mark_id": "m11","source_text": "108 miles","text": null,"time": null,"unit": "mile","value": "-108"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m12","source_text": null,"text": "WLTP (official)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m13","source_text": null,"text": "Test result","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m14","source_text": null,"text": "WLTP (official)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m15","source_text": null,"text": "Test result","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m16","source_text": null,"text": "WLTP (official)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m17","source_text": null,"text": "Test result","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Real-world vs WLTP range for five EVs in the Carwow test",
+  "type": "bar",
+  "version": "2026-11-25"
+}
