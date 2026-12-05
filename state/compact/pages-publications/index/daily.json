@@ -4,7 +4,8 @@
     {"bytes": 10456,"covers": "2026-11-29","rows": 12},
     {"bytes": 12022,"covers": "2026-11-30","rows": 34},
     {"bytes": 10420,"covers": "2026-12-01","rows": 11},
-    {"bytes": 10640,"covers": "2026-12-02","rows": 14}
+    {"bytes": 10640,"covers": "2026-12-02","rows": 14},
+    {"bytes": 10661,"covers": "2026-12-03","rows": 15}
   ],
   "ledger": "pages-publications",
   "period": "daily",

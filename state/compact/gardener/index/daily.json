@@ -1,5 +1,7 @@
 {
-  "coverage": [],
+  "coverage": [
+    {"covers": "2026-12-03","state": "empty"}
+  ],
   "entries": [
     {"bytes": 12360,"covers": "2026-10-01","rows": 18},
     {"bytes": 12412,"covers": "2026-10-02","rows": 19},
