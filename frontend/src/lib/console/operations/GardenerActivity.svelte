@@ -162,7 +162,7 @@
 	summary { cursor: pointer; }
 	.mark-help summary { padding-block: var(--console-control-padding-block); }
 	.mark-help summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-	.mark-help svg { inline-size: var(--space-4); block-size: var(--space-4); vertical-align: text-bottom; }
+	.mark-help svg { display: inline-block; inline-size: var(--space-4); block-size: var(--space-4); vertical-align: text-bottom; }
 	.mark-help dl { display: grid; gap: var(--space-2); margin-block: var(--space-2); }
 	button { text-decoration: underline; }
 	ul { margin-block: var(--space-1); padding-inline-start: var(--space-4); }
