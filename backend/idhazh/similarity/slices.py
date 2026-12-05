@@ -44,10 +44,11 @@ class Slice:
 
 @dataclass(frozen=True, slots=True)
 class SliceGrid:
-    """The slices of -1 to 1 and the grid point used for the lower band."""
+    """The slices of -1 to 1 and the realized center of each thin band."""
 
     slices: tuple[Slice, ...]
     lower_anchor: float
+    upper_anchor: float
     _lows: tuple[float, ...] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -237,4 +238,5 @@ def _build_grid(
             for bucket, low, high in cuts
         ),
         lower_anchor=lower_tick / per_unit,
+        upper_anchor=float(upper_tick / per_unit),
     )

@@ -137,6 +137,27 @@ def test_feedback_uses_the_nearest_overlapping_slice_and_only_unreserved_sibling
     assert (adjusted, reasons) == (sparse, ("no_movable_slots",))
 
 
+def test_upper_feedback_keeps_the_taper_reserve_even_with_sparse_slices() -> None:
+    draw = DRAW.model_copy(update={"upper_slice_edge_ratio": 0.25})
+    grid = merge_floor_grid(0.70, 0.855, draw=draw)
+    upper = [index for index, one in enumerate(grid.slices) if one.bucket is PairBucket.UPPER_THIN]
+    pools = pools_of(slices=grid.slices)
+    pools[upper[1]] = 0
+    pools[upper[-2]] = 2
+    baseline = allocate(grid, pools, draw=draw)
+    edge = DrawSlice(bucket=PairBucket.UPPER_THIN, low=0.795, high=0.805)
+
+    adjusted, reasons = steer_allocation(grid, pools, baseline, draw=draw, gaps=[(edge, 0.855)])
+
+    assert reasons == ("applied",)
+    assert adjusted[upper[0]] == 12, "the target stops at the upper per-slice cap"
+    assert baseline[upper[-1]] > 3 and adjusted[upper[-1]] == 3
+    assert adjusted[upper[1]] == 0 and adjusted[upper[-2]] == 2
+    totals = takes_by_bucket(adjusted, slices=grid.slices)
+    assert totals == takes_by_bucket(baseline, slices=grid.slices)
+    assert totals["upper_thin"] == 90
+
+
 def test_the_taper_reserves_a_draw_even_where_the_edge_weight_would_round_to_zero() -> None:
     draw = DRAW.model_copy(
         update={"pair_budget": 30, "min_pairs_per_slice": 1, "lower_slice_edge_ratio": 0.1}
@@ -144,6 +165,18 @@ def test_the_taper_reserves_a_draw_even_where_the_edge_weight_would_round_to_zer
     grid = slice_grid(0.70, 0.93, draw=draw)
 
     assert allocate(grid, pools_of(slices=grid.slices), draw=draw)[1:7] == (1, 1, 1, 1, 1, 1)
+
+
+def test_a_coarsened_upper_taper_reserves_only_what_its_budget_can_afford() -> None:
+    draw = DRAW.model_copy(update={"pair_budget": 1, "upper_slice_edge_ratio": 0.25})
+    grid = merge_floor_grid(0.70, 0.855, draw=draw)
+    takes = allocate(grid, pools_of(slices=grid.slices), draw=draw)
+
+    assert sum(takes) == 1
+    assert [
+        take for one, take in zip(grid.slices, takes, strict=True)
+        if one.bucket is PairBucket.UPPER_THIN
+    ] == [1]
 
 
 @pytest.mark.parametrize(
