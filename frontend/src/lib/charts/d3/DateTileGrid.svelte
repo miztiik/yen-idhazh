@@ -12,7 +12,7 @@
 		days: readonly string[];
 		lanes: readonly { name: string; cells: readonly {
 			state: 'written' | 'reported' | 'checked' | 'unreported' | 'unavailable' | 'failed' | 'stopped' | 'deferred' | 'limit' | 'recovered';
-			text: string; draw?: boolean;
+			text: string; draw?: boolean; completionSwatch?: string;
 		}[] }[];
 		activityNotes?: readonly (readonly ReadoutLine[])[];
 		name: string;
@@ -35,7 +35,8 @@
 	const reading = $derived(readoutOf({
 		type: 'tileStrip', columns: days.map((date) => `${longDate(date)} UTC`),
 		series: lanes.map(({ name, cells }) => ({
-			label: name, swatch: null, values: cells.map(({ text }) => text), format: String
+			label: name, swatch: null, swatches: cells.map(({ completionSwatch }) => completionSwatch ?? null),
+			values: cells.map(({ text }) => text), format: String
 		})),
 		events: activityNotes === undefined ? undefined : { lines: activityNotes },
 		notMeasured: 'Evidence unavailable', resting: 'last'
@@ -61,7 +62,7 @@
 					{#each lane.cells as cell, index (days[index])}
 						<span class="slot" class:chosen={index === at}>
 							{#if cell.draw !== false}
-								<span data-tile-state={cell.state}>
+								<span data-tile-state={cell.state} style:--completion-swatch={cell.completionSwatch}>
 									{#if cell.state === 'written'}<span class="check"></span>
 									{/if}
 								</span>
@@ -101,7 +102,7 @@
 	.slot.chosen { background: var(--color-surface-sunken); }
 	[data-tile-state] { position: relative; inline-size: var(--square-size); block-size: var(--square-size); box-sizing: border-box; }
 	[data-tile-state='written'] { background: var(--operation-written); color: var(--color-surface); }
-	[data-tile-state='reported'] { background: var(--chart-measure); }
+	[data-tile-state='reported'] { background: var(--completion-swatch, var(--chart-measure)); }
 	[data-tile-state='checked'] { border: 1px solid var(--chart-axis); }
 	[data-tile-state='unreported'] { background: var(--color-rule-strong); block-size: var(--console-chart-line-width); }
 	[data-tile-state='unavailable'] {
@@ -114,7 +115,7 @@
 	[data-tile-state='recovered'] { background: var(--operation-recovered); scale: .65; rotate: 45deg; }
 	.dense [data-tile-state] { max-block-size: var(--space-2); }
 	.dense [data-tile-state]:not([data-tile-state='unreported']) { block-size: var(--space-2); }
-	.dense [data-tile-state]:is([data-tile-state='deferred'], [data-tile-state='stopped'], [data-tile-state='failed'], [data-tile-state='limit']) {
+	.dense [data-tile-state]:is([data-tile-state='deferred'], [data-tile-state='stopped'], [data-tile-state='failed'], [data-tile-state='limit'], [data-tile-state='recovered']) {
 		inline-size: min(var(--square-size), var(--space-2)); block-size: auto; aspect-ratio: 1;
 	}
 	.dense .check { display: none; }

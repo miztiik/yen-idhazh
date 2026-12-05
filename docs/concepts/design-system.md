@@ -40,13 +40,12 @@ surface-coloured separators at stack joins and focus outlines against the
 surface rather than the fill. The axis paint is not a category fill. Absence
 keeps its reserved neutral. Status green,
 amber and red belong to verdicts, not ordinary measured lengths or counts.
-The sea green `--chart-published` role marks what reached the edition, not
-whether a run succeeded. It serves the At a glance cards, Chart drawing flow,
-and daily chart-type fills, with matching keys where shown.
+The sea green `--chart-published` role marks what reached the edition in the
+Chart drawing flow and daily chart-type fills, not whether a run succeeded.
 [Run health](../architecture/publishing/what-the-pipelines-route-draws.md#run-health-is-one-panel-the-days-articles-and-every-run-under-them)
-uses its own roles so its Published bar stays distinct from the other delivery
-marks. Chart-type Proposed outlines have their own blue rather than using the
-ordinary measurement role.
+and the At a glance cards share a clear blue publication role, distinct from
+both run verdicts and Chart drawing. Chart-type Proposed outlines have their
+own blue rather than using the ordinary measurement role.
 The [available-memory scale](console-design/the-mark-shapes-a-panel-may-reach-for.md#a-mark-with-two-named-ends-is-not-a-range-mark-and-it-says-which-end-is-which)
 uses a separate, labelled dark-red-to-green scale for one continuous quantity,
 not status categories. Summary prompt use and room use their own green and
@@ -61,6 +60,7 @@ retain their own roles.
 | `--fill-*` | The same status meanings expressed as filled marks |
 | `--chart-measure` | Ordinary measured marks, regardless of subject |
 | `--chart-published` | Published counts, not a success verdict |
+| `--chart-run-published` | Run health and At a glance publication bars |
 | `--chart-1` to `--chart-7` | Positional categories, not good/bad verdicts |
 | Named chart and judge roles | The same reading keeps its colour across presets |
 | `--chart-8` | Neutral absence, not failure |

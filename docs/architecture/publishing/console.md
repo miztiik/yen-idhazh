@@ -273,7 +273,7 @@ Turning it off restores the standard views and skips the trial's queries.
 Remove trial-only views and reads after the usage review unless chosen to stay.
 
 - **Pairs drawn and returned:** The daily coverage bars distinguish agreed YES
-  (cyan), agreed NO (berry) and agreed UNCLEAR (warm amber). These name answers,
+  (green), agreed NO (red) and agreed UNCLEAR (warm amber). These name answers,
   not success or failure, and hold across the judge charts and plot presets.
   Split answers are slate because neither answer was agreed; refused,
   unclassified and missing returns keep their neutral
@@ -284,8 +284,8 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   draw in that band, with its exact draw count beside it. Agreed YES, NO,
   UNCLEAR, split, refused and unreturned are disjoint. An unsampled gap has
   no stack. The **draw ranges and bounds by date** plot uses actual saved
-  intervals and count-scaled   composition ticks. The stepped lines show
-  sampling references; open diamonds mark changes to the learned bounds after
+  intervals and count-scaled composition ticks in the verdict colors. The
+  stepped lines show sampling references; open diamonds mark changes to the learned bounds after
   review, even when the applied sampling references are different. The
   signed scale keeps every interval, compressing scores below the lowest
   shown lower bound into the configured `judge_visual_trial_context_share`
@@ -296,9 +296,9 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   pair rows. Each percentage scale runs from 0% to 100% in its outcome hue.
   Entropy instead uses only two valid orders per pair and groups split with
   agreed UNCLEAR. One populated group gives zero bits; equal thirds give
-  `log2(3)` bits. Its steel-blue lightness scale runs from one group to an
-  even mix; it measures entropy, not verdict identity or accuracy. Show
-  support and distinguish zero from no evidence. Changes in
+  `log2(3)` bits. The scale goes from muted red for one group through amber
+  to light green for an even mix. It measures entropy, not verdict identity
+  or accuracy. Show support and distinguish zero from no evidence. Changes in
   the mix or in recorded settings are not proof of judge drift. Negative
   scores occupy an underflow band in these heatmaps.
 - **Score zone matrix and precision vs recall:** The matrix crosses agreed
@@ -309,8 +309,8 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   and upper draw bounds, reporting cutoff and saved 90% recall point with
   filled shapes. Neither view measures accuracy against human labels.
 - **Canaries:** Three timelines, one per saved expected answer (YES, UNCLEAR,
-  NO), align a 0%-100% match line above daily blocks. Each block uses that
-  digest attempt's saved expected pairs as its denominator. Agreed YES is
+  NO), align a blue 0%-100% match line above daily blocks in the verdict colors.
+  Each block uses that digest attempt's saved expected pairs as its denominator. Agreed YES is
   above UNCLEAR and NO is at the bottom; changed, invalid and missing replies
   have separate bands. Both replies must match the saved answer to count as a
   match. Invalid or missing replies yield open points outside the connected

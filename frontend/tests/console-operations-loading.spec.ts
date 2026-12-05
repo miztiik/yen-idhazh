@@ -80,7 +80,8 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	const root = info.outputPath('operations-inputs');
 	const prepare = councilPrepare(DAY);
 	await buildRows(root, 'council-run-records', [{ covers: DAY, footer: footer('council-run-records'), rows: [
-		prepare, { ...prepare, evaluation_step: 'evaluate_work_part', work_part_index: 0, outcome: 'failed' }
+		prepare, { ...prepare, evaluation_step: 'evaluate_work_part', work_part_index: 0, outcome: 'failed' },
+		{ ...prepare, evaluation_step: 'combine_judge_results' }
 	]}]);
 	await buildRows(root, 'gardener', [{ covers: DAY, footer: footer('gardener'), rows: [gardenerReport(DAY)] }]);
 	const inputs = await Promise.all(reports.map(async (ledger) => ({
@@ -146,7 +147,15 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	await retry.click();
 	await expect(overview).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'LLM Console', exact: true })).toBeVisible();
-	await expect(overview.locator('[data-tile-state="reported"]')).toBeVisible();
+	const completed = overview.locator('[data-tile-state="reported"]');
+	await expect(completed).toHaveCount(2);
+	await expect(page.getByRole('heading', { name: 'Content Similarity Judge', exact: true })).toBeVisible();
+	const completedPaint = await completed.first().evaluate((tile) => getComputedStyle(tile).backgroundColor);
+	await expect(completed.last()).toHaveCSS('background-color', completedPaint);
+	const reading = page.locator('[data-readout="council-activity"]');
+	for (const step of ['Prepare work', 'Combine results']) {
+		await expect(reading.locator(`[data-readout-row="${step}"] .readout-swatch`)).toHaveCSS('background-color', completedPaint);
+	}
 	await expect(overview.locator('[data-tile-state="failed"]')).toBeVisible();
 	await expect(overview.locator('[data-tile-state="written"]')).toHaveCount(0);
 	await expect(page.getByRole('region', { name: 'Work reported by example-judge' })).toBeVisible();
@@ -164,6 +173,11 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	task.release();
 	await expect(standing).not.toHaveAttribute('data-route-state', 'loading');
 	await expect(page.locator('[data-chart-name="gardener-writes"] [data-tile-state="deferred"]')).toBeVisible();
+	const help = page.getByText('What the Gardener marks mean', { exact: true });
+	await help.press('Enter');
+	await expect(page.getByText('The task hit its work limit with work still to do.')).toBeVisible();
+	await help.click();
+	await expect(page.getByText('The task hit its work limit with work still to do.')).toBeHidden();
 	await expect(pending).toHaveCount(0);
 	const dates = page.locator('[data-console-data-dates]');
 	const reportsRead = dates.locator(`[data-source-kind="staged"][data-range-to="${DAY}"]`);

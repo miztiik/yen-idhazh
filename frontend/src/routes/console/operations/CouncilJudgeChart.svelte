@@ -15,6 +15,7 @@
 		judge: string; days?: ReadonlyMap<string, readonly CouncilWork[]>; calendar: readonly string[]; panelState: PanelState;
 		width: number; height: number; density: number; maxShare: number;
 	} = $props();
+	const judgeName = $derived(judge === 'content-similarity-judge' ? 'Content Similarity Judge' : judge);
 	const labels = useChartLabels();
 	let measured = $state<number | null>(null);
 	let pointed = $state<string | null>(null);
@@ -78,10 +79,10 @@
 	function pick(index: number) { picked = calendar[index] ?? null; }
 </script>
 
-<section class="judge-chart" aria-label={`Work reported by ${judge}`}>
-	<h3>{judge.replaceAll('-', ' ')}</h3>
+<section class="judge-chart" aria-label={`Work reported by ${judgeName}`}>
+	<h3>{judgeName.replaceAll('-', ' ')}</h3>
 	{#if panelState === 'loading'}
-		<Reserved {panelState} {height} {width} name={`council-${judge}`} label={`Work reported by ${judge}`}>
+		<Reserved {panelState} {height} {width} name={`council-${judge}`} label={`Work reported by ${judgeName}`}>
 			{#snippet children()}{/snippet}
 		</Reserved>
 	{:else if days.size === 0}
@@ -93,7 +94,7 @@
 		<div class="plot" use:observeWidth={(next) => measured = next}>
 			{#if fits}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex (One stop for the date readout.) -->
-					<div role="group" tabindex="0" class="marks" aria-label={`${judge}: parts and combine by UTC execution day`}
+					<div role="group" tabindex="0" class="marks" aria-label={`${judgeName}: parts and combine by UTC execution day`}
 						data-chart-type="dateSeries" data-chart-name={`council-${judge}`} data-readout-columns={calendar.length}
 						style:--dates={calendar.length}
 						use:pointerReadout={{ marks, width: plotSlots.width, selected: at,

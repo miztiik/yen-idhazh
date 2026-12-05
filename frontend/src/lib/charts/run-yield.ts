@@ -25,6 +25,7 @@ import { grouped } from './series';
 import type { NumberFormatConfig } from '../number-format';
 import { indexedRuns } from './indexed-runs';
 import { daysInWindow, type TimeWindow } from './viewport';
+import { PIPELINE_PUBLISHED_TOKEN } from './theme';
 
 /** The cells this chart reads, and only those.
  *
@@ -139,7 +140,7 @@ export function yieldRuns(columns: readonly RunYieldDay[]): number[][] {
  * against would have been painted as the frame it sits in. */
 export const YIELD_SERIES = [
 	{ key: 'planned', label: 'Planned', token: '--chart-run-planned' },
-	{ key: 'published', label: 'Published', token: '--chart-run-published' },
+	{ key: 'published', label: 'Published', token: PIPELINE_PUBLISHED_TOKEN },
 	{ key: 'failed', label: 'Failed', token: '--chart-run-failed' }
 ] as const;
 

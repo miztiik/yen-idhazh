@@ -4,7 +4,7 @@
 	import Panel from '$lib/components/Panel.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
 	import { daysInWindow, type TimeWindow } from '$lib/charts/viewport';
-	import { councilActivity, councilHistory, councilJudges } from '$lib/console/council-runs';
+	import { COUNCIL_COMPLETION_SWATCH, councilActivity, councilHistory, councilJudges } from '$lib/console/council-runs';
 	import type { OperationReading } from '$lib/console/operations/operation-reads.svelte';
 	import { rowsOf, stateOf } from '$lib/console/voices/record';
 	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
@@ -44,7 +44,8 @@
 						chosen={calendar.indexOf(chosen)} onPick={(at) => { picked = calendar[at] ?? null; }}
 						width={knobs.chart_width} density={chart.tick_density} maxShare={chart.readout_max_share} />
 					<p class="key">
-						<span><i class="reported"></i> Step reported complete</span>
+						<span><i style:background={COUNCIL_COMPLETION_SWATCH}></i> Prepare or combine reported complete</span>
+						<span><i class="reported"></i> Judge parts reported complete</span>
 						<span><i class="failed"></i> Failure reported</span>
 						<span><i class="stopped"></i> Deadline stop reported</span>
 						<span><i class="checked"></i> No work assigned</span>

@@ -3,7 +3,7 @@
 	import KpiCard from '$lib/components/KpiCard.svelte';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
 	import { pointerReadout, readoutMarks, readoutOf } from '$lib/charts/readout';
-	import { PUBLISHED_TOKEN } from '$lib/charts/theme';
+	import { PIPELINE_PUBLISHED_TOKEN } from '$lib/charts/theme';
 	import { AXIS_LABEL_GAP_PX, chartWidth, dayTicks, observeWidth } from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import { shortDate } from '$lib/format';
@@ -58,7 +58,7 @@
 							onSelect: (at) => selected[card.name] = at }}>
 						{#each strip.bars as bar (bar.date)}
 							{@const barHeight = bar.published === 0 ? 0 : Math.max(1, bar.height * plotHeight)}
-							<rect x={bar.x * width} width={bar.width * width} y={plotHeight - barHeight} height={barHeight} fill="var({PUBLISHED_TOKEN})"
+							<rect x={bar.x * width} width={bar.width * width} y={plotHeight - barHeight} height={barHeight} fill="var({PIPELINE_PUBLISHED_TOKEN})"
 								data-published-bar={bar.date} data-published={bar.published} />
 						{/each}
 						{#each ticks as tick (tick.index)}
