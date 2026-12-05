@@ -28,10 +28,11 @@ Table A - Listener settings
 | A4 | `listeners.machine.port` | `8788`; separates machine operations from the former planning listener. |
 | A5 | `listeners.delivery.port` | `8789`; gives the existing delivery task its own address. |
 | A6 | `listeners.assembly.port` | `8790`; isolates Top stories selection on its own assembly listener. |
-| A7 | `idle_timeout_seconds` | The existing 30 seconds; active planning and delivery disable the per-request idle timer. |
-| A8 | `supervision.readiness_timeout_ms` | The existing 30000 milliseconds; startup and owned-child readiness must finish within this wait. |
-| A9 | `supervision.shutdown_timeout_ms` | The existing 10000 milliseconds; allows graceful application and worker cleanup before forced exit. |
-| A10 | `supervision.forced_exit_timeout_ms` | The existing 5000 milliseconds; bounds confirmation after killing only the spawned child. |
+| A7 | `listeners.guardrails.port` | `8791`; isolates daily polluted-input canary execution on its own guardrails listener. |
+| A8 | `idle_timeout_seconds` | The existing 30 seconds; active planning and delivery disable the per-request idle timer. |
+| A9 | `supervision.readiness_timeout_ms` | The existing 30000 milliseconds; startup and owned-child readiness must finish within this wait. |
+| A10 | `supervision.shutdown_timeout_ms` | The existing 10000 milliseconds; allows graceful application and worker cleanup before forced exit. |
+| A11 | `supervision.forced_exit_timeout_ms` | The existing 5000 milliseconds; bounds confirmation after killing only the spawned child. |
 
 The native loader requires an explicit group and validates the exhaustive map
 before selecting its address. Missing or unknown groups and duplicate
@@ -78,6 +79,7 @@ Table B - Route groups
 | B2 | `machine` | Fingerprint, sampling, task-profile, cache probe and [task recording](task-performance-api.md) share one listener; planning and delivery are absent. |
 | B3 | `delivery` | The existing private safe-persist handler only; no collection inputs or planner batches are loaded. |
 | B4 | `assembly` | Native Top stories selection and its read-only health check only; no planner, machine or delivery handlers are mounted. |
+| B5 | `guardrails` | Native model-guardrails canary execution (`services/model-guardrails`) and its read-only health check only. |
 
 Each application forwards its current native JSON; it adds
 no identity aliases or response wrapper. The existing

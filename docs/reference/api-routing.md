@@ -226,6 +226,25 @@ methods return HTTP 405 with `Allow`. Operational bounds live in
 `config/hono-server.json`. The [listener reference](serve-pipeline-apis.md)
 owns the `assembly` group's owned-child lifetime and diagnostics.
 
+## Current model-guardrails family
+
+The native TypeScript model-guardrails service (`services/model-guardrails`)
+uses the fixed HTTP date `2026-12-05` under the `guardrails` listener group.
+Its path constants live in `services/model-guardrails/src/api-paths.ts`.
+
+Table H - Model-guardrails operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| H1 | POST | `/api/2026-12-05/run-model-canaries` | Run committed polluted-input canaries against local `llama-server` and persist raw `canary-runs` Parquet output. |
+| H2 | GET | `/api/2026-12-05/get-model-guardrails-health` | Read configured canary suite version, count, and ledger status without starting a model call. |
+
+Unknown and trailing-slash paths return HTTP 404 without redirects. Wrong
+methods return HTTP 405 with `Allow`. Canary inputs live in
+`config/model-guardrails-canaries.json`; listener host and port (`127.0.0.1:8791`)
+live in `config/hono-server.json`. See
+[model-guardrails-canaries.md](../architecture/summarize/model-guardrails-canaries.md).
+
 ## Upstream native-protocol exception
 
 The existing llama-server owns `/v1/chat/completions`, `/completions`,

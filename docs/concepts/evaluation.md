@@ -1,6 +1,6 @@
 # Evaluation
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-12-05
 
 How a published summary is judged, and how the judgement is kept honest. This page fixes the vocabulary; the confidence thresholds are `evaluation.band_high_min` and `evaluation.band_medium_min` in `config/idhazh.json`.
 
@@ -11,7 +11,7 @@ How a published summary is judged, and how the judgement is kept honest. This pa
 | this page | how is a published summary judged, and how is the judgement kept honest |
 | [summary-metrics.md](summary-metrics.md) | what does one number about one summary mean, and what can it not see |
 
-**Whether archive search finds the right story is a different instrument and lives in [search-quality.md](search-quality.md).** The two share no data, no metric and no config knob, and a person arrives holding one question or the other.
+**Whether archive search finds the right story is a different instrument and lives in [search-quality.md](search-quality.md).** Whether the live summarizer resists polluted inputs and prompt injection is measured separately by the closed-loop model-guardrails canaries in [../architecture/summarize/model-guardrails-canaries.md](../architecture/summarize/model-guardrails-canaries.md). The instruments share no data, no metric and no config knob, and a person arrives holding one question or another.
 
 ## The problem being solved
 

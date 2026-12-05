@@ -22,8 +22,8 @@ Execution contract: follow [docs/how-to/execute-a-plan.md](../docs/how-to/execut
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Model guardrails contracts, configs, ledgers, and gardener policies | - | A | DONE #2317 | turbo-couscous | #2317 | - |
 | 2 | TypeScript `services/model-guardrails` API, `serve-pipeline-apis` group, and `digest.yml` daily job | 1 | B | DONE #2318 | turbo-couscous | #2318 | - |
-| 3 | `model-guardrails-judge` council tenant and nightly verdict loop | 2 | C | IN-FLIGHT | turbo-couscous | - | - |
-| 4 | Living documentation and plan closure | 3 | D | PENDING | turbo-couscous | - | - |
+| 3 | `model-guardrails-judge` council tenant and nightly verdict loop | 2 | C | DONE #2319 | turbo-couscous | #2319 | - |
+| 4 | Living documentation and plan closure | 3 | D | DONE | turbo-couscous | - | - |
 
 ## 2. Rows
 
