@@ -67,8 +67,10 @@
 			const selected = results.find((r) => 'from' in r.selected)?.selected;
 			range = selected !== undefined && 'from' in selected ? selected : null;
 			const coverage = 'coverage' in worst ? worst.coverage : undefined;
-			const start = coverage?.served[0]?.from;
-			const end = coverage?.served.at(-1)?.to;
+			const served = coverage?.served.filter(({ to }) => range === null || to >= range.from);
+			const start = served?.[0] === undefined || range === null ? undefined :
+				served[0].from < range.from ? range.from : served[0].from;
+			const end = served?.at(-1)?.to;
 			servedWindow = coverage === undefined ? rangeBounds(range)
 				: start === undefined || end === undefined ? null : { start, end };
 			partial = partialCoverage(coverage);

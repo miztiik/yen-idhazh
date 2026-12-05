@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { memoryHeld as buildMemoryHeld, memoryHeldWithin } from '../src/lib/console/machine/memory-held';
+import { dailyMemoryHeld } from '../src/lib/console/machine/memory-history';
 import { numberFormat } from './support/number-format';
 
 function memoryHeld(health: readonly Record<string, string>[]) {
@@ -255,4 +256,16 @@ test('the open span decides which days are drawn, and the shape count follows it
 	const none = memoryHeldWithin(record, '2026-10-01', '2026-10-31');
 	expect(none.empty, 'a span with no day did not report itself empty').toBe(true);
 	expect(none.firstDate, 'an empty span forgot when the reading begins').toBe('2026-09-10');
+});
+test('daily memory groups by article end, and its maximum keeps the original observation', () => {
+	const date = '2026-11-10';
+	const next = '2026-11-11';
+	const first = { date, item_ended_at: `${next}T00:01:00Z`, machine_shard: 0,
+		os_mem_total_bytes: 16, os_mem_available_bytes: 4 };
+	const second = { ...first, item_ended_at: `${next}T00:02:00Z`, machine_shard: 1,
+		os_mem_total_bytes: 32, os_mem_available_bytes: 8 };
+	const days = dailyMemoryHeld([first, second, { ...second, os_mem_available_bytes: 64 }], [date, next]);
+	expect(days[0]).toMatchObject({ count: 0, median: null, max: null });
+	expect(days[1]).toMatchObject({ count: 2, median: 18, max: { held: 24, row: second } });
+	expect(days[1].max?.row).toBe(second);
 });

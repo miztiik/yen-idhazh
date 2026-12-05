@@ -22,8 +22,8 @@ export const stageTimingsQuery = {
 
 export const writeCostQuery = {
 	name: 'writeCostQuery', ledger: 'item-health',
-	columns: ['date', 'summarize_ms'],
-	span: 'window'
+	columns: ['date', 'item_ended_at', 'source_words', 'summarize_ms'],
+	span: 'window', previousFiledDay: true
 } as const satisfies PanelQuery;
 
 export const tailTrendQuery = {
@@ -42,6 +42,12 @@ export const slowestArticlesQuery = {
 	name: 'slowestArticlesQuery', ledger: 'item-health',
 	columns: ['run_id', 'item_id', 'source_id', 'machine_shard', 'item_total_ms', 'fetch_ms', 'extract_ms', 'analyze_ms', 'summarize_ms', 'faithfulness_ms', 'stage_gap_ms', 'queue_wait_ms', 'item_started_at', 'item_ended_at'],
 	span: 'newest-day'
+} as const satisfies PanelQuery;
+
+export const shardRateQuery = {
+	name: 'shardRateQuery', ledger: 'item-health',
+	columns: ['date', 'run_id', 'attempt', 'machine_shard', 'shard_item_count', 'item_started_at', 'item_ended_at', 'outcome'],
+	span: 'window'
 } as const satisfies PanelQuery;
 
 export const articleAgeQuery = {

@@ -802,7 +802,7 @@ test.describe('drawn by Svelte, rendered on the server', () => {
 		await compiled('src/lib/components/ChoiceTiles.svelte', 'ChoiceTiles', [
 			['$lib/icons/Icon.svelte', './Icon.server.mjs']
 		]);
-		for (const name of ['EmptyState', 'DateSeries', 'RunSeries', 'Distribution', 'PartsOfOne', 'TileStrip', 'Flow', 'PairedScatter']) {
+		for (const name of ['EmptyState', 'DateSeries', 'RunSeries', 'Distribution', 'PartsOfOne', 'TileStrip', 'Flow', 'PairedScatter', 'CutoffBubbles']) {
 			const module =
 				name === 'EmptyState'
 					? path.join(built, 'EmptyState.server.mjs')
@@ -863,7 +863,7 @@ test.describe('drawn by Svelte, rendered on the server', () => {
 
 	test('every type with no geometry draws the empty state it was handed', () => {
 		const empty = emptyState('quiet', 'Nothing was recorded in these 30 days.');
-		for (const name of ['DateSeries', 'RunSeries', 'Distribution', 'PartsOfOne', 'TileStrip', 'Flow', 'PairedScatter']) {
+		for (const name of ['DateSeries', 'RunSeries', 'Distribution', 'PartsOfOne', 'TileStrip', 'Flow', 'PairedScatter', 'CutoffBubbles']) {
 			const body = draw[name]({ ...sized, geometry: null, empty });
 			expect(body, name).toContain('data-empty-state="quiet"');
 			expect(body, name).toContain('Nothing was recorded in these 30 days.');

@@ -197,6 +197,16 @@ panel names the run it drew. It asks the newest recorded day of item-health for
 exactly its declared native clock columns. With that data absent, the view is
 empty and the route still renders.
 
+**Daily attempts per minute by shard** is an additional view below the
+unchanged snapshot. It follows the selected item-health window. Each
+run-attempt-shard with all planned items recorded, terminal outcomes and
+valid endpoints contributes one rate: recorded attempts divided by minutes
+from its first item start to its last item end. Failures count, publication
+does not. The run's UTC day groups the rates. The lines show median and P90,
+with the number of eligible shards and P10/P95 in the readout. The upper
+percentiles describe faster workers, not delays. A day with no eligible
+worker has a gap, not a zero.
+
 **Pipelines depends on `$lib/charts/machine` for its `seconds` formatter.**
 
 ## The run-wide article ranking shares the timeline's article endpoint
@@ -457,11 +467,24 @@ public telemetry or run-timeline mirror and no build-time timeline reader
 ## What one summary cost keeps its whole-summary clock
 
 `write-cost` sits after stage timings. It reads positive `summarize_ms`
-measurements, not the independent prefill/decode clocks now on Summaries.
-The existing `model/cost.ts` reducer and shared `console/TimeCost.svelte`
-presentation retain the doubling-bin distribution, cumulative share, nearest-rank
-median/p95, seconds conversion and count of rows without a positive clock.
-Checking cost still uses that shared implementation on Summaries, over score_ms.
+measurements, not the independent prefill/decode clocks now on Summaries. The
+heatmap groups them by actual UTC item completion and post-cap source words.
+It derives the word cuts once from the selected window's timed article lengths
+at their quartiles, merging coincident cuts. All dates share those cuts.
+The exact daily P90 and count remain in the readout. Colour and signed change
+compare the day with the median of adequately sampled daily P90s in that same
+band and window, not with an absolute limit or a longer article. At least two
+qualifying days are required for colour. Thin and incomplete days keep their
+seconds without a performance colour. Colour reaches full strength at the P90
+of recorded change magnitudes so an outlier cannot mute the other readings;
+the exact differences are not clipped. Blank means no reading. Settings changes
+retain their date in the readout; this comparison does not isolate their effect.
+
+**Distribution in this window** retains the original filed-day histogram,
+cumulative share, median/P95 and untimed count through `TimeCost.svelte`. It
+does not include the leading filed day fetched for the heatmap's midnight
+crossings. **Time per item by stage** and **Model processing time by run** are
+unchanged comparisons.
 
 The query group keeps the older available endpoint of item-health and
 summary-quality-evals. Its selected window clamps only to item-health's first

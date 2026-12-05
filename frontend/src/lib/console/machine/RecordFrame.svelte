@@ -14,8 +14,7 @@
 
 <div data-machine-panel-state={state} data-readout-fetched data-panel-query={id}
 	data-windowed={windowed?.name} data-window-days={windowed?.days}
-	aria-label={windowed === undefined ? undefined : `${title}, selected window ${countDays(windowed.days)}`}
-	data-window-exempt={id === 'memory-held' ? 'newest-run' : undefined}>
+	aria-label={windowed === undefined ? undefined : `${title}, selected window ${countDays(windowed.days)}`}>
 	{#if state === 'ok'}
 		{@render children()}
 		{@render coverage?.()}

@@ -8,6 +8,8 @@ import { summaryLength } from '../src/lib/console/model/summary-length';
 import { modelThroughput } from '../src/lib/console/model/model-throughput';
 import { modelRuleFor } from '../src/lib/console/model/panels';
 import { cost } from '../src/lib/console/model/cost';
+import { timingHeatmap } from '../src/lib/console/timing-heatmap';
+import { cutoffDetail, preferredCutoffDay } from '../src/lib/console/model/cutoff-detail';
 import { completeModelRule, ruleEvents } from '../src/lib/charts/d3/model-rule';
 import { failureRuleRows, failureRules } from '../src/lib/console/failure-rules';
 import { settingsRules } from '../src/lib/console/settings-moved';
@@ -116,6 +118,51 @@ test('length cutoffs, normal stops, and other reasons share only the reported-en
 	expect(result.total).toEqual({ reported: 4, cutoffs: 1, stops: 2, other: 1 });
 	expect(result.days.map(({ endings }) => endings?.cutoffs ?? null)).toEqual([1, 0, null, null]);
 	expect(result.days.map(({ endings }) => endings?.reported ?? null)).toEqual([2, 2, null, null]);
+});
+
+test('writing bands adapt once across completion days and compare only sufficiently measured days', () => {
+	const days = ['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13'];
+	const rows = [days[0], days[1]].flatMap((day, index) =>
+		[40, 80, 160, 320].flatMap((source_words) => [1, 2].map((n): Row => ({
+			date: days[0], item_ended_at: `${day}T00:00:00Z`, source_words, summarize_ms: n * 1000 * (index + 1)
+		}))));
+	const result = timingHeatmap([...rows,
+		{ item_ended_at: `${days[2]}T00:00:00Z`, source_words: 40, summarize_ms: 1000 },
+		{ item_ended_at: `${days[3]}T00:00:00Z`, source_words: 40, summarize_ms: 0 }
+	], days, 'write', { minSamples: 2, today: days[3] });
+	const first = result.bands[0];
+	expect(first).toMatchObject({ low: 0, high: 40, reference: 3000, referenceDays: 2 });
+	expect(first.cells.map(({ primary, count }) => [primary, count])).toEqual([[2000, 2], [4000, 2], [1000, 1], [null, 0]]);
+	expect(first.cells[0].change).toBeCloseTo(-1 / 3);
+	expect(first.cells[2].change).toBeNull();
+});
+
+test('checking compares summary words and does not tint the open UTC day', () => {
+	const days = ['2026-11-10', '2026-11-11', '2026-11-12'];
+	const rows = days.flatMap((day, i) => [100, 101].map((summary_words): Row => ({
+		scored_at: `${day}T08:00:00Z`, summary_words, source_words: 2_000, score_ms: 250 * (i + 1)
+	})));
+	const result = timingHeatmap(rows, days, 'check', { cuts: [100, 160, 200], minSamples: 1, today: days[2] });
+	expect(result.bands[0].cells[2]).toMatchObject({ primary: 750, p95: 750, change: null, partial: true });
+	expect(result.bands[1].reference).toBe(375);
+	expect(result.bands[3].cells[0]).toMatchObject({ count: 0, primary: null });
+});
+
+test('cutoff details keep the end instant, recorded work, and summary-slot status on the same item', () => {
+	const days = ['2026-11-10', '2026-11-11'];
+	const point: Row = { date: days[0], item_ended_at: `${days[1]}T00:03:00Z`, source_words: 467,
+		item_total_ms: 120_000, queue_wait_ms: 30_000, source_id: 'feed', item_id: 'item', run_id: 'run' };
+	const rows: Row[] = [{ ...point, summary_finish_reason: 'length' },
+		{ ...point, item_id: 'unknown', summary_finish_reason: null, label_finish_reason: 'length' },
+		{ ...point, date: days[1], summary_finish_reason: 'length', item_total_ms: null }];
+	expect(preferredCutoffDay(rows, days)).toBe(days[0]);
+	const view = cutoffDetail(rows, days[0]);
+	expect(view.datedAxis).toBe(true);
+	expect(view.articles).toMatchObject([
+		{ endStamp: `${days[1]}T00:03:00Z`, sourceWords: 467, workMs: 120_000, status: 'cutoff', source: 'feed' },
+		{ status: 'unknown' }
+	]);
+	expect(cutoffDetail(rows, days[1]).omittedCutoffs).toBe(1);
 });
 
 test('only changes to the scorer mark faithfulness, while the cards keep settings alone', () => {

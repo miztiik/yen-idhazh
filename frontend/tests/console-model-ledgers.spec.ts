@@ -90,7 +90,8 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 	const items = {
 		run_id: 'summary-run', model_id: 'summary-model',
 		prefill_ms: 1000, decode_ms: 2000, input_tokens: 100, cached_tokens: 20, output_tokens: 20,
-		label_input_tokens: 20, label_cached_tokens: 0, summary_finish_reason: 'length', label_finish_reason: 'stop'
+		label_input_tokens: 20, label_cached_tokens: 0, summary_finish_reason: 'length', label_finish_reason: 'stop',
+		item_ended_at: `${commonEnd}T01:02:03Z`, item_total_ms: 120_000, source_words: 467
 	};
 	const evaluations = {
 		run_id: 'first-evaluation', model_id: 'summary-model',
@@ -193,7 +194,14 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 		}
 	}
 	await expect(query('model-throughput').locator(`[data-candle][data-date="${commonEnd}"]`).first()).toBeVisible();
-	await expect(query('call-ending').locator('[data-lede]')).toHaveText('3 cutoffs in 6 reported endings');
+	const cutoff = query('call-ending');
+	await expect(cutoff.locator('[data-lede]')).toHaveText('3 cutoffs in 6 reported endings');
+	await cutoff.getByText('Article detail', { exact: true }).click();
+	await expect(cutoff.locator('[data-cutoff-detail-day]')).toHaveAttribute('data-cutoff-detail-day', commonEnd);
+	await expect(cutoff.locator('[data-cutoff-ending="cutoff"]')).toHaveAttribute('data-cutoff-source-words', '467');
+	await expect(cutoff.getByText('Observed cutoff range:', { exact: false })).toContainText('2 min');
+	await cutoff.getByText('Daily counts', { exact: true }).click();
+	await expect(cutoff.locator('[data-lede]')).toHaveText('3 cutoffs in 6 reported endings');
 	await expect(query('faithfulness').locator('[data-lede]')).toHaveText('80% median faithfulness');
 	await expect(query('faithfulness').locator('[data-model-rule-empty="faithfulness"]')).toContainText('the saved part of this window');
 

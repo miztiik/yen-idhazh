@@ -23,7 +23,6 @@
 	import { machineKeys, machineRamp } from '$lib/charts/machine-colour';
 	import { fleetJobs } from '$lib/charts/fleet';
 	import { articleCost } from '$lib/console/machine/article-cost';
-	import { memoryHeld } from '$lib/console/machine/memory-held';
 	import { daysInWindow } from '$lib/charts/viewport';
 	import { rangeBounds, sameBounds, utcSpan } from '$lib/console/window-coverage';
 	import { datesOf, evidenceOf, stateOf } from '$lib/console/voices/record';
@@ -306,7 +305,6 @@
 	const sameWorkCalendar = $derived(sameWorkRange === undefined ? [] : daysInWindow({ start: sameWorkRange.from, end: sameWorkRange.to }));
 	const sameWorkRule = $derived(settingsRules(data, { from: sameWorkRange?.from ?? '', to: sameWorkRange?.to ?? '' }, 'none'));
 	function panelCoverage(id: string) {
-		if (id === 'memory-held') return []; // The panel names the run it actually draws.
 		if (id === 'prompt-reuse' && promptNotes.length > 0) return [];
 		const windows = PANEL_QUERIES[id].flatMap((query) => {
 			const wanted = id === 'platform-mix' ? hostRange : ranges[query.name];
@@ -373,7 +371,7 @@
 		<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
 			{#each group.panels as id (id)}
 				<RecordFrame {id} title={titles[id]} state={panelState(id)} height={cfg.chart.height_px} width={cfg.chart.width_px} {retry}
-					windowed={id === 'slower-on-same-work' ? { name: id, days: windowDays } : undefined}>
+					windowed={id === 'slower-on-same-work' || id === 'memory-held' ? { name: id, days: windowDays } : undefined}>
 					{#snippet coverage()}
 						{#if id === 'prompt-reuse' && promptAnswer !== 'pending' && promptAnswer.state === 'quiet'}
 							{@render promptEvidence()}
@@ -395,8 +393,9 @@
 							days={windowDays} {windowDays} chart={cfg.chart} hostState={hostState('articleCostQuery')}
 							notes={PANEL_QUERIES[id].some(({ name }) => gaps(name).length > 0) ? [`Partial record. ${partialRecord}`] : []} />
 					{:else if id === 'memory-held'}
-						<MemoryHeldPanel record={memoryHeld(textRows(rows('memoryHeldQuery')), cfg.chart.number_format)}
-							start={memoryRange?.to ?? ''} end={memoryRange?.to ?? ''} days={1} />
+						{#if memoryRange !== undefined}
+							<MemoryHeldPanel rows={rows('memoryHeldQuery')} range={memoryRange} chart={cfg.chart} />
+						{/if}
 					{:else if id === 'context-headroom'}
 						{#if contextRange !== undefined}
 							<ContextHeadroomPanel rows={rows(queries.contextHeadroomQuery.name)} title={titles[id]} range={contextRange}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Row } from '../../data/ledger';
+	import type { Row, SliceResult, LedgerReach } from '../../data/ledger';
 	import type { Range } from '../queries/window';
 	import type { ModelRule } from '../../charts/d3/model-rule';
 	import type { ChartConfig, ConsoleConfig } from '../../server/config';
@@ -16,12 +16,16 @@
 	import { completeModelRule } from './model-rule';
 	import { useNumberFormat } from '$lib/number-format-context';
 	import { formatNumber } from '$lib/number-format';
+	import { routeKnobs } from '../route-console';
 
-	let { id, rows, range, rule, chart, knobs, thresholds, throughputReference }: {
+	let { id, rows, range, rule, chart, knobs, thresholds, throughputReference, answer }: {
 		id: string; rows: readonly Row[][]; range: Range; rule: ModelRule; chart: ChartConfig;
 		knobs: ConsoleConfig; thresholds: { high: number; low: number };
 		throughputReference: string;
+		answer?: SliceResult | LedgerReach | 'pending';
 	} = $props();
+	const score = routeKnobs('model', ['score_cost_min_samples', 'score_cost_first_word_band', 'score_cost_second_word_band', 'score_cost_third_word_band']);
+	const scoreCuts = [score.score_cost_first_word_band, score.score_cost_second_word_band, score.score_cost_third_word_band];
 	const numberFormat = useNumberFormat();
 	const window = $derived({ start: range.from, end: range.to, days: range.days });
 	const throughputs = $derived(id === 'model-throughput' ? modelThroughput(rows[0], window) : []);
@@ -49,7 +53,7 @@
 	<p data-model-match-note>For a flagged summary: Automated check found a possible mismatch. Read the original.</p>
 	</div>
 {:else if id === 'score-cost'}
-	<TimeCost {id} rows={rows[0]} {range} {chart} />
+	<TimeCost {id} rows={rows[0]} {range} {chart} {rule} minimum={score.score_cost_min_samples} cuts={scoreCuts} {answer} />
 {:else if id === 'summary-length'}
 	<p data-lede>{median(lengths.map((run) => run.median)) ?? 'not measured'} median words per run</p>
 	<p data-comparison="each run's median (p50) length against its shortest and longest">Each run's median (p50) length against its shortest and longest.</p>
