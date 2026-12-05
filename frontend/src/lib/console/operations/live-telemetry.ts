@@ -1,12 +1,6 @@
-/** Place Live telemetry runs onto UTC days as dense blocks coloured by ledgers packed.
- *
- * Uses a measurement ramp for ledgers packed, a hollow outline for unchanged
- * runs, amber vertical stripe for
- * partial failures (set-aside or failed ledgers), and rose diagonal stripe for
- * hard failures. Never plots file sizes or byte counts.
- */
+/** Place Live telemetry runs onto UTC days as dense outcome blocks with counts in the readout. */
 
-import { stepColour } from '../../charts/d3/ordered-colour';
+import { statusBlockReadoutSwatch, statusBlockStyle, type StatusBlockStyle } from '../../charts/d3/status-block-style';
 import type { StatusBlockDay, StatusBlockItem } from '../../charts/d3/statusBlocks';
 import { readoutOf, type Readout, type ReadoutLine } from '../../charts/readout';
 import { isDay, type Row } from '../../data/slice-shapes';
@@ -30,15 +24,14 @@ export interface LiveRunRecord {
 	readonly failedLedgerCount: number;
 }
 
-export interface LiveRampKeyStop {
-	readonly step: number;
-	readonly colour: string;
-	readonly label: string;
-}
+export const liveBucketStyle = {
+	packed: statusBlockStyle.written,
+	unchanged: statusBlockStyle.neutral,
+	partial: statusBlockStyle.deferred,
+	failed: statusBlockStyle.failed
+} satisfies Record<LiveRunBucket, StatusBlockStyle>;
 
 const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\dZ$/;
-const PACKED_COUNT_TOKEN = '--chart-measure';
-const PACKED_COUNT_SWATCH = `var(${PACKED_COUNT_TOKEN})`;
 
 function nonNegInt(value: Row[string] | undefined): number | null {
 	return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -60,7 +53,6 @@ export function liveStatusLabel(status: LiveRunStatus): string {
 export function parseLiveTelemetryRuns(rows: readonly Row[]) {
 	const byDay = new Map<string, LiveRunRecord[]>();
 	let ignored = 0;
-	let maxLedgersInRecord = 0;
 
 	for (const row of rows) {
 		const { date, workflow_run_id: runId, workflow_run_attempt: attempt, recorded_at_utc: recordedAt } = row;
@@ -84,7 +76,6 @@ export function parseLiveTelemetryRuns(rows: readonly Row[]) {
 		const day = recordedAt.slice(0, 10);
 		const trigger = typeof row.trigger_event === 'string' ? row.trigger_event : 'other';
 		const bucket = bucketOf(status, setAside, failedLedgers, packed);
-		if (bucket === 'packed' && packed > maxLedgersInRecord) maxLedgersInRecord = packed;
 		const list = byDay.get(day) ?? [];
 		list.push({
 			id: `${runId}-${attempt}`,
@@ -104,43 +95,17 @@ export function parseLiveTelemetryRuns(rows: readonly Row[]) {
 	for (const list of byDay.values()) {
 		list.sort((a, b) => a.recordedAt.localeCompare(b.recordedAt) || a.id.localeCompare(b.id));
 	}
-	return { byDay, ignored, maxLedgersInRecord };
+	return { byDay, ignored };
 }
 
-/** Whole-record measurement stops for integer ledgers-packed buckets. */
-export function liveLedgerRamp(maxLedgers: number, maxStops: number, floorShare: number) {
-	if (maxLedgers <= 0) {
-		return {
-			stops: [] as LiveRampKeyStop[],
-			stepFor: () => 1,
-			colourFor: () => PACKED_COUNT_SWATCH
-		};
-	}
-	const activeStops = Math.min(maxStops, maxLedgers);
-	const colourOf = (step: number) => stepColour(PACKED_COUNT_TOKEN, step, activeStops, floorShare);
-	const stepFor = (count: number) => Math.min(activeStops, Math.max(1, Math.ceil((count / maxLedgers) * activeStops)));
-	const stops: LiveRampKeyStop[] = [];
-	for (let step = 1; step <= activeStops; step += 1) {
-		const low = step === 1 ? 1 : Math.floor(((step - 1) * maxLedgers) / activeStops) + 1;
-		const high = step === activeStops ? maxLedgers : Math.floor((step * maxLedgers) / activeStops);
-		const label = low === high ? `${low}` : `${low}-${high}`;
-		stops.push({ step, colour: colourOf(step), label });
-	}
-	return { stops, stepFor, colourFor: (count: number) => colourOf(stepFor(count)) };
-}
-
-/** Build `StatusBlocks` days, ledgers-packed ramp key, totals, and readout for Live telemetry. */
+/** Build `StatusBlocks` days, window totals, and shared readout for Live telemetry. */
 export function liveTelemetryActivity(
 	byDay: ReadonlyMap<string, readonly LiveRunRecord[]>,
 	calendar: readonly string[],
 	lostDays: readonly string[],
-	maxLedgersInRecord: number,
-	maxStops: number,
-	floorShare: number,
 	hovered: StatusBlockItem | null = null
 ) {
 	const lost = new Set(lostDays);
-	const ramp = liveLedgerRamp(maxLedgersInRecord, maxStops, floorShare);
 	let packedRuns = 0;
 	let unchangedRuns = 0;
 	let partialRuns = 0;
@@ -185,12 +150,10 @@ export function liveTelemetryActivity(
 		items: runs.map((run): StatusBlockItem => {
 			const time = clockUtc(run.recordedAt);
 			const trigger = run.trigger.replaceAll('_', ' ');
+			const mark = { id: run.id, tone: run.bucket, ...liveBucketStyle[run.bucket] };
 			if (run.bucket === 'failed') {
 				return {
-					id: run.id,
-					tone: 'failed',
-					fill: 'var(--operation-failed)',
-					pattern: 'stripe-diagonal',
+					...mark,
 					label: `${time} - ${liveStatusLabel(run.status)}`,
 					detail: `${time} - ${liveStatusLabel(run.status)} (${trigger})`
 				};
@@ -201,30 +164,20 @@ export function liveTelemetryActivity(
 					run.failedLedgerCount > 0 ? `${run.failedLedgerCount} failed ${run.failedLedgerCount === 1 ? 'ledger' : 'ledgers'}` : ''
 				].filter(Boolean).join(', ');
 				return {
-					id: run.id,
-					tone: 'partial',
-					fill: 'var(--operation-deferred)',
-					pattern: 'stripe-vertical',
+					...mark,
 					label: `${time} - Partial (${run.ledgersPacked} ledgers)`,
 					detail: `${time} - Partial: ${run.ledgersPacked} ledgers, ${faults} (${trigger})`
 				};
 			}
 			if (run.bucket === 'unchanged') {
 				return {
-					id: run.id,
-					tone: 'unchanged',
-					fill: 'var(--chart-axis)',
-					pattern: 'outline',
+					...mark,
 					label: `${time} - Unchanged`,
 					detail: `${time} - Unchanged (${run.ledgersPacked} active, 0 changed, ${trigger})`
 				};
 			}
-			const step = ramp.stepFor(run.ledgersPacked);
 			return {
-				id: run.id,
-				tone: `packed-${step}`,
-				fill: ramp.colourFor(run.ledgersPacked),
-				pattern: 'solid',
+				...mark,
 				label: `${time} - ${run.ledgersPacked} ledgers packed`,
 				detail: `${time} - ${run.ledgersPacked} ${run.ledgersPacked === 1 ? 'ledger' : 'ledgers'} packed (${run.ledgersChanged} changed, ${trigger})`
 			};
@@ -241,7 +194,7 @@ export function liveTelemetryActivity(
 				format: String
 			},
 			{
-				label: 'Packed runs', swatch: PACKED_COUNT_SWATCH,
+				label: 'Packed runs', ...statusBlockReadoutSwatch(liveBucketStyle.packed),
 				values: dayTotals.map(({ day, counts }) => lost.has(day) ? null : counts.packed),
 				format: String
 			},
@@ -251,17 +204,17 @@ export function liveTelemetryActivity(
 				format: String
 			},
 			{
-				label: 'Unchanged', swatch: 'var(--chart-axis)', swatchStyle: 'outline',
+				label: 'Unchanged', ...statusBlockReadoutSwatch(liveBucketStyle.unchanged),
 				values: dayTotals.map(({ day, counts }) => lost.has(day) ? null : counts.unchanged),
 				format: String
 			},
 			{
-				label: 'Partial', swatch: 'var(--operation-deferred)',
+				label: 'Partial', ...statusBlockReadoutSwatch(liveBucketStyle.partial),
 				values: dayTotals.map(({ day, counts }) => lost.has(day) ? null : counts.partial),
 				format: String
 			},
 			{
-				label: 'Failed', swatch: 'var(--operation-failed)',
+				label: 'Failed', ...statusBlockReadoutSwatch(liveBucketStyle.failed),
 				values: dayTotals.map(({ day, counts }) => lost.has(day) ? null : counts.failed),
 				format: String
 			}
@@ -281,13 +234,13 @@ export function liveTelemetryActivity(
 					lines.push({
 						label: 'Issues',
 						value: parts.join('; '),
-						swatch: counts.failed > 0 ? 'var(--operation-failed)' : 'var(--operation-deferred)'
+						swatch: counts.failed > 0 ? liveBucketStyle.failed.fill : liveBucketStyle.partial.fill
 					});
 				} else if (busiest !== null) {
 					lines.push({
 						label: 'Busiest run',
 						value: `${clockUtc(busiest.recordedAt)} (${busiest.ledgersPacked} ${busiest.ledgersPacked === 1 ? 'ledger' : 'ledgers'} packed)`,
-						swatch: PACKED_COUNT_SWATCH
+						swatch: liveBucketStyle.packed.fill
 					});
 				} else {
 					lines.push({
@@ -308,7 +261,6 @@ export function liveTelemetryActivity(
 	return {
 		days,
 		readout,
-		rampStops: ramp.stops,
 		latestPacked: latestPacked as LiveRunRecord | null,
 		totals: {
 			total: packedRuns + unchangedRuns + partialRuns + failedRuns,

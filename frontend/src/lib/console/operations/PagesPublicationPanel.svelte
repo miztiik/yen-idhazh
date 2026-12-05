@@ -13,8 +13,10 @@
 	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
 	import { utcTime } from './gardener-activity';
 	import type { OperationReading } from './operation-reads.svelte';
+	import OutcomeSwatch from './OutcomeSwatch.svelte';
 	import {
 		pagesActivity,
+		pagesBucketStyle,
 		pagesOutcomeLabel,
 		pagesReasonLabel,
 		parsePagesRuns
@@ -102,7 +104,7 @@
 				{#if readable}
 					<div class="lead">
 						<p class="milestone" data-latest-deploy>
-							<span class="swatch deployed" aria-hidden="true"></span>
+							<OutcomeSwatch paint={pagesBucketStyle.deployed} headline />
 							{#if activity.latestDeploy}
 								<strong>Latest deploy:</strong>
 								<time datetime={activity.latestDeploy.recordedAt}>{utcTime(activity.latestDeploy.recordedAt)}</time>
@@ -135,10 +137,10 @@
 					/>
 
 					<p class="key">
-						<span><i class="deployed"></i> Deployed</span>
-						<span><i class="skipped"></i> Skipped (gate)</span>
-						<span><i class="cancelled"></i> Cancelled</span>
-						<span><i class="failed"></i> Failed</span>
+						<span><OutcomeSwatch paint={pagesBucketStyle.deployed} /> Deployed</span>
+						<span><OutcomeSwatch paint={pagesBucketStyle.skipped} /> Skipped (gate)</span>
+						<span><OutcomeSwatch paint={pagesBucketStyle.cancelled} /> Cancelled</span>
+						<span><OutcomeSwatch paint={pagesBucketStyle.failed} /> Failed</span>
 						{#if activity.hasUnavailable}
 							<span><i class="unavailable"></i> Evidence unavailable</span>
 						{/if}
@@ -194,10 +196,6 @@
 		gap: var(--space-2);
 		margin-block-start: var(--space-1);
 	}
-	.swatch {
-		inline-size: var(--space-3);
-		block-size: var(--space-3);
-	}
 	.receipt {
 		background: var(--color-surface-raised);
 		border: 1px solid var(--color-rule);
@@ -220,27 +218,10 @@
 		align-items: center;
 		gap: var(--space-1);
 	}
-	.key i {
+	.unavailable {
 		inline-size: var(--space-2);
 		block-size: var(--space-2);
 		box-sizing: border-box;
-	}
-	.deployed {
-		background: var(--operation-written);
-	}
-	.skipped {
-		background: transparent;
-		border: 1px solid var(--chart-axis);
-	}
-	.cancelled {
-		background: var(--operation-deferred);
-		background-image: repeating-linear-gradient(90deg, transparent 0 2px, var(--color-surface) 2px 3px);
-	}
-	.failed {
-		background: var(--operation-failed);
-		background-image: repeating-linear-gradient(45deg, transparent 0 3px, var(--color-surface) 3px 4px);
-	}
-	.unavailable {
 		border: 1px solid var(--chart-grid);
 		background: repeating-linear-gradient(135deg, transparent 0 2px, var(--chart-8) 2px 3px);
 	}

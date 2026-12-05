@@ -6,6 +6,7 @@
 	import EmptyState from './EmptyState.svelte';
 	import type { EmptyDrawing } from './empty';
 	import { absentHatch } from './ordered-colour';
+	import { statusBlockStyle } from './status-block-style';
 	import {
 		blockAtPoint,
 		type BlockPattern,
@@ -131,7 +132,7 @@
 		>
 			<defs>
 				<pattern id={verticalStripeId} width="3" height="3" patternUnits="userSpaceOnUse">
-					<rect width="3" height="3" fill="var(--operation-deferred)" />
+					<rect width="3" height="3" fill={statusBlockStyle.deferred.fill} />
 					<line x1="2.5" y1="0" x2="2.5" y2="3" stroke="var(--color-surface)" stroke-width="1" />
 				</pattern>
 				<pattern
@@ -141,7 +142,7 @@
 					patternUnits="userSpaceOnUse"
 					patternTransform="rotate(45)"
 				>
-					<rect width="4" height="4" fill="var(--operation-failed)" />
+					<rect width="4" height="4" fill={statusBlockStyle.failed.fill} />
 					<line x1="3" y1="0" x2="3" y2="4" stroke="var(--color-surface)" stroke-width="1" />
 				</pattern>
 				<pattern
