@@ -33,7 +33,8 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'empty.ts', 'EmptyState.svelte', 'Flow.svelte', 'flow.ts', 'model-rule.ts', 'motion.ts', 'ordered-colour.ts',
 		'overlapTimeline.ts', 'paired.ts', 'PairedScatter.svelte', 'pairedScatter.ts',
 		'PartsOfOne.svelte', 'partsOfOne.ts', 'PrecisionRecall.svelte', 'precisionRecall.ts', 'rankedList.ts',
-		'RunSeries.svelte', 'runSeries.ts', 'scale.ts', 'ScoreIntervals.svelte', 'scoreIntervals.ts', 'StatusBlocks.svelte', 'statusBlocks.ts', 'TileStrip.svelte', 'tileStrip.ts'
+		'RunSeries.svelte', 'runSeries.ts', 'scale.ts', 'ScoreIntervals.svelte', 'scoreIntervals.ts',
+		'status-block-style.ts', 'StatusBlocks.svelte', 'statusBlocks.ts', 'TileStrip.svelte', 'tileStrip.ts'
 	],
 	'src/lib/components': [
 		'ArchiveSearch.svelte', 'ChartReadout.svelte', 'ChoiceTiles.svelte',
@@ -69,7 +70,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'run-timeline.ts', 'site-cost-per-item.ts', 'stage-timings.ts', 'visual-attempts.ts', 'visual-refusals.ts'
 	],
 	'src/lib/console/operations': [
-		'GardenerActivity.svelte', 'GardenerTaskReports.svelte', 'LiveTelemetryPanel.svelte', 'PagesPublicationPanel.svelte',
+		'GardenerActivity.svelte', 'GardenerTaskReports.svelte', 'LiveTelemetryPanel.svelte', 'OutcomeSwatch.svelte', 'PagesPublicationPanel.svelte',
 		'gardener-activity.ts', 'gardener-reports.ts', 'live-telemetry.ts', 'operation-reads.svelte.ts', 'pages-publication.ts', 'status-block-rules.ts'
 	],
 	'src/lib/console/model': [
