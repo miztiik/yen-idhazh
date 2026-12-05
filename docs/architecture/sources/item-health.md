@@ -1,6 +1,6 @@
 # Item Health
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-05
 
 What every planned item did on every run, where that record lives, and which
 failures count against a source. This is item-grain evidence. Feed health is
@@ -521,32 +521,38 @@ stage that did the work.
 | `plan` | `not_attempted` |
 | `fetch` | `robots_denied`, `robots_unreachable`, `blocked_address`, `http_client_error`, `http_rate_limited`, `http_server_error`, `network_error` |
 | `extract` | `no_text`, `no_title`, `too_short`, `not_prose`, `boilerplate`, `contaminated`, `paywalled`, `unsupported_form` |
-| `summarize` | `model_unreachable`, `model_refused`, `model_timed_out`, `shard_out_of_time`, `context_exceeded`, `output_truncated`, `labels_truncated`, `bad_shape`, `length_out_of_range`, `copied_source`, `leaked_address` |
+| `summarize` | `model_unreachable`, `model_refused`, `model_timed_out`, `shard_out_of_time`, `context_exceeded`, `output_truncated`, `labels_truncated`, `bad_shape`, `summary_too_short`, `length_out_of_range`, `copied_source`, `leaked_address` |
 | any failed stage | `unknown` |
 
 `no_title` remains readable on historical failures. New extractions do not
 reject an acceptable body for an absent source headline; the summarizer
-generates the title. `length_out_of_range` is the same: no run produces it,
-because no reply is judged by its length, and an older row still reads.
+generates the title. `length_out_of_range` refers to the retired size bands,
+not the current digest floor. Older rows still read.
 `labels_truncated` is the same: the first model call that could cut its reply is
 gone, so no run produces it, and an older row still reads.
 
-**A new code is named in five places, and the fifth only fails at runtime.**
-`FailureCode` itself, `FAILURE_CODE_STAGES`, `SOURCE_NEUTRAL_FAILURE_CODES`,
-`CollectConfig.settled_failure_codes`, and - the one that is easy to miss -
-`ItemHealthRow._state_is_complete`, which lists the codes an `ok` row may carry.
-Miss the fifth on a signal that publishes and nothing goes red until a real row
-is built: the enum and the contract are both satisfied, and the
-failure is a `ValidationError` raised inside the census. Then the committed
-`config/idhazh.json` names the settled list again, this page enumerates the
-neutral split twice, and `backend/tests/test_telemetry.py` needs a fixture
-writer for the new code - a test walks every member and refuses one without.
+`FailureCode` and `FAILURE_CODE_STAGES` declare the code and where it can stop
+an item. Use `SOURCE_NEUTRAL_FAILURE_CODES` when a failure is not chargeable
+to a feed. Use `collect.settled_failure_codes` only when the next run should
+not retry the article that day. A signal that can still publish also needs
+permission on an `ok` row in `ItemHealthRow._state_is_complete`. Keep the
+shared vocabulary and run diagnostics in step; `backend/tests/test_telemetry.py`
+drives every code through the census.
+
+To track short digest replies, filter `item-health` on `stage = 'summarize'`,
+`outcome = 'failed'`, and `code = 'summary_too_short'`. Group by `source_id`
+for feeds, `url_key` for articles, and `date` and `run_id` for runs.
+`canonical_url` identifies the article for inspection. `detail` records the
+observed character count and required minimum, not the rejected text.
+`source_words` and `source_words_before_cap` measure the source body, not the
+reply. A short reply does not count against the feed or settle the article
+for the day.
 
 `detail` is `str | None`, at most 2,000 characters of printable ASCII on one
 line, and belongs on any failed row. A row coded `unknown` must carry one and
-an `ok` row may not. It is written by the classifier, never copied from an
-article or summary payload: the write path sanitizes it, strips any spreadsheet
-formula prefix, collapses whitespace, and truncates it. Two hundred characters
+an `ok` row may not. The write path sanitizes it before storing a diagnostic
+from a stage: it strips any spreadsheet formula prefix, collapses whitespace,
+and truncates it. Two hundred characters
 was the cap until 2026-09-15, which cut an exception message off before the
 part that said what broke. A non-empty `detail` beside `unknown` means "mint a
 better enum member".
@@ -594,13 +600,13 @@ that happens, and what a change in either rate is allowed to prove, is
 
 ## What counts against a source
 
-Nineteen codes never count against a source:
+Twenty codes never count against a source:
 
 `not_attempted`, `robots_denied`, `robots_unreachable`, `blocked_address`,
 `http_rate_limited`, `boilerplate`, `contaminated`, `not_prose`,
 `model_unreachable`, `model_refused`, `model_timed_out`, `shard_out_of_time`,
 `context_exceeded`, `output_truncated`,
-`labels_truncated`, `bad_shape`, `length_out_of_range`, `copied_source`,
+`labels_truncated`, `bad_shape`, `summary_too_short`, `length_out_of_range`, `copied_source`,
 `leaked_address`
 
 A row that reached the digest never counts either, whatever code it carries.

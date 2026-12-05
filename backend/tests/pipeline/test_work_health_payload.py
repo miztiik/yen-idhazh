@@ -35,7 +35,7 @@ from support.paths import CONFIG_DIR, FIXTURES_DIR, REPO_ROOT, read_text
 
 from idhazh import config
 from idhazh.contracts.base import ServerJob
-from idhazh.contracts.item_health import FailureCode, ItemHealthRow
+from idhazh.contracts.item_health import FailureCode, ItemHealthRow, ItemOutcome, ItemStage
 from idhazh.contracts.model_server_pin import MODEL_SERVER_PIN_VERSION, ModelServerPin
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.stages import common
@@ -182,6 +182,39 @@ def test_a_headless_item_reaches_the_model_and_leaves_a_row(
         row = written[planned.item_id]
         assert row.code is not FailureCode.NO_TITLE, planned.item_id
         assert row.summary_ms is not None, planned.item_id
+
+
+def test_work_records_short_summary_against_its_article_not_as_a_feed_fault(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    accepted = summary_turn_reply(SUMMARIZE_AND_PLAN_REPLY.read_bytes())
+    rejected = json.loads(accepted)
+    message = rejected["choices"][0]["message"]
+    reply = json.loads(message["content"])
+    reply["summary"] = "No details yet."
+    message["content"] = json.dumps(reply)
+    run_plan, items_dir, _ = _work_stage(
+        tmp_path,
+        monkeypatch,
+        run_plan=plan(item_count=2),
+        replies=(json.dumps(rejected).encode("utf-8"), accepted),
+    )
+    recorded = [
+        ItemHealthRow.read(items_dir / f"{item.item_id}{HEALTH_SUFFIX}")
+        for item in run_plan.items
+    ]
+    failed, = [row for row in recorded if row.outcome is ItemOutcome.FAILED]
+    assert any(row.outcome is ItemOutcome.OK for row in recorded)
+    source = next(item for item in run_plan.items if item.item_id == failed.item_id)
+
+    assert failed.stage is ItemStage.SUMMARIZE
+    assert failed.code is FailureCode.SUMMARY_TOO_SHORT
+    assert failed.detail == "summary has 15 characters; requires at least 60"
+    assert (failed.source_id, failed.url_key, failed.run_id) == (
+        source.source_id, source.url_key, run_plan.run_id,
+    )
+    assert failed.counts_against_source is False
+    assert failed.model_calls == 1 and failed.output_tokens is not None
 
 
 def test_an_item_the_shard_abandoned_leaves_a_row_too(

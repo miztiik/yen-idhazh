@@ -1,6 +1,6 @@
 # When two items are one story, and the line that decides it
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-05
 
 Which items on a published day are one story, and what line decides it? This page
 owns the grouping that runs at build time and the merge line it applies - the score
@@ -27,7 +27,7 @@ A day often runs the same story from more than one of our feeds. The published i
 
 ```mermaid
 flowchart TD
-  start["Every vectorized item (today + 36 h window)<br/>starts as a singleton with a spherical full-text centroid<br/>(plus an ephemeral title centroid when use_title_vectors is on)"] --> pair["Candidate pair (A, B) with >= 1 today item"]
+  start["Every vectorized item with summary text (today + 36 h window)<br/>starts as a singleton with a spherical full-text centroid<br/>(plus an ephemeral title centroid when use_title_vectors is on)"] --> pair["Candidate pair (A, B) with >= 1 today item"]
   pair --> veto{"Any cross-pair shares source_url,<br/>exceeds 36 h across days, or clashes<br/>on a headline figure?"}
   veto -- yes --> apart["Refused.<br/>Clusters stay apart"]
   veto -- no --> allhl{"Every cross-pair matches<br/>by reduced headline?"}
@@ -94,6 +94,13 @@ published placement keeps its id, address and order. The judge's draw asks the
 same question before it counts its population, spends its budget or assigns
 shards ([which pairs the draw can take](how-the-content-similarity-judge-follows-its-thresholds.md#which-pairs-the-draw-can-take)).
 This does not discover URL aliases, rename sources or remove repeated placements.
+
+**A stored vector is not enough when the summary has no text.** Assembly and
+the judge's draw skip summaries without a letter or digit before comparing
+stories, including older summaries with stored vectors. Otherwise two
+placeholder replies can share a vector despite describing unrelated articles.
+Regrouping clears any old coverage on such an item without removing its address.
+The judge starts a new score pool baseline because it counts a different set of pairs.
 
 **Same-outlet articles cluster under the exact same similarity and veto rules as cross-outlet articles.** Removing the distinct-masthead filter lets assembly collapse same-publisher duplicates (wire repeats across two URLs, multi-feed mastheads such as CGTN, and same-day rewrite pairs) without special-case outlet checks. `also_covered_by` still counts only *other* distinct mastheads on this day (so a same-outlet-only group carries `0` and never inflates corroboration), while `coverage_names` / `coverageOf` keeps folded same-outlet items clickable in the card stack (listed behind any other outlets and labelled `More from` when no other outlet is present) and `also_ran_earlier` links cross-day same-outlet matches behind other outlets. `cross_source_pairs` remains strictly across mastheads so nightly Judge score-pool drift baselines stay comparable across runs.
 

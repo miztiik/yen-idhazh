@@ -380,6 +380,7 @@
     "max_title_words": 12,
     "max_verbatim_words": 15,
     "min_sentences_per_paragraph": 3,
+    "min_summary_chars": 42,
     "target_max_words": 140
   },
   "text_analysis": {

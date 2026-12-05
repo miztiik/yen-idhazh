@@ -1108,6 +1108,12 @@ def _day_scoring(
         for item_id, encoded in block_vectors.vectors.items():
             if day_of.get(item_id, "missing") != date or item_id in vectors:
                 continue
+            if not _has_summary_text(by_id[item_id]):
+                LOG.warning(
+                    "item %s holds a vector but no summary text, so it is not grouped",
+                    item_id,
+                )
+                continue
             raw = vector_bytes(encoded, block_vectors.dimensions)
             if raw is None:
                 LOG.warning(
@@ -1431,12 +1437,12 @@ def group_same_story(
 
     stamped = [
         item
-        if item.item_id not in covered
+        if item.item_id not in covered and _has_summary_text(item)
         else item.model_copy(
             update={
-                "also_covered_by": covered[item.item_id],
-                "same_story_as": keeper[item.item_id],
-                "also_ran_earlier": ran_earlier[item.item_id],
+                "also_covered_by": covered.get(item.item_id),
+                "same_story_as": keeper.get(item.item_id),
+                "also_ran_earlier": ran_earlier.get(item.item_id, ()),
             }
         )
         for item in items
@@ -1461,9 +1467,10 @@ def collapse_same_story(
     view draws instead, and every item in a group carries the count of other
     sources so the sentence on it is true whichever one is on screen.
 
-    **Only distinct canonical article URLs are eligible**, including across days.
-    Repeated placements keep their ids and published order, but cannot corroborate
-    each other or join the same cluster.
+    **Only distinct canonical article URLs with summary text are eligible**, including
+    across days. Repeated placements keep their ids and published order, but cannot
+    corroborate each other or join the same cluster. A stored vector for a summary
+    containing only punctuation is not evidence about the story.
 
     **Three steps score an eligible pair, and the order is the rule.** A clash of
     numbers inside two otherwise identical headlines refuses the pair outright. Two
@@ -1510,8 +1517,9 @@ def collapse_same_story(
 
     Runs at build time over the block the payload already holds (Guardrail #1): the
     browser never computes this, and no encoder is loaded to do it. A day with
-    no vectors, and an item without one, come back untouched - both fields stay
-    null, which reads as unknown rather than as "only one source carried this".
+    no vectors, or an otherwise usable item without one, comes back untouched.
+    Regrouping clears stale grouping on punctuation-only summaries. Null
+    coverage reads as unknown rather than as "only one source carried this".
     **A matching headline does not lift that**: an item with no vector is not
     grouped, because a published null that becomes a number is a wider claim
     than this pass is allowed to make.
@@ -1601,11 +1609,13 @@ def _spelled(count: int) -> str:
     return _COUNT_WORDS[count] if 1 <= count < len(_COUNT_WORDS) else str(count)
 
 
+def _has_summary_text(item: DigestItem) -> bool:
+    return any(character.isalnum() for character in item.summary)
+
+
 def _has_readable_text(item: DigestItem) -> bool:
     """True when both title and summary hold real words rather than placeholders."""
-    return story_key(item.title) is not None and any(
-        character.isalnum() for character in item.summary
-    )
+    return story_key(item.title) is not None and _has_summary_text(item)
 
 
 @dataclass(frozen=True, slots=True)

@@ -190,6 +190,39 @@ def test_one_article_never_corroborates_its_other_placement(earlier_count: int) 
             assert grouped[0].also_ran_earlier == ()
 
 
+def test_stored_vectors_for_placeholder_summaries_cannot_corroborate_a_story() -> None:
+    """Stored vectors still need readable source prose, even across days."""
+    first = item(
+        "world-01", source="wire", title="Storm closes ports", when="2026-08-31T04:00:00Z"
+    )
+    placeholder = item(
+        "world-02", source="paper", title="...", when="2026-08-31T05:00:00Z"
+    ).model_copy(update={"summary": "...", "same_story_as": first.item_id, "also_covered_by": 1})
+    earlier_placeholder = item(
+        "world-03", source="gazette", title=first.title, when="2026-08-30T22:00:00Z"
+    ).model_copy(update={"summary": "...\n\n---"})
+    earlier_story = item(
+        "world-04", source="herald", title=first.title, when="2026-08-30T23:00:00Z"
+    )
+    today = [first, placeholder]
+    vectors = block({one.item_id: unit(0) for one in today})
+    earlier_items = [earlier_placeholder, earlier_story]
+    earlier = [
+        EarlierDay("2026-08-30", earlier_items, block({one.item_id: unit(0) for one in earlier_items}))
+    ]
+
+    kept, ungrouped = collapse_same_story(today, vectors, window_hours=36.0, earlier=earlier)
+    assert [one.item_id for one in (kept, ungrouped)] == [first.item_id, placeholder.item_id]
+    assert kept.also_covered_by == 0
+    assert [one.item_id for one in kept.also_ran_earlier] == [earlier_story.item_id]
+    assert ungrouped.same_story_as is None
+    assert ungrouped.also_covered_by is None
+    assert ungrouped.also_ran_earlier == ()
+
+    pairs = cross_source_pairs(today, vectors, window_hours=36.0, earlier=earlier)
+    assert [(pair.left, pair.right) for pair in pairs] == [(first.item_id, earlier_story.item_id)]
+
+
 def one_story_two_days(
     *, broke: str, picked_up: str
 ) -> tuple[list[DigestItem], DigestEmbeddings, list[EarlierDay]]:

@@ -321,12 +321,16 @@ def row_for(code: FailureCode) -> ItemHealthRow:
                 date=plan().date,
                 run_id="2026-08-21-1",
             )
-        case FailureCode.BAD_SHAPE:
+        case FailureCode.BAD_SHAPE | FailureCode.SUMMARY_TOO_SHORT:
+            content = "{bad" if code is FailureCode.BAD_SHAPE else json.dumps(
+                {"title": "Council approves flood barrier", "summary": "No details yet."}
+            )
             failed_summary = summarize.to_summary(
                 ok_article,
-                Completion("{bad"),
+                Completion(content),
                 model_id="qwen3-8b",
                 generated_at="2026-08-21T06:00:00Z",
+                min_summary_chars=settings.app.summarize.min_summary_chars,
             )
             return telemetry.classify_item(
                 planned=item(),
@@ -407,6 +411,11 @@ def test_current_and_historical_failure_codes_retain_their_typed_outcomes(code: 
     else:
         assert row.outcome is ItemOutcome.FAILED
     assert row.code is code
+    if code is FailureCode.SUMMARY_TOO_SHORT:
+        assert row.stage is ItemStage.SUMMARIZE
+        assert row.detail == "summary has 15 characters; requires at least 60"
+        assert row.counts_against_source is False
+        assert ItemHealthRow.from_csv_row(row.csv_row()) == row
 
 
 @pytest.mark.parametrize("permission", [RobotsOutcome.DENIED, RobotsOutcome.UNREACHABLE])

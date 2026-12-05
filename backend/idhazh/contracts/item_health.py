@@ -545,7 +545,8 @@ class FailureCode(StrEnum):
     #: different number to move.
     LABELS_TRUNCATED = "labels_truncated"
     BAD_SHAPE = "bad_shape"
-    #: Historical outcome only; a reply is no longer rejected for its length.
+    SUMMARY_TOO_SHORT = "summary_too_short"
+    #: Historical outcome only; the former source-length bands are no longer used.
     LENGTH_OUT_OF_RANGE = "length_out_of_range"
     #: Historical outcome only; current summarization does not reject copied text.
     COPIED_SOURCE = "copied_source"
@@ -584,6 +585,7 @@ FAILURE_CODE_STAGES: Final[Mapping[FailureCode, frozenset[ItemStage]]] = Mapping
         FailureCode.OUTPUT_TRUNCATED: frozenset({ItemStage.SUMMARIZE}),
         FailureCode.LABELS_TRUNCATED: frozenset({ItemStage.SUMMARIZE}),
         FailureCode.BAD_SHAPE: frozenset({ItemStage.SUMMARIZE}),
+        FailureCode.SUMMARY_TOO_SHORT: frozenset({ItemStage.SUMMARIZE}),
         FailureCode.LENGTH_OUT_OF_RANGE: frozenset({ItemStage.SUMMARIZE}),
         FailureCode.COPIED_SOURCE: frozenset({ItemStage.SUMMARIZE}),
         FailureCode.LEAKED_ADDRESS: frozenset({ItemStage.SUMMARIZE}),
@@ -642,6 +644,7 @@ SOURCE_NEUTRAL_FAILURE_CODES: Final[frozenset[FailureCode]] = frozenset(
         FailureCode.OUTPUT_TRUNCATED,
         FailureCode.LABELS_TRUNCATED,
         FailureCode.BAD_SHAPE,
+        FailureCode.SUMMARY_TOO_SHORT,
         FailureCode.LENGTH_OUT_OF_RANGE,
         FailureCode.COPIED_SOURCE,
         FailureCode.LEAKED_ADDRESS,
@@ -654,6 +657,11 @@ class ItemHealthRow(Contract):
 
     __schema_stem__: ClassVar[str] = "item-health-row"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-05",
+            change="Add the source-neutral summary_too_short failure code.",
+            why="Older rows and their failure codes remain readable.",
+        ),
         ChangelogEntry(
             version="2026-12-03",
             change="Record extraction's observed source form instead of the feed label.",
@@ -668,11 +676,6 @@ class ItemHealthRow(Contract):
             version="2026-11-17",
             change="Append analyze_ms; a summary call may be recorded without a label call.",
             why="The analysis step is a named stage, and an item may make one model call.",
-        ),
-        ChangelogEntry(
-            version="2026-10-27T11:32",
-            change="Append the visual decision join key.",
-            why="A human review label needs to identify the exact decision.",
         ),
         ChangelogEntry(
             version="2026-09-21",

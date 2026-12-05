@@ -567,7 +567,7 @@ class TestTheOneCallRequest:
 
 def a_summary_reply(
     title: str = "Wind capacity",
-    summary: str = "Four countries approved wind.",
+    summary: str = "Four countries approved offshore wind capacity in the same allocation round.",
     *,
     article_kind: str = "report",
     sentiment: str = "neutral",
@@ -859,12 +859,10 @@ def test_cut_recovery_requires_closed_ordered_top_level_members() -> None:
 def test_runner_only_recovers_a_chart_when_its_summary_and_visual_pass(
     article_ok: Article, tmp_path: Path, case: str,
 ) -> None:
-    turn1_summary = a_summary_reply(
-        summary=(
-            "It carries a link: https://example.test/path"
-            if case == "summary-refused"
-            else "Four countries approved wind."
-        )
+    turn1_summary = (
+        a_summary_reply(summary="It carries a link: https://example.test/path")
+        if case == "summary-refused"
+        else a_summary_reply()
     )
     raw_visual = a_visual_reply()
     if case == "visual-cut":

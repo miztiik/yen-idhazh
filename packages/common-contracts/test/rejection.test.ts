@@ -423,16 +423,16 @@ describe("rejection evidence", () => {
 });
 
 describe("current planner contracts", () => {
-  test("native failures and health reject retired robots facts while shared Python inputs retain them", () => {
-    for (const code of ["robots_denied", "robots_unreachable"]) {
+  test("native planner failures exclude retired robots facts and short digest replies", () => {
+    const outsidePlanner: readonly string[] = ["robots_denied", "robots_unreachable", "summary_too_short"];
+    for (const code of outsidePlanner) {
       expect(ItemHealthFailureCodeSchema.safeParse(code).success).toBe(true);
       expect(PlannerItemFailureCodeSchema.safeParse(code).success).toBe(false);
       expect(HarvestDiagnosticsSchema.safeParse({ failure_code: code }).success).toBe(false);
       expect(RejectionDetailsSchema.safeParse({ failure_code: code }).success).toBe(false);
     }
-    for (const code of ItemHealthFailureCodeSchema.options.filter(code =>
-      code !== "robots_denied" && code !== "robots_unreachable")) {
-      expect(PlannerItemFailureCodeSchema.parse(code)).toBe(code);
+    for (const code of ItemHealthFailureCodeSchema.options.filter(code => !outsidePlanner.includes(code))) {
+      expect(PlannerItemFailureCodeSchema.parse(code) === code).toBe(true);
     }
     for (const failure of ["robots-denied", "robots-unknown"]) {
       expect(FetchFailureSchema.safeParse(failure).success).toBe(false);

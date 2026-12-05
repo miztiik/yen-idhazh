@@ -26,7 +26,7 @@ from idhazh.similarity.thresholds_in_force import council_run_order, lookback_da
 
 # Change when the scoring or eligible canonical-pair membership rule changes, not when the
 # judge, draw cuts, or publication floor moves.
-SCORE_POOL_RECIPE: Final = "eligible-canonical-cross-outlet-pairs-v1"
+SCORE_POOL_RECIPE: Final = "eligible-canonical-cross-outlet-pairs-v2"
 
 
 def pool_recipe_stamp(

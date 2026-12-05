@@ -121,7 +121,7 @@ class AppConfig(Contract):
                 "veto and relaxation knobs (absent fields use defaults); "
                 "absent live telemetry ledger fields use the declared defaults; "
                 "the retired master host-collection setting is discarded; "
-                "absent summarize length-guide fields use the declared defaults; "
+                "absent summarize length guides and min_summary_chars use defaults; "
                 "absent visual evidence bounds use the declared defaults; "
                 "absent prompt_files or task paths use the declared defaults; "
                 "absent text_analysis and elements.label_kinds use the declared defaults; "
@@ -138,8 +138,8 @@ class AppConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-05",
-            change="Add assemble.top_stories_api and multi-outlet lead prominence knobs.",
-            why="Absent Top stories API and multi-outlet knobs use declared defaults.",
+            change="Add Top stories API, prominence knobs, and a digest summary character floor.",
+            why="Absent knobs use their declared defaults.",
         ),
         ChangelogEntry(
             version="2026-12-03",

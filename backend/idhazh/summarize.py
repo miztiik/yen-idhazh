@@ -328,12 +328,12 @@ def to_summary(
     attempt: int = 1,
     no_reply: FailureCode = FailureCode.MODEL_UNREACHABLE,
     thinking: bool = False,
+    min_summary_chars: int | None = None,
 ) -> Summary:
     """One article plus one completion becomes exactly one payload, valid or failed.
 
-    A reply that holds its shape is published exactly as the model wrote it: no
-    length is counted against it and none is cut from it. The one rule on its
-    words is the address check below.
+    The digest caller supplies its configured floor. A reply below it is refused
+    after normalization and the address check; a reply that passes is never cut.
 
     `thinking` is the entry's own declaration, and it decides two of the
     refusals below rather than softening them. Where nothing asked for
@@ -400,6 +400,17 @@ def to_summary(
             generated_at=generated_at,
             completion=completion,
             failure_code=FailureCode.LEAKED_ADDRESS,
+        )
+
+    summary_chars = len(draft.summary)
+    if min_summary_chars is not None and summary_chars < min_summary_chars:
+        return _failed(
+            article,
+            model_id=model_id,
+            detail=f"summary has {summary_chars} characters; requires at least {min_summary_chars}",
+            generated_at=generated_at,
+            completion=completion,
+            failure_code=FailureCode.SUMMARY_TOO_SHORT,
         )
 
     title = _publishable_title(draft.title)
