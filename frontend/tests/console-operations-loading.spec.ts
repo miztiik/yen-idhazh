@@ -317,7 +317,7 @@ test('live Operations reports use execution days without making a pack receipt',
 	await expect(live.locator('[data-readout-row="Selected run"]')).toContainText('4 ledgers packed (2 changed, workflow dispatch)');
 	await live.locator('details summary').click();
 	await expect(live.locator('details li').filter({ hasText: '11:01 UTC' })).toContainText('/ Pushed / 4 ledgers');
-	await expect(page.getByText('the footer does not establish a dated Gardener write', { exact: false })).toHaveCount(1);
+	await expect(page.getByText(`${pathFor('gardener', earlier)} has invalid write metadata`, { exact: false })).toHaveCount(1);
 	await expect(gardener.locator('[data-tile-state="written"]')).toHaveCount(0);
 
 	const sources = page.locator('.console-route-content + [data-console-data-dates]');
