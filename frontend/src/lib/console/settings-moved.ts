@@ -1,6 +1,6 @@
 /** Which settings moved on which day, in words a reader knows.
  *
- * A dashed rule down a chart already says "everything left of this was written
+ * A settings rule down a chart already says "everything left of this was written
  * by a different setup". What it could not say is WHAT changed, because the
  * thing behind it used to be one digest and a digest affords equality and
  * nothing else. Since 2026-09-12 a run records its inputs field by field, so

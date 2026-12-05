@@ -244,8 +244,8 @@ Keep those recorded meanings rather than copying them into new telemetry fields.
 
 ## How the rule is drawn
 
-Draw a dashed line in `--chart-change`, labelled `setup changed`, on the leading
-edge of the changed day. This is an event, not a health verdict or a target.
+Draw the [shared settings marker](../../concepts/console-design/the-mark-shapes-a-panel-may-reach-for.md#a-dated-line-declares-which-settings-it-can-compare)
+on the leading edge of the changed day. This is an event, not a health verdict or a target.
 Do not borrow the confidence ramp or the target marker's colour. A change on the
 oldest plotted day draws no separator because no earlier setup is visible.
 

@@ -11,6 +11,7 @@ from idhazh.contracts.base import Model
 ConsoleFontFace = Literal["inter", "system-sans", "system-mono"]
 ConsoleLinecap = Literal["butt", "round", "square"]
 Color = Annotated[str, Field(pattern=r"^#[0-9a-f]{6}$")]
+CapacityBytes = Annotated[str, Field(pattern=r"^[1-9][0-9]{0,14}$")]
 Size = Annotated[float, Field(strict=True, ge=0.75, le=4, allow_inf_nan=False)]
 Leading = Annotated[float, Field(strict=True, ge=0.75, le=8, allow_inf_nan=False)]
 Weight = Annotated[int, Field(strict=True, ge=100, le=900)]
@@ -47,6 +48,8 @@ class ConsoleColors(Model):
     chart_published: Color = "#007a64"
     chart_type_proposed: Color = "#24539c"
     chart_stage_extract: Color = "#263967"
+    chart_failure_fetch: Color = "#00758f"
+    chart_failure_extract: Color = "#527b08"
     chart_run_planned: Color = "#258e64"
     chart_run_published: Color = "#086bd1"
     chart_run_failed: Color = "#cd4b59"
@@ -59,8 +62,8 @@ class ConsoleColors(Model):
     judge_draw_lower: Color = "#267d75"
     judge_draw_middle: Color = "#777fad"
     judge_draw_upper: Color = "#c35088"
-    judge_unclear: Color = "#b87422"
-    judge_split: Color = "#555f7a"
+    judge_unclear: Color = "#e8ce24"
+    judge_split: Color = "#78cbee"
     chart_memory_low: Color = "#a02b43"
     chart_memory_high: Color = "#206e49"
     operation_written: Color = "#258e64"
@@ -115,6 +118,8 @@ class DarkConsoleColors(ConsoleColors):
     chart_published: Color = "#4dd8b2"
     chart_type_proposed: Color = "#8bb8ff"
     chart_stage_extract: Color = "#8097d9"
+    chart_failure_fetch: Color = "#48cae6"
+    chart_failure_extract: Color = "#b6de4f"
     chart_run_planned: Color = "#48c99b"
     chart_run_published: Color = "#6eaeff"
     chart_run_failed: Color = "#e9697c"
@@ -127,8 +132,8 @@ class DarkConsoleColors(ConsoleColors):
     judge_draw_lower: Color = "#5cc3b3"
     judge_draw_middle: Color = "#8b97c9"
     judge_draw_upper: Color = "#e986b8"
-    judge_unclear: Color = "#efb45f"
-    judge_split: Color = "#8798bf"
+    judge_unclear: Color = "#ffe252"
+    judge_split: Color = "#78cbee"
     chart_memory_low: Color = "#bb4e5a"
     chart_memory_high: Color = "#64bb88"
     operation_written: Color = "#48c99b"
@@ -282,12 +287,31 @@ class ConsoleChartStyle(Model):
     linecap: ConsoleLinecap = "round"
 
 
+class HardwareL3Paint(Model):
+    """The two theme fills for one exact reported L3 capacity."""
+
+    light: Color
+    dark: Color
+
+
 class ConsoleStyleConfig(Model):
     """Default missing console-only style blocks and leaves; replace arrays whole."""
 
     model_config = ConfigDict(allow_inf_nan=False)
 
     colors: ConsoleColorModes = Field(default_factory=ConsoleColorModes)
+    hardware_l3: dict[CapacityBytes, HardwareL3Paint] = Field(
+        default_factory=lambda: {
+            "503316480": HardwareL3Paint(light="#2646cb", dark="#6f90ff"),
+            "272629760": HardwareL3Paint(light="#f4d521", dark="#ffe35d"),
+            "50331648": HardwareL3Paint(light="#28751c", dark="#78d64b"),
+            "33554432": HardwareL3Paint(light="#cc288d", dark="#ff72d1"),
+        },
+        description=(
+            "Fill overrides by exact positive L3 capacity in bytes; "
+            "other capacities use the plot palette."
+        ),
+    )
     typography: ConsoleTypography = Field(default_factory=ConsoleTypography)
     layout: ConsoleLayout = Field(default_factory=ConsoleLayout)
     radii: ConsoleRadii = Field(default_factory=ConsoleRadii)

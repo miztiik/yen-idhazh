@@ -86,7 +86,7 @@
 		<p data-lede>Each upright spans the saved score range. The crossbar grows with the draw size and is split by outcome.</p>
 		<ul class="legend" aria-label="Interval plot legend">
 			{#each outcomes as outcome (outcome.label)}
-				<li><span style:background="var({outcome.token})" aria-hidden="true"></span>{outcome.label}</li>
+				<li><span data-judge-swatch={outcome.token} style:background="var({outcome.token})" aria-hidden="true"></span>{outcome.label}</li>
 			{/each}
 		</ul>
 		<p data-comparison="Sampling references against learned changes.">Dashed lower and solid upper lines are sampling references. Open diamonds mark changes to the learned bounds after review.</p>

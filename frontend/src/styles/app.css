@@ -253,6 +253,12 @@ body {
 	stroke-opacity: var(--console-chart-grid-opacity);
 	stroke-dasharray: var(--console-chart-grid-dash);
 }
+[data-surface='operator'] svg [data-model-rule-kind='settings'] {
+	stroke: var(--chart-change);
+	stroke-width: var(--console-chart-axis-width);
+	stroke-dasharray: var(--console-chart-axis-width) calc(3 * var(--console-chart-axis-width));
+	stroke-linecap: round;
+}
 [data-surface='operator'] svg :is(path, polyline)[fill='none']:not([data-series-bar]) {
 	stroke-width: var(--console-chart-line-width);
 	stroke-linecap: var(--console-chart-linecap);
@@ -399,6 +405,17 @@ html:has([data-surface='operator']) { scroll-padding-block-start: var(--console-
 	font-size: var(--text-sm);
 	line-height: var(--leading-sm);
 	color: var(--color-accent);
+}
+
+[data-surface='operator'] summary::marker {
+	color: var(--color-text);
+}
+
+:root[data-theme='light'] [data-surface='operator'] :is(
+	[data-judge-swatch='--judge-split'], [data-judge-swatch='--judge-unclear']
+) {
+	outline: var(--console-chart-axis-width) solid var(--color-text-secondary);
+	outline-offset: calc(-1 * var(--console-chart-axis-width));
 }
 
 .console-summary:focus-visible {

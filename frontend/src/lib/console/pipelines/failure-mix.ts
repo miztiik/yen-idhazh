@@ -4,10 +4,14 @@ import type { SeriesInput } from '../../charts/d3/dateSeries';
 import { SERIES_TOKENS } from '../series-tokens';
 
 const STAGES = [
-	{ name: 'fetch', label: 'Fetch', token: SERIES_TOKENS.fetch },
-	{ name: 'extract', label: 'Extract', token: SERIES_TOKENS.extract },
+	{ name: 'fetch', label: 'Fetch', token: '--chart-failure-fetch' },
+	{ name: 'extract', label: 'Extract', token: '--chart-failure-extract' },
 	{ name: 'summarize', label: 'Summarize', token: SERIES_TOKENS.summarize }
 ] as const;
+
+export function failureStageToken(stage: string) {
+	return STAGES.find(({ name }) => name === stage)?.token ?? SERIES_TOKENS.other;
+}
 
 export function nativeFailureMix(rows: readonly Row[], calendar?: readonly string[]) {
 	const dates = calendar ?? [...new Set(rows.map((row) => String(row.date)))].sort();

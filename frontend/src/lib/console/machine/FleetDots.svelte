@@ -144,7 +144,7 @@
 		outline-offset: 2px;
 	}
 	[data-fleet-square] {
-		stroke: var(--chart-axis);
+		stroke: var(--hardware-l3-edge, var(--chart-axis));
 		stroke-width: var(--console-chart-axis-width);
 	}
 </style>

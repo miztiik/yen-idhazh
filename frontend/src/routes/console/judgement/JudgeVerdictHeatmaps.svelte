@@ -29,7 +29,7 @@
 	const tone = (key: ClassifiedOutcome) => `var(${OUTCOME_STYLE[key].token})`;
 	const faint = (colour: string) =>
 		`color-mix(in oklab, ${colour} calc(100% * var(--chart-spread-mix)), var(--color-surface))`;
-	const [entropyLow, entropyMiddle, entropyHigh] = ['var(--fill-low)', 'var(--judge-unclear)', 'var(--fill-high)'];
+	const [entropyLow, entropyMiddle, entropyHigh] = ['var(--fill-low)', 'var(--judge-entropy-middle)', 'var(--fill-high)'];
 	const mix = (from: string, to: string, share: number) => `color-mix(in oklab, ${to} ${100 * share}%, ${from})`;
 	function entropyPaint(bits: number): string {
 		const position = Math.min(1, bits / MAX_ENTROPY_BITS);

@@ -618,8 +618,8 @@ class AppearanceConfig(Contract):
                 "additive; absent digest multi-outlet lead knobs use declared defaults; "
                 "absent archive controls and console_style blocks/leaves use "
                 "declared defaults, including measurement, published count, chart-type proposal, "
-                "Extract, Run health, memory scale, Operations, judge draw and outcome, "
-                "and summary context colors; "
+                "Extract, failure stages, Run health, memory scale, Operations, Hardware L3, "
+                "judge draw and outcome, and summary context colors; "
                 "absent story comparison color and reader_palette settings use declared defaults; "
                 "style arrays replace whole; numeric console frame "
                 "maxima retain their caps and null selects the full window; "
@@ -631,8 +631,8 @@ class AppearanceConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-05",
-            change="Update Console colors and add digest multi-outlet lead knobs.",
-            why="Older appearance files inherit missing colors and multi-outlet defaults.",
+            change="Update Console plot colors and add digest multi-outlet lead knobs.",
+            why="Older appearance files inherit new paint roles and multi-outlet defaults.",
         ),
         ChangelogEntry(
             version="2026-12-04",

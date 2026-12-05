@@ -114,6 +114,7 @@
 	);
 
 	let squares = $state<{ reveal: (index: number) => void } | undefined>();
+	let bars = $state<{ reveal: (index: number) => void } | undefined>();
 </script>
 
 {#if coverageNote}
@@ -138,6 +139,7 @@
 		</p>
 	{/if}
 	<RunYield
+		bind:this={bars}
 		{load}
 		{height}
 		{width}
@@ -159,7 +161,8 @@
 					No run is on record in {nameSpan(windowDays)}. Widen the window to look further back.
 				</p>
 			{:else}
-				<RunSquares bind:this={squares} {days} {slots} {narrow} {tickDensity} {readout} bind:selected descriptionId={squareHelp} />
+				<RunSquares bind:this={squares} {days} {slots} {narrow} {tickDensity} {readout} bind:selected
+					descriptionId={squareHelp} onPick={(index) => bars?.reveal(index)} />
 			{/if}
 		{/snippet}
 	</RunYield>

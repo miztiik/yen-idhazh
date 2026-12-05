@@ -90,7 +90,7 @@
 	}
 	td.active { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 	td.emphasized { border-color: var(--cell-edge, var(--color-rule-strong)); font-weight: var(--console-panel-title-weight); }
-	.change { border-inline-start: 2px dashed var(--chart-change); }
+	.change { border-inline-start: var(--console-chart-axis-width) dotted var(--chart-change); }
 	th.chosen { text-decoration: underline; }
 	td.chosen { border-block-color: var(--color-rule-strong); }
 	.labels td { padding: var(--space-2); }

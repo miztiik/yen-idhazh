@@ -55,7 +55,7 @@ import type { LedgerCatalog } from './ledger-catalog';
 /** Where the door's bytes come from, given a path under the state root.
  *  `null` means there is no such file; anything else that goes wrong is thrown. */
 export interface ByteSource {
-	/** An index, asked for fresh rather than from a cache. A keeper asks once and keeps the answer. */
+	/** An index, checked with its source. A keeper asks once and keeps the answer. */
 	index(path: string): Promise<Uint8Array | null>;
 	/** A data file, and the version its index entry names, which a cache may key on. */
 	data(path: string, version: string): Promise<Uint8Array | null>;

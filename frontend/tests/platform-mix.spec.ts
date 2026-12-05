@@ -158,7 +158,10 @@ test('L3 groups combine vendors, count jobs rather than fingerprints, and preser
 		['0 MiB L3', [0, 1]], ['L3 not measured', [0, 1]]
 	]);
 	expect(view.placements).toBe(6);
-	const colours = ['var(--chart-1)', 'var(--chart-4)', 'var(--chart-7)', 'var(--chart-8)'];
+	const colours = [
+		'var(--chart-l3-67108864, var(--chart-1))', 'var(--chart-l3-33554432, var(--chart-4))',
+		'var(--chart-l3-0, var(--chart-7))', 'var(--chart-8)'
+	];
 	expect(view.rows.map((row) => row.colour)).toEqual(colours);
 	expect(fleetReadout(view).series.map((series) => series.swatch)).toEqual(colours);
 	expect(fleetSeries(view).map((series) => series.fill)).toEqual(colours);
@@ -169,6 +172,10 @@ test('L3 groups combine vendors, count jobs rather than fingerprints, and preser
 		.toEqual([[0, 1], [3, 0], [0, 1], [0, 1]]);
 	const narrow = fleetCacheView(jobs, options(jobs, { end: '2026-09-26', windowDays: 1 }));
 	expect(narrow.rows[0].colour).toBe(view.rows[1].colour);
+	const added = [...jobs, ...fleetJobs([job({ date: '2026-09-27', l3_cache_bytes: 96 * 2 ** 20 })])];
+	const wider = fleetCacheView(added, options(added));
+	expect(wider.rows.find(({ label }) => label === '32 MiB L3')?.colour)
+		.toMatch(/^var\(--chart-l3-33554432, var\(--chart-5\)\)$/);
 	const unnamed = fleetJobs([job({
 		date: '2026-09-26', fingerprint: null, cpu_model: null, l3_cache_bytes: 32 * 2 ** 20
 	})]);

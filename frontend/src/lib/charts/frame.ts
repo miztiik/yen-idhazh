@@ -615,14 +615,14 @@ export function noModelRuleNote(days: number): string {
 	return `Nothing changed about how the summaries are written inside ${nameSpan(days)}.`;
 }
 
-/** What a dashed rule means, said once under a chart that draws one.
+/** What a settings rule means, said once under a chart that draws one.
  *
  * The rule's own name says which day and what moved, and the strip says so on
  * that day; this says what the line divides, in the place a chart with no rule
  * says it drew none. A hairline is not a thing a reader can point at, so the
  * meaning cannot live only on the rule.
  */
-export const MODEL_RULE_NOTE = `A dashed rule marked "${MODEL_RULE_LABEL}" is a day a new model, prompt or setting started, and everything left of it was written by the one before it.`;
+export const MODEL_RULE_NOTE = `A dotted rule marked "${MODEL_RULE_LABEL}" is a day a new model, prompt or setting started, and everything left of it was written by the one before it.`;
 
 /** Below this share of a window's days, a chart states the span nothing
  * measured instead of letting its marks pile against one edge.

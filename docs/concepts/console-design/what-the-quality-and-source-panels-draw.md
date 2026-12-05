@@ -71,7 +71,7 @@ read** - it sizes at 52,874 tokens with no tables shown
 ([../../architecture/summarize/throughput.md](../../architecture/summarize/throughput.md#the-window-is-checked-before-the-call-is-sent)),
 and the call has an assertion of its own.
 
-**A day the model changed draws a dashed rule across every line**, from the same
+**A day the model changed draws a settings rule across every line**, from the same
 rows the daily table draws its dividers from. The rule carries a date and an
 id and nothing else - an arrow or a delta across it would claim the swap caused
 whatever the line then did, and no committed figure says that.

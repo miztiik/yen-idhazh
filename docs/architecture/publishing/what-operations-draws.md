@@ -67,8 +67,8 @@ is not a full census of backfills.
 LLM Console follows Pages publication and Live telemetry on Operations. Its rows are Prepare work, Judge parts and
 Combine results; each reported step belongs to its own UTC start day. A
 reported failure takes the red square, otherwise a deadline stop takes the
-amber triangle. Prepare work and Combine results use completion green in the
-timeline, key and day reading. Judge parts retain their blue overview mark.
+amber triangle. All three steps use the same completion green in the timeline,
+key and day reading. The rows name the steps; separate panels name the judges.
 Inspection names all outcomes returned for the cell. An outline is explicit
 no work without another activity report. A dash means no report was returned,
 not a missed, cancelled or unscheduled run. Partial reads qualify silence.
@@ -111,9 +111,9 @@ replacement or expiry.
 The `gardener` ledger supplies task stops and recovery notes on their reported
 UTC work-end day, including before compaction. These reports never supply a
 pack-write mark; only a verified staged footer can do that. The marks are
-discrete: a warm gray diamond marks Recovery, a hollow neutral circle marks
+discrete: a plum diamond marks Recovery, a hollow neutral circle marks
 Limit reached, an amber triangle marks Deferred, and a red square marks an
-explicit failure. The write-mark disclosure also explains these task marks:
+explicit failure. The circled information control beside each task row opens its definition:
 Recovery is an exception the task recorded or handled without stopping, not
 proof of repair; Limit reached leaves work to do; Deferred means a prerequisite
 blocked work, not that it failed. See [the task report](idhazh-gardener.md).
