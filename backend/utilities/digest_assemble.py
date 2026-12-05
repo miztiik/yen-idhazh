@@ -21,6 +21,7 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain
 from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.run_plan import RunPlan
+from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.ledger import paths, staging
 from idhazh.ledger.persist import rows_for_model
@@ -210,6 +211,13 @@ def grouping_scope(date: str) -> str:
     return f"{staging.staged_path(LedgerName.STORY_GROUPING)}/{date.replace('-', '/')}"
 
 
+def top_stories_scope(date: str) -> str:
+    return (
+        f"{staging.staged_path(LedgerName.TOP_STORIES_SELECTED_TOP_STORIES)}/"
+        f"{date.replace('-', '/')}"
+    )
+
+
 def grouping_candidate(
     root: Path, date: str, identity: WriterIdentity, hashes: Mapping[str, str]
 ) -> str | None:
@@ -238,6 +246,50 @@ def grouping_candidate(
         or row.digest_sha256 != hashes.get(digest)
     ):
         raise IntegrityError("grouping observation does not name this digest candidate", (path,))
+    return path
+
+
+def top_stories_candidate(
+    root: Path, date: str, identity: WriterIdentity, hashes: Mapping[str, str]
+) -> str | None:
+    """A replaceable Top stories observation can only attest to this candidate's own digest."""
+    scope = top_stories_scope(date)
+    prefix = staging.staged_path(LedgerName.TOP_STORIES_SELECTED_TOP_STORIES)
+    named = tuple(path for path in hashes if contains(prefix, path))
+    if not named:
+        return None
+    if len(named) != 1:
+        raise IntegrityError("expected one top stories observation per candidate", named)
+    (path,) = named
+    if Path(path).parent.as_posix() != scope:
+        raise IntegrityError("top stories observation is not in this candidate's day", (path,))
+    publication_evidence.identified(root, identity, {path: hashes[path]})
+    stored = ledger.load_registered_stored(
+        [safe_file(root, path, exists=True)],
+        ledger=LedgerName.TOP_STORIES_SELECTED_TOP_STORIES,
+        model=SelectedTopStoryRow,
+    )
+    if not stored or any(entry.day != date for entry in stored):
+        raise IntegrityError(
+            "top stories observation does not hold rows for this day", (path,)
+        )
+    rows = rows_for_model(stored, model=SelectedTopStoryRow)
+    digest = f"frontend/public/digest/{date.replace('-', '/')}/digest.json"
+    expected_digest = hashes.get(digest)
+    positions = [row.position for row in rows]
+    if positions != list(range(1, len(rows) + 1)):
+        raise IntegrityError("top stories observation positions are not sequential", (path,))
+    if any(
+        row.date != date
+        or row.run_id != identity.run_id
+        or row.assembly_git_sha != identity.git_sha
+        or row.digest_sha256 != expected_digest
+        or row.leads_selected != len(rows)
+        for row in rows
+    ):
+        raise IntegrityError(
+            "top stories observation does not name this digest candidate", (path,)
+        )
     return path
 
 
@@ -375,11 +427,22 @@ def preparation(
             grouping = grouping_candidate(
                 scratch, date, original.identity, rebuilt_hashes,
             )
+            selected_top_stories = top_stories_candidate(
+                scratch, date, original.identity, rebuilt_hashes,
+            )
             for path, digest in rebuilt_hashes.items():
                 if path == grouping:
                     if path in immutable or git.entry(base, path) is not None:
                         raise IntegrityError(
                             "grouping would replace committed raw evidence", (path,)
+                        )
+                    writes[path] = Write(digest, None, baseline_tip=base)
+                    continue
+                if path == selected_top_stories:
+                    if path in immutable or git.entry(base, path) is not None:
+                        raise IntegrityError(
+                            "top stories observation would replace committed raw evidence",
+                            (path,),
                         )
                     writes[path] = Write(digest, None, baseline_tip=base)
                     continue

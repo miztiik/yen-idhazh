@@ -42,6 +42,7 @@ A window lets the reader name the files it wants and skip the rest. Without one 
 | `state/raw/live-telemetry-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How many ledgers did each Live telemetry run pack, skip, or set aside? | raw and compact | Operations window (31d daily + 3m monthly) |
 | `state/raw/model-guardrails/canary-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did the live summarizer model and sanitizer produce on each polluted canary input? | raw and compact | named UTC day (`model-guardrails-judge` lookback) |
 | `state/raw/model-guardrails/canary-verdicts/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Did the cross-family council judge grade each canary run CLEAN, DERAILED, HIJACKED, SKIPPED, or REFUSED, and did self-checks pass? | raw and compact | Data Explorer window and judge lookback |
+| `state/raw/top-stories/selected-top-stories/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which front-page Top stories each assemble run selected, their scoring signals and digest provenance; zero rows on zero-lead runs and no article prose | raw and compact | Data Explorer window and assemble run replay |
 
 The seen ledger has no published mirror at all, so unlike the two health ledgers there is no second grain anywhere near it.
 

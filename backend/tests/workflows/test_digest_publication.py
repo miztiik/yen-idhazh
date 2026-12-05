@@ -22,11 +22,12 @@ from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.digest_run_fragment import DigestRunFragment
 from idhazh.contracts.file_envelope import Period, WriterIdentity
 from idhazh.contracts.host_fingerprint import HostHardwareRow
-from idhazh.contracts.item_health import ItemStage
+from idhazh.contracts.item_health import ItemStage, TimeSource
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
+from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.task_performance import TaskPerformanceRow
@@ -499,3 +500,180 @@ def test_fresh_main_rebuild_publishes_only_charts_the_day_names(
     assert {drawn.data_path, incoming.data_path} <= names
     assert committed(drawn.data_path) == saved_chart.encode()
     assert committed(incoming.data_path) == incoming.spec.encode()
+
+
+def test_top_stories_rebase_replaces_stale_draft_and_refuses_mismatched_digest_hash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    quiet_git(tmp_path, monkeypatch)
+    origin, repo = an_origin(
+        tmp_path,
+        {
+            "config/push-retry.json": (CONFIG_DIR / "push-retry.json").read_text(
+                encoding="utf-8"
+            ),
+            "frontend/public/publication.json": PublicationInventory(
+                version=PublicationInventory.schema_version(), dates=[]
+            ).to_json(),
+        },
+    )
+    settings = config.load(CONFIG_DIR)
+    monkeypatch.setattr(config, "REPO_ROOT", repo)
+    monkeypatch.setattr(common, "STATE_ROOT", repo / "state")
+    monkeypatch.setattr(common, "PUBLIC_ROOT", repo / "frontend" / "public" / "digest")
+    monkeypatch.setattr(common, "VAR_ROOT", repo / "backend" / "var" / "run")
+
+    covers = "2026-12-05"
+    run = RunPlan(
+        version=RunPlan.schema_version(),
+        date=covers,
+        run_id=f"{covers}-2",
+        generated_at=f"{covers}T12:00:00Z",
+        shards=1,
+    )
+    items_dir = common.VAR_ROOT / covers / "items"
+    stories = (
+        ("ai", "Nvidia opens regional compute cluster"),
+        ("world", "Parliament signs energy resilience pact"),
+        ("energy", "Grid operator expands battery fleet"),
+    )
+    planned: list[PlannedItem] = []
+    for idx, (vertical, title) in enumerate(stories, start=1):
+        url = f"https://example.test/{vertical}-lead-{idx}"
+        url_key = derive_url_key(url)
+        item_id = rank.item_id(vertical, url_key)
+        text = (
+            f"{title}. Regulators published the binding schedule and funding totals "
+            "for every participating utility across the grid."
+        )
+        article_obj = Article(
+            version=Article.schema_version(),
+            item_id=item_id,
+            url_key=url_key,
+            source_url=url,
+            canonical_url=url,
+            source_id=f"feed-{vertical}",
+            tier=1,
+            vertical=vertical,
+            title=title,
+            rank_score=1.8 - idx * 0.1,
+            published_at=f"{covers}T10:00:00Z",
+            fetched_at=run.generated_at,
+            text=text,
+            status=ArticleStatus.OK,
+            extractor_version="test",
+            sanitizer_version="test",
+        )
+        summary_obj = Summary(
+            version=Summary.schema_version(),
+            item_id=item_id,
+            url_key=url_key,
+            title=title,
+            summary=text,
+            output_digest=derive_output_digest(text, title=title),
+            model_id="test-model",
+            generated_at=run.generated_at,
+            status=SummaryStatus.OK,
+        )
+        write(items_dir / f"{item_id}.article.json", article_obj.to_json())
+        write(items_dir / f"{item_id}.summary.json", summary_obj.to_json())
+        planned.append(
+            PlannedItem(
+                item_id=item_id,
+                url_key=url_key,
+                source_url=url,
+                canonical_url=url,
+                source_id=f"feed-{vertical}",
+                tier=1,
+                vertical=vertical,
+                rank_score=1.8 - idx * 0.1,
+                carried_by=2,
+                published_at=f"{covers}T10:00:00Z",
+                time_source=TimeSource.FEED,
+            )
+        )
+    run.items = planned
+
+    identity = WriterIdentity(
+        run_id=run.run_id,
+        attempt=1,
+        job=ServerJob.ASSEMBLE,
+        shard=0,
+        producer="idhazh.stages.assemble",
+        git_sha=git(repo, "rev-parse", "HEAD").strip(),
+    )
+    with completed_writes.collect() as evidence:
+        initial = stage_assemble(
+            run, settings=settings, commit_sha=identity.git_sha, writer_identity=identity
+        )
+    publication_evidence.save(repo, identity, "assemble", evidence)
+
+    scope = digest_assemble.top_stories_scope(covers)
+    (draft,) = [path for path in evidence if path.parent == repo / scope]
+    draft_rel = draft.relative_to(repo).as_posix()
+    digest_rel = f"frontend/public/digest/{covers.replace('-', '/')}/digest.json"
+    bad_hashes = {
+        draft_rel: evidence[draft],
+        digest_rel: "0" * 64,
+    }
+    with pytest.raises(IntegrityError, match="does not name this digest candidate"):
+        digest_assemble.top_stories_candidate(repo, covers, identity, bad_hashes)
+
+    # Rival earlier run lands on main before this assemble publishes, forcing a fresh-main rebuild.
+    rival = tmp_path / "rival"
+    git(tmp_path, "clone", "--quiet", str(origin), str(rival))
+    earlier = DigestRunFragment(
+        version=DigestRunFragment.schema_version(),
+        date=covers,
+        run_id=f"{covers}-1",
+        completed_at=f"{covers}T02:00:00Z",
+        items_planned=1,
+        verticals=[],
+        items=[initial.items[0]],
+    )
+    public = rival / "frontend" / "public"
+    prior_day = assemble.assemble_day(
+        [earlier],
+        taxonomy=settings.taxonomy,
+        retention_window_months=settings.app.retention.image_months,
+    )
+    digest_subpath = f"digest/{covers.replace('-', '/')}/digest.json"
+    write(public / digest_subpath, prior_day.to_json())
+    write(
+        assemble.fragment_path(rival / "state", date=covers, run_id=earlier.run_id),
+        earlier.to_json(),
+    )
+    publication.record_day(public, prior_day)
+    git(rival, "add", "frontend", "state")
+    git(rival, "commit", "--quiet", "-m", "publish earlier run")
+    git(rival, "push", "--quiet", "origin", "main")
+
+    result = digest_publish.land(repo=repo, identity=identity, date=covers, source_plan=run)
+    assert result.status is Status.LANDED and result.prepared, result
+
+    remote = Repository(origin, git_dir=origin)
+    committed_digest_entry = remote.entry("main", digest_rel)
+    assert committed_digest_entry is not None
+    committed_digest_bytes = remote.blob(committed_digest_entry.oid)
+    rebuilt_day = DigestDay.model_validate_json(committed_digest_bytes)
+    assert remote.entry("main", draft_rel) is None
+    assert result.base is not None
+    (observation_path,) = git(
+        origin, "diff", "--name-only", result.base, "main", "--", scope
+    ).splitlines()
+    observation_entry = remote.entry("main", observation_path)
+    assert observation_entry is not None
+    observation_file = tmp_path / "accepted-top-stories.parquet"
+    observation_file.write_bytes(remote.blob(observation_entry.oid))
+    rows = ledger.load([observation_file], model=SelectedTopStoryRow)
+    assert len(rows) == len(rebuilt_day.leads) == 3
+    assert [row.position for row in rows] == [1, 2, 3]
+    assert [row.item_id for row in rows] == [lead.item_id for lead in rebuilt_day.leads]
+    expected_sha = hashlib.sha256(committed_digest_bytes).hexdigest()
+    assert all(
+        row.digest_sha256 == expected_sha
+        and row.digest_revision == rebuilt_day.runs[-1].n == 2
+        and row.run_id == identity.run_id
+        and row.leads_selected == 3
+        for row in rows
+    )

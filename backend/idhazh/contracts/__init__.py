@@ -104,6 +104,7 @@ from idhazh.contracts.run_plan import PlannedItem, RunPlan, VerticalPlan
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.search_index import SearchIndex
 from idhazh.contracts.seen import PublishedRow, SeenRow
+from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow, TopStoryReasonKind
 from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
 from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.source_health_view import SourceHealthView
@@ -212,6 +213,7 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     RunShards,
     SearchIndex,
     SeenRow,
+    SelectedTopStoryRow,
     SimilarityHoldoutPair,
     SourceHealthView,
     Sources,
@@ -294,6 +296,7 @@ __all__ = [
     "RunShards",
     "RunStatus",
     "SalienceFeedDef",
+    "SelectedTopStoryRow",
     "SourceForm",
     "SourceTier",
     "SourceTierDefinition",
@@ -303,6 +306,7 @@ __all__ = [
     "SummaryStatus",
     "TaskPerformanceRow",
     "Taxonomy",
+    "TopStoryReasonKind",
     "ValidationVerdict",
     "VerticalCount",
     "VerticalDef",

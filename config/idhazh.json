@@ -311,7 +311,7 @@
     },
     "cold_console_load_bytes": 2300000,
     "payload_ceilings_bytes": {
-      "config/ledgers.json": 4200,
+      "config/ledgers.json": 4500,
       "console/band.json": 2000,
       "state/compact/content-similarity-judge/holdout-pairs/index/": 2200,
       "state/compact/content-similarity-judge/pair-verdicts/index/": 2200,
@@ -334,7 +334,8 @@
       "state/compact/seen/index/": 2200,
       "state/compact/story-grouping/index/": 2200,
       "state/compact/summary-quality-evals/index/": 2200,
-      "state/compact/task-performance/index/": 2200
+      "state/compact/task-performance/index/": 2200,
+      "state/compact/top-stories/selected-top-stories/index/": 2200
     }
   },
   "placement": {

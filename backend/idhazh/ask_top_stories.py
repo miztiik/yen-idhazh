@@ -30,6 +30,7 @@ from idhazh.contracts.digest_day import DigestItem, DigestLead
 from idhazh.contracts.knobs.placement import PlacementConfig, TopStoriesApiConfig
 from idhazh.contracts.knobs.ui import UiConfig
 from idhazh.contracts.recorded_instant import RecordedInstant
+from idhazh.contracts.selected_top_story_row import TopStoryReasonKind
 from idhazh.contracts.taxonomy import LifecycleStatus
 from idhazh.contracts.watchlist import Watchlist
 
@@ -55,13 +56,7 @@ UnitFloat = Annotated[float, Field(ge=0.0, le=1.0, allow_inf_nan=False)]
 
 LeadTimeSource = Literal["feed", "first_seen", "unknown"]
 LeadConfidenceBand = Literal["high", "medium", "low"]
-LeadReasonKind = Literal[
-    "multi-outlet-cluster",
-    "shared-subject",
-    "watchlist",
-    "carried-by",
-    "desk-fallback",
-]
+LeadReasonKind = TopStoryReasonKind
 
 
 class TopStoriesApiError(RuntimeError):
