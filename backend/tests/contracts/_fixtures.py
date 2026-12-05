@@ -290,6 +290,7 @@ def copy_config(root: Path, *, models: dict[str, Any] | None = None) -> str:
         "appearance.json",
         "llm_council.json",
         "judges/content-similarity-judge.json",
+        "judges/model-guardrails-judge.json",
         pointer,
     ):
         destination = target / name

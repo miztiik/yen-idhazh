@@ -1,5 +1,5 @@
 {
-  "lifecycle_status": "paused",
+  "lifecycle_status": "active",
   "runs_model": true,
   "models_file": "models/gemma-4-e4b-qat.json",
   "server_overrides": {
