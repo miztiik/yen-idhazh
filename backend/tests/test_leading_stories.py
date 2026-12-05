@@ -124,19 +124,16 @@ def choose(
     wl: Watchlist = EMPTY,
     now: str = NOW,
     placement: PlacementConfig | None = None,
-    publishers: dict[str, str] | None = None,
     **knobs: object,
 ) -> list[str]:
     leads = leading_stories(
         items,
         date="2026-08-31",
         watchlist=wl,
-        taxonomy=load().taxonomy,
         ui=UiConfig(**knobs),  # type: ignore[arg-type]
         placement=placement or PlacementConfig(),
         now=now,
         desk_names=DESKS,
-        publisher_ids_by_feed=publishers,
     )
     return [lead.item_id for lead in leads]
 
@@ -146,7 +143,6 @@ def reasons(items: list[DigestItem], *, wl: Watchlist = EMPTY, **knobs: object) 
         items,
         date="2026-08-31",
         watchlist=wl,
-        taxonomy=load().taxonomy,
         ui=UiConfig(**knobs),  # type: ignore[arg-type]
         placement=PlacementConfig(),
         now=NOW,
@@ -565,7 +561,6 @@ def test_rank_carriage_outranks_a_qualifying_shared_subject_in_the_block() -> No
                 items,
                 date="2026-08-31",
                 watchlist=REGISTRY,
-                taxonomy=configured.taxonomy,
                 ui=weights,
                 placement=app.placement,
                 now=NOW,
@@ -608,7 +603,7 @@ def test_rank_carriage_outranks_a_qualifying_shared_subject_in_the_block() -> No
 
     cluster = next(
         entry
-        for entry in subject_clusters(items, REGISTRY, taxonomy=configured.taxonomy)
+        for entry in subject_clusters(items, REGISTRY)
         if entry.entity == "nvidia"
     )
     assert cluster.qualifies(ui.lead_cluster_floor)
@@ -689,27 +684,41 @@ def test_a_story_with_no_time_at_all_cannot_lead() -> None:
     assert items[0].item_id not in choose(items)
 
 
-def test_an_announcement_needs_a_report_on_the_subject_from_another_publisher() -> None:
-    items = five_desks()
+def test_article_kind_does_not_gate_lead_eligibility() -> None:
+    """Missing or announcement article_kind never blocks Top stories selection."""
+    items = [
+        item.model_copy(update={"article_kind": None})
+        for item in five_desks()
+    ]
     items[0] = items[0].model_copy(
-        update={"article_kind": "announcement", "title": "Nvidia ships a chip", "rank_score": 99.0}
+        update={"article_kind": "announcement", "rank_score": 99.0}
     )
-    announcement = items[0]
-    assert announcement.item_id not in choose(items, wl=REGISTRY)
-    reporter = story(
-        "world-0000000099",
+    chosen = choose(items)
+    assert len(chosen) == 5
+    assert chosen[0] == items[0].item_id
+
+
+def test_folded_and_degenerate_items_cannot_lead_or_steal_desk_fallback() -> None:
+    """Folded duplicates and punctuation-only placeholders stay out of Top stories."""
+    items = five_desks()
+    folded = story(
+        "ai-0000000098",
+        vertical="ai",
+        source_id="feed-folded",
+        rank_score=99.0,
+    ).model_copy(update={"same_story_as": items[0].item_id})
+    degenerate = story(
+        "world-0000000097",
         vertical="world",
-        source_id="a-newsroom",
-        title="Nvidia ships a chip, say analysts",
-        rank_score=0.1,
-    )
-    stories = [*items, reporter]
-    publishers = {announcement.source_id: "one-publication"}
-    assert announcement.item_id not in choose(stories, wl=REGISTRY, publishers=publishers)
-    publishers[reporter.source_id] = "one-publication"
-    assert announcement.item_id not in choose(stories, wl=REGISTRY, publishers=publishers)
-    publishers[reporter.source_id] = "another-publication"
-    assert announcement.item_id in choose(stories, wl=REGISTRY, publishers=publishers)
+        source_id="feed-broken",
+        title="...",
+        rank_score=99.0,
+    ).model_copy(update={"summary": "..."})
+    chosen = choose([folded, degenerate, *items])
+    assert folded.item_id not in chosen
+    assert degenerate.item_id not in chosen
+    assert items[0].item_id in chosen
+    assert items[3].item_id in chosen
 
 
 def test_an_excluded_story_is_still_in_the_day() -> None:
@@ -729,7 +738,6 @@ def test_an_excluded_story_is_still_in_the_day() -> None:
         items,
         date="2026-08-31",
         watchlist=EMPTY,
-        taxonomy=load().taxonomy,
         ui=UiConfig(),
         placement=PlacementConfig(),
         now=NOW,
@@ -774,9 +782,9 @@ def carriers(entity: str, count: int) -> list[DigestItem]:
 
 
 def test_a_subject_under_the_floor_earns_nothing() -> None:
-    below = subject_clusters(carriers("Nvidia", 2), REGISTRY, taxonomy=load().taxonomy)
+    below = subject_clusters(carriers("Nvidia", 2), REGISTRY)
     assert [cluster.qualifies(3) for cluster in below] == [False]
-    at_floor = subject_clusters(carriers("Nvidia", 3), REGISTRY, taxonomy=load().taxonomy)
+    at_floor = subject_clusters(carriers("Nvidia", 3), REGISTRY)
     assert [cluster.qualifies(3) for cluster in at_floor] == [True]
 
     items = [
@@ -834,21 +842,21 @@ def test_one_source_filing_four_pieces_is_one_source() -> None:
         )
         for index in range(4)
     ]
-    cluster = subject_clusters(filed, REGISTRY, taxonomy=load().taxonomy)[0]
+    cluster = subject_clusters(filed, REGISTRY)[0]
     assert len(cluster.sources) == 1
     assert len(cluster.item_ids) == 4
     assert cluster.qualifies(3) is False
 
 
-def test_a_cluster_without_a_report_does_not_earn_the_shared_subject_bonus() -> None:
+def test_subject_cluster_qualifies_regardless_of_article_kind() -> None:
     items = [
         item.model_copy(update={"article_kind": kind})
         for item, kind in zip(
-            carriers("Nvidia", 4), ("announcement", "research", "analysis", "opinion"), strict=True
+            carriers("Nvidia", 4), ("announcement", "research", "analysis", None), strict=True
         )
     ]
-    clusters = subject_clusters(items, REGISTRY, taxonomy=load().taxonomy)
-    assert [cluster.qualifies(3) for cluster in clusters] == [False]
+    clusters = subject_clusters(items, REGISTRY)
+    assert [cluster.qualifies(3) for cluster in clusters] == [True]
 
 
 def test_a_story_naming_two_subjects_takes_the_larger_weight_and_never_the_sum() -> None:

@@ -1,6 +1,6 @@
 # Source Discovery
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-05
 What the Collect stage consults, how those sources are organised, and how that organisation is changed without breaking a payload an earlier run wrote. Collect is one of the two stages that see the whole day ([../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md)); this page owns the shape of what it sees.
 
 ## Three primitives, not one
@@ -256,26 +256,19 @@ priced by those weights.
 No measurement supports a shape between those two, and a shape nobody measured
 may not justify a design (Guardrail #10).
 
-A subject qualifies when both hold:
-
-- **`ui.lead_cluster_floor` distinct feeds name the same watchlisted entity in
- their published titles.** Multiple stories from one feed count once.
-- **At least one story has a valid `report` article kind.** Analysis, research,
- opinion, announcements and unknown kinds never supply reporting credit.
+A subject qualifies when **`ui.lead_cluster_floor` distinct feeds name the same
+watchlisted entity in their published titles.** Multiple stories from one feed
+count once. Article kind does not gate shared-subject qualification.
 
 The title, never the body and never fetched text: the matcher reads words we
 wrote and may only emit a slug the committed registry already holds, so a
 hostile page can win a tag we already publish and can never mint one (Guardrail #11).
 
-**Four eligibility rules run before any score**, and each excludes whatever the
+**Five eligibility rules run before any score**, and each excludes whatever the
 story ranked: a `low` band story, a `truncated` one, one whose `time_source` is
-not the feed, and an announcement or unknown kind with no independent report
-on the same watchlisted subject. Independence requires both feeds to resolve
-to different reviewed `publisher_id` values in `config/sources.json`; a second
-feed from the same publisher, or an unknown publisher on either side, does not
-count. This check is separate from the distinct-feed floor for the bonus.
-Analysis, research and opinion remain eligible without that corroboration.
-Ineligible items stay in the regular stream.
+not the feed, a folded cluster member (`same_story_as` is set), and a
+punctuation-only or untitled placeholder with no readable words. Article kind
+never gates Top stories eligibility. Ineligible items stay in the regular stream.
 
 **Four caps then bound the block**, and each answers a different question: a
 desk may hold `ui.leading_per_desk`, a `source_id` may hold one, a **subject**

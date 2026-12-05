@@ -211,14 +211,15 @@ def visual_plan_schema(
 
 
 def summary_turn_schema(*, taxonomy: Taxonomy | None = None) -> dict[str, Any]:
-    """Turn 1 reply grammar: title, summary, then optional config-driven classification."""
+    """Turn 1 reply grammar: title, summary, then required config-driven classification."""
     schema = summarize.output_schema()
     extra = classification_schema(taxonomy)
     if extra is None:
         return schema
     properties = dict(schema["properties"])
-    properties["classification"] = {"anyOf": [extra, {"type": "null"}]}
-    return {**schema, "properties": properties}
+    properties["classification"] = extra
+    required = [*schema["required"], "classification"]
+    return {**schema, "properties": properties, "required": required}
 
 
 def _bind_date_ids(node: Any) -> None:

@@ -374,6 +374,10 @@ class TestWhatTheEncoderCannotRead:
         """No alphabet, nothing to be illiterate in. The tokenizer reads digits."""
         assert readable_share("15,400 (2026) - 99.9%") == 1.0
 
+    def test_punctuation_only_placeholder_is_not_readable(self) -> None:
+        assert readable_share("...") == 0.0
+        assert readable_share(".... ...") == 0.0
+
     def test_another_script_is_not_readable(self) -> None:
         assert readable_share("\u0b87\u0ba8\u0bcd\u0ba4\u0bbf\u0baf \u0bae\u0bbf\u0ba9\u0bcd") == 0.0
 

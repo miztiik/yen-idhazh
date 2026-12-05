@@ -1,5 +1,5 @@
 Classify the article in "classification" only, not in the reader fields.
-Choose article_kind from the content, not the publisher; use null if unclear.
+Choose article_kind from the content, not the publisher.
 Judge sentiment by the main subject's outcome, not the writer's tone.
 
 Judge the dominant stance across the whole article, including attributed views. Use the decline value when the article does not address the axis:

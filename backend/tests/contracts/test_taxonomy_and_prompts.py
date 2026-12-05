@@ -128,14 +128,14 @@ def test_classification_uses_compact_stance_questions_and_configured_choices() -
         assert f"{axis.id}: {axis.question} (else {axis.decline_id})" in block
         assert all(pole.definition not in block for pole in axis.poles)
     schema = summary_turn_schema(taxonomy=committed)
-    choices, no_classification = schema["properties"]["classification"]["anyOf"]
+    choices = schema["properties"]["classification"]
     labels = choices["properties"]
-    assert "classification" not in schema["required"]
-    assert no_classification == {"type": "null"}
-    assert "article_kind" not in choices["required"]
-    assert labels["article_kind"]["enum"] == [
-        *(entry.id for entry in committed.active_article_kinds()), None
-    ]
+    assert "classification" in schema["required"]
+    assert "article_kind" in choices["required"]
+    assert labels["article_kind"] == {
+        "type": "string",
+        "enum": [entry.id for entry in committed.active_article_kinds()],
+    }
     assert labels["sentiment"]["enum"] == ["positive", "negative", "neutral"]
 
     # Config-driven stance gate rules: all committed active article kinds open the gate.
@@ -166,7 +166,7 @@ def test_classification_uses_compact_stance_questions_and_configured_choices() -
         taxonomy=draft_taxonomy, config_dir=CONFIG_DIR,
     )
     draft_classification = summary_turn_schema(taxonomy=draft_taxonomy)["properties"]["classification"]
-    draft_labels = draft_classification["anyOf"][0]["properties"]
+    draft_labels = draft_classification["properties"]
     assert "negative" not in draft_labels["sentiment"]["enum"]
     assert committed.stance_axes[0].id not in draft_block
 
