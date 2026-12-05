@@ -63,7 +63,8 @@ EXPECTED_NAMES: Final = {
     "shared": ("failedRuleQuery",),
     "pipelines": (
         "failureMixQuery", "itemTimeSplitQuery",
-        "stageTimingsQuery", "writeCostQuery", "tailTrendQuery", "runTimelineQuery", "slowestArticlesQuery", "articleAgeQuery",
+        "stageTimingsQuery", "writeCostQuery", "tailTrendQuery", "runTimelineQuery",
+        "slowestArticlesQuery", "shardRateQuery", "articleAgeQuery",
     ),
     "queue-wait": ("queueWaitQuery",),
     "model": (
@@ -112,11 +113,18 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     "itemCostQuery": ("date", "prefill_ms", "decode_ms", "input_tokens", "output_tokens", "cached_tokens", "label_input_tokens", "label_cached_tokens"),
     "runTimelineQuery": ("run_id", "item_id", "source_id", "machine_shard", "item_index", "item_started_at", "item_ended_at", "queue_wait_ms", "fetch_ms", "robots_ms", "extract_ms", "analyze_ms", "summarize_ms", "label_kind", "label_ms", "summary_ms", "visual_plan_ms", "visual_plan_ms_is_estimate", "faithfulness_ms", "stage_gap_ms", "item_total_ms", "outcome", "stage", "code"),
     "articleAgeQuery": ("published_at", "time_source", "item_started_at", "outcome"),
+    "shardRateQuery": (
+        "date", "run_id", "attempt", "machine_shard", "shard_item_count",
+        "item_started_at", "item_ended_at", "outcome",
+    ),
     "modelThroughputQuery": ("date", "run_id", "model_id", "prefill_ms", "decode_ms", "input_tokens", "cached_tokens", "output_tokens"),
-    "callEndingQuery": ("date", "summary_finish_reason", "label_finish_reason"),
+    "callEndingQuery": (
+        "date", "summary_finish_reason", "label_finish_reason", "run_id", "item_id",
+        "source_id", "item_ended_at", "item_total_ms", "source_words",
+    ),
     "faithfulnessQuery": ("date", "hhem", "hhem_delta"),
-    "writeCostQuery": ("date", "summarize_ms"),
-    "scoreCostQuery": ("date", "score_ms"),
+    "writeCostQuery": ("date", "item_ended_at", "source_words", "summarize_ms"),
+    "scoreCostQuery": ("date", "scored_at", "summary_words", "score_ms"),
     "summaryLengthQuery": ("date", "run_id", "model_id", "summary_words", "compression"),
     "storyGroupingQuery": (
         "date", "items_published", "items_grouping_eligible", "items_folded", "groups_with_folds",
@@ -145,7 +153,11 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     ),
     "tailTrendQuery": ("date", "run_id", "summarize_ms"),
     "closestToMemoryQuery": ("date", "item_id", "source_id", "os_mem_total_bytes", "os_mem_available_min_bytes"),
-    "memoryHeldQuery": ("date", "item_id", "os_mem_total_bytes", "os_mem_available_bytes", "llama_rss_bytes", "python_rss_bytes", "llama_rss_anon_bytes", "python_rss_anon_bytes", "os_swap_total_bytes", "os_swap_free_bytes"),
+    "memoryHeldQuery": (
+        "date", "item_id", "item_ended_at", "run_id", "attempt", "machine_shard",
+        "os_mem_total_bytes", "os_mem_available_bytes", "llama_rss_bytes", "python_rss_bytes",
+        "llama_rss_anon_bytes", "python_rss_anon_bytes", "os_swap_total_bytes", "os_swap_free_bytes",
+    ),
     "contextHeadroomQuery": ("date", "summary_input_tokens", "n_ctx_configured", "n_parallel", "truncation_cap_tokens"),
     "articleCostQuery": ("date", "run_id", "attempt", "machine_job", "machine_pipeline_name", "machine_task_name", "machine_shard", "item_index", "item_total_ms", "cpu_busy_pct", "prefill_ms", "decode_ms", "llama_rss_bytes"),
     "articleCostHostsQuery": (
@@ -497,7 +509,7 @@ def test_query_span_and_fetch_predicate_match_the_panel_contracts() -> None:
     }
     assert {query.name for query in queries if query.span == "newest-day"} == {
         "runTimelineQuery",
-        "slowestArticlesQuery", "memoryHeldQuery", "whyChosenQuery",
+        "slowestArticlesQuery", "whyChosenQuery",
     }
     text = read_text(REPO_ROOT / QUERY_ROOT / "voices.ts")
     assert "where: [{ column: 'stage', op: '=', value: 'fetch' }]" in text

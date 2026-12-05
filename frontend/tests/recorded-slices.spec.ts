@@ -83,10 +83,14 @@ function expectedRange(query: PanelQuery, preset: number, reach: RouteReach): Ra
 	const asked = query.span === 'newest-day' ? 1 :
 		query.span === 'widest' ? Math.max(...consoleConfig().window_presets) : preset;
 	const to = Date.parse(`${reach.through}T00:00:00Z`);
-	const from = Math.max(Date.parse(`${own.first}T00:00:00Z`), to - (asked - 1) * 86_400_000);
+	const first = Date.parse(`${own.first}T00:00:00Z`);
+	const from = Math.max(first, to - (asked - 1) * 86_400_000);
+	const completions = ['writeCostQuery', 'scoreCostQuery', 'memoryHeldQuery'];
 	return {
 		from: new Date(from).toISOString().slice(0, 10), to: reach.through,
-		days: (to - from) / 86_400_000 + 1, asked
+		days: (to - from) / 86_400_000 + 1, asked,
+		...(completions.includes(query.name) && from > first
+			? { readFrom: new Date(from - 86_400_000).toISOString().slice(0, 10) } : {})
 	};
 }
 

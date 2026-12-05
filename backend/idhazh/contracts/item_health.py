@@ -185,12 +185,14 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
             "source_id",
             "machine_shard",
             "item_index",
+            "shard_item_count",
             "item_started_at",
             "item_ended_at",
             "queue_wait_ms",
             "robots_ms",
             "published_at",
             "time_source",
+            "source_words",
         ),
         "frontend/src/lib/console/queries/model.ts": (
             "prefill_ms",
@@ -236,7 +238,6 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
             "retry_total_ms",
             "retry_count",
             "source_words_before_cap",
-            "source_words",
             "selection_score",
             "authority_score",
             "tier_score",
@@ -319,8 +320,7 @@ UNREAD_CELLS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
             "summary_cache_pct",
             "summary_prefill_tokens_per_s",
         ),
-        "how shard size and processor load explain a slow item": (
-            "shard_item_count",
+        "how processor load explains a slow item": (
             "cpu_busy_max",
             "cpu_busy_min",
             "load_1m",
