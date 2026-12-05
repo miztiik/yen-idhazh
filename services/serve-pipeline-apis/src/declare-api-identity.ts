@@ -1,7 +1,7 @@
 /** Which native module and process does one owned listener actually serve? */
 import { z } from "zod";
 
-export const ApiGroupSchema = z.enum(["planning", "machine", "delivery"]);
+export const ApiGroupSchema = z.enum(["planning", "machine", "delivery", "assembly"]);
 export type ApiGroup = z.infer<typeof ApiGroupSchema>;
 export const ApiReadySchema = z.strictObject({
   event: z.literal("typescript_api_ready"),

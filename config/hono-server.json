@@ -1,9 +1,10 @@
 {
-  "version": "2026-11-07",
+  "version": "2026-12-05",
   "listeners": {
     "planning": { "hostname": "127.0.0.1", "port": 8787 },
     "machine": { "hostname": "127.0.0.1", "port": 8788 },
-    "delivery": { "hostname": "127.0.0.1", "port": 8789 }
+    "delivery": { "hostname": "127.0.0.1", "port": 8789 },
+    "assembly": { "hostname": "127.0.0.1", "port": 8790 }
   },
   "idle_timeout_seconds": 30,
   "supervision": {
