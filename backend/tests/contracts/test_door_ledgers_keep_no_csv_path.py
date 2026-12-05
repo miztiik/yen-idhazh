@@ -59,6 +59,8 @@ ENVELOPE_NAMED_FIELDS: Final[Mapping[LedgerName, frozenset[str]]] = {
     LedgerName.PAGES_PUBLICATIONS: frozenset(),
     LedgerName.LIVE_TELEMETRY_RUNS: frozenset(),
     LedgerName.STORY_GROUPING: frozenset(),
+    LedgerName.MODEL_GUARDRAILS_CANARY_RUNS: frozenset({"run_id"}),
+    LedgerName.MODEL_GUARDRAILS_CANARY_VERDICTS: frozenset({"run_id"}),
 }
 
 

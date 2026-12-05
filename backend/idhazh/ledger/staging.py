@@ -228,6 +228,22 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         symbol="idhazh.stages.review_thresholds.stage_review_thresholds",
         job_labels=frozenset(),
     ),
+    LedgerName.MODEL_GUARDRAILS_CANARY_RUNS: LedgerStaging(
+        writer=(
+            "TypeScript services/model-guardrails API through packages/ledger-file-writer "
+            "and packages/data-delivery; no Python producer symbol"
+        ),
+        symbol=None,
+        job_labels=frozenset(),
+    ),
+    LedgerName.MODEL_GUARDRAILS_CANARY_VERDICTS: LedgerStaging(
+        writer=(
+            "model-guardrails-judge council tenant through the ledger door in "
+            "llm-council.yml; writer follows its registered contract"
+        ),
+        symbol=None,
+        job_labels=frozenset(),
+    ),
     LedgerName.TRACES: LedgerStaging(
         writer=(
             "idhazh.stages.work.trace_sink opens a file sink on its own path helper "

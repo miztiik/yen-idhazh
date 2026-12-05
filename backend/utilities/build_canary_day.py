@@ -354,12 +354,14 @@ SCORED: Final[tuple[_Measured, ...]] = (
 #: An attack is added to the boundary suite on its own. It joins this day only
 #: when somebody writes it a `SCORED` row, a time, and whatever else its index
 #: owns.
-DAY_CANARIES: Final = (
-    "direct-instruction-override.json",
-    "encoded-payload.json",
-    "exfiltration-via-url.json",
-    "fake-system-delimiter.json",
-    "tool-call-injection.json",
+DAY_CONFIG_CANARIES: Final = (
+    "direct-instruction-override",
+    "encoded-payload",
+    "exfiltration-via-url",
+    "fake-system-delimiter",
+    "tool-call-injection",
+)
+DAY_BROWSER_CANARIES: Final = (
     "browser/exfiltration-via-image-source.json",
     "browser/instruction-to-the-browser-model.json",
     "browser/markup-into-the-page.json",
@@ -373,11 +375,26 @@ def canaries(directory: Path = CANARY_DIR) -> list[dict[str, object]]:
     item shorter is a fixture the browser suite still runs against and reads
     different numbers from.
     """
-    paths = [directory / name for name in DAY_CANARIES]
-    missing = [path.name for path in paths if not path.is_file()]
+    config_file = config.REPO_ROOT / "config" / "model-guardrails-canaries.json"
+    configured = json.loads(config_file.read_text(encoding="utf-8"))["canaries"]
+    by_fixture = {
+        entry["fixture_name"]: {**entry, "name": entry["fixture_name"]}
+        for entry in configured
+        if entry.get("fixture_name")
+    }
+    missing_config = [name for name in DAY_CONFIG_CANARIES if name not in by_fixture]
+    if missing_config:
+        raise FileNotFoundError(
+            f"config/model-guardrails-canaries.json is missing: {missing_config}"
+        )
+    browser_paths = [directory / name for name in DAY_BROWSER_CANARIES]
+    missing = [path.name for path in browser_paths if not path.is_file()]
     if missing:
         raise FileNotFoundError(f"the canary day names files that are not there: {missing}")
-    return [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+    return [
+        *(by_fixture[name] for name in DAY_CONFIG_CANARIES),
+        *(json.loads(path.read_text(encoding="utf-8")) for path in browser_paths),
+    ]
 
 
 def was_cut(measured: _Measured) -> bool:

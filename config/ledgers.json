@@ -401,6 +401,28 @@
           "suffix": null
         }
       ]
+    },
+    {
+      "name": "model-guardrails",
+      "lifecycle_status": "active",
+      "description": "Daily polluted-input canary runs against the live summarizer model and nightly cross-family judge verdicts.",
+      "onboarded": "2026-12-05",
+      "ledgers": [
+        {
+          "name": "canary-runs",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["model-guardrails", "canary-runs"],
+          "suffix": null
+        },
+        {
+          "name": "canary-verdicts",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["model-guardrails", "canary-verdicts"],
+          "suffix": null
+        }
+      ]
     }
   ]
 }

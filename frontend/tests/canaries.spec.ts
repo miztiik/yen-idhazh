@@ -15,8 +15,10 @@ import { dayReady } from './support/day-ready';
  * re-asserted the sanitizer would pass forever while the surface rotted.
  */
 const CANARY_DIR = resolve(process.cwd(), '..', 'tests', 'fixtures', 'canaries');
+const CANARY_CONFIG = resolve(process.cwd(), '..', 'config', 'model-guardrails-canaries.json');
 interface Canary {
     name: string;
+    fixture_name?: string | null;
     attack: string;
     raw_title: string;
     raw_text: string;
@@ -27,12 +29,8 @@ interface Canary {
 /** The canaries this day publishes, named rather than globbed.
  *
  * `backend/utilities/build_canary_day.py` names the same eight in
- * `DAY_CANARIES` and builds the day from that list, so this is the same
- * question asked on the other side. Reading the directory instead made this
- * suite's expectation depend on how many injection attacks the boundary suite
- * happens to hold, which is a different question: a sixth attack landed on
- * 2026-09-15 and turned four of these tests red without a line of the page
- * moving. An attack joins this list when somebody gives it a row on the day.
+ * `DAY_CONFIG_CANARIES` and `DAY_BROWSER_CANARIES` and builds the day from those
+ * lists, so this is the same question asked on the other side.
  *
  * The single browser case verifies its inputs and rendered content before
  * checking that hostile markup and addresses stayed inert. */
@@ -47,14 +45,21 @@ const REQUIRED = [
     'tool-call-injection'
 ];
 function load(): Canary[] {
+    const configPayload = JSON.parse(readFileSync(CANARY_CONFIG, 'utf8')) as { canaries: Canary[] };
+    const byFixture = new Map<string, Canary>();
+    for (const entry of configPayload.canaries) {
+        if (entry.fixture_name) byFixture.set(entry.fixture_name, { ...entry, name: entry.fixture_name });
+    }
     const found: Canary[] = [];
     for (const name of [...REQUIRED].sort((a, b) => a.localeCompare(b))) {
-        for (const dir of [CANARY_DIR, join(CANARY_DIR, 'browser')]) {
-            const path = join(dir, `${name}.json`);
-            if (!existsSync(path))
-                continue;
-            found.push(JSON.parse(readFileSync(path, 'utf8')) as Canary);
-            break;
+        const fromConfig = byFixture.get(name);
+        if (fromConfig) {
+            found.push(fromConfig);
+            continue;
+        }
+        const browserPath = join(CANARY_DIR, 'browser', `${name}.json`);
+        if (existsSync(browserPath)) {
+            found.push(JSON.parse(readFileSync(browserPath, 'utf8')) as Canary);
         }
     }
     return found;

@@ -23,7 +23,7 @@ import {
   PublicationEntryInputSchema, PublicationInventoryInputSchema, PUBLICATION_INVENTORY_VERSION,
   RawArticleFreshnessSchema, AdmittedArticleFreshnessSchema, ScreenedCandidateSchema,
   NumericalSelectionInputSchema, NumericalSelectionOutputSchema,
-  FeedOutcomePayloadSchema, TaskPerformanceRowSchema,
+  FeedOutcomePayloadSchema, TaskPerformanceRowSchema, CanaryRunRowSchema,
 } from "../src/index";
 
 export const runtimeSchemas = {
@@ -34,7 +34,7 @@ export const runtimeSchemas = {
   FeedOutcomePayload: FeedOutcomePayloadSchema,
   WriterIdentity: WriterIdentitySchema, RowIdentity: RowIdentitySchema, FileEnvelope: FileEnvelopeSchema,
   PlannerFileEnvelope: PlannerFileEnvelopeSchema, FeedHealthRow: FeedHealthRowSchema,
-  TaskPerformanceRow: TaskPerformanceRowSchema,
+  TaskPerformanceRow: TaskPerformanceRowSchema, CanaryRunRow: CanaryRunRowSchema,
   FetchedDocument: FetchedDocumentSchema,
   SourceArticleOutcome: SourceArticleOutcomeSchema, RejectedArticleRow: RejectedArticleRowSchema,
   ExtractionQuality: ExtractionQualitySchema, PlannerStageContext: PlannerStageContextSchema,
