@@ -172,6 +172,7 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 			parseFloat(style.outlineOffset) - caption.getBoundingClientRect().bottom;
 	}), 'the focused plot must not overlap its unit caption').toBeGreaterThanOrEqual(0);
 	await expect(heading).toHaveText(newestRun!);
+	await expect(plot.locator('[data-trend-active]')).toHaveCount(0);
 	await page.keyboard.press('Home');
 	const firstRun = await heading.textContent();
 	expect(firstRun).not.toBe(newestRun);
@@ -179,6 +180,7 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(heading).not.toHaveText(firstRun!);
 	await page.keyboard.press('End');
 	await expect(heading).toHaveText(newestSelected);
+	await expect(plot.locator('[data-trend-active]')).toHaveCount(2);
 	await page.keyboard.press('ArrowLeft');
 	await expect(heading).not.toHaveText(newestSelected);
 	await page.keyboard.press('Escape');

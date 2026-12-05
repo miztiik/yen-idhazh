@@ -452,7 +452,7 @@ export interface ReadoutOptions {
 	 * an arrow key steps on from the day the reader is on rather than from the
 	 * day this figure last saw. Left out, the action keeps its own position. */
 	selected?: number | null;
-	/** Where inspection starts on focus, without selecting anything at rest. */
+	/** The starting column for inspection keys. Focus alone keeps the standing readout. */
 	resting?: number | null;
 	/** Told of a deliberate pick - a step key, or a tap or click that finished -
 	 * and never of a hover or the start of a touch. A figure that scrolls another
@@ -522,7 +522,7 @@ export function pointerReadout(
 
 	const enter = () => {
 		hover.hide();
-		if (at === null && current.marks.length > 0) select(current.resting ?? current.selected ?? 0);
+		if (at === null && current.resting === undefined && current.marks.length > 0) select(current.selected ?? 0);
 	};
 
 	const away = () => { hover.hide(); select(null); };
