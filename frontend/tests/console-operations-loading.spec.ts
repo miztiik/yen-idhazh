@@ -396,21 +396,25 @@ test('live Operations reports use execution days without making a pack receipt',
 	expect(liveAttempts).toHaveLength(warm);
 	indexUnreadable = false;
 
-	await buildRows(root, 'council-run-records', [{ covers: DAY, rows: [
+	const replacementRoot = info.outputPath('live-replacement');
+	await buildRows(replacementRoot, 'council-run-records', [{ covers: DAY, rows: [
 		{ ...councilPrepare(DAY), evaluation_step: 'combine_judge_results', outcome: 'failed' }
 	] }]);
-	const replacement = await readFile(join(root, 'compact', ...pathFor('council-run-records').split('/')));
+	const replacement = await readFile(join(replacementRoot, 'compact', ...pathFor('council-run-records').split('/')));
 	const previous = manifest.ledgers['council-run-records'].days.find(({ covers }) => covers === DAY)!;
-	previous.file_sha256 = createHash('sha256').update(replacement).digest('hex');
+	const replacementHash = createHash('sha256').update(replacement).digest('hex');
+	expect(replacementHash).not.toBe(previous.file_sha256);
+	previous.file_sha256 = replacementHash;
 	previous.bytes = replacement.length;
 
 	const wrongVersion = Buffer.from(replacement);
 	wrongVersion[0] ^= 1;
 	liveFiles.set(failedPath, wrongVersion);
-	const refusal = page.waitForEvent('console', (message) => message.type() === 'warning' &&
-		message.text().includes('does not match its published SHA-256'));
-	await refreshLive();
-	await refusal;
+	await Promise.all([
+		page.waitForEvent('console', { timeout: 15_000, predicate: (message) => message.type() === 'warning' &&
+			message.text().includes('does not match its published SHA-256') }),
+		refreshLive()
+	]);
 	await expect(sources.locator('[data-source-status]')).toContainText(gap);
 	await expect(gardener.locator('[data-tile-state="deferred"]')).toBeVisible();
 	expect(new Set(liveAttempts.slice(warm))).toEqual(new Set(liveFiles.keys()));
