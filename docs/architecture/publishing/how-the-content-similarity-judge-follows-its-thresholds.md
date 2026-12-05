@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-05
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -245,16 +245,17 @@ night's pairs in each slice and the budget, and gives each slice a whole number.
    `ceil((B / k) * draw.slice_overflow_factor)`. At the committed `1.5`, a sibling slice
    can absorb up to 1.5x the bucket's average share when neighbors are sparse (12 in
    `upper_thin` and 8 in `lower_thin` at 150 pairs) without exceeding `B`.
-4. **Only the lower bucket can favor its center.** When the ratio is set, reserve
-   one draw for each nonempty slice in the funded bucket. Measure each slice
-   midpoint's distance from the realized lower center and divide by the span from
-   that center to the outer edge on the midpoint's side. Start at weight 1 and
-   subtract that fraction of the drop from 1 to `draw.lower_slice_edge_ratio`,
-   then multiply by the actual slice width. Divide the remaining draws in
-   proportion to those weights; give leftover whole draws to the largest
-   fractional shares first, lowest score first on a tie. Reapportion draws a
-   slice could not take only among lower slices with room. With an absent or
-   null ratio, the lower bucket uses the legacy even split. The other buckets
+4. **Each thin band can favor its own center.** When its ratio is set, first
+   reserve coverage in each populated slice. The lower band reserves one draw.
+   The upper band reserves `draw.min_pairs_per_slice`, limited by its effective
+   pool and by its bucket budget divided evenly among populated slices, rounded
+   down. Measure each slice midpoint's distance from its band's realized
+   center as a fraction of the span on that side. Interpolate linearly from
+   weight 1 at the center to the configured edge ratio, then multiply by the
+   actual slice width. Divide remaining draws by those weights, giving leftover
+   whole draws to the largest fractional shares first, lowest score first on a
+   tie. Reapportion draws a slice could not take only among siblings with room.
+   An absent or null ratio keeps the even split for that band; the other buckets
    always use the even split.
 
 At the committed settings, on a night where every slice holds at least its share, the 150
@@ -973,12 +974,12 @@ can record a new gap. Older history remains subject to ordinary ledger retention
 references, the matching bound's target, the reading stamp and temperature and that
 the gap belongs to that settlement. It does not search older rows when the latest
 is missing, malformed, incompatible or has no gap. It never uses a candidate score.
-After the ordinary allocation, including the lower taper, map the gap to a
+After the ordinary allocation, including any taper, map the gap to a
 populated, funded slice with positive overlap in the same bucket. Choose the closest
 slice midpoint to the bound's reference, then the lower score on a tie. Give it
-slots from the farthest non-target slices in that bucket, keeping at least one per
-populated donor and stopping at the target's available-pair or existing per-slice
-cap. Bucket totals, the total draw, within-slice hash order and shard rules are
+slots from the farthest non-target slices in that bucket, keeping the tapered
+upper band's reserve or at least one per other populated donor. Stop at the target's
+pool size or existing per-slice cap. Bucket totals, the total draw, hash order and shard rules are
 unchanged. The committed budget still allows at most 150 drawn pairs (normally
 two orders per pair, plus the same existing known-answer checks). A gap with
 no eligible target or no movable slots leaves baseline allocation and a named
@@ -987,7 +988,7 @@ only when allocation changed; settlement copies it from the declaration, not
 from a later lookup.
 
 **Rollback.** Reverting the feedback writer and consumer restores ordinary
-allocation with the lower taper. The existing readers keep saved advice and draw
+allocation with the configured tapers. The existing readers keep saved advice and draw
 declarations as history. Do not edit historical receipts, reset learned thresholds
 or change the Assembly floor to roll back sampling advice. Assembly reads neither
 feedback nor recommendations.
@@ -1028,6 +1029,7 @@ nothing below 0.88 had been judged.
 | `draw.coarse_slice_width` | 0.04 | Coarse slice width, a whole number of thin slices |
 | `draw.bucket_weights` | 5, 20, 10, 60, 5 | Relative weights for `fully_dissimilar`, `lower_thin`, `middle_coarse`, `upper_thin` and `fully_similar` |
 | `draw.lower_slice_edge_ratio` | 0.25 (even split if omitted or null) | Lower band's edge weight relative to its center, greater than zero and at most one; changes no bucket's budget |
+| `draw.upper_slice_edge_ratio` | Omitted (even split) | Upper band's edge weight relative to the exact Assembly floor, greater than zero and at most one; null also keeps the even split |
 | `draw.slice_overflow_factor` | 1.5 | Multiplier on each bucket's average per-slice share (`ceil((B / k) * factor)`) capping sibling absorption inside a bucket |
 | `draw.min_pairs_per_slice` | 3 | Target minimum planned pairs per slice in funded multi-slice buckets; smaller budgets coarsen slice steps while retaining the centers as edges when two slices fit |
 | `draw.thresholds_lookback_days` | 14 | How old the newest threshold-history row may be |
@@ -1163,14 +1165,14 @@ each slice at `ceil((B / k) * draw.slice_overflow_factor)`, and auto-coarsening 
 multi-slice buckets from `draw.min_pairs_per_slice` make every ceiling and slice count
 scale from config with no fixed pair floor or crash at small budgets.
 
-**Closer lower slices give more evidence about the current boundary, not a larger draw.**
-Moving draws from the outer lower slices toward the current center gives the Judge more
-observations where a nearby lower move would change the verdict evidence. The outer
-slices give up some coverage, but still contribute when populated and funded. Computing
-the [split](#how-many-pairs-each-slice-gives) from the realized grid makes it follow a
-moving center or a coarser slice layout without changing pool scoring, the Assembly floor
-or the shape of the saved draw. This changes planned observations, not how many usable
-verdicts will actually come back.
+**Tapering moves draws toward an anchor without enlarging the draw.** The lower taper
+follows the learned lower grid anchor; the optional upper taper follows the exact
+Assembly floor. They share the [linear weighting rule](#how-many-pairs-each-slice-gives),
+not their settings or budgets. The upper reserve protects drawn coverage, not usable
+verdicts. Keep the upper band even until a comparison at the same budget finds more
+usable judgments in the slices just below and above the floor without losing support
+near the learned upper threshold or in the slices required by
+[bound advice](#bound-advice). Existing configs and saved draws need no migration.
 
 **Keep advice and sampling separate from a decision about publication.** A repeatable
 Judge can identify an unsupported interval even when there are too few verdicts to

@@ -881,6 +881,50 @@ def _settings_at_floor(floor: float) -> config.Settings:
     return replace(original, app=original.app.model_copy(update={"assemble": moved}))
 
 
+def test_configured_upper_taper_is_drawn_and_filed_around_an_off_grid_floor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    floor = 0.855
+    scores = [0.80 + index * 0.01 for index in range(12)]
+    # Cross-outlet scoring gives twelve candidates at each upper slice midpoint.
+    publish(
+        tmp_path / "digest", DATE,
+        [
+            *(item(f"world-{index:02d}", outlet="One") for index in range(12)),
+            *(item(f"world-{index:02d}", outlet="Two") for index in range(12, 24)),
+        ],
+        [0.0] * 12 + [math.degrees(math.acos(score)) for score in scores],
+    )
+    settings = _settings_at_floor(floor)
+    _, flat = draw_the_night(tmp_path, monkeypatch, settings=settings, out="flat")
+
+    config_dir = tmp_path / "config"
+    judge_file = config_dir / judge_settings.JUDGE_FILE
+    judge_file.parent.mkdir(parents=True)
+    raw = json.loads((CONFIG_DIR / judge_settings.JUDGE_FILE).read_text(encoding="utf-8"))
+    raw["draw"]["upper_slice_edge_ratio"] = 0.25
+    judge_file.write_text(json.dumps(raw), encoding="utf-8")
+    (config_dir / judge_settings.CANARY_FILE).write_bytes(
+        (CONFIG_DIR / judge_settings.CANARY_FILE).read_bytes()
+    )
+    _, tapered = draw_the_night(
+        tmp_path, monkeypatch, settings=replace(settings, config_dir=config_dir), out="tapered",
+    )
+
+    def filed_counts(rows: list[StorySimilarityPairVerdict]) -> list[int]:
+        counts = Counter(row.slice_low for row in rows)
+        assert all(
+            row.bucket is PairBucket.UPPER_THIN and row.upper_threshold_in_force == floor
+            and row.slice_pairs_available == 12 and row.slice_pairs_judged == counts[row.slice_low]
+            for row in rows
+        )
+        assert sorted(counts)[6] == floor
+        return [counts[low] for low in sorted(counts)]
+
+    assert filed_counts(flat) == [8] * 6 + [7] * 6
+    assert filed_counts(tapered) == [5, 6, 7, 8, 9, 10, 10, 9, 8, 7, 6, 5]
+
+
 def test_changing_only_the_applied_floor_reassigns_the_same_scored_pair(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

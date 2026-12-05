@@ -32,6 +32,7 @@ _SCORE_NOISE: Final = 1e-9
 # as unlimited (llama.cpp b12359, src/llama-grammar.cpp).
 GRAMMAR_REPETITION_LIMIT: Final = 2000
 TokenId = Annotated[int, Field(strict=True, ge=0)]
+SliceEdgeRatio = Annotated[float, Field(strict=True, gt=0.0, le=1.0, allow_inf_nan=False)]
 
 
 def threshold_ticks(lower: float, upper: float, *, slice_width: float) -> tuple[int, int]:
@@ -112,15 +113,19 @@ class DrawConfig(Model):
         ),
     )
     bucket_weights: DrawBucketWeights
-    lower_slice_edge_ratio: float | None = Field(
+    lower_slice_edge_ratio: SliceEdgeRatio | None = Field(
         default=None,
-        strict=True,
-        gt=0.0,
-        le=1.0,
-        allow_inf_nan=False,
         exclude_if=lambda value: value is None,
         description=(
             "Lower-band weight at either outer edge relative to the center, before weighting "
+            "by slice width. Omission or null keeps the even per-slice allocation."
+        ),
+    )
+    upper_slice_edge_ratio: SliceEdgeRatio | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description=(
+            "Upper-band weight at either outer edge relative to the center, before weighting "
             "by slice width. Omission or null keeps the even per-slice allocation."
         ),
     )

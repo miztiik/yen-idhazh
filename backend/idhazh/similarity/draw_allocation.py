@@ -11,7 +11,8 @@ cleanly draw fewer than `pair_budget` pairs.
 **Inside a bucket, slices share the ceiling up to a relative per-slice cap.** Before sharing
 a bucket's ceiling `B` across its `k` slices, each slice pool is capped at
 `ceil((B / k) * slice_overflow_factor)`. Slices share evenly except when a configured taper
-gives more of the lower bucket's ceiling to slices near its center.
+gives more of a thin band's ceiling to slices near its center. A tapered upper band first
+reserves up to `min_pairs_per_slice` draws per populated slice; feedback cannot donate these.
 """
 
 from __future__ import annotations
@@ -51,7 +52,14 @@ def allocate(grid: SliceGrid, pools: Sequence[int], *, draw: DrawConfig) -> tupl
         for bucket in PairBucket
     }
     budgets = draw.bucket_budgets()
-    edge_ratio = draw.lower_slice_edge_ratio
+    tapers = {
+        bucket: (anchor, edge_ratio)
+        for bucket, anchor, edge_ratio in (
+            (PairBucket.LOWER_THIN, grid.lower_anchor, draw.lower_slice_edge_ratio),
+            (PairBucket.UPPER_THIN, grid.upper_anchor, draw.upper_slice_edge_ratio),
+        )
+        if edge_ratio is not None
+    }
     takes = [0] * len(slices)
 
     for bucket in PairBucket:
@@ -71,12 +79,14 @@ def allocate(grid: SliceGrid, pools: Sequence[int], *, draw: DrawConfig) -> tupl
             )
         cap = per_slice_cap(budget, len(indices), overflow_factor=draw.slice_overflow_factor)
         effective_pools = [min(pool, cap) for pool in bucket_pools]
-        if bucket is PairBucket.LOWER_THIN and edge_ratio is not None:
-            weights = _lower_slice_weights(
+        if taper := tapers.get(bucket):
+            anchor, edge_ratio = taper
+            weights = _linear_slice_weights(
                 [slices[index] for index in indices],
-                anchor=grid.lower_anchor, slice_width=draw.slice_width, edge_ratio=edge_ratio,
+                anchor=anchor, slice_width=draw.slice_width, edge_ratio=edge_ratio,
             )
-            bucket_takes = _share_weighted(budget, effective_pools, weights)
+            reserve = _slice_reserve(budget, holding, bucket=bucket, draw=draw)
+            bucket_takes = _share_weighted(budget, effective_pools, weights, reserve=reserve)
         else:
             bucket_takes = share_out(budget, effective_pools)
         for index, count in zip(indices, bucket_takes, strict=True):
@@ -120,16 +130,24 @@ def steer_allocation(
         cap = per_slice_cap(
             budgets[gap.bucket], len(siblings), overflow_factor=draw.slice_overflow_factor,
         )
+        reserve = _slice_reserve(
+            budgets[gap.bucket], sum(1 for index in siblings if pools[index]),
+            bucket=gap.bucket, draw=draw,
+        )
         room = min(pools[target], cap) - adjusted[target]
+        # A slice whose effective pool is smaller than the reserve has nothing to spare.
         donors = sorted(
-            (index for index in siblings if index not in reserved_targets and adjusted[index] > 1),
+            (
+                index for index in siblings
+                if index not in reserved_targets and adjusted[index] > reserve
+            ),
             key=lambda index: (-distance(index, reference), index),
         )
         moved = 0
         for donor in donors:
             if moved == room:
                 break
-            transfer = min(room - moved, adjusted[donor] - 1)
+            transfer = min(room - moved, adjusted[donor] - reserve)
             adjusted[donor] -= transfer
             moved += transfer
         adjusted[target] += moved
@@ -137,29 +155,40 @@ def steer_allocation(
     return tuple(adjusted), tuple(outcomes)
 
 
-def _lower_slice_weights(
+def _slice_reserve(budget: int, holding: int, *, bucket: PairBucket, draw: DrawConfig) -> int:
+    """Only a tapered upper band protects more than one draw per populated slice."""
+    if bucket is PairBucket.UPPER_THIN and draw.upper_slice_edge_ratio is not None:
+        return min(draw.min_pairs_per_slice, max(1, budget // max(1, holding)))
+    return 1
+
+
+def _linear_slice_weights(
     slices: Sequence[Slice], *, anchor: float, slice_width: float, edge_ratio: float,
 ) -> list[Fraction]:
     """Weight each width by the linear taper at its midpoint on that side of the anchor."""
-    # Lower edges are fixed-grid ticks. Recover the ticks before computing remainders
-    # so mirror slices tie even when their edges cannot be represented exactly as floats.
+    # Recover ticks relative to the band's anchor, which may be off the fixed grid.
+    # This keeps mirror slices tied even when their edges are repeating fractions.
     per_unit = round(1.0 / slice_width)
-    center = round(anchor * per_unit)
-    edges = [(round(one.low * per_unit), round(one.high * per_unit)) for one in slices]
-    below_span, above_span = center - edges[0][0], edges[-1][1] - center
+    edges = [
+        (round((one.low - anchor) * per_unit), round((one.high - anchor) * per_unit))
+        for one in slices
+    ]
+    below_span, above_span = -edges[0][0], edges[-1][1]
     fade = 1 - Fraction(str(edge_ratio))
     weights = []
     for low, high in edges:
-        twice_offset = low + high - 2 * center
+        twice_offset = low + high
         span = below_span if twice_offset < 0 else above_span
         distance = Fraction(abs(twice_offset), 2 * span)
         weights.append((high - low) * (1 - fade * distance))
     return weights
 
 
-def _share_weighted(budget: int, pools: Sequence[int], weights: Sequence[Fraction]) -> list[int]:
-    """Reserve one per populated slice, then split by largest remainder within capacity."""
-    takes = [int(pool > 0) for pool in pools]
+def _share_weighted(
+    budget: int, pools: Sequence[int], weights: Sequence[Fraction], *, reserve: int,
+) -> list[int]:
+    """Set aside draws up to the reserve, then split by largest remainder within capacity."""
+    takes = [min(pool, reserve) for pool in pools]
     remaining = min(budget, sum(pools)) - sum(takes)
     while remaining:
         open_slices = [index for index, pool in enumerate(pools) if takes[index] < pool]
