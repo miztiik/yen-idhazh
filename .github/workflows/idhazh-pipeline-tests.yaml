@@ -7,22 +7,14 @@ permissions:
   contents: read
   actions: read
 
-concurrency:
-  group: archived-placeholder-regeneration
-  cancel-in-progress: false
-
 jobs:
   regenerate:
-    name: Regenerate ${{ matrix.edition }}
+    name: Retry the refused archived summaries with Qwen
     runs-on: ubuntu-latest
     timeout-minutes: 140
-    strategy:
-      fail-fast: false
-      matrix:
-        edition: ['2026-12-03', '2026-12-04', '2026-12-05']
     env:
       PYTHONPATH: backend
-      REPAIR_EDITION: ${{ matrix.edition }}
+      REPAIR_EDITION: '2026-12-04'
     steps:
       - uses: actions/checkout@v6
         with:
@@ -34,7 +26,7 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install -e .
-      - name: Verify original article inputs
+      - name: Verify original article input
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python backend/utilities/regenerate_verified_articles.py prepare "$REPAIR_EDITION"
@@ -48,13 +40,13 @@ jobs:
           llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
       - name: Verify the owned model server
         run: python backend/utilities/prove_the_entry.py --config-root config
-      - name: Regenerate the approved summaries
+      - name: Regenerate the refused summary with the changed model
         run: python backend/utilities/regenerate_verified_articles.py generate "$REPAIR_EDITION"
-      - name: Save native summary results
+      - name: Save native summary result
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: archived-summary-repair-${{ matrix.edition }}
+          name: archived-summary-repair-2026-12-04
           path: backend/var/archive-summary-repair/results/
           if-no-files-found: warn
           retention-days: 14
