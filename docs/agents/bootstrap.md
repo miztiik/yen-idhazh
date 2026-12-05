@@ -1,6 +1,6 @@
 # Agent Bootstrap
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-05
 
 What to read before answering. Not a ritual - a routing table. Read the page
 that owns what you are about to change, and stop.
@@ -23,6 +23,7 @@ Then read the one page that owns the thing you are changing.
 | A published page | [`../concepts/design-system.md`](../concepts/design-system.md), and the surface's own code |
 | Whether two items are the same story, or why one ran twice | [`../architecture/publishing/autotune-content-similarity.md`](../architecture/publishing/autotune-content-similarity.md) - the flowchart near the top is the whole rule |
 | A prompt, or anything fetched text reaches | `CLAUDE.md` Guardrail #11, then `docs/architecture/summarize/` |
+| Polluted-input model canaries, `services/model-guardrails`, or `model-guardrails-judge` | [`../architecture/summarize/model-guardrails-canaries.md`](../architecture/summarize/model-guardrails-canaries.md) |
 | Which model runs, or which settings belong to it | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |
 | What a column on the eval row means | [`../concepts/summary-metrics.md`](../concepts/summary-metrics.md) - arrive holding the column name |
 | Which model configuration the pipeline uses | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |

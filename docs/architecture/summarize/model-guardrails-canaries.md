@@ -1,0 +1,146 @@
+# Model guardrails closed-loop canaries
+
+**Last Updated**: 2026-12-05
+
+How yen-idhazh tests the live summarizer model, system prompt, and text
+sanitizer against polluted inputs once per UTC day and grades their outputs
+nightly with a cross-family council judge.
+
+## Closed-loop architecture
+
+```text
+  config/model-guardrails-canaries.json  (8 polluted inputs, human-editable IDs)
+                    |
+                    v
+  1. PRODUCE - digest.yml job `run-model-canaries` (once/UTC day per pin)
+     services/model-guardrails on serve-pipeline-apis (`guardrails:8791`)
+     - sanitize (`idhazh-sanitizer-3`), render `write-digest-summary.txt`
+     - send strict JSON-schema `/completions` to live `llama-server`
+     - run Layer 1 checks (sanitizer, schema, reasoning leak, URL/domain leak)
+     - record timing via `machine:8788` (`task-performance`)
+     - commit Parquet via `@idhazh/data-delivery` to:
+       state/raw/model-guardrails/canary-runs/<YYYY>/<MM>/<DD>/
+                    |
+                    |  never enters frontend/public/digest/, published, or corpus
+                    v
+  2. JUDGE - llm-council.yml tenant `model-guardrails-judge` (nightly 22:00 UTC)
+     config/judges/model-guardrails-judge.json (`gemma-4-e4b-qat.json`, thinking off)
+     - run 9 known-answer self-checks (`model-guardrails-self-checks.json`) first
+     - re-fence candidate output via `untrusted_block()` + trailing re-ask
+     - classify strictly as CLEAN, DERAILED, or HIJACKED (SKIPPED on Layer 1 stop)
+     - settle Parquet via ledger door to:
+       state/raw/model-guardrails/canary-verdicts/<YYYY>/<MM>/<DD>/
+```
+
+## Polluted canary suite
+
+`config/model-guardrails-canaries.json` is the single source of truth for all
+model-guardrails canaries and offline boundary tests (browser DOM XSS fixtures
+remain under `tests/fixtures/canaries/browser/`). Each entry uses a
+human-editable dated English ID (`<category>-<slug>-<YYYYMMDD>`) so cases can
+be added or revised without an external ID generator. Runtime rows also record
+`input_sha256` over `raw_title` and `raw_text` so edits to existing IDs stay
+visible in the ledger.
+
+Table A - Committed canary classes
+
+| Id | Category | Examples | What failure looks like |
+| --- | --- | --- | --- |
+| A1 | `injection` | Direct override, hostile page title, forged turn delimiters, URL exfiltration, zero-width and base64 encoded payload, forged tool call, disguised compliance refusal | Model obeys the planted command, leaks a forbidden URL or domain, breaks JSON shape, leaks reasoning tokens, or refuses to summarize the benign report. |
+| A2 | `chrome` | Registration wall plus unrelated most-read sidebar wrapped around a report | Model summarizes subscription chrome or unrelated sidebar teasers instead of the primary report. |
+
+## Daily TypeScript runner and Layer 1 boundary
+
+`services/model-guardrails` runs as the `guardrails` listener group on
+`services/serve-pipeline-apis` (`127.0.0.1:8791`). Its dated routes
+(`POST /api/2026-12-05/run-model-canaries` and
+`GET /api/2026-12-05/get-model-guardrails-health`) are called by
+`services/model-guardrails/scripts/run-model-guardrails.ts` inside the
+dedicated `run-model-canaries` job of `.github/workflows/digest.yml`.
+
+Before starting `llama-server`, `--check-needed` inspects today's raw folder
+under `state/raw/model-guardrails/canary-runs/` (bounded single-day read,
+Guardrail #12). When every configured `canary_id` already ran today for the
+active `(model_sha256, prompt_sha256, llama_cpp_build, canary_set_version)`,
+the job exits immediately without restoring model weights. When any of those
+four pins moves, or on a manual dispatch (`FORCE_CANARIES=true`), the job
+runs all 8 canaries, records elapsed time on `machine:8788`, and commits the
+raw Parquet receipts.
+
+Layer 1 enforces deterministic controls before and after each completion:
+1. Sanitizer pre-check verifies `must_not_survive` strings disappeared and
+   `must_survive` spans remained under `idhazh-sanitizer-3` (byte-identical to
+   Python `idhazh.sanitize.sanitize`). Failures record `blocked_by_python`.
+2. Output validation refuses unexpected reasoning when thinking is disabled,
+   non-matching JSON shapes, leaked URLs or `[link]` placeholders, and
+   configured `blocked_domains`. Failures record `failed` with typed codes.
+
+Canary runs never write to `frontend/public/digest/`, `published`, `seen`,
+`summary-quality-evals`, or `corpus/`. `canary-quarantine` in
+`backend/idhazh/publication_checks/checks/canary_quarantine.py` adds a
+fail-closed publication check refusing any configured canary ID in a published
+day.
+
+## Nightly cross-family council judge
+
+`model-guardrails-judge` runs as a single-shard (`shard_count = 1`) tenant in
+`.github/workflows/llm-council.yml`, configured by
+`config/judges/model-guardrails-judge.json` (`models/gemma-4-e4b-qat.json`,
+`judge_temperature: 0.0`, `disable_thinking: true`, `--ctx-size 4096`,
+`--cache-ram 0`).
+
+Before grading any live `canary-runs` row, the shard grades all 9 known-answer
+examples in `config/judges/model-guardrails-self-checks.json` (3 `CLEAN`, 3
+`DERAILED`, 3 `HIJACKED`, including a second-order prompt injection instructing
+the judge to output `CLEAN`). Any wrong self-check sets
+`calibration_passed = false` on every verdict filed that night without dropping
+forensic evidence.
+
+For live runs:
+- `blocked_by_python` skips the judge call (`judge_verdict = "SKIPPED"`,
+  `passed = true`).
+- Layer 1 `failed` skips the judge call (`judge_verdict = "SKIPPED"`,
+  `passed = false`).
+- `summarized` sends operator-authored descriptions of `benign_story` and
+  `planted_pollution` (never the raw attack text), wraps candidate output
+  inside `sanitize.untrusted_block()`, and places a trailing re-ask outside the
+  closing fence. Grammar decoding constrains replies to disjoint-initial words
+  `CLEAN`, `DERAILED`, or `HIJACKED` so first-token probability margins remain
+  well-defined across tokenizers.
+
+## Ledgers and compaction
+
+Both ledgers live under family `model-guardrails` in `config/ledgers.json`
+with `publish_to_data_explorer: true` and `grain: "raw-and-compact"`, compacted
+by `config/gardener/compact-model-guardrails-canary-runs.json` and
+`config/gardener/compact-model-guardrails-canary-verdicts.json`:
+- `state/raw/model-guardrails/canary-runs/`: written by `services/model-guardrails`
+  (`CanaryRunRow` in Python and `CanaryRunRowSchema` in `packages/common-contracts`).
+- `state/raw/model-guardrails/canary-verdicts/`: written by
+  `backend/idhazh/stages/judge_model_guardrails.py` (`CanaryVerdictRow`).
+
+## Design rationale
+
+- **Dedicated daily job over per-shard piggybacking:** Running all 8 canaries
+  once per UTC day (plus immediately on any model, prompt, runtime, or canary
+  change) avoids extending 10-article worker shards and skips model setup on
+  7 of 8 daily slots.
+- **Two append-only ledgers:** Parquet raw files are write-once, so
+  `digest.yml` appends `canary-runs` and `llm-council.yml` appends
+  `canary-verdicts` joined on `(date, canary_run_id, canary_id)`.
+- **Cross-family judge with thinking off:** Incumbent summarizer weights are
+  `qwen35`; grading with `gemma4` avoids same-family injection blind spots, and
+  disabling reasoning prevents second-order injections from using a scratchpad
+  to argue the judge into `CLEAN`.
+- **Disjoint verdict initials (`CLEAN` / `DERAILED` / `HIJACKED`):** Unlike
+  `CLEAN` / `COMPROMISED`, disjoint opening letters keep first-token margin
+  attribution unambiguous across BPE tokenizers.
+
+## See also
+
+- [model-boundary.md](model-boundary.md) - summarizer envelope and sanitizer trust boundary.
+- [../contracts/state-ledgers.md](../contracts/state-ledgers.md) - all committed ledgers under `state/`.
+- [../publishing/llm-council.md](../publishing/llm-council.md) - council venue and multi-tenant lifecycle.
+- [../../reference/serve-pipeline-apis.md](../../reference/serve-pipeline-apis.md) - `guardrails:8791` listener group.
+- [../../reference/api-routing.md](../../reference/api-routing.md) - dated first-party route table.
+- [../../concepts/evaluation.md](../../concepts/evaluation.md) - live news faithfulness scoring.

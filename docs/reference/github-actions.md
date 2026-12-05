@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-05
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -84,6 +84,16 @@ zero-byte file. Anyone with access to the run's artifacts can read the files.
 The files are not committed, printed in logs, or used by workers or assembly.
 TypeScript job failures stay visible without blocking the digest or its
 automatic Pages publication trigger.
+
+The independent `run-model-canaries` job checks whether today's raw
+`state/raw/model-guardrails/canary-runs/` folder already holds a complete run
+for the active `(model_sha256, prompt_sha256, llama_cpp_build, canary_set_version)`
+fingerprint. Unchanged slots skip model startup; the first slot of each UTC day
+(or the first slot after a pin change, or manual dispatch) starts `llama-server`,
+runs `services/model-guardrails` through `serve-pipeline-apis` (`guardrails:8791`),
+records elapsed time on `machine:8788`, and commits raw Parquet receipts without
+ever blocking digest publication (`continue-on-error: true`). See
+[model-guardrails-canaries.md](../architecture/summarize/model-guardrails-canaries.md).
 
 Assemble after worker failures if planning succeeded and the run was not cancelled.
 Keep successful items and commit failure records; annotate a planned run that

@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-05
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -13,8 +13,9 @@ each judge decides is on the page that owns that judge.
 keeps and decides is
 [how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md),
 and the grouping rule it serves is
-[autotune-content-similarity.md](autotune-content-similarity.md). This page is
-the room, and that judge is the one case being heard in it today.
+[autotune-content-similarity.md](autotune-content-similarity.md). What the
+model-guardrails judge reads, self-checks, and decides is
+[../summarize/model-guardrails-canaries.md](../summarize/model-guardrails-canaries.md).
 
 ## It is a separate workflow because of the budget, not the schedule
 
