@@ -972,7 +972,7 @@ test.describe('the four states, before the engine is needed', () => {
 		expect(warned.join('\n')).toContain('arrived as 13638 bytes and its entry says 13639');
 	});
 
-	test('an index is asked for fresh, and a data file under the version its entry names', async () => {
+	test('a staged index revalidates, and a data file uses the version its entry names', async () => {
 		const { fetcher, asked } = recorded();
 		await readSlice(freshPage(fetcher), LEDGER, ask('2026-08-30', '2026-09-01'));
 		// The fixture's month entry for 2026-08 holds 3 rows in 13,639 bytes, and its day entry
@@ -984,7 +984,7 @@ test.describe('the four states, before the engine is needed', () => {
 		expect(dataAsked(asked)).toEqual(Object.keys(versions));
 		for (const one of asked) {
 			if (one.path.endsWith('.json')) {
-				expect(one, one.path).toMatchObject({ cache: 'no-store', version: null });
+				expect(one, one.path).toMatchObject({ cache: 'no-cache', version: null });
 			} else {
 				expect(one.version, one.path).toBe(versions[one.path]);
 				expect(one.cache, one.path).toBeUndefined();

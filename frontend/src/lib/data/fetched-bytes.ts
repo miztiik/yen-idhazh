@@ -2,10 +2,10 @@
  * How does the query door read a published file over HTTP?
  *
  * The published tree is the committed one, copied unchanged, so a file sits at
- * `<prefix>/state/<its path under the state root>`. An index is asked for with
- * `cache: 'no-store'`, so a page's one read of it gets what the site holds now
- * rather than a copy an HTTP cache kept from an earlier visit; the page keeper
- * (`page-keeper.ts`) then keeps it for the page's life. A data file is asked for
+ * `<prefix>/state/<its path under the state root>`. A staged index uses
+ * `cache: 'no-cache'`: check with the host even when a cached copy is still
+ * fresh, but reuse its body if the host confirms it has not changed. The page
+ * keeper (`page-keeper.ts`) then holds the answer for the page's life. A data file is asked for
  * with `?v=<rows>-<bytes>` from its entry: a compact file is written once, so a
  * cache may keep it for as long as that version names it.
  *
@@ -54,7 +54,7 @@ export function fetchedBytes(prefix: string, fetcher: Fetcher): ByteSource {
 	}
 
 	return {
-		index: (path) => bytesAt(`${root}${path}`, { cache: 'no-store' }),
+		index: (path) => bytesAt(`${root}${path}`, { cache: 'no-cache' }),
 		data: (path, version) => bytesAt(dataAddress(path, version), {}),
 		address: (path, version) => `${dataAddress(path, version)}&read=${readMark()}`
 	};
