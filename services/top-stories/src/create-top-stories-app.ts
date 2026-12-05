@@ -173,6 +173,9 @@ export function createTopStoriesApp(input: TopStoriesAppInputs): ApiApplication 
         selected_count: response.stats.selected_count,
         real_reason_count: response.stats.real_reason_count,
         from_yesterday_count: response.stats.from_yesterday_count,
+        eligible_multi_outlet_clusters: response.stats.eligible_multi_outlet_clusters,
+        selected_multi_outlet_clusters: response.stats.selected_multi_outlet_clusters,
+        capped_above_cutoff_count: response.stats.capped_above_cutoff_count,
         under_leading_min: response.stats.under_leading_min,
         duration_ms: Math.max(0, performance.now() - startedAt),
       }));

@@ -307,6 +307,18 @@ def test_real_top_stories_api_promotes_multi_outlet_cluster_and_excludes_folded_
     assert breaking_lead.faithful_outlets_today == 3
     assert breaking_lead.also_covered_by == 3
     assert breaking_lead.multi_outlet_term == pytest.approx(0.5 * math.log1p(1))
+    assert breaking_lead.rank_term == pytest.approx(1.15)
+    assert breaking_lead.age_hours == pytest.approx(2.0)
+    assert breaking_lead.primary_subject_id is None
+    ai_lead = next(lead for lead in result.leads if lead.item_id == "ai-30")
+    assert ai_lead.primary_subject_id == "nvidia"
+    assert result.stats.items_in == len(stamped)
+    assert result.stats.eligible_multi_outlet_clusters == 1
+    assert result.stats.selected_multi_outlet_clusters == 1
+    assert result.stats.omitted_band_low == 1
+    assert result.stats.omitted_folded_into_cluster == 4
+    assert result.stats.omitted_boilerplate_cluster == 1
+    assert result.stats.cutoff_score == pytest.approx(result.leads[-1].score)
 
     omitted = {entry.item_id: entry.refusal for entry in result.omitted}
     assert omitted["world-10"] == "band-low"
@@ -410,24 +422,48 @@ def test_client_refuses_bad_status_wrong_date_and_unknown_or_folded_lead_ids(
                 "source_id": "feed-1",
                 "score": 1.0,
                 "rank_score": 1.0,
+                "rank_term": 1.0,
                 "shared_subject_term": 0.0,
                 "multi_outlet_term": 0.0,
                 "also_covered_by": 1,
                 "faithful_outlets_today": 2,
+                "age_hours": 2.0,
                 "freshness": 1.0,
                 "from_yesterday": False,
                 "from_desk_fallback": True,
                 "cluster_anchor_item_id": "world-51",
+                "primary_subject_id": None,
                 "matched_subjects": [],
             }
         ],
         "omitted": [],
         "stats": {
+            "items_in": 2,
+            "eligible_items": 1,
             "candidate_count": 1,
             "selected_count": 1,
             "real_reason_count": 0,
             "from_yesterday_count": 0,
+            "yesterday_overflow_count": 0,
             "under_leading_min": False,
+            "eligible_multi_outlet_clusters": 0,
+            "selected_multi_outlet_clusters": 0,
+            "omitted_band_low": 0,
+            "omitted_truncated": 0,
+            "omitted_clock_not_feed": 0,
+            "omitted_folded_into_cluster": 1,
+            "omitted_degenerate_text": 0,
+            "omitted_boilerplate_cluster": 0,
+            "omitted_no_reason": 0,
+            "omitted_desk_full": 0,
+            "omitted_source_cap": 0,
+            "omitted_cluster_cap": 0,
+            "omitted_subject_cap": 0,
+            "omitted_block_full": 0,
+            "cutoff_score": 1.0,
+            "best_uncapped_omitted_score": None,
+            "capped_above_cutoff_count": 0,
+            "best_capped_score": None,
         },
     }
     if mutation is not None:
@@ -636,25 +672,49 @@ def test_stage_assemble_writes_selected_top_stories_parquet_and_skips_zero_lead_
                     source_id=row.source_id,
                     score=row.score,
                     rank_score=row.rank_score,
+                    rank_term=row.rank_score or 0.0,
                     shared_subject_term=row.shared_subject_term,
                     multi_outlet_term=row.multi_outlet_term,
                     also_covered_by=row.also_covered_by,
                     faithful_outlets_today=row.faithful_outlets_today,
+                    age_hours=2.0,
                     freshness=row.freshness,
                     from_yesterday=row.from_yesterday,
                     from_desk_fallback=row.from_desk_fallback,
                     cluster_anchor_item_id=row.cluster_anchor_item_id,
+                    primary_subject_id=None,
                     matched_subjects=[],
                 )
                 for row in rows
             ],
             omitted=[],
             stats=ask_top_stories.TopStoriesStats(
+                items_in=3,
+                eligible_items=3,
                 candidate_count=3,
                 selected_count=3,
                 real_reason_count=3,
                 from_yesterday_count=0,
+                yesterday_overflow_count=0,
                 under_leading_min=False,
+                eligible_multi_outlet_clusters=0,
+                selected_multi_outlet_clusters=0,
+                omitted_band_low=0,
+                omitted_truncated=0,
+                omitted_clock_not_feed=0,
+                omitted_folded_into_cluster=0,
+                omitted_degenerate_text=0,
+                omitted_boilerplate_cluster=0,
+                omitted_no_reason=0,
+                omitted_desk_full=0,
+                omitted_source_cap=0,
+                omitted_cluster_cap=0,
+                omitted_subject_cap=0,
+                omitted_block_full=0,
+                cutoff_score=rows[-1].score,
+                best_uncapped_omitted_score=None,
+                capped_above_cutoff_count=0,
+                best_capped_score=None,
             ),
         ),
         ui=committed.app.ui,
@@ -673,11 +733,32 @@ def test_stage_assemble_writes_selected_top_stories_parquet_and_skips_zero_lead_
         leads=[],
         omitted=[],
         stats=ask_top_stories.TopStoriesStats(
+            items_in=0,
+            eligible_items=0,
             candidate_count=0,
             selected_count=0,
             real_reason_count=0,
             from_yesterday_count=0,
+            yesterday_overflow_count=0,
             under_leading_min=True,
+            eligible_multi_outlet_clusters=0,
+            selected_multi_outlet_clusters=0,
+            omitted_band_low=0,
+            omitted_truncated=0,
+            omitted_clock_not_feed=0,
+            omitted_folded_into_cluster=0,
+            omitted_degenerate_text=0,
+            omitted_boilerplate_cluster=0,
+            omitted_no_reason=0,
+            omitted_desk_full=0,
+            omitted_source_cap=0,
+            omitted_cluster_cap=0,
+            omitted_subject_cap=0,
+            omitted_block_full=0,
+            cutoff_score=None,
+            best_uncapped_omitted_score=None,
+            capped_above_cutoff_count=0,
+            best_capped_score=None,
         ),
     )
     assert (

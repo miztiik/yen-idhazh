@@ -60,7 +60,11 @@ watchlist entries and selection policy to the local TypeScript service
 `SelectedTopStoryRow` per lead (keyed by `(date, run_id, position)`, with zero
 rows on zero-lead runs and no untrusted prose) under
 `state/raw/top-stories/selected-top-stories/`
-([state-ledgers.md](../contracts/state-ledgers.md)). The score is a weighted
+([state-ledgers.md](../contracts/state-ledgers.md)). The selection response
+carries per-lead attribution (`rank_term`, `age_hours`, `primary_subject_id`)
+alongside run-level funnel, multi-outlet recall, closed refusal, overflow, and
+cap-tax boundary stats (`TopStoriesStats`) enforced by both the TypeScript Zod
+schemas and Python client contract. The score is a weighted
 sum of what the story is worth, multiplied by what its age has done to that.
 
 | Term | Knob | Ships at | What it is |

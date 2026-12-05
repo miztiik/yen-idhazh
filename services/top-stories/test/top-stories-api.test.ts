@@ -16,6 +16,7 @@ import {
   SelectTopStoriesResponseSchema,
   TopStoriesHealthResponseSchema,
   TopStoriesPolicySchema,
+  TopStoriesStatsSchema,
 } from "../src/declare-selection-contracts";
 import { loadTopStoriesConfig, TopStoriesServiceConfigSchema } from "../src/load-top-stories-config";
 
@@ -115,6 +116,49 @@ test("declared protocol paths, event source and JSON Schema exports stay fixed a
     ...validPayload,
     items: [validPayload.items[0]!, validPayload.items[0]!],
   }).success).toBe(false);
+
+  const validStats = {
+    items_in: 5,
+    eligible_items: 4,
+    candidate_count: 3,
+    selected_count: 2,
+    real_reason_count: 2,
+    from_yesterday_count: 1,
+    yesterday_overflow_count: 0,
+    under_leading_min: false,
+    eligible_multi_outlet_clusters: 2,
+    selected_multi_outlet_clusters: 1,
+    omitted_band_low: 1,
+    omitted_truncated: 0,
+    omitted_clock_not_feed: 0,
+    omitted_folded_into_cluster: 0,
+    omitted_degenerate_text: 0,
+    omitted_boilerplate_cluster: 0,
+    omitted_no_reason: 1,
+    omitted_desk_full: 1,
+    omitted_source_cap: 0,
+    omitted_cluster_cap: 0,
+    omitted_subject_cap: 0,
+    omitted_block_full: 0,
+    cutoff_score: 0.7,
+    best_uncapped_omitted_score: null,
+    capped_above_cutoff_count: 1,
+    best_capped_score: 0.9,
+  };
+  expect(TopStoriesStatsSchema.safeParse(validStats).success).toBe(true);
+  for (const invalid of [
+    { items_in: 6 },
+    { eligible_items: 5 },
+    { selected_multi_outlet_clusters: 3 },
+    { yesterday_overflow_count: 2 },
+    { real_reason_count: 3 },
+    { omitted_desk_full: 0 },
+    { capped_above_cutoff_count: 0, best_capped_score: 0.9 },
+    { capped_above_cutoff_count: 1, best_capped_score: 0.7 },
+    { selected_count: 0, under_leading_min: true, cutoff_score: 0.5, real_reason_count: 0, from_yesterday_count: 0, selected_multi_outlet_clusters: 0, capped_above_cutoff_count: 0, best_capped_score: null },
+  ]) {
+    expect(TopStoriesStatsSchema.safeParse({ ...validStats, ...invalid }).success).toBe(false);
+  }
 });
 
 test("POST selection propagates W3C trace context, returns validated leads and emits body-free CloudEvents", async () => {
@@ -158,6 +202,9 @@ test("POST selection propagates W3C trace context, returns validated leads and e
     selected_count: 3,
     real_reason_count: 3,
     from_yesterday_count: 0,
+    eligible_multi_outlet_clusters: 1,
+    selected_multi_outlet_clusters: 1,
+    capped_above_cutoff_count: 0,
     under_leading_min: false,
   });
   expect(JSON.stringify(event)).not.toContain("SECRET_HEADLINE");

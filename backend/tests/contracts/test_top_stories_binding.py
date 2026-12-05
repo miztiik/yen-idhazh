@@ -18,6 +18,7 @@ from idhazh.ask_top_stories import (
     SelectTopStoriesRequestPayload,
     TopStoriesPolicyPayload,
     TopStoriesSelectionResult,
+    TopStoriesStats,
     committed_assembly_origin,
 )
 from idhazh.contracts.knobs.placement import PlacementConfig
@@ -118,6 +119,61 @@ def test_top_stories_request_and_response_shapes_match_zod_json_schemas(
     assert _without_defaults(normalized_shape(ts_response, ts_response)) == _without_defaults(
         normalized_shape(py_response, py_response)
     )
+
+
+def test_top_stories_stats_enforces_funnel_recall_and_cap_tax_invariants() -> None:
+    valid: dict[str, Any] = {
+        "items_in": 5,
+        "eligible_items": 4,
+        "candidate_count": 3,
+        "selected_count": 2,
+        "real_reason_count": 2,
+        "from_yesterday_count": 1,
+        "yesterday_overflow_count": 0,
+        "under_leading_min": False,
+        "eligible_multi_outlet_clusters": 2,
+        "selected_multi_outlet_clusters": 1,
+        "omitted_band_low": 1,
+        "omitted_truncated": 0,
+        "omitted_clock_not_feed": 0,
+        "omitted_folded_into_cluster": 0,
+        "omitted_degenerate_text": 0,
+        "omitted_boilerplate_cluster": 0,
+        "omitted_no_reason": 1,
+        "omitted_desk_full": 1,
+        "omitted_source_cap": 0,
+        "omitted_cluster_cap": 0,
+        "omitted_subject_cap": 0,
+        "omitted_block_full": 0,
+        "cutoff_score": 0.7,
+        "best_uncapped_omitted_score": None,
+        "capped_above_cutoff_count": 1,
+        "best_capped_score": 0.9,
+    }
+    assert TopStoriesStats.model_validate(valid).items_in == 5
+
+    for mutation in (
+        {"items_in": 6},
+        {"eligible_items": 5},
+        {"selected_multi_outlet_clusters": 3},
+        {"yesterday_overflow_count": 2},
+        {"real_reason_count": 3},
+        {"omitted_desk_full": 0},
+        {"capped_above_cutoff_count": 0, "best_capped_score": 0.9},
+        {"capped_above_cutoff_count": 1, "best_capped_score": 0.7},
+        {
+            "selected_count": 0,
+            "under_leading_min": True,
+            "real_reason_count": 0,
+            "from_yesterday_count": 0,
+            "selected_multi_outlet_clusters": 0,
+            "capped_above_cutoff_count": 0,
+            "best_capped_score": None,
+            "cutoff_score": 0.5,
+        },
+    ):
+        with pytest.raises(ValidationError):
+            TopStoriesStats.model_validate({**valid, **mutation})
 
 
 def test_top_stories_default_policy_matches_python_config_defaults(
