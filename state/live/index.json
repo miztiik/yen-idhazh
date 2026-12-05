@@ -1,0 +1,487 @@
+{
+  "generated_at_utc": "2026-12-05T11:37:25Z",
+  "ledgers": {
+    "council-run-records": {
+      "compact_through": "2026-12-03",
+      "days": [
+        {
+          "bytes": 9566,
+          "covers": "2026-12-04",
+          "file_sha256": "a9b62c5e71b7c1184f799491a7bd57010d105cacdd00d0e78555c9ea6a63705f",
+          "rows": 10,
+          "set_aside": 0
+        }
+      ]
+    },
+    "counterfactual-scores": {
+      "compact_through": "2026-12-03",
+      "days": [
+        {
+          "bytes": 53764,
+          "covers": "2026-12-04",
+          "file_sha256": "1fad0726032fc89e9756e3d0127a7bae9baf0a3bb72426e22cf29a05143e5726",
+          "rows": 1100,
+          "set_aside": 0
+        },
+        {
+          "bytes": 32132,
+          "covers": "2026-12-05",
+          "file_sha256": "92427cd4bae61eda4ff2645ec7ccfc893380362d8dc1a7d5a2761c3560e7db7d",
+          "rows": 560,
+          "set_aside": 0
+        }
+      ]
+    },
+    "discovered-articles": {
+      "compact_through": "2026-11-10",
+      "days": [
+        {
+          "bytes": 67975,
+          "covers": "2026-11-29",
+          "file_sha256": "9861cfb0528bf24d34adedf1bcc33a569fa1c499d924a13b4ddecd1674a098d2",
+          "rows": 1845,
+          "set_aside": 0
+        },
+        {
+          "bytes": 91056,
+          "covers": "2026-11-30",
+          "file_sha256": "88ccfd43840d0ce74807b1c0f445da165106336e72ad649deff003593e1b1fca",
+          "rows": 2479,
+          "set_aside": 0
+        },
+        {
+          "bytes": 96346,
+          "covers": "2026-12-01",
+          "file_sha256": "5f224b25596bc26fddc0df0b647531afccda7af74c5df9bb25aa80b62b26c012",
+          "rows": 2624,
+          "set_aside": 0
+        },
+        {
+          "bytes": 105523,
+          "covers": "2026-12-02",
+          "file_sha256": "63e4129b1372388c59a21349596b5b8aa5c2e97c93cff50f231f9a0d96976984",
+          "rows": 2871,
+          "set_aside": 0
+        },
+        {
+          "bytes": 68194,
+          "covers": "2026-12-03",
+          "file_sha256": "737b0baf885b7227ce94f82e399aff58e3176ba66f7af5e983959ce387b0b452",
+          "rows": 1854,
+          "set_aside": 0
+        },
+        {
+          "bytes": 153037,
+          "covers": "2026-12-04",
+          "file_sha256": "9986be6e19d363d851c455dd1a64e5c1d6f3356c652f06bb27fc9a03d24142da",
+          "rows": 4100,
+          "set_aside": 0
+        },
+        {
+          "bytes": 39469,
+          "covers": "2026-12-05",
+          "file_sha256": "7b9b114aadcfcb914727d274d5bae63200e1c4f3313e3f0a497a2f648e6e13dd",
+          "rows": 995,
+          "set_aside": 0
+        }
+      ]
+    },
+    "feed-health-state": {
+      "compact_through": "2026-11-10",
+      "days": [
+        {
+          "bytes": 53256,
+          "covers": "2026-11-29",
+          "file_sha256": "f0b68b734026c7fb36554edc089d5bf3d8c76ec4b11f058352b3848a795d5387",
+          "rows": 1256,
+          "set_aside": 0
+        },
+        {
+          "bytes": 47427,
+          "covers": "2026-11-30",
+          "file_sha256": "a759ee8235286b0ef2d6909911475a5893bb0cb9715b993f5f46e14e6df70e25",
+          "rows": 942,
+          "set_aside": 0
+        },
+        {
+          "bytes": 47383,
+          "covers": "2026-12-01",
+          "file_sha256": "bd9b47a0577ac15458eb4ff0aecc097541b3173f2e76315789da8ab28537f0ec",
+          "rows": 942,
+          "set_aside": 0
+        },
+        {
+          "bytes": 50953,
+          "covers": "2026-12-02",
+          "file_sha256": "14def8104fc8308d18edef47f8c9020dd3060130fb7cba1ea7684384b53ee751",
+          "rows": 1099,
+          "set_aside": 0
+        },
+        {
+          "bytes": 36507,
+          "covers": "2026-12-03",
+          "file_sha256": "4c1baaa2c150ee09ed5864f1084e142ee132e5e5379d038c358fd848047ba2f6",
+          "rows": 471,
+          "set_aside": 0
+        },
+        {
+          "bytes": 48435,
+          "covers": "2026-12-04",
+          "file_sha256": "b4b22f29783b48ea755c4bbf34336d0f2a1e03a99ce35e000e0614a294f61aea",
+          "rows": 871,
+          "set_aside": 0
+        },
+        {
+          "bytes": 40909,
+          "covers": "2026-12-05",
+          "file_sha256": "8a94c70b0093d8ecea42c28c7b6a45be379a33dda732c5305456074a57a050d6",
+          "rows": 594,
+          "set_aside": 0
+        }
+      ]
+    },
+    "gardener": {
+      "compact_through": "2026-12-03",
+      "days": [
+        {
+          "bytes": 13237,
+          "covers": "2026-12-04",
+          "file_sha256": "6474c76b5fac4b419e7efcce565ef21b923393adb69b3f10035409edc49c8e08",
+          "rows": 35,
+          "set_aside": 0
+        },
+        {
+          "bytes": 13201,
+          "covers": "2026-12-05",
+          "file_sha256": "80ce647ef5cb4cef5d15146bb090be4e035c9875c1095f83e33295082b4fa865",
+          "rows": 36,
+          "set_aside": 0
+        }
+      ]
+    },
+    "host-fingerprint": {
+      "compact_through": "2026-12-03",
+      "days": [
+        {
+          "bytes": 19037,
+          "covers": "2026-12-04",
+          "file_sha256": "9843191644c2295cc677f327df203d8b7a61cf56bf199c8fcd7b811edd908da4",
+          "rows": 84,
+          "set_aside": 0
+        },
+        {
+          "bytes": 17237,
+          "covers": "2026-12-05",
+          "file_sha256": "b5df10c4841cf8f18f0b3d6b934179374ceded3fda7af9253bfff0435c95bc8f",
+          "rows": 44,
+          "set_aside": 0
+        }
+      ]
+    },
+    "item-health": {
+      "compact_through": "2026-12-03",
+      "days": [
+        {
+          "bytes": 197504,
+          "covers": "2026-12-04",
+          "file_sha256": "6be7baac5f0770455deb9a4aa567dbf00b55ea34b7cde3736d6e65e710ad4da6",
+          "rows": 480,
+          "set_aside": 0
+        },
+        {
+          "bytes": 124422,
+          "covers": "2026-12-05",
+          "file_sha256": "503df861f65c298b83ceb3a78de5d2f80b3b29e9bd7a7641be54b7f8fbab201e",
+          "rows": 240,
+          "set_aside": 0
+        }
+      ]
+    },
+    "live-telemetry-runs": {
+      "compact_through": "2026-12-03",
+      "days": [
+        {
+          "bytes": 11166,
+          "covers": "2026-12-04",
+          "file_sha256": "6c76fafbdf5018e72eeb1c4e16d2fadcf0ea1ac906ef3b120314b5447c805377",
+          "rows": 9,
+          "set_aside": 0
+        },
+        {
+          "bytes": 10946,
+          "covers": "2026-12-05",
+          "file_sha256": "7080a928ced3270778c31640169f396deedbf971cb4451620b5e8c6d23dabfba",
+          "rows": 7,
+          "set_aside": 0
+        }
+      ]
+    },
+    "pages-publications": {
+      "compact_through": "2026-12-03",
+      "days": [
+        {
+          "bytes": 10959,
+          "covers": "2026-12-04",
+          "file_sha256": "0b1c16edc02addc7daee89524dc88f9602ea95acbb13c7029bcad5f622dafcc2",
+          "rows": 19,
+          "set_aside": 0
+        },
+        {
+          "bytes": 10308,
+          "covers": "2026-12-05",
+          "file_sha256": "3ffb693c0cc786c8479329a981a299fcc4e5e85b9089048756b62f6910e336da",
+          "rows": 10,
+          "set_aside": 0
+        }
+      ]
+    },
+    "pair-verdicts": {
+      "compact_through": "2026-12-03",
+      "days": [
+        {
+          "bytes": 62501,
+          "covers": "2026-12-04",
+          "file_sha256": "b8ab195138a9e1bbd42eea6ff33e4475684c848547dedf6119184d76afd5ed43",
+          "rows": 150,
+          "set_aside": 0
+        }
+      ]
+    },
+    "plan-runs": {
+      "compact_through": "2026-11-10",
+      "days": [
+        {
+          "bytes": 10030,
+          "covers": "2026-11-29",
+          "file_sha256": "b1e3195354480ad224264f0fad8860fc977972d64fb0f1d58e33623b347d763b",
+          "rows": 8,
+          "set_aside": 0
+        },
+        {
+          "bytes": 9930,
+          "covers": "2026-11-30",
+          "file_sha256": "803a524bf5d17ef189af610bd5c45beca6be287c09a5d370021069d04039b317",
+          "rows": 6,
+          "set_aside": 0
+        },
+        {
+          "bytes": 9910,
+          "covers": "2026-12-01",
+          "file_sha256": "a9d0eaf87403538118247eaae8efcf7961edd32276aa0f7726b426fa01ead431",
+          "rows": 6,
+          "set_aside": 0
+        },
+        {
+          "bytes": 9958,
+          "covers": "2026-12-02",
+          "file_sha256": "0c1681d7e0a8350b846757285a093ed03ee14c7ba8113ae0e4d0a8cc89752261",
+          "rows": 7,
+          "set_aside": 0
+        },
+        {
+          "bytes": 9664,
+          "covers": "2026-12-03",
+          "file_sha256": "48c91ead1b8122195a409ab7037adda2451d3452dd6d832e1f09e740e2f36dcc",
+          "rows": 3,
+          "set_aside": 0
+        },
+        {
+          "bytes": 9840,
+          "covers": "2026-12-04",
+          "file_sha256": "0794b4b3d23386fb61a11f022a21992f24a15cd2db243aea3b7c66ced4e3da20",
+          "rows": 5,
+          "set_aside": 0
+        },
+        {
+          "bytes": 9666,
+          "covers": "2026-12-05",
+          "file_sha256": "904233be6a071df4ebfd9e5182c4655c2208d2db4f12d9aceed834ada4dac043",
+          "rows": 3,
+          "set_aside": 0
+        }
+      ]
+    },
+    "published": {
+      "compact_through": "2026-12-03",
+      "days": [
+        {
+          "bytes": 24408,
+          "covers": "2026-12-04",
+          "file_sha256": "32131cc5078c511c539f66451b7cac41473fb0b9f6120b31133711eab77fa1af",
+          "rows": 370,
+          "set_aside": 0
+        },
+        {
+          "bytes": 14587,
+          "covers": "2026-12-05",
+          "file_sha256": "64314665ebcecabc0c5a18b54379115f6451f6ae584c2062365630f80838426c",
+          "rows": 168,
+          "set_aside": 0
+        }
+      ]
+    },
+    "run-shards": {
+      "compact_through": "2026-12-03",
+      "days": [
+        {
+          "bytes": 6674,
+          "covers": "2026-12-04",
+          "file_sha256": "086f4235ef792cf20155c1f4335f14a3bacc6bf6d4d7181117683fc353387b59",
+          "rows": 6,
+          "set_aside": 0
+        },
+        {
+          "bytes": 6520,
+          "covers": "2026-12-05",
+          "file_sha256": "d3d1cb28b12e3188cd5c3a29b7c0eab1d2e1fe546ae86cfd137b1380cd94c997",
+          "rows": 3,
+          "set_aside": 0
+        }
+      ]
+    },
+    "seen": {
+      "compact_through": "2026-12-03",
+      "days": [
+        {
+          "bytes": 139385,
+          "covers": "2026-12-04",
+          "file_sha256": "8afe26233d34576e5fe5f413da1dc94a8a38bed95d98fa13c0c803e2caaf43f6",
+          "rows": 3783,
+          "set_aside": 0
+        },
+        {
+          "bytes": 41570,
+          "covers": "2026-12-05",
+          "file_sha256": "05c06822e47886804e2485b789838a7c610a5a32b90872f4ff0193bdbd4b3367",
+          "rows": 1009,
+          "set_aside": 0
+        }
+      ]
+    },
+    "selected-articles": {
+      "compact_through": "2026-11-10",
+      "days": [
+        {
+          "bytes": 92540,
+          "covers": "2026-11-29",
+          "file_sha256": "1e48ad472bffd773a1cb1a3090bdb61da992b4080b2e034b4238f1ad0a144c4d",
+          "rows": 800,
+          "set_aside": 0
+        },
+        {
+          "bytes": 98820,
+          "covers": "2026-11-30",
+          "file_sha256": "a2417cc2ef4d7d71069a8a9b533091b84863c49b3cb9015aff8f921238a4f122",
+          "rows": 600,
+          "set_aside": 0
+        },
+        {
+          "bytes": 95791,
+          "covers": "2026-12-01",
+          "file_sha256": "376e9cf63a7802245628391c0d607d851219a014b2fc224af6819b6cc0276aed",
+          "rows": 600,
+          "set_aside": 0
+        },
+        {
+          "bytes": 104352,
+          "covers": "2026-12-02",
+          "file_sha256": "0cd06bebab915ff2fd6ca84ae53195a518ca2e8fdcb07ff495758012356e2a23",
+          "rows": 700,
+          "set_aside": 0
+        },
+        {
+          "bytes": 64856,
+          "covers": "2026-12-03",
+          "file_sha256": "2b4809398abef35846cc5ab622d81efc8c6fbe571bee15e526d9e9dfac0dfbb0",
+          "rows": 300,
+          "set_aside": 0
+        },
+        {
+          "bytes": 78214,
+          "covers": "2026-12-04",
+          "file_sha256": "efdff953fb1e38bcac15d30570271aadac58d4543af1f90319067d56c7cf7852",
+          "rows": 500,
+          "set_aside": 0
+        },
+        {
+          "bytes": 59266,
+          "covers": "2026-12-05",
+          "file_sha256": "ea566e680d09715c232f55b7ae90c1ef6189ca996916746c3e3bf8cec8350efd",
+          "rows": 300,
+          "set_aside": 0
+        }
+      ]
+    },
+    "story-grouping": {
+      "compact_through": null,
+      "days": [
+        {
+          "bytes": 10162,
+          "covers": "2026-12-04",
+          "file_sha256": "9eba71aad33545a452f3643ebd077f9abb1dded1a0a3385b6708fe0f89877636",
+          "rows": 1,
+          "set_aside": 0
+        },
+        {
+          "bytes": 10162,
+          "covers": "2026-12-05",
+          "file_sha256": "41fddd70d2522417f222dcfc8686d0e7b978c500ef69c10a79d8397751296882",
+          "rows": 1,
+          "set_aside": 0
+        }
+      ]
+    },
+    "summary-quality-evals": {
+      "compact_through": "2026-12-03",
+      "days": [
+        {
+          "bytes": 107352,
+          "covers": "2026-12-04",
+          "file_sha256": "9da314b0dcdbf988a8bfff9e446d18bb93d968210657ef38beee6f870c13d703",
+          "rows": 370,
+          "set_aside": 0
+        },
+        {
+          "bytes": 57660,
+          "covers": "2026-12-05",
+          "file_sha256": "9eac101540a787cd8b90e29152c53ae0535de852138dbbf84564b758648dc102",
+          "rows": 168,
+          "set_aside": 0
+        }
+      ]
+    },
+    "task-performance": {
+      "compact_through": "2026-12-03",
+      "days": [
+        {
+          "bytes": 27635,
+          "covers": "2026-12-04",
+          "file_sha256": "08d94191b597e67ca455bdff996d2a41702493fa6b811e4ac730f8d1352a4ba2",
+          "rows": 170,
+          "set_aside": 0
+        },
+        {
+          "bytes": 21149,
+          "covers": "2026-12-05",
+          "file_sha256": "342b3f3f3cafa0b3834fb2a5284a463afa3b77be7a5733e694d347281e9cf524",
+          "rows": 97,
+          "set_aside": 0
+        }
+      ]
+    },
+    "threshold-history": {
+      "compact_through": "2026-12-03",
+      "days": [
+        {
+          "bytes": 78695,
+          "covers": "2026-12-04",
+          "file_sha256": "a824d1faa6315233653ad5fd92711d8983e5892f55f9c7fe30db81b39de7c254",
+          "rows": 1,
+          "set_aside": 0
+        }
+      ]
+    }
+  },
+  "max_tail_days": 7,
+  "version": "2026-11-29"
+}
