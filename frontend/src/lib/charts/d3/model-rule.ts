@@ -63,7 +63,7 @@ export function ruleEvents(rule: ModelRule, dates: readonly string[]): NonNullab
 		'declined' in rule ? [] : rule.changes.filter((change) => change.date === date).map((change) => ({
 			label: change.kind === 'settings' ? 'Settings changed' : 'Checker changed',
 			value: change.words,
-			swatch: 'var(--color-text-tertiary)'
+			swatch: change.kind === 'settings' ? 'var(--chart-change)' : 'var(--color-text-tertiary)'
 		}))
 	);
 	return { lines };

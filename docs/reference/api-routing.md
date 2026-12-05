@@ -237,7 +237,10 @@ Table H - Model-guardrails operations
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
 | H1 | POST | `/api/2026-12-05/run-model-canaries` | Run committed polluted-input canaries against local `llama-server` and persist raw `canary-runs` Parquet output. |
-| H2 | GET | `/api/2026-12-05/get-model-guardrails-health` | Read configured canary suite version, count, and ledger status without starting a model call. |
+| H2 | POST | `/api/2026-12-05/judge-model-canaries` | Run 9 known-answer self-checks and grade unjudged `canary-runs` rows with the cross-family judge into `canary-verdicts`. |
+| H3 | GET | `/api/2026-12-05/get-model-guardrails-health` | Read configured canary suite version, count, and ledger status without starting a model call. |
+| H4 | POST | `/api/2026-12-05/persist-data` | Commit startup-permitted raw Parquet files through `@idhazh/data-delivery` on `delivery:8789`. |
+| H5 | GET | `/api/2026-12-05/get-data-delivery-health` | Read startup-pinned delivery permissions on `delivery:8789`. |
 
 Unknown and trailing-slash paths return HTTP 404 without redirects. Wrong
 methods return HTTP 405 with `Allow`. Canary inputs live in

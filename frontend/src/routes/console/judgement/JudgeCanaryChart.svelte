@@ -105,7 +105,7 @@
 				</p>
 				<ul class="legend" aria-label="Canary answer bands">
 					{#each shownBands as band (band)}
-						<li><span style:background="var({bands[band].token})" aria-hidden="true"></span>{bands[band].label}</li>
+						<li><span data-judge-swatch={bands[band].token} style:background="var({bands[band].token})" aria-hidden="true"></span>{bands[band].label}</li>
 					{/each}
 				</ul>
 			</div>

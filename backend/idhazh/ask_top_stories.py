@@ -30,6 +30,7 @@ from idhazh.contracts.digest_day import DigestItem, DigestLead
 from idhazh.contracts.knobs.placement import PlacementConfig, TopStoriesApiConfig
 from idhazh.contracts.knobs.ui import UiConfig
 from idhazh.contracts.recorded_instant import RecordedInstant
+from idhazh.contracts.selected_top_story_row import TopStoryReasonKind
 from idhazh.contracts.taxonomy import LifecycleStatus
 from idhazh.contracts.watchlist import Watchlist
 
@@ -55,13 +56,7 @@ UnitFloat = Annotated[float, Field(ge=0.0, le=1.0, allow_inf_nan=False)]
 
 LeadTimeSource = Literal["feed", "first_seen", "unknown"]
 LeadConfidenceBand = Literal["high", "medium", "low"]
-LeadReasonKind = Literal[
-    "multi-outlet-cluster",
-    "shared-subject",
-    "watchlist",
-    "carried-by",
-    "desk-fallback",
-]
+LeadReasonKind = TopStoryReasonKind
 
 
 class TopStoriesApiError(RuntimeError):
@@ -176,14 +171,17 @@ class SelectedTopStory(_ApiModel):
     source_id: NonEmptyStr
     score: FiniteFloat
     rank_score: FiniteFloat | None
+    rank_term: FiniteFloat
     shared_subject_term: NonNegativeFloat
     multi_outlet_term: NonNegativeFloat
     also_covered_by: NonNegativeInt | None
     faithful_outlets_today: PositiveInt
+    age_hours: NonNegativeFloat | None
     freshness: UnitFloat
     from_yesterday: bool
     from_desk_fallback: bool
     cluster_anchor_item_id: NonEmptyStr
+    primary_subject_id: NonEmptyStr | None
     matched_subjects: list[NonEmptyStr]
 
 
@@ -193,11 +191,121 @@ class OmittedTopStory(_ApiModel):
 
 
 class TopStoriesStats(_ApiModel):
+    items_in: NonNegativeInt
+    eligible_items: NonNegativeInt
     candidate_count: NonNegativeInt
     selected_count: NonNegativeInt
     real_reason_count: NonNegativeInt
     from_yesterday_count: NonNegativeInt
+    yesterday_overflow_count: NonNegativeInt
     under_leading_min: bool
+    eligible_multi_outlet_clusters: NonNegativeInt
+    selected_multi_outlet_clusters: NonNegativeInt
+    omitted_band_low: NonNegativeInt
+    omitted_truncated: NonNegativeInt
+    omitted_clock_not_feed: NonNegativeInt
+    omitted_folded_into_cluster: NonNegativeInt
+    omitted_degenerate_text: NonNegativeInt
+    omitted_boilerplate_cluster: NonNegativeInt
+    omitted_no_reason: NonNegativeInt
+    omitted_desk_full: NonNegativeInt
+    omitted_source_cap: NonNegativeInt
+    omitted_cluster_cap: NonNegativeInt
+    omitted_subject_cap: NonNegativeInt
+    omitted_block_full: NonNegativeInt
+    cutoff_score: FiniteFloat | None
+    best_uncapped_omitted_score: FiniteFloat | None
+    capped_above_cutoff_count: NonNegativeInt
+    best_capped_score: FiniteFloat | None
+
+    @model_validator(mode="after")
+    def _counts_and_boundaries_are_consistent(self) -> Self:
+        eligibility_omitted = (
+            self.omitted_band_low
+            + self.omitted_truncated
+            + self.omitted_clock_not_feed
+            + self.omitted_folded_into_cluster
+            + self.omitted_degenerate_text
+            + self.omitted_boilerplate_cluster
+        )
+        if self.items_in != self.eligible_items + eligibility_omitted:
+            raise ValueError(
+                "items_in must equal eligible_items plus all eligibility omission counts"
+            )
+        if self.eligible_items != self.candidate_count + self.omitted_no_reason:
+            raise ValueError("eligible_items must equal candidate_count plus omitted_no_reason")
+        if self.selected_multi_outlet_clusters > self.eligible_multi_outlet_clusters:
+            raise ValueError(
+                "selected_multi_outlet_clusters cannot exceed eligible_multi_outlet_clusters"
+            )
+        if self.selected_multi_outlet_clusters > self.selected_count:
+            raise ValueError("selected_multi_outlet_clusters cannot exceed selected_count")
+        if self.yesterday_overflow_count > self.from_yesterday_count:
+            raise ValueError("yesterday_overflow_count cannot exceed from_yesterday_count")
+        if self.from_yesterday_count > self.selected_count:
+            raise ValueError("from_yesterday_count cannot exceed selected_count")
+        if self.real_reason_count > self.selected_count:
+            raise ValueError("real_reason_count cannot exceed selected_count")
+        if self.under_leading_min and self.selected_count != 0:
+            raise ValueError("selected_count must be 0 when under_leading_min is true")
+        if self.under_leading_min and self.omitted_block_full != 0:
+            raise ValueError("omitted_block_full must be 0 when under_leading_min is true")
+        diversity_omitted = (
+            self.omitted_desk_full
+            + self.omitted_source_cap
+            + self.omitted_cluster_cap
+            + self.omitted_subject_cap
+        )
+        cap_omitted = diversity_omitted + self.omitted_block_full
+        if not self.under_leading_min and self.candidate_count != self.selected_count + cap_omitted:
+            raise ValueError(
+                "candidate_count must equal selected_count plus all cap omission counts "
+                "when under_leading_min is false"
+            )
+        if self.under_leading_min and cap_omitted > self.candidate_count:
+            raise ValueError("cap omission counts cannot exceed candidate_count")
+        if self.capped_above_cutoff_count > diversity_omitted:
+            raise ValueError(
+                "capped_above_cutoff_count cannot exceed diversity cap omission counts"
+            )
+        if self.selected_count == 0:
+            if self.cutoff_score is not None:
+                raise ValueError("cutoff_score must be null when selected_count is 0")
+            if self.best_uncapped_omitted_score is not None:
+                raise ValueError(
+                    "best_uncapped_omitted_score must be null when selected_count is 0"
+                )
+            if self.capped_above_cutoff_count != 0:
+                raise ValueError(
+                    "capped_above_cutoff_count must be 0 when selected_count is 0"
+                )
+            if self.best_capped_score is not None:
+                raise ValueError("best_capped_score must be null when selected_count is 0")
+        elif self.cutoff_score is None:
+            raise ValueError("cutoff_score cannot be null when selected_count is positive")
+        if self.omitted_block_full == 0 and self.best_uncapped_omitted_score is not None:
+            raise ValueError(
+                "best_uncapped_omitted_score must be null when omitted_block_full is 0"
+            )
+        if self.omitted_block_full > 0 and self.best_uncapped_omitted_score is None:
+            raise ValueError(
+                "best_uncapped_omitted_score cannot be null when omitted_block_full is positive"
+            )
+        if self.capped_above_cutoff_count == 0:
+            if self.best_capped_score is not None:
+                raise ValueError(
+                    "best_capped_score must be null when capped_above_cutoff_count is 0"
+                )
+        elif (
+            self.best_capped_score is None
+            or self.cutoff_score is None
+            or self.best_capped_score <= self.cutoff_score
+        ):
+            raise ValueError(
+                "best_capped_score must exceed cutoff_score when capped_above_cutoff_count "
+                "is positive"
+            )
+        return self
 
 
 class TopStoriesSelectionResult(_ApiModel):
@@ -210,6 +318,20 @@ class TopStoriesSelectionResult(_ApiModel):
     leads: list[SelectedTopStory]
     omitted: list[OmittedTopStory]
     stats: TopStoriesStats
+
+    @model_validator(mode="after")
+    def _stats_match_selected_leads(self) -> Self:
+        if self.stats.selected_count != len(self.leads):
+            raise ValueError("stats.selected_count must match leads length")
+        real_count = sum(1 for lead in self.leads if not lead.from_desk_fallback)
+        if self.stats.real_reason_count != real_count:
+            raise ValueError("stats.real_reason_count must match non-fallback leads")
+        yesterday_count = sum(1 for lead in self.leads if lead.from_yesterday)
+        if self.stats.from_yesterday_count != yesterday_count:
+            raise ValueError("stats.from_yesterday_count must match yesterday leads")
+        if self.leads and self.stats.cutoff_score != self.leads[-1].score:
+            raise ValueError("stats.cutoff_score must match the last selected lead score")
+        return self
 
     def to_digest_leads(self) -> list[DigestLead]:
         return [DigestLead(item_id=lead.item_id, reason=lead.reason) for lead in self.leads]

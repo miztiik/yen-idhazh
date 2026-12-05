@@ -1,7 +1,9 @@
 <script lang="ts">
 	/** Rank recorded failure reasons at the selected stage, without item identities. */
 	import FailureRuleRanking from './FailureRuleRanking.svelte';
+	import ShapeSwitch from './ShapeSwitch.svelte';
 	import type { FailureRuleRow } from '$lib/console/failure-rules';
+	import { failureStageToken } from '$lib/console/pipelines/failure-mix';
 	import type { TimeWindow } from '$lib/charts/viewport';
 
 	let {
@@ -29,34 +31,22 @@
 		}
 		return picked;
 	});
+	const choices = $derived(stages.options.map((option) => ({
+		value: option, text: option, paint: `var(${failureStageToken(option)})`
+	})));
 </script>
 
 <section>
 	<h3>Failure reasons</h3>
 	{#if stages.options.length > 1}
-		<fieldset data-failure-stages>
-			<legend>Show reasons for stage</legend>
-			<div class="stage-choices">
-				{#each stages.options as option (option)}
-					<label><input type="radio" name={stageName} value={option} checked={stage === option}
-						onchange={() => chosenStage = option} />{option}</label>
-				{/each}
-			</div>
-		</fieldset>
+		<div data-failure-stages>
+			<ShapeSwitch name={stageName} label="Stage" options={choices}
+				bind:shape={() => stage, (choice) => { chosenStage = choice; }} />
+		</div>
 	{/if}
 	<FailureRuleRanking rows={ranking} {window} {stage} {max} {readoutMaxShare} />
 </section>
 
 <style>
 	h3 { margin: 0; font-size: var(--console-panel-title-size); font-weight: var(--console-panel-title-weight); }
-	fieldset { min-inline-size: 0; margin: var(--space-2) 0; padding: 0; border: 0; }
-	legend { color: var(--color-text-secondary); font-size: var(--text-sm); }
-	.stage-choices { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-	label {
-		display: inline-flex; align-items: center; gap: var(--space-2);
-		min-block-size: var(--console-control-min-height); padding-inline: var(--console-control-padding-inline);
-		border-radius: var(--radius-sm); text-transform: capitalize; cursor: pointer;
-	}
-	label:has(input:checked) { background: var(--color-surface-sunken); font-weight: 600; }
-	input { accent-color: var(--color-accent); }
 </style>

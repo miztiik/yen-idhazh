@@ -50,6 +50,8 @@ const STRUCTURE = [
 	'--chart-measure',
 	'--chart-type-proposed',
 	'--chart-stage-extract',
+	'--chart-failure-fetch',
+	'--chart-failure-extract',
 	'--chart-run-planned',
 	PIPELINE_PUBLISHED_TOKEN,
 	'--chart-run-failed',

@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Quantity of substance recovered (grams)",
+    "y": "Substance"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "india-stg0h1gqb1p0gx2h",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Brown sugar recovered","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Possession amount reported by police","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Substance recovered at arrest","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-77-86","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "gram","value": "350"},
+    {"derived": null,"element_id": "quantity-338-347","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "gram","value": "350"},
+    {"derived": null,"element_id": "quantity-589-598","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "gram","value": "350"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Narcotics Recovered From Arrested Indians in Nepal",
+  "type": "dot",
+  "version": "2026-11-25"
+}

@@ -296,8 +296,9 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   pair rows. Each percentage scale runs from 0% to 100% in its outcome hue.
   Entropy instead uses only two valid orders per pair and groups split with
   agreed UNCLEAR. One populated group gives zero bits; equal thirds give
-  `log2(3)` bits. The scale goes from muted red for one group through amber
-  to light green for an even mix. It measures entropy, not verdict identity
+  `log2(3)` bits. The scale goes from muted red for one group through yellow
+  to light green for an even mix. The midpoint and Agreed UNCLEAR share
+  paint, not meaning: the scale measures entropy, not verdict identity
   or accuracy. Show support and distinguish zero from no evidence. Changes in
   the mix or in recorded settings are not proof of judge drift. Negative
   scores occupy an underflow band in these heatmaps.

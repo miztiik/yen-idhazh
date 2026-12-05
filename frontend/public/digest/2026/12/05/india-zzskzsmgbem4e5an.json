@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Reporting period",
+    "y": "Ticket-checking revenue (\u20b9 crore)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "india-zzskzsmgbem4e5an",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "November 2026 revenue","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "November 2025 revenue","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "April\u2013November 2026 revenue","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "April\u2013November 2025 revenue","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-191-202","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "82400000"},
+    {"derived": null,"element_id": "quantity-441-452","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "36600000"},
+    {"derived": null,"element_id": "quantity-1038-1050","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "446900000"},
+    {"derived": null,"element_id": "quantity-1116-1128","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "296600000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Delhi Railway Ticket-Checking Revenue, November and April\u2013November",
+  "type": "bar",
+  "version": "2026-11-25"
+}

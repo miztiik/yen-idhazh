@@ -122,6 +122,11 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         symbol="idhazh.telemetry.publish.story_grouping.record",
         job_labels=frozenset({"assemble"}),
     ),
+    LedgerName.TOP_STORIES_SELECTED_TOP_STORIES: LedgerStaging(
+        writer="Digest assembly publication, after Top stories selection of the candidate digest",
+        symbol="idhazh.telemetry.publish.top_stories.record",
+        job_labels=frozenset({"assemble"}),
+    ),
     LedgerName.SEEN: LedgerStaging(
         writer="idhazh.ledger.rows.append_seen, called by `python -m idhazh plan`",
         symbol="idhazh.ledger.rows.append_seen",

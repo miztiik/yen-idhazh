@@ -18,7 +18,10 @@ const selectionContractMeta = {
   version: TOP_STORIES_CONTRACT_VERSION,
   readCompatibility: "current_only; selection payloads and policy evolve together",
   changelog: [
-    { version: TOP_STORIES_CONTRACT_VERSION, change: "Declare Top stories selection request, response and health contracts." },
+    {
+      version: TOP_STORIES_CONTRACT_VERSION,
+      change: "Declare Top stories selection contracts with per-lead attribution, funnel, refusal, recall and cap-tax metrics.",
+    },
   ],
 };
 
@@ -184,14 +187,17 @@ export const SelectedTopStorySchema = z.strictObject({
   source_id: NonEmptySchema,
   score: FiniteSchema,
   rank_score: FiniteSchema.nullable(),
+  rank_term: FiniteSchema,
   shared_subject_term: NonNegativeSchema,
   multi_outlet_term: NonNegativeSchema,
   also_covered_by: CountSchema.nullable(),
   faithful_outlets_today: PositiveCountSchema,
+  age_hours: NonNegativeSchema.nullable(),
   freshness: FiniteSchema.min(0).max(1),
   from_yesterday: z.boolean(),
   from_desk_fallback: z.boolean(),
   cluster_anchor_item_id: NonEmptySchema,
+  primary_subject_id: NonEmptySchema.nullable(),
   matched_subjects: z.array(NonEmptySchema),
 });
 export type SelectedTopStory = z.infer<typeof SelectedTopStorySchema>;
@@ -203,11 +209,199 @@ export const OmittedTopStorySchema = z.strictObject({
 export type OmittedTopStory = z.infer<typeof OmittedTopStorySchema>;
 
 export const TopStoriesStatsSchema = z.strictObject({
+  items_in: CountSchema,
+  eligible_items: CountSchema,
   candidate_count: CountSchema,
   selected_count: CountSchema,
   real_reason_count: CountSchema,
   from_yesterday_count: CountSchema,
+  yesterday_overflow_count: CountSchema,
   under_leading_min: z.boolean(),
+  eligible_multi_outlet_clusters: CountSchema,
+  selected_multi_outlet_clusters: CountSchema,
+  omitted_band_low: CountSchema,
+  omitted_truncated: CountSchema,
+  omitted_clock_not_feed: CountSchema,
+  omitted_folded_into_cluster: CountSchema,
+  omitted_degenerate_text: CountSchema,
+  omitted_boilerplate_cluster: CountSchema,
+  omitted_no_reason: CountSchema,
+  omitted_desk_full: CountSchema,
+  omitted_source_cap: CountSchema,
+  omitted_cluster_cap: CountSchema,
+  omitted_subject_cap: CountSchema,
+  omitted_block_full: CountSchema,
+  cutoff_score: FiniteSchema.nullable(),
+  best_uncapped_omitted_score: FiniteSchema.nullable(),
+  capped_above_cutoff_count: CountSchema,
+  best_capped_score: FiniteSchema.nullable(),
+}).superRefine((value, ctx) => {
+  const eligibilityOmitted =
+    value.omitted_band_low
+    + value.omitted_truncated
+    + value.omitted_clock_not_feed
+    + value.omitted_folded_into_cluster
+    + value.omitted_degenerate_text
+    + value.omitted_boilerplate_cluster;
+  if (value.items_in !== value.eligible_items + eligibilityOmitted) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["items_in"],
+      message: "items_in must equal eligible_items plus all eligibility omission counts",
+    });
+  }
+  if (value.eligible_items !== value.candidate_count + value.omitted_no_reason) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["eligible_items"],
+      message: "eligible_items must equal candidate_count plus omitted_no_reason",
+    });
+  }
+  if (value.selected_multi_outlet_clusters > value.eligible_multi_outlet_clusters) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["selected_multi_outlet_clusters"],
+      message: "selected_multi_outlet_clusters cannot exceed eligible_multi_outlet_clusters",
+    });
+  }
+  if (value.selected_multi_outlet_clusters > value.selected_count) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["selected_multi_outlet_clusters"],
+      message: "selected_multi_outlet_clusters cannot exceed selected_count",
+    });
+  }
+  if (value.yesterday_overflow_count > value.from_yesterday_count) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["yesterday_overflow_count"],
+      message: "yesterday_overflow_count cannot exceed from_yesterday_count",
+    });
+  }
+  if (value.from_yesterday_count > value.selected_count) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["from_yesterday_count"],
+      message: "from_yesterday_count cannot exceed selected_count",
+    });
+  }
+  if (value.real_reason_count > value.selected_count) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["real_reason_count"],
+      message: "real_reason_count cannot exceed selected_count",
+    });
+  }
+  if (value.under_leading_min && value.selected_count !== 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["selected_count"],
+      message: "selected_count must be 0 when under_leading_min is true",
+    });
+  }
+  if (value.under_leading_min && value.omitted_block_full !== 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["omitted_block_full"],
+      message: "omitted_block_full must be 0 when under_leading_min is true",
+    });
+  }
+  const diversityOmitted =
+    value.omitted_desk_full
+    + value.omitted_source_cap
+    + value.omitted_cluster_cap
+    + value.omitted_subject_cap;
+  const capOmitted = diversityOmitted + value.omitted_block_full;
+  if (!value.under_leading_min && value.candidate_count !== value.selected_count + capOmitted) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["candidate_count"],
+      message: "candidate_count must equal selected_count plus all cap omission counts when under_leading_min is false",
+    });
+  }
+  if (value.under_leading_min && capOmitted > value.candidate_count) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["candidate_count"],
+      message: "cap omission counts cannot exceed candidate_count",
+    });
+  }
+  if (value.capped_above_cutoff_count > diversityOmitted) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["capped_above_cutoff_count"],
+      message: "capped_above_cutoff_count cannot exceed diversity cap omission counts",
+    });
+  }
+  if (value.selected_count === 0) {
+    if (value.cutoff_score !== null) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["cutoff_score"],
+        message: "cutoff_score must be null when selected_count is 0",
+      });
+    }
+    if (value.best_uncapped_omitted_score !== null) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["best_uncapped_omitted_score"],
+        message: "best_uncapped_omitted_score must be null when selected_count is 0",
+      });
+    }
+    if (value.capped_above_cutoff_count !== 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["capped_above_cutoff_count"],
+        message: "capped_above_cutoff_count must be 0 when selected_count is 0",
+      });
+    }
+    if (value.best_capped_score !== null) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["best_capped_score"],
+        message: "best_capped_score must be null when selected_count is 0",
+      });
+    }
+  } else if (value.cutoff_score === null) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["cutoff_score"],
+      message: "cutoff_score cannot be null when selected_count is positive",
+    });
+  }
+  if (value.omitted_block_full === 0 && value.best_uncapped_omitted_score !== null) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["best_uncapped_omitted_score"],
+      message: "best_uncapped_omitted_score must be null when omitted_block_full is 0",
+    });
+  }
+  if (value.omitted_block_full > 0 && value.best_uncapped_omitted_score === null) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["best_uncapped_omitted_score"],
+      message: "best_uncapped_omitted_score cannot be null when omitted_block_full is positive",
+    });
+  }
+  if (value.capped_above_cutoff_count === 0) {
+    if (value.best_capped_score !== null) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["best_capped_score"],
+        message: "best_capped_score must be null when capped_above_cutoff_count is 0",
+      });
+    }
+  } else if (
+    value.best_capped_score === null
+    || value.cutoff_score === null
+    || value.best_capped_score <= value.cutoff_score
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["best_capped_score"],
+      message: "best_capped_score must exceed cutoff_score when capped_above_cutoff_count is positive",
+    });
+  }
 });
 export type TopStoriesStats = z.infer<typeof TopStoriesStatsSchema>;
 
@@ -219,6 +413,37 @@ export const SelectTopStoriesResponseSchema = z.strictObject({
   leads: z.array(SelectedTopStorySchema),
   omitted: z.array(OmittedTopStorySchema),
   stats: TopStoriesStatsSchema,
+}).superRefine((value, ctx) => {
+  if (value.stats.selected_count !== value.leads.length) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["stats", "selected_count"],
+      message: "stats.selected_count must match leads length",
+    });
+  }
+  const realCount = value.leads.filter(lead => !lead.from_desk_fallback).length;
+  if (value.stats.real_reason_count !== realCount) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["stats", "real_reason_count"],
+      message: "stats.real_reason_count must match non-fallback leads",
+    });
+  }
+  const yesterdayCount = value.leads.filter(lead => lead.from_yesterday).length;
+  if (value.stats.from_yesterday_count !== yesterdayCount) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["stats", "from_yesterday_count"],
+      message: "stats.from_yesterday_count must match yesterday leads",
+    });
+  }
+  if (value.leads.length > 0 && value.stats.cutoff_score !== value.leads[value.leads.length - 1]!.score) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["stats", "cutoff_score"],
+      message: "stats.cutoff_score must match the last selected lead score",
+    });
+  }
 }).meta(selectionContractMeta);
 export type SelectTopStoriesResponse = z.infer<typeof SelectTopStoriesResponseSchema>;
 

@@ -1,7 +1,7 @@
 {
   "lifecycle_status": "active",
   "runs_model": true,
-  "models_file": "models/gemma-4-e4b-qat.json",
+  "models_file": "models/gemma-4-12b-it-qat-ud-q4-k-xl.json",
   "server_overrides": {
     "--ctx-size": 4096,
     "--cache-ram": 0

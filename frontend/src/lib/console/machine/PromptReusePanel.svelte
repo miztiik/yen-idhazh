@@ -123,7 +123,7 @@
 				<p class="settings-note">Settings change history is unavailable.</p>
 			{:else}
 				{#if hasPlot && rule.changes.length > 0}
-					<p class="settings-note">Dashed lines mark recorded changes to the model, prompt or other settings.</p>
+					<p class="settings-note">Dotted lines mark recorded changes to the model, prompt or other settings.</p>
 				{/if}
 				{#if rule.note !== null}<p class="settings-note">{rule.note}</p>{/if}
 			{/if}

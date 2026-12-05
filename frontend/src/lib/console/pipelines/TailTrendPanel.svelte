@@ -309,13 +309,10 @@
 								x2={rule.x}
 								y1={tailBox(0).top}
 								y2={tailBox(PERCENTILES.length - 1).bottom}
-								stroke="var(--chart-change)"
-								stroke-width="1.5"
-								stroke-dasharray="1 3"
-								stroke-linecap="round"
 								role="img"
 								aria-label={modelRuleTitle(rule.date, namesMoved(movedOn.get(rule.date) ?? []))}
 								data-model-rule-line={rule.date}
+								data-model-rule-kind="settings"
 							/>
 						{/each}
 

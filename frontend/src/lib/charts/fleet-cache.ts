@@ -3,6 +3,7 @@ import type { FleetJob, FleetOptions, FleetRow, FleetView } from './fleet';
 import { FLEET_PALETTE, fleetIdentities } from './fleet-identity';
 import { machineKeys, UNRECORDED_KEY } from './machine-colour';
 import { formatNumber } from '../number-format';
+import { l3CapacityToken } from '../console/paint-slots';
 
 /** Binary cache capacities are stored in bytes and displayed in MiB. */
 const BYTES_PER_MIB = 2 ** 20;
@@ -28,7 +29,7 @@ export function fleetCacheView(jobs: readonly FleetJob[], options: FleetOptions)
 		const position = capacities.length < 2 ? 0
 			: Math.round(rank * (FLEET_PALETTE.length - 1) / (capacities.length - 1));
 		const token = bytes === null ? '--chart-8' : FLEET_PALETTE[position];
-		const colour = `var(${token})`;
+		const colour = bytes === null ? `var(${token})` : `var(${l3CapacityToken(bytes)}, var(${token}))`;
 		const counts = days.map(() => 0);
 		for (const job of placed) {
 			if (cacheKey(job) === key) counts[dayOf.get(job.date)!]++;

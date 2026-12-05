@@ -313,6 +313,10 @@
 </div>
 
 <style>
+	:global(:root[data-theme='light']) [data-windowed='machine-fleet'] {
+		--hardware-l3-edge: var(--color-text-secondary);
+	}
+
 	.empty {
 		margin: var(--space-2) 0 0;
 		font-size: var(--text-sm);
@@ -347,11 +351,11 @@
 		border-radius: var(--radius-sm);
 		margin-inline-end: var(--space-1);
 		vertical-align: middle;
-		border: 1px solid var(--color-rule-strong);
+		border: 1px solid var(--hardware-l3-edge, var(--color-rule-strong));
 		box-sizing: border-box;
 	}
 	.plot :global([data-series-bar]) {
-		stroke: var(--chart-axis);
+		stroke: var(--hardware-l3-edge, var(--chart-axis));
 		stroke-width: var(--console-chart-axis-width);
 	}
 

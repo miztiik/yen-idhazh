@@ -75,3 +75,4 @@ class LedgerName(StrEnum):
     STORY_GROUPING = "story-grouping"
     MODEL_GUARDRAILS_CANARY_RUNS = "canary-runs"
     MODEL_GUARDRAILS_CANARY_VERDICTS = "canary-verdicts"
+    TOP_STORIES_SELECTED_TOP_STORIES = "selected-top-stories"

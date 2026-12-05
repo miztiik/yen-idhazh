@@ -18,7 +18,10 @@ const diagnosticContractMeta = {
   version: TOP_STORIES_EVENT_VERSION,
   readCompatibility: "current_only; diagnostic readers and writers change together",
   changelog: [
-    { version: TOP_STORIES_EVENT_VERSION, change: "Declare safe Top stories selection completion and failure events." },
+    {
+      version: TOP_STORIES_EVENT_VERSION,
+      change: "Declare safe Top stories selection completion and failure events with multi-outlet and cap-tax counts.",
+    },
   ],
 };
 
@@ -43,6 +46,9 @@ export const TopStoriesCompletedDataSchema = z.strictObject({
   selected_count: CountSchema,
   real_reason_count: CountSchema,
   from_yesterday_count: CountSchema,
+  eligible_multi_outlet_clusters: CountSchema,
+  selected_multi_outlet_clusters: CountSchema,
+  capped_above_cutoff_count: CountSchema,
   under_leading_min: z.boolean(),
   duration_ms: NonNegativeSchema,
 }).meta(diagnosticContractMeta);

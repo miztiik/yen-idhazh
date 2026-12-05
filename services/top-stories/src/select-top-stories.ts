@@ -1,5 +1,5 @@
 /** Which stories earn the day's Top stories slots from clusters, watchlist subjects and rank scores? */
-import { datedToUtcDay, freshnessMultiplier, previousUtcDay } from "./compute-freshness";
+import { datedToUtcDay, freshnessMultiplier, hoursBetween, previousUtcDay } from "./compute-freshness";
 import {
   SelectTopStoriesRequestSchema,
   SelectTopStoriesResponseSchema,
@@ -39,15 +39,46 @@ const COUNT_WORDS = [
 const COLLAPSE_COSINE_FLOOR = 0.999;
 const COLLAPSE_OUTLET_FLOOR = 3;
 
+type EligibilityRefusal =
+  | "band-low"
+  | "truncated"
+  | "clock-not-the-feed"
+  | "folded-into-cluster"
+  | "degenerate-text"
+  | "collapsed-boilerplate-cluster";
+
+type CapKind =
+  | "block-full"
+  | "desk-full"
+  | "source-cap"
+  | "cluster-cap"
+  | "subject-cap";
+
+type CapDecision = {
+  readonly kind: CapKind;
+  readonly refusal: string;
+};
+
+type CapCounts = {
+  omitted_desk_full: number;
+  omitted_source_cap: number;
+  omitted_cluster_cap: number;
+  omitted_subject_cap: number;
+  omitted_block_full: number;
+};
+
 type LeadCandidate = {
   readonly item: TopStoryCandidateItem;
   readonly desk: string;
   readonly clusterAnchorItemId: string;
+  readonly primarySubjectId: string | null;
   readonly matchedSubjects: readonly string[];
+  readonly rankTerm: number;
   readonly sharedSubjectTerm: number;
   readonly multiOutletTerm: number;
   readonly alsoCoveredBy: number | null;
   readonly faithfulOutletsToday: number;
+  readonly ageHours: number | null;
   readonly freshness: number;
   readonly score: number;
   readonly reason: string;
@@ -103,7 +134,7 @@ function checkEligibility(
   item: TopStoryCandidateItem,
   cluster: StoryClusterSignal | undefined,
   policy: TopStoriesPolicy,
-): string | null {
+): EligibilityRefusal | null {
   if (item.band !== "high" && item.band !== "medium") {
     return "band-low";
   }
@@ -226,35 +257,80 @@ function compareCandidates(left: LeadCandidate, right: LeadCandidate): number {
 function takeCappedLeads(
   ordered: readonly LeadCandidate[],
   policy: TopStoriesPolicy,
-): { chosen: LeadCandidate[]; capped: Map<string, string> } {
+): {
+  chosen: LeadCandidate[];
+  capped: Map<string, string>;
+  capCounts: CapCounts;
+  yesterdayOverflowCount: number;
+  bestBlockFullScore: number | null;
+  diversityCappedScores: number[];
+} {
   const chosen: LeadCandidate[] = [];
   const capped = new Map<string, string>();
+  const capCounts: CapCounts = {
+    omitted_desk_full: 0,
+    omitted_source_cap: 0,
+    omitted_cluster_cap: 0,
+    omitted_subject_cap: 0,
+    omitted_block_full: 0,
+  };
+  let bestBlockFullScore: number | null = null;
+  const diversityCappedScores: number[] = [];
   const perDesk = new Map<string, number>();
   const usedSources = new Set<string>();
   const usedClusters = new Set<string>();
   const usedSubjects = new Set<string>();
   let yesterdayCount = 0;
+  let yesterdayOverflowCount = 0;
   const setAside: LeadCandidate[] = [];
 
-  const capRefusal = (candidate: LeadCandidate): string | null => {
+  const capRefusal = (candidate: LeadCandidate): CapDecision | null => {
     if (chosen.length >= policy.leading_stories) {
-      return "block-full";
+      return { kind: "block-full", refusal: "block-full" };
     }
     if ((perDesk.get(candidate.desk) ?? 0) >= policy.leading_per_desk) {
-      return `desk-full:${candidate.desk}`;
+      return { kind: "desk-full", refusal: `desk-full:${candidate.desk}` };
     }
     if (usedSources.has(candidate.item.source_id)) {
-      return `source-already-leading:${candidate.item.source_id}`;
+      return { kind: "source-cap", refusal: `source-already-leading:${candidate.item.source_id}` };
     }
     if (usedClusters.has(candidate.clusterAnchorItemId)) {
-      return `cluster-already-leading:${candidate.clusterAnchorItemId}`;
+      return { kind: "cluster-cap", refusal: `cluster-already-leading:${candidate.clusterAnchorItemId}` };
     }
     for (const subject of candidate.matchedSubjects) {
       if (usedSubjects.has(subject)) {
-        return `subject-already-leading:${subject}`;
+        return { kind: "subject-cap", refusal: `subject-already-leading:${subject}` };
       }
     }
     return null;
+  };
+
+  const recordCap = (candidate: LeadCandidate, decision: CapDecision): void => {
+    capped.set(candidate.item.item_id, decision.refusal);
+    switch (decision.kind) {
+      case "block-full":
+        capCounts.omitted_block_full += 1;
+        if (bestBlockFullScore === null || candidate.score > bestBlockFullScore) {
+          bestBlockFullScore = candidate.score;
+        }
+        return;
+      case "desk-full":
+        capCounts.omitted_desk_full += 1;
+        diversityCappedScores.push(candidate.score);
+        return;
+      case "source-cap":
+        capCounts.omitted_source_cap += 1;
+        diversityCappedScores.push(candidate.score);
+        return;
+      case "cluster-cap":
+        capCounts.omitted_cluster_cap += 1;
+        diversityCappedScores.push(candidate.score);
+        return;
+      case "subject-cap":
+        capCounts.omitted_subject_cap += 1;
+        diversityCappedScores.push(candidate.score);
+        return;
+    }
   };
 
   const accept = (candidate: LeadCandidate): void => {
@@ -268,9 +344,9 @@ function takeCappedLeads(
   };
 
   for (const candidate of ordered) {
-    const refusal = capRefusal(candidate);
-    if (refusal !== null) {
-      capped.set(candidate.item.item_id, refusal);
+    const decision = capRefusal(candidate);
+    if (decision !== null) {
+      recordCap(candidate, decision);
       continue;
     }
     if (candidate.fromYesterday && yesterdayCount >= policy.lead_max_yesterday) {
@@ -284,15 +360,23 @@ function takeCappedLeads(
   }
 
   for (const candidate of setAside) {
-    const refusal = capRefusal(candidate);
-    if (refusal === null) {
+    const decision = capRefusal(candidate);
+    if (decision === null) {
       accept(candidate);
+      yesterdayOverflowCount += 1;
     } else {
-      capped.set(candidate.item.item_id, refusal);
+      recordCap(candidate, decision);
     }
   }
 
-  return { chosen, capped };
+  return {
+    chosen,
+    capped,
+    capCounts,
+    yesterdayOverflowCount,
+    bestBlockFullScore,
+    diversityCappedScores,
+  };
 }
 
 function buildOmittedList(omitted: ReadonlyMap<string, string>): OmittedTopStory[] {
@@ -331,6 +415,15 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
   const deskLeads = computeDeskLeads(request.items);
   const omitted = new Map<string, string>();
   const candidates: LeadCandidate[] = [];
+  const eligibleMultiOutletClusters = new Set<string>();
+  let eligibleItems = 0;
+  let omittedBandLow = 0;
+  let omittedTruncated = 0;
+  let omittedClockNotFeed = 0;
+  let omittedFoldedIntoCluster = 0;
+  let omittedDegenerateText = 0;
+  let omittedBoilerplateCluster = 0;
+  let omittedNoReason = 0;
 
   for (const item of request.items) {
     const clusterAnchorItemId = anchorByMember.get(item.item_id) ?? item.item_id;
@@ -338,11 +431,35 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
     const refusal = checkEligibility(item, cluster, policy);
     if (refusal !== null) {
       omitted.set(item.item_id, refusal);
+      switch (refusal) {
+        case "band-low":
+          omittedBandLow += 1;
+          break;
+        case "truncated":
+          omittedTruncated += 1;
+          break;
+        case "clock-not-the-feed":
+          omittedClockNotFeed += 1;
+          break;
+        case "folded-into-cluster":
+          omittedFoldedIntoCluster += 1;
+          break;
+        case "degenerate-text":
+          omittedDegenerateText += 1;
+          break;
+        case "collapsed-boilerplate-cluster":
+          omittedBoilerplateCluster += 1;
+          break;
+      }
       continue;
     }
+    eligibleItems += 1;
 
     const desk = filedDeskOf(item);
     const faithfulOutletsToday = cluster?.faithful_outlets_today ?? 1;
+    if (faithfulOutletsToday >= policy.lead_multi_outlet_floor) {
+      eligibleMultiOutletClusters.add(clusterAnchorItemId);
+    }
     const alsoCoveredBy = cluster === undefined ? null : Math.max(0, cluster.total_outlets_today - 1);
     const matchedClusters = clustersByItem.get(item.item_id) ?? [];
     const qualifyingClusters = matchedClusters.filter(entry => entry.sources.size >= policy.lead_cluster_floor);
@@ -359,26 +476,39 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
     });
     if (resolvedReason === null) {
       omitted.set(item.item_id, "no-true-reason");
+      omittedNoReason += 1;
       continue;
     }
 
+    const primarySubjectId = qualifyingClusters.length > 0
+      ? strongestSubjectCluster(qualifyingClusters).entity
+      : matchedClusters.length > 0
+        ? strongestSubjectCluster(matchedClusters).entity
+        : null;
+    const rawRankTerm = policy.lead_rank_weight * (item.rank_score ?? 0);
+    const rankTerm = rawRankTerm === 0 ? 0 : rawRankTerm;
     // Largest single qualifying watchlist weight, never a sum across subjects.
     const sharedSubjectTerm = qualifyingClusters.length > 0 ? policy.lead_shared_subject_weight : 0;
     const multiOutletTerm = computeMultiOutletTerm(faithfulOutletsToday, policy);
+    const ageHours = item.published_at === null ? null : Math.max(0, hoursBetween(request.now, item.published_at));
     const freshness = freshnessMultiplier(item.published_at, request.now, policy);
-    const worth = policy.lead_rank_weight * (item.rank_score ?? 0) + sharedSubjectTerm + multiOutletTerm;
+    const worth = rankTerm + sharedSubjectTerm + multiOutletTerm;
+    const rawScore = worth * freshness;
 
     candidates.push({
       item,
       desk,
       clusterAnchorItemId,
+      primarySubjectId,
       matchedSubjects: matchedClusters.map(entry => entry.entity),
+      rankTerm,
       sharedSubjectTerm,
       multiOutletTerm,
       alsoCoveredBy,
       faithfulOutletsToday,
+      ageHours,
       freshness,
-      score: worth * freshness,
+      score: rawScore === 0 ? 0 : rawScore,
       reason: resolvedReason.reason,
       reasonKind: resolvedReason.reasonKind,
       fromDeskFallback: resolvedReason.fromDeskFallback,
@@ -387,10 +517,32 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
   }
 
   candidates.sort(compareCandidates);
-  const { chosen, capped } = takeCappedLeads(candidates, policy);
+  const {
+    chosen,
+    capped,
+    capCounts,
+    yesterdayOverflowCount,
+    bestBlockFullScore,
+    diversityCappedScores,
+  } = takeCappedLeads(candidates, policy);
   for (const [itemId, refusal] of capped) {
     omitted.set(itemId, refusal);
   }
+
+  const sharedStats = {
+    items_in: request.items.length,
+    eligible_items: eligibleItems,
+    candidate_count: candidates.length,
+    eligible_multi_outlet_clusters: eligibleMultiOutletClusters.size,
+    omitted_band_low: omittedBandLow,
+    omitted_truncated: omittedTruncated,
+    omitted_clock_not_feed: omittedClockNotFeed,
+    omitted_folded_into_cluster: omittedFoldedIntoCluster,
+    omitted_degenerate_text: omittedDegenerateText,
+    omitted_boilerplate_cluster: omittedBoilerplateCluster,
+    omitted_no_reason: omittedNoReason,
+    ...capCounts,
+  };
 
   if (chosen.length < policy.leading_min) {
     for (const candidate of chosen) {
@@ -404,11 +556,17 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
       leads: [],
       omitted: buildOmittedList(omitted),
       stats: {
-        candidate_count: candidates.length,
+        ...sharedStats,
         selected_count: 0,
         real_reason_count: 0,
         from_yesterday_count: 0,
+        yesterday_overflow_count: 0,
         under_leading_min: true,
+        selected_multi_outlet_clusters: 0,
+        cutoff_score: null,
+        best_uncapped_omitted_score: null,
+        capped_above_cutoff_count: 0,
+        best_capped_score: null,
       },
     });
   }
@@ -422,16 +580,31 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
     source_id: candidate.item.source_id,
     score: candidate.score,
     rank_score: candidate.item.rank_score,
+    rank_term: candidate.rankTerm,
     shared_subject_term: candidate.sharedSubjectTerm,
     multi_outlet_term: candidate.multiOutletTerm,
     also_covered_by: candidate.alsoCoveredBy,
     faithful_outlets_today: candidate.faithfulOutletsToday,
+    age_hours: candidate.ageHours,
     freshness: candidate.freshness,
     from_yesterday: candidate.fromYesterday,
     from_desk_fallback: candidate.fromDeskFallback,
     cluster_anchor_item_id: candidate.clusterAnchorItemId,
+    primary_subject_id: candidate.primarySubjectId,
     matched_subjects: [...candidate.matchedSubjects],
   }));
+
+  const cutoffScore = chosen[chosen.length - 1]!.score;
+  let cappedAboveCutoffCount = 0;
+  let bestCappedScore: number | null = null;
+  for (const score of diversityCappedScores) {
+    if (score > cutoffScore) {
+      cappedAboveCutoffCount += 1;
+      if (bestCappedScore === null || score > bestCappedScore) {
+        bestCappedScore = score;
+      }
+    }
+  }
 
   return SelectTopStoriesResponseSchema.parse({
     version: TOP_STORIES_CONTRACT_VERSION,
@@ -441,11 +614,19 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
     leads,
     omitted: buildOmittedList(omitted),
     stats: {
-      candidate_count: candidates.length,
+      ...sharedStats,
       selected_count: leads.length,
       real_reason_count: leads.filter(lead => !lead.from_desk_fallback).length,
       from_yesterday_count: leads.filter(lead => lead.from_yesterday).length,
+      yesterday_overflow_count: yesterdayOverflowCount,
       under_leading_min: false,
+      selected_multi_outlet_clusters: leads.filter(
+        lead => lead.faithful_outlets_today >= policy.lead_multi_outlet_floor,
+      ).length,
+      cutoff_score: cutoffScore,
+      best_uncapped_omitted_score: bestBlockFullScore,
+      capped_above_cutoff_count: cappedAboveCutoffCount,
+      best_capped_score: bestCappedScore,
     },
   });
 }

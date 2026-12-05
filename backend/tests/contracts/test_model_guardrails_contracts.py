@@ -30,7 +30,7 @@ def test_committed_model_guardrails_configs_load() -> None:
     judge = ModelGuardrailsJudgeConfig.model_validate_json(
         read_text(CONFIG_DIR / "judges" / "model-guardrails-judge.json")
     )
-    assert judge.models_file == "models/gemma-4-e4b-qat.json"
+    assert judge.models_file == "models/gemma-4-12b-it-qat-ud-q4-k-xl.json"
     assert judge.disable_thinking is True
     assert judge.shards == 1
 

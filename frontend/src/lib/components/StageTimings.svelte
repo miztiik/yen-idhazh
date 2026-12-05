@@ -487,13 +487,13 @@
 				/>
 				<line x1={box.left} x2={box.left} y1={box.top} y2={box.bottom} stroke="var(--color-rule)" />
 
-				<!-- Dashed and in the rule's own ink, never on the health ramp: a
+				<!-- Dotted and in the rule's own ink, never on the health ramp: a
 				     pipeline change is an event, not a verdict. Drawn under the series,
-				     so a dash never hides a day's own point. -->
+				     so it never hides a day's own point. -->
 				{#each boundaries as boundary (boundary.date)}
 					<line x1={boundary.x} x2={boundary.x} y1={box.top} y2={box.bottom}
 						stroke="var(--color-text-tertiary)" stroke-width="1"
-						stroke-dasharray={boundary.kind === 'settings' ? '3 3' : '1 3'}
+						stroke-dasharray="1 3"
 						data-model-rule-line={boundary.date} data-model-rule-kind={boundary.kind} />
 				{/each}
 				{#each rules as rule (rule.date)}
@@ -502,12 +502,10 @@
 						x2={rule.x}
 						y1={box.top}
 						y2={box.bottom}
-						stroke="var(--chart-change)"
-						stroke-width="1.5"
-						stroke-dasharray="3 3"
 						role="img"
 						aria-label={modelRuleTitle(rule.date)}
 						data-model-rule-line={rule.date}
+						data-model-rule-kind="settings"
 					/>
 					<text
 						x={rule.x + 3}

@@ -263,10 +263,11 @@ follows it and compares the day's delivery with the runs that tried it. It
 draws two figures on one day axis, and they answer one question between them -
 did each day's runs deliver.
 
-1. **The daily bars** show planned, published, and failed on the left axis, and the
-   share published as a line on a right axis fixed at 0 to 100 percent. A day
-   nothing was planned on is tinted. Under 480 px of drawing the chart keeps the
-   planned bar and the line.
+1. **The daily bars** group planned, published, and failed at every width, with
+   counts on the left axis and the share published as a line on a right axis
+   fixed at 0 to 100 percent. A day nothing was planned on is tinted. When the
+   window cannot fit three one-pixel bars and a gap per day, only the plot
+   scrolls. It opens on the newest day and both value axes stay visible.
 2. **The run squares**: one square a run, stacked on the day it ran, run 1 at the
    bottom. A day's squares stand directly under that day's bars, 8 px
    (`--space-2`) below the chart's date row, with nothing between.
@@ -302,12 +303,12 @@ figures; a touch hint points to the standing reading.
   picks one day on both: the chart draws its guide line, that day's squares take
   the selected tint, and the readout prints the day's counts and one row per run.
   Escape on either figure returns both to the newest day.
-- **On a phone the squares keep their own strip.** Where the chart draws its
-  narrow shape, or where a square would come out under 3 px - a window of about
+- **On a phone the squares keep their own strip.** Below 480 px of chart width,
+  when the chart scrolls, or where a square would come out under 3 px - a window of about
   330 days at 1440 px - the squares draw the scrolling strip instead: 16 px
   squares, a date row of their own, and a view that opens on the newest day. A
-  tap or an arrow key on the chart scrolls that strip only as far as it takes to
-  show the day. A hover, or the start of a touch, never scrolls it; without that
+  tap or an arrow key on either figure brings the same day into view on the
+  other, moving only as far as needed. A hover, or the start of a touch, never scrolls it; without that
   guard every page scroll that started on the chart would drag the strip with it.
 - **A run row says what the run did, in counts.** `Run 1` reads `8 of 8
   succeeded`. A red run adds `under 70%`, a run that tried nothing reads `nothing
@@ -375,11 +376,14 @@ over the declared item-health cells.
   no failure divisor. Waiting and failed reads retain their reserved states.
 - **Every failed stage is conserved.** Fetch, extract and summarize have named
   bands. Failed rows at any other stage form `Other stages`; they are not dropped
-  to make the three named bands add up.
+  to make the three named bands add up. Fetch uses lagoon and Extract citrus
+  in this panel only; Summarize keeps berry.
 - **Failure reasons are separate, identity-free readings.** The stage picker
   ranks that stage's failed rows once each: named rule first, otherwise error
   code, otherwise `Reason not recorded`. The cap retains a tail count. The
-  reasons sit beside the chart when both fit and below it otherwise. The
+  selected stage uses the stack's own fill and a check in the single-select
+  control. Keyboard arrows and taps change only the reasons.
+  The reasons sit beside the chart when both fit and below it otherwise. The
   mix and reasons keep independent loading, failure and returned-window states.
 - **No stage glyph beside the stage name.** The icon set is one generated module
   that reaches every route, so three stage marks would move six reader routes

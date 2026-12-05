@@ -44,8 +44,7 @@
 						chosen={calendar.indexOf(chosen)} onPick={(at) => { picked = calendar[at] ?? null; }}
 						width={knobs.chart_width} density={chart.tick_density} maxShare={chart.readout_max_share} />
 					<p class="key">
-						<span><i style:background={COUNCIL_COMPLETION_SWATCH}></i> Prepare or combine reported complete</span>
-						<span><i class="reported"></i> Judge parts reported complete</span>
+						<span><i style:background={COUNCIL_COMPLETION_SWATCH}></i> Completion reported</span>
 						<span><i class="failed"></i> Failure reported</span>
 						<span><i class="stopped"></i> Deadline stop reported</span>
 						<span><i class="checked"></i> No work assigned</span>
@@ -68,7 +67,6 @@
 	.key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 	.key span { display: inline-flex; gap: var(--space-1); align-items: center; }
 	.key i { inline-size: var(--space-2); block-size: var(--space-2); }
-	.reported { background: var(--chart-measure); }
 	.failed { background: var(--operation-failed); }
 	.stopped { background: var(--operation-deferred); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 	.checked { border: 1px solid var(--chart-axis); }

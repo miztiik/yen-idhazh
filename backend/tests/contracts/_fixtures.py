@@ -131,6 +131,7 @@ FIXTURE_FILES: Final = (
     "run-plan/one-day.json",
     "search-index/one-month.json",
     "seen-row/first-sight.json",
+    "selected-top-story-row/multi-outlet-lead.json",
     "similarity-holdout-pair/two-stories-a-person-marked-apart.json",
     "source-health-view/four-facts.json",
     "sources/two-verticals.json",
@@ -199,6 +200,14 @@ PIPELINE_OWNED = {
     "model_revision",
 }
 
+#: Assemble reads these from `AppConfig.ui`; readers draw the selected leads.
+MULTI_OUTLET_LEAD_KNOBS = (
+    "lead_cluster_min_summary_words",
+    "lead_multi_outlet_cap",
+    "lead_multi_outlet_floor",
+    "lead_multi_outlet_weight",
+)
+
 #: Dotted paths a config file's model declares but the file need not name,
 #: because another file owns them. Naming a knob in two files is how one of them
 #: goes silent: the frontend merges the appearance block over the legacy one, so
@@ -206,10 +215,13 @@ PIPELINE_OWNED = {
 #:
 #: `config/idhazh.json` keeps the three moved blocks only as the read-side
 #: migration's middle layer - a file written before 2026-08-29 still resolves to
-#: what it used to - so it names what it already named and gains nothing.
+#: what it used to. The multi-outlet knobs still belong to the pipeline.
 CONFIG_NOT_OWNED: dict[str, frozenset[str]] = {
     "idhazh.json": frozenset(legacy for legacy, _ in MOVED_BLOCKS),
-    "appearance.json": frozenset(f"assist.{key}" for key in PIPELINE_OWNED),
+    "appearance.json": frozenset(
+        {f"assist.{key}" for key in PIPELINE_OWNED}
+        | {f"digest.{key}" for key in MULTI_OUTLET_LEAD_KNOBS}
+    ),
 }
 
 

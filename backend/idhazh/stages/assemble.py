@@ -57,7 +57,7 @@ from idhazh.stages.common import (
     _run_dir,
 )
 from idhazh.telemetry import run_shards, source_health
-from idhazh.telemetry.publish import day_metrics, dispatch, story_grouping
+from idhazh.telemetry.publish import day_metrics, dispatch, story_grouping, top_stories
 from idhazh.telemetry.publish import source_health as source_health_publish
 
 #: The shard element of this job's segment names. `assemble` runs once for the
@@ -434,6 +434,16 @@ def stage_assemble(
         story_grouping.record(
             common.STATE_ROOT, day, digest_json, grouping=settings.app.assemble,
             encoder=settings.app.assist, title_vector_status=vector_status, identity=identity,
+            reuse_draft=not regenerate_only,
+        )
+        top_stories.record(
+            common.STATE_ROOT,
+            day,
+            digest_json,
+            selection=top_stories_selection,
+            ui=settings.app.ui,
+            placement=settings.app.placement,
+            identity=identity,
             reuse_draft=not regenerate_only,
         )
 

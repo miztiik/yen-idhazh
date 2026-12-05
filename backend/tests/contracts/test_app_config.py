@@ -39,7 +39,13 @@ from idhazh.llm.server import DEFAULT_MAX_TOKENS, response_limit, window
 from idhazh.measured import PROMPT_OVERHEAD_TOKENS as _PROMPT_OVERHEAD
 from idhazh.measured import WORST_TOKENS_A_WORD as _WORST_TOKENS
 
-from ._fixtures import CONFIG_FILES, CONFIG_NOT_OWNED, committed_models, copy_config
+from ._fixtures import (
+    CONFIG_FILES,
+    CONFIG_NOT_OWNED,
+    MULTI_OUTLET_LEAD_KNOBS,
+    committed_models,
+    copy_config,
+)
 
 pytestmark = pytest.mark.contract
 
@@ -61,7 +67,9 @@ def test_the_config_file_names_every_knob_it_owns(name: str) -> None:
 
     **Owns, not declares.** Three blocks sit on two models and only one file is
     their source; `CONFIG_NOT_OWNED` names the other side. Padding a legacy
-    block out to its model would give one knob two answers in two files.
+    block out to its model would give one knob two answers in two files. The
+    pipeline's multi-outlet knobs belong in `ui` despite the move; appearance
+    must not name pipeline-owned knobs even though its models accept them.
 
     Leaf paths rather than top-level keys, because a default nested inside a
     list entry is the shape that hides best: a block-level check cannot see one
@@ -73,6 +81,11 @@ def test_the_config_file_names_every_knob_it_owns(name: str) -> None:
     complete = set(_leaf_paths(json.loads(model.from_json(committed).to_json())))
     not_ours = CONFIG_NOT_OWNED.get(name, frozenset())
     owned = {path for path in complete if not _under(path, not_ours)}
+    if name == "idhazh.json":
+        owned.update(f"ui.{key}" for key in MULTI_OUTLET_LEAD_KNOBS)
+    elif name == "appearance.json":
+        misplaced = {path for path in named if _under(path, not_ours)}
+        assert not misplaced, f"config/{name} names {sorted(misplaced)}; config/idhazh.json owns them."
 
     assert owned <= named, (
         f"config/{name} does not name {sorted(owned - named)}. "

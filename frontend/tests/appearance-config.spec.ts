@@ -287,6 +287,9 @@ test.describe('the committed appearance file', () => {
 		expect(operator).toContain('--console-rail-width: 13rem;');
 		expect(operator).toContain('--console-chart-grid-dash: 2 4;');
 		expect(operator).toContain('--color-bg: #1a1a18;');
+		expect(reader).not.toContain('--chart-l3-');
+		expect(operator).toContain('--chart-l3-33554432: #ad277a;');
+		expect(operator).toContain('--chart-l3-33554432: #e477c2;');
 	});
 
 	test('all plot presets change only positional colors in both Console themes', async () => {
@@ -307,11 +310,13 @@ test.describe('the committed appearance file', () => {
 			[SERIES_TOKENS['recorded-elapsed'], 4], ['--chart-wait-p95', 1], ['--chart-wait-longest', 2],
 			['--chart-flow-reached', 0], ['--chart-flow-decisions', 1],
 			[SERIES_TOKENS['reading-prompt'], 0], [SERIES_TOKENS['writing-reply'], 6], [SERIES_TOKENS['cached-prompt'], 5],
+			['--operation-recovered', 5],
 			['--console-info', 0], ['--code-string', 2], ['--code-number', 3], ['--type-time', 0], ['--type-truth', 1]
 		] as const;
 		const namedRoles = [
 			'chart_measure', 'chart_published', 'chart_parked_wait', 'chart_stage_extract', 'chart_type_proposed',
-			'chart_run_planned', 'chart_run_published', 'chart_run_failed', 'chart_run_share', 'chart_run_warning'
+			'chart_run_planned', 'chart_run_published', 'chart_run_failed', 'chart_run_share', 'chart_run_warning',
+			'chart_failure_fetch', 'chart_failure_extract', 'judge_split', 'judge_unclear'
 		] as const;
 		for (const palette of ['categorical', 'piyg', 'spectral', 'sequential'] as const) {
 			const generated = await renderFrameCss({ chart: { palette }, console_style: style });
@@ -329,7 +334,7 @@ test.describe('the committed appearance file', () => {
 				expect(new Set(slots).size).toBe(8);
 				for (const [token, slot] of bindings) expect(css).toContain(`${token}: ${colors.categorical[slot]};`);
 				for (const role of namedRoles) expect(css).toContain(`--${role.replaceAll('_', '-')}: ${colors[role]};`);
-				expect(css).toContain(`--operation-recovered: ${colors.text_tertiary};`);
+				expect(css).toContain('--judge-entropy-middle: var(--judge-unclear);');
 				expect(css).toContain('--tint-info: color-mix(in srgb, var(--console-info)');
 			}
 		}

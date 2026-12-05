@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-05
 
 Start here when a workflow delivers generated files. Python jobs use
 [`backend/utilities/publish_to_repo.py`](../../../backend/utilities/publish_to_repo.py)
@@ -96,6 +96,12 @@ The observation must match the candidate digest hash and the executing
 writer. It advances the observation sequence from the fresh tip's named UTC
 day; an unchanged result files nothing new. The digest and any new
 observation become visible in the same commit.
+
+The selected Top stories observation follows the same candidate rule. A run
+with zero selected leads writes no file. When leads are selected, a rebuild
+may replace its own unpublished observation, not an already committed raw
+file; every row must match the candidate digest hash, run identity, writer
+revision and sequential slot positions `1..leads_selected`.
 
 ASSEMBLE rolls actual incoming completed corpus rows into the latest corpus with
 `corpus.roll`, deduplication, the configured row window and a checked census.

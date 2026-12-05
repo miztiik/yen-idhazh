@@ -168,11 +168,13 @@ exception to either check.
    ([below](#how-a-year-file-is-read-by-byte-range)). A day file and a month file
    are fetched whole, and at build time every file is.
 
-An index is asked for with `cache: 'no-store'`, so a page's one read of it gets
-what the site holds now rather than a copy an HTTP cache kept, and the page then
-keeps it (next section). A data file is asked for with `?v=<rows>-<bytes>` from
-its entry: a compact file is written once, so the browser may keep it for as long
-as that version names it. A year file read by byte range is asked for at that
+A staged index uses `cache: 'no-cache'`: the browser checks with the host on
+each new read session, even if its saved copy is still fresh. The host can
+confirm an unchanged index without resending its body. The page then keeps
+that answer (next section). Remote archive and live snapshot reads still bypass
+the HTTP cache. A staged data file is asked for with `?v=<rows>-<bytes>` from its
+entry: a compact file is written once, so the browser may keep it for as long as
+that version names it. A year file read by byte range is asked for at that
 address with one more part, `read`, which no earlier read used.
 
 ### The packed-to-live handoff

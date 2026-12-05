@@ -417,12 +417,15 @@ constraints, processor contention or model paging. Those three diagnostic
 panels are permanently absent, without disclosures or relocations. Historical
 mix is retained but is not a substitute for their lost detail.
 
-Placement history samples the shared Console palette by reported L3 capacity
-over the widest host query. Reused colours never merge capacities; unmeasured
-L3 stays neutral. The same flat colour appears on each capacity's marks and
-swatches. Every UTC day orders its segments by that day's counts, largest at
-the bottom. Below the placement floor, job squares use the same count order.
-CPU names and identity qualifiers stay in the job details.
+Placement history uses `console_style.hardware_l3` for configured exact L3
+capacities in bytes. A configured colour does not move when another capacity
+appears. Other measured capacities sample the shared Console palette over the
+widest host query. Reused colours never merge capacities; unmeasured L3 stays
+neutral. The same fill appears on each capacity's marks and swatches. A dark
+edge keeps pale fills visible in the light theme. Each UTC day orders its
+segments by that day's counts, largest at the bottom. Below the placement
+floor, job squares use the same count order. CPU names and identity
+qualifiers stay in the job details.
 
 Framing is one context line and a compact identity key. Below the plot are only
 the selected UTC day, its recorded-job total and a short selection hint. Full
