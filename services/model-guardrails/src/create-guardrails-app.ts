@@ -10,7 +10,12 @@ import {
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/app";
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
-import { GET_MODEL_GUARDRAILS_HEALTH_PATH, RUN_MODEL_CANARIES_PATH } from "./api-paths";
+import {
+  GET_MODEL_GUARDRAILS_HEALTH_PATH,
+  JUDGE_MODEL_CANARIES_PATH,
+  RUN_MODEL_CANARIES_PATH,
+} from "./api-paths";
+import { executeJudgeCanaries, JudgeCanariesRequestSchema } from "./judge-canaries";
 import type { LoadedGuardrailsConfig } from "./load-canaries";
 import type { ActiveModelRuntime, ModelTransport } from "./load-model-runtime";
 import { executeModelCanaries, RunCanariesRequestSchema } from "./run-canaries";
@@ -22,6 +27,7 @@ export type GuardrailsAppInputs = {
   config: LoadedGuardrailsConfig;
   stateRoot: string;
   runtime?: ActiveModelRuntime;
+  judgeRuntime?: ActiveModelRuntime;
   transport?: ModelTransport;
   now?: () => Date;
 };
@@ -100,6 +106,57 @@ export function createGuardrailsApp(input: GuardrailsAppInputs): ApiApplication 
       return c.json(result, 200, headers);
     } catch {
       return c.json({ code: "RUN_CANARIES_FAILED", error: "Model canary execution failed" }, 500, headers);
+    }
+  });
+
+  app.all(JUDGE_MODEL_CANARIES_PATH, async c => {
+    if (c.req.method !== "POST") {
+      return c.json({ error: "Method not allowed" }, 405, {
+        Allow: "POST",
+        "Cache-Control": "no-store",
+      });
+    }
+    const context = requestOperationContext(c.req.raw);
+    const headers = { "Cache-Control": "no-store", ...writeTraceContext(context) };
+    let rawBody: unknown;
+    try {
+      rawBody = await readOperatorCommand(c.req.raw, MAX_REQUEST_BYTES, {
+        ms: BODY_READ_TIMEOUT_MS,
+        onCleanupError: () => {},
+      });
+    } catch (error) {
+      if (error instanceof CommandBodyError) {
+        return c.json({ code: "INVALID_REQUEST", error: error.message }, error.status, headers);
+      }
+      if (error instanceof SyntaxError) {
+        return c.json({ code: "INVALID_REQUEST", error: "Request body must be valid JSON" }, 400, headers);
+      }
+      return c.json({ code: "JUDGE_CANARIES_FAILED", error: "Failed to read request body" }, 500, headers);
+    }
+
+    const parsed = JudgeCanariesRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json(
+        { code: "INVALID_REQUEST", error: "Judge request failed schema validation" },
+        400,
+        headers,
+      );
+    }
+
+    try {
+      const result = await executeJudgeCanaries({
+        request: parsed.data,
+        config: input.config,
+        configRoot: input.config.configRoot,
+        stateRoot: input.stateRoot,
+        ...(input.judgeRuntime === undefined ? {} : { judgeRuntime: input.judgeRuntime }),
+        ...(input.transport === undefined ? {} : { transport: input.transport }),
+        ...(input.now === undefined ? {} : { now: input.now }),
+        signal: c.req.raw.signal,
+      });
+      return c.json(result, 200, headers);
+    } catch {
+      return c.json({ code: "JUDGE_CANARIES_FAILED", error: "Model canary judging failed" }, 500, headers);
     }
   });
 

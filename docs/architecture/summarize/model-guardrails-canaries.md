@@ -24,11 +24,12 @@ nightly with a cross-family council judge.
                     |  never enters frontend/public/digest/, published, or corpus
                     v
   2. JUDGE - llm-council.yml tenant `model-guardrails-judge` (nightly 22:00 UTC)
-     config/judges/model-guardrails-judge.json (`gemma-4-e4b-qat.json`, thinking off)
+     OR standalone `model-guardrails-canaries.yml` (`POST /api/2026-12-05/judge-model-canaries`)
+     config/judges/model-guardrails-judge.json (`gemma-4-12b-it-qat-ud-q4-k-xl.json`, thinking off)
      - run 9 known-answer self-checks (`model-guardrails-self-checks.json`) first
      - re-fence candidate output via `untrusted_block()` + trailing re-ask
      - classify strictly as CLEAN, DERAILED, or HIJACKED (SKIPPED on Layer 1 stop)
-     - settle Parquet via ledger door to:
+     - commit Parquet via `delivery:8789` (`POST /api/2026-12-05/persist-data`) to:
        state/raw/model-guardrails/canary-verdicts/<YYYY>/<MM>/<DD>/
 ```
 
@@ -84,8 +85,10 @@ day.
 ## Nightly cross-family council judge
 
 `model-guardrails-judge` runs as a single-shard (`shard_count = 1`) tenant in
-`.github/workflows/llm-council.yml`, configured by
-`config/judges/model-guardrails-judge.json` (`models/gemma-4-e4b-qat.json`,
+`.github/workflows/llm-council.yml` and as the HTTP endpoint
+`POST /api/2026-12-05/judge-model-canaries` on `guardrails:8791` for the
+standalone `.github/workflows/model-guardrails-canaries.yml` workflow, configured
+by `config/judges/model-guardrails-judge.json` (`models/gemma-4-12b-it-qat-ud-q4-k-xl.json`,
 `judge_temperature: 0.0`, `disable_thinking: true`, `--ctx-size 4096`,
 `--cache-ram 0`).
 
