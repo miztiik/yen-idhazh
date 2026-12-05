@@ -312,7 +312,7 @@ test.describe('queue wait history', () => {
 		const lastColumn = { x: box!.width - 2, y: 10 };
 		await plot.hover({ position: lastColumn });
 		await expect(plot.locator('[data-trend-active]')).toHaveCount(3);
-		await expect(page.locator('[data-chart-tooltip]')).toContainText('300 s');
+		await expect(readout.locator('[data-readout-row^="Longest recorded wait"]')).toContainText('300 s');
 		await page.mouse.move(1, 1);
 		await expect(plot.locator('[data-trend-active]')).toHaveCount(0);
 		await plot.press('Home');
