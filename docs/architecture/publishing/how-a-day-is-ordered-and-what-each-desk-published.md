@@ -63,6 +63,11 @@ rows on zero-lead runs and no untrusted prose) under
 ([state-ledgers.md](../contracts/state-ledgers.md)). The score is a weighted
 sum of what the story is worth, multiplied by what its age has done to that.
 
+Assemble reads the multi-outlet floor, weight, cap, and minimum summary length
+only from `ui` in [`config/idhazh.json`](../../../config/idhazh.json).
+The digest renders the chosen leads without scoring them, so
+`config/appearance.json` does not set these four knobs.
+
 | Term | Knob | Ships at | What it is |
 | --- | --- | ---: | --- |
 | Plan-time score | `ui.lead_rank_weight` | 1.0 | `rank_score`, the number every story in the day carries |
