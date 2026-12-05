@@ -223,38 +223,36 @@ def _compare_snapshot_against_remote(
     remote_tip: str | None,
     snapshot: live_snapshot.LiveSnapshotResult,
 ) -> tuple[bool, int]:
-    """Compare non-self ledgers against `remote_tip`.
-
-    Returns `(is_unchanged, changed_ledger_count)`. Excludes
-    `live_snapshot.SELF_TELEMETRY_LEDGER` (`live-telemetry-runs`) so recording a
-    run row to `main` never triggers an infinite hourly push loop.
-    """
+    """Compare every ledger, counting changed content ledgers separately from run records."""
     excluded = live_snapshot.SELF_TELEMETRY_LEDGER
-    new_names = {name for name in snapshot.index.ledgers if name is not excluded}
+    new_names = set(snapshot.index.ledgers)
+    content_count = len(new_names - {excluded})
     if remote_tip is None:
-        return False, len(new_names)
+        return False, content_count
 
     raw_index = _remote_blob(repo_root, remote_tip, live_snapshot.LIVE_INDEX_RELPATH)
     if raw_index is None:
-        return False, len(new_names)
+        return False, content_count
     try:
         remote_index = LiveIndex.from_json(raw_index.decode("utf-8"))
     except (UnicodeDecodeError, ValueError, StalePayloadError):
-        return False, len(new_names)
+        return False, content_count
 
     if remote_index.max_tail_days != snapshot.index.max_tail_days:
-        return False, len(new_names)
+        return False, content_count
 
-    remote_names = {name for name in remote_index.ledgers if name is not excluded}
+    remote_names = set(remote_index.ledgers)
     files_by_key = {(item.ledger, item.covers): item for item in snapshot.files}
-    any_removed = bool(remote_names - new_names)
+    changed = bool(remote_names - new_names)
     changed_present = 0
     for ledger_name in new_names:
         if ledger_name not in remote_names or not _ledger_matches_remote(
             repo_root, remote_tip, ledger_name, snapshot, remote_index, files_by_key
         ):
-            changed_present += 1
-    return (not any_removed and changed_present == 0), changed_present
+            changed = True
+            if ledger_name is not excluded:
+                changed_present += 1
+    return not changed, changed_present
 
 
 def _snapshot_is_unchanged(

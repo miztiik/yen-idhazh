@@ -16,7 +16,7 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `pages.yml` | `Pages publication` | Scheduled; successful `Content refresh` or `CI` on `main`; manual dispatch; see [workflow](../../.github/workflows/pages.yml) | Static site and `state/raw/pages-publications/` run record (every run, including skips and failures) |
 | `drift.yml` | `Drift review` | Scheduled in UTC; see [workflow](../../.github/workflows/drift.yml) | Quality drift review |
 | `idhazh-gardener.yml` | `Idhazh Gardener` | Scheduled in UTC; see [workflow](../../.github/workflows/idhazh-gardener.yml) | Retention and history maintenance |
-| `live-telemetry.yml` | `Live telemetry` | `workflow_run` on `Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener` on `main`; hourly `50 * * * *` UTC; manual dispatch | Uncompacted intraday Parquet snapshots on orphan `live-telemetry` branch and `state/raw/live-telemetry-runs/` run record |
+| `live-telemetry.yml` | `Live telemetry` | `workflow_run` on `Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, `Pages publication` on `main`; hourly `50 * * * *` UTC; manual dispatch | Uncompacted intraday Parquet snapshots on orphan `live-telemetry` branch and `state/raw/live-telemetry-runs/` run record |
 | `backfill.yml` | `Vector backfill` | none | Repair closed days' vectors |
 | `digest-recovery.yml` | `Digest assembly recovery` | none | Complete assembly from retained worker artifacts |
 | `idhazh-pipeline-tests.yaml` | `Pipeline tests` | none | Check a model with real articles |
@@ -292,7 +292,7 @@ ordinary required CI remains independent. See the
 `live-telemetry.yml` runs [`publish_live_telemetry.py`](../../backend/utilities/publish_live_telemetry.py)
 with concurrency group `live-telemetry` (`cancel-in-progress: false`) and
 `contents: write` using the default `GITHUB_TOKEN`. It triggers after
-`Content refresh`, `LLM-COUNCIL`, or `Idhazh Gardener` completes on `main`, on
+`Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, or `Pages publication` completes on `main`, on
 an hourly UTC schedule (`50 * * * *`), or via manual dispatch.
 
 The job reads `state/compact/` and bounded tail days under `state/raw/`
@@ -303,6 +303,8 @@ and pushes with `--no-thin --force-with-lease` to `ledger.live_branch`
 (refusing `main` and the remote default branch). Pushes with the default
 `GITHUB_TOKEN` do not trigger CI or other workflows. See
 [live telemetry snapshots](../architecture/publishing/live-telemetry.md).
+After recording the first publish outcome, one final snapshot pass exposes the
+completed run without recording another outcome or overwriting the first result.
 
 ## LLM council permissions
 
