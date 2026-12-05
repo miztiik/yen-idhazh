@@ -1,13 +1,12 @@
 # What gets summarized
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-05
 
 The knobs that decide how much of an article is read, whether it is summarized
-at all, what soft conciseness guides the digest prompt carries, and which
-length ratio a training candidate must clear. Nothing here trims or refuses a
-summary for length: the truncation cap bounds what the model sees, the prompt's
-`summarize.*` guides stay advisory, and the summary and headline publish
-exactly as the model wrote them. What a knob is, and what is not one, is
+at all, what a digest summary needs to publish, and which length ratio a
+training candidate must clear. The truncation cap bounds what the model sees.
+The digest checks a minimum after the reply, but never trims a summary to fit.
+What a knob is, and what is not one, is
 [../config.md](../config.md).
 
 ## What extraction records, and what it refuses
@@ -55,17 +54,23 @@ still fails. This does not reject a published summary or measure copied text.
 Historical `verbatim_reject_ceiling` configuration reads under the new name,
 preserving its value; a current name takes precedence when both are present.
 
-## No length decides what publishes
+## What summary length decides
 
-A reply is published exactly as the model wrote it. Nothing trims a reply,
-nothing fails one for being short or long, and the decoder's grammar bounds
-neither the summary nor the headline. A reply ends early only at the model
-file's response limit
+`summarize.min_summary_chars` is the minimum number of characters in a
+normalized digest summary. The default is 60: exactly 60 passes this check,
+and a shorter summary fails as `summary_too_short`. The headline does not
+count. Set the knob to zero to disable the floor without disabling other
+content checks. The floor does not detect sentences or grade factual quality.
+
+An accepted reply is published without trimming or padding. The decoder's
+grammar places no upper length bound on either field. A reply ends early
+only at the model file's response limit
 ([../../architecture/summarize/prompt.md](../../architecture/summarize/prompt.md#a-reply-is-published-as-the-model-wrote-it)).
 
-The published console draws how long summaries came out as a plain
-distribution, per run, with no target to measure it against
+The published console draws the word counts of published summaries as a
+distribution per run; it does not compare words with the character floor
 ([../console-design/what-the-quality-and-source-panels-draw.md](../console-design/what-the-quality-and-source-panels-draw.md)).
+Rejections are counted in [item health](../../architecture/sources/item-health.md#failure-codes).
 
 ## What the prompt states
 
@@ -82,7 +87,7 @@ plan fields off the call's grammar.
 
 ## Design rationale
 
-**No length is asked of the model and none is checked.** Replaying one CI run's
+**The former size bands are not a publication rule.** Replaying one CI run's
 66 real replies through the length rules the build then had (2026-11-16, each
 article's band estimated from its prompt text): 11 were dropped for passing the
 character cap, 38 of the 55 that published were trimmed to a median 47 percent of

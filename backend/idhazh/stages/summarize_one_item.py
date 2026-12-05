@@ -658,6 +658,7 @@ def summarize_one_item(
                         generated_at=generated_at,
                         no_reply=no_reply,
                         thinking=model.thinks,
+                        min_summary_chars=settings.app.summarize.min_summary_chars,
                     ),
                     classified,
                 )

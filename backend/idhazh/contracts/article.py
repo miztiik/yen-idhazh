@@ -71,6 +71,11 @@ class Article(Contract):
     __schema_stem__: ClassVar[str] = "article"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-05",
+            change="Expand the shared failure vocabulary with summary_too_short.",
+            why="The code is summarize-only; the accepted article failure codes do not change.",
+        ),
+        ChangelogEntry(
             version="2026-12-03",
             change="Record page-observed source form, including unknown.",
             why="A feed does not establish what the extractor read.",
@@ -84,11 +89,6 @@ class Article(Contract):
             version="2026-10-10",
             change="Successful articles may carry body text without a source headline.",
             why="The summarizer generates its own headline from the body.",
-        ),
-        ChangelogEntry(
-            version="2026-09-22",
-            change="Added corroborated_word_count; FailureCode gained contaminated.",
-            why="The page states its own article's length, so an extraction can be checked.",
         ),
         ChangelogEntry(
             version="2026-08-21",

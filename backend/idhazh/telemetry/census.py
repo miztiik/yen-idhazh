@@ -278,6 +278,11 @@ def classify_item(
         # Either slot says a call returned: the digest's one call is recorded in
         # the second, and a payload from before records one in the first.
         returned = summary.call_1 is not None or summary.call_2 is not None
+        detail = None
+        if code is FailureCode.SUMMARY_TOO_SHORT and summary.failure_detail is not None:
+            detail = detail_cell(summary.failure_detail)
+        elif code is FailureCode.UNKNOWN:
+            detail = detail_cell("summary failure was not typed")
         return _row(
             planned=planned,
             date=date,
@@ -302,11 +307,7 @@ def classify_item(
             output_tokens=summary.output_tokens if returned else None,
             cached_tokens=summary.cached_tokens if returned else None,
             calls=(summary.call_1, summary.call_2),
-            detail=(
-                detail_cell("summary failure was not typed")
-                if code is FailureCode.UNKNOWN
-                else None
-            ),
+            detail=detail,
         )
 
     return _row(

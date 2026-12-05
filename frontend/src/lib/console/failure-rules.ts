@@ -35,6 +35,7 @@ const CODE_LABELS: Readonly<Record<string, string>> = {
 	output_truncated: 'Output truncated',
 	labels_truncated: 'Labels truncated',
 	bad_shape: 'Invalid reply shape',
+	summary_too_short: 'Summary too short',
 	length_out_of_range: 'Length out of range',
 	copied_source: 'Copied source',
 	leaked_address: 'Leaked address',

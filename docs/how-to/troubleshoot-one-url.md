@@ -1,6 +1,6 @@
 # Troubleshoot a Pipeline Item
 
-**Last Updated**: 2026-11-18
+**Last Updated**: 2026-12-05
 
 Use CI records to inspect an item that the pipeline already processed; the
 project does not support local model inference or arbitrary-URL runs.
@@ -52,7 +52,8 @@ code to focus review of the run's workflow logs and captured artifact:
 | Summary `output_truncated` | The model reply ended before it formed a complete summary. |
 | Summary `labels_truncated` | Historical. The first model call, which labelled names and places, is gone, so only an older row carries it. |
 | Summary `bad_shape` | The model reply did not match the required summary shape. |
-| Summary `length_out_of_range` | Historical. A run no longer rejects a reply for its length, so only an older row carries it. |
+| Summary `summary_too_short` | The normalized digest summary was below its configured character minimum. Read the actual and required lengths in the item-health detail. |
+| Summary `length_out_of_range` | Historical. The reply failed the former size-band rules. |
 | Summary `copied_source` | The reply repeated too much text from the article. |
 | Summary `leaked_address` | The reply contained an address; the item uses its source headline instead. |
 

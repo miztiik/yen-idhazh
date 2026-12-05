@@ -60,11 +60,11 @@ Keep editorial wording shared across models. Model-specific turn markers and tem
 
 ## A reply is published as the model wrote it
 
-No length decides whether a reply publishes, and prose is not cut to fit. The prompt sets no hard code-side cutoff; instead `config/idhazh.json`'s `summarize` block supplies config-driven soft guides substituted into `config/prompts/write-digest-summary.txt` at render time (`target_max_words`, `max_paragraphs`, `min_sentences_per_paragraph`, `max_sentences_per_paragraph`, `max_title_words`, and `max_verbatim_words`). By default it guides the model to at most 180 words across 1 to 3 paragraphs of 2 to 4 direct sentences each, without padding short sources. A reply that holds its shape - a non-empty `title` and a non-empty `summary` string - keeps its prose word for word, however long or short, after [the content checks](#the-shape-is-not-the-whole-check). Its whitespace is tidied as [the next section](#paragraphs-follow-the-models-prose) says. A summary that is empty once that tidying is done fails the item as `bad_shape`.
+The `summarize` block in `config/idhazh.json` supplies soft guides substituted into `config/prompts/write-digest-summary.txt` at render time. By default the prompt asks for at most 180 words across 1 to 3 paragraphs of 2 to 4 direct sentences each, without padding short sources. A reply that passes [the content checks](#the-shape-is-not-the-whole-check) keeps its prose word for word. Its whitespace is tidied as [the next section](#paragraphs-follow-the-models-prose) says.
 
 The decoder's grammar bounds neither field above, so a long reply is neither cut off mid-field nor refused. Only the call's response limit ([below](#the-output-budget)) ends one early. There is no automatic retry.
 
-Do not add a cut, a floor or a character limit to a reply. A sentence splitter cannot find a safe cut, because abbreviations, decimals and percentages contain periods, and a reader can see that a summary is long or short but cannot see that part of it was deleted.
+Do not cut a reply to fit. A sentence splitter cannot find a safe cut, because abbreviations, decimals and percentages contain periods, and a reader cannot see that part of the reply was deleted.
 
 ## Paragraphs follow the model's prose
 
@@ -281,11 +281,16 @@ inside the answer about a chart keeps its summary, as [above](#summary-before-vi
 
 After parsing, `to_summary` enforces publishability.
 
+- Reject a normalized summary with no letters or digits as `bad_shape`.
 - Reject a summary containing an address or the sanitizer's link marker with `leaked_address`. Reuse the sanitizer's definition instead of adding another URL pattern.
 - In a classified digest reply, remove and log trailing standalone metadata
   lines only when their values match the validated classification and prose
   remains. Refuse other standalone classification assignments in the summary
   or title as `bad_shape`. Ordinary mentions inside prose are not assignments.
+- For digest replies, measure the normalized summary after classification cleanup
+  and reject it as `summary_too_short` if it falls below
+  [`summarize.min_summary_chars`](../../concepts/config/summary-length.md#what-summary-length-decides).
+  This does not change the decoder grammar, retry the call, or stop other items.
 - If the generated title is blank, leaks an address or is longer than the payload's title field holds, discard that title and use the established fallback; do not discard a valid summary for a title failure. Publish any other title as written, whatever its length.
 - Record a typed failure and its observed values in item health. Do not infer outcomes later by scraping logs.
 
@@ -412,5 +417,5 @@ contracts unchanged.
 - [model-boundary.md](model-boundary.md) - model and runtime compatibility.
 - [throughput.md](throughput.md) - request scheduling and rates.
 - [../sources/trust-boundary.md](../sources/trust-boundary.md) - untrusted input controls.
-- [../../concepts/config/summary-length.md](../../concepts/config/summary-length.md) - what gets summarized, and why no length is asked.
+- [../../concepts/config/summary-length.md](../../concepts/config/summary-length.md) - what gets summarized and which length rules apply.
 - [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md) - budget measurements.

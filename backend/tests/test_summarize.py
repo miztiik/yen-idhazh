@@ -119,7 +119,7 @@ def body(**overrides: object) -> str:
     return json.dumps(payload)
 
 
-def replied(text: str) -> Summary:
+def replied(text: str, *, min_summary_chars: int | None = None) -> Summary:
     return to_summary(
         article(),
         parse_completion(
@@ -128,6 +128,7 @@ def replied(text: str) -> Summary:
         ),
         model_id="m",
         generated_at=GENERATED_AT,
+        min_summary_chars=min_summary_chars,
     )
 
 
@@ -1634,6 +1635,19 @@ def test_draft_validation_requires_non_empty_summary_and_forbids_mixed_keys() ->
     with pytest.raises(ValueError, match="holds nothing"):
         parse_draft(body(summary="..."))
     assert replied(body(title="...")).title is None
+
+
+def test_digest_floor_measures_normalized_summary_and_accepts_its_boundary() -> None:
+    sentence = "Council approved a flood barrier to protect riverside homes."
+    short = sentence[:-1]
+    rejected = replied(body(summary=f"  \t{short}\n\n "), min_summary_chars=60)
+    accepted = replied(body(summary=sentence), min_summary_chars=60)
+
+    assert rejected.status is SummaryStatus.FAILED and rejected.summary is None
+    assert rejected.failure_code is FailureCode.SUMMARY_TOO_SHORT
+    assert rejected.failure_detail == "summary has 59 characters; requires at least 60"
+    assert accepted.status is SummaryStatus.OK and accepted.summary == sentence
+    assert replied(body(summary=short), min_summary_chars=0).summary == short
 
 
 def test_a_long_multi_paragraph_summary_publishes_exactly_as_written() -> None:

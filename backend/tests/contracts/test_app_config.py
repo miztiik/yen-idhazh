@@ -137,6 +137,7 @@ def test_legacy_summarize_config_uses_length_guide_defaults_and_rejects_inverted
     assert legacy.summarize.min_sentences_per_paragraph == defaults.min_sentences_per_paragraph
     assert legacy.summarize.max_sentences_per_paragraph == defaults.max_sentences_per_paragraph
     assert legacy.summarize.max_title_words == defaults.max_title_words
+    assert legacy.summarize.min_summary_chars == defaults.min_summary_chars
     with pytest.raises(ValidationError, match="max_sentences_per_paragraph"):
         SummarizeConfig(min_sentences_per_paragraph=4, max_sentences_per_paragraph=3)
 

@@ -1,4 +1,4 @@
-"""What the prompt may say to the model."""
+"""What the digest asks the model to write and what it accepts."""
 
 from __future__ import annotations
 
@@ -21,13 +21,20 @@ SUPERSEDED_SUMMARIZE_NAMES: Final[Mapping[str, str]] = MappingProxyType(
 
 
 class SummarizeConfig(Model):
-    """What the prompt may say to the model.
+    """What the digest asks the model to write and what it accepts.
 
-    A reply is published exactly as the model wrote it: these values are soft
-    prompt guides substituted into the system instructions at render time, never
-    post-decode truncation or rejection thresholds (Guardrail #6).
+    The prompt guides are advisory. The summary floor is checked after decoding;
+    it does not change the prompt, grammar or text of an accepted reply.
     """
 
+    min_summary_chars: int = Field(
+        default=60,
+        ge=0,
+        description=(
+            "Minimum character count of a digest summary after prose normalization. "
+            "Shorter summaries are refused, never padded. Zero disables only this floor."
+        ),
+    )
     max_verbatim_words: int = Field(
         default=20,
         ge=1,

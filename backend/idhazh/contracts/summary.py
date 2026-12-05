@@ -43,12 +43,18 @@ class Summary(Contract):
     model_config = ConfigDict(
         json_schema_extra={
             "readCompatibility": (
-                "additive; absent article_kind, sentiment, stances, raw_stances, and "
-                "stance_gate_open default to null so earlier summaries remain readable"
+                "additive; older failure codes remain valid and the current digest length "
+                "floor does not reject saved summaries; absent article_kind, sentiment, "
+                "stances, raw_stances, and stance_gate_open default to null"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-05",
+            change="Add summary_too_short to the accepted failure vocabulary.",
+            why="A finished reply below the digest floor is distinct from a malformed reply.",
+        ),
         ChangelogEntry(
             version="2026-11-28",
             change="Add optional article_kind, sentiment, stances, raw_stances, stance_gate_open.",
@@ -63,11 +69,6 @@ class Summary(Contract):
             version="2026-09-24",
             change="Removed key_points, and output_digest no longer digests them.",
             why="Nothing read them, and the decode that wrote them cost about 21 s an item.",
-        ),
-        ChangelogEntry(
-            version="2026-09-15T22:10",
-            change="FailureCode gained model_timed_out and shard_out_of_time.",
-            why="Both were being reported under a name that sends an operator to the wrong place.",
         ),
         ChangelogEntry(
             version="2026-09-15",
