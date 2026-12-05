@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Number of times said",
+    "y": "Frequency"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "ai-c03etr1dd6z6ww9q",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "'I do not recall' said ~138 times","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "'I don't know' said 122 times","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-48-57","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "time","value": "138"},
+    {"derived": null,"element_id": "quantity-77-86","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "time","value": "122"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Repeated non-answers in Huang's testimony",
+  "type": "bar",
+  "version": "2026-11-25"
+}
