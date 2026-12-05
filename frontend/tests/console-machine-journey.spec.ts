@@ -387,8 +387,9 @@ test('Hardware draws newer live item readings without moving the host or run-cou
 		attempt: 1, machine_job: 'work', machine_shard: 0, cpu_model: 'Test CPU',
 		input_tokens: 300, cached_tokens: 50, output_tokens: 40, prefill_ms: 1000, decode_ms: 1000,
 		item_total_ms: 2500, cpu_busy_pct: 50, item_index: index,
+		item_ended_at: new Date(Date.parse(`${live}T01:00:00Z`) + index * 1000).toISOString(),
 		n_ctx_configured: 2048, n_parallel: 1, truncation_cap_tokens: 1024,
-		os_mem_total_bytes: 8 * 2 ** 30, os_mem_available_bytes: 4 * 2 ** 30,
+		os_mem_total_bytes: 8 * 2 ** 30, os_mem_available_bytes: (4 - index) * 2 ** 30,
 		os_mem_available_min_bytes: 2 * 2 ** 30, llama_rss_bytes: 2 * 2 ** 30
 	}));
 	await buildRows(root, 'item-health', [{ covers: live, rows }]);
@@ -419,7 +420,14 @@ test('Hardware draws newer live item readings without moving the host or run-cou
 		(route) => route.fulfill({ body: bytes }));
 
 	await page.goto('/console/machine/');
-	await expect(page.locator(`[data-memory-day="${live}"]`)).toBeVisible();
+	const memory = page.locator('[data-console-panel-id="memory-held"]');
+	const memoryPlot = memory.locator('svg[data-chart-name="memory-held-history"]');
+	await expect(memoryPlot.locator(`[data-series-day="${live}"]`).first()).toBeVisible();
+	await memoryPlot.press('End');
+	await expect(memory.locator('[data-readout-row="Median"]')).toContainText('5 GiB');
+	await expect(memory.locator('[data-readout-row="Maximum observed"]')).toContainText('6 GiB');
+	await memoryPlot.press('Enter');
+	await expect(memory.locator(`[data-memory-day="${live}"] [data-memory-item]`)).toHaveText('live-hardware-2');
 	await page.locator('[data-window-preset="7"]').click();
 	await expect(page.locator('[data-machine-end]')).toHaveAttribute('data-machine-end', packed);
 	await expect(page.locator('[data-fleet-through]')).toHaveAttribute('data-fleet-through', packed);
