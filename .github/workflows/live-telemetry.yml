@@ -12,6 +12,7 @@ on:
       - Content refresh
       - LLM-COUNCIL
       - Idhazh Gardener
+      - Pages publication
     branches:
       - main
     types:
@@ -53,7 +54,8 @@ jobs:
         name: Build and publish live telemetry snapshot
         run: python backend/utilities/publish_live_telemetry.py --result-file backend/var/live-telemetry-result.json
 
-      - name: Record live telemetry run
+      - id: record
+        name: Record live telemetry run
         if: always()
         env:
           LIVE_WORKFLOW_RUN_ID: ${{ github.run_id }}
@@ -61,3 +63,7 @@ jobs:
           LIVE_TRIGGER_EVENT: ${{ github.event_name }}
           LIVE_PUBLISH_OUTCOME: ${{ steps.snapshot.outcome }}
         run: python backend/utilities/record_live_telemetry_run.py --result-file backend/var/live-telemetry-result.json
+
+      - name: Publish the completed run record
+        if: always() && steps.record.outcome == 'success'
+        run: python backend/utilities/publish_live_telemetry.py

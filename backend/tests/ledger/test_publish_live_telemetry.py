@@ -22,6 +22,7 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.live_index import LiveIndex
 from idhazh.contracts.seen import PublishedRow
 from utilities import publish_live_telemetry
+from utilities.record_live_telemetry_run import build_live_telemetry_row
 
 pytestmark = [pytest.mark.contract, pytest.mark.slow]
 
@@ -274,6 +275,59 @@ def test_orphan_push_replace_skip_unchanged_and_leave_main_untouched(
     )
     assert _git(work, "rev-parse", "HEAD").strip() == work_head_before
     assert _git(work, "diff", "--cached", "--name-only").strip() == ""
+
+
+def test_completed_run_records_refresh_the_snapshot_without_changing_content_counts(
+    tmp_path: Path,
+) -> None:
+    origin, work = _init_fixture_repo(tmp_path)
+    state_dir = work / "state"
+    day = "2026-11-12"
+    instant = datetime(2026, 11, 12, 10, 50, tzinfo=UTC)
+    _write_published(state_dir, day, _SHA_ONE, "ai-001")
+    result_file = work / "publish-result.json"
+    first = publish_live_telemetry.publish_live_telemetry(
+        repo_root=work, today=day, generated_at=instant, result_file=result_file
+    )
+    original_result = result_file.read_bytes()
+    completed = first
+    for run_id in (1, 2):
+        row = build_live_telemetry_row(
+            {"LIVE_WORKFLOW_RUN_ID": str(run_id), "LIVE_PUBLISH_OUTCOME": "success"},
+            source_git_sha=_GIT_SHA,
+            publish_result=json.loads(original_result),
+            recorded_at=instant,
+        )
+        ledger.persist(
+            state_dir,
+            [row],
+            ledger=LedgerName.LIVE_TELEMETRY_RUNS,
+            covers=day,
+            identity=WriterIdentity.for_pipeline_task(
+                run_id=f"{day}-{run_id}", attempt=1, pipeline_name="live-telemetry",
+                task_name="record", shard=0, producer="utilities.record_live_telemetry_run",
+                git_sha=_GIT_SHA,
+            ),
+        )
+
+        previous = completed
+        completed = publish_live_telemetry.publish_live_telemetry(
+            repo_root=work, today=day, generated_at=instant
+        )
+        assert completed.status == "pushed"
+        assert completed.previous_tip == previous.commit_sha
+        assert completed.ledgers_changed == 0
+        assert completed.ledgers_packed == first.ledgers_packed == 1
+        assert result_file.read_bytes() == original_result
+        index = LiveIndex.from_json(_git(origin, "show", "refs/heads/live-telemetry:state/live/index.json"))
+        assert index.ledgers[LedgerName.LIVE_TELEMETRY_RUNS].days[0].rows == run_id
+
+    unchanged = publish_live_telemetry.publish_live_telemetry(
+        repo_root=work, today=day, generated_at=instant
+    )
+    assert unchanged.status == "unchanged"
+    assert unchanged.previous_tip == completed.commit_sha
+    assert _git(origin, "rev-list", "--count", "refs/heads/live-telemetry").strip() == "1"
 
 
 def test_refuses_targeting_main_or_remote_default_branch(tmp_path: Path) -> None:
