@@ -272,13 +272,14 @@ def readable_share(text: str) -> float:
     What the vocabulary lacks is the words, not the letters, so counting `[UNK]`
     would call every one of those items readable.
 
-    Text with no letters at all - a headline of numbers and punctuation - scores
-    1.0. There is no alphabet to be illiterate in, and the tokenizer reads
-    digits and punctuation the same way whatever language surrounds them.
+    Text with digits and no letters - a headline of numbers and punctuation -
+    scores 1.0, because the tokenizer reads digits regardless of language.
+    Punctuation-only text with neither letters nor digits scores 0.0 so
+    placeholder outputs like `"..."` do not receive identical vectors.
     """
     letters = [character for character in text if character.isalpha()]
     if not letters:
-        return 1.0
+        return 1.0 if any(character.isalnum() for character in text) else 0.0
     latin = sum(
         1 for character in letters if unicodedata.name(character, "").startswith("LATIN")
     )

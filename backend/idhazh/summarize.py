@@ -215,7 +215,7 @@ def parse_draft(raw: str, *, thinking: bool = False) -> SummaryDraft:
     draft = SummaryDraft.model_validate_json(content)
     # Normalize paragraph separators and remove control characters before publication.
     draft.summary = normalize_prose(draft.summary)
-    if not draft.summary:
+    if not draft.summary or not any(character.isalnum() for character in draft.summary):
         raise ValueError("the summary holds nothing once its whitespace and controls are folded")
     return draft
 
@@ -307,7 +307,11 @@ def _publishable_title(raw: str) -> str | None:
     page, and the summary is checked on its own.
     """
     title = " ".join(raw.split())
-    if not title or len(title) > UNTRUSTED_LINE_MAX:
+    if (
+        not title
+        or len(title) > UNTRUSTED_LINE_MAX
+        or not any(character.isalnum() for character in title)
+    ):
         return None
     if _leaked_address(title) is not None:
         return None

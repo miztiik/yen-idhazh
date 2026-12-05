@@ -1631,6 +1631,9 @@ def test_draft_validation_requires_non_empty_summary_and_forbids_mixed_keys() ->
 
     with pytest.raises(ValueError, match="holds nothing"):
         parse_draft(body(summary="  \t  "))
+    with pytest.raises(ValueError, match="holds nothing"):
+        parse_draft(body(summary="..."))
+    assert replied(body(title="...")).title is None
 
 
 def test_a_long_multi_paragraph_summary_publishes_exactly_as_written() -> None:
