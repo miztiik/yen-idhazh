@@ -57,15 +57,16 @@ Gardener report gaps. These are source dates, not the dates of the chart marks:
 Council files by digest date; Gardener, Pages publication, and Live telemetry
 file by UTC execution day.
 
-## LLM Console and reports by judge
+## LLM Council and reports by judge
 
 The Council collector files the steps in `council-run-records`. The browser asks
 for their named columns over the widest available digest span, including the
 uncompacted live tail. An older digest can be judged later. This bounded read
 is not a full census of backfills.
 
-LLM Console follows Pages publication and Live telemetry on Operations. Its rows are Prepare work, Judge parts and
-Combine results; each reported step belongs to its own UTC start day. A
+LLM Council follows Pages publication and Live telemetry on Operations. Its
+scales glyph identifies judging, not a run outcome. Its rows are Prepare work,
+Judge parts and Combine results; each reported step belongs to its own UTC start day. A
 reported failure takes the red square, otherwise a deadline stop takes the
 amber triangle. All three steps use the same completion green in the timeline,
 key and day reading. The rows name the steps; separate panels name the judges.

@@ -3,6 +3,7 @@
 	import DateTileGrid from '$lib/charts/d3/DateTileGrid.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { daysInWindow, type TimeWindow } from '$lib/charts/viewport';
 	import { COUNCIL_COMPLETION_SWATCH, councilActivity, councilHistory, councilJudges } from '$lib/console/council-runs';
 	import type { OperationReading } from '$lib/console/operations/operation-reads.svelte';
@@ -14,6 +15,7 @@
 		viewport: TimeWindow | null; knobs: ConsoleConfig; chart: Pick<ChartConfig, 'tick_density' | 'readout_max_share'>;
 		reading: OperationReading; partial: boolean;
 	} = $props();
+	const title = 'LLM Council';
 	let picked = $state<string | null>(null);
 	const history = $derived(councilHistory(rowsOf(reading.answer)));
 	const byJudge = $derived(new Map((viewport === null ? [] : councilJudges(history.attempts, viewport)).map(({ judge, days }) => [judge, days])));
@@ -31,16 +33,17 @@
 	});
 </script>
 
-<Panel id="council-runs" title="LLM Console" note="Reported steps by UTC execution day" wide>
+<Panel id="council-runs" {title} note="Reported steps by UTC execution day" wide>
+	{#snippet glyph()}<Icon id="judgement" />{/snippet}
 	<div data-readout-fetched data-panel-question="Which judges reported their parts and combined results?"
 		data-model-rule-name="council-runs" data-model-rule="no"
 		data-model-rule-none="These are reported workflow steps, not changes to model settings.">
 		<div style:min-block-size={`${knobs.chart_height}px`}>
 			<Reserved {panelState} height={knobs.chart_height} width={knobs.chart_width}
-				name="council-activity" label="LLM Console" record={!readable}>
+				name="council-activity" label={title} record={!readable}>
 				{#if readable}
 					{#if !reported}<p class="note">No Council step reports were returned for this window.</p>{/if}
-					<DateTileGrid days={calendar} {lanes} name="council-activity" label="LLM Console steps by UTC execution day"
+					<DateTileGrid days={calendar} {lanes} name="council-activity" label={`${title} steps by UTC execution day`}
 						chosen={calendar.indexOf(chosen)} onPick={(at) => { picked = calendar[at] ?? null; }}
 						width={knobs.chart_width} density={chart.tick_density} maxShare={chart.readout_max_share} />
 					<p class="key">
