@@ -985,6 +985,9 @@ def test_the_leading_block_is_a_knob_the_frontend_agrees_with() -> None:
     mirrored = re.search(r"const LEADING_STORIES = (\d+);", reader)
     assert mirrored is not None, "the frontend dropped its leading_stories fallback"
     assert int(mirrored.group(1)) == UiConfig().leading_stories
+    mirrored_min = re.search(r"const LEADING_MIN = (\d+);", reader)
+    assert mirrored_min is not None, "the frontend dropped its leading_min fallback"
+    assert int(mirrored_min.group(1)) == UiConfig().leading_min
 
 
 def test_the_archive_bounds_are_knobs_the_frontend_agrees_with() -> None:

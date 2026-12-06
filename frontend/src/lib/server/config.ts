@@ -930,6 +930,18 @@ export function leadingStories(): number {
 	return appearance().digest?.leading_stories ?? raw().ui?.leading_stories ?? LEADING_STORIES;
 }
 
+/** The fewest leads worth drawing the Top stories block for.
+ *
+ * The fallback matches `UiConfig.leading_min`, held in step by a backend
+ * contract test. Passed to the Summaries console so the Top stories threshold
+ * line reads config instead of a literal.
+ */
+const LEADING_MIN = 3;
+
+export function leadingMin(): number {
+	return appearance().digest?.leading_min ?? raw().ui?.leading_min ?? LEADING_MIN;
+}
+
 /** How many days back the archive's browse list opens on.
  *
  * The initial story list, not the submitted semantic search scope. Only the

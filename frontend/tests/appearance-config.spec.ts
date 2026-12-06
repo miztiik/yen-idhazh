@@ -58,12 +58,14 @@ test.describe('route-owned console configuration', () => {
 		const modelPanels = [
 			'model-cards', 'model-throughput', 'item-cost', 'call-ending',
 			'faithfulness',
-			'score-cost', 'summary-length', 'merged-stories'
+			'score-cost', 'summary-length', 'merged-stories',
+			'top-stories-coverage', 'top-stories-reasons', 'top-stories-cuts'
 		];
 		expect(routes.model.panel_groups).toEqual([
 			{ id: 'what-the-model-spent', title: 'What the model spent', panels: modelPanels.slice(0, 3) },
-			{ id: 'how-the-summaries-held-up', title: 'How the summaries held up', panels: modelPanels.slice(3, -1) },
-			{ id: 'digest-grouping', title: 'Digest grouping', panels: ['merged-stories'] }
+			{ id: 'how-the-summaries-held-up', title: 'How the summaries held up', panels: modelPanels.slice(3, 7) },
+			{ id: 'digest-grouping', title: 'Digest grouping', panels: ['merged-stories'] },
+			{ id: 'top-stories', title: 'Top stories', panels: ['top-stories-coverage', 'top-stories-reasons', 'top-stories-cuts'] }
 		]);
 		expect(routes.model.panel_groups.flatMap((group) => group.panels)).toEqual(modelPanels);
 		expect(routes.model.judged).toEqual(modelPanels);

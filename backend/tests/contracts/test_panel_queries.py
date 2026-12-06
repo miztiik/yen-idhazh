@@ -25,6 +25,8 @@ from idhazh.contracts.ledgers import LedgersConfig
 from idhazh.contracts.live_telemetry_run import LiveTelemetryRunRow
 from idhazh.contracts.pages_publication import PagesPublicationRow
 from idhazh.contracts.run_shards import RunShards
+from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
+from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.story_similarity_diagnostics import (
     JudgeProbabilityEvidence,
@@ -71,6 +73,7 @@ EXPECTED_NAMES: Final = {
         "modelThroughputQuery", "itemCostQuery", "callEndingQuery", "faithfulnessQuery",
         "scoreCostQuery",
         "summaryLengthQuery", "storyGroupingQuery",
+        "selectionRunsQuery", "selectedTopStoriesQuery",
     ),
     "machine": (
         "runShardsQuery",
@@ -130,6 +133,23 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
         "date", "items_published", "items_grouping_eligible", "items_folded", "groups_with_folds",
         "largest_group_size", "algorithm", "algorithm_version", "grouping_config_sha256",
         "title_vector_status",
+    ),
+    "selectionRunsQuery": (
+        "date", "run_id", "digest_revision", "selection_mode", "algorithm", "algorithm_version",
+        "selection_config_sha256", "items_in", "eligible_items", "candidate_count", "selected_count",
+        "real_reason_count", "from_yesterday_count", "yesterday_overflow_count", "under_leading_min",
+        "eligible_multi_outlet_clusters", "selected_multi_outlet_clusters",
+        "omitted_band_low", "omitted_truncated", "omitted_clock_not_feed", "omitted_folded_into_cluster",
+        "omitted_degenerate_text", "omitted_boilerplate_cluster", "omitted_no_reason",
+        "omitted_desk_full", "omitted_source_cap", "omitted_cluster_cap", "omitted_subject_cap",
+        "omitted_block_full", "cutoff_score", "best_uncapped_omitted_score",
+        "capped_above_cutoff_count", "best_capped_score",
+    ),
+    "selectedTopStoriesQuery": (
+        "date", "run_id", "digest_revision", "position", "leads_selected", "score", "rank_score",
+        "rank_term", "shared_subject_term", "multi_outlet_term", "also_covered_by",
+        "faithful_outlets_today", "freshness", "age_hours", "reason_kind", "from_yesterday",
+        "from_desk_fallback", "desk", "source_id", "primary_subject_id",
     ),
     "slowerMachinesQuery": (
         "date", "run_id", "attempt", "machine_job", "machine_pipeline_name", "machine_task_name", "machine_shard",
@@ -296,6 +316,8 @@ def row_columns() -> dict[str, tuple[str, ...]]:
         "live-telemetry-runs": tuple(LiveTelemetryRunRow.model_fields),
         "run-shards": tuple(RunShards.model_fields),
         "story-grouping": tuple(StoryGroupingRow.model_fields),
+        "selection-runs": tuple(SelectionRunRow.model_fields),
+        "selected-top-stories": tuple(SelectedTopStoryRow.model_fields),
         "item-health": (*ItemHealthRow.csv_columns(), "attempt"),
         "host-fingerprint": (*HostFingerprintRow.csv_columns(), "attempt", "unit_id"),
         "task-performance": (*TaskPerformanceRow.model_fields, "attempt"),

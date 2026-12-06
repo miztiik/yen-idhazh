@@ -77,7 +77,8 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'rows.ts', 'call-ending.ts', 'faithfulness.ts', 'summary-length.ts',
 		'model-throughput.ts', 'model-rule.ts', 'cost.ts', 'item-cost.ts', 'ItemCost.svelte', 'Query.svelte', 'Series.svelte',
 		'CallCutoffs.svelte', 'CutoffDetail.svelte', 'cutoff-detail.ts', 'Cards.svelte', 'cards.ts', 'Panels.svelte', 'panels.ts', 'slice.ts', 'work.ts',
-		'story-grouping.ts', 'StoryGrouping.svelte'
+		'story-grouping.ts', 'StoryGrouping.svelte',
+		'top-stories-rows.ts', 'top-stories.ts', 'TopStoriesCoverage.svelte', 'TopStoriesReasons.svelte', 'TopStoriesCuts.svelte'
 	],
 	'src/lib/console/voices': [
 		'record.ts', 'source-health.ts', 'feeds-failed.ts', 'feed-failure-preview.ts', 'fetch-time.ts',

@@ -2,9 +2,10 @@
   "panel_groups": [
     { "id": "what-the-model-spent", "title": "What the model spent", "panels": ["model-cards", "model-throughput", "item-cost"] },
     { "id": "how-the-summaries-held-up", "title": "How the summaries held up", "panels": ["call-ending", "faithfulness", "score-cost", "summary-length"] },
-    { "id": "digest-grouping", "title": "Digest grouping", "panels": ["merged-stories"] }
+    { "id": "digest-grouping", "title": "Digest grouping", "panels": ["merged-stories"] },
+    { "id": "top-stories", "title": "Top stories", "panels": ["top-stories-coverage", "top-stories-reasons", "top-stories-cuts"] }
   ],
-  "judged": ["model-cards", "model-throughput", "item-cost", "call-ending", "faithfulness", "score-cost", "summary-length", "merged-stories"],
+  "judged": ["model-cards", "model-throughput", "item-cost", "call-ending", "faithfulness", "score-cost", "summary-length", "merged-stories", "top-stories-coverage", "top-stories-reasons", "top-stories-cuts"],
   "knobs": {
     "score_cost_min_samples": 10,
     "score_cost_first_word_band": 100,

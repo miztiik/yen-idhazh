@@ -23,7 +23,11 @@
 	import Query from '$lib/console/model/Query.svelte';
 	import Panels from '$lib/console/model/Panels.svelte';
 	import StoryGrouping from '$lib/console/model/StoryGrouping.svelte';
+	import TopStoriesCoverage from '$lib/console/model/TopStoriesCoverage.svelte';
+	import TopStoriesReasons from '$lib/console/model/TopStoriesReasons.svelte';
+	import TopStoriesCuts from '$lib/console/model/TopStoriesCuts.svelte';
 	import { panelQueries, titles, modelRuleFor } from '$lib/console/model/panels';
+	const TOP_STORIES_PANELS = ['top-stories-coverage', 'top-stories-reasons', 'top-stories-cuts'] as const;
 	let { data } = $props();
 	const knobs = consoleKnobs();
 	const configured = routeConsole('model');
@@ -34,8 +38,11 @@
 	let itemCostReach = $state<RouteReach | null>(null);
 	let groupingReach = $state<RouteReach | null>(null);
 	let groupingThrough = $state<string | null>(null);
+	let topStoriesReach = $state<RouteReach | null>(null);
+	let topStoriesThrough = $state<string | null>(null);
 	let itemCostRevision = 0;
 	let groupingRevision = 0;
+	let topStoriesRevision = 0;
 	let nativeRevision = 0;
 	let ready = $state(false);
 	let retry = $state(0);
@@ -58,6 +65,13 @@
 		const { start, end } = windowOfDays(through, windowDays, 'right');
 		return { from: start, to: end, days: windowDays, asked: windowDays };
 	});
+	const topStoriesRange = $derived.by(() => {
+		if (topStoriesReach === null) return undefined;
+		const through = [topStoriesThrough, publishedWindow?.end].filter((day): day is string => day != null).sort().at(-1);
+		if (through === undefined) return undefined;
+		const { start, end } = windowOfDays(through, windowDays, 'right');
+		return { from: start, to: end, days: windowDays, asked: windowDays };
+	});
 	const span = $derived(publishedWindow ?? windowOfDays(data.windowDay, windowDays, 'right'));
 	const cardCoverage = $derived(windowFromDates(Object.values(data.cardReads).flatMap((read) =>
 		read.state === 'read' ? [read.first, read.through] : []), windowDays));
@@ -73,7 +87,7 @@
 	]);
 	onMount(() => {
 		ready = true;
-		return () => { itemCostRevision += 1; nativeRevision += 1; groupingRevision += 1; };
+		return () => { itemCostRevision += 1; nativeRevision += 1; groupingRevision += 1; topStoriesRevision += 1; };
 	});
 	$effect(() => {
 		telemetryGeneration();
@@ -81,6 +95,7 @@
 		reach = null;
 		void refresh();
 		void refreshGrouping();
+		void refreshTopStories();
 	});
 	$effect(() => {
 		const days = windowDays;
@@ -117,21 +132,44 @@
 		}
 		groupingReach = refreshed;
 	}
+	async function refreshTopStories() {
+		const ticket = ++topStoriesRevision;
+		const session = readSession();
+		topStoriesReach = null;
+		const refreshed = await routeReach([
+			queries.selectionRunsQuery.ledger,
+			queries.selectedTopStoriesQuery.ledger
+		]);
+		if (ticket !== topStoriesRevision || session !== readSession()) return;
+		const latestThrough = Object.values(refreshed.ledgers)
+			.flatMap((entry) => entry?.state === 'ok' ? [entry.through] : [])
+			.sort()
+			.at(-1) ?? null;
+		// A temporary source failure must not move this mounted window into the past.
+		if (latestThrough !== null && (topStoriesThrough === null || latestThrough > topStoriesThrough)) {
+			topStoriesThrough = latestThrough;
+		}
+		topStoriesReach = refreshed;
+	}
 	function isPartial(answer: SliceResult | LedgerReach | 'pending'): boolean {
 		return answer !== 'pending' && 'coverage' in answer && partialCoverage(answer.coverage);
+	}
+	function isTopStoriesPanel(id: string): boolean {
+		return (TOP_STORIES_PANELS as readonly string[]).includes(id);
 	}
 	function retryFailed() {
 		const failed = doorIds.filter((id) => {
 			const answer = answers[id] ?? 'pending';
 			return isPartial(answer) || (answer !== 'pending' &&
 				(answer.state === 'unreachable' ||
-					((id === 'item-cost' || id === 'merged-stories') && answer.state === 'missing')));
+					((id === 'item-cost' || id === 'merged-stories' || isTopStoriesPanel(id)) && answer.state === 'missing')));
 		});
 		retryAsks(failed.flatMap((id) => panelQueries[id]));
 		for (const id of failed) answers[id] = 'pending';
 		if (failed.includes('item-cost')) void refreshItemCost(windowDays, true);
 		if (failed.includes('merged-stories')) void refreshGrouping();
-		if (failed.some((id) => id !== 'item-cost' && id !== 'merged-stories')) {
+		if (failed.some((id) => isTopStoriesPanel(id))) void refreshTopStories();
+		if (failed.some((id) => id !== 'item-cost' && id !== 'merged-stories' && !isTopStoriesPanel(id))) {
 			void refresh().then((current) => { if (current) retry += 1; });
 		}
 	}
@@ -160,9 +198,9 @@
 	{#each configured.panel_groups as group (group.id)}
 		<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
 			{#each group.panels as id (id)}
-				<Panel {id} title={titles[id]} verdict={id === 'model-cards'} wide={id === 'merged-stories'}
-					anchor={id === 'merged-stories' ? id : null}
-					heading={id === 'merged-stories' ? 'h3' : 'h2'}
+				<Panel {id} title={titles[id]} verdict={id === 'model-cards'} wide={id === 'merged-stories' || id === 'top-stories-coverage'}
+					anchor={id === 'merged-stories' || id.startsWith('top-stories-') ? id : null}
+					heading={id === 'merged-stories' || id.startsWith('top-stories-') ? 'h3' : 'h2'}
 					note={id === 'model-cards' ? "Model work and summary checks for each recorded day's articles." : null}>
 					<div data-panel-question={titles[id]}>
 					{#if id === 'model-cards'}
@@ -176,6 +214,35 @@
 							onAnswer={(name, answer) => { answers[name] = answer; }}>
 							{#snippet evidence(answer, range)}
 								<StoryGrouping {answer} {range} chart={data.chart} />
+							{/snippet}
+						</Query>
+					{:else if id === 'top-stories-coverage'}
+						<Query queries={panelQueries[id]} reach={topStoriesReach} common={publishedWindow}
+							requested={topStoriesRange} preset={windowDays} presets={knobs.window_presets}
+							retry={0} height={knobs.chart_height} width={knobs.chart_width} name={id}
+							onAnswer={(name, answer) => { answers[name] = answer; }}>
+							{#snippet evidence(answer, range)}
+								<TopStoriesCoverage {answer} {range} chart={data.chart}
+									leadingMin={data.leadingMin} leadingStories={data.leadingStories} />
+							{/snippet}
+						</Query>
+					{:else if id === 'top-stories-reasons'}
+						<Query queries={panelQueries[id]} reach={topStoriesReach} common={publishedWindow}
+							requested={topStoriesRange} preset={windowDays} presets={knobs.window_presets}
+							retry={0} height={knobs.chart_height} width={knobs.chart_width} name={id}
+							onAnswer={(name, answer) => { answers[name] = answer; }}>
+							{#snippet evidence(answer, range, allAnswers)}
+								<TopStoriesReasons {answer} answers={allAnswers} {range} chart={data.chart}
+									leadingMin={data.leadingMin} />
+							{/snippet}
+						</Query>
+					{:else if id === 'top-stories-cuts'}
+						<Query queries={panelQueries[id]} reach={topStoriesReach} common={publishedWindow}
+							requested={topStoriesRange} preset={windowDays} presets={knobs.window_presets}
+							retry={0} height={knobs.chart_height} width={knobs.chart_width} name={id}
+							onAnswer={(name, answer) => { answers[name] = answer; }}>
+							{#snippet evidence(answer, range)}
+								<TopStoriesCuts {answer} {range} chart={data.chart} />
 							{/snippet}
 						</Query>
 					{:else if id in panelQueries}

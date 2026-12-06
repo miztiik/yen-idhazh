@@ -78,7 +78,7 @@ legible, tables must fit their container, and titles must use plain words.
 | `/console/` | **Pipelines** | Did the runs work, and what did each stage cost? |
 | `/console/operations/` | **Operations** | When did Pages publish, how many ledgers did Live telemetry pack, what did Council report, and what did Gardener write, defer or repair? |
 | `/console/machine/` | **Hardware** | Which hardware ran the work, and how much did it vary? |
-| `/console/model/` | **Summaries** | What was written, what did it cost, and how did the digest group the articles? |
+| `/console/model/` | **Summaries** | What was written, what did it cost, how did the digest group articles, and how were Top stories selected? |
 | `/console/judgement/` | **Judgement** | What did the nightly content-similarity Judge see and decide? |
 | `/console/voices/` | **Voices** | Who supplied the day, and how are feeds discounted? |
 | `/console/data-explorer/` | **Data explorer** | What do the ledgers hold, and what does a question of my own return? |
@@ -169,6 +169,31 @@ not move the requested dates or become a zero; days with no assessment also
 break both lines. A zero requires an assessment with no groups.
 Older digests are not replayed. See
 [the grouping observation](autotune-content-similarity.md#what-the-console-measures).
+
+### Top stories
+
+The **Top stories** section follows **Digest grouping** on Summaries with three
+browser-drawn panels backed by `selection-runs` and `selected-top-stories`:
+
+- **Top stories selected and multi-outlet recall** (`top-stories-coverage`,
+  full width) plots settled daily lead counts, selected multi-outlet leads and
+  eligible multi-outlet clusters against the configured `ui.leading_min`
+  threshold. Each UTC date settles to its newest `digest_revision` (tie-breaking
+  on `run_id` descending), while preserving intraday earlier-revision blackout
+  and legacy-fallback counts in the standing readout. Zero-lead blackouts plot
+  at zero rather than disappearing as gaps.
+- **Why top stories won** (`top-stories-reasons`, half width) stacks daily
+  selected leads by closed `reason_kind` in fixed bottom-to-top order with
+  `desk-fallback` neutral on top, paired with a window lead-median summary of
+  score components, freshness, age and yesterday share. Cross-ledger truth comes
+  from `selection-runs`: a zero-lead blackout draws at zero, while missing or
+  incomplete `selected-top-stories` rows for a positive run leave a gap and
+  print a partial-record note.
+- **Candidate omissions and cap tax** (`top-stories-cuts`, half width) ranks
+  pooled API counts across the twelve closed `omitted_*` rules with stage tags,
+  lists zero-cut rules in the tail, and summarizes diversity cap tax and cutoff
+  score margins above the list. Legacy-fallback runs stay excluded from per-rule
+  omission counts so absent API fields are never reported as zero.
 
 ## Judgement draws the nightly Judge record
 

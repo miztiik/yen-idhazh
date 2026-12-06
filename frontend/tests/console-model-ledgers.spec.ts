@@ -8,8 +8,9 @@ import { buildLedger, buildRows, serveToPage } from './support/ledger-lifecycle'
 import { LIVE_INDEX_STAMP, type LiveIndex } from '../src/lib/data/live-index';
 
 const panelIds = ['model-cards', 'model-throughput', 'item-cost', 'call-ending', 'faithfulness',
-	'score-cost', 'summary-length', 'merged-stories'];
-const nativePanels = panelIds.filter((id) => !['model-cards', 'merged-stories'].includes(id));
+	'score-cost', 'summary-length', 'merged-stories', 'top-stories-coverage', 'top-stories-reasons', 'top-stories-cuts'];
+const publishedWindowPanels = ['merged-stories', 'top-stories-coverage', 'top-stories-reasons', 'top-stories-cuts'];
+const nativePanels = panelIds.filter((id) => !['model-cards', ...publishedWindowPanels].includes(id));
 
 test.beforeEach(async ({ context }) => {
 	await context.addInitScript(() => Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '', configurable: true }));
@@ -46,7 +47,7 @@ test('the integrated Summaries route reads the native record and keeps all panel
 	await expect(page.locator('[data-kpi="Published summaries checked"]')).toBeVisible();
 	await page.locator('[data-window-preset="7"]').click();
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
-	const queries = page.locator('[data-model-query]:not([data-model-query="merged-stories"])');
+	const queries = page.locator('[data-model-query]:not([data-model-query="merged-stories"]):not([data-model-query^="top-stories-"])');
 	await expect(queries).toHaveCount(nativePanels.length);
 	for (const query of await queries.all()) {
 		await expect(query).toHaveAttribute('data-query-asked', '7');
@@ -61,6 +62,16 @@ test('the integrated Summaries route reads the native record and keeps all panel
 	await expect(grouping.locator('[data-series-bar], [data-series-zero]')).toHaveCount(0);
 	await expect(grouping.locator('[data-grouping-total]')).toContainText('0 of 8 assessed articles were in story groups');
 	await expect(grouping.locator('[data-grouping-coverage]')).toContainText('1 of 7 dates with observations');
+	await expect(page.locator('#top-stories-coverage [data-top-stories-coverage-lede]'))
+		.toContainText('3 top stories selected across 1 day; 1 of 2 eligible multi-outlet clusters led (50%).');
+	await expect(page.locator('#top-stories-reasons [data-top-stories-reasons-lede]'))
+		.toContainText('2 of 3 leads won on a real signal');
+	await expect(page.locator('#top-stories-reasons [data-top-stories-medians]'))
+		.toContainText('Window lead medians: score');
+	await expect(page.locator('#top-stories-cuts [data-top-stories-cuts-lede]'))
+		.toContainText('5 of 8 evaluated articles were omitted across 1 API day.');
+	await expect(page.locator('#top-stories-cuts [data-top-stories-cap-tax]'))
+		.toContainText('Cap tax: 1 diversity-capped candidate scored above the cutoff');
 	const packed = (suffix: string) => requests.filter((path) => path.includes('/story-grouping/') && path.endsWith(suffix));
 	expect(packed('2026/08/20.parquet')).not.toHaveLength(0);
 	expect(packed('2026/08/01.parquet')).toHaveLength(0);
@@ -119,6 +130,10 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 	await serveToPage(context, staged, 'item-health');
 	await serveToPage(context, staged, 'summary-quality-evals');
 	await serveToPage(context, info.outputPath('grouping-not-packed'), 'story-grouping');
+	await buildRows(staged, 'selection-runs', [{ covers: itemsFirst, rows: [] }]);
+	await buildRows(staged, 'selected-top-stories', [{ covers: itemsFirst, rows: [] }]);
+	await serveToPage(context, staged, 'selection-runs');
+	await serveToPage(context, staged, 'selected-top-stories');
 
 	async function liveDay(root: string, ledger: string, covers: string, rows: number) {
 		const [year, month, day] = covers.split('-');
@@ -224,7 +239,7 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 	generated = `${itemEnd}T12:00:30Z`;
 	newest = await liveDay(replacement, 'item-health', itemEnd, 2);
 	incomplete = false;
-	await dates.getByRole('button', { name: 'Refresh telemetry' }).press('Enter');
+	await dates.getByRole('button', { name: 'Refresh all telemetry' }).press('Enter');
 	await expect(dates.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
 	await expect(itemRows).toHaveAttribute('data-item-cost-rows', '5');
@@ -238,7 +253,7 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 
 	await serveToPage(context, groupingPack, 'story-grouping');
 	const readsBeforePacking = groupingReads;
-	const refresh = dates.getByRole('button', { name: 'Refresh telemetry' });
+	const refresh = dates.getByRole('button', { name: 'Refresh all telemetry' });
 	await refresh.press('Enter');
 	await expect(dates.locator('[data-source-kind="staged"]').filter({ hasText: 'story-grouping' })).toHaveCount(1);
 	await expect(liveSources.filter({ hasText: 'story-grouping' })).toHaveCount(0);
@@ -256,12 +271,12 @@ for (const state of ['quiet', 'missing', 'unreachable'] as const) {
 	test(`native records show the ${state} state without inventing zero readings`, async ({ page, context }, info) => {
 		const root = info.outputPath(`native-${state}`);
 		mkdirSync(root, { recursive: true });
-		for (const ledger of ['item-health', 'summary-quality-evals', 'story-grouping'] as const) {
+		for (const ledger of ['item-health', 'summary-quality-evals', 'story-grouping', 'selection-runs', 'selected-top-stories'] as const) {
 			if (state !== 'missing') await buildRows(root, ledger, [{ covers: '2026-08-20', rows: [] }]);
 			await serveToPage(context, root, ledger);
 		}
 		if (state === 'unreachable') {
-			await context.route('**/state/compact/*/index/daily.json', (route) => route.abort('failed'));
+			await context.route('**/state/compact/**/index/daily.json', (route) => route.abort('failed'));
 		}
 
 		await page.goto('/console/model/');
@@ -273,14 +288,17 @@ for (const state of ['quiet', 'missing', 'unreachable'] as const) {
 			await expect(page.locator(`[data-console-panel-id="${id}"] [data-lede]`)).toHaveCount(0);
 		}
 		await expect(page.locator('#merged-stories [data-grouping-total]')).toHaveCount(0);
+		for (const id of ['top-stories-coverage', 'top-stories-reasons', 'top-stories-cuts']) {
+			await expect(page.locator(`[data-console-panel-id="${id}"] [data-lede]`)).toHaveCount(0);
+		}
 	});
 }
 
 test('pending native doors keep the waiting frame without a settled answer', async ({ page }) => {
-	await page.route('**/state/compact/*/index/*.json', () => {});
+	await page.route('**/state/compact/**/index/*.json', () => {});
 	await page.goto('/console/model/');
 	await expect(page.locator('[data-console-panels="model"]')).toHaveAttribute('data-route-state', 'loading');
-	for (const id of [...nativePanels, 'merged-stories']) {
+	for (const id of [...nativePanels, ...publishedWindowPanels]) {
 		await expect(page.locator(`[data-console-panel-id="${id}"] [data-reserved]`)).toHaveAttribute('data-panel-state', 'loading');
 		await expect(page.locator(`[data-console-panel-id="${id}"] [data-lede]`)).toHaveCount(0);
 	}
@@ -289,7 +307,7 @@ test('pending native doors keep the waiting frame without a settled answer', asy
 test('a quiet native window still names lost days and unread files', async ({ page, context }, info) => {
 	const root = info.outputPath('native-partial');
 	mkdirSync(root, { recursive: true });
-	for (const ledger of ['item-health', 'summary-quality-evals', 'story-grouping'] as const) {
+	for (const ledger of ['item-health', 'summary-quality-evals', 'story-grouping', 'selection-runs', 'selected-top-stories'] as const) {
 		await buildLedger(root, { ledger, pinned: '2026-08-20',
 			days: [{ ago: 2, state: 'lost', setAside: 2 }, { ago: 1, state: 'empty' }, { ago: 0, state: 'empty' }] });
 		await serveToPage(context, root, ledger);
