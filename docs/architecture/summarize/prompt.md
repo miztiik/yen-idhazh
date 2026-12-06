@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-06
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -107,13 +107,16 @@ IDs (`dt<n>`). No source strings enter schema literals. A summary-only request
 has neither chart instructions nor `visual` or `model_reason` fields in its
 grammar.
 
-## Two prefix-cached turns separate summary prose from visual planning
+## One summary request, with a separate visual request when needed
 
 [classify/calls.py](../../../backend/idhazh/classify/calls.py) builds each item's
 requests, and [stages/summarize_one_item.py](../../../backend/idhazh/stages/summarize_one_item.py)
 runs up to two turns on the same model slot:
 
 - **Turn 1 (summary + editorial classification, every item):**
+  - **One chat request:** the runtime renders the messages and applies the strict
+    JSON schema to the answer. For a thinking preset it closes reasoning inside
+    that same request. The worker reads only the answer for saved output.
   - **System turn:** `write-digest-summary.txt` identifies `title` and `summary`
     as reader fields and asks for the main finding in the prose even if it is
     in the title. `classify/digest-editorial.txt` keeps labels separate and
@@ -141,9 +144,10 @@ runs up to two turns on the same model slot:
     With a valid kind the raw and effective stances still reach `item-health`.
     Malformed summary or classification shapes still fail.
 - **Turn 2 (visual plan, chart-eligible items only after Turn 1 succeeds):**
-  - **Exact prefix continuity:** starts byte-for-byte with Turn 1's rendered
-    prompt plus Turn 1's assistant reply and turn-closing marker so `llama-server`
-    reuses the cached KV state for the system prompt and article on slot 0.
+  - **Prefix continuity:** extends the reconstruction of Turn 1's prompt from
+    the runtime's derived turn markers. It appends only the assistant's JSON
+    answer, not reasoning, before the next user turn. This gives the runtime a
+    shared prefix for the system prompt and article.
   - **User turn:** `plan-visual.txt` naming the exact reachable chart forms,
     followed by separate fenced one-line local snippets with non-prose `ev`
     quantity IDs and `dt` date IDs. Only those bounded snippets repeat source
@@ -154,8 +158,8 @@ runs up to two turns on the same model slot:
     Turn 2 failure degrades only the visual while Turn 1's summary still
     publishes.
 
-The prompt is rendered explicitly rather than by the model's chat template. The shared
-Turn 1 system text is a reusable prefix across items in a shard.
+The chat template renders Turn 1; the worker renders Turn 2 explicitly. The
+shared Turn 1 system text remains a reusable prefix across items in a shard.
 
 The [text-analysis service](../text-analysis/text-analysis-api.md) still finds
 mentions and sentence offsets in that same analysis request, and can rule out a
@@ -235,12 +239,11 @@ The active model entry declares its turn opening, closing, reply openings, syste
 - Confirm the sanitizer strips every declared marker an article could forge.
 - Prove both byte-prefix and token-prefix continuity with the configured tokenizer.
 
-The native completion request carries `json_schema` explicitly and declares
-`cache_prompt`. Do not assume a compatibility route honors a field merely
-because it accepts the request. Tests cover request contracts, source isolation,
-template substitution and reusable-prefix continuity, not production instruction
-wording or full-prompt snapshots. Live startup checks prove compatibility with
-the current server and model; neither establishes semantic extraction quality.
+Summary chat carries strict `response_format`; native visual completion carries
+`json_schema`. Both declare `cache_prompt`. The startup checks exercise both
+routes rather than assuming one route honors the other one's field. Tests cover
+request contracts, source isolation, template substitution and reusable-prefix
+continuity, not production instruction wording or full-prompt snapshots.
 
 ### Summary before visual
 
@@ -251,16 +254,19 @@ labels code resolves against the article, never from a figure in the summary.
 
 ### The output budget
 
-The call has nothing to derive a budget from. Its two prose fields carry no length
-bound, so it runs under the model file's `sampling.max_tokens`, or
-`DEFAULT_MAX_TOKENS` where the file names none, with chart data or without; see
-[model-file.md](../../concepts/config/model-file.md#design-rationale). Do not silently clamp a reply
-budget to available context. Report a window failure at the call site.
+The answer keeps the model file's response limit. For a thinking summary,
+reserve that answer limit and room to close reasoning, then fit the reasoning
+budget into the rest of the estimated context. A request that cannot fit the
+answer is refused before decoding. The runtime can stop reasoning without
+marking the answer as truncated. Reaching the combined output limit still
+counts as truncation. See [model-file.md](../../concepts/config/model-file.md#design-rationale).
 
 For capacity diagnostics, tokenize the complete rendered request with the
 configured model's vocabulary, then add the effective response limit from that
 request body. The complete input already contains the system turn and the
-source block. Cached tokens still occupy context; do not omit them.
+source block. Cached tokens still occupy context; do not omit them. The
+startup summary diagnostic reports headroom at the empty request's full reply
+limit; longer articles may have a smaller reasoning budget.
 
 The pre-call gate remains an estimate, not a certificate for every request: a measured
 scaffold and word rate, the UTF-8 bytes of the chart addendum, and the call's

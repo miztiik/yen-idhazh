@@ -21,7 +21,7 @@ from pipeline._builders import (
     summary,
 )
 from support.paths import CONFIG_DIR
-from support.server import RecordedEndpoint
+from support.server import RecordedEndpoint, render_chat_request
 
 from idhazh import config, extract, ledger
 from idhazh.contracts.article import Article
@@ -200,7 +200,7 @@ def test_real_item_major_calls_keep_native_assets_captures_and_provenance_privat
         captured = json.loads(
             (produced / "captures" / f"{article.item_id}.summary.json").read_bytes()
         )
-        assert captured["prompt"] == requests[index * 2]["prompt"]
+        assert captured["prompt"] == render_chat_request(requests[index * 2])
         assert captured["reply"] and captured["item_id"] == article.item_id
         analysis_log = (produced / "captures" / f"{article.item_id}.text-analysis.log").read_text(
             encoding="utf-8"
@@ -216,8 +216,8 @@ def test_real_item_major_calls_keep_native_assets_captures_and_provenance_privat
             assert not (produced / "assets" / "digest" / "2026" / "08" / "21" / f"{article.item_id}.json").exists()
         assert not (tmp_path / "forbidden-public" / "digest" / "2026" / "08" / "21" / f"{article.item_id}.json").exists()
         assert not (tmp_path / "forbidden-run" / saved.date / common.CAPTURES_DIRNAME / f"{article.item_id}.summary.json").exists()
-    assert "This update carries no additional figures." not in requests[0]["prompt"]
-    assert "This update carries no additional figures." in requests[2]["prompt"]
+    assert "This update carries no additional figures." not in render_chat_request(requests[0])
+    assert "This update carries no additional figures." in render_chat_request(requests[2])
 
 
 @pytest.mark.parametrize("defect", ["missing", "failed", "identity", "escaping"])

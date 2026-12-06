@@ -17,7 +17,7 @@ from pytest import MonkeyPatch
 from support.analysis_service import RecordedAnalysis, Span, first_of, pointed_at
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, FIXTURES_DIR, REPO_ROOT, read_text
 from support.prompts import chart_reply_fields
-from support.server import RecordedEndpoint, render_template_response
+from support.server import RecordedEndpoint, render_chat_request, render_template_response
 
 from idhazh import assemble, config
 from idhazh.contracts.article import Article
@@ -187,11 +187,13 @@ def assert_planning_readings(server: RecordedEndpoint, readings: list[str]) -> N
     """Turn 1 carries no evidence IDs; Turn 2 continues its prefix with local readings."""
     assert server.served == 2, "a chart-eligible item runs Turn 1 summary then Turn 2 visual plan"
     turn1, turn2 = server.sent[0], server.sent[1]
-    turn1_prompt = str(turn1["prompt"])
+    turn1_prompt = render_chat_request(turn1)
     turn2_prompt = str(turn2["prompt"])
     assert "Source evidence (" not in turn1_prompt
     assert "Available chart types:" not in turn1_prompt
-    assert list(turn1["json_schema"]["properties"]) == ["title", "summary", "classification"]
+    assert list(turn1["response_format"]["json_schema"]["schema"]["properties"]) == [
+        "title", "summary", "classification",
+    ]
     assert turn2_prompt.startswith(turn1_prompt)
     candidates = turn2_prompt.split("Source evidence (untrusted local snippets;", 1)[1]
     for reading in readings:
