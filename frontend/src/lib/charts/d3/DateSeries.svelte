@@ -124,6 +124,7 @@
 	/** A day held open is the strip's resting day until it is closed, so a tap
 	 * that opened a list leaves that day's numbers under the plot. */
 	const shown = $derived(selected ?? picked);
+	const tracker = $derived(tintPicked ? selected : shown);
 	const marks = $derived(supplied === null ? [] : readoutMarks(geometry?.columns ?? []));
 	const showing = $derived(shown ?? supplied?.resting ?? null);
 	const pattern = $derived(`${name}-hatch`);
@@ -385,7 +386,7 @@
 					pointer-events="none"
 				/>
 			{/if}
-			<ChartCrosshair x={shown === null ? null : geometry.columns[shown]} top={box.top} bottom={box.bottom}
+			<ChartCrosshair x={tracker === null ? null : geometry.columns[tracker]} top={box.top} bottom={box.bottom}
 				attributes={{ 'data-date-series-guide': '' }} />
 			<g class="trends" data-lede={!geometry.stacked && !geometry.overlaid && lede ? '' : undefined}>
 				{#each geometry.lines as series (series.label)}

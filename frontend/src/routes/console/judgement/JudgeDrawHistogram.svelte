@@ -102,7 +102,7 @@
 		data-model-rule="no" data-model-rule-name={name} data-model-rule-none="The drawn pairs are one saved attempt."
 		data-readout-records={drawing?.bars.length}>
 		{#if drawing !== null && draw.drawn !== null}
-			<p data-lede>{#if date !== null}<strong>{longDate(date)} (UTC):</strong> {/if}<strong>{exact(draw.drawn)} pairs drawn.</strong>
+			<p data-lede><strong>{date === null ? '' : `${longDate(date)} (UTC): `}{exact(draw.drawn)} pairs drawn.</strong>
 				Bar labels are pair counts. A {DRAW_DENSITY_UNIT}-wide bar at 6% holds 6% of all draws.</p>
 			{#if previousDate !== null}
 				<p class="comparison">
