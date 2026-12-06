@@ -20,23 +20,17 @@ import type {
   WriterIdentity,
 } from "@idhazh/common-contracts";
 import type { DeliveryFileMapping } from "@idhazh/data-delivery-api/contracts";
+import { verifyHostFingerprintFile } from "@idhazh/host-probes/machine-telemetry";
+import type { MachineTelemetryExecution } from "@idhazh/host-probes/machine-telemetry";
 import { PersistedLedgerFileSchema, readPrivateRawDay } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
 import { MODEL_GUARDRAILS_PRODUCER } from "./declare-event-source";
 import { JUDGE_PRODUCER } from "./judge-canaries";
 
+export { verifyHostFingerprintFile };
 export type GuardrailsMode = "run" | "judge";
-
-export type GuardrailsExecutionIdentity = {
-  run_id: string;
-  attempt: number;
-  pipeline_name: string;
-  task_name: string;
-  shard: number;
-  git_sha: string;
-  job: string | null;
-};
+export type GuardrailsExecutionIdentity = MachineTelemetryExecution;
 
 type GuardrailsLedgerName = "canary-runs" | "canary-verdicts" | "host-fingerprint" | "task-performance";
 type GuardrailsRegistrations = Readonly<Record<GuardrailsLedgerName, LedgerRegistration>>;
@@ -156,40 +150,6 @@ function matchReceipt(
     && actual.receipt.content_sha256 === receipt.content_sha256
     && actual.receipt.row_count === receipt.row_count
   );
-}
-
-export async function verifyHostFingerprintFile(input: {
-  stateRoot: string;
-  configRoot: string;
-  date: string;
-  execution: GuardrailsExecutionIdentity;
-  receipt: PersistedLedgerFile;
-}): Promise<PersistedLedgerFile & { unit_id: string }> {
-  const receipt = PersistedLedgerFileSchema.required({ unit_id: true }).parse(input.receipt);
-  const registrations = await loadGuardrailsDeliveryRegistrations(input.configRoot);
-  const registration = registrations["host-fingerprint"];
-  if (receipt.covers !== input.date) {
-    throw new Error("Host fingerprint receipt covers a different UTC day");
-  }
-  const writer = expectedWriter("host-fingerprint", input.execution);
-  for await (const file of readPrivateRawDay<HostHardwareRow>(
-    input.stateRoot,
-    registration,
-    input.date,
-    HOST_CONTRACT,
-  )) {
-    if (!matchReceipt(receipt, file)) continue;
-    const row = file.rows[0]?.row;
-    if (
-      file.rows.length !== 1
-      || row?.date !== input.date
-      || !isDeepStrictEqual(file.envelope.identity, writer)
-    ) {
-      throw new Error("Host fingerprint Parquet differs from the current execution identity");
-    }
-    return receipt;
-  }
-  throw new Error(`Host fingerprint receipt was not found under ${input.stateRoot}: ${receipt.path}`);
 }
 
 export async function verifyGuardrailsDeliveryFiles(input: {

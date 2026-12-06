@@ -21,7 +21,7 @@ import { loadGuardrailsConfig } from "../src/load-canaries";
 import { loadActiveModelRuntime } from "../src/load-model-runtime";
 import { hasRecordedFingerprintForDay } from "../src/run-canaries";
 import type { RunCanariesResponse } from "../src/run-canaries";
-import { runMachineTelemetry } from "../src/run-machine-telemetry";
+import { runMachineTelemetry } from "@idhazh/host-probes/machine-telemetry";
 import { verifyGuardrailsDeliveryFiles } from "../src/verify-guardrails-outputs";
 import type { GuardrailsExecutionIdentity, GuardrailsMode } from "../src/verify-guardrails-outputs";
 import { guardrailsFailurePolicy, GuardrailsStartupSchema } from "./serve-guardrails-api";

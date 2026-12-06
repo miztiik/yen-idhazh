@@ -9,8 +9,17 @@ separate listener. All callers write to the same
 
 ## Time a task
 
-TypeScript callers use `startTaskTimer` from `@idhazh/task-performance/timer`
-before the work and stop it once upon success, failure, or cancellation.
+TypeScript callers that do not need Host Probes process sampling can use
+`runMachineTelemetry` from `@idhazh/host-probes/machine-telemetry`. It
+supervises `machine:8788`, pins the runner process for the opening Host
+Fingerprint capture, verifies the written fingerprint Parquet before linking
+its `unit_id`, starts `startTaskTimer` immediately around the guarded task,
+and files terminal `success`, `error`, or `cancelled` task performance while
+returning the completed telemetry receipts even when the task fails.
+
+TypeScript callers that manage timing directly use `startTaskTimer` from
+`@idhazh/task-performance/timer` before the work and stop it once upon success,
+failure, or cancellation.
 Elapsed time uses a monotonic clock; the start and end are UTC. No process
 sampling is required. If a caller needs CPU or RAM, start and stop a
 [Host Probes profile](host-probe-api.md) for the actual process doing the work

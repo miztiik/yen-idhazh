@@ -1,14 +1,23 @@
 /** Capture a pinned host fingerprint and record terminal workflow-task performance over machine:8788. */
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { HOST_FINGERPRINT_PRODUCER, writeTraceContext } from "@idhazh/common-contracts";
+import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
+import {
+  HOST_FINGERPRINT_PRODUCER,
+  HOST_HARDWARE_VERSION,
+  HostHardwareRowSchema,
+  writeTraceContext,
+} from "@idhazh/common-contracts";
+import type { HostHardwareRow, WriterIdentity } from "@idhazh/common-contracts";
 import { pinFingerprintTarget, requestFingerprint } from "@idhazh/host-fingerprints/client";
 import {
   loadConfig as loadFingerprintConfig,
   loadSettings as loadFingerprintSettings,
 } from "@idhazh/host-fingerprints/config";
-import { superviseMachineApiTask } from "@idhazh/host-probes/machine-supervisor";
-import type { PersistedLedgerFile } from "@idhazh/ledger-file-writer";
+import { PersistedLedgerFileSchema, readPrivateRawDay } from "@idhazh/ledger-file-writer";
+import type { LedgerRegistration, PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import type { ServerRun } from "@idhazh/serve-pipeline-apis/evidence";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
@@ -17,8 +26,17 @@ import {
   RecordTaskPerformanceResponseSchema,
 } from "@idhazh/task-performance/api";
 import { startTaskTimer } from "@idhazh/task-performance/timer";
-import { verifyHostFingerprintFile } from "./verify-guardrails-outputs";
-import type { GuardrailsExecutionIdentity } from "./verify-guardrails-outputs";
+import { superviseMachineApiTask } from "./supervise-machine-api-task";
+
+export type MachineTelemetryExecution = {
+  run_id: string;
+  attempt: number;
+  pipeline_name: string;
+  task_name: string;
+  shard: number;
+  git_sha: string;
+  job: string | null;
+};
 
 export type FingerprintCaptureStatus = "recorded" | "disabled" | "failed";
 
@@ -30,10 +48,99 @@ export type MachineTelemetryResult<T> = {
   fingerprintStatus: FingerprintCaptureStatus;
 };
 
+const RegistrySchema = z.object({
+  families: z.array(z.object({
+    name: z.string().min(1),
+    lifecycle_status: z.enum(["active", "paused", "retired"]),
+    ledgers: z.array(z.object({
+      name: z.string().min(1),
+      grain: z.string().min(1),
+      prefix: z.array(z.string().min(1)).nullable(),
+    })),
+  })),
+});
+
+const HOST_CONTRACT = { schema: HostHardwareRowSchema, schemaVersion: HOST_HARDWARE_VERSION };
+
+async function loadHostFingerprintRegistration(configRoot: string): Promise<LedgerRegistration> {
+  const raw = JSON.parse(await readFile(join(configRoot, "ledgers.json"), "utf8"));
+  const registry = RegistrySchema.parse(raw);
+  const matches = registry.families.flatMap(family =>
+    family.ledgers
+      .filter(ledger => ledger.name === "host-fingerprint")
+      .map(ledger => ({ ...ledger, family: family.name, lifecycle_status: family.lifecycle_status })),
+  );
+  if (matches.length !== 1) {
+    throw new Error("Expected exactly one registered ledger named host-fingerprint");
+  }
+  const entry = matches[0]!;
+  if (entry.grain !== "raw-and-compact" || !entry.prefix || entry.prefix.length === 0) {
+    throw new Error("Ledger host-fingerprint must be registered as raw-and-compact with a prefix");
+  }
+  return {
+    name: entry.name,
+    family: entry.family,
+    grain: "raw-and-compact",
+    prefix: entry.prefix,
+    lifecycle_status: entry.lifecycle_status,
+  };
+}
+
 function toCheckoutRelativePosix(root: string, target: string): string {
   const resolved = isAbsolute(target) ? resolve(target) : resolve(root, target);
   const rel = relative(resolve(root), resolved).replaceAll("\\", "/");
   return PrivatePathSchema.parse(rel === "" ? "." : rel);
+}
+
+export async function verifyHostFingerprintFile(input: {
+  stateRoot: string;
+  configRoot: string;
+  date: string;
+  execution: MachineTelemetryExecution;
+  receipt: PersistedLedgerFile;
+}): Promise<PersistedLedgerFile & { unit_id: string }> {
+  const receipt = PersistedLedgerFileSchema.required({ unit_id: true }).parse(input.receipt);
+  const registration = await loadHostFingerprintRegistration(input.configRoot);
+  if (receipt.covers !== input.date) {
+    throw new Error("Host fingerprint receipt covers a different UTC day");
+  }
+  const writer: WriterIdentity = {
+    run_id: input.execution.run_id,
+    attempt: input.execution.attempt,
+    job: input.execution.job,
+    pipeline_name: input.execution.pipeline_name,
+    task_name: input.execution.task_name,
+    shard: input.execution.shard,
+    producer: HOST_FINGERPRINT_PRODUCER,
+    git_sha: input.execution.git_sha,
+  };
+  for await (const file of readPrivateRawDay<HostHardwareRow>(
+    input.stateRoot,
+    registration,
+    input.date,
+    HOST_CONTRACT,
+  )) {
+    if (
+      file.receipt.path !== receipt.path
+      || file.receipt.file_id !== receipt.file_id
+      || file.receipt.unit_id !== receipt.unit_id
+      || file.receipt.covers !== receipt.covers
+      || file.receipt.content_sha256 !== receipt.content_sha256
+      || file.receipt.row_count !== receipt.row_count
+    ) {
+      continue;
+    }
+    const row = file.rows[0]?.row;
+    if (
+      file.rows.length !== 1
+      || row?.date !== input.date
+      || !isDeepStrictEqual(file.envelope.identity, writer)
+    ) {
+      throw new Error("Host fingerprint Parquet differs from the current execution identity");
+    }
+    return receipt;
+  }
+  throw new Error(`Host fingerprint receipt was not found under ${input.stateRoot}: ${receipt.path}`);
 }
 
 export async function runMachineTelemetry<T>(input: {
@@ -42,7 +149,7 @@ export async function runMachineTelemetry<T>(input: {
   stateRoot: string;
   date: string;
   run: ServerRun;
-  execution: GuardrailsExecutionIdentity;
+  execution: MachineTelemetryExecution;
   signal?: AbortSignal;
   executeTask: (signal: AbortSignal) => Promise<T>;
 }): Promise<MachineTelemetryResult<T>> {
@@ -134,7 +241,7 @@ export async function runMachineTelemetry<T>(input: {
         } catch (error) {
           fingerprintStatus = "failed";
           console.error(JSON.stringify({
-            event: "model_guardrails_host_fingerprint_failed",
+            event: "machine_telemetry_host_fingerprint_failed",
             run_id: input.execution.run_id,
             task_name: input.execution.task_name,
             reason: error instanceof Error ? error.message : "unknown_error",
@@ -142,7 +249,7 @@ export async function runMachineTelemetry<T>(input: {
         }
       }
 
-      // Time only the guarded API work, excluding listener startup and host fingerprinting.
+      // Time only the guarded task, excluding listener startup and host fingerprinting.
       const stopTimer = startTaskTimer();
       try {
         taskSignal.throwIfAborted();
@@ -193,7 +300,7 @@ export async function runMachineTelemetry<T>(input: {
           performanceFiles = [...recorded.files];
         } catch (error) {
           if (taskError !== undefined) {
-            throw new AggregateError([taskError.cause, error], "Guardrails task and performance recording failed");
+            throw new AggregateError([taskError.cause, error], "Task execution and performance recording failed");
           }
           throw error;
         }

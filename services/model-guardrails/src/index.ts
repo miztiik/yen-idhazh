@@ -9,4 +9,3 @@ export * from "./run-canaries";
 export * from "./judge-canaries";
 export * from "./create-guardrails-app";
 export * from "./verify-guardrails-outputs";
-export * from "./run-machine-telemetry";
