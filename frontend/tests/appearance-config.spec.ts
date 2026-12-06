@@ -54,7 +54,7 @@ test.describe('route-owned console configuration', () => {
 			{ id: 'judge-observations', title: 'Judge: Content Similarity', panels: observations }
 		]);
 		expect(routes.judgement.judged).toEqual(observations);
-		expect(routes.operations.judged).toEqual(['pages-publication', 'live-telemetry', 'council-runs', 'gardener-activity']);
+		expect(routes.operations.judged).toEqual(['pages-publication', 'live-telemetry', 'corpus-harvester', 'council-runs', 'gardener-activity']);
 		const modelPanels = [
 			'model-cards', 'model-throughput', 'item-cost', 'call-ending',
 			'faithfulness',

@@ -11,6 +11,7 @@
 	import GardenerActivity from '$lib/console/operations/GardenerActivity.svelte';
 	import LiveTelemetryPanel from '$lib/console/operations/LiveTelemetryPanel.svelte';
 	import PagesPublicationPanel from '$lib/console/operations/PagesPublicationPanel.svelte';
+	import CorpusRunsPanel from '$lib/console/operations/CorpusRunsPanel.svelte';
 	import { useOperationReads } from '$lib/console/operations/operation-reads.svelte';
 	import { writeInstant } from '$lib/console/operations/gardener-activity';
 	import { operationsBlockRules } from '$lib/console/operations/status-block-rules';
@@ -43,6 +44,7 @@
 	const sourceNotes = $derived([
 		...panelSourceNotes('Pages publication reports', reads.pages.answer, reads.pages.range),
 		...panelSourceNotes('Live telemetry run reports', reads.liveTelemetry.answer, reads.liveTelemetry.range),
+		...panelSourceNotes('Corpus harvest receipts', reads.corpus.answer, reads.corpus.range),
 		...panelSourceNotes(councilSource, reads.council.answer, reads.council.range),
 		...panelSourceNotes(gardenerSource, reads.gardener.answer, reads.gardener.range),
 		...(viewport === null ? [] : datedSourceNotes('staged', 'Verified pack writes', Object.values(reads.tracks)
@@ -68,6 +70,8 @@
 					<LiveTelemetryPanel {viewport} {days} {knobs} {chart} rules={blockRules} reading={reads.liveTelemetry} />
 				{:else if id === 'council-runs'}
 					<CouncilRunsPanel {viewport} {knobs} {chart} reading={reads.council} partial={councilGaps.length > 0} />
+				{:else if id === 'corpus-harvester'}
+					<CorpusRunsPanel {viewport} {days} reading={reads.corpus} confirmed={reads.corpusConfirmed} />
 				{:else if id === 'gardener-activity'}
 					<GardenerActivity {viewport} {days} {knobs} {chart} tracks={reads.tracks} reading={reads.gardener}
 						retryingPacks={reads.retryingPacks} onRetryPacks={reads.retryPacks} />

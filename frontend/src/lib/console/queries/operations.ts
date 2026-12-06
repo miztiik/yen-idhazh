@@ -1,6 +1,15 @@
 /** Read packed and provisional work records before placing them on their UTC event days. */
 import type { PanelQuery } from './window';
 
+export const harvestCorpusRunsQuery = {
+	name: 'harvestCorpusRunsQuery', ledger: 'harvest-corpus-runs',
+	columns: ['date', 'run_id', 'attempt', 'digest_date', 'observed_at_utc', 'trigger', 'status', 'input_coverage',
+		'fault_reason', 'rows_before', 'rows_after', 'new_rows', 'evicted_rows', 'rotation_month', 'capacity_rows',
+		'month_target_rows', 'month_replaced_after', 'observed_items', 'eligible_articles', 'invalid_items',
+		'fetch_failed_items', 'extract_failed_items', 'quality_rejected_items', 'truncated_candidates'],
+	span: 'widest'
+} as const satisfies PanelQuery;
+
 export const councilRunsQuery = {
 	name: 'councilRunsQuery', ledger: 'council-run-records',
 	columns: ['date', 'run_id', 'attempt', 'judge_id', 'started_at', 'evaluation_step', 'work_part_index', 'work_part_count', 'outcome'],

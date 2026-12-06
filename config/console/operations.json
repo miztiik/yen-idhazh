@@ -3,10 +3,10 @@
     {
       "id": "workflow-and-upkeep",
       "title": "",
-      "panels": ["pages-publication", "live-telemetry", "council-runs", "gardener-activity"]
+      "panels": ["pages-publication", "live-telemetry", "corpus-harvester", "council-runs", "gardener-activity"]
     }
   ],
-  "judged": ["pages-publication", "live-telemetry", "council-runs", "gardener-activity"],
+  "judged": ["pages-publication", "live-telemetry", "corpus-harvester", "council-runs", "gardener-activity"],
   "knobs": {
     "status_blocks_box_max_px": 8,
     "status_blocks_box_min_px": 4,

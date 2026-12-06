@@ -17,6 +17,7 @@ from idhazh.contracts.council_run_record import CouncilRunRecord, EvaluationStep
 from idhazh.contracts.eval_row import RENAMED_CELLS, EvalRow
 from idhazh.contracts.file_envelope import FileEnvelope, RowIdentity, WriterIdentity
 from idhazh.contracts.gardener_fault import RecoveryNote
+from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.host_fingerprint import COLUMN_READERS as HOST_READERS
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.item_health import COLUMN_READERS as ITEM_READERS
@@ -87,6 +88,7 @@ EXPECTED_NAMES: Final = {
         "judgeHistoryQuery", "judgeDayQuery", "judgeDrawTrialQuery", "judgePairTrialQuery", "judgeCutoffTrialQuery",
     ),
     "operations": (
+        "harvestCorpusRunsQuery",
         "councilRunsQuery",
         "gardenerWakeQuery",
         "pagesPublicationsQuery",
@@ -97,6 +99,12 @@ EXPECTED_NAMES: Final = {
 
 #: Independent transcription of the panel tables, using the row's declared renames.
 EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
+    "harvestCorpusRunsQuery": (
+        "date", "run_id", "attempt", "digest_date", "observed_at_utc", "trigger", "status", "input_coverage",
+        "fault_reason", "rows_before", "rows_after", "new_rows", "evicted_rows", "rotation_month", "capacity_rows",
+        "month_target_rows", "month_replaced_after", "observed_items", "eligible_articles", "invalid_items",
+        "fetch_failed_items", "extract_failed_items", "quality_rejected_items", "truncated_candidates",
+    ),
     "queueWaitQuery": ("run_id", "item_id", "source_id", "machine_shard", "queue_wait_ms"),
     "runShardsQuery": ("date", "run_id", "shards"),
     "gardenerWakeQuery": (
@@ -314,6 +322,7 @@ def row_columns() -> dict[str, tuple[str, ...]]:
         "gardener": tuple(CollectionPruneRow.model_fields),
         "pages-publications": tuple(PagesPublicationRow.model_fields),
         "live-telemetry-runs": tuple(LiveTelemetryRunRow.model_fields),
+        "harvest-corpus-runs": tuple(HarvestCorpusRun.model_fields),
         "run-shards": tuple(RunShards.model_fields),
         "story-grouping": tuple(StoryGroupingRow.model_fields),
         "selection-runs": tuple(SelectionRunRow.model_fields),
@@ -524,6 +533,7 @@ def test_query_span_and_fetch_predicate_match_the_panel_contracts() -> None:
         "runShardsQuery",
         "platformMixQuery",
         "servingSpeedQuery",
+        "harvestCorpusRunsQuery",
         "councilRunsQuery",
         "gardenerWakeQuery",
         "pagesPublicationsQuery",
