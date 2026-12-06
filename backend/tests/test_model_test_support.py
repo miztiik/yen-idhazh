@@ -25,7 +25,7 @@ from idhazh.llm.server import (
     derive_turn_markers,
     turn_markers_digest,
 )
-from utilities.prove_the_entry import prove_digest_entry
+from utilities import prove_the_entry
 
 pytestmark = pytest.mark.contract
 
@@ -145,8 +145,31 @@ def test_local_endpoint_derives_explicit_markers_and_keeps_reply_order(tmp_path:
         assert endpoint.sent == [messages] * 3
 
 
+@pytest.mark.parametrize("runtime_bound", [True, False])
+def test_runtime_startup_checks_only_the_shared_reply(tmp_path: Path, runtime_bound: bool) -> None:
+    copy_config(tmp_path)
+    config_root = tmp_path / "config"
+    pointer_path = config_root / "idhazh.json"
+    pointer = json.loads(read_text(pointer_path))
+    reply = (
+        json.dumps({"content": json.dumps({"title": "probe"})}).encode()
+        if runtime_bound
+        else (FIXTURES_DIR / "completions" / "ok.json").read_bytes()
+    )
+    with RecordedEndpoint(200, reply) as server:
+        pointer["model_server"]["base_url"] = server.base_url
+        pointer_path.write_text(json.dumps(pointer), encoding="utf-8")
+        args = ["--config-root", str(config_root), "--scope", "runtime"]
+        if runtime_bound:
+            assert prove_the_entry.main(args) == 0
+        else:
+            with pytest.raises(ProbeRefusedError, match="decoder is not held"):
+                prove_the_entry.main(args)
+    assert server.paths == ["/completions"]
+
+
 @pytest.mark.parametrize("chat_bound", [True, False])
-def test_digest_startup_checks_chat_even_when_native_completion_is_bound(
+def test_digest_startup_reuses_the_live_template_and_still_checks_chat(
     chat_bound: bool,
 ) -> None:
     settings = config.load(CONFIG_DIR)
@@ -158,20 +181,24 @@ def test_digest_startup_checks_chat_even_when_native_completion_is_bound(
     settings = dataclasses.replace(
         settings, models=settings.models.model_copy(update={"summarizer": entry}),
     )
-    native = json.dumps({"content": json.dumps({"summary": "probe"})}).encode()
+    runtime = json.dumps({"content": json.dumps({"title": "probe"})}).encode()
+    chart = json.dumps({"content": json.dumps({"summary": "probe"})}).encode()
     chat = json.dumps({"choices": [{
         "finish_reason": "stop",
         "message": {"content": json.dumps({"title": "probe"}) if chat_bound else "unbound"},
     }]}).encode()
-    with RecordedEndpoint(200, native, chat, markers=markers) as server:
+    with RecordedEndpoint(200, runtime, chart, chat, markers=markers) as server:
         if chat_bound:
-            prove_digest_entry(settings, endpoint=server.endpoint)
+            prove_the_entry.prove_model_entry(settings, endpoint=server.endpoint, include_digest=True)
         else:
             with pytest.raises(ProbeRefusedError, match="not held to the schema"):
-                prove_digest_entry(settings, endpoint=server.endpoint)
+                prove_the_entry.prove_model_entry(
+                    settings, endpoint=server.endpoint, include_digest=True
+                )
 
-    assert server.paths == ["/completions", "/v1/chat/completions"]
-    constraint = server.sent[1]["response_format"]["json_schema"]
+    assert server.template_renders == 3  # Plain, reasoning, and history, once for all probes.
+    assert server.paths == ["/completions", "/completions", "/v1/chat/completions"]
+    constraint = server.sent[2]["response_format"]["json_schema"]
     assert constraint["strict"] is True
     assert constraint["schema"]["required"] == ["title"]
-    assert server.sent[1]["reasoning_budget_tokens"] == 0
+    assert server.sent[2]["reasoning_budget_tokens"] == 0

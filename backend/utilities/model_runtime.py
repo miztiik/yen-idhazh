@@ -715,31 +715,20 @@ def stop_pinned_server(pid: int, start_ticks: int) -> None:
         os.close(descriptor)
 
 
-def describe_request(config_root: Path, *, prove_runtime: bool = False) -> None:
+def describe_request(config_root: Path) -> None:
     """Export the validated request declaration for the independent TypeScript callers."""
     from idhazh import config
     from idhazh.contracts.knobs.model_server import resolve_base_url
     from idhazh.llm.server import (
         CHAT_DISABLERS,
         DEFAULT_MAX_TOKENS,
-        prove_the_entry,
         request_timeout_seconds,
-        resolve_endpoint,
         template_kwargs,
         with_sampling,
     )
 
     settings = config.load(config_root)
     entry = settings.models.summarizer
-    if prove_runtime:
-        from idhazh.summarize import output_schema
-
-        prove_the_entry(
-            model=entry,
-            output_schema=output_schema(),
-            endpoint=resolve_endpoint(settings.app.model_server.base_url),
-            timeout=request_timeout_seconds(entry),
-        )
     body: dict[str, object] = {"model": entry.id, "stream": False}
     kwargs = template_kwargs(
         entry.chat_template_kwargs, keyword=entry.thinking_kwarg, thinking=entry.thinks
@@ -785,12 +774,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     verify = rooted("verify-model-files", "Check every declared file against the declared digest.")
     for asset_command in (download, verify):
         asset_command.add_argument("--models-file", help="Explicit path under config/models/.")
-    describe = rooted("describe-request", "Export the selected validated request settings as JSON.")
-    describe.add_argument(
-        "--prove-runtime",
-        action="store_true",
-        help="Require the running model's template and constrained decoder to pass startup checks.",
-    )
+    rooted("describe-request", "Export the selected validated request settings as JSON.")
     start = rooted("start-server", "Start llama-server and prove it survived the start.")
     start.add_argument(
         "--name",
@@ -809,9 +793,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "verify-model-files": lambda: verify_model_files(
             args.config_root, models_file=args.models_file,
         ),
-        "describe-request": lambda: describe_request(
-            args.config_root, prove_runtime=args.prove_runtime
-        ),
+        "describe-request": lambda: describe_request(args.config_root),
         "start-server": lambda: start_server(
             args.config_root, args.name, observe_serving=args.observe_serving
         ),
