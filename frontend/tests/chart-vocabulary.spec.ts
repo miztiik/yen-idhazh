@@ -7,7 +7,7 @@ import ts from 'typescript';
 
 import { AXIS_LABEL_GAP_PX, AXIS_LABEL_PX, frame } from '../src/lib/charts/frame';
 import { UNRECORDED_STOP } from '../src/lib/charts/machine-colour';
-import { readoutOf } from '../src/lib/charts/readout';
+import { factsOf, readoutOf } from '../src/lib/charts/readout';
 import { type SeriesInput } from '../src/lib/charts/d3/dateSeries';
 import { emptyState } from '../src/lib/charts/d3/empty';
 import { type FlowStageInput } from '../src/lib/charts/d3/flow';
@@ -20,6 +20,7 @@ import { partsOfOne } from '../src/lib/charts/d3/partsOfOne';
 import { rankedList } from '../src/lib/charts/d3/rankedList';
 import { bandScale, linearScale, timeScale } from '../src/lib/charts/d3/scale';
 import { tileStrip } from '../src/lib/charts/d3/tileStrip';
+import { timingBubbles, timingDateStrips } from '../src/lib/charts/d3/timingBubbles';
 import { runSeries, type RunSeriesOptions } from '../src/lib/charts/d3/runSeries';
 import { PALETTE } from '../src/lib/charts/theme';
 import { CHART_VOCABULARY_PAGE } from '../scripts/doc-test-inputs';
@@ -375,6 +376,32 @@ test.describe('documented chart modules', () => {
 		);
 		expect(missing, 'named on the vocabulary page as what draws a type, and not there').toEqual([]);
 	});
+});
+
+test('timing bubbles keep exact comparisons when colour saturates and distinguish absent readings', () => {
+	const dates = Array.from({ length: 5 }, (_, index) => ({
+		date: `2026-11-2${index}`, label: `${20 + index} Nov`, settingsChange: false
+	}));
+	const changes = [-0.25, 1, 0, null, null];
+	const drawing = timingBubbles(dates, [{ label: '101-160', cells: changes.map((change, index) => ({
+		measured: index < 4, change,
+		facts: factsOf(dates[index].date, [{ label: 'Difference', value: change, format: (value) => `${value * 100}%` }], 'Not measured')
+	})) }], 0.25)!;
+	const [faster, slower, typical, thin, missing] = drawing.rows[0].marks;
+	expect(faster).toMatchObject({ state: 'faster', diameterShare: 0.5, colourShare: 1 });
+	expect(slower).toMatchObject({ state: 'slower', diameterShare: 1, colourShare: 1 });
+	expect(drawing.records[1].facts[0].value).toBe('100%');
+	expect([typical.state, thin.state, missing.state]).toEqual(['typical', 'uncompared', 'missing']);
+});
+
+test('timing date strips keep all dates in order when the plot narrows', () => {
+	const label = 64, day = 44;
+	const wide = timingDateStrips(14, 700, label, day);
+	const phone = timingDateStrips(14, 324, label, day);
+	expect(wide).toHaveLength(1);
+	expect(phone.length).toBeGreaterThan(1);
+	expect(phone.flat()).toEqual(wide[0]);
+	expect(phone.every((strip) => label + strip.length * day <= 324)).toBe(true);
 });
 
 test.describe('the house style', () => {

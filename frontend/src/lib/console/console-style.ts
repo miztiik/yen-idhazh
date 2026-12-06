@@ -33,6 +33,10 @@ export interface ConsoleColors {
 	chart_run_share: string;
 	chart_run_warning: string;
 	chart_parked_wait: string;
+	chart_hardware_read: string;
+	chart_hardware_written: string;
+	chart_timing_faster: string;
+	chart_timing_slower: string;
 	chart_context_used: string;
 	chart_context_room: string;
 	chart_context_limit: string;
@@ -137,6 +141,8 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			chart_failure_fetch: '#00758f', chart_failure_extract: '#527b08',
 			chart_run_failed: '#cd4b59', chart_run_share: '#193b66', chart_run_warning: '#c48349',
 			chart_parked_wait: '#a64f2a',
+			chart_hardware_read: '#23804a', chart_hardware_written: '#9f1853',
+			chart_timing_faster: '#25864e', chart_timing_slower: '#e0523a',
 			chart_context_used: '#23804a', chart_context_room: '#c6530a', chart_context_limit: '#c33442',
 			judge_draw_lower: '#267d75', judge_draw_middle: '#777fad', judge_draw_upper: '#c35088',
 			judge_unclear: '#e8ce24', judge_split: '#78cbee',
@@ -155,6 +161,8 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			chart_failure_fetch: '#48cae6', chart_failure_extract: '#b6de4f',
 			chart_run_failed: '#e9697c', chart_run_share: '#daebff', chart_run_warning: '#e5b77f',
 			chart_parked_wait: '#f3a579',
+			chart_hardware_read: '#54cf83', chart_hardware_written: '#ff7eb6',
+			chart_timing_faster: '#64cc88', chart_timing_slower: '#e0523a',
 			chart_context_used: '#54cf83', chart_context_room: '#ff9a48', chart_context_limit: '#fa6f7a',
 			judge_draw_lower: '#5cc3b3', judge_draw_middle: '#8b97c9', judge_draw_upper: '#e986b8',
 			judge_unclear: '#ffe252', judge_split: '#78cbee',
