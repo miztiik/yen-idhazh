@@ -25,7 +25,7 @@ nightly with a cross-family council judge.
                     v
   2. JUDGE - llm-council.yml tenant `model-guardrails-judge` (nightly 22:00 UTC)
      Council: POST /api/2026-12-06/judge-prepared-model-canary-shard, then Council collection
-     Standalone: POST /api/2026-12-05/judge-model-canaries, then standardized delivery
+     Standalone: POST /api/2026-12-06/judge-model-canaries, then standardized delivery
      config/judges/model-guardrails-judge.json (`gemma-4-12b-it-qat-ud-q4-k-xl.json`, thinking off)
      - run the configured known-answer self-checks (`model-guardrails-self-checks.json`) first
      - re-fence candidate output via `untrusted_block()` + trailing re-ask
@@ -116,14 +116,23 @@ JSON object, then uses only the rows assigned to that shard. The worker keeps
 the raw prompt turn markers and native model controls selected for Council.
 It writes only the admitted verdict slot as compact ASCII JSON lines, retaining
 each source canary run ID. Only Council collection settles and publishes those
-verdicts. The standalone workflow still selects its own day and writes its
-own scratch Parquet.
+verdicts.
 
 Both paths read the judge declaration at
 `config/judges/model-guardrails-judge.json`. It selects
 `models/gemma-4-12b-it-qat-ud-q4-k-xl.json`, zero sampling temperature,
 thinking disabled, the 4,096-token context override, and no RAM prompt-cache
 storage.
+
+The standalone API reads the requested day's committed ledger and handoff, but
+only grades source rows whose `run_id` matches the request `run_id`. It writes
+verdicts to scratch Parquet. Existing verdicts still suppress rejudging by
+`(date, canary_run_id, canary_id)` across attempts. If no matching rows are
+pending, the API returns `no_unjudged_runs` without model calls.
+
+The standalone judge table shows `Canary ID` (`canary_id`), `Canary Run ID`
+(`canary_run_id`, the source batch), and `Judge Run ID` (`run_id`, the
+execution that wrote the verdict).
 
 Before grading any live `canary-runs` row, the shard grades every known-answer
 example in `config/judges/model-guardrails-self-checks.json`. The suite covers

@@ -237,20 +237,21 @@ Table H - Model-guardrails operations
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
 | H1 | POST | `/api/2026-12-05/run-model-canaries` | Run committed polluted-input canaries against local `llama-server` and persist raw `canary-runs` Parquet output. |
-| H2 | POST | `/api/2026-12-05/judge-model-canaries` | Run the configured known-answer self-checks and grade a ledger day into standalone `canary-verdicts` output. |
+| H2 | POST | `/api/2026-12-06/judge-model-canaries` | Run the configured known-answer self-checks and grade only pending canaries from the requested `run_id` into standalone `canary-verdicts` output. |
 | H3 | GET | `/api/2026-12-05/get-model-guardrails-health` | Read configured canary suite version, count, and ledger status without starting a model call. |
 | H4 | POST | `/api/2026-12-06/judge-prepared-model-canary-shard` | Judge one verified Council slice and return its outcome and measured verdict bytes without publishing. |
 
-Prepared mode mounts H3 and H4, not the standalone day writers. H4 accepts
+Prepared mode mounts H3 and H4, not the standalone writers. H4 accepts
 only the admitted run, attempt, revision, judge, UTC day, shard index/width and
 preparation receipt hash. An optional `remaining_ms` can shorten the private
 deadline. The response echoes the cell, reports calibration and model costs,
 and describes at most one verdict file by size and digest; it does not return
 or accept filesystem paths. A child accepts at most one scoring request.
 
-Unknown, trailing-slash, and retired `/api/2026-12-05/persist-data` and
-`/api/2026-12-05/get-data-delivery-health` paths return HTTP 404 without
-redirects. Wrong methods return HTTP 405 with `Allow`. Canary inputs live in
+Unknown, trailing-slash, and retired paths return HTTP 404 without redirects.
+The retired paths are `/api/2026-12-05/judge-model-canaries`,
+`/api/2026-12-05/persist-data`, and `/api/2026-12-05/get-data-delivery-health`.
+Wrong methods return HTTP 405 with `Allow`. Canary inputs live in
 `config/model-guardrails-canaries.json`; listener host and port (`127.0.0.1:8791`)
 live in `config/hono-server.json`. See
 [model-guardrails-canaries.md](../architecture/summarize/model-guardrails-canaries.md).

@@ -1,4 +1,4 @@
-/** Grade unjudged canary-runs rows via the configured cross-family judge model and persist canary-verdicts. */
+/** Grade unjudged canary rows for the requested source run and persist canary-verdicts. */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
@@ -301,6 +301,7 @@ export async function executeJudgeCanaries(input: {
       CanaryRunRowContract,
     )) {
       for (const item of file.rows) {
+        if (item.row.run_id !== req.run_id) continue;
         const key = `${item.row.date}|${item.row.run_id}|${item.row.canary_id}`;
         if (!runsByKey.has(key)) runsByKey.set(key, item.row);
       }

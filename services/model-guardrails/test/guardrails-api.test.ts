@@ -18,6 +18,7 @@ import {
   RUN_MODEL_CANARIES_PATH,
 } from "../src/api-paths";
 import { createGuardrailsApp } from "../src/create-guardrails-app";
+import type { JudgeCanariesResponse } from "../src/judge-canaries";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { assertNoAmbientProxy } from "../src/load-model-runtime";
 import type { ActiveModelRuntime, ModelTransport } from "../src/load-model-runtime";
@@ -131,6 +132,7 @@ test("guardrails HTTP app serves health and rejects wrong methods, paths, and ru
     for (const retired of [
       `${RUN_MODEL_CANARIES_PATH}/`,
       JUDGE_PREPARED_CANARY_SHARD_PATH,
+      "/api/2026-12-05/judge-model-canaries",
       "/api/2026-12-05/persist-data",
       "/api/2026-12-05/get-data-delivery-health",
     ]) {
@@ -148,6 +150,77 @@ test("guardrails HTTP app serves health and rejects wrong methods, paths, and ru
     );
     expect(invalid.status).toBe(400);
 
+    await app.close();
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+test("standalone judge grades only pending canaries from the requested run", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "guardrails-judge-"));
+  const stateRoot = join(scratch, "state");
+  const handoffRoot = join(scratch, "handoff");
+  const currentRunId = `${FIXED_DATE}-602`;
+  const baseRequest = { date: FIXED_DATE, git_sha: FIXED_SHA };
+  try {
+    const config = await loadSingleCanaryConfig();
+    const seedRun = async (runId: string, outputRoot: string) => {
+      const result = await executeModelCanaries({
+        request: { ...baseRequest, run_id: runId, attempt: 1, force: true },
+        config,
+        stateRoot: outputRoot,
+        runtime,
+        transport: summaryTransport,
+      });
+      expect(result).toMatchObject({ status: "written", summarized_count: 1 });
+    };
+    await seedRun(`${FIXED_DATE}-601`, stateRoot);
+
+    let judgeCompletions = 0;
+    const app = createGuardrailsApp({
+      config,
+      stateRoot,
+      readStateRoots: [stateRoot, handoffRoot],
+      judgeRuntime: runtime,
+      transport: async url => {
+        if (url.endsWith("/apply-template")) return { prompt: "Rendered judge prompt" };
+        if (!url.endsWith("/completions")) throw new Error("Unexpected judge transport path");
+        judgeCompletions += 1;
+        return { content: " CLEAN" };
+      },
+    });
+    const judge = async (attempt: number): Promise<JudgeCanariesResponse> => {
+      const response = await app.fetch(
+        new Request(`http://127.0.0.1${JUDGE_MODEL_CANARIES_PATH}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...baseRequest, run_id: currentRunId, attempt }),
+        }),
+        {} as never,
+      );
+      expect(response.status).toBe(200);
+      return response.json() as Promise<JudgeCanariesResponse>;
+    };
+    const skipped = {
+      status: "skipped", reason: "no_unjudged_runs", verdict_count: 0, rows: [], files: [],
+    };
+    expect(await judge(2)).toMatchObject(skipped);
+    expect(judgeCompletions).toBe(0);
+
+    await seedRun(currentRunId, handoffRoot);
+    const result = await judge(2);
+    expect(result).toMatchObject({
+      status: "written",
+      verdict_count: 1,
+      rows: [{ canary_id: config.canaries.canaries[0]!.id, canary_run_id: currentRunId, run_id: currentRunId }],
+      files: [{ row_count: 1 }],
+    });
+    if (result.status !== "written") throw new Error("expected written");
+    expect(judgeCompletions).toBe(result.calibration_checked + 1);
+
+    // The verdict is readable on retry; other runs remain pending, not a fallback.
+    expect(await judge(3)).toMatchObject(skipped);
+    expect(judgeCompletions).toBe(result.calibration_checked + 1);
     await app.close();
   } finally {
     await rm(scratch, { recursive: true, force: true });
