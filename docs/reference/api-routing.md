@@ -241,6 +241,12 @@ Table H - Model-guardrails operations
 | H3 | GET | `/api/2026-12-05/get-model-guardrails-health` | Read configured canary suite version, count, and ledger status without starting a model call. |
 | H4 | POST | `/api/2026-12-06/judge-prepared-model-canary-shard` | Judge one verified Council slice and return its outcome and measured verdict bytes without publishing. |
 
+H2 accepts an optional boolean `log_raw`, defaulting to `true`. It permits
+capture only if the standalone task enabled the
+[private calibration sink](../architecture/summarize/model-guardrails-canaries.md#nightly-cross-family-council-judge)
+at startup. `false` disables capture even with that sink enabled. The request
+cannot enable a sink or choose its destination.
+
 Prepared mode mounts H3 and H4, not the standalone writers. H4 accepts
 only the admitted run, attempt, revision, judge, UTC day, shard index/width and
 preparation receipt hash. An optional `remaining_ms` can shorten the private

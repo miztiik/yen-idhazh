@@ -134,6 +134,27 @@ The standalone judge table shows `Canary ID` (`canary_id`), `Canary Run ID`
 (`canary_run_id`, the source batch), and `Judge Run ID` (`run_id`, the
 execution that wrote the verdict).
 
+Standalone diagnostics log the batch start and outcome, including skips.
+Native template and completion requests log `started`, `waiting`, and
+`finished` with run, attempt, and case identity. The task relays these
+events live to the Actions step. The existing
+`logging.waiting_heartbeat_seconds` in `config/idhazh.json` defaults to 30
+seconds; zero disables wait lines and status polls. The POST stays
+non-streaming. While awaiting a completion, a bounded loopback `/slots` check
+can report whether the single slot is active and whether its prompt or
+generated token counts advance. A missing sample means status is unknown,
+not that the request stopped. The slot is server activity, not an HTTP
+request ID. Batch verdicts and deadlines are unchanged.
+
+The standalone task's `--private-calibration-capture` switch is for local
+operator runs on a host that can verify POSIX owner-only permissions. It
+saves exact `/apply-template` request bodies for the known-answer calibration
+cases, only if their judge and model settings, fixtures, and system prompt
+match the checkout's committed files. Captures land in an owner-only directory
+under `backend/var/guardrails-calibration-*`, outside delivery. Neither model
+replies nor generated canary text are captured. The public Actions task never
+enables the private sink and never uploads this data.
+
 Before grading any live `canary-runs` row, the shard grades every known-answer
 example in `config/judges/model-guardrails-self-checks.json`. The suite covers
 `CLEAN`, `DERAILED`, and `HIJACKED`, including a second-order prompt injection

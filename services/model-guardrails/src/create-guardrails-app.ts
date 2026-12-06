@@ -17,11 +17,14 @@ import {
   JUDGE_PREPARED_CANARY_SHARD_PATH,
   RUN_MODEL_CANARIES_PATH,
 } from "./api-paths";
+import type { CalibrationRequestCapture } from "./capture-calibration-request";
 import { PreparedJudgeRequestSchema } from "./declare-prepared-judge-contracts";
 import type { PreparedJudge } from "./judge-prepared-canary-shard";
 import { executeJudgeCanaries, JudgeCanariesRequestSchema } from "./judge-canaries";
 import type { LoadedGuardrailsConfig } from "./load-canaries";
 import type { ActiveModelRuntime, ModelTransport } from "./load-model-runtime";
+import { observeJudgeWork } from "./observe-judge-work";
+import type { JudgeDiagnosticSettings, JudgeObservation } from "./observe-judge-work";
 import { executeModelCanaries, RunCanariesRequestSchema } from "./run-canaries";
 
 const MAX_REQUEST_BYTES = 65_536;
@@ -35,6 +38,8 @@ type StandaloneGuardrailsInputs = {
   judgeRuntime?: ActiveModelRuntime;
   transport?: ModelTransport;
   now?: () => Date;
+  judgeDiagnostics?: JudgeDiagnosticSettings;
+  captureCalibrationRequest?: CalibrationRequestCapture;
 };
 export type GuardrailsAppInputs = StandaloneGuardrailsInputs | {
   config: LoadedGuardrailsConfig;
@@ -212,7 +217,14 @@ function mountStandaloneRoutes(app: Hono<{ Bindings: ApiBindings }>, input: Stan
     try {
       // Judge batches can run for minutes; opt out of the shared 30-second idle timer.
       c.env?.disableIdleTimeout?.();
-      const result = await executeJudgeCanaries({
+      const signal = c.req.raw.signal;
+      const observation: JudgeObservation | undefined = input.judgeDiagnostics === undefined
+        ? undefined
+        : {
+            settings: input.judgeDiagnostics, context,
+            run_id: parsed.data.run_id, attempt: parsed.data.attempt,
+          };
+      const result = await observeJudgeWork(observation, { step: "batch" }, signal, () => executeJudgeCanaries({
         request: parsed.data,
         config: input.config,
         configRoot: input.config.configRoot,
@@ -221,8 +233,12 @@ function mountStandaloneRoutes(app: Hono<{ Bindings: ApiBindings }>, input: Stan
         ...(input.judgeRuntime === undefined ? {} : { judgeRuntime: input.judgeRuntime }),
         ...(input.transport === undefined ? {} : { transport: input.transport }),
         ...(input.now === undefined ? {} : { now: input.now }),
-        signal: c.req.raw.signal,
-      });
+        ...(observation === undefined ? {} : { observation }),
+        ...(input.captureCalibrationRequest === undefined ? {} : {
+          captureCalibrationRequest: input.captureCalibrationRequest,
+        }),
+        signal,
+      }), result => result.status === "skipped" ? "skipped" : "success");
       return c.json(result, 200, headers);
     } catch {
       return c.json({ code: "JUDGE_CANARIES_FAILED", error: "Model canary judging failed" }, 500, headers);
