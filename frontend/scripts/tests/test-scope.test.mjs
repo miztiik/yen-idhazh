@@ -69,6 +69,14 @@ test('Summaries modules and native private fixtures select console consumers wit
 	assert.equal(groupForSpec('frontend/tests/console-model-instruments.spec.ts'), 'logic');
 	assert.equal(groupForSpec('frontend/tests/console-model-window.spec.ts'), undefined);
 });
+test('the article illustrator and its prompt profiles select the native gate', () => {
+	for (const path of ['tools/article-illustrator/run.ts', 'config/article-illustrator/prompts/line-art.txt']) {
+		const answer = ciAnswer([path]);
+		assert.equal(answer.code, true);
+		assert.equal(answer.bun, true);
+	}
+});
+
 function tmpdir() {
 	const path = resolve(FRONTEND, '../backend/var/checks/scope-tests');
 	mkdirSync(path, { recursive: true });

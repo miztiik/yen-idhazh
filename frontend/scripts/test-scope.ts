@@ -39,8 +39,8 @@ export type CiAnswer = {
 const BUN_TEST_INPUTS = [
 	/^(?:packages|config|tests\/fixtures|backend\/idhazh\/contracts)\//,
 	/^services\/(?:data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|serve-pipeline-apis|summary-generator|top-stories)\//,
-	/^tools\/(?:council-caller|summary-generator-caller)\//,
-	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|feed-ingest-plan-test|llm-council|yen-ai-pipeline)\.yml$)/,
+	/^tools\/(?:article-illustrator|council-caller|summary-generator-caller)\//,
+	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|article-illustrator|feed-ingest-plan-test|llm-council|yen-ai-pipeline)\.yml$)/,
 	/^(?:full-ci-run|unresolved-change-base)$/
 ];
 
