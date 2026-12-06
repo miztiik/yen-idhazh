@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Fit a day-and-word-band bubble chart without moving dates to the vertical axis. */
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
-	import { AXIS_LABEL_GAP_PX, labelWidth, observeWidth } from '../frame';
+	import { AXIS_LABEL_GAP_PX, labelWidth, MAX_GUTTER_SHARE, observeWidth } from '../frame';
 	import { useChartLabels } from '../label-context';
 	import { markReadout } from '../readout';
 	import { timingDateStrips, type timingBubbles } from './timingBubbles';
@@ -18,17 +18,15 @@
 	const chartLabels = useChartLabels();
 	let width = $state(0);
 	let controlWidth = $state(0);
+	let measuredBand = $state(0);
 	let picked = $state<number | null>(null);
 	const at = $derived(picked ?? drawing.dates.length - 1);
 	const measuredLabel = (text: string) => labelWidth(text, chartLabels()) + AXIS_LABEL_GAP_PX;
-	const bandWidth = $derived(Math.min(width / 2, Math.ceil(Math.max(
-		...drawing.rows.map(({ label }) => measuredLabel(label)),
-		measuredLabel('UTC day'), measuredLabel('Words')
-	))));
+	const bandWidth = $derived(Math.min(width * MAX_GUTTER_SHARE, Math.ceil(measuredBand)));
 	const dayWidth = $derived(Math.max(controlWidth, Math.ceil(Math.max(
 		...drawing.dates.map(({ label }) => measuredLabel(label))
 	))));
-	const strips = $derived(width > 0 && controlWidth > 0
+	const strips = $derived(width > 0 && controlWidth > 0 && measuredBand > 0
 		? timingDateStrips(drawing.dates.length, Math.floor(width), bandWidth, dayWidth) : []);
 </script>
 
@@ -39,6 +37,10 @@
 <div class="timing-drawing" use:observeWidth={(value) => (width = value)}
 	data-readout-records={drawing.records.length}>
 	<span class="control-width" aria-hidden="true" use:observeWidth={(value) => (controlWidth = value)}></span>
+	<div class="band-measure" aria-hidden="true" use:observeWidth={(value) => (measuredBand = value)}>
+		<span>Words</span><span>UTC day</span>
+		{#each drawing.rows as row (row.label)}<span>{row.label}</span>{/each}
+	</div>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex (One keyboard stop for all chronological strips.) -->
 	<div class="timing-plot" role="region" aria-label={label} tabindex="0"
 		data-chart-type="timingBubbles" data-chart-name={name}
@@ -100,20 +102,30 @@
 		inline-size: var(--console-control-min-height);
 		visibility: hidden;
 	}
+	.band-measure {
+		position: absolute;
+		visibility: hidden;
+		display: grid;
+		inline-size: max-content;
+		padding-inline-end: var(--space-2);
+		white-space: nowrap;
+	}
 	.timing-plot:focus-visible { outline: var(--console-chart-line-width) solid var(--color-focus); }
 	.timing-plot table {
 		inline-size: 100%;
 		table-layout: fixed;
 		border-collapse: separate;
 		border-spacing: 0;
-		font-variant-numeric: tabular-nums;
 	}
 	table + table { border-block-start: 1px solid var(--color-rule); margin-block-start: var(--space-3); }
 	.timing-plot :is(th, td) { padding: 0; text-align: center; overflow-wrap: anywhere; }
-	.timing-plot th {
+	.timing-plot th, .band-measure {
+		font-family: var(--font-data);
+		font-variant-numeric: tabular-nums;
 		font-size: var(--console-small-size);
 		line-height: var(--console-small-leading);
 		font-weight: var(--console-small-weight);
+		letter-spacing: var(--console-small-tracking);
 		color: var(--color-text-secondary);
 	}
 	.timing-plot thead th { padding-block: var(--space-1); }
