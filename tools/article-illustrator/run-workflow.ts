@@ -1,5 +1,5 @@
 /** Dispatch the finite prepare, worker and report operations for the manual image workflow. */
-import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { collectPairs, compareBatch } from "./compare-batch";
