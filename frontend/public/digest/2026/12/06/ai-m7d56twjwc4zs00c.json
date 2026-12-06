@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Configuration Tier",
+    "y": "Price"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "ai-m7d56twjwc4zs00c",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$2,600-and-up base model","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$3,700 version with 32 GB RAM and a 6144-core GPU","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Up to $5,900 max price","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-38-44","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "2600"},
+    {"derived": null,"element_id": "quantity-2143-2149","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "3700"},
+    {"derived": null,"element_id": "quantity-1035-1041","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "5900"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Surface Laptop Ultra Price Tiers by Configuration",
+  "type": "bar",
+  "version": "2026-11-25"
+}
