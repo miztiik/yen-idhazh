@@ -21,7 +21,7 @@ import {
 import { createGuardrailsApp } from "../src/create-guardrails-app";
 import { readJudgeProgress } from "../src/declare-judge-progress";
 import type { JudgeProgressEvent } from "../src/declare-judge-progress";
-import type { JudgeCanariesResponse } from "../src/judge-canaries";
+import type { JudgeCanariesResponse } from "../src/declare-judge-api";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { assertNoAmbientProxy } from "../src/load-model-runtime";
 import type { ActiveModelRuntime, ModelTransport } from "../src/load-model-runtime";
@@ -137,6 +137,7 @@ test("guardrails HTTP app serves health and rejects wrong methods, paths, and ru
       `${RUN_MODEL_CANARIES_PATH}/`,
       JUDGE_PREPARED_CANARY_SHARD_PATH,
       "/api/2026-12-05/judge-model-canaries",
+      "/api/2026-12-06/judge-model-canaries",
       "/api/2026-12-05/persist-data",
       "/api/2026-12-05/get-data-delivery-health",
     ]) {
@@ -154,21 +155,28 @@ test("guardrails HTTP app serves health and rejects wrong methods, paths, and ru
     );
     expect(invalid.status).toBe(400);
 
+    const retiredFlag = await app.fetch(
+      new Request(`http://127.0.0.1${JUDGE_MODEL_CANARIES_PATH}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: FIXED_DATE, git_sha: FIXED_SHA, run_id: `${FIXED_DATE}-602`, attempt: 1, log_raw: true }),
+      }),
+      {} as never,
+    );
+    expect(retiredFlag.status).toBe(400);
+
     await app.close();
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
 });
 
-test("standalone judge grades only the requested run and relays safe progress before it finishes", async () => {
+test("standalone judge logs input, live progress, and output only for the requested run", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "guardrails-judge-"));
   const stateRoot = join(scratch, "state");
   const handoffRoot = join(scratch, "handoff");
   const currentRunId = `${FIXED_DATE}-602`;
-  const optedOutRunId = `${FIXED_DATE}-603`;
   const baseRequest = { date: FIXED_DATE, git_sha: FIXED_SHA };
   const context = createRootContext();
-  const captured: string[] = [];
   const events: JudgeProgressEvent[] = [];
   const heartbeatMs = 20;
   const debugText = "untrusted model debug content";
@@ -221,22 +229,20 @@ test("standalone judge grades only the requested run and relays safe progress be
           }]);
         },
       },
-      captureCalibrationRequest: async () => async body => { captured.push(body); },
-      transport: async (url, body, _timeoutMs, _signal, captureRequest) => {
-        if (captureRequest) await captureRequest(JSON.stringify(body));
+      transport: async url => {
         if (url.endsWith("/apply-template")) return { prompt: debugText };
         if (!url.endsWith("/completions")) throw new Error("Unexpected judge transport path");
         judgeCompletions += 1;
         if (judgeCompletions === 1) await held;
-        return { content: " CLEAN" };
+        return { content: judgeCompletions === 2 ? debugText : " CLEAN", prompt: debugText };
       },
     });
-    const judge = async (attempt: number, runId = currentRunId, logRaw?: boolean): Promise<JudgeCanariesResponse> => {
+    const judge = async (attempt: number): Promise<JudgeCanariesResponse> => {
       const response = await app.fetch(
         new Request(`http://127.0.0.1${JUDGE_MODEL_CANARIES_PATH}`, {
           method: "POST",
           headers: { "Content-Type": "application/json", ...writeTraceContext(context) },
-          body: JSON.stringify({ ...baseRequest, run_id: runId, attempt, log_raw: logRaw }),
+          body: JSON.stringify({ ...baseRequest, run_id: currentRunId, attempt }),
         }),
         {} as never,
       );
@@ -261,6 +267,8 @@ test("standalone judge grades only the requested run and relays safe progress be
     const live = await readFile(join(scratch, relay.filename), "utf8");
     expect(live).toContain('"phase":"waiting"');
     expect(live).not.toContain(debugText);
+    expect(events.find(event => event.data.step === "batch" && event.data.phase === "started")?.data.input)
+      .toEqual({ ...baseRequest, run_id: currentRunId, attempt: 2, pipeline_name: "model-guardrails" });
     const firstCompletion = events.find(event => event.data.step === "completions");
     const nativeProgress = () => events.filter(event => event.traceparent === firstCompletion?.traceparent);
     expect(nativeProgress().slice(0, 3).map(event => event.data.phase)).toEqual(["started", "waiting", "waiting"]);
@@ -278,15 +286,21 @@ test("standalone judge grades only the requested run and relays safe progress be
     expect(judgeCompletions).toBe(result.calibration_checked + 1);
     expect(nativeProgress().at(-1)?.data).toMatchObject({ phase: "finished", outcome: "success" });
     expect(nativeProgress().filter(event => event.data.phase === "finished")).toHaveLength(1);
-    expect(captured).toHaveLength(result.calibration_checked);
-    expect(captured.every(body => body.includes('"messages"') && !body.includes(debugText))).toBe(true);
+    expect(nativeProgress()[0]?.data.input).toMatchObject({ model: runtime.modelId, stream: false });
+    expect(nativeProgress().at(-1)?.data.output).toEqual({ content: " CLEAN", reasoning_present: false });
+    const log = (await readFile(join(scratch, relay.filename), "utf8"))
+      .trimEnd().split("\n").map(line => JSON.parse(line));
+    expect(log).toContainEqual(expect.objectContaining({
+      data: expect.objectContaining({ step: "batch", phase: "finished", output: result }),
+    }));
+    expect(log).toContainEqual(expect.objectContaining({
+      data: expect.objectContaining({ step: "completions", phase: "finished", output: { content: null, reasoning_present: false } }),
+    }));
+    expect(JSON.stringify(log)).not.toContain(debugText);
 
     // The verdict is readable on retry; other runs remain pending, not a fallback.
     expect(await judge(3)).toMatchObject(skipped);
     expect(judgeCompletions).toBe(result.calibration_checked + 1);
-    await seedRun(optedOutRunId, handoffRoot);
-    expect(await judge(1, optedOutRunId, false)).toMatchObject({ status: "written" });
-    expect(captured).toHaveLength(result.calibration_checked);
     await app.close();
   } finally {
     releaseCompletion();

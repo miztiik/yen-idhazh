@@ -186,3 +186,10 @@ jobs:
           PIPELINE_NAME: model-guardrails
           INCOMING_STATE_ROOT: backend/var/model-guardrails-judge/incoming
         run: bun run services/model-guardrails/scripts/run-model-guardrails.ts --mode=judge
+
+      - name: Upload judge task log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: model-guardrails-judge-log-${{ github.run_id }}-${{ github.run_attempt }}
+          path: backend/var/model-guardrails-judge/hono-server_guardrails_*_${{ github.run_id }}_${{ github.run_attempt }}.log

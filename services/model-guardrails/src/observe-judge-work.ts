@@ -41,7 +41,12 @@ export async function observeJudgeWork<T>(
   work: JudgeWork,
   signal: AbortSignal | undefined,
   execute: () => Promise<T>,
-  onSuccess: (result: T) => "success" | "skipped" = () => "success",
+  exchange: {
+    input?: JudgeProgress["input"];
+    output?: (result: T) => JudgeProgress["output"];
+    failedOutput?: JudgeProgress["output"];
+    onSuccess?: (result: T) => "success" | "skipped";
+  } = {},
 ): Promise<T> {
   if (!observation) return execute();
   const { context: batchContext, run_id, attempt, settings } = observation;
@@ -52,15 +57,17 @@ export async function observeJudgeWork<T>(
     phase: JudgeProgress["phase"],
     outcome: JudgeProgress["outcome"] = null,
     slot: JudgeProgress["model_slot"] = null,
+    payload: Pick<JudgeProgress, "input" | "output"> = {},
   ) {
     emit(createJudgeProgress(context, {
       run_id, attempt, step: work.step,
       case: work.step === "batch" ? null : work.case, phase, outcome,
       elapsed_ms: Math.round(performance.now() - started), model_slot: slot,
+      ...payload,
     }));
   }
 
-  record("started");
+  record("started", null, null, exchange.input === undefined ? {} : { input: exchange.input });
   const ended = new AbortController();
   const probeSignal = signal ? AbortSignal.any([signal, ended.signal]) : ended.signal;
   let sampling = false;
@@ -77,9 +84,11 @@ export async function observeJudgeWork<T>(
     }
   }, heartbeatMs) : undefined;
   let outcome: JudgeProgress["outcome"] = "failed";
+  let output = exchange.failedOutput;
   try {
     const result = await execute();
-    outcome = onSuccess(result);
+    output = exchange.output?.(result);
+    outcome = exchange.onSuccess?.(result) ?? "success";
     return result;
   } catch (error) {
     if (signal?.aborted) outcome = "cancelled";
@@ -88,6 +97,6 @@ export async function observeJudgeWork<T>(
   } finally {
     clearInterval(timer);
     ended.abort();
-    record("finished", outcome);
+    record("finished", outcome, null, output === undefined ? {} : { output });
   }
 }

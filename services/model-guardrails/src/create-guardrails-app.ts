@@ -17,10 +17,10 @@ import {
   JUDGE_PREPARED_CANARY_SHARD_PATH,
   RUN_MODEL_CANARIES_PATH,
 } from "./api-paths";
-import type { CalibrationRequestCapture } from "./capture-calibration-request";
+import { JUDGE_CANARIES_FAILURE, JudgeCanariesRequestSchema } from "./declare-judge-api";
 import { PreparedJudgeRequestSchema } from "./declare-prepared-judge-contracts";
 import type { PreparedJudge } from "./judge-prepared-canary-shard";
-import { executeJudgeCanaries, JudgeCanariesRequestSchema } from "./judge-canaries";
+import { executeJudgeCanaries } from "./judge-canaries";
 import type { LoadedGuardrailsConfig } from "./load-canaries";
 import type { ActiveModelRuntime, ModelTransport } from "./load-model-runtime";
 import { observeJudgeWork } from "./observe-judge-work";
@@ -39,7 +39,6 @@ type StandaloneGuardrailsInputs = {
   transport?: ModelTransport;
   now?: () => Date;
   judgeDiagnostics?: JudgeDiagnosticSettings;
-  captureCalibrationRequest?: CalibrationRequestCapture;
 };
 export type GuardrailsAppInputs = StandaloneGuardrailsInputs | {
   config: LoadedGuardrailsConfig;
@@ -234,14 +233,16 @@ function mountStandaloneRoutes(app: Hono<{ Bindings: ApiBindings }>, input: Stan
         ...(input.transport === undefined ? {} : { transport: input.transport }),
         ...(input.now === undefined ? {} : { now: input.now }),
         ...(observation === undefined ? {} : { observation }),
-        ...(input.captureCalibrationRequest === undefined ? {} : {
-          captureCalibrationRequest: input.captureCalibrationRequest,
-        }),
         signal,
-      }), result => result.status === "skipped" ? "skipped" : "success");
+      }), {
+        input: parsed.data,
+        output: result => result,
+        failedOutput: JUDGE_CANARIES_FAILURE,
+        onSuccess: result => result.status === "skipped" ? "skipped" : "success",
+      });
       return c.json(result, 200, headers);
     } catch {
-      return c.json({ code: "JUDGE_CANARIES_FAILED", error: "Model canary judging failed" }, 500, headers);
+      return c.json(JUDGE_CANARIES_FAILURE, 500, headers);
     }
   });
 

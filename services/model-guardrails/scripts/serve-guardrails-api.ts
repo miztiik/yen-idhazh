@@ -5,7 +5,6 @@ import { ApiHostStartupSchema, ApiReadySchema, enabledModules, PrivatePathSchema
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { runHttpChild } from "@idhazh/serve-pipeline-apis/child";
 import type { HttpChildFailure, HttpChildFailurePolicy } from "@idhazh/serve-pipeline-apis/child-failure";
-import { createCalibrationRequestCapture } from "../src/capture-calibration-request";
 import { createGuardrailsApp } from "../src/create-guardrails-app";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { PreparedJudgeStartupSchema } from "../src/declare-prepared-judge-contracts";
@@ -22,7 +21,6 @@ export const GuardrailsStartupSchema = z.union([z.strictObject({
   config_root: PrivatePathSchema.default("config"),
   state_root: PrivatePathSchema.default("state"),
   read_state_roots: z.array(PrivatePathSchema).min(1).optional(),
-  judge_diagnostics: z.strictObject({ private_calibration_capture: z.boolean() }).optional(),
 }), z.strictObject({
   ...CommonGuardrailsStartup,
   prepared: PreparedJudgeStartupSchema,
@@ -100,15 +98,10 @@ export function runGuardrailsApiServer() {
               ...(startup.read_state_roots === undefined ? {} : {
                 readStateRoots: startup.read_state_roots.map(rel => resolve(root, rel)),
               }),
-              ...(startup.judge_diagnostics === undefined ? {} : {
-                judgeDiagnostics: {
-                  heartbeatMs: await readJudgeHeartbeatMs(config.configRoot),
-                  emit: (event: unknown) => process.stderr.write(`${JSON.stringify(event)}\n`),
-                },
-              }),
-              ...(startup.judge_diagnostics?.private_calibration_capture !== true ? {} : {
-                captureCalibrationRequest: createCalibrationRequestCapture(root, config.configRoot),
-              }),
+              judgeDiagnostics: {
+                heartbeatMs: await readJudgeHeartbeatMs(config.configRoot),
+                emit: (event: unknown) => process.stderr.write(`${JSON.stringify(event)}\n`),
+              },
             };
         const identity = ApiReadySchema.parse({
           event: "typescript_api_ready",
