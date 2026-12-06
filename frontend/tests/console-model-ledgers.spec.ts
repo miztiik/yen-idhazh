@@ -111,7 +111,7 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 	};
 	const evaluations = {
 		run_id: 'first-evaluation', model_id: 'summary-model',
-		hhem: 0.8, hhem_delta: 0, score_ms: 2000, summary_words: 30, compression: 0.3
+		hhem: 0.8, hhem_delta: 0, score_ms: 2000, scored_at: `${evaluationsFirst}T06:12:00Z`, summary_words: 30, compression: 0.3
 	};
 	await buildLedger(staged, { ledger: 'item-health', pinned: itemsFirst, days: [{ ago: 0, rows: 1 }], columns: items });
 	await buildLedger(staged, { ledger: 'summary-quality-evals', pinned: evaluationsFirst,
@@ -120,7 +120,7 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 		days: [{ ago: 2, rows: 1 }, { ago: 1, rows: 1 }, { ago: 0, rows: 1 }], columns: items });
 	await buildLedger(live, { ledger: 'summary-quality-evals', pinned: commonEnd,
 		days: [{ ago: 0, rows: 2 }], columns: {
-			...evaluations, run_id: 'next-evaluation', hhem: 0.9, score_ms: 5000, summary_words: 50
+			...evaluations, run_id: 'next-evaluation', hhem: 0.9, score_ms: 5000, scored_at: `${commonEnd}T06:12:00Z`, summary_words: 50
 		} });
 	await buildLedger(replacement, { ledger: 'item-health', pinned: itemEnd, days: [{ ago: 0, rows: 2 }], columns: items });
 	const setup = {
