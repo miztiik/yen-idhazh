@@ -62,6 +62,7 @@ from idhazh.contracts.feed_health import FeedHealthRow
 from idhazh.contracts.feed_retirement import FeedRetirementRow
 from idhazh.contracts.file_envelope import FileEnvelope
 from idhazh.contracts.fingerprint import PipelineInputs
+from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.icon_manifest import IconManifest
 from idhazh.contracts.item_health import ItemHealthRow
@@ -231,6 +232,7 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     StorySimilarityThresholdHistoryRow,
     Summary,
     TaskPerformanceRow,
+    HarvestCorpusRun,
     Taxonomy,
     VisualAggregateRow,
     VisualAttemptRow,
@@ -280,6 +282,7 @@ __all__ = [
     "EventDef",
     "FeedDef",
     "FileEnvelope",
+    "HarvestCorpusRun",
     "LedgerName",
     "LensDef",
     "LifecycleStatus",

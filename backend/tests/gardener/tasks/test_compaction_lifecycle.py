@@ -24,7 +24,9 @@ import pytest
 
 from idhazh import ledger
 from idhazh.contracts.base import ServerJob
+from idhazh.contracts.collection_prune import StopReason
 from idhazh.contracts.file_envelope import Period, WriterIdentity
+from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.knobs.gardener import (
     CompactionPolicy,
     ForeverWindow,
@@ -34,6 +36,7 @@ from idhazh.contracts.knobs.gardener import (
 from idhazh.contracts.ledger_index import CompactIndex, EntryState
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.visual_prune import VisualPruneRow
+from idhazh.ledger.keys import door_key
 
 from ._task import run_declared
 
@@ -149,6 +152,111 @@ def days(first: str, last: str) -> list[str]:
 def quiet(first: str, last: str) -> list[Entry]:
     """An `empty` daily entry for every UTC day from `first` to `last`."""
     return [empty(day) for day in days(first, last)]
+
+
+def harvest_attempt(root: Path, attempt: int, **changes: object) -> Path:
+    """File one observed attempt through the real door, without a live harvester."""
+    cells: dict[str, object] = {
+        "version": "2026-12-06", "run_id": "2026-08-12-1", "attempt": attempt,
+        "date": "2026-08-12", "digest_date": "2026-08-11",
+        "observed_at_utc": "2026-08-12T00:00:00Z", "trigger": "manual",
+        "status": "failed", "input_coverage": "unknown", "fault_reason": "interrupted",
+    }
+    if attempt == 2:
+        cells.update(
+            status="applied", input_coverage="read", fault_reason=None,
+            rows_before=2, rows_after=3, new_rows=2, evicted_rows=1,
+        )
+    row = HarvestCorpusRun.model_validate(cells | changes)
+    (written,) = ledger.persist(
+        state(root), [row], ledger=LedgerName.HARVEST_CORPUS_RUNS, covers=row.date,
+        identity=WriterIdentity(
+            run_id=row.run_id, attempt=attempt, job=ServerJob.ASSEMBLE, shard=0,
+            producer="harvest-corpus-publication", git_sha="a" * 40,
+        ),
+    )
+    return written
+
+
+def harvest_policy(root: Path) -> CompactionPolicy:
+    ledger_name = LedgerName.HARVEST_CORPUS_RUNS
+    return CompactionPolicy.model_validate(
+        declared(
+            root, compact_after_days=1, daily_keep_days=31,
+            max_periods_per_run=100, monthly_keep_days=63,
+        ).model_dump() | {
+            "ledger": ledger_name, "yearly_keep_months": 36, "yearly_prune_enable": True,
+            "owns": [
+                ledger.raw_root(state(root), ledger_name).relative_to(root).as_posix(),
+                ledger.compact_folder(state(root), ledger_name).relative_to(root).as_posix(),
+            ],
+        }
+    )
+
+
+def test_harvest_attempts_survive_duplicates_daily_monthly_and_yearly_packing(tmp_path: Path) -> None:
+    root = tmp_path / "checkout"
+    name = LedgerName.HARVEST_CORPUS_RUNS
+    first, second = harvest_attempt(root, 1), harvest_attempt(root, 2)
+    harvest_attempt(root, 1)
+    expected = [held.row for held in ledger.load_stored([first, second], model=HarvestCorpusRun)]
+    assert ledger.load_current_rows(
+        state(root), name, model=HarvestCorpusRun, key=door_key(name), days={"2026-08-12"},
+    ) == expected
+    policy = harvest_policy(root)
+
+    def wake_harvest(on: date) -> None:
+        run_declared(f"compact-{name.value}", policy, root, today=on, first_year=FIRST_YEAR)
+
+    def verify(period: Period, covers: str) -> None:
+        path = ledger.compact_file(state(root), name, period, covers)
+        assert path is not None
+        assert [held.row for held in ledger.load_stored([path], model=HarvestCorpusRun)] == expected
+
+    wake_harvest(date(2026, 8, 14))
+    verify(Period.DAILY, "2026-08-12")
+    harvest_attempt(root, 1)
+    wake_harvest(date(2026, 8, 15))
+    verify(Period.DAILY, "2026-08-12")
+    assert not first.exists() and not second.exists()
+    wake_harvest(date(2026, 10, 2))
+    wake_harvest(date(2026, 10, 3))
+    verify(Period.MONTHLY, "2026-08")
+    for on in (date(2027, 3, 4), date(2027, 3, 5), date(2027, 3, 6), date(2027, 3, 7)):
+        wake_harvest(on)
+    verify(Period.YEARLY, "2026")
+    year_file = ledger.compact_file(state(root), name, Period.YEARLY, "2026")
+    assert year_file is not None
+    wake_harvest(date(2030, 1, 1))
+    assert not year_file.exists()
+    index = CompactIndex.read(ledger.compact_index_path(state(root), name, Period.YEARLY))
+    assert index.expired_through == "2026"
+
+
+@pytest.mark.parametrize("packed_first", [False, True], ids=["raw", "previously-packed"])
+def test_conflicting_harvest_attempt_refuses_without_removing_evidence(
+    tmp_path: Path, packed_first: bool,
+) -> None:
+    root = tmp_path / "checkout"
+    name = LedgerName.HARVEST_CORPUS_RUNS
+    first = harvest_attempt(root, 1)
+    policy = harvest_policy(root)
+    task = f"compact-{name.value}"
+    if packed_first:
+        run_declared(task, policy, root, today=date(2026, 8, 14), first_year=FIRST_YEAR)
+        packed_path = ledger.compact_file(state(root), name, Period.DAILY, "2026-08-12")
+        assert packed_path is not None
+        first = packed_path
+    original = first.read_bytes()
+    conflict = harvest_attempt(root, 1, observed_items=1)
+    with pytest.raises(ValueError, match="conflicting harvest receipt"):
+        ledger.settle_rows(
+            [ledger.load_stored([path], model=HarvestCorpusRun) for path in (first, conflict)],
+            door_key(name),
+        )
+    refused = run_declared(task, policy, root, today=date(2026, 8, 15), first_year=FIRST_YEAR)
+    assert refused.stopped_because is StopReason.FAILED and refused.fault is not None
+    assert first.read_bytes() == original and conflict.is_file()
 
 
 def newest_day(root: Path) -> str:

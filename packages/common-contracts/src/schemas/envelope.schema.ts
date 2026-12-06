@@ -11,6 +11,7 @@ import { CommitShaSchema, CountSchema, DateStampSchema, JobNameSchema, MonthStam
 
 export const LedgerNameSchema = z.enum([
   "seen", "feed-health", "item-health", "host-fingerprint", "task-performance", "summary-quality-evals",
+  "harvest-corpus-runs",
   "item-health-summary", "published", "feed-retirements", "visual-prunes", "visual-design-attempts",
   "counterfactual-scores", "holdout-pairs", "pair-verdicts", "threshold-history",
   "traces", "day-metrics", "digest-fragments",

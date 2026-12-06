@@ -323,6 +323,7 @@
       "state/compact/feed-ingest-plan/plan-runs/index/": 2200,
       "state/compact/feed-ingest-plan/selected-articles/index/": 2200,
       "state/compact/gardener/index/": 2064,
+      "state/compact/harvest-corpus-runs/index/": 2200,
       "state/compact/host-fingerprint/index/": 2200,
       "state/compact/item-health/index/": 2200,
       "state/compact/live-telemetry-runs/index/": 2200,

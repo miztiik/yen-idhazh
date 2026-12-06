@@ -103,6 +103,7 @@ RETENTION_LEDGERS: Final = (
     "run-shards",
     "story-grouping",
     "task-performance",
+    "harvest-corpus-runs",
     "visual-prunes",
 )
 MOVED_LEDGER_TASKS: Final = (

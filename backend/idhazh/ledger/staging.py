@@ -67,6 +67,14 @@ class LedgerStaging:
 #: contract and reader registration. A planned writer may follow in a later
 #: phase, but the staging entry is never added silently after the ledger.
 REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
+    LedgerName.HARVEST_CORPUS_RUNS: LedgerStaging(
+        writer=(
+            "Declared harvest publication receipt; production handoff is not enabled yet "
+            "and the TypeScript harvester prepares only private scratch evidence"
+        ),
+        symbol=None,
+        job_labels=frozenset(),
+    ),
     LedgerName.VISUAL_DESIGN_ATTEMPTS: LedgerStaging(
         writer="idhazh.telemetry.visual_attempts.record, as each work item settles its visual",
         symbol="idhazh.telemetry.visual_attempts.record",
