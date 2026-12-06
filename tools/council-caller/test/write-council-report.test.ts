@@ -1,0 +1,106 @@
+/** Compare saved current-attempt evidence, the collector's own report and the Actions finalizer. */
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { appendFile, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { captureCouncilRunner } from "../src/run-council-machine-task";
+import { collectorEventFile, reportMachineFile, reportSlots, reportWriter } from "../src/council-report-slots";
+import { readCouncilReport } from "../src/read-council-report";
+import { writeCouncilReport } from "../src/write-council-report";
+import { configureMachineOracle } from "./prepare-council-machine-oracle";
+import { DAY, git, oracleArchive, prepareOracle, RUN } from "./prepare-council-oracle";
+
+let directory: Awaited<ReturnType<typeof oracleArchive>>;
+beforeAll(async () => { directory = await oracleArchive(); });
+afterAll(async () => { if (directory !== undefined) await rm(directory.scratch, { recursive: true }); });
+
+test("a genuine empty preparation reports no work; only the finalizer appends the workflow summary", async () => {
+  const oracle = await prepareOracle({ ...directory, mode: "active", empty: true, reporting: true });
+  const { root } = oracle;
+  const summary = join(root, "workflow-summary.md");
+  const env = { ...oracle.reportEnv(0, "skipped"), GITHUB_STEP_SUMMARY: summary };
+  await configureMachineOracle(root);
+  expect(await captureCouncilRunner({ root, env: { ...env, IDHAZH_MACHINE_APIS_READY: "true" } })).toBeDefined();
+  const settled = await oracle.settle(0, "skipped", { machine: true });
+  expect(await Bun.file(summary).exists()).toBe(false);
+  const logs = await writeCouncilReport(root, env);
+  const text = await readFile(summary, "utf8");
+  expect(text.match(/### Council night:/g)).toHaveLength(1);
+  expect(text).toContain("Council night: exit 0 `ok`");
+  expect(text).toContain(`| ${DAY} | nothing to do | no judging work | nothing to do |`);
+  expect(text).toContain("Publication: `landed`");
+  expect(text).toContain("| Collection | 2026-12-06 | Opening hardware | Verified");
+  expect(text).toContain("Collection: machine");
+  expect(text).toContain("(not retained)");
+  expect(text).toContain("Server observations unavailable: Job bounds; Planning.");
+  expect(logs.filter(line => line.startsWith("::error"))).toEqual([]);
+  expect(git(root, "--git-dir", oracle.origin, "rev-parse", "refs/heads/main")).toBe(settled.remote);
+  const saved = join(root, reportSlots({ job: "save_council_results" }).outgoing, reportMachineFile);
+  const machine = await Bun.file(saved).json();
+  expect(machine).toMatchObject({ group: "machine", run_id: "1000", attempt: 1, startup: "ready", shutdown: "stopped" });
+  expect(await Bun.file(join(saved, "..", machine.log_filename)).exists()).toBe(false);
+  expect(await Bun.file(join(root, collectorEventFile)).text()).toContain(`"run_id":"${RUN}"`);
+});
+
+test("a current admitted cell with only verification stays incomplete; foreign or altered proof is rejected", async () => {
+  const oracle = await prepareOracle({ ...directory, mode: "active", reporting: true });
+  const { root } = oracle;
+  oracle.verify();
+  await oracle.collect(undefined, 1, "failure");
+  const writer = reportWriter(oracle.workerEnv());
+  const slots = reportSlots(writer);
+  const bundle = join(root, "backend", "var", "council", "incoming", slots.artifact!);
+  const seal = join(bundle, slots.seal);
+  const eventPath = join(bundle, slots.events!);
+  const original = await readFile(seal);
+  const read = async (scenario: string) => {
+    const summary = join(root, `${scenario}.md`);
+    const logs = await writeCouncilReport(root, { ...oracle.reportEnv(1, "failure"), GITHUB_STEP_SUMMARY: summary });
+    return { text: await readFile(summary, "utf8"), annotations: logs.filter(line => line.startsWith("::error")) };
+  };
+  const incomplete = await read("verification-only");
+  expect(incomplete.text).toContain("Council night: exit 1 `failed`");
+  expect(incomplete.text).toContain("(starts at 0): **no report**");
+  expect(incomplete.annotations).toContain(`::error title=model-guardrails-judge::${DAY} shard 0: no report`);
+
+  const previousAttempt = JSON.parse(original.toString());
+  previousAttempt.invocation.attempt = 2;
+  await writeFile(seal, JSON.stringify(previousAttempt));
+  const foreign = await read("foreign-attempt");
+  expect(foreign.text).toContain("(starts at 0): **invalid report**");
+  expect(foreign.annotations).toContain(`::error title=model-guardrails-judge::${DAY} shard 0: invalid report`);
+
+  await writeFile(seal, original);
+  await appendFile(eventPath, '{"event":"diagnostic","message":"::error title=foreign::SOURCE-TEXT"}\n');
+  const altered = await read("altered-events");
+  expect(altered.text).toContain("(starts at 0): **invalid report**");
+  expect(`${altered.text}\n${altered.annotations.join("\n")}`).not.toMatch(/SOURCE-TEXT|title=foreign/);
+  await rm(seal);
+  expect((await read("unsealed-events")).text).toContain("(starts at 0): **no report**");
+});
+
+test("missing and cancelled collection never read a terminal result from diagnostics or another slot", async () => {
+  const oracle = await prepareOracle({ ...directory, mode: "active", reporting: true });
+  const { root } = oracle;
+  const summary = join(root, "partial.md");
+  const env = { ...oracle.reportEnv(1, "cancelled"), GITHUB_STEP_SUMMARY: summary };
+  const absent = await readCouncilReport(root, env);
+  expect(absent.collector.state).toBe("missing");
+  expect(absent.dates[0]?.preparation).toEqual({ state: "recorded", value: "ready" });
+  const undispatched = await readCouncilReport(root, { ...env, COUNCIL_MATRIX: "[]", COUNCIL_UNITS_RESULT: "skipped" });
+  expect(undispatched.dates[0]?.judging[0]?.report.state).toBe("not_dispatched");
+
+  const collection = await oracle.settle(1, "cancelled");
+  expect(collection.remote).toBe(oracle.sha);
+  const captured = await readFile(join(root, collectorEventFile), "utf8");
+  expect(captured).toContain('"program":"publish"');
+  const mismatched = await readCouncilReport(root, { ...env, COUNCIL_COLLECTOR_EXIT: "3" });
+  expect(mismatched.collector.state).toBe("invalid");
+  await writeFile(join(root, collectorEventFile), captured.split(/\r?\n/).filter(line => !line.includes('"program-finished"')).join("\n"));
+  await writeCouncilReport(root, { ...env, COUNCIL_COLLECTOR_OUTCOME: "cancelled", COUNCIL_COLLECTOR_EXIT: "" });
+  const partial = await readFile(summary, "utf8");
+  expect(partial).toContain("Council night: cancelled");
+  expect(partial).toContain("Upstream cancellation: judging.");
+  expect(partial).not.toContain("Publication:");
+  expect(partial).not.toContain("exit 0 `ok`");
+  expect(partial).toContain("(starts at 0): **no report**");
+});
