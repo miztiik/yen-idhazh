@@ -285,6 +285,16 @@ jobs:
       - name: Install
         run: pip install -e .
 
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.13'
+
+      - name: Install locked Council workers
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --cwd services/model-guardrails
+          bun install --frozen-lockfile --cwd tools/council-caller
+
       - name: Prepare machine APIs
         continue-on-error: true
         uses: ./.github/actions/machine-apis
@@ -332,16 +342,6 @@ jobs:
           llama_cpp_build: ${{ needs.draw.outputs.llama_cpp_build }}
           models_file: ${{ steps.verified.outputs.models_file }}
           prepare_only: 'true'
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.3.13'
-
-      - name: Install locked Council workers
-        run: |
-          set -euo pipefail
-          bun install --frozen-lockfile --cwd services/model-guardrails
-          bun install --frozen-lockfile --cwd tools/council-caller
 
       # One cell is one tenant, so the in-process deadline the verb computes is
       # about this tenant's span and nobody else's. Two tenants in one job would
