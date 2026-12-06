@@ -1,6 +1,6 @@
 # What the pipeline records about the machine it ran on
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-06
 
 Every host-fingerprint field, what it means and which readings are optional.
 The hardware fingerprint is reusable by any pipeline. Callers name their
@@ -51,6 +51,12 @@ The Digest job captures under pipeline `digest`, job `plan-feed-ingestion`;
 the manual job keeps pipeline `feed-ingest-plan`, job `isolated-plan`.
 Task records use the API operation name, which is independent of the job.
 A disabled fingerprint skips the host write without disabling timing.
+
+Council captures before each runner's admission or phase work so a refusal or
+later setup failure does not erase the opening evidence. The TypeScript caller
+uses the same machine API, checks the exact Parquet named by its receipt, and
+retains those original bytes at the collector's existing path. A later work
+listener can link the retained opening but does not recapture it.
 
 The API writes its raw Parquet under the caller's run state root.
 `host-fingerprint.json` retains the request identity, validated row, unavailable

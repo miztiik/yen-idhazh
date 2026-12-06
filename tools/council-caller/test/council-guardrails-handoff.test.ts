@@ -15,9 +15,10 @@ import { prepareCanaryJudge } from "@idhazh/model-guardrails/prepared-judge";
 import { loadCouncilCell } from "../src/load-council-cell";
 import { readJudgeReply } from "../src/request-guardrails-worker";
 import { runCouncilShard } from "../src/run-council-shard";
+import { captureCouncilRunner } from "../src/run-council-machine-task";
 import { changeReadyFile, command, DAY, oracleArchive, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
 import { recordedGuardrails, replayRecordedGuardrails } from "./replay-guardrails-native";
-import { withMachineOracle } from "./prepare-council-machine-oracle";
+import { configureMachineOracle, withMachineOracle } from "./prepare-council-machine-oracle";
 
 let directory: Awaited<ReturnType<typeof oracleArchive>>;
 beforeAll(async () => { directory = await oracleArchive(); });
@@ -76,8 +77,7 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
           started();
           return readJudgeReply(await call(startup.identity), startup.identity);
         };
-        last = mode === "mixed"
-          ? await withMachineOracle({ root, startup, signal, judge }) : await judge();
+        last = mode === "active" ? await judge() : await withMachineOracle({ root, env, startup, signal, judge });
         expect((await call(startup.identity)).status).toBe(409);
         await app.close();
         return last;
@@ -127,7 +127,7 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
       expect(paths.every(path => published.test(path))).toBe(true);
       if (mode === "mixed") {
         expect(paths.some(path => path.startsWith("state/raw/host-fingerprint/"))).toBe(true);
-        expect(paths.some(path => path.startsWith("state/raw/task-performance/"))).toBe(true);
+        expect(paths.some(path => path.startsWith("state/raw/task-performance/"))).toBe(process.platform === "linux");
       }
       const verdict = paths.find(path => path.startsWith("state/raw/model-guardrails/canary-verdicts/"));
       expect(verdict).toBeDefined();
@@ -143,6 +143,26 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
     }
   },
 );
+
+test("opening evidence survives refused shard admission without a judge task measurement", async () => {
+  const oracle = await prepareOracle({ ...directory, mode: "active" });
+  const { root } = oracle;
+  const cell = oracle.cellFor();
+  const env = { ...oracle.workerEnv(cell), GITHUB_JOB: "judge", IDHAZH_MACHINE_APIS_READY: "true" };
+  await configureMachineOracle(root);
+  const opening = await captureCouncilRunner({ root, env });
+  expect(opening).toBeDefined();
+  command(root, env, [
+    "python", "-m", "idhazh", "council-shard", "--verify-only", "--tenant", cell.judge_id, "--date", cell.date,
+    "--run-id", RUN, "--commit", oracle.sha, "--shard", String(cell.shard), "--shards", String(cell.shards + 1),
+  ], 2);
+  expect(await captureCouncilRunner({ root, env })).toEqual(opening);
+  const slots = councilShardSlots(cell, false);
+  expect(await Bun.file(join(root, slots.bundle, "state", opening!.path)).exists()).toBe(true);
+  expect(await Bun.file(join(root, slots.bundle, slots.invocation, slots.outcome)).exists()).toBe(false);
+  expect(await Bun.file(join(root, slots.bundle, `machine-receipts/${DAY}/council-judge-${cell.judge_id}-0-task-performance.json`)).exists())
+    .toBe(false);
+});
 
 test("only a validated, ordered ready selection can be used; a genuine empty slice calls no model", async () => {
   const oracle = await prepareOracle({ ...directory, mode: "active", shards: 6 });

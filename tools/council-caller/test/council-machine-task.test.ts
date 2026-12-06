@@ -1,0 +1,250 @@
+/** Exercise Council's workflow caller with real commands and a loopback machine child. */
+import { expect, test } from "bun:test";
+import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { CurrentTaskPerformanceRowSchema, TASK_PERFORMANCE_VERSION } from "@idhazh/common-contracts";
+import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
+import { loadConfig } from "@idhazh/host-probes/config";
+import { readProcessIdentity } from "@idhazh/host-probes/process-identity";
+import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "@idhazh/host-probes/profile-commands";
+import { withMachineRecording } from "@idhazh/host-probes/recording-task";
+import { verifyPrivateRawFile } from "@idhazh/ledger-file-writer";
+import { GUARDRAILS_JUDGE_ID, PreparedJudgeStartupSchema } from "@idhazh/model-guardrails/prepared-contracts";
+import { measureBytes } from "@idhazh/model-guardrails/prepared-files";
+import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
+import { RECORD_TASK_PERFORMANCE_PATH } from "@idhazh/task-performance/api";
+import { captureCouncilRunner, runCouncilMachineTask } from "../src/run-council-machine-task";
+import { measureCouncilJudge } from "../src/record-council-judge-task";
+import { configureMachineOracle } from "./prepare-council-machine-oracle";
+
+const rootDir = resolve(import.meta.dir, "../../..");
+const entry = resolve(import.meta.dir, "../src/run-council-machine-task.ts");
+const day = "2026-12-05", otherDay = "2026-12-04", openingDay = "2026-12-06";
+const invocation = { run_id: `${openingDay}-1000`, attempt: 2, git_sha: "d".repeat(40) };
+const envBase = {
+  ...process.env, GITHUB_RUN_ID: "1000", GITHUB_RUN_ATTEMPT: "2", GITHUB_SHA: invocation.git_sha, COUNCIL_COMMIT: invocation.git_sha,
+  COUNCIL_RUN_ID: invocation.run_id, IDHAZH_MACHINE_APIS_READY: "true", MEMORY_PROFILING: "off",
+};
+const worker = [
+  process.execPath, "-e", `
+    import { appendFileSync } from "node:fs";
+    appendFileSync("work.jsonl", JSON.stringify({
+      pid: process.pid, origin: process.env.IDHAZH_MACHINE_API_ORIGIN ?? null,
+    }) + "\\n");
+    console.log("work started");
+    if (Bun.argv[1] === "hold") setInterval(() => {}, 60_000);
+    else process.exitCode = 7;
+  `,
+];
+
+async function withFixture(run: (root: string) => Promise<void>, fingerprintEnabled = true) {
+  const root = await mkdtemp(join(tmpdir(), "council-machine-"));
+  try {
+    await mkdir(join(root, "config"));
+    await mkdir(join(root, "backend", "var"), { recursive: true });
+    await Promise.all(["hono-server.json", "host-fingerprints.json", "host-probes.json", "idhazh.json", "ledgers.json"]
+      .map(name => copyFile(join(rootDir, "config", name), join(root, "config", name))));
+    await configureMachineOracle(root, fingerprintEnabled);
+    await run(root);
+  } finally { await rm(root, { recursive: true, force: true }); }
+}
+
+test.each(["disabled", "unavailable"] as const)("a real command runs once and keeps its exit when telemetry is %s", async mode => {
+  await withFixture(async root => {
+    const env = {
+      ...envBase, GITHUB_JOB: "job_bounds", IDHAZH_MACHINE_APIS_READY: String(mode !== "disabled"),
+      IDHAZH_MACHINE_API_ORIGIN: "http://127.0.0.1:1",
+      IDHAZH_MACHINE_API_STATE_ROOT: "backend/var/machine-task-foreign/state",
+    };
+    const server = await loadHonoSettings(root, "machine");
+    let requests = 0;
+    const occupied = mode === "unavailable" ? Bun.serve({
+      hostname: server.hostname, port: server.port, fetch: () => { requests += 1; return new Response("not machine"); },
+    }) : undefined;
+    try {
+      expect(await runCouncilMachineTask({ root, env, command: worker })).toBe(7);
+      const work = (await readFile(join(root, "work.jsonl"), "utf8")).trim().split("\n").map(line => JSON.parse(line));
+      expect(work).toEqual([{ pid: expect.any(Number), origin: null }]);
+      expect(requests).toBe(0);
+      expect(await Bun.file(join(root, `backend/var/council/outgoing/job_bounds/machine-receipts/${openingDay}/council-job_bounds-0-task-performance.json`)).exists())
+        .toBe(false);
+    } finally { await occupied?.stop(true); }
+  });
+});
+
+test("draw captures one original opening before there is a selection", async () => {
+  await withFixture(async root => {
+    const env = { ...envBase, GITHUB_JOB: "draw", COUNCIL_SELECTION: undefined };
+    const opening = await captureCouncilRunner({ root, env });
+    if (opening === undefined) throw new Error("Draw must keep its verified opening");
+    const store = join(root, "backend", "var", "council", "outgoing", "planner");
+    const path = `state/raw/host-fingerprint/2026/12/06/${opening.file_id}.parquet`;
+    const bytes = await readFile(join(store, path));
+    const receiptPath = join(store, `machine-receipts/${openingDay}/council-draw-0-host-fingerprint.json`);
+    expect(await Bun.file(receiptPath).json()).toEqual({
+      version: "2026-10-09",
+      identity: { ...invocation, job: "draw", pipeline_name: "council", task_name: "draw", shard: 0, producer: "telemetry.silicon" },
+      writes: { [path]: measureBytes(bytes).sha256 },
+    });
+    const server = await loadHonoSettings(root, "machine");
+    const occupied = Bun.serve({ hostname: server.hostname, port: server.port, fetch: () => new Response() });
+    try { expect(await captureCouncilRunner({ root, env })).toEqual(opening); }
+    finally { await occupied.stop(true); }
+    expect(await readFile(join(store, path))).toEqual(bytes);
+  });
+});
+
+test.each(["draw", "save_council_results"] as const)("the %s listener admits the selected dates, not the offered window", async phase => {
+  await withFixture(async root => {
+    const unselectedDay = "2026-12-03";
+    const env = { ...envBase, GITHUB_JOB: phase, COUNCIL_SELECTION: JSON.stringify({
+      ...invocation, version: "2026-11-30", mode: "scheduled", anchor_date: day, window: [day, unselectedDay, otherDay],
+      judges: [{ tenant: GUARDRAILS_JUDGE_ID, status: "active", dates: [day, otherDay], shards: 1, model: null }],
+    }) };
+    expect(await runCouncilMachineTask({ root, env, command: [
+      process.execPath, "-e", `
+        import { appendFileSync } from "node:fs";
+        const [path, task, ...days] = Bun.argv.slice(1);
+        for (const date of days) {
+          const start = performance.now();
+          const work = Array.from(date).reverse().join("");
+          const writer = {
+            run_id: process.env.COUNCIL_RUN_ID, attempt: Number(process.env.GITHUB_RUN_ATTEMPT),
+            pipeline_name: "council", task_name: task, shard: 0, git_sha: process.env.GITHUB_SHA,
+          };
+          const response = await fetch(new URL(path, process.env.IDHAZH_MACHINE_API_ORIGIN), {
+            method: "POST", headers: { "content-type": "application/json" }, redirect: "error",
+            body: JSON.stringify({ date, writer, measurement: {
+              task_kind: "workflow-task", outcome: "success", elapsed_ms: performance.now() - start,
+            } }),
+          });
+          appendFileSync("days.jsonl", JSON.stringify({ work, date, status: response.status, receipt: await response.json() }) + "\\n");
+        }
+      `, RECORD_TASK_PERFORMANCE_PATH, phase === "draw" ? `prepare-${GUARDRAILS_JUDGE_ID}` : `settle-${GUARDRAILS_JUDGE_ID}`,
+      day, otherDay, unselectedDay,
+    ] })).toBe(0);
+    const rows = (await readFile(join(root, "days.jsonl"), "utf8")).trim().split("\n").map(line => JSON.parse(line));
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatchObject({ date: day, status: 200, receipt: { row: { date: day, host_unit_id: null } } });
+    expect(rows[1]).toMatchObject({ date: otherDay, status: 200, receipt: { row: { date: otherDay, host_unit_id: null } } });
+    expect(rows[2]).toMatchObject({ date: unselectedDay, status: 403 });
+  }, false);
+});
+
+test.skipIf(process.platform !== "linux")("a signal reaches the actual work process without a restart", async () => {
+  await withFixture(async root => {
+    for (const [signal, status] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
+      const caller = Bun.spawn([process.execPath, entry, "run", "--", ...worker, "hold"], {
+        cwd: root, env: { ...envBase, GITHUB_JOB: "job_bounds" }, stderr: "pipe", stdout: "pipe",
+      });
+      const stdout = caller.stdout.getReader();
+      try {
+        const readiness = await Promise.race([
+          stdout.read(), Bun.sleep(10_000).then(() => { throw new Error("Work did not start"); }),
+        ]);
+        expect(new TextDecoder().decode(readiness.value)).toContain("work started");
+        const entries = (await readFile(join(root, "work.jsonl"), "utf8")).trim().split("\n").map(line => JSON.parse(line));
+        const child = entries.at(-1);
+        expect(child.pid).not.toBe(caller.pid);
+        expect(child.origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+        caller.kill(signal);
+        expect(await caller.exited).toBe(status);
+        expect(readProcessIdentity(child.pid, (await loadConfig(join(root, "config", "host-probes.json"))).max_proc_bytes, {}).value)
+          .toBeNull();
+        const after = (await readFile(join(root, "work.jsonl"), "utf8")).trim().split("\n");
+        expect(after).toHaveLength(signal === "SIGINT" ? 1 : 2);
+      } finally {
+        if (caller.exitCode === null) caller.kill("SIGTERM");
+        await caller.exited;
+        await stdout.cancel();
+      }
+    }
+  });
+});
+
+test.skipIf(process.platform !== "linux")("a failed judge records only its verified child profile, with no invented host or costs", async () => {
+  await withFixture(async root => {
+    const child = Bun.spawn([process.execPath, "-e", `
+      for await (const input of process.stdin) {
+        let value = 0;
+        for (let index = 0; index < 500_000; index++) value = (value + index) % 997;
+        console.log(input.length, value);
+      }
+    `], { cwd: root, stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+    const stdout = child.stdout.getReader();
+    const { git_sha } = invocation;
+    const env = { ...envBase, GITHUB_JOB: "judge" };
+    const identity = {
+      ...invocation, date: day, judge_id: GUARDRAILS_JUDGE_ID, shard: 0, shards: 1, preparation_sha256: "0".repeat(64),
+    };
+    const startup = PreparedJudgeStartupSchema.parse({
+      identity, trial: false, deadline_uptime_ms: 1,
+      model: { models_file: "models/model.json", preset_sha256: "0".repeat(64), model_id: "fixture-model", weights_sha256: "1".repeat(64) },
+    });
+    const processPin = readProcessIdentity(child.pid, (await loadConfig(join(root, "config", "host-probes.json"))).max_proc_bytes, {});
+    if (processPin.value === null) throw new Error("Actual test worker must be live");
+    const target = { pid: child.pid, start_ticks: processPin.value.start_ticks };
+    const workError = new Error("Judge work failed");
+    let commands = 0;
+    let close: unknown;
+    try {
+      await withMachineRecording({
+        root, env, scope: {
+          execution: { ...invocation, pipeline_name: "council", shard: 0, runner_job: "judge", accounting_days: [day] },
+          memoryEnabled: false,
+        },
+        request: async ({ origin, stateRoot, timeoutMs, maxResponseBytes, signal }) => {
+          await expect(measureCouncilJudge({
+            root, startup, signal, pid: child.pid, env: {
+              IDHAZH_MACHINE_API_ORIGIN: origin, IDHAZH_MACHINE_API_STATE_ROOT: stateRoot,
+              IDHAZH_MACHINE_API_TIMEOUT_MS: String(timeoutMs), IDHAZH_MACHINE_API_MAX_RESPONSE_BYTES: String(maxResponseBytes),
+            },
+            execute: async () => {
+              commands += 1;
+              child.stdin.write("work\n");
+              await child.stdin.flush();
+              expect(new TextDecoder().decode((await stdout.read()).value)).toMatch(/^5 \d+\n/);
+              throw workError;
+            },
+            send: async request => {
+              const response = await fetch(request, { timeout: false });
+              const path = new URL(request.url).pathname;
+              if (path === START_TASK_PROFILE_PATH) {
+                expect(StartTaskProfileResponseSchema.parse(await response.clone().json())).toMatchObject({ status: "started", target });
+              }
+              if (path === STOP_TASK_PROFILE_PATH) close = StopTaskProfileResponseSchema.parse(await response.clone().json());
+              return response;
+            },
+          })).rejects.toBe(workError);
+        },
+      });
+      expect(commands).toBe(1);
+      expect(close).toMatchObject({
+        status: "stopped", end_reason: "explicit_stop",
+        profile: { outcome: "error", processes: { worker: { closing: target }, server: { closing: { pid: null } } } },
+      });
+      const task = `judge-${GUARDRAILS_JUDGE_ID}`;
+      const store = join(root, "backend", "var", "council", "outgoing", `shard-${GUARDRAILS_JUDGE_ID}-${day}-0`);
+      const terminal = await Bun.file(join(store, `machine-receipts/${day}/council-${task}-0-task-performance.json`)).json();
+      const entries = Object.entries(terminal.writes);
+      expect(entries).toHaveLength(1);
+      const [path, digest] = entries[0]!;
+      const bytes = await readFile(join(store, path));
+      const proof = await verifyPrivateRawFile(bytes, path.split("/").at(-1)!.replace(/\.parquet$/, ""), {
+        name: "task-performance", family: "task-performance", grain: "raw-and-compact", prefix: ["task-performance"], lifecycle_status: "active",
+      }, day, { schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION });
+      expect(terminal.identity).toEqual({ ...invocation, git_sha, job: null, pipeline_name: "council", task_name: task, shard: 0, producer: "host-probes" });
+      expect(path).toBe(`state/${proof.receipt.path}`);
+      expect(digest).toBe(measureBytes(bytes).sha256);
+      expect(proof.rows[0]?.row).toMatchObject({
+        outcome: "error", host_unit_id: null, worker_cpu_time_ms: expect.any(Number), worker_rss_peak_kib: null,
+        model_calls: null, tokens_in: null, server_prompt_tokens: null,
+      });
+    } finally {
+      await child.stdin.end();
+      await stdout.cancel();
+      await child.exited;
+    }
+  }, false);
+});

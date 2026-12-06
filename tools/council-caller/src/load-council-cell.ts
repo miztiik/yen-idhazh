@@ -40,6 +40,14 @@ const FromDecimal = z.string().regex(/^(0|[1-9]\d*)$/).transform(Number);
 export const readCouncilJson = async (root: string, path: string): Promise<unknown> =>
   JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await readCouncilFile(root, path)));
 
+export function readCouncilSelection(env: NodeJS.ProcessEnv, invocation: z.infer<typeof CouncilInvocationSchema>) {
+  const selected = SelectionSchema.parse(JSON.parse(env.COUNCIL_SELECTION ?? "null"));
+  if (selected.run_id !== invocation.run_id || selected.attempt !== invocation.attempt || selected.git_sha !== invocation.git_sha) {
+    throw new Error("Council selection does not match this invocation");
+  }
+  return selected;
+}
+
 export async function loadCouncilCell(root: string, env: NodeJS.ProcessEnv) {
   const cell = CouncilCellSchema.parse({
     run_id: env.COUNCIL_RUN_ID,
@@ -58,9 +66,8 @@ export async function loadCouncilCell(root: string, env: NodeJS.ProcessEnv) {
       throw new Error("Council routing names a worker outside its committed roster or capability");
     }
   }
-  const selected = SelectionSchema.parse(JSON.parse(env.COUNCIL_SELECTION ?? "null"));
-  if (selected.run_id !== cell.run_id || selected.attempt !== cell.attempt || selected.git_sha !== cell.git_sha
-    || (env.GITHUB_SHA !== undefined && env.GITHUB_SHA !== cell.git_sha)
+  const selected = readCouncilSelection(env, cell);
+  if ((env.GITHUB_SHA !== undefined && env.GITHUB_SHA !== cell.git_sha)
     || !selected.window.includes(selected.anchor_date)
     || new Set(selected.judges.map(judge => judge.tenant)).size !== selected.judges.length
     || selected.judges.some(judge => !registered.has(judge.tenant) || judge.shards > roster.shards
