@@ -225,12 +225,14 @@ matrix.
 | `every_days` | `30` | How many whole days apart two squashes may run |
 | `push_attempts` | `3` | How many pushes one run makes in all. Git refuses a push when `main` moved after the run read it, and each refusal is followed by the whole squash again on the new tip. After the last refusal the run is not recorded, so the squash is due again at the next daily wake |
 | `push_retry_delay_seconds` | `60` | How long a run waits after a refused push before it fetches `main` and squashes again |
-| `owns` | `["corpus"]` | The one file the task writes, `corpus/corpus.meta.json`, sits under it |
+| `owns` | `["corpus"]` | The one file the task writes, `corpus/corpus-squash.meta.json`, sits under it |
 | `dry_run` | `false` | The squash has run live since 2026-08-28 by maintainer decision (`CLAUDE.md` section 8), so the declaration transcribes a live squash rather than starting one |
 
-Both numbers were `finetune.prune_keep_days` and `finetune.prune_every_days` until
-2026-09-28. They moved here because the squash is the only thing that reads them,
-and a copy left in `config/idhazh.json` is now refused by name, pointing here.
+History cadence and retention belong only to this declaration. The UTC
+`last_run` is read from the separately versioned `CorpusSquashCheckpoint`,
+never the article snapshot. The format cutover carries the verified prior
+cleanup day, 2026-11-29, without resetting the cadence. Older app configurations
+discard the retired training block; new ones cannot offer those settings.
 
 **Three pushes a minute apart is an estimate, and one number decides whether it
 fits.** A run pays for its clone and its install once, then for one whole squash

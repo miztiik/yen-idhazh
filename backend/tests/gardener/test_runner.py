@@ -764,7 +764,7 @@ def test_a_history_task_named_to_the_runner_is_refused_and_nothing_runs(
     before anything runs, naming the one program that runs a history task.
     """
     quiet_git(tmp_path, monkeypatch)
-    origin, checkout = an_origin(tmp_path, {"corpus/corpus.jsonl": "{}\n"})
+    origin, checkout = an_origin(tmp_path, {"corpus/corpus.meta.json": "{}\n"})
     settings = config.load_gardener(
         a_config(checkout, GARDENER_FIXTURES / "garden" / "history.json")
     )

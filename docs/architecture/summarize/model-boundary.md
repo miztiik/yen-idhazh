@@ -485,6 +485,5 @@ when the shape changes. The model file and its settings are described in
 - [../contracts/schemas.md](../contracts/schemas.md) - how a persisted shape is declared, versioned and migrated.
 - [../contracts/determinism.md](../contracts/determinism.md) - what the run stamp records, and what it cannot see.
 - [../../concepts/config/model-file.md](../../concepts/config/model-file.md) - the runtime settings and turn markers declared for one set of weights.
-- [../../how-to/fine-tune-a-model.md](../../how-to/fine-tune-a-model.md) - the training corpus, and what a base swap does to an adapter.
 - [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md) - the instrument log.
 - [../../reference/summary-generator-api.md](../../reference/summary-generator-api.md) - independent summary request and transport controls.

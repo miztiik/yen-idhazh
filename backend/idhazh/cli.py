@@ -78,7 +78,6 @@ from idhazh.stages import (
 from idhazh.stages import (
     backfill_vectors,
     common,
-    harvest,
     record,
     site_weight,
     work,
@@ -186,7 +185,6 @@ STAGES: Final[tuple[str, ...]] = (
     "record",
     "fingerprint",
     "assemble",
-    "harvest",
     "run",
     "backfill-vectors",
     "derived-paths",
@@ -464,12 +462,6 @@ def _main(
         ),
     )
     parser.add_argument(
-        "--corpus-dir",
-        type=Path,
-        default=common.CORPUS_ROOT,
-        help="The training window `harvest` rolls. Never the reference set.",
-    )
-    parser.add_argument(
         "--tenant",
         default=None,
         help=(
@@ -478,11 +470,6 @@ def _main(
             "one tenant: two sharing "
             "a job would each be handed the whole span the venue meant for one of them."
         ),
-    )
-    parser.add_argument(
-        "--force",
-        action="store_true",
-        help="Harvest even when finetune.harvest_every_days says it is not due yet.",
     )
     args = parser.parse_args(argv)
     if args.stage in {"plan", "run"} and args.shards is not None and args.shards < 1:
@@ -792,14 +779,6 @@ def _dispatch(
             settings=settings,
             commit_sha=args.commit,
             runner=args.runner,
-        )
-
-    if args.stage == "harvest":
-        harvest.stage_harvest(
-            date,
-            settings=settings,
-            corpus_dir=args.corpus_dir,
-            force=args.force,
         )
 
     return 0

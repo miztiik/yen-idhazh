@@ -50,7 +50,6 @@ from pathlib import Path
 from typing import Any, Final, Protocol
 
 from idhazh import config
-from idhazh.contracts.corpus import ChatRole, CorpusRow
 from idhazh.contracts.taxonomy import LifecycleStatus, Taxonomy
 from idhazh.measured import (
     SIZED_BY_A_READING_HERE,
@@ -58,11 +57,11 @@ from idhazh.measured import (
     describe_a_retake,
     readings_awaiting_a_retake,
 )
-from idhazh.sanitize import FENCE_CLOSE, FENCE_OPEN
+from utilities.read_local_article_corpus import read_local_snapshot
 
 REPO_ROOT: Final = Path(__file__).resolve().parents[2]
 CONFIG_DIR: Final = REPO_ROOT / "config"
-CORPUS: Final = REPO_ROOT / "corpus" / "corpus.jsonl"
+CORPUS: Final = REPO_ROOT / "corpus" / "corpus.meta.json"
 
 #: How many corpus rows the tokens-a-word probe reads. Bounded on purpose: the
 #: corpus grows with every harvest and a probe whose cost rises because a run
@@ -197,26 +196,10 @@ def corpus_bodies(corpus: Path, *, samples: int) -> list[str]:
     The corpus is the only committed article prose in this repository, and
     article prose is what `truncate_to_tokens` cuts - a ratio taken over prompt
     scaffolding or over definition sentences would be a ratio of the wrong text.
-    Bounded by `samples` rather than read whole, so the probe costs the same
-    after a year of harvesting as it does today (Guardrail #12).
+    The manifest names the whole snapshot, bounded by the harvester's byte
+    limits. The probe samples its first `samples` verified rows.
     """
-    bodies: list[str] = []
-    with corpus.open(encoding="utf-8") as rows:
-        for line in rows:
-            if len(bodies) >= samples:
-                break
-            if not line.strip():
-                continue
-            row = CorpusRow.from_json(line)
-            turn = next((one.content for one in row.messages if one.role is ChatRole.USER), None)
-            if turn is None or FENCE_OPEN not in turn or FENCE_CLOSE not in turn:
-                continue
-            opened = turn.index(FENCE_OPEN) + len(FENCE_OPEN)
-            inside = turn[opened : turn.index(FENCE_CLOSE)].strip("\n")
-            body = inside.partition("\n\n")[2] if inside.startswith("Title: ") else inside
-            if body.strip():
-                bodies.append(body.strip("\n"))
-    return bodies
+    return [row.text for row in read_local_snapshot(corpus).rows[:max(0, samples)]]
 
 
 # --- Taking the two readings -------------------------------------------------

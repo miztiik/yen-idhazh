@@ -15,14 +15,11 @@ config/*.json text eol=lf
 # file still pins the CSV files that are left: test fixtures and the published
 # month copies.
 
-# The training window. Deliberately NOT a union merge: it is a rolling window
-# rather than an append-only ledger, so the union of two rolls is a file that
-# holds evicted rows again and exceeds `finetune.corpus_rows`. The harvest
-# records what its run saw, so a race is answered by replaying those rows onto
-# the new base.
-corpus/*.jsonl text eol=lf
-corpus/*.json text eol=lf
-corpus/*.txt text eol=lf
+# Clean article parts are addressed by their exact LF bytes. A merge may not
+# splice two snapshots or change a part whose digest names its content.
+corpus/active/*.jsonl text eol=lf -merge
+corpus/corpus.meta.json text eol=lf -merge
+corpus/corpus-squash.meta.json text eol=lf -merge
 
 # Test fixtures are byte-exact inputs. A golden summary, a canary payload, or a
 # captured page is compared against a fresh pipeline run, so any end-of-line

@@ -24,8 +24,9 @@ name: Idhazh Gardener
 # Why the squash exists, said out loud rather than implied: `corpus/` commits
 # article text, and git history is append-only - deleting a row from the window
 # does not delete its bytes from the repository. Left alone the history grows
-# about 2.96 MB per harvest commit, which is 154 MB a year at
-# `finetune.harvest_every_days: 7`. The only way to bound that is to rewrite the
+# was estimated at 2.96 MB per old training harvest commit, or 154 MB a year
+# at the retired weekly cadence. That is historical, not a clean-article
+# storage estimate. The only way to bound accumulated history is to rewrite the
 # range those bytes are in. What it costs: a squash boundary is per-commit and
 # not per-path, so the range it collapses carries `backend/`, `docs/` and
 # `state/` as well as `corpus/`. After a squash `git blame` and `git bisect`

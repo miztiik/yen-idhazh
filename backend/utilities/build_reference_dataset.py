@@ -24,14 +24,8 @@ domain**: an outlet lands wholly on one side or wholly on the other, and
 checked in the same breath. A builder that wrote every article to `dev.txt` and
 left `test.txt` empty would satisfy "no domain on both sides" perfectly.
 
-**Three collections must not overlap this one**, and each is a different door to
-the same contamination:
-
-- `corpus/corpus.jsonl` is the rolling fine-tuning window. An article in both was
-  trained on and then measured on.
-- `corpus/holdout.txt` is the set the fine-tune never trains on. An article in
-  both spends a holdout twice.
-- `dev` and `test` are each other's. A key on both sides is the plain case.
+**The development and test splits must not overlap.** Clean article storage is
+not a training dataset and imposes no overlap rule on this independent set.
 
 The intersections are on `url_key` and never on article text. A near-duplicate two
 collections hold under two addresses is a different problem, and this tool does
@@ -39,7 +33,7 @@ not claim to catch it.
 
 **`plan` requires repeated `--day` arguments.** It opens those payloads directly
 and never discovers other published days. `verify` reads the named frozen set
-and corpus files. Checkpoint walks stay inside one explicitly named run.
+files. Checkpoint walks stay inside one explicitly named run.
 
 **Fetched text is data.** It crosses the trust boundary exactly once, through
 `extract.extract_text`, which is the same trafilatura-plus-sanitizer path the
@@ -65,12 +59,12 @@ from urllib.parse import urlsplit
 
 from courlan import extract_domain
 
-from idhazh import config, corpus, extract, fetch
+from idhazh import config, extract, fetch
 from idhazh.contracts.article import ArticleStatus
 from idhazh.contracts.base import canonical_json, derive_text_digest, derive_url_key
 from idhazh.contracts.feed_health import FetchOutcome, RobotsOutcome
 from idhazh.contracts.knobs.extract import ExtractConfig
-from idhazh.contracts.knobs.finetune import ReferenceDatasetConfig
+from idhazh.contracts.knobs.reference_dataset import ReferenceDatasetConfig
 from idhazh.contracts.reference_dataset import (
     ReferenceCleaningSettings,
     ReferenceCleaningTotals,
@@ -237,7 +231,6 @@ def plan(
     dataset_dir: Path,
     work_dir: Path,
     digest_dir: Path,
-    corpus_dir: Path,
     asked: ReferenceDatasetConfig,
     *,
     days: Sequence[str],
@@ -245,16 +238,12 @@ def plan(
     """Choose the candidate pool, minus every collection this set must not overlap."""
     started = time.monotonic()
     everything = archive_candidates(digest_dir, days)
-    trained_on = {row.url_key for row in corpus.read_rows(corpus_dir)}
-    held_out = corpus.read_holdout(corpus_dir)
     already = {row.url_key for row in read_dataset(dataset_dir)}
 
     free = [
         candidate
         for candidate in everything
-        if candidate.url_key not in trained_on
-        and candidate.url_key not in held_out
-        and candidate.url_key not in already
+        if candidate.url_key not in already
     ]
     picked = spread_across_domains(free, per_domain=asked.rows_per_domain_max)
 
@@ -266,8 +255,6 @@ def plan(
     )
 
     print(f"{'archive items read':<{_WIDTH}} {len(everything)}")
-    print(f"{'in the fine-tuning window':<{_WIDTH}} {len(trained_on)}")
-    print(f"{'in the fine-tuning holdout':<{_WIDTH}} {len(held_out)}")
     print(f"{'free to use':<{_WIDTH}} {len(free)}")
     print(f"{'candidates, capped per domain':<{_WIDTH}} {len(picked)}")
     print(f"{'domains they cover':<{_WIDTH}} {len({c.domain for c in picked})}")
@@ -392,16 +379,10 @@ def assign_domains(counts: Mapping[str, int]) -> dict[str, ReferenceSplit]:
 def leakage_faults(
     rows: Sequence[ReferenceDatasetRow],
     splits: Mapping[ReferenceSplit, Sequence[str]],
-    *,
-    trained_on: Set[str],
-    held_out: Set[str],
 ) -> list[str]:
     """Every way this set could flatter a number, checked, and named where it does.
 
-    Order matters to a reader rather than to the code: the two splits first,
-    because that is the leak everybody pictures, then the two fine-tuning
-    collections, because those are the same contamination arriving by another
-    door.
+    The development and test sides must be disjoint by key and source domain.
     """
     faults: list[str] = []
     dev, test = set(splits[ReferenceSplit.DEV]), set(splits[ReferenceSplit.TEST])
@@ -429,18 +410,6 @@ def leakage_faults(
     if unknown:
         faults.append(f"{len(unknown)} split key has no dataset row: {unknown[:3]}")
 
-    trained = sorted(set(by_key) & set(trained_on))
-    if trained:
-        faults.append(
-            f"{len(trained)} row is in corpus/corpus.jsonl, so it was trained on "
-            f"and then measured on: {trained[:3]}"
-        )
-    holdout = sorted(set(by_key) & set(held_out))
-    if holdout:
-        faults.append(
-            f"{len(holdout)} row is in corpus/holdout.txt, which spends one holdout "
-            f"twice: {holdout[:3]}"
-        )
     return faults
 
 
@@ -505,7 +474,6 @@ def build_rows(
 def split(
     dataset_dir: Path,
     work_dir: Path,
-    corpus_dir: Path,
     asked: ReferenceDatasetConfig,
     *,
     fetched_on: str | None,
@@ -535,8 +503,6 @@ def split(
     faults = leakage_faults(
         rows,
         splits,
-        trained_on={row.url_key for row in corpus.read_rows(corpus_dir)},
-        held_out=corpus.read_holdout(corpus_dir),
     ) + floor_faults(rows, splits, asked)
 
     _report(rows, splits)
@@ -595,7 +561,7 @@ def text_faults(rows: Sequence[ReferenceDatasetRow], dataset_dir: Path) -> list[
     return faults
 
 
-def verify(dataset_dir: Path, corpus_dir: Path, asked: ReferenceDatasetConfig) -> int:
+def verify(dataset_dir: Path, asked: ReferenceDatasetConfig) -> int:
     """Re-run every check over what is committed. Bounded: the set is frozen."""
     rows = read_dataset(dataset_dir)
     if not rows:
@@ -606,8 +572,6 @@ def verify(dataset_dir: Path, corpus_dir: Path, asked: ReferenceDatasetConfig) -
         leakage_faults(
             rows,
             splits,
-            trained_on={row.url_key for row in corpus.read_rows(corpus_dir)},
-            held_out=corpus.read_holdout(corpus_dir),
         )
         + floor_faults(rows, splits, asked)
         + text_faults(rows, dataset_dir)
@@ -1807,7 +1771,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--dataset-dir", type=Path, default=REPO_ROOT / DATASET_RELPATH)
     parser.add_argument("--work-dir", type=Path, default=REPO_ROOT / WORK_RELPATH)
     parser.add_argument("--digest-dir", type=Path, default=REPO_ROOT / DIGEST_RELPATH)
-    parser.add_argument("--corpus-dir", type=Path, default=REPO_ROOT / corpus.CORPUS_ROOT_RELPATH)
     parser.add_argument("--config", type=Path, default=config.DEFAULT_CONFIG_DIR)
     verbs = parser.add_subparsers(dest="verb", required=True)
 
@@ -1937,7 +1900,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     asked = settings.app.reference_dataset
     if args.verb == "plan":
         return plan(
-            args.dataset_dir, args.work_dir, args.digest_dir, args.corpus_dir, asked, days=args.day
+            args.dataset_dir, args.work_dir, args.digest_dir, asked, days=args.day
         )
     if args.verb == "fetch":
         return fetch_articles(
@@ -1945,9 +1908,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if args.verb == "split":
         return split(
-            args.dataset_dir, args.work_dir, args.corpus_dir, asked, fetched_on=args.fetched_on
+            args.dataset_dir, args.work_dir, asked, fetched_on=args.fetched_on
         )
-    return verify(args.dataset_dir, args.corpus_dir, asked)
+    return verify(args.dataset_dir, asked)
 
 
 if __name__ == "__main__":

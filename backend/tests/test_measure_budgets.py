@@ -14,6 +14,7 @@ solely by `measure_budgets.py read` against a live server, which is row #13b.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -26,13 +27,13 @@ from support.paths import CONFIG_DIR, FIXTURES_DIR, REPO_ROOT, read_text
 
 from idhazh import config
 from idhazh import measured as measured_module
+from idhazh.contracts.article_corpus import ArticleCorpusRow, ArticleCorpusSnapshot
 from idhazh.contracts.taxonomy import LifecycleStatus
 from idhazh.measured import (
     SIZED_BY_A_READING_HERE,
     TokenizerMeasured,
     readings_awaiting_a_retake,
 )
-from idhazh.sanitize import FENCE_CLOSE, FENCE_OPEN
 from utilities.measure_budgets import (
     ServerSilentError,
     corpus_bodies,
@@ -45,9 +46,10 @@ from utilities.measure_budgets import (
     take_every_reading,
     tokens_in_reply,
 )
+from utilities.measure_declared_wholes import read_articles
+from utilities.publication_request import IntegrityError
 
 PROBE: Final = FIXTURES_DIR / "llm" / "budget-probe.json"
-CORPUS_ROW_FIXTURE: Final = FIXTURES_DIR / "contracts" / "corpus-row" / "harvested.json"
 STAMP: Final = {
     "subject": "a" * 64,
     "runner": "a box with no weights on it",
@@ -228,32 +230,34 @@ def test_a_vocabulary_that_offers_nothing_yields_no_reading(
 
 
 def a_corpus(tmp_path: Path, *, rows: int) -> Path:
-    """A corpus file of `rows` harvested rows, built from the committed fixture.
-
-    The template is the real harvested row, so the fenced shape `corpus_bodies`
-    has to find its way through is the shape the harvest writes - a dict composed
-    here would drift from it. Only the body varies, and each body is a different
-    length so a sample of three and a sample of six cannot be confused.
-
-    Built rather than read off `corpus/corpus.jsonl`. The question is whether the
-    sampler samples, and the real corpus made the answer depend on a prune - a
-    schedule nobody sets in a commit (`CLAUDE.md` section 13).
-    """
-    template: dict[str, Any] = json.loads(read_text(CORPUS_ROW_FIXTURE))
-    turn = next(one for one in template["messages"] if one["role"] == "user")["content"]
-    head = turn[: turn.index(FENCE_OPEN) + len(FENCE_OPEN)]
-    tail = turn[turn.index(FENCE_CLOSE) :]
-
-    path = tmp_path / "corpus.jsonl"
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        for n in range(rows):
-            words = " ".join(f"word{n}x{w}" for w in range(20 + n))
-            row = json.loads(json.dumps(template))
-            row["url_key"] = f"{n:064d}"
-            for message in row["messages"]:
-                if message["role"] == "user":
-                    message["content"] = f"{head}\nTitle: Story {n}\n\n{words}\n{tail}"
-            handle.write(json.dumps(row) + "\n")
+    """One manifest and its exact named article part, created by this test."""
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    parts = []
+    if rows:
+        data = "".join(
+            ArticleCorpusRow.model_validate({
+                "version": ArticleCorpusRow.schema_version(),
+                "url_key": f"{n:064d}", "captured_at": "2026-12-06T00:00:00Z",
+                "text": " ".join(f"word{n}x{w}" for w in range(20 + n)), "truncated": False,
+            }).model_dump_json() + "\n"
+            for n in range(rows)
+        ).encode()
+        digest = hashlib.sha256(data).hexdigest()
+        active = corpus / "active"
+        active.mkdir()
+        (active / f"{digest}.jsonl").write_bytes(data)
+        parts = [{"sha256": digest, "rows": rows, "bytes": len(data)}]
+    path = corpus / "corpus.meta.json"
+    snapshot = ArticleCorpusSnapshot.model_validate({
+        "version": ArticleCorpusSnapshot.schema_version(),
+        "rows": rows, "parts": parts,
+        "rotation_month": "2026-12" if rows else None,
+        "month_capacity_rows": rows if rows else None,
+        "month_refresh_percent": 10 if rows else None,
+        "opening_rows_remaining": rows, "evicted_keys_this_month": [],
+    })
+    path.write_text(snapshot.to_json(), encoding="utf-8")
     return path
 
 
@@ -268,6 +272,18 @@ def test_the_corpus_probe_is_bounded_by_the_sample_count(tmp_path: Path) -> None
     assert len(more) == 6
     assert more[:3] == few, "the sample is the first rows in file order, so it is stable"
     assert len(set(more)) == 6, "six identical bodies would hide a sampler that reread one row"
+
+
+def test_measurements_share_verified_clean_article_inputs(tmp_path: Path) -> None:
+    manifest = a_corpus(tmp_path, rows=2)
+    assert read_articles(manifest) == corpus_bodies(manifest, samples=2)
+    part = json.loads(manifest.read_text(encoding="utf-8"))["parts"][0]
+    path = manifest.parent / "active" / f"{part['sha256']}.jsonl"
+    path.write_bytes(path.read_bytes().replace(b"word", b"evil"))
+    with pytest.raises(IntegrityError, match="differs from its manifest"):
+        read_articles(manifest)
+    with pytest.raises(IntegrityError, match="differs from its manifest"):
+        corpus_bodies(manifest, samples=1)
 
 
 def test_the_ratio_is_the_two_totals_divided_and_not_a_mean_of_ratios(
@@ -308,8 +324,7 @@ def test_no_article_text_reaches_the_reading(
 def test_a_corpus_with_no_article_body_yields_no_ratio(
     tokenizer: RecordedTokenizer, tmp_path: Path
 ) -> None:
-    empty = tmp_path / "corpus.jsonl"
-    empty.write_text("\n", encoding="utf-8")
+    empty = a_corpus(tmp_path, rows=0)
 
     with pytest.raises(ValueError, match="nothing here to take a ratio over"):
         read_tokens_a_word(tokenizer, corpus=empty, samples=5, stamp=STAMP)

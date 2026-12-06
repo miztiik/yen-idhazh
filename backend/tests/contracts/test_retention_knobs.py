@@ -295,7 +295,6 @@ def test_a_config_written_before_observability_existed_still_reads() -> None:
         ("run", "two_calls_per_item"),
         ("run", "visual_planner_budget_minutes"),
         ("run", "route_budget_minutes"),
-        ("finetune", "student"),
     ],
 )
 def test_a_config_still_spelling_a_retired_knob_is_refused_by_name(block: str, knob: str) -> None:
@@ -328,23 +327,6 @@ def test_a_config_still_spelling_a_retired_knob_is_refused_by_name(block: str, k
         AppConfig.model_validate(payload)
 
 
-@pytest.mark.parametrize("knob", ["prune_every_days", "prune_keep_days"])
-def test_a_prune_number_left_in_finetune_is_sent_to_the_squash_declaration(knob: str) -> None:
-    """Both numbers moved to `config/gardener/corpus-squash.json`, the one thing that reads them.
-
-    Refused rather than ignored, and by a message that says where the number
-    went: a number nothing reads is a number somebody believes.
-    """
-    payload = json.loads(read_text(CONFIG_DIR / "idhazh.json"))
-    payload["finetune"][knob] = 30
-
-    with pytest.raises(ValidationError) as refusal:
-        AppConfig.model_validate(payload)
-    message = str(refusal.value)
-    assert f"finetune.{knob}" in message
-    assert "config/gardener/corpus-squash.json" in message
-
-
 def test_a_retired_knob_is_not_offered_a_replacement_that_does_not_exist() -> None:
     """The refusal says the knob is gone, never that it moved somewhere.
 
@@ -356,19 +338,4 @@ def test_a_retired_knob_is_not_offered_a_replacement_that_does_not_exist() -> No
     payload["run"]["two_calls_per_item"] = True
 
     with pytest.raises(ValidationError, match="is gone and nothing replaces it"):
-        AppConfig.model_validate(payload)
-
-
-def test_a_finetune_teacher_still_naming_the_retired_model_is_answered_by_name() -> None:
-    """A role is spelled as a VALUE, so the key check cannot see it.
-
-    `models.visual_planner` is refused as a key by the map above. A teacher
-    naming that role is a string inside a legal key, and without this it would
-    fail as "must name one of models: summarize" - which reads as a typo rather
-    than as a model that was retired.
-    """
-    payload = json.loads(read_text(CONFIG_DIR / "idhazh.json"))
-    payload["finetune"]["teacher"] = "visual_planner"
-
-    with pytest.raises(ValidationError, match="retired with the visuals stage"):
         AppConfig.model_validate(payload)

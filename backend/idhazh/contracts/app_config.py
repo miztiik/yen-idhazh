@@ -34,21 +34,20 @@ from typing import Annotated, Any, ClassVar, Final, Self
 
 from pydantic import ConfigDict, Field, StringConstraints, model_validator
 
-from idhazh.contracts.base import ChangelogEntry, Contract
+from idhazh.contracts.base import ChangelogEntry, Contract, without_retired_keys
 from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.knobs.classification_encoding import ClassificationEncodingConfig
 from idhazh.contracts.knobs.collect import CollectConfig
 from idhazh.contracts.knobs.console import ConsoleConfig
 from idhazh.contracts.knobs.evaluation import DriftConfig, EvaluationConfig
 from idhazh.contracts.knobs.extract import ElementsConfig, ExtractConfig
-from idhazh.contracts.knobs.finetune import FinetuneConfig, ReferenceDatasetConfig
 from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.knobs.model_server import ModelServerConfig
-from idhazh.contracts.knobs.models import SUPERSEDED_MODELS_NAMES, ModelsConfig
 from idhazh.contracts.knobs.observability import LoggingConfig, ObservabilityConfig
 from idhazh.contracts.knobs.page_weight import PageWeightConfig
 from idhazh.contracts.knobs.placement import AssembleConfig, LensWeightsConfig, PlacementConfig
 from idhazh.contracts.knobs.prompts import PromptFilesConfig
+from idhazh.contracts.knobs.reference_dataset import ReferenceDatasetConfig
 from idhazh.contracts.knobs.removed import refuse_a_removed_knob
 from idhazh.contracts.knobs.retention import RetentionConfig
 from idhazh.contracts.knobs.run import RunConfig
@@ -130,12 +129,17 @@ class AppConfig(Contract):
                 "retired visual type/kind "
                 "tokens remain readable but never enable production choices; "
                 "retired console.doubt_rows and drift.extractiveness_rise are discarded; "
-                "retired finetune.prompt_iterations is discarded; "
-                "evaluation.verbatim_reject_ceiling reads as corpus_compression_ceiling"
+                "retired finetune and evaluation training-only settings are discarded "
+                "from configurations dated before 2026-12-06"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-06",
+            change="Retire training-corpus settings; keep independent reference dataset floors.",
+            why="The article harvester has its own configuration.",
+        ),
         ChangelogEntry(
             version="2026-12-05",
             change="Add Top stories API, prominence knobs, and a digest summary character floor.",
@@ -150,11 +154,6 @@ class AppConfig(Contract):
             version="2026-12-02",
             change="Replace member_floor_min with agglomerative guard, median, and title knobs.",
             why="Agglomerative clustering separates median cohesion, guards, and title checks.",
-        ),
-        ChangelogEntry(
-            version="2026-11-30",
-            change="Name the digest editorial classification instruction file.",
-            why="Older configurations use the declared classification path by default.",
         ),
         ChangelogEntry(
             version="2026-09-28",
@@ -200,7 +199,6 @@ class AppConfig(Contract):
     )
     console: ConsoleConfig = Field(default_factory=ConsoleConfig)
     page_weight: PageWeightConfig = Field(default_factory=PageWeightConfig)
-    finetune: FinetuneConfig = Field(default_factory=FinetuneConfig)
     reference_dataset: ReferenceDatasetConfig = Field(default_factory=ReferenceDatasetConfig)
     ledger: LedgerConfig = Field(default_factory=LedgerConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
@@ -232,31 +230,24 @@ class AppConfig(Contract):
             return {**data, "observability": settings}
         return data
 
-    @model_validator(mode="after")
-    def _finetune_names_models_that_exist(self) -> Self:
-        """A role that names no model is a training session that downloads nothing.
-
-        Checked here because `FinetuneConfig` cannot see `models` and a typo
-        would otherwise surface on a GPU somebody is paying for, hours later.
-
-        A role still naming a retired or renamed one is answered by name, and
-        the answer is read off `SUPERSEDED_MODELS_NAMES` rather than written
-        again here. The difference matters to whoever is reading the failure:
-        they did not misspell a key, the key moved or the model is gone.
-        """
-        roles = set(ModelsConfig.roles())
-        named = self.finetune.teacher
-        if named in SUPERSEDED_MODELS_NAMES:
-            went = SUPERSEDED_MODELS_NAMES[named]
-            where = f"now {went}" if went else "a model that was retired with the visuals stage"
-            raise ValueError(
-                f"finetune.teacher names {named}, which is {where}. "
-                "Name one of models: " + ", ".join(sorted(roles))
-            )
-        if named not in roles:
-            spelled = ", ".join(sorted(roles))
-            raise ValueError(f"finetune.teacher must name one of models: {spelled}")
-        return self
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_training_settings(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str)
+            and version < "2026-12-06"
+        ):
+            migrated = without_retired_keys(data, "finetune")
+            if isinstance(evaluation := migrated.get("evaluation"), dict):
+                migrated = {
+                    **migrated,
+                    "evaluation": without_retired_keys(
+                        evaluation, "corpus_compression_ceiling", "verbatim_reject_ceiling"
+                    ),
+                }
+            return migrated
+        return data
 
     @model_validator(mode="after")
     def _the_archive_opens_on_a_span_the_presets_name(self) -> Self:

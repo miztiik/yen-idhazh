@@ -216,7 +216,6 @@
     "band_medium_min": 0.5,
     "chunk_overlap_words": 150,
     "chunk_words": 900,
-    "corpus_compression_ceiling": 0.75,
     "label_draw_per_decile": 6,
     "label_min_run_days": 10,
     "labellers": [
@@ -250,18 +249,6 @@
     "request_timeout_seconds": 20.0,
     "truncation_cap_tokens": 20000,
     "user_agent": "yen-idhazh/1.0 (+https://github.com/miztiik/yen-idhazh)"
-  },
-  "finetune": {
-    "corpus_rows": 2000,
-    "epochs": 2,
-    "harvest_every_days": 7,
-    "holdout_days": 2,
-    "min_rows": 500,
-    "reference_rows": 500,
-    "reference_test_rows": 100,
-    "sequence_length": 49152,
-    "teacher": "summarizer",
-    "train_rows": 1000
   },
   "ledger": {
     "archive_base_url": "https://raw.githubusercontent.com/miztiik/yen-idhazh/main",
@@ -423,7 +410,7 @@
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark"
   },
-  "version": "2026-12-05",
+  "version": "2026-12-06",
   "visuals": {
     "asset_base_url": "",
     "downgrade_enabled": false,

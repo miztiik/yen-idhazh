@@ -23,7 +23,6 @@ from pydantic import ValidationError
 from idhazh import (
     assemble,
     config,
-    corpus,
     elements,
     extract,
     fetch,
@@ -84,7 +83,6 @@ CAPTURES_DIRNAME: Final = "captures"
 PUBLIC_ROOT: Path = config.REPO_ROOT / "frontend" / "public" / "digest"
 
 
-CORPUS_ROOT: Final = config.REPO_ROOT / corpus.CORPUS_ROOT_RELPATH
 
 
 #: Not `Final`: `cli` points it at `state/<run.trial_state_dirname>/` before any

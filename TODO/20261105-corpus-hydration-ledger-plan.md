@@ -1,7 +1,12 @@
 # Track corpus hydration attempts and outcomes
 
-**Last Updated**: 2026-11-05
+**Last Updated**: 2026-12-06
 **Level**: 5 for the new persisted contract; authoring only.
+
+**Superseded; do not execute.** The native harvester and `harvest-corpus-runs`
+ledger replace this unshipped proposal. Its code paths and observations below
+are dated historical context, not current instructions. Follow
+[the active corpus harvester plan](20261206-corpus-harvester-api-plan.md).
 
 ## 0 - Operating contract
 
@@ -33,8 +38,8 @@ Table C - Implementation sequence; each row is one meaningful PR.
 
 | Id | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| C1 | 1 | Declare and read hydration observations | - | A | PENDING | - | - | - |
-| C2 | 2 | Record and publish actual harvest outcomes | 1 | B | PENDING | - | - | - |
+| C1 | 1 | Declare and read hydration observations | - | A | SUPERSEDED | - | - | - |
+| C2 | 2 | Record and publish actual harvest outcomes | 1 | B | SUPERSEDED | - | - | - |
 
 ## 2 - Row #1 - Declare and read hydration observations
 

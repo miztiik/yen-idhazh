@@ -36,7 +36,8 @@ from idhazh.contracts.content_similarity_judge_evaluation import (
     EvaluationRun,
     EvaluationSet,
 )
-from idhazh.contracts.corpus import CorpusMeta, CorpusRow
+from idhazh.contracts.corpus_handoff import CorpusHandoff
+from idhazh.contracts.corpus_squash_checkpoint import CorpusSquashCheckpoint
 from idhazh.contracts.council_invocation import PreparationReceipt, Selection, ShardFiles
 from idhazh.contracts.council_run_record import CouncilRunRecord
 from idhazh.contracts.counterfactual_score import CounterfactualScoreRow
@@ -169,8 +170,8 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     ConsoleBand,
     ContentSimilarityDrawSampling,
     ContentSimilarityScorePool,
-    CorpusMeta,
-    CorpusRow,
+    CorpusSquashCheckpoint,
+    CorpusHandoff,
     CouncilRunRecord,
     Selection,
     PreparationReceipt,
@@ -261,7 +262,9 @@ __all__ = [
     "ConfigDigest",
     "ContentSimilarityScorePool",
     "Contract",
+    "CorpusHandoff",
     "CorpusObservation",
+    "CorpusSquashCheckpoint",
     "DigestCoverage",
     "DigestDay",
     "DigestItem",

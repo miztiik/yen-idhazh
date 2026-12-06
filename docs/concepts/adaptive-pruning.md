@@ -186,9 +186,9 @@ is the count of month shards a console read opens, and no read opens a visual
 
 | Artefact | Policy | Age | Why that policy |
 | --- | --- | --- | --- |
-| `corpus/corpus.jsonl` | Delete (eviction) | `finetune.corpus_rows`, a row count | the one artefact bounded by a count rather than an age, because no reader can reach it |
-| `corpus/corpus.meta.json` | Keep | none | the census of the window above, and `last_run`, the day the corpus squash last ran |
-| `corpus/holdout.txt` | Keep | none | the ids held out of training |
+| `corpus/active/<sha256>.jsonl` | Delete (eviction) | `capacity_rows` and monthly replacement allowance in `config/corpus-harvester/harvest-corpus.json` | clean article parts named by the snapshot, never discovered from the tree |
+| `corpus/corpus.meta.json` | Keep | none | the verified article snapshot and its frozen monthly replacement policy |
+| `corpus/corpus-squash.meta.json` | Keep | none | Gardener's separate UTC history-cleanup checkpoint |
 
 The bytes those rows add to **git history** are a separate problem with a separate
 answer, and `CLAUDE.md` section 8 owns it: history is append-only, so bounding the
@@ -197,7 +197,7 @@ project and what it costs is stated there. The squash is the gardener's one
 `history` task: `config/gardener/corpus-squash.json` declares how many days of
 history it keeps and how often it runs, and `backend/utilities/corpus_history.py`
 is the program the `history` job of `idhazh-gardener.yml` runs to do it
-([../how-to/fine-tune-a-model.md](../how-to/fine-tune-a-model.md)).
+([../architecture/publishing/idhazh-gardener.md](../architecture/publishing/idhazh-gardener.md)).
 
 ### `frontend/public/` - what a reader downloads
 
@@ -370,8 +370,8 @@ measurement, and evidence does not expire.
   log the site-size figures are quoted from.
 - [../architecture/publishing/console-payloads.md](../architecture/publishing/console-payloads.md) -
   the published copies and the windows the console draws over them.
-- [../how-to/fine-tune-a-model.md](../how-to/fine-tune-a-model.md) - the corpus
-  window, its two schedules, and what the history prune costs.
+- [../reference/harvest-corpus-api.md](../reference/harvest-corpus-api.md) - the
+  clean article window and its monthly replacement policy.
 - [../../CLAUDE.md](../../CLAUDE.md) - Guardrail #2 (the Pages ceiling),
   Guardrail #12 (nothing costs more as the repository grows), section 8 (the one
   force-push exception), section 13 (what a test may read).

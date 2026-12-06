@@ -16,7 +16,7 @@ SERVE = "serve-summarizer"
 TASKS = {
     ServerJob.PLAN: ("plan",),
     ServerJob.WORK: ("work", SERVE),
-    ServerJob.ASSEMBLE: ("assemble",),
+    ServerJob.ASSEMBLE: ("assemble", "harvest-corpus"),
 }
 
 

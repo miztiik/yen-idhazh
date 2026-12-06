@@ -7,7 +7,7 @@ setup it does not need. It reads two committed files and writes nothing:
     python3 backend/utilities/corpus_squash_due.py     key=value lines for $GITHUB_OUTPUT
 
 `every_days` and `window.value` come from `config/gardener/corpus-squash.json`, the
-squash's own declaration, and the day it last ran from `corpus/corpus.meta.json`.
+squash's own declaration, and the day it last ran from `corpus/corpus-squash.meta.json`.
 What that file says decides the answer:
 
 | What the file says | The answer |
@@ -22,7 +22,7 @@ again and `git blame` loses its range. A false "not due" delays one squash by on
 wake. So a key that is missing, a value that is not a day, or a file that is not
 JSON ends this program before it prints an answer, and the job stops there.
 
-**`last_run` is spelled here and in `CorpusMeta` alike**, because this program
+**`last_run` is spelled here and in `CorpusSquashCheckpoint` alike**, because this program
 cannot import the contract, and a test holds the two to the same key. Its old
 name, `pruned_date`, is read by neither: a file that spells only that names no
 `last_run`, and ends this program like any other stamp it cannot read.
@@ -106,7 +106,7 @@ def last_run(meta: object) -> date | None:
 
 
 def read_last_run(path: Path) -> date | None:
-    """The day the squash last ran, from `corpus/corpus.meta.json`. No file is never."""
+    """The day the squash last ran, from its separate checkpoint. No file is never."""
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -119,7 +119,9 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--config-root", type=Path, default=Path("config"))
-    parser.add_argument("--corpus-meta", type=Path, default=Path("corpus/corpus.meta.json"))
+    parser.add_argument(
+        "--corpus-checkpoint", type=Path, default=Path("corpus/corpus-squash.meta.json")
+    )
     args = parser.parse_args(argv)
 
     declared = _declaration(args.config_root)
@@ -129,10 +131,10 @@ def main(argv: list[str] | None = None) -> int:
 
     today = datetime.now(tz=UTC).date()
     try:
-        last = read_last_run(args.corpus_meta)
+        last = read_last_run(args.corpus_checkpoint)
     except ValueError as unread:
         raise SystemExit(
-            f"{args.corpus_meta.as_posix()} cannot be read: {unread}. No answer is "
+            f"{args.corpus_checkpoint.as_posix()} cannot be read: {unread}. No answer is "
             "printed, so the job stops before it can rewrite history on a guess."
         ) from unread
 

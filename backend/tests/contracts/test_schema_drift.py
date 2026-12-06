@@ -201,18 +201,12 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
             expected = {**expected, "prompt_files": PromptFilesConfig().model_dump(mode="json")}
         if contract.__schema_stem__ == "app-config":
             evaluation = dict(expected["evaluation"])
-            if "verbatim_reject_ceiling" in evaluation:
-                evaluation["corpus_compression_ceiling"] = evaluation.pop("verbatim_reject_ceiling")
             expected = {
                 **expected,
                 "evaluation": evaluation,
                 "drift": {
                     key: value for key, value in expected["drift"].items()
                     if key != "extractiveness_rise"
-                },
-                "finetune": {
-                    key: value for key, value in expected["finetune"].items()
-                    if key != "prompt_iterations"
                 },
             }
         actual = json.loads(once)

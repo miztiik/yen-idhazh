@@ -85,7 +85,7 @@ that correlation, so a null article is arithmetically harder than a real one.
 Every ratio this prints is therefore an upper bound on the signal, and the
 measured rate is an upper bound on the true rate (Andre, 2026-09-13).
 
-The input is one named corpus file
+The input is one named corpus snapshot
 ---------------------------------
 
 `--corpus` is required. This reads that file and discovers no other corpus,
@@ -93,9 +93,9 @@ day or shard. The reported rate describes that input only.
 
 Usage, from the root of a checkout::
 
-    python backend/utilities/measure_declared_wholes.py --corpus corpus/corpus.jsonl
-    python backend/utilities/measure_declared_wholes.py --corpus corpus/corpus.jsonl --sweep
-    python backend/utilities/measure_declared_wholes.py --corpus corpus/corpus.jsonl --json
+    python backend/utilities/measure_declared_wholes.py --corpus corpus/corpus.meta.json
+    python backend/utilities/measure_declared_wholes.py --corpus corpus/corpus.meta.json --sweep
+    python backend/utilities/measure_declared_wholes.py --corpus corpus/corpus.meta.json --json
 
 Exit code 1 when there is no corpus to read, so a shell can tell "nothing to
 read" from "read it, here are the numbers".
@@ -116,15 +116,12 @@ from itertools import combinations
 from pathlib import Path
 from typing import Any, Final
 
+from utilities.read_local_article_corpus import read_local_snapshot
+
 REPO_ROOT: Final = Path(__file__).resolve().parents[2]
 
 #: Relative and POSIX-separated, because it is quoted in a report (CLAUDE.md section 2).
-CORPUS_RELPATH: Final = "corpus/corpus.jsonl"
-
-#: The fence `sanitize.untrusted_block` puts the article inside. The body is what
-#: sits between the two markers; the `Source form:` line before it is ours.
-FENCE_OPEN: Final = "<<<UNTRUSTED_SOURCE_TEXT>>>"
-FENCE_CLOSE: Final = "<<<END_UNTRUSTED_SOURCE_TEXT>>>"
+CORPUS_RELPATH: Final = "corpus/corpus.meta.json"
 
 #: Five parts or fewer, because beyond that an angle is unreadable and `pie` is
 #: refused anyway (`docs/architecture/publishing/visuals.md`).
@@ -249,15 +246,6 @@ class Finding:
     whole: Quantity
     parts: tuple[Quantity, ...]
     implied: bool
-
-
-def body(user_turn: str) -> str:
-    """The article's own characters, between the fence markers and nothing else."""
-    start = user_turn.find(FENCE_OPEN)
-    if start < 0:
-        return user_turn
-    end = user_turn.find(FENCE_CLOSE, start)
-    return user_turn[start + len(FENCE_OPEN) : end if end >= 0 else len(user_turn)]
 
 
 def quantities(text: str) -> list[Quantity]:
@@ -465,8 +453,7 @@ def deal_out(per_article: list[list[Quantity]], seed: int) -> list[list[Quantity
 
 
 def read_articles(path: Path) -> list[str]:
-    with path.open(encoding="utf-8") as handle:
-        return [body(json.loads(line)["messages"][1]["content"]) for line in handle if line.strip()]
+    return [row.text for row in read_local_snapshot(path).rows]
 
 
 def _rate(hits: int, total: int) -> float:
@@ -524,7 +511,8 @@ def report(
     path: Path, *, seed: int, examples: int, windows: tuple[int, ...], tolerance: float
 ) -> dict[str, Any]:
     started = time.perf_counter()
-    articles = read_articles(path)
+    corpus = read_local_snapshot(path)
+    articles = [row.text for row in corpus.rows]
     per_article = [quantities(text) for text in articles]
     cues = [cue_positions(text) for text in articles]
     read_seconds = time.perf_counter() - started
@@ -533,7 +521,7 @@ def report(
 
     result: dict[str, Any] = {
         "corpus": CORPUS_RELPATH,
-        "bytes": path.stat().st_size,
+        "bytes": corpus.stored_bytes,
         "articles": len(articles),
         "quantities": sum(len(q) for q in per_article),
         "cues": sum(len(c) for c in cues),

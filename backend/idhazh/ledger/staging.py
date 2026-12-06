@@ -69,10 +69,10 @@ class LedgerStaging:
 REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     LedgerName.HARVEST_CORPUS_RUNS: LedgerStaging(
         writer=(
-            "Declared harvest publication receipt; production handoff is not enabled yet "
-            "and the TypeScript harvester prepares only private scratch evidence"
+            "Digest publisher's independently verified optional corpus group; "
+            "native preparation alone grants no mandatory ledger staging authority"
         ),
-        symbol=None,
+        symbol="utilities.prepare_corpus_publication.preparation",
         job_labels=frozenset(),
     ),
     LedgerName.VISUAL_DESIGN_ATTEMPTS: LedgerStaging(

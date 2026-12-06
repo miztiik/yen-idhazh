@@ -32,7 +32,7 @@ pytestmark = pytest.mark.workflow
 
 #: What the prune's boundary collapses. A tree with `corpus/` in it, because the
 #: rows the squash exists to bound are the ones under that path.
-CORPUS_ROW_FILE = "corpus/corpus.jsonl"
+CORPUS_ROW_FILE = "corpus/corpus.meta.json"
 
 #: What a run that is not the prune pushes while the prune is rewriting. Outside
 #: `corpus/`, because the commit a force push deletes is any commit, not only one
@@ -72,7 +72,7 @@ def _a_squashed_checkout(tmp_path: Path, env: dict[str, str]) -> tuple[Path, Pat
     _git(runner, env, "checkout", "main")
     _git(runner, env, "rebase", "--onto", root, cut, "main")
 
-    _write(runner / "corpus" / "corpus.meta.json", '{"last_run": "2026-09-22"}\n')
+    _write(runner / "corpus" / "corpus-squash.meta.json", '{"last_run": "2026-09-22"}\n')
     _git(runner, env, "add", "corpus")
     _git(runner, env, "commit", "-m", "corpus: pruned 2026-09-22")
     return origin, runner, base
@@ -162,7 +162,7 @@ def test_a_prune_that_squashed_nothing_still_refuses_a_tip_that_moved(
     _the_same_git(env, monkeypatch)
     origin, runner = _scripted_origin(tmp_path, env, ["corpus"])
     base = _git(runner, env, "rev-parse", "HEAD").strip()
-    _write(runner / "corpus" / "corpus.meta.json", '{"last_run": "2026-09-22"}\n')
+    _write(runner / "corpus" / "corpus-squash.meta.json", '{"last_run": "2026-09-22"}\n')
     _git(runner, env, "add", "corpus")
     _git(runner, env, "commit", "-m", "corpus: pruned 2026-09-22")
     _race(tmp_path, env, RACED_FILE, "a run pushed while the prune was reading\n")

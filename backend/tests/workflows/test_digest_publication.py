@@ -3,9 +3,11 @@
 import dataclasses
 import hashlib
 import json
+import shlex
 import shutil
+import socket
 import subprocess
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
@@ -17,10 +19,17 @@ from support.paths import CONFIG_DIR, REPO_ROOT
 
 from idhazh import assemble, completed_writes, config, ledger, publication, rank
 from idhazh.contracts.article import Article, ArticleStatus
+from idhazh.contracts.article_corpus import (
+    ArticleCorpusPart,
+    ArticleCorpusRow,
+    ArticleCorpusSnapshot,
+)
 from idhazh.contracts.base import ServerJob, derive_output_digest, derive_url_key
-from idhazh.contracts.digest_day import DigestDay
+from idhazh.contracts.corpus_handoff import CorpusHandoff
+from idhazh.contracts.digest_day import DigestDay, DigestRunRef
 from idhazh.contracts.digest_run_fragment import DigestRunFragment
 from idhazh.contracts.file_envelope import Period, WriterIdentity
+from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.host_fingerprint import HostHardwareRow
 from idhazh.contracts.item_health import ItemStage, TimeSource
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex
@@ -43,9 +52,332 @@ from idhazh.stages.assemble import stage_assemble
 from idhazh.telemetry import machine_api, machine_evidence
 from idhazh.telemetry.publish import story_grouping
 from utilities import digest_assemble, digest_performance, digest_publish, publication_evidence
+from utilities.digest_recovery_download import Artifact
+from utilities.download_digest_items import WorkJob, current_artifact, stage_articles
+from utilities.prepare_corpus_publication import HANDOFF
+from utilities.prepare_corpus_publication import preparation as corpus_preparation
 from utilities.publication_git import Repository
+from utilities.publication_identity import git_identity_env, load_publication_identity
+from utilities.publication_inputs import materialize
 from utilities.publication_request import IntegrityError, PublicationRequest, Write
-from utilities.publish_to_repo import Status, _verify_preparation
+from utilities.publish_to_repo import Status, _optional_candidate, _verify_preparation
+from utilities.read_article_corpus import MANIFEST, part_path
+
+
+def native_corpus_request(repo: Path, *, run: int, input_kind: str = "article") -> PublicationRequest:
+    """Prepare through the real supervised native API, not a fabricated success seal."""
+    day = datetime.now(UTC).date().isoformat()
+    source = git(repo, "rev-parse", "HEAD").strip()
+    identity = WriterIdentity(
+        run_id=f"{day}-{run}", attempt=1, job=ServerJob.ASSEMBLE, shard=0,
+        producer="utilities.digest_publish", git_sha=source,
+    )
+    scratch = f"backend/var/corpus-test-{run}"
+    snapshot = f"{scratch}-baseline"
+    manifest = ArticleCorpusSnapshot.model_validate_json((repo / MANIFEST).read_bytes())
+    materialize(
+        Repository(repo), source, (MANIFEST, *(part_path(part.sha256) for part in manifest.parts)),
+        repo / snapshot,
+    )
+    input_root = f"{scratch}-input" if input_kind in {"article", "invalid-input"} else None
+    if input_kind == "article":
+        assert input_root is not None
+        url = f"https://example.test/article-{run}"
+        key = derive_url_key(url)
+        article = Article(
+            version=Article.schema_version(), item_id=rank.item_id("world", key),
+            url_key=key, source_url=url, canonical_url=url, source_id="feed",
+            tier=1, vertical="world", title="Saved article", rank_score=1.0,
+            fetched_at=f"{day}T12:00:00Z", text=f"Saved sanitized article number {run}.",
+            status=ArticleStatus.OK, extractor_version="test", sanitizer_version="test",
+        )
+        write(repo / input_root / f"{article.item_id}.article.json", article.to_json())
+    elif input_kind == "invalid-input":
+        write(repo / str(input_root) / "foreign-layout.json", "{}")
+    bun = shutil.which("bun")
+    assert bun is not None
+    command = [
+        bun, "run", "--no-install",
+        str(REPO_ROOT / "services/harvest-corpus/src/run-digest-corpus-task.ts"),
+        "--run", identity.run_id, "--attempt", "1", "--commit", source, "--date", day,
+        "--trigger", "manual", "--snapshot", f"{snapshot}/corpus", "--scratch", scratch,
+    ]
+    if input_root:
+        command.extend(("--input", input_root))
+    done = subprocess.run(command, cwd=repo, capture_output=True, timeout=60)
+    assert done.returncode == (2 if input_kind == "invalid-input" else 0), (
+        done.stderr.decode(errors="replace")
+    )
+    seal = repo / scratch / "seal.json"
+    if input_kind == "bad-seal":
+        seal.write_text("{}", encoding="utf-8")
+    handoff = CorpusHandoff(
+        version="2026-12-06", identity=identity, digest_date=day, trigger="manual",
+        source_tip=source, input_root=input_root, input_hashes={}, scratch_root=scratch,
+        seal_sha256=hashlib.sha256(seal.read_bytes()).hexdigest(),
+    )
+    write(repo / HANDOFF, handoff.to_json())
+    digest = DigestDay(
+        version=DigestDay.schema_version(), date=day, generated_at=f"{day}T12:00:00Z",
+        partial=False, items_planned=0,
+        runs=[DigestRunRef(n=1, at=f"{day}T12:00:00Z", items_added=0)],
+        verticals=[], items=[],
+    )
+    path = f"frontend/public/digest/{day.replace('-', '/')}/digest.json"
+    write(repo / path, digest.to_json())
+    request = PublicationRequest(
+        identity, "digest", source, (path,), (),
+        {path: Write(hashlib.sha256((repo / path).read_bytes()).hexdigest(), None)},
+    )
+    return dataclasses.replace(
+        request, optional_prepare=corpus_preparation(repo, request, date=day),
+    )
+
+
+def corpus_origin(tmp_path: Path) -> tuple[Path, Path]:
+    day = datetime.now(UTC).date().isoformat()
+    rows = [
+        ArticleCorpusRow(
+            version="2026-12-06", url_key=hashlib.sha256(f"old-{n}".encode()).hexdigest(),
+            captured_at=f"{day}T12:00:00.500Z" if n == 199 else f"{day}T01:00:00Z",
+            text=f"Old sanitized article {n}.", truncated=False,
+        )
+        for n in range(200)
+    ]
+    data = "".join(row.model_dump_json() + "\n" for row in rows)
+    key = hashlib.sha256(data.encode()).hexdigest()
+    manifest = ArticleCorpusSnapshot(
+        version="2026-12-06", rows=200,
+        parts=[ArticleCorpusPart(sha256=key, rows=200, bytes=len(data))],
+        rotation_month=day[:7], month_capacity_rows=200, month_refresh_percent=10,
+        opening_rows_remaining=200, evicted_keys_this_month=[],
+    )
+    settings = json.loads((CONFIG_DIR / "corpus-harvester/harvest-corpus.json").read_bytes())
+    settings.update(capacity_rows=200, monthly_refresh_percent=10)
+    server = json.loads((CONFIG_DIR / "hono-server.json").read_bytes())
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        server["listeners"]["corpus"]["port"] = listener.getsockname()[1]
+    return an_origin(tmp_path, {
+        MANIFEST: manifest.to_json(), part_path(key): data,
+        "config/corpus-harvester/harvest-corpus.json": json.dumps(settings),
+        "config/hono-server.json": json.dumps(server),
+        "config/push-retry.json": (CONFIG_DIR / "push-retry.json").read_text(encoding="utf-8"),
+    })
+
+
+@pytest.mark.parametrize("input_kind", ["article", "no-input", "invalid-input", "bad-seal"])
+def test_native_corpus_group_is_optional_and_lands_atomically(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, input_kind: str,
+) -> None:
+    quiet_git(tmp_path, monkeypatch)
+    origin, repo = corpus_origin(tmp_path)
+    before = (repo / MANIFEST).read_bytes()
+    request = native_corpus_request(repo, run=41, input_kind=input_kind)
+    index = (repo / ".git/index").read_bytes()
+    result = digest_publish.deliver(repo, request)
+    assert result.status is Status.LANDED, result
+    assert (repo / MANIFEST).read_bytes() == before
+    assert (repo / ".git/index").read_bytes() == index
+    remote = Repository(origin, git_dir=origin)
+    entry = remote.entry("main", MANIFEST)
+    assert entry is not None
+    landed = ArticleCorpusSnapshot.model_validate_json(remote.blob(entry.oid))
+    assert len(landed.evicted_keys_this_month) == (1 if input_kind == "article" else 0)
+    output = tmp_path / "observed"
+    day = datetime.now(UTC).date().isoformat()
+    from utilities.publication_inputs import ledger_window
+
+    materialize(
+        remote, "main", ledger_window(LedgerName.HARVEST_CORPUS_RUNS, through=day, days=1), output,
+    )
+    receipts = ledger.load_days(
+        output / "state", LedgerName.HARVEST_CORPUS_RUNS, (day,), model=HarvestCorpusRun,
+    )
+    if input_kind == "bad-seal":
+        assert receipts == []
+    else:
+        assert [row.status for row in receipts] == (
+            ["applied"] if input_kind == "article" else (
+                ["failed"] if input_kind == "invalid-input" else ["no_input"]
+            )
+        )
+    if input_kind == "article":
+        for part in landed.parts:
+            held = remote.entry("main", part_path(part.sha256))
+            assert held is not None
+            assert hashlib.sha256(remote.blob(held.oid)).hexdigest() == part.sha256
+
+
+@pytest.mark.parametrize("retry", [False, True], ids=["first-parent", "rejected-push-retry"])
+def test_competing_native_corpus_draft_is_not_replayed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, retry: bool,
+) -> None:
+    quiet_git(tmp_path, monkeypatch)
+    origin, first = corpus_origin(tmp_path)
+    second = tmp_path / "second"
+    git(tmp_path, "clone", "--quiet", str(origin), str(second))
+    first_request = native_corpus_request(first, run=51)
+    second_request = native_corpus_request(second, run=52)
+    if retry:
+        first_git = Repository(first)
+        effective, entries = _optional_candidate(
+            first_git, first_request.source_tip, first_request, first_git.objects(first_request),
+        )
+        candidate = first_git.candidate(
+            first_request.source_tip, effective, entries,
+            commit_env=git_identity_env(load_publication_identity(first)),
+        )
+        # A real local-origin race changes main between preparation and push.
+        script = (
+            "#!/bin/sh\n"
+            f"git -C {shlex.quote(first.as_posix())} push --quiet origin "
+            f"{candidate}:refs/heads/main || exit 1\n"
+            'rm -- "$0"\n'
+        )
+        write(second / ".git/hooks/pre-push", script)
+        (second / ".git/hooks/pre-push").chmod(0o755)
+    else:
+        assert digest_publish.deliver(first, first_request).status is Status.LANDED
+    # A separate mandatory file permits both completed digests to coexist.
+    original_path, original_write = next(iter(second_request.writes.items()))
+    other_path = original_path.replace("digest.json", "run.json")
+    write(second / other_path, (second / original_path).read_text(encoding="utf-8"))
+    second_request = dataclasses.replace(
+        second_request, writes={other_path: original_write}, write_permissions=(other_path,),
+    )
+    result = digest_publish.deliver(second, second_request)
+    assert result.status is Status.LANDED, result
+    assert result.push_count == (2 if retry else 1)
+    remote = Repository(origin, git_dir=origin)
+    entry = remote.entry("main", MANIFEST)
+    assert entry is not None
+    manifest = ArticleCorpusSnapshot.model_validate_json(remote.blob(entry.oid))
+    assert len(manifest.evicted_keys_this_month) == 1, "only one of twenty positions was spent"
+    assert remote.entry("main", other_path) is not None
+    day = datetime.now(UTC).date().isoformat()
+    from utilities.publication_inputs import ledger_window
+
+    output = tmp_path / "receipts"
+    materialize(
+        remote, "main", ledger_window(LedgerName.HARVEST_CORPUS_RUNS, through=day, days=1), output,
+    )
+    receipts = ledger.load_days(
+        output / "state", LedgerName.HARVEST_CORPUS_RUNS, (day,), model=HarvestCorpusRun,
+    )
+    assert {row.run_id: row.status for row in receipts} == {
+        first_request.identity.run_id: "applied", second_request.identity.run_id: "corpus_changed",
+    }
+
+
+def test_optional_handoff_refusal_preserves_mandatory_worker_output_and_delivery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    quiet_git(tmp_path, monkeypatch)
+    _, repo = corpus_origin(tmp_path)
+    request = native_corpus_request(repo, run=61, input_kind="no-input")
+    day = datetime.now(UTC).date().isoformat()
+    worker = repo / f"backend/var/run/{day}/items/saved.article.json"
+    write(worker, '{"text":"Mandatory downloaded Article remains unchanged."}')
+    before = worker.read_bytes()
+    handoff = CorpusHandoff.model_validate_json((repo / HANDOFF).read_bytes())
+    (repo / HANDOFF).unlink()
+    (repo / HANDOFF).mkdir()
+
+    with pytest.raises(IntegrityError):
+        stage_articles(
+            repo, handoff.model_copy(update={"input_root": "backend/var/optional-input"}),
+            {"saved.article.json": before},
+        )
+
+    assert worker.read_bytes() == before
+    assert digest_publish.deliver(repo, request).status is Status.LANDED
+
+
+def test_accepted_digest_survives_a_corpus_only_advance_before_verification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    quiet_git(tmp_path, monkeypatch)
+    origin, first = corpus_origin(tmp_path)
+    request = native_corpus_request(first, run=71)
+    first_git = Repository(first)
+    effective, entries = _optional_candidate(
+        first_git, request.source_tip, request, first_git.objects(request),
+    )
+    candidate = first_git.candidate(
+        request.source_tip, effective, entries,
+        commit_env=git_identity_env(load_publication_identity(first)),
+    )
+    second = tmp_path / "second"
+    git(tmp_path, "clone", "--quiet", str(origin), str(second))
+    git(second, "fetch", "--quiet", str(first), candidate)
+    git(second, "checkout", "--quiet", "--detach", "FETCH_HEAD")
+    second_request = native_corpus_request(second, run=72)
+    second_request = dataclasses.replace(second_request, writes={}, write_permissions=())
+    second_git = Repository(second)
+    successor_request, successor_entries = _optional_candidate(
+        second_git, candidate, second_request, {},
+    )
+    successor = second_git.candidate(
+        candidate, successor_request, successor_entries,
+        commit_env=git_identity_env(load_publication_identity(second)),
+    )
+    tree = git(second, "rev-parse", f"{successor}^{{tree}}").strip()
+    git(second, "push", "--quiet", "origin", f"{successor}:refs/heads/corpus-successor")
+    # A real accepted push is followed by a corpus-only commit before Git returns.
+    script = (
+        "#!/bin/sh\n"
+        "while read old new ref; do\n"
+        '  if [ "$ref" = refs/heads/main ]; then\n'
+        f"    advanced=$(git -c user.name=tests -c user.email=tests@example.test "
+        f'commit-tree {tree} -p "$new" -m "advance corpus only") || exit 1\n'
+        '    git update-ref refs/heads/main "$advanced" "$new" || exit 1\n'
+        "  fi\n"
+        "done\n"
+    )
+    write(origin / "hooks/post-receive", script)
+    (origin / "hooks/post-receive").chmod(0o755)
+
+    result = digest_publish.deliver(first, request)
+
+    assert result.status is Status.LANDED, result
+    assert result.detail == "mandatory output verified; optional outcome not asserted"
+    assert result.push_count == 1
+    remote = Repository(origin, git_dir=origin)
+    advanced = remote.git("rev-parse", "main").strip()
+    assert remote.git("rev-parse", f"{advanced}^").strip() == result.candidate
+    mandatory_path = next(iter(request.writes))
+    held = remote.entry(advanced, mandatory_path)
+    assert held is not None
+    assert hashlib.sha256(remote.blob(held.oid)).hexdigest() == request.writes[mandatory_path].sha256
+    corpus_entry = remote.entry(advanced, MANIFEST)
+    assert corpus_entry is not None
+    manifest = ArticleCorpusSnapshot.model_validate_json(remote.blob(corpus_entry.oid))
+    assert len(manifest.evicted_keys_this_month) == 2
+
+
+@pytest.mark.parametrize("foreign", ["earlier-attempt", "different-revision", "missing-job"])
+def test_corpus_download_requires_current_attempt_producer_evidence(foreign: str) -> None:
+    artifact = Artifact.model_validate({
+        "id": 1, "name": "items-0", "expired": False,
+        "created_at": "2026-12-06T12:05:00Z", "digest": f"sha256:{'a' * 64}",
+        "workflow_run": {"id": 2, "head_sha": "b" * 40},
+    })
+    job = WorkJob(
+        name="work (0)", status="completed",
+        started_at="2026-12-06T12:00:00Z", completed_at="2026-12-06T12:10:00Z",
+    )
+    assert current_artifact(artifact, [job], execution=2, commit="b" * 40)
+    jobs = [job]
+    if foreign == "earlier-attempt":
+        jobs = [job.model_copy(update={"started_at": "2026-12-06T12:06:00Z"})]
+    elif foreign == "different-revision":
+        artifact = artifact.model_copy(update={
+            "workflow_run": artifact.workflow_run.model_copy(update={"head_sha": "c" * 40}),
+        })
+    else:
+        jobs = []
+    assert not current_artifact(artifact, jobs, execution=2, commit="b" * 40)
 
 
 def a_repository(root: Path, files: dict[str, str]) -> tuple[Path, str]:

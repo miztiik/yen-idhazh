@@ -164,7 +164,9 @@ Recovery does not plan, fetch source articles, start the summary model or
 rerun summaries or judges. Normal assembly's local search encoder still creates
 search vectors. A retained source fragment is reused only when it matches the
 saved completed items; conflicting source bytes refuse recovery.
-Corpus harvest retains its normal optional-failure policy.
+Recovery publishes only its independently verified digest. It neither harvests
+nor replays corpus inputs; optional harvesting belongs to the normal digest
+path ([harvest-corpus-api.md](harvest-corpus-api.md)).
 Day contracts, site build, Pages size and published-column checks precede the
 commit; the publisher takes the checked day as an argument, so recovery cannot
 publish a day that has not been checked. Fresh-main regeneration, immutable

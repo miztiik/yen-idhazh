@@ -145,7 +145,7 @@ def test_generated_updates_can_reuse_deployed_code(
         {
             "frontend/public/publication.json": "{}\n",
             "state/raw/ledger/row.json": "{}\n",
-            "corpus/corpus.jsonl": "{}\n",
+            "corpus/corpus-squash.meta.json": "{}\n",
             "corpus/corpus.meta.json": "{}\n",
             "docs/page.md": "# Updated\n",
         },
