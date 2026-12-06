@@ -1,0 +1,126 @@
+/** Execute one trusted startup packet through the supervised native corpus API and retain its seal. */
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { z } from "zod";
+import { writeTraceContext } from "@idhazh/common-contracts";
+import { superviseApiTask } from "@idhazh/serve-pipeline-apis/supervisor";
+import { readApiReadiness } from "@idhazh/serve-pipeline-apis/readiness";
+import { ApiReadySchema } from "@idhazh/serve-pipeline-apis/startup";
+import { createServerEvidenceSchema } from "@idhazh/serve-pipeline-apis/evidence";
+import { CorpusSealSchema, CorpusStartupSchema, HarvestCorpusRequestSchema } from "./declare-corpus-contracts";
+import type { CorpusSeal, CorpusStartup } from "./declare-corpus-contracts";
+import { CorpusSettingsSchema, loadCorpusSettings } from "./load-corpus-settings";
+import { CORPUS_HEALTH_PATH, HARVEST_CORPUS_PATH } from "./create-corpus-app";
+import { readCorpusDiagnostic } from "./create-corpus-event";
+import { captureCorpusFailure } from "./capture-corpus-failure";
+import { resolveCorpusPaths, resolvePrivatePath } from "./write-corpus-parts";
+import { readBoundedFile } from "./read-corpus-snapshot";
+import { readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
+
+export async function runCorpusTask(input: {
+  root: string; startup: CorpusStartup; maxItems?: number;
+}): Promise<CorpusSeal> {
+  const startup = CorpusStartupSchema.parse(input.startup);
+  const paths = await resolveCorpusPaths(input.root, startup.harvest, startup.directory);
+  const settings = await loadCorpusSettings(await resolvePrivatePath(
+    input.root, startup.config_path ?? "config/corpus-harvester/harvest-corpus.json",
+  ));
+  if (startup.logging !== undefined) settings.logging.level = startup.logging.level;
+  const failure = captureCorpusFailure();
+  const cancellation = new AbortController();
+  const interrupt = () => cancellation.abort();
+  process.once("SIGINT", interrupt);
+  process.once("SIGTERM", interrupt);
+  try {
+    return await superviseApiTask({
+      root: input.root, startup, signal: cancellation.signal, kind: "TYPESCRIPT_API", failure,
+      serverEntry: fileURLToPath(new URL("./serve-corpus-api.ts", import.meta.url)),
+      supervision: startup.server.supervision, maxControlBytes: settings.max_request_bytes,
+      evidenceSchema: createServerEvidenceSchema(z.never()), decodeDiagnostic: readCorpusDiagnostic,
+      ready: async (message, pid, signal) => {
+        const expected = ApiReadySchema.parse({
+          event: "typescript_api_ready", nonce: startup.nonce, pid, port: startup.server.port,
+          group: "corpus", modules: ["corpus"], enabled: true,
+        });
+        const ready = await readApiReadiness({
+          message, signal, kind: "TYPESCRIPT_API", failure, expected,
+          server: startup.server, context: startup.run.context,
+        });
+        const health = await fetch(new URL(CORPUS_HEALTH_PATH, ready.origin), { signal, redirect: "error" });
+        const parsed = z.object({
+          status: z.literal("ok"), work_accepted: z.literal(false), limits: CorpusSettingsSchema,
+        }).safeParse(await health.json());
+        if (health.status !== 200 || !parsed.success || JSON.stringify(parsed.data.limits) !== JSON.stringify(settings)) {
+          throw failure.create("CORPUS_HEALTH_FAILED", "");
+        }
+        return ready;
+      },
+      request: async (origin, signal) => {
+        const requestSignal = AbortSignal.any([
+          signal, AbortSignal.timeout(settings.operation_timeout_ms + settings.body_read_timeout_ms),
+        ]);
+        const resultLimit = Math.max(settings.max_snapshot_bytes, settings.logging.max_event_bytes);
+        let raw: unknown;
+        try {
+          const response = await fetch(new URL(HARVEST_CORPUS_PATH, origin), {
+            method: "POST", redirect: "error", signal: requestSignal,
+            headers: { "Content-Type": "application/json", ...writeTraceContext(startup.run.context) },
+            body: JSON.stringify(HarvestCorpusRequestSchema.parse({ max_items: input.maxItems })),
+          });
+          raw = await readOperatorCommand(new Request(origin, {
+            method: "POST", headers: response.headers, body: response.body,
+          }), resultLimit, {
+            ms: settings.body_read_timeout_ms,
+            onCleanupError: () => { throw failure.create("CORPUS_RESPONSE_CLEANUP_FAILED", ""); },
+          });
+        } catch {
+          // An ambiguous call is reconciled from terminal evidence, never submitted again.
+          raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(
+            await readBoundedFile(join(paths.scratch, "seal.json"), resultLimit, signal, "snapshot_limit"),
+          ));
+        }
+        const seal = CorpusSealSchema.parse(raw);
+        if (seal.observation.run_id !== startup.harvest.run_id || seal.observation.attempt !== startup.harvest.attempt
+          || seal.observation.git_sha !== startup.harvest.git_sha || seal.observation.digest_date !== startup.harvest.digest_date
+          || seal.observation.trigger !== startup.harvest.trigger) throw failure.create("CORPUS_RESULT_IDENTITY", "");
+        return seal;
+      },
+    });
+  } finally {
+    process.off("SIGINT", interrupt);
+    process.off("SIGTERM", interrupt);
+  }
+}
+
+if (import.meta.main) {
+  try {
+    const { values } = parseArgs({
+      args: Bun.argv.slice(2),
+      options: {
+        startup: { type: "string" }, "max-items": { type: "string" },
+        "log-level": { type: "string" }, quiet: { type: "boolean", default: false },
+      },
+    });
+    if (values.startup === undefined) throw new Error("A trusted startup file is required");
+    const startupPath = await resolvePrivatePath(process.cwd(), values.startup);
+    const settings = await loadCorpusSettings(await resolvePrivatePath(process.cwd(), "config/corpus-harvester/harvest-corpus.json"));
+    const startup = CorpusStartupSchema.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(
+      await readBoundedFile(startupPath, settings.max_request_bytes, new AbortController().signal, "snapshot_limit"),
+    )));
+    if (values["log-level"] !== undefined || values.quiet) {
+      // Startup selects a committed settings file; logging overrides are applied by the listener below.
+      startup.logging = {
+        level: values.quiet ? "ERROR" : z.enum(["DEBUG", "INFO", "WARNING", "ERROR"]).parse(values["log-level"]),
+      };
+    }
+    const seal = await runCorpusTask({
+      root: process.cwd(), startup, ...(values["max-items"] === undefined ? {} : { maxItems: Number(values["max-items"]) }),
+    });
+    console.log(JSON.stringify(seal));
+    process.exitCode = seal.observation.status === "failed" ? 2 : 0;
+  } catch {
+    console.error(JSON.stringify({ code: "CORPUS_TASK_FAILED" }));
+    process.exitCode = 2;
+  }
+}

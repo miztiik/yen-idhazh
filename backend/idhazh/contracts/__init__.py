@@ -13,6 +13,12 @@ from typing import Final
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.appearance_config import AppearanceConfig
 from idhazh.contracts.article import Article, ArticleStatus
+from idhazh.contracts.article_corpus import (
+    ArticleCorpusRow,
+    ArticleCorpusSeal,
+    ArticleCorpusSnapshot,
+    CorpusObservation,
+)
 from idhazh.contracts.base import (
     ChangelogEntry,
     Contract,
@@ -240,6 +246,9 @@ __all__ = [
     "CONTRACTS",
     "AppConfig",
     "Article",
+    "ArticleCorpusRow",
+    "ArticleCorpusSeal",
+    "ArticleCorpusSnapshot",
     "ArticleStatus",
     "CanaryRunRow",
     "CanaryVerdictRow",
@@ -250,6 +259,7 @@ __all__ = [
     "ConfigDigest",
     "ContentSimilarityScorePool",
     "Contract",
+    "CorpusObservation",
     "DigestCoverage",
     "DigestDay",
     "DigestItem",

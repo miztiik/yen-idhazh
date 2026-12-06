@@ -4,7 +4,7 @@ import { z } from "zod";
 import { ApiGroupSchema } from "./declare-api-identity";
 import type { ApiGroup } from "./declare-api-identity";
 
-export const HONO_SETTINGS_VERSION = "2026-12-05";
+export const HONO_SETTINGS_VERSION = "2026-12-06";
 export const ListenerAddressSchema = z.strictObject({
   hostname: z.enum(["127.0.0.1", "::1"]),
   port: z.int().positive().max(65535),
@@ -43,7 +43,8 @@ export const HonoServerConfigSchema = z.strictObject({
   version: HONO_SETTINGS_VERSION,
   readCompatibility: "current_only; committed listener maps replace the shared address",
   changelog: [
-    { version: HONO_SETTINGS_VERSION, change: "Add assembly and guardrails listener groups." },
+    { version: HONO_SETTINGS_VERSION, change: "Add an isolated corpus harvester listener." },
+    { version: "2026-12-05", change: "Add assembly and guardrails listener groups." },
     { version: "2026-11-07", change: "Select explicit listeners for independent native API servers." },
   ],
 });

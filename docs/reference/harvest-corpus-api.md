@@ -1,0 +1,146 @@
+# Harvest corpus API
+
+**Last Updated**: 2026-12-06
+
+How one native operation prepares a bounded collection of saved cleaned
+articles without writing the active corpus or making the digest depend on it.
+The service is build-time operator tooling. It does not serve article bodies
+to the published site.
+
+## Current availability
+
+`services/harvest-corpus` runs in isolated invocation scratch only. The digest
+still uses its existing Python harvester; this API is not called by production,
+does not publish Git changes, and does not file public ledger receipts.
+An update marked `prepared` is not an applied or landed update.
+
+Table A - Native operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| A1 | POST | `/api/2026-12-06/harvest-corpus` | Prepare one update from startup-owned inputs; strict JSON `{max_items?}`. |
+| A2 | GET | `/api/2026-12-06/get-corpus-health` | Read process availability, admission state and operational limits without harvesting. |
+| A3 | GET | `/api/2026-12-06/get-corpus-schema` | Read generated native request and terminal-seal schemas. |
+
+Unknown or trailing-slash routes return 404; wrong methods return 405 and
+`Allow`. A valid work request consumes the listener's single admission even
+when the operation refuses. Another work request returns 409. Invalid requests
+do not consume admission. The API never accepts a URL, path, revision, run
+identity, writer identity or input cohort from a work request.
+
+## Trusted startup and CLI
+
+The trusted private startup packet captures shared `server`, `run`,
+`directory`, `group: "corpus"` and a fresh `nonce`. Its `harvest` object names
+`run_id`, `attempt`, `git_sha`, `digest_date`, `trigger` (`scheduled` or
+`manual`), nullable `input_root`, `snapshot_root` and `scratch_root`.
+The run and attempt must agree with the shared packet. Paths are checkout-
+relative POSIX strings without traversal or symbolic links.
+
+Scratch must be a fresh directory beneath `backend/var`, disjoint from
+the baseline and downloads. Existing scratch is refused rather than overwritten.
+`snapshot_root` names a corpus directory holding `corpus.meta.json` and any
+manifest-listed `active/<sha256>.jsonl` parts. For an empty baseline, use the
+current generated `ArticleCorpusSnapshot` schema with zero rows, empty parts
+and evictions, zero opening rows, and null month and policy fields.
+
+From the repository root, with a trusted startup packet already saved:
+
+```powershell
+bun services\harvest-corpus\src\run-corpus-task.ts --startup backend/var/corpus-startup.json
+```
+
+`--max-items` can lower, never raise, the configured inspection bound.
+`--log-level DEBUG|INFO|WARNING|ERROR` and `--quiet` filter native diagnostics,
+not the terminal seal or JSON result. Shared lifecycle evidence remains
+available. The CLI supervises the real child, verifies its private and uncached
+HTTP identities and native health, submits once, and awaits cleanup.
+An ambiguous response is reconciled from the same invocation's seal; it is
+never resubmitted. Typed refusal, interruption or missing terminal evidence
+returns a nonzero exit code.
+
+Listener settings live only in [hono-server.json](../../config/hono-server.json),
+with the `corpus` group on `127.0.0.1:8792`.
+[Shared hosting](serve-pipeline-apis.md) owns readiness and child shutdown.
+
+## Input and eligibility
+
+The input cohort is only the current digest's own downloaded worker Article
+files. No worker plan, Summary, Eval, previous-run data or network fetch is
+needed. The trusted caller must supply a fresh authenticated download for
+this run and attempt. Date-only Article filenames do not independently prove
+run provenance; the API binds the caller's exact root and rejects foreign
+directory layouts, not a foreign file disguised as a valid current Article.
+The supported download is flat, with `<item_id>.article.json` filenames.
+A missing input group
+reports `no_input`; invalid provenance refuses rather than being described as
+an assessed empty batch.
+
+Each saved Article is validated before its canonical-address SHA-256 is
+recomputed. Successful extractions with nonblank sanitized text and no recorded
+extraction defect are eligible. A corrupt, failed, defective or duplicate
+Article does not stop valid siblings. Text and the extraction's truncation
+flag are retained unchanged; other source metadata is discarded. Candidates
+are distinct keys ordered by UTC capture instant, then key.
+
+## Rolling policy and formats
+
+Pydantic owns the persisted row, snapshot and seal shapes in
+`backend/idhazh/contracts/article_corpus.py`. Native Zod copies are checked by
+`backend/tests/contracts/test_corpus_typescript_bindings.py`; the service does
+not start Python. These new formats accept only their current dated version,
+not the legacy chat corpus. Production format cutover remains separate.
+
+Each row contains only `version`, `url_key`, `captured_at` (UTC, from the saved
+Article's `fetched_at`), `text` and `truncated`. Exact UTF-8 JSON Lines bytes,
+with LF terminators, determine a part's SHA-256 filename. The reader verifies
+every manifest-listed hash, byte count, row count and key before preparation.
+It never scans the active corpus tree.
+
+Fill vacancies first. At capacity, replace only the oldest remaining articles
+from the month's opening window, within the saved monthly allowance.
+Growth spends no replacement allowance. Held keys keep their bytes and age;
+an evicted key cannot return during that UTC month.
+The first actual change in a new month captures the current capacity and
+refresh policy; unused allowance does not carry forward. An unchanged batch
+keeps the old checkpoint without relabeling its month. Lowering configured
+capacity below retained rows refuses instead of silently trimming.
+
+Intact parts remain unchanged. Only an affected oldest prefix is trimmed,
+then new bounded parts are appended. Scratch contains only changed parts,
+the proposed manifest, and `seal.json`, written last. The seal binds the
+original run, attempt, revision, digest day, UTC observation and baseline
+manifest digest, plus exact content-addressed writes and deletions.
+No active data is changed, including after an over-budget preparation.
+
+## Bounds and outcomes
+
+Dedicated settings live in
+[harvest-corpus.json](../../config/corpus-harvester/harvest-corpus.json).
+Defaults are safety proposals, not measured runner requirements.
+
+Table B - Dedicated bounds
+
+| Id | Setting | Default and consequence |
+| --- | --- | --- |
+| B1 | `capacity_rows`, `monthly_refresh_percent` | 5,000 articles, 10% monthly replacement; opening allowance is 500 replacements, not a guarantee of fresh supply. |
+| B2 | `max_items_per_run` | 100 inspected files; a request may lower this bound. |
+| B3 | `max_request_bytes`, `body_read_timeout_ms` | 4 KiB and 5,000 ms; excessive or unfinished bodies refuse before admission. |
+| B4 | `max_article_bytes`, `max_input_bytes` | 16 MiB per Article and 128 MiB per assessed input group; excessive individual records are rejected, excessive groups refuse. |
+| B5 | `max_part_bytes`, `max_snapshot_bytes` | 32 MiB per part and 256 MiB including manifest; excessive proposed stores refuse before writes. |
+| B6 | `operation_timeout_ms` | 45,000 ms; timeout produces refusal evidence when the process remains able to seal it. |
+| B7 | `logging.level`, `logging.max_event_bytes` | INFO and 8 KiB; diagnostics contain scalar observations, never article text, addresses, paths or exception messages. |
+
+No-change results distinguish no files, no eligible articles, all keys already
+held or excluded, no opening articles left, and the exhausted monthly allowance.
+Failure reasons are closed codes. Unverified counts remain null rather than
+assumed zero. Trace-linked CloudEvents carry the same observation as the seal.
+Missing terminal evidence is not a success, failure observation or public row.
+
+## Design rationale
+
+Collecting cleaned bodies separately from generated answers and scores keeps
+harvesting independent of training and evaluation. Fresh current-run input
+avoids historical replay and recovery coupling. Content-addressed parts bound
+individual Git objects while retaining unaffected bytes. Scratch preparation
+separates a verified candidate from a future publisher's decision to land it.

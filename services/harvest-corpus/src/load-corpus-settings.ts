@@ -1,0 +1,39 @@
+/** Which operator-owned resource bounds govern one corpus harvest? */
+import { constants } from "node:buffer";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+import { PositiveCountSchema } from "@idhazh/common-contracts";
+
+export const CORPUS_SETTINGS_VERSION = "2026-12-06" as const;
+const REPOSITORY_ROOT = new URL("../../../", import.meta.url);
+const BytesSchema = PositiveCountSchema.max(constants.MAX_LENGTH - 1);
+const TimeoutSchema = PositiveCountSchema.max(2 ** 31 - 1);
+
+export const CorpusSettingsSchema = z.strictObject({
+  version: z.literal(CORPUS_SETTINGS_VERSION),
+  capacity_rows: PositiveCountSchema,
+  monthly_refresh_percent: z.int().min(0).max(100),
+  max_items_per_run: PositiveCountSchema,
+  max_request_bytes: BytesSchema,
+  body_read_timeout_ms: TimeoutSchema,
+  max_article_bytes: BytesSchema,
+  max_input_bytes: BytesSchema,
+  max_part_bytes: BytesSchema,
+  max_snapshot_bytes: BytesSchema,
+  operation_timeout_ms: TimeoutSchema,
+  logging: z.strictObject({
+    level: z.enum(["DEBUG", "INFO", "WARNING", "ERROR"]),
+    max_event_bytes: PositiveCountSchema.max(65536),
+  }),
+}).meta({
+  version: CORPUS_SETTINGS_VERSION,
+  readCompatibility: "current_only; operational controls change with their reader",
+  changelog: [{ version: CORPUS_SETTINGS_VERSION, change: "Declare corpus harvest resource and logging bounds." }],
+});
+export type CorpusSettings = z.infer<typeof CorpusSettingsSchema>;
+
+export async function loadCorpusSettings(
+  path: string = fileURLToPath(new URL("config/corpus-harvester/harvest-corpus.json", REPOSITORY_ROOT)),
+): Promise<CorpusSettings> {
+  return CorpusSettingsSchema.parse(await Bun.file(path).json());
+}

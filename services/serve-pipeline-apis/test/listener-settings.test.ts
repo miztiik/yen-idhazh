@@ -15,6 +15,7 @@ const configuration = HonoServerConfigSchema.parse({
     delivery: { hostname: "127.0.0.1", port: 8789 },
     assembly: { hostname: "127.0.0.1", port: 8790 },
     guardrails: { hostname: "127.0.0.1", port: 8791 },
+    corpus: { hostname: "127.0.0.1", port: 8792 },
   },
   idle_timeout_seconds: 30,
   supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
@@ -28,6 +29,8 @@ test("changing one configured listener changes only that server's selected addre
   expect(selectHonoSettings(changed, "delivery")).toEqual(selectHonoSettings(configuration, "delivery"));
   expect(selectHonoSettings(changed, "assembly")).toEqual(selectHonoSettings(configuration, "assembly"));
   expect(selectHonoSettings(changed, "guardrails")).toEqual(selectHonoSettings(configuration, "guardrails"));
+  changed.listeners.corpus.port = 18001;
+  expect(selectHonoSettings(changed, "corpus").port).toBe(18001);
 });
 
 test("collisions and incomplete or legacy listener maps fail before process startup", () => {
