@@ -42,7 +42,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from idhazh.contracts.base import derive_text_digest
 from idhazh.contracts.knobs.model_server import resolve_base_url
-from idhazh.contracts.knobs.models import CompanionFile, ModelEntry, ModelRef
+from idhazh.contracts.knobs.models import CompanionFile, ModelEntry
 from idhazh.llm.reasoning import split_reasoning
 from idhazh.llm.server_flags import SETTING_KEYS as SETTING_KEYS
 from idhazh.llm.server_flags import interpret_server_flags
@@ -458,11 +458,11 @@ def server_argv(
     *,
     binary: Path,
     weights: Path,
-    model: ModelRef,
+    model: ModelEntry,
     server: Mapping[str, Any],
     port: int,
 ) -> list[str]:
-    """The exact process the run stands up.
+    """The exact process the run stands up for an eligible model.
 
     The only function in this repository that spells a `llama-server` flag, and
     it spells four. Everything else comes out of the entry's `server` block
@@ -490,6 +490,9 @@ def server_argv(
     A companion file that declares a flag is emitted last, with the path it
     landed at - the one argument a config file cannot spell for itself.
     """
+    if model.status == "retired":
+        raise ValueError(f"model {model.id!r} is retired; select an active model preset")
+
     argv = [
         str(binary),
         "--model",

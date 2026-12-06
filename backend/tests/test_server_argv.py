@@ -111,9 +111,15 @@ def test_a_flag_no_reader_of_ours_names_is_emitted_unchanged() -> None:
     assert "None" not in argv, "a null value writes no argument beside its flag"
 
 
-def test_long_parallel_and_load_mode_record_without_rewriting_runtime_argv() -> None:
+@pytest.mark.parametrize("status_fields", [{}, {"status": "active"}], ids=["legacy", "active"])
+def test_long_parallel_and_load_mode_record_without_rewriting_runtime_argv(
+    status_fields: dict[str, str],
+) -> None:
     server = {"--ctx-size": 4096, "--parallel": 2, "--load-mode": "mmap+mlock", "--jinja": None}
-    model = ModelsConfig.model_validate(entry_with(server=server)).summarizer
+    payload = entry_with(server=server)
+    payload["summarizer"].pop("status", None)
+    payload["summarizer"].update(status_fields)
+    model = ModelsConfig.model_validate(payload).summarizer
     before = list(server.items())
     argv = server_argv(
         binary=Path("llama-server"), weights=Path("weights.gguf"),
@@ -125,6 +131,22 @@ def test_long_parallel_and_load_mode_record_without_rewriting_runtime_argv() -> 
         "--ctx-size", "4096", "--parallel", "2", "--load-mode", "mmap+mlock", "--jinja"
     ]
     assert list(server.items()) == before
+
+
+def test_a_retired_preset_parses_but_cannot_launch() -> None:
+    model = ModelsConfig.model_validate(entry_with(status="retired")).summarizer
+
+    with pytest.raises(ValueError, match=rf"model '{model.id}' is retired"):
+        server_argv(
+            binary=Path("llama-server"), weights=Path(model.file),
+            model=model, server=model.server, port=8080,
+        )
+
+
+@pytest.mark.parametrize("status", [None, True, "disabled"])
+def test_an_invalid_preset_status_is_refused_at_read_time(status: object) -> None:
+    with pytest.raises(ValidationError, match=r"summarizer\.status"):
+        ModelsConfig.model_validate(entry_with(status=status))
 
 
 def test_short_context_spelling_supplies_the_same_window() -> None:
