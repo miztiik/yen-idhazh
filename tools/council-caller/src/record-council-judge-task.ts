@@ -98,7 +98,8 @@ export async function measureCouncilJudge(input: {
       hostUnitId = found.envelope.unit_id;
     }
   } catch {
-    warn("Opening fingerprint unavailable; record no host link");
+    warn("Opening fingerprint could not be verified; judging continues without a task receipt");
+    return execute();
   }
 
   async function openProfile() {

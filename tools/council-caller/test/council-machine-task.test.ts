@@ -1,6 +1,6 @@
 /** Exercise Council's workflow caller with real commands and a loopback machine child. */
 import { expect, test } from "bun:test";
-import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { CurrentTaskPerformanceRowSchema, TASK_PERFORMANCE_VERSION } from "@idhazh/common-contracts";
@@ -102,6 +102,7 @@ test.each(["draw", "save_council_results"] as const)("the %s listener admits the
       ...invocation, version: "2026-11-30", mode: "scheduled", anchor_date: day, window: [day, unselectedDay, otherDay],
       judges: [{ tenant: GUARDRAILS_JUDGE_ID, status: "active", dates: [day, otherDay], shards: 1, model: null }],
     }) };
+    expect(await captureCouncilRunner({ root, env })).toBeUndefined();
     expect(await runCouncilMachineTask({ root, env, command: [
       process.execPath, "-e", `
         import { appendFileSync } from "node:fs";
@@ -163,7 +164,8 @@ test.skipIf(process.platform !== "linux")("a signal reaches the actual work proc
   });
 });
 
-test.skipIf(process.platform !== "linux")("a failed judge records only its verified child profile, with no invented host or costs", async () => {
+test.skipIf(process.platform !== "linux").each(["absent", "unverified"] as const)(
+  "a failed judge preserves its failure when opening evidence is %s", async opening => {
   await withFixture(async root => {
     const child = Bun.spawn([process.execPath, "-e", `
       for await (const input of process.stdin) {
@@ -173,7 +175,6 @@ test.skipIf(process.platform !== "linux")("a failed judge records only its verif
       }
     `], { cwd: root, stdin: "pipe", stdout: "pipe", stderr: "inherit" });
     const stdout = child.stdout.getReader();
-    const { git_sha } = invocation;
     const env = { ...envBase, GITHUB_JOB: "judge" };
     const identity = {
       ...invocation, date: day, judge_id: GUARDRAILS_JUDGE_ID, shard: 0, shards: 1, preparation_sha256: "0".repeat(64),
@@ -188,7 +189,14 @@ test.skipIf(process.platform !== "linux")("a failed judge records only its verif
     const workError = new Error("Judge work failed");
     let commands = 0;
     let close: unknown;
+    const task = `judge-${GUARDRAILS_JUDGE_ID}`;
+    const store = join(root, "backend", "var", "council", "outgoing", `shard-${GUARDRAILS_JUDGE_ID}-${day}-0`);
+    const receipts = join(store, "machine-receipts", day);
     try {
+      if (opening === "unverified") {
+        await mkdir(receipts, { recursive: true });
+        await writeFile(join(receipts, `council-${task}-0-host-fingerprint.json`), "{}");
+      }
       await withMachineRecording({
         root, env, scope: {
           execution: { ...invocation, pipeline_name: "council", shard: 0, runner_job: "judge", accounting_days: [day] },
@@ -220,13 +228,17 @@ test.skipIf(process.platform !== "linux")("a failed judge records only its verif
         },
       });
       expect(commands).toBe(1);
+      const terminalFile = Bun.file(join(receipts, `council-${task}-0-task-performance.json`));
+      if (opening === "unverified") {
+        expect(close).toBeUndefined();
+        expect(await terminalFile.exists()).toBe(false);
+        return;
+      }
       expect(close).toMatchObject({
         status: "stopped", end_reason: "explicit_stop",
         profile: { outcome: "error", processes: { worker: { closing: target }, server: { closing: { pid: null } } } },
       });
-      const task = `judge-${GUARDRAILS_JUDGE_ID}`;
-      const store = join(root, "backend", "var", "council", "outgoing", `shard-${GUARDRAILS_JUDGE_ID}-${day}-0`);
-      const terminal = await Bun.file(join(store, `machine-receipts/${day}/council-${task}-0-task-performance.json`)).json();
+      const terminal = await terminalFile.json();
       const entries = Object.entries(terminal.writes);
       expect(entries).toHaveLength(1);
       const [path, digest] = entries[0]!;
@@ -234,7 +246,7 @@ test.skipIf(process.platform !== "linux")("a failed judge records only its verif
       const proof = await verifyPrivateRawFile(bytes, path.split("/").at(-1)!.replace(/\.parquet$/, ""), {
         name: "task-performance", family: "task-performance", grain: "raw-and-compact", prefix: ["task-performance"], lifecycle_status: "active",
       }, day, { schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION });
-      expect(terminal.identity).toEqual({ ...invocation, git_sha, job: null, pipeline_name: "council", task_name: task, shard: 0, producer: "host-probes" });
+      expect(terminal.identity).toEqual({ ...invocation, job: null, pipeline_name: "council", task_name: task, shard: 0, producer: "host-probes" });
       expect(path).toBe(`state/${proof.receipt.path}`);
       expect(digest).toBe(measureBytes(bytes).sha256);
       expect(proof.rows[0]?.row).toMatchObject({
