@@ -697,7 +697,14 @@ jobs:
             --shard 0 \
             --job assemble
 
-      - name: Download worker items and verify the corpus input attempt
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: items-*
+          merge-multiple: true
+          path: backend/var/run/${{ needs.plan.outputs.date }}/items/
+
+      - name: Acquire the optional corpus input attempt
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           CORPUS_TRIGGER: ${{ github.event_name == 'schedule' && 'scheduled' || 'manual' }}

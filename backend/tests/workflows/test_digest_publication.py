@@ -53,7 +53,7 @@ from idhazh.telemetry import machine_api, machine_evidence
 from idhazh.telemetry.publish import story_grouping
 from utilities import digest_assemble, digest_performance, digest_publish, publication_evidence
 from utilities.digest_recovery_download import Artifact
-from utilities.download_digest_items import WorkJob, current_artifact
+from utilities.download_digest_items import WorkJob, current_artifact, stage_articles
 from utilities.prepare_corpus_publication import HANDOFF
 from utilities.prepare_corpus_publication import preparation as corpus_preparation
 from utilities.publication_git import Repository
@@ -268,6 +268,92 @@ def test_competing_native_corpus_draft_is_not_replayed(
     assert {row.run_id: row.status for row in receipts} == {
         first_request.identity.run_id: "applied", second_request.identity.run_id: "corpus_changed",
     }
+
+
+def test_optional_handoff_refusal_preserves_mandatory_worker_output_and_delivery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    quiet_git(tmp_path, monkeypatch)
+    _, repo = corpus_origin(tmp_path)
+    request = native_corpus_request(repo, run=61, input_kind="no-input")
+    day = datetime.now(UTC).date().isoformat()
+    worker = repo / f"backend/var/run/{day}/items/saved.article.json"
+    write(worker, '{"text":"Mandatory downloaded Article remains unchanged."}')
+    before = worker.read_bytes()
+    handoff = CorpusHandoff.model_validate_json((repo / HANDOFF).read_bytes())
+    (repo / HANDOFF).unlink()
+    (repo / HANDOFF).mkdir()
+
+    with pytest.raises(IntegrityError):
+        stage_articles(
+            repo, handoff.model_copy(update={"input_root": "backend/var/optional-input"}),
+            {"saved.article.json": before},
+        )
+
+    assert worker.read_bytes() == before
+    assert digest_publish.deliver(repo, request).status is Status.LANDED
+
+
+def test_accepted_digest_survives_a_corpus_only_advance_before_verification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    quiet_git(tmp_path, monkeypatch)
+    origin, first = corpus_origin(tmp_path)
+    request = native_corpus_request(first, run=71)
+    first_git = Repository(first)
+    effective, entries = _optional_candidate(
+        first_git, request.source_tip, request, first_git.objects(request),
+    )
+    candidate = first_git.candidate(
+        request.source_tip, effective, entries,
+        commit_env=git_identity_env(load_publication_identity(first)),
+    )
+    second = tmp_path / "second"
+    git(tmp_path, "clone", "--quiet", str(origin), str(second))
+    git(second, "fetch", "--quiet", str(first), candidate)
+    git(second, "checkout", "--quiet", "--detach", "FETCH_HEAD")
+    second_request = native_corpus_request(second, run=72)
+    second_request = dataclasses.replace(second_request, writes={}, write_permissions=())
+    second_git = Repository(second)
+    successor_request, successor_entries = _optional_candidate(
+        second_git, candidate, second_request, {},
+    )
+    successor = second_git.candidate(
+        candidate, successor_request, successor_entries,
+        commit_env=git_identity_env(load_publication_identity(second)),
+    )
+    tree = git(second, "rev-parse", f"{successor}^{{tree}}").strip()
+    git(second, "push", "--quiet", "origin", f"{successor}:refs/heads/corpus-successor")
+    # A real accepted push is followed by a corpus-only commit before Git returns.
+    script = (
+        "#!/bin/sh\n"
+        "while read old new ref; do\n"
+        '  if [ "$ref" = refs/heads/main ]; then\n'
+        f"    advanced=$(git -c user.name=tests -c user.email=tests@example.test "
+        f'commit-tree {tree} -p "$new" -m "advance corpus only") || exit 1\n'
+        '    git update-ref refs/heads/main "$advanced" "$new" || exit 1\n'
+        "  fi\n"
+        "done\n"
+    )
+    write(origin / "hooks/post-receive", script)
+    (origin / "hooks/post-receive").chmod(0o755)
+
+    result = digest_publish.deliver(first, request)
+
+    assert result.status is Status.LANDED, result
+    assert result.detail == "mandatory output verified; optional outcome not asserted"
+    assert result.push_count == 1
+    remote = Repository(origin, git_dir=origin)
+    advanced = remote.git("rev-parse", "main").strip()
+    assert remote.git("rev-parse", f"{advanced}^").strip() == result.candidate
+    mandatory_path = next(iter(request.writes))
+    held = remote.entry(advanced, mandatory_path)
+    assert held is not None
+    assert hashlib.sha256(remote.blob(held.oid)).hexdigest() == request.writes[mandatory_path].sha256
+    corpus_entry = remote.entry(advanced, MANIFEST)
+    assert corpus_entry is not None
+    manifest = ArticleCorpusSnapshot.model_validate_json(remote.blob(corpus_entry.oid))
+    assert len(manifest.evicted_keys_this_month) == 2
 
 
 @pytest.mark.parametrize("foreign", ["earlier-attempt", "different-revision", "missing-job"])

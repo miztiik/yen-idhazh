@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from pydantic import PositiveInt, TypeAdapter
+
 from utilities.publication_git import INVOCATION_DEADLINE, Repository
 from utilities.publication_identity import (
     PublicationIdentityError,
@@ -37,7 +39,21 @@ def _optional_candidate(
     """Attach independently verified private output without changing mandatory evidence."""
     if mandatory.optional_prepare is None:
         return mandatory, entries
+    previous_deadline = git.deadline
+    deadline_token = None
     try:
+        deadline = INVOCATION_DEADLINE.get()
+        if deadline is not None:
+            settings = TypeAdapter(dict[str, object]).validate_json(
+                (git.repo / "config/corpus-harvester/harvest-corpus.json").read_bytes()
+            )
+            reserve = TypeAdapter(PositiveInt).validate_python(settings.get("operation_timeout_ms"))
+            cutoff = deadline - reserve / 1000
+            if time.monotonic() >= cutoff:
+                LOG.warning("Optional corpus group dropped: publication cutoff reached")
+                return mandatory, entries
+            git.deadline = cutoff
+            deadline_token = INVOCATION_DEADLINE.set(cutoff)
         group = mandatory.optional_prepare(base)
         if group is None:
             return mandatory, entries
@@ -68,6 +84,10 @@ def _optional_candidate(
     except (ValueError, OSError, RuntimeError, subprocess.TimeoutExpired):
         LOG.warning("Optional corpus group refused; mandatory digest remains unchanged")
         return mandatory, entries
+    finally:
+        git.deadline = previous_deadline
+        if deadline_token is not None:
+            INVOCATION_DEADLINE.reset(deadline_token)
 
 
 class Status(StrEnum):
@@ -208,6 +228,8 @@ def publish(
     deadline_token = INVOCATION_DEADLINE.set(deadline)
 
     def result(status: Status, paths: tuple[str, ...] = (), detail: str = "") -> PublicationResult:
+        if status is Status.LANDED and effective is not active and not detail:
+            detail = "mandatory output verified; optional outcome not asserted"
         return PublicationResult(status, candidate, base, observed, pushes, paths, prepared, detail)
 
     try:
@@ -222,8 +244,8 @@ def publish(
         while time.monotonic() < deadline and (max_pushes is None or pushes < max_pushes):
             git.deadline = deadline
             observed = git.fetch()
-            git.prime(observed, set(effective.writes) | set(effective.deletions))
-            if candidate is not None and _matches(git, observed, effective, entries):
+            git.prime(observed, set(active.writes) | set(active.deletions))
+            if candidate is not None and _matches(git, observed, active, entries):
                 base = base or observed
                 return result(Status.LANDED)
             base = observed
@@ -257,7 +279,7 @@ def publish(
             base = observed
             active.validate(repo)
             effective, entries = _optional_candidate(git, base, active, mandatory_entries)
-            if _matches(git, observed, effective, entries):
+            if effective is active and _matches(git, observed, active, mandatory_entries):
                 return result(Status.ALREADY_ON_MAIN)
             if commit_env is None:
                 commit_env = git_identity_env(load_publication_identity(repo))
@@ -268,8 +290,8 @@ def publish(
             accepted = git.push(candidate)
             git.deadline = time.monotonic() + _VERIFICATION_SECONDS
             observed = git.fetch()
-            git.prime(observed, set(effective.writes) | set(effective.deletions))
-            if _matches(git, observed, effective, entries):
+            git.prime(observed, set(active.writes) | set(active.deletions))
+            if _matches(git, observed, active, mandatory_entries):
                 return result(Status.LANDED)
             if accepted:
                 # A later writer changed the exact operations before verification.
@@ -278,8 +300,8 @@ def publish(
             if remaining > 0 and (max_pushes is None or pushes < max_pushes):
                 time.sleep(min(remaining, retry.backoff_seconds(pushes) * random.uniform(0.5, 1.5)))
         observed = git.fetch()
-        git.prime(observed, set(effective.writes) | set(effective.deletions))
-        if _matches(git, observed, effective, entries):
+        git.prime(observed, set(active.writes) | set(active.deletions))
+        if _matches(git, observed, active, entries):
             return result(Status.LANDED if candidate else Status.ALREADY_ON_MAIN)
         return result(Status.LOST if base is not None and observed != base else Status.REFUSED)
     except IntegrityError as error:
@@ -292,8 +314,8 @@ def publish(
             try:
                 git.deadline = time.monotonic() + _VERIFICATION_SECONDS
                 observed = git.fetch()
-                git.prime(observed, set(effective.writes) | set(effective.deletions))
-                if _matches(git, observed, effective, entries):
+                git.prime(observed, set(active.writes) | set(active.deletions))
+                if _matches(git, observed, active, entries):
                     return result(Status.LANDED)
             except (
                 OSError,

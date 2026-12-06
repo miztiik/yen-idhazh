@@ -1,26 +1,28 @@
-"""Download worker artifacts once, separating current-attempt Articles from assembly inputs."""
+"""Acquire a bounded optional Article cohort without touching mandatory assembly inputs."""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import logging
 import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from pydantic import ConfigDict, TypeAdapter
+from pydantic import ConfigDict, PositiveInt, TypeAdapter
 
 from idhazh.contracts.base import Model, Timestamp
 from idhazh.contracts.corpus_handoff import CorpusHandoff
 from utilities.digest_publish import identify
-from utilities.digest_recovery_download import Artifact, api, pages
+from utilities.digest_recovery_download import Artifact, pages
 from utilities.digest_recovery_inputs import unpack
 from utilities.prepare_corpus_publication import HANDOFF
 from utilities.publication_git import Repository
@@ -66,8 +68,23 @@ def download(
         job="assemble",
     )
     repository = os.environ["GITHUB_REPOSITORY"]
+    settings = repo / "config/corpus-harvester/harvest-corpus.json"
+    budget = TypeAdapter(PositiveInt).validate_python(
+        json.loads(settings.read_bytes())["operation_timeout_ms"]
+    )
+    deadline = time.monotonic() + budget / 1000
+
+    def api(repository: str, path: str) -> bytes:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("optional corpus acquisition deadline expired")
+        return subprocess.run(
+            ["gh", "api", f"repos/{repository}/{path}"],
+            check=True, stdout=subprocess.PIPE, timeout=remaining,
+        ).stdout
+
     artifacts = TypeAdapter(list[Artifact]).validate_python(
-        pages(repository, f"actions/runs/{execution}/artifacts", "artifacts"),
+        pages(repository, f"actions/runs/{execution}/artifacts", "artifacts", api),
     )
     jobs: list[WorkJob] = []
     fault: Literal["invalid_input"] | None = None
@@ -77,12 +94,12 @@ def download(
                 repository,
                 f"actions/runs/{execution}/attempts/{identity.attempt}/jobs",
                 "jobs",
+                api,
             )
         )
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError):
         fault = "invalid_input"
-        LOG.warning("Corpus provenance unavailable; assembly still uses its worker download")
-    merged: dict[str, bytes] = {}
+        LOG.warning("Corpus provenance unavailable; mandatory worker download is unchanged")
     articles: dict[str, bytes] = {}
     current_groups = 0
     older_groups = 0
@@ -91,13 +108,12 @@ def download(
             continue
         if artifact.expired or artifact.workflow_run.id != int(execution):
             raise IntegrityError("worker artifact is expired or from another run")
-        archive = api(repository, f"actions/artifacts/{artifact.id}/zip")
-        if f"sha256:{hashlib.sha256(archive).hexdigest()}" != artifact.digest:
-            raise IntegrityError("worker artifact checksum differs from platform evidence")
-        files = unpack(archive)
-        merged.update(files)
         if current_artifact(artifact, jobs, execution=int(execution), commit=commit):
             current_groups += 1
+            archive = api(repository, f"actions/artifacts/{artifact.id}/zip")
+            if f"sha256:{hashlib.sha256(archive).hexdigest()}" != artifact.digest:
+                raise IntegrityError("worker artifact checksum differs from platform evidence")
+            files = unpack(archive)
             for name, data in files.items():
                 if not name.endswith(".article.json"):
                     continue
@@ -109,17 +125,7 @@ def download(
             older_groups += 1
     if older_groups and not current_groups:
         fault = "invalid_input"
-    items = f"backend/var/run/{date}/items"
-    for name, data in merged.items():
-        target = safe_file(repo, f"{items}/{name}", exists=False)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
     input_root = f"backend/var/corpus-input-{uuid4().hex}" if articles and fault is None else None
-    if input_root:
-        for name, data in articles.items():
-            target = safe_file(repo, f"{input_root}/{name}", exists=False)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
     handoff = CorpusHandoff(
         version="2026-12-06",
         identity=identity,
@@ -133,6 +139,23 @@ def download(
         input_fault=fault,
         scratch_root=f"backend/var/corpus-native-{uuid4().hex}",
     )
+    stage_articles(repo, handoff, articles, deadline=deadline)
+
+
+def stage_articles(
+    repo: Path, handoff: CorpusHandoff, articles: dict[str, bytes],
+    *, deadline: float | None = None,
+) -> None:
+    """Stage only private optional inputs; refusal leaves downloaded digest files alone."""
+    if handoff.input_root:
+        for name, data in articles.items():
+            if deadline is not None and time.monotonic() >= deadline:
+                raise TimeoutError("optional corpus staging deadline expired")
+            target = safe_file(repo, f"{handoff.input_root}/{name}", exists=False)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+    if deadline is not None and time.monotonic() >= deadline:
+        raise TimeoutError("optional corpus staging deadline expired")
     target = safe_file(repo, HANDOFF, exists=False)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(handoff.to_json(), encoding="utf-8")

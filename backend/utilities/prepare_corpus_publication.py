@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,7 +15,7 @@ from idhazh.contracts.article_corpus import ArticleCorpusSeal
 from idhazh.contracts.corpus_handoff import CorpusHandoff
 from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.ledger_name import LedgerName
-from utilities.publication_git import INVOCATION_DEADLINE, Repository
+from utilities.publication_git import Repository
 from utilities.publication_inputs import ledger_window, materialize
 from utilities.publication_request import (
     Delete,
@@ -57,13 +56,6 @@ def preparation(
             return None
         settings = json.loads((repo / "config/corpus-harvester/harvest-corpus.json").read_bytes())
         limits = CorpusReadLimits.model_validate(settings)
-        deadline = INVOCATION_DEADLINE.get()
-        if (
-            deadline is not None
-            and deadline - time.monotonic() < settings["operation_timeout_ms"] / 1000
-        ):
-            LOG.warning("Optional corpus group dropped: publication deadline is near")
-            return None
         handoff = CorpusHandoff.model_validate_json(
             bounded(repo, HANDOFF, limits.max_snapshot_bytes)
         )

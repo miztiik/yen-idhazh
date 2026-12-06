@@ -11,7 +11,10 @@ to the published site.
 
 Scheduled digests and the existing manual **Content refresh** start call
 `services/harvest-corpus` once, after worker downloads. Setup and harvest are
-optional; a valid digest can publish without either. The native API prepares
+optional; a valid digest can publish without either. The ordinary worker artifact
+download is unchanged. A separate, time-bounded optional step acquires corpus
+provenance and Article copies; any failure leaves mandatory assembly untouched.
+The native API prepares
 private scratch only. The digest publisher verifies the sealed output against
 each proposed parent, then lands the corpus and its receipt together.
 An update marked `prepared` is not an applied or landed update. Assembly recovery
@@ -70,8 +73,10 @@ with the `corpus` group on `127.0.0.1:8792`.
 
 The input cohort is only the current digest's own downloaded worker Article
 files. No worker plan, Summary, Eval, previous-run data or network fetch is
-needed. The digest downloader obtains each worker archive once through the authenticated
-platform API and verifies its archive digest. Corpus input is separated from
+needed. Separate optional acquisition downloads each proven current-attempt
+worker archive through the authenticated platform API and verifies its digest.
+Its platform requests and private staging share the configured
+`operation_timeout_ms` bound. Corpus input is separated from
 mandatory assembly inputs: only artifacts matching the run and revision and
 created within the matching current-attempt work job's execution window enter
 the private Article cohort. Earlier-attempt artifacts can still serve assembly,

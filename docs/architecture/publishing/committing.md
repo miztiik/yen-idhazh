@@ -120,8 +120,12 @@ missing evidence drops the optional group; no observation is invented.
 The private candidate receives exact part additions, obsolete-part deletions,
 the manifest and the verified `applied` receipt together, without touching
 active checkout files. A receipt cannot authorize corpus paths, and a corpus
-update cannot land without its receipt. Near the publication deadline the
-optional group is dropped instead of delaying mandatory delivery.
+update cannot land without its receipt. All optional verification Git operations
+use an earlier cutoff that reserves the configured corpus `operation_timeout_ms`
+for mandatory publication; reaching that cutoff drops the optional group.
+Post-push verification checks mandatory digest operations only. A later corpus-
+only advance cannot turn a delivered digest into a lost publication. Success
+does not assert an unverified current corpus outcome.
 
 A failed digest rebuild publishes no partial derived set. Rebuilding retains
 the original producer's plan/config-derived shard count. The final site build
