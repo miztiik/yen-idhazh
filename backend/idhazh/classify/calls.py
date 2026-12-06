@@ -1,4 +1,4 @@
-"""Build and read the digest model's one summary-and-chart call."""
+"""Build and read the Digest summary and optional chart requests."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from idhazh.classify.chart_candidates import (
     time_candidates,
 )
 from idhazh.classify.chart_reply import ChartProposal
+from idhazh.classify.dag import SummaryReplyBudget
 from idhazh.classify.editorial import (
     EditorialClassification,
     apply_stance_gate,
@@ -29,7 +30,7 @@ from idhazh.classify.editorial import (
     has_classification_vocabulary,
 )
 from idhazh.classify.plan_visual_request import chart_capabilities
-from idhazh.config import DEFAULT_CONFIG_DIR
+from idhazh.config import DEFAULT_CONFIG_DIR, Settings
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import Model as ContractModel
 from idhazh.contracts.base import canonical_json
@@ -48,6 +49,7 @@ from idhazh.llm.server import (
     caches_the_prompt,
     completion_payload,
     render_prompt,
+    request_payload,
     with_sampling,
 )
 from idhazh.load_prompt_text import load_prompt_text
@@ -277,6 +279,44 @@ def summary_system_prompt(
 def summary_user_turn(title: str, text: str) -> str:
     """Send just the sanitized title and article body in a single untrusted block."""
     return untrusted_block(f"Title:\n{title}\n\nThe item:\n{text}")
+
+
+class DigestSummaryRequest(NamedTuple):
+    body: dict[str, Any]
+    rendered_prompt: str
+
+
+def build_digest_summary_request(
+    title: str,
+    text: str,
+    *,
+    settings: Settings,
+    markers: TurnMarkers,
+    budget: SummaryReplyBudget,
+    output_schema: dict[str, Any] | None = None,
+) -> DigestSummaryRequest:
+    """Send only the summary and classification; render a prefix for the chart."""
+    model = settings.models.summarizer
+    system = summary_system_prompt(
+        settings.app.summarize,
+        prompt_files=settings.app.prompt_files,
+        config_dir=settings.config_dir,
+        taxonomy=settings.taxonomy,
+    )
+    user = summary_user_turn(title, text)
+    if output_schema is None:
+        output_schema = summary_turn_schema(taxonomy=settings.taxonomy)
+    body = request_payload(
+        model_id=model.id,
+        system=system,
+        user=user,
+        output_schema=output_schema,
+        sampling={**model.sampling, "max_tokens": budget.max_tokens},
+        markers=markers,
+        cache_prompt=caches_the_prompt(model.server),
+        reasoning_budget_tokens=budget.reasoning_budget_tokens,
+    )
+    return DigestSummaryRequest(body, render_prompt(system=system, user=user, markers=markers))
 
 
 def build_summary_request(

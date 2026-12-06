@@ -83,8 +83,9 @@ does not forbid reasoning: a template can always reason without a switch.
 `chat_template_kwargs` passes additional variables unchanged; it cannot repeat
 the reasoning switch. A response uses the runtime's `reasoning_content`
 channel first. Only an explicit `reasoning_delimiters` pair enables legacy
-inline handling; null selects no inline parser. Separate reasoning and answer
-spans continue to use `thinking_close`.
+inline handling; null selects no inline parser. `thinking_close` also declares
+whether to enable reasoning. Native split completions still stop at that
+marker; Digest summaries let the chat template close reasoning.
 
 This removes source defaults, not runtime compatibility checks. Missing files,
 invalid settings, an unreadable template or a decoder that ignores the output
@@ -104,7 +105,12 @@ What the splat may not do is reach a decode control. `response_format`, `json_sc
 **An output limit is not a shape control.** Maintainer ruling,
 2026-10-24: `sampling.max_tokens` is accepted on every request route. The chat
 route defaults to 8,192 output tokens when the value is absent; an explicit
-value, including the active model's 8,192-token limit, wins. Rendered completions
+value wins. Digest summary chat reserves that limit for the answer. With
+reasoning enabled, its combined limit also includes the thinking budget and
+room for the close. The thinking budget is capped at the configured limit
+(or the remaining context if unspecified) and shrinks before the answer
+reserve does. A thinking summary keeps the sum of the former per-span timeout
+allowances; other callers keep their existing timeout. Rendered completions
 use the caller's shape-derived `n_predict` budget when no `max_tokens` is
 declared, or 8,192 tokens when the caller supplies no budget. An explicit
 `max_tokens` replaces that limit

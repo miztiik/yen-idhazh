@@ -1,6 +1,6 @@
 # The model boundary
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-06
 
 How the summarizer stays generic while the model behind it changes. This page
 owns the shape of the boundary - what crosses it, which side each fact lives
@@ -23,7 +23,7 @@ flowchart LR
     A3["the output schema<br/><i>native contract, current-item choices</i>"]
   end
 
-  subgraph shim_in["Inward shim - render_prompt, completion_payload"]
+  subgraph shim_in["Inward shim - chat messages or rendered continuation"]
     direction TB
     S1["place the system text<br/><i>its own turn, or folded into the first user turn</i>"]
     S2["wrap every turn<br/><i>opening, closing, reply opening</i>"]
@@ -51,7 +51,7 @@ flowchart LR
   A1 --> S1
   A2 --> S1
   A3 --> S3
-  S3 -->|"prompt bytes"| M1
+  S3 -->|"messages or prompt bytes"| M1
   M2 -->|"reply bytes"| O1
   O3 --> OUT
 
@@ -79,7 +79,7 @@ design.
 | How a turn opens and closes | Envelope, per model | Different between model families; nothing this project wrote decides it |
 | How an assistant reply opens | Envelope, per model | A generation prompt ends with more than a role header, and what it ends with is the model's |
 | Whether a system role exists, and where its text goes when it does not | Envelope, per model | A turn topology. The bytes do not change; their address does. `turns.system_role` is a closed choice of two, and `turns.system_joiner` is what separates the two blocks when they share a turn |
-| Which template keyword turns reasoning off | Envelope, per model | `thinking_kwarg` explicitly names the switch or is null. A template can always reason without a switch; `thinking_close` still selects the separate reasoning span |
+| Which template keyword toggles reasoning | Envelope, per model | `thinking_kwarg` explicitly names the switch or is null. `thinking_close` declares that reasoning is wanted; the chat runtime uses its own template to close it |
 | Additional template variables | Envelope, per model | `chat_template_kwargs` is sent unchanged during derivation and chat requests, so the template that was checked is the template that runs |
 | Legacy inline reasoning delimiters | Envelope, per model | `reasoning_delimiters` is an explicit nullable pair. No parser chooses syntax from a model name |
 | The window, the batch sizes, the budgets | Envelope, per model | Measured against those weights, and pinned to their digest |
@@ -185,9 +185,10 @@ Three steps, in order, all reading the entry and never a model name.
    answer about a chart is held to the forms and rows the request offered. The
    budget is the model file's response limit.
 
-The system turn is the same bytes on every item, which is what lets the prefix
-cache hold from one item to the next. That property lives in the expression itself
-rather than in an agreement between call sites: the system turn takes no article.
+Digest sends the summary as chat messages so the runtime applies its own
+template. Derived turn markers still reconstruct the prompt for captures and
+for the native chart continuation. The system turn takes no article, so it
+stays a reusable prefix across items.
 
 ## The outward shim
 
@@ -203,8 +204,10 @@ only parses an inline prefix when the selected entry declares its delimiters.
 The transient `reasoning` and `inline_reasoning` fields remain distinct, so
 existing runtime-channel flags and inline-word counts keep their meanings.
 Delimiter text inside a JSON answer stays content. An unclosed prefix supplies
-no answer and cannot become a published summary. Separate reasoning spans keep
-their existing answer-only continuation and combined cost accounting.
+no answer and cannot become a published summary. The summary's answer and its
+capture exclude reasoning; the runtime's call totals still include its cost.
+Consumers of rendered completions that use separate reasoning spans keep
+their answer-only continuation and combined cost accounting.
 
 The artifact analyzer does not load today's model to explain an old response.
 For a historical inline reply, pass that response's pair with
@@ -276,15 +279,14 @@ config at all. An unread proof refuses too: a server that will not answer, a
 model list that names no trained length, or a weights file whose header cannot
 be read stops the run exactly as a disagreement does.
 
-`idhazh.llm.server.prove_the_entry` is the whole of it, and `digest.yml` calls
-it in the work job between the health check and the first item. Each case is a
-function of its own over recorded values, so each is driven from a fixture in
-both directions - once with the agreeing value, once with one value changed -
-and every refusal names what was declared beside what was reported.
+`digest.yml` runs `backend/utilities/prove_the_entry.py` after server readiness
+and before the first item. The command keeps template derivation and its
+sanitizer check, still exercises the native completion decoder used by charts,
+and also exercises the summary's chat builder.
 
 **Where each case reads its fact.** Cases 1, 2, 3 and 5 read the running server:
-`/apply-template` and `/tokenize` for the render, two `/completions` calls for
-the cache and the grammar, `/v1/models` for the trained length. Case 4 reads the
+`/apply-template` and `/tokenize` for the render, completion replies for cache
+and grammar, `/v1/models` for the trained length. Case 4 reads the
 weights file itself, because llama-server does not publish an architecture.
 
 The digest launcher pins the model process it started. After shard work and
@@ -309,11 +311,12 @@ not a size that follows the model - beside the `/props` filename assertion
 `digest.yml` already makes. The filename says which file; the header says what
 that file is.
 
-**Case 3 derives a constant probe from the schema the run supplies.**
-`prove_the_entry` takes that schema as an argument and derives a one-field
-constant reply. This checks basic constrained decoding, not enforcement of
-every construct in the full request. The argument also keeps the model layer
-at the bottom of the dependency graph, since the schema builder imports it.
+**Case 3 checks each route with a one-field constant reply.** The chat probe
+derives the field from the current summary schema. For a thinking preset it
+uses a zero-token reasoning budget, so there is room for the constrained
+answer only if the server closes reasoning. The native route keeps its
+existing probe. These are basic startup checks, not evidence that every
+construct of the full schema is enforced.
 
 Article-specific choices need a separate full-schema check: compile the actual
 request with the pinned native C++ converter and exercise complete valid and
@@ -354,6 +357,12 @@ was not re-read - and never a number the runtime is free to choose. Anything
 finer is a second implementation of the runtime, kept in a docstring, drifting.
 
 ## Design rationale
+
+**Keep reasoning and the summary in one generation request.** The pinned
+runtime can close reasoning and enforce the answer schema in the same decode.
+The worker reserves room for that answer instead of letting reasoning exhaust
+the combined limit. It never feeds reasoning back as a second prompt. Chart
+planning still runs separately so a chart failure cannot lose a summary.
 
 **Request choices narrow selection, not the saved contract.** The call can answer only
 `none` or a form on the request's forms line, and only a row code the tables show: the

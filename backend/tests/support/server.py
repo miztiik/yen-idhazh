@@ -13,8 +13,8 @@ from idhazh.llm.server import TurnMarkers
 from .models import a_markers
 
 
-def render_template_response(body: dict[str, Any], *, markers: TurnMarkers | None = None) -> bytes:
-    """Render explicit protocol inputs; this is not a captured template response."""
+def render_chat_request(body: dict[str, Any], *, markers: TurnMarkers | None = None) -> str:
+    """Render the submitted messages with the test's explicit envelope."""
     envelope = markers if markers is not None else a_markers()
     asks_to_think = any((body.get("chat_template_kwargs") or {}).values())
     messages = body["messages"]
@@ -27,7 +27,12 @@ def render_template_response(body: dict[str, Any], *, markers: TurnMarkers | Non
     else:
         prompt = "".join(envelope.turn(turn["role"], turn["content"]) for turn in messages)
         prompt += envelope.reply_opening
-    return json.dumps({"prompt": prompt}).encode("utf-8")
+    return prompt
+
+
+def render_template_response(body: dict[str, Any], *, markers: TurnMarkers | None = None) -> bytes:
+    """Render explicit protocol inputs; this is not a captured template response."""
+    return json.dumps({"prompt": render_chat_request(body, markers=markers)}).encode("utf-8")
 
 
 class RecordedEndpoint:
@@ -40,6 +45,7 @@ class RecordedEndpoint:
             raise ValueError("a recorded endpoint replays at least one body")
         served: list[int] = []
         sent: list[dict[str, Any]] = []
+        paths: list[str] = []
         replies = bodies
 
         class Handler(BaseHTTPRequestHandler):
@@ -59,6 +65,7 @@ class RecordedEndpoint:
                 if self.path.endswith("/apply-template"):
                     self._answer(200, render_template_response(payload, markers=markers))
                     return
+                paths.append(self.path)
                 sent.append(payload)
                 body = replies[len(served) % len(replies)]
                 served.append(1)
@@ -78,6 +85,7 @@ class RecordedEndpoint:
 
         self._served = served
         self._sent = sent
+        self._paths = paths
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
 
@@ -88,6 +96,10 @@ class RecordedEndpoint:
     @property
     def sent(self) -> list[dict[str, Any]]:
         return list(self._sent)
+
+    @property
+    def paths(self) -> list[str]:
+        return list(self._paths)
 
     @property
     def endpoint(self) -> str:

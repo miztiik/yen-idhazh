@@ -992,19 +992,11 @@ the earlier rule that a second call follows a first described a stage that made
 two calls: it would refuse the row of an item that made one. Rows that fill both
 slots are unchanged. Authority: Fowler.
 
-**How many phases a model call decodes in is a config value, so no column on
-this row is shaped by it.** `_ask_the_model` in
-[`backend/idhazh/stages/common.py`](../../../backend/idhazh/stages/common.py)
-decodes a logical call as two spans when the active model's turn envelope
-declares a closing marker and as one span otherwise, and
-`TurnsConfig.thinks` reads that marker as the whole of the question. The rule
-for deriving the count, in place of a number: take the logical calls the stage
-made for the item, double it if the active model file under `config/models/`
-sets `turns.thinking_close`, and double it again because each span reads its
-prompt before it writes its answer. Clearing one marker halves it with no code
-changed. **Write the rule, never the count.** Every fixed count written about
-this pipeline has been wrong in turn, and a number here rots on a config edit
-that no test and no reviewer can see. Authority: Maintainer, 2026-09-20.
+**A logical call counts the work it requested, not its reasoning spans.**
+Summary chat reports one call's totals, including any reasoning. The optional
+chart request still combines its span totals on a thinking preset. Neither
+route adds columns or stores reasoning text. If chat does not report a native
+slot field, the row keeps it null rather than inventing a measurement.
 
 A worker commits the rows for its own items, and Assemble writes the rest.
 Assemble was the only writer until 2026-08-27, to keep a diagnostic append out of
