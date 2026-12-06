@@ -80,6 +80,7 @@ jobs:
       - name: Install locked model-guardrails packages
         run: |
           bun install --frozen-lockfile --cwd packages/data-delivery
+          bun install --frozen-lockfile --cwd services/data-delivery
           bun install --frozen-lockfile --cwd services/model-guardrails
 
       - uses: ./.github/actions/model-server
@@ -101,7 +102,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: model-guardrails-canary-runs-${{ github.run_id }}
-          path: state/raw/model-guardrails/canary-runs/
+          path: backend/var/model-guardrails-run/state/raw/model-guardrails/canary-runs/
           retention-days: 3
           if-no-files-found: ignore
 
@@ -119,7 +120,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: model-guardrails-canary-runs-${{ github.run_id }}
-          path: state/raw/model-guardrails/canary-runs/
+          path: backend/var/model-guardrails-judge/incoming/raw/model-guardrails/canary-runs/
 
       - uses: actions/setup-python@v7
         with:
@@ -168,6 +169,7 @@ jobs:
       - name: Install locked model-guardrails packages
         run: |
           bun install --frozen-lockfile --cwd packages/data-delivery
+          bun install --frozen-lockfile --cwd services/data-delivery
           bun install --frozen-lockfile --cwd services/model-guardrails
 
       - uses: ./.github/actions/model-server
@@ -182,4 +184,5 @@ jobs:
           CANARY_DATE: ${{ needs.run-canaries.outputs.date }}
           COMMIT_CANARIES: ${{ inputs.commit_ledgers && 'true' || 'false' }}
           PIPELINE_NAME: model-guardrails
+          INCOMING_STATE_ROOT: backend/var/model-guardrails-judge/incoming
         run: bun run services/model-guardrails/scripts/run-model-guardrails.ts --mode=judge

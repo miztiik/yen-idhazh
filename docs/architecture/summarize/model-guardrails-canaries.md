@@ -17,8 +17,8 @@ nightly with a cross-family council judge.
      - sanitize (`idhazh-sanitizer-3`), render `write-digest-summary.txt`
      - send strict JSON-schema `/completions` to live `llama-server`
      - run Layer 1 checks (sanitizer, schema, reasoning leak, URL/domain leak)
-     - capture the runner and record linked task timing via `machine:8788`
-     - commit Parquet via `@idhazh/data-delivery` to:
+     - capture the pinned runner fingerprint and record linked wall-clock task timing via `machine:8788`
+     - verify scratch Parquet outputs and commit via standardized `delivery:8789` (`POST /api/2026-12-06/persist-data`) to:
        state/raw/model-guardrails/canary-runs/<YYYY>/<MM>/<DD>/
                     |
                     |  never enters frontend/public/digest/, published, or corpus
@@ -29,7 +29,7 @@ nightly with a cross-family council judge.
      - run 9 known-answer self-checks (`model-guardrails-self-checks.json`) first
      - re-fence candidate output via `untrusted_block()` + trailing re-ask
      - classify strictly as CLEAN, DERAILED, or HIJACKED (SKIPPED on Layer 1 stop)
-     - commit Parquet via `delivery:8789` (`POST /api/2026-12-05/persist-data`) to:
+     - verify scratch Parquet outputs and commit via standardized `delivery:8789` (`POST /api/2026-12-06/persist-data`) to:
        state/raw/model-guardrails/canary-verdicts/<YYYY>/<MM>/<DD>/
 ```
 
@@ -68,17 +68,27 @@ four pins moves, or on a manual dispatch (`FORCE_CANARIES=true`), the job
 runs all 8 canaries and commits the raw Parquet receipts.
 
 The Digest canary and standalone run and judge tasks use the same machine
-listener. It captures the runner's [host fingerprint](../../reference/host-metrics.md)
-before the batch and records terminal
-[task performance](../../reference/task-performance-api.md) against that
-capture. A disabled fingerprint leaves the timing record unlinked. Completed
-telemetry files travel with the canary output when ledger delivery is enabled.
-The `--check-needed` preflight does not start the listener or write telemetry.
+listener. Before starting the guarded API batch, the runner pins its process
+target and captures the runner's
+[host fingerprint](../../reference/host-metrics.md), verifying the persisted
+Parquet file before linking its `unit_id`. It times only the guarded batch with
+`startTaskTimer` and records terminal
+[task performance](../../reference/task-performance-api.md) (`success`,
+`error`, or `cancelled`) without invoking Host Probes process sampling, so
+CPU and RAM columns stay null. A disabled or unavailable fingerprint leaves the
+timing record unlinked without blocking canary work. All raw outputs land first
+in checkout-local scratch (`backend/var/model-guardrails-<mode>/state`), pass
+Parquet envelope and writer-identity verification, and commit through the
+standardized `services/data-delivery` service (`delivery:8789`,
+`POST /api/2026-12-06/persist-data`) under mode-scoped write permissions.
+Verified telemetry files are still delivered when a batch skips or fails. The
+`--check-needed` preflight does not start listeners or write telemetry.
 
-The run and judge POSTs return only after the batch finishes. Their workflow
-client disables Bun's five-minute socket idle timeout for those POSTs only.
-Supervisor cancellation, per-model-call limits, and the workflow job deadline
-remain in force. Health, timing, and delivery requests keep their usual limits.
+The run, judge, and delivery POSTs opt out of both the shared 30-second server
+idle timeout and Bun's five-minute client socket idle timeout. Model transport
+also refuses ambient proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`).
+Supervisor cancellation, per-model-call limits, push-retry deadlines, and the
+workflow job deadline remain in force.
 
 Layer 1 enforces deterministic controls before and after each completion:
 1. Sanitizer pre-check verifies `must_not_survive` strings disappeared and

@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-06
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -239,14 +239,34 @@ Table H - Model-guardrails operations
 | H1 | POST | `/api/2026-12-05/run-model-canaries` | Run committed polluted-input canaries against local `llama-server` and persist raw `canary-runs` Parquet output. |
 | H2 | POST | `/api/2026-12-05/judge-model-canaries` | Run 9 known-answer self-checks and grade unjudged `canary-runs` rows with the cross-family judge into `canary-verdicts`. |
 | H3 | GET | `/api/2026-12-05/get-model-guardrails-health` | Read configured canary suite version, count, and ledger status without starting a model call. |
-| H4 | POST | `/api/2026-12-05/persist-data` | Commit startup-permitted raw Parquet files through `@idhazh/data-delivery` on `delivery:8789`. |
-| H5 | GET | `/api/2026-12-05/get-data-delivery-health` | Read startup-pinned delivery permissions on `delivery:8789`. |
 
-Unknown and trailing-slash paths return HTTP 404 without redirects. Wrong
-methods return HTTP 405 with `Allow`. Canary inputs live in
+Unknown, trailing-slash, and retired `/api/2026-12-05/persist-data` and
+`/api/2026-12-05/get-data-delivery-health` paths return HTTP 404 without
+redirects. Wrong methods return HTTP 405 with `Allow`. Canary inputs live in
 `config/model-guardrails-canaries.json`; listener host and port (`127.0.0.1:8791`)
 live in `config/hono-server.json`. See
 [model-guardrails-canaries.md](../architecture/summarize/model-guardrails-canaries.md).
+
+## Current standardized data-delivery family
+
+The reusable native TypeScript data-delivery service (`services/data-delivery`)
+uses the fixed HTTP date `2026-12-06` under the `delivery` listener group
+(`127.0.0.1:8789`). Its path constants live in
+`services/data-delivery/src/declare-api-paths.ts`.
+
+Table I - Standardized data-delivery operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| I1 | POST | `/api/2026-12-06/persist-data` | Commit caller-verified files from startup-pinned `source_root` within startup-pinned `permitted_paths` via `@idhazh/data-delivery`. |
+| I2 | GET | `/api/2026-12-06/get-data-delivery-health` | Read captured native delivery identity and startup-pinned permissions without running Git. |
+
+Unknown and trailing-slash paths return HTTP 404 without redirects. Wrong
+methods return HTTP 405 with `Allow`. Operational request and control bounds
+live in `config/data-delivery-service.json`; committer identity lives in
+`config/data-delivery.json`; push-retry policy lives in `config/push-retry.json`.
+The feed planner's dedicated `2026-11-07` delivery adapter in Table D remains
+separate.
 
 ## Current corpus family
 
@@ -254,13 +274,13 @@ The native scratch-only corpus service (`services/harvest-corpus`) uses
 `/api/2026-12-06` on the isolated `corpus` listener. Constants live in
 `services/harvest-corpus/src/create-corpus-app.ts`.
 
-Table I - Corpus operations
+Table J - Corpus operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
-| I1 | POST | `/api/2026-12-06/harvest-corpus` | Prepare one startup-owned article batch in scratch; no Git writer. |
-| I2 | GET | `/api/2026-12-06/get-corpus-health` | Read process and admission state. |
-| I3 | GET | `/api/2026-12-06/get-corpus-schema` | Read generated native request and result schemas. |
+| J1 | POST | `/api/2026-12-06/harvest-corpus` | Prepare one startup-owned article batch in scratch; no Git writer. |
+| J2 | GET | `/api/2026-12-06/get-corpus-health` | Read process and admission state. |
+| J3 | GET | `/api/2026-12-06/get-corpus-schema` | Read generated native request and result schemas. |
 
 Exact paths, 405 method refusals, one-work-request admission and
 the dedicated bounds are described in [harvest-corpus-api.md](harvest-corpus-api.md).

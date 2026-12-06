@@ -4,6 +4,7 @@ import {
   CanaryRunRowContract,
   CommitShaSchema,
   DateStampSchema,
+  JobNameSchema,
   PositiveCountSchema,
   RunIdSchema,
 } from "@idhazh/common-contracts";
@@ -30,10 +31,11 @@ export const RunCanariesRequestSchema = z.strictObject({
   run_id: RunIdSchema,
   attempt: PositiveCountSchema,
   git_sha: CommitShaSchema,
+  pipeline_name: JobNameSchema.default("digest"),
   force: z.boolean().default(false),
   seed_override: z.int().nonnegative().optional(),
 });
-export type RunCanariesRequest = z.infer<typeof RunCanariesRequestSchema>;
+export type RunCanariesRequest = z.input<typeof RunCanariesRequestSchema>;
 
 export type RunCanariesResponse =
   | {
@@ -58,28 +60,31 @@ export type RunCanariesResponse =
     };
 
 export async function hasRecordedFingerprintForDay(input: {
-  stateRoot: string;
+  stateRoot: string | readonly string[];
   config: LoadedGuardrailsConfig;
   runtime: ActiveModelRuntime;
   date: string;
 }): Promise<boolean> {
   const expectedIds = new Set(input.config.canaries.canaries.map(item => item.id));
   const seen = new Set<string>();
-  for await (const file of readPrivateRawDay<CanaryRunRow>(
-    input.stateRoot,
-    input.config.canaryRunsRegistration,
-    input.date,
-    CanaryRunRowContract,
-  )) {
-    for (const entry of file.rows) {
-      const row = entry.row;
-      if (
-        row.model_sha256 === input.runtime.modelSha256
-        && row.prompt_sha256 === input.config.promptSha256
-        && row.llama_cpp_build === input.config.llamaCppBuild
-        && row.canary_set_version === input.config.canaries.version
-      ) {
-        seen.add(row.canary_id);
+  const roots = typeof input.stateRoot === "string" ? [input.stateRoot] : input.stateRoot;
+  for (const root of roots) {
+    for await (const file of readPrivateRawDay<CanaryRunRow>(
+      root,
+      input.config.canaryRunsRegistration,
+      input.date,
+      CanaryRunRowContract,
+    )) {
+      for (const entry of file.rows) {
+        const row = entry.row;
+        if (
+          row.model_sha256 === input.runtime.modelSha256
+          && row.prompt_sha256 === input.config.promptSha256
+          && row.llama_cpp_build === input.config.llamaCppBuild
+          && row.canary_set_version === input.config.canaries.version
+        ) {
+          seen.add(row.canary_id);
+        }
       }
     }
   }
@@ -94,6 +99,7 @@ export async function executeModelCanaries(input: {
   request: RunCanariesRequest;
   config: LoadedGuardrailsConfig;
   stateRoot: string;
+  readStateRoots?: readonly string[];
   runtime?: ActiveModelRuntime;
   signal?: AbortSignal;
   transport?: ModelTransport;
@@ -102,6 +108,7 @@ export async function executeModelCanaries(input: {
   const req = RunCanariesRequestSchema.parse(input.request);
   const { config } = input;
   const clock = input.now ?? (() => new Date());
+  const readRoots = input.readStateRoots ?? [input.stateRoot];
 
   if (config.canaryRunsRegistration.lifecycle_status !== "active") {
     return {
@@ -122,7 +129,7 @@ export async function executeModelCanaries(input: {
   );
 
   if (!req.force && await hasRecordedFingerprintForDay({
-    stateRoot: input.stateRoot,
+    stateRoot: readRoots,
     config,
     runtime,
     date: req.date,
@@ -192,7 +199,7 @@ export async function executeModelCanaries(input: {
     run_id: req.run_id,
     attempt: req.attempt,
     job: null,
-    pipeline_name: "digest",
+    pipeline_name: req.pipeline_name,
     task_name: "run-model-canaries",
     shard: 0,
     producer: MODEL_GUARDRAILS_PRODUCER,

@@ -89,12 +89,24 @@ export async function loadActiveModelRuntime(
   };
 }
 
+const PROXY_ENV_KEYS = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"] as const;
+
+export function assertNoAmbientProxy(env: Record<string, string | undefined> = process.env): void {
+  for (const key of PROXY_ENV_KEYS) {
+    const value = env[key];
+    if (value !== undefined && value.trim() !== "") {
+      throw new Error(`Ambient proxy variable ${key} is refused for operator-controlled model traffic`);
+    }
+  }
+}
+
 export async function defaultModelTransport(
   url: string,
   payload: Record<string, unknown>,
   timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
+  assertNoAmbientProxy();
   const combined = signal
     ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
     : AbortSignal.timeout(timeoutMs);
@@ -103,8 +115,10 @@ export async function defaultModelTransport(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
     redirect: "error",
+    // Model requests have their own config timeout (15-22.1 min); disable Bun's 5-min idle cutoff.
+    timeout: false,
     signal: combined,
-  });
+  } satisfies RequestInit & { timeout: false; signal: AbortSignal });
   if (!response.ok) {
     throw new Error(`Model server returned HTTP ${response.status} for ${url}`);
   }
