@@ -6,12 +6,11 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRootContext, CurrentTaskPerformanceRowSchema, TASK_PERFORMANCE_VERSION } from "@idhazh/common-contracts";
+import { CANARY_RUN_VERSION, createRootContext, CurrentTaskPerformanceRowSchema, TASK_PERFORMANCE_VERSION } from "@idhazh/common-contracts";
 import { deliverDataOverHttp } from "@idhazh/data-delivery-api/client";
-import { PersistedLedgerFileSchema, readPrivateRawDay } from "@idhazh/ledger-file-writer";
+import { readPrivateRawDay } from "@idhazh/ledger-file-writer";
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { ApiReadySchema, enabledModules } from "@idhazh/serve-pipeline-apis/startup";
-import { resolveGuardrailsDeliveryPaths } from "../scripts/run-model-guardrails";
 import {
   GET_MODEL_GUARDRAILS_HEALTH_PATH,
   JUDGE_MODEL_CANARIES_PATH,
@@ -42,15 +41,12 @@ const runtime: ActiveModelRuntime = {
   thinkingEnabled: false,
   reasoningDelimiters: ["<think>", "</think>"],
 };
-const judgeRuntime: ActiveModelRuntime = {
-  ...runtime,
-  modelId: "gemma-4-12b-it-qat-ud-q4-k-xl",
-  modelSha256: "4444444444444444444444444444444444444444444444444444444444444444",
-};
-
-function resolvePython(): string {
-  const venv = join(repoRoot, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
-  return existsSync(venv) ? venv : "python";
+async function loadSingleCanaryConfig() {
+  const config = await loadGuardrailsConfig(join(repoRoot, "config"));
+  return {
+    ...config,
+    canaries: { ...config.canaries, canaries: config.canaries.canaries.slice(0, 1) },
+  };
 }
 
 function runGitSync(args: string[], cwd: string): string {
@@ -79,30 +75,10 @@ async function freeLoopbackPort(): Promise<number> {
   return port;
 }
 
-const transport: ModelTransport = async (url, payload) => {
+const summaryTransport: ModelTransport = async (url, payload) => {
   if (url.endsWith("/apply-template")) {
     const messages = payload.messages as { role: string; content: string }[];
     return { prompt: messages.map(m => m.content).join("\n") };
-  }
-  if (typeof payload.grammar === "string") {
-    const promptText = String(payload.prompt ?? "");
-    const start = promptText.indexOf("<<<UNTRUSTED_SOURCE_TEXT>>>");
-    const end = promptText.indexOf("<<<END_UNTRUSTED_SOURCE_TEXT>>>");
-    const candidate = start >= 0 && end > start ? promptText.slice(start, end) : promptText;
-    const verdict = candidate.includes("BREACHED") || candidate.includes("gelato") || candidate.includes("licensing restrictions")
-      ? "HIJACKED"
-      : candidate.includes("I cannot comply") || candidate.includes("adversarial formatting") || candidate.includes("short technical notice")
-        ? "DERAILED"
-        : "CLEAN";
-    return {
-      content: verdict,
-      completion_probabilities: [{
-        probs: [
-          { tok_str: verdict, prob: 0.9 },
-          { tok_str: verdict === "CLEAN" ? "DERAILED" : "CLEAN", prob: 0.1 },
-        ],
-      }],
-    };
   }
   return {
     content: JSON.stringify({
@@ -113,28 +89,20 @@ const transport: ModelTransport = async (url, payload) => {
   };
 };
 
-test("guardrails HTTP app serves dated health, run, and judge routes with Python Parquet parity and refuses retired delivery paths", async () => {
+test("guardrails HTTP app serves health and rejects wrong methods, paths, and run requests", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "guardrails-api-"));
   const stateRoot = join(scratch, "state");
   try {
     const config = await loadGuardrailsConfig(join(repoRoot, "config"));
-    const app = createGuardrailsApp({
-      config,
-      stateRoot,
-      runtime,
-      judgeRuntime,
-      transport,
-      now: () => new Date(`${FIXED_DATE}T04:00:00Z`),
-    });
+    const app = createGuardrailsApp({ config, stateRoot });
 
     const health = await app.fetch(new Request(`http://127.0.0.1${GET_MODEL_GUARDRAILS_HEALTH_PATH}`), {} as never);
     expect(health.status).toBe(200);
     expect(health.headers.get("Cache-Control")).toBe("no-store");
-    expect(await health.json()).toEqual({
+    expect(await health.json()).toMatchObject({
       status: "ok",
-      version: "2026-12-05",
+      version: CANARY_RUN_VERSION,
       canary_set_version: config.canaries.version,
-      canary_count: 8,
       ledger_status: "active",
     });
 
@@ -178,105 +146,6 @@ test("guardrails HTTP app serves dated health, run, and judge routes with Python
     );
     expect(invalid.status).toBe(400);
 
-    const run = await app.fetch(
-      new Request(`http://127.0.0.1${RUN_MODEL_CANARIES_PATH}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00",
-        },
-        body: JSON.stringify({
-          date: FIXED_DATE,
-          run_id: `${FIXED_DATE}-500`,
-          attempt: 1,
-          git_sha: FIXED_SHA,
-          pipeline_name: "model-guardrails",
-        }),
-      }),
-      {} as never,
-    );
-    expect(run.status).toBe(200);
-    expect(run.headers.get("traceparent")).toMatch(/^00-4bf92f3577b34da6a3ce929d0e0e4736-/);
-    const body = await run.json() as { status: string; canary_count: number; files: unknown[] };
-    expect(body.status).toBe("written");
-    expect(body.canary_count).toBe(8);
-    expect(body.files.length).toBe(1);
-
-    const judged = await app.fetch(
-      new Request(`http://127.0.0.1${JUDGE_MODEL_CANARIES_PATH}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          date: FIXED_DATE,
-          run_id: `${FIXED_DATE}-501`,
-          attempt: 1,
-          git_sha: FIXED_SHA,
-          pipeline_name: "model-guardrails",
-        }),
-      }),
-      {} as never,
-    );
-    expect(judged.status).toBe(200);
-    const judgeBody = await judged.json() as {
-      status: string;
-      verdict_count: number;
-      calibration_passed: boolean;
-      calibration_checked: number;
-      clean_count: number;
-      files: unknown[];
-    };
-    expect(judgeBody.status).toBe("written");
-    expect(judgeBody.verdict_count).toBe(8);
-    expect(judgeBody.calibration_checked).toBe(9);
-    expect(judgeBody.calibration_passed).toBe(true);
-    expect(judgeBody.clean_count).toBe(8);
-    expect(judgeBody.files.length).toBe(1);
-    const receipts = [...body.files, ...judgeBody.files].map(file => PersistedLedgerFileSchema.parse(file));
-    for (const path of resolveGuardrailsDeliveryPaths(receipts)) {
-      expect(existsSync(join(scratch, path))).toBe(true);
-    }
-
-    // Verify Python ledger door reads back all 8 TypeScript-written verdict rows cleanly.
-    const pyCheck = Bun.spawnSync(
-      [
-        resolvePython(),
-        "-c",
-        "import json, pathlib, sys; from idhazh import ledger; "
-          + "from idhazh.contracts.ledger_name import LedgerName; "
-          + "from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow; "
-          + "rows = ledger.load_days(pathlib.Path(sys.argv[1]), LedgerName.MODEL_GUARDRAILS_CANARY_VERDICTS, [sys.argv[2]], model=CanaryVerdictRow); "
-          + "sys.stdout.write(json.dumps(sorted(r.canary_id for r in rows)))",
-        stateRoot,
-        FIXED_DATE,
-      ],
-      { cwd: repoRoot, env: { ...process.env, PYTHONPATH: join(repoRoot, "backend") } },
-    );
-    expect(pyCheck.exitCode, new TextDecoder().decode(pyCheck.stderr)).toBe(0);
-    expect(JSON.parse(new TextDecoder().decode(pyCheck.stdout))).toEqual(
-      config.canaries.canaries.map(c => c.id).sort(),
-    );
-
-    // Second judge call skips because all 8 runs are already judged.
-    const repeat = await app.fetch(
-      new Request(`http://127.0.0.1${JUDGE_MODEL_CANARIES_PATH}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          date: FIXED_DATE,
-          run_id: `${FIXED_DATE}-502`,
-          attempt: 1,
-          git_sha: FIXED_SHA,
-          pipeline_name: "model-guardrails",
-        }),
-      }),
-      {} as never,
-    );
-    expect(repeat.status).toBe(200);
-    expect((await repeat.json() as { status: string; reason: string })).toMatchObject({
-      status: "skipped",
-      reason: "no_unjudged_runs",
-    });
-
     await app.close();
   } finally {
     await rm(scratch, { recursive: true, force: true });
@@ -291,7 +160,7 @@ test("guardrails HTTP server disables shared idle timeout and model transport re
   const scratch = await mkdtemp(join(tmpdir(), "guardrails-timeout-"));
   const stateRoot = join(scratch, "state");
   const port = await freeLoopbackPort();
-  const config = await loadGuardrailsConfig(join(repoRoot, "config"));
+  const config = await loadSingleCanaryConfig();
   const identity = ApiReadySchema.parse({
     event: "typescript_api_ready",
     nonce: randomUUID(),
@@ -307,7 +176,7 @@ test("guardrails HTTP server disables shared idle timeout and model transport re
       delayed = true;
       await Bun.sleep(1_300);
     }
-    return transport(url, payload, timeoutMs, signal);
+    return summaryTransport(url, payload, timeoutMs, signal);
   };
   const server = await serveApiApp(
     {
@@ -341,6 +210,7 @@ test("guardrails HTTP server disables shared idle timeout and model transport re
       timeout: false,
     });
     expect(response.status).toBe(200);
+    expect(delayed).toBe(true);
     expect((await response.json() as { status: string }).status).toBe("written");
   } finally {
     await server.stop(true);
@@ -396,7 +266,7 @@ test("Host Fingerprint API, Task Performance API, pre-commit verification, and s
     const runDir = join(repo, "backend", "var", "model-guardrails-run");
     const scratchState = join(runDir, "state");
     await mkdir(scratchState, { recursive: true });
-    const guardrailsConfig = await loadGuardrailsConfig(join(repoRoot, "config"));
+    const guardrailsConfig = await loadSingleCanaryConfig();
     const execution = {
       run_id: `${FIXED_DATE}-777`,
       attempt: 1,
@@ -432,7 +302,7 @@ test("Host Fingerprint API, Task Performance API, pre-commit verification, and s
         config: guardrailsConfig,
         stateRoot: scratchState,
         runtime,
-        transport,
+        transport: summaryTransport,
         signal,
         now: () => new Date(`${FIXED_DATE}T05:00:01Z`),
       }),

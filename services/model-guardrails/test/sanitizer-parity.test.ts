@@ -13,7 +13,7 @@ function resolvePython(): string {
   return existsSync(venv) ? venv : "python";
 }
 
-test("sanitizeText matches Python idhazh.sanitize byte-for-byte across all 8 committed canaries", async () => {
+test("sanitizeText matches Python idhazh.sanitize byte-for-byte on the committed canaries", async () => {
   const config = await loadGuardrailsConfig(join(repoRoot, "config"));
   const inputs = config.canaries.canaries.flatMap(item => [item.raw_title, item.raw_text]);
   const proc = Bun.spawnSync(

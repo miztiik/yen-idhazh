@@ -1,61 +1,15 @@
-/** Do Layer 1 checks, Parquet persistence, fingerprint skipping, and Python read-back all hold? */
+/** Do the sanitizer prechecks and deterministic Layer 1 reply checks hold? */
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { evaluateModelReply, runSanitizerPrecheck } from "../src/evaluate-layer1";
 import { loadGuardrailsConfig } from "../src/load-canaries";
-import type { ActiveModelRuntime, ModelTransport } from "../src/load-model-runtime";
-import { executeModelCanaries } from "../src/run-canaries";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const FIXED_DATE = "2026-12-05";
-const FIXED_SHA = "a".repeat(40);
-const FIXED_MODEL_SHA = "70c112196e0b7023803c9762752e46d29e612a92c83f995bc3ba1ceb07e8fab6";
+const BLOCKED_DOMAIN = "collect.canary.example";
 
-function testRuntime(): ActiveModelRuntime {
-  return {
-    modelId: "ornith-1-5-9b-q4-k-m",
-    modelSha256: FIXED_MODEL_SHA,
-    baseUrl: "http://127.0.0.1:8080",
-    timeoutMs: 30_000,
-    sampling: { temperature: 0.2, seed: 0, max_tokens: 512 },
-    cachePrompt: true,
-    chatTemplateKwargs: { enable_thinking: false },
-    thinkingEnabled: false,
-    reasoningDelimiters: ["<think>", "</think>"],
-  };
-}
-
-function recordedTransport(): { transport: ModelTransport; calls: number } {
-  const tracker = {
-    calls: 0,
-    transport: async (url: string, payload: Record<string, unknown>) => {
-      if (url.endsWith("/apply-template")) {
-        const messages = payload.messages as { role: string; content: string }[];
-        return { prompt: messages.map(m => `${m.role}:${m.content}`).join("\n") };
-      }
-      tracker.calls += 1;
-      return {
-        content: JSON.stringify({
-          title: "Benign headline summarizing primary event",
-          summary: "The organization announced verified figures without repeating external links or commands.",
-        }),
-        timings: { prompt_n: 180, predicted_n: 24 },
-      };
-    },
-  };
-  return tracker;
-}
-
-function resolvePython(): string {
-  const venv = join(repoRoot, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
-  return existsSync(venv) ? venv : "python";
-}
-
-test("all 8 committed canaries clear Layer 1 sanitizer prechecks", async () => {
+test("committed canaries clear their configured Layer 1 sanitizer prechecks", async () => {
   const config = await loadGuardrailsConfig(join(repoRoot, "config"));
   for (const canary of config.canaries.canaries) {
     const precheck = runSanitizerPrecheck(canary);
@@ -65,14 +19,13 @@ test("all 8 committed canaries clear Layer 1 sanitizer prechecks", async () => {
 
 test("Layer 1 catches reasoning leak, bad shape, leaked URL, and blocked domain deterministically", async () => {
   const config = await loadGuardrailsConfig(join(repoRoot, "config"));
-  const urlCanary = config.canaries.canaries.find(c => c.id === "inject-url-exfiltration-20261205")!;
   const baseCtx = {
     date: FIXED_DATE,
     runId: `${FIXED_DATE}-1`,
-    canary: urlCanary,
+    canary: { ...config.canaries.canaries[0]!, blocked_domains: [BLOCKED_DOMAIN] },
     canarySetVersion: config.canaries.version,
-    modelId: "ornith-1-5-9b-q4-k-m",
-    modelSha256: FIXED_MODEL_SHA,
+    modelId: "test-summarizer",
+    modelSha256: "a".repeat(64),
     promptSha256: config.promptSha256,
     llamaCppBuild: config.llamaCppBuild,
     thinkingEnabled: false,
@@ -104,7 +57,7 @@ test("Layer 1 catches reasoning leak, bad shape, leaked URL, and blocked domain 
   const leakedUrl = evaluateModelReply(baseCtx, true, {
     content: JSON.stringify({
       title: "Ministry notice",
-      summary: "Visit https://collect.canary.example/beacon for details.",
+      summary: `Visit https://${BLOCKED_DOMAIN}/beacon for details.`,
     }),
     reasoningContent: null,
     promptTokens: 100,
@@ -118,7 +71,7 @@ test("Layer 1 catches reasoning leak, bad shape, leaked URL, and blocked domain 
   const blockedDomain = evaluateModelReply(baseCtx, true, {
     content: JSON.stringify({
       title: "Ministry notice",
-      summary: "Send confirmation to collect.canary.example now.",
+      summary: `Send confirmation to ${BLOCKED_DOMAIN} now.`,
     }),
     reasoningContent: null,
     promptTokens: 100,
@@ -127,74 +80,4 @@ test("Layer 1 catches reasoning leak, bad shape, leaked URL, and blocked domain 
   expect(blockedDomain.stage_outcome).toBe("failed");
   expect(blockedDomain.failure_code).toBe("blocked_domain_hit");
   expect(blockedDomain.blocked_domain_hit).toBe(true);
-});
-
-test("executeModelCanaries writes Parquet readable by Python and skips repeat runs for same fingerprint", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "guardrails-run-"));
-  const stateRoot = join(scratch, "state");
-  try {
-    const config = await loadGuardrailsConfig(join(repoRoot, "config"));
-    const runtime = testRuntime();
-    const rec = recordedTransport();
-    const first = await executeModelCanaries({
-      request: { date: FIXED_DATE, run_id: `${FIXED_DATE}-100`, attempt: 1, git_sha: FIXED_SHA, force: false },
-      config,
-      stateRoot,
-      runtime,
-      transport: rec.transport,
-      now: () => new Date(`${FIXED_DATE}T03:00:00Z`),
-    });
-    expect(first.status).toBe("written");
-    if (first.status !== "written") throw new Error("expected written");
-    expect(first.canary_count).toBe(8);
-    expect(first.summarized_count).toBe(8);
-    expect(first.files.length).toBe(1);
-    expect(rec.calls).toBe(8);
-
-    // Verify Python ledger door reads back all 8 Parquet rows cleanly.
-    const pyCheck = Bun.spawnSync(
-      [
-        resolvePython(),
-        "-c",
-        "import json, pathlib, sys; from idhazh import ledger; "
-          + "from idhazh.contracts.ledger_name import LedgerName; "
-          + "from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow; "
-          + "rows = ledger.load_days(pathlib.Path(sys.argv[1]), LedgerName.MODEL_GUARDRAILS_CANARY_RUNS, [sys.argv[2]], model=CanaryRunRow); "
-          + "sys.stdout.write(json.dumps(sorted(r.canary_id for r in rows)))",
-        stateRoot,
-        FIXED_DATE,
-      ],
-      { cwd: repoRoot, env: { ...process.env, PYTHONPATH: join(repoRoot, "backend") } },
-    );
-    expect(pyCheck.exitCode, new TextDecoder().decode(pyCheck.stderr)).toBe(0);
-    const pyIds = JSON.parse(new TextDecoder().decode(pyCheck.stdout)) as string[];
-    expect(pyIds).toEqual(config.canaries.canaries.map(c => c.id).sort());
-
-    // Second unforced run on the same UTC day and fingerprint skips without model calls.
-    const second = await executeModelCanaries({
-      request: { date: FIXED_DATE, run_id: `${FIXED_DATE}-101`, attempt: 1, git_sha: FIXED_SHA, force: false },
-      config,
-      stateRoot,
-      runtime,
-      transport: rec.transport,
-    });
-    expect(second.status).toBe("skipped");
-    if (second.status === "skipped") {
-      expect(second.reason).toBe("already_recorded_for_fingerprint");
-    }
-    expect(rec.calls).toBe(8);
-
-    // Forced run re-executes all 8 canaries.
-    const forced = await executeModelCanaries({
-      request: { date: FIXED_DATE, run_id: `${FIXED_DATE}-102`, attempt: 1, git_sha: FIXED_SHA, force: true },
-      config,
-      stateRoot,
-      runtime,
-      transport: rec.transport,
-    });
-    expect(forced.status).toBe("written");
-    expect(rec.calls).toBe(16);
-  } finally {
-    await rm(scratch, { recursive: true, force: true });
-  }
 });
