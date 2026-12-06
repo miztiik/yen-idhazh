@@ -1,6 +1,6 @@
 # The model's own file
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-06
 
 What `config/` says about a set of weights: which model runs, what runtime
 settings are declared for those exact bytes, how a turn is written for it, and
@@ -54,11 +54,10 @@ unchanged. Digest, other judges and callers loading only the preset do not
 inherit the overrides.
 
 The content-similarity judge uses a 16,384-token context instead of its
-preset's 65,536 tokens and disables its RAM cache (8,192 MiB in the preset).
+preset's 32,768 tokens and disables its RAM cache (4,096 MiB in the preset).
 These overrides free memory on judging runners. A smaller context does not
-shorten a given prompt or establish a faster generation rate. Both Digest and
-Council presets disable speculative `draft-mtp` decoding on 2-core CPU runners
-and use `f16` KV cache (`--cache-type-k f16 --cache-type-v f16`) with
+shorten a given prompt or establish a faster generation rate. The Digest and
+content-similarity presets use `f16` KV cache with
 `--flash-attn on` so CPU attention keeps split-KV decode and tiled prefill.
 
 Existing presets call the served entry `summarizer`. That is the preset's
@@ -121,10 +120,9 @@ dots, underscores or hyphens; absolute paths, traversal, backslashes and shell
 syntax are refused before download or launch. The native contract and the
 pre-install workflow reader share this grammar through a named binding test.
 
-This is an additive read-side change: existing single-segment declarations and
-recorded run payloads remain valid without migration. The 12B Gemma Q4_0 draft
-head is stored at `MTP/mtp-gemma-4-12B-it-Q4_0.gguf` at its pinned revision.
-Preserving that path fixes the download without changing its digest or size.
+Existing declarations and recorded run payloads remain valid without migration.
+Preserving the path lets a companion load from a nested location at its pinned
+revision without changing its digest or size.
 This section stays here because companion locations are part of the model
 reference, not a separate configuration concept.
 
@@ -200,7 +198,9 @@ Do not enable `--spec-type draft-mtp` on 2-physical-core CPU runners.
 Speculative verification at small batch sizes (`M = 4`) misses x86 tiled GEMM
 thresholds, multiplies recurrent-state copies on hybrid models, and runs the
 vocabulary output head on every draft pass, causing a net decode slowdown and
-higher resident memory even at moderate acceptance rates.
+higher resident memory even at moderate acceptance rates. Remove the draft
+head from `companion_files` when disabling draft decoding, so the runtime
+neither downloads nor passes a file it does not use.
 
 Keep `--cache-type-k f16` and `--cache-type-v f16` with `--flash-attn on` on
 CPU runners. In the pinned `llama.cpp` runtime, quantized KV (`q8_0`) disables
@@ -290,18 +290,19 @@ Two safe combinations keep weights at `1.0x` RAM on every CPU:
   `--load-mode mlock`, which also sets `use_mmap=false` in the pinned build).
   Weights load once into the repacked buffer with no duplicate file mapping,
   preserving x86 repacked SIMD throughput on AMD and Intel hosts alike while
-  maintaining safe memory headroom on AMX hosts.
+  maintaining safe memory headroom on AMX hosts. The mixed `UD-Q4_K_XL`
+  Gemma presets also use `none` so tensors that can be repacked do not retain
+  a second mapped copy.
 - **For `Q5_K` or `Q6_K` files:** `llama.cpp` has no general x86 `CPU_REPACK`
   kernels for these formats (ARM NEON only), and Intel AMX `tinygemm` is slower
   at single-token decode than standard x86 kernels. Keep `--no-repack` on
   `Q5_K`/`Q6_K` presets so every host uses one weight buffer and consistent
   decode paths.
 
-**The prompt cache is a memory ceiling.** `--cache-ram` is the most that saved
-prompt states may occupy, beside the weights, the live context and the worker.
-It has to fit in what is free after the model loads, less the worker's growth
-(the Python worker reaches about 1.9 GiB). Keeping `--cache-ram 4096` leaves
-headroom for worker growth without evicting actively reused prefixes.
+**The context and prompt cache have separate limits.** The committed presets
+use `--ctx-size 32768` to limit the live context. `--cache-ram` caps saved
+prompt states beside the weights, live context and worker. The preset cap is
+4,096 MiB to leave headroom for the worker without giving up prompt reuse.
 
 `--ctx-checkpoints` and `--checkpoint-min-step` are not memory settings to trim.
 A recurrent model reuses a prompt prefix only through its checkpoints, and fewer
