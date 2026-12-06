@@ -7,6 +7,7 @@ import {
 import { FINGERPRINT_PATH } from "@idhazh/host-fingerprints/api";
 import { FingerprintResponseSchema } from "@idhazh/host-fingerprints/response";
 import { createMachineApp, loadMachineApiInputs } from "@idhazh/host-probes/machine-app";
+import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
 import { verifyPrivateRawFile } from "@idhazh/ledger-file-writer";
 import type { PreparedJudgeResult, PreparedJudgeStartup } from "@idhazh/model-guardrails/prepared-contracts";
 import { councilDestination, councilShardSlots, measureBytes } from "@idhazh/model-guardrails/prepared-files";
@@ -49,6 +50,7 @@ export async function withMachineOracle(input: {
     }));
 
     const targets: unknown[] = [];
+    const profileStatuses: unknown[] = [];
     const result = await measureCouncilJudge({
       root, startup, signal, pid: process.pid, execute: judge,
       env: {
@@ -58,8 +60,13 @@ export async function withMachineOracle(input: {
         IDHAZH_MACHINE_API_MAX_RESPONSE_BYTES: "1000000",
       },
       send: async req => {
-        if (new URL(req.url).pathname.endsWith("/start-task-profile")) targets.push((await req.clone().json()).target);
-        return machine.fetch(req);
+        const path = new URL(req.url).pathname;
+        if (path === START_TASK_PROFILE_PATH) targets.push((await req.clone().json()).target);
+        const response = await machine.fetch(req);
+        if (path === START_TASK_PROFILE_PATH || path === STOP_TASK_PROFILE_PATH) {
+          profileStatuses.push((await response.clone().json()).status);
+        }
+        return response;
       },
     });
     const terminalReceipt = await Bun.file(`${root}/${receipt("task-performance")}`).json();
@@ -76,7 +83,11 @@ export async function withMachineOracle(input: {
       task_kind: "judge", subject_id: cell.judge_id, outcome: "success",
       host_unit_id: opening.unit_id, model_calls: result.model_calls, tokens_in: result.tokens_in, tokens_out: result.tokens_out,
     });
-    if (process.platform === "linux") expect(targets).toEqual([{ pid: process.pid, start_ticks: expect.stringMatching(/^\d+$/) }]);
+    if (process.platform === "linux") {
+      expect(targets).toEqual([{ pid: process.pid, start_ticks: expect.stringMatching(/^\d+$/) }]);
+      expect(profileStatuses).toEqual(["started", "stopped"]);
+      expect(verified.rows[0]?.row.worker_cpu_time_ms).toBeNumber();
+    }
     return result;
   } finally { await machine.close(); }
 }

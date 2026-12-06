@@ -1,6 +1,6 @@
 /** Exercise real Council admission, the prepared API and its unchanged file/Git consumers. */
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { cp, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CanaryVerdictRowContract, CanaryVerdictRowSchema } from "@idhazh/common-contracts";
 import { verifyPrivateRawFile } from "@idhazh/ledger-file-writer";
@@ -8,7 +8,7 @@ import { createGuardrailsApp } from "@idhazh/model-guardrails/app";
 import {
   GET_MODEL_GUARDRAILS_HEALTH_PATH, JUDGE_MODEL_CANARIES_PATH, JUDGE_PREPARED_CANARY_SHARD_PATH, RUN_MODEL_CANARIES_PATH,
 } from "@idhazh/model-guardrails/paths";
-import { PreparedJudgeResultSchema } from "@idhazh/model-guardrails/prepared-contracts";
+import type { PreparedJudgeResult } from "@idhazh/model-guardrails/prepared-contracts";
 import { councilShardSlots, measureBytes, readPreparedCanaryShard } from "@idhazh/model-guardrails/prepared-files";
 import { prepareCanaryJudge } from "@idhazh/model-guardrails/prepared-judge";
 import { loadCouncilCell } from "../src/load-council-cell";
@@ -51,7 +51,7 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
     const captured = await recordedGuardrails();
     const replay = replayRecordedGuardrails(captured);
     const signal = new AbortController().signal;
-    let last: ReturnType<typeof PreparedJudgeResultSchema.parse> | undefined;
+    let last: PreparedJudgeResult | undefined;
     let idleOptOut = 0;
     expect(await runCouncilShard({
       root, env, signal,
@@ -145,7 +145,7 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
 
 test("only a validated, ordered ready selection can be used; a genuine empty slice calls no model", async () => {
   const oracle = await prepareOracle({ ...directory, mode: "active", shards: 6 });
-  const { root, config } = oracle;
+  const { root } = oracle;
   const cell = oracle.cellFor(5);
   const env = oracle.workerEnv(cell);
   oracle.verify(cell);
@@ -176,24 +176,17 @@ test("only a validated, ordered ready selection can be used; a genuine empty sli
   const empty = oracle.cellFor(4);
   oracle.verify(empty);
   const emptyFiles = councilShardSlots(empty, false);
-  const signal = new AbortController().signal;
-  const replay = replayRecordedGuardrails(await recordedGuardrails());
+  await mkdir(join(root, "services"));
+  await symlink(join(ROOT, "services", "model-guardrails"), join(root, "services", "model-guardrails"),
+    process.platform === "win32" ? "junction" : "dir");
   expect(await runCouncilShard({
-    root, env: oracle.workerEnv(empty), signal,
-    request: async ({ prepared: startup, started }) => {
-      const app = createGuardrailsApp({
-        config, prepared: await prepareCanaryJudge({ root, startup, canaries: config.canaries, transport: replay.transport }),
-      });
-      try {
-        started();
-        const result = await readJudgeReply(await app.fetch(request(startup.identity, signal)), startup.identity);
-        expect(result).toMatchObject({ outcome: "nothing_to_do", verdict_file: null, model_calls: 0, calibration_passed: true });
-        return result;
-      } finally { await app.close(); }
-    },
+    root, env: oracle.workerEnv(empty), signal: new AbortController().signal,
   })).toBe(0);
   expect((await Bun.file(join(root, emptyFiles.bundle, emptyFiles.invocation, emptyFiles.manifest)).json()).files).toEqual([]);
-  expect(replay.count).toBe(0);
+  const evidence = await Bun.file(join(root, emptyFiles.bundle, "guardrails-api", "hono-server-guardrails.json")).json();
+  expect(evidence).toMatchObject({ startup: "ready", shutdown: "stopped", exit_code: 0 });
+  expect(evidence.identity.pid).toBe(evidence.pid);
+  expect(await readFile(join(root, emptyFiles.bundle, emptyFiles.event), "utf8")).toContain('"outcome":"nothing_to_do"');
 });
 
 test("model failure, cancellation and a verified partial deadline stay distinct", async () => {
