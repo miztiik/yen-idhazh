@@ -34,7 +34,7 @@
 </script>
 
 <Panel id="council-runs" {title} note="Reported steps by UTC execution day" wide>
-	{#snippet glyph()}<Icon id="judgement" />{/snippet}
+	{#snippet glyph()}<Icon id="council" />{/snippet}
 	<div data-readout-fetched data-panel-question="Which judges reported their parts and combined results?"
 		data-model-rule-name="council-runs" data-model-rule="no"
 		data-model-rule-none="These are reported workflow steps, not changes to model settings.">

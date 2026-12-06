@@ -91,10 +91,10 @@ uncompacted live tail. An older digest can be judged later. This bounded read
 is not a full census of backfills.
 
 LLM Council follows Pages publication and Live telemetry on Operations. Its
-scales glyph identifies judging, not a run outcome. Its rows are Prepare work,
-Judge parts and Combine results; each reported step belongs to its own UTC start day. A
-reported failure takes the red square, otherwise a deadline stop takes the
-amber triangle. All three steps use the same completion green in the timeline,
+three-person glyph identifies the Council, not a run outcome. Its rows are
+Prepare work, Judge parts and Combine results; each reported step belongs to
+its own UTC start day. A reported failure takes the red square; otherwise a
+deadline stop takes the amber triangle. All three steps use the same completion green in the timeline,
 key and day reading. The rows name the steps; separate panels name the judges.
 Inspection names all outcomes returned for the cell. An outline is explicit
 no work without another activity report. A dash means no report was returned,

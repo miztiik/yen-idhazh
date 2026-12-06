@@ -148,7 +148,9 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	await expect(overview).toBeVisible();
 	const councilHeading = page.getByRole('heading', { name: 'LLM Council', exact: true });
 	await expect(councilHeading).toBeVisible();
-	await expect(councilHeading.locator('svg[aria-hidden="true"]')).toBeVisible();
+	const councilGlyph = councilHeading.locator('svg[aria-hidden="true"]');
+	await expect(councilGlyph).toBeVisible();
+	await expect(councilGlyph.locator('circle')).toHaveCount(3);
 	const completed = overview.locator('[data-tile-state="reported"]');
 	await expect(completed).toHaveCount(2);
 	await expect(page.getByRole('heading', { name: 'Content Similarity Judge', exact: true })).toBeVisible();

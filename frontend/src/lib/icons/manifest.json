@@ -1,7 +1,7 @@
 {
   "version": "2026-08-29",
-  "source": "lucide",
-  "licence": "ISC",
+  "source": "Lucide and original project artwork",
+  "licence": "ISC for upstream icons; see PROVENANCE.md",
   "icons": [
     "archive",
     "band-high",
@@ -11,6 +11,7 @@
     "column-list",
     "console",
     "copy",
+    "council",
     "docs",
     "external",
     "forget",
