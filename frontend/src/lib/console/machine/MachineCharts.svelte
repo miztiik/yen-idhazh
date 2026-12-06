@@ -38,9 +38,9 @@
 	const readingLeader = $derived(comparableKinds.toSorted((a, b) => b.value - a.value)[0]);
 	const phases = $derived([
 		{ label: 'Prefill (reading the prompt)', tokens: slower.reference.freshInput, unit: 'fresh prompt tokens',
-			rows: slower.reading, target: slower.typical.read, token: SERIES_TOKENS['reading-prompt'] },
+			rows: slower.reading, target: slower.typical.read, token: SERIES_TOKENS['hardware-read'] },
 		{ label: 'Decode (writing the reply)', tokens: slower.reference.output, unit: 'output tokens',
-			rows: slower.writing, target: slower.typical.write, token: SERIES_TOKENS['writing-reply'] }
+			rows: slower.writing, target: slower.typical.write, token: SERIES_TOKENS['hardware-written'] }
 	]);
 </script>
 

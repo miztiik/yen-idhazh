@@ -129,8 +129,9 @@ article on one shared scale, not elapsed job time. Neither shard means nor
 medians are averaged: shards process different article counts, and separate
 phase medians need not add to a median total. Prefill processes fresh prompt
 tokens; decode generates output tokens.
-Their shared quantity tokens use opposite palette hues, not adjacent shades,
-so both phases remain distinguishable in the Hardware and Summaries views.
+Hardware uses the same green prefill and pink decode in both CPU comparisons
+as in its Read and Written token chart. Names distinguish the phases when a
+small segment cannot be read by colour alone.
 
 Each phase shows its mean seconds per article, share of the group's paired phase time,
 and summed tokens divided by summed phase seconds in matching phase-coloured
@@ -265,7 +266,9 @@ regions.
 share one token scale: Read is solid and Written dashed. Monotone-X
 interpolation passes through the actual values without invented extrema; it
 does not average or smooth measurements. Every reading has a dot, with an
-outline at the inspected run. `runTicks` thins repeated UTC date labels
+outline at the inspected run. Written markers are hollow. The cache chart
+uses the same green for Read fresh, with plum for Cached rather than Written
+pink. `runTicks` thins repeated UTC date labels
 without dropping runs. The axis explicitly says run sequence, not elapsed time.
 
 The existing readout snaps to an actual run for pointer, tap and keyboard

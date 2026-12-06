@@ -1,6 +1,6 @@
 # What the Pipelines route draws
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-06
 
 Moved plots use the shared width observer and redraw in the CSS-pixel frame
 their panel actually occupies. Private date axes retain missing days as null,
@@ -468,30 +468,26 @@ public telemetry or run-timeline mirror and no build-time timeline reader
 
 `write-cost` sits after stage timings. It reads positive `summarize_ms`
 measurements, not the independent prefill/decode clocks now on Summaries. The
-heatmap groups them by actual UTC item completion and post-cap source words.
+bubble chart groups them by actual UTC item completion and post-cap source words.
 It derives the word cuts once from the selected window's timed article lengths
 at their quartiles, merging coincident cuts. All dates share those cuts.
-The exact daily P90 and count remain in the readout. Colour and signed change
-compare the day with the median of adequately sampled daily P90s in that same
+The daily P90, band reference, signed change and count remain in the readout. Colour
+compares the day with the median of adequately sampled daily P90s in that same
 band and window, not with an absolute limit or a longer article. At least two
-qualifying days are required for colour. Thin and incomplete days keep their
-seconds without a performance colour. Colour reaches full strength at the P90
-of recorded change magnitudes so an outlier cannot mute the other readings;
-the exact differences are not clipped. Blank means no reading. Settings changes
-retain their date in the readout; this comparison does not isolate their effect.
+qualifying days are required for colour. The shared
+[timing bubble rules](../../concepts/console-design/the-mark-shapes-a-panel-may-reach-for.md#the-chart-types-a-panel-is-built-from)
+distinguish a typical day, a thin or incomplete reading, and no reading. Settings
+changes retain their date in the readout; this comparison does not isolate their effect.
 
-**Distribution in this window** retains the original filed-day histogram,
-cumulative share, median/P95 and untimed count through `TimeCost.svelte`. It
-does not include the leading filed day fetched for the heatmap's midnight
-crossings. **Time per item by stage** and **Model processing time by run** are
-unchanged comparisons.
+There is no pooled distribution in this panel: it cannot show which day or
+word band drove a change. **Time per item by stage** and **Model processing
+time by run** remain separate, unchanged comparisons.
 
 The query group keeps the older available endpoint of item-health and
 summary-quality-evals. Its selected window clamps only to item-health's first
 day and prints its own UTC bounds. It does not backshift the other Pipelines
-panels, use the private published-day window or pick newer item rows. The
-[distribution drawing rules](../../concepts/console-design/what-the-quality-and-source-panels-draw.md#a-distribution-answers-what-a-median-refuses-to)
-remain unchanged.
+panels, use the private published-day window or pick newer item rows. It reads
+the leading filed day to include articles that complete after UTC midnight.
 
 ## Visual refusal lines read the unpublished attempt record at build time
 

@@ -15,8 +15,8 @@
 	const work = $derived(machinePhases(rows, hosts));
 	const print = (value: number) => formatNumber(value, numberFormat, { si: false });
 	const count = (value: number) => formatNumber(value, numberFormat, { exact: true });
-	const reading = SERIES_TOKENS['reading-prompt'];
-	const writing = SERIES_TOKENS['writing-reply'];
+	const reading = SERIES_TOKENS['hardware-read'];
+	const writing = SERIES_TOKENS['hardware-written'];
 	const byKey = $derived(new Map(work.machines.map((machine) => [machine.key, machine])));
 	const label = (machine: (typeof work.machines)[number]) => {
 		const cpu = machine.cpuModels.length === 0 ? 'CPU not recorded'

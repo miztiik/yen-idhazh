@@ -64,9 +64,9 @@
 			swatch: null
 		}, assessments[index].read.line, assessments[index].written.line] })),
 		[
-			{ label: 'Read', token: SERIES_TOKENS['reading-prompt'], dashed: false, values: runs.map((run) => run[metric].read),
+			{ label: 'Read', token: SERIES_TOKENS['hardware-read'], dashed: false, values: runs.map((run) => run[metric].read),
 				warnings: assessments.map((run) => run.read.warning), format: tokens },
-			{ label: 'Written', token: SERIES_TOKENS['writing-reply'], dashed: true, values: runs.map((run) => run[metric].written),
+			{ label: 'Written', token: SERIES_TOKENS['hardware-written'], dashed: true, open: true, values: runs.map((run) => run[metric].written),
 				warnings: assessments.map((run) => run.written.warning), format: tokens }
 		],
 		{ frame: box, density: chart.tick_density, valueTicks: chart.tick_density, rule,

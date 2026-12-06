@@ -82,6 +82,11 @@ test('the integrated Summaries route reads the native record and keeps all panel
 	expect(requests.filter((path) => /\/digest\/.*\/digest\.json|holdout-pairs/.test(path))).toEqual([]);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 	await grouping.screenshot({ path: test.info().outputPath('summaries-grouping.png') });
+	const bubblePlot = page.locator('[data-chart-name="score-cost-bubbles"]');
+	await expect(bubblePlot.locator('thead time')).toHaveAttribute('datetime', '2026-08-20');
+	await expect(page.locator('[data-readout="score-cost-bubbles"] [data-readout-subject]'))
+		.toContainText('2026-08-20 UTC');
+	await expect(page.locator('[data-console-panel-id="score-cost"] summary')).toHaveCount(0);
 	await page.locator('a[href*="/console/judgement/"]').first().click();
 	await expect(page).toHaveTitle(/Judgement/);
 	await expect(page.getByText('Selected digest (UTC)')).toBeVisible();
@@ -106,7 +111,7 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 	};
 	const evaluations = {
 		run_id: 'first-evaluation', model_id: 'summary-model',
-		hhem: 0.8, hhem_delta: 0, score_ms: 2000, summary_words: 30, compression: 0.3
+		hhem: 0.8, hhem_delta: 0, score_ms: 2000, scored_at: `${evaluationsFirst}T06:12:00Z`, summary_words: 30, compression: 0.3
 	};
 	await buildLedger(staged, { ledger: 'item-health', pinned: itemsFirst, days: [{ ago: 0, rows: 1 }], columns: items });
 	await buildLedger(staged, { ledger: 'summary-quality-evals', pinned: evaluationsFirst,
@@ -115,7 +120,7 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 		days: [{ ago: 2, rows: 1 }, { ago: 1, rows: 1 }, { ago: 0, rows: 1 }], columns: items });
 	await buildLedger(live, { ledger: 'summary-quality-evals', pinned: commonEnd,
 		days: [{ ago: 0, rows: 2 }], columns: {
-			...evaluations, run_id: 'next-evaluation', hhem: 0.9, score_ms: 5000, summary_words: 50
+			...evaluations, run_id: 'next-evaluation', hhem: 0.9, score_ms: 5000, scored_at: `${commonEnd}T06:12:00Z`, summary_words: 50
 		} });
 	await buildLedger(replacement, { ledger: 'item-health', pinned: itemEnd, days: [{ ago: 0, rows: 2 }], columns: items });
 	const setup = {
@@ -244,7 +249,7 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
 	await expect(itemRows).toHaveAttribute('data-item-cost-rows', '5');
 	await expect(query('faithfulness').locator('[data-lede]')).toHaveText('90% median faithfulness');
-	await expect(query('score-cost').locator('[data-score-cost="median"]')).toHaveText('5 s');
+	await expect(query('score-cost').locator('[data-readout="score-cost-bubbles"] [data-readout-row="Median time"] .readout-value')).toHaveText('5 s');
 	await expect(query('summary-length').locator('[data-run-length="next-evaluation"]')).toHaveAttribute('data-run-median', '50');
 	await expect(page.locator('[data-model-partial]')).toHaveCount(0);
 	await expect(liveSources.filter({ hasText: 'summary-quality-evals' }))
