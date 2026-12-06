@@ -279,10 +279,10 @@ config at all. An unread proof refuses too: a server that will not answer, a
 model list that names no trained length, or a weights file whose header cannot
 be read stops the run exactly as a disagreement does.
 
-`digest.yml` runs `backend/utilities/prove_the_entry.py` after server readiness
-and before the first item. The command keeps template derivation and its
-sanitizer check, still exercises the native completion decoder used by charts,
-and also exercises the summary's chat builder.
+Digest uses the [shared startup check](../../reference/ci-model-runtime.md)
+after server readiness and before the first item. The shared reply, native
+chart and summary chat probes reuse one template derivation and its sanitizer
+check, while still checking their own reply formats.
 
 **Where each case reads its fact.** Cases 1, 2, 3 and 5 read the running server:
 `/apply-template` and `/tokenize` for the render, completion replies for cache

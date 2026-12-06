@@ -56,11 +56,14 @@ recipient address from the environment. The model's own runtime template still
 formats chat turns; rendered Python calls derive their markers from that same
 template. An invalid response fails its consumer's schema instead of supplying
 invented fallback fields.
-After health and identity checks, the shared model-server action invokes
-`describe-request --prove-runtime`. It renders the selected template and
-requires the existing constrained-decoder probe to pass before any caller
-receives an article. Unsupported template structure or schema handling fails
-startup, even when the process can answer `/health`.
+
+After health and identity checks, the shared model-server action runs
+`backend/utilities/prove_the_entry.py`. The default `runtime` scope checks the
+live template and constrained decoder. Digest, its pipeline tests and retained
+replays select `entry_proof: digest` to also check the chart and chat reply
+formats. Both scopes derive the template once per check process. A template or
+reply check failure stops the job before it reads an article, even if `/health`
+passes.
 
 **The pin is `config/llama-cpp-pin.json`** - three keys, `build`, `asset` and
 `sha256`. It is a tunable that changes on an upgrade, so it lives in `config/`

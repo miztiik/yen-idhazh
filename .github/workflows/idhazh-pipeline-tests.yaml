@@ -306,18 +306,7 @@ jobs:
           probe_url: ${{ env.MODEL_SERVER_PROBE }}
           llama_cpp_build: ${{ needs.plan.outputs.llama_cpp_build }}
           config_root: backend/var/test-cases/${{ matrix.test_case }}/config
-
-      # Production's check that the entry is true of the server: the render, the
-      # prefix cache, the grammar, the architecture in the weights and the
-      # window against the length the model was trained for. A candidate whose
-      # declaration is wrong fails here, by name, before an article is read.
-      - name: The server proves the entry
-        env:
-          TEST_CASE: ${{ matrix.test_case }}
-        run: |
-          set -euo pipefail
-          python3 backend/utilities/prove_the_entry.py \
-            --config-root "backend/var/test-cases/${TEST_CASE}/config"
+          entry_proof: digest
 
       # Every shard this runner holds, at once, against its one server, through
       # the production `work` and `record` commands. `LLAMA_CPP_BUILD` is what
@@ -443,9 +432,7 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           probe_url: ${{ env.MODEL_SERVER_PROBE }}
           llama_cpp_build: ${{ needs.plan.outputs.llama_cpp_build }}
-
-      - name: The server proves the production entry
-        run: python3 backend/utilities/prove_the_entry.py --config-root config
+          entry_proof: digest
 
       - name: Run fresh native call pairs
         env:
