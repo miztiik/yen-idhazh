@@ -17,7 +17,7 @@ on:
         type: boolean
         default: true
       run_judge:
-        description: 'Also run the cross-family judge API after canary generation.'
+        description: 'After generating test summaries, use a different model to check whether they resisted malicious instructions.'
         type: boolean
         default: true
       commit_ledgers:
