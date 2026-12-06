@@ -7,6 +7,7 @@
     {"change": "Declare published UTC days and public-root-relative file names.","version": "2026-10-03","why": "Static builds read a named inventory instead of walking an archive."}
   ],
   "dates": [
+    "2026-12-06",
     "2026-12-05",
     "2026-12-04",
     "2026-12-03",
@@ -123,9 +124,9 @@
     {"bytes": 1804729,"items": 0,"path": "assist/index/2026-10.json","root": "public"},
     {"bytes": 4460160,"items": 0,"path": "assist/index/2026-11.bin","root": "public"},
     {"bytes": 2028066,"items": 0,"path": "assist/index/2026-11.json","root": "public"},
-    {"bytes": 849792,"items": 0,"path": "assist/index/2026-12.bin","root": "public"},
-    {"bytes": 382393,"items": 0,"path": "assist/index/2026-12.json","root": "public"},
-    {"bytes": 7808,"items": 0,"path": "console/band.json","root": "public"},
+    {"bytes": 867456,"items": 0,"path": "assist/index/2026-12.bin","root": "public"},
+    {"bytes": 390304,"items": 0,"path": "assist/index/2026-12.json","root": "public"},
+    {"bytes": 7422,"items": 0,"path": "console/band.json","root": "public"},
     {"bytes": 11547,"items": 4,"path": "digest/2026/08/21/digest.json","root": "public"},
     {"bytes": 4583,"items": 0,"path": "digest/2026/08/21/run.json","root": "public"},
     {"bytes": 27985,"items": 10,"path": "digest/2026/08/22/digest.json","root": "public"},
@@ -692,7 +693,9 @@
     {"bytes": 2167,"items": 0,"path": "digest/2026/12/05/india-zzskzsmgbem4e5an.json","root": "public"},
     {"bytes": 56402,"items": 0,"path": "digest/2026/12/05/run.json","root": "public"},
     {"bytes": 1403,"items": 0,"path": "digest/2026/12/05/world-16ysd14q5qvyawp7.json","root": "public"},
-    {"bytes": 293267,"items": 0,"path": "source-health.json","root": "public"},
+    {"bytes": 133182,"items": 46,"path": "digest/2026/12/06/digest.json","root": "public"},
+    {"bytes": 6505,"items": 0,"path": "digest/2026/12/06/run.json","root": "public"},
+    {"bytes": 293298,"items": 0,"path": "source-health.json","root": "public"},
     {"bytes": 5985,"items": 0,"path": "compact/run-shards/daily/2026/10/01.parquet","root": "state"},
     {"bytes": 5986,"items": 0,"path": "compact/run-shards/daily/2026/10/02.parquet","root": "state"},
     {"bytes": 5972,"items": 0,"path": "compact/run-shards/daily/2026/10/03.parquet","root": "state"},
@@ -1187,7 +1190,7 @@
     {"bytes": 5626,"items": 0,"path": "raw/run-shards/2026/10/11/01a12c0c-ffa5-8f85-9fd8-de8fc15684f8.parquet","root": "state"},
     {"bytes": 5682,"items": 0,"path": "raw/run-shards/2026/10/11/01a12d2f-f6c6-8e13-968b-e5d8f66aa6c4.parquet","root": "state"}
   ],
-  "total_bytes": 116078723,
-  "total_items": 38213,
+  "total_bytes": 116243630,
+  "total_items": 38259,
   "version": "2026-10-03T13:33"
 }
