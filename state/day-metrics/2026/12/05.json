@@ -28,8 +28,8 @@
   "items_published": 460,
   "items_truncated": 0,
   "model_id": "ornith-1-5-9b-q4-k-m",
-  "revision": 8,
-  "runs": 8,
+  "revision": 10,
+  "runs": 10,
   "sources": [
     {"published": 14,"source_id": "abc-au-world","truncated": 0},
     {"published": 10,"source_id": "africanews","truncated": 0},
@@ -115,7 +115,7 @@
     {"max_ms": 996,"p50_ms": 91,"p90_ms": 307,"stage": "extract","sum_ms": 73568,"timed": 627},
     {"max_ms": 864974,"p50_ms": 141260,"p90_ms": 281741,"stage": "summarize","sum_ms": 76949225,"timed": 471}
   ],
-  "summaries_scored": 460,
+  "summaries_scored": 454,
   "throughput": {
     "cached_tokens": 589968,
     "decode_ms": 35105639,
