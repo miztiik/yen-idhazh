@@ -99,6 +99,8 @@ async function consoleColors(style, mode, theme, choice) {
 		'chart-hardware-read': colors.chart_hardware_read, 'chart-hardware-written': colors.chart_hardware_written,
 		'chart-timing-faster': colors.chart_timing_faster, 'chart-timing-slower': colors.chart_timing_slower,
 		'chart-context-used': colors.chart_context_used, 'chart-context-room': colors.chart_context_room,
+		'chart-context-room-hot': colors.chart_context_room_hot, 'chart-context-room-cool': colors.chart_context_room_cool,
+		'chart-context-room-wide': colors.chart_context_room_wide,
 		'chart-context-limit': colors.chart_context_limit,
 		'judge-draw-lower': colors.judge_draw_lower, 'judge-draw-middle': colors.judge_draw_middle,
 		'judge-draw-upper': colors.judge_draw_upper,

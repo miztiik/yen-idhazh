@@ -39,6 +39,9 @@ export interface ConsoleColors {
 	chart_timing_slower: string;
 	chart_context_used: string;
 	chart_context_room: string;
+	chart_context_room_hot: string;
+	chart_context_room_cool: string;
+	chart_context_room_wide: string;
 	chart_context_limit: string;
 	judge_draw_lower: string;
 	judge_draw_middle: string;
@@ -71,8 +74,11 @@ export interface ConsoleShadow {
 	alpha: number;
 }
 
+export type ContextRoomStops = readonly [warm: number, cool: number, wide: number];
+
 export interface ConsoleStyleConfig {
 	colors: { light: ConsoleColors; dark: ConsoleColors };
+	context_room_stops: ContextRoomStops;
 	hardware_l3: Record<string, { light: string; dark: string }>;
 	typography: {
 		ui_face: ConsoleFontFace;
@@ -125,7 +131,7 @@ export type ConsoleStyleInput = {
 							? Partial<ConsoleType>
 							: ConsoleStyleConfig['typography'][P];
 				}
-			: K extends 'hardware_l3'
+			: K extends 'hardware_l3' | 'context_room_stops'
 				? ConsoleStyleConfig[K]
 				: K extends 'elevation'
 					? { [M in 'light' | 'dark']?: { panel?: Partial<ConsoleShadow>; floating?: Partial<ConsoleShadow> } }
@@ -147,7 +153,8 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			chart_parked_wait: '#a64f2a',
 			chart_hardware_read: '#23804a', chart_hardware_written: '#9f1853',
 			chart_timing_faster: '#25864e', chart_timing_slower: '#e0523a',
-			chart_context_used: '#23804a', chart_context_room: '#c6530a', chart_context_limit: '#c33442',
+			chart_context_used: '#606f7a', chart_context_room: '#ad6d16', chart_context_limit: '#c33442',
+			chart_context_room_hot: '#e0523a', chart_context_room_cool: '#25864e', chart_context_room_wide: '#246dc0',
 			judge_draw_lower: '#267d75', judge_draw_middle: '#777fad', judge_draw_upper: '#c35088',
 			judge_baseline_brier: '#a64f2a', judge_psi_quiet: '#faf8f4',
 			judge_psi_moderate: '#f8f1e0', judge_psi_significant: '#fceee8',
@@ -169,7 +176,8 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			chart_parked_wait: '#f3a579',
 			chart_hardware_read: '#54cf83', chart_hardware_written: '#ff7eb6',
 			chart_timing_faster: '#64cc88', chart_timing_slower: '#e0523a',
-			chart_context_used: '#54cf83', chart_context_room: '#ff9a48', chart_context_limit: '#fa6f7a',
+			chart_context_used: '#bec9cf', chart_context_room: '#edb45a', chart_context_limit: '#fa6f7a',
+			chart_context_room_hot: '#fb826d', chart_context_room_cool: '#58c789', chart_context_room_wide: '#77b5ff',
 			judge_draw_lower: '#5cc3b3', judge_draw_middle: '#8b97c9', judge_draw_upper: '#e986b8',
 			judge_baseline_brier: '#f3a579', judge_psi_quiet: '#262622',
 			judge_psi_moderate: '#392f20', judge_psi_significant: '#392924',
@@ -179,11 +187,12 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			categorical: ['#6ac4d3', '#90a8ff', '#ff7eb6', '#dde1e6', '#74bce9', '#d397d9', '#aebfe5', '#a3aab4']
 		}
 	},
+	context_room_stops: [0.18, 0.34, 0.55],
 	hardware_l3: {
-		'503316480': { light: '#2646cb', dark: '#6f90ff' },
-		'272629760': { light: '#f4d521', dark: '#ffe35d' },
-		'50331648': { light: '#28751c', dark: '#78d64b' },
-		'33554432': { light: '#cc288d', dark: '#ff72d1' }
+		'503316480': { light: '#cb95e9', dark: '#cb95e9' },
+		'272629760': { light: '#3288bd', dark: '#3288bd' },
+		'50331648': { light: '#d53e4f', dark: '#d53e4f' },
+		'33554432': { light: '#14a485', dark: '#14a485' }
 	},
 	typography: {
 		ui_face: 'inter', heading_face: 'inter', data_face: 'inter',
@@ -219,6 +228,7 @@ export function resolveConsoleStyle(input: ConsoleStyleInput = {}): ConsoleStyle
 			light: { ...defaults.colors.light, ...input.colors?.light },
 			dark: { ...defaults.colors.dark, ...input.colors?.dark }
 		},
+		context_room_stops: input.context_room_stops ?? defaults.context_room_stops,
 		hardware_l3: input.hardware_l3 ?? defaults.hardware_l3,
 		typography: {
 			...defaults.typography, ...type,

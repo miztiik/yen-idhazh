@@ -97,10 +97,11 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'status.ts', 'strip-fit.ts', 'type-colour.ts', 'type-family.ts', 'utc-instant.ts'
 	],
 	'src/lib/console/machine': [
-		'article-cost.ts', 'ArticleCostPanel.svelte', 'FleetDots.svelte',
+		'article-cost.ts', 'ArticleCostPanel.svelte', 'ContextHeadroomPanel.svelte', 'FleetDots.svelte',
 		'MachineCharts.svelte', 'RecordFrame.svelte', 'counters.ts', 'host-types.ts', 'records.ts', 'memory-held.ts',
 		'MemoryHeldPanel.svelte', 'MemoryHistory.svelte', 'memory-history.ts', 'PlatformMixPanel.svelte', 'prompt-reuse.ts', 'PromptReusePanel.svelte',
-		'query-groups.ts', 'refused-runs.ts', 'run-axis.ts', 'ReadWritePanel.svelte', 'SlowerOnSameWork.svelte', 'slower-on-same-work.ts'
+		'query-groups.ts', 'refused-runs.ts', 'run-axis.ts', 'ReadWritePanel.svelte', 'SlowerOnSameWork.svelte', 'slower-on-same-work.ts',
+		'summary-context.ts', 'summary-context-chart.ts'
 	],
 	'src/lib/data': [
 		'ask-reader.ts', 'compact-file-writes.ts', 'compact-index.ts', 'compact-write-footer.ts', 'configured-catalog.ts', 'engine.ts', 'fetched-bytes.ts', 'host-fingerprint.ts', 'ledger-catalog.ts', 'ledger-columns.ts',

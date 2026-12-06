@@ -186,7 +186,7 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
         "os_mem_total_bytes", "os_mem_available_bytes", "llama_rss_bytes", "python_rss_bytes",
         "llama_rss_anon_bytes", "python_rss_anon_bytes", "os_swap_total_bytes", "os_swap_free_bytes",
     ),
-    "contextHeadroomQuery": ("date", "summary_input_tokens", "n_ctx_configured", "n_parallel", "truncation_cap_tokens"),
+    "contextHeadroomQuery": ("date", "item_started_at", "summary_input_tokens", "n_ctx_configured", "n_parallel", "truncation_cap_tokens"),
     "articleCostQuery": ("date", "run_id", "attempt", "machine_job", "machine_pipeline_name", "machine_task_name", "machine_shard", "item_index", "item_total_ms", "cpu_busy_pct", "prefill_ms", "decode_ms", "llama_rss_bytes"),
     "articleCostHostsQuery": (
         "version", "date", "run_id", "attempt", "job", "pipeline_name", "task_name", "shard",

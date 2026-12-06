@@ -101,7 +101,7 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(history).not.toContainText('Select a day for machine counts and jobs.');
 	await expect(history).toContainText('Counts are recorded jobs, not unique physical machines.');
 	const cacheLegend = history.locator('[data-fleet-identity-key]');
-	await expect(cacheLegend).toHaveAttribute('aria-label', 'Reported L3 capacity, largest first');
+	await expect(cacheLegend).toHaveAttribute('aria-label', 'L3 counts for the selected day, bottom to top');
 	expect(await cacheLegend.evaluate((legend) =>
 		legend.getBoundingClientRect().top >= legend.previousElementSibling!.getBoundingClientRect().bottom))
 		.toBe(true);
@@ -111,27 +111,36 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await page.getByRole('button', { name: 'Switch to the dark theme' }).click();
 	const square = history.locator('[data-fleet-square]:not([data-fleet-square="l3:unmeasured"])').first();
 	await square.scrollIntoViewIfNeeded();
+	await square.hover();
 	const key = await square.getAttribute('data-fleet-square');
 	const swatch = cacheLegend.locator(`[data-fleet-kind="${key}"] > .chip`);
 	const fill = await square.evaluate((node) => getComputedStyle(node).fill);
 	expect(fill, 'the job square uses a solid fill').toMatch(/^rgb\(/);
 	await expect(swatch).toHaveCSS('background-image', 'none');
 	await expect(swatch).toHaveCSS('background-color', fill);
-	await square.hover();
 	const machineHover = page.locator('[data-chart-tooltip="machine-fleet"]');
 	await expect(machineHover).toBeVisible();
-	await expect(machineHover.locator('strong')).toHaveText(/\d{4}-\d{2}-\d{2} UTC/);
-	await expect(machineHover.locator('dl > div')).toHaveCount(1);
-	await expect(machineHover).toContainText(/\d+ of \d+ recorded jobs/);
+	await expect(machineHover.locator('strong')).toHaveText(/\d{4}-\d{2}-\d{2} UTC \/ \d+ recorded jobs/);
+	const breakdown = await machineHover.locator('dl > div').evaluateAll((rows) => rows.map((row) => ({
+		label: row.querySelector('dt')!.textContent!.trim(),
+		count: row.querySelector('dd')!.textContent!.trim(),
+		colour: getComputedStyle(row.querySelector('.swatch')!).backgroundColor
+	})));
+	expect(breakdown.length).toBeGreaterThan(1);
+	expect(await cacheLegend.locator('li').evaluateAll((rows) => rows.map((row) => ({
+		label: row.querySelector('.chip + span')!.textContent!.trim(),
+		count: row.querySelector('strong')!.textContent!.trim(),
+		colour: getComputedStyle(row.querySelector('.chip')!).backgroundColor
+	})))).toEqual(breakdown);
+	await expect(machineHover).not.toContainText(/#[0-9a-f]{6}/i);
 	await expect(machineHover).not.toContainText('tokens a second');
 	await expect(machineHover.locator('p')).toHaveCount(0);
-	const day = (await machineHover.locator('strong').textContent())!.replace(' UTC', '');
-	const machineCount = (await machineHover.locator('dd').textContent())!.split(' of ')[0];
-	const machineName = (await machineHover.locator('dt').textContent())!.trim();
+	const day = (await machineHover.locator('strong').textContent())!.split(' UTC')[0];
+	const [largest] = breakdown;
 	await square.click();
 	const dayDetails = history.locator(`[data-fleet-jobs="${day}"]`);
 	await expect(dayDetails).toBeVisible();
-	await expect(dayDetails.locator('[data-readout-row]').filter({ hasText: machineName })).toContainText(machineCount);
+	await expect(dayDetails.locator('[data-readout-row]').filter({ hasText: largest.label })).toContainText(largest.count);
 	expect(await dayDetails.locator('[data-fleet-job]').count()).toBeGreaterThan(0);
 	await expect(dayDetails).toContainText('tokens a second');
 	await dayDetails.getByRole('button', { name: 'Close the list' }).click();
@@ -242,12 +251,24 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	const contextPlot = context.locator('svg[data-chart-name="summary-context"]');
 	const contextReadout = context.locator('[data-readout="summary-context"]');
 	await expect(context.getByText('Largest measured prompt share', { exact: true })).toBeVisible();
-	await expect(contextPlot.locator('[data-series-line="Slot capacity"]')).toHaveAttribute('stroke-dasharray', '1 3');
+	await expect(contextPlot.locator('[data-series-line="Slot capacity"]')).toHaveAttribute('stroke-dasharray', '3 3');
+	await expect(contextPlot.locator('[data-series-line="Slot capacity"]')).toHaveCSS('stroke-width', '1px');
 	await expect(contextPlot.locator('[data-series-line="Prompt used (p90)"]')).toHaveAttribute('stroke', 'var(--chart-context-used)');
+	await expect(contextPlot.locator('[data-series-line="Room before reply"]')).toHaveAttribute('stroke', /^url\(#summary-context-trace-/);
 	await contextPlot.press('End');
-	await expect(contextPlot.locator('[data-series-point="Room before reply"][data-trend-active]')).toHaveAttribute('fill', 'none');
+	await expect(contextPlot.locator('[data-trend-dot]')).toHaveCount(0);
 	await expect(contextReadout).toContainText('Room before reply');
 	await expect(contextReadout).toContainText('Matched prompts');
+	await contextPlot.hover({ position: await contextPlot.evaluate((plot: SVGSVGElement) => {
+		const guide = plot.querySelector('[data-date-series-guide]')!;
+		const x = Number(guide.getAttribute('x1')) * plot.clientWidth / plot.viewBox.baseVal.width;
+		return { x, y: plot.clientHeight / 2 };
+	}) });
+	const promptHover = page.locator('[data-chart-tooltip="summary-context"]');
+	await expect(promptHover).toBeVisible();
+	await expect(promptHover).toContainText('Prompt used (p90)');
+	await expect(promptHover).toContainText('Slot capacity');
+	await expect(promptHover).toContainText('% of slot');
 	const phases = page.locator('[data-machine-phases]');
 	await expect(phases.getByRole('heading', { name: 'Measured time by CPU and L3 cache' })).toBeVisible();
 	await expect(phases.locator('[data-ranked-row]').first()).toBeVisible();
@@ -437,7 +458,9 @@ test('Hardware draws newer live item readings without moving the host or run-cou
 	await expect(page.locator('[data-fleet-through]')).toHaveAttribute('data-fleet-through', packed);
 	await expect(page.locator('[data-machine-count-standing]')).toHaveText('4 runs counted for 14 Aug 2026 - 20 Aug 2026 UTC.');
 	await expect(page.locator('[data-panel-query="closest-to-memory"]')).toContainText('live-hardware-0');
-	await expect(page.locator(`[data-panel-query="context-headroom"] [data-series-day="${live}"]`).first()).toBeVisible();
+	const promptPanel = page.locator('[data-panel-query="context-headroom"]');
+	await promptPanel.locator('svg[data-chart-name="summary-context"]').press('End');
+	await expect(promptPanel.locator('[data-readout="summary-context"]')).toContainText('1,648 tokens');
 	await expect(page.locator('[data-machine-phases]')).toContainText('L3 record unavailable');
 	await expect(page.locator('[data-recording="machine-destroyed"]').filter({ hasText: live })).toHaveCount(0);
 	const tokens = page.locator('[data-panel-query="read-against-written"]');

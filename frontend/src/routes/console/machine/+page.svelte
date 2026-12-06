@@ -399,7 +399,7 @@
 					{:else if id === 'context-headroom'}
 						{#if contextRange !== undefined}
 							<ContextHeadroomPanel rows={rows(queries.contextHeadroomQuery.name)} title={titles[id]} range={contextRange}
-								chart={cfg.chart} minValues={knobs.context_min_values} {windowDays} />
+								chart={cfg.chart} roomStops={cfg.contextRoomStops} minValues={knobs.context_min_values} {windowDays} />
 						{/if}
 					{:else if id === 'read-against-written'}
 						<ReadWritePanel rows={rows('readAgainstWrittenQuery')} chart={cfg.chart} shell={data}

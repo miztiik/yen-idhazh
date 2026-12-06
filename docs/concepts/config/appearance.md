@@ -178,9 +178,13 @@ the PSI thresholds, or the colors assigned to judge answers.
 The judge outcome charts use the existing green and red status fills for YES
 and NO, `judge_unclear` for warm amber, and `judge_split` for slate. These
 roles do not change the generic status or category colors.
-Summary prompt use, room, and slot capacity use `chart_context_used`,
-`chart_context_room`, and `chart_context_limit` in each `console_style.colors`
-theme. Older settings inherit these chart-only defaults.
+Summary prompt use and slot capacity use `chart_context_used` and
+`chart_context_limit` in each `console_style.colors` theme. The room scale
+uses `chart_context_room_hot` at zero, then `chart_context_room` (warm),
+`chart_context_room_cool` and `chart_context_room_wide` at
+`console_style.context_room_stops`. The stops must increase and are shares
+of the configured slot; readings above the last stop keep the wide-room
+colour. Older settings inherit omitted chart-only colours and stops.
 Hardware token and CPU phase comparisons share `chart_hardware_read` and
 `chart_hardware_written`. Cached prompt tokens retain their own plum paint.
 `chart_timing_faster` and `chart_timing_slower` apply only to the writing and

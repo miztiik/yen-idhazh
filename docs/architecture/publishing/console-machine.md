@@ -212,13 +212,16 @@ The summary prompt chart pairs positive `summary_input_tokens` with
 `n_ctx_configured / n_parallel` from the same item-health row. The first bar
 shows the highest individual share, its UTC date and capacity. The daily
 nearest-rank p90 (`ceil(0.9 * count)`) is computed within each slot size.
-Prompt use is green with filled points, room before reply is orange with open
-points, and slot capacity is a dotted red step. Room stops at zero when use
-reaches the limit, but use itself can draw above it. A mixed day shows each
-slot's marks together, ordered by size within the date, without connecting
-them or claiming a cutover time. The readout shows all of that day's cohorts
-and their matched counts. Missing settings break the lines; those prompts
-still count toward the recorded total.
+Prompt use and room before reply are smooth lines without dots. The thinner
+red dashed step shows slot capacity. Room stops at zero when use reaches the
+limit, but use itself can draw above it. Room's colour follows the share of
+the slot still available, from cool blue when ample to hot red when full.
+A mixed day joins every measured cohort inside that date's column. The
+first recorded article start orders those cohorts when all have timestamps;
+otherwise capacity orders them. The offsets are not switch times. Only days
+with no matched prompt and slot break the lines. Hover and the standing
+readout give both token counts and remaining share for the selected day,
+with coverage. Prompts without settings still count toward the recorded total.
 
 Capacity does not establish extraction cuts or completed replies. The disclosure retains
 the logarithmic distribution of positive summary prompt counts (even when
