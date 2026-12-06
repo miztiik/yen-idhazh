@@ -20,6 +20,7 @@
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
     "@idhazh/data-delivery": "file:../../packages/data-delivery",
+    "@idhazh/host-fingerprints": "file:../host-fingerprints",
     "@idhazh/host-probes": "file:../host-probes",
     "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
     "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",

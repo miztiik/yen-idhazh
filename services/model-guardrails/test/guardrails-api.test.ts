@@ -5,6 +5,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PersistedLedgerFileSchema } from "@idhazh/ledger-file-writer";
+import { resolveGuardrailsDeliveryPaths } from "../scripts/run-model-guardrails";
 import {
   GET_GUARDRAILS_DELIVERY_HEALTH_PATH,
   GET_MODEL_GUARDRAILS_HEALTH_PATH,
@@ -186,6 +188,10 @@ test("guardrails HTTP app serves dated health, run, and judge routes with Python
     expect(judgeBody.calibration_passed).toBe(true);
     expect(judgeBody.clean_count).toBe(8);
     expect(judgeBody.files.length).toBe(1);
+    const receipts = [...body.files, ...judgeBody.files].map(file => PersistedLedgerFileSchema.parse(file));
+    for (const path of resolveGuardrailsDeliveryPaths(receipts)) {
+      expect(existsSync(join(scratch, path))).toBe(true);
+    }
 
     // Verify Python ledger door reads back all 8 TypeScript-written verdict rows cleanly.
     const pyCheck = Bun.spawnSync(
