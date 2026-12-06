@@ -38,7 +38,7 @@ export type CiAnswer = {
 // Native packages share configuration, contracts, and recorded inputs.
 const BUN_TEST_INPUTS = [
 	/^(?:packages|config|tests\/fixtures|backend\/idhazh\/contracts)\//,
-	/^services\/(?:feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|serve-pipeline-apis|summary-generator|top-stories)\//,
+	/^services\/(?:data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|serve-pipeline-apis|summary-generator|top-stories)\//,
 	/^tools\/summary-generator-caller\//,
 	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|feed-ingest-plan-test|yen-ai-pipeline)\.yml$)/,
 	/^(?:full-ci-run|unresolved-change-base)$/
@@ -148,8 +148,9 @@ export function selectPaths(paths: readonly string[]): Selection {
 		} else if (/^frontend\//.test(path)) {
 			selected = [...FRONTEND_GROUPS];
 			reason = 'shared or unmapped frontend input';
-		} else if (/^services\/(?:serve-pipeline-apis|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|top-stories)\//.test(path)
+		} else if (/^services\/(?:serve-pipeline-apis|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|top-stories)\//.test(path)
 			|| path === 'config/hono-server.json'
+			|| path === 'config/data-delivery-service.json'
 			|| path === 'config/corpus-harvester/harvest-corpus.json'
 			|| path === 'config/top-stories.json'
 			|| path === 'config/model-guardrails-canaries.json'

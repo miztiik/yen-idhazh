@@ -1,0 +1,7 @@
+{
+  "version": "2026-12-06",
+  "max_request_bytes": 65536,
+  "body_read_timeout_ms": 5000,
+  "max_control_bytes": 65536,
+  "max_message_chars": 200
+}
