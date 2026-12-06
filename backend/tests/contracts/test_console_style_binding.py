@@ -112,6 +112,10 @@ def test_real_css_producer_substitutes_nondefault_style_without_changing_reader_
         assert f"--chart-prompt-cached: {colors.categorical[5]};" in theme
         assert f"--console-info: {colors.categorical[0]};" in theme
         assert f"--code-string: {colors.categorical[2]};" in theme
+        assert f"--judge-baseline-brier: {colors.judge_baseline_brier};" in theme
+        assert f"--judge-psi-quiet: {colors.judge_psi_quiet};" in theme
+        assert f"--judge-psi-moderate: {colors.judge_psi_moderate};" in theme
+        assert f"--judge-psi-significant: {colors.judge_psi_significant};" in theme
     assert f"--operation-written: {style.colors.light.operation_written};" in operator
     assert f"--operation-deferred: {style.colors.dark.operation_deferred};" in operator
     assert f"--operation-failed: {style.colors.dark.operation_failed};" in operator

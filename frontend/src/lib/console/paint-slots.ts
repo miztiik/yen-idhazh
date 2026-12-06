@@ -39,7 +39,6 @@ export const CONSOLE_PAINT_SLOTS = {
 		'--judge-average-precision': 3,
 		'--judge-cutoff-brier': 4,
 		'--judge-probability-brier': 1,
-		'--judge-baseline-brier': 2,
 		'--judge-cutoff-marker': 2
 	},
 	chrome: {

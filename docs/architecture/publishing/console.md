@@ -219,7 +219,10 @@ any gaps the reader found. The nightly Council record does not change what is me
 - `judge-calibration-trend` plots prior-fit and baseline probability Brier
   together, with expected calibration error on its own plot. The readout names
   the number of new agreed pairs evaluated. Unavailable calibration leaves a
-  gap with the recorded reason, not a zero.
+  gap with the recorded reason, not a zero. The same smooth traces keep teal
+  for the prior fit, copper for the baseline and blue for calibration error.
+  Calibration and daily coverage tint the held date behind the marks instead
+  of outlining it; inspection and the standing readout are unchanged.
 - `judge-score-ranges` puts agreement at the reporting cutoff and upper draw
   bound before the detailed counts in each drawn range. Both cutoffs are
   comparisons against the judge's agreed answers, not merge lines. One stacked
@@ -228,9 +231,11 @@ any gaps the reader found. The nightly Council record does not change what is me
   ranges say **Not drawn**, not zero. When the labels or stacks cannot fit,
   compact rows keep the same counts and YES share among agreed YES/NO answers.
 - `pair-score-drift` compares the eligible pairs score pool with its saved baseline.
-  The route config supplies the two PSI guides, inclusive at both ends of the
-  Moderate band. A gap breaks the line. The rules of thumb do not send alerts
-  or change a job.
+  Labeled neutral, amber and red background bands use the route's two PSI
+  guides, inclusive at both ends of Moderate. The value axis leaves room above
+  the high guide without clipping larger readings; narrow charts list the
+  labels below. A gap breaks the line. The bands are rules of thumb and do not
+  send alerts or change a job.
 
 Below the charts, **Selected digest details** identifies the Council run and
 attempt when recorded. It shows the known-answer check and prior-fit
@@ -248,24 +253,30 @@ A packed period's end is not a run date. Legacy nulls,
 unavailable measurements and dates not yet published are distinct from a
 measured zero. Useful partial evidence stays visible.
 
-**Drawn pair scores** shows one histogram for the selected attempt's measured
-`slice_outcomes`. It uses the existing selected-digest detail read, not returns
-from the pair ledger, the eligible pool, or replay. Every bar keeps its actual
-score width. The numbers above the bars are counts; the y-axis runs from zero
-to a rounded ceiling covering the largest plotted density. Height is the
-slice's share in percentage points divided by its score width, so equal counts
-occupy equal area even when their widths differ. The shared tooltip and standing
-readout show the slice's count, share and density. Shares use all draws,
-including unreturned pairs and draws below the plotted range. If the known
-lower tail is outside the zoom, the caption names its exact count and edge.
-A recorded zero produces an explicit zero-draw state, not an unavailable measurement.
+**Drawn pair scores** uses the selected attempt's saved `slice_outcomes`, not
+returns from the pair ledger, the eligible pool, or replay. Bar labels are
+exact counts. The zero-based value axis shows share of all draws per 0.01 of
+similarity score. Heights account for the actual saved interval widths, so
+equal counts have equal area within a linear section. All draws, including
+unreturned pairs, remain in the denominator. The lower tail stays in the plot
+with its exact count and share. `judge_draw_tail_share` compresses a wide
+lower tail when it fits; a visible break warns against comparing areas across
+the two scales.
+
+The thin dashed step shows the newest saved attempt for the immediately preceding
+UTC digest, even outside the displayed date window. Both days use their own
+draw totals on a common value scale. If the grids differ, the trace and readout
+compare only sums of whole bins at shared edges; today's bars keep their saved
+intervals. A missing, zero-draw or incomparable prior attempt names the reason
+and leaves today's bars usable. A shift describes the sampled draw, not a change
+in the scoring rule or in the eligible score pool.
 
 The declared lower band is teal, the coarse middle is muted periwinkle, the
 upper band is pink and high-score checks are striped. These colors identify
 sampling bands, not judge verdicts. Brackets anchor the saved band extents.
 The solid guide marks the current **Assembly merge floor**, read from committed
 config rather than the selected digest. If the floor falls inside the lower
-tail, the plot keeps that tail so the guide stays visible. The dotted lower
+tail, the plot draws the guide on that part of the axis. The dotted lower
 guide marks the saved grid center. A separate dashed guide marks a different
 saved upper sampling center. Older attempts draw their recorded historical
 thresholds but do not infer new band extents around the current floor. A
@@ -302,8 +313,10 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   not success or failure, and hold across the judge charts and plot presets.
   Split answers are slate because neither answer was agreed; refused,
   unclassified and missing returns keep their neutral
-  fills. The coverage and interval charts share one
-  exact-attempt draw projection. The panel explains the [judge's three
+  fills. The coverage stack places agreed YES at the base, then agreed
+  UNCLEAR and split answers, then agreed NO. Refused, unclassified and no
+  return remain separate above the verdicts. The coverage and interval
+  charts share one exact-attempt draw projection. The panel explains the [judge's three
   answers and two story orders](how-the-content-similarity-judge-follows-its-thresholds.md#how-the-judge-reads-a-pair).
 - **Answers by score range:** Each horizontal stack is 100% of the original
   draw in that band, with its exact draw count beside it. Agreed YES, NO,
