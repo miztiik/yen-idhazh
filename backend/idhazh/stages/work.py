@@ -370,10 +370,8 @@ def stage_work(
         truncation_cap_tokens=settings.app.extract.truncation_cap_tokens,
         runtime_build=runtime_build(base_url=settings.app.model_server.base_url),
         chat_template=str(observed.get("chat_template") or UNRECORDED_TEMPLATE),
-        # The call renders its own bytes, so the chat template above no longer
-        # reaches what the model reads and the markers the server derived do.
-        # Handing over the rendered prompt is what digests the envelope, the
-        # prompt files and the turn order together, and the settings beside it.
+        # The template renders the summary. Its derived markers also render the
+        # chart continuation and the prompt stamp, with the same files and turns.
         prompt=calls.prompt_inputs(
             settings.app.summarize,
             markers=markers,

@@ -54,7 +54,7 @@ test.describe('route-owned console configuration', () => {
 			{ id: 'judge-observations', title: 'Judge: Content Similarity', panels: observations }
 		]);
 		expect(routes.judgement.judged).toEqual(observations);
-		expect(routes.operations.judged).toEqual(['pages-publication', 'live-telemetry', 'council-runs', 'gardener-activity']);
+		expect(routes.operations.judged).toEqual(['pages-publication', 'live-telemetry', 'corpus-harvester', 'council-runs', 'gardener-activity']);
 		const modelPanels = [
 			'model-cards', 'model-throughput', 'item-cost', 'call-ending',
 			'faithfulness',
@@ -298,7 +298,8 @@ test.describe('the committed appearance file', () => {
 		const style = resolveConsoleStyle({
 			colors: { light: {
 				accent: '#145a55', focus: '#7d2359', selected: '#e5eee7',
-				chart_stage_extract: '#325181', chart_run_planned: '#777d86'
+				chart_stage_extract: '#325181', chart_run_planned: '#777d86',
+				chart_hardware_read: '#337451', chart_timing_slower: '#df4c38'
 			} }
 		});
 		const withoutPositions = (css: string) => css.replace(/^\t--chart-[1-7]: [^;]+;\n/gm, '');
@@ -318,7 +319,8 @@ test.describe('the committed appearance file', () => {
 		const namedRoles = [
 			'chart_measure', 'chart_published', 'chart_parked_wait', 'chart_stage_extract', 'chart_type_proposed',
 			'chart_run_planned', 'chart_run_published', 'chart_run_failed', 'chart_run_share', 'chart_run_warning',
-			'chart_failure_fetch', 'chart_failure_extract', 'judge_split', 'judge_unclear'
+			'chart_failure_fetch', 'chart_failure_extract', 'judge_split', 'judge_unclear',
+			'chart_hardware_read', 'chart_hardware_written', 'chart_timing_faster', 'chart_timing_slower'
 		] as const;
 		for (const palette of ['categorical', 'piyg', 'spectral', 'sequential'] as const) {
 			const generated = await renderFrameCss({ chart: { palette }, console_style: style });

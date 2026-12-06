@@ -14,7 +14,7 @@ interface TimingRules {
 	unreliableDays?: ReadonlySet<string>;
 }
 
-export function timingHeatmap(rows: readonly Row[], dates: readonly string[], clock: 'write' | 'check', rules: TimingRules) {
+export function timingByWordBand(rows: readonly Row[], dates: readonly string[], clock: 'write' | 'check', rules: TimingRules) {
 	const { minSamples, today, unreliableDays } = rules;
 	if (!Number.isSafeInteger(minSamples) || minSamples < 1) throw new Error('Timing needs a positive whole sample floor.');
 	const indices = new Map(dates.map((date, index) => [date, index]));

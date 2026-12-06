@@ -251,6 +251,10 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	const phases = page.locator('[data-machine-phases]');
 	await expect(phases.getByRole('heading', { name: 'Measured time by CPU and L3 cache' })).toBeVisible();
 	await expect(phases.locator('[data-ranked-row]').first()).toBeVisible();
+	for (const [series, phase] of [['Read', 'Prefill'], ['Written', 'Decode']]) {
+		const stroke = await plot.locator(`[data-run-trace="${series}"]`).evaluate((trace) => getComputedStyle(trace).stroke);
+		await expect(phases.locator(`.ranked-part[aria-label^="${phase}:"]`).first()).toHaveCSS('background-color', stroke);
+	}
 	const cost = page.locator('[data-console-panel-id="article-cost"]');
 	await expect(cost.locator('[data-article-cost="processor"]')).toContainText('processor-seconds per article');
 	await expect(cost.locator('[data-article-cost="model"]')).toContainText('returned item rows');

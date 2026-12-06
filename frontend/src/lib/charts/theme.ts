@@ -66,6 +66,8 @@ const STRUCTURE = [
 	'--judge-unclear',
 	'--judge-split',
 	'--chart-parked-wait',
+	'--chart-hardware-read',
+	'--chart-hardware-written',
 	'--operation-failed',
 	PUBLISHED_TOKEN
 ] as const;

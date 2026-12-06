@@ -34,7 +34,8 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'overlapTimeline.ts', 'paired.ts', 'PairedScatter.svelte', 'pairedScatter.ts',
 		'PartsOfOne.svelte', 'partsOfOne.ts', 'PrecisionRecall.svelte', 'precisionRecall.ts', 'rankedList.ts',
 		'RunSeries.svelte', 'runSeries.ts', 'scale.ts', 'ScoreIntervals.svelte', 'scoreIntervals.ts',
-		'status-block-style.ts', 'StatusBlocks.svelte', 'statusBlocks.ts', 'TileStrip.svelte', 'tileStrip.ts'
+		'status-block-style.ts', 'StatusBlocks.svelte', 'statusBlocks.ts', 'TileStrip.svelte', 'tileStrip.ts',
+		'TimingBubbles.svelte', 'timingBubbles.ts'
 	],
 	'src/lib/components': [
 		'ArchiveSearch.svelte', 'ChartReadout.svelte', 'ChoiceTiles.svelte',
@@ -57,7 +58,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'judge-canaries.ts', 'judge-cutoff-evidence.ts', 'judge-draw.ts', 'judge-metric-trends.ts', 'judge-observations.ts', 'judge-pair-evidence.ts',
 		'judge-trial-read.svelte.ts', 'model-cards.ts', 'paint-slots.ts',
 		'query-state.ts', 'rates.ts', 'recording.ts', 'RecordNotes.svelte', 'route-console.ts', 'run-square.ts', 'series-tokens.ts', 'source-notes.ts',
-		'settings-moved.ts', 'span-words.ts', 'TimeCost.svelte', 'TimingHeatmap.svelte', 'timing-heatmap.ts', 'waiting.ts', 'window-coverage.ts', 'window-preference.ts', 'window-slot.ts'
+		'settings-moved.ts', 'span-words.ts', 'TimeCost.svelte', 'timing-by-word-band.ts', 'waiting.ts', 'window-coverage.ts', 'window-preference.ts', 'window-slot.ts'
 	],
 	'src/lib/console/queries': ['judgement.ts', 'machine.ts', 'model.ts', 'operations.ts', 'pipelines.ts', 'queue-wait.ts', 'shared.ts', 'voices.ts', 'window.ts'],
 	'src/lib/console/pipelines': [
@@ -75,7 +76,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	],
 	'src/lib/console/model': [
 		'rows.ts', 'call-ending.ts', 'faithfulness.ts', 'summary-length.ts',
-		'model-throughput.ts', 'model-rule.ts', 'cost.ts', 'item-cost.ts', 'ItemCost.svelte', 'Query.svelte', 'Series.svelte',
+		'model-throughput.ts', 'model-rule.ts', 'item-cost.ts', 'ItemCost.svelte', 'Query.svelte', 'Series.svelte',
 		'CallCutoffs.svelte', 'CutoffDetail.svelte', 'cutoff-detail.ts', 'Cards.svelte', 'cards.ts', 'Panels.svelte', 'panels.ts', 'slice.ts', 'work.ts',
 		'story-grouping.ts', 'StoryGrouping.svelte',
 		'top-stories-rows.ts', 'top-stories.ts', 'TopStoriesCoverage.svelte', 'TopStoriesReasons.svelte', 'TopStoriesCuts.svelte'

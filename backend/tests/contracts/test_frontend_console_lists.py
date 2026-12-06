@@ -33,6 +33,7 @@ from idhazh.contracts.console_band import RouteId
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.feed_health import FeedHealthRow
 from idhazh.contracts.fingerprint import PipelineInputs
+from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.knobs.console import ConsoleChrome
 from idhazh.contracts.knobs.observability import ObservabilityConfig
@@ -96,6 +97,29 @@ def test_the_frontend_console_chrome_vocabulary_matches_the_contract() -> None:
     """The route chrome knob crosses from Python config to the Svelte layout."""
     text = read_text(CONSOLE / "chrome.ts")
     assert const_strings(text, "CONSOLE_CHROMES") == list(get_args(ConsoleChrome))
+
+
+def test_corpus_panel_columns_match_the_native_receipt_projection() -> None:
+    text = read_text(CONSOLE / "queries" / "operations.ts")
+    query = re.search(r"export const harvestCorpusRunsQuery = \{(.*?)\} as const", text, re.DOTALL)
+    assert query
+    columns = re.search(r"columns: \[(.*?)\]", query[1], re.DOTALL)
+    assert columns
+    unread = {"version", "newest_captured_at", "stored_bytes", "monthly_refresh_percent"}
+    assert set(re.findall(r"'([^']+)'", columns[1])) == set(HarvestCorpusRun.model_fields) - unread
+
+
+def test_corpus_panel_outcomes_and_fault_words_match_the_native_vocabulary() -> None:
+    text = read_text(CONSOLE / "operations" / "corpus-run-rows.ts")
+    properties = HarvestCorpusRun.model_json_schema()["properties"]
+    for name, field in (("corpusOutcomeLabels", "status"), ("corpusFaultLabels", "fault_reason")):
+        mapping = re.search(rf"export const {name} = \{{(.*?)\}} as const", text, re.DOTALL)
+        assert mapping
+        keys = set(re.findall(r"\b(\w+):", mapping[1]))
+        schema = properties[field]
+        if "anyOf" in schema:
+            schema = next(choice for choice in schema["anyOf"] if choice.get("type") != "null")
+        assert keys == set(schema["enum"])
 
 
 def test_the_article_record_asks_for_every_column_the_contract_declares_in_its_order() -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -20,9 +21,11 @@ from idhazh.llm.server import (
     PROBE_REPLY,
     PROBE_SYSTEM,
     PROBE_USER,
+    ProbeRefusedError,
     derive_turn_markers,
     turn_markers_digest,
 )
+from utilities.prove_the_entry import prove_digest_entry
 
 pytestmark = pytest.mark.contract
 
@@ -140,3 +143,35 @@ def test_local_endpoint_derives_explicit_markers_and_keeps_reply_order(tmp_path:
                 assert response.read() == expected
         assert endpoint.served == 3
         assert endpoint.sent == [messages] * 3
+
+
+@pytest.mark.parametrize("chat_bound", [True, False])
+def test_digest_startup_checks_chat_even_when_native_completion_is_bound(
+    chat_bound: bool,
+) -> None:
+    settings = config.load(CONFIG_DIR)
+    markers = a_markers(thinking_close="</think>", thinking_kwarg="reasoning")
+    entry = settings.models.summarizer.model_copy(update={
+        "thinking_close": markers.thinking_close,
+        "thinking_kwarg": markers.thinking_kwarg,
+    })
+    settings = dataclasses.replace(
+        settings, models=settings.models.model_copy(update={"summarizer": entry}),
+    )
+    native = json.dumps({"content": json.dumps({"summary": "probe"})}).encode()
+    chat = json.dumps({"choices": [{
+        "finish_reason": "stop",
+        "message": {"content": json.dumps({"title": "probe"}) if chat_bound else "unbound"},
+    }]}).encode()
+    with RecordedEndpoint(200, native, chat, markers=markers) as server:
+        if chat_bound:
+            prove_digest_entry(settings, endpoint=server.endpoint)
+        else:
+            with pytest.raises(ProbeRefusedError, match="not held to the schema"):
+                prove_digest_entry(settings, endpoint=server.endpoint)
+
+    assert server.paths == ["/completions", "/v1/chat/completions"]
+    constraint = server.sent[1]["response_format"]["json_schema"]
+    assert constraint["strict"] is True
+    assert constraint["schema"]["required"] == ["title"]
+    assert server.sent[1]["reasoning_budget_tokens"] == 0

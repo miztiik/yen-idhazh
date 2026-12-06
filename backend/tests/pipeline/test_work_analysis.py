@@ -32,7 +32,7 @@ from support.analysis_service import (
 )
 from support.paths import CONFIG_DIR, read_text
 from support.prompts import THE_FIRST_CALLS_WORDS
-from support.server import RecordedEndpoint
+from support.server import RecordedEndpoint, render_chat_request
 
 from idhazh import config
 from idhazh.contracts.article import Article
@@ -107,7 +107,7 @@ def test_the_model_reads_the_item_once_and_is_shown_no_address_and_nothing_of_th
             tmp_path, monkeypatch, pointed_at(config.load(CONFIG_DIR), service.base_url)
         )
 
-    turn1_prompt = str(server.sent[0]["prompt"])
+    turn1_prompt = render_chat_request(server.sent[0])
     turn2_prompt = str(server.sent[1]["prompt"])
     row = health(items, item_id)
 
@@ -163,7 +163,7 @@ def test_an_item_the_service_could_not_read_still_publishes_on_the_patterns_alon
 
     assert Summary.read(items / f"{item_id}.summary.json").status is SummaryStatus.OK
     assert server.served == 1
-    assert "visual" not in server.sent[0]["json_schema"]["properties"]
+    assert "visual" not in server.sent[0]["response_format"]["json_schema"]["schema"]["properties"]
     assert analysis_warning(items, item_id, caplog)["outcome"] == outcome
     assert health(items, item_id).analyze_ms is not None
 
@@ -186,7 +186,7 @@ def test_a_hung_service_costs_the_item_its_deadline_and_the_wait_is_not_the_mode
     row = health(items, item_id)
 
     assert Summary.read(items / f"{item_id}.summary.json").status is SummaryStatus.OK
-    assert "visual" not in server.sent[0]["json_schema"]["properties"]
+    assert "visual" not in server.sent[0]["response_format"]["json_schema"]["schema"]["properties"]
     assert analysis_warning(items, item_id, caplog)["outcome"] == "timed_out"
     assert row.analyze_ms is not None and row.analyze_ms >= int(HUNG_DEADLINE_S * 900)
     assert row.queue_wait_ms is not None and row.queue_wait_ms < row.analyze_ms
@@ -205,8 +205,8 @@ def test_words_the_service_says_it_read_never_reach_the_model_unless_the_article
             tmp_path, monkeypatch, pointed_at(config.load(CONFIG_DIR), service.base_url)
         )
 
-    assert injected not in str(server.sent[0]["prompt"])
-    assert "visual" not in server.sent[0]["json_schema"]["properties"]
+    assert injected not in render_chat_request(server.sent[0])
+    assert "visual" not in server.sent[0]["response_format"]["json_schema"]["schema"]["properties"]
     result = analysis_warning(items, item_id, caplog)
     assert result["returned_spans"] == [
         {"label": "ORG", "start_char": 55, "end_char": 55 + len(injected), "status": "text_mismatch"}

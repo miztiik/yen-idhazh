@@ -392,12 +392,9 @@ def _ask_the_model(
     caller does with a reply differs and how a reply is asked for does not. The
     generation span is opened here, so each request draws a span of its own.
 
-    `markers` decide whether that request is one decode or two. An envelope that
-    declares a closing marker gets a thinking span in front of the answer, and
-    what comes back is the pair's cost carrying the answer's words. It is
-    optional because a caller that has already rendered a chat body has no
-    second span to run: the model's own template wrote those bytes, so there is
-    no prompt to continue.
+    Only a rendered completion can split into two requests. A chat body uses
+    the runtime's own template and reasoning budget; its markers are used here
+    only to read any declared inline reasoning in the reply.
     """
     completion: Completion | None
     no_reply = FailureCode.MODEL_UNREACHABLE

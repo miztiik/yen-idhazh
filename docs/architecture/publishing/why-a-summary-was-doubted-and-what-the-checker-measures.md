@@ -1,6 +1,6 @@
 # What the summary console measures
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-06
 
 `/console/model/` answers what the model wrote, how long it took, and what it got
 wrong. Its panels are the retained measure cards, throughput, model read/write
@@ -235,8 +235,9 @@ recording note remains visible. The
 [model-card rules](../../concepts/console-design/what-the-quality-and-source-panels-draw.md#retained-measures-are-cards-and-the-rows-are-one-control-away)
 own the wording and inspection behavior. Throughput keeps its
 candles and adds the window-median rule; call endings skip empty cells and put
-length endings at the bottom. Writing and checking keep `TimeHistogram` and its
-domains. Failure reasons live only on Pipelines, through the shared
+length endings at the bottom. Writing and checking compare days with bubbles
+by word band; the separate item-cost histograms retain their time domains.
+Failure reasons live only on Pipelines, through the shared
 identity-free `failedRuleQuery`, `failureRuleRows` and `FailureList.ranking`.
 Its stage control retains the model-stage readings in the native record. Summaries
 mounts no refusal chart and starts no second failed-rule query.
