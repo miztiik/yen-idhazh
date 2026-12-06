@@ -1573,12 +1573,18 @@ def test_digest_thinks_and_answers_in_one_request_without_saving_thought(
 ) -> None:
     settings = config.load(CONFIG_DIR)
     entry = settings.models.summarizer
-    markers = a_markers(
-        thinking_close="</think>", thinking_kwarg="reasoning",
-    )
+    answer_tokens = 500
+    written_tokens = 600
+    context_tokens = dag.prompt_tokens(article_ok.token_count) + 2 * answer_tokens
+    markers = a_markers(thinking_close="</think>", thinking_kwarg="reasoning")
     thinking = entry.model_copy(update={
+        "server": a_server(**{"--ctx-size": context_tokens}),
+        "sampling": {"max_tokens": answer_tokens},
+        "request_timeout_minutes": 1.0,
         "thinking_close": markers.thinking_close,
         "thinking_kwarg": markers.thinking_kwarg,
+        "chat_template_kwargs": dict(markers.chat_template_kwargs),
+        "reasoning_delimiters": markers.reasoning_delimiters,
     })
     settings = dataclasses.replace(
         settings, models=settings.models.model_copy(update={"summarizer": thinking}),
@@ -1590,7 +1596,7 @@ def test_digest_thinks_and_answers_in_one_request_without_saving_thought(
             "finish_reason": "stop",
             "message": {"content": answer, "reasoning_content": thought},
         }],
-        "usage": {"prompt_tokens": 500, "completion_tokens": 8000},
+        "usage": {"prompt_tokens": 500, "completion_tokens": written_tokens},
     }).encode()
     recorder = ItemRecorder(
         run_id="2026-11-25-1", flags=Flags(capture_replies=True), now=assemble.utc_now,
@@ -1605,13 +1611,11 @@ def test_digest_thinks_and_answers_in_one_request_without_saving_thought(
     assert server.paths == ["/v1/chat/completions"]
     request, = server.sent
     assert request["chat_template_kwargs"]["reasoning"] is True
-    assert request["reasoning_budget_tokens"] == response_limit(thinking.sampling)
-    assert request["max_tokens"] - request["reasoning_budget_tokens"] > response_limit(
-        thinking.sampling
-    )
+    assert 0 < request["reasoning_budget_tokens"] < answer_tokens
+    assert response_tokens(request) - request["reasoning_budget_tokens"] >= answer_tokens
     assert result.summary.status is SummaryStatus.OK
     assert result.summary.article_kind == "report"
-    assert result.summary.output_tokens == 8000
+    assert result.summary.output_tokens == written_tokens
     assert thought not in result.summary.to_json()
     saved_reply = capture.path_for(tmp_path, article_ok.item_id, "summary")
     assert json.loads(read_text(saved_reply))["reply"] == answer
