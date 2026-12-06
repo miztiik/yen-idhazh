@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-06
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -294,8 +294,10 @@ ordinary required CI remains independent. See the
 `live-telemetry.yml` runs [`publish_live_telemetry.py`](../../backend/utilities/publish_live_telemetry.py)
 with concurrency group `live-telemetry` (`cancel-in-progress: false`) and
 `contents: write` using the default `GITHUB_TOKEN`. It triggers after
-`Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, or `Pages publication` completes on `main`, on
-an hourly UTC schedule (`50 * * * *`), or via manual dispatch.
+`Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, or `Pages publication`
+completes on `main`, on an hourly UTC schedule (`50 * * * *`), or via manual
+dispatch on `main`. Automatic runs with confirmed matching inputs skip the
+build and record no publish attempt; manual runs always reconcile.
 
 The job reads `state/compact/` and bounded tail days under `state/raw/`
 (`ledger.live_max_tail_days`), builds settled daily Parquet snapshots and a

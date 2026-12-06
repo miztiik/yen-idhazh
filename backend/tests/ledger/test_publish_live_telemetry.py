@@ -21,8 +21,10 @@ from idhazh.contracts.ledger_index import CompactEntry, CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.live_index import LiveIndex
 from idhazh.contracts.seen import PublishedRow
-from utilities import publish_live_telemetry
-from utilities.record_live_telemetry_run import build_live_telemetry_row
+from utilities import live_telemetry_delivery, publish_live_telemetry
+from utilities.publish_to_repo import Status
+from utilities.record_live_telemetry_run import build_live_telemetry_row, record_live_telemetry_run
+from utilities.record_pages_publication import record_pages_publication
 
 pytestmark = [pytest.mark.contract, pytest.mark.slow]
 
@@ -75,6 +77,7 @@ def _init_fixture_repo(
     config_dir.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(CONFIG_DIR / "ledgers.json", config_dir / "ledgers.json")
     shutil.copyfile(CONFIG_DIR / "data-delivery.json", config_dir / "data-delivery.json")
+    shutil.copyfile(CONFIG_DIR / "push-retry.json", config_dir / "push-retry.json")
     app_payload = json.loads((CONFIG_DIR / "idhazh.json").read_text(encoding="utf-8"))
     app_payload["ledger"]["live_branch"] = live_branch
     (config_dir / "idhazh.json").write_text(json.dumps(app_payload), encoding="utf-8")
@@ -112,7 +115,7 @@ def _write_published(state_dir: Path, day: str, url_key: str, item_id: str) -> P
     return written[0]
 
 
-def _write_daily_index(state_dir: Path, ledger_name: LedgerName, days: list[str]) -> None:
+def _write_daily_index(state_dir: Path, ledger_name: LedgerName, days: list[str]) -> Path:
     index = CompactIndex.from_period_entries(
         ledger=ledger_name,
         period=Period.DAILY,
@@ -121,6 +124,7 @@ def _write_daily_index(state_dir: Path, ledger_name: LedgerName, days: list[str]
     path = ledger.compact_index_path(state_dir, ledger_name, Period.DAILY)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(index.to_json(), encoding="ascii")
+    return path
 
 
 @pytest.mark.parametrize("bare_policy", ["explicit", "all"])
@@ -328,6 +332,124 @@ def test_completed_run_records_refresh_the_snapshot_without_changing_content_cou
     assert unchanged.status == "unchanged"
     assert unchanged.previous_tip == completed.commit_sha
     assert _git(origin, "rev-list", "--count", "refs/heads/live-telemetry").strip() == "1"
+
+
+def _commit_inputs(work: Path, *files: Path) -> None:
+    _git(work, "add", "--", *(path.relative_to(work).as_posix() for path in files))
+    _git(work, *_SEED_IDENTITY, "commit", "--quiet", "-m", "commit inputs")
+    _git(work, "push", "--quiet", "origin", "HEAD:refs/heads/main")
+
+
+def _record_revision(
+    work: Path, instant: datetime, run_id: str, result_file: Path | None = None
+) -> tuple[str, str]:
+    result = record_live_telemetry_run(
+        repo_root=work,
+        result_file=result_file,
+        env={"LIVE_WORKFLOW_RUN_ID": run_id, "LIVE_PUBLISH_OUTCOME": "success"},
+        recorded_at=instant,
+    )
+    assert result and result.status is Status.LANDED and result.base and result.candidate
+    return result.base, result.candidate
+
+
+def test_confirmed_delivery_reuses_only_the_same_committed_inputs_and_live_tip(
+    tmp_path: Path,
+) -> None:
+    origin, seed = _init_fixture_repo(tmp_path)
+    day = "2026-11-12"
+    instant = datetime(2026, 11, 12, 10, 50, tzinfo=UTC)
+    article = _write_published(seed / "state", "2026-11-11", _SHA_ONE, "ai-001")
+    _commit_inputs(seed, article)
+    work = tmp_path / "job"
+    _git(tmp_path, "clone", "--quiet", "--depth=1", origin.as_uri(), str(work))
+    assert live_telemetry_delivery.lookup_key(work, today=day) is None
+
+    result_file = work / "first-pass.json"
+    publish_live_telemetry.publish_live_telemetry(
+        repo_root=work, today=day, generated_at=instant, result_file=result_file
+    )
+    base, record = _record_revision(work, instant, "100", result_file)
+    key = live_telemetry_delivery.publish_completed_run(
+        work, record_base=base, record_commit=record, today=day
+    )
+    assert key is not None
+
+    fresh = tmp_path / "fresh"
+    _git(tmp_path, "clone", "--quiet", origin.as_uri(), str(fresh))
+    assert live_telemetry_delivery.lookup_key(fresh, today=day) == key
+    assert live_telemetry_delivery.lookup_key(fresh, today="2026-11-13") != key
+
+    old = fresh / "state/raw/published/2026/10/31/old.parquet"
+    old.parent.mkdir(parents=True)
+    old.write_bytes(b"not in the live window")
+    _commit_inputs(fresh, old)
+    assert live_telemetry_delivery.lookup_key(fresh, today=day) == key
+
+    # A receipt stranded by a failed final pass must invalidate the old evidence.
+    _record_revision(fresh, instant, "101")
+    pages = tmp_path / "pages"
+    _git(tmp_path, "clone", "--quiet", origin.as_uri(), str(pages))
+    stranded = live_telemetry_delivery.lookup_key(pages, today=day)
+    assert stranded and stranded != key
+
+    result = record_pages_publication(
+        repo_root=pages,
+        env={
+            "PAGES_WORKFLOW_RUN_ID": "200",
+            "PAGES_DECIDE_RESULT": "success",
+            "PAGES_BUILD_RESULT": "skipped",
+            "PAGES_DEPLOY_RESULT": "skipped",
+            "PAGES_PUBLISH_DECIDED": "false",
+        },
+        recorded_at=instant,
+    )
+    assert result and result.status is Status.LANDED
+    check = tmp_path / "check"
+    _git(tmp_path, "clone", "--quiet", origin.as_uri(), str(check))
+    after_pages = live_telemetry_delivery.lookup_key(check, today=day)
+    assert after_pages and after_pages != stranded
+
+    index = _write_daily_index(check / "state", LedgerName.PUBLISHED, ["2026-11-11"])
+    _commit_inputs(check, index)
+    after_compaction = live_telemetry_delivery.lookup_key(check, today=day)
+    assert after_compaction and after_compaction != after_pages
+
+    publish_live_telemetry.publish_live_telemetry(repo_root=check, today=day)
+    index_payload = LiveIndex.from_json(
+        _git(origin, "show", "refs/heads/live-telemetry:state/live/index.json")
+    )
+    assert LedgerName.PUBLISHED not in index_payload.ledgers
+    assert index_payload.ledgers[LedgerName.PAGES_PUBLICATIONS].days[0].rows == 1
+    assert live_telemetry_delivery.lookup_key(check, today=day) != after_compaction
+
+
+@pytest.mark.parametrize("fault", ["incomplete", "concurrent-input"])
+def test_final_pass_never_certifies_an_incomplete_or_different_source_tree(
+    tmp_path: Path, fault: str
+) -> None:
+    origin, work = _init_fixture_repo(tmp_path)
+    day = "2026-11-12"
+    instant = datetime(2026, 11, 12, 10, 50, tzinfo=UTC)
+    if fault == "incomplete":
+        broken = work / "state/raw/live-telemetry-runs/2026/11/12/broken.parquet"
+        broken.parent.mkdir(parents=True)
+        broken.write_bytes(b"cannot settle this run receipt")
+        _commit_inputs(work, broken)
+    else:
+        other = tmp_path / "other"
+        _git(tmp_path, "clone", "--quiet", origin.as_uri(), str(other))
+        article = _write_published(other / "state", day, _SHA_ONE, "ai-001")
+        _commit_inputs(other, article)
+
+    base, record = _record_revision(work, instant, "100")
+    assert live_telemetry_delivery.publish_completed_run(
+        work, record_base=base, record_commit=record, today=day
+    ) is None
+    index = LiveIndex.from_json(
+        _git(origin, "show", "refs/heads/live-telemetry:state/live/index.json")
+    )
+    assert index.ledgers[LedgerName.LIVE_TELEMETRY_RUNS].days[0].rows == 1
 
 
 def test_refuses_targeting_main_or_remote_default_branch(tmp_path: Path) -> None:

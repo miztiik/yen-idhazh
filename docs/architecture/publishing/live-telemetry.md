@@ -43,8 +43,13 @@ branch.
    - Invoked by `.github/workflows/live-telemetry.yml` under concurrency group
      `live-telemetry` (`cancel-in-progress: false`).
    - Triggers on `workflow_run` completion of `Content refresh`, `LLM-COUNCIL`,
-     `Idhazh Gardener`, and `Pages publication` on `main`, an hourly UTC schedule (`50 * * * *`),
-     and `workflow_dispatch`.
+     `Idhazh Gardener`, and `Pages publication` on `main`, an hourly UTC schedule
+     (`50 * * * *`), and manual dispatch on `main`.
+   - Before an automatic build, `backend/utilities/live_telemetry_delivery.py`
+     looks for an exact cache key for the UTC window, config and writer
+     revision, named compact indexes, exact raw day trees, and live branch
+     tip. On a hit, the run logs a skip without a build or run record. Manual
+     dispatch bypasses this check.
    - Reads `ledger.live_branch` (default `live-telemetry`) and refuses `main`,
      `refs/heads/main`, or any branch matching the remote default branch.
    - Compares the freshly built snapshot against the current remote branch tip
@@ -61,8 +66,11 @@ branch.
      `state/raw/live-telemetry-runs/` via `publish_to_repo.py`.
    - After a successful record step, runs the snapshot publisher once more to
      include that completed run. This pass does not overwrite the first publish
-     summary or record another run. Run-record changes can refresh the branch
-     without increasing the reported count of changed content ledgers.
+     summary or record another run. It saves evidence only for a complete
+     delivery whose inputs match a committed tree, including the new run
+     record. A partial build or a change to the selected source paths during
+     recording does not establish a match. Run-record changes can refresh the
+     branch without increasing the reported count of changed content ledgers.
    - Otherwise, writes blobs and a parentless commit tree using a private
      `GIT_INDEX_FILE` and pushes with `--no-thin --force-with-lease`. Keeping
      the branch parentless bounds its history to exactly one commit. The
@@ -146,9 +154,9 @@ The hourly check reconciles the UTC day boundary, missed completion signals,
 and input changes that have no producer signal. Manual dispatch lets an
 operator reconcile on demand. Path-filtered push triggers are not a
 substitute: the producers' default-token commits do not start push workflows.
-The current no-change check saves a push, not a build. A check before the
-build would need evidence that the live branch already covers the same raw
-inputs, compaction watermarks, and UTC window.
+An early check saves the build only when the live branch is proven current.
+Missing or evicted evidence means rebuild, not skip. The comparison after a
+build still avoids pushing identical output on a cache miss.
 
 **Publish the run record without a recursive trigger.** Live telemetry records
 its first publish result, then makes a final pass to include that record even

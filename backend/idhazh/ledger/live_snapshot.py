@@ -34,20 +34,19 @@ import stat
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Final
 
-from idhazh import atomic_write, config, month_partition
-from idhazh.contracts.app_config import AppConfig
-from idhazh.contracts.base import ServerJob, StalePayloadError
+from idhazh import atomic_write, config
+from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import Format, Period, WriterIdentity
-from idhazh.contracts.ledger_index import CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.ledgers import Grain, LedgerEntry, LedgersConfig
+from idhazh.contracts.ledgers import LedgerEntry
 from idhazh.contracts.live_index import LiveDayEntry, LiveIndex, LiveLedgerRecord
 from idhazh.ledger import keys, paths, raw_files
 from idhazh.ledger.host_storage import HostStorageError
+from idhazh.ledger.live_snapshot_inputs import LiveSnapshotInputs, select_live_snapshot_inputs
 from idhazh.ledger.persist import LedgerStoredRow, load_registered_stored, render_period
 from idhazh.ledger.planner_maintenance import (
     PlannerMaintenanceRefusalError,
@@ -96,6 +95,8 @@ class LiveSnapshotResult:
     index: LiveIndex
     index_path: Path
     files: tuple[LiveSnapshotFile, ...]
+    inputs: LiveSnapshotInputs
+    complete: bool
     consented_ledger_count: int = 0
     failed_ledger_count: int = 0
     set_aside_count: int = 0
@@ -129,103 +130,10 @@ def live_day_relpath(prefix: Sequence[str], day: str) -> str:
     return "/".join((*LIVE_ROOT_PARTS, *prefix, day[:4], day[5:7], f"{day[8:10]}.parquet"))
 
 
-def _parse_today(today: date | str | None) -> date:
-    """Resolve `today` as a canonical UTC calendar date."""
-    if today is None:
-        return datetime.now(UTC).date()
-    if isinstance(today, datetime):
-        return today.astimezone(UTC).date()
-    if isinstance(today, date):
-        return today
-    parsed = date.fromisoformat(today)
-    if parsed.isoformat() != today:
-        raise ValueError(f"today {today!r} is not a canonical YYYY-MM-DD UTC date")
-    return parsed
-
-
 def _format_utc_timestamp(instant: datetime | None) -> str:
     """Format a UTC instant to whole-second ISO-8601 with trailing `Z`."""
     resolved = datetime.now(UTC) if instant is None else instant.astimezone(UTC)
     return resolved.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def compact_through_for_ledger(
-    state_dir: Path,
-    ledger_name: LedgerName,
-    *,
-    registry: paths.DoorRegistry | None = None,
-) -> str | None:
-    """Newest compacted UTC calendar day (`YYYY-MM-DD`) across daily/monthly/yearly indexes.
-
-    Reads only the three named index files under `state/compact/<prefix>/index/`.
-    Returns `None` when no compact index records any covered period or expiry.
-    """
-    covers_by_period: dict[Period, list[str]] = {period: [] for period in Period}
-    expired_through: str | None = None
-    for period in Period:
-        index_path = paths.compact_index_path(state_dir, ledger_name, period, registry=registry)
-        if not index_path.is_file():
-            continue
-        try:
-            index = CompactIndex.read(index_path)
-        except (ValueError, StalePayloadError) as refusal:
-            logger.warning(
-                "live snapshot ignored unreadable compact index ledger=%s period=%s reason=%s",
-                ledger_name.value,
-                period.value,
-                refusal,
-            )
-            continue
-        if (index.ledger, index.period) != (ledger_name, period):
-            logger.warning(
-                "live snapshot ignored mismatched compact index ledger=%s period=%s",
-                ledger_name.value,
-                period.value,
-            )
-            continue
-        covers_by_period[period] = [entry.covers for entry in index.period_entries]
-        if period is Period.YEARLY:
-            expired_through = index.expired_through
-
-    yearly = max(
-        [*covers_by_period[Period.YEARLY], *([] if expired_through is None else [expired_through])],
-        default=None,
-    )
-    monthly = max(
-        [*covers_by_period[Period.MONTHLY], *([] if yearly is None else [f"{yearly}-12"])],
-        default=None,
-    )
-    return max(
-        [
-            *covers_by_period[Period.DAILY],
-            *([] if monthly is None else [month_partition.day_bounds(monthly, monthly)[1]]),
-        ],
-        default=None,
-    )
-
-
-def candidate_live_days(
-    *,
-    today: date,
-    compact_through: str | None,
-    max_tail_days: int,
-) -> list[str]:
-    """Bounded UTC candidate days strictly after `compact_through` up to `today`, ascending.
-
-    Capped to at most the newest `max_tail_days` UTC calendar days ending on `today`.
-    """
-    if max_tail_days < 1:
-        raise ValueError("max_tail_days must be at least 1")
-    window_start = today - timedelta(days=max_tail_days - 1)
-    if compact_through is not None:
-        after_compact = date.fromisoformat(compact_through) + timedelta(days=1)
-        start = max(window_start, after_compact)
-    else:
-        start = window_start
-    if start > today:
-        return []
-    span = (today - start).days + 1
-    return [(start + timedelta(days=offset)).isoformat() for offset in range(span)]
 
 
 def _settle_python_day(
@@ -503,54 +411,32 @@ def build_live_snapshot(
     three compact indexes and at most `max_tail_days` exact raw day folders per
     consented `raw-and-compact` ledger (Guardrail #12).
     """
-    ledgers_config = LedgersConfig.from_json(
-        (config_dir / paths.REGISTRY_FILENAME).read_text(encoding="utf-8")
+    inputs = select_live_snapshot_inputs(
+        state_dir=state_dir, config_dir=config_dir, today=today, max_tail_days=max_tail_days
     )
-    app_config = AppConfig.from_json((config_dir / "idhazh.json").read_text(encoding="utf-8"))
-    resolved_tail_days = (
-        app_config.ledger.live_max_tail_days if max_tail_days is None else max_tail_days
-    )
-    if resolved_tail_days < 1:
-        raise ValueError("max_tail_days must be at least 1")
-    resolved_today = _parse_today(today)
     generated_at_utc = _format_utc_timestamp(generated_at)
-
-    registry = paths.registry_entries(ledgers_config)
-    consented = sorted(
-        (
-            held
-            for family in ledgers_config.families
-            for held in family.ledgers
-            if held.publish_to_data_explorer and held.grain is Grain.RAW_AND_COMPACT
-        ),
-        key=lambda held: held.name.value,
-    )
-
     records: dict[LedgerName, LiveLedgerRecord] = {}
     built_files: list[LiveSnapshotFile] = []
     consented_ledger_count = sum(
-        1 for entry in consented if entry.name is not SELF_TELEMETRY_LEDGER
+        1 for selected in inputs.ledgers if selected.entry.name is not SELF_TELEMETRY_LEDGER
     )
     failed_ledgers: set[LedgerName] = set()
     total_set_aside = 0
+    complete = inputs.indexes_readable
 
-    with paths.use_registry(registry):
-        for entry in consented:
-            watermark = compact_through_for_ledger(state_dir, entry.name, registry=registry)
-            days = candidate_live_days(
-                today=resolved_today,
-                compact_through=watermark,
-                max_tail_days=resolved_tail_days,
-            )
+    with paths.use_registry(inputs.registry):
+        for selected in inputs.ledgers:
+            entry = selected.entry
             day_entries: list[LiveDayEntry] = []
-            for day in days:
+            for day in selected.days:
                 settled = (
-                    _settle_planner_day(state_dir, entry, day, registry=registry)
+                    _settle_planner_day(state_dir, entry, day, registry=inputs.registry)
                     if paths.is_planner_ledger(entry.name)
-                    else _settle_python_day(state_dir, entry.name, day, registry=registry)
+                    else _settle_python_day(state_dir, entry.name, day, registry=inputs.registry)
                 )
                 if settled is None:
                     continue
+                complete &= not (settled.set_aside or settled.failed)
                 if entry.name is not SELF_TELEMETRY_LEDGER:
                     total_set_aside += settled.set_aside
                     if settled.failed:
@@ -588,14 +474,14 @@ def build_live_snapshot(
                 )
             if day_entries:
                 records[entry.name] = LiveLedgerRecord(
-                    compact_through=watermark,
+                    compact_through=selected.compact_through,
                     days=day_entries,
                 )
 
     index = LiveIndex(
         version=LiveIndex.schema_version(),
         generated_at_utc=generated_at_utc,
-        max_tail_days=resolved_tail_days,
+        max_tail_days=inputs.max_tail_days,
         ledgers=records,
     )
     index_path = output_dir.joinpath(*LIVE_ROOT_PARTS, LIVE_INDEX_FILENAME)
@@ -604,6 +490,8 @@ def build_live_snapshot(
         index=index,
         index_path=index_path,
         files=tuple(built_files),
+        inputs=inputs,
+        complete=complete,
         consented_ledger_count=consented_ledger_count,
         failed_ledger_count=len(failed_ledgers),
         set_aside_count=total_set_aside,
