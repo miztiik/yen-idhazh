@@ -1,9 +1,12 @@
 <script lang="ts">
 	/** Group one console question and its evidence on a neutral surface. */
 	import type { Snippet } from 'svelte';
+	import Icon from '$lib/icons/Icon.svelte';
+	import type { IconId } from '$lib/icons/generated';
 
 	let {
 		title,
+		glyph = null,
 		id = null,
 		anchor = null,
 		note = null,
@@ -15,6 +18,7 @@
 		children
 	}: {
 		title: string;
+		glyph?: IconId | null;
 		/** The id `console.panel_groups` places this panel under. It is what a
 		 * check holds the page to: the title is prose, and a row that rewrites
 		 * prose would otherwise move every address with it. */
@@ -50,11 +54,10 @@
 	class:wide
 >
 	<header class="panel-head">
-		{#if heading === 'h3'}
-			<h3 class="panel-title">{title}</h3>
-		{:else}
-			<h2 class="panel-title">{title}</h2>
-		{/if}
+		<svelte:element this={heading} class="panel-title" class:has-glyph={glyph !== null}>
+			{#if glyph}<Icon id={glyph} />{/if}
+			{title}
+		</svelte:element>
 		{#if actions}
 			<div class="panel-actions">
 				{@render actions()}
@@ -95,6 +98,14 @@
 		letter-spacing: var(--console-panel-title-tracking);
 		color: var(--color-text);
 	}
+
+	.panel-title.has-glyph {
+		display: flex;
+		align-items: center;
+		gap: var(--console-control-gap);
+	}
+
+	.panel-title.has-glyph :global(svg) { color: var(--color-accent); }
 
 	.panel-note {
 		margin: 0;

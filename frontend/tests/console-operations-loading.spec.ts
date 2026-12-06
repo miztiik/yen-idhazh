@@ -146,10 +146,13 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	councilAvailable = true;
 	await retry.click();
 	await expect(overview).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'LLM Console', exact: true })).toBeVisible();
+	const councilHeading = page.getByRole('heading', { name: 'LLM Council', exact: true });
+	await expect(councilHeading).toBeVisible();
+	await expect(councilHeading.locator('svg[aria-hidden="true"]')).toBeVisible();
 	const completed = overview.locator('[data-tile-state="reported"]');
 	await expect(completed).toHaveCount(2);
 	await expect(page.getByRole('heading', { name: 'Content Similarity Judge', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Model Guardrails Judge', exact: true })).toBeVisible();
 	const completedPaint = await completed.first().evaluate((tile) => getComputedStyle(tile).backgroundColor);
 	await expect(completed.last()).toHaveCSS('background-color', completedPaint);
 	const reading = page.locator('[data-readout="council-activity"]');
@@ -158,7 +161,7 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	}
 	await expect(overview.locator('[data-tile-state="failed"]')).toBeVisible();
 	await expect(overview.locator('[data-tile-state="written"]')).toHaveCount(0);
-	await expect(page.getByRole('region', { name: 'Work reported by example-judge' })).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Work reported by Example Judge' })).toBeVisible();
 	await expect(reserved).toBeVisible();
 
 	packPlan.release();

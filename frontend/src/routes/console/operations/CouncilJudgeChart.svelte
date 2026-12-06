@@ -15,7 +15,7 @@
 		judge: string; days?: ReadonlyMap<string, readonly CouncilWork[]>; calendar: readonly string[]; panelState: PanelState;
 		width: number; height: number; density: number; maxShare: number;
 	} = $props();
-	const judgeName = $derived(judge === 'content-similarity-judge' ? 'Content Similarity Judge' : judge);
+	const judgeName = $derived(judge.split('-').map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(' '));
 	const labels = useChartLabels();
 	let measured = $state<number | null>(null);
 	let pointed = $state<string | null>(null);
@@ -80,7 +80,7 @@
 </script>
 
 <section class="judge-chart" aria-label={`Work reported by ${judgeName}`}>
-	<h3>{judgeName.replaceAll('-', ' ')}</h3>
+	<h3>{judgeName}</h3>
 	{#if panelState === 'loading'}
 		<Reserved {panelState} {height} {width} name={`council-${judge}`} label={`Work reported by ${judgeName}`}>
 			{#snippet children()}{/snippet}
