@@ -908,7 +908,7 @@ Why the rows are kept rather than summarised, and what that costs in bytes, is
 the [design rationale](#design-rationale) above.
 
 **Every utility that needs an item-level row reaches every month.**
-`label_queue.py`, `reband_scores.py`, `data_wrangler.py refill` and
+`label_queue.py`, `reband_scores.py` and
 `grader_length_bias.py` read the rows through the ledger door, so none of them
 has a month it cannot see.
 

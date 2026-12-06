@@ -45,7 +45,7 @@ MODULE_NAMES = (
     "idhazh.contracts.knobs.council",
     "idhazh.contracts.knobs.evaluation",
     "idhazh.contracts.knobs.extract",
-    "idhazh.contracts.knobs.finetune",
+    "idhazh.contracts.knobs.reference_dataset",
     "idhazh.contracts.knobs.gardener",
     "idhazh.contracts.knobs.ledger",
     "idhazh.contracts.knobs.model_server",

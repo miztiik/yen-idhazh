@@ -148,10 +148,9 @@ operator's block, file it under a key nothing reads, and raise nothing. Every
 one of the six is now refused with its own name and the sentence "is gone and
 nothing replaces it" - because nothing does, and pointing a lost operator at a
 successor that is also missing is the same defect one level down.
-`finetune.teacher` is the one role left and reads `summarizer`; a teacher still
-naming the older `summarize`, `visual_planner` or `route` is answered by where
-that key went rather than by a list of legal keys, because none of the three is
-a typo - one moved and two name a model that is gone.
+The remaining training-only `finetune` block was retired with Python harvesting
+on 2026-12-06. Older app configurations discard it; current configurations
+refuse it. The independent summarizer model and reference dataset are unchanged.
 
 **The refusal only covers a reader that goes through the contract.** A
 workflow step reading the raw JSON, or resolving a `models` key by attribute
@@ -403,45 +402,20 @@ across this change and every committed row stays comparable
 Digesting it would have moved the stamp on a swap that `model_sha256` already
 moves.
 
-## Training-corpus surface
+## Independent corpus configuration
 
-The `finetune` block sizes a file CI commits and two schedules that maintain it.
-Nothing in it runs a training step - the runner has no GPU (`CLAUDE.md` section
-0a) - and `teacher` and `student` name a **key in `models`**, never a model, so
-swapping the summarizer is still one block.
+Clean article storage has no model dependency. Its capacity and monthly
+replacement policy live in
+[dedicated harvester config](../../reference/harvest-corpus-api.md).
+History cleanup cadence and retention remain in
+[Gardener's declaration](idhazh-gardener.md#the-history-declaration-corpus-squash),
+with a separate UTC checkpoint. The independent `reference_dataset` block keeps
+its frozen split floors.
 
-Two pairs of knobs look like one knob each and are not:
-
-- **`corpus_rows` is the window; `train_rows` is the sample.** They price
- differently. The window costs storage and git history, measured 2026-08-27 at
- 2.9 KB compressed per row. The sample costs wall-clock on somebody's GPU. So
- window 2000 with sample 1000 is strictly better than window 1000 with sample
- 1000: the same training time, twice the pool to draw a diverse 1000 from.
- `train_rows` is a ceiling rather than a demand, because a 600-row corpus
- satisfies `min_rows: 500` and cannot satisfy `train_rows: 1000`, and a session
- that silently trained on 600 while every note said 1000 produces a result
- nobody can attribute.
-- **The squash's `every_days` is how often it fires; its `window` is how far back
- it keeps.** Both are in `config/gardener/corpus-squash.json`, not in `finetune`,
- because nothing but the squash reads them. "Prune quarterly" names neither on
- its own. The first costs one force-push each time; the second costs storage,
- and it is also how far `git blame` reaches afterwards.
-
-`harvest_every_days` and the squash's `every_days` are the clearest case in this
-project of a knob that **cannot** be workflow syntax.
-`on.schedule` is parsed by GitHub Actions before any step runs, so no value in
-`config/` can reach a cron line at all - and 5-field cron has no every-N-days
-field to write one with. Each cadence is therefore a due-check in a step, reading
-durable state out of `corpus/corpus.meta.json`. The cron lines that remain are
-wake-ups, not schedules.
-
-`models.<role>.hf_base_repo` is optional and sits on the model entry rather than
-in `finetune`, because training reads the safetensors repository while the
-pipeline reads the GGUF one. Held in two blocks a model swap moves one string and
-leaves the other, and a LoRA adapter loads onto a mismatched base without
-raising.
-
-See [../../how-to/fine-tune-a-model.md](../../how-to/fine-tune-a-model.md).
+The retired training window was measured on 2026-08-27 at 2.9 KB compressed per
+row. That historical reading describes the old prompt-and-answer format, not
+the current clean article parts. `hf_base_repo` remains optional model metadata;
+retiring the notebook does not change the independent summarizer.
 
 ## See also
 

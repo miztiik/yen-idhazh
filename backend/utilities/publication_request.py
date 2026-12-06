@@ -40,6 +40,12 @@ class Delete:
 
 
 @dataclass(frozen=True, slots=True)
+class OptionalPublication:
+    root: Path
+    request: PublicationRequest
+
+
+@dataclass(frozen=True, slots=True)
 class PublicationRequest:
     identity: WriterIdentity
     message: str
@@ -50,6 +56,7 @@ class PublicationRequest:
     deletions: Mapping[str, Delete] = field(default_factory=dict)
     preparation_scopes: tuple[str, ...] = ()
     prepare: Callable[[str, PublicationRequest], PublicationRequest] | None = None
+    optional_prepare: Callable[[str], OptionalPublication | None] | None = None
 
     def validate(self, repo: Path) -> None:
         WriterIdentity.model_validate(self.identity.model_dump())

@@ -202,7 +202,7 @@ and the twelve-example reading with its label.**
 
 ## The read, and what it cost
 
-This opens `corpus/corpus.jsonl`, which a run appends to, so it is a growing read
+The September 2026 measurement opened `corpus/corpus.jsonl`, which a run appended to, so it was a growing read
 that violates the fixed-size input rule in Guardrail #12. It opens
 **one file, 1,444 rows,
 14,544,738 bytes**, reads every one of them, and its cost rises with every
@@ -220,6 +220,12 @@ durations and an order-of-magnitude check and nothing more
 with four other agents working on the box**, which is most of why the worst
 reading is seven times the best. The point they support is only that this is a
 thing a person runs while waiting, not a thing that needs a job.
+
+The Python training corpus was retired on 2026-12-06. The figures and examples
+above remain historical results for that named population, not current
+instructions. The measurement utility now takes `--corpus corpus/corpus.meta.json`
+and reads only its verified manifest-named clean article parts under the
+dedicated harvester byte bounds. It does not reconstruct the old population.
 
 ## See also
 

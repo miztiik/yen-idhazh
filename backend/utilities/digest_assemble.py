@@ -12,7 +12,7 @@ from datetime import date as date_type
 from pathlib import Path
 from uuid import uuid4
 
-from idhazh import completed_writes, config, corpus, ledger
+from idhazh import completed_writes, config, ledger
 from idhazh.contracts.file_envelope import Period, WriterIdentity
 from idhazh.contracts.knobs.collect import UNBOUNDED_WINDOW
 from idhazh.contracts.knobs.windows import months_a_window_can_touch
@@ -65,8 +65,6 @@ def input_paths(*, date: str, settings: config.Settings) -> tuple[str, ...]:
     through = date_type.fromisoformat(date)
     asked: set[str] = {
         INVENTORY,
-        "corpus/corpus.jsonl",
-        "corpus/corpus.meta.json",
         f"frontend/public/digest/{date[:7].replace('-', '/')}",
     }
     for which in staging.REGISTRY:
@@ -360,19 +358,6 @@ def preparation(
         plan = common._load_plan(date, original.identity.run_id)
     if plan is None:
         raise IntegrityError("completed assemble has no own run plan")
-    incoming = (
-        corpus.harvest_rows(
-            corpus.scored_from_items(common.VAR_ROOT / date / "items"),
-            date=date,
-            prompt_config=settings.app.summarize,
-            evaluation=settings.app.evaluation,
-        )
-        if "corpus/corpus.jsonl" in original.writes
-        else []
-    )
-    original_meta = (
-        corpus.read_meta(repo / "corpus") if "corpus/corpus.jsonl" in original.writes else None
-    )
     scopes = original.preparation_scopes
     def prepare(base: str, active: PublicationRequest) -> PublicationRequest:
         from idhazh.publication_checks import runner as checks
@@ -438,29 +423,6 @@ def preparation(
                     )
             finally:
                 common.STATE_ROOT, common.PUBLIC_ROOT = previous
-            if original_meta is not None:
-                current = corpus.read_meta(scratch / "corpus")
-                kept = corpus.roll(
-                    corpus.read_rows(scratch / "corpus"),
-                    incoming,
-                    window=settings.app.finetune.corpus_rows,
-                )
-                dates = [
-                    day
-                    for day in (current.harvested_date, original_meta.harvested_date)
-                    if day is not None
-                ]
-                meta = corpus.census(
-                    kept,
-                    previous=current.model_copy(
-                        update={"harvested_date": max(dates) if dates else None}
-                    ),
-                    prompt_digest=original_meta.prompt_digest or "",
-                )
-                corpus.refuse_a_miscounted_census(kept, meta)
-                with completed_writes.collect() as rolled:
-                    corpus.write(scratch / "corpus", kept, meta)
-                rebuilt.update(rolled)
             if checks.run_publication_checks(
                 scratch / "frontend" / "public" / "digest", only=(date,)
             ):

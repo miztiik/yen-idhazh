@@ -145,13 +145,19 @@ bytes are readable by anyone. And because git history is append-only, bounding
 the repository means rewriting history - which is what
 the `history` job of `.github/workflows/idhazh-gardener.yml` does, and why section 8 carries exactly one
 force-push exception. See
-[../how-to/fine-tune-a-model.md](../how-to/fine-tune-a-model.md).
+[../architecture/publishing/idhazh-gardener.md](../architecture/publishing/idhazh-gardener.md).
 
 It is not under `state/`, because `state/` is append-only ledgers whose rows are
-independent and union-merge; a corpus is a fixed window that evicts, so the union
+independent; a corpus is a fixed window that evicts, so the union
 of two rolls is a file holding rows the roll already threw out. It is not under
-`backend/var/`, because that is gitignored reproducible run output and a training
+`backend/var/`, because that is gitignored reproducible run output and an article
 window has to survive a fresh checkout.
+
+`corpus/corpus.meta.json` names the verified, LF content-addressed parts under
+`corpus/active/`. The harvester's [API reference](harvest-corpus-api.md) owns
+admission and monthly replacement. `corpus/corpus-squash.meta.json` is the
+separate Gardener-only history checkpoint. Frozen examples and reference
+datasets remain independent of both.
 
 The Pages workflow uploads `frontend/build` and nothing else, so `state/` cannot
 reach a reader even by accident. Ordinary panels use their staged compact

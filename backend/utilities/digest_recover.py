@@ -22,7 +22,6 @@ from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.stages.assemble import stage_assemble
-from idhazh.stages.harvest import stage_harvest
 from utilities import digest_publish, publication_evidence
 from utilities.digest_recovery_download import SourceRun, download
 from utilities.digest_recovery_inputs import RestoredInputs, plan_import, restore
@@ -69,14 +68,6 @@ def assemble_outputs(
             )
         finally:
             publication_evidence.save(repo, identity, "assemble", writes)
-    with completed_writes.collect() as harvested:
-        try:
-            stage_harvest(plan.date, settings=settings, corpus_dir=repo / "corpus")
-        except (OSError, ValueError) as error:
-            # Corpus harvesting is optional on the normal publication path too.
-            LOG.error("recovery corpus harvest failed: %s", error)
-        finally:
-            publication_evidence.save(repo, identity, "harvest", harvested)
 
 
 def check_outputs(repo: Path, date: str) -> CheckedDay:

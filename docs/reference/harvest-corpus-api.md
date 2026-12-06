@@ -9,10 +9,13 @@ to the published site.
 
 ## Current availability
 
-`services/harvest-corpus` runs in isolated invocation scratch only. The digest
-still uses its existing Python harvester; this API is not called by production,
-does not publish Git changes, and does not file public ledger receipts.
-An update marked `prepared` is not an applied or landed update.
+Scheduled digests and the existing manual **Content refresh** start call
+`services/harvest-corpus` once, after worker downloads. Setup and harvest are
+optional; a valid digest can publish without either. The native API prepares
+private scratch only. The digest publisher verifies the sealed output against
+each proposed parent, then lands the corpus and its receipt together.
+An update marked `prepared` is not an applied or landed update. Assembly recovery
+does not harvest. See [publication](../architecture/publishing/committing.md).
 
 Table A - Native operations
 
@@ -67,10 +70,15 @@ with the `corpus` group on `127.0.0.1:8792`.
 
 The input cohort is only the current digest's own downloaded worker Article
 files. No worker plan, Summary, Eval, previous-run data or network fetch is
-needed. The trusted caller must supply a fresh authenticated download for
-this run and attempt. Date-only Article filenames do not independently prove
-run provenance; the API binds the caller's exact root and rejects foreign
-directory layouts, not a foreign file disguised as a valid current Article.
+needed. The digest downloader obtains each worker archive once through the authenticated
+platform API and verifies its archive digest. Corpus input is separated from
+mandatory assembly inputs: only artifacts matching the run and revision and
+created within the matching current-attempt work job's execution window enter
+the private Article cohort. Earlier-attempt artifacts can still serve assembly,
+but never harvesting. Missing or ambiguous provenance is a typed refusal.
+Date-only Article filenames do not independently prove run provenance; the API
+binds the caller's exact root and rejects foreign directory layouts, not a
+foreign file disguised as a valid current Article.
 The supported download is flat, with `<item_id>.article.json` filenames.
 A missing input group
 reports `no_input`; invalid provenance refuses rather than being described as
@@ -89,7 +97,8 @@ Pydantic owns the persisted row, snapshot and seal shapes in
 `backend/idhazh/contracts/article_corpus.py`. Native Zod copies are checked by
 `backend/tests/contracts/test_corpus_typescript_bindings.py`; the service does
 not start Python. These new formats accept only their current dated version,
-not the legacy chat corpus. Production format cutover remains separate.
+not the retired chat corpus. The active collection starts empty; frozen
+reference datasets and their independent consumers are unchanged.
 
 Each row contains only `version`, `url_key`, `captured_at` (UTC, from the saved
 Article's `fetched_at`), `text` and `truncated`. Exact UTF-8 JSON Lines bytes,

@@ -105,15 +105,31 @@ observations, not an already committed raw file; every row must match the
 candidate digest hash, run identity, and writer revision, and lead rows must
 carry sequential slot positions `1..leads_selected`.
 
-ASSEMBLE rolls actual incoming completed corpus rows into the latest corpus with
-`corpus.roll`, deduplication, the configured row window and a checked census.
-Two rolled snapshots are never unioned. A failed rebuild publishes no partial
-derived set. Rebuilding retains the original producer's plan/config-derived
-shard count. The final site build imports both public files and its raw state,
-indexes and index-named compact heads from one observed published tip. An import
-validates all named local files first and refuses foreign changes.
+The [native corpus operation](../../reference/harvest-corpus-api.md) prepares
+once from authenticated current-attempt Articles. Its output stays separate
+from mandatory digest evidence and Pages inputs. Before the first candidate
+and each ordinary push retry, the digest publisher verifies the original seal,
+execution identity, pinned manifest, named plain-file entries, exact LF part
+bytes, row arithmetic, preparation month and absence of an existing receipt for
+that attempt. It never reruns harvesting or reopens worker inputs.
 
-Assembly recovery uses the same adapter and fresh-main preparation with an
+An unchanged parent permits the same prepared update to travel with the digest.
+A changed corpus or expired preparation month drops the update and may file a
+verified `corpus_changed` receipt with unknown snapshot readings. Invalid or
+missing evidence drops the optional group; no observation is invented.
+The private candidate receives exact part additions, obsolete-part deletions,
+the manifest and the verified `applied` receipt together, without touching
+active checkout files. A receipt cannot authorize corpus paths, and a corpus
+update cannot land without its receipt. Near the publication deadline the
+optional group is dropped instead of delaying mandatory delivery.
+
+A failed digest rebuild publishes no partial derived set. Rebuilding retains
+the original producer's plan/config-derived shard count. The final site build
+imports both public files and its raw state, indexes and index-named compact
+heads from one observed published tip. An import validates all named local
+files first and refuses foreign changes.
+
+Assembly recovery performs no corpus operation. It uses the same adapter and fresh-main preparation with an
 explicit saved source plan. The content run retains its source code revision;
 the new raw writes and receipts carry the recovery execution's identity.
 The utility never presents the source worker as the writer of new bytes.

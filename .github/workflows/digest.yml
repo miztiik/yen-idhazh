@@ -616,7 +616,7 @@ jobs:
           retention-days: 2
           if-no-files-found: ignore
 
-      # Keep article text for training-corpus backfill.
+      # Keep saved articles for this digest's optional native corpus operation.
       # Upload completed items even after failure or timeout.
       # A rendered chart travels inside its decision; assemble writes the file.
       - uses: actions/upload-artifact@v7
@@ -648,6 +648,9 @@ jobs:
 
   assemble:
     needs: [plan, work]
+    permissions:
+      contents: write
+      actions: read
     # Keep completed work when workers fail; require a successful plan.
     # !cancelled() overrides implicit success() without reviving cancelled runs.
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
@@ -694,11 +697,22 @@ jobs:
             --shard 0 \
             --job assemble
 
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: items-*
-          merge-multiple: true
-          path: backend/var/run/${{ needs.plan.outputs.date }}/items/
+      - name: Download worker items and verify the corpus input attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORPUS_TRIGGER: ${{ github.event_name == 'schedule' && 'scheduled' || 'manual' }}
+        run: >-
+          python backend/utilities/download_digest_items.py
+          --date "${{ needs.plan.outputs.date }}" --execution "${{ github.run_id }}"
+          --commit "${{ github.sha }}" --trigger "$CORPUS_TRIGGER"
+
+      - name: Install the optional corpus API
+        continue-on-error: true
+        run: bun install --frozen-lockfile --cwd services/harvest-corpus
+
+      - name: Prepare the optional corpus update
+        continue-on-error: true
+        run: python backend/utilities/run_digest_corpus.py
 
       - name: Install Top stories API
         run: |
@@ -717,12 +731,6 @@ jobs:
             "${{ github.run_id }}" "${{ github.run_attempt }}" -- \
             python backend/utilities/digest_publish.py measure "${TASK[@]}"
 
-
-      - name: Harvest the training corpus
-        # Harvest while downloaded item text is available.
-        # The stage enforces finetune.harvest_every_days; failure must not block publication.
-        continue-on-error: true
-        run: python backend/utilities/digest_publish.py run harvest --date "${{ needs.plan.outputs.date }}"
 
       - uses: actions/setup-node@v7
         with:
@@ -754,7 +762,7 @@ jobs:
         run: python -m idhazh published-columns --site-tree build
 
       # Preserve completed raw/artifacts; rebuild derived outputs on fresh main.
-      # Corpus replay rolls the actual incoming rows into the newest window.
+      # A corpus seal is checked on every parent; stale optional work is not replayed.
       - name: Commit the day
         id: commit_day
         env:

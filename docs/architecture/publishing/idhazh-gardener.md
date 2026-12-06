@@ -236,6 +236,19 @@ pushes the refused rewrite again. After `push_attempts` pushes in all it stops,
 unstamped, and the squash is due again at the next wake. The person's ruling,
 2026-09-29.
 
+**History cadence is separate from article replacement.** The due check reads
+`corpus/corpus-squash.meta.json`, validated by `CorpusSquashCheckpoint` when
+Gardener writes it. It carries only a version and nullable UTC `last_run`.
+Missing files and null mean never run; malformed dates or missing keys refuse
+the cheap due check. Gardener alone dates it after replay and before the leased
+push; a failed push leaves no successful stamp. The article snapshot and
+manifest-named parts are not rewritten by the record task.
+
+The drained-job format cutover starts clean article storage empty and transfers
+only the verified history-cleanup day, 2026-11-29, from the previous committed
+metadata. Cadence, retention and force-with-lease policy stay unchanged. This
+is a data-format cutover, not permission for a manual history rewrite.
+
 **The first squash that rewrites history is due about 2026-10-29, and a person
 reads two things in its log.** No squash has collapsed a commit yet, so neither
 has been seen on a runner. The replay is a rebase, and a rebase flattens merge

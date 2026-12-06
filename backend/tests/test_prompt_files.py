@@ -27,7 +27,7 @@ from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.visual import VisualType
 from idhazh.load_prompt_text import load_prompt_text
 from idhazh.similarity import judge, prompt, stamps
-from utilities import model_runtime, reference_set
+from utilities import model_runtime
 
 
 class PromptLocation(TypedDict):
@@ -260,21 +260,6 @@ def test_real_consumers_and_stamps_follow_two_selected_roots(tmp_path: Path) -> 
             assert (f"{label} visual." in rendered) is bool(shown)
             assert rendered.count(WIND_TEXT) == 1
         assert label in summarize.system_prompt(settings.app.summarize, **options)
-        built, fault = reference_set.target_is_shaped_right(
-            reference_set.Task(
-                url_key=source.url_key,
-                date="2026-11-07",
-                vertical="ai",
-                slice_=reference_set.TRAIN,
-                source_form="article",
-                user=summarize.user_turn(source),
-                assistant='{"title": "A title", "summary": "A summary."}',
-            ),
-            settings=settings,
-        )
-        assert fault is None
-        assert built is not None
-        assert built.system == summarize.system_prompt(settings.app.summarize, **options)
         plain = settings.models.summarizer.model_copy(update={"thinking_close": None})
         settings = dataclasses.replace(
             settings, models=settings.models.model_copy(update={"summarizer": plain, "judge": None}),

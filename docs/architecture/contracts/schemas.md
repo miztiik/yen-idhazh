@@ -516,8 +516,9 @@ The shapes, and where each one lives once written:
 | `RunManifest` | `run-manifest` | `.../<DD>/run.json`, append-only per date |
 | `DigestDay` | `digest-day` | `.../<DD>/digest.json` and each `run-<N>.json` |
 | `SearchIndex` | `search-index` | `frontend/public/assist/index/<YYYY-MM>.json`, with its vectors in a sibling `.bin` |
-| `CorpusRow` | `corpus-row` | one line of `corpus/corpus.jsonl` |
-| `CorpusMeta` | `corpus-meta` | `corpus/corpus.meta.json` |
+| `ArticleCorpusRow` | `article-corpus-row` | one line of a manifest-named `corpus/active/<sha256>.jsonl` part |
+| `ArticleCorpusSnapshot` | `article-corpus-snapshot` | `corpus/corpus.meta.json` |
+| `CorpusSquashCheckpoint` | `corpus-squash-checkpoint` | `corpus/corpus-squash.meta.json` |
 | `LiveIndex` | `live-index` | `state/live/index.json` on the ephemeral `live-telemetry` orphan branch, listing settled daily Parquet files strictly after each ledger's compact coverage ([../publishing/live-telemetry.md](../publishing/live-telemetry.md)) |
 
 `state/` holds row-ledger contracts and whole-document contracts. Which ledgers a later run reads back, and what each answers, is [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md).
@@ -544,7 +545,7 @@ remain unchanged; [delivery](../publishing/committing.md) owns the handoff.
 
 That is not "pre-creating an empty module for later" (`CLAUDE.md` section 10). The file is the ledger, and its header is the contract's own column list; what is being avoided is a failure mode in the step that commits it.
 
-The training corpus ships the same way and for the same reason: `corpus/corpus.jsonl` is committed empty, `corpus/corpus.meta.json` holds a zero census, and `corpus/holdout.txt` is empty. A test asserts all three are tracked.
+The article corpus starts with an empty `ArticleCorpusSnapshot`, no parts and no month policy. Its separate `CorpusSquashCheckpoint` carries only the verified previous history-cleanup day. The old training rows and holdout are retired, not migrated into clean article storage.
 
 `state/feed-retirements.csv` was the third, committed as a header and no rows on 2026-09-02 - one commit before the plan stage started writing it - and keyed on `endpoint_key` alone, so what makes two of its rows one record was declared with the shape rather than with its first writer. It moved under `state/raw/` on 2026-09-28 still holding no row, and its reader now keeps the first row of each `endpoint_key` as it reads ([persistence.md](persistence.md#reading-a-raw-ledger)).
 
@@ -561,9 +562,9 @@ and changelog record the removal. Before validation, an older band's dictionary
 is copied without that one field; every other unknown key still fails. Keep
 this migration only while a committed band still carries `months`.
 
-### Two of these are contracts and are deliberately not migration surfaces
+### Short-lived evidence and committed corpus have different compatibility rules
 
-`EvidenceItem` and the corpus row carry a `version` like everything else and owe no read-side migration when they change (section 11). Nothing they were written into survives: the oldest `EvidenceItem` that can exist is a 14-day workflow artifact, and the corpus is a rolling window regenerable from the run's own payloads whose history is rewritten every `every_days` of `config/gardener/corpus-squash.json`. A shape change there owes a re-run or a re-harvest. They are contracts under Guardrail #3 all the same, because each crosses a process boundary and something on the far side has to be able to refuse a file it cannot trust. **`CorpusMeta` is the exception**: the harvest and the squash's due check read the committed `corpus/corpus.meta.json` on every run, so when `pruned_date` became `last_run` on 2026-09-28 both readers learned the old name for one release, and dropped it together once no committed payload spelt it. A payload that still says `pruned_date` is now refused by both, never read as a squash that never ran.
+`EvidenceItem` is short-lived workflow evidence whose shape changes require a fresh run. Clean article rows and snapshots are committed contracts: incompatible changes require a read-side migration. The Python training format is retired at the drained-job cutover; it is not an accepted article format. History cadence belongs only to `CorpusSquashCheckpoint`, whose UTC `last_run` is read both by its native contract and the standard-library due check. The latter refuses a missing key or invalid date instead of guessing that cleanup is due.
 
 ### A shard-grain fact is its own contract, not a field on the run manifest
 

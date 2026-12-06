@@ -6,7 +6,7 @@ from typing import Any, Self
 
 from pydantic import Field, model_validator
 
-from idhazh.contracts.base import Model, Slug, renamed_keys, without_retired_keys
+from idhazh.contracts.base import Model, Slug, without_retired_keys
 
 
 class EvaluationConfig(Model):
@@ -32,15 +32,6 @@ class EvaluationConfig(Model):
     )
     band_high_min: float = Field(default=0.80, ge=0.0, le=1.0)
     band_medium_min: float = Field(default=0.50, ge=0.0, le=1.0)
-    corpus_compression_ceiling: float = Field(
-        default=0.75,
-        gt=0.0,
-        le=1.0,
-        description=(
-            "A training candidate's summary/source word ratio must be strictly below "
-            "this ceiling. Does not reject a published summary or measure copied text."
-        ),
-    )
     spot_checks_per_week: int = Field(default=10, ge=0)
     labellers: list[Slug] = Field(
         default_factory=list,
@@ -72,11 +63,6 @@ class EvaluationConfig(Model):
             "read off it is reported rather than withheld."
         ),
     )
-
-    @model_validator(mode="before")
-    @classmethod
-    def _name_the_retained_corpus_length_limit(cls, data: Any) -> Any:
-        return renamed_keys(data, {"verbatim_reject_ceiling": "corpus_compression_ceiling"})
 
     @model_validator(mode="after")
     def _bands_and_ranges_are_ordered(self) -> Self:

@@ -27,7 +27,11 @@ NON_CODE_ENTRIES: Final = {
         "AGENTS.md": FILE_MODE,
     },
     "frontend": {"public": TREE_MODE},
-    "corpus": {"corpus.jsonl": FILE_MODE, "corpus.meta.json": FILE_MODE},
+    "corpus": {
+        "active": TREE_MODE,
+        "corpus.meta.json": FILE_MODE,
+        "corpus-squash.meta.json": FILE_MODE,
+    },
     ".github": {
         "agents": TREE_MODE,
         "instructions": TREE_MODE,

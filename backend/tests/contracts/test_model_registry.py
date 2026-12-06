@@ -299,23 +299,6 @@ def test_a_model_file_still_naming_the_verb_is_refused_by_name() -> None:
     assert SUPERSEDED_MODELS_NAMES["summarize"] == "models.summarizer"
 
 
-def test_the_teacher_names_the_slot_the_model_file_declares() -> None:
-    """One string, checked across two files, because a typo surfaces on a GPU.
-
-    `finetune.teacher` names a KEY in `models` rather than a model, so it moved
-    with the key. A stale one is answered by where the key went rather than by
-    "must name one of", which would name the new key without saying the old one
-    is what they wrote.
-    """
-    raw = json.loads(read_text(CONFIG_DIR / "idhazh.json"))
-
-    with pytest.raises(ValidationError) as raised:
-        AppConfig.model_validate(raw | {"finetune": raw["finetune"] | {"teacher": "summarize"}})
-
-    message = str(raised.value)
-    assert "now models.summarizer" in message, "the refusal says where the key went"
-
-
 def test_the_pointer_may_not_leave_the_models_directory() -> None:
     """An operator's edit becomes a path this build opens, so the grammar bounds it.
 

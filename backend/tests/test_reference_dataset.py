@@ -2,7 +2,7 @@
 
 Every test here is driven from `tests/fixtures/reference-dataset/` or from a set
 built in the test body. **None of them opens `corpus/reference-dataset-1/`, and
-none opens `corpus/corpus.jsonl`** - `CLAUDE.md` section 13 names the corpus as a
+none opens the rolling article corpus** - `CLAUDE.md` section 13 names the corpus as a
 collection a test may not walk, and a check that reads committed data to ask
 whether the data is well-formed is not a test whatever file it sits in. The
 committed set's own answer comes from `build_reference_dataset.py verify`, which
@@ -31,7 +31,7 @@ from support.paths import REPO_ROOT
 from idhazh.contracts.article import ArticleStatus
 from idhazh.contracts.base import canonical_json, derive_text_digest, derive_url_key
 from idhazh.contracts.feed_health import FetchOutcome, RobotsOutcome
-from idhazh.contracts.knobs.finetune import ReferenceDatasetConfig
+from idhazh.contracts.knobs.reference_dataset import ReferenceDatasetConfig
 from idhazh.contracts.reference_dataset import (
     ReferenceCleaningSettings,
     ReferenceCollectionMetadata,
@@ -164,7 +164,7 @@ def test_the_lopsided_fixture_fails_a_floor_while_its_domains_stay_disjoint(
     """Four rows one side, two the other. The disjointness case cannot see this."""
     sizes = sorted(len(keys) for keys in splits.values())
     assert sizes == [2, 4]
-    assert not builder.leakage_faults(rows, splits, trained_on=set(), held_out=set())
+    assert not builder.leakage_faults(rows, splits)
     faults = builder.floor_faults(rows, splits, floors(rows_per_split_min=3))
     assert len(faults) == 1
     assert "holds 2 rows, under the floor of 3" in faults[0]
@@ -192,7 +192,7 @@ def test_an_empty_side_is_caught_by_the_floor_and_not_by_disjointness(
         ReferenceSplit.DEV: sorted(row.url_key for row in rows),
         ReferenceSplit.TEST: [],
     }
-    assert not builder.leakage_faults(rows, everything, trained_on=set(), held_out=set())
+    assert not builder.leakage_faults(rows, everything)
     faults = builder.floor_faults(rows, everything, floors())
     assert any("test holds 0 rows" in fault for fault in faults)
 
@@ -211,7 +211,7 @@ def test_a_key_on_both_sides_is_named_rather_than_counted() -> None:
     rows, splits = leaking_set()
     shared = set(splits[ReferenceSplit.DEV]) & set(splits[ReferenceSplit.TEST])
     assert len(shared) == 1, "the fixture is supposed to leak exactly one key"
-    faults = builder.leakage_faults(rows, splits, trained_on=set(), held_out=set())
+    faults = builder.leakage_faults(rows, splits)
     assert any(fault.startswith("1 url_key on both sides") for fault in faults)
     assert any(next(iter(shared)) in fault for fault in faults)
 
@@ -220,27 +220,9 @@ def test_a_domain_on_both_sides_is_caught_even_when_no_key_repeats() -> None:
     rows, splits = leaking_set()
     dev = [key for key in splits[ReferenceSplit.DEV] if key not in splits[ReferenceSplit.TEST]]
     cleaned = {ReferenceSplit.DEV: dev, ReferenceSplit.TEST: splits[ReferenceSplit.TEST]}
-    faults = builder.leakage_faults(rows, cleaned, trained_on=set(), held_out=set())
+    faults = builder.leakage_faults(rows, cleaned)
     assert not any("url_key on both sides" in fault for fault in faults)
     assert any("domain on both sides" in fault for fault in faults)
-
-
-def test_an_article_in_the_fine_tuning_window_is_caught(
-    rows: list[ReferenceDatasetRow], splits: dict[ReferenceSplit, list[str]]
-) -> None:
-    """Trained on, then measured on. The contamination decision 1 named, by the other door."""
-    faults = builder.leakage_faults(rows, splits, trained_on={rows[0].url_key}, held_out=set())
-    assert len(faults) == 1
-    assert "corpus/corpus.jsonl" in faults[0]
-    assert rows[0].url_key in faults[0]
-
-
-def test_an_article_in_the_fine_tuning_holdout_is_caught(
-    rows: list[ReferenceDatasetRow], splits: dict[ReferenceSplit, list[str]]
-) -> None:
-    faults = builder.leakage_faults(rows, splits, trained_on=set(), held_out={rows[1].url_key})
-    assert len(faults) == 1
-    assert "corpus/holdout.txt" in faults[0]
 
 
 def test_a_row_in_no_split_and_a_split_key_with_no_row_are_both_caught(
@@ -248,12 +230,12 @@ def test_a_row_in_no_split_and_a_split_key_with_no_row_are_both_caught(
 ) -> None:
     dropped = dict(splits)
     dropped[ReferenceSplit.DEV] = splits[ReferenceSplit.DEV][1:]
-    faults = builder.leakage_faults(rows, dropped, trained_on=set(), held_out=set())
+    faults = builder.leakage_faults(rows, dropped)
     assert any("is in no split" in fault for fault in faults)
 
     invented = dict(splits)
     invented[ReferenceSplit.TEST] = [*splits[ReferenceSplit.TEST], "0" * 64]
-    faults = builder.leakage_faults(rows, invented, trained_on=set(), held_out=set())
+    faults = builder.leakage_faults(rows, invented)
     assert any("has no dataset row" in fault for fault in faults)
 
 
@@ -261,7 +243,7 @@ def test_a_clean_set_produces_no_faults_at_all(
     rows: list[ReferenceDatasetRow], splits: dict[ReferenceSplit, list[str]]
 ) -> None:
     """Without this, every test above passes on a checker that always complains."""
-    assert not builder.leakage_faults(rows, splits, trained_on=set(), held_out=set())
+    assert not builder.leakage_faults(rows, splits)
 
 
 # --- the text the labels were taken against ---------------------------------
@@ -1544,10 +1526,6 @@ def test_the_selection_refuses_when_there_is_no_extraction(tmp_path: Path) -> No
 # --- the builder refuses, rather than writing a set that leaks ---------------
 
 
-def written_files(root: Path) -> set[str]:
-    return {path.name for path in root.rglob("*") if path.is_file()}
-
-
 def prepared(tmp_path: Path) -> tuple[Path, Path]:
     """A dataset directory holding the six article texts, and a work directory."""
     dataset = tmp_path / "reference-dataset-1"
@@ -1571,37 +1549,17 @@ def prepared(tmp_path: Path) -> tuple[Path, Path]:
 
 def test_the_builder_writes_nothing_when_a_floor_would_be_missed(tmp_path: Path) -> None:
     dataset, work = prepared(tmp_path)
-    empty_corpus = tmp_path / "no-corpus"
-    empty_corpus.mkdir()
-
     code = builder.split(
-        dataset, work, empty_corpus, floors(rows_per_split_min=5), fetched_on="2026-09-13"
+        dataset, work, floors(rows_per_split_min=5), fetched_on="2026-09-13"
     )
     assert code == 1
-    assert builder.DATASET_FILENAME not in written_files(dataset)
+    assert not (dataset / builder.DATASET_FILENAME).exists()
 
-    code = builder.split(dataset, work, empty_corpus, floors(), fetched_on="2026-09-13")
+    code = builder.split(dataset, work, floors(), fetched_on="2026-09-13")
     assert code == 0
-    assert builder.DATASET_FILENAME in written_files(dataset)
+    assert (dataset / builder.DATASET_FILENAME).is_file()
     assert len(builder.read_dataset(dataset)) == 6
-    assert builder.verify(dataset, empty_corpus, floors()) == 0
-
-
-def test_the_builder_refuses_a_set_that_overlaps_the_fine_tuning_window(
-    tmp_path: Path,
-) -> None:
-    """The case that would otherwise pass silently: every number comes out flattering.
-
-    `overlapping-corpus/` is a real one-row window and a real one-key holdout, so
-    the refusal is driven through `corpus.read_rows` rather than around it.
-    """
-    dataset, work = prepared(tmp_path)
-
-    code = builder.split(
-        dataset, work, FIXTURES / "overlapping-corpus", floors(), fetched_on="2026-09-13"
-    )
-    assert code == 1
-    assert builder.DATASET_FILENAME not in written_files(dataset)
+    assert builder.verify(dataset, floors()) == 0
 
 
 # --- what the fixture itself has to be --------------------------------------

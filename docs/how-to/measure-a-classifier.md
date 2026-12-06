@@ -53,16 +53,13 @@ empty satisfies "no domain on both sides" perfectly. The floors are what it
 cannot satisfy: `reference_dataset.rows_per_split_min` rows and
 `reference_dataset.domains_per_split_min` registrable domains on **each** side.
 
-## The three collections this set must not overlap
+## The two splits must not overlap
 
-Each is the same contamination arriving by a different door, and each is checked
-on `url_key` rather than on article text.
-
-| Collection | What an overlap would mean |
-| --- | --- |
-| `dev` and `test` | The plain case. A figure on the held-out side was taken on an article the dev side was tuned against |
-| `corpus/corpus.jsonl` | The rolling fine-tuning window. An article in both was **trained on and then measured on**, and every figure comes out flattering with nothing in the record saying why |
-| `corpus/holdout.txt` | The keys a fine-tune never trains on. An article in both spends one holdout twice |
+The development and test sides are checked on `url_key` and registrable source
+domain. A figure on the test side must not be taken on an article the development
+side was tuned against. The retired training window and holdout are not inputs
+to this independent builder. Clean article storage is not a training dataset
+and does not change these split checks.
 
 A near-duplicate the two collections hold under two different addresses is a
 different problem, and none of these checks claims to catch it.
@@ -180,4 +177,4 @@ into the stronger measurement.
 - [`../../CLAUDE.md`](../../CLAUDE.md) - Guardrail #10 for what a number owes, Guardrail #12 for the growing read, section 13 for why no test walks this set.
 - [`../concepts/evaluation.md`](../concepts/evaluation.md) - how quality is measured in this project, and what a judge may not do.
 - [`../../CLAUDE.md`](../../CLAUDE.md) Guardrail #12 - every read must have a fixed-size input.
-- [`fine-tune-a-model.md`](fine-tune-a-model.md) - `corpus/corpus.jsonl` and `corpus/holdout.txt`, the two collections this set must not overlap.
+- [`../reference/harvest-corpus-api.md`](../reference/harvest-corpus-api.md) - clean article storage, separate from this frozen measurement set.

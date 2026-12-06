@@ -39,7 +39,7 @@ def test_control_evidence_appends_without_shards_and_keeps_original_producing_at
             CONFIG_DIR / "gardener" / "corpus-squash.json"
         ).read_text(encoding="utf-8"),
         "config/push-retry.json": (CONFIG_DIR / "push-retry.json").read_text(encoding="utf-8"),
-        "corpus/corpus.meta.json": json.dumps({"last_run": day}),
+        "corpus/corpus-squash.meta.json": json.dumps({"version": "2026-12-06", "last_run": day}),
         "state/raw/gardener/keep.txt": "original gardener evidence",
         "state/raw/council-run-records/keep.txt": "original Council evidence",
     }
@@ -67,7 +67,7 @@ def test_control_evidence_appends_without_shards_and_keeps_original_producing_at
         command=due, worktree=repo,
     ) == 0
     assert "due=false" in capfd.readouterr().out.splitlines()
-    write(repo / "corpus/corpus.meta.json", "{}")
+    write(repo / "corpus/corpus-squash.meta.json", "{}")
     assert gardener_control_task.run(
         Operation.CHECK_HISTORY, repo=REPO_ROOT, opening=readings[3], bundle=tmp_path / "untimed",
         command=due, worktree=repo,

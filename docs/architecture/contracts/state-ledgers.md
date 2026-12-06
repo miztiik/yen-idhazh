@@ -70,6 +70,12 @@ opening residents is `no_older_articles`. An obsolete candidate is
 digest. No terminal evidence or no landed receipt means no public observation,
 not an invented failure.
 
+Corpus history cleanup is not a receipt ledger: Gardener writes the separate
+`CorpusSquashCheckpoint` at `corpus/corpus-squash.meta.json`. Its only observation
+is the nullable UTC day of the last completed cleanup; it carries no article
+counts or monthly replacement policy. See
+[Gardener](../publishing/idhazh-gardener.md) for the leased history operation.
+
 Counts and bytes remain null unless verified; known counts balance as
 `rows_after = rows_before + new_rows - evicted_rows`. Truncation counts eligible
 bodies, not extraction failures. Month progress belongs to the unchanged or

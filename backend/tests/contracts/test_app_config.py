@@ -20,9 +20,7 @@ from idhazh.contracts import app_config
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.appearance_config import AppearanceConfig, ChartConfig
 from idhazh.contracts.knobs.console import ConsoleConfig
-from idhazh.contracts.knobs.evaluation import DriftConfig, EvaluationConfig
 from idhazh.contracts.knobs.extract import ElementsConfig
-from idhazh.contracts.knobs.finetune import FinetuneConfig
 from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.knobs.model_server import ModelServerConfig, is_loopback, resolve_base_url
 from idhazh.contracts.knobs.observability import LoggingConfig, ObservabilityConfig
@@ -624,58 +622,6 @@ def test_request_accounting_refuses_ambiguous_or_unbounded_response_limits() -> 
             dag.response_tokens(request)
 
 
-def test_finetune_row_limits_fit_the_corpus_window() -> None:
-    with pytest.raises(ValidationError, match="train_rows cannot exceed"):
-        FinetuneConfig(corpus_rows=600, min_rows=500, train_rows=1000)
-    with pytest.raises(ValidationError, match="min_rows cannot exceed"):
-        FinetuneConfig(corpus_rows=500, train_rows=100, min_rows=600)
-
-
-def test_finetune_rejects_an_unknown_teacher_role() -> None:
-    payload = json.loads(read_text(CONFIG_DIR / "idhazh.json"))
-    payload["finetune"]["teacher"] = "unknown_role"
-
-    with pytest.raises(ValidationError, match=r"finetune\.teacher must name one of models"):
-        AppConfig.model_validate(payload)
-
-
-def test_finetune_teacher_has_a_distinct_base_repository() -> None:
-    settings = config.load(CONFIG_DIR)
-    teacher = settings.app.finetune.teacher
-    ref = getattr(settings.models, teacher)
-
-    assert ref.hf_base_repo, "the configured teacher needs a base repository for fine-tuning"
-    assert ref.hf_base_repo != ref.repo, "the base repository must not point to the GGUF weights"
-
-
-def test_the_training_window_covers_the_longest_row_the_cap_allows() -> None:
-    """The same sum again, against the window a training session opens.
-
-    A training row is a prompt the pipeline could have sent and an answer it
-    could have returned, so it is the same sequence the test above sizes - and
-    `finetune.sequence_length` short of it does not fail loudly. The wrangler and
-    the notebook DROP an over-length row and count it, never truncate it, which
-    is the right refusal and a silent one: at 8,192 against a 10,000-token cap
-    the training set lost every article past about 5,500 words while production
-    went on summarizing them.
-
-    So the failure this catches is not a crash. It is a model tuned on the short
-    half of its own job, found a session too late.
-    """
-    committed = AppConfig.from_json(read_text(CONFIG_DIR / "idhazh.json"))
-    _, worst_sequence = _worst_sequence_tokens(committed)
-    window = committed.finetune.sequence_length
-
-    assert worst_sequence <= window, (
-        f"the longest article extract.truncation_cap_tokens "
-        f"({committed.extract.truncation_cap_tokens}) lets through makes a "
-        f"{worst_sequence}-token training row against finetune.sequence_length of "
-        f"{window}, so the wrangler and the notebook would drop it and say so in a "
-        "line nobody reads until the adapter is short. Raise "
-        "finetune.sequence_length beside the cap, or lower the cap."
-    )
-
-
 def test_the_console_chart_size_is_a_knob_the_frontend_agrees_with() -> None:
     """A prerendered chart has no element to measure, so the size is given to it.
 
@@ -1072,21 +1018,20 @@ def test_legacy_config_without_top_stories_api_or_multi_outlet_knobs_uses_defaul
 
 
 
-def test_historical_copying_config_preserves_only_the_corpus_length_cutoff() -> None:
-    old = EvaluationConfig.model_validate({"verbatim_reject_ceiling": 0.63})
-    assert old.corpus_compression_ceiling == 0.63
-    assert "verbatim_reject_ceiling" not in old.model_dump()
-    current = EvaluationConfig.model_validate(
-        {"verbatim_reject_ceiling": 0.63, "corpus_compression_ceiling": 0.72}
-    )
-    assert current.corpus_compression_ceiling == 0.72
-    assert "extractiveness_rise" not in DriftConfig.model_validate(
-        {"extractiveness_rise": 0.9}
-    ).model_dump()
-    with pytest.raises(ValidationError, match="corpus_compression_ceiling"):
-        EvaluationConfig.model_validate({"verbatim_reject_ceiling": 1.1})
+def test_retired_training_settings_migrate_only_from_old_configurations() -> None:
+    payload = json.loads(read_text(CONFIG_DIR / "idhazh.json"))
+    payload["version"] = "2026-12-05"
+    payload["finetune"] = {"teacher": "summarizer", "harvest_every_days": 7}
+    payload["evaluation"]["corpus_compression_ceiling"] = 0.75
+    payload["evaluation"]["verbatim_reject_ceiling"] = 0.63
+    migrated = AppConfig.model_validate(payload).model_dump(mode="json")
+    assert "finetune" not in migrated
+    assert "corpus_compression_ceiling" not in migrated["evaluation"]
+    assert "verbatim_reject_ceiling" not in migrated["evaluation"]
+    assert migrated["reference_dataset"] == payload["reference_dataset"]
+    payload["version"] = AppConfig.schema_version()
     with pytest.raises(ValidationError, match="extra_forbidden"):
-        EvaluationConfig.model_validate({"unknown_copying_limit": 0.2})
+        AppConfig.model_validate(payload)
 
 
 def test_the_item_health_census_is_not_switchable() -> None:

@@ -46,14 +46,6 @@ full text.
 The floor counts the **source body**, before `extract.truncation_cap_tokens`
 cuts it. The TypeScript parser [keeps its existing quality rules](../../architecture/sources/extraction-quality.md).
 
-## What training reads
-
-`evaluation.corpus_compression_ceiling` retains the existing training cutoff:
-a candidate's summary/source word ratio must be strictly below 0.75. Equality
-still fails. This does not reject a published summary or measure copied text.
-Historical `verbatim_reject_ceiling` configuration reads under the new name,
-preserving its value; a current name takes precedence when both are present.
-
 ## What summary length decides
 
 `summarize.min_summary_chars` is the minimum number of characters in a

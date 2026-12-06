@@ -45,7 +45,7 @@ INVENTORY = "frontend/public/publication.json"
 VERBS = {
     "plan": ("plan",),
     "work": ("work", "record"),
-    "assemble": ("assemble", "harvest"),
+    "assemble": ("assemble",),
 }
 
 
@@ -67,8 +67,6 @@ def permissions(job: str, *, date: str) -> tuple[str, ...]:
                     *ledgers,
                     day,
                     *(path.format(day_dir=day) for path in DERIVED),
-                    "corpus/corpus.jsonl",
-                    "corpus/corpus.meta.json",
                 )
             )
         )
@@ -104,7 +102,7 @@ def run(args: list[str]) -> int:
     verb = args[0]
     job = _flag(args, "--job", os.environ.get("GITHUB_JOB", ""))
     if job not in VERBS:
-        job = "work" if verb in {"work", "record"} else "assemble" if verb == "harvest" else verb
+        job = "work" if verb in {"work", "record"} else verb
     identity = identify(args, job=job)
     date = _flag(args, "--date", os.environ.get("PUBLISH_DATE", ""))
     if identity.job is None:
@@ -282,8 +280,6 @@ def request_for(
         mutable = (
             *tuple(path.format(day_dir=day) for path in DERIVED),
             day,
-            "corpus/corpus.jsonl",
-            "corpus/corpus.meta.json",
         )
         grouping = digest_assemble.grouping_candidate(repo, date, identity, hashes)
         if grouping is not None:
@@ -369,6 +365,13 @@ def request_for(
             request,
             prepare=rebuild,
         )
+        if source_plan is None:
+            from utilities import prepare_corpus_publication
+
+            request = dataclasses.replace(
+                request,
+                optional_prepare=prepare_corpus_publication.preparation(repo, request, date=date),
+            )
     return request
 
 

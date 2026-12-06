@@ -61,7 +61,7 @@ def a_checkout(tmp_path: Path, meta: str | None, **declared: Any) -> Path:
     if meta is not None:
         corpus = tmp_path / "corpus"
         corpus.mkdir()
-        (corpus / "corpus.meta.json").write_text(meta, encoding="ascii")
+        (corpus / "corpus-squash.meta.json").write_text(meta, encoding="ascii")
     return tmp_path
 
 
@@ -86,7 +86,7 @@ def answered(done: subprocess.CompletedProcess[str]) -> dict[str, str]:
 
 
 def meta(**fields: Any) -> str:
-    return json.dumps({"rows": 0, "version": "2026-09-28", **fields})
+    return json.dumps({"version": "2026-12-06", **fields})
 
 
 def test_no_file_has_never_run_and_is_due(tmp_path: Path) -> None:
@@ -101,7 +101,7 @@ def test_a_last_run_is_compared_with_every_days(tmp_path: Path, last: str, due: 
 
 
 def test_null_is_the_contract_saying_never_run(tmp_path: Path) -> None:
-    """A harvest before any squash writes null, and the first run's record replaces it."""
+    """A checkpoint before any squash writes null; the first completed run dates it."""
     outputs = answered(ask(a_checkout(tmp_path, meta(last_run=None))))
     assert (outputs["due"], outputs["last_run"]) == ("true", "never")
 
