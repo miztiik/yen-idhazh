@@ -3,6 +3,7 @@
 	import DateTileGrid from '$lib/charts/d3/DateTileGrid.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { daysInWindow, type TimeWindow } from '$lib/charts/viewport';
 	import { COUNCIL_COMPLETION_SWATCH, councilActivity, councilHistory, councilJudges } from '$lib/console/council-runs';
 	import type { OperationReading } from '$lib/console/operations/operation-reads.svelte';
@@ -32,7 +33,8 @@
 	});
 </script>
 
-<Panel id="council-runs" {title} glyph="judgement" note="Reported steps by UTC execution day" wide>
+<Panel id="council-runs" {title} note="Reported steps by UTC execution day" wide>
+	{#snippet glyph()}<Icon id="judgement" />{/snippet}
 	<div data-readout-fetched data-panel-question="Which judges reported their parts and combined results?"
 		data-model-rule-name="council-runs" data-model-rule="no"
 		data-model-rule-none="These are reported workflow steps, not changes to model settings.">

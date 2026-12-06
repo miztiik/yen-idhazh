@@ -1,8 +1,6 @@
 <script lang="ts">
 	/** Group one console question and its evidence on a neutral surface. */
 	import type { Snippet } from 'svelte';
-	import Icon from '$lib/icons/Icon.svelte';
-	import type { IconId } from '$lib/icons/generated';
 
 	let {
 		title,
@@ -18,7 +16,7 @@
 		children
 	}: {
 		title: string;
-		glyph?: IconId | null;
+		glyph?: Snippet | null;
 		/** The id `console.panel_groups` places this panel under. It is what a
 		 * check holds the page to: the title is prose, and a row that rewrites
 		 * prose would otherwise move every address with it. */
@@ -55,7 +53,7 @@
 >
 	<header class="panel-head">
 		<svelte:element this={heading} class="panel-title" class:has-glyph={glyph !== null}>
-			{#if glyph}<Icon id={glyph} />{/if}
+			{#if glyph}{@render glyph()}{/if}
 			{title}
 		</svelte:element>
 		{#if actions}
