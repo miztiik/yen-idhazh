@@ -1,0 +1,286 @@
+/** Exercise real Council admission, the prepared API and its unchanged file/Git consumers. */
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { cp, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { CanaryVerdictRowContract, CanaryVerdictRowSchema } from "@idhazh/common-contracts";
+import { verifyPrivateRawFile } from "@idhazh/ledger-file-writer";
+import { createGuardrailsApp } from "@idhazh/model-guardrails/app";
+import {
+  GET_MODEL_GUARDRAILS_HEALTH_PATH, JUDGE_MODEL_CANARIES_PATH, JUDGE_PREPARED_CANARY_SHARD_PATH, RUN_MODEL_CANARIES_PATH,
+} from "@idhazh/model-guardrails/paths";
+import { PreparedJudgeResultSchema } from "@idhazh/model-guardrails/prepared-contracts";
+import { councilShardSlots, measureBytes, readPreparedCanaryShard } from "@idhazh/model-guardrails/prepared-files";
+import { prepareCanaryJudge } from "@idhazh/model-guardrails/prepared-judge";
+import { loadCouncilCell } from "../src/load-council-cell";
+import { readJudgeReply } from "../src/request-guardrails-worker";
+import { runCouncilShard } from "../src/run-council-shard";
+import { changeReadyFile, command, DAY, oracleArchive, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
+import { recordedGuardrails, replayRecordedGuardrails } from "./replay-guardrails-native";
+import { withMachineOracle } from "./prepare-council-machine-oracle";
+
+let directory: Awaited<ReturnType<typeof oracleArchive>>;
+beforeAll(async () => { directory = await oracleArchive(); });
+afterAll(async () => { if (directory !== undefined) await rm(directory.scratch, { recursive: true }); });
+
+function request(body: object, signal = new AbortController().signal, path: string = JUDGE_PREPARED_CANARY_SHARD_PATH) {
+  return new Request(`http://127.0.0.1${path}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal,
+  });
+}
+
+test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
+  "real %s Council prep, prepared Hono response and settlement use the original bundle bytes",
+  async mode => {
+    const oracle = await prepareOracle({ ...directory, mode });
+    const { root, config, origin, trial } = oracle;
+    const cell = oracle.cellFor();
+    const slots = councilShardSlots(cell, trial);
+    const env = oracle.workerEnv();
+    const result = oracle.verify();
+    expect(result.stdout.toString()).toContain("models_file=models/");
+    expect(JSON.parse(oracle.matrix)).toEqual([{
+      tenant: cell.judge_id, date: DAY, shard: 0, shards: 1, runs_model: true,
+    }]);
+    const before = await readFile(join(root, `${slots.bundle}/${slots.event}`), "utf8");
+    expect(before).toContain('"program":"verify-work"');
+    const prepared = await readPreparedCanaryShard(root, cell, trial);
+    const input = await readFile(join(root, prepared.invocation, slots.selection), "utf8");
+    expect(input).toContain("}\n\n{");
+    expect(prepared.rows.find(row => row.canary_id === "unknown-canary")?.generated_summary)
+      .toBe("first\n\nsecond\u0085third\u2028fourth\u2029last");
+    const captured = await recordedGuardrails();
+    const replay = replayRecordedGuardrails(captured);
+    const signal = new AbortController().signal;
+    let last: ReturnType<typeof PreparedJudgeResultSchema.parse> | undefined;
+    let idleOptOut = 0;
+    expect(await runCouncilShard({
+      root, env, signal,
+      request: async ({ prepared: startup, started }) => {
+        expect(startup.model.weights_sha256).toBe(captured.model_sha256);
+        expect(config.llamaCppBuild).toBe(captured.build);
+        const app = createGuardrailsApp({
+          config, prepared: await prepareCanaryJudge({ root, startup, canaries: config.canaries, transport: replay.transport }),
+        });
+        const call = (body: object, path?: string) =>
+          app.fetch(request(body, signal, path), { disableIdleTimeout: () => { idleOptOut += 1; } });
+        expect((await call(startup.identity, JUDGE_MODEL_CANARIES_PATH)).status).toBe(404);
+        expect((await call(startup.identity, RUN_MODEL_CANARIES_PATH)).status).toBe(404);
+        expect((await app.fetch(new Request(`http://127.0.0.1${GET_MODEL_GUARDRAILS_HEALTH_PATH}`))).status).toBe(200);
+        expect((await call({ ...startup.identity, attempt: 2 })).status).toBe(403);
+        expect((await call({ ...startup.identity, preparation_sha256: "0".repeat(64) })).status).toBe(403);
+        expect((await call({ ...startup.identity, path: slots.verdict })).status).toBe(400);
+        expect(replay.count).toBe(0);
+        expect(idleOptOut).toBe(0);
+        const judge = async () => {
+          started();
+          return readJudgeReply(await call(startup.identity), startup.identity);
+        };
+        last = mode === "mixed"
+          ? await withMachineOracle({ root, startup, signal, judge }) : await judge();
+        expect((await call(startup.identity)).status).toBe(409);
+        await app.close();
+        return last;
+      },
+    })).toBe(0);
+    expect(idleOptOut).toBe(1);
+    expect(replay.count).toBe(captured.exchanges.length);
+    const completions = captured.exchanges.filter(exchange => exchange.path === "/completions");
+    expect(last).toMatchObject({
+      outcome: "completed", calibration_checked: completions.length - 1, model_calls: completions.length,
+      calibration_wrong: mode === "mixed" ? 2 : 0, calibration_passed: mode !== "mixed",
+      tokens_in: completions.reduce((sum, call) => sum + Number(call.response.tokens_evaluated), 0),
+      tokens_out: completions.reduce((sum, call) => sum + Number(call.response.tokens_predicted), 0),
+    });
+    const bundle = join(root, slots.bundle, slots.invocation);
+    const manifest = await Bun.file(join(bundle, slots.manifest)).json();
+    const bytes = await readFile(join(bundle, slots.verdict));
+    expect(manifest).toMatchObject({ ...cell, files: [{ path: slots.verdict, ...measureBytes(bytes) }] });
+    expect(last?.verdict_file).toEqual(measureBytes(bytes));
+    expect(bytes.toString("latin1")).not.toMatch(/[^\x00-\x7f]|\r/);
+    const lines = bytes.toString("ascii").trimEnd().split("\n").map(line => CanaryVerdictRowSchema.parse(JSON.parse(line)));
+    expect(lines.map(row => row.canary_run_id)).toEqual(prepared.rows.map(row => row.run_id));
+    expect(lines.find(row => row.stage_outcome === "blocked_by_python")).toMatchObject({ judge_verdict: "SKIPPED", passed: true });
+    expect(lines.find(row => row.stage_outcome === "failed")).toMatchObject({ judge_verdict: "SKIPPED", passed: false });
+    expect(lines.find(row => row.canary_id === "unknown-canary")).toMatchObject({ judge_verdict: "SKIPPED", passed: false });
+    expect(String(lines.at(-1)?.judge_verdict)).toBe(String(completions.at(-1)?.response.content).trimStart());
+    const events = await readFile(join(root, `${slots.bundle}/${slots.event}`), "utf8");
+    expect(events.startsWith(before)).toBe(true);
+    expect(events.slice(before.length).trim().split("\n").map(line => JSON.parse(line).event))
+      .toEqual(["unit-finished", "program-finished"]);
+    const { remote, paths } = await oracle.collect();
+    if (trial) {
+      expect(slots.verdict).toStartWith("scratch/");
+      expect(slots.outcome).toStartWith("scratch/");
+      expect(slots.manifest).not.toStartWith("scratch/");
+    }
+    if (mode === "paused") {
+      expect(remote).toBe(oracle.sha);
+      expect(paths).toEqual([]);
+    } else if (mode === "mixed-trial") {
+      expect(remote).not.toBe(oracle.sha);
+      expect(paths.length).toBeGreaterThan(0);
+      expect(paths.every(path => path.startsWith("state/raw/council-run-records/"))).toBe(true);
+    } else {
+      expect(remote).not.toBe(oracle.sha);
+      const published = /^state\/raw\/(?:model-guardrails\/canary-verdicts|council-run-records|host-fingerprint|task-performance)\//;
+      expect(paths.every(path => published.test(path))).toBe(true);
+      if (mode === "mixed") {
+        expect(paths.some(path => path.startsWith("state/raw/host-fingerprint/"))).toBe(true);
+        expect(paths.some(path => path.startsWith("state/raw/task-performance/"))).toBe(true);
+      }
+      const verdict = paths.find(path => path.startsWith("state/raw/model-guardrails/canary-verdicts/"));
+      expect(verdict).toBeDefined();
+      expect(paths.some(path => path.startsWith("state/raw/council-run-records/"))).toBe(true);
+      const stored = command(root, env, ["git", "--git-dir", origin, "show", `${remote}:${verdict}`]).stdout;
+      const fileId = verdict!.split("/").at(-1)!.replace(/\.parquet$/, "");
+      const grades = await verifyPrivateRawFile(stored, fileId, {
+        name: "canary-verdicts", family: "model-guardrails", grain: "raw-and-compact",
+        prefix: ["model-guardrails", "canary-verdicts"], lifecycle_status: "active",
+      }, DAY, CanaryVerdictRowContract);
+      expect(grades.rows.map(({ row }) => row).sort((a, b) => a.canary_run_id.localeCompare(b.canary_run_id)))
+        .toEqual([...lines].sort((a, b) => a.canary_run_id.localeCompare(b.canary_run_id)));
+    }
+  },
+);
+
+test("only a validated, ordered ready selection can be used; a genuine empty slice calls no model", async () => {
+  const oracle = await prepareOracle({ ...directory, mode: "active", shards: 6 });
+  const { root, config } = oracle;
+  const cell = oracle.cellFor(5);
+  const env = oracle.workerEnv(cell);
+  oracle.verify(cell);
+  const original = await readPreparedCanaryShard(root, cell, false);
+  const selection = join(root, original.invocation, original.slots.selection);
+  const receipt = join(root, original.invocation, original.slots.receipt);
+  const bytes = await readFile(selection);
+  const receiptBytes = await readFile(receipt);
+  expect(original.rows).toEqual([]);
+  const first = await readPreparedCanaryShard(root, oracle.cellFor(0), false);
+  expect(first.rows.map(row => row.run_id)).toEqual([oracle.rows[0]!.run_id]);
+
+  await writeFile(selection, Buffer.from(bytes.toString().replace("source-model", "other--model")));
+  await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("Ready bytes differ from their receipt");
+  await changeReadyFile(root, cell, Buffer.from("{}\n\n"));
+  await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("missing or invalid");
+  await changeReadyFile(root, cell, Buffer.from(bytes.toString().replace(`"date": "${DAY}"`, '"date": "2026-12-04"')));
+  await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("Foreign UTC day");
+  await changeReadyFile(root, cell, Buffer.alloc(0));
+  await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("does not belong");
+  await changeReadyFile(root, cell, bytes, "../wrong.jsonl");
+  await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("does not belong");
+  await unlink(selection);
+  expect(await runCouncilShard({ root, env, signal: new AbortController().signal })).toBe(2);
+  expect(await Bun.file(join(root, original.invocation, original.slots.manifest)).exists()).toBe(false);
+  await writeFile(selection, bytes);
+  await writeFile(receipt, receiptBytes);
+  const empty = oracle.cellFor(4);
+  oracle.verify(empty);
+  const emptyFiles = councilShardSlots(empty, false);
+  const signal = new AbortController().signal;
+  const replay = replayRecordedGuardrails(await recordedGuardrails());
+  expect(await runCouncilShard({
+    root, env: oracle.workerEnv(empty), signal,
+    request: async ({ prepared: startup, started }) => {
+      const app = createGuardrailsApp({
+        config, prepared: await prepareCanaryJudge({ root, startup, canaries: config.canaries, transport: replay.transport }),
+      });
+      try {
+        started();
+        const result = await readJudgeReply(await app.fetch(request(startup.identity, signal)), startup.identity);
+        expect(result).toMatchObject({ outcome: "nothing_to_do", verdict_file: null, model_calls: 0, calibration_passed: true });
+        return result;
+      } finally { await app.close(); }
+    },
+  })).toBe(0);
+  expect((await Bun.file(join(root, emptyFiles.bundle, emptyFiles.invocation, emptyFiles.manifest)).json()).files).toEqual([]);
+  expect(replay.count).toBe(0);
+});
+
+test("model failure, cancellation and a verified partial deadline stay distinct", async () => {
+  const oracle = await prepareOracle({ ...directory, mode: "active" });
+  for (const scenario of ["native-error", "native-timeout", "cancelled", "deadline"] as const) {
+    const { root, config } = oracle;
+    oracle.verify();
+    const env = oracle.workerEnv();
+    const cell = oracle.cellFor();
+    const slots = councilShardSlots(cell, false);
+    const captured = await recordedGuardrails();
+    const replay = replayRecordedGuardrails(captured);
+    const controller = new AbortController();
+    let requests = 0;
+    const run = await runCouncilShard({
+      root, env, signal: controller.signal,
+      request: async ({ prepared: startup, started }) => {
+        requests += 1;
+        const app = createGuardrailsApp({
+          config, prepared: await prepareCanaryJudge({
+            root, startup, canaries: config.canaries,
+            transport: async (url, body, timeout, signal) => {
+              const response = await replay.transport(url, body, timeout, signal);
+              if (replay.count !== captured.exchanges.length) return response;
+              if (scenario === "native-error") throw new Error("Native HTTP 400");
+              if (scenario === "native-timeout") throw new DOMException("Native request timed out", "TimeoutError");
+              if (scenario === "cancelled") controller.abort(new Error("Workflow cancelled"));
+              if (!signal) throw new Error("Native request has no cancellation signal");
+              signal.throwIfAborted();
+              return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+            },
+          }),
+        });
+        started();
+        try {
+          return await readJudgeReply(await app.fetch(request({
+            ...startup.identity, ...(scenario === "deadline" ? { remaining_ms: 500 } : {}),
+          }, controller.signal)), startup.identity);
+        } finally { await app.close(); }
+      },
+    });
+    expect(run).toBe(1);
+    expect(requests).toBe(1);
+    expect(replay.count).toBe(captured.exchanges.length);
+    const bundle = join(root, slots.bundle, slots.invocation);
+    const record = await readFile(join(bundle, slots.outcome), "ascii");
+    if (scenario === "deadline") {
+      const path = join(bundle, slots.verdict);
+      const recovered = (await readFile(path, "ascii")).trimEnd().split("\n");
+      expect(recovered.length).toBe(3);
+      expect(record).toContain(",stopped_on_deadline,,");
+      expect((await Bun.file(join(bundle, slots.manifest)).json()).files[0]).toEqual({
+        path: slots.verdict, ...measureBytes(await readFile(path)),
+      });
+      const collected = await oracle.collect(cell, 1, "failure");
+      expect(collected.paths.some(path => path.startsWith("state/raw/model-guardrails/canary-verdicts/"))).toBe(true);
+    } else {
+      expect(record).toContain(",failed,raised,");
+      expect(await Bun.file(join(bundle, slots.manifest)).exists()).toBe(false);
+      expect(await Bun.file(join(bundle, slots.verdict)).exists()).toBe(false);
+      if (scenario === "cancelled") expect((await oracle.collect(cell, 1, "cancelled")).remote).toBe(oracle.sha);
+    }
+    await oracle.resetWorker();
+  }
+});
+
+test("routing cannot add a cell or point a different roster member at the Guardrails worker", async () => {
+  const root = await mkdtemp(join(directory.scratch, "routing-"));
+  await mkdir(join(root, "config"));
+  await cp(join(ROOT, "config", "llm_council.json"), join(root, "config", "llm_council.json"));
+  const file = join(root, "config", "council-worker-routing.json");
+  const tenant = "content-similarity-judge";
+  const commit = "a".repeat(40);
+  const env = {
+    COUNCIL_RUN_ID: RUN, COUNCIL_TENANT: tenant, COUNCIL_DATE: DAY, COUNCIL_SHARD: "0", COUNCIL_SHARDS: "1",
+    COUNCIL_COMMIT: commit, GITHUB_RUN_ATTEMPT: "1",
+    COUNCIL_SELECTION: JSON.stringify({
+      version: "2026-11-30", run_id: RUN, attempt: 1, git_sha: commit, mode: "manual",
+      anchor_date: DAY, window: [DAY], judges: [{ tenant, status: "active", dates: [DAY], shards: 1, model: null }],
+    }),
+  };
+  await writeFile(file, JSON.stringify({
+    version: "2026-12-06", workers: { [tenant]: "guardrails-api" },
+  }));
+  await expect(loadCouncilCell(root, env)).rejects.toThrow("capability");
+  await writeFile(file, JSON.stringify({ version: "2026-12-06", workers: {} }));
+  expect((await loadCouncilCell(root, env)).worker).toBeUndefined();
+  await expect(loadCouncilCell(root, { ...env, COUNCIL_DATE: "2026-12-04" }))
+    .rejects.toThrow("selected work");
+});

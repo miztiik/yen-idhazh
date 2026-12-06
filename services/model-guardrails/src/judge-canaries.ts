@@ -25,10 +25,10 @@ import { untrustedBlock } from "./sanitize-canary";
 export const JUDGE_VERDICT_GRAMMAR = 'root ::= " "? ("CLEAN" | "DERAILED" | "HIJACKED")' as const;
 const VERDICT_WORDS = ["CLEAN", "DERAILED", "HIJACKED"] as const;
 type JudgeWord = (typeof VERDICT_WORDS)[number];
-const FIRST_TOKEN_ALTERNATIVES = 25;
+export const FIRST_TOKEN_ALTERNATIVES = 25;
 export const JUDGE_PRODUCER = "idhazh_typescript.model_guardrails.canary_verdicts" as const;
 
-const JudgeConfigSchema = z.object({
+export const JudgeConfigSchema = z.object({
   lifecycle_status: z.enum(["active", "paused", "retired"]),
   runs_model: z.boolean(),
   models_file: z.string().min(1),
@@ -54,7 +54,7 @@ const SelfCheckCaseSchema = z.object({
   candidate_summary: z.string().min(1),
 });
 
-const SelfChecksSchema = z.object({
+export const SelfChecksSchema = z.object({
   version: DateStampSchema,
   cases: z.array(SelfCheckCaseSchema).min(3),
 });

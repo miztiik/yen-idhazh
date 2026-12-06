@@ -58,28 +58,38 @@ runtime as the other runners.
 The page stays whole because these settings govern the same workflow clock
 described here.
 
-## Three verbs, and all three are the council's own
+## Three execution phases, and all three are the Council's own
 
-The workflow runs `council-prepare`, `council-shard` and `council-settle`, and
-nothing else. Each one resolves the names selected from `config/llm_council.json`, calls the
-matching member of the tenancy protocol on the judges selected for that date,
-and files what comes back. Explicit manual selections can also run a paused
+The workflow prepares, judges and settles the names selected from
+`config/llm_council.json`. Each phase files what its admitted judges return.
+Explicit manual selections can also run a paused
 judge as an isolated trial; [judge and date selection](llm-council-dates.md)
-owns those rules. Judge-specific stage names and dispatch stay in the plugin
-adapter, not the council's command router.
+owns those rules. The judging job stays tenant-agnostic. After Python verifies
+the downloaded work, the Bun caller uses the validated
+`config/council-worker-routing.json` to choose a compiled worker for that cell.
+Only Model Guardrails uses the prepared API. Unmapped judges retain the
+existing `council-shard` command; a mapped judge never falls back on error.
 
 Table A - execution verbs
 
 | Id | The verb | What it does | When |
 | --- | --- | --- | --- |
 | A1 | `council-prepare` | Each selected plugin prepares its own work and the council validates its declared files. | One Python batch visits the whole selection before fanout. |
-| A2 | `council-shard` | One plugin runs one admitted unit under the venue's clock. | One job per ready matrix cell; `--verify-only` checks admission before model setup. |
+| A2 | Council shard caller | One worker runs one admitted unit under the venue's clock. | One job per ready matrix cell; `council-shard --verify-only` checks admission before model setup. |
 | A3 | `council-settle` | Each ready or no-work plugin/date settles with its own preparation and normalized reports. | In the collecting job; failed or unknown preparation skips domain settlement. |
 
 Scheduling is a separate `schedule(request=...)` member with no execution verb.
 [Judge and date selection](llm-council-dates.md) owns the offered window and
-the plugin's answer. Every execution command receives `--run-id` and the
-checked-out `--commit`; the selection must agree with the current attempt.
+the plugin's answer. Every phase checks the run and checked-out revision
+against its selection and the current attempt.
+
+The job still owns and reaps the native model, and measures its serving
+task separately. The prepared worker is a separate, supervised loopback
+process; its caller records the actual worker's PID and start ticks through
+the inherited Machine API. The caller checks the preparation again before
+exporting the same shard bundle for the existing collector. A verified
+deadline stop may retain partial verdicts; cancellation or an ambiguous
+scoring error cannot produce a successful manifest or cause a retry.
 
 ## Preparation authorizes work, not selection alone
 

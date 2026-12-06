@@ -52,18 +52,71 @@ async function findPrivateDay(root: string, relativeDay: string): Promise<string
   }
 }
 
+type CheckedFile<T extends object> = { envelope: FileEnvelope; rows: StoredLedgerRow<T>[]; receipt: PersistedLedgerFile };
+
+export async function verifyPrivateRawFile<T extends object>(
+  bytes: Uint8Array, fileId: string, registration: LedgerRegistration, covers: string,
+  contract: LedgerRowContract<T> | LedgerRowContract<T>[],
+): Promise<CheckedFile<T>> {
+  validateRegistration(registration.name, registration);
+  validatePeriod({ tier: "raw", covers });
+  const file_id = RawFileNameSchema.parse(fileId);
+  if (file_id !== file_id.toLowerCase()) throw rawFailure("file identifier must be lowercase");
+  const relativeDay = toRelativePath(".", buildRawDayPath(".", registration.prefix, covers));
+  await initializeParquetWasm();
+  return decodeFile(bytes, file_id, registration.name, covers, relativeDay, contract);
+}
+
+function decodeFile<T extends object>(
+  bytes: Uint8Array, file_id: string, ledger: string, covers: string, relativeDay: string,
+  contract: LedgerRowContract<T> | LedgerRowContract<T>[],
+): CheckedFile<T> {
+  const contracts = Array.isArray(contract) ? contract : [contract];
+  const identityNames = Object.keys(RowIdentitySchema.shape);
+  const envelope = readEnvelope(bytes);
+  const version = contracts.find(known => known.schemaVersion === envelope.row_schema_version);
+  const writer = envelope.identity;
+  const unit_id = createUnitId({
+    ledger, covers, runId: writer.run_id, job: writer.job, pipelineName: writer.pipeline_name,
+    taskName: writer.task_name, shard: writer.shard, producer: writer.producer,
+  });
+  if (envelope.tier !== "raw" || envelope.ledger !== ledger || envelope.covers !== covers
+    || version === undefined || envelope.unit_id !== unit_id
+    || envelope.file_id !== file_id
+    || createFileId({ unit: unit_id, attempt: writer.attempt, writtenAtMs: envelope.written_at_ms }) !== file_id) {
+    throw rawFailure("file does not match its declared identity, day and schema");
+  }
+  const business = describeObjectSchema(version.schema).fields;
+  const decoded = readVerifiedParquetRows(bytes, envelope.content_sha256, rawFailure);
+  checkParquetFields(decoded.fields, appendIdentityColumns(business, envelope.version), rawFailure);
+  const stamped = buildIdentityCells(ledger, covers, writer, unit_id);
+  const rows = decoded.rows.map(cells => {
+    const identity = RowIdentitySchema.parse(Object.fromEntries(identityNames.map(name => [name, cells[name]])));
+    if (Object.entries(stamped).some(([name, value]) => cells[name] !== value)) {
+      throw rawFailure("row identity differs from its footer");
+    }
+    const row = version.schema.parse(Object.fromEntries(business.map(({ name }) => [name, cells[name]])));
+    if ("version" in row && row.version !== envelope.row_schema_version) {
+      throw rawFailure("row schema stamp differs from its footer");
+    }
+    return { identity, row };
+  });
+  return { envelope, rows, receipt: PersistedLedgerFileSchema.parse({
+    path: `${relativeDay}/${file_id}.parquet`, file_id, unit_id, covers,
+    content_sha256: envelope.content_sha256, row_count: rows.length,
+  }) };
+}
+
 export async function* readPrivateRawDay<T extends object>(
   root: string, registration: LedgerRegistration, covers: string,
   contract: LedgerRowContract<T> | LedgerRowContract<T>[],
-): AsyncGenerator<{ envelope: FileEnvelope; rows: StoredLedgerRow<T>[]; receipt: PersistedLedgerFile }> {
+): AsyncGenerator<CheckedFile<T>> {
   const ledger = registration.name;
   validateRegistration(ledger, registration);
   validatePeriod({ tier: "raw", covers });
   const relativeDay = toRelativePath(root, buildRawDayPath(root, registration.prefix, covers));
   const directory = await findPrivateDay(root, relativeDay);
   if (directory === null) return;
-  const contracts = Array.isArray(contract) ? contract : [contract];
-  const identityNames = Object.keys(RowIdentitySchema.shape);
   await initializeParquetWasm();
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (!entry.name.endsWith(".parquet")) continue; // An atomic write's temporary file is not a completed record.
@@ -71,38 +124,6 @@ export async function* readPrivateRawDay<T extends object>(
     if (!entry.isFile() || file_id !== file_id.toLowerCase() || !RawFileNameSchema.safeParse(file_id).success) {
       throw rawFailure("day contains an invalid Parquet member");
     }
-    const bytes = await readFile(join(directory, entry.name));
-    const envelope = readEnvelope(bytes);
-    const version = contracts.find(known => known.schemaVersion === envelope.row_schema_version);
-    const writer = envelope.identity;
-    const unit_id = createUnitId({
-      ledger, covers, runId: writer.run_id, job: writer.job, pipelineName: writer.pipeline_name,
-      taskName: writer.task_name, shard: writer.shard, producer: writer.producer,
-    });
-    if (envelope.tier !== "raw" || envelope.ledger !== ledger || envelope.covers !== covers
-      || version === undefined || envelope.unit_id !== unit_id
-      || envelope.file_id !== file_id
-      || createFileId({ unit: unit_id, attempt: writer.attempt, writtenAtMs: envelope.written_at_ms }) !== file_id) {
-      throw rawFailure("file does not match its declared identity, day and schema");
-    }
-    const business = describeObjectSchema(version.schema).fields;
-    const decoded = readVerifiedParquetRows(bytes, envelope.content_sha256, rawFailure);
-    checkParquetFields(decoded.fields, appendIdentityColumns(business, envelope.version), rawFailure);
-    const stamped = buildIdentityCells(ledger, covers, writer, unit_id);
-    const rows = decoded.rows.map(cells => {
-      const identity = RowIdentitySchema.parse(Object.fromEntries(identityNames.map(name => [name, cells[name]])));
-      if (Object.entries(stamped).some(([name, value]) => cells[name] !== value)) {
-        throw rawFailure("row identity differs from its footer");
-      }
-      const row = version.schema.parse(Object.fromEntries(business.map(({ name }) => [name, cells[name]])));
-      if ("version" in row && row.version !== envelope.row_schema_version) {
-        throw rawFailure("row schema stamp differs from its footer");
-      }
-      return { identity, row };
-    });
-    yield { envelope, rows, receipt: PersistedLedgerFileSchema.parse({
-      path: `${relativeDay}/${entry.name}`, file_id, unit_id, covers,
-      content_sha256: envelope.content_sha256, row_count: rows.length,
-    }) };
+    yield decodeFile(await readFile(join(directory, entry.name)), file_id, ledger, covers, relativeDay, contract);
   }
 }
