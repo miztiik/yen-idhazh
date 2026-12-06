@@ -15,7 +15,7 @@ from ._config import (
     FINGERPRINT_POPPERS,
     misspell,
 )
-from ._fixtures import fixture_paths
+from ._fixtures import IN_MEMORY_PAYLOADS, fixture_paths
 
 pytestmark = pytest.mark.contract
 
@@ -80,7 +80,12 @@ def test_no_other_contract_learned_to_accept_the_retired_key() -> None:
         key = "pipeline_fingerprint"
         if model.__name__ in FINGERPRINT_POPPERS or key in model.model_fields:
             continue
-        payload = json.loads(read_text(fixtures[model.__schema_stem__]))
+        stem = model.__schema_stem__
+        payload = (
+            IN_MEMORY_PAYLOADS[stem]
+            if stem in IN_MEMORY_PAYLOADS
+            else json.loads(read_text(fixtures[stem]))
+        )
         with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
             model.model_validate({**payload, key: "a" * 64})
         checked += 1
