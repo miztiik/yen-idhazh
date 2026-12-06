@@ -38,7 +38,7 @@ from idhazh.ledger import staging
 from utilities import publication_evidence
 from utilities.publication_git import Repository
 from utilities.publication_request import PublicationRequest
-from utilities.publish_to_repo import PublicationResult, publish
+from utilities.publish_to_repo import PublicationResult, Status, publish
 from utilities.push_retry import DEFAULT_CONFIG, load_retry
 
 #: Checkout root containing `config/` and `state/`.
@@ -258,6 +258,11 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=REPO_ROOT,
         help="Checkout directory containing config/ and state/. Defaults to repository root.",
     )
+    parser.add_argument(
+        "--emit-record-revisions",
+        action="store_true",
+        help="Print workflow outputs naming the confirmed record commit and its base.",
+    )
     return parser.parse_args(argv)
 
 
@@ -270,6 +275,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         result_file=args.result_file,
         dry_run=args.dry_run,
     )
+    if (
+        args.emit_record_revisions
+        and result is not None
+        and result.status is Status.LANDED
+        and result.base is not None
+        and result.candidate is not None
+    ):
+        print(f"record_base={result.base}\nrecord_commit={result.candidate}")
     return 0 if result is None else result.exit_code
 
 

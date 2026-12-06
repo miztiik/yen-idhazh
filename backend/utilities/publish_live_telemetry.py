@@ -26,7 +26,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -42,6 +42,7 @@ from idhazh.contracts.base import StalePayloadError
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.live_index import LiveIndex
 from idhazh.ledger import live_snapshot, paths
+from idhazh.ledger.live_snapshot_inputs import LiveSnapshotInputs
 from utilities.publication_identity import git_identity_env, load_publication_identity
 
 #: Checkout root containing `config/` and `state/`.
@@ -142,7 +143,7 @@ def _remote_default_branch(repo_root: Path, remote: str) -> str | None:
     return None
 
 
-def _remote_branch_tip(repo_root: Path, remote: str, branch: str) -> str | None:
+def remote_branch_tip(repo_root: Path, remote: str, branch: str) -> str | None:
     """Return the 40-hex commit SHA of `refs/heads/<branch>` on `remote`, or `None`."""
     ref = f"refs/heads/{branch}"
     output = _git(repo_root, "ls-remote", "--heads", remote, ref).decode("utf-8")
@@ -153,7 +154,7 @@ def _remote_branch_tip(repo_root: Path, remote: str, branch: str) -> str | None:
     return None
 
 
-def _validate_target_branch(repo_root: Path, remote: str, branch: str) -> None:
+def validate_target_branch(repo_root: Path, remote: str, branch: str) -> None:
     """Refuse `main`, full ref prefixes, or any branch matching the remote default branch."""
     if not branch or branch.lower() in _REFUSED_BRANCHES or branch.startswith("refs/"):
         raise RefusedBranchError(
@@ -339,6 +340,7 @@ def publish_live_telemetry(
     branch_override: str | None = None,
     generated_at: datetime | None = None,
     result_file: Path | None = None,
+    confirm_delivery: Callable[[LiveSnapshotInputs, str], None] | None = None,
 ) -> LivePublishResult:
     """Build the live snapshot and force-push a single parentless commit to `live_branch`."""
     started = time.monotonic()
@@ -349,7 +351,7 @@ def publish_live_telemetry(
     target_branch = app_config.ledger.live_branch if branch_override is None else branch_override
     max_tail_days = app_config.ledger.live_max_tail_days
 
-    _validate_target_branch(resolved_root, remote, target_branch)
+    validate_target_branch(resolved_root, remote, target_branch)
 
     instant = datetime.now(UTC) if generated_at is None else generated_at.astimezone(UTC)
     today_date = (
@@ -360,13 +362,6 @@ def publish_live_telemetry(
         else today
     )
     today_str = today_date.isoformat()
-
-    def _emit(outcome: LivePublishResult) -> LivePublishResult:
-        serialized = json.dumps(dataclasses.asdict(outcome), sort_keys=True, separators=(",", ":"))
-        logger.info("%s", serialized)
-        if result_file is not None:
-            atomic_write.write_atomic(result_file, serialized + "\n")
-        return outcome
 
     with tempfile.TemporaryDirectory(prefix="idhazh-live-publish-") as temp_name:
         temp_dir = Path(temp_name)
@@ -379,6 +374,19 @@ def publish_live_telemetry(
             generated_at=instant,
             max_tail_days=max_tail_days,
         )
+
+        def _emit(outcome: LivePublishResult) -> LivePublishResult:
+            serialized = json.dumps(
+                dataclasses.asdict(outcome), sort_keys=True, separators=(",", ":")
+            )
+            logger.info("%s", serialized)
+            if result_file is not None:
+                atomic_write.write_atomic(result_file, serialized + "\n")
+            tip = outcome.commit_sha if outcome.status == "pushed" else outcome.previous_tip
+            if confirm_delivery and snapshot.complete and tip and outcome.status != "dry-run":
+                confirm_delivery(snapshot.inputs, tip)
+            return outcome
+
         ledger_count = len(snapshot.index.ledgers)
         file_count = len(snapshot.files)
         excluded = live_snapshot.SELF_TELEMETRY_LEDGER
@@ -388,7 +396,7 @@ def publish_live_telemetry(
         rows_packed = sum(item.rows for item in non_self_files)
         bytes_packed = sum(item.bytes for item in non_self_files)
 
-        old_tip = _remote_branch_tip(resolved_root, remote, target_branch)
+        old_tip = remote_branch_tip(resolved_root, remote, target_branch)
         if old_tip is not None:
             _fetch_remote_tip(resolved_root, remote, target_branch)
         unchanged, ledgers_changed = _compare_snapshot_against_remote(

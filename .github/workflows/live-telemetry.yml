@@ -31,6 +31,7 @@ permissions:
 
 jobs:
   publish:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -45,25 +46,61 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      - uses: ./.github/actions/publication-runtime
-
       - name: Install Python package
         run: pip install -e .
 
+      - id: inputs
+        name: Identify committed live telemetry inputs
+        if: github.event_name != 'workflow_dispatch'
+        run: python backend/utilities/live_telemetry_delivery.py lookup >> "$GITHUB_OUTPUT"
+
+      - id: delivery
+        name: Check for a confirmed snapshot of these inputs
+        if: steps.inputs.outputs.key != ''
+        uses: actions/cache/restore@v6
+        with:
+          key: ${{ steps.inputs.outputs.key }}
+          path: ${{ runner.temp }}/live-telemetry-delivered
+          lookup-only: true
+
+      - name: Report unchanged inputs
+        if: steps.delivery.outputs.cache-hit == 'true'
+        run: echo "The live snapshot already covers these inputs. No build or run record needed."
+
+      - uses: ./.github/actions/publication-runtime
+        if: steps.delivery.outputs.cache-hit != 'true'
+
       - id: snapshot
         name: Build and publish live telemetry snapshot
+        if: steps.delivery.outputs.cache-hit != 'true'
         run: python backend/utilities/publish_live_telemetry.py --result-file backend/var/live-telemetry-result.json
 
       - id: record
         name: Record live telemetry run
-        if: always()
+        if: always() && steps.delivery.outputs.cache-hit != 'true'
         env:
           LIVE_WORKFLOW_RUN_ID: ${{ github.run_id }}
           LIVE_WORKFLOW_RUN_ATTEMPT: ${{ github.run_attempt }}
           LIVE_TRIGGER_EVENT: ${{ github.event_name }}
           LIVE_PUBLISH_OUTCOME: ${{ steps.snapshot.outcome }}
-        run: python backend/utilities/record_live_telemetry_run.py --result-file backend/var/live-telemetry-result.json
+        run: |
+          python backend/utilities/record_live_telemetry_run.py \
+            --result-file backend/var/live-telemetry-result.json \
+            --emit-record-revisions >> "$GITHUB_OUTPUT"
 
-      - name: Publish the completed run record
+      - id: completed
+        name: Publish the completed run record
         if: always() && steps.record.outcome == 'success'
-        run: python backend/utilities/publish_live_telemetry.py
+        env:
+          LIVE_RECORD_BASE: ${{ steps.record.outputs.record_base }}
+          LIVE_RECORD_COMMIT: ${{ steps.record.outputs.record_commit }}
+        run: |
+          touch "$RUNNER_TEMP/live-telemetry-delivered"
+          python backend/utilities/live_telemetry_delivery.py publish-completed-run >> "$GITHUB_OUTPUT"
+
+      - name: Remember the confirmed snapshot
+        if: steps.completed.outputs.key != ''
+        uses: actions/cache/save@v6
+        with:
+          key: ${{ steps.completed.outputs.key }}
+          path: ${{ runner.temp }}/live-telemetry-delivered
