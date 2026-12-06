@@ -3,14 +3,18 @@ import { randomUUID } from "node:crypto";
 import { appendFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { z } from "zod";
-import { createRootContext, writeTraceContext } from "@idhazh/common-contracts";
+import { createRootContext, HOST_FINGERPRINT_PRODUCER, writeTraceContext } from "@idhazh/common-contracts";
+import { requestFingerprint } from "@idhazh/host-fingerprints/client";
+import { loadConfig as loadFingerprintConfig, loadSettings as loadFingerprintSettings } from "@idhazh/host-fingerprints/config";
+import type { FingerprintResponse } from "@idhazh/host-fingerprints/response";
 import { superviseMachineApiTask } from "@idhazh/host-probes/machine-supervisor";
+import type { PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import { createServerEvidenceSchema } from "@idhazh/serve-pipeline-apis/evidence";
 import { readApiReadiness } from "@idhazh/serve-pipeline-apis/readiness";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { ApiReadySchema, enabledModules } from "@idhazh/serve-pipeline-apis/startup";
 import { superviseApiTask } from "@idhazh/serve-pipeline-apis/supervisor";
-import { RECORD_TASK_PERFORMANCE_PATH } from "@idhazh/task-performance/api";
+import { RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
 import { loadTaskPerformanceSettings, resolveTaskMemory } from "@idhazh/task-performance/config";
 import { startTaskTimer } from "@idhazh/task-performance/timer";
 import {
@@ -28,16 +32,22 @@ import type { RunCanariesResponse } from "../src/run-canaries";
 import { guardrailsFailurePolicy } from "./serve-guardrails-api";
 
 const EvidenceSchema = createServerEvidenceSchema(z.never());
+const STATE_ROOT = "state";
 const PERMITTED_PATHS = [
-  "state/raw/model-guardrails/canary-runs",
-  "state/raw/model-guardrails/canary-verdicts",
-  "state/raw/task-performance",
+  `${STATE_ROOT}/raw/model-guardrails/canary-runs`,
+  `${STATE_ROOT}/raw/model-guardrails/canary-verdicts`,
+  `${STATE_ROOT}/raw/host-fingerprint`,
+  `${STATE_ROOT}/raw/task-performance`,
 ] as const;
 
 type RunnerMode = "run" | "judge";
 
 function resolveMode(argv: readonly string[]): RunnerMode {
   return argv.includes("--mode=judge") ? "judge" : "run";
+}
+
+export function resolveGuardrailsDeliveryPaths(files: readonly PersistedLedgerFile[]): string[] {
+  return files.map(file => `${STATE_ROOT}/${file.path}`);
 }
 
 async function checkShouldRun(root: string, date: string, force: boolean): Promise<boolean> {
@@ -50,7 +60,7 @@ async function checkShouldRun(root: string, date: string, force: boolean): Promi
   }
   const runtime = await loadActiveModelRuntime(config.configRoot, config.modelsFile, config.baseUrl);
   const alreadyRecorded = await hasRecordedFingerprintForDay({
-    stateRoot: join(root, "state"),
+    stateRoot: join(root, STATE_ROOT),
     config,
     runtime,
     date,
@@ -195,21 +205,27 @@ async function main(): Promise<void> {
   const attempt = Number(process.env.GITHUB_RUN_ATTEMPT || "1");
   const gitSha = process.env.GITHUB_SHA || "0".repeat(40);
   const runId = `${date}-${runNumber}`;
+  const runnerJob = process.env.GITHUB_JOB;
+  const execution = { run_id: runId, attempt, pipeline_name: pipelineName, shard: 0, git_sha: gitSha };
+  const writer = { ...execution, task_name: taskName };
   const directory = resolve(process.env.RUNNER_TEMP || join(root, "backend", "var"), `model-guardrails-${mode}`);
   const context = createRootContext();
   const startedAt = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
   const run = { run_id: runNumber, attempt, started_at: startedAt, context };
 
-  const [guardrailsServer, machineServer, taskSettings] = await Promise.all([
+  const settingsPath = join(root, "config", "idhazh.json");
+  const [guardrailsServer, machineServer, taskSettings, fingerprintConfig, fingerprintSettings] = await Promise.all([
     loadHonoSettings(root, "guardrails"),
     loadHonoSettings(root, "machine"),
-    loadTaskPerformanceSettings(join(root, "config", "idhazh.json")),
+    loadTaskPerformanceSettings(settingsPath),
+    loadFingerprintConfig(join(root, "config", "host-fingerprints.json")),
+    loadFingerprintSettings(settingsPath),
   ]);
 
   const failure = guardrailsFailurePolicy();
   const stopTimer = startTaskTimer();
   let apiResult: RunCanariesResponse | JudgeCanariesResponse | undefined;
-  let taskFiles: string[] = [];
+  let machineFiles: PersistedLedgerFile[] = [];
 
   const invokeGuardrailsApi = async (): Promise<RunCanariesResponse | JudgeCanariesResponse> => {
     const nonce = randomUUID();
@@ -226,7 +242,7 @@ async function main(): Promise<void> {
         directory: relative(root, directory).replaceAll("\\", "/"),
         run,
         config_root: "config",
-        state_root: "state",
+        state_root: STATE_ROOT,
       } as Parameters<typeof superviseApiTask>[0]["startup"],
       kind: "TYPESCRIPT_API",
       failure,
@@ -283,7 +299,6 @@ async function main(): Promise<void> {
     });
   };
 
-  let outcome: "success" | "error" = "success";
   await superviseMachineApiTask({
     root,
     startup: {
@@ -291,56 +306,58 @@ async function main(): Promise<void> {
       nonce: randomUUID(),
       server: machineServer,
       directory: relative(root, directory).replaceAll("\\", "/"),
-      state_root: "state",
+      state_root: STATE_ROOT,
       registry_path: "config/ledgers.json",
       run,
       task_performance: {
-        run_id: runId,
-        attempt,
-        pipeline_name: pipelineName,
-        shard: 0,
-        git_sha: gitSha,
+        ...execution,
+        ...(runnerJob === undefined ? {} : { runner_job: runnerJob }),
         accounting_days: [date],
       },
       task_profile_memory_enabled: resolveTaskMemory(process.env.MEMORY_PROFILING, taskSettings),
     },
     request: async (machineOrigin, signal) => {
+      let fingerprint: FingerprintResponse | undefined;
+      let taskFailure: { cause: unknown } | undefined;
       try {
+        fingerprint = await requestFingerprint(machineOrigin, {
+          date,
+          writer: { ...writer, job: runnerJob ?? null, producer: HOST_FINGERPRINT_PRODUCER },
+        }, fingerprintConfig, fingerprintSettings, signal);
         apiResult = await invokeGuardrailsApi();
-      } catch (error) {
-        outcome = "error";
-        throw error;
+      } catch (cause) {
+        taskFailure = { cause };
+        throw cause;
       } finally {
         const elapsed = stopTimer();
-        const perfResponse = await fetch(new URL(RECORD_TASK_PERFORMANCE_PATH, machineOrigin), {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...writeTraceContext(context) },
-          body: JSON.stringify({
-            date,
-            writer: {
-              run_id: runId,
-              attempt,
-              pipeline_name: pipelineName,
-              task_name: taskName,
-              shard: 0,
-              git_sha: gitSha,
-            },
-            measurement: {
-              task_kind: "workflow-task",
-              outcome,
-              started_at: elapsed.started_at,
-              finished_at: elapsed.finished_at,
-              elapsed_ms: elapsed.elapsed_ms,
-            },
-          }),
-          redirect: "error",
-          signal,
-        });
-        if (perfResponse.ok) {
-          const perfJson = await perfResponse.json() as { status: string; files?: { path: string }[] };
-          if (perfJson.status === "written" && Array.isArray(perfJson.files)) {
-            taskFiles = perfJson.files.map(file => file.path);
+        try {
+          const response = await fetch(new URL(RECORD_TASK_PERFORMANCE_PATH, machineOrigin), {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...writeTraceContext(context) },
+            body: JSON.stringify({
+              date,
+              writer,
+              measurement: {
+                task_kind: "workflow-task",
+                outcome: taskFailure === undefined ? "success" : "error",
+                ...elapsed,
+                host_unit_id: fingerprint?.files[0]?.unit_id ?? null,
+              },
+            }),
+            redirect: "error",
+            signal,
+          });
+          if (!response.ok) {
+            await response.body?.cancel();
+            throw new Error(`Task Performance API returned HTTP ${response.status}`);
           }
+          const performance = RecordTaskPerformanceResponseSchema.parse(await response.json());
+          machineFiles = [...(fingerprint?.files ?? []), ...performance.files];
+        } catch (error) {
+          if (taskFailure !== undefined) {
+            throw new AggregateError([taskFailure.cause, error], "Guardrails task and performance recording failed");
+          }
+          throw error;
         }
       }
     },
@@ -358,10 +375,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const pathsToCommit = [
-    ...apiResult.files.map(file => file.path),
-    ...taskFiles,
-  ];
+  const pathsToCommit = resolveGuardrailsDeliveryPaths([...apiResult.files, ...machineFiles]);
   let delivery: unknown = null;
   if (process.env.COMMIT_CANARIES === "true" && pathsToCommit.length > 0) {
     delivery = await deliverOverHttp({

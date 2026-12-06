@@ -17,7 +17,7 @@ nightly with a cross-family council judge.
      - sanitize (`idhazh-sanitizer-3`), render `write-digest-summary.txt`
      - send strict JSON-schema `/completions` to live `llama-server`
      - run Layer 1 checks (sanitizer, schema, reasoning leak, URL/domain leak)
-     - record timing via `machine:8788` (`task-performance`)
+     - capture the runner and record linked task timing via `machine:8788`
      - commit Parquet via `@idhazh/data-delivery` to:
        state/raw/model-guardrails/canary-runs/<YYYY>/<MM>/<DD>/
                     |
@@ -65,8 +65,15 @@ Guardrail #12). When every configured `canary_id` already ran today for the
 active `(model_sha256, prompt_sha256, llama_cpp_build, canary_set_version)`,
 the job exits immediately without restoring model weights. When any of those
 four pins moves, or on a manual dispatch (`FORCE_CANARIES=true`), the job
-runs all 8 canaries, records elapsed time on `machine:8788`, and commits the
-raw Parquet receipts.
+runs all 8 canaries and commits the raw Parquet receipts.
+
+The Digest canary and standalone run and judge tasks use the same machine
+listener. It captures the runner's [host fingerprint](../../reference/host-metrics.md)
+before the batch and records terminal
+[task performance](../../reference/task-performance-api.md) against that
+capture. A disabled fingerprint leaves the timing record unlinked. Completed
+telemetry files travel with the canary output when ledger delivery is enabled.
+The `--check-needed` preflight does not start the listener or write telemetry.
 
 The run and judge POSTs return only after the batch finishes. Their workflow
 client disables Bun's five-minute socket idle timeout for those POSTs only.
