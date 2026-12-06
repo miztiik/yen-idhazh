@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any, Final
 
 import pytest
-from contracts._fixtures import committed_models_raw
+from contracts._fixtures import committed_models_raw, entry_with
 from pydantic import ValidationError
 from support.analysis_service import closed_base_url
 from support.models import a_markers, a_sampling, a_server
@@ -403,15 +403,16 @@ def test_the_output_shape_is_enforced_by_the_decoder() -> None:
 
 def test_the_server_is_started_from_config_not_by_hand() -> None:
     """Four flags are written in code and the rest are the entry's, emitted in order."""
-    from idhazh.contracts.knobs.models import ModelRef
-
     binary = Path("bin/llama-server")
     weights = Path("models/w.gguf")
     flags = {"--ctx-size": 8192, "--metrics": None}
+    model = ModelsConfig.model_validate(
+        entry_with(id="m", file=weights.name, server=flags, companion_files=[]),
+    ).summarizer
     argv = server_argv(
         binary=binary,
         weights=weights,
-        model=ModelRef(id="m", repo="r", file="w.gguf", quantisation="Q4_K_M"),
+        model=model,
         server=flags,
         port=8181,
     )
@@ -462,20 +463,21 @@ def test_server_argv_names_the_port_it_was_given() -> None:
     answer to which port the run uses. The address itself is checked by
     `test_every_route_is_derived_from_the_one_address_a_caller_was_given`.
     """
-    from idhazh.contracts.knobs.models import ModelRef
-
+    model = ModelsConfig.model_validate(
+        entry_with(id="m", file="w.gguf", server=a_server(**{"--metrics": None})),
+    ).summarizer
     argv = server_argv(
         binary=Path("bin/llama-server"),
         weights=Path("models/w.gguf"),
-        model=ModelRef(id="m", repo="r", file="w.gguf", quantisation="Q4_K_M"),
-        server=a_server(**{"--metrics": None}),
+        model=model,
+        server=model.server,
         port=8181,
     )
     elsewhere = server_argv(
         binary=Path("bin/llama-server"),
         weights=Path("models/w.gguf"),
-        model=ModelRef(id="m", repo="r", file="w.gguf", quantisation="Q4_K_M"),
-        server=a_server(**{"--metrics": None}),
+        model=model,
+        server=model.server,
         port=9090,
     )
 

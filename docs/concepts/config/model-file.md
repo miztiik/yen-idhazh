@@ -15,6 +15,13 @@ Everything that is a fact about one set of weights lives in one file of its own:
 
 **The swap is that one line, and so is the revert.** Point `models_file` at another committed file and the run opens another model; point it back and the previous model's settings are still in its file. Before 2026-09-14 a swap was eleven lines edited in place in the file every other knob lives in, and a revert had to reconstruct the previous model's settings out of a diff.
 
+**Retire a preset without deleting it.** Move any live pointers first, then set
+`summarizer.status` to `retired` and stamp the file with the edit's UTC date.
+Omission means `active`, so older presets remain eligible. The shared launch
+code refuses a retired preset before starting a new managed server. It can
+still be read or downloaded; this does not stop a running server or change
+past run records. Set it back to `active` to make it eligible again.
+
 `models_file` is spelled relative to `config/` and its grammar pins it to `config/models/` and to `.json`, because the value is an operator's edit that becomes a path this build opens (`CLAUDE.md` section 2). It is required. A fresh clone reads the committed selection from `config/idhazh.json`; source code selects no model file.
 
 Recorded template checks remain tied to the model that produced their bytes,

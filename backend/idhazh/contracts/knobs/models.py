@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Annotated, Any, ClassVar, Final
+from typing import Annotated, Any, ClassVar, Final, Literal
 
 from pydantic import Field, model_validator
 
@@ -207,6 +207,10 @@ class ModelEntry(ModelRef):
             "refusal when a rule cannot read this model's template."
         ),
     )
+    status: Literal["active", "retired"] = Field(
+        default="active",
+        description="Whether this preset can launch a server. Retired presets remain readable.",
+    )
     thinking_close: str | None = Field(
         default=None,
         min_length=1,
@@ -403,6 +407,11 @@ class ModelsConfig(Contract):
     __schema_stem__: ClassVar[str] = "models-config"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-06",
+            change="Model entries can be retired without deleting their presets.",
+            why="Only server launch is blocked; existing presets default to active.",
+        ),
+        ChangelogEntry(
             version="2026-11-08",
             change="Companion files accept safe relative POSIX paths, preserving subdirectories.",
             why="See docs/concepts/config/model-file.md for companion path compatibility.",
@@ -416,11 +425,6 @@ class ModelsConfig(Contract):
             version="2026-09-23",
             change="The request block becomes `sampling`; the client timeout becomes a field.",
             why="A setting this project does not compute on is passed through, never mapped.",
-        ),
-        ChangelogEntry(
-            version="2026-09-21T06:00",
-            change="The turn block goes; two keys move onto the entry and a run still reads.",
-            why="The markers are the model's own template, so the server reads them off it.",
         ),
         ChangelogEntry(
             version="2026-09-21",
