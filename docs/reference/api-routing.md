@@ -248,6 +248,23 @@ methods return HTTP 405 with `Allow`. Canary inputs live in
 live in `config/hono-server.json`. See
 [model-guardrails-canaries.md](../architecture/summarize/model-guardrails-canaries.md).
 
+## Current corpus family
+
+The native scratch-only corpus service (`services/harvest-corpus`) uses
+`/api/2026-12-06` on the isolated `corpus` listener. Constants live in
+`services/harvest-corpus/src/create-corpus-app.ts`.
+
+Table I - Corpus operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| I1 | POST | `/api/2026-12-06/harvest-corpus` | Prepare one startup-owned article batch in scratch; no Git writer. |
+| I2 | GET | `/api/2026-12-06/get-corpus-health` | Read process and admission state. |
+| I3 | GET | `/api/2026-12-06/get-corpus-schema` | Read generated native request and result schemas. |
+
+Exact paths, 405 method refusals, one-work-request admission and
+the dedicated bounds are described in [harvest-corpus-api.md](harvest-corpus-api.md).
+
 ## Upstream native-protocol exception
 
 The existing llama-server owns `/v1/chat/completions`, `/completions`,

@@ -1,0 +1,27 @@
+{
+  "name": "@idhazh/harvest-corpus",
+  "version": "2026.12.06",
+  "private": true,
+  "type": "module",
+  "description": "Prepare a bounded fresh article corpus in isolated scratch space. Hono hosts native operations, Zod validates contracts and shared hosting owns process lifetime; no published-site bytes.",
+  "exports": {
+    "./contracts": "./src/declare-corpus-contracts.ts",
+    "./app": "./src/create-corpus-app.ts",
+    "./config": "./src/load-corpus-settings.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test --timeout 30000",
+    "harvest": "bun src/run-corpus-task.ts"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
+    "hono": "^4.10.0",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.3"
+  }
+}

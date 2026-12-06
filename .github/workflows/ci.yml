@@ -76,6 +76,9 @@ jobs:
       - name: Install Top stories API for Python tests
         run: bun install --frozen-lockfile --cwd services/top-stories
 
+      - name: Install corpus API for Python contract checks
+        run: bun install --frozen-lockfile --cwd services/harvest-corpus
+
       - name: Python checks and tests
         run: |
           pip install -e ".[dev]"
@@ -91,6 +94,7 @@ jobs:
             services/model-guardrails
             services/summary-generator
             services/top-stories
+            services/harvest-corpus
             tools/summary-generator-caller
             packages/feed-probe
           )

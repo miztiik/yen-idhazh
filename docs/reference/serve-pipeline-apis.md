@@ -1,9 +1,9 @@
 # Serve pipeline APIs
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-06
 
 Which independently owned local servers serve planning, machine measurements,
-output delivery and assembly selection?
+output delivery, assembly selection and scratch corpus harvesting?
 `services/serve-pipeline-apis` hosts a native-built application through one
 local HTTP server per task. The native API packages assemble their existing
 Hono handlers; shared hosting supplies the Bun listener and its lifetime.
@@ -22,7 +22,7 @@ Table A - Listener settings
 
 | Id | Field | Default and meaning |
 | --- | --- | --- |
-| A1 | `version` | `2026-12-05`; the current committed listener-map contract. The former flat address is refused. |
+| A1 | `version` | `2026-12-06`; the current exhaustive listener-map contract. Previous maps without `corpus` are refused. |
 | A2 | `listeners.<group>.hostname` | `127.0.0.1`; only this loopback address and `::1` are accepted. |
 | A3 | `listeners.planning.port` | `8787`; retains the planning address. An occupied port fails startup without adopting or stopping its listener. |
 | A4 | `listeners.machine.port` | `8788`; separates machine operations from the former planning listener. |
@@ -33,6 +33,7 @@ Table A - Listener settings
 | A9 | `supervision.readiness_timeout_ms` | The existing 30000 milliseconds; startup and owned-child readiness must finish within this wait. |
 | A10 | `supervision.shutdown_timeout_ms` | The existing 10000 milliseconds; allows graceful application and worker cleanup before forced exit. |
 | A11 | `supervision.forced_exit_timeout_ms` | The existing 5000 milliseconds; bounds confirmation after killing only the spawned child. |
+| A12 | `listeners.corpus.port` | `8792`; isolates scratch-only article harvesting without enabling production calls. |
 
 The native loader requires an explicit group and validates the exhaustive map
 before selecting its address. Missing or unknown groups and duplicate
@@ -54,7 +55,8 @@ workflow address. No new collector, endpoint-specific process or proxy is added.
 The feed package's `scripts/serve-feed-apis.ts` receives planning or delivery
 startup; the probe package's `src/api/serve-machine-apis.ts` receives machine
 startup; the Top stories package's `src/serve-top-stories-api.ts` receives
-assembly startup. Each native entry validates its complete private packet and builds
+assembly startup; `services/harvest-corpus/src/serve-corpus-api.ts` receives
+corpus startup. Each native entry validates its complete private packet and builds
 the application under the shared child lifetime. The caller selects the
 trusted entry and fixed group before startup, not through an API request.
 There is no shared native entry or request-selected import.
@@ -80,6 +82,7 @@ Table B - Route groups
 | B3 | `delivery` | The existing private safe-persist handler only; no collection inputs or planner batches are loaded. |
 | B4 | `assembly` | Native Top stories selection and its read-only health check only; no planner, machine or delivery handlers are mounted. |
 | B5 | `guardrails` | Native model-guardrails canary execution (`services/model-guardrails`) and its read-only health check only. |
+| B6 | `corpus` | Native [scratch-only harvesting](harvest-corpus-api.md), read-only health and generated schemas; no planner, model or Git writer. |
 
 Each application forwards its current native JSON; it adds
 no identity aliases or response wrapper. The existing

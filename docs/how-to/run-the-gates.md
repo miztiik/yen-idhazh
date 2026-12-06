@@ -521,6 +521,25 @@ native lifecycle and diagnostic safety.
 
 ### Independent TypeScript packages and services
 
+For the scratch-only corpus harvester, inspect the shared changed-test
+selection from `frontend/`, then run its native intake, rolling-window and
+route checks together. The real Article and persisted-format bindings use
+the named backend contract test; no production digest or writer is dispatched:
+
+```powershell
+bun install --frozen-lockfile --cwd .\services\harvest-corpus
+bun run --cwd .\services\harvest-corpus check
+bun run --cwd .\services\harvest-corpus test .\test\corpus-window.test.ts .\test\corpus-api.test.ts
+bun run --cwd .\services\serve-pipeline-apis check
+bun run --cwd .\services\serve-pipeline-apis test .\test\listener-settings.test.ts .\test\check-api-dependencies.test.ts
+.\.venv\Scripts\python.exe -m pytest -n 0 backend/tests/contracts/test_corpus_typescript_bindings.py
+```
+
+CI installs the harvester before backend binding checks and runs its
+native suite with the normal selected Bun gate. The
+[API reference](../reference/harvest-corpus-api.md) owns formats, bounds,
+scratch evidence and the still-separate production cutover.
+
 Maintainer ruling, 2026-10-21: remaining feed-planner development and tests do not
 invoke Python or introduce Python tests/helpers. Its isolated workflow does
 not install Python packages. Existing repository-wide backend gates remain

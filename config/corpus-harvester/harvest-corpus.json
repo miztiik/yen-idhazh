@@ -1,0 +1,17 @@
+{
+  "version": "2026-12-06",
+  "capacity_rows": 5000,
+  "monthly_refresh_percent": 10,
+  "max_items_per_run": 100,
+  "max_request_bytes": 4096,
+  "body_read_timeout_ms": 5000,
+  "max_article_bytes": 16777216,
+  "max_input_bytes": 134217728,
+  "max_part_bytes": 33554432,
+  "max_snapshot_bytes": 268435456,
+  "operation_timeout_ms": 45000,
+  "logging": {
+    "level": "INFO",
+    "max_event_bytes": 8192
+  }
+}
