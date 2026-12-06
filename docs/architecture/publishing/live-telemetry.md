@@ -1,6 +1,6 @@
 # Live telemetry snapshots
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-06
 
 How uncompacted intraday ledger rows reach the Data explorer and eligible
 Console panels before daily compaction runs, without duplicating packed days.
@@ -133,15 +133,27 @@ validated by `LedgerConfig` (`backend/idhazh/contracts/knobs/ledger.py`):
 
 ## Design rationale
 
-**Publish completed operation records without a recursive workflow trigger.**
-Pages records its result after deployment, so its completion must refresh the
-live snapshot rather than wait for an unrelated producer or the hourly fallback.
-Live telemetry records its own first publish result and then publishes that
-record in one final pass. This repeats the bounded snapshot build, but avoids a
-new writer or a self-triggering workflow chain. The final pass records nothing,
-and live-branch pushes still use the default token, so the sequence terminates.
-Without comparing run records, a content-unchanged run could leave its own
-Operations panel stale indefinitely. Open Console pages keep their read session
+**A completion says when to look; committed inputs say whether anything changed.**
+Producer completions are timely signals to read `main` after the writers have
+had a chance to land their results. A failed producer can leave diagnostics,
+and compaction can end a day's live coverage without adding raw rows. Pages
+records outcomes even when deployment is skipped, fails, or is cancelled.
+Refreshing after Pages completes makes those outcomes visible to Operations
+without waiting for an unrelated producer. Workflow success and deployment
+success are not substitutes for checking what was committed.
+
+The hourly check reconciles the UTC day boundary, missed completion signals,
+and input changes that have no producer signal. Manual dispatch lets an
+operator reconcile on demand. Path-filtered push triggers are not a
+substitute: the producers' default-token commits do not start push workflows.
+The current no-change check saves a push, not a build. A check before the
+build would need evidence that the live branch already covers the same raw
+inputs, compaction watermarks, and UTC window.
+
+**Publish the run record without a recursive trigger.** Live telemetry records
+its first publish result, then makes a final pass to include that record even
+if no content ledger changed. The final pass writes no run record, and neither
+pass starts another workflow. Open Console pages keep their read session
 until **Refresh telemetry** is used; publishing does not push updates to a tab.
 
 **Settled daily Parquet on a single-commit orphan branch avoids main-branch bloat and browser fan-out.**
