@@ -1,14 +1,9 @@
-"""Does one article's model call fit the context window?
+"""How much context does each Digest model request need?
 
-**One call reads the article and writes the summary and, when source readings are
-available, the answer about a chart.** The window has to hold that request whole: the
-instructions and the article, and then the longest reply
-the model file lets it write. The check runs before the call is sent, because
-`--no-context-shift` means a decode that runs into the wall stops on an ordinary HTTP 200,
-`recovered_completion` salvages the summary, and the item publishes with no picture and
-`window_exhausted` recorded beside it. That is the seatbelt working for one item; a whole
-shard reading that way is a window nobody sized. Refusing an article up front is still the
-better answer, because the whole decode is paid for before that reason can be written.
+The summary request reserves the answer before allocating room for reasoning.
+The chart request extends the summary prompt and must fit separately. Check
+before decoding: an overlong summary request loses the item, while an
+overlong chart request only loses the picture.
 
 **The prompt term is an estimate, and it is built to sit above the real prompt.**
 The readings in `idhazh.measured` were taken on the longest prompt this
@@ -27,7 +22,7 @@ without the addendum still gets its summary.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 
 from idhazh.contracts.article import Article
 from idhazh.extract import TOKENS_PER_WORD
@@ -39,6 +34,16 @@ from idhazh.measured import (
 
 _SCAFFOLD_TOKENS: Final = int(DIGEST_PROMPT_SCAFFOLD_TOKENS.value)
 _BODY_TOKENS_A_WORD: Final = DIGEST_PROMPT_BODY_TOKENS_A_WORD.value
+
+# The pinned sampler may finish a UTF-8 character before forcing the closing
+# marker. A character needs at most three continuation bytes; allow one more
+# position for the runtime's end-of-generation token.
+_REASONING_BOUNDARY_TOKENS: Final = 3 + 1
+
+
+class SummaryReplyBudget(NamedTuple):
+    max_tokens: int
+    reasoning_budget_tokens: int | None = None
 
 
 def response_tokens(request: Mapping[str, object]) -> int:
@@ -96,6 +101,26 @@ def call_tokens(
     rather than a bound. The seatbelt behind it is `recovered_completion`.
     """
     return prompt_tokens(article_tokens, addendum_bytes=addendum_bytes) + response_limit(sampling)
+
+
+def summary_reply_budget(
+    article_tokens: int,
+    *,
+    server: Mapping[str, Any],
+    sampling: Mapping[str, Any],
+    thinking_close: str | None,
+) -> SummaryReplyBudget | None:
+    """Reserve the old answer limit first; only reasoning can shrink to fit."""
+    answer = response_limit(sampling)
+    available = window(server) - prompt_tokens(article_tokens)
+    if thinking_close is None:
+        return SummaryReplyBudget(answer) if answer <= available else None
+    closing = len(thinking_close.encode("utf-8")) + _REASONING_BOUNDARY_TOKENS
+    remaining = available - answer - closing
+    if remaining < 0:
+        return None
+    reasoning = min(remaining, answer) if "max_tokens" in sampling else remaining
+    return SummaryReplyBudget(answer + closing + reasoning, reasoning)
 
 
 def fits_the_window(

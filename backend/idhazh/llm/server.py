@@ -203,8 +203,8 @@ class TurnMarkers:
     #: rendering, so it is never empty on the case that reads it.
     system_joiner: str
     #: What closes this model's reasoning block, and the whole declaration that
-    #: reasoning is wanted. `None` is one schema-constrained span and no
-    #: reasoning; a string is two spans on one slot.
+    #: reasoning is wanted. Rendered completions use it as a stop marker;
+    #: chat lets the runtime close reasoning from its own template.
     thinking_close: str | None
     #: The template variable that turns this model's reasoning on and off, sent
     #: as the one key of `chat_template_kwargs`. `None` is a template that reads
@@ -240,7 +240,7 @@ class TurnMarkers:
 
     @property
     def thinks(self) -> bool:
-        """Whether a call on these markers is decoded as two spans."""
+        """Whether these markers request reasoning."""
         return self.thinking_close is not None
 
     def opening(self) -> str:
@@ -525,6 +525,8 @@ def request_payload(
     sampling: Mapping[str, Any],
     markers: TurnMarkers,
     schema_name: str = "summary",
+    cache_prompt: bool | None = None,
+    reasoning_budget_tokens: int | None = None,
 ) -> dict[str, Any]:
     """The request body, with the output shape enforced by the decoder.
 
@@ -537,18 +539,10 @@ def request_payload(
     this signature would be a project constant sent to every model, which is
     what this argument replaced.
 
-    **This route decodes one span and the runtime owns the split.** The prompt
-    is rendered by the model's own template, so a caller cannot stop the decode
-    at a marker and restart it under a grammar. The digest's own path renders
-    its bytes and gets the two spans separately (`thinking_span`,
-    `answer_span`).
-
-    The configured `max_tokens` limits the whole reply, including reasoning.
-    An omitted limit uses `DEFAULT_MAX_TOKENS`. Reaching the limit remains
-    a truncated reply, not a completed document.
-
-    The one caller outside the tests is the summary evaluator's generation step
-    (`tools/summary-eval`), which sends this body to the chat route.
+    The runtime renders the template and enforces the schema after reasoning.
+    `max_tokens` limits the whole reply. Callers that reserve answer space can
+    set a smaller `reasoning_budget_tokens`, so the runtime closes reasoning
+    without using the rest of the reply budget to think.
     """
     payload: dict[str, Any] = {
         "model": model_id,
@@ -564,6 +558,13 @@ def request_payload(
     }
     if kwargs := markers.template_kwargs():
         payload["chat_template_kwargs"] = kwargs
+    if cache_prompt is not None:
+        payload["cache_prompt"] = cache_prompt
+    if reasoning_budget_tokens is not None:
+        payload["reasoning_budget_tokens"] = reasoning_budget_tokens
+        # The caller reserves room for the closing marker, not a server-wide
+        # message inserted before it.
+        payload["reasoning_budget_message"] = ""
     return with_sampling(
         payload, {"max_tokens": DEFAULT_MAX_TOKENS, **sampling}, CHAT_DISABLERS
     )

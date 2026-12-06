@@ -1,7 +1,7 @@
-"""How does one article become a summary and a picture, in one call?
+"""How does one article become a summary and an optional picture?
 
-The model reads the item once. The same reply carries the summary first, then
-its chart choice when source readings are available.
+One chat request writes the summary. A separate request plans the chart when
+source readings are available.
 """
 
 
@@ -471,7 +471,7 @@ def summarize_one_item(
     render_root: Path | None = None,
     published_marks: Mapping[VisualType, Sequence[int]] | None = None,
 ) -> _ItemResult:
-    """One article read once by the model, summarized and drawn - in one call.
+    """Summarize one article, then ask for a chart if the evidence supports one.
 
     **The table the call is built over comes from the patterns and from the
     service.** `mentions` are the labelled spans the text-analysis service found
@@ -482,8 +482,9 @@ def summarize_one_item(
     publishes.
 
     **An article the call cannot hold is refused before it is sent.**
-    `dag.fits_the_window` sizes the prompt and the model file's response limit
-    against `n_ctx`, and an article over it lands as `FailureCode.CONTEXT_EXCEEDED`.
+    `dag.summary_reply_budget` reserves the answer against `n_ctx` before
+    assigning any room for reasoning. An article over the window still lands as
+    `FailureCode.CONTEXT_EXCEEDED`.
     Admitting it would cost the picture rather than the item: `--no-context-shift`
     means the decode stops at the wall on an ordinary HTTP 200,
     `recovered_completion` salvages the summary, and the item publishes with
@@ -508,9 +509,7 @@ def summarize_one_item(
     kept = recorder if recorder is not None else _silent_recorder()
     model = settings.models.summarizer
     model_id = model.id
-    # The call renders its own prompt bytes, so it goes to the completions
-    # route and never to the chat one - which accepts `response_format` and
-    # ignores it, losing the only control that survives an injection.
+    # Only chart planning still sends an explicitly rendered continuation.
     rendered_endpoint = completion_url(endpoint)
     timeout = request_timeout_seconds(model)
     markers = derive_turn_markers(endpoint, entry=model, timeout=timeout)
@@ -547,26 +546,26 @@ def summarize_one_item(
                 article, config=settings.app.elements, mentions=mentions
             )
             visuals = settings.app.visuals
-            if not dag.fits_the_window(article, model.server, sampling=model.sampling):
+            budget = dag.summary_reply_budget(
+                article.token_count,
+                server=model.server,
+                sampling=model.sampling,
+                thinking_close=markers.thinking_close,
+            )
+            if budget is None:
                 LOG.warning(
                     "the call would not fit the window id=%s tokens=%s",
                     article.item_id,
                     article.token_count,
                 )
                 return failed(FailureCode.CONTEXT_EXCEEDED)
-            request = calls.build_summary_request(
-                article,
-                (),
-                model_id=model_id,
-                server=model.server,
-                sampling=model.sampling,
+            request, rendered = calls.build_digest_summary_request(
+                article.title or "(untitled)",
+                article.text or "",
+                settings=settings,
                 markers=markers,
-                prompt_config=settings.app.summarize,
-                prompt_files=settings.app.prompt_files,
-                config_dir=settings.config_dir,
-                taxonomy=settings.taxonomy,
+                budget=budget,
             )
-            rendered = str(request["prompt"])
             digest = text_digest(rendered)
             span.set(telemetry.AttrKey.PROMPT_DIGEST, digest)
             span.set(telemetry.AttrKey.PROMPT_CHARS, len(rendered))
@@ -577,8 +576,9 @@ def summarize_one_item(
             request,
             article,
             model_id=model_id,
-            endpoint=rendered_endpoint,
-            timeout=timeout,
+            endpoint=endpoint,
+            # Thinking and answering used to get one configured timeout each.
+            timeout=timeout * 2 if markers.thinks else timeout,
             prompt_digest=digest,
             run_id=run_id,
             trace=trace,

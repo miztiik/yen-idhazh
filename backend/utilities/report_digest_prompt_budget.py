@@ -13,7 +13,7 @@ from urllib.request import Request
 from idhazh import config
 from idhazh.classify import calls
 from idhazh.classify.chart_candidates import candidate_block
-from idhazh.classify.dag import response_tokens
+from idhazh.classify.dag import response_tokens, summary_reply_budget
 from idhazh.classify.plan_visual_request import chart_capabilities
 from idhazh.contracts.knobs.models import ModelEntry
 from idhazh.llm.server import (
@@ -55,15 +55,13 @@ def report_call_budget(
     variant: str,
     request: Mapping[str, object],
     *,
+    prompt: str,
     model: ModelEntry,
     endpoint: str,
     context_window: int,
     nominal_article_tokens: int,
 ) -> None:
     """Count one rendered request against its receiving model, without decoding it."""
-    prompt = request.get("prompt")
-    if not isinstance(prompt, str) or not prompt:
-        raise ValueError("the diagnostic needs a rendered completion prompt")
     reply_limit = response_tokens(request)
     input_tokens = _tokenized_prompt_length(
         prompt, endpoint=endpoint, timeout=request_timeout_seconds(model)
@@ -90,31 +88,42 @@ def report_digest_budgets(settings: config.Settings) -> None:
     if type(context_window) is not int or context_window < 1:
         raise ProbeRefusedError("the server did not report its slot context window")
     markers = derive_turn_markers(endpoint, entry=model, timeout=timeout)
-    enabled_forms = chart_capabilities(app.visuals)
-    for forms in ((), enabled_forms) if enabled_forms else ((),):
-        taxonomy = None if forms else settings.taxonomy
+    budget = summary_reply_budget(
+        0, server=model.server, sampling=model.sampling, thinking_close=markers.thinking_close,
+    )
+    if budget is None:
+        raise ProbeRefusedError("the Digest summary answer does not fit even without an article")
+    summary = calls.build_digest_summary_request(
+        "", "", settings=settings, markers=markers, budget=budget,
+    )
+    report_call_budget(
+        "summary_only",
+        summary.body,
+        prompt=summary.rendered_prompt,
+        model=model,
+        endpoint=endpoint,
+        context_window=context_window,
+        nominal_article_tokens=app.extract.truncation_cap_tokens,
+    )
+    if forms := chart_capabilities(app.visuals):
         request = completion_payload(
             model_id=model.id,
             system=calls.summary_system_prompt(
                 app.summarize,
                 forms=forms,
-                taxonomy=taxonomy,
                 prompt_files=app.prompt_files,
                 config_dir=settings.config_dir,
             ),
-            user=calls.summary_user_turn("", "") + (candidate_block(()) if forms else ""),
-            output_schema=(
-                calls.summarize_and_plan_schema(forms=forms)
-                if forms
-                else calls.summary_turn_schema(taxonomy=taxonomy)
-            ),
+            user=calls.summary_user_turn("", "") + candidate_block(()),
+            output_schema=calls.summarize_and_plan_schema(forms=forms),
             server=model.server,
             sampling=model.sampling,
             markers=markers,
         )
         report_call_budget(
-            "summary_and_chart" if forms else "summary_only",
+            "summary_and_chart",
             request,
+            prompt=str(request["prompt"]),
             model=model,
             endpoint=endpoint,
             context_window=context_window,

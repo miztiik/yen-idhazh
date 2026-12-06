@@ -212,14 +212,10 @@ class ModelEntry(ModelRef):
         min_length=1,
         description=(
             "What this model writes to close its reasoning block, and the whole of the "
-            "declaration that reasoning is wanted. Not null means a call is decoded as "
-            "two spans - one unconstrained span that stops here, then the "
-            "schema-constrained answer on the same slot. Null means one "
-            "schema-constrained span and no reasoning, which is where the incumbent "
-            "sits. It is declared rather than derived because a generation prompt never "
-            "contains it: it is what the model writes, not what the template writes. A "
-            "wrong one means the span never stops and the item lands model_timed_out, "
-            "loudly and one item at a time."
+            "declaration that reasoning is wanted. Rendered completions stop their "
+            "first span here; Digest summary chat uses the runtime's template to close "
+            "reasoning within one request. It is declared rather than derived because "
+            "a generation prompt never contains the closing marker."
         ),
     )
     thinking_kwarg: str | None = Field(
@@ -285,13 +281,7 @@ class ModelEntry(ModelRef):
 
     @property
     def thinks(self) -> bool:
-        """Whether a call on these weights is decoded as two spans.
-
-        One question with one answer, read off the marker that makes the second
-        span possible. There is no flag beside it: a flag and a marker are two
-        places to disagree, and the disagreement renders a prompt the grammar
-        still accepts.
-        """
+        """Whether to ask for reasoning, read off the declared closing marker."""
         return self.thinking_close is not None
 
     @model_validator(mode="after")

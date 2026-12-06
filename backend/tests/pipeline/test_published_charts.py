@@ -10,7 +10,7 @@ import pytest
 from gardener._garden import an_origin, git, quiet_git
 from pytest import MonkeyPatch
 from support.paths import CONFIG_DIR, read_text
-from support.server import RecordedEndpoint
+from support.server import RecordedEndpoint, render_chat_request
 from test_classify import a_reply, named, reading
 
 from idhazh import assemble, completed_writes, config, ledger, run_context
@@ -229,7 +229,7 @@ def test_later_duplicate_selected_as_negative_survives_fresh_publisher_handoff(
     assert signed.derived.source_unit is None and signed.derived.unit_table_version is None
     assert positive.value == "30"
     assert server.served == 2
-    assert "ev2" not in server.sent[0]["prompt"]
+    assert "ev2" not in render_chat_request(server.sent[0])
     assert "ev2" in server.sent[1]["json_schema"]["$defs"]["QuantityEvidenceId"]["enum"]
 
     publisher = tmp_path / "publisher"

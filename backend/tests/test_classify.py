@@ -25,9 +25,9 @@ from support.prompts import (
     mentions_of,
     sentences_of,
 )
-from support.server import RecordedEndpoint
+from support.server import RecordedEndpoint, render_chat_request
 
-from idhazh import config, summarize
+from idhazh import assemble, capture, config, summarize
 from idhazh.ask_text_analysis import Sentence
 from idhazh.classify import dag
 from idhazh.classify.calls import (
@@ -38,6 +38,7 @@ from idhazh.classify.calls import (
     split_turn1_classification,
     summarize_and_plan_schema,
     summary_system_prompt,
+    summary_turn_schema,
     summary_user_turn,
 )
 from idhazh.classify.chart_candidates import candidate_block, chart_candidates, evidence_forms
@@ -64,6 +65,7 @@ from idhazh.llm.server import (
 from idhazh.render.chart import compile_chart
 from idhazh.sanitize import FENCE_CLOSE, FENCE_OPEN
 from idhazh.stages.summarize_one_item import _shape_cells, summarize_one_item
+from idhazh.telemetry.record import Flags, ItemRecorder
 from idhazh.visual_validator import validate_plan
 
 VISUALS = config.load(CONFIG_DIR).app.visuals
@@ -662,13 +664,14 @@ class TestTheChartInstructionsAreOptional:
         result, server = self.read_with_room(article_ok, tmp_path, WIND_TEXT, WIND_NAMES, room)
 
         assert result.summary.status is SummaryStatus.OK
-        assert "Available chart types:" not in server.sent[0]["prompt"]
-        assert "Source evidence (" not in server.sent[0]["prompt"]
+        prompt = render_chat_request(server.sent[0])
+        assert "Available chart types:" not in prompt
+        assert "Source evidence (" not in prompt
         assert server.served == (2 if chart_asked else 1)
         if chart_asked:
             assert "Available chart types:" in server.sent[1]["prompt"]
-            assert server.sent[1]["prompt"].startswith(server.sent[0]["prompt"])
-        assert summary_user_turn("", WIND_TEXT).split("The item:\n", 1)[1] in server.sent[0]["prompt"]
+            assert server.sent[1]["prompt"].startswith(prompt)
+        assert summary_user_turn("", WIND_TEXT).split("The item:\n", 1)[1] in prompt
         assert ("the chart instructions would not fit the window" in caplog.text) is not chart_asked
         if not chart_asked:
             assert result.decision is not None
@@ -706,8 +709,9 @@ class TestTheChartInstructionsAreOptional:
 
         assert result.summary.status is SummaryStatus.OK
         assert server.served == 1
-        assert "Available chart types:" not in server.sent[0]["prompt"]
-        assert "Source evidence (" not in server.sent[0]["prompt"]
+        prompt = render_chat_request(server.sent[0])
+        assert "Available chart types:" not in prompt
+        assert "Source evidence (" not in prompt
 
 
 @pytest.mark.parametrize(
@@ -1217,7 +1221,7 @@ def test_model_may_decline_ambiguous_time_categories_or_incomparable_prices(
             sentences=sentences_of(text), endpoint=server.endpoint, render_root=tmp_path,
         )
     assert server.served == 2
-    assert "visual" not in server.sent[0]["json_schema"]["properties"]
+    assert "visual" not in server.sent[0]["response_format"]["json_schema"]["schema"]["properties"]
     assert "visual" in server.sent[1]["json_schema"]["properties"]
     assert result.summary.status is SummaryStatus.OK
     assert result.decision is not None
@@ -1258,13 +1262,16 @@ def test_two_turn_split_isolates_turn1_from_evidence_ids_and_reuses_prefix_in_tu
             recorder=recorder,
             render_root=tmp_path,
         )
-    assert server.served == 2
+    assert server.paths == ["/v1/chat/completions", "/completions"]
     turn1, turn2 = server.sent[0], server.sent[1]
-    assert "Source evidence (" not in turn1["prompt"]
-    assert "ev1:" not in turn1["prompt"]
-    assert list(turn1["json_schema"]["properties"]) == ["title", "summary", "classification"]
-    assert turn2["prompt"].startswith(turn1["prompt"] + turn1_text)
-    assert turn2["cache_prompt"] is True
+    prompt = render_chat_request(turn1)
+    assert "Source evidence (" not in prompt
+    assert "ev1:" not in prompt
+    constraint = turn1["response_format"]["json_schema"]
+    assert constraint["strict"] is True
+    assert constraint["schema"] == summary_turn_schema(taxonomy=config.load(CONFIG_DIR).taxonomy)
+    assert turn2["prompt"].startswith(prompt + turn1_text)
+    assert turn1["cache_prompt"] is turn2["cache_prompt"] is True
     assert "ev1:" in turn2["prompt"]
     assert list(turn2["json_schema"]["properties"]) == ["visual", "model_reason"]
     assert result.summary.status is SummaryStatus.OK
@@ -1501,8 +1508,8 @@ def test_missing_sentence_analysis_intentionally_requests_summary_only(
             endpoint=server.endpoint, render_root=tmp_path,
         )
     assert server.served == 1
-    assert "visual" not in server.sent[0]["json_schema"]["properties"]
-    assert "Source evidence (" not in server.sent[0]["prompt"]
+    assert "visual" not in server.sent[0]["response_format"]["json_schema"]["schema"]["properties"]
+    assert "Source evidence (" not in render_chat_request(server.sent[0])
     assert result.summary.status is SummaryStatus.OK
     assert result.decision is not None
     assert result.decision.none_reason is NoneReason.NOT_REACHABLE
@@ -1559,3 +1566,77 @@ def test_slope_requires_enough_quantities_for_two_paired_changes(
     if offered:
         assert fields["slope"]["start_date"] == {"$ref": "#/$defs/DateEvidenceId"}
         assert fields["slope"]["end_date"] == {"$ref": "#/$defs/DateEvidenceId"}
+
+
+def test_digest_thinks_and_answers_in_one_request_without_saving_thought(
+    article_ok: Article, tmp_path: Path,
+) -> None:
+    settings = config.load(CONFIG_DIR)
+    entry = settings.models.summarizer
+    markers = a_markers(
+        thinking_close="</think>", thinking_kwarg="reasoning",
+    )
+    thinking = entry.model_copy(update={
+        "thinking_close": markers.thinking_close,
+        "thinking_kwarg": markers.thinking_kwarg,
+    })
+    settings = dataclasses.replace(
+        settings, models=settings.models.model_copy(update={"summarizer": thinking}),
+    )
+    thought = "Private reasoning, not text for the reader."
+    answer = a_summary_reply()
+    body = json.dumps({
+        "choices": [{
+            "finish_reason": "stop",
+            "message": {"content": answer, "reasoning_content": thought},
+        }],
+        "usage": {"prompt_tokens": 500, "completion_tokens": 8000},
+    }).encode()
+    recorder = ItemRecorder(
+        run_id="2026-11-25-1", flags=Flags(capture_replies=True), now=assemble.utc_now,
+        log=logging.getLogger("idhazh"),
+    )
+    with RecordedEndpoint(200, body, markers=markers) as server:
+        result = summarize_one_item(
+            article_ok, settings, date="2026-11-25", endpoint=server.endpoint,
+            recorder=recorder, capture_root=tmp_path,
+        )
+
+    assert server.paths == ["/v1/chat/completions"]
+    request, = server.sent
+    assert request["chat_template_kwargs"]["reasoning"] is True
+    assert request["reasoning_budget_tokens"] == response_limit(thinking.sampling)
+    assert request["max_tokens"] - request["reasoning_budget_tokens"] > response_limit(
+        thinking.sampling
+    )
+    assert result.summary.status is SummaryStatus.OK
+    assert result.summary.article_kind == "report"
+    assert result.summary.output_tokens == 8000
+    assert thought not in result.summary.to_json()
+    saved_reply = capture.path_for(tmp_path, article_ok.item_id, "summary")
+    assert json.loads(read_text(saved_reply))["reply"] == answer
+
+
+def test_digest_reduces_reasoning_before_sacrificing_the_answer() -> None:
+    article_tokens = 1000
+    answer = 500
+    prompt = dag.prompt_tokens(article_tokens)
+    marker = "</think>"
+
+    def fit(room: int, *, thinking_close: str | None = marker) -> dag.SummaryReplyBudget | None:
+        return dag.summary_reply_budget(
+            article_tokens, server={"--ctx-size": prompt + room},
+            sampling={"max_tokens": answer}, thinking_close=thinking_close,
+        )
+
+    quiet = fit(answer, thinking_close=None)
+    assert quiet == dag.SummaryReplyBudget(answer)
+    assert fit(answer) is None  # A thinking request needs room for its closing marker too.
+    tight = fit(answer + 20)
+    assert tight is not None and tight.reasoning_budget_tokens is not None
+    assert tight.max_tokens == answer + 20
+    assert 0 < tight.reasoning_budget_tokens < 20 - len(marker)
+    assert tight.max_tokens - tight.reasoning_budget_tokens >= answer + len(marker)
+    ample = fit(answer * 3)
+    assert ample is not None and ample.reasoning_budget_tokens == answer
+    assert ample.max_tokens - ample.reasoning_budget_tokens >= answer + len(marker)
