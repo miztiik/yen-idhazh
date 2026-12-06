@@ -1,10 +1,1 @@
-{
-  "version": "2026-12-06",
-  "rows": 0,
-  "parts": [],
-  "rotation_month": null,
-  "month_capacity_rows": null,
-  "month_refresh_percent": null,
-  "opening_rows_remaining": 0,
-  "evicted_keys_this_month": []
-}
+{"version":"2026-12-06","rows":59,"parts":[{"sha256":"f097e527cd4562c0cb5fe97c5847e2af22be6d8413daf5ef4c2cd9c17c331fa3","rows":59,"bytes":220880}],"rotation_month":"2026-12","month_capacity_rows":5000,"month_refresh_percent":10,"opening_rows_remaining":0,"evicted_keys_this_month":[]}
