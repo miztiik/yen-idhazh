@@ -165,8 +165,11 @@ and does not choose the raw folder.
 Pausing the writer does not pause packing or erase its history. The public
 index ceiling is 2,200 gzip-5 bytes per index, matching the task-performance
 ceiling; registering consent does not create data or a second public writer.
-The harvester currently produces only private preparation evidence. No digest
-staging authority or active receipt producer is enabled here.
+Scheduled and manually started Digest assemble publication files only its
+independently verified attempt receipt through the optional corpus group.
+Native preparation alone grants no mandatory ledger staging authority; a valid
+digest can publish without a corpus update. See
+[publication policy](../publishing/committing.md#the-caller-owns-recovery-policy).
 
 ### The rule a judge ledger follows
 
