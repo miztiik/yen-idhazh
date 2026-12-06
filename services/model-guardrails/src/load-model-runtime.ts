@@ -58,6 +58,7 @@ export type ModelTransport = (
   payload: Record<string, unknown>,
   timeoutMs: number,
   signal?: AbortSignal,
+  captureRequest?: (body: string) => Promise<void>,
 ) => Promise<Record<string, unknown>>;
 
 export async function loadActiveModelRuntime(
@@ -65,7 +66,10 @@ export async function loadActiveModelRuntime(
   modelsFile: string,
   baseUrl: string,
 ): Promise<ActiveModelRuntime> {
-  const raw = await readFile(join(configRoot, modelsFile), "utf8");
+  return parseActiveModelRuntime(await readFile(join(configRoot, modelsFile), "utf8"), modelsFile, baseUrl);
+}
+
+export function parseActiveModelRuntime(raw: string, modelsFile: string, baseUrl: string): ActiveModelRuntime {
   const { summarizer } = GuardrailsModelFileSchema.parse(JSON.parse(raw));
   if (summarizer.declared_for !== summarizer.sha256) {
     throw new Error(`Model settings in ${modelsFile} are not declared for sha256 ${summarizer.sha256}`);
@@ -105,15 +109,22 @@ export async function defaultModelTransport(
   payload: Record<string, unknown>,
   timeoutMs: number,
   signal?: AbortSignal,
+  captureRequest?: (body: string) => Promise<void>,
 ): Promise<Record<string, unknown>> {
   assertNoAmbientProxy();
   const combined = signal
     ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
     : AbortSignal.timeout(timeoutMs);
+  const body = JSON.stringify(payload);
+  if (captureRequest) {
+    combined.throwIfAborted();
+    await captureRequest(body);
+    combined.throwIfAborted();
+  }
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body,
     redirect: "error",
     // Model requests have their own config timeout (15-22.1 min); disable Bun's 5-min idle cutoff.
     timeout: false,
