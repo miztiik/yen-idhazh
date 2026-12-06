@@ -1,6 +1,6 @@
 # Model guardrails closed-loop canaries
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-06
 
 How yen-idhazh tests the live summarizer model, system prompt, and text
 sanitizer against polluted inputs once per UTC day and grades their outputs
@@ -67,6 +67,11 @@ the job exits immediately without restoring model weights. When any of those
 four pins moves, or on a manual dispatch (`FORCE_CANARIES=true`), the job
 runs all 8 canaries, records elapsed time on `machine:8788`, and commits the
 raw Parquet receipts.
+
+The run and judge POSTs return only after the batch finishes. Their workflow
+client disables Bun's five-minute socket idle timeout for those POSTs only.
+Supervisor cancellation, per-model-call limits, and the workflow job deadline
+remain in force. Health, timing, and delivery requests keep their usual limits.
 
 Layer 1 enforces deterministic controls before and after each completion:
 1. Sanitizer pre-check verifies `must_not_survive` strings disappeared and

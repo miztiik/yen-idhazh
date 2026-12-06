@@ -270,8 +270,10 @@ async function main(): Promise<void> {
           headers: { "Content-Type": "application/json", ...writeTraceContext(context) },
           body: JSON.stringify(payload),
           redirect: "error",
+          // A batch can be quiet for over five minutes; keep supervisor cancellation instead.
+          timeout: false,
           signal,
-        });
+        } satisfies RequestInit & { timeout: false; signal: AbortSignal });
         const body = await response.json() as RunCanariesResponse | JudgeCanariesResponse;
         if (response.status !== 200) {
           throw failure.create("GUARDRAILS_RUN_FAILED", `Guardrails API returned HTTP ${response.status}`);
