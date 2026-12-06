@@ -17,6 +17,7 @@
     "./machine-telemetry": "./src/api/run-machine-telemetry.ts",
     "./recording-task": "./src/api/run-recording-task.ts",
     "./machine-evidence": "./src/api/create-machine-server-evidence.ts",
+    "./render-server-evidence": "./src/api/render-server-evidence.ts",
     "./machine-diagnostics": "./src/api/read-machine-api-diagnostic.ts"
   },
   "description": "Independent Linux CPU and memory sampling. Machine composition adds fingerprint and task recording commands on the same local listener. Hono, Zod and shared contracts support the native tools only; no browser bundle.",

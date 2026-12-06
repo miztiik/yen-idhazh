@@ -9,7 +9,11 @@ import type { TaskPerformanceExecution } from "@idhazh/task-performance/config";
 import { loadConfig } from "../config";
 import { superviseMachineApiTask } from "./supervise-machine-api-task";
 
-type RecordingScope = { execution: TaskPerformanceExecution; memoryEnabled: boolean };
+type RecordingScope = {
+  execution: TaskPerformanceExecution;
+  memoryEnabled: boolean;
+  retainServerEvidence?: (directory: string, run: { run_id: string; attempt: number }) => Promise<void>;
+};
 type OwnedRecording = {
   origin: string; stateRoot: string; timeoutMs: number; maxResponseBytes: number; signal: AbortSignal;
 };
@@ -32,6 +36,10 @@ export async function withMachineRecording<T>(input: {
   const privateDir = await mkdtemp(join(root, "backend", "var", "machine-task-"));
   const directory = relative(root, privateDir).replaceAll("\\", "/");
   const stateRoot = `${directory}/state`;
+  const run = {
+    run_id: env.GITHUB_RUN_ID ?? task_performance.run_id, attempt: task_performance.attempt,
+    started_at: new Date().toISOString(), context: createRootContext(),
+  };
   let request: Promise<T> | undefined;
   try {
     return await superviseMachineApiTask({
@@ -39,10 +47,7 @@ export async function withMachineRecording<T>(input: {
       startup: {
         group: "machine", nonce: randomUUID(), server, directory, state_root: stateRoot, task_performance,
         task_profile_memory_enabled: input.scope.memoryEnabled,
-        run: {
-          run_id: env.GITHUB_RUN_ID ?? task_performance.run_id, attempt: task_performance.attempt,
-          started_at: new Date().toISOString(), context: createRootContext(),
-        },
+        run,
       },
       request: (origin, signal) => request = input.request({
         origin, signal, stateRoot,
@@ -53,6 +58,8 @@ export async function withMachineRecording<T>(input: {
   } finally {
     // A listener can exit while its caller is still using the private state.
     if (request !== undefined) await Promise.allSettled([request]);
+    try { await input.scope.retainServerEvidence?.(directory, run); }
+    catch (error) { warn("could not retain the server observation", error); }
     try { await rm(privateDir, { recursive: true }); }
     catch (error) { warn("private state cleanup failed", error); }
   }

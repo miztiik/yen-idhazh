@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-06
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -192,17 +192,19 @@ places, never messages, paths, source lines or notes.
 
 ### What a person reads on the collecting job's page
 
-The collector appends one Markdown summary to `GITHUB_STEP_SUMMARY`. It leads
-with the final exit code, label and publication result, then groups the work by
-judge. Each judge has one table with one row per UTC date for prepare, judging
-job counts and settle; its validated unit reports sit in a folded details
-block. The judge names and dates come from the event-backed selection, so
-adding another judge needs no summary formatter edit and keeps the page
-readable. Each planned judging cell still appears when it sends nothing, each
-judge has one folded log group, and a failed unit gets an error annotation
-outside that group. The summary contains only validated identities, closed
-words, counts, dates and fixed sentences. It never repeats an article, a
-verdict or an exception message.
+The Bun finalizer appends one Markdown summary to `GITHUB_STEP_SUMMARY` after
+the collector exits. The collector still validates, settles and publishes once
+with its original exit behavior. Only that command runs without the Actions
+summary destination. A reporting error is visible but cannot change the
+collector's exit or the files it publishes.
+
+The report leads with the collector's terminal code and publication result
+when the event agrees with the workflow step outcome. It groups selected work
+by judge and UTC date, with folded shard details and error annotations outside
+each judge's log group. No work, no report, an invalid report, refusal, a
+deadline stop, failure and cancellation mean different things. An upstream
+cancellation does not identify which shard stopped. A paused trial is
+download-only. The report never copies an article, verdict or exception message.
 
 `COUNCIL_EVENT_FILE` makes the shared event writer append declared events to a
 transient JSON-lines file, even when the configured log level hides progress.
@@ -212,10 +214,21 @@ The planner writes
 `backend/var/council/outgoing/planner/events/planner.jsonl`.
 Each judging cell writes
 `backend/var/council/outgoing/shard-<judge>-<date>-<shard>/events/<judge>/<date>/<shard>.jsonl`.
-These files ride the corresponding always-uploaded bundles. A worker never
-re-uploads incoming planner events. The collector reads only the expected
-matrix-named files and one planner event file, not an archive or directory
-census. They are not committed and no later run uses them.
+The collecting job's own stream stays at
+`backend/var/council/outgoing/collector/events/collector.jsonl`.
+
+The planner and shard upload steps bind their exact report bytes to run,
+attempt, revision and producing job or cell before uploading their existing
+bundles. The event lines alone cannot identify an attempt; absent proof is
+unavailable, and foreign proof or changed bytes are rejected. Receipt files
+under `reporting/` affect only presentation, not the collector's artifact
+admission or publication. Neither reader searches a directory for evidence.
+
+The report verifies native hardware and task receipts against their expected
+writers. An owned machine listener can retain its validated server observation
+before cleanup; the renderer shares the Planner's presentation but does not
+retain raw logs or infer readiness or task profiles from Parquet readings.
+Unobserved readings remain unavailable. These files are not committed.
 
 ### Declared bundles keep transport outside canonical scratch
 
