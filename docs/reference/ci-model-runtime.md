@@ -1,6 +1,6 @@
 # The model on a runner
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-06
 
 How a job gets the inference runtime and the weights, and how it proves it got
 the ones it asked for. Every value here is exact: a pin, a cache key, a digest,
@@ -288,11 +288,11 @@ rule in plain words, and the offending value. Never the regex.
 
 ## One function builds the server command, and one variable says the port
 
-`digest.yml`, `llm-council.yml` and `idhazh-pipeline-tests.yaml` each stand up
-a `llama-server`, and none of them writes a flag. Every one imports `server_argv`
-from `backend/idhazh/llm/server.py`, which renders the whole command from
-`config/idhazh.json`. A contract test holds that from both sides: exactly one
-Python file spells those flags, and no command in any workflow spells one.
+Digest, Council and pipeline tests build the native server command through
+`server_argv` in `backend/idhazh/llm/server.py`. It takes the validated entry
+from the selected preset and applies the [preset retirement rule](../concepts/config/model-file.md)
+before returning a command. The asset reader and inference clients do not
+make that decision. Workflows select a preset rather than spelling its flags.
 
 These workflows reach the server through `.github/actions/model-server`, which
 carries the whole block - cache, fetch, digest check, start, health probe - so
