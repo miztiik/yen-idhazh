@@ -96,6 +96,7 @@ jobs:
             services/summary-generator
             services/top-stories
             services/harvest-corpus
+            tools/article-illustrator
             tools/council-caller
             tools/summary-generator-caller
             packages/feed-probe

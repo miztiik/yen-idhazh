@@ -521,6 +521,18 @@ native lifecycle and diagnostic safety.
 
 ### Independent TypeScript packages and services
 
+For changes to the article illustrator or its prompt profiles, run:
+
+```powershell
+bun run --cwd .\tools\article-illustrator check
+bun run --cwd .\tools\article-illustrator test
+```
+
+The CI suite validates selection, paired request inputs, workflow
+handoffs and the offline report without downloading model assets. The
+[manually dispatched workflow](compare-digest-illustrations.md#run-on-hosted-workers)
+measures both pinned models on separate workers.
+
 For the scratch-only corpus harvester, inspect the shared changed-test
 selection from `frontend/`, then run its native intake, rolling-window and
 route checks together. The real Article and persisted-format bindings use

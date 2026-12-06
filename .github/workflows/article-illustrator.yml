@@ -1,0 +1,137 @@
+name: Article illustrator
+
+on:
+  workflow_dispatch:
+    inputs:
+      digest_date:
+        description: UTC edition (YYYY-MM-DD). Blank tries today then yesterday.
+        type: string
+      count:
+        description: Number of stories to sample, unless item IDs are given.
+        type: string
+      item_ids:
+        description: Optional comma-separated item IDs, in comparison order.
+        type: string
+      min_summary_words:
+        description: Minimum source-summary words for automatic sampling.
+        type: string
+      prompt:
+        description: Illustration profile from config/article-illustrator. Blank uses the configured default.
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      worker_timeout_minutes: ${{ steps.prepare.outputs.worker_timeout_minutes }}
+      handoff_retention_days: ${{ steps.prepare.outputs.handoff_retention_days }}
+      report_retention_days: ${{ steps.prepare.outputs.report_retention_days }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            config/article-illustrator
+            tools/article-illustrator
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.13'
+      - run: bun install --frozen-lockfile --cwd tools/article-illustrator
+      - name: Freeze digest selection and shared inputs
+        id: prepare
+        env:
+          ILLUSTRATOR_DATE: ${{ inputs.digest_date }}
+          ILLUSTRATOR_COUNT: ${{ inputs.count }}
+          ILLUSTRATOR_ITEM_IDS: ${{ inputs.item_ids }}
+          ILLUSTRATOR_MIN_WORDS: ${{ inputs.min_summary_words }}
+          ILLUSTRATOR_PROMPT: ${{ inputs.prompt }}
+        run: bun run tools/article-illustrator/run-workflow.ts prepare
+      - uses: actions/upload-artifact@v7
+        with:
+          name: article-illustrator-batch-${{ github.run_attempt }}
+          path: backend/var/article-illustrator/handoff/batch.json
+          if-no-files-found: error
+          retention-days: ${{ steps.prepare.outputs.handoff_retention_days }}
+
+  render:
+    name: Render ${{ matrix.model }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    timeout-minutes: ${{ fromJSON(needs.prepare.outputs.worker_timeout_minutes) }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        model: [A1, A3]
+    steps:
+      - name: Install CPU runtime requirements
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends ca-certificates curl git libgomp1 unzip
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            config/article-illustrator
+            tools/article-illustrator
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.13'
+      - run: bun install --frozen-lockfile --cwd tools/article-illustrator
+      - uses: actions/download-artifact@v8
+        with:
+          name: article-illustrator-batch-${{ github.run_attempt }}
+          path: backend/var/article-illustrator/handoff
+      - name: Generate images with the assigned model
+        env:
+          MODEL_SLOT: ${{ matrix.model }}
+        run: bun run tools/article-illustrator/run-workflow.ts render "$MODEL_SLOT"
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: article-illustrator-worker-${{ github.run_attempt }}-${{ matrix.model }}
+          path: backend/var/article-illustrator/handoff/workers/${{ matrix.model }}.json
+          if-no-files-found: warn
+          retention-days: ${{ needs.prepare.outputs.handoff_retention_days }}
+
+  report:
+    needs: [prepare, render]
+    if: ${{ always() && needs.prepare.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            config/article-illustrator
+            tools/article-illustrator
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.13'
+      - run: bun install --frozen-lockfile --cwd tools/article-illustrator
+      - uses: actions/download-artifact@v8
+        with:
+          name: article-illustrator-batch-${{ github.run_attempt }}
+          path: backend/var/article-illustrator/handoff
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: article-illustrator-worker-${{ github.run_attempt }}-*
+          path: backend/var/article-illustrator/handoff/workers
+          merge-multiple: true
+      - name: Assemble the review
+        id: report
+        run: bun run tools/article-illustrator/run-workflow.ts report
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && steps.report.outputs.path != '' }}
+        with:
+          name: article-illustrator-report-${{ github.run_id }}-a${{ github.run_attempt }}
+          path: ${{ steps.report.outputs.path }}
+          if-no-files-found: error
+          retention-days: ${{ needs.prepare.outputs.report_retention_days }}
