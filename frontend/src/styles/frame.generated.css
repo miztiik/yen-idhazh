@@ -295,6 +295,10 @@
 	--chart-run-share: #daebff;
 	--chart-run-warning: #e5b77f;
 	--chart-parked-wait: #f3a579;
+	--chart-hardware-read: #54cf83;
+	--chart-hardware-written: #ff7eb6;
+	--chart-timing-faster: #64cc88;
+	--chart-timing-slower: #e0523a;
 	--chart-context-used: #54cf83;
 	--chart-context-room: #ff9a48;
 	--chart-context-limit: #fa6f7a;
@@ -425,6 +429,10 @@
 	--chart-run-share: #193b66;
 	--chart-run-warning: #c48349;
 	--chart-parked-wait: #a64f2a;
+	--chart-hardware-read: #23804a;
+	--chart-hardware-written: #9f1853;
+	--chart-timing-faster: #25864e;
+	--chart-timing-slower: #e0523a;
 	--chart-context-used: #23804a;
 	--chart-context-room: #c6530a;
 	--chart-context-limit: #c33442;

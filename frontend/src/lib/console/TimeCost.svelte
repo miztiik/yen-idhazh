@@ -1,52 +1,84 @@
 <script lang="ts">
+	/** Compare daily writing or checking time with the typical day in the same word band. */
+	import TimingBubbles from '../charts/d3/TimingBubbles.svelte';
+	import { timingBubbles } from '../charts/d3/timingBubbles';
+	import { ruleDeclaration, ruleEvents, type ModelRule } from '../charts/d3/model-rule';
+	import { daysInWindow } from '../charts/viewport';
+	import { factsOf } from '../charts/readout';
+	import { dayMonth } from '../format';
+	import { formatNumber } from '../number-format';
+	import { useNumberFormat } from '../number-format-context';
+	import type { ChartConfig } from '../server/config';
 	import type { Row, SliceResult, LedgerReach } from '../data/ledger';
 	import type { Range } from './queries/window';
-	import type { ChartConfig } from '../server/config';
-	import type { ModelRule } from '../charts/d3/model-rule';
-	import TimeHistogram from '../components/TimeHistogram.svelte';
-	import TimingHeatmap from './TimingHeatmap.svelte';
-	import { cost } from './model/cost';
-	import { grouped as formatGrouped } from '../charts/series';
-	import { useNumberFormat } from '../number-format-context';
-	import { formatNumber } from '../number-format';
-	import { nameSpan } from './span-words';
+	import { timingByWordBand } from './timing-by-word-band';
 
-	let { id, rows, range, chart, rule, minimum, cuts, answer }: {
+	let { id, rows, range, chart, minimum, cuts, rule, answer }: {
 		id: 'write-cost' | 'score-cost'; rows: readonly Row[]; range: Range; chart: ChartConfig;
-		rule: ModelRule; minimum: number; cuts?: readonly number[];
+		minimum: number; cuts?: readonly number[]; rule: ModelRule;
 		answer?: SliceResult | LedgerReach | 'pending';
 	} = $props();
 	const numberFormat = useNumberFormat();
-	const grouped = (value: number) => formatGrouped(value, numberFormat);
-	const times = $derived(cost(rows.filter(({ date }) =>
-		typeof date === 'string' && date >= range.from && date <= range.to),
-		id === 'write-cost' ? 'summarize_ms' : 'score_ms'));
+	const dates = $derived(daysInWindow({ start: range.from, end: range.to }));
+	const today = new Date(Date.now()).toISOString().slice(0, 10);
+	const unreliable = $derived.by(() => {
+		if (answer === undefined || answer === 'pending' || !('rows' in answer)) return undefined;
+		return new Set(dates.filter((date) =>
+			(answer.coverage?.issues.some(({ from, to }) => date >= from && date <= to) ?? false) ||
+			('lostDays' in answer && answer.lostDays.includes(date)) ||
+			('setAside' in answer && Object.keys(answer.setAside).some((period) => date.startsWith(period)))));
+	});
+	const write = $derived(id === 'write-cost');
+	const result = $derived(timingByWordBand(rows, dates, write ? 'write' : 'check',
+		{ minSamples: minimum, cuts, today, unreliableDays: unreliable }));
+	const statistic = $derived(write ? 'P90' : 'Median');
+	const subject = $derived(write ? 'Article words' : 'Summary words');
+	const measure = $derived(write ? 'Writing' : 'HHEM faithfulness check');
+	const name = $derived(`${id}-bubbles`);
+	const events = $derived(ruleEvents(rule, dates).lines);
+	const declaration = $derived(ruleDeclaration(rule));
+	const number = (value: number) => formatNumber(value, numberFormat, { si: false });
+	const quantity = (value: number) => formatNumber(value, numberFormat, { exact: true, si: false });
+	const seconds = (ms: number) => `${number(ms / 1000)} s`;
+	const difference = (change: number) => change === 0 ? '0%' : `${change > 0 ? '+' : '-'}${number(Math.abs(change) * 100)}%`;
+	const drawing = $derived(result.measured === 0 ? null : timingBubbles(
+		dates.map((date, index) => ({ date, label: dayMonth(date), settingsChange: (events[index]?.length ?? 0) > 0 })),
+		result.bands.map(({ low, high, cells, reference, referenceDays }) => {
+			const label = high === null ? `${quantity(low)}+` : `${quantity(low)}-${quantity(high)}`;
+			return { label, cells: cells.map((cell, index) => ({
+				measured: cell.primary !== null, change: cell.change,
+				facts: factsOf(`${cell.date} UTC, ${label} ${subject.toLowerCase()}`, [
+					{ label: `${statistic} time`, value: cell.primary, format: seconds },
+					...(!write ? [{ label: 'P95 time', value: cell.p95, format: seconds }] : []),
+					{ label: 'Timed readings', value: quantity(cell.count) },
+					{ label: 'Band reference', value: reference === null ? null : `${seconds(reference)} over ${quantity(referenceDays)} days` },
+					{ label: 'Difference', value: cell.primary === null ? null : cell.change !== null ? difference(cell.change)
+						: cell.partial ? 'Incomplete day' : cell.count < minimum ? `Fewer than ${quantity(minimum)} readings` : 'No comparison day' },
+					...(events[index] ?? [])
+				], 'Not measured')
+			})) };
+		}),
+		result.extent
+	));
 </script>
 
-<TimingHeatmap {id} {rows} {range} {chart} {rule} {minimum} {cuts} {answer} />
-<details>
-<summary>Distribution in this window</summary>
-<p data-lede class="lede">{times.times === null ? 'not measured' : formatNumber(times.times.median / 1000, numberFormat, { si: false })} median seconds</p>
-<p data-comparison="each time band's count against the share done by then">Each time band's count against the share done by then.</p>
-{#if times.times !== null}
-	<figure data-eval-panel={id} data-chart={id}>
-		<TimeHistogram times={times.times} name={id === 'write-cost' ? 'write-times' : 'score-cost'}
-			subject={id === 'write-cost' ? 'seconds to write one summary' : 'seconds to check one summary'}
-			verb={id === 'write-cost' ? 'written' : 'checked'} noRuleReason="One distribution pools the window, so a setting change has no date on this axis."
-			width={chart.width_px} height={chart.height_px} readoutMaxShare={chart.readout_max_share} />
-	</figure>
-{:else}<p data-model-rule="no" data-model-rule-name={id} data-model-rule-none="One distribution pools the window, so a setting change has no date on this axis." data-readout-none="No measured clock readings were available.">No positive clock reading was recorded in this window.</p>{/if}
-<p data-write-times={id === 'write-cost' ? 'readout' : undefined} data-score-cost={id === 'score-cost' ? 'readout' : undefined}>
-	{times.times === null ? 'No measured summaries' : `${grouped(times.times.n)} summaries`} in {nameSpan(range.days)}.
-	Median <span data-score-cost={id === 'score-cost' ? 'median' : undefined}>{times.times === null ? 'not measured' : Math.round(times.times.median / 1000) === 0 ? '<1 s' : `${Math.round(times.times.median / 1000)} s`}</span>;
-	95th <span data-score-cost={id === 'score-cost' ? 'p95' : undefined}>{times.times === null ? 'not measured' : Math.round(times.times.p95 / 1000) === 0 ? '<1 s' : `${Math.round(times.times.p95 / 1000)} s`}</span>.
-	{times.untimed} rows had no measured clock.
-	{#if id === 'score-cost'}The checker runs after the model has finished; this clock is not part of the model's writing time.{/if}
-</p>
-</details>
+{#if drawing !== null}
+	<div class="timing" data-model-rule-name={name} data-model-rule={declaration.value} data-model-rule-none={declaration.none}>
+		<p data-lede>{measure}: daily {write ? 'P90' : 'median'} seconds by {subject.toLowerCase()}</p>
+		<p data-comparison="each day against the typical day in the same word band">
+			Larger bubbles show a bigger change from the typical day in that word band.
+			{#if write}Word bands use the selected window's quartiles and stay fixed across its dates.{/if}
+		</p>
+		{#key drawing}
+			<TimingBubbles {drawing} {name} label={`${measure} ${statistic.toLowerCase()} time by ${subject.toLowerCase()} and UTC day`}
+				maxShare={chart.readout_max_share} />
+		{/key}
+		{#if 'changes' in rule && rule.note !== null}<p>{rule.note}</p>{/if}
+	</div>
+{:else}
+	<p>No timed rows recorded both a word count and a measurement time in this window.</p>
+{/if}
 
 <style>
-	.lede { font-size: var(--text-xl); line-height: var(--leading-xl); font-weight: var(--console-value-weight); }
-	details { margin-block: var(--space-3); }
-	summary { cursor: pointer; }
+	.timing [data-lede] { font-size: var(--console-body-size); line-height: var(--console-body-leading); }
 </style>
