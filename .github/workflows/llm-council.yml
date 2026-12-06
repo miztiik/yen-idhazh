@@ -43,6 +43,9 @@ concurrency:
   group: llm-council
   cancel-in-progress: false
 
+env:
+  COUNCIL_RETAIN_REPORT_EVIDENCE: 'true'
+
 jobs:
   job_bounds:
     permissions:
@@ -102,6 +105,13 @@ jobs:
             unset IDHAZH_MACHINE_API_ORIGIN IDHAZH_MACHINE_API_STATE_ROOT
           fi
           exec "${command[@]}" >> "$GITHUB_OUTPUT"
+
+      - name: Bind the bounds runner observation to this attempt
+        if: always() && steps.machine_caller.outcome == 'success'
+        continue-on-error: true
+        env:
+          COUNCIL_RUN_ID: ${{ steps.identity.outputs.run_id }}
+        run: bun run --no-install tools/council-caller/src/seal-council-report.ts
 
       - if: always()
         uses: actions/upload-artifact@v7
@@ -250,6 +260,16 @@ jobs:
           python3 backend/utilities/council_matrix.py \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
+      - name: Install the report sealer when the machine caller was unavailable
+        if: always() && steps.machine_caller.outcome != 'success' && steps.plan.outcome != 'skipped'
+        continue-on-error: true
+        run: bun install --frozen-lockfile --cwd tools/council-caller
+
+      - name: Bind planner evidence to this attempt
+        if: always()
+        continue-on-error: true
+        run: bun run --no-install tools/council-caller/src/seal-council-report.ts
+
       # Only declared prepared files, manifests, platform records and planner
       # events leave this job. Incoming bytes never share canonical scratch.
       - if: always()
@@ -272,6 +292,7 @@ jobs:
       COUNCIL_DATE: ${{ matrix.date }}
       COUNCIL_SHARD: ${{ matrix.shard }}
       COUNCIL_SHARDS: ${{ matrix.shards }}
+      COUNCIL_RUNS_MODEL: ${{ matrix.runs_model }}
       COUNCIL_EVENT_FILE: backend/var/council/outgoing/shard-${{ matrix.tenant }}-${{ matrix.date }}-${{ matrix.shard }}/events/${{ matrix.tenant }}/${{ matrix.date }}/${{ matrix.shard }}.jsonl
     permissions:
       contents: read
@@ -374,6 +395,11 @@ jobs:
             python backend/utilities/council_machine.py judge --phase judge --run-id "$COUNCIL_RUN_ID" -- \
             bun run --no-install tools/council-caller/src/run-council-shard.ts
 
+      - name: Bind this shard's evidence to its cell and attempt
+        if: always()
+        continue-on-error: true
+        run: bun run --no-install tools/council-caller/src/seal-council-report.ts
+
       # The unit commits nothing, and an artifact is the only way its rows get
       # across. Every checkout here names no ref, so each job is pinned to the
       # commit the run was triggered at: a row pushed at 22:40 is invisible to
@@ -472,13 +498,15 @@ jobs:
       # One job looping the dates rather than one job a date. Two jobs of one
       # run pushing `main` would race each other, and the workflow-level
       # `concurrency` group does not serialise jobs inside a run.
-      - name: Settle and publish every completed tenant output
+      - id: collector
+        name: Settle and publish every completed tenant output
         if: always()
         env:
           COUNCIL_COMMIT: ${{ github.sha }}
           COUNCIL_UNITS_RESULT: ${{ needs.judge.result }}
           COUNCIL_PLANNING_RESULT: ${{ needs.draw.result }}
           COUNCIL_MATRIX: ${{ needs.draw.outputs.matrix }}
+          COUNCIL_EVENT_FILE: backend/var/council/outgoing/collector/events/collector.jsonl
           MACHINE_CALLER: ${{ steps.machine_caller.outcome }}
         run: |
           set -euo pipefail
@@ -492,8 +520,39 @@ jobs:
           else
             unset IDHAZH_MACHINE_API_ORIGIN IDHAZH_MACHINE_API_STATE_ROOT
           fi
+          if [[ ! -e "$COUNCIL_EVENT_FILE" && ! -L "$COUNCIL_EVENT_FILE" ]]; then
+            printf 'event_file_owned=true\n' >> "$GITHUB_OUTPUT" \
+              || echo '::warning title=Council reporting::Could not record ownership of the collector event file'
+          else
+            unset COUNCIL_EVENT_FILE
+            echo '::warning title=Council reporting::Collector event file already exists and will not be used'
+          fi
+          unset GITHUB_STEP_SUMMARY
           exec "${command[@]}"
 
+      - uses: oven-sh/setup-bun@v2
+        if: always() && steps.machine_caller.outcome != 'success'
+        continue-on-error: true
+        with:
+          bun-version: '1.3.13'
+
+      - name: Install the report reader when the machine caller was unavailable
+        if: always() && steps.machine_caller.outcome != 'success'
+        continue-on-error: true
+        run: bun install --frozen-lockfile --cwd tools/council-caller
+
+      - name: Write the Council report from saved evidence
+        if: always()
+        continue-on-error: true
+        env:
+          COUNCIL_PLANNED_DATE: ${{ needs.draw.outputs.date }}
+          COUNCIL_MATRIX: ${{ needs.draw.outputs.matrix }}
+          COUNCIL_UNITS_RESULT: ${{ needs.judge.result }}
+          COUNCIL_PLANNING_RESULT: ${{ needs.draw.result }}
+          COUNCIL_COLLECTOR_OUTCOME: ${{ steps.collector.outcome }}
+          COUNCIL_COLLECTOR_EXIT: ${{ steps.collector.outputs.exit_code }}
+          COUNCIL_COLLECTOR_FILE_OWNED: ${{ steps.collector.outputs.event_file_owned }}
+        run: bun run --no-install tools/council-caller/src/write-council-report.ts
 
       # Settlement writes paused judges' trial state after the unit downloads.
       # Keep it, and active publication receipts, even when collection fails.

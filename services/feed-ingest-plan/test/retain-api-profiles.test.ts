@@ -79,6 +79,9 @@ test("shutdown-only native profile data survives manager cleanup and the owned p
     ).json());
     expect(retained.reported_profiles).toEqual([profile]);
     const report = renderServerEvidence([evidence]);
+    expect(report).toContain("## Table L - API servers");
+    expect(report).toContain("## Table M - Captured task measurements");
+    expect(report).toContain(`| ${evidence.startup_ms!.toFixed(0)} ms |`);
     expect(report).toContain("Interrupted");
     expect(report).toContain(profile.traceId);
     expect(report).toContain(profile.spanId);

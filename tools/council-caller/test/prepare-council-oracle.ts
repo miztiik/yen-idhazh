@@ -11,6 +11,9 @@ import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts
 import type { CouncilCell } from "@idhazh/model-guardrails/prepared-contracts";
 import { councilShardSlots, measureBytes } from "@idhazh/model-guardrails/prepared-files";
 import { loadGuardrailsConfig } from "@idhazh/model-guardrails/canaries";
+import { collectorEventFile } from "../src/council-report-slots";
+import { runCouncilMachineTask } from "../src/run-council-machine-task";
+import { sealCouncilReport } from "../src/seal-council-report";
 
 export const ROOT = resolve(import.meta.dir, "../../..");
 export const DAY = "2026-12-05";
@@ -72,6 +75,7 @@ async function putFile(root: string, path: string, bytes: string | Uint8Array) {
 
 export async function prepareOracle(input: {
   scratch: string; archive: string; mode: "active" | "paused" | "mixed" | "mixed-trial"; shards?: number;
+  empty?: boolean; reporting?: boolean;
 }) {
   const { mode } = input;
   const trial = mode === "paused" || mode === "mixed-trial";
@@ -126,7 +130,7 @@ export async function prepareOracle(input: {
     }),
     row(`${DAY}-4103`, "summarized"),
   ];
-  const seed = await persistLedger({
+  const seed = input.empty ? undefined : await persistLedger({
     ledger: "canary-runs", rowContract: CanaryRunRowContract, rows,
     outputRoot: join(root, "state"), registryEntry: config.canaryRunsRegistration,
     ledgerSettings: config.ledgerSettings, period: { tier: "raw", covers: DAY },
@@ -135,10 +139,12 @@ export async function prepareOracle(input: {
       task_name: "run-model-canaries", shard: 0, producer: "fixture.canary_runs", git_sha: "a".repeat(40),
     },
   });
-  if (seed.status !== "written") throw new Error("Oracle seed was not written");
   git(root, "init", "-q", "--initial-branch=main");
-  git(root, "add", "--", ...seed.files.map(file => `state/${file.path}`));
-  git(root, "commit", "-qm", "Seed local Council inputs");
+  if (seed !== undefined) {
+    if (seed.status !== "written") throw new Error("Oracle seed was not written");
+    git(root, "add", "--", ...seed.files.map(file => `state/${file.path}`));
+  }
+  git(root, "commit", "--allow-empty", "-qm", "Seed local Council inputs");
   git(root, "init", "-q", "--bare", "--initial-branch=main", origin);
   git(root, "remote", "add", "origin", origin);
   git(root, "push", "-q", "origin", "main");
@@ -150,17 +156,18 @@ export async function prepareOracle(input: {
   };
   const python = (args: string[], overrides: NodeJS.ProcessEnv = {}, expected = 0) =>
     command(root, { ...env, ...overrides }, ["python", ...args], expected);
+  const base = "backend/var/council";
+  const plannerEvent = `${base}/outgoing/planner/events/planner.jsonl`;
   const draft = python([
     "-m", "idhazh.council.night_plan", "--run-id", RUN, "--commit", sha, "--mode", "manual", "--dispatched", DAY,
     "--judges", JSON.stringify(mode.startsWith("mixed") ? [GUARDRAILS_JUDGE_ID, CONTENT] : [GUARDRAILS_JUDGE_ID]),
-  ]);
+  ], input.reporting ? { COUNCIL_EVENT_FILE: plannerEvent } : {});
   const selection = output(draft.stdout, "selection");
-  const base = "backend/var/council";
-  const plannerEvent = `${base}/outgoing/planner/events/planner.jsonl`;
   const prepareEnv = { COUNCIL_SELECTION: selection, COUNCIL_EVENT_FILE: plannerEvent };
   python(["-m", "idhazh", "council-prepare", "--run-id", RUN, "--commit", sha], prepareEnv);
   const matrix = output(python(["-m", "utilities.council_matrix"], prepareEnv).stdout, "matrix");
   const incoming = join(root, base, "incoming");
+  if (input.reporting) await sealCouncilReport(root, { ...env, GITHUB_JOB: "draw" });
   await cp(join(root, base, "outgoing", "planner"), join(incoming, `council-selection-${DAY}`), { recursive: true });
   async function clearInvocation() {
     await rm(join(root, base, "runs", RUN), { recursive: true, force: true });
@@ -179,6 +186,7 @@ export async function prepareOracle(input: {
     return {
       ...env, COUNCIL_SELECTION: selection, COUNCIL_TENANT: cell.judge_id, COUNCIL_DATE: cell.date,
       COUNCIL_SHARD: String(cell.shard), COUNCIL_SHARDS: String(cell.shards), COUNCIL_EVENT_FILE: `${bundle}/${event}`,
+      COUNCIL_RUNS_MODEL: "true", GITHUB_JOB: "judge",
     };
   }
   function verify(cell = cellFor()) {
@@ -188,25 +196,53 @@ export async function prepareOracle(input: {
       "--shard", String(cell.shard), "--shards", String(cell.shards),
     ], workerEnv(cell));
   }
-  async function collect(cell = cellFor(), expected = 0, unitsResult = "success") {
+  async function stageWorker(cell = cellFor(), overrides: NodeJS.ProcessEnv = {}) {
     const { bundle } = councilShardSlots(cell, trial);
     const name = `council-metrics-${cell.judge_id}-${cell.date}-${cell.shard}`;
+    if (input.reporting) await sealCouncilReport(root, { ...workerEnv(cell), ...overrides });
     await cp(join(root, bundle), join(incoming, name), { recursive: true });
+  }
+  function reportEnv(expected = 0, unitsResult = "success") {
+    return {
+      ...env, GITHUB_JOB: "save_council_results", COUNCIL_SELECTION: selection, COUNCIL_MATRIX: matrix,
+      COUNCIL_PLANNED_DATE: DAY, COUNCIL_PLANNING_RESULT: "success", COUNCIL_UNITS_RESULT: unitsResult,
+      COUNCIL_COLLECTOR_EXIT: String(expected), COUNCIL_COLLECTOR_OUTCOME: expected === 0 ? "success" : "failure",
+      COUNCIL_COLLECTOR_FILE_OWNED: "true",
+    };
+  }
+  async function settle(expected = 0, unitsResult = "success", options: { legacySummary?: string; machine?: boolean } = {}) {
     await clearInvocation();
-    const settlement = python([
+    const args = [
       "-m", "utilities.council_publish", "--config-root", "config", "--repo-root", root,
       "--run-id", RUN, "--commit", sha, "--matrix", matrix, "--units-result", unitsResult,
-    ], { COUNCIL_SELECTION: selection }, expected);
+    ];
+    const files = {
+      COUNCIL_SELECTION: selection,
+      ...(input.reporting ? { COUNCIL_EVENT_FILE: collectorEventFile } : {}),
+      ...(options.legacySummary === undefined ? {} : { GITHUB_STEP_SUMMARY: options.legacySummary }),
+    };
+    const settlement = options.machine ? undefined : python(args, files, expected);
+    if (options.machine) {
+      const code = await runCouncilMachineTask({
+        root, command: ["python", ...args],
+        env: { ...reportEnv(expected, unitsResult), ...files, IDHAZH_MACHINE_APIS_READY: "true", COUNCIL_RETAIN_REPORT_EVIDENCE: "true" },
+      });
+      if (code !== expected) throw new Error(`Python collector exited ${code}, expected ${expected}`);
+    }
     const remote = git(root, "--git-dir", origin, "rev-parse", "refs/heads/main");
     const paths = git(root, "--git-dir", origin, "diff", "--name-only", sha, remote).split(/\r?\n/).filter(Boolean);
     return { remote, paths, settlement };
+  }
+  async function collect(cell = cellFor(), expected = 0, unitsResult = "success", options?: { legacySummary?: string; machine?: boolean }) {
+    await stageWorker(cell);
+    return settle(expected, unitsResult, options);
   }
   async function resetWorker(cell = cellFor()) {
     await clearInvocation();
     await rm(join(root, councilShardSlots(cell, trial).bundle), { recursive: true, force: true });
     await rm(join(incoming, `council-metrics-${cell.judge_id}-${cell.date}-${cell.shard}`), { recursive: true, force: true });
   }
-  return { root, origin, sha, rows, verify, collect, workerEnv, cellFor, config, matrix, resetWorker, trial };
+  return { root, origin, sha, rows, verify, collect, stageWorker, settle, reportEnv, workerEnv, cellFor, config, matrix, resetWorker, trial };
 }
 
 export async function changeReadyFile(root: string, cell: CouncilCell, data: Uint8Array, path?: string) {

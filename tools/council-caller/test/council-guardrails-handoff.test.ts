@@ -16,6 +16,8 @@ import { loadCouncilCell } from "../src/load-council-cell";
 import { readJudgeReply } from "../src/request-guardrails-worker";
 import { runCouncilShard } from "../src/run-council-shard";
 import { captureCouncilRunner } from "../src/run-council-machine-task";
+import { collectorEventFile } from "../src/council-report-slots";
+import { writeCouncilReport } from "../src/write-council-report";
 import { changeReadyFile, command, DAY, oracleArchive, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
 import { recordedGuardrails, replayRecordedGuardrails } from "./replay-guardrails-native";
 import { configureMachineOracle, withMachineOracle } from "./prepare-council-machine-oracle";
@@ -33,7 +35,7 @@ function request(body: object, signal = new AbortController().signal, path: stri
 test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
   "real %s Council prep, prepared Hono response and settlement use the original bundle bytes",
   async mode => {
-    const oracle = await prepareOracle({ ...directory, mode });
+    const oracle = await prepareOracle({ ...directory, mode, reporting: true });
     const { root, config, origin, trial } = oracle;
     const cell = oracle.cellFor();
     const slots = councilShardSlots(cell, trial);
@@ -108,7 +110,22 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
     expect(events.startsWith(before)).toBe(true);
     expect(events.slice(before.length).trim().split("\n").map(line => JSON.parse(line).event))
       .toEqual(["unit-finished", "program-finished"]);
-    const { remote, paths } = await oracle.collect();
+    const reference = join(root, "python-summary.md");
+    const summary = join(root, "typescript-summary.md");
+    const { remote, paths, settlement } = await oracle.collect(cell, 0, "success", { legacySummary: reference });
+    expect(await Bun.file(summary).exists()).toBe(false);
+    const logs = await writeCouncilReport(root, { ...oracle.reportEnv(), GITHUB_STEP_SUMMARY: summary });
+    const original = await readFile(reference, "utf8");
+    const final = await readFile(summary, "utf8");
+    const expected = [`| ${DAY} | completed | 1/1 completed |`, "completed; exit 0 `ok`", "Council night: exit 0 `ok`"];
+    for (const line of expected) {
+      expect(original).toContain(line);
+      expect(final).toContain(line);
+    }
+    expect(final.match(/### Council night:/g)).toHaveLength(1);
+    expect(logs.filter(line => line.startsWith("::error"))).toEqual(
+      settlement!.stdout.toString().split(/\r?\n/).filter(line => line.startsWith("::error")));
+    if (trial) expect(final).toContain("(download-only trial)");
     if (trial) {
       expect(slots.verdict).toStartWith("scratch/");
       expect(slots.outcome).toStartWith("scratch/");
@@ -211,7 +228,7 @@ test("only a validated, ordered ready selection can be used; a genuine empty sli
 });
 
 test("model failure, cancellation and a verified partial deadline stay distinct", async () => {
-  const oracle = await prepareOracle({ ...directory, mode: "active" });
+  const oracle = await prepareOracle({ ...directory, mode: "active", reporting: true });
   for (const scenario of ["native-error", "native-timeout", "cancelled", "deadline"] as const) {
     const { root, config } = oracle;
     oracle.verify();
@@ -270,6 +287,24 @@ test("model failure, cancellation and a verified partial deadline stay distinct"
       expect(await Bun.file(join(bundle, slots.verdict)).exists()).toBe(false);
       if (scenario === "cancelled") expect((await oracle.collect(cell, 1, "cancelled")).remote).toBe(oracle.sha);
     }
+    if (scenario === "native-error") {
+      const reference = join(root, "python-failed.md");
+      const summary = join(root, "typescript-failed.md");
+      const collected = await oracle.collect(cell, 1, "failure", { legacySummary: reference });
+      const logs = await writeCouncilReport(root, { ...oracle.reportEnv(1, "failure"), GITHUB_STEP_SUMMARY: summary });
+      const annotation = `::error title=${cell.judge_id}::${DAY} shard 0: failed; exit 1 failed`;
+      expect(collected.settlement!.stdout.toString()).toContain(annotation);
+      expect(logs).toContain(annotation);
+      for (const report of [reference, summary]) {
+        expect(await readFile(report, "utf8")).toContain("**failed**; exit 1 `failed`");
+      }
+    } else if (scenario === "deadline") {
+      const summary = join(root, "typescript-deadline.md");
+      const logs = await writeCouncilReport(root, { ...oracle.reportEnv(1, "failure"), GITHUB_STEP_SUMMARY: summary });
+      expect(await readFile(summary, "utf8")).toContain("**stopped on deadline**; exit 1 `failed`");
+      expect(logs).toContain(`::error title=${cell.judge_id}::${DAY} shard 0: stopped on deadline; exit 1 failed`);
+    }
+    await rm(join(root, collectorEventFile), { force: true });
     await oracle.resetWorker();
   }
 });
