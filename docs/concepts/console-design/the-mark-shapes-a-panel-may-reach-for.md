@@ -1,6 +1,6 @@
 # The mark shapes a panel may reach for
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-06
 
 Chart types, the house style they draw with, five named mark shapes and
 three panel-level controls. **Each view in a panel uses one chart type, and a mark
@@ -52,6 +52,7 @@ a listed type with no module both fail the build.
 | 14 | `statusBlocks` | how each UTC day's discrete runs ended, and where volume or faults clustered | runs are continuous measures needing a value axis (use `dateSeries` or `runSeries`), or each day has at most one boolean reading (use `tileStrip`) | Susan, 2026-11-29 | `StatusBlocks.svelte` |
 | 15 | `drawSliceDistribution` | where one attempt actually drew its pairs | unequal score widths are given unadjusted count heights, or selected-attempt counts have not been verified | Saved draw geometry | `frontend/src/routes/console/judgement/JudgeDrawHistogram.svelte` |
 | 16 | `cutoffBubbles` | which timed article records share a reported summary cutoff and how their work and length compare | sizes or endings are inferred, or a selected sample is presented as a threshold or a cause | Susan, 2026-12-05 | `CutoffBubbles.svelte` |
+| 17 | `timingBubbles` | which days depart most from typical timing in the same word band | bubble size compares raw timings between bands, or small samples are coloured as comparable | Susan | `TimingBubbles.svelte` |
 
 A drawn-score histogram uses the saved interval widths and divides each share by its
 interval width for height. A coarse interval must not look heavier than a fine one
@@ -66,6 +67,17 @@ Null draws no mark and breaks the line; zero is a real reading. `keepUnmeasured`
 keeps known run columns and readouts even when all values are null, with no
 value ticks or marks. Position in the sequence does not measure time between
 runs.
+
+`timingBubbles` keeps a date on the horizontal axis and a word band on the
+vertical axis. When dates will not fit, chronological strips repeat the word
+bands at the measured panel width. Bubble area grows with the absolute change
+from the same band's typical day; a minimum visible mark keeps small changes
+inspectable. Green down and red up triangles name the direction. A neutral dot
+means an exact match, an open dot means measured without a comparison, and a
+hatch means unmeasured. Colour reaches full strength at the window's 90th
+percentile of nonzero change magnitudes. The bubble can still grow past that
+point, and its exact reading, reference, difference and count remain available
+by pointer, touch or keyboard. The scale is not a danger threshold.
 
 `cutoffBubbles` is the Article detail view of **Model calls cut off at the length
 limit**. The daily all-call count stays the default. Both views use the same

@@ -7,8 +7,7 @@ import { faithfulness } from './support/number-format';
 import { summaryLength } from '../src/lib/console/model/summary-length';
 import { modelThroughput } from '../src/lib/console/model/model-throughput';
 import { modelRuleFor } from '../src/lib/console/model/panels';
-import { cost } from '../src/lib/console/model/cost';
-import { timingHeatmap } from '../src/lib/console/timing-heatmap';
+import { timingByWordBand } from '../src/lib/console/timing-by-word-band';
 import { cutoffDetail, preferredCutoffDay } from '../src/lib/console/model/cutoff-detail';
 import { completeModelRule, ruleEvents } from '../src/lib/charts/d3/model-rule';
 import { failureRuleRows, failureRules } from '../src/lib/console/failure-rules';
@@ -96,8 +95,13 @@ test('recorded native slices drive all eligible model reducers without broadenin
 		expect(day.matchLow).toBeLessThanOrEqual(day.matchMid!);
 		expect(day.matchHigh).toBeGreaterThanOrEqual(day.matchMid!);
 	}
-	expect(cost(recorded('writeCostQuery'), 'summarize_ms').times?.n).toBeGreaterThan(0);
-	expect(cost(recorded('scoreCostQuery'), 'score_ms').untimed).toBeGreaterThanOrEqual(0);
+	for (const [name, clock, stamp] of [
+		['writeCostQuery', 'write', 'item_ended_at'], ['scoreCostQuery', 'check', 'scored_at']
+	] as const) {
+		const rows = recorded(name);
+		const days = [...new Set(rows.flatMap((row) => typeof row[stamp] === 'string' ? [row[stamp].slice(0, 10)] : []))].sort();
+		expect(timingByWordBand(rows, days, clock, { minSamples: 2, today: '2026-08-21' }).measured).toBeGreaterThan(0);
+	}
 	const lengths = summaryLength(recorded('summaryLengthQuery'));
 	expect(lengths.length).toBeGreaterThan(0);
 	expect(new Set(lengths.map((r) => r.runId)).size).toBe(lengths.length);
@@ -126,7 +130,7 @@ test('writing bands adapt once across completion days and compare only sufficien
 		[40, 80, 160, 320].flatMap((source_words) => [1, 2].map((n): Row => ({
 			date: days[0], item_ended_at: `${day}T00:00:00Z`, source_words, summarize_ms: n * 1000 * (index + 1)
 		}))));
-	const result = timingHeatmap([...rows,
+	const result = timingByWordBand([...rows,
 		{ item_ended_at: `${days[2]}T00:00:00Z`, source_words: 40, summarize_ms: 1000 },
 		{ item_ended_at: `${days[3]}T00:00:00Z`, source_words: 40, summarize_ms: 0 }
 	], days, 'write', { minSamples: 2, today: days[3] });
@@ -142,7 +146,7 @@ test('checking compares summary words and does not tint the open UTC day', () =>
 	const rows = days.flatMap((day, i) => [100, 101].map((summary_words): Row => ({
 		scored_at: `${day}T08:00:00Z`, summary_words, source_words: 2_000, score_ms: 250 * (i + 1)
 	})));
-	const result = timingHeatmap(rows, days, 'check', { cuts: [100, 160, 200], minSamples: 1, today: days[2] });
+	const result = timingByWordBand(rows, days, 'check', { cuts: [100, 160, 200], minSamples: 1, today: days[2] });
 	expect(result.bands[0].cells[2]).toMatchObject({ primary: 750, p95: 750, change: null, partial: true });
 	expect(result.bands[1].reference).toBe(375);
 	expect(result.bands[3].cells[0]).toMatchObject({ count: 0, primary: null });

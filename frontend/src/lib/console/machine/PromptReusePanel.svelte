@@ -35,7 +35,7 @@
 	} = $props();
 
 	const cached = SERIES_TOKENS['cached-prompt'];
-	const fresh = SERIES_TOKENS['reading-prompt'];
+	const fresh = SERIES_TOKENS['hardware-read'];
 	/** A share runs 0 to 100, and two ticks put the gridlines at 0, 50 and 100. */
 	const DOMAIN: [number, number] = [0, 100];
 	const VALUE_TICKS = 2;

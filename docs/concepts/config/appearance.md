@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-06
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -174,6 +174,10 @@ roles do not change the generic status or category colors.
 Summary prompt use, room, and slot capacity use `chart_context_used`,
 `chart_context_room`, and `chart_context_limit` in each `console_style.colors`
 theme. Older settings inherit these chart-only defaults.
+Hardware token and CPU phase comparisons share `chart_hardware_read` and
+`chart_hardware_written`. Cached prompt tokens retain their own plum paint.
+`chart_timing_faster` and `chart_timing_slower` apply only to the writing and
+checking bubbles. These roles do not change when the categorical palette changes.
 
 The source-doubt ranking and its `console.doubt_rows` limit are removed.
 Both native config families discard that one legacy key on read and never

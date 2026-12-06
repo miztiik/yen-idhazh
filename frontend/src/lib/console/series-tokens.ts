@@ -22,6 +22,8 @@ export const SERIES_TOKENS = {
 	'recorded-elapsed': '--chart-recorded-elapsed',
 	'reading-prompt': '--chart-prompt-read',
 	'writing-reply': '--chart-reply-write',
+	'hardware-read': '--chart-hardware-read',
+	'hardware-written': '--chart-hardware-written',
 	'cached-prompt': '--chart-prompt-cached',
 	'done-by-then': '--chart-histogram-completed',
 	'model-server-memory': '--chart-memory-model-server',

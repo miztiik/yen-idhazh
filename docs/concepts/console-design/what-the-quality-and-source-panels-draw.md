@@ -1,6 +1,6 @@
 # What the quality and source panels draw
 
-**Last Updated**: 2026-11-22
+**Last Updated**: 2026-12-06
 
 The panels that report what the model wrote and how the sources behaved: the
 retained cards and measurements on `/console/model/`, and
@@ -118,16 +118,26 @@ not a time limit or a cause. Separate status and word-size keys sit below the
 plot; the shared readout names the exact article, source and run even when
 individual labels cannot fit.
 
+## Writing and faithfulness checking keep separate clocks
+
+Writing P90 and checking median compare days within word bands, not two phases
+of one measurement. On Pipelines, `writeCostQuery` reads `summarize_ms` from
+item-health and [groups it by completion day and article words](../../architecture/publishing/what-the-pipelines-route-draws.md#what-one-summary-cost-keeps-its-whole-summary-clock).
+On Summaries, `scoreCostQuery` reads positive `score_ms` from
+summary-quality-evals by the UTC time the HHEM faithfulness check ran and by
+the same evaluation row's `summary_words`. Configured summary word cuts apply
+to all dates. Checking happens after the summary is written and is not another
+model-writing clock. A checking bubble has its median, P95, count and reference
+in the same readout. Nonpositive times are not measurements.
+
+Both use the same bubble drawing. Neither shows an extra window-wide histogram:
+pooling days removes the variation this comparison is for.
+
 ## A distribution answers what a median refuses to
 
-`What one summary cost` on Pipelines and `What checking one summary cost` on
-Summaries keep a log-binned histogram under **Distribution in this window**.
-It has a cumulative curve on a second axis and a rule at the median and at the
-95th, each printing its own value.
-
 A median answers "how long does one take" and refuses "how bad does it get".
-Both ends of the distribution matter when deciding whether work fits the
-configured shard timeout.
+The separate item-cost panel keeps its per-clock histograms and cumulative
+curves when the question is how much work lies in the tail.
 
 - **The bars double.** Each bar is one doubling of the clock, so a bar is the same
  width wherever it sits. The lowest bar has no lower edge worth a label and
@@ -139,18 +149,6 @@ configured shard timeout.
  empty span between two occupied bars is the distribution saying nothing landed
  there, not a reason to join the occupied bands.
 
-**Writing and checking have separate native distributions.** The declared
-`writeCostQuery` reads `summarize_ms` from item-health; `scoreCostQuery` reads
-`score_ms` from summary-quality-evals on Summaries. `model/cost.ts`,
-`console/TimeCost.svelte` and `TimeHistogram.svelte`
-derive and draw each one after the browser read. Checking happens after writing
-and is not another model-writing clock. Nonpositive or missing readings remain
-counted as untimed, not instant.
-
-The checking heatmap groups positive `score_ms` by the actual UTC scoring
-day and the same evaluation row's `summary_words`. Configured word cuts apply
-to all dates. It shows daily median seconds against the band's typical
-median using the [Pipelines timing heatmap's colour rule](../../architecture/publishing/what-the-pipelines-route-draws.md#what-one-summary-cost-keeps-its-whole-summary-clock).
 Its readout also gives P95 and timed-check count. It does not divide checking
 time by words or measure the cost of writing.
 
