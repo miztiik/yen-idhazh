@@ -1,7 +1,7 @@
 /** Which judge readings belong to the threshold-history window and its selected digest? */
 import { windowOfDays } from '../../charts/viewport';
 import { judgeRange } from '../judge-observations';
-import { routeReach, type PanelQuery } from './window';
+import { routeReach, type PanelQuery, type Range } from './window';
 
 export const judgeHistoryQuery = {
 	name: 'judgeHistoryQuery',
@@ -53,6 +53,11 @@ export const judgeDrawTrialQuery = {
 	],
 	span: 'window'
 } as const satisfies PanelQuery;
+
+export function precedingJudgeDraw(date: string): Range {
+	const prior = windowOfDays(date, 2, 'right').start;
+	return { from: prior, to: prior, days: 1, asked: 1 };
+}
 
 export const judgePairTrialQuery = {
 	name: 'judgePairTrialQuery',

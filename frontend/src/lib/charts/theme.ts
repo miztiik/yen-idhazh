@@ -65,6 +65,7 @@ const STRUCTURE = [
 	'--fill-low',
 	'--judge-unclear',
 	'--judge-split',
+	'--judge-baseline-brier',
 	'--chart-parked-wait',
 	'--chart-hardware-read',
 	'--chart-hardware-written',

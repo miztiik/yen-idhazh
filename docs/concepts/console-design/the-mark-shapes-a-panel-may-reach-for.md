@@ -54,11 +54,12 @@ a listed type with no module both fail the build.
 | 16 | `cutoffBubbles` | which timed article records share a reported summary cutoff and how their work and length compare | sizes or endings are inferred, or a selected sample is presented as a threshold or a cause | Susan, 2026-12-05 | `CutoffBubbles.svelte` |
 | 17 | `timingBubbles` | which days depart most from typical timing in the same word band | bubble size compares raw timings between bands, or small samples are coloured as comparable | Susan | `TimingBubbles.svelte` |
 
-A drawn-score histogram uses the saved interval widths and divides each share by its
-interval width for height. A coarse interval must not look heavier than a fine one
-with the same number of draws. Zoom keeps a single linear score scale and names the
-omitted draws; it does not change the denominator. The [Judgement panel](../../architecture/publishing/console.md#judgement-draws-the-nightly-judge-record)
-owns its provenance markers and availability states.
+A drawn-score histogram uses saved interval widths for each share per 0.01 of
+score. A coarse interval has the same area as a fine one with the same count
+on either linear part of the score axis. A labeled break may compress a wide
+lower tail but never omit its draws or change the denominator. The
+[Judgement panel](../../architecture/publishing/console.md#judgement-draws-the-nightly-judge-record)
+owns the previous-day comparison, provenance markers and availability states.
 
 `runSeries` connects adjacent measured runs and follows the
 [shared inspection rules](the-rules-every-console-chart-obeys.md#a-chart-with-a-shared-column-prints-every-series-together-in-a-fixed-strip)

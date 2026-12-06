@@ -85,6 +85,8 @@ export interface DateSeriesOptions {
 	density: number;
 	/** How many ticks the value axis aims for. */
 	valueTicks: number;
+	/** Keep the scale above a guide even when no reading crosses it. */
+	minimumCeiling?: number;
 	/** How the value axis writes a tick, for a caller whose ticks need more than
 	 * the series' unit after them. It wins over that unit. Without it a tick
 	 * carries the unit every series names, or else uses the shared number style. */
@@ -340,7 +342,10 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	const unit = sharedUnit(series);
 	const tickFormat = opts.valueFormat ?? (unit === undefined ? undefined : withUnit(opts.number_format, unit));
 	function axisFor(readings: readonly number[]): ValueAxis {
-		const axis = valueAxis([...readings, ...spreads, ...rules.map((named) => named.at)], box, {
+		const axis = valueAxis([
+			...readings, ...spreads, ...rules.map((named) => named.at),
+			...(opts.minimumCeiling === undefined ? [] : [opts.minimumCeiling])
+		], box, {
 			along: 'y',
 			ticks: opts.valueTicks,
 			format: tickFormat,

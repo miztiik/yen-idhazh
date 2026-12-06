@@ -10,7 +10,9 @@
 		recordedJudgeModel, selectedJudgeDate,
 		type JudgeIdentity, type JudgeReading
 	} from '$lib/console/judge-observations';
-	import { judgeDayQuery, judgeDrawTrialQuery, judgeHistoryQuery, reachJudgeHistory } from '$lib/console/queries/judgement';
+	import {
+		judgeDayQuery, judgeDrawTrialQuery, judgeHistoryQuery, precedingJudgeDraw, reachJudgeHistory
+	} from '$lib/console/queries/judgement';
 	import { provideJudgeSourceStatus, registerJudgeSource, useJudgeTrialAnswer } from '$lib/console/judge-trial-read.svelte';
 	import { retryAsks, sliceOnce, type Range } from '$lib/console/queries/window';
 	import { useTelemetryGeneration } from '$lib/console/window-slot';
@@ -84,6 +86,16 @@
 	const dayNote = $derived(identity === null ? noteFor(selected) : noExactDetail
 		? judgeDayAbsence(selected, detailAnswer, reach, 'The selected run and attempt did not arrive.')
 		: judgeDayAbsence(selected, detailAnswer, reach));
+	const priorRange = $derived(identity === null ? null : precedingJudgeDraw(identity.date));
+	const priorDate = $derived(priorRange?.from ?? null);
+	const priorDraw = useJudgeTrialAnswer(judgeDrawTrialQuery, () => {
+		if (priorRange === null || reach === null) return null;
+		if (reach.state !== 'ok') return reach;
+		return priorRange.from < reach.first ? { state: 'quiet' } : priorRange;
+	}, (range) => sliceOnce(judgeDrawTrialQuery, range));
+	const previous = $derived(priorDate === null ? null
+		: latestJudgeReadings(rowsOf(priorDraw.answer)).get(priorDate)?.cells ?? null);
+	const previousNote = $derived(judgeDayAbsence(priorDate, priorDraw.answer, reach, 'No draw was recorded.'));
 	const drawHistory = useJudgeTrialAnswer(judgeDrawTrialQuery, () => {
 		if (rules.trialBins == null || reach === null) return null;
 		return range ?? (reach.state === 'ok' ? { state: 'quiet' } : reach);
@@ -196,7 +208,9 @@
 			{:else if id === 'judge-cutoff-trend' || id === 'judge-calibration-trend'}
 				<JudgeMetricTrend {id} {calendar} {readings} {selected} {historyState} rule={modelRule} {noteFor} {knobs} {chart} onPick={pick} />
 			{:else if id === 'judge-score-ranges'}
-				<JudgeDrawHistogram {detail} {detailState} {dayNote} {knobs} {chart} {assemblyFloor} />
+				<JudgeDrawHistogram {detail} {detailState} {dayNote} {knobs} {chart} {assemblyFloor} date={selected}
+					tailShare={rules.drawTailShare} {previous} previousDate={priorDate} {previousNote}
+					onPreviousRetry={stateOf(priorDraw.answer) === 'unreachable' ? priorDraw.retry : undefined} />
 				<JudgeScoreRanges {selected} {detail} {detailState} {dayNote} thin={rules.thin} {knobs} {chart}
 					trial={rules.trialBins != null} />
 				{#if rules.trialBins != null && viewport !== null && selected !== null && reach !== null}

@@ -86,6 +86,36 @@ export function drawOf(row: Row | null) {
 
 export type JudgeDraw = ReturnType<typeof drawOf>;
 
+export function drawIntervals(draw: JudgeDraw) {
+	if (draw.slices === null) return null;
+	const counts = new Map(draw.slices.map((slice) => [slice.low, slice.drawn]));
+	return (draw.sampling?.slices ?? draw.slices).map(({ bucket, low, high }) => ({
+		bucket, low, high, count: counts.get(low) ?? 0
+	}));
+}
+
+type DrawInterval = NonNullable<ReturnType<typeof drawIntervals>>[number];
+
+/** Compare only intervals both attempts can account for without splitting a saved count. */
+export function compareDrawIntervals(current: readonly DrawInterval[], previous: readonly DrawInterval[]) {
+	const complete = (slices: readonly DrawInterval[]) =>
+		slices[0]?.low === SCORE_MIN && slices.at(-1)?.high === SCORE_MAX
+		&& slices.every((slice, i) => i === 0 || slices[i - 1].high === slice.low);
+	if (!complete(current) || !complete(previous)) return null;
+	const comparison = [];
+	let low = SCORE_MIN, a = 0, b = 0, drawn = 0, prior = 0;
+	while (a < current.length && b < previous.length) {
+		const left = current[a], right = previous[b];
+		if (left.high <= right.high) { drawn += left.count; a++; }
+		if (right.high <= left.high) { prior += right.count; b++; }
+		if (left.high !== right.high) continue;
+		comparison.push({ low, high: left.high, drawn, previous: prior });
+		low = left.high;
+		drawn = prior = 0;
+	}
+	return comparison.length > 1 ? comparison : null;
+}
+
 export function drawCoverageByOutcome(summary: Row, detail: Row | null) {
 	const { drawn, returned, lost } = judgeCoverage(summary);
 	if (drawn === null || returned === null || lost === null) return null;

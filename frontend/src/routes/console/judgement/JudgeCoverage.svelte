@@ -40,7 +40,7 @@
 		{ label: 'Other returned', token: OUTCOME_STYLE.unclassified.token, part: 'other' },
 		{ label: 'Did not return', token: OUTCOME_STYLE.missing.token, part: 'lost' }
 	] as const;
-	const outcomeParts = ['yes', 'no', 'unclear', 'split', 'refused', 'unclassified', 'missing'] as const;
+	const outcomeParts = ['yes', 'unclear', 'split', 'no', 'refused', 'unclassified', 'missing'] as const;
 	const verdicts = [
 		{ answer: 'YES', token: OUTCOME_STYLE.yes.token, meaning: 'Both summaries describe the same event.' },
 		{ answer: 'NO', token: OUTCOME_STYLE.no.token, meaning: 'Different events, or one is a follow-up, reaction or analysis.' },
@@ -140,7 +140,7 @@
 		<Reserved record panelState={historyState} {width} height={knobs.chart_height} {name} {label}>
 			<DateSeries {geometry} empty={emptyState('quiet', 'No complete draw and return stacks were measured in this window.')}
 				{name} {label} {width} height={knobs.chart_height} {readout} readoutMaxShare={chart.readout_max_share}
-				picked={picked} onPick={(index) => onPick(calendar[index]!)} restingNote=" (selected digest)"
+				picked={picked} tintPicked onPick={(index) => onPick(calendar[index]!)} restingNote=" (selected digest)"
 				hint="Left and Right inspect dates. Click, tap or press Enter to select a digest for the judge group."
 				hintOne="Click, tap or press Enter to select this digest." />
 		</Reserved>

@@ -168,6 +168,13 @@ Judgement's draw histogram uses `judge_draw_lower`, `judge_draw_middle` and
 fills, not verdicts or publication decisions. High-score checks use the upper
 fill with the panel surface as a stripe. Older settings inherit these roles
 without changing the categorical palette or the reader surface.
+`judge_draw_tail_share` in `config/console/judgement.json` gives a wide lower
+tail its share of the plot, excluding the axis break. If there is no room
+for compression or the knob is absent, the score axis is linear.
+`judge_baseline_brier` supplies the copper baseline. `judge_psi_quiet`,
+`judge_psi_moderate` and `judge_psi_significant` tint the three labeled
+drift bands in each theme. These fills do not change the measured blue line,
+the PSI thresholds, or the colors assigned to judge answers.
 The judge outcome charts use the existing green and red status fills for YES
 and NO, `judge_unclear` for warm amber, and `judge_split` for slate. These
 roles do not change the generic status or category colors.

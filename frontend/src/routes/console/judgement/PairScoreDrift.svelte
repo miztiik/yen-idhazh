@@ -1,10 +1,11 @@
 <script lang="ts">
+	import { tickStep } from 'd3-array';
 	import Panel from '$lib/components/Panel.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
 	import DateSeries from '$lib/charts/d3/DateSeries.svelte';
-	import { dateSeries } from '$lib/charts/d3/dateSeries';
+	import { dateSeries, type SeriesGeometry } from '$lib/charts/d3/dateSeries';
 	import { emptyState } from '$lib/charts/d3/empty';
-	import { MARGIN, chartWidth, observeWidth } from '$lib/charts/frame';
+	import { MARGIN, chartWidth, labelWidth, observeWidth, type Frame } from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import { readoutOf } from '$lib/charts/readout';
 	import {
@@ -53,12 +54,29 @@
 	const picked = $derived(selected === null ? -1 : calendar.indexOf(selected));
 	const selectedPsi = $derived(points[picked]?.value ?? null);
 	const baseline = $derived(judgeDriftBaseline(detail?.score_drift_baseline));
-	const geometry = $derived(dateSeries([{ label: 'PSI', token: '--chart-measure', points }], {
-		frame: frame(width, knobs.chart_height, MARGIN),
-		density: chart.tick_density, valueTicks: 4, padding: 0.25,
-		number_format: chart.number_format, rule,
-		rules: [{ at: low, label: `${lowGuide} moderate starts` }, { at: high, label: `${highGuide} moderate ends` }]
-	}));
+	const bands = $derived([
+		{ from: 0, to: low, label: 'No significant drift', range: `Below ${lowGuide}`, paint: '--judge-psi-quiet' },
+		{ from: low, to: high, label: 'Moderate drift', range: `${lowGuide} through ${highGuide}`, paint: '--judge-psi-moderate' },
+		{ from: high, to: null, label: 'Significant drift', range: `Above ${highGuide}`, paint: '--judge-psi-significant' }
+	]);
+	const plot = $derived.by(() => {
+		const normal = frame(width, knobs.chart_height, MARGIN);
+		const { labels } = normal;
+		const gutter = Math.max(...bands.map(({ label, range }) => labelWidth(label, labels) + labelWidth(range, labels)))
+			+ 3 * labels.fontSize;
+		const draw = (box: Frame) => dateSeries([{ label: 'PSI', token: '--chart-measure', points }], {
+			frame: box, density: chart.tick_density, valueTicks: 4, padding: 0.25,
+			number_format: chart.number_format, rule, minimumCeiling: high + tickStep(0, high, chart.tick_density)
+		});
+		if (normal.innerWidth > 2 * gutter) {
+			const geometry = draw(frame(width, knobs.chart_height, { ...MARGIN, right: gutter }));
+			if (geometry === null || bands.every(({ from, to }) =>
+				geometry.axis.scale(from) - geometry.axis.scale(to ?? geometry.axis.domain[1]) >= labels.leading)) {
+				return { geometry, inlineLabels: true };
+			}
+		}
+		return { geometry: draw(normal), inlineLabels: false };
+	});
 	const readout = $derived(readoutOf({
 		type: 'dateSeries', columns: calendar.map(longDate),
 		series: [
@@ -71,6 +89,28 @@
 		resting: picked
 	}));
 </script>
+
+{#snippet driftBackground({ frame: box, axis }: SeriesGeometry)}
+	{@const right = plot.inlineLabels ? box.width - box.labels.fontSize : box.right}
+	<g aria-hidden="true" pointer-events="none">
+		{#each bands as band (band.from)}
+			{@const top = axis.scale(band.to ?? axis.domain[1])}
+			{@const bottom = axis.scale(band.from)}
+			<rect x={box.left} y={top} width={right - box.left} height={bottom - top} fill="var({band.paint})"
+				data-psi-band={band.label} />
+			{#if plot.inlineLabels}
+				<text x={box.right + box.labels.fontSize} y={(top + bottom) / 2} dy="0.35em"
+					fill="var(--color-text)" font-size={box.labels.fontSize}>{band.label}</text>
+				<text x={right} y={(top + bottom) / 2} dy="0.35em" text-anchor="end"
+					fill="var(--color-text-secondary)" font-size={box.labels.fontSize}>{band.range}</text>
+			{/if}
+		{/each}
+		{#each [low, high] as guide (guide)}
+			<line x1={box.left} x2={right} y1={axis.scale(guide)} y2={axis.scale(guide)}
+				stroke="var(--chart-axis)" data-series-guide={guide} />
+		{/each}
+	</g>
+{/snippet}
 
 <Panel id={name} title="Pair-score drift over time" heading="h3" wide>
 	<div use:observeWidth={(next) => measured = next} data-windowed={name} data-window-days={windowDays}
@@ -94,13 +134,21 @@
 			{/if}
 		</div>
 		<Reserved record panelState={historyState} {width} height={knobs.chart_height} {name} {label}>
-			<DateSeries {geometry} empty={emptyState('quiet', 'No PSI reading is available in this window.')}
+			<DateSeries geometry={plot.geometry} empty={emptyState('quiet', 'No PSI reading is available in this window.')}
 				{name} {label} {width} height={knobs.chart_height} {readout} readoutMaxShare={chart.readout_max_share}
+				plotBackground={driftBackground}
 				picked={picked} onPick={(index) => onPick(calendar[index]!)} restingNote=" (selected digest)"
 				hint="Left and Right inspect dates. Click, tap or press Enter to select a digest for the judge group."
 				hintOne="Click, tap or press Enter to select this digest." />
 		</Reserved>
 		<div class="drift-notes">
+			<ul class="drift-bands" class:sr-only={plot.inlineLabels && plot.geometry !== null} aria-label="PSI rules of thumb">
+				{#each bands as band (band.from)}
+					<li><span style:--swatch="var({band.paint})" aria-hidden="true"></span>
+						<strong>{band.label}:</strong> {band.range}
+					</li>
+				{/each}
+			</ul>
 			{#if selectedPsi !== null}
 				{#if detail}
 					<p>Binned Wasserstein: {measuredText(detail.score_wasserstein_distance)} score units.
@@ -110,10 +158,7 @@
 				{/if}
 			{/if}
 			<p>
-				<strong>Rule of thumb.</strong> PSI below {lowGuide}: No significant drift.
-				PSI from {lowGuide} through {highGuide}: Moderate drift (investigation needed).
-				PSI above {highGuide}: Significant drift (retrain or re-calibrate).
-				These are rules of thumb for changes in the incoming score mix. Verify quality before retraining or recalibrating.
+				<strong>Rules of thumb only.</strong> Verify quality before retraining or recalibrating.
 				No alert is sent and nothing changes automatically.
 			</p>
 		</div>
@@ -125,4 +170,13 @@
 	.drift-reading, .drift-notes { display: grid; gap: var(--space-2); }
 	.drift-reading { margin-block-end: var(--space-3); }
 	.drift-notes { margin-block-start: var(--space-3); }
+	.drift-bands { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); list-style: none; margin: 0; padding: 0; }
+	.drift-bands span {
+		background: var(--swatch);
+		border: 1px solid var(--chart-axis);
+		display: inline-block;
+		inline-size: var(--space-3);
+		block-size: var(--space-3);
+		margin-inline-end: var(--space-1);
+	}
 </style>

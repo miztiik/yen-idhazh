@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { frame } from '../src/lib/charts/frame';
-import { drawSliceDistribution } from '../src/lib/charts/d3/drawSliceDistribution';
+import { DRAW_DENSITY_UNIT, drawSliceDistribution } from '../src/lib/charts/d3/drawSliceDistribution';
 import { scoreIntervals } from '../src/lib/charts/d3/scoreIntervals';
 import { precisionRecall } from '../src/lib/charts/d3/precisionRecall';
 import { judgeCutoffSweep, judgeZoneMatrix } from '../src/lib/console/judge-cutoff-evidence';
@@ -55,7 +55,7 @@ test('draws exact intervals and proportions without confusing a new bound with t
 	expect(drawing.guides[0].at(-1)).toMatchObject({ y: drawing.axis.scale(0.7), decision: drawing.axis.scale(0.68) });
 });
 
-test('one exact draw keeps equal-count slices at equal area and counts the omitted tail in each share', () => {
+test('the draw keeps the lower tail and equal-count slices have equal area on one side of the break', () => {
 	const slices = [
 		{ bucket: 'fully_dissimilar', low: -1, high: 0.67 },
 		{ bucket: 'lower_thin', low: 0.67, high: 0.7 },
@@ -79,52 +79,79 @@ test('one exact draw keeps equal-count slices at equal area and counts the omitt
 	const saved = drawOf({ ...recorded, draw_sampling: JSON.stringify(declaration) });
 	const box = frame(640, 220);
 	const assemblyFloor = 0.85;
-	const plot = drawSliceDistribution(saved, declaration.merge_floor, box, 6, numberFormat)!;
+	const tailShare = 0.14;
+	const plot = drawSliceDistribution(saved, declaration.merge_floor, box, 6, numberFormat, tailShare)!;
 	expect(saved.bounds).toEqual({ lower: 0.704, upper: 0.937 });
 	expect(saved.learned?.upper).toBe(0.93);
 	expect(saved.decided?.upper).toBe(0.934);
-	expect(plot.omitted).toMatchObject({ high: 0.67, count: 1 });
-	expect(plot.bands.map(({ count }) => count)).toEqual([3, 3, 2, 1]);
-	expect(plot.guides).toEqual([
-		{ edge: 'lower', label: 'Lower sampling center', value: 0.7, at: plot.x.scale(0.7) },
-		{ edge: 'floor', label: 'Current Assembly merge floor', value: 0.937, at: plot.x.scale(0.937) }
+	expect(plot.bands.map(({ count }) => count)).toEqual([1, 3, 3, 2, 1]);
+	expect(plot.guides).toMatchObject([
+		{ edge: 'lower', label: 'Lower sampling center', value: 0.7 },
+		{ edge: 'floor', label: 'Current Assembly merge floor', value: 0.937 }
 	]);
-	const moved = drawSliceDistribution(saved, assemblyFloor, box, 6, numberFormat)!;
+	const moved = drawSliceDistribution(saved, assemblyFloor, box, 6, numberFormat, tailShare)!;
 	expect(moved.bars).toEqual(plot.bars);
-	expect(moved.guides.slice(1)).toEqual([
-		{ edge: 'upper', label: 'Saved upper sampling center', value: 0.937, at: plot.x.scale(0.937) },
-		{ edge: 'floor', label: 'Current Assembly merge floor', value: assemblyFloor, at: plot.x.scale(assemblyFloor) }
+	expect(moved.guides.slice(1)).toMatchObject([
+		{ edge: 'upper', label: 'Saved upper sampling center', value: 0.937, at: plot.guides[1].at },
+		{ edge: 'floor', label: 'Current Assembly merge floor', value: assemblyFloor }
 	]);
-	const [empty, narrow, coarse] = plot.bars;
+	const [tail, empty, narrow, coarse] = plot.bars;
+	expect(tail).toMatchObject({ low: -1, high: 0.67, count: 1, start: box.left, end: plot.tail?.end });
+	expect(tail.end).toBeLessThan(empty.start);
+	expect(plot.tail?.next).toBe(empty.start);
 	expect(empty).toMatchObject({ low: 0.67, high: 0.7, count: 0, height: 0 });
 	expect(narrow.count).toBe(coarse.count);
 	expect(narrow.height).toBeGreaterThan(coarse.height);
 	expect((narrow.end - narrow.start) * narrow.height).toBeCloseTo((coarse.end - coarse.start) * coarse.height);
-	expect(narrow.density * (narrow.high - narrow.low)).toBeCloseTo(30);
-	expect(plot.y.domain).toEqual([0, 1000]);
+	expect(narrow.density * (narrow.high - narrow.low) / DRAW_DENSITY_UNIT).toBeCloseTo(30);
+	expect(plot.y.ticks.map(({ text }) => text)).toContain('10%');
 	const legacy = drawOf(recorded);
 	expect(legacy.sampling).toBeNull();
-	const legacyPlot = drawSliceDistribution(legacy, assemblyFloor, box, 6, numberFormat)!;
-	expect(legacyPlot.bars.map(({ count }) => count)).toEqual([3, 3, 2, 1]);
-	expect(legacyPlot.guides).toEqual([
-		{ edge: 'lower', label: 'Historical lower threshold', value: 0.704, at: legacyPlot.x.scale(0.704) },
-		{ edge: 'upper', label: 'Historical upper threshold', value: 0.93, at: legacyPlot.x.scale(0.93) },
-		{ edge: 'floor', label: 'Current Assembly merge floor', value: assemblyFloor, at: legacyPlot.x.scale(assemblyFloor) }
+	const legacyPlot = drawSliceDistribution(legacy, assemblyFloor, box, 6, numberFormat, tailShare)!;
+	expect(legacyPlot.bars.map(({ count }) => count)).toEqual([1, 3, 3, 2, 1]);
+	expect(legacyPlot.guides).toMatchObject([
+		{ edge: 'lower', label: 'Historical lower threshold', value: 0.704 },
+		{ edge: 'upper', label: 'Historical upper threshold', value: 0.93 },
+		{ edge: 'floor', label: 'Current Assembly merge floor', value: assemblyFloor }
 	]);
 	const noBounds = drawOf({ ...recorded, upper_threshold_before: null });
-	expect(drawSliceDistribution(noBounds, assemblyFloor, box, 6, numberFormat)?.guides)
-		.toEqual([{ edge: 'floor', label: 'Current Assembly merge floor', value: assemblyFloor, at: legacyPlot.x.scale(assemblyFloor) }]);
+	expect(drawSliceDistribution(noBounds, assemblyFloor, box, 6, numberFormat, tailShare)?.guides)
+		.toEqual([legacyPlot.guides[2]]);
 	const floorInTail = 0.6;
-	const unzoomed = drawSliceDistribution(legacy, floorInTail, box, 6, numberFormat)!;
-	expect(unzoomed.omitted).toBeNull();
-	expect(unzoomed.bars[0]).toMatchObject({ low: -1, high: 0.67, count: 1 });
-	expect(unzoomed.guides.at(-1)?.at).toBeGreaterThan(box.left);
-	expect(unzoomed.guides.at(-1)?.at).toBeLessThan(unzoomed.bars[0].end);
+	const floored = drawSliceDistribution(legacy, floorInTail, box, 6, numberFormat, tailShare)!;
+	expect(floored.guides.at(-1)?.at).toBeGreaterThan(box.left);
+	expect(floored.guides.at(-1)?.at).toBeLessThan(tail.end);
 	const wrongAttempt = drawOf({ ...recorded, draw_sampling: JSON.stringify({ ...declaration, attempt: 1 }) });
 	expect(wrongAttempt).toMatchObject({ bounds: null, invalidSampling: true, slices: null });
-	expect(drawSliceDistribution(wrongAttempt, assemblyFloor, box, 6, numberFormat)).toBeNull();
+	expect(drawSliceDistribution(wrongAttempt, assemblyFloor, box, 6, numberFormat, tailShare)).toBeNull();
 	expect(drawOf({ ...recorded, pairs_drawn: 0, slice_outcomes: '{"slices":[]}' })).toMatchObject({ drawn: 0, slices: [] });
 	expect(drawOf({ ...recorded, sample_status: 'not_filed', pairs_returned: null })).toMatchObject({ drawn: 10, slices: null });
+});
+
+test('the prior trace combines only whole saved bins and normalizes by its own draw total', () => {
+	const draw = (bins: [number, number, number][]) => drawOf({
+		...now, pairs_drawn: bins.reduce((sum, [, , count]) => sum + count, 0),
+		pairs_returned: 0, sample_status: 'measured',
+		slice_outcomes: JSON.stringify({ slices: bins.map(([low, high, count]) => ({
+			...noReturns, low, high, drawn: count, available: count,
+			bucket: low === -1 ? 'fully_dissimilar' : 'middle_coarse'
+		})) })
+	});
+	const current = draw([[-1, 0.4, 1], [0.4, 0.6, 2], [0.6, 0.8, 3], [0.8, 1, 4]]);
+	const plot = (previous: ReturnType<typeof drawOf>) =>
+		drawSliceDistribution(current, 0.85, frame(640, 220), 6, numberFormat, 0.14, previous)!;
+	const compared = plot(draw([[-1, 0.5, 6], [0.5, 0.8, 12], [0.8, 1, 2]]));
+	expect(compared.coarsened).toBe(true);
+	expect(compared.trace).toHaveLength(2);
+	expect(compared.trace[0].at(-1)?.x).toBe(compared.tail?.end);
+	expect(compared.trace[1][0].x).toBe(compared.tail?.next);
+	for (const bar of compared.bars.slice(0, 3)) {
+		expect(bar.comparison).toMatchObject({ low: -1, high: 0.8, drawn: 6, previous: 18 });
+		expect(bar.comparison?.density).toBeCloseTo(0.5);
+	}
+	expect(compared.bars[3].comparison).toMatchObject({ low: 0.8, high: 1, drawn: 4, previous: 2 });
+	expect(plot(draw([[-1, 0.5, 6], [0.5, 1, 12]])).trace).toEqual([]);
+	expect(plot(draw([])).trace).toEqual([]);
 });
 
 test('a pending draw query reserves the plot without pretending to have recorded bounds', async ({}, info) => {
