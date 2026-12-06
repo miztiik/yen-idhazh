@@ -14,6 +14,7 @@ import { ApiReadySchema, enabledModules } from "@idhazh/serve-pipeline-apis/star
 import {
   GET_MODEL_GUARDRAILS_HEALTH_PATH,
   JUDGE_MODEL_CANARIES_PATH,
+  JUDGE_PREPARED_CANARY_SHARD_PATH,
   RUN_MODEL_CANARIES_PATH,
 } from "../src/api-paths";
 import { createGuardrailsApp } from "../src/create-guardrails-app";
@@ -129,6 +130,7 @@ test("guardrails HTTP app serves health and rejects wrong methods, paths, and ru
 
     for (const retired of [
       `${RUN_MODEL_CANARIES_PATH}/`,
+      JUDGE_PREPARED_CANARY_SHARD_PATH,
       "/api/2026-12-05/persist-data",
       "/api/2026-12-05/get-data-delivery-health",
     ]) {

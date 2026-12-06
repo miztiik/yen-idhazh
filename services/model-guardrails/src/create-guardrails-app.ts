@@ -1,5 +1,6 @@
 /** Mount model-guardrails canary execution and health routes on one Hono application. */
 import { Hono } from "hono";
+import { isDeepStrictEqual } from "node:util";
 import {
   CANARY_RUN_VERSION,
   createChildContext,
@@ -13,8 +14,11 @@ import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-ap
 import {
   GET_MODEL_GUARDRAILS_HEALTH_PATH,
   JUDGE_MODEL_CANARIES_PATH,
+  JUDGE_PREPARED_CANARY_SHARD_PATH,
   RUN_MODEL_CANARIES_PATH,
 } from "./api-paths";
+import { PreparedJudgeRequestSchema } from "./declare-prepared-judge-contracts";
+import type { PreparedJudge } from "./judge-prepared-canary-shard";
 import { executeJudgeCanaries, JudgeCanariesRequestSchema } from "./judge-canaries";
 import type { LoadedGuardrailsConfig } from "./load-canaries";
 import type { ActiveModelRuntime, ModelTransport } from "./load-model-runtime";
@@ -23,7 +27,7 @@ import { executeModelCanaries, RunCanariesRequestSchema } from "./run-canaries";
 const MAX_REQUEST_BYTES = 65_536;
 const BODY_READ_TIMEOUT_MS = 5_000;
 
-export type GuardrailsAppInputs = {
+type StandaloneGuardrailsInputs = {
   config: LoadedGuardrailsConfig;
   stateRoot: string;
   readStateRoots?: readonly string[];
@@ -31,6 +35,10 @@ export type GuardrailsAppInputs = {
   judgeRuntime?: ActiveModelRuntime;
   transport?: ModelTransport;
   now?: () => Date;
+};
+export type GuardrailsAppInputs = StandaloneGuardrailsInputs | {
+  config: LoadedGuardrailsConfig;
+  prepared: PreparedJudge;
 };
 
 function requestOperationContext(request: Request): OperationMetadata {
@@ -60,6 +68,60 @@ export function createGuardrailsApp(input: GuardrailsAppInputs): ApiApplication 
     }, 200, { "Cache-Control": "no-store" });
   });
 
+  if ("prepared" in input) {
+    let attempted = false;
+    app.all(JUDGE_PREPARED_CANARY_SHARD_PATH, async c => {
+      const headers = { "Cache-Control": "no-store", ...writeTraceContext(requestOperationContext(c.req.raw)) };
+      if (c.req.method !== "POST") {
+        return c.json({ code: "INVALID_REQUEST" }, 405, { ...headers, Allow: "POST" });
+      }
+      let body: unknown;
+      try {
+        body = await readOperatorCommand(c.req.raw, MAX_REQUEST_BYTES, {
+          ms: BODY_READ_TIMEOUT_MS,
+          onCleanupError: () => {},
+        });
+      } catch (error) {
+        if (error instanceof CommandBodyError) return c.json({ code: "INVALID_REQUEST" }, error.status, headers);
+        if (error instanceof SyntaxError) return c.json({ code: "INVALID_REQUEST" }, 400, headers);
+        if (c.req.raw.signal.aborted) return c.json({ code: "CANCELLED" }, 409, headers);
+        return c.json({ code: "JUDGE_FAILED" }, 500, headers);
+      }
+      const request = PreparedJudgeRequestSchema.safeParse(body);
+      if (!request.success) return c.json({ code: "INVALID_REQUEST" }, 400, headers);
+      const { remaining_ms, ...identity } = request.data;
+      if (!isDeepStrictEqual(identity, input.prepared.identity)) {
+        return c.json({ code: "CELL_REFUSED" }, 403, headers);
+      }
+      if (c.req.raw.signal.aborted) return c.json({ code: "CANCELLED" }, 409, headers);
+      if (attempted) return c.json({ code: "ALREADY_ATTEMPTED" }, 409, headers);
+      attempted = true;
+      c.env?.disableIdleTimeout?.();
+      try {
+        const result = await input.prepared.judge(
+          remaining_ms === undefined ? {} : { remaining_ms }, c.req.raw.signal,
+        );
+        return c.json(result, 200, headers);
+      } catch {
+        if (c.req.raw.signal.aborted) return c.json({ code: "CANCELLED" }, 409, headers);
+        return c.json({ code: "JUDGE_FAILED" }, 500, headers);
+      }
+    });
+  } else {
+    mountStandaloneRoutes(app, input);
+  }
+  app.notFound(c => c.json({ code: "NOT_FOUND" }, 404, { "Cache-Control": "no-store" }));
+  app.onError(error => { throw error; });
+
+  return {
+    maxRequestBodyBytes: MAX_REQUEST_BYTES,
+    idleTimeoutMode: "per_request_opt_out",
+    fetch: (request, bindings) => app.fetch(request, bindings),
+    close: async () => undefined,
+  };
+}
+
+function mountStandaloneRoutes(app: Hono<{ Bindings: ApiBindings }>, input: StandaloneGuardrailsInputs): void {
   app.all(RUN_MODEL_CANARIES_PATH, async c => {
     if (c.req.method !== "POST") {
       return c.json({ error: "Method not allowed" }, 405, {
@@ -167,13 +229,4 @@ export function createGuardrailsApp(input: GuardrailsAppInputs): ApiApplication 
     }
   });
 
-  app.notFound(c => c.json({ code: "NOT_FOUND" }, 404, { "Cache-Control": "no-store" }));
-  app.onError(error => { throw error; });
-
-  return {
-    maxRequestBodyBytes: MAX_REQUEST_BYTES,
-    idleTimeoutMode: "per_request_opt_out",
-    fetch: (request, bindings) => app.fetch(request, bindings),
-    close: async () => undefined,
-  };
 }

@@ -17,7 +17,7 @@ const ModelEntrySchema = z.object({
   reasoning_delimiters: z.tuple([z.string().min(1), z.string().min(1)]).nullable().default(null),
 });
 
-const ModelFileSchema = z.object({
+export const GuardrailsModelFileSchema = z.object({
   summarizer: ModelEntrySchema,
 });
 
@@ -66,7 +66,7 @@ export async function loadActiveModelRuntime(
   baseUrl: string,
 ): Promise<ActiveModelRuntime> {
   const raw = await readFile(join(configRoot, modelsFile), "utf8");
-  const { summarizer } = ModelFileSchema.parse(JSON.parse(raw));
+  const { summarizer } = GuardrailsModelFileSchema.parse(JSON.parse(raw));
   if (summarizer.declared_for !== summarizer.sha256) {
     throw new Error(`Model settings in ${modelsFile} are not declared for sha256 ${summarizer.sha256}`);
   }

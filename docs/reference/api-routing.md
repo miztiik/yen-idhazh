@@ -229,16 +229,24 @@ owns the `assembly` group's owned-child lifetime and diagnostics.
 ## Current model-guardrails family
 
 The native TypeScript model-guardrails service (`services/model-guardrails`)
-uses the fixed HTTP date `2026-12-05` under the `guardrails` listener group.
-Its path constants live in `services/model-guardrails/src/api-paths.ts`.
+uses dated routes under the `guardrails` listener group. Its path constants
+live in `services/model-guardrails/src/api-paths.ts`.
 
 Table H - Model-guardrails operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
 | H1 | POST | `/api/2026-12-05/run-model-canaries` | Run committed polluted-input canaries against local `llama-server` and persist raw `canary-runs` Parquet output. |
-| H2 | POST | `/api/2026-12-05/judge-model-canaries` | Run 9 known-answer self-checks and grade unjudged `canary-runs` rows with the cross-family judge into `canary-verdicts`. |
+| H2 | POST | `/api/2026-12-05/judge-model-canaries` | Run the configured known-answer self-checks and grade a ledger day into standalone `canary-verdicts` output. |
 | H3 | GET | `/api/2026-12-05/get-model-guardrails-health` | Read configured canary suite version, count, and ledger status without starting a model call. |
+| H4 | POST | `/api/2026-12-06/judge-prepared-model-canary-shard` | Judge one verified Council slice and return its outcome and measured verdict bytes without publishing. |
+
+Prepared mode mounts H3 and H4, not the standalone day writers. H4 accepts
+only the admitted run, attempt, revision, judge, UTC day, shard index/width and
+preparation receipt hash. An optional `remaining_ms` can shorten the private
+deadline. The response echoes the cell, reports calibration and model costs,
+and describes at most one verdict file by size and digest; it does not return
+or accept filesystem paths. A child accepts at most one scoring request.
 
 Unknown, trailing-slash, and retired `/api/2026-12-05/persist-data` and
 `/api/2026-12-05/get-data-delivery-health` paths return HTTP 404 without
