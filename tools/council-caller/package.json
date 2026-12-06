@@ -1,0 +1,25 @@
+{
+  "name": "@idhazh/council-caller",
+  "version": "2026.12.06",
+  "private": true,
+  "type": "module",
+  "description": "Dispatch admitted Council work to its local scoring API and verify the resulting shard bundle. No published-site bytes or Git writer.",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test --timeout 300000"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/host-fingerprints": "file:../../services/host-fingerprints",
+    "@idhazh/host-probes": "file:../../services/host-probes",
+    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
+    "@idhazh/model-guardrails": "file:../../services/model-guardrails",
+    "@idhazh/serve-pipeline-apis": "file:../../services/serve-pipeline-apis",
+    "@idhazh/task-performance": "file:../../services/task-performance",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.3"
+  }
+}

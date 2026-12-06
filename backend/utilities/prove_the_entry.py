@@ -1,4 +1,4 @@
-"""Read the turn markers off the server the run is about to use, and check the decoder."""
+"""Prove that the running model follows its template and reply constraints."""
 
 from __future__ import annotations
 
@@ -6,12 +6,6 @@ import argparse
 from pathlib import Path
 
 from idhazh import config
-from idhazh.classify.calls import (
-    build_digest_summary_request,
-    summarize_and_plan_schema,
-    summary_turn_schema,
-)
-from idhazh.classify.dag import SummaryReplyBudget
 from idhazh.llm.server import (
     PROBE_OUTPUT_TOKENS,
     ProbeRefusedError,
@@ -23,12 +17,27 @@ from idhazh.llm.server import (
     request_timeout_seconds,
     resolve_endpoint,
 )
+from idhazh.summarize import output_schema
 
 
-def prove_digest_entry(settings: config.Settings, *, endpoint: str) -> None:
-    """Check both the native chart route and the chat route used for summaries."""
+def prove_model_entry(
+    settings: config.Settings, *, endpoint: str, include_digest: bool
+) -> None:
+    """Check the requested reply constraints in one process so they share the live template."""
     entry = settings.models.summarizer
     timeout = request_timeout_seconds(entry)
+    prove_the_entry(model=entry, output_schema=output_schema(), endpoint=endpoint, timeout=timeout)
+    if not include_digest:
+        return
+
+    # Independent launchers install only the dependencies needed by the shared check.
+    from idhazh.classify.calls import (
+        build_digest_summary_request,
+        summarize_and_plan_schema,
+        summary_turn_schema,
+    )
+    from idhazh.classify.dag import SummaryReplyBudget
+
     prove_the_entry(
         model=entry,
         output_schema=summarize_and_plan_schema(),
@@ -61,14 +70,21 @@ def prove_digest_entry(settings: config.Settings, *, endpoint: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config-root", type=Path, default=Path("config"))
+    parser.add_argument(
+        "--scope",
+        choices=("runtime", "digest"),
+        default="digest",
+        help="Use the shared runtime check alone or include the Digest reply checks.",
+    )
     args = parser.parse_args(argv)
 
     settings = config.load(args.config_root)
-    prove_digest_entry(
+    prove_model_entry(
         settings,
         endpoint=resolve_endpoint(settings.app.model_server.base_url),
+        include_digest=args.scope == "digest",
     )
-    print("the markers came off this server's own template and the decoder is still bound")
+    print("the running model passed its template and reply checks")
     return 0
 
 

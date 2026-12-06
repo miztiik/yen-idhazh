@@ -7,15 +7,23 @@ import { runHttpChild } from "@idhazh/serve-pipeline-apis/child";
 import type { HttpChildFailure, HttpChildFailurePolicy } from "@idhazh/serve-pipeline-apis/child-failure";
 import { createGuardrailsApp } from "../src/create-guardrails-app";
 import { loadGuardrailsConfig } from "../src/load-canaries";
+import { PreparedJudgeStartupSchema } from "../src/declare-prepared-judge-contracts";
+import { prepareCanaryJudge } from "../src/judge-prepared-canary-shard";
 
-export const GuardrailsStartupSchema = z.strictObject({
+const CommonGuardrailsStartup = {
   ...ApiHostStartupSchema.shape,
   group: z.literal("guardrails"),
   nonce: z.uuid(),
+};
+export const GuardrailsStartupSchema = z.union([z.strictObject({
+  ...CommonGuardrailsStartup,
   config_root: PrivatePathSchema.default("config"),
   state_root: PrivatePathSchema.default("state"),
   read_state_roots: z.array(PrivatePathSchema).min(1).optional(),
-});
+}), z.strictObject({
+  ...CommonGuardrailsStartup,
+  prepared: PreparedJudgeStartupSchema,
+})]);
 export type GuardrailsStartup = z.infer<typeof GuardrailsStartupSchema>;
 
 const GuardrailsStartupFailureSchema = z.strictObject({
@@ -80,9 +88,16 @@ export function runGuardrailsApiServer() {
     return {
       shutdownTimeoutMs: startup.server.supervision.shutdown_timeout_ms,
       start: async signal => {
-        const config = await loadGuardrailsConfig(resolve(process.cwd(), startup.config_root));
-        const stateRoot = resolve(process.cwd(), startup.state_root);
-        const readStateRoots = startup.read_state_roots?.map(rel => resolve(process.cwd(), rel));
+        const root = process.cwd();
+        const config = await loadGuardrailsConfig(resolve(root, "prepared" in startup ? "config" : startup.config_root));
+        const inputs = "prepared" in startup
+          ? { config, prepared: await prepareCanaryJudge({ root, startup: startup.prepared, canaries: config.canaries }) }
+          : {
+              config, stateRoot: resolve(root, startup.state_root),
+              ...(startup.read_state_roots === undefined ? {} : {
+                readStateRoots: startup.read_state_roots.map(rel => resolve(root, rel)),
+              }),
+            };
         const identity = ApiReadySchema.parse({
           event: "typescript_api_ready",
           nonce: startup.nonce,
@@ -95,11 +110,7 @@ export function runGuardrailsApiServer() {
         signal.throwIfAborted();
         const server = await serveApiApp(startup.server, createApiApp({
           identity,
-          create: () => createGuardrailsApp({
-            config,
-            stateRoot,
-            ...(readStateRoots === undefined ? {} : { readStateRoots }),
-          }),
+          create: () => createGuardrailsApp(inputs),
         }));
         return { server, ready: { ...identity, port: server.port } };
       },

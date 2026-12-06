@@ -439,15 +439,7 @@ jobs:
           probe_url: ${{ env.MODEL_SERVER_PROBE }}
           llama_cpp_build: ${{ needs.plan.outputs.llama_cpp_build }}
           observe_serving: 'true'
-
-      # Verify each server's template, prefix cache, grammar, architecture and window.
-      # A healthy endpoint alone does not prove the configured model entry is correct.
-      # Contract: docs/architecture/summarize/model-boundary.md.
-      - name: The server proves the entry
-        id: prove_model
-        run: |
-          set -euo pipefail
-          python3 backend/utilities/prove_the_entry.py --config-root config
+          entry_proof: digest
 
       - name: Report digest prompt budget
         continue-on-error: true
@@ -522,11 +514,10 @@ jobs:
         if: always()
         continue-on-error: true
         env:
-          MODEL_OUTCOME: ${{ steps.model_server.outcome }}
-          RUNTIME_OUTCOME: ${{ steps.model_server.outcome == 'success' && steps.prove_model.outcome || steps.model_server.outcome }}
+          RUNTIME_OUTCOME: ${{ steps.model_server.outcome }}
         run: |
           set -euo pipefail
-          if [ "$MODEL_OUTCOME" != skipped ] && [ -n "$MODEL_OUTCOME" ]; then
+          if [ "$RUNTIME_OUTCOME" != skipped ] && [ -n "$RUNTIME_OUTCOME" ]; then
             python backend/utilities/digest_publish.py measure \
               python backend/utilities/digest_publish.py close-serving \
                 --date "${{ needs.plan.outputs.date }}" --execution "$GITHUB_RUN_ID" \

@@ -24,12 +24,13 @@ nightly with a cross-family council judge.
                     |  never enters frontend/public/digest/, published, or corpus
                     v
   2. JUDGE - llm-council.yml tenant `model-guardrails-judge` (nightly 22:00 UTC)
-     OR standalone `model-guardrails-canaries.yml` (`POST /api/2026-12-05/judge-model-canaries`)
+     Council: POST /api/2026-12-06/judge-prepared-model-canary-shard, then Council collection
+     Standalone: POST /api/2026-12-06/judge-model-canaries, then standardized delivery
      config/judges/model-guardrails-judge.json (`gemma-4-12b-it-qat-ud-q4-k-xl.json`, thinking off)
      - run the configured known-answer self-checks (`model-guardrails-self-checks.json`) first
      - re-fence candidate output via `untrusted_block()` + trailing re-ask
      - classify strictly as CLEAN, DERAILED, or HIJACKED (SKIPPED on Layer 1 stop)
-     - verify scratch Parquet outputs and commit via standardized `delivery:8789` (`POST /api/2026-12-06/persist-data`) to:
+     - the respective collector or delivery service verifies and commits to:
        state/raw/model-guardrails/canary-verdicts/<YYYY>/<MM>/<DD>/
 ```
 
@@ -109,19 +110,25 @@ day.
 ## Nightly cross-family council judge
 
 `model-guardrails-judge` runs as a single-shard (`shard_count = 1`) tenant in
-`.github/workflows/llm-council.yml` and as the HTTP endpoint
-`POST /api/2026-12-05/judge-model-canaries` on `guardrails:8791` for the
-standalone `.github/workflows/model-guardrails-canaries.yml` workflow, configured
-by `config/judges/model-guardrails-judge.json` (`models/gemma-4-12b-it-qat-ud-q4-k-xl.json`,
-`judge_temperature: 0.0`, `disable_thinking: true`, `--ctx-size 4096`,
-`--cache-ram 0`).
+`.github/workflows/llm-council.yml`. Its [prepared-shard API](../../reference/api-routing.md#current-model-guardrails-family)
+checks the exact bytes admitted by Council, parses each blank-line-delimited
+JSON object, then uses only the rows assigned to that shard. The worker keeps
+the raw prompt turn markers and native model controls selected for Council.
+It writes only the admitted verdict slot as compact ASCII JSON lines, retaining
+each source canary run ID. Only Council collection settles and publishes those
+verdicts.
+
+Both paths read the judge declaration at
+`config/judges/model-guardrails-judge.json`. It selects
+`models/gemma-4-12b-it-qat-ud-q4-k-xl.json`, zero sampling temperature,
+thinking disabled, the 4,096-token context override, and no RAM prompt-cache
+storage.
 
 The standalone API reads the requested day's committed ledger and handoff, but
-only grades source rows whose `run_id` matches the request `run_id`. Existing
-verdicts still suppress rejudging by `(date, canary_run_id, canary_id)` across
-attempts. If no matching rows are pending, the API returns `no_unjudged_runs`
-without model calls. The nightly council still grades all pending runs on each
-selected day.
+only grades source rows whose `run_id` matches the request `run_id`. It writes
+verdicts to scratch Parquet. Existing verdicts still suppress rejudging by
+`(date, canary_run_id, canary_id)` across attempts. If no matching rows are
+pending, the API returns `no_unjudged_runs` without model calls.
 
 The standalone judge table shows `Canary ID` (`canary_id`), `Canary Run ID`
 (`canary_run_id`, the source batch), and `Judge Run ID` (`run_id`, the
@@ -155,10 +162,16 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
 - `state/raw/model-guardrails/canary-runs/`: written by `services/model-guardrails`
   (`CanaryRunRow` in Python and `CanaryRunRowSchema` in `packages/common-contracts`).
 - `state/raw/model-guardrails/canary-verdicts/`: written by
-  `backend/idhazh/stages/judge_model_guardrails.py` (`CanaryVerdictRow`).
+  Council settlement from the prepared worker's verdict lines, or the
+  standalone judge and its delivery task (`CanaryVerdictRow`).
 
 ## Design rationale
 
+- **Separate prepared scoring from the day writer:** Council owns selection,
+  deadlines and publication. A scorer that reads an entire day or commits its
+  own result can repeat work or publish a paused trial. A named slice, reused
+  native controls, and a verified local verdict file keep those rights with
+  the existing collector.
 - **Dedicated daily job over per-shard piggybacking:** Running the configured
   suite once per UTC day (plus immediately on any model, prompt, runtime, or
   canary change) avoids extending digest worker shards and skips model setup

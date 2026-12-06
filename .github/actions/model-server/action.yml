@@ -34,6 +34,10 @@ inputs:
     description: Retain the launched process identity for the caller's final serving observation.
     required: false
     default: 'false'
+  entry_proof:
+    description: Run the shared runtime check alone or include the Digest reply checks.
+    required: false
+    default: 'runtime'
   prepare_only:
     description: Prepare the explicitly named assets without launching or probing a server.
     required: false
@@ -225,7 +229,7 @@ runs:
         python3 backend/utilities/model_runtime.py start-server \
           --config-root "$CONFIG_ROOT" "${SERVING[@]}"
 
-    - name: Check model health
+    - name: Check model health and prove the entry
       if: inputs.prepare_only != 'true'
       shell: bash
       env:
@@ -233,6 +237,7 @@ runs:
         MODEL_ALIAS: ${{ steps.model.outputs.summarizer_id }}
         WEIGHTS_FILE: ${{ steps.model.outputs.summarizer_file }}
         CONFIG_ROOT: ${{ inputs.config_root }}
+        ENTRY_PROOF: ${{ inputs.entry_proof }}
       run: |
         set -euo pipefail
         for _ in $(seq 1 120); do
@@ -262,5 +267,5 @@ runs:
           curl -s "${PROBE_URL}/props" >&2 || true
           exit 1
         }
-        python3 backend/utilities/model_runtime.py describe-request \
-          --config-root "$CONFIG_ROOT" --prove-runtime > /dev/null
+        python3 backend/utilities/prove_the_entry.py \
+          --config-root "$CONFIG_ROOT" --scope "$ENTRY_PROOF"

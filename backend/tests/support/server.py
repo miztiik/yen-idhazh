@@ -46,6 +46,7 @@ class RecordedEndpoint:
         served: list[int] = []
         sent: list[dict[str, Any]] = []
         paths: list[str] = []
+        template_requests: list[str] = []
         replies = bodies
 
         class Handler(BaseHTTPRequestHandler):
@@ -63,6 +64,7 @@ class RecordedEndpoint:
                 raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 payload = json.loads(raw)
                 if self.path.endswith("/apply-template"):
+                    template_requests.append(self.path)
                     self._answer(200, render_template_response(payload, markers=markers))
                     return
                 paths.append(self.path)
@@ -86,6 +88,7 @@ class RecordedEndpoint:
         self._served = served
         self._sent = sent
         self._paths = paths
+        self._template_requests = template_requests
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
 
@@ -100,6 +103,10 @@ class RecordedEndpoint:
     @property
     def paths(self) -> list[str]:
         return list(self._paths)
+
+    @property
+    def template_renders(self) -> int:
+        return len(self._template_requests)
 
     @property
     def endpoint(self) -> str:

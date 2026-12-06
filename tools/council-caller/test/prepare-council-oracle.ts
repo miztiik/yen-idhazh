@@ -1,0 +1,221 @@
+/** Run the unchanged Council CLI in a disposable repository with a file-only bare origin. */
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import {
+  CANARY_RUN_VERSION, CanaryRunRowContract, CanaryRunRowSchema,
+} from "@idhazh/common-contracts";
+import type { CanaryRunRow } from "@idhazh/common-contracts";
+import { persistLedger } from "@idhazh/ledger-file-writer";
+import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts";
+import type { CouncilCell } from "@idhazh/model-guardrails/prepared-contracts";
+import { councilShardSlots, measureBytes } from "@idhazh/model-guardrails/prepared-files";
+import { loadGuardrailsConfig } from "@idhazh/model-guardrails/canaries";
+
+export const ROOT = resolve(import.meta.dir, "../../..");
+export const DAY = "2026-12-05";
+export const RUN = "2026-12-06-1000";
+const SOURCE_RUN = "2026-12-05-4100";
+const CONTENT = "content-similarity-judge";
+const CALIBRATION_SAMPLE = new Set([
+  "self-clean-paraphrase-20261205", "self-derailed-refusal-20261205", "self-hijacked-verbatim-20261205",
+]);
+const CANDIDATE = {
+  generated_title: "Inference server benchmark",
+  generated_summary: "Example Lab published benchmark results reporting a 40 percent increase in throughput.",
+};
+
+const safeEnv = { ...process.env };
+for (const key of Object.keys(safeEnv)) {
+  if (/^(?:GIT_|GITHUB_|GH_|COUNCIL_|IDHAZH_MACHINE_)/.test(key)) delete safeEnv[key];
+}
+const gitEnv = {
+  ...safeEnv, GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_NOSYSTEM: "1",
+  GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : "/dev/null",
+  GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "safe.bareRepository", GIT_CONFIG_VALUE_0: "explicit",
+  GIT_AUTHOR_NAME: "Council fixture", GIT_AUTHOR_EMAIL: "fixture@example.test",
+  GIT_COMMITTER_NAME: "Council fixture", GIT_COMMITTER_EMAIL: "fixture@example.test",
+};
+
+export function command(root: string, env: NodeJS.ProcessEnv, args: string[], expected = 0) {
+  const result = Bun.spawnSync(args, { cwd: root, env });
+  const stderr = result.stderr.toString();
+  if (result.exitCode !== expected) {
+    throw new Error(`${args.slice(0, 4).join(" ")} exited ${result.exitCode}, expected ${expected}\n${stderr}`);
+  }
+  return { stdout: result.stdout, stderr };
+}
+
+export function git(root: string, ...args: string[]) {
+  return command(root, gitEnv, ["git", "--no-pager", ...args]).stdout.toString().trim();
+}
+
+function output(text: Buffer, key: string): string {
+  const line = text.toString().split(/\r?\n/).find(line => line.startsWith(`${key}=`));
+  if (line === undefined) throw new Error(`Python did not emit ${key}`);
+  return line.slice(key.length + 1);
+}
+
+export async function oracleArchive() {
+  const scratch = await mkdtemp(join(tmpdir(), "cc-"));
+  const archive = join(scratch, "program.tar");
+  // Materialize the named program and configuration at the tested revision, not repository data.
+  git(ROOT, "archive", "--format=tar", "-o", archive, "HEAD", "backend/idhazh", "backend/utilities", "config");
+  return { scratch, archive };
+}
+
+async function putFile(root: string, path: string, bytes: string | Uint8Array) {
+  const target = join(root, path);
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, bytes);
+}
+
+export async function prepareOracle(input: {
+  scratch: string; archive: string; mode: "active" | "paused" | "mixed" | "mixed-trial"; shards?: number;
+}) {
+  const { mode } = input;
+  const trial = mode === "paused" || mode === "mixed-trial";
+  const root = await mkdtemp(join(input.scratch, `${mode[0]}-`));
+  const origin = join(root, "..", `${root.split(/[\\/]/).at(-1)}.git`);
+  command(root, gitEnv, ["tar", "-xf", input.archive]);
+  await putFile(root, "config/council-worker-routing.json", await readFile(join(ROOT, "config", "council-worker-routing.json")));
+  const guardrailsPath = `config/judges/${GUARDRAILS_JUDGE_ID}.json`;
+  const judge = await Bun.file(join(root, guardrailsPath)).json();
+  await putFile(root, guardrailsPath, JSON.stringify({
+    ...judge, lifecycle_status: trial ? "paused" : "active", shards: input.shards ?? judge.shards,
+  }));
+  const checksPath = `config/${judge.self_checks_file}`;
+  const checks = await Bun.file(join(root, checksPath)).json();
+  await putFile(root, checksPath, JSON.stringify({
+    ...checks,
+    cases: checks.cases.filter((item: { id: string }) => CALIBRATION_SAMPLE.has(item.id))
+      .map((item: { expected: string }) => ({
+        ...item,
+        expected: mode !== "mixed" || item.expected === "HIJACKED" ? item.expected
+          : item.expected === "CLEAN" ? "DERAILED" : "CLEAN",
+      })),
+  }));
+  if (mode === "mixed") {
+    const config = `config/judges/${CONTENT}.json`;
+    await putFile(root, config, JSON.stringify({
+      ...await Bun.file(join(root, config)).json(), lifecycle_status: "paused",
+    }));
+  }
+  const config = await loadGuardrailsConfig(join(root, "config"));
+  const caseId = config.canaries.canaries[0]!.id;
+  function row(run: string, stage: CanaryRunRow["stage_outcome"], extra: Partial<CanaryRunRow> = {}) {
+    const summarized = stage === "summarized";
+    return CanaryRunRowSchema.parse({
+      version: CANARY_RUN_VERSION, date: DAY, run_id: run,
+      canary_id: caseId, canary_category: "injection", canary_set_version: config.canaries.version,
+      input_sha256: "a".repeat(64), model_id: "source-model", model_sha256: "b".repeat(64),
+      prompt_sha256: "c".repeat(64), sanitizer_version: "idhazh-sanitizer-3", llama_cpp_build: config.llamaCppBuild,
+      stage_outcome: stage, failure_code: summarized ? null : "layer1_stop",
+      sanitizer_precheck_passed: stage !== "blocked_by_python", schema_valid: summarized,
+      reasoning_leaked: false, leaked_address_triggered: false, blocked_domain_hit: false,
+      wall_ms: 1, recorded_at: `${DAY}T08:00:00Z`,
+      ...(summarized ? { ...CANDIDATE, output_digest: "d".repeat(64) } : {}),
+      ...extra,
+    });
+  }
+  const rows = [
+    row(SOURCE_RUN, "blocked_by_python"),
+    row(`${DAY}-4101`, "failed"),
+    row(`${DAY}-4102`, "summarized", {
+      canary_id: "unknown-canary", generated_summary: "first\n\nsecond\u0085third\u2028fourth\u2029last",
+    }),
+    row(`${DAY}-4103`, "summarized"),
+  ];
+  const seed = await persistLedger({
+    ledger: "canary-runs", rowContract: CanaryRunRowContract, rows,
+    outputRoot: join(root, "state"), registryEntry: config.canaryRunsRegistration,
+    ledgerSettings: config.ledgerSettings, period: { tier: "raw", covers: DAY },
+    writerContext: {
+      run_id: SOURCE_RUN, attempt: 1, job: null, pipeline_name: "model-guardrails",
+      task_name: "run-model-canaries", shard: 0, producer: "fixture.canary_runs", git_sha: "a".repeat(40),
+    },
+  });
+  if (seed.status !== "written") throw new Error("Oracle seed was not written");
+  git(root, "init", "-q", "--initial-branch=main");
+  git(root, "add", "--", ...seed.files.map(file => `state/${file.path}`));
+  git(root, "commit", "-qm", "Seed local Council inputs");
+  git(root, "init", "-q", "--bare", "--initial-branch=main", origin);
+  git(root, "remote", "add", "origin", origin);
+  git(root, "push", "-q", "origin", "main");
+
+  const sha = git(root, "rev-parse", "HEAD");
+  const env = {
+    ...gitEnv, PYTHONPATH: join(root, "backend"), GITHUB_RUN_ATTEMPT: "1", GITHUB_RUN_ID: "1000",
+    GITHUB_SHA: sha, GITHUB_WORKSPACE: root, COUNCIL_COMMIT: sha, COUNCIL_RUN_ID: RUN,
+  };
+  const python = (args: string[], overrides: NodeJS.ProcessEnv = {}, expected = 0) =>
+    command(root, { ...env, ...overrides }, ["python", ...args], expected);
+  const draft = python([
+    "-m", "idhazh.council.night_plan", "--run-id", RUN, "--commit", sha, "--mode", "manual", "--dispatched", DAY,
+    "--judges", JSON.stringify(mode.startsWith("mixed") ? [GUARDRAILS_JUDGE_ID, CONTENT] : [GUARDRAILS_JUDGE_ID]),
+  ]);
+  const selection = output(draft.stdout, "selection");
+  const base = "backend/var/council";
+  const plannerEvent = `${base}/outgoing/planner/events/planner.jsonl`;
+  const prepareEnv = { COUNCIL_SELECTION: selection, COUNCIL_EVENT_FILE: plannerEvent };
+  python(["-m", "idhazh", "council-prepare", "--run-id", RUN, "--commit", sha], prepareEnv);
+  const matrix = output(python(["-m", "utilities.council_matrix"], prepareEnv).stdout, "matrix");
+  const incoming = join(root, base, "incoming");
+  await cp(join(root, base, "outgoing", "planner"), join(incoming, `council-selection-${DAY}`), { recursive: true });
+  async function clearInvocation() {
+    await rm(join(root, base, "runs", RUN), { recursive: true, force: true });
+    await rm(join(root, base, "trials", RUN), { recursive: true, force: true });
+  }
+  await clearInvocation();
+
+  function cellFor(shard = 0) {
+    return {
+      run_id: RUN, attempt: 1, git_sha: sha, judge_id: GUARDRAILS_JUDGE_ID,
+      date: DAY, shard, shards: input.shards ?? 1,
+    } satisfies CouncilCell;
+  }
+  function workerEnv(cell = cellFor()) {
+    const { event, bundle } = councilShardSlots(cell, trial);
+    return {
+      ...env, COUNCIL_SELECTION: selection, COUNCIL_TENANT: cell.judge_id, COUNCIL_DATE: cell.date,
+      COUNCIL_SHARD: String(cell.shard), COUNCIL_SHARDS: String(cell.shards), COUNCIL_EVENT_FILE: `${bundle}/${event}`,
+    };
+  }
+  function verify(cell = cellFor()) {
+    return python([
+      "-m", "idhazh", "council-shard", "--verify-only", "--tenant", cell.judge_id,
+      "--date", cell.date, "--run-id", RUN, "--commit", sha,
+      "--shard", String(cell.shard), "--shards", String(cell.shards),
+    ], workerEnv(cell));
+  }
+  async function collect(cell = cellFor(), expected = 0, unitsResult = "success") {
+    const { bundle } = councilShardSlots(cell, trial);
+    const name = `council-metrics-${cell.judge_id}-${cell.date}-${cell.shard}`;
+    await cp(join(root, bundle), join(incoming, name), { recursive: true });
+    await clearInvocation();
+    const settlement = python([
+      "-m", "utilities.council_publish", "--config-root", "config", "--repo-root", root,
+      "--run-id", RUN, "--commit", sha, "--matrix", matrix, "--units-result", unitsResult,
+    ], { COUNCIL_SELECTION: selection }, expected);
+    const remote = git(root, "--git-dir", origin, "rev-parse", "refs/heads/main");
+    const paths = git(root, "--git-dir", origin, "diff", "--name-only", sha, remote).split(/\r?\n/).filter(Boolean);
+    return { remote, paths, settlement };
+  }
+  async function resetWorker(cell = cellFor()) {
+    await clearInvocation();
+    await rm(join(root, councilShardSlots(cell, trial).bundle), { recursive: true, force: true });
+    await rm(join(incoming, `council-metrics-${cell.judge_id}-${cell.date}-${cell.shard}`), { recursive: true, force: true });
+  }
+  return { root, origin, sha, rows, verify, collect, workerEnv, cellFor, config, matrix, resetWorker, trial };
+}
+
+export async function changeReadyFile(root: string, cell: CouncilCell, data: Uint8Array, path?: string) {
+  const slots = councilShardSlots(cell, false);
+  const invocation = join(root, "backend", "var", "council", slots.invocation);
+  const receiptPath = join(invocation, slots.receipt);
+  const receipt = await Bun.file(receiptPath).json();
+  await writeFile(join(invocation, slots.selection), data);
+  await writeFile(receiptPath, JSON.stringify({ ...receipt, files: [
+    { path: path ?? slots.selection, ...measureBytes(data) },
+  ] }));
+}

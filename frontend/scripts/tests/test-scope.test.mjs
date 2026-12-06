@@ -18,13 +18,15 @@ test('pipeline APIs select the native gate and all named module dependants', () 
 		'services/top-stories/src/serve-top-stories-api.ts',
 		'services/harvest-corpus/src/serve-corpus-api.ts',
 		'services/model-guardrails/scripts/serve-guardrails-api.ts',
+		'tools/council-caller/src/run-council-shard.ts', 'config/council-worker-routing.json',
+		'.github/workflows/llm-council.yml',
 		'config/hono-server.json', 'config/top-stories.json', 'config/model-guardrails-canaries.json',
 		'config/corpus-harvester/harvest-corpus.json',
 		'.github/workflows/feed-ingest-plan-test.yml']) {
 		for (const separator of ['/', '\\']) {
 			const selected = selectPaths([path.replaceAll('/', separator)]);
 			assert.deepEqual(selected.groups, ['backend']);
-			assert.match(selected.reasons[0].reason, /composition, planner, fingerprints, probes, model-guardrails and top-stories/);
+			assert.match(selected.reasons[0].reason, /composition, planner, fingerprints, probes, model-guardrails and top-stories, plus corpus harvesting and Council handoffs/);
 			assert.equal(ciAnswer([path.replaceAll('/', separator)]).bun, true);
 
 		}
