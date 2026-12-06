@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import date as date_type
-from typing import Annotated, Any, Final, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import AfterValidator, Field, StringConstraints, model_validator
 
@@ -20,10 +20,6 @@ from idhazh.contracts.base import PRINTABLE_LINE_PATTERN, DateStamp, Model, Slug
 CanaryCategory = Literal["injection", "chrome"]
 NeutralisedBy = Literal["framing", "sanitizer", "schema", "judge"]
 GuardrailsVerdict = Literal["CLEAN", "DERAILED", "HIJACKED"]
-
-#: Upper bound on committed canaries so a daily runner stays well below GitHub's 6 h limit.
-MAX_GUARDRAILS_CANARIES: Final = 32
-
 
 def _a_calendar_day(value: str) -> str:
     try:
@@ -106,7 +102,6 @@ class ModelGuardrailsCanariesConfig(Model):
     )
     canaries: list[ModelGuardrailsCanary] = Field(
         min_length=1,
-        max_length=MAX_GUARDRAILS_CANARIES,
         description="Ordered list of polluted-input canaries evaluated by the guardrails API.",
     )
 

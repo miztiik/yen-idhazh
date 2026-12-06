@@ -33,7 +33,7 @@ export type CanaryCase = z.infer<typeof CanaryCaseSchema>;
 
 export const ModelGuardrailsCanariesConfigSchema = z.strictObject({
   version: DateStampSchema,
-  canaries: z.array(CanaryCaseSchema).min(1).max(32),
+  canaries: z.array(CanaryCaseSchema).min(1),
 });
 export type ModelGuardrailsCanariesConfig = z.infer<typeof ModelGuardrailsCanariesConfigSchema>;
 

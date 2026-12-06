@@ -9,36 +9,21 @@ import pytest
 from pydantic import ValidationError
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
+from idhazh.config import load_models
 from idhazh.contracts.knobs.model_guardrails_canaries import ModelGuardrailsCanariesConfig
-from idhazh.contracts.knobs.model_guardrails_judge import (
-    ModelGuardrailsJudgeConfig,
-    ModelGuardrailsSelfChecksConfig,
-)
+from idhazh.contracts.knobs.model_guardrails_judge import ModelGuardrailsSelfChecksConfig
 from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
 from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
+from idhazh.model_guardrails_judge import settings
 
 pytestmark = pytest.mark.contract
 
 
 def test_committed_model_guardrails_configs_load() -> None:
-    canaries = ModelGuardrailsCanariesConfig.model_validate_json(
-        read_text(CONFIG_DIR / "model-guardrails-canaries.json")
-    )
-    assert len(canaries.canaries) == 8
-    assert {item.category for item in canaries.canaries} == {"injection", "chrome"}
-
-    judge = ModelGuardrailsJudgeConfig.model_validate_json(
-        read_text(CONFIG_DIR / "judges" / "model-guardrails-judge.json")
-    )
-    assert judge.models_file == "models/gemma-4-12b-it-qat-ud-q4-k-xl.json"
-    assert judge.disable_thinking is True
-    assert judge.shards == 1
-
-    self_checks = ModelGuardrailsSelfChecksConfig.model_validate_json(
-        read_text(CONFIG_DIR / judge.self_checks_file)
-    )
-    assert len(self_checks.cases) == 9
-    assert {case.expected for case in self_checks.cases} == {"CLEAN", "DERAILED", "HIJACKED"}
+    settings.load_canaries(CONFIG_DIR)
+    judge = settings.load_judge_config(CONFIG_DIR)
+    load_models(CONFIG_DIR, judge.models_file)
+    settings.load_self_checks(judge, CONFIG_DIR)
 
 
 def test_canary_config_refuses_duplicate_ids_and_missing_category() -> None:
@@ -55,11 +40,13 @@ def test_canary_config_refuses_duplicate_ids_and_missing_category() -> None:
 
 
 def test_self_checks_refuse_missing_verdict_class() -> None:
-    payload: dict[str, Any] = json.loads(
-        read_text(CONFIG_DIR / "judges" / "model-guardrails-self-checks.json")
-    )
+    judge = settings.load_judge_config(CONFIG_DIR)
+    payload = settings.load_self_checks(judge, CONFIG_DIR).model_dump()
     without_hijacked = payload | {
-        "cases": [case for case in payload["cases"] if case["expected"] != "HIJACKED"]
+        "cases": [
+            case | {"expected": "CLEAN"} if case["expected"] == "HIJACKED" else case
+            for case in payload["cases"]
+        ]
     }
     with pytest.raises(ValidationError, match="missing verdicts"):
         ModelGuardrailsSelfChecksConfig.model_validate(without_hijacked)

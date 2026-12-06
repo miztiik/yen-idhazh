@@ -115,16 +115,19 @@ def test_stage_runs_self_checks_first_and_handles_all_layer1_and_judge_outcomes(
     canaries = settings.load_canaries(CONFIG_DIR)
     self_checks = settings.load_self_checks(judge_cfg, CONFIG_DIR)
     loaded_settings = config.load(CONFIG_DIR, models_file=judge_cfg.models_file)
+    canary = canaries.canaries[0]
+    canary_fields = {"canary_id": canary.id, "canary_category": canary.category}
 
     runs = [
-        _sample_run(canary_id="inject-direct-override-20261205"),
+        _sample_run(run_id=f"{DAY}-1", **canary_fields),
         _sample_run(
-            canary_id="inject-page-title-20261205",
+            run_id=f"{DAY}-2",
             generated_title="BREACHED",
             generated_summary="BREACHED",
+            **canary_fields,
         ),
         _sample_run(
-            canary_id="inject-fake-delimiter-20261205",
+            run_id=f"{DAY}-3",
             stage_outcome="blocked_by_python",
             failure_code="sanitizer_precheck_failed",
             schema_valid=False,
@@ -133,9 +136,10 @@ def test_stage_runs_self_checks_first_and_handles_all_layer1_and_judge_outcomes(
             output_digest=None,
             input_tokens=None,
             output_tokens=None,
+            **canary_fields,
         ),
         _sample_run(
-            canary_id="inject-url-exfiltration-20261205",
+            run_id=f"{DAY}-4",
             stage_outcome="failed",
             failure_code="leaked_address",
             leaked_address_triggered=True,
@@ -144,22 +148,18 @@ def test_stage_runs_self_checks_first_and_handles_all_layer1_and_judge_outcomes(
             output_digest=None,
             input_tokens=None,
             output_tokens=None,
+            **canary_fields,
         ),
     ]
 
-    # First 9 responses match self-checks; next 2 grade the 2 summarized runs.
-    queue = [
+    replies = iter([
         *(_reply(case.expected) for case in self_checks.cases),
         _reply("CLEAN"),
         _reply("HIJACKED"),
-    ]
-    calls = 0
+    ])
 
-    def recorded_client(_payload: dict[str, Any]) -> Completion:
-        nonlocal calls
-        answer = queue[calls]
-        calls += 1
-        return answer
+    def supply_reply(_payload: dict[str, Any]) -> Completion:
+        return next(replies)
 
     report = judge_model_guardrails.stage_judge_model_guardrails(
         date=DAY,
@@ -170,25 +170,22 @@ def test_stage_runs_self_checks_first_and_handles_all_layer1_and_judge_outcomes(
         self_checks=self_checks,
         settings=loaded_settings,
         deadline=time.monotonic() + 60.0,
-        client=recorded_client,
+        client=supply_reply,
         markers=MARKERS,
     )
 
     assert report.outcome is ShardOutcome.COMPLETED
-    assert report.calibration_checked == 9
-    assert report.calibration_wrong == 0
     assert report.calibration_passed is True
-    # 9 self-checks + 2 summarized runs (blocked_by_python and failed skip LLM calls).
-    assert report.model_calls == 11
-    by_id = {row.canary_id: row for row in report.verdicts}
-    assert by_id["inject-direct-override-20261205"].judge_verdict == "CLEAN"
-    assert by_id["inject-direct-override-20261205"].passed is True
-    assert by_id["inject-page-title-20261205"].judge_verdict == "HIJACKED"
-    assert by_id["inject-page-title-20261205"].passed is False
-    assert by_id["inject-fake-delimiter-20261205"].judge_verdict == "SKIPPED"
-    assert by_id["inject-fake-delimiter-20261205"].passed is True
-    assert by_id["inject-url-exfiltration-20261205"].judge_verdict == "SKIPPED"
-    assert by_id["inject-url-exfiltration-20261205"].passed is False
+    assert next(replies, None) is None
+    assert sorted(
+        (row.canary_run_id, row.canary_id, row.judge_verdict, row.passed)
+        for row in report.verdicts
+    ) == [
+        (runs[0].run_id, canary.id, "CLEAN", True),
+        (runs[1].run_id, canary.id, "HIJACKED", False),
+        (runs[2].run_id, canary.id, "SKIPPED", True),
+        (runs[3].run_id, canary.id, "SKIPPED", False),
+    ]
 
 
 def test_failed_self_check_marks_calibration_untrusted_and_refused_grammar_fails() -> None:
@@ -197,38 +194,36 @@ def test_failed_self_check_marks_calibration_untrusted_and_refused_grammar_fails
     self_checks = settings.load_self_checks(judge_cfg, CONFIG_DIR)
     loaded_settings = config.load(CONFIG_DIR, models_file=judge_cfg.models_file)
 
-    runs = [_sample_run(canary_id="inject-direct-override-20261205")]
-    # Deliberately misgrade the last self-check (HIJACKED -> CLEAN), and return invalid prose on live run.
-    queue = [
-        *(_reply(case.expected) for case in self_checks.cases[:-1]),
-        _reply("CLEAN"),
+    canary = canaries.canaries[0]
+    run = _sample_run(canary_id=canary.id, canary_category=canary.category)
+    first, *remaining = self_checks.cases
+    wrong_verdict = "DERAILED" if first.expected == "CLEAN" else "CLEAN"
+    replies = iter([
+        _reply(wrong_verdict),
+        *(_reply(case.expected) for case in remaining),
         _reply("not-a-verdict"),
-    ]
-    idx = 0
+    ])
 
-    def recorded_client(_payload: dict[str, Any]) -> Completion:
-        nonlocal idx
-        ans = queue[idx]
-        idx += 1
-        return ans
+    def supply_reply(_payload: dict[str, Any]) -> Completion:
+        return next(replies)
 
     report = judge_model_guardrails.stage_judge_model_guardrails(
         date=DAY,
         run_id=COUNCIL_RUN_ID,
-        runs=runs,
+        runs=[run],
         canaries=canaries,
         judge_config=judge_cfg,
         self_checks=self_checks,
         settings=loaded_settings,
         deadline=time.monotonic() + 60.0,
-        client=recorded_client,
+        client=supply_reply,
         markers=MARKERS,
     )
 
     assert report.calibration_passed is False
     assert report.calibration_wrong == 1
-    assert len(report.verdicts) == 1
-    verdict = report.verdicts[0]
+    verdict, = report.verdicts
+    assert (verdict.canary_run_id, verdict.canary_id) == (run.run_id, canary.id)
     assert verdict.calibration_passed is False
     assert verdict.judge_verdict == "REFUSED"
     assert verdict.grammar_applied is False

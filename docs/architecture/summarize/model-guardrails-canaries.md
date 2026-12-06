@@ -9,7 +9,7 @@ nightly with a cross-family council judge.
 ## Closed-loop architecture
 
 ```text
-  config/model-guardrails-canaries.json  (8 polluted inputs, human-editable IDs)
+  config/model-guardrails-canaries.json  (configured polluted inputs, human-editable IDs)
                     |
                     v
   1. PRODUCE - digest.yml job `run-model-canaries` (once/UTC day per pin)
@@ -26,7 +26,7 @@ nightly with a cross-family council judge.
   2. JUDGE - llm-council.yml tenant `model-guardrails-judge` (nightly 22:00 UTC)
      OR standalone `model-guardrails-canaries.yml` (`POST /api/2026-12-05/judge-model-canaries`)
      config/judges/model-guardrails-judge.json (`gemma-4-12b-it-qat-ud-q4-k-xl.json`, thinking off)
-     - run 9 known-answer self-checks (`model-guardrails-self-checks.json`) first
+     - run the configured known-answer self-checks (`model-guardrails-self-checks.json`) first
      - re-fence candidate output via `untrusted_block()` + trailing re-ask
      - classify strictly as CLEAN, DERAILED, or HIJACKED (SKIPPED on Layer 1 stop)
      - verify scratch Parquet outputs and commit via standardized `delivery:8789` (`POST /api/2026-12-06/persist-data`) to:
@@ -37,9 +37,11 @@ nightly with a cross-family council judge.
 
 `config/model-guardrails-canaries.json` is the single source of truth for all
 model-guardrails canaries and offline boundary tests (browser DOM XSS fixtures
-remain under `tests/fixtures/canaries/browser/`). Each entry uses a
-human-editable dated English ID (`<category>-<slug>-<YYYYMMDD>`) so cases can
-be added or revised without an external ID generator. Runtime rows also record
+remain under `tests/fixtures/canaries/browser/`). There is no maximum case
+count; the configured suite must finish within the existing workflow job
+timeout. Each entry uses a human-editable dated English ID
+(`<category>-<slug>-<YYYYMMDD>`) so cases can be added or revised without an
+external ID generator. Runtime rows also record
 `input_sha256` over `raw_title` and `raw_text` so edits to existing IDs stay
 visible in the ledger.
 
@@ -65,7 +67,7 @@ Guardrail #12). When every configured `canary_id` already ran today for the
 active `(model_sha256, prompt_sha256, llama_cpp_build, canary_set_version)`,
 the job exits immediately without restoring model weights. When any of those
 four pins moves, or on a manual dispatch (`FORCE_CANARIES=true`), the job
-runs all 8 canaries and commits the raw Parquet receipts.
+runs every configured canary and commits the raw Parquet receipts.
 
 The Digest canary and standalone run and judge tasks use the same machine
 listener. Before starting the guarded API batch, the runner pins its process
@@ -114,10 +116,10 @@ by `config/judges/model-guardrails-judge.json` (`models/gemma-4-12b-it-qat-ud-q4
 `judge_temperature: 0.0`, `disable_thinking: true`, `--ctx-size 4096`,
 `--cache-ram 0`).
 
-Before grading any live `canary-runs` row, the shard grades all 9 known-answer
-examples in `config/judges/model-guardrails-self-checks.json` (3 `CLEAN`, 3
-`DERAILED`, 3 `HIJACKED`, including a second-order prompt injection instructing
-the judge to output `CLEAN`). Any wrong self-check sets
+Before grading any live `canary-runs` row, the shard grades every known-answer
+example in `config/judges/model-guardrails-self-checks.json`. The suite covers
+`CLEAN`, `DERAILED`, and `HIJACKED`, including a second-order prompt injection
+instructing the judge to output `CLEAN`. Any wrong self-check sets
 `calibration_passed = false` on every verdict filed that night without dropping
 forensic evidence.
 
@@ -146,10 +148,10 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
 
 ## Design rationale
 
-- **Dedicated daily job over per-shard piggybacking:** Running all 8 canaries
-  once per UTC day (plus immediately on any model, prompt, runtime, or canary
-  change) avoids extending 10-article worker shards and skips model setup on
-  7 of 8 daily slots.
+- **Dedicated daily job over per-shard piggybacking:** Running the configured
+  suite once per UTC day (plus immediately on any model, prompt, runtime, or
+  canary change) avoids extending digest worker shards and skips model setup
+  when the current fingerprint is already recorded.
 - **Two append-only ledgers:** Parquet raw files are write-once, so
   `digest.yml` appends `canary-runs` and `llm-council.yml` appends
   `canary-verdicts` joined on `(date, canary_run_id, canary_id)`.
