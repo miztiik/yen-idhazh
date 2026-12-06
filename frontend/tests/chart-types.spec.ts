@@ -175,7 +175,7 @@ test('held steps, point-only readings and a collapsed spread retain their drawin
 	expect(band.path).toMatch(/^M[^A-Z]+L[^A-Z]+L[^A-Z]+$/);
 	expect(band.spread.startsWith(band.path)).toBe(true);
 	expect(step.path.match(/L/g)).toHaveLength(4);
-	expect(guide).toMatchObject({ path: step.path, guide: true });
+	expect(guide).toMatchObject({ path: step.path, dotted: true });
 	expect(dots.path).toBe('');
 	expect(dots.points.map(({ alone }) => alone)).toEqual([true, true, true]);
 });

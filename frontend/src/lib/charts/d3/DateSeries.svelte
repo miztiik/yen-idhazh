@@ -394,7 +394,8 @@
 							<path class="trace-keyline" d={series.path} fill="none" stroke="var(--color-surface)" />
 						{/if}
 						<path d={series.path} fill="none" {stroke} stroke-width={strokeWidth}
-							stroke-dasharray={series.guide ? '3 3' : series.dotted ? '1 3' : undefined} data-series-line={series.label} />
+							stroke-dasharray={series.guide ? '3 3' : series.dotted ? '1 3' : undefined}
+							data-series-guide={series.guide ? '' : undefined} data-series-line={series.label} />
 					{/if}
 					{#if series.marker === 'none'}
 						{#each series.points.filter((point) => point.alone) as point}

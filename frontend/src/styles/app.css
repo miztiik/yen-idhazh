@@ -259,7 +259,7 @@ body {
 	stroke-dasharray: var(--console-chart-axis-width) calc(3 * var(--console-chart-axis-width));
 	stroke-linecap: round;
 }
-[data-surface='operator'] svg :is(path, polyline)[fill='none']:not([data-series-bar]) {
+[data-surface='operator'] svg :is(path, polyline)[fill='none']:not([data-series-bar], [data-series-guide]) {
 	stroke-width: var(--console-chart-line-width);
 	stroke-linecap: var(--console-chart-linecap);
 }

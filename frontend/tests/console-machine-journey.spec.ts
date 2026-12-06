@@ -259,7 +259,11 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(contextPlot.locator('[data-trend-dot]')).toHaveCount(0);
 	await expect(contextReadout).toContainText('Room before reply');
 	await expect(contextReadout).toContainText('Matched prompts');
-	await contextPlot.hover();
+	await contextPlot.hover({ position: await contextPlot.evaluate((plot: SVGSVGElement) => {
+		const guide = plot.querySelector('[data-date-series-guide]')!;
+		const x = Number(guide.getAttribute('x1')) * plot.clientWidth / plot.viewBox.baseVal.width;
+		return { x, y: plot.clientHeight / 2 };
+	}) });
 	const promptHover = page.locator('[data-chart-tooltip="summary-context"]');
 	await expect(promptHover).toBeVisible();
 	await expect(promptHover).toContainText('Prompt used (p90)');
