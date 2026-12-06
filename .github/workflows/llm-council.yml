@@ -75,23 +75,33 @@ jobs:
         with:
           pipeline: council
 
+      - id: machine_caller
+        name: Install the locked Council machine caller
+        if: env.IDHAZH_MACHINE_APIS_READY == 'true'
+        continue-on-error: true
+        run: bun install --frozen-lockfile --cwd tools/council-caller
+
       - name: Capture the bounds runner
+        if: steps.machine_caller.outcome == 'success'
         continue-on-error: true
         env:
           COUNCIL_RUN_ID: ${{ steps.identity.outputs.run_id }}
-        run: |
-          python backend/utilities/machine_task.py --run-id "$COUNCIL_RUN_ID" -- \
-            python backend/utilities/council_machine.py open --phase job_bounds --run-id "$COUNCIL_RUN_ID"
+        run: bun run --no-install tools/council-caller/src/run-council-machine-task.ts capture
 
       - id: bounds
         name: Read the planning and collection bounds
         env:
           COUNCIL_RUN_ID: ${{ steps.identity.outputs.run_id }}
+          MACHINE_CALLER: ${{ steps.machine_caller.outcome }}
         run: |
           set -euo pipefail
-          python backend/utilities/council_machine.py measure --phase job_bounds --run-id "$COUNCIL_RUN_ID" -- \
-            python backend/utilities/council_machine.py bounds --phase job_bounds --run-id "$COUNCIL_RUN_ID" \
-            >> "$GITHUB_OUTPUT"
+          command=(python backend/utilities/council_machine.py bounds --phase job_bounds --run-id "$COUNCIL_RUN_ID")
+          if [[ "$MACHINE_CALLER" == success ]]; then
+            command=(bun run --no-install tools/council-caller/src/run-council-machine-task.ts run -- "${command[@]}")
+          else
+            unset IDHAZH_MACHINE_API_ORIGIN IDHAZH_MACHINE_API_STATE_ROOT
+          fi
+          exec "${command[@]}" >> "$GITHUB_OUTPUT"
 
       - if: always()
         uses: actions/upload-artifact@v7
@@ -139,11 +149,16 @@ jobs:
         with:
           pipeline: council
 
-      - name: Capture the draw runner
+      - id: machine_caller
+        name: Install the locked Council machine caller
+        if: env.IDHAZH_MACHINE_APIS_READY == 'true'
         continue-on-error: true
-        run: |
-          python backend/utilities/machine_task.py --run-id "$COUNCIL_RUN_ID" -- \
-            python backend/utilities/council_machine.py open --phase draw --run-id "$COUNCIL_RUN_ID"
+        run: bun install --frozen-lockfile --cwd tools/council-caller
+
+      - name: Capture the draw runner
+        if: steps.machine_caller.outcome == 'success'
+        continue-on-error: true
+        run: bun run --no-install tools/council-caller/src/run-council-machine-task.ts capture
 
       # The identity binds the selection before any preparation is authorized.
       # Scheduled judges choose dates inside the offered window and budgets.
@@ -205,12 +220,16 @@ jobs:
         env:
           COUNCIL_SELECTION: ${{ steps.plan.outputs.selection }}
           COUNCIL_COMMIT: ${{ github.sha }}
+          MACHINE_CALLER: ${{ steps.machine_caller.outcome }}
         run: |
           set -euo pipefail
-          python backend/utilities/council_machine.py measure --phase draw --run-id "$COUNCIL_RUN_ID" -- \
-            python -m idhazh council-prepare \
-            --run-id "$COUNCIL_RUN_ID" --commit "$COUNCIL_COMMIT" \
-            | tee /dev/stderr >> "$GITHUB_OUTPUT"
+          command=(python -m idhazh council-prepare --run-id "$COUNCIL_RUN_ID" --commit "$COUNCIL_COMMIT")
+          if [[ "$MACHINE_CALLER" == success ]]; then
+            command=(bun run --no-install tools/council-caller/src/run-council-machine-task.ts run -- "${command[@]}")
+          else
+            unset IDHAZH_MACHINE_API_ORIGIN IDHAZH_MACHINE_API_STATE_ROOT
+          fi
+          "${command[@]}" | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       # What tonight fans out to, asked of ready receipts rather than computed
       # here. A cell is flat - tenant, date, shard, shards and runs_model -
@@ -304,10 +323,9 @@ jobs:
           shard: ${{ matrix.shard }}
 
       - name: Capture this judging runner
+        if: env.IDHAZH_MACHINE_APIS_READY == 'true'
         continue-on-error: true
-        run: |
-          python backend/utilities/machine_task.py --run-id "$COUNCIL_RUN_ID" -- \
-            python backend/utilities/council_machine.py open --phase judge --run-id "$COUNCIL_RUN_ID"
+        run: bun run --no-install tools/council-caller/src/run-council-machine-task.ts capture
 
       # Preserve each artifact directory until its identity, ownership and
       # declared bytes have been checked, before paying for model setup.
@@ -352,8 +370,9 @@ jobs:
           COUNCIL_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
-          python backend/utilities/council_machine.py measure --phase judge --run-id "$COUNCIL_RUN_ID" -- \
-            bun run tools/council-caller/src/run-council-shard.ts
+          exec bun run --no-install tools/council-caller/src/run-council-machine-task.ts run -- \
+            python backend/utilities/council_machine.py judge --phase judge --run-id "$COUNCIL_RUN_ID" -- \
+            bun run --no-install tools/council-caller/src/run-council-shard.ts
 
       # The unit commits nothing, and an artifact is the only way its rows get
       # across. Every checkout here names no ref, so each job is pinned to the
@@ -400,11 +419,15 @@ jobs:
             backend
             .github
             packages/common-contracts
+            packages/data-delivery
             packages/ledger-file-writer
             services/serve-pipeline-apis
+            services/data-delivery
             services/host-fingerprints
             services/host-probes
+            services/model-guardrails
             services/task-performance
+            tools/council-caller
 
       - name: Keep collection sparse and disable implicit downloads
         run: |
@@ -426,11 +449,16 @@ jobs:
         with:
           pipeline: council
 
-      - name: Capture the settlement runner
+      - id: machine_caller
+        name: Install the locked Council machine caller
+        if: env.IDHAZH_MACHINE_APIS_READY == 'true'
         continue-on-error: true
-        run: |
-          python backend/utilities/machine_task.py --run-id "$COUNCIL_RUN_ID" -- \
-            python backend/utilities/council_machine.py open --phase save_council_results --run-id "$COUNCIL_RUN_ID"
+        run: bun install --frozen-lockfile --cwd tools/council-caller
+
+      - name: Capture the settlement runner
+        if: steps.machine_caller.outcome == 'success'
+        continue-on-error: true
+        run: bun run --no-install tools/council-caller/src/run-council-machine-task.ts capture
 
       # Keep unvalidated artifacts separate. The collector imports only named
       # expected bundles, including planner records and no-work bookkeeping.
@@ -451,14 +479,20 @@ jobs:
           COUNCIL_UNITS_RESULT: ${{ needs.judge.result }}
           COUNCIL_PLANNING_RESULT: ${{ needs.draw.result }}
           COUNCIL_MATRIX: ${{ needs.draw.outputs.matrix }}
+          MACHINE_CALLER: ${{ steps.machine_caller.outcome }}
         run: |
           set -euo pipefail
-          python backend/utilities/council_machine.py measure --phase save_council_results --run-id "$COUNCIL_RUN_ID" -- \
-            python backend/utilities/council_publish.py --opening-attempted \
+          command=(python backend/utilities/council_publish.py --opening-attempted \
             --run-id "$COUNCIL_RUN_ID" --commit "$COUNCIL_COMMIT" \
             --units-result "$COUNCIL_UNITS_RESULT" \
             --planning-result "$COUNCIL_PLANNING_RESULT" \
-            --matrix "$COUNCIL_MATRIX"
+            --matrix "$COUNCIL_MATRIX")
+          if [[ "$MACHINE_CALLER" == success ]]; then
+            command=(bun run --no-install tools/council-caller/src/run-council-machine-task.ts run -- "${command[@]}")
+          else
+            unset IDHAZH_MACHINE_API_ORIGIN IDHAZH_MACHINE_API_STATE_ROOT
+          fi
+          exec "${command[@]}"
 
 
       # Settlement writes paused judges' trial state after the unit downloads.

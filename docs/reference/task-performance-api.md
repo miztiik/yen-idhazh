@@ -32,6 +32,15 @@ and supply the Digest workers. The standalone planner uses the same API task
 name under pipeline `feed-ingest-plan`. Saving planning time does not require
 an available CPU counter, RAM measurement, or fingerprint.
 
+Council uses the shared recording command supervisor, not the single-task
+timer. Its draw and settlement listeners admit the opening UTC day and the
+selected work days; the commands still record each tenant and day themselves.
+The TypeScript judge caller files a judge row only after it closes a profile
+for the scoring worker's verified PID and start ticks. Its host link is the
+verified opening fingerprint or null. The native model owner records serving
+counters separately. If the optional listener or profile is unavailable, the
+command still runs once with its own exit status; no task receipt is invented.
+
 ## Record
 
 `POST /api/2026-11-26/record-task-performance` files one completed

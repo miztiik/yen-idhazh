@@ -540,10 +540,15 @@ collection retains valid completed bytes. Integrity and cancellation retain
 their whole-publication refusal.
 
 Each started bounds, draw, judging or settling runner takes its own opening
-fingerprint when host recording is enabled. Draw and settlement use the run's
+fingerprint when host recording is enabled. It takes that fingerprint before
+admission or later setup, so a refused unit can still deliver the opening
+without a judge task measurement. Draw and settlement use the run's
 opening UTC day for that fingerprint; a judging runner uses its selected date,
 tenant and part. The same fingerprint can support several task rows without
-becoming several hardware rows. Bounds work records `job_bounds`; reached
+becoming several hardware rows. The TypeScript caller retains the original
+fingerprint receipt before the short capture listener closes. Work uses one
+private listener with its admitted dates and does not repeat that capture.
+Bounds work records `job_bounds`; reached
 tenant work records `prepare-<tenant>`, `judge-<tenant>` or `settle-<tenant>` on
 the judged day. The judge's existing model-call costs travel with its measured
 task, while its outcome, coverage and verdicts remain in the Council's records.
@@ -578,8 +583,8 @@ There is one collecting job for any number of judges or shards. A tenant/date
 failure does not suppress earlier completed bytes or later tenants/dates.
 
 The collecting job starts with a shallow, blob-less sparse checkout of `config`,
-`backend`, `.github` and the named Machine API packages, plus Git's root-level
-files. It keeps a sparse index.
+`backend`, `.github`, the Council caller and its named TypeScript dependencies,
+plus Git's root-level files. It keeps a sparse index.
 After checkout, `GIT_NO_LAZY_FETCH=1` stops Git from downloading missing objects
 implicitly; the collecting entrypoint sets it too. Planning and judging cells
 keep their full checkout, with unchanged model, dependency and cache steps.
