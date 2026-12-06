@@ -26,6 +26,7 @@ from idhazh.contracts.counterfactual_score import CounterfactualScoreRow
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.feed_health import FeedHealthRow, supersedes
 from idhazh.contracts.feed_retirement import FeedRetirementRow
+from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.host_fingerprint import HostFingerprintRow, HostHardwareRow
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.item_health_summary import ItemHealthSummaryRow
@@ -341,6 +342,9 @@ _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
     LedgerName.HOST_FINGERPRINT: _DoorShape(HOST_FINGERPRINT_KEY, HostFingerprintRow),
     LedgerName.TASK_PERFORMANCE: _DoorShape(
         ("date", "run_id", "pipeline_name", "task_name", "shard"), TaskPerformanceRow
+    ),
+    LedgerName.HARVEST_CORPUS_RUNS: _DoorShape(
+        ("date", "run_id", "attempt"), HarvestCorpusRun
     ),
     LedgerName.COUNTERFACTUAL_SCORES: _DoorShape(COUNTERFACTUAL_SCORE_KEY, CounterfactualScoreRow),
     LedgerName.FEED_HEALTH: _DoorShape(FEED_HEALTH_KEY, FeedHealthRow),

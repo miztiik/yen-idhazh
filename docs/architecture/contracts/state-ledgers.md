@@ -1,6 +1,6 @@
 # The ledgers under state/
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-06
 
 `state/` is the only memory this pipeline has. Every run starts on a fresh machine with a fresh checkout, so anything one run needs to tell the next is committed (CLAUDE.md Guardrail #1). This page says what each committed ledger answers and why it files at the grain it does.
 
@@ -51,6 +51,29 @@ Visual attempts are not a census of planned stories or published pictures.
 The [registry entry](ledger-registry.md#visual-design-attempts) defines their
 exact decision identity, worker write point and publication ownership.
 No console surface, human keep-rate claim or aggregate store is implied.
+
+Harvest receipts answer what one published attempt verified about corpus
+changes and assessed input. They file under
+`state/raw/harvest-corpus-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` and are read
+by named UTC days and covering compact periods. Their
+[registry entry](ledger-registry.md#harvest-corpus-runs) owns identity and retention.
+The producer's `CorpusObservation` supplies the scalar cells, except its
+private `git_sha`; the normal file envelope retains writer revision provenance.
+`prepared` is private evidence, never an `applied` public row. Only publication
+of the matching verified candidate can claim applied counts.
+
+An assessed empty batch is `no_eligible_articles`; confirmed missing input is
+`no_input`; eligible input adding nothing is `unchanged`. An exhausted monthly
+allowance is `monthly_limit_reached`, while an allowance with no remaining
+opening residents is `no_older_articles`. An obsolete candidate is
+`corpus_changed`. A failed collection may record `failed` alongside a valid
+digest. No terminal evidence or no landed receipt means no public observation,
+not an invented failure.
+
+Counts and bytes remain null unless verified; known counts balance as
+`rows_after = rows_before + new_rows - evicted_rows`. Truncation counts eligible
+bodies, not extraction failures. Month progress belongs to the unchanged or
+landed snapshot's own month, never a relabelled current month.
 
 The four planner ledgers are declared, read, written and file-validated by
 TypeScript. Python has no planner row or stage model. The Python gardener keeps

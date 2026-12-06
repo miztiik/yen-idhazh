@@ -232,9 +232,14 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
     assert reloaded.to_json() == once
 
 
-def test_every_contract_has_at_least_one_fixture() -> None:
+def test_every_contract_loads_and_round_trips_a_named_payload() -> None:
     covered = {path.parent.name for path in fixture_paths()}
-    assert covered == set(BY_STEM), "a contract without a fixture has never been proven to load"
+    for stem, payload in _fixtures.IN_MEMORY_PAYLOADS.items():
+        contract = BY_STEM[stem]
+        loaded = contract.model_validate(payload)
+        assert contract.from_json(loaded.to_json()) == loaded
+        covered.add(stem)
+    assert covered == set(BY_STEM), "a contract without a named payload has never been proven to load"
 
 
 def test_named_fixture_inputs_do_not_discover_added_files(

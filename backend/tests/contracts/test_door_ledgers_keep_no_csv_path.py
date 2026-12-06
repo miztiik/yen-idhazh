@@ -46,6 +46,7 @@ ENVELOPE_NAMED_FIELDS: Final[Mapping[LedgerName, frozenset[str]]] = {
         {"job", "pipeline_name", "task_name", "run_id", "shard"}
     ),
     LedgerName.TASK_PERFORMANCE: frozenset({"pipeline_name", "task_name", "run_id", "shard"}),
+    LedgerName.HARVEST_CORPUS_RUNS: frozenset({"run_id", "attempt"}),
     LedgerName.COUNTERFACTUAL_SCORES: frozenset({"run_id"}),
     LedgerName.FEED_HEALTH: frozenset({"run_id"}),
     LedgerName.SEEN: frozenset(),

@@ -36,7 +36,7 @@ Table C - One mergeable PR per row
 | Id | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
 | C1 | 1 | Harvest current digest articles | - | A | DONE | ../stunning-disco | - | corpus-harvester-service |
-| C2 | 2 | Register and retain harvest receipts | 1 | B | PENDING | - | - | - |
+| C2 | 2 | Register and retain harvest receipts | 1 | B | DONE | ../laughing-spork | - | corpus-run-ledger |
 | C3 | 3 | Show corpus progress in Operations | 2 | C | PENDING | - | - | - |
 | C4 | 4 | Switch digest and retire Python harvesting | 1, 2, 3 | D | PENDING | - | - | - |
 

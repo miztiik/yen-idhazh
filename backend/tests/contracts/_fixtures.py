@@ -22,6 +22,15 @@ from idhazh.contracts.watchlist import Watchlist
 
 BY_STEM: dict[str, type[Contract]] = {c.__schema_stem__: c for c in CONTRACTS}
 
+IN_MEMORY_PAYLOADS: Final[dict[str, dict[str, Any]]] = {
+    "harvest-corpus-run": {
+        "version": "2026-12-06", "run_id": "2026-12-06-1", "attempt": 1,
+        "date": "2026-12-06", "digest_date": "2026-12-05",
+        "observed_at_utc": "2026-12-06T00:00:00Z", "trigger": "manual",
+        "status": "no_input", "input_coverage": "not_read", "fault_reason": "missing_input",
+    },
+}
+
 CONFIG_FILES: dict[str, type[Contract]] = {
     "appearance.json": AppearanceConfig,
     "idhazh.json": AppConfig,

@@ -1,6 +1,6 @@
 # The ledger registry
 
-**Last Updated**: 2026-11-25
+**Last Updated**: 2026-12-06
 
 A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is one member of `LedgerName`, the ledger's one name in code. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. When the code loads, it checks that the two edits agree, and the build stops if they do not.
 
@@ -144,6 +144,29 @@ replaces only the same task. A late file can reopen a packed period without
 discarding tasks the retry did not run. Use a
 [named month range](../publishing/ledger-compaction.md#a-late-file) for
 historical arrivals outside the scheduled rerun window.
+
+### Harvest corpus runs
+
+`harvest-corpus-runs` is an active raw-and-compact family with public Explorer
+consent. `HarvestCorpusRun` owns its scalar receipt. Its initial explicit
+`2026-12-06` version has no older public format; later incompatible changes
+must ship a read-side migration. The shared writer adds its normal identity
+columns without duplicating the receipt's `run_id` or `attempt`.
+
+Settlement preserves `(date, run_id, attempt)` before highest-attempt
+work-unit ranking. Identical receipt copies count once; contradictory cells
+for that key refuse the read or packing without discarding either source.
+Other ledgers keep their existing settlement. Filing uses the original
+`observed_at_utc` day, including on push retries; `digest_date` is provenance
+and does not choose the raw folder.
+
+`compact-harvest-corpus-runs` owns both registered roots and follows the
+[standard live retention chain](../publishing/ledger-compaction.md).
+Pausing the writer does not pause packing or erase its history. The public
+index ceiling is 2,200 gzip-5 bytes per index, matching the task-performance
+ceiling; registering consent does not create data or a second public writer.
+The harvester currently produces only private preparation evidence. No digest
+staging authority or active receipt producer is enabled here.
 
 ### The rule a judge ledger follows
 

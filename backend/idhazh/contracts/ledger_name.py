@@ -48,6 +48,7 @@ class LedgerName(StrEnum):
     ITEM_HEALTH = "item-health"
     HOST_FINGERPRINT = "host-fingerprint"
     TASK_PERFORMANCE = "task-performance"
+    HARVEST_CORPUS_RUNS = "harvest-corpus-runs"
     SUMMARY_QUALITY_EVALS = "summary-quality-evals"
     ITEM_HEALTH_SUMMARY = "item-health-summary"
     PUBLISHED = "published"

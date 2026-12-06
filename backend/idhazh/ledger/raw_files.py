@@ -322,6 +322,10 @@ def settle_rows[C: Contract](
     # Count corrections must not inherit the first-wins rule of run-plan,
     # whose business key is also (date, run_id).
     ledgers = {held.identity.ledger for rows in files for held in rows}
+    if LedgerName.HARVEST_CORPUS_RUNS in ledgers:
+        if ledgers != {LedgerName.HARVEST_CORPUS_RUNS}:
+            raise ValueError("harvest settlement requires only harvest-corpus-runs rows")
+        return _settle_harvest_attempts(files, key)
     if LedgerName.RUN_SHARDS in ledgers:
         if ledgers != {LedgerName.RUN_SHARDS}:
             raise ValueError("count settlement requires only run-shards rows")
@@ -350,6 +354,23 @@ def settle_rows[C: Contract](
             winner, loser = (held, incumbent) if later_wins else (incumbent, held)
             kept[record] = winner
             _say_what_was_dropped(record, winner.row, loser.row)
+    return list(kept.values())
+
+
+def _settle_harvest_attempts[C: Contract](
+    files: Sequence[Sequence[StoredRow[C]]], key: tuple[str, ...],
+) -> list[StoredRow[C]]:
+    """Preserve each attempt before work-unit ranking can discard an earlier outcome."""
+    kept: dict[tuple[str, ...], StoredRow[C]] = {}
+    for rows in files:
+        for held in rows:
+            record = tuple(str(getattr(held.row, name)) for name in key)
+            incumbent = kept.get(record)
+            if incumbent is not None and incumbent.row != held.row:
+                raise ValueError(
+                    f"conflicting harvest receipt for date/run/attempt {','.join(record)}"
+                )
+            kept.setdefault(record, held)
     return list(kept.values())
 
 

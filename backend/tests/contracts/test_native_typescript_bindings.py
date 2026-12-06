@@ -237,3 +237,42 @@ def test_task_performance_kind_and_boundary_rules_agree(typescript_schemas: dict
         else:
             with pytest.raises(ValidationError):
                 TaskPerformanceRow.model_validate(payload)
+
+
+def test_harvest_receipt_preserves_observation_cells_without_claiming_preparation_landed() -> None:
+    from idhazh.contracts.article_corpus import CorpusObservation
+    from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
+
+    observation = CorpusObservation.model_validate({
+        "version": "2026-12-06", "run_id": "2026-12-06-1", "attempt": 1,
+        "git_sha": "a" * 40, "digest_date": "2026-12-05", "trigger": "manual",
+        "observed_at_utc": "2026-12-06T00:00:00.123Z",
+        "status": "failed", "input_coverage": "unknown", "fault_reason": "interrupted",
+    })
+    receipt_cells = observation.model_dump(exclude={"git_sha"}) | {"date": "2026-12-06"}
+    receipt = HarvestCorpusRun.model_validate(receipt_cells)
+    assert receipt.model_dump(exclude={"date"}) == observation.model_dump(exclude={"git_sha"})
+    assert receipt.rows_before is None and receipt.observed_items is None
+    assert set(HarvestCorpusRun.model_fields) == (
+        set(CorpusObservation.model_fields) - {"git_sha"} | {"date"}
+    )
+    native = CorpusObservation.json_schema()
+    public = HarvestCorpusRun.json_schema()
+    for name in ("trigger", "input_coverage", "fault_reason"):
+        assert normalized_shape(public["properties"][name], public) == normalized_shape(
+            native["properties"][name], native,
+        )
+    assert set(public["properties"]["status"]["enum"]) == (
+        set(native["properties"]["status"]["enum"]) - {"prepared"} | {"applied"}
+    )
+    for changes in (
+        {"status": "prepared"},
+        {"status": "applied"},
+        {"date": "2026-12-05"},
+        {"rows_before": 2, "rows_after": 4, "new_rows": 2, "evicted_rows": 1},
+        {"month_target_rows": 2, "month_replaced_after": 3},
+        {"eligible_articles": 1, "truncated_candidates": 2},
+        {"source_url": "https://example.org/article"},
+    ):
+        with pytest.raises(ValidationError):
+            HarvestCorpusRun.model_validate(receipt_cells | changes)
