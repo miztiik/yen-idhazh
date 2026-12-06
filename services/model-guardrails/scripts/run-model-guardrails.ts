@@ -86,10 +86,10 @@ async function appendJudgeSummary(result: JudgeCanariesResponse): Promise<void> 
     `\n### Model Guardrails Judge Verdicts (${result.date})\n`,
     `Calibration self-checks: **${result.calibration_checked - result.calibration_wrong}/${result.calibration_checked}** `
       + `(trusted: \`${result.calibration_passed}\`)\n`,
-    "| Canary ID | Stage Outcome | Judge Verdict | Passed | Grammar | Margin | Judge Model |",
-    "| --- | --- | --- | --- | --- | --- | --- |",
+    "| Canary ID | Canary Run ID | Judge Run ID | Stage Outcome | Judge Verdict | Passed | Grammar | Margin | Judge Model |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...result.rows.map(r =>
-      `| ${r.canary_id} | ${r.stage_outcome} | ${r.judge_verdict} | ${r.passed} | `
+      `| ${r.canary_id} | ${r.canary_run_id} | ${r.run_id} | ${r.stage_outcome} | ${r.judge_verdict} | ${r.passed} | `
       + `${r.grammar_applied} | ${r.first_token_margin === null ? "-" : r.first_token_margin.toFixed(3)} | `
       + `${r.judge_model_id} |`),
     "",

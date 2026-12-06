@@ -116,6 +116,17 @@ by `config/judges/model-guardrails-judge.json` (`models/gemma-4-12b-it-qat-ud-q4
 `judge_temperature: 0.0`, `disable_thinking: true`, `--ctx-size 4096`,
 `--cache-ram 0`).
 
+The standalone API reads the requested day's committed ledger and handoff, but
+only grades source rows whose `run_id` matches the request `run_id`. Existing
+verdicts still suppress rejudging by `(date, canary_run_id, canary_id)` across
+attempts. If no matching rows are pending, the API returns `no_unjudged_runs`
+without model calls. The nightly council still grades all pending runs on each
+selected day.
+
+The standalone judge table shows `Canary ID` (`canary_id`), `Canary Run ID`
+(`canary_run_id`, the source batch), and `Judge Run ID` (`run_id`, the
+execution that wrote the verdict).
+
 Before grading any live `canary-runs` row, the shard grades every known-answer
 example in `config/judges/model-guardrails-self-checks.json`. The suite covers
 `CLEAN`, `DERAILED`, and `HIJACKED`, including a second-order prompt injection
