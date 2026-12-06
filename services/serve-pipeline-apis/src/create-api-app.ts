@@ -8,6 +8,7 @@ import type { ApiReady } from "./api-startup";
 import { apiOrigin } from "./load-settings";
 import type { HonoServerSettings } from "./load-settings";
 
+export type ApiIdleTimeoutMode = "bounded" | "per_request_opt_out";
 export type ApiBindings = {
   beginPlanning?: () => void;
   beginDelivery?: () => void;
@@ -16,6 +17,7 @@ export type ApiBindings = {
 };
 export type ApiApplication = {
   maxRequestBodyBytes: number;
+  idleTimeoutMode: ApiIdleTimeoutMode;
   fetch: (request: Request, bindings?: ApiBindings) => Response | Promise<Response>;
   close: () => Promise<void>;
 };
@@ -43,6 +45,7 @@ export function createApiApp(input: {
   let closing: Promise<void> | undefined;
   return {
     maxRequestBodyBytes: native.maxRequestBodyBytes,
+    idleTimeoutMode: native.idleTimeoutMode,
     fetch(request: Request, bindings?: ApiBindings): Promise<Response> {
       if (closed) return Promise.resolve(Response.json({ code: "SERVER_CLOSING" }, { status: 503 }));
       const current = new Request(request, { signal: AbortSignal.any([request.signal, cancellation.signal]) });
@@ -74,10 +77,15 @@ export async function serveApiApp(settings: HonoServerSettings, app: ApiApplicat
       hostname: settings.hostname, port: settings.port, idleTimeout: settings.idle_timeout_seconds,
       maxRequestBodySize: app.maxRequestBodyBytes,
       fetch(request, listener) {
+        const timeoutBindings: ApiBindings = app.idleTimeoutMode === "per_request_opt_out"
+          ? {
+              beginPlanning: () => listener.timeout(request, 0),
+              beginDelivery: () => listener.timeout(request, 0),
+              disableIdleTimeout: () => listener.timeout(request, 0),
+            }
+          : {};
         return app.fetch(request, {
-          beginPlanning: () => listener.timeout(request, 0),
-          beginDelivery: () => listener.timeout(request, 0),
-          disableIdleTimeout: () => listener.timeout(request, 0),
+          ...timeoutBindings,
           stage_origin: apiOrigin({ hostname: settings.hostname, port: listener.port! }),
         });
       },

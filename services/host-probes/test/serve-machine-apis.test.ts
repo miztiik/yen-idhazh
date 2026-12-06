@@ -12,6 +12,7 @@ import { API_HEALTH_PATH, ApiReadySchema } from "@idhazh/serve-pipeline-apis/sta
 import { loadHonoSettings, apiOrigin } from "@idhazh/serve-pipeline-apis/settings";
 import { fixture as fingerprintFixture } from "../../host-fingerprints/test/fixture";
 import { createMachineApp } from "../src/api/create-machine-app";
+import { runMachineTelemetry } from "../src/api/run-machine-telemetry";
 import { superviseMachineApiTask } from "../src/api/supervise-machine-api-task";
 import { MachineServerEvidenceSchema, readMachineServerEvidence } from "../src/api/create-machine-server-evidence";
 import { RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
@@ -194,4 +195,58 @@ test.skipIf(process.platform !== "linux")("the real machine child writes fingerp
     expect(logs).not.toContain('"samples"');
     expect(logs).not.toContain("independent-machine");
   } finally { await fixture.close(); }
+}, 30000);
+
+test("shared runMachineTelemetry captures verified fingerprint and records terminal performance without Host Probes", async () => {
+  const fixture = await recordedMachineTask();
+  try {
+    const date = "2026-12-06";
+    const stateRoot = join(fixture.root, "state");
+    const execution = {
+      run_id: `${date}-701`,
+      attempt: 1,
+      pipeline_name: "shared-telemetry",
+      task_name: "sample-task",
+      shard: 0,
+      git_sha: "c".repeat(40),
+      job: "telemetry-job",
+    };
+    const ok = await runMachineTelemetry({
+      root: fixture.root,
+      directory: fixture.evidence,
+      stateRoot,
+      date,
+      run: { ...fixture.startup.run, run_id: "701", attempt: 1 },
+      execution,
+      executeTask: async () => "done",
+    });
+    expect(ok.taskError).toBeUndefined();
+    expect(ok.result).toBe("done");
+    expect(ok.fingerprintStatus).toBe("recorded");
+    expect(ok.hostUnitId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ok.machineFiles).toHaveLength(2);
+    for (const file of ok.machineFiles) {
+      expect(await Bun.file(join(stateRoot, file.path)).exists()).toBe(true);
+    }
+
+    const cancelledController = new AbortController();
+    const cancelled = await runMachineTelemetry({
+      root: fixture.root,
+      directory: fixture.evidence,
+      stateRoot,
+      date,
+      run: { ...fixture.startup.run, run_id: "702", attempt: 1 },
+      execution: { ...execution, run_id: `${date}-702` },
+      signal: cancelledController.signal,
+      executeTask: async signal => {
+        cancelledController.abort(new DOMException("Cancelled", "AbortError"));
+        signal.throwIfAborted();
+        return "unreachable";
+      },
+    });
+    expect(cancelled.taskError).toBeDefined();
+    expect(cancelled.machineFiles).toHaveLength(2);
+  } finally {
+    await fixture.close();
+  }
 }, 30000);

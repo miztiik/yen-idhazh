@@ -83,6 +83,7 @@ export function createMachineApp(input: MachineApiInputs): ApiApplication {
   app.onError(error => { throw error; });
   return {
     maxRequestBodyBytes: Math.max(input.fingerprint.config.max_input_bytes, input.probes.config.max_request_body_bytes),
+    idleTimeoutMode: "bounded",
     fetch: (request, bindings) => app.fetch(request, bindings),
     async close() {
       const results = await Promise.allSettled([probe.close(), tasks.close()]);

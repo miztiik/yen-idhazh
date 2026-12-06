@@ -51,6 +51,7 @@ export function createFeedApiApp(input: FeedApiInputs) {
         input.planner?.inputs.settings.listener.max_body_bytes ?? 0,
         input.delivery?.maxBodyBytes ?? 0,
       ),
+      idleTimeoutMode: "per_request_opt_out",
       fetch: (request, bindings) => app.fetch(request, bindings),
       async close() {
         await planner?.close();

@@ -68,6 +68,7 @@ if (import.meta.main) {
           let closeCalls = 0;
           const app = createApiApp({ identity, create: applicationSignal => ({
             maxRequestBodyBytes: startup.max_request_body_bytes,
+            idleTimeoutMode: "bounded",
             async fetch(request, bindings) {
               const path = new URL(request.url).pathname;
               if (path === "/wait") {

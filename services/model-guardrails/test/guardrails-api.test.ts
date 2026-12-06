@@ -22,7 +22,7 @@ import { loadGuardrailsConfig } from "../src/load-canaries";
 import { assertNoAmbientProxy } from "../src/load-model-runtime";
 import type { ActiveModelRuntime, ModelTransport } from "../src/load-model-runtime";
 import { executeModelCanaries } from "../src/run-canaries";
-import { runMachineTelemetry } from "../src/run-machine-telemetry";
+import { runMachineTelemetry } from "@idhazh/host-probes/machine-telemetry";
 import {
   loadGuardrailsDeliveryRegistrations,
   verifyGuardrailsDeliveryFiles,

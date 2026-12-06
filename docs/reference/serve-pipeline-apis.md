@@ -29,7 +29,7 @@ Table A - Listener settings
 | A5 | `listeners.delivery.port` | `8789`; gives the existing delivery task its own address. |
 | A6 | `listeners.assembly.port` | `8790`; isolates Top stories selection on its own assembly listener. |
 | A7 | `listeners.guardrails.port` | `8791`; isolates daily polluted-input canary execution on its own guardrails listener. |
-| A8 | `idle_timeout_seconds` | The existing 30 seconds; active planning, delivery, and guardrails disable the per-request idle timer via bindings. |
+| A8 | `idle_timeout_seconds` | The existing 30 seconds; each `ApiApplication` declares `idleTimeoutMode` (`"bounded"` keeps the 30-second cutoff with no opt-out callback, while `"per_request_opt_out"` exposes `disableIdleTimeout` / `beginPlanning` / `beginDelivery` to validated long-running routes). |
 | A9 | `supervision.readiness_timeout_ms` | The existing 30000 milliseconds; startup and owned-child readiness must finish within this wait. |
 | A10 | `supervision.shutdown_timeout_ms` | The existing 10000 milliseconds; allows graceful application and worker cleanup before forced exit. |
 | A11 | `supervision.forced_exit_timeout_ms` | The existing 5000 milliseconds; bounds confirmation after killing only the spawned child. |

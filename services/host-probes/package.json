@@ -12,6 +12,7 @@
     "./machine-app": "./src/api/create-machine-app.ts",
     "./machine-startup": "./src/api/read-machine-api-startup.ts",
     "./machine-supervisor": "./src/api/supervise-machine-api-task.ts",
+    "./machine-telemetry": "./src/api/run-machine-telemetry.ts",
     "./machine-evidence": "./src/api/create-machine-server-evidence.ts",
     "./machine-diagnostics": "./src/api/read-machine-api-diagnostic.ts"
   },

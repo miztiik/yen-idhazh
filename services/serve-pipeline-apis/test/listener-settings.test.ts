@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { z } from "zod";
 import { ApiReadySchema } from "../src/api-startup";
 import type { ApiReady } from "../src/api-startup";
+import { createApiApp, serveApiApp } from "../src/create-api-app";
 import { HonoServerConfigSchema, HONO_SETTINGS_VERSION, selectHonoSettings } from "../src/load-settings";
 import { createServerEvidenceSchema, serverLogFilename } from "../src/server-evidence";
 import type { CurrentServerEvidence } from "../src/server-evidence";
@@ -86,4 +87,79 @@ test("legacy evidence preserves its date and absent identity while current recor
   expect(schema.safeParse({ ...current, version: "2026-11-06" }).success).toBe(false);
   expect(schema.safeParse({ ...current, log_filename: legacy.log_filename }).success).toBe(false);
   expect(serverLogFilename("machine", observed)).not.toBe(current.log_filename);
+});
+
+test("serveApiApp exposes idle-timeout opt-out bindings only for per_request_opt_out applications", async () => {
+  const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+  const portA = probe.port!;
+  await probe.stop(true);
+  const probeB = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+  const portB = probeB.port!;
+  await probeB.stop(true);
+
+  const boundedIdentity: ApiReady = {
+    event: "typescript_api_ready", nonce: crypto.randomUUID(), pid: process.pid, port: portA,
+    group: "assembly", modules: ["assembly"], enabled: true,
+  };
+  let boundedBindings: Record<string, boolean> | undefined;
+  const bounded = await serveApiApp(
+    { hostname: "127.0.0.1", port: portA, idle_timeout_seconds: 1, supervision: configuration.supervision },
+    createApiApp({
+      identity: boundedIdentity,
+      create: () => ({
+        maxRequestBodyBytes: 1024,
+        idleTimeoutMode: "bounded",
+        async fetch(_request, bindings) {
+          boundedBindings = {
+            disableIdleTimeout: bindings?.disableIdleTimeout !== undefined,
+            beginPlanning: bindings?.beginPlanning !== undefined,
+            beginDelivery: bindings?.beginDelivery !== undefined,
+            stage_origin: bindings?.stage_origin !== undefined,
+          };
+          return Response.json({ ok: true });
+        },
+        close: async () => undefined,
+      }),
+    }),
+  );
+
+  const optOutIdentity: ApiReady = {
+    event: "typescript_api_ready", nonce: crypto.randomUUID(), pid: process.pid, port: portB,
+    group: "guardrails", modules: ["guardrails"], enabled: true,
+  };
+  const optOut = await serveApiApp(
+    { hostname: "127.0.0.1", port: portB, idle_timeout_seconds: 1, supervision: configuration.supervision },
+    createApiApp({
+      identity: optOutIdentity,
+      create: () => ({
+        maxRequestBodyBytes: 1024,
+        idleTimeoutMode: "per_request_opt_out",
+        async fetch(_request, bindings) {
+          bindings?.disableIdleTimeout?.();
+          await Bun.sleep(1_300);
+          return Response.json({
+            optOutProvided: bindings?.disableIdleTimeout !== undefined,
+          });
+        },
+        close: async () => undefined,
+      }),
+    }),
+  );
+
+  try {
+    const rA = await fetch(`http://127.0.0.1:${bounded.port}/check`);
+    expect(rA.status).toBe(200);
+    expect(boundedBindings).toEqual({
+      disableIdleTimeout: false,
+      beginPlanning: false,
+      beginDelivery: false,
+      stage_origin: true,
+    });
+
+    const rB = await fetch(`http://127.0.0.1:${optOut.port}/slow`, { timeout: false });
+    expect(rB.status).toBe(200);
+    expect(await rB.json()).toEqual({ optOutProvided: true });
+  } finally {
+    await Promise.all([bounded.stop(true), optOut.stop(true)]);
+  }
 });

@@ -195,6 +195,7 @@ export function createTopStoriesApp(input: TopStoriesAppInputs): ApiApplication 
 
   return {
     maxRequestBodyBytes: config.max_request_bytes,
+    idleTimeoutMode: "bounded",
     fetch: (request, bindings) => app.fetch(request, bindings),
     close: async () => undefined,
   };

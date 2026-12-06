@@ -172,6 +172,7 @@ export function createGuardrailsApp(input: GuardrailsAppInputs): ApiApplication 
 
   return {
     maxRequestBodyBytes: MAX_REQUEST_BYTES,
+    idleTimeoutMode: "per_request_opt_out",
     fetch: (request, bindings) => app.fetch(request, bindings),
     close: async () => undefined,
   };
