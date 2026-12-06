@@ -228,8 +228,11 @@ test("only a validated, ordered ready selection can be used; a genuine empty sli
 });
 
 test("model failure, cancellation and a verified partial deadline stay distinct", async () => {
-  const oracle = await prepareOracle({ ...directory, mode: "active", reporting: true });
+  const options = { ...directory, mode: "active", reporting: true } as const;
+  const stable = await prepareOracle(options);
   for (const scenario of ["native-error", "native-timeout", "cancelled", "deadline"] as const) {
+    // A failed shard can still file platform rows. Keep its origin separate from the deadline publisher.
+    const oracle = scenario === "native-error" ? await prepareOracle(options) : stable;
     const { root, config } = oracle;
     oracle.verify();
     const env = oracle.workerEnv();
