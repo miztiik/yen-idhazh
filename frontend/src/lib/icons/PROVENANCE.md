@@ -1,6 +1,6 @@
 # Icon provenance
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-06
 
 ## Source
 
@@ -8,9 +8,9 @@
 
 ## Licence
 
-ISC. Lucide is a fork of Feather Icons; the ISC licence text ships with the
-upstream package and permits use, copying and modification with the copyright
-notice retained.
+The upstream SVGs use ISC. Lucide is a fork of Feather Icons. The licence text
+ships with the upstream package and permits use, copying and modification with
+the copyright notice retained.
 
 ```
 Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of
@@ -29,7 +29,7 @@ The explorer's three further chart choices use unmodified Lucide 0.544.0 sources
 `shape-days` from Lucide `calendar-check`, SHA-256 is `397142a6dac44158ef3dee0c575c2a81527c416a1222d87ee2ec870c96a3d110`;
 `shape-flow` from Lucide `split`, SHA-256 is `ff1bca7cff2e92d35251d641fe1e36eb5c0393f5a96e0878bfd8d633ba4cdd84`.
 
-Only the icons in use, as unmodified source SVG, under `svg/`. Data explorer added `query-run` from Lucide `play`, `list-refresh` from `refresh-cw`, `sort-ascending` from `arrow-up`, `sort-descending` from `arrow-down`, `copy` from `copy`, `saved` from `bookmark`, `forget` from `x`, `history` from `history`, `share-link` from `link`, `shape-series` from `chart-line`, `shape-ranked` from `chart-bar`, `shape-distribution` from `chart-column`, `shape-scatter` from `chart-scatter` and `docs` from `book-open`. The upstream
+Only icons in use are committed under `svg/`. Data explorer added `query-run` from Lucide `play`, `list-refresh` from `refresh-cw`, `sort-ascending` from `arrow-up`, `sort-descending` from `arrow-down`, `copy` from `copy`, `saved` from `bookmark`, `forget` from `x`, `history` from `history`, `share-link` from `link`, `shape-series` from `chart-line`, `shape-ranked` from `chart-bar`, `shape-distribution` from `chart-column`, `shape-scatter` from `chart-scatter` and `docs` from `book-open`. The upstream
 package is NOT a dependency: it was installed once to extract these files and
 removed. Data explorer density added `ledgers` from Lucide `database`,
 `query-editor` from `square-terminal` and `column-list` from `columns-3`.
@@ -39,7 +39,7 @@ SHA-256 is `547c967aba14e42e708e9635cac3cd98282b513e89ac18d87d0c07db3e2748da`.
 Measured 2026-10-08: 35 files, 4,251 B of marks, against the 40 KB budget in the rows
 that added them.
 
-Each file keeps Lucide's own geometry, its 24-unit box and its `currentColor`
+Each vendored file keeps its upstream geometry, 24-unit box and `currentColor`
 stroke. The filename is a semantic id this project chose - `topic-ai`, not
 `cpu` - because the page names what a mark means, never what it looks like.
 
@@ -49,12 +49,16 @@ The shared footer uses `previous-edition` from `chevron-left`, `archive` from
 `calendar-check` (SHA-256 `397142a6dac44158ef3dee0c575c2a81527c416a1222d87ee2ec870c96a3d110`),
 and `source-code` from `code-xml` in the same version.
 The Operations destination uses `operations` from Lucide `chart-gantt`, unmodified.
+The `council` glyph is original project artwork with no upstream source. Its
+three figures identify the Council panel and use the same box and stroke as the
+rest of the set.
 
 ## How a new icon is added
 
-1. Take the SVG from Lucide, unmodified, into `svg/<semantic-id>.svg`, and add
-   its semantic id to `manifest.json`. That named list is the generator's input;
-   a source file alone does not include an icon in the site.
+1. Place the source SVG in `svg/<semantic-id>.svg`, keep upstream files
+   unmodified, and record the source here. Add the semantic id to
+   `manifest.json`: the named list is the generator's input, so a source file
+   alone does not include an icon in the site.
 2. Run `npm run build:icons` to regenerate `generated.ts` and sort the manifest.
    Never hand-edit `generated.ts`.
 3. Use the generated `IconId` type for icon selections. The console destination
