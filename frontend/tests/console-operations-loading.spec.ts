@@ -424,3 +424,83 @@ test('live Operations reports use execution days without making a pack receipt',
 	await expect(sources.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
 	expect(packedReads).toBe(packedBeforeRefresh);
 });
+
+test('corpus receipts keep dated counts through a failed read and never relabel an earlier month', async ({ page }, info) => {
+	const ledger = 'harvest-corpus-runs';
+	const earlier = daysBefore(DAY, 1);
+	const root = info.outputPath('corpus-receipts');
+	const receipt = {
+		version: '2026-12-06', date: DAY, run_id: RUN, attempt: 1, digest_date: earlier,
+		observed_at_utc: `${DAY}T09:00:00Z`, trigger: 'scheduled', status: 'applied', input_coverage: 'read',
+		fault_reason: null, rows_before: 4970, rows_after: 5000, new_rows: 80, evicted_rows: 50,
+		newest_captured_at: `${DAY}T08:00:00Z`, stored_bytes: 10000, rotation_month: '2026-09',
+		capacity_rows: 5000, monthly_refresh_percent: 10, month_target_rows: 500, month_replaced_after: 50,
+		observed_items: 82, eligible_articles: 80, invalid_items: 1, fetch_failed_items: 1,
+		extract_failed_items: 0, quality_rejected_items: 0, truncated_candidates: 2
+	};
+	await buildRows(root, ledger, [
+		{ covers: earlier, rows: [{ ...receipt, date: earlier, run_id: `${earlier}-1`,
+			observed_at_utc: `${earlier}T09:00:00Z`, rows_before: 4900, rows_after: 4970,
+			new_rows: 70, evicted_rows: 0, month_replaced_after: 0 }] },
+		{ covers: DAY, rows: [receipt, { ...receipt, attempt: 2, observed_at_utc: `${DAY}T10:00:00Z`,
+			status: 'failed', input_coverage: 'partial', fault_reason: 'write_failed',
+			rows_before: null, rows_after: null, new_rows: null, evicted_rows: null,
+			rotation_month: null, capacity_rows: null, month_target_rows: null, month_replaced_after: null }] }
+	]);
+	const index = await readFile(join(root, 'compact', ledger, 'index', 'daily.json'), 'utf8');
+	const packs = new Map(await Promise.all([earlier, DAY].map(async (day) => [
+		pathFor(ledger, day), await readFile(join(root, 'compact', ...pathFor(ledger, day).split('/')))
+	] as const)));
+	let unavailable = false, absent = false;
+	await page.addInitScript(() => {
+		Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' });
+		Object.defineProperty(globalThis, '__LIVE_BASE_URL__', { value: '' });
+	});
+	await page.route((url) => url.pathname.includes('/state/compact/'), (route) => {
+		const relative = new URL(route.request().url()).pathname.split('/state/compact/')[1];
+		const indexed = /^(.*)\/index\/(daily|monthly|yearly)\.json$/.exec(relative);
+		if (indexed) {
+			const [, name, grain] = indexed;
+			if (name === ledger && absent) return route.fulfill({ status: 404 });
+			return route.fulfill({ contentType: 'application/json', body: name === ledger && grain === 'daily'
+				? index : JSON.stringify(compactIndex(name, grain as typeof COMPACT_PERIODS[number], [])) });
+		}
+		const bytes = packs.get(relative);
+		if (bytes) return unavailable ? route.fulfill({ status: 503 }) : servePack(route, bytes);
+		return route.fallback();
+	});
+	await page.clock.setFixedTime(`${DAY}T12:00:00Z`);
+	await page.goto('/console/operations/');
+	const panel = page.locator('[data-console-panel-id="corpus-harvester"]');
+	await expect(panel.getByRole('heading', { name: 'Corpus harvester', exact: true })).toBeVisible();
+	await expect(panel.locator('[data-corpus-outcome]')).toContainText('Corpus update failed');
+	await expect(panel.locator('[data-corpus-outcome] time')).toHaveAttribute('datetime', `${DAY}T10:00:00Z`);
+	await expect(panel.locator('[data-corpus-stored]')).toContainText('5,000 / 5,000 capacity');
+	await expect(panel.locator('[data-corpus-stored] time')).toHaveAttribute('datetime', receipt.observed_at_utc);
+	await expect(panel.locator('[data-corpus-month]')).toContainText('50 / 500 monthly goal');
+	await expect(panel.locator('[data-corpus-month]')).toContainText('1% of 5,000 capacity replaced');
+	await panel.locator('summary').click();
+	await expect(panel.locator('li')).toHaveCount(3);
+	await expect(panel.locator('li').first()).toContainText('attempt 2');
+	await expect(panel.locator('li').first()).toContainText('Update could not be written');
+	await expect(panel.locator('li').first()).toContainText('Articles admittedUnknown');
+	await expect(panel.locator('li').nth(1)).toContainText('Older articles replaced50');
+	unavailable = true;
+	const sources = page.locator('[data-console-data-dates]');
+	await sources.locator('summary').click();
+	await sources.getByRole('button', { name: 'Refresh telemetry', exact: true }).click();
+	await expect(panel).toContainText('Evidence incomplete');
+	await expect(panel.locator('[data-corpus-stored]')).toContainText('5,000 / 5,000 capacity');
+	await expect(panel.locator('[data-corpus-outcome] time')).toHaveAttribute('datetime', `${DAY}T10:00:00Z`);
+	await page.clock.setFixedTime('2026-10-01T12:00:00Z');
+	await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+	await expect(panel.locator('[data-corpus-month]')).toContainText('2026-10 UTC');
+	await expect(panel.locator('[data-corpus-month]')).toContainText('Unknown / Unknown monthly goal');
+	await expect(panel.locator('[data-corpus-month]')).toContainText('50 / 500 goal in 2026-09 UTC');
+	await expect(panel.locator('[data-corpus-month]')).toContainText("Not this month's progress");
+	absent = true;
+	await page.reload();
+	await expect(panel.locator('[data-corpus-outcome]')).toContainText('Corpus outcome unknown');
+	await expect(panel.locator('[data-corpus-stored]')).toContainText('Unknown / Unknown capacity');
+	await expect(panel).not.toContainText('0 / 5,000');
+});
