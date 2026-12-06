@@ -1,8 +1,8 @@
 # What Operations draws
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-06
 
-Operations shows Pages publication runs, Live telemetry snapshot runs, reported
+Operations shows Pages publication runs, Live telemetry snapshot runs, corpus harvest receipts, reported
 Council work, and retained Gardener writes under one UTC interval without
 combining them into a single workflow health score. The top Console preset sets
 one UTC interval, anchored on the mounted UTC clock. No panel moves that
@@ -39,6 +39,32 @@ lets operators scan both without relearning the key. Packing more ledgers does
 not make a run more successful, so count stays in the reading rather than the
 paint.
 
+## Corpus harvester
+
+The configured `corpus-harvester` panel reads named scalar columns from
+`harvest-corpus-runs` through the same bounded staged, bridged and live query
+door. The harvest publication process produces these receipts; their native
+contract is `backend/idhazh/contracts/harvest_corpus_run.py`. Preparing an
+update or publishing a digest is not evidence that the corpus changed.
+
+The latest recorded outcome in the selected window sits beside its original
+UTC observation time. Separate readings give the last verified article count
+against its recorded capacity and the greatest verified replacement count for
+the mounted UTC month against its recorded goal. The replacement percentage
+uses that receipt's capacity, not the goal. Both readings carry their own
+confirmation times; a later failed attempt does not erase an earlier count.
+An earlier month's progress stays labelled with that month while the current
+month remains unknown until a receipt confirms it.
+
+Native disclosure retains run, attempt, trigger, source digest day, assessed
+input coverage, additions, evictions, separate rejection counts and closed
+fault reasons in plain words. Null means unknown; a verified zero remains zero.
+An absent ledger is no receipt, not an empty corpus. Partial coverage or a
+failed refresh preserves the dated confirmed readings within the bounded read
+and explicitly says they are not current totals. Retry remains part of the
+route's shared retry. This panel adds no chart, route, corpus body or raw-data
+fetch: the status and counts answer the storage question.
+
 ## Route readiness and loading
 
 Operations reserves the headings and chart space before its UTC clock is ready.
@@ -48,7 +74,7 @@ does not end the wait for daily packs or task reports. A verified receipt or
 readable report can appear while the other parts are still pending. The
 remaining checks are named beside the calendar; a check that has not answered
 does not draw a no-write mark. Retry asks only for the failed parts.
-Changing the visible window reuses the bounded reads. All four report ledgers
+Changing the visible window reuses the bounded reads. All five report ledgers
 read at most the widest preset, from the first indexed coverage or the bound,
 whichever is later. The panels draw only recorded execution days within the
 selected UTC window. **Data sources** follows the panels and

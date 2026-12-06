@@ -38,8 +38,28 @@ import { councilActivity, councilJudges, councilHistory, councilPartCounts } fro
 import { compactActivity, gardenerWait } from '../src/lib/console/operations/gardener-activity';
 import { gardenerOutcomes, gardenerReports } from '../src/lib/console/operations/gardener-reports';
 import type { CompactWriteTrack } from '../src/lib/data/compact-file-writes';
+import { corpusProgress, parseCorpusRuns } from '../src/lib/console/operations/corpus-run-rows';
 
 const PRESETS = [3, 7, 30] as const;
+
+test('corpus progress takes the greatest verified replacement count and keeps zero distinct from null', () => {
+	const run = {
+		date: '2026-11-30', run_id: '2026-11-30-1', attempt: 1, observed_at_utc: '2026-11-30T09:00:00Z',
+		trigger: 'scheduled', status: 'unchanged', input_coverage: 'read', rows_after: 5000,
+		rotation_month: '2026-11', capacity_rows: 5000, month_target_rows: 500, month_replaced_after: 50
+	};
+	const parsed = parseCorpusRuns([run, { ...run, attempt: 2, observed_at_utc: '2026-11-30T10:00:00Z',
+		month_replaced_after: 20 }, { ...run, attempt: 3, status: 'failed', rows_after: null,
+		rotation_month: null, month_replaced_after: null }, { ...run, attempt: 0 }]);
+	expect(parsed.ignored).toBe(1);
+	expect(corpusProgress(parsed.runs, { start: run.date, end: run.date }).progress?.month_replaced_after).toBe(50);
+	const next = corpusProgress(parsed.runs, { start: run.date, end: '2026-12-01' });
+	expect(next.progress).toBeNull();
+	expect(next.previous?.month_replaced_after).toBe(50);
+	expect(next.stored?.rows_after).toBe(5000);
+	expect(corpusProgress(parseCorpusRuns([{ ...run, rows_after: 0, month_replaced_after: 0 }]).runs,
+		{ start: run.date, end: run.date }).progress?.month_replaced_after).toBe(0);
+});
 
 test('Council keeps judge widths, older digests and retries separate on the UTC execution axis', () => {
 	const prep: Row = {

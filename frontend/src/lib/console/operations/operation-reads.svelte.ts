@@ -9,6 +9,7 @@ import type { QueryStanding } from '../query-state';
 import {
 	councilRunsQuery,
 	gardenerWakeQuery,
+	harvestCorpusRunsQuery,
 	liveTelemetryRunsQuery,
 	pagesPublicationsQuery
 } from '../queries/operations';
@@ -26,11 +27,13 @@ interface PackReading {
 type ReportQuery =
 	| typeof councilRunsQuery
 	| typeof gardenerWakeQuery
+	| typeof harvestCorpusRunsQuery
 	| typeof pagesPublicationsQuery
 	| typeof liveTelemetryRunsQuery;
 const reportReaders = {
 	[councilRunsQuery.name]: (range: Range) => sliceOnce(councilRunsQuery, range),
 	[gardenerWakeQuery.name]: (range: Range) => sliceOnce(gardenerWakeQuery, range),
+	[harvestCorpusRunsQuery.name]: (range: Range) => sliceOnce(harvestCorpusRunsQuery, range),
 	[pagesPublicationsQuery.name]: (range: Range) => sliceOnce(pagesPublicationsQuery, range),
 	[liveTelemetryRunsQuery.name]: (range: Range) => sliceOnce(liveTelemetryRunsQuery, range)
 };
@@ -44,6 +47,8 @@ export function useOperationReads(request: CompactWriteRequest) {
 	let liveTelemetry = $state.raw(pending);
 	let council = $state.raw(pending);
 	let gardener = $state.raw(pending);
+	let corpus = $state.raw(pending);
+	let corpusConfirmed = $state.raw(pending);
 	let packs = $state.raw<Partial<Record<Period, PackReading>>>({});
 	let retryingPacks = $state(false);
 	let mounted = $state(false);
@@ -55,7 +60,7 @@ export function useOperationReads(request: CompactWriteRequest) {
 	})));
 	const writeAnswers = $derived(COMPACT_PERIODS.map((period): QueryStanding => packs[period] ?? 'pending'));
 	const answers = $derived([
-		...[pages.answer, liveTelemetry.answer, council.answer, gardener.answer].map((answer): QueryStanding =>
+		...[pages.answer, liveTelemetry.answer, council.answer, gardener.answer, corpus.answer].map((answer): QueryStanding =>
 			needsRetry(answer) ? { state: 'unreachable' } : answer),
 		...writeAnswers
 	]);
@@ -117,6 +122,17 @@ export function useOperationReads(request: CompactWriteRequest) {
 	const readLiveTelemetry = () => readReport(liveTelemetryRunsQuery, (next) => { liveTelemetry = next; });
 	const readCouncil = () => readReport(councilRunsQuery, (next) => { council = next; });
 	const readGardener = () => readReport(gardenerWakeQuery, (next) => { gardener = next; });
+	const readCorpus = () => readReport(harvestCorpusRunsQuery, (next) => {
+		corpus = next;
+		if (next.answer !== 'pending' && next.answer.state === 'ok' && 'rows' in next.answer) {
+			const held = needsRetry(next.answer) && corpusConfirmed.answer !== 'pending' &&
+				'rows' in corpusConfirmed.answer ? corpusConfirmed.answer.rows : [];
+			const rows = new Map([...held, ...next.answer.rows].map((row) =>
+				[`${row.date}/${row.run_id}/${row.attempt}`, row]));
+			corpusConfirmed = { ...next, answer: { ...next.answer, rows: [...rows.values()].filter((row) =>
+				next.range !== null && String(row.date) >= next.range.from && String(row.date) <= next.range.to) } };
+		}
+	});
 	onMount(() => {
 		mounted = true;
 		return () => { mounted = false; };
@@ -129,6 +145,7 @@ export function useOperationReads(request: CompactWriteRequest) {
 			readLiveTelemetry();
 			readCouncil();
 			readGardener();
+			readCorpus();
 		});
 	});
 	$effect(() => {
@@ -141,6 +158,8 @@ export function useOperationReads(request: CompactWriteRequest) {
 		get liveTelemetry() { return liveTelemetry; },
 		get council() { return council; },
 		get gardener() { return gardener; },
+		get corpus() { return corpus; },
+		get corpusConfirmed() { return corpusConfirmed; },
 		get tracks() { return tracks; },
 		get answers() { return answers; },
 		get busy() { return busy; },
@@ -164,6 +183,10 @@ export function useOperationReads(request: CompactWriteRequest) {
 			if (needsRetry(gardener.answer)) {
 				retryAsks([gardenerWakeQuery]);
 				readGardener();
+			}
+			if (needsRetry(corpus.answer)) {
+				retryAsks([harvestCorpusRunsQuery]);
+				readCorpus();
 			}
 			readPacks(COMPACT_PERIODS.filter((period) => packs[period]?.state === 'unreachable'), true);
 		}
