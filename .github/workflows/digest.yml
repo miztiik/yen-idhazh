@@ -327,6 +327,7 @@ jobs:
       - name: Install locked model-guardrails packages
         run: |
           bun install --frozen-lockfile --cwd packages/data-delivery
+          bun install --frozen-lockfile --cwd services/data-delivery
           bun install --frozen-lockfile --cwd services/model-guardrails
 
       # Skip model load when today already recorded this model, prompt, runtime, and canary set.

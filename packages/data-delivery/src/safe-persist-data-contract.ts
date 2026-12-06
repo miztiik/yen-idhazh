@@ -14,7 +14,7 @@ function isRelativePath(value: string): boolean {
 export const DeliveryPathSchema = z.string().min(1).refine(isRelativePath, "Expected a canonical relative path");
 
 const PositiveSecondsSchema = z.number().finite().positive();
-const PushRetrySchema = z.strictObject({
+export const PushRetrySchema = z.strictObject({
   deadline_seconds: z.record(z.string(), PositiveSecondsSchema)
     .refine(deadlines => Object.hasOwn(deadlines, "default"), "deadline_seconds.default is required"),
   base_step_seconds: PositiveSecondsSchema,
@@ -25,6 +25,7 @@ const PushRetrySchema = z.strictObject({
     context.addIssue({ code: "custom", path: ["base_step_seconds"], message: "Must not exceed ceiling_seconds" });
   }
 });
+export type PushRetry = z.infer<typeof PushRetrySchema>;
 
 const FileSchema = z.strictObject({
   sourcePath: DeliveryPathSchema,

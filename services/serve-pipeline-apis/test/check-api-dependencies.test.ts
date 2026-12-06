@@ -9,7 +9,7 @@ const sharedTests = [
   "test/server-events.test.ts", "test/write-server-events.ts", "test/run-host-lifetime.ts",
   "test/supervise-http-child.test.ts", "test/check-api-dependencies.test.ts",
 ];
-const nativeServices = ["feed-ingest-plan", "host-fingerprints", "host-probes", "top-stories", "model-guardrails", "harvest-corpus"];
+const nativeServices = ["feed-ingest-plan", "host-fingerprints", "host-probes", "top-stories", "model-guardrails", "harvest-corpus", "data-delivery"];
 const ManifestSchema = z.object({
   exports: z.record(z.string(), z.string()).refine(
     exports => Object.keys(exports).length > 0, "The shared server must declare at least one export",

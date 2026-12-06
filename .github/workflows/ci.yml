@@ -90,6 +90,7 @@ jobs:
         if: needs.scope.outputs.bun == 'true'
         run: |
           other_services=(
+            services/data-delivery
             services/feed-ingest-plan
             services/model-guardrails
             services/summary-generator

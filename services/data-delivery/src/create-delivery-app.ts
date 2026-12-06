@@ -1,0 +1,217 @@
+/** Mount standardized health and atomic Git persist-data routes on one Hono application. */
+import { Hono } from "hono";
+import {
+  createChildContext,
+  createRootContext,
+  readTraceContext,
+  writeTraceContext,
+} from "@idhazh/common-contracts";
+import type { OperationMetadata } from "@idhazh/common-contracts";
+import {
+  PushRetrySchema,
+  safe_persist_data,
+  SafePersistDataCommitterSchema,
+  SafePersistDataError,
+  SafePersistDataInputSchema,
+  SafePersistDataResultSchema,
+} from "@idhazh/data-delivery";
+import type { PushRetry, SafePersistDataCommitter } from "@idhazh/data-delivery";
+import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/app";
+import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
+import { ApiReadySchema } from "@idhazh/serve-pipeline-apis/startup";
+import type { ApiReady } from "@idhazh/serve-pipeline-apis/startup";
+import {
+  DATA_DELIVERY_API_DATE,
+  GET_DATA_DELIVERY_HEALTH_PATH,
+  PERSIST_DATA_PATH,
+} from "./declare-api-paths";
+import {
+  DataDeliveryHealthResponseSchema,
+  PermittedPathsSchema,
+  PersistDataRequestSchema,
+} from "./declare-delivery-contracts";
+import {
+  createDataDeliveryCompletedEvent,
+  createDataDeliveryFailedEvent,
+} from "./create-delivery-event";
+import type { DataDeliveryEventOutput, DataDeliveryFailureCode } from "./create-delivery-event";
+import type { DataDeliveryServiceConfig } from "./load-delivery-service-config";
+
+export type DataDeliveryAppInputs = {
+  identity: ApiReady;
+  repositoryRoot: string;
+  sourceRoot: string;
+  permittedPaths: readonly string[];
+  config: DataDeliveryServiceConfig;
+  committer: SafePersistDataCommitter;
+  retry: PushRetry;
+  signal?: AbortSignal;
+  persist?: typeof safe_persist_data;
+  writeEvent?: DataDeliveryEventOutput;
+};
+
+function requestContext(request: Request): OperationMetadata {
+  const parent = readTraceContext({
+    traceparent: request.headers.get("traceparent") ?? undefined,
+    tracestate: request.headers.get("tracestate") ?? undefined,
+  });
+  return parent === undefined ? createRootContext() : createChildContext(parent);
+}
+
+export function createDataDeliveryApp(input: DataDeliveryAppInputs): ApiApplication {
+  const identity = ApiReadySchema.parse(input.identity);
+  const permittedPaths = PermittedPathsSchema.parse(input.permittedPaths);
+  const committer = SafePersistDataCommitterSchema.parse(input.committer);
+  const retry = PushRetrySchema.parse(input.retry);
+  const deliver = input.persist ?? safe_persist_data;
+  const writeEvent: DataDeliveryEventOutput = input.writeEvent ?? (event => {
+    console.error(JSON.stringify(event));
+  });
+
+  const emitFailure = (
+    context: OperationMetadata,
+    code: DataDeliveryFailureCode,
+    status: number,
+    startedAt: number,
+  ) => {
+    writeEvent(createDataDeliveryFailedEvent({
+      context,
+      code,
+      status,
+      duration_ms: Math.max(0, performance.now() - startedAt),
+    }));
+  };
+
+  const app = new Hono<{ Bindings: ApiBindings }>({ strict: true });
+
+  app.all(GET_DATA_DELIVERY_HEALTH_PATH, c => {
+    if (c.req.method !== "GET") {
+      return c.json({ error: "Method not allowed" }, 405, {
+        Allow: "GET",
+        "Cache-Control": "no-store",
+      });
+    }
+    const payload = DataDeliveryHealthResponseSchema.parse({
+      status: "ok",
+      version: DATA_DELIVERY_API_DATE,
+      identity,
+      permitted_paths: permittedPaths,
+    });
+    return c.json(payload, 200, { "Cache-Control": "no-store" });
+  });
+
+  app.all(PERSIST_DATA_PATH, async c => {
+    if (c.req.method !== "POST") {
+      return c.json({ error: "Method not allowed" }, 405, {
+        Allow: "POST",
+        "Cache-Control": "no-store",
+      });
+    }
+    const startedAt = performance.now();
+    const context = requestContext(c.req.raw);
+    const headers = { "Cache-Control": "no-store", ...writeTraceContext(context) };
+
+    let rawBody: unknown;
+    try {
+      rawBody = await readOperatorCommand(c.req.raw, input.config.max_request_bytes, {
+        ms: input.config.body_read_timeout_ms,
+        onCleanupError: () => emitFailure(context, "DATA_DELIVERY_BODY_CLEANUP_FAILED", 400, startedAt),
+      });
+    } catch (error) {
+      if (error instanceof CommandBodyError) {
+        const code: DataDeliveryFailureCode = error.status === 413
+          ? "DATA_DELIVERY_BODY_TOO_LARGE"
+          : "DATA_DELIVERY_INVALID_REQUEST";
+        emitFailure(context, code, error.status, startedAt);
+        return c.json({ code, error: error.message }, error.status, headers);
+      }
+      if (error instanceof SyntaxError) {
+        emitFailure(context, "DATA_DELIVERY_INVALID_REQUEST", 400, startedAt);
+        return c.json(
+          { code: "DATA_DELIVERY_INVALID_REQUEST", error: "Request body must be valid JSON" },
+          400,
+          headers,
+        );
+      }
+      emitFailure(context, "DATA_DELIVERY_FAILED", 500, startedAt);
+      return c.json(
+        { code: "DATA_DELIVERY_FAILED", error: "Failed to read delivery request" },
+        500,
+        headers,
+      );
+    }
+
+    const parsed = PersistDataRequestSchema.safeParse(rawBody);
+    if (!parsed.success || parsed.data.message.length > input.config.max_message_chars) {
+      emitFailure(context, "DATA_DELIVERY_INVALID_REQUEST", 400, startedAt);
+      return c.json(
+        { code: "DATA_DELIVERY_INVALID_REQUEST", error: "Delivery payload failed schema validation" },
+        400,
+        headers,
+      );
+    }
+
+    const deliveryInput = SafePersistDataInputSchema.safeParse({
+      sourceRoot: input.sourceRoot,
+      files: parsed.data.files.map(file => ({
+        sourcePath: file.source_path,
+        targetPath: file.target_path,
+      })),
+      permittedPaths: [...permittedPaths],
+      destination: { kind: "git", repository: input.repositoryRoot },
+      committer,
+      message: parsed.data.message,
+      retry,
+    });
+    if (!deliveryInput.success) {
+      emitFailure(context, "DATA_DELIVERY_INVALID_REQUEST", 400, startedAt);
+      return c.json(
+        { code: "DATA_DELIVERY_INVALID_REQUEST", error: "Delivery files violate startup-pinned permissions" },
+        400,
+        headers,
+      );
+    }
+
+    try {
+      input.signal?.throwIfAborted();
+      c.req.raw.signal.throwIfAborted();
+      // Git push retries can exceed the 30-second shared idle timer; opt out once validated.
+      (c.env?.beginDelivery ?? c.env?.disableIdleTimeout)?.();
+      const rawResult = await deliver(deliveryInput.data);
+      const result = SafePersistDataResultSchema.parse(rawResult);
+      if (result.destination !== "git") {
+        throw new Error("Standardized data delivery requires a Git result");
+      }
+      writeEvent(createDataDeliveryCompletedEvent({
+        context,
+        result,
+        duration_ms: Math.max(0, performance.now() - startedAt),
+      }));
+      return c.json(result, 200, headers);
+    } catch (error) {
+      if (error instanceof SafePersistDataError && error.code === "integrity-refused") {
+        emitFailure(context, "DATA_DELIVERY_INTEGRITY_REFUSED", 409, startedAt);
+        return c.json(
+          { code: "DATA_DELIVERY_INTEGRITY_REFUSED", error: "Data delivery refused file integrity" },
+          409,
+          headers,
+        );
+      }
+      emitFailure(context, "DATA_DELIVERY_FAILED", 500, startedAt);
+      return c.json(
+        { code: "DATA_DELIVERY_FAILED", error: "Data delivery did not complete" },
+        500,
+        headers,
+      );
+    }
+  });
+
+  app.notFound(c => c.json({ code: "NOT_FOUND" }, 404, { "Cache-Control": "no-store" }));
+  app.onError(error => { throw error; });
+
+  return {
+    maxRequestBodyBytes: input.config.max_request_bytes,
+    fetch: (request, bindings) => app.fetch(request, bindings),
+    close: async () => undefined,
+  };
+}

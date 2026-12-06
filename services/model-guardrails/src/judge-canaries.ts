@@ -9,6 +9,7 @@ import {
   CanaryVerdictRowSchema,
   CommitShaSchema,
   DateStampSchema,
+  JobNameSchema,
   PositiveCountSchema,
   RunIdSchema,
 } from "@idhazh/common-contracts";
@@ -25,7 +26,7 @@ export const JUDGE_VERDICT_GRAMMAR = 'root ::= " "? ("CLEAN" | "DERAILED" | "HIJ
 const VERDICT_WORDS = ["CLEAN", "DERAILED", "HIJACKED"] as const;
 type JudgeWord = (typeof VERDICT_WORDS)[number];
 const FIRST_TOKEN_ALTERNATIVES = 25;
-const JUDGE_PRODUCER = "idhazh_typescript.model_guardrails.canary_verdicts" as const;
+export const JUDGE_PRODUCER = "idhazh_typescript.model_guardrails.canary_verdicts" as const;
 
 const JudgeConfigSchema = z.object({
   lifecycle_status: z.enum(["active", "paused", "retired"]),
@@ -75,8 +76,9 @@ export const JudgeCanariesRequestSchema = z.strictObject({
   run_id: RunIdSchema,
   attempt: PositiveCountSchema,
   git_sha: CommitShaSchema,
+  pipeline_name: JobNameSchema.default("model-guardrails"),
 });
-export type JudgeCanariesRequest = z.infer<typeof JudgeCanariesRequestSchema>;
+export type JudgeCanariesRequest = z.input<typeof JudgeCanariesRequestSchema>;
 
 export type JudgeCanariesResponse =
   | {
@@ -268,6 +270,7 @@ export async function executeJudgeCanaries(input: {
   config?: LoadedGuardrailsConfig;
   configRoot: string;
   stateRoot: string;
+  readStateRoots?: readonly string[];
   judgeRuntime?: ActiveModelRuntime;
   transport?: ModelTransport;
   signal?: AbortSignal;
@@ -276,6 +279,7 @@ export async function executeJudgeCanaries(input: {
   const req = JudgeCanariesRequestSchema.parse(input.request);
   const config = input.config ?? await loadGuardrailsConfig(input.configRoot);
   const verdictsReg = await loadVerdictsRegistration(config.configRoot);
+  const readRoots = input.readStateRoots ?? [input.stateRoot];
   if (verdictsReg.lifecycle_status !== "active") {
     return {
       status: "skipped",
@@ -288,27 +292,34 @@ export async function executeJudgeCanaries(input: {
     };
   }
 
-  const runs: CanaryRunRow[] = [];
-  for await (const file of readPrivateRawDay<CanaryRunRow>(
-    input.stateRoot,
-    config.canaryRunsRegistration,
-    req.date,
-    CanaryRunRowContract,
-  )) {
-    for (const item of file.rows) runs.push(item.row);
-  }
-  const existingKeys = new Set<string>();
-  for await (const file of readPrivateRawDay<CanaryVerdictRow>(
-    input.stateRoot,
-    verdictsReg,
-    req.date,
-    CanaryVerdictRowContract,
-  )) {
-    for (const item of file.rows) {
-      existingKeys.add(`${item.row.date}|${item.row.canary_run_id}|${item.row.canary_id}`);
+  const runsByKey = new Map<string, CanaryRunRow>();
+  for (const root of readRoots) {
+    for await (const file of readPrivateRawDay<CanaryRunRow>(
+      root,
+      config.canaryRunsRegistration,
+      req.date,
+      CanaryRunRowContract,
+    )) {
+      for (const item of file.rows) {
+        const key = `${item.row.date}|${item.row.run_id}|${item.row.canary_id}`;
+        if (!runsByKey.has(key)) runsByKey.set(key, item.row);
+      }
     }
   }
-  const pending = runs.filter(row => !existingKeys.has(`${row.date}|${row.run_id}|${row.canary_id}`));
+  const existingKeys = new Set<string>();
+  for (const root of readRoots) {
+    for await (const file of readPrivateRawDay<CanaryVerdictRow>(
+      root,
+      verdictsReg,
+      req.date,
+      CanaryVerdictRowContract,
+    )) {
+      for (const item of file.rows) {
+        existingKeys.add(`${item.row.date}|${item.row.canary_run_id}|${item.row.canary_id}`);
+      }
+    }
+  }
+  const pending = [...runsByKey.values()].filter(row => !existingKeys.has(`${row.date}|${row.run_id}|${row.canary_id}`));
   if (pending.length === 0) {
     return {
       status: "skipped",
@@ -443,7 +454,7 @@ export async function executeJudgeCanaries(input: {
     run_id: req.run_id,
     attempt: req.attempt,
     job: null,
-    pipeline_name: "model-guardrails",
+    pipeline_name: req.pipeline_name,
     task_name: "judge-model-canaries",
     shard: 0,
     producer: JUDGE_PRODUCER,

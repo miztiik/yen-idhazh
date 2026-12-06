@@ -29,7 +29,7 @@ Table A - Listener settings
 | A5 | `listeners.delivery.port` | `8789`; gives the existing delivery task its own address. |
 | A6 | `listeners.assembly.port` | `8790`; isolates Top stories selection on its own assembly listener. |
 | A7 | `listeners.guardrails.port` | `8791`; isolates daily polluted-input canary execution on its own guardrails listener. |
-| A8 | `idle_timeout_seconds` | The existing 30 seconds; active planning and delivery disable the per-request idle timer. |
+| A8 | `idle_timeout_seconds` | The existing 30 seconds; active planning, delivery, and guardrails disable the per-request idle timer via bindings. |
 | A9 | `supervision.readiness_timeout_ms` | The existing 30000 milliseconds; startup and owned-child readiness must finish within this wait. |
 | A10 | `supervision.shutdown_timeout_ms` | The existing 10000 milliseconds; allows graceful application and worker cleanup before forced exit. |
 | A11 | `supervision.forced_exit_timeout_ms` | The existing 5000 milliseconds; bounds confirmation after killing only the spawned child. |
@@ -52,11 +52,14 @@ workflow address. No new collector, endpoint-specific process or proxy is added.
 
 ## Explicit task groups
 
-The feed package's `scripts/serve-feed-apis.ts` receives planning or delivery
-startup; the probe package's `src/api/serve-machine-apis.ts` receives machine
-startup; the Top stories package's `src/serve-top-stories-api.ts` receives
-assembly startup; `services/harvest-corpus/src/serve-corpus-api.ts` receives
-corpus startup. Each native entry validates its complete private packet and builds
+The feed package's `scripts/serve-feed-apis.ts` receives planning or feed
+delivery startup; `services/data-delivery/src/serve-delivery-api.ts` receives
+standardized delivery startup; the probe package's
+`src/api/serve-machine-apis.ts` receives machine startup; the Top stories
+package's `src/serve-top-stories-api.ts` receives assembly startup;
+`services/model-guardrails/scripts/serve-guardrails-api.ts` receives guardrails
+startup; `services/harvest-corpus/src/serve-corpus-api.ts` receives corpus
+startup. Each native entry validates its complete private packet and builds
 the application under the shared child lifetime. The caller selects the
 trusted entry and fixed group before startup, not through an API request.
 There is no shared native entry or request-selected import.
@@ -79,7 +82,7 @@ Table B - Route groups
 | --- | --- | --- |
 | B1 | `planning` | Planning and its fetch/parse/collection/stage routes only; no machine inputs or controllers are initialized. |
 | B2 | `machine` | Fingerprint, sampling, task-profile, cache probe and [task recording](task-performance-api.md) share one listener; planning and delivery are absent. |
-| B3 | `delivery` | The existing private safe-persist handler only; no collection inputs or planner batches are loaded. |
+| B3 | `delivery` | Either the feed planner delivery handler (`services/feed-ingest-plan`) or the standardized data-delivery service (`services/data-delivery`); no collection inputs or model batches are loaded. |
 | B4 | `assembly` | Native Top stories selection and its read-only health check only; no planner, machine or delivery handlers are mounted. |
 | B5 | `guardrails` | Native model-guardrails canary execution (`services/model-guardrails`) and its read-only health check only. |
 | B6 | `corpus` | Native [scratch-only harvesting](harvest-corpus-api.md), read-only health and generated schemas; no planner, model or Git writer. |

@@ -1,7 +1,7 @@
 /** Start the native model-guardrails Hono application under the shared serve-pipeline-apis child lifetime. */
 import { resolve } from "node:path";
 import { z } from "zod";
-import { ApiHostStartupSchema, ApiReadySchema, enabledModules } from "@idhazh/serve-pipeline-apis/startup";
+import { ApiHostStartupSchema, ApiReadySchema, enabledModules, PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { runHttpChild } from "@idhazh/serve-pipeline-apis/child";
 import type { HttpChildFailure, HttpChildFailurePolicy } from "@idhazh/serve-pipeline-apis/child-failure";
@@ -12,8 +12,9 @@ export const GuardrailsStartupSchema = z.strictObject({
   ...ApiHostStartupSchema.shape,
   group: z.literal("guardrails"),
   nonce: z.uuid(),
-  config_root: z.string().min(1).default("config"),
-  state_root: z.string().min(1).default("state"),
+  config_root: PrivatePathSchema.default("config"),
+  state_root: PrivatePathSchema.default("state"),
+  read_state_roots: z.array(PrivatePathSchema).min(1).optional(),
 });
 export type GuardrailsStartup = z.infer<typeof GuardrailsStartupSchema>;
 
@@ -81,6 +82,7 @@ export function runGuardrailsApiServer() {
       start: async signal => {
         const config = await loadGuardrailsConfig(resolve(process.cwd(), startup.config_root));
         const stateRoot = resolve(process.cwd(), startup.state_root);
+        const readStateRoots = startup.read_state_roots?.map(rel => resolve(process.cwd(), rel));
         const identity = ApiReadySchema.parse({
           event: "typescript_api_ready",
           nonce: startup.nonce,
@@ -93,7 +95,11 @@ export function runGuardrailsApiServer() {
         signal.throwIfAborted();
         const server = await serveApiApp(startup.server, createApiApp({
           identity,
-          create: () => createGuardrailsApp({ config, stateRoot }),
+          create: () => createGuardrailsApp({
+            config,
+            stateRoot,
+            ...(readStateRoots === undefined ? {} : { readStateRoots }),
+          }),
         }));
         return { server, ready: { ...identity, port: server.port } };
       },

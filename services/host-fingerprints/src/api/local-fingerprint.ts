@@ -4,6 +4,7 @@ import type { SelectedSettings, ServiceConfig } from "../config";
 import type { PersistenceOptions } from "../persist-fingerprint";
 import { FingerprintHealthSchema, FingerprintResponseSchema } from "./fingerprint-response";
 import { FINGERPRINT_PATH, HEALTH_PATH, serveFingerprints } from "./server";
+export { pinFingerprintTarget } from "../inspect/cpu-capacity";
 
 async function readResponse(response: Response, limit: number): Promise<unknown> {
   if (response.status !== 200 || response.headers.get("cache-control") !== "no-store") {

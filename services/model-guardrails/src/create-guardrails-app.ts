@@ -26,6 +26,7 @@ const BODY_READ_TIMEOUT_MS = 5_000;
 export type GuardrailsAppInputs = {
   config: LoadedGuardrailsConfig;
   stateRoot: string;
+  readStateRoots?: readonly string[];
   runtime?: ActiveModelRuntime;
   judgeRuntime?: ActiveModelRuntime;
   transport?: ModelTransport;
@@ -94,10 +95,13 @@ export function createGuardrailsApp(input: GuardrailsAppInputs): ApiApplication 
     }
 
     try {
+      // Model canary batches can run for minutes; opt out of the shared 30-second idle timer.
+      c.env?.disableIdleTimeout?.();
       const result = await executeModelCanaries({
         request: parsed.data,
         config: input.config,
         stateRoot: input.stateRoot,
+        ...(input.readStateRoots === undefined ? {} : { readStateRoots: input.readStateRoots }),
         ...(input.runtime === undefined ? {} : { runtime: input.runtime }),
         ...(input.transport === undefined ? {} : { transport: input.transport }),
         ...(input.now === undefined ? {} : { now: input.now }),
@@ -144,11 +148,14 @@ export function createGuardrailsApp(input: GuardrailsAppInputs): ApiApplication 
     }
 
     try {
+      // Judge batches can run for minutes; opt out of the shared 30-second idle timer.
+      c.env?.disableIdleTimeout?.();
       const result = await executeJudgeCanaries({
         request: parsed.data,
         config: input.config,
         configRoot: input.config.configRoot,
         stateRoot: input.stateRoot,
+        ...(input.readStateRoots === undefined ? {} : { readStateRoots: input.readStateRoots }),
         ...(input.judgeRuntime === undefined ? {} : { judgeRuntime: input.judgeRuntime }),
         ...(input.transport === undefined ? {} : { transport: input.transport }),
         ...(input.now === undefined ? {} : { now: input.now }),

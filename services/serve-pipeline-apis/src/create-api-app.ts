@@ -11,6 +11,7 @@ import type { HonoServerSettings } from "./load-settings";
 export type ApiBindings = {
   beginPlanning?: () => void;
   beginDelivery?: () => void;
+  disableIdleTimeout?: () => void;
   stage_origin?: string;
 };
 export type ApiApplication = {
@@ -76,6 +77,7 @@ export async function serveApiApp(settings: HonoServerSettings, app: ApiApplicat
         return app.fetch(request, {
           beginPlanning: () => listener.timeout(request, 0),
           beginDelivery: () => listener.timeout(request, 0),
+          disableIdleTimeout: () => listener.timeout(request, 0),
           stage_origin: apiOrigin({ hostname: settings.hostname, port: listener.port! }),
         });
       },
