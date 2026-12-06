@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { drawSliceDistribution } from '$lib/charts/d3/drawSliceDistribution';
+	import { DRAW_DENSITY_UNIT, drawSliceDistribution } from '$lib/charts/d3/drawSliceDistribution';
 	import EmptyState from '$lib/charts/d3/EmptyState.svelte';
 	import { emptyState } from '$lib/charts/d3/empty';
 	import { chartWidth, labelWidth, MARGIN, observeWidth, tickAnchor } from '$lib/charts/frame';
@@ -12,12 +12,18 @@
 	import { judgeShare, judgeStatus, SAMPLE_STATUS, type PairBucket } from '$lib/console/judge-observations';
 	import type { PanelState } from '$lib/console/waiting';
 	import type { Row } from '$lib/data/ledger';
+	import { longDate } from '$lib/format';
 	import { numberFormatter } from '$lib/number-format';
 	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
 
-	let { detail, detailState, dayNote, chart, knobs, assemblyFloor }: {
+	let {
+		detail, detailState, dayNote, chart, knobs, assemblyFloor, date, tailShare,
+		previous, previousDate, previousNote, onPreviousRetry
+	}: {
 		detail: Row | null; detailState: PanelState; dayNote: string;
 		chart: ChartConfig; knobs: ConsoleConfig; assemblyFloor: number;
+		date: string | null; tailShare: number | null; previous: Row | null;
+		previousDate: string | null; previousNote: string; onPreviousRetry?: () => void;
 	} = $props();
 
 	const name = 'judge-draw-histogram';
@@ -33,6 +39,8 @@
 	const exact = (n: number) => number(n, { exact: true });
 	const score = (n: number) => n.toString();
 	const share = (n: number) => judgeShare(n, draw.drawn, chart.number_format);
+	const interval = (low: number, high: number) => `${score(low)} to ${score(high)}`;
+	const unit = `${DRAW_DENSITY_UNIT} of similarity score`;
 	let measured = $state<number | null>(null);
 	let pointed = $state<number | null>(null);
 	const width = $derived(chartWidth(measured, knobs.chart_width));
@@ -44,19 +52,41 @@
 		});
 	});
 	const draw = $derived(drawOf(detail));
-	const drawing = $derived(drawSliceDistribution(draw, assemblyFloor, box, chart.tick_density, chart.number_format));
+	const prior = $derived(drawOf(previous));
+	const drawing = $derived(drawSliceDistribution(draw, assemblyFloor, box, chart.tick_density, chart.number_format,
+		tailShare, prior));
+	const tailBand = $derived(drawing?.bands.find((band) => band.bucket === 'fully_dissimilar'));
+	const tailLabel = $derived(tailBand ? `${exact(tailBand.count)} draws` : '');
+	const tailShareLabel = $derived(tailBand ? share(tailBand.count) ?? '' : '');
+	const tailCallout = $derived(drawing?.tail && box.innerHeight >= 4 * box.labels.leading && drawing.tail.end - drawing.tail.start >
+		Math.max(labelWidth(tailLabel, box.labels), labelWidth(tailShareLabel, box.labels)) + box.labels.fontSize);
 	const inspection = $derived(pointed === null ? null : drawing?.bars[pointed]);
 	const unavailable = $derived(detail === null ? dayNote
 		: draw.invalidSampling ? 'The draw declaration could not be verified for this attempt.'
 		: draw.slices === null ? judgeStatus(detail.sample_status, SAMPLE_STATUS)
 		: draw.drawn === 0 ? 'This attempt recorded zero drawn pairs.'
 		: 'The saved score ranges cannot be plotted.');
+	const priorUnavailable = $derived(previous === null ? previousNote
+		: prior.invalidSampling ? 'The saved draw declaration could not be verified.'
+		: prior.slices === null ? judgeStatus(previous.sample_status, SAMPLE_STATUS)
+		: prior.drawn === 0 ? 'This digest recorded zero drawn pairs.'
+		: 'There are no comparable saved score intervals.');
 	const records = $derived(recordsOf(drawing?.bars.map((bar) => factsOf(
-		`${score(bar.low)} to ${score(bar.high)}${bar.high === SCORE_MAX ? ' (inclusive)' : ' (upper edge excluded)'}`, [
+		`${interval(bar.low, bar.high)}${bar.high === SCORE_MAX ? ' (inclusive)' : ' (upper edge excluded)'}`, [
 			{ label: 'Band', value: bands[bar.bucket].label },
 			{ label: 'Pairs drawn', value: exact(bar.count) },
 			{ label: 'Share of all draws', value: share(bar.count) },
-			{ label: 'Draw density', value: `${number(bar.density, { si: true })} pp per score unit` }
+			{ label: `Share per ${unit}`, value: `${number(bar.density, { si: false })}%` },
+			...(bar.comparison === null ? [] : [
+				...(bar.comparison.low === bar.low && bar.comparison.high === bar.high ? [] : [{
+					label: `Selected draw in ${interval(bar.comparison.low, bar.comparison.high)}`,
+					value: `${exact(bar.comparison.drawn)} (${share(bar.comparison.drawn)})`
+				}]),
+				{
+					label: `Previous draw in ${interval(bar.comparison.low, bar.comparison.high)}`,
+					value: `${exact(bar.comparison.previous)} (${judgeShare(bar.comparison.previous, prior.drawn, chart.number_format)})`
+				}
+			])
 		], 'No saved draw counts.')) ?? []));
 	const resting = $derived(drawing?.bars.reduce((best, bar, index, bars) => bar.count > bars[best].count ? index : best, 0) ?? 0);
 	const at = $derived(pointed ?? resting);
@@ -72,10 +102,24 @@
 		data-model-rule="no" data-model-rule-name={name} data-model-rule-none="The drawn pairs are one saved attempt."
 		data-readout-records={drawing?.bars.length}>
 		{#if drawing !== null && draw.drawn !== null}
-			<p data-lede><strong>{exact(draw.drawn)} pairs drawn.</strong> The numbers above bars are pair counts.
-				Bar height is draw density: each slice's share divided by its score width. Equal counts have equal area, not necessarily equal height.</p>
+			<p data-lede>{#if date !== null}<strong>{longDate(date)} (UTC):</strong> {/if}<strong>{exact(draw.drawn)} pairs drawn.</strong>
+				Bar labels are pair counts. A {DRAW_DENSITY_UNIT}-wide bar at 6% holds 6% of all draws.</p>
+			{#if previousDate !== null}
+				<p class="comparison">
+					{#if drawing.trace.length > 0 && prior.drawn !== null}
+						<span class="trace-key" aria-hidden="true"></span>
+						{longDate(previousDate)} (UTC) dashed line: <strong>{exact(prior.drawn)} pairs drawn</strong>.
+						{#if drawing.coarsened}The line uses whole score intervals shared by both days.{/if}
+					{:else}
+						Previous digest, {longDate(previousDate)} (UTC): {priorUnavailable}
+						{#if onPreviousRetry}
+							<button type="button" onclick={onPreviousRetry}>Retry previous draw</button>
+						{/if}
+					{/if}
+				</p>
+			{/if}
 			<ul class="bands" aria-label="Share of all draws by band">
-				{#each drawing.bands as band (band.bucket)}
+				{#each drawing.bands.filter((band) => !drawing.tail || band.bucket !== 'fully_dissimilar') as band (band.bucket)}
 					<li class:checks={band.bucket === 'fully_similar'}>
 						<span class="swatch" style:--swatch={bands[band.bucket].fill} aria-hidden="true"></span>
 						{bands[band.bucket].label} <strong>{share(band.count)}</strong>
@@ -85,12 +129,12 @@
 			<ul class="guides" aria-label="Assembly floor and sampling references">
 				{#each drawing.guides as guide (guide.edge)}
 					<li class:upper={guide.edge === 'upper'} class:floor={guide.edge === 'floor'}>
-						{#if guide.at !== null}<span aria-hidden="true"></span>{/if}
-						{guide.label}: <strong>{guide.edge === 'floor' ? score(guide.value) : number(guide.value, { si: false })}</strong>{guide.at === null ? ' (outside this zoom)' : ''}
+						<span aria-hidden="true"></span>
+						{guide.label}: <strong>{guide.edge === 'floor' ? score(guide.value) : number(guide.value, { si: false })}</strong>
 					</li>
 				{/each}
 			</ul>
-			<p class="axis-label">Draw density: 0 to {number(drawing.y.domain[1], { si: false })} percentage points per score unit</p>
+			<p class="axis-label">Share of all draws per {unit}</p>
 		{/if}
 		<Reserved record panelState={detailState} {width} height={box.height} {name} label={title}>
 			{#if drawing !== null}
@@ -107,14 +151,20 @@
 							<path d="M0,0V{box.labels.leading / 3}" class="stripe" />
 						</pattern>
 					</defs>
+					{#if drawing.tail}
+						<rect class="tail-ground" x={drawing.tail.start} y={box.top} width={drawing.tail.end - drawing.tail.start}
+							height={box.innerHeight} aria-hidden="true" />
+					{/if}
 					{#each drawing.y.ticks as tick (tick.value)}
-						<line class="grid" x1={box.left} x2={box.right} y1={tick.at} y2={tick.at} />
+						<line class="grid" x1={box.left} x2={drawing.tail?.end ?? box.right} y1={tick.at} y2={tick.at} />
+						{#if drawing.tail}
+							<line class="grid" x1={drawing.tail.next} x2={box.right} y1={tick.at} y2={tick.at} />
+						{/if}
 						{#if tick.text}<text x={box.left} y={tick.at} dx="-0.35em" dy="0.35em" text-anchor="end">{tick.text}</text>{/if}
 					{/each}
 					{#if draw.sampling !== null}
 						{#each drawing.bands as band (band.bucket)}
-							{@const left = drawing.x.scale(band.low)}
-							{@const right = drawing.x.scale(band.high)}
+							{@const { start: left, end: right } = band}
 							{@const y = box.top - box.labels.leading}
 							<path class="bracket" d="M{left},{y + box.labels.leading / 3}V{y}H{right}V{y + box.labels.leading / 3}" />
 							{#if right - left > labelWidth(bands[band.bucket].short, box.labels) + box.labels.fontSize}
@@ -123,24 +173,41 @@
 						{/each}
 					{/if}
 					{#each drawing.bars as bar (bar.low)}
-						{@const count = exact(bar.count)}
 						{#if bar.count > 0}
 							<rect x={bar.start} y={bar.top} width={bar.end - bar.start} height={bar.height}
 								fill={bands[bar.bucket].fill} data-drawn-slice={bar.bucket} />
-							{#if bar.end - bar.start > labelWidth(count, box.labels) + box.labels.fontSize}
-								<text class="count" x={(bar.start + bar.end) / 2} y={bar.top} dy="-0.25em" text-anchor="middle">{count}</text>
-							{/if}
 						{/if}
+					{/each}
+					{#if drawing.tail}
+						{@const center = (drawing.tail.end + drawing.tail.next) / 2}
+						{@const edge = (drawing.tail.next - drawing.tail.end) / 4}
+						<path class="bracket" data-draw-axis-break d="M{center - 2 * edge},{box.bottom + edge}l{edge},{-2 * edge}
+							M{center},{box.bottom + edge}l{edge},{-2 * edge}" aria-hidden="true" />
+					{/if}
+					{#each drawing.trace as trace}
+						{@const points = trace.map(({ x, y }) => `${x},${y}`).join(' ')}
+						<polyline class="trace halo" {points} aria-hidden="true" />
+						<polyline class="trace" {points} data-draw-comparison aria-hidden="true" />
 					{/each}
 					{#each drawing.guides as guide (guide.edge)}
-						{#if guide.at !== null}
-							<g class="guide" class:upper={guide.edge === 'upper'} class:floor={guide.edge === 'floor'}
-								data-draw-guide={guide.edge} aria-hidden="true">
-								<line class="halo" x1={guide.at} x2={guide.at} y1={box.top} y2={box.bottom} />
-								<line x1={guide.at} x2={guide.at} y1={box.top} y2={box.bottom} />
-							</g>
+						<g class="guide" class:upper={guide.edge === 'upper'} class:floor={guide.edge === 'floor'}
+							data-draw-guide={guide.edge} aria-hidden="true">
+							<line class="halo" x1={guide.at} x2={guide.at} y1={box.top} y2={box.bottom} />
+							<line x1={guide.at} x2={guide.at} y1={box.top} y2={box.bottom} />
+						</g>
+					{/each}
+					{#each drawing.bars as bar (bar.low)}
+						{@const count = exact(bar.count)}
+						{#if bar.count > 0 && !(tailCallout && bar.bucket === 'fully_dissimilar') &&
+							bar.end - bar.start > labelWidth(count, box.labels) + box.labels.fontSize}
+							<text class="count" x={(bar.start + bar.end) / 2} y={bar.top} dy="-0.25em" text-anchor="middle">{count}</text>
 						{/if}
 					{/each}
+					{#if drawing.tail && tailCallout}
+						{@const center = (drawing.tail.start + drawing.tail.end) / 2}
+						<text class="count" x={center} y={box.bottom - 3 * box.labels.leading} text-anchor="middle">{tailLabel}</text>
+						<text class="count" x={center} y={box.bottom - 2 * box.labels.leading} text-anchor="middle">{tailShareLabel}</text>
+					{/if}
 					{#each drawing.bars as bar, index (bar.low)}
 						<rect x={bar.start} y={box.top} width={bar.end - bar.start} height={box.innerHeight}
 							fill="transparent" data-readout-at={index} aria-hidden="true" />
@@ -158,9 +225,11 @@
 					{/if}
 				</svg>
 				<p class="axis-label x-label">Similarity score</p>
-				{#if drawing.omitted}
-					<p class="context"><strong>{exact(drawing.omitted.count)} draws</strong> below {score(drawing.omitted.high)} are outside this zoom.
-						They account for {share(drawing.omitted.count)} of all draws.</p>
+				{#if tailBand}
+					<p class="context">Lower tail below {score(tailBand.high)}:
+						<strong>{exact(tailBand.count)} draws ({share(tailBand.count)} of all draws)</strong>.
+						{#if drawing.tail}The score axis is compressed here; compare shares, not bar areas, across the break.{/if}
+					</p>
 				{/if}
 				<ChartReadout readout={records[at] ?? null} {name} maxShare={chart.readout_max_share} resting={pointed === null} hint="" />
 			{:else}
@@ -197,7 +266,16 @@
 	}
 	.guides .upper span { border-block-start: var(--console-chart-line-width) dashed currentColor; }
 	.guides .floor span { border-block-start: var(--console-chart-line-width) solid currentColor; }
-	.axis-label, .context { font-size: var(--console-small-size); line-height: var(--console-small-leading); }
+	.axis-label, .context, .comparison { font-size: var(--console-small-size); line-height: var(--console-small-leading); }
+	.comparison { margin-block-start: var(--space-2); }
+	.comparison button { margin-inline-start: var(--space-1); color: var(--color-accent); text-decoration: underline; }
+	.trace-key {
+		display: inline-block;
+		inline-size: var(--space-5);
+		margin-inline-end: var(--space-1);
+		vertical-align: middle;
+		border-block-start: var(--console-chart-axis-width) dashed currentColor;
+	}
 	.x-label { text-align: center; }
 	.context { margin-block: var(--space-2); }
 	svg { display: block; max-inline-size: 100%; font-size: var(--console-small-size); font-variant-numeric: tabular-nums; }
@@ -206,10 +284,18 @@
 		outline-offset: calc(-1 * var(--console-chart-line-width));
 	}
 	text { fill: var(--color-text-secondary); }
-	.count { fill: var(--color-text); }
+	.count { fill: var(--color-text); paint-order: stroke; stroke: var(--color-surface); stroke-width: var(--console-chart-line-width); }
+	.tail-ground { fill: var(--judge-draw-tail-bg); }
 	.grid { stroke: var(--chart-grid); stroke-width: var(--console-chart-grid-width); }
 	.bracket { fill: none; stroke: var(--chart-axis); stroke-width: var(--console-chart-axis-width); }
 	.stripe { stroke: var(--color-surface); stroke-width: var(--console-chart-axis-width); }
+	.trace {
+		fill: none;
+		stroke: var(--color-text);
+		stroke-width: var(--console-chart-axis-width);
+		stroke-dasharray: var(--space-2) var(--space-1);
+	}
+	.trace.halo { stroke: var(--color-surface); stroke-width: var(--console-chart-line-width); }
 	.guide {
 		--guide-width: var(--console-chart-axis-width);
 		stroke: var(--color-text);

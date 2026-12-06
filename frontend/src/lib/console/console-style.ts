@@ -43,6 +43,10 @@ export interface ConsoleColors {
 	judge_draw_lower: string;
 	judge_draw_middle: string;
 	judge_draw_upper: string;
+	judge_baseline_brier: string;
+	judge_psi_quiet: string;
+	judge_psi_moderate: string;
+	judge_psi_significant: string;
 	judge_unclear: string;
 	judge_split: string;
 	chart_memory_low: string;
@@ -145,6 +149,8 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			chart_timing_faster: '#25864e', chart_timing_slower: '#e0523a',
 			chart_context_used: '#23804a', chart_context_room: '#c6530a', chart_context_limit: '#c33442',
 			judge_draw_lower: '#267d75', judge_draw_middle: '#777fad', judge_draw_upper: '#c35088',
+			judge_baseline_brier: '#a64f2a', judge_psi_quiet: '#faf8f4',
+			judge_psi_moderate: '#f8f1e0', judge_psi_significant: '#fceee8',
 			judge_unclear: '#e8ce24', judge_split: '#78cbee',
 			chart_memory_low: '#a02b43', chart_memory_high: '#206e49',
 			operation_written: '#258e64', operation_deferred: '#b8780d', operation_failed: '#d7485d',
@@ -165,6 +171,8 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			chart_timing_faster: '#64cc88', chart_timing_slower: '#e0523a',
 			chart_context_used: '#54cf83', chart_context_room: '#ff9a48', chart_context_limit: '#fa6f7a',
 			judge_draw_lower: '#5cc3b3', judge_draw_middle: '#8b97c9', judge_draw_upper: '#e986b8',
+			judge_baseline_brier: '#f3a579', judge_psi_quiet: '#262622',
+			judge_psi_moderate: '#392f20', judge_psi_significant: '#392924',
 			judge_unclear: '#ffe252', judge_split: '#78cbee',
 			chart_memory_low: '#bb4e5a', chart_memory_high: '#64bb88',
 			operation_written: '#48c99b', operation_deferred: '#f2b54b', operation_failed: '#ff677b',

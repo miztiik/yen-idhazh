@@ -6,7 +6,7 @@ import {
 	DRIFT_STATUS, PROBABILITY_STATUS, SAMPLE_STATUS, judgeCoverage, judgeDayAbsence, judgeStatus, judgeSlices,
 	latestJudgeReadings, psiInterpretation, psiNumber, selectedJudgeDate
 } from '../src/lib/console/judge-observations';
-import { judgeHistoryQuery, reachJudgeHistory } from '../src/lib/console/queries/judgement';
+import { judgeDrawTrialQuery, judgeHistoryQuery, precedingJudgeDraw, reachJudgeHistory } from '../src/lib/console/queries/judgement';
 import { createQueryWindow } from '../src/lib/console/queries/window';
 import { panelSourceNotes } from '../src/lib/console/source-notes';
 import { daysInWindow } from '../src/lib/charts/viewport';
@@ -64,6 +64,10 @@ test('the judge picker reaches a live reading past its compact records and names
 	expect(narrow).toEqual({ from: liveDay, to: liveDay, days: 1, asked: 1 });
 	if (narrow === null) throw new Error('Expected the newest eligible digest.');
 	expect(selectedJudgeDate(daysInWindow({ start: narrow.from, end: narrow.to }), published, readings)).toBe(liveDay);
+	const comparison = precedingJudgeDraw(liveDay);
+	expect(comparison).toEqual({ from: gap, to: gap, days: 1, asked: 1 });
+	expect((await queries.sliceOnce(judgeDrawTrialQuery, comparison)).rows).toEqual([]);
+	expect(precedingJudgeDraw('2026-12-01').from).toBe('2026-11-30');
 	expect(selectedJudgeDate([], published, readings)).toBeNull();
 	expect(judgeDayAbsence(gap, answer, reach)).toBe('Did not arrive.');
 	expect(panelSourceNotes(judgeHistoryQuery.ledger, answer, range)).toEqual([

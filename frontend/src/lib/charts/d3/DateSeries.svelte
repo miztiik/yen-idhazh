@@ -10,7 +10,7 @@
 	 * day. The plot is one tab stop; keys and taps keep the exact strip usable
 	 * without hover. Marks need no native `<title>`.
 	 * Where the chart opens something on a day - a list of what the day holds -
-	 * a click or Enter picks the day, and the day held open is outlined.
+	 * a click or Enter picks the day, and the day held open is highlighted.
 	 *
 	 * Two stacked segments of one day are parted by a line of the ground drawn
 	 * over where they meet, so two segments of one colour still read as two and
@@ -27,6 +27,7 @@
 	import type { AbsentHatch } from './ordered-colour';
 	import { spreadPaint } from '$lib/charts/d3/spread-paint';
 	import { ruleDeclaration } from '$lib/charts/d3/model-rule';
+	import type { Snippet } from 'svelte';
 
 	let {
 		geometry,
@@ -44,6 +45,8 @@
 		hatch = null,
 		hover = undefined,
 		picked = null,
+		tintPicked = false,
+		plotBackground,
 		sharedReadout = false,
 		onInspect,
 		onPick
@@ -69,8 +72,11 @@
 		hatch?: AbsentHatch | null;
 		/** A smaller projection for pointer hover; the full non-hover reading stays available. */
 		hover?: HoverReadout;
-		/** The day a caller holds open, outlined on the plot. */
+		/** The day a caller holds open, highlighted on the plot. */
 		picked?: number | null;
+		tintPicked?: boolean;
+		/** Non-interactive context painted behind both the grid and the readings. */
+		plotBackground?: Snippet<[SeriesGeometry]>;
 		sharedReadout?: boolean;
 		onInspect?: (column: number | null) => void;
 		/** Told of a day a click or Enter picked. */
@@ -182,6 +188,14 @@
 					</pattern>
 				</defs>
 			{/if}
+			{@render plotBackground?.(geometry)}
+			{#if tintPicked && picked !== null && geometry.columns[picked] !== undefined}
+				{@const center = geometry.columns[picked]}
+				{@const start = Math.max(box.left, center - geometry.step / 2)}
+				{@const end = Math.min(box.right, center + geometry.step / 2)}
+				<rect x={start} y={box.top} width={end - start} height={box.innerHeight} fill="var(--console-selected)"
+					data-date-series-held={picked} aria-hidden="true" pointer-events="none" />
+			{/if}
 			{#each geometry.axis.ticks as tick (tick.value)}
 				<line x1={box.left} x2={box.right} y1={tick.at} y2={tick.at} stroke="var(--chart-grid)" />
 				{#if tick.text}
@@ -211,6 +225,7 @@
 						data-day-axis
 						text-anchor={tick.anchor}
 						fill="var(--color-text-tertiary)"
+						font-weight={tintPicked && tick.index === picked ? 'var(--console-control-weight)' : undefined}
 						font-size={box.labels.fontSize}>{tick.text}</text
 					>
 				{/if}
@@ -357,7 +372,7 @@
 					data-model-rule-line={boundary.date} data-model-rule-kind={boundary.kind} />
 			{/each}
 
-			{#if picked !== null && geometry.columns[picked] !== undefined}
+			{#if !tintPicked && picked !== null && geometry.columns[picked] !== undefined}
 				<rect
 					x={geometry.columns[picked] - geometry.bandwidth / 2 - HELD}
 					y={box.top - HELD}

@@ -1,4 +1,4 @@
-/** Keep judge trial reads bounded, and report which parts of each judge read arrived. */
+/** Keep additional Judgement reads bounded and report which parts arrived. */
 import { getContext, onDestroy, setContext } from 'svelte';
 import { daysBetween, windowOfDays, type TimeWindow } from '../charts/viewport';
 import type { LedgerReach, SliceResult } from '../data/ledger';
@@ -98,7 +98,7 @@ export function useJudgeTrialAnswer(query: PanelQuery, select: () => Request, as
 			if (active && session === readSession() && current === key) read = { key: current, answer };
 		}, (error: unknown) => {
 			if (!active || session !== readSession() || current !== key) return;
-			console.warn('[judgement] The trial projection could not be read.', query.name, error);
+			console.warn('[judgement] The projection could not be read.', query.name, error);
 			read = { key: current, answer: { state: 'unreachable', rows: [], at: range.from, fault: null } };
 		});
 		return () => { active = false; };

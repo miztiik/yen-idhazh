@@ -82,7 +82,7 @@
 				<Reserved record panelState={historyState} {width} height={knobs.chart_height} name={plot.id} label={plot.label}>
 					<DateSeries geometry={plot.geometry} empty={emptyState('quiet', reasons[picked] ?? plot.empty)}
 						name={plot.id} label={plot.label} {width} height={knobs.chart_height} readout={plot.readout}
-						readoutMaxShare={chart.readout_max_share} picked={picked < 0 ? null : picked}
+						readoutMaxShare={chart.readout_max_share} picked={picked < 0 ? null : picked} tintPicked={!cutoff}
 						onPick={(index) => onPick(calendar[index]!)} restingNote=" (selected digest)"
 						hint="Left and Right inspect dates. Click, tap or press Enter to select a digest."
 						hintOne="Click, tap or press Enter to select this digest." />

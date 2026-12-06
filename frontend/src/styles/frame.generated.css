@@ -305,6 +305,11 @@
 	--judge-draw-lower: #5cc3b3;
 	--judge-draw-middle: #8b97c9;
 	--judge-draw-upper: #e986b8;
+	--judge-draw-tail-bg: color-mix(in srgb, #5cc3b3 7.000000000000001%, #22221f);
+	--judge-baseline-brier: #f3a579;
+	--judge-psi-quiet: #262622;
+	--judge-psi-moderate: #392f20;
+	--judge-psi-significant: #392924;
 	--judge-unclear: #ffe252;
 	--judge-split: #78cbee;
 	--judge-entropy-middle: var(--judge-unclear);
@@ -369,7 +374,6 @@
 	--judge-average-precision: #ff7eb6;
 	--judge-cutoff-brier: #dde1e6;
 	--judge-probability-brier: #6ac4d3;
-	--judge-baseline-brier: #90a8ff;
 	--judge-cutoff-marker: #90a8ff;
 	--chart-l3-33554432: #ff72d1;
 	--chart-l3-50331648: #78d64b;
@@ -439,6 +443,11 @@
 	--judge-draw-lower: #267d75;
 	--judge-draw-middle: #777fad;
 	--judge-draw-upper: #c35088;
+	--judge-draw-tail-bg: color-mix(in srgb, #267d75 7.000000000000001%, #fffefa);
+	--judge-baseline-brier: #a64f2a;
+	--judge-psi-quiet: #faf8f4;
+	--judge-psi-moderate: #f8f1e0;
+	--judge-psi-significant: #fceee8;
 	--judge-unclear: #e8ce24;
 	--judge-split: #78cbee;
 	--judge-entropy-middle: var(--judge-unclear);
@@ -503,7 +512,6 @@
 	--judge-average-precision: #9f1853;
 	--judge-cutoff-brier: #343a3f;
 	--judge-probability-brier: #126e81;
-	--judge-baseline-brier: #1746a2;
 	--judge-cutoff-marker: #1746a2;
 	--chart-l3-33554432: #cc288d;
 	--chart-l3-50331648: #28751c;
