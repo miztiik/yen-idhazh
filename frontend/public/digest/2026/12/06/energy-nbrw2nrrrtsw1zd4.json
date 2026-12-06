@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Item",
+    "y": "US dollar amount"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "energy-nbrw2nrrrtsw1zd4",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Mini price in Tesla offer","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Free month value on Unlimited","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Adapter accessory cost","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Mini price before Starlink cut","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Shipping cost","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Roam Unlimited monthly price","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-135-138","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "$","value": "99"},
+    {"derived": null,"element_id": "quantity-913-917","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "175"},
+    {"derived": null,"element_id": "quantity-958-961","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "$","value": "45"},
+    {"derived": null,"element_id": "quantity-1079-1083","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "$","value": "249"},
+    {"derived": null,"element_id": "quantity-1217-1220","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "$","value": "20"},
+    {"derived": null,"element_id": "quantity-1357-1360","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "$","value": "55"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Starlink Mini and Roam pricing in the Tesla offer",
+  "type": "bar",
+  "version": "2026-11-25"
+}
