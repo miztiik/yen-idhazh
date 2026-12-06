@@ -15,7 +15,7 @@
 import { area, curveLinear, curveStepAfter, line, stack, stackOrderDescending } from 'd3-shape';
 
 import { dayTicks, type DayTick, type Frame } from '../frame';
-import { measuredTrendPath } from '../measured-trend';
+import { measuredTrendPath, measuredTrendPoints } from '../measured-trend';
 import type { ChartToken } from '../theme';
 import { valueAxis, type ValueAxis } from './axis';
 import { bandScale } from './scale';
@@ -29,8 +29,9 @@ import { formatNumber, type NumberFormatConfig } from '../../number-format';
 export interface SeriesPoint {
 	date: string;
 	value: number | null;
-	/** Offset an isolated mark within its date column, as a fraction of its bandwidth. */
-	columnOffset?: number;
+	/** Observations within one date column, without a single aggregate value. */
+	samples?: readonly { value: number; offset: number; paint?: string }[];
+	paint?: string;
 	/** The band drawn behind the line on this day, from `low` to `high`. The
 	 * series must name both edges in `spreadLabels`. */
 	spread?: { low: number; high: number };
@@ -43,7 +44,7 @@ export interface SpreadLabels {
 }
 
 type SeriesLineStyle = 'step' | 'step-guide' | 'dotted' | 'points';
-type SeriesMarker = 'filled' | 'open';
+type SeriesMarker = 'filled' | 'open' | 'none';
 
 export interface SeriesInput {
 	label: string;
@@ -114,6 +115,7 @@ export interface PlacedPoint {
 	value: number;
 	x: number;
 	y: number;
+	paint?: string;
 	/** No reading on either side of it, so a line cannot draw it and the
 	 * component puts a dot there. */
 	alone: boolean;
@@ -128,6 +130,7 @@ export interface SeriesLine {
 	dotted?: boolean;
 	guide?: boolean;
 	marker?: SeriesMarker;
+	strokeStops?: readonly { x: number; paint: string }[];
 }
 
 export interface SeriesBar {
@@ -209,7 +212,7 @@ function validDateOrYear(value: string): boolean {
 }
 
 /** Each series' readings keyed by day, refusing what cannot be one reading a day. */
-function byDay(series: readonly SeriesInput[]): Map<string, number | null>[] {
+function byDay(series: readonly SeriesInput[], bars = false): Map<string, number | null>[] {
 	const labels = new Set<string>();
 	return series.map((entry) => {
 		if (labels.has(entry.label)) throw new Error(`Two series are both called "${entry.label}".`);
@@ -220,9 +223,11 @@ function byDay(series: readonly SeriesInput[]): Map<string, number | null>[] {
 				throw new Error(`"${point.date}" is not a UTC date written YYYY-MM-DD or a year written YYYY.`);
 			}
 			if (days.has(point.date)) throw new Error(`"${entry.label}" has two readings for ${point.date}.`);
-			if (point.columnOffset !== undefined && (entry.lineStyle !== 'points' ||
-				!Number.isFinite(point.columnOffset) || Math.abs(point.columnOffset) > 0.5)) {
-				throw new Error(`"${entry.label}" needs a points-only offset within its date column.`);
+			if (point.samples !== undefined && (bars || point.value !== null || point.spread !== undefined ||
+				point.samples.length === 0 || point.samples.some(({ value, offset }, index, samples) =>
+					!Number.isFinite(value) || !Number.isFinite(offset) || Math.abs(offset) > 0.5 ||
+					(index > 0 && offset <= samples[index - 1].offset)))) {
+				throw new Error(`"${entry.label}" needs ordered samples within its date column, without an aggregate.`);
 			}
 			days.set(point.date, point.value !== null && Number.isFinite(point.value) ? point.value : null);
 		}
@@ -278,7 +283,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	if (reconciliation !== undefined && (!stacked || opts.padding <= 0 || opts.padding >= 1)) {
 		throw new Error('Work reconciliation needs stacked durations with space between their bars.');
 	}
-	const readings = byDay(series);
+	const readings = byDay(series, barsMode);
 	const companions = reconciliation?.companions ?? [];
 	const extra = reconciliation === undefined ? [] : [reconciliation.work, reconciliation.overlap, ...companions];
 	for (const entry of extra) {
@@ -288,10 +293,15 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			}
 		}
 	}
-	const extraReadings = extra.length === 0 ? [] : byDay([...series, ...extra]).slice(series.length);
+	const extraReadings = extra.length === 0 ? [] : byDay([...series, ...extra], true).slice(series.length);
 	const allReadings = [...readings, ...extraReadings];
 	const dates = [...new Set(allReadings.flatMap((days) => [...days.keys()]))].sort();
 	const values = readings.flatMap((days) => [...days.values()].filter((value): value is number => value !== null));
+	for (const entry of series) {
+		for (const point of entry.points) {
+			for (const sample of point.samples ?? []) values.push(sample.value);
+		}
+	}
 	const companionValues = extraReadings.slice(2).flatMap((days) =>
 		[...days.values()].filter((value): value is number => value !== null));
 	if (values.length === 0 && companionValues.length === 0) return null;
@@ -364,17 +374,17 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 
 	function placeLines(entries: readonly SeriesInput[], cells: readonly Map<string, number | null>[], axis: ValueAxis): SeriesLine[] {
 		return entries.map((entry, index) => {
-			const row = dates.map((date) => cells[index].get(date) ?? null);
 			const pointsOnly = entry.lineStyle === 'points';
 			const stepped = entry.lineStyle === 'step' || entry.lineStyle === 'step-guide';
 			const curve = stepped ? curveStepAfter : curveLinear;
 			const byDate = new Map(entry.points.map((point) => [point.date, point]));
-			const slots = row.map((value, at) => value === null ? null : {
-				date: dates[at],
-				value,
-				x: columns[at] + (byDate.get(dates[at])?.columnOffset ?? 0) * band.bandwidth(),
-				y: axis.scale(value),
-				alone: pointsOnly || ((row[at - 1] ?? null) === null && (row[at + 1] ?? null) === null)
+			const slots = dates.flatMap((date, at) => {
+				const point = byDate.get(date);
+				if (point?.samples !== undefined) return point.samples.map(({ value, offset, paint }) => ({
+					date, value, x: columns[at] + offset * band.bandwidth(), y: axis.scale(value), paint
+				}));
+				const value = cells[index].get(date) ?? null;
+				return [value === null ? null : { date, value, x: columns[at], y: axis.scale(value), paint: point?.paint }];
 			});
 			const spread = area<string>().curve(curve).defined((date) => byDate.get(date)?.spread !== undefined)
 				.x((_, at) => columns[at])
@@ -382,11 +392,12 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 				.y1((date) => axis.scale(byDate.get(date)?.spread?.high ?? 0))(dates) ?? '';
 			// A trace with a band follows its edges' interpolation so it cannot leave the band between dates.
 			const path = pointsOnly ? '' : stepped || spread
-				? line<PlacedPoint | null>().curve(curve)
+				? line<(typeof slots)[number]>().curve(curve)
 					.defined((point) => point !== null)
 					.x((point) => point!.x).y((point) => point!.y)(slots) ?? ''
 				: measuredTrendPath(slots);
-			return { label: entry.label, token: entry.token, path, points: slots.flatMap((point) => point ?? []),
+			const points = measuredTrendPoints(slots).map((point) => pointsOnly ? { ...point, alone: true } : point);
+			return { label: entry.label, token: entry.token, path, points,
 				spread, marker: entry.marker,
 				...(entry.lineStyle === 'step-guide' ? { dotted: true, guide: true }
 					: entry.lineStyle === 'dotted' ? { dotted: true } : {}) };

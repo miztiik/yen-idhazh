@@ -38,10 +38,9 @@ The chart rules these panels obey are
  and the panel reads as one rather than as a panel with a missing spread.
 - **Daily placement history groups jobs by exact reported L3 bytes across CPU
  vendors.** MiB is a display conversion, not a grouping rounded to a bin.
- The widest bounded host query fixes the descending capacity order and colour
- positions across presets. Capacities sample the full configured chart palette
- rather than adjacent shades of one hue, so neighbouring groups remain distinct.
- Numerical legend order carries capacity order; darkness does not imply rank.
+ The widest bounded host query fixes colour positions across presets. Known
+ capacities use their configured fills; other capacities sample the chart
+ palette. Daily counts, not darkness or capacity, determine stack and key order.
  Missing L3 is a separate neutral `L3 not measured` group; measured zero stays
  `0 MiB L3`. CPU names and versioned fingerprint qualifiers remain in job
  details. Equal capacities do not imply equal topology or performance.
@@ -74,17 +73,17 @@ The chart rules these panels obey are
  platform gave us nothing that day, and a day the record never reached says
  nothing at all.
 - **Every observed capacity remains visible, with no speed-based folds.**
- The legend sits below the plot in wrapping vertical columns, largest L3
- first and unmeasured last. Actual daily counts still determine stack position.
+ The legend below the plot lists the selected day's counts in the same
+ bottom-to-top order as the stack. Without a selection it shows the newest day.
  Selecting a day opens all capacity counts, known zeros and actual jobs
  under their own qualified CPU names, with each job's reported L3.
  The held day stays outlined; phone job details wrap instead of scrolling.
 - **Framing and hover are compact, not incomplete.** Keep the title, one
  context line and the capacity/swatch key. Only small-cohort mode adds `One square
  per job.` Below the plot are the selected UTC day and total recorded jobs,
- without a selection instruction. Actual mark hover shows only that date, capacity and its
- exact capacity-day count out of the day's recorded jobs. Day space shows the
- date and total. Keyboard/touch selection exposes complete counts and speed
+ without a selection instruction. Hover shows the date, total and full split
+ in stack order, with a swatch for each reported L3 group, never a colour code.
+ Keyboard/touch selection exposes complete counts and speed
  notes plus run, job or pipeline/task, shard, machine, L3 and prompt speed. An
  unmatched or incomplete serving reading leaves the job visible with speed not
  recorded; it never becomes a duration or changes the L3 colours.

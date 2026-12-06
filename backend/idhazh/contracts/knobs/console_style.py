@@ -20,6 +20,7 @@ Space = Annotated[float, Field(strict=True, ge=0, le=4, allow_inf_nan=False)]
 Radius = Annotated[float, Field(strict=True, ge=0, le=2, allow_inf_nan=False)]
 Stroke = Annotated[float, Field(strict=True, ge=0.5, le=2, allow_inf_nan=False)]
 Dash = Annotated[float, Field(strict=True, ge=0.5, le=16, allow_inf_nan=False)]
+RoomShare = Annotated[float, Field(strict=True, gt=0, le=1, allow_inf_nan=False)]
 ShadowOffset = Annotated[float, Field(strict=True, ge=0, le=16, allow_inf_nan=False)]
 ShadowBlur = Annotated[float, Field(strict=True, ge=0, le=32, allow_inf_nan=False)]
 ShadowAlpha = Annotated[float, Field(strict=True, ge=0, le=0.2, allow_inf_nan=False)]
@@ -60,8 +61,11 @@ class ConsoleColors(Model):
     chart_hardware_written: Color = "#9f1853"
     chart_timing_faster: Color = "#25864e"
     chart_timing_slower: Color = "#e0523a"
-    chart_context_used: Color = "#23804a"
-    chart_context_room: Color = "#c6530a"
+    chart_context_used: Color = "#606f7a"
+    chart_context_room: Color = "#ad6d16"
+    chart_context_room_hot: Color = "#e0523a"
+    chart_context_room_cool: Color = "#25864e"
+    chart_context_room_wide: Color = "#246dc0"
     chart_context_limit: Color = "#c33442"
     judge_draw_lower: Color = "#267d75"
     judge_draw_middle: Color = "#777fad"
@@ -133,8 +137,11 @@ class DarkConsoleColors(ConsoleColors):
     chart_hardware_read: Color = "#54cf83"
     chart_hardware_written: Color = "#ff7eb6"
     chart_timing_faster: Color = "#64cc88"
-    chart_context_used: Color = "#54cf83"
-    chart_context_room: Color = "#ff9a48"
+    chart_context_used: Color = "#bec9cf"
+    chart_context_room: Color = "#edb45a"
+    chart_context_room_hot: Color = "#fb826d"
+    chart_context_room_cool: Color = "#58c789"
+    chart_context_room_wide: Color = "#77b5ff"
     chart_context_limit: Color = "#fa6f7a"
     judge_draw_lower: Color = "#5cc3b3"
     judge_draw_middle: Color = "#8b97c9"
@@ -307,12 +314,16 @@ class ConsoleStyleConfig(Model):
     model_config = ConfigDict(allow_inf_nan=False)
 
     colors: ConsoleColorModes = Field(default_factory=ConsoleColorModes)
+    context_room_stops: tuple[RoomShare, RoomShare, RoomShare] = Field(
+        default=(0.18, 0.34, 0.55),
+        description="Increasing room shares for warm, cool, and wide. No room uses the hot color.",
+    )
     hardware_l3: dict[CapacityBytes, HardwareL3Paint] = Field(
         default_factory=lambda: {
-            "503316480": HardwareL3Paint(light="#2646cb", dark="#6f90ff"),
-            "272629760": HardwareL3Paint(light="#f4d521", dark="#ffe35d"),
-            "50331648": HardwareL3Paint(light="#28751c", dark="#78d64b"),
-            "33554432": HardwareL3Paint(light="#cc288d", dark="#ff72d1"),
+            "503316480": HardwareL3Paint(light="#cb95e9", dark="#cb95e9"),
+            "272629760": HardwareL3Paint(light="#3288bd", dark="#3288bd"),
+            "50331648": HardwareL3Paint(light="#d53e4f", dark="#d53e4f"),
+            "33554432": HardwareL3Paint(light="#14a485", dark="#14a485"),
         },
         description=(
             "Fill overrides by exact positive L3 capacity in bytes; "
@@ -324,3 +335,10 @@ class ConsoleStyleConfig(Model):
     radii: ConsoleRadii = Field(default_factory=ConsoleRadii)
     elevation: ConsoleElevation = Field(default_factory=ConsoleElevation)
     chart: ConsoleChartStyle = Field(default_factory=ConsoleChartStyle)
+
+    @model_validator(mode="after")
+    def ordered_context_room_stops(self) -> Self:
+        warm, cool, wide = self.context_room_stops
+        if not warm < cool < wide:
+            raise ValueError("context_room_stops must strictly increase")
+        return self

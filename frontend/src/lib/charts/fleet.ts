@@ -15,7 +15,7 @@ import {
 	type MachineKey,
 	type MachineRamp
 } from './machine-colour';
-import { readoutOf, type Readout } from './readout';
+import { factsOf, readoutOf, type Readout } from './readout';
 import type { HoverReadout } from './readout-hover';
 import { RESERVED_GREY_INK } from './d3/ordered-colour';
 import type { SeriesInput } from './d3/dateSeries';
@@ -480,19 +480,26 @@ export function fleetSummary(view: FleetView): Readout {
 	});
 }
 
-/** Hover projects one actual machine mark, or just its day's total over empty day space. */
+/** The day's drawn groups in bottom-to-top stack order, with stable identity on a tie. */
+export function fleetDayParts(view: FleetView, column: number) {
+	return view.rows.flatMap((row) => row.parts.flatMap((part) => {
+		const count = part.counts[column] ?? 0;
+		return count === 0 ? [] : [{ ...part, count }];
+	})).sort((a, b) => b.count - a.count || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+/** A whole day, with swatches and counts, whichever segment the operator points at. */
 export function fleetHover(view: FleetView): HoverReadout {
-	const summary = fleetSummary(view);
+	const count = (value: number) => formatNumber(value, view.numberFormat, { exact: true, si: false });
 	return {
-		name: 'machine-fleet', readout: summary, footnote: false,
-		byMark: new Map(view.rows.flatMap((row) => row.parts.map((part) => [part.key, readoutOf({
-			type: 'dateSeries', columns: summary.columns,
-			series: [{
-				label: part.label, swatch: part.colour, values: part.counts,
-				format: (count, day) => `${formatNumber(count, view.numberFormat, { exact: true, si: false })} of ${summary.series[0].values[day]} recorded jobs`
-			}],
-			notMeasured: 'No recorded jobs', resting: 'last'
-		})] as const)))
+		name: 'machine-fleet', footnote: false,
+		readout: view.days.map((date, column) => {
+			const parts = fleetDayParts(view, column);
+			const total = parts.reduce((sum, part) => sum + part.count, 0);
+			return factsOf(`${date} UTC / ${count(total)} recorded ${total === 1 ? 'job' : 'jobs'}`, parts.map((part) => ({
+				label: part.label, value: count(part.count), swatch: part.colour
+			})), 'No recorded jobs');
+		})
 	};
 }
 
@@ -571,10 +578,8 @@ export function fleetDots(
 	view.days.forEach((_, day) => {
 		const left = blocks[day].left;
 		let at = 0;
-		const parts = view.rows.flatMap((row) => row.parts).sort((a, b) =>
-			b.counts[day] - a.counts[day] || a.key.localeCompare(b.key));
-		for (const part of parts) {
-			for (let count = 0; count < (part.counts[day] ?? 0); count += 1) {
+		for (const part of fleetDayParts(view, day)) {
+			for (let count = 0; count < part.count; count += 1) {
 				const line = Math.floor(at / across);
 				squares.push({
 					x: left + (at % across) * step,

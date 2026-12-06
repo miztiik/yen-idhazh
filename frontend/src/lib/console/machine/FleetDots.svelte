@@ -16,6 +16,7 @@
 		hint,
 		hintOne = '',
 		picked = null,
+		onInspect,
 		onPick
 	}: {
 		geometry: FleetDots;
@@ -32,6 +33,7 @@
 		hintOne?: string;
 		/** The day held open, outlined on the plot. */
 		picked?: number | null;
+		onInspect?: (column: number | null) => void;
 		/** Told of a day a click or Enter picked. */
 		onPick: (column: number) => void;
 	} = $props();
@@ -63,7 +65,8 @@
 		data-chart-type="dateSeries"
 		data-chart-name={name}
 		data-fleet-square-size={geometry.size}
-		use:pointerReadout={{ marks, width: box.width, hover, onSelect: (index) => (selected = index) }}
+		use:pointerReadout={{ marks, width: box.width, hover,
+			onSelect: (index) => { selected = index; onInspect?.(index); } }}
 		use:columnPick={{ marks, width: box.width, showing, onPick }}
 	>
 		<line x1={box.left} x2={box.right} y1={box.bottom} y2={box.bottom} stroke="var(--chart-axis)" />

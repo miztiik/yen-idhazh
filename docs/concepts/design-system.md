@@ -50,9 +50,10 @@ both run verdicts and Chart drawing. Chart-type Proposed outlines have their
 own blue rather than using the ordinary measurement role.
 The [available-memory scale](console-design/the-mark-shapes-a-panel-may-reach-for.md#a-mark-with-two-named-ends-is-not-a-range-mark-and-it-says-which-end-is-which)
 uses a separate, labelled dark-red-to-green scale for one continuous quantity,
-not status categories. Summary prompt use and room use their own green and
-orange, with a dotted red slot limit. Those marks distinguish token counts
-and a limit, not a verdict on a prompt. Parked wait uses copper in both timing
+not status categories. [Summary prompt use and room](../architecture/publishing/console-machine.md#what-may-not-be-pooled)
+use a neutral use trace and a separate remaining-room scale, with a thin
+red dashed slot limit. Those marks report a measurement, not a verdict.
+Parked wait uses copper in both timing
 panels, not the ordinary measurement role. Confidence and movement
 retain their own roles.
 

@@ -619,7 +619,8 @@ class AppearanceConfig(Contract):
                 "absent archive controls and console_style blocks/leaves use "
                 "declared defaults, including measurement, published count, chart-type proposal, "
                 "Extract, failure stages, Run health, memory scale, Operations, Hardware L3, "
-                "judge draw and outcome, summary context, Hardware token flow, and timing colors; "
+                "judge draw and outcome, summary context colors and room stops, "
+                "Hardware token flow, and timing colors; "
                 "absent story comparison color and reader_palette settings use declared defaults; "
                 "style arrays replace whole; numeric console frame "
                 "maxima retain their caps and null selects the full window; "
@@ -631,8 +632,8 @@ class AppearanceConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-06",
-            change="Give Hardware token flow and timing comparisons their own theme colors.",
-            why="Older appearance files inherit the colors without changing recorded data.",
+            change="Add theme colors for timing and hardware phases, plus a prompt room scale.",
+            why="Older files inherit the colors and room stops without changing recorded data.",
         ),
         ChangelogEntry(
             version="2026-12-05",

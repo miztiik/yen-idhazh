@@ -373,16 +373,38 @@
 			<ChartCrosshair x={shown === null ? null : geometry.columns[shown]} top={box.top} bottom={box.bottom}
 				attributes={{ 'data-date-series-guide': '' }} />
 			<g class="trends" data-lede={!geometry.stacked && !geometry.overlaid && lede ? '' : undefined}>
-				{#each geometry.lines as series (series.label)}
+				{#each geometry.lines as series, index (series.label)}
+					{@const stops = series.strokeStops ?? []}
+					{@const start = stops[0]?.x ?? 0}
+					{@const end = stops.at(-1)?.x ?? 0}
+					{@const gradient = end > start ? `${name}-trace-${index}` : undefined}
+					{@const stroke = gradient === undefined ? `var(${series.token})` : `url(#${gradient})`}
+					{@const strokeWidth = series.guide ? 'var(--console-chart-axis-width)' : LINE}
+					{#if gradient !== undefined}
+						<defs>
+							<linearGradient id={gradient} gradientUnits="userSpaceOnUse" x1={start} x2={end} y1="0" y2="0">
+								{#each stops as stop}
+									<stop offset={(stop.x - start) / (end - start)} stop-color={stop.paint} />
+								{/each}
+							</linearGradient>
+						</defs>
+					{/if}
 					{#if series.path}
 						{#if geometry.reconciliation}
 							<path class="trace-keyline" d={series.path} fill="none" stroke="var(--color-surface)" />
 						{/if}
-						<path d={series.path} fill="none" stroke="var({series.token})" stroke-width={LINE}
-							stroke-dasharray={series.dotted ? '1 3' : undefined} data-series-line={series.label} />
+						<path d={series.path} fill="none" {stroke} stroke-width={strokeWidth}
+							stroke-dasharray={series.guide ? '3 3' : series.dotted ? '1 3' : undefined} data-series-line={series.label} />
+					{/if}
+					{#if series.marker === 'none'}
+						{#each series.points.filter((point) => point.alone) as point}
+							<line x1={point.x - LINE} x2={point.x + LINE} y1={point.y} y2={point.y}
+								stroke={point.paint ?? stroke} stroke-width={strokeWidth} data-series-day={point.date}
+								data-series-reading={series.label} />
+						{/each}
 					{/if}
 				{/each}
-				{#each geometry.lines.filter((series) => !series.guide) as series (series.label)}
+				{#each geometry.lines.filter((series) => !series.guide && series.marker !== 'none') as series (series.label)}
 					{@const activeDay = selected === null ? null : geometry.dates[selected]}
 					<TrendDots points={series.points} paint={`var(${series.token})`} open={series.marker === 'open'}
 						active={(point) => point.date === activeDay}

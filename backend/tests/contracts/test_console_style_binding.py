@@ -51,6 +51,7 @@ def test_frontend_fields_defaults_and_partial_leaves_match_native_style() -> Non
         {
             "typography": {"small": {"weight": 500}},
             "colors": {"dark": {"accent": "#58bab0", "chart_memory_low": "#b44d56"}},
+            "context_room_stops": [0.1, 0.2, 0.5],
             "hardware_l3": {"33554432": {"light": "#ad277a", "dark": "#e477c2"}},
             "elevation": {"light": {"floating": {"y_px": 8}}},
             "chart": {"grid_dash_px": [2, 4]},
@@ -100,6 +101,8 @@ def test_real_css_producer_substitutes_nondefault_style_without_changing_reader_
     assert f"--chart-published: {style.colors.dark.chart_published};" in operator
     assert "--chart-memory-high: #286c48;" in operator
     assert "--chart-context-room: #fb923c;" in operator
+    for end in ("hot", "cool", "wide"):
+        assert f"--chart-context-room-{end}: {getattr(style.colors.dark, f'chart_context_room_{end}')};" in operator
     assert "--judge-draw-lower: #57bda5;" in operator
     assert "--judge-unclear: #a76b24;" in operator
     assert "--judge-split: #82796e;" in operator

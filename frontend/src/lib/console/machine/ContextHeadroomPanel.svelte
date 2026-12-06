@@ -4,7 +4,6 @@
 	import DateSeries from '$lib/charts/d3/DateSeries.svelte';
 	import Distribution from '$lib/charts/d3/Distribution.svelte';
 	import TargetBar from '$lib/components/TargetBar.svelte';
-	import { dateSeries } from '$lib/charts/d3/dateSeries';
 	import { distribution } from '$lib/charts/d3/distribution';
 	import { emptyState } from '$lib/charts/d3/empty';
 	import { targetMarks } from '$lib/charts/targetbar';
@@ -14,13 +13,16 @@
 	import { daysInWindow } from '$lib/charts/viewport';
 	import { shortDate } from '$lib/format';
 	import { formatNumber } from '$lib/number-format';
-	import { CONTEXT_LINES, summaryContext, summaryContextSeries } from './summary-context';
+	import { CONTEXT_LINES, contextRoomLegend, contextRoomPaint, contextRoomScale, contextRoomShare, summaryContextChart } from './summary-context-chart';
+	import { summaryContext, type SlotReading } from './summary-context';
+	import type { ContextRoomStops } from '../console-style';
 	import type { Range } from '$lib/console/queries/window';
 	import type { Row } from '$lib/data/ledger';
 	import type { ChartConfig } from '$lib/server/config';
 
-	let { title, rows, range, chart, windowDays, minValues }: {
-		title: string; rows: readonly Row[]; range: Range; chart: ChartConfig; windowDays: number; minValues: number;
+	let { title, rows, range, chart, roomStops, windowDays, minValues }: {
+		title: string; rows: readonly Row[]; range: Range; chart: ChartConfig; roomStops: ContextRoomStops;
+		windowDays: number; minValues: number;
 	} = $props();
 	let measuredWidth = $state<number | null>(null);
 	let inspect = $state(false);
@@ -40,24 +42,28 @@
 	const count = (value: number) => formatNumber(value, numberFormat, { exact: true });
 	const tokens = (value: number) => `${count(value)} tokens`;
 	const room = (value: number) => value < 0 ? `${tokens(-value)} over capacity` : tokens(value);
-	const roomReading = (value: number) => value < 0 ? `${tokens(0)} (${room(value)})` : tokens(value);
+	const roomScale = $derived(contextRoomScale(roomStops));
+	const share = (slot: SlotReading) => formatNumber(100 * contextRoomShare(slot), numberFormat, { si: false });
+	const roomReading = (slot: SlotReading) => slot.room < 0 ? `${tokens(0)} (${room(slot.room)})`
+		: `${tokens(slot.room)} (${share(slot)}% of slot)`;
+	const roomPaint = (slot: SlotReading) => contextRoomPaint(contextRoomShare(slot), roomScale);
 	const matched = (measured: number, recorded: number) => `${count(measured)} of ${count(recorded)}`;
 	const rule = { declined: 'Slot capacities come from the settings on the summary prompt records.' };
 	const largest = $derived(Math.max(0, ...reading.days.flatMap(({ slots }) =>
 		slots.map(({ capacity, used }) => Math.max(capacity, used)))));
-	const geometry = $derived(dateSeries(summaryContextSeries(reading.days), {
+	const geometry = $derived(summaryContextChart(reading.days, roomScale, {
 		frame: box, density: chart.tick_density, valueTicks: chart.tick_density,
 		padding: 0.25, number_format: numberFormat, rule
 	}));
 	const readout = $derived(readoutOf({
 		type: 'dateSeries', columns: reading.days.map(({ date }) => `${shortDate(date)} UTC`),
 		series: [
-			...CONTEXT_LINES.map(({ key, label, token, marker, lineStyle }) => ({
+			...CONTEXT_LINES.map(({ key, label, token, lineStyle }) => ({
 				label, swatch: `var(${token})`,
-				swatchStyle: marker === 'open' ? 'outline' as const : undefined,
-				note: lineStyle === 'step-guide' ? 'dotted limit' : undefined,
+				swatches: key === 'room' ? reading.days.map(({ slots }) => slots.length === 1 ? roomPaint(slots[0]) : null) : undefined,
+				note: lineStyle === 'step-guide' ? 'dashed limit' : undefined,
 				values: reading.days.map(({ slots }) => slots.length === 1 ? slots[0][key] : null),
-				format: key === 'room' ? roomReading : tokens
+				format: (value: number, day: number) => key === 'room' ? roomReading(reading.days[day].slots[0]) : tokens(value)
 			})),
 			{ label: 'Matched prompts', swatch: null,
 				values: reading.days.map(({ slots, measured, recorded }) =>
@@ -65,8 +71,8 @@
 		],
 		events: { lines: reading.days.map(({ slots, recorded }) => slots.length < 2 ? [] : slots.map((slot) => ({
 			label: `${tokens(slot.capacity)} per slot`,
-			value: `${tokens(slot.used)} used at p90; room before reply: ${roomReading(slot.room)}; ${matched(slot.measured, recorded)} recorded prompts`,
-			swatch: null
+			value: `${tokens(slot.used)} used at p90; room before reply: ${roomReading(slot)}; ${matched(slot.measured, recorded)} recorded prompts`,
+			swatch: roomPaint(slot)
 		}))) },
 		notMeasured: 'No summary prompts recorded.',
 		notMeasuredAt: reading.days.map(({ slots, recorded }) => slots.length > 1
@@ -94,12 +100,17 @@
 			{#if geometry}
 				<p data-comparison="Summary prompts against their own configured slots">
 					About 90% of matched prompts use at most the p90 token count for that UTC day and slot size.
-					Room reaches zero at the dotted limit. Mixed days show points by slot size, not by time.
+					The red dash shows slot capacity. Multiple slot sizes within one day are joined without implying a switch time.
 				</p>
 				<DateSeries {geometry} {readout} empty={emptyState('quiet', 'No matched summary prompts.')}
 					name="summary-context" label="Slot capacity, prompt use and room before reply in tokens, by UTC date"
 					{width} height={box.height} readoutMaxShare={chart.readout_max_share}
 					restingNote=", newest with a recorded slot" />
+				<p class="room-scale" aria-label="Room before reply: ample room to no room left">
+					<span>Ample room</span>
+					<span class="room-ramp" aria-hidden="true" style:background={contextRoomLegend(roomScale)}></span>
+					<span>No room left</span>
+				</p>
 			{:else}
 				<p>No summary prompts have a recorded slot size in this window.</p>
 			{/if}
@@ -119,6 +130,16 @@
 </div>
 
 <style>
+	.room-scale {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		margin-block: var(--space-2) 0;
+		font-size: var(--console-small-size);
+		color: var(--color-text-secondary);
+	}
+	.room-ramp { inline-size: var(--space-8); block-size: var(--space-1); border-radius: var(--radius-full); }
 	.inspection { margin-block-start: var(--console-control-gap); border-block-start: 1px solid var(--color-rule); }
 	.inspection summary {
 		min-block-size: var(--console-control-min-height);

@@ -7,6 +7,7 @@
 	import { emptyState } from '$lib/charts/d3/empty';
 	import {
 		fleetDots,
+		fleetDayParts,
 		fleetHover,
 		fleetReadout,
 		fleetSummary,
@@ -17,6 +18,7 @@
 	import { chartWidth, labelWidth, observeWidth } from '$lib/charts/frame';
 	import { useChartFrame, useChartLabels } from '$lib/charts/label-context';
 	import { rateWords, type MachineRamp } from '$lib/charts/machine-colour';
+	import { formatNumber } from '$lib/number-format';
 	import FleetDots from '$lib/console/machine/FleetDots.svelte';
 	import type { LostDay } from '$lib/console/recording';
 	import type { PanelState } from '$lib/console/waiting';
@@ -72,6 +74,7 @@
 		void start;
 		void end;
 		openDay = null;
+		inspected = null;
 	});
 	const view = $derived(
 		fleetCacheView(jobs, {
@@ -89,12 +92,11 @@
 	let measured = $state<number | null>(null);
 	const legendColumns = $derived.by(() => {
 		const style = labels();
-		const widest = Math.max(style.fontSize, ...view.rows.map((row) =>
-			labelWidth(`  ${row.label}`, style) + style.fontSize));
-		return Math.max(1, Math.min(Math.ceil(Math.sqrt(view.rows.length)),
+		const widest = Math.max(style.fontSize, ...legend.map((row) =>
+			labelWidth(`  ${row.label} ${count(row.count)}`, style) + style.fontSize));
+		return Math.max(1, Math.min(Math.ceil(Math.sqrt(legend.length)),
 			Math.floor(chartWidth(measured, chart.width_px) / widest)));
 	});
-	const legendRows = $derived(Math.ceil(view.rows.length / legendColumns));
 	const box = $derived(frame(chartWidth(measured, chart.width_px), chart.height_px));
 	const bars = $derived(
 		view.shape === 'bars'
@@ -124,7 +126,7 @@
 	const readout = $derived(fleetSummary(view));
 	const details = $derived(fleetReadout(view));
 	const hover = $derived(fleetHover(view));
-	const note = $derived(`Recorded jobs per UTC day, grouped by reported L3 across CPU vendors. Colours distinguish capacities; the legend lists largest first.${view.shape === 'dots' ? ' One square per job.' : ''}`);
+	const note = $derived(`Recorded jobs per UTC day, grouped by reported L3 across CPU vendors. The legend follows the selected day's stack, bottom to top.${view.shape === 'dots' ? ' One square per job.' : ''}`);
 	const barsLabel = 'Recorded jobs per UTC day by reported L3 capacity, largest job count at the bottom of each stack.';
 	const dotsLabel = 'One square per recorded job, grouped by UTC day and reported L3 capacity.';
 	const hint = '';
@@ -136,7 +138,10 @@
 	/** The day whose jobs are listed under the plot, by date, so a new span
 	 * cannot leave the list on a column that now means another day. */
 	let openDay = $state<string | null>(null);
+	let inspected = $state<number | null>(null);
 	const open = $derived(openDay === null ? -1 : view.days.indexOf(openDay));
+	const legend = $derived(fleetDayParts(view, inspected ?? (open < 0 ? readout.resting : open)));
+	const count = (value: number) => formatNumber(value, chart.number_format, { exact: true, si: false });
 	let list = $state<HTMLElement | null>(null);
 	let plot = $state<HTMLElement | null>(null);
 
@@ -208,6 +213,7 @@
 							restingNote=""
 							lede
 							picked={open < 0 ? null : open}
+							onInspect={(index) => (inspected = index)}
 							onPick={pick}
 						/>
 					{:else if squares !== null}
@@ -222,16 +228,16 @@
 							hintOne={hint}
 							restingNote=""
 							picked={open < 0 ? null : open}
+							onInspect={(index) => (inspected = index)}
 							onPick={pick}
 						/>
 					{/if}
 				</div>
-				<ul class="machine-key" data-fleet-identity-key aria-label="Reported L3 capacity, largest first"
-					style:grid-template-columns={`repeat(${legendColumns}, minmax(0, 1fr))`}
-					style:grid-template-rows={`repeat(${legendRows}, auto)`}>
-					{#each view.rows as row (row.key)}
+				<ul class="machine-key" data-fleet-identity-key aria-label="L3 counts for the selected day, bottom to top"
+					style:grid-template-columns={`repeat(${legendColumns}, minmax(0, 1fr))`}>
+					{#each legend as row (row.key)}
 						<li class="key-kind" data-fleet-kind={row.key}>
-							<span class="chip" style:background-color={row.colour}></span>{row.label}
+							<span class="chip" style:background-color={row.colour}></span><span>{row.label}</span> <strong>{count(row.count)}</strong>
 						</li>
 					{/each}
 				</ul>
@@ -326,7 +332,6 @@
 
 	.machine-key {
 		display: grid;
-		grid-auto-flow: column;
 		list-style: none;
 		padding: 0;
 		margin-block: var(--space-3);

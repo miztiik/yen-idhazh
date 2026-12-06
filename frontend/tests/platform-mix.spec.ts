@@ -437,7 +437,7 @@ test('categorical identity and qualified names survive presets, row order, speed
 	expect(fleetSeries(wide)).toHaveLength(parts.length);
 });
 
-test('compact mark hover and complete non-hover details quote the same machine-day counts, including zeros', () => {
+test('whole-day hover keeps only drawn groups while the detail view still lists known zeros', () => {
 	const jobs = fleetJobs([
 		...jobsOf(2, 'a', 'Machine A', 0, '2026-09-11'),
 		...jobsOf(1, 'b', 'Machine B', null, '2026-09-12'),
@@ -446,19 +446,20 @@ test('compact mark hover and complete non-hover details quote the same machine-d
 	const view = fleetView(jobs, options(jobs, { start: '2026-09-11', end: '2026-09-12', windowDays: 2 }));
 	const hover = fleetHover(view);
 	const details = fleetReadout(view);
-	expect(hoverReading(hover, 0)?.entries.map(({ label, value }) => [label, value])).toEqual([['Recorded jobs', '2']]);
+	const first = hoverReading(hover, 0)!;
+	expect(first.heading).toBe('2026-09-11 UTC / 2 recorded jobs');
+	expect(first.entries.map(({ label, value }) => [label, value])).toEqual([['Machine A', '2']]);
 	for (const row of view.rows) for (const part of row.parts) {
 		for (let day = 0; day < view.days.length; day++) {
-			const pointed = hoverReading(hover, day, part.key)!;
-			expect(pointed.heading).toBe(`${view.days[day]} UTC`);
-			expect(pointed.entries.map(({ label, value }) => [label, value]))
-				.toEqual([[part.label, `${part.counts[day]} of 2 recorded jobs`]]);
-			expect(pointed.entries[0].swatch).toBe(part.colour);
+			const pointed = hoverReading(hover, day, part.key);
+			expect(pointed).toEqual(hoverReading(hover, day));
+			const entry = pointed?.entries.find(({ label }) => label === part.label);
+			if (part.counts[day] === 0) expect(entry).toBeUndefined();
+			else expect(entry).toMatchObject({ value: String(part.counts[day]), swatch: part.colour });
 			expect(details.series.find((series) => series.label === part.label)?.values[day])
 				.toBe(String(part.counts[day]));
 		}
 	}
-	expect(hoverReading(hover, 0, 'v1:b')?.entries[0].value).toBe('0 of 2 recorded jobs');
 	expect(view.days).toEqual(['2026-09-11', '2026-09-12']);
 	expect(details.series.find((series) => series.label === 'Machine B')?.note).toBe('Speed not recorded');
 });
@@ -484,8 +485,9 @@ test('each day ranks its own counts while full-identity colours, zeros and unkno
 	const colourA = series.find((one) => one.label === 'v1:a')!.fill;
 	expect(drawing.bars.filter((bar) => bar.label === 'v1:a').map((bar) => bar.fill)).toEqual([colourA, colourA]);
 	const hover = fleetHover(view);
-	expect(hoverReading(hover, 1, 'v1:a')?.entries[0].value).toBe('1 of 10 recorded jobs');
-	expect(hoverReading(hover, 0, UNRECORDED_KEY)?.entries[0].value).toBe('0 of 6 recorded jobs');
+	expect(hoverReading(hover, 1, 'v1:a')?.entries.map(({ label, value }) => [label, value])).toEqual([
+		['Machine B', '7'], [UNRECORDED_NAME, '2'], ['Machine A', '1']
+	]);
 	expect(fleetReadout(view).series.find((one) => one.label === UNRECORDED_NAME)?.values).toEqual(['0', '2']);
 	const squares = fleetDots(view, { frame: frame(760, 220), density: 6, padding: 0.2, maxPx: 8, gapPx: 1 })!;
 	expect(squares.squares.filter((square) => square.day === 0).map((square) => square.row))
