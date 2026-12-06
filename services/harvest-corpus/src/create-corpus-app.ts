@@ -57,6 +57,7 @@ export function createCorpusApp(input: {
     if (!parsed.success) { refuse("INVALID_REQUEST", 400); return c.json({ code: "INVALID_REQUEST" }, 400, headers); }
     if (consumed) { refuse("WORK_ALREADY_ACCEPTED", 409); return c.json({ code: "WORK_ALREADY_ACCEPTED" }, 409, headers); }
     consumed = true;
+    c.env?.disableIdleTimeout?.();
     const signal = AbortSignal.any([cancellation.signal, c.req.raw.signal]);
     const operation = runCorpusOperation({
       ...input, ...(parsed.data.max_items === undefined ? {} : { maxItems: parsed.data.max_items }), signal,
@@ -74,6 +75,7 @@ export function createCorpusApp(input: {
   app.notFound(c => c.json({ code: "NOT_FOUND" }, 404, { "Cache-Control": "no-store" }));
   return {
     maxRequestBodyBytes: settings.max_request_bytes,
+    idleTimeoutMode: "per_request_opt_out",
     fetch: (request, bindings) => app.fetch(request, bindings),
     close: async () => {
       cancellation.abort();

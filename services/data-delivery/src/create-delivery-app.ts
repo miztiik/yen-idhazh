@@ -211,6 +211,7 @@ export function createDataDeliveryApp(input: DataDeliveryAppInputs): ApiApplicat
 
   return {
     maxRequestBodyBytes: input.config.max_request_bytes,
+    idleTimeoutMode: "per_request_opt_out",
     fetch: (request, bindings) => app.fetch(request, bindings),
     close: async () => undefined,
   };

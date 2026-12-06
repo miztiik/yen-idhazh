@@ -160,7 +160,7 @@ test("native history and planner stage causes stay separate from an actual Hono 
     const app = createApiApp({
       identity: { event: "typescript_api_ready", nonce: crypto.randomUUID(), pid: process.pid, port: listeners.planning.port,
         group: "planning", modules: ["planning"], enabled: true },
-      create: () => ({ fetch: request => routes.fetch(request), maxRequestBodyBytes: 1024, async close() {} }),
+      create: () => ({ fetch: request => routes.fetch(request), maxRequestBodyBytes: 1024, idleTimeoutMode: "bounded", async close() {} }),
       writeEvent: event => { requestFailures.push(event); },
     });
     try {
