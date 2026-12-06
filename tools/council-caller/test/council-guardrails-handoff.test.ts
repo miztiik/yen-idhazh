@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { CanaryVerdictRowContract, CanaryVerdictRowSchema } from "@idhazh/common-contracts";
 import { verifyPrivateRawFile } from "@idhazh/ledger-file-writer";
 import { createGuardrailsApp } from "@idhazh/model-guardrails/app";
@@ -216,7 +217,7 @@ test("model failure, cancellation and a verified partial deadline stay distinct"
               if (scenario === "cancelled") controller.abort(new Error("Workflow cancelled"));
               if (!signal) throw new Error("Native request has no cancellation signal");
               signal.throwIfAborted();
-              return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+              return delay(timeout + 1_000, response, { signal });
             },
           }),
         });
