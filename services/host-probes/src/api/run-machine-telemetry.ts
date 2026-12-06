@@ -62,6 +62,22 @@ const RegistrySchema = z.object({
 
 const HOST_CONTRACT = { schema: HostHardwareRowSchema, schemaVersion: HOST_HARDWARE_VERSION };
 
+function fingerprintWriter(execution: MachineTelemetryExecution): WriterIdentity {
+  return { ...execution, producer: HOST_FINGERPRINT_PRODUCER };
+}
+
+export async function captureMachineFingerprint(input: {
+  configRoot: string; origin: string; date: string; writer: WriterIdentity; pid: number; signal: AbortSignal;
+}) {
+  const [config, settings] = await Promise.all([
+    loadFingerprintConfig(join(input.configRoot, "host-fingerprints.json")),
+    loadFingerprintSettings(join(input.configRoot, "idhazh.json")),
+  ]);
+  if (!settings.observability.host_fingerprint) return undefined;
+  const target = await pinFingerprintTarget(input.pid, config);
+  return requestFingerprint(input.origin, { date: input.date, writer: input.writer, target }, config, settings, input.signal);
+}
+
 async function loadHostFingerprintRegistration(configRoot: string): Promise<LedgerRegistration> {
   const raw = JSON.parse(await readFile(join(configRoot, "ledgers.json"), "utf8"));
   const registry = RegistrySchema.parse(raw);
@@ -104,16 +120,7 @@ export async function verifyHostFingerprintFile(input: {
   if (receipt.covers !== input.date) {
     throw new Error("Host fingerprint receipt covers a different UTC day");
   }
-  const writer: WriterIdentity = {
-    run_id: input.execution.run_id,
-    attempt: input.execution.attempt,
-    job: input.execution.job,
-    pipeline_name: input.execution.pipeline_name,
-    task_name: input.execution.task_name,
-    shard: input.execution.shard,
-    producer: HOST_FINGERPRINT_PRODUCER,
-    git_sha: input.execution.git_sha,
-  };
+  const writer = fingerprintWriter(input.execution);
   for await (const file of readPrivateRawDay<HostHardwareRow>(
     input.stateRoot,
     registration,
@@ -156,12 +163,7 @@ export async function runMachineTelemetry<T>(input: {
   const root = resolve(input.root);
   const stateRoot = resolve(input.stateRoot);
   const configRoot = join(root, "config");
-  const settingsPath = join(configRoot, "idhazh.json");
-  const [machineServer, fingerprintConfig, fingerprintSettings] = await Promise.all([
-    loadHonoSettings(root, "machine"),
-    loadFingerprintConfig(join(configRoot, "host-fingerprints.json")),
-    loadFingerprintSettings(settingsPath),
-  ]);
+  const machineServer = await loadHonoSettings(root, "machine");
 
   let result: T | undefined;
   let taskError: { cause: unknown } | undefined;
@@ -195,58 +197,29 @@ export async function runMachineTelemetry<T>(input: {
         ? machineSignal
         : AbortSignal.any([machineSignal, input.signal]);
 
-      if (!fingerprintSettings.observability.host_fingerprint) {
-        fingerprintStatus = "disabled";
-      } else {
-        try {
-          const target = await pinFingerprintTarget(process.pid, fingerprintConfig);
-          const response = await requestFingerprint(
-            machineOrigin,
-            {
-              date: input.date,
-              writer: {
-                run_id: input.execution.run_id,
-                attempt: input.execution.attempt,
-                job: input.execution.job,
-                pipeline_name: input.execution.pipeline_name,
-                task_name: input.execution.task_name,
-                shard: input.execution.shard,
-                producer: HOST_FINGERPRINT_PRODUCER,
-                git_sha: input.execution.git_sha,
-              },
-              target,
-            },
-            fingerprintConfig,
-            fingerprintSettings,
-            taskSignal,
-          );
-          if (response.status === "written") {
-            const receipt = response.files[0];
-            if (receipt === undefined) {
-              throw new Error("Host fingerprint API reported written without a file receipt");
-            }
-            const verified = await verifyHostFingerprintFile({
-              stateRoot,
-              configRoot,
-              date: input.date,
-              execution: input.execution,
-              receipt,
-            });
-            hostUnitId = verified.unit_id;
-            fingerprintFiles.push(receipt);
-            fingerprintStatus = "recorded";
-          } else {
-            fingerprintStatus = "disabled";
-          }
-        } catch (error) {
-          fingerprintStatus = "failed";
-          console.error(JSON.stringify({
-            event: "machine_telemetry_host_fingerprint_failed",
-            run_id: input.execution.run_id,
-            task_name: input.execution.task_name,
-            reason: error instanceof Error ? error.message : "unknown_error",
-          }));
+      try {
+        const response = await captureMachineFingerprint({
+          configRoot, origin: machineOrigin, date: input.date, writer: fingerprintWriter(input.execution),
+          pid: process.pid, signal: taskSignal,
+        });
+        if (response?.status === "written") {
+          const receipt = response.files[0];
+          if (receipt === undefined) throw new Error("Host fingerprint API reported written without a file receipt");
+          const verified = await verifyHostFingerprintFile({
+            stateRoot, configRoot, date: input.date, execution: input.execution, receipt,
+          });
+          hostUnitId = verified.unit_id;
+          fingerprintFiles.push(receipt);
+          fingerprintStatus = "recorded";
         }
+      } catch (error) {
+        fingerprintStatus = "failed";
+        console.error(JSON.stringify({
+          event: "machine_telemetry_host_fingerprint_failed",
+          run_id: input.execution.run_id,
+          task_name: input.execution.task_name,
+          reason: error instanceof Error ? error.message : "unknown_error",
+        }));
       }
 
       // Time only the guarded task, excluding listener startup and host fingerprinting.

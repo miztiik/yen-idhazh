@@ -1,7 +1,7 @@
 /** Do real machine operations and profile shutdown work without a feed application? */
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext, PLANNER_API_PATHS, PLANNER_API_PREFIX, writeTraceContext } from "@idhazh/common-contracts";
@@ -13,6 +13,7 @@ import { loadHonoSettings, apiOrigin } from "@idhazh/serve-pipeline-apis/setting
 import { fixture as fingerprintFixture } from "../../host-fingerprints/test/fixture";
 import { createMachineApp } from "../src/api/create-machine-app";
 import { runMachineTelemetry } from "../src/api/run-machine-telemetry";
+import { runRecordingTask } from "../src/api/run-recording-task";
 import { superviseMachineApiTask } from "../src/api/supervise-machine-api-task";
 import { MachineServerEvidenceSchema, readMachineServerEvidence } from "../src/api/create-machine-server-evidence";
 import { RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
@@ -249,4 +250,39 @@ test("shared runMachineTelemetry captures verified fingerprint and records termi
   } finally {
     await fixture.close();
   }
+}, 30000);
+
+test.skipIf(process.platform !== "linux")("losing the owned machine child does not replay running work", async () => {
+  const fixture = await recordedMachineTask();
+  const { root } = fixture;
+  try {
+    await mkdir(join(root, "backend", "var"), { recursive: true });
+    const day = "2026-12-06";
+    const code = await runRecordingTask({
+      root, env: { GITHUB_RUN_ID: "704" },
+      configure: () => ({
+        execution: { run_id: `${day}-704`, attempt: 1, pipeline_name: "test-pipeline", shard: 0,
+          git_sha: "c".repeat(40), accounting_days: [day] },
+        memoryEnabled: false,
+      }),
+      command: [process.execPath, "-e", `
+        import { appendFileSync, readFileSync } from "node:fs";
+        appendFileSync("work.txt", "started\\n");
+        const reply = await fetch(new URL(Bun.argv[1], process.env.IDHAZH_MACHINE_API_ORIGIN), { redirect: "error" });
+        const { identity } = await reply.json();
+        if (!reply.ok || identity.group !== "machine" || !Number.isSafeInteger(identity.pid) || identity.pid <= 1) {
+          throw new Error("Expected the verified Machine child");
+        }
+        const stat = readFileSync("/proc/" + identity.pid + "/stat", "utf8");
+        if (Number(stat.slice(stat.lastIndexOf(")") + 1).trim().split(/\\s+/)[1]) !== process.ppid) {
+          throw new Error("Refusing to stop a process not owned by this worker's supervisor");
+        }
+        process.kill(identity.pid, "SIGKILL");
+        appendFileSync("work.txt", "finished\\n");
+        process.exitCode = 7;
+      `, API_HEALTH_PATH],
+    });
+    expect(code).toBe(7);
+    expect(await readFile(join(root, "work.txt"), "utf8")).toBe("started\nfinished\n");
+  } finally { await fixture.close(); }
 }, 30000);
