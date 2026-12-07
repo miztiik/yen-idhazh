@@ -46,8 +46,9 @@ jobs:
       - name: Verify the independent frozen environment
         working-directory: services/cluster-stories
         run: |
+          uv lock --project ../text-encoder
           uv lock
-          git diff --exit-code -- uv.lock
+          git diff --exit-code -- uv.lock ../text-encoder/uv.lock
           uv sync --frozen --extra replay --extra gemma --extra representations
           uv run --frozen --extra replay --extra gemma --extra representations pytest tests/test_representations.py tests/test_replay.py
 
@@ -56,7 +57,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cluster-stories-runtime-lock
-          path: services/cluster-stories/uv.lock
+          path: |
+            services/cluster-stories/uv.lock
+            services/text-encoder/uv.lock
           retention-days: 7
 
       - name: Prepare the body-free blinded packet

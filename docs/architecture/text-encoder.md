@@ -108,6 +108,10 @@ The optional contender stack uses the mature sentence-transformers and CPU
 tensor runtime, paying their download and model-memory cost only in a job
 that selects that extra. The replay extra uses the already-committed model
 through ONNX Runtime rather than downloading a second control.
+The contender also installs the pinned transformer's vision-support extra
+because its text processor requires that import support. This adds an optional
+backend wheel, not image inputs or vision/audio inference; both model branches
+remain disabled.
 The small native process-inspection wheel benefits verified Windows child
 identity. These dependencies add no bytes or runtime service to the site.
 

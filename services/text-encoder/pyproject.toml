@@ -20,7 +20,7 @@ dependencies = [
 gemma = [
     "huggingface-hub>=0.36,<3",
     "sentence-transformers==6.1.0",
-    "transformers==5.19.0",
+    "transformers[vision]==5.19.0",
     "torch==2.14.1+cpu",
 ]
 replay = ["onnxruntime==1.29.0"]
