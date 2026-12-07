@@ -10,6 +10,9 @@ from tokenizers import Tokenizer
 from text_encoder.declare_contracts import Preset
 from text_encoder.load_preset import verify_assets
 
+# The native library defines severity 4 as fatal; raw diagnostics are not API events.
+ORT_FATAL_SEVERITY = 4
+
 
 class NativeEncoder:
     """Keep tokenizer inputs intact through one real, unpadded forward per text."""
@@ -22,7 +25,9 @@ class NativeEncoder:
         if preset.runtime == "onnx-replay":
             import onnxruntime as ort
 
+            ort.set_default_logger_severity(ORT_FATAL_SEVERITY)
             options = ort.SessionOptions()
+            options.log_severity_level = ORT_FATAL_SEVERITY
             options.intra_op_num_threads = preset.threads
             options.inter_op_num_threads = 1
             options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
