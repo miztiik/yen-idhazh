@@ -67,7 +67,7 @@ Table F - Pull requests
 | F1 | 1 | Serve verified text vectors | - | A | DONE | text-encoder-api | - | Text encoder API |
 | F2 | 2 | Serve the real event-cluster policy | 1 | B | DONE | cluster-stories-api | - | Cluster stories API |
 | F3 | 3 | Fix pinned Gemma startup on CPU | 2 | C | DONE | silver-fiesta | - | Gemma encoder runtime |
-| F4 | 4 | Cut over consumers and release the qualified recipe | 3 | D | PENDING | - | - | - |
+| F4 | 4 | Cut over consumers and release the qualified recipe | 3 | D | IN-FLIGHT | bookish-garbanzo | - | - |
 
 ## 2. Encoder
 ### Row #1 - Serve verified text vectors

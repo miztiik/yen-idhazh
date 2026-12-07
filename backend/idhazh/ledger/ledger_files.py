@@ -537,7 +537,7 @@ def _accepted_compact_rows[C: LedgerContract](
         and hashlib.sha256(path.read_bytes()).hexdigest() != entry.file_sha256
     ):
         raise ValueError(f"{path.name}: cluster compact bytes disagree with the index")
-    rows = list(load_stored([path], model=model))
+    rows: list[LedgerStoredRow] = list(load_stored([path], model=model))
     if len(rows) != entry.rows or len({held.day for held in rows}) != entry.rows:
         raise ValueError(f"{path.name}: cluster compact rows disagree with the index")
     return rows

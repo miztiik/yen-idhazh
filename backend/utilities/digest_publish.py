@@ -336,6 +336,16 @@ def request_for(
             repo, date, identity, hashes, base=source, service=story_service,
             delivery=source_plan.run_id if source_plan is not None else identity.run_id,
         )
+        digest_path = f"{day}/digest.json"
+        if (
+            clusters is None and story_service is not None and digest_path in hashes
+            and date == datetime.now(UTC).date().isoformat()
+        ):
+            accepted = git.entry(source, digest_path)
+            if accepted is None or hashlib.sha256(
+                git.blob(accepted.oid, fetches=True)
+            ).hexdigest() != hashes[digest_path]:
+                raise IntegrityError("live digest lacks its story-clusters receipt", (digest_path,))
         if clusters is not None:
             path, row = clusters
             prepared_cutoff = row.active.cutoff

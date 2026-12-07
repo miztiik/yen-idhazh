@@ -61,6 +61,7 @@ def _digest(cutoff: datetime, revision: int) -> DigestDay:
     day = cutoff.date().isoformat()
     at = cutoff.strftime("%Y-%m-%dT%H:%M:%SZ")
     return DigestDay(
+        version=DigestDay.schema_version(),
         date=day, generated_at=at, partial=False, items_planned=0, items_failed=0,
         runs=[
             DigestRunRef(n=n, run_id=f"{day}-{n}", at=at, items_added=0, completed_at=at)
