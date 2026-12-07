@@ -8,9 +8,6 @@ Four wiring faults are raised rather than logged, because a gate that quietly
 ran three of its four rules is a gate nobody can trust: a module that will not
 import, a module declaring no check, two modules claiming one name, and a check
 naming a ledger the ledger door has no entry for.
-
-The discovery follows `idhazh.council.registry`, which finds judges the same
-way and for the same reason.
 """
 
 from __future__ import annotations

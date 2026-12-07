@@ -41,8 +41,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Mapping, Sequence
-from contextlib import AbstractContextManager
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Final
@@ -54,7 +53,6 @@ from utilities import model_refs
 
 if TYPE_CHECKING:
     from idhazh.contracts.task_performance import TaskPerformanceOutcome
-    from utilities.own_native_model import OwnedNativeModel
 
 #: The pin: which llama.cpp build, which asset of that release, and the digest
 #: of the archive that asset is. One home, because it used to be written in six
@@ -500,20 +498,6 @@ def _raise_the_locked_memory_limit() -> None:
     # The pair is the proof the call landed. One line alone says what was asked
     # for rather than what happened.
     _say(f"locked-memory limit after: {_locked_memory_limit()}")
-
-
-def own_native_model(
-    config_root: Path, *, models_file: str, startup_seconds: float,
-    server_overrides: Mapping[str, int] | None = None,
-) -> AbstractContextManager[OwnedNativeModel]:
-    """Give the native owner this runner's binary, asset verifier and memlock setup."""
-    from utilities.own_native_model import own_named_model
-
-    return own_named_model(
-        config_root, models_file=models_file, startup_seconds=startup_seconds,
-        binary=SERVER_BINARY, verify_files=_verify_files,
-        prepare_memlock=_raise_the_locked_memory_limit, server_overrides=server_overrides,
-    )
 
 
 def refuse_a_server_that_died_at_startup(

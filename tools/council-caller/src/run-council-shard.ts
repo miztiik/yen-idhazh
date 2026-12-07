@@ -1,5 +1,4 @@
 /** Dispatch one admitted Council cell to its compiled, owned scoring service. */
-import { resolve } from "node:path";
 import type { CouncilCell } from "@idhazh/common-contracts";
 import { verifySimilarityOutput } from "@idhazh/content-similarity-judge/audit";
 import { SimilarityStartupSchema } from "@idhazh/content-similarity-judge/contracts";
@@ -135,18 +134,5 @@ export async function runCouncilShard(input: {
     }
 
     return code;
-  }
-}
-
-if (import.meta.main) {
-  const cancellation = new AbortController();
-  const stop = () => cancellation.abort();
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
-  try {
-    process.exitCode = await runCouncilShard({ root: resolve("."), env: process.env, signal: cancellation.signal });
-  } finally {
-    process.off("SIGINT", stop);
-    process.off("SIGTERM", stop);
   }
 }

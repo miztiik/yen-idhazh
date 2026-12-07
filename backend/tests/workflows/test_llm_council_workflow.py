@@ -1,4 +1,4 @@
-"""Do council utilities read configured bounds and registered paths safely?"""
+"""Does the shared bound reader refuse missing or invalid configured deadlines?"""
 
 from __future__ import annotations
 
@@ -7,13 +7,9 @@ import re
 from pathlib import Path
 
 import pytest
-from support.paths import CONFIG_DIR, REPO_ROOT
+from support.paths import CONFIG_DIR
 
-from idhazh import ledger
-from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.ledgers import Grain
-from idhazh.ledger import staging
-from utilities import council_matrix, shard_bound
+from utilities import shard_bound
 
 pytestmark = pytest.mark.workflow
 
@@ -41,17 +37,3 @@ def test_a_missing_configured_bound_is_refused_rather_than_traced() -> None:
 def test_the_bound_reader_answers_its_configured_callers() -> None:
     assert shard_bound.minutes(CONFIG_DIR) >= 1
     assert shard_bound.minutes(CONFIG_DIR, key=TIMEOUT_KEY, config_file=TIMEOUT_FILE) >= 1
-
-
-def test_every_path_a_registered_tenant_names_exists_in_a_fresh_checkout() -> None:
-    door_folders = {
-        staging.staged_path(which)
-        for which in LedgerName
-        if ledger.entry(which).grain is Grain.RAW_AND_COMPACT
-    }
-    missing = [
-        path
-        for path in council_matrix.committed_paths(CONFIG_DIR)
-        if path not in door_folders and not (REPO_ROOT / path).exists()
-    ]
-    assert not missing, f"a tenant names paths a fresh checkout does not have: {missing}"

@@ -27,6 +27,8 @@ test("only complete native token/time pairs and a positive context peak become s
     server_generation_tokens: 8684, server_generation_seconds: 1696.61, server_context_peak_tokens: null,
   });
   expect(readCouncilServingCounters("llamacpp:prompt_tokens_total 42\nllamacpp:n_tokens_max 0\n")).toBeNull();
+  expect(readCouncilServingCounters("llamacpp:prompt_tokens_total 9007199254740991.1\nllamacpp:prompt_seconds_total 2\n"))
+    .toBeNull();
   expect(() => requireNativeModelIdentity(JSON.stringify({ model_path: weights, model_alias: "foreign" }), weights, alias))
     .toThrow("does not identify");
 });

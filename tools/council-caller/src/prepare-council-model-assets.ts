@@ -1,6 +1,6 @@
 /** Prepare and prove the exact model files and archive named by an admitted Council cell. */
 import { createHash } from "node:crypto";
-import { cp, lstat, mkdir, mkdtemp, open, readdir, realpath, rename, rm } from "node:fs/promises";
+import { chmod, cp, lstat, mkdir, mkdtemp, open, readdir, realpath, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { COUNCIL_DIRECTORY, ensureCouncilDirectory } from "@idhazh/serve-pipeline-apis/council-files";
@@ -147,12 +147,18 @@ export async function withVerifiedCouncilRuntime<Result>(input: {
 }) {
   const { archive, pin, scratch, signal, use } = input;
   await verifyAsset(archive, "Pinned llama.cpp archive", pin, signal);
-  const unpacked = await mkdtemp(join(scratch, "runtime-"));
+  const work = await mkdtemp(join(scratch, "runtime-"));
   try {
+    const unpacked = join(work, "unpacked");
+    const verified = join(work, "verified");
+    await mkdir(unpacked);
     await runAssetCommand(["tar", "-xzf", archive, "-C", unpacked], signal, "Could not unpack the pinned llama.cpp runtime");
-    return await use(await archiveServer(unpacked));
+    await rename(dirname(await archiveServer(unpacked)), verified);
+    const binary = join(verified, SERVER);
+    await chmod(binary, 0o755);
+    return await use(binary);
   } finally {
-    try { await rm(unpacked, { recursive: true, force: true }); }
+    try { await rm(work, { recursive: true, force: true }); }
     catch { console.error("::warning title=Council model setup::Could not remove the private runtime extraction"); }
   }
 }

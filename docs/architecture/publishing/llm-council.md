@@ -117,9 +117,9 @@ the runner's Unicode version label. The similarity judge's TypeScript
 settlement calculates the thresholds from the same named evidence. Guardrails keeps its existing
 prepared and standalone scoring operations.
 
-The handoff checks compare local preparation with the Python reference on the
-same named UTC inputs and replay saved native exchanges. Only the TypeScript
-collector receives the resulting bundles. The checks decode the landed rows,
+The handoff checks run the TypeScript callers on named UTC inputs, check the
+expected preparation and grades, and replay saved native exchanges. The
+checks decode the landed rows,
 verify their owner and judged day, and compare landed Git bytes with the
 verified batch on a disposable file-only origin. Request digests detect a
 change in rendered prompts, grammar, token choices or sampler controls. The
@@ -199,17 +199,14 @@ The planner records dates and counts, the matrix records committed judge
 declarations, each attempted unit records its result, and the collector records
 collection counts and publication status. No event carries article, judge or
 source text. An exception carries only its type and place in the code.
-Unstructured library messages are omitted, not copied into an event. Python
-warnings use that same diagnostic adapter after logging starts. The article
-parser loads only when extraction is requested, so its optional downloader
-cannot print import warnings before the command installs its handler.
+Unstructured library messages are omitted, not copied into an event.
 
 The workflow's key-value outputs stay on stdout. Each entrypoint writes its
 final code, label and fixed sentence together in a `program-finished` event:
 `0 ok` means every unit finished and the rows landed; `1 failed` means a unit
 failed, or the rows did not land (stale or lost); `2 refused` means stopped
 before any unit ran; `3 push_refused` means main refused every push, so nothing
-landed. `backend/idhazh/council/outcome.py` combines actual outcomes, worst first:
+landed. Collection combines the actual outcomes, worst first:
 2, 3, 1, 0. A returned deadline stop earns 1, not success. The final event is
 printed even when the configured log level hides routine progress.
 
@@ -332,28 +329,20 @@ collector step runs even after an artifact download failure, so missing files
 are still reported. Publication keeps completed sibling work and never reruns
 a judge.
 
-### Design rationale: one log format does not mean one text policy
-
-The shared writer owns line format and UTC stamps. The gardener retains its
-existing text-event adapter and GitHub command handling. The council omits
-unstructured text because a judge or library may put source text in a message.
-The crash printer uses the standard library alone, so pre-install programs keep
-working. These policies do not import gardener or judge code into the council.
-
 ## The tenant list, and the judge in it
 
 `judge_names` is an ordered list of slugs in `config/llm_council.json`. It is the
-one place a judge is registered. The content-similarity judge declares itself in
-[../../../backend/idhazh/content_similarity_judge/tenant.py](../../../backend/idhazh/content_similarity_judge/tenant.py)
-and routes the three units of work to its own four stages. Its declaration is
+one place a judge is registered. The caller binds its compiled capability
+through [the tenant loader](../../../tools/council-caller/src/load-council-tenants.ts).
+The content-similarity judge's declaration is
 `config/judges/content-similarity-judge.json`: active, and running a model.
 For scheduled work, an empty list, or a list with no active judge, is
 still a legal night - the venue runs every step it always runs and judges
 nothing.
 
-The council reads its own file through `CouncilConfig` and `config.load_council`.
-The shared loader also carries it as `Settings.council` and records its digest.
-The file holds the clocks, width, repair window and date floor.
+The Council caller's roster reader validates the clocks, width, repair window
+and date floor. The shared Python config loader still validates the file for
+its own consumers.
 `config/idhazh.json` refuses a `council` block and names the council file.
 
 ### Design rationale: the council owns its settings file
@@ -427,88 +416,9 @@ the repair window can be judged, so a pause longer than that window leaves older
 nights unjudged.
 Retire when replaced; keep both registration and declaration.
 
-A slug names its package with hyphens replaced by underscores. The council
-imports exactly `idhazh.<package>.tenant`, checks that its required `TENANT`
-declares the requested `judge_id`, then asks that module whether its work fits
-the night. No directory is listed and no neighboring package is imported.
-The config loader refuses a slug whose derived package is not a Python
-identifier or is a keyword. Imports stay inside the resolver, so no council
-module carries a judge in its import closure.
-
-Tenant binding imports no execution stages or heavy judge libraries. Import
-those inside the functions that use them, so planning needs no judge extras
-just to resolve a name. The content-similarity tenant imports its stage modules
-only when preparing, judging or settling.
-
-Three things follow, and each is the reason a simpler design was refused.
-
-- **No list in Python.** A map from slug to module would make adding a judge a
-  code change, and it would be a roster of who may exist - which is what the
-  central judge identifier was deleted for.
-- **A missing module or a different declared slug is refused by name.** Skipping it would run every
-  step, report nothing wrong, and judge less than the config asked for.
-- **Stopping a judge changes its status, not its registration.** No router edit
-  or package deletion is needed.
-
-### Resolving is also when a tenant may refuse the night
-
-A tenant module may declare
-`refuse_a_night_this_tenant_cannot_finish`, and the resolver calls it on the
-tenant that answered to the slug - on that one and on no other. An unrequested
-tenant is never imported and cannot stop a night it is not in.
-
-**The planning job resolves every selected slug before it can build its
-matrix**, so a refusal lands there: before the matrix exists, before any job is
-dispatched, and before a runner has restored a model's weights. "Before a model
-call" would be a weaker claim - it is also true of a point after a cache restore
-and a server start, which is most of what a wasted job costs.
-
-**It is not an eighth member of the tenancy protocol.** The protocol is what a
-tenant presents while it runs; this is asked before it does. A tenant whose work
-has no cost to weigh against the venue's clock declares nothing and is asked
-nothing.
-
-The content-similarity judge is what declares one today, in
-[../../../backend/idhazh/similarity/budget.py](../../../backend/idhazh/similarity/budget.py):
-its draw of pairs plus the known-answer pairs its busiest runner judges first, at its own
-measured per-pair cost, against the window below.
-The number is that judge's reading, so the check is that judge's too.
-Composed application configuration must not load a judge's runtime budget
-check for callers that do not run it.
-
-### What holds the seam open, and the three shapes that still cross
-
-The council runs one judge or many - in sequence, in parallel, or chained - and
-depends on none of them. That is a claim about the import graph, so it is
-checked rather than reviewed. Three checks, each failing on a different mistake.
-
-| The check | Where | What it refuses |
-| --- | --- | --- |
-| runtime | [../../../backend/tests/council/test_session.py](../../../backend/tests/council/test_session.py) | dynamically loaded judge code or judge-stage imports retained by the command router |
-| named import inputs | [../../../backend/tests/council/test_council_runs_without_a_judge.py](../../../backend/tests/council/test_council_runs_without_a_judge.py) | a judge module reached by static imports from the named council modules, through any named dependency |
-| run | the same file | a night that cannot be driven end to end against tenants the test wrote |
-
-**A check limited to the council directory misses shared-module couplings.**
-The command router and composed application config can load a judge without
-the council importing it directly. The named static inputs and runtime checks
-cover those routes.
-
-The static check reads only the source files named in
-`backend/tests/council/_imports.py`. An unlisted dependency fails before it is
-read; adding a council module requires adding its name to the test inputs.
-The fresh-interpreter checks in `test_session.py` cover dynamically loaded
-judge code without enumerating source files.
-
-**No judge contract crosses.** Every shape a judge owns lives in that judge's own
-module, so a judge deleted from the tree takes its shapes with it and every council
-verb still imports. `JUDGE_CONTRACTS_STILL_CROSSING` in
-`backend/tests/council/test_council_runs_without_a_judge.py` holds the exact set, and
-it is empty: a contract added to it fails review, and a judge contract that begins to
-arrive through a shared module, such as the placement knob block `app_config`
-composes or the registry of ledger rows the tenancy protocol reads its row types
-from, fails the named-inputs check. **No judge CODE may ever join the set** - a
-contract a deleted judge would take with it is the only exception that could be
-survivable, and the council imports the shape, never the judge.
+The caller resolves selected slugs to their compiled capabilities before
+building the matrix. Missing or incompatible routing refuses the work before
+model setup. Changing a judge's lifecycle requires no change to its route.
 
 **The empty case is the test.** With nobody active, or every active plugin
 declining, preparation finishes an empty batch and the matrix contains no
@@ -586,9 +496,9 @@ still runs and receives both upstream results and the exact matrix.
 Units run in parallel, one `llama-server` for each model-running cell, and
 **none of them commits anything**. The TypeScript collector downloads each
 unit's output and submits one verified delivery batch. Two processes never
-share a path. The local Python `council-prepare`, `council-shard` and
-`council-settle` commands remain available for reference work; local settlement
-writes only to the supplied state and trial roots and does not commit to Git.
+share a path. Local preparation for labelling uses the same TypeScript planner
+and [the named draw](../../how-to/label-the-similarity-holdout.md#get-a-draw)
+without running a model or invoking collection.
 
 Only a model-running cell restores and verifies the assets for its admitted
 preset. The judging task owns the local native llama-server and proves process
@@ -676,8 +586,8 @@ council run, `job` `save_council_results`, `shard` 0, the run's attempt, and the
 commit the job checked out. It files the Council's own record with it and uses
 it for each tenant's completed rows. A tenant names its own producer and
 changes nothing else, so every raw file the night commits says which run, job
-and commit wrote it. The similarity judge's `file_pair_verdicts` and
-`review_thresholds` file the night's pair verdicts and its threshold row this way.
+and commit wrote it. Similarity settlement files the night's pair verdicts
+and threshold row this way.
 
 There is no regeneration command on that call. The council is the only writer of
 a tenant's own ledger and `concurrency` runs one council at a time, so a lost
@@ -696,17 +606,15 @@ process starts. The third is the reserve: how much a unit keeps back for writing
 its records and getting its artifact away.
 
 **What crosses to a tenant is one instant, not three knobs.**
-[../../../backend/idhazh/council/deadline.py](../../../backend/idhazh/council/deadline.py)
+[the Council caller](../../../tools/council-caller/src/run-council-shard.ts)
 subtracts the preamble and the reserve from the bound, adds what is left to the
 instant the unit's own process began, and hands the result over. A tenant handed
 an instant needs no config block and no config reader to stop on time, which is
-how a judge with neither can still be stopped - and how the clock is gated
-against a four-line fake instead of a model.
+how the scoring service can stop without reading the venue's timing settings.
 
 The job limit is 330 minutes, up from 200 and 30 minutes below GitHub's 6 h
 ceiling. The 13-minute preamble and 12-minute wrap-up reserve are unchanged,
-so judging has 305 minutes instead of 175. The existing tenant fit check uses
-the same work window, not the whole job limit.
+so judging has 305 minutes instead of 175.
 
 ### Design rationale: the preamble is a clock, not a bigger bound
 
@@ -725,7 +633,6 @@ is 13, one minute above it.
 The longer job limit gives slow shards more time to finish without raising
 the pair budget or changing shard width. It is an upper bound on runner
 occupancy, not a throughput estimate or a guarantee that every pair finishes.
-The Council owns the limit; the tenant still owns its existing fit check.
 
 **Nothing in the council checks the instant it handed over.** Only the tenant
 knows what a unit of work is and where stopping leaves a readable result, so the
@@ -762,36 +669,10 @@ case is heard.
 
 ## The venue and its tenants are separate things
 
-**The council runs one judge or many - in sequence, in parallel, or chained -
-and depends on none of them.** A judge's development does not wait on the
-council, and the council's does not wait on a judge. Maintainer ruling, 2026-09-21.
-
-`backend/idhazh/council/` is where that sentence is kept true. Nothing under it
-imports a judge or names one: a judge is reached through the protocol in
-[../../../backend/idhazh/council/tenancy.py](../../../backend/idhazh/council/tenancy.py)
-and hands its rows to
-[../../../backend/idhazh/council/metrics_sink.py](../../../backend/idhazh/council/metrics_sink.py).
-The council records which tenant ran; it never declares which tenants may exist.
-
-**That sentence is worth nothing unless a reviewer can fail a change on it**, so
-it is five conditions and each one names what fails.
-
-| # | The condition | What fails a change |
-| --- | --- | --- |
-| 1 | Nothing under `backend/idhazh/council/` imports a judge | a new import of a judge's module or a judge's contract, anywhere in that directory. The precedent is `CLAUDE.md` section 4, where the contracts package imports no sibling of its own |
-| 2 | No judge module is reachable from a council verb, however many imports away | a council verb that imports a judge at module scope, or imports something that does. A check scoped to the directory cannot see this: the command router used to import four judge stages at module scope, so deleting the judge broke every council verb while the directory itself stayed clean |
-| 3 | Every council contract declares, builds and round-trips with no judge in the repository | a council contract that names a judge's type, or whose field description names a judge's unit of work. A description is published in the generated schema, so a judge's word in one is a judge's word in the venue's own public contract |
-| 4 | Every council test passes with no judge's test module present | a council test that imports a judge's fixture, and a council change that cannot be merged until a judge change is. Council tests live in `backend/tests/council/` |
-| 5 | A judge is reached only through the protocol the council declares, and only from config | the council opening a judge's ledger, reading a judge's stamp, or naming a judge's type. Registration points a judge at the council and never the other way: the config names slugs, and the resolver imports a judge only when it has been asked for one |
-
-**What the rule costs, stated rather than implied.** The council's own row
-records the tenant's slug as plain text with no membership check, so a typo
-files a row under a name nobody owns and a group-by hands it back. That is a
-reporting nuisance, and it is the price of the rule: a central list of who may
-exist would change the venue's published contract every time a tenant moved in,
-and a repository with no judge in it could not import the council's own record
-at all. The slug reaches the council from the tenant's own module constant, so a
-typo is a source edit a reviewer sees.
+The Council caller owns selection, runner evidence and delivery. The compiled
+judge capabilities own the meaning of their inputs and rows. The venue's
+retained record names the judge by slug without including judge-specific
+metrics; publication still validates the actual row family and writer.
 
 Four layers - three of them the council's and one the tenant's - and which one a
 reading belongs to is decided by what the reading is ABOUT, never by what
@@ -996,7 +877,7 @@ the council RUNS and the run id the platform gave the run:
 `2026-09-21-35534060762`. It is published as a job output and every verb that
 writes a row is handed it, the same way the shard bound and the model refs
 already cross.
-[../../../backend/idhazh/council/run_identity.py](../../../backend/idhazh/council/run_identity.py)
+[the Council invocation reader](../../../tools/council-caller/src/council-invocation.ts)
 holds the one function that makes it, and nothing in it names a judge, opens a
 ledger or resolves an ordinal.
 

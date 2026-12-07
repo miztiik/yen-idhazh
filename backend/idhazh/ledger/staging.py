@@ -228,22 +228,18 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     ),
     LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS: LedgerStaging(
         writer=(
-            "idhazh.stages.file_pair_verdicts.stage_file_pair_verdicts, through the ledger "
-            "door, called from the council's tenant module in the job that saves the "
-            "night's results - resolved from config at call time rather than dispatched "
-            "from a `digest.yml` job"
+            "TypeScript services/content-similarity-judge/src/file-similarity-pairs.ts, "
+            "through Council delivery"
         ),
-        symbol="idhazh.stages.file_pair_verdicts.stage_file_pair_verdicts",
+        symbol=None,
         job_labels=frozenset(),
     ),
     LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY: LedgerStaging(
         writer=(
-            "idhazh.stages.review_thresholds.stage_review_thresholds, through the ledger "
-            "door, called from the council's tenant module in the job that saves the "
-            "night's results, after that night's pair verdicts are filed - resolved from "
-            "config at call time rather than dispatched from a `digest.yml` job"
+            "TypeScript services/content-similarity-judge/src/settle-similarity.ts, "
+            "through Council delivery"
         ),
-        symbol="idhazh.stages.review_thresholds.stage_review_thresholds",
+        symbol=None,
         job_labels=frozenset(),
     ),
     LedgerName.MODEL_GUARDRAILS_CANARY_RUNS: LedgerStaging(
@@ -256,11 +252,10 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     ),
     LedgerName.MODEL_GUARDRAILS_CANARY_VERDICTS: LedgerStaging(
         writer=(
-            "idhazh.stages.judge_model_guardrails.stage_file_canary_verdicts, through the "
-            "ledger door, called from the model-guardrails-judge council tenant in "
-            "llm-council.yml"
+            "TypeScript services/model-guardrails/src/settle-council-guardrails.ts, "
+            "through Council delivery"
         ),
-        symbol="idhazh.stages.judge_model_guardrails.stage_file_canary_verdicts",
+        symbol=None,
         job_labels=frozenset(),
     ),
     LedgerName.TRACES: LedgerStaging(
@@ -297,8 +292,8 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset(),
     ),
     LedgerName.COUNCIL_RUN_RECORDS: LedgerStaging(
-        writer="idhazh.council.session._collect, through the ledger door",
-        symbol="idhazh.council.session._collect",
+        writer="TypeScript seal-council-delivery.ts in the Council caller",
+        symbol=None,
         job_labels=frozenset(),
     ),
     LedgerName.PAGES_PUBLICATIONS: LedgerStaging(

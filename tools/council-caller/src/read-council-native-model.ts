@@ -75,25 +75,34 @@ const NativeCounters = {
   generationSeconds: "llamacpp:tokens_predicted_seconds_total",
   contextPeak: "llamacpp:n_tokens_max",
 } as const;
+const DecimalCounter = /^([+-]?)(\d+(?:\.\d*)?|\.\d+)(?:[eE]([+-]?\d+))?$/;
 
 export function readCouncilServingCounters(body: string) {
   const names = new Set<string>(Object.values(NativeCounters));
-  const samples = new Map<string, number | null>();
+  const samples = new Map<string, string | null>();
   for (const line of body.split(/\r?\n/)) {
-    const [, name, value] = /^(\S+)\s+(.*)$/.exec(line.trim()) ?? [];
+    const [, name, value] = /^(\S+)(?:\s+(.*))?$/.exec(line.trim()) ?? [];
     if (name === undefined || !names.has(name)) continue;
-    const number = value !== undefined && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)
-      ? Number(value) : NaN;
-    samples.set(name, !samples.has(name) && Number.isFinite(number) && number >= 0 ? number : null);
+    samples.set(name, !samples.has(name) && value !== undefined ? value : null);
   }
   function count(name: string) {
-    const value = samples.get(name);
-    return value != null && Number.isSafeInteger(value) ? value : null;
+    const text = samples.get(name);
+    const match = text == null ? null : DecimalCounter.exec(text);
+    if (match?.[2] === undefined) return null;
+    const value = Number(text);
+    if (!Number.isSafeInteger(value) || value < 0) return null;
+    const [whole, fraction = ""] = match[2].split(".");
+    const decimalPlaces = fraction.length - Number(match[3] ?? 0);
+    // Test the source digits before a fractional count can round to a safe integer.
+    if (decimalPlaces > 0 && /[1-9]/.test(`${whole}${fraction}`.slice(-decimalPlaces))) return null;
+    return value;
   }
   function pair(tokens: string, seconds: string) {
     const tokenCount = count(tokens);
-    const duration = samples.get(seconds);
-    return tokenCount === null || duration == null ? [null, null] as const : [tokenCount, duration] as const;
+    const text = samples.get(seconds);
+    const duration = text != null && DecimalCounter.test(text) ? Number(text) : NaN;
+    return tokenCount === null || !Number.isFinite(duration) || duration < 0
+      ? [null, null] as const : [tokenCount, duration] as const;
   }
   const [server_prompt_tokens, server_prompt_seconds] = pair(NativeCounters.promptTokens, NativeCounters.promptSeconds);
   const [server_generation_tokens, server_generation_seconds] = pair(NativeCounters.generationTokens, NativeCounters.generationSeconds);

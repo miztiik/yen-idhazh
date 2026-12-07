@@ -1,11 +1,11 @@
-/** Prepare operator-authored pairs with the existing Python draw and a file-only origin. */
+/** Prepare operator-authored pairs with the Council caller and a file-only origin. */
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts";
 import { readPairCsv, similaritySlots } from "@idhazh/content-similarity-judge/prepared";
 import { sealCouncilReport } from "../src/seal-council-report";
-import { command, DAY, git, localCouncil, oracleArchive, pythonOutput, ROOT, RUN } from "./prepare-council-oracle";
+import { command, DAY, git, localCouncil, oracleArchive, output, ROOT, RUN } from "./prepare-council-oracle";
 
 const BASE = "backend/var/council";
 const DAY_PATH = `frontend/public/digest/${DAY.replaceAll("-", "/")}/digest.json`;
@@ -41,7 +41,7 @@ function operatorDay() {
 }
 
 export async function prepareSimilarityOracle(input: {
-  directory: Awaited<ReturnType<typeof oracleArchive>>; nativeOrigin: string; paused?: boolean; typescript?: boolean;
+  directory: Awaited<ReturnType<typeof oracleArchive>>; nativeOrigin: string; paused?: boolean;
   configuredWidth?: boolean; flatPlanner?: boolean;
 }) {
   const { directory, nativeOrigin, paused = false } = input;
@@ -82,7 +82,6 @@ export async function prepareSimilarityOracle(input: {
     await held.stop(true);
   }
   await writeFile(join(root, "config", "hono-server.json"), JSON.stringify(selectedSettings));
-  await cp(join(ROOT, "config", "council-worker-routing.json"), join(root, "config", "council-worker-routing.json"));
   await mkdir(dirname(join(root, DAY_PATH)), { recursive: true });
   await writeFile(join(root, DAY_PATH), JSON.stringify(operatorDay()));
   git(root, "init", "-q", "--initial-branch=main");
@@ -94,7 +93,7 @@ export async function prepareSimilarityOracle(input: {
 
   const git_sha = git(root, "rev-parse", "HEAD");
   Object.assign(env, {
-    PYTHONPATH: join(root, "backend"), GITHUB_RUN_ATTEMPT: "1", GITHUB_RUN_ID: "1000", GITHUB_SHA: git_sha,
+    GITHUB_RUN_ATTEMPT: "1", GITHUB_RUN_ID: "1000", GITHUB_SHA: git_sha,
     GITHUB_WORKSPACE: root, COUNCIL_COMMIT: git_sha, COUNCIL_RUN_ID: RUN,
     GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : "/dev/null",
@@ -102,36 +101,16 @@ export async function prepareSimilarityOracle(input: {
     GIT_AUTHOR_NAME: "Council fixture", GIT_AUTHOR_EMAIL: "fixture@example.test",
     GIT_COMMITTER_NAME: "Council fixture", GIT_COMMITTER_EMAIL: "fixture@example.test",
   });
-  const output = (text: Buffer, key: string) => {
-    const line = text.toString().split(/\r?\n/).find(row => row.startsWith(`${key}=`));
-    if (line === undefined) throw new Error(`Missing ${key} from Council planning`);
-    return line.slice(key.length + 1);
-  };
   const plannerEvent = `${BASE}/outgoing/planner/events/planner.jsonl`;
-  const run = (args: string[], extra: NodeJS.ProcessEnv = {}, expected = 0) =>
-    command(root, { ...env, ...extra }, ["python", ...args], expected);
-  const draft = run(["-m", "idhazh.council.night_plan", "--run-id", RUN, "--commit", git_sha, "--mode", "manual",
-    "--dispatched", DAY, "--judges", JSON.stringify([SIMILARITY_JUDGE_ID])],
-  input.typescript ? {} : { COUNCIL_EVENT_FILE: plannerEvent });
-  const selection = output(draft.stdout, "selection");
-  env.COUNCIL_SELECTION = selection;
+  const planned = localCouncil(root, {
+    ...env, COUNCIL_EVENT_FILE: plannerEvent, EVENT_NAME: "workflow_dispatch",
+    DISPATCH_DATE: DAY, DISPATCH_JUDGES: JSON.stringify([SIMILARITY_JUDGE_ID]),
+  }, "night-plan");
+  env.COUNCIL_SELECTION = output(planned.stdout, "selection");
   const planningEnv = { ...env, COUNCIL_EVENT_FILE: plannerEvent };
-  const matrix = input.typescript ? (() => {
-    const planned = localCouncil(root, {
-      ...planningEnv, EVENT_NAME: "workflow_dispatch", DISPATCH_DATE: DAY, DISPATCH_JUDGES: JSON.stringify([SIMILARITY_JUDGE_ID]),
-    }, "night-plan");
-    if (!pythonOutput(draft.stdout).equals(planned.stdout)) throw new Error("Similarity selection differs from the original planner");
-    const completion = localCouncil(root, planningEnv, "prepare");
-    if (completion.stdout.toString() !== "preparation_finished=true\n") throw new Error("Unterminated Similarity preparation");
-    const matrix = localCouncil(root, planningEnv, "matrix").stdout;
-    if (!matrix.equals(pythonOutput(run(["-m", "utilities.council_matrix"]).stdout))) {
-      throw new Error("Similarity matrix differs from the original reader");
-    }
-    return output(matrix, "matrix");
-  })() : (() => {
-    run(["-m", "idhazh", "council-prepare", "--run-id", RUN, "--commit", git_sha], { COUNCIL_EVENT_FILE: plannerEvent });
-    return output(run(["-m", "utilities.council_matrix"]).stdout, "matrix");
-  })();
+  const completion = localCouncil(root, planningEnv, "prepare");
+  if (completion.stdout.toString() !== "preparation_finished=true\n") throw new Error("Unterminated Similarity preparation");
+  const matrix = output(localCouncil(root, planningEnv, "matrix").stdout, "matrix");
   if (JSON.parse(matrix).length !== shards) throw new Error("Authored similarity draw did not yield the declared width");
   await sealCouncilReport(root, { ...env, GITHUB_JOB: "draw" });
   const incoming = join(root, BASE, "incoming");
@@ -144,18 +123,9 @@ export async function prepareSimilarityOracle(input: {
   await clear();
   const cell = { run_id: RUN, attempt: 1, git_sha, judge_id: SIMILARITY_JUDGE_ID, date: DAY, shard: 0, shards };
   const slots = similaritySlots(cell, paused);
-  const shardArgs = ["-m", "idhazh", "council-shard", "--tenant", cell.judge_id,
-    "--date", DAY, "--run-id", RUN, "--commit", git_sha, "--shard", "0", "--shards", String(shards)];
   const workerEnv: NodeJS.ProcessEnv = { ...env, COUNCIL_TENANT: cell.judge_id, COUNCIL_DATE: DAY, COUNCIL_SHARD: "0", COUNCIL_SHARDS: String(shards),
     COUNCIL_EVENT_FILE: `${slots.bundle}/${slots.event}`, COUNCIL_RUNS_MODEL: "true", GITHUB_JOB: "judge" };
-  const verify = () => {
-    if (!input.typescript) return run([...shardArgs, "--verify-only"], workerEnv);
-    const admitted = localCouncil(root, workerEnv, "verify-work");
-    if (!admitted.stdout.equals(pythonOutput(run([...shardArgs, "--verify-only"]).stdout))) {
-      throw new Error("Similarity admission differs from the native verifier");
-    }
-    return admitted;
-  };
+  const verify = () => localCouncil(root, workerEnv, "verify-work");
   async function preparation() {
     const bundle = join(planner, slots.invocation);
     const receipt = await Bun.file(join(bundle, slots.receipt)).json();
@@ -165,11 +135,6 @@ export async function prepareSimilarityOracle(input: {
       sampling: await Bun.file(join(bundle, slots.sampling)).json(),
       pool: await Bun.file(join(bundle, slots.pool)).json(),
     };
-  }
-  async function pythonShard() {
-    const child = Bun.spawn(["python", ...shardArgs], { cwd: root, env: workerEnv, stdout: "pipe", stderr: "pipe" });
-    const [code, , stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
-    if (code !== 0) throw new Error(`Python similarity scoring exited ${code}: ${stderr.slice(-1800)}`);
   }
   async function judged() {
     const base = join(root, slots.bundle, slots.invocation);
@@ -192,5 +157,5 @@ export async function prepareSimilarityOracle(input: {
       COUNCIL_COLLECTOR_EXIT: String(expected), COUNCIL_COLLECTOR_FILE_OWNED: "true",
     };
   }
-  return { root, cell, matrix, slots, workerEnv, verify, pythonShard, judged, stageWorker, reportEnv, preparation };
+  return { root, cell, matrix, slots, workerEnv, verify, judged, stageWorker, reportEnv, preparation };
 }

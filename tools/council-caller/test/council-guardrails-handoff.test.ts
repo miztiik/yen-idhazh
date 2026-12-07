@@ -18,7 +18,7 @@ import { readJudgeReply } from "../src/request-guardrails-worker";
 import { runCouncilShard } from "../src/run-council-shard";
 import { captureCouncilRunner } from "../src/run-council-machine-task";
 import { writeCouncilReport } from "../src/write-council-report";
-import { changeReadyFile, command, DAY, localCouncil, oracleArchive, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
+import { changeReadyFile, DAY, localCouncil, oracleArchive, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
 import { recordedGuardrails, replayRecordedGuardrails } from "./replay-guardrails-native";
 import { configureMachineOracle, withMachineOracle } from "./prepare-council-machine-oracle";
 import { collectOnSeparateOrigin, readLandedLedger } from "./collect-on-separate-origin";
@@ -221,10 +221,6 @@ test("opening evidence survives refused shard admission without a judge task mea
   const opening = await captureCouncilRunner({ root, env });
   expect(opening).toBeDefined();
   expect(localCouncil(root, { ...env, COUNCIL_SHARDS: String(cell.shards + 1) }, "verify-work", [], 2).stdout.length).toBe(0);
-  command(root, env, [
-    "python", "-m", "idhazh", "council-shard", "--verify-only", "--tenant", cell.judge_id, "--date", cell.date,
-    "--run-id", RUN, "--commit", oracle.sha, "--shard", String(cell.shard), "--shards", String(cell.shards + 1),
-  ], 2);
   expect(await captureCouncilRunner({ root, env })).toEqual(opening);
   const slots = councilShardSlots(cell, false);
   expect(await Bun.file(join(root, slots.bundle, "state", opening!.path)).exists()).toBe(true);

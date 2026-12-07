@@ -22,8 +22,8 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from council._config import copy_config
 from support.config import collect_config
+from support.copy_config import copy_config
 from support.ledger import (
     seed_feed_health,
     seed_item_health,

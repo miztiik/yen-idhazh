@@ -118,10 +118,9 @@ object per LF, then uses only the rows assigned to that shard. The worker keeps
 the raw prompt turn markers and native model controls selected for Council.
 It writes only the admitted verdict slot as compact ASCII JSON lines, retaining
 each source canary run ID. Only Council collection settles and publishes those
-verdicts. The local Python Council commands use the same one-record-per-line
-format for preparation and verdicts.
+verdicts. The one-record-per-line format is unchanged.
 
-Both paths read the judge declaration at
+The prepared and standalone judge paths read the declaration at
 `config/judges/model-guardrails-judge.json`. It selects
 `models/gemma-4-12b-it-qat-ud-q4-k-xl.json`, zero sampling temperature,
 thinking disabled, the 4,096-token context override, and no RAM prompt-cache

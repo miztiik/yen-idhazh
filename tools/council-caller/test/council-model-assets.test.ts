@@ -1,7 +1,8 @@
 /** Check actual weight hashes, launch arguments and the reusable cache layout. */
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, copyFile, mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { bindCouncilModel, verifyCouncilModel } from "../src/bind-council-model";
@@ -43,9 +44,32 @@ test("the selected preset has the same cache key and native overrides as the sha
   expect(argv.filter(arg => arg === "--ctx-size" || arg === "--cache-ram")).toHaveLength(2);
   expect(argv[argv.indexOf("--metrics") + 1]).toStartWith("--");
   expect(argv).not.toContain("--props");
+  const companion = { ...preset, file: "draft/head.gguf", flag: "--model-draft" };
+  expect(councilNativeCommand("/verified/llama-server", ["/verified/weights.gguf", "/verified/draft/head.gguf"],
+    { ...preset, companion_files: [companion] }, { url: "http://127.0.0.1:8080", host: "127.0.0.1", port: 8080 })
+    .slice(-4)).toEqual(["--model-draft", "/verified/draft/head.gguf", "--host", "127.0.0.1"]);
   expect(councilModelCacheKey(councilModelFiles(preset), pin.build))
     .toBe("llm-8d7131420eb5fcbb0ace67e2f006cb5c9192ad7d1a2316324876c32b87d80173-b12359-v5");
   await expect(matchCouncilRuntimePin(repo, "b1")).rejects.toThrow("differs from the committed runtime pin");
+});
+
+test("retired presets and preset flags that move the owned listener are refused", async () => {
+  const config = join(repo, "config");
+  const declaration = (await readCouncilRoster(config)).declaration(tenant);
+  const selected = await bindCouncilModel(repo, config, declaration);
+  if (selected === null) throw new Error("Fixture must run a model");
+  const raw = await Bun.file(join(config, selected.models_file)).json();
+  await withRoot(async root => {
+    await mkdir(join(root, "models"));
+    await copyFile(join(config, "llama-cpp-pin.json"), join(root, "llama-cpp-pin.json"));
+    const target = join(root, selected.models_file);
+    await writeFile(target, JSON.stringify({ summarizer: { ...raw.summarizer, status: "retired" } }));
+    await expect(bindCouncilModel(repo, root, declaration)).rejects.toThrow("preset is retired");
+    await writeFile(target, JSON.stringify({
+      summarizer: { ...raw.summarizer, server: { ...raw.summarizer.server, "--host": "0.0.0.0" } },
+    }));
+    await expect(bindCouncilModel(repo, root, declaration)).rejects.toThrow("owned native launch field");
+  });
 });
 
 test("corrupt or wrong-sized cached companions are refused before their path can reach argv", async () => {
@@ -87,6 +111,7 @@ test("a restored executable is never selected instead of the verified private ex
     const cache = join(root, "backend", "bin", "llama-server");
     expect(await readFile(cache, "utf8")).toBe("verified executable");
     if (process.platform === "linux") {
+      await access(cache, constants.X_OK);
       expect(await readlink(join(root, "backend", "bin", "libllama.so"))).toBe("libllama.so.1");
       expect(await readFile(join(root, "backend", "bin", "libllama.so"), "utf8")).toBe("verified library");
     }
