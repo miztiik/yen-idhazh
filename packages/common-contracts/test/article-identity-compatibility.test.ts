@@ -5,17 +5,17 @@ import {
   DiscoveredArticleRowSchema, SelectedArticleRowSchema, SelectedArticleMetadataSchema, PlannerFileEnvelopeSchema,
   FeedIngestCandidateSchema, FeedOutcomePayloadSchema, PlannerFeedOfferSchema,
   SourceSnapshotSchema, FEED_OUTCOME_PAYLOAD_VERSION, CandidateIdSchema, createCandidateId, FetchRequestSchema,
-  readSelectedArticlesArtifact, createRootContext, deriveUrlKey, FetchedDocumentSchema,
+  readSelectedArticlesArtifact, createRootContext, deriveUrlKey, deriveDigestItemId, FetchedDocumentSchema,
 } from "../src";
 
 const day = "2026-10-28";
 const at = `${day}T12:00:00.123Z`;
 const url = "https://example.org/article";
 const run = `${day}-1`;
-function metadata() {
+function metadata(canonical_url = url) {
   return SelectedArticleMetadataSchema.parse({
-    url_key: deriveUrlKey(url), feed_id: "fixture-feed", publisher_id: null,
-    canonical_url: url, title: "Recorded article", categories: [], author: null,
+    url_key: deriveUrlKey(canonical_url), feed_id: "fixture-feed", publisher_id: null,
+    canonical_url, title: "Recorded article", categories: [], author: null,
     published_at: at, published_at_source: "selection", weight: 1,
     word_count: 3, substance_word_count: 0,
     editorial_rank: 1, estimated_work: 3, worker_assignment: null,
@@ -27,6 +27,27 @@ function metadata() {
     ], recency_score: 1, feed_authority_score: 0 },
   });
 }
+
+test("digest item IDs keep the established short encoding, including a leading zero, across retries", () => {
+  const canonicalUrl = `${url}?edition=3`;
+  const itemId = deriveDigestItemId(deriveUrlKey(canonicalUrl));
+  expect(itemId).toBe("article-0vgrhfad0y2289tj");
+  expect(deriveDigestItemId(deriveUrlKey(canonicalUrl))).toBe(itemId);
+});
+
+test("digest item IDs distinguish valid resource queries with encoded or literal delimiters", () => {
+  const encoded = metadata(`${url}?item=one%26variant=two`);
+  const separate = metadata(`${url}?item=one&variant=two`);
+  expect(deriveDigestItemId(encoded.url_key)).not.toBe(deriveDigestItemId(separate.url_key));
+  expect(SelectedArticleMetadataSchema.safeParse({ ...encoded, url_key: separate.url_key }).success).toBe(false);
+});
+
+test("digest item IDs refuse malformed full URL keys", () => {
+  const key = deriveUrlKey(url);
+  for (const invalid of [key.slice(0, -1), `${key.slice(0, -1)}g`, key.toUpperCase()]) {
+    expect(() => deriveDigestItemId(invalid)).toThrow();
+  }
+});
 
 test("current discovery, selection, artifacts and envelopes keep their exact identities", () => {
   const discovery = { url_key: deriveUrlKey(url), date: day, first_seen_at: at };
