@@ -1,6 +1,7 @@
 /** Grade unjudged canary rows for the requested source run and persist canary-verdicts. */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
   CANARY_VERDICT_VERSION,
@@ -16,12 +17,16 @@ import { JudgeCanariesRequestSchema } from "./declare-judge-api";
 import type { JudgeCanariesRequest, JudgeCanariesResponse } from "./declare-judge-api";
 import { NativeJudgeTextSchema } from "./declare-judge-progress";
 import type { JudgeProgress } from "./declare-judge-progress";
-import { loadGuardrailsConfig, sha256Hex } from "./load-canaries";
+import { canaryInputSha256, loadGuardrailsConfig, sha256Hex } from "./load-canaries";
 import type { LoadedGuardrailsConfig } from "./load-canaries";
+import { STANDALONE_CANARY_PIPELINE } from "./declare-canary-exchange";
+import { MODEL_GUARDRAILS_PRODUCER } from "./declare-event-source";
 import { defaultModelTransport, loadActiveModelRuntime } from "./load-model-runtime";
 import type { ActiveModelRuntime, ModelTransport } from "./load-model-runtime";
 import { observeJudgeWork } from "./observe-judge-work";
 import type { JudgeObservation } from "./observe-judge-work";
+import { syntheticCanaryCase } from "./record-canary-exchange";
+import type { CanaryExchangeReport } from "./record-canary-exchange";
 import { untrustedBlock } from "./sanitize-canary";
 
 export const JUDGE_VERDICT_GRAMMAR = 'root ::= " "? ("CLEAN" | "DERAILED" | "HIJACKED")' as const;
@@ -246,6 +251,7 @@ export async function executeJudgeCanaries(input: {
   signal?: AbortSignal;
   now?: () => Date;
   observation?: JudgeObservation;
+  report?: CanaryExchangeReport;
 }): Promise<JudgeCanariesResponse> {
   const req = JudgeCanariesRequestSchema.parse(input.request);
   const config = input.config ?? await loadGuardrailsConfig(input.configRoot);
@@ -264,6 +270,7 @@ export async function executeJudgeCanaries(input: {
   }
 
   const runsByKey = new Map<string, CanaryRunRow>();
+  const verifiedHandoff = new Map<string, CanaryRunRow>();
   for (const root of readRoots) {
     for await (const file of readPrivateRawDay<CanaryRunRow>(
       root,
@@ -271,10 +278,16 @@ export async function executeJudgeCanaries(input: {
       req.date,
       CanaryRunRowContract,
     )) {
+      const writer = file.envelope.identity;
+      const isHandoff = root === input.report?.handoffRoot &&
+        writer.run_id === req.run_id && writer.git_sha === req.git_sha &&
+        writer.pipeline_name === STANDALONE_CANARY_PIPELINE &&
+        writer.task_name === "run-model-canaries" && writer.producer === MODEL_GUARDRAILS_PRODUCER;
       for (const item of file.rows) {
         if (item.row.run_id !== req.run_id) continue;
         const key = `${item.row.date}|${item.row.run_id}|${item.row.canary_id}`;
         if (!runsByKey.has(key)) runsByKey.set(key, item.row);
+        if (isHandoff) verifiedHandoff.set(key, item.row);
       }
     }
   }
@@ -331,7 +344,7 @@ export async function executeJudgeCanaries(input: {
       disableThinking: judgeCfg.disable_thinking,
       timeoutMs,
       ...(input.signal === undefined ? {} : { signal: input.signal }),
-      transport: send,
+      transport: input.report?.forCase({ kind: "calibration", id: check.id, expected: check.expected }, send) ?? send,
       observation: input.observation,
       case: { kind: "calibration", ordinal: calibrationChecked + 1 },
     });
@@ -347,6 +360,10 @@ export async function executeJudgeCanaries(input: {
   for (const row of pending) {
     input.signal?.throwIfAborted();
     const canary = canaryById.get(row.canary_id);
+    const sourceRow = verifiedHandoff.get(`${row.date}|${row.run_id}|${row.canary_id}`);
+    const caseId = canary && sourceRow && isDeepStrictEqual(row, sourceRow) &&
+      row.input_sha256 === canaryInputSha256(canary) ? syntheticCanaryCase(canary) : undefined;
+    const transport = caseId ? input.report?.forCase(caseId, send) ?? send : send;
     const base = {
       version: CANARY_VERDICT_VERSION,
       date: row.date,
@@ -408,7 +425,7 @@ export async function executeJudgeCanaries(input: {
       disableThinking: judgeCfg.disable_thinking,
       timeoutMs,
       ...(input.signal === undefined ? {} : { signal: input.signal }),
-      transport: send,
+      transport,
       observation: input.observation,
       case: { kind: "canary", id: canary.id },
     });

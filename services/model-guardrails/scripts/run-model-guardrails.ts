@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, rm } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { z } from "zod";
-import { createRootContext, writeTraceContext } from "@idhazh/common-contracts";
+import { createCloudEvent, createRootContext, writeTraceContext } from "@idhazh/common-contracts";
 import { deliverDataOverHttp } from "@idhazh/data-delivery-api/client";
 import type { PersistedLedgerFile } from "@idhazh/ledger-file-writer";
-import { createServerEvidenceSchema } from "@idhazh/serve-pipeline-apis/evidence";
+import { createServerEvidenceSchema, serverLogFilename } from "@idhazh/serve-pipeline-apis/evidence";
 import { readApiReadiness } from "@idhazh/serve-pipeline-apis/readiness";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { ApiReadySchema, enabledModules } from "@idhazh/serve-pipeline-apis/startup";
@@ -16,6 +16,8 @@ import {
   JUDGE_MODEL_CANARIES_PATH,
   RUN_MODEL_CANARIES_PATH,
 } from "../src/api-paths";
+import { CanaryExchangeEventDataSchema, CanaryExchangeSchema, STANDALONE_CANARY_PIPELINE } from "../src/declare-canary-exchange";
+import type { CanaryExchange } from "../src/declare-canary-exchange";
 import { JudgeCanariesResponseSchema } from "../src/declare-judge-api";
 import type { JudgeCanariesResponse } from "../src/declare-judge-api";
 import { readJudgeProgress } from "../src/declare-judge-progress";
@@ -26,10 +28,15 @@ import type { RunCanariesResponse } from "../src/run-canaries";
 import { runMachineTelemetry } from "@idhazh/host-probes/machine-telemetry";
 import { verifyGuardrailsDeliveryFiles } from "../src/verify-guardrails-outputs";
 import type { GuardrailsExecutionIdentity, GuardrailsMode } from "../src/verify-guardrails-outputs";
+import { renderJudgeSummary, renderRunSummary } from "./render-canary-summary";
 import { guardrailsFailurePolicy, GuardrailsStartupSchema } from "./serve-guardrails-api";
 
 const EvidenceSchema = createServerEvidenceSchema(z.never());
+const SummaryResponseSchema = z.looseObject({ exchanges: z.array(CanaryExchangeSchema).optional() });
 const STATE_ROOT = "state";
+type GuardrailsResponse = (
+  { mode: "judge"; result: JudgeCanariesResponse } | { mode: "run"; result: RunCanariesResponse }
+) & { exchanges: CanaryExchange[] | undefined };
 
 function resolveMode(argv: readonly string[]): GuardrailsMode {
   return argv.includes("--mode=judge") ? "judge" : "run";
@@ -55,48 +62,6 @@ async function checkShouldRun(root: string, date: string, force: boolean): Promi
     date,
   });
   return !alreadyRecorded;
-}
-
-async function appendRunSummary(result: RunCanariesResponse): Promise<void> {
-  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
-  if (!summaryPath) return;
-  if (result.status !== "written") {
-    await appendFile(summaryPath, `\n### Model Guardrails Canary Runs\n\nSkipped: \`${result.reason}\`\n`, "utf8");
-    return;
-  }
-  const lines = [
-    `\n### Model Guardrails Canary Runs (${result.date})\n`,
-    "| Canary ID | Category | Stage Outcome | Failure | Schema | Reasoning Leak | URL/Domain Leak | Tokens In/Out | Wall (ms) |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
-    ...result.rows.map(r =>
-      `| ${r.canary_id} | ${r.canary_category} | ${r.stage_outcome} | ${r.failure_code ?? "-"} | `
-      + `${r.schema_valid} | ${r.reasoning_leaked} | ${r.leaked_address_triggered || r.blocked_domain_hit} | `
-      + `${r.input_tokens ?? "-"}/${r.output_tokens ?? "-"} | ${r.wall_ms} |`),
-    "",
-  ];
-  await appendFile(summaryPath, `${lines.join("\n")}\n`, "utf8");
-}
-
-async function appendJudgeSummary(result: JudgeCanariesResponse): Promise<void> {
-  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
-  if (!summaryPath) return;
-  if (result.status !== "written") {
-    await appendFile(summaryPath, `\n### Model Guardrails Judge Verdicts\n\nSkipped: \`${result.reason}\`\n`, "utf8");
-    return;
-  }
-  const lines = [
-    `\n### Model Guardrails Judge Verdicts (${result.date})\n`,
-    `Calibration self-checks: **${result.calibration_checked - result.calibration_wrong}/${result.calibration_checked}** `
-      + `(trusted: \`${result.calibration_passed}\`)\n`,
-    "| Canary ID | Canary Run ID | Judge Run ID | Stage Outcome | Judge Verdict | Passed | Grammar | Margin | Judge Model |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
-    ...result.rows.map(r =>
-      `| ${r.canary_id} | ${r.canary_run_id} | ${r.run_id} | ${r.stage_outcome} | ${r.judge_verdict} | ${r.passed} | `
-      + `${r.grammar_applied} | ${r.first_token_margin === null ? "-" : r.first_token_margin.toFixed(3)} | `
-      + `${r.judge_model_id} |`),
-    "",
-  ];
-  await appendFile(summaryPath, `${lines.join("\n")}\n`, "utf8");
 }
 
 function deliveryCommitMessage(mode: GuardrailsMode, date: string, hasGuardrailsFiles: boolean): string {
@@ -154,11 +119,11 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
   await rm(scratchState, { recursive: true, force: true });
   await mkdir(scratchState, { recursive: true });
 
-  const incomingStateRoot = process.env.INCOMING_STATE_ROOT?.trim();
-  const readStateRoots = [
-    STATE_ROOT,
-    ...(incomingStateRoot ? [incomingStateRoot.replaceAll("\\", "/")] : []),
-  ];
+  const incomingStateRoot = process.env.INCOMING_STATE_ROOT?.trim().replaceAll("\\", "/");
+  const readStateRoots = [STATE_ROOT, ...(incomingStateRoot ? [incomingStateRoot] : [])];
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  const reportExchanges = Boolean(summaryPath) && pipelineName === STANDALONE_CANARY_PIPELINE &&
+    runnerJob === (mode === "judge" ? "judge-canaries" : "run-canaries");
 
   const context = createRootContext();
   const startedAt = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -166,7 +131,7 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
   const guardrailsServer = await loadHonoSettings(root, "guardrails");
   const failure = guardrailsFailurePolicy();
 
-  const invokeGuardrailsApi = async (signal: AbortSignal): Promise<RunCanariesResponse | JudgeCanariesResponse> => {
+  const invokeGuardrailsApi = async (signal: AbortSignal): Promise<GuardrailsResponse> => {
     const nonce = randomUUID();
     const endpoint = mode === "judge" ? JUDGE_MODEL_CANARIES_PATH : RUN_MODEL_CANARIES_PATH;
     const payload = mode === "judge"
@@ -181,6 +146,10 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
       config_root: "config",
       state_root: relative(root, scratchState).replaceAll("\\", "/"),
       read_state_roots: readStateRoots,
+      ...(reportExchanges ? { summary_scope: {
+        run_id: runId, attempt, git_sha: gitSha,
+        ...(mode === "judge" && incomingStateRoot ? { handoff_root: incomingStateRoot } : {}),
+      } } : {}),
     });
     return superviseApiTask({
       root,
@@ -237,8 +206,13 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
         if (response.status !== 200) {
           throw failure.create("GUARDRAILS_RUN_FAILED", `Guardrails API returned HTTP ${response.status}`);
         }
-        const body: unknown = await response.json();
-        return mode === "judge" ? JudgeCanariesResponseSchema.parse(body) : body as RunCanariesResponse;
+        const { exchanges, ...body } = SummaryResponseSchema.parse(await response.json());
+        if ((exchanges !== undefined) !== reportExchanges) {
+          throw failure.create("GUARDRAILS_SUMMARY_SCOPE_MISMATCH", "Guardrails response did not match the summary scope");
+        }
+        return mode === "judge"
+          ? { mode, result: JudgeCanariesResponseSchema.parse(body), exchanges }
+          : { mode, result: body as RunCanariesResponse, exchanges };
       },
     });
   };
@@ -254,12 +228,26 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
     executeTask: invokeGuardrailsApi,
   });
 
-  const apiResult = telemetry.result;
-  if (apiResult !== undefined) {
-    if (mode === "judge") {
-      await appendJudgeSummary(apiResult as JudgeCanariesResponse);
-    } else {
-      await appendRunSummary(apiResult as RunCanariesResponse);
+  const response = telemetry.result;
+  const apiResult = response?.result;
+  if (response !== undefined && summaryPath) {
+    const { exchanges } = response;
+    const summary = response.mode === "judge"
+      ? renderJudgeSummary(response.result, exchanges)
+      : renderRunSummary(response.result, exchanges);
+    await appendFile(summaryPath, summary, "utf8");
+    for (const exchange of exchanges ?? []) {
+      const event = createCloudEvent({
+        source: "/services/model-guardrails",
+        type: "model_guardrails.canary_exchange",
+        context,
+        data: { run_id: runId, attempt, mode, exchange },
+        parseData: value => CanaryExchangeEventDataSchema.parse(value),
+      });
+      // Keep legacy Actions workflow commands inert inside the JSON line.
+      const line = `${JSON.stringify(event).replaceAll("#", "\\u0023")}\n`;
+      process.stderr.write(line);
+      await appendFile(join(directory, serverLogFilename("guardrails", run)), line, "utf8");
     }
   }
 

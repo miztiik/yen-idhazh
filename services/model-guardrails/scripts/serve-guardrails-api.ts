@@ -6,6 +6,7 @@ import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { runHttpChild } from "@idhazh/serve-pipeline-apis/child";
 import type { HttpChildFailure, HttpChildFailurePolicy } from "@idhazh/serve-pipeline-apis/child-failure";
 import { createGuardrailsApp } from "../src/create-guardrails-app";
+import { CanarySummaryScopeSchema } from "../src/declare-canary-exchange";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { PreparedJudgeStartupSchema } from "../src/declare-prepared-judge-contracts";
 import { prepareCanaryJudge } from "../src/judge-prepared-canary-shard";
@@ -21,6 +22,7 @@ export const GuardrailsStartupSchema = z.union([z.strictObject({
   config_root: PrivatePathSchema.default("config"),
   state_root: PrivatePathSchema.default("state"),
   read_state_roots: z.array(PrivatePathSchema).min(1).optional(),
+  summary_scope: CanarySummaryScopeSchema.optional(),
 }), z.strictObject({
   ...CommonGuardrailsStartup,
   prepared: PreparedJudgeStartupSchema,
@@ -97,6 +99,14 @@ export function runGuardrailsApiServer() {
               config, stateRoot: resolve(root, startup.state_root),
               ...(startup.read_state_roots === undefined ? {} : {
                 readStateRoots: startup.read_state_roots.map(rel => resolve(root, rel)),
+              }),
+              ...(!startup.summary_scope ? {} : {
+                summaryScope: {
+                  ...startup.summary_scope,
+                  ...(startup.summary_scope.handoff_root === undefined ? {} : {
+                    handoff_root: resolve(root, startup.summary_scope.handoff_root),
+                  }),
+                },
               }),
               judgeDiagnostics: {
                 heartbeatMs: await readJudgeHeartbeatMs(config.configRoot),
