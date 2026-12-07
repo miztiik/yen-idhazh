@@ -30,14 +30,14 @@ export async function collectOnSeparateOrigin(input: {
   git(root, "remote", "set-url", "origin", isolated);
   try {
     await writeFile(configPath, JSON.stringify(config));
-    // Only downloaded artifacts and owned machine openings are inputs to collection.
-    for (const path of [run, join(council, "trials", run_id, String(attempt)), join(council, "publication"),
-      join(council, "outgoing", "collector")]) await rm(path, { force: true, recursive: true });
+    // Re-import downloaded work into a clean invocation, including its canonical events.
+    for (const path of [run, join(council, "trials", run_id, String(attempt)), join(council, "events"),
+      join(council, "publication"), join(council, "outgoing", "collector")]) await rm(path, { force: true, recursive: true });
     const collector = ["bun", "run", "--no-install", join(ROOT, "tools", "council-caller", "src", "collect-council-results.ts")];
     const args = input.machine ? [
       "bun", "run", "--no-install", join(ROOT, "tools", "council-caller", "src", "run-council-machine-task.ts"), "run", "--", ...collector,
     ] : collector;
-    const result = command(root, { ...env, COUNCIL_EVENT_FILE: collectorEventFile }, args, expected);
+    command(root, { ...env, COUNCIL_EVENT_FILE: collectorEventFile }, args, expected);
     const revision = git(root, "--git-dir", isolated, "rev-parse", "main");
     const paths = git(root, "--git-dir", isolated, "diff", "--name-only", git_sha, revision).split(/\r?\n/).filter(Boolean);
     const remoteBytes = (path: string) => command(root, env,
@@ -48,7 +48,7 @@ export async function collectOnSeparateOrigin(input: {
     }
     const events = readCouncilEvents(await readFile(join(root, collectorEventFile)), run_id);
     expect(events.at(-1)).toMatchObject({ event: "program-finished", program: "publish", code: expected });
-    return { revision, paths, events, remoteBytes, result };
+    return { revision, paths, events, remoteBytes };
   } finally {
     git(root, "remote", "set-url", "origin", origin);
     await writeFile(configPath, configBytes);
