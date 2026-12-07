@@ -28,7 +28,7 @@ from idhazh.contracts.pages_publication import PagesPublicationRow
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
-from idhazh.contracts.story_grouping_row import StoryGroupingRow
+from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.story_similarity_diagnostics import (
     JudgeProbabilityEvidence,
     JudgeProbabilityStatus,
@@ -73,7 +73,7 @@ EXPECTED_NAMES: Final = {
     "model": (
         "modelThroughputQuery", "itemCostQuery", "callEndingQuery", "faithfulnessQuery",
         "scoreCostQuery",
-        "summaryLengthQuery", "summaryInputQuery", "articleInputCutsQuery", "storyGroupingQuery",
+        "summaryLengthQuery", "summaryInputQuery", "articleInputCutsQuery", "storyClustersQuery",
         "selectionRunsQuery", "selectedTopStoriesQuery",
     ),
     "machine": (
@@ -142,10 +142,9 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
         "date", "source_id", "url_key", "source_words_before_cap", "source_words",
         "summary_words", "stage", "outcome", "code",
     ),
-    "storyGroupingQuery": (
+    "storyClustersQuery": (
         "date", "items_published", "items_grouping_eligible", "items_folded", "groups_with_folds",
-        "largest_group_size", "algorithm", "algorithm_version", "grouping_config_sha256",
-        "title_vector_status",
+        "largest_group_size", "recipe_sha256",
     ),
     "selectionRunsQuery": (
         "date", "run_id", "digest_revision", "selection_mode", "algorithm", "algorithm_version",
@@ -329,7 +328,7 @@ def row_columns() -> dict[str, tuple[str, ...]]:
         "live-telemetry-runs": tuple(LiveTelemetryRunRow.model_fields),
         "harvest-corpus-runs": tuple(HarvestCorpusRun.model_fields),
         "run-shards": tuple(RunShards.model_fields),
-        "story-grouping": tuple(StoryGroupingRow.model_fields),
+        "story-clusters": tuple(StoryClustersRow.model_fields),
         "selection-runs": tuple(SelectionRunRow.model_fields),
         "selected-top-stories": tuple(SelectedTopStoryRow.model_fields),
         "item-health": (*ItemHealthRow.csv_columns(), "attempt"),

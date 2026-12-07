@@ -361,8 +361,8 @@ Table M - Cluster-stories operations
 
 All four require a private job lease and return uncached responses. The
 [cluster reference](../architecture/cluster-stories.md) owns execution and
-candidate-state boundaries. No publishing or scheduled consumer uses this API
-until the coordinated release; current Top stories and historical ledgers
+candidate-state boundaries. Publication and nightly preparation use these
+job-owned routes. The Top stories contract and historical ledger addresses
 remain unchanged.
 
 ## Upstream native-protocol exception

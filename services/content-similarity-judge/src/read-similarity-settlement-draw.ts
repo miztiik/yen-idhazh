@@ -47,6 +47,9 @@ async function readAdmittedDraw(root: string, input: SimilaritySettlementInput) 
   verifyPreparedPairProvenance(rows, cell);
   if (sampling !== undefined) {
     if (!rows.length) throw new Error("A ready merge-floor draw cannot be empty");
+    if (rows.some(row => row.scorer_model !== rows[0]!.scorer_model || row.cosine_weight !== rows[0]!.cosine_weight)) {
+      throw new Error("A merge-floor draw must carry one scoring recipe");
+    }
     verifySimilarityDrawDeal(rows, sampling, cell.shards);
   }
   return {

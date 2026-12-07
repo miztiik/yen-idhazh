@@ -171,6 +171,7 @@ def own_encoder(
     *,
     stderr: BinaryIO | int | None = None,
     python: Path | None = None,
+    deadline: float | None = None,
 ) -> Iterator[EncoderClient]:
     settings = load_settings(settings_file)
     expected = identify_encoder(load_preset(preset_file))
@@ -197,6 +198,8 @@ def own_encoder(
     )
     client = EncoderClient(lease, settings, expected)
     startup_deadline = time.monotonic() + settings.startup_timeout_ms / 1000
+    if deadline is not None:
+        startup_deadline = min(startup_deadline, deadline)
     body_failure: BaseException | None = None
     try:
         while True:

@@ -74,6 +74,7 @@ class LedgerName(StrEnum):
     PAGES_PUBLICATIONS = "pages-publications"
     LIVE_TELEMETRY_RUNS = "live-telemetry-runs"
     STORY_GROUPING = "story-grouping"
+    STORY_CLUSTERS = "story-clusters"
     MODEL_GUARDRAILS_CANARY_RUNS = "canary-runs"
     MODEL_GUARDRAILS_CANARY_VERDICTS = "canary-verdicts"
     TOP_STORIES_SELECTED_TOP_STORIES = "selected-top-stories"

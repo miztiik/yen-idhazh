@@ -4,6 +4,7 @@ import { SimilarityPairRowSchema, type SimilarityPairRow } from "./declare-simil
 import { DrawAttemptSchema, UtcDay, type DrawAttempt } from "./declare-similarity-preparation";
 import type { SimilarityInputDays, SimilaritySettlementReader } from "./declare-similarity-settlement";
 import { readStoredThreshold } from "./declare-similarity-threshold-row";
+import { sameScoreRecipe } from "./identify-similarity-score";
 import { maxEvidenceDays, type ReviewJudgeKnobs } from "./read-similarity-preparation-settings";
 import { evidenceDays, lookbackDays } from "./select-threshold-evidence";
 
@@ -28,10 +29,12 @@ export function similarityInputDays(date: string, config: ReviewJudgeKnobs): Sim
 }
 
 type Input = Awaited<ReturnType<SimilaritySettlementReader>>;
-function typedRows<T>(source: Input, dates: readonly string[], ledger: string, parse: (value: Record<string, unknown>, key: DrawAttempt) => T) {
+function typedRows<T>(source: Input, dates: readonly string[], ledger: string,
+  parse: (value: Record<string, unknown>, key: DrawAttempt) => T, scorer?: string) {
   let complete = source.complete;
   const named = new Set(dates), rows: Stored<T>[] = [];
   for (const { date, run_id, attempt, row } of source.rows) {
+    if (scorer !== undefined && !sameScoreRecipe(scorer, row.scorer_model)) continue;
     try {
       const key = DrawAttemptSchema.parse({ date, run_id, attempt });
       if (!named.has(key.date)) throw new Error("Similarity reader returned an undeclared day");
@@ -60,7 +63,7 @@ function currentRaw(prior: readonly Stored<SimilarityPairRow>[], current: DrawAt
 }
 
 export async function readReviewHistory(reader: SimilaritySettlementReader, current: DrawAttempt, config: ReviewJudgeKnobs,
-  filed: readonly SimilarityPairRow[] | null, modern: boolean) {
+  filed: readonly SimilarityPairRow[] | null, modern: boolean, scorer?: string) {
   const { date } = current;
   const days = reviewDays(date, config);
   const historyDays = modern ? days.thresholdInputs : days.history;
@@ -70,11 +73,11 @@ export async function readReviewHistory(reader: SimilaritySettlementReader, curr
     reader(PAIR_LEDGER, [date], { rawOnly: true }), reader(THRESHOLD_LEDGER, historyDays),
     modern ? reader(THRESHOLD_LEDGER, [date], { rawOnly: true }) : Promise.resolve({ rows: [], complete: true }),
   ]);
-  const pairs = typedRows(pairInput, priorDays, PAIR_LEDGER, parsePair);
-  const packed = typedRows(packedInput, [date], PAIR_LEDGER, parsePair);
-  const raw = typedRows(rawInput, [date], PAIR_LEDGER, parsePair);
-  const thresholds = typedRows(thresholdInput, historyDays, THRESHOLD_LEDGER, readStoredThreshold);
-  const retry = typedRows(retryInput, [date], THRESHOLD_LEDGER, readStoredThreshold);
+  const pairs = typedRows(pairInput, priorDays, PAIR_LEDGER, parsePair, scorer);
+  const packed = typedRows(packedInput, [date], PAIR_LEDGER, parsePair, scorer);
+  const raw = typedRows(rawInput, [date], PAIR_LEDGER, parsePair, scorer);
+  const thresholds = typedRows(thresholdInput, historyDays, THRESHOLD_LEDGER, readStoredThreshold, scorer);
+  const retry = typedRows(retryInput, [date], THRESHOLD_LEDGER, readStoredThreshold, scorer);
   const rawAfterSave = currentRaw(raw.rows, current, filed);
   let saved = thresholds.rows;
   if (retry.rows.length) {
@@ -99,11 +102,11 @@ export async function readReviewHistory(reader: SimilaritySettlementReader, curr
 }
 export type ReviewHistory = Awaited<ReturnType<typeof readReviewHistory>>;
 
-export async function readExactPairAttempts(reader: SimilaritySettlementReader, attempts: readonly DrawAttempt[]) {
+export async function readExactPairAttempts(reader: SimilaritySettlementReader, attempts: readonly DrawAttempt[], scorer: string) {
   const dates = [...new Set(attempts.map(key => key.date))].sort();
-  return typedRows(await reader(PAIR_LEDGER, dates, { exactAttempts: attempts }), dates, PAIR_LEDGER, parsePair);
+  return typedRows(await reader(PAIR_LEDGER, dates, { exactAttempts: attempts }), dates, PAIR_LEDGER, parsePair, scorer);
 }
-export async function readExactThresholdAttempt(reader: SimilaritySettlementReader, key: DrawAttempt) {
+export async function readExactThresholdAttempt(reader: SimilaritySettlementReader, key: DrawAttempt, scorer: string) {
   return typedRows(await reader(THRESHOLD_LEDGER, [key.date], { exactAttempts: [key] }),
-    [key.date], THRESHOLD_LEDGER, readStoredThreshold);
+    [key.date], THRESHOLD_LEDGER, readStoredThreshold, scorer);
 }

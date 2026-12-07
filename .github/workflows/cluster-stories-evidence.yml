@@ -1,0 +1,34 @@
+name: Cluster stories evidence
+
+on:
+  pull_request:
+    types: [opened]
+    paths:
+      - .github/workflows/cluster-stories-evidence.yml
+      - services/cluster-stories/scripts/qualify_digest_window.py
+      - config/cluster-stories/settings.json
+      - config/cluster-stories/presets/*.json
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: ./.github/actions/prepare-story-services
+        id: story_services
+      - name: Check the fixed digest window without publication
+        env:
+          STORY_ASSETS: ${{ steps.story_services.outputs.assets }}
+        run: >-
+          uv run --project services/cluster-stories --no-sync
+          python services/cluster-stories/scripts/qualify_digest_window.py --assets "$STORY_ASSETS"

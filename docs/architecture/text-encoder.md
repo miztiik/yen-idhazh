@@ -45,6 +45,10 @@ validation. An excessive text count refuses the request. Empty text and an
 individual character-limit violation yield a typed skip at that position.
 For every remaining position, the native tokenizer counts the configured
 prefix and its special tokens with padding and truncation disabled.
+The pinned text-only model supports 8,192 tokens including that overhead,
+up from the previous preset's 2,048-token cap. Each fitting text is one
+complete forward. The cluster caller splits requests by their worst-case
+token work and actual serialized size, never by breaking a text into pieces.
 Text over the preset's cap yields `TOKEN_LIMIT`; text exceeding the remaining
 request work budget yields `WORK_LIMIT`. Neither is shortened to fit.
 

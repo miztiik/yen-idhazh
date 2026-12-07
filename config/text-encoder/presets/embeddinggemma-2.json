@@ -1,6 +1,6 @@
 {
   "version": "2026-12-06",
-  "changelog": [{"version": "2026-12-06", "change": "Pin the text-only contender without enabling live callers."}],
+  "changelog": [{"version": "2026-12-06", "change": "Pin the text-only encoder at its documented complete context."}],
   "model_id": "google/embeddinggemma-2",
   "revision": "914f7f89142e33e77833254d9c9b90c3cef7303b",
   "runtime": "sentence-transformers",
@@ -11,7 +11,7 @@
   },
   "prefix": "task: sentence similarity | query: ",
   "dimensions": 768,
-  "max_tokens": 2048,
+  "max_tokens": 8192,
   "threads": 4,
   "assets": [
     {"path": "1_Pooling/config.json", "bytes": 90, "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"},

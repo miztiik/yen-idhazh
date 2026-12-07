@@ -12,6 +12,7 @@ from __future__ import annotations
 import types
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from enum import IntEnum, StrEnum
 from typing import Annotated, Any, Literal, Union, get_args, get_origin
 from uuid import UUID
@@ -190,7 +191,7 @@ def logical_type_of(
         )
 
     if isinstance(bare, type):
-        if issubclass(bare, UUID):
+        if issubclass(bare, (UUID, datetime)):
             return LogicalType(kind="scalar", scalar="string")
         if bare in _PLAIN:
             return LogicalType(

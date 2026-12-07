@@ -15,9 +15,9 @@ export function modelSlice(query: PanelQuery, range: Range) {
 		case 'summaryLengthQuery': return sliceOnce(queries.summaryLengthQuery, range);
 		case 'summaryInputQuery': return sliceOnce(queries.summaryInputQuery, range);
 		case 'articleInputCutsQuery': return sliceOnce(queries.articleInputCutsQuery, range);
-		case 'storyGroupingQuery': return sliceOnce(queries.storyGroupingQuery, range).then((answer): SliceResult => {
+		case 'storyClustersQuery': return sliceOnce(queries.storyClustersQuery, range).then((answer): SliceResult => {
 			if (answer.state !== 'ok' || groupingReadings(answer.rows) !== null) return answer;
-			console.warn('[ledger] story-grouping contains invalid or repeated observations for the requested UTC period.');
+			console.warn('[ledger] story-clusters contains invalid or repeated observations for the requested UTC period.');
 			return { state: 'unreachable', rows: [], at: range.from, fault: null };
 		});
 		case 'selectionRunsQuery': return sliceOnce(queries.selectionRunsQuery, range).then((answer): SliceResult => {

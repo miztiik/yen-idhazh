@@ -108,8 +108,12 @@ class ClusterClient:
             )
         )
 
-    def cluster(self, request: ClusterStoriesRequest) -> ClusterStoriesResult:
-        result = ClusterStoriesResult.model_validate_json(self.read(CLUSTER_PATH, request))
+    def cluster(
+        self, request: ClusterStoriesRequest, *, timeout_ms: float | None = None
+    ) -> ClusterStoriesResult:
+        result = ClusterStoriesResult.model_validate_json(
+            self.read(CLUSTER_PATH, request, timeout_ms=timeout_ms)
+        )
         if (
             result.recipe != self.expected
             or result.candidate.accepted_base != request.uuid.accepted_base
@@ -141,10 +145,18 @@ def own_cluster(
     *,
     stderr: BinaryIO | int | None = None,
     python: Path | None = None,
+    deadline: float | None = None,
 ) -> Iterator[ClusterClient]:
     settings = load_settings(settings_file)
     expected = identify_recipe(root, load_recipe(root, settings))
-    health = EncoderHealth.model_validate_json(encoder.read(ENCODER_HEALTH_PATH))
+    probe_ms = float(encoder.settings.request_timeout_ms)
+    if deadline is not None:
+        probe_ms = min(probe_ms, (deadline - time.monotonic()) * 1000)
+    if probe_ms <= 0:
+        raise TimeoutError("No time remains to verify ownership of the encoder")
+    health = EncoderHealth.model_validate_json(
+        encoder.read(ENCODER_HEALTH_PATH, timeout_ms=probe_ms)
+    )
     if health.encoder != expected.encoder or health.status != "ready":
         raise ClusterOwnershipError("Cluster requires the selected ready encoder")
     lease = secrets.token_hex(settings.lease_bytes)
@@ -168,13 +180,15 @@ def own_cluster(
         stderr=stderr,
     )
     client = ClusterClient(lease, settings, expected)
-    deadline = time.monotonic() + settings.startup_timeout_ms / 1000
+    startup_deadline = time.monotonic() + settings.startup_timeout_ms / 1000
+    if deadline is not None:
+        startup_deadline = min(startup_deadline, deadline)
     failure: BaseException | None = None
     try:
         while True:
             if child.poll() is not None:
                 raise ClusterOwnershipError("Cluster child exited before readiness")
-            remaining = (deadline - time.monotonic()) * 1000
+            remaining = (startup_deadline - time.monotonic()) * 1000
             if remaining <= 0:
                 raise ClusterOwnershipError("Cluster startup exceeded its bound")
             try:
@@ -225,6 +239,7 @@ def own_services(
     *,
     stderr: BinaryIO | int | None = None,
     python: Path | None = None,
+    deadline: float | None = None,
 ) -> Iterator[ClusterClient]:
     settings = load_settings(settings_file)
     recipe = load_recipe(root, settings)
@@ -235,7 +250,10 @@ def own_services(
             assets,
             stderr=stderr,
             python=python,
+            deadline=deadline,
         ) as encoder,
-        own_cluster(root, settings_file, encoder, stderr=stderr, python=python) as client,
+        own_cluster(
+            root, settings_file, encoder, stderr=stderr, python=python, deadline=deadline
+        ) as client,
     ):
         yield client

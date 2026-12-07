@@ -21,7 +21,9 @@ type Tenant = {
   width: number;
   worker: CouncilWorker;
   schedule: (request: ScheduleRequest) => Promise<string[]>;
-  prepare: (input: { cell: CouncilCell; trial: boolean }) => Promise<PreparedUnit>;
+  prepare: (input: { cell: CouncilCell; trial: boolean; signal: AbortSignal; encoderAssets?: string }) => Promise<PreparedUnit>;
+  closePreparation?: () => Promise<void>;
+  checkPlanningFit?: (dates: number, minutes: number) => void;
   paths: string[];
 };
 const VenueLedgers = ["council-run-records", "host-fingerprint"];
@@ -103,10 +105,20 @@ export async function loadCouncilTenants(input: {
       hosts.push({ ...judge, name, worker, width: Math.min(roster.shards, judge.shards), paths });
     } else {
       const paths = admittedPaths(["pair-verdicts", "threshold-history"], trial);
-      const { loadSimilarityPreparation } = await import("@idhazh/content-similarity-judge/preparation");
-      const judge = await loadSimilarityPreparation(root, configRoot, readLedger);
+      const { loadSimilarityPreparation, openClusterDraw, readClusterDrawPlan, requireClusterPlanningFit } =
+        await import("@idhazh/content-similarity-judge/preparation");
+      const plan = await readClusterDrawPlan(configRoot);
+      const judge = await loadSimilarityPreparation(root, configRoot, readLedger, plan.pairBudget);
       judge.checkFit(roster.shards, roster.shardSeconds);
-      hosts.push({ ...judge, name, worker, width: roster.shards, paths });
+      let bridge: ReturnType<typeof openClusterDraw> | undefined;
+      hosts.push({
+        ...judge, name, worker, width: roster.shards, paths,
+        prepare: input => judge.prepare({
+          ...input, connect: () => (bridge ??= openClusterDraw(root, input.encoderAssets ?? "", plan, input.signal)).connection(),
+        }),
+        closePreparation: async () => { await bridge?.close(); },
+        checkPlanningFit: (dates, minutes) => requireClusterPlanningFit(plan, dates, minutes),
+      });
     }
   }
   const active = names.some(name => roster.declaration(name).lifecycle_status === "active");

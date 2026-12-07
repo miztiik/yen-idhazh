@@ -3,7 +3,7 @@
   "version": "2026.12.07",
   "private": true,
   "type": "module",
-  "description": "Prepare Content Similarity draws from published vectors and score admitted shards using the owned native model. Hono and Zod host the local API; CSV packages preserve the collector format.",
+  "description": "Prepare Council draws from the job-owned cluster service and judge admitted shards using the owned native model. CSV packages preserve the collector format.",
   "exports": {
     "./app": "./src/create-similarity-judge-app.ts",
     "./paths": "./src/api-paths.ts",

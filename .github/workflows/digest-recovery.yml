@@ -47,12 +47,15 @@ jobs:
         run: |
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd services/top-stories
+      - uses: ./.github/actions/prepare-story-services
+        id: story_services
       - name: Recover assembly through the normal publication checks
         id: recover
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.source_run }}
           CHECK_ONLY: ${{ inputs.check_only }}
+          STORY_ASSETS: ${{ steps.story_services.outputs.assets }}
         run: |
           set -euo pipefail
           MODE=()
@@ -61,7 +64,9 @@ jobs:
           fi
           bun run --no-install services/top-stories/src/run-top-stories-task.ts \
             "${{ github.run_id }}" "${{ github.run_attempt }}" -- \
-            python backend/utilities/digest_recover.py "$SOURCE_RUN" "${MODE[@]}"
+            uv run --project services/cluster-stories --no-sync \
+            python -m cluster_stories.run_digest_task --assets "$STORY_ASSETS" \
+            recover "$SOURCE_RUN" "${MODE[@]}"
       - name: Retain recovery evidence
         if: always()
         uses: actions/upload-artifact@v7

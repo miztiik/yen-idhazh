@@ -500,6 +500,7 @@ def test_the_claimed_roots_differ_from_the_base_only_by_the_names_given() -> Non
         "pages-publications",
         "live-telemetry-runs",
         "story-grouping",
+        "story-clusters",
         "model-guardrails",
         "top-stories",
         "compact",

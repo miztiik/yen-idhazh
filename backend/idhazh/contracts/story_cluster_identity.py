@@ -1,4 +1,4 @@
-"""Which accepted evidence and candidate UUID changes may cross the reducer boundary?"""
+"""Which UUID evidence may cross the cluster, Assembly and ledger boundaries?"""
 
 from datetime import UTC, datetime
 from typing import Annotated, Final, Literal, Self

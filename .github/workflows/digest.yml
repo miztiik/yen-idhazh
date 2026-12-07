@@ -718,10 +718,16 @@ jobs:
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd services/top-stories
 
+      - uses: ./.github/actions/prepare-story-services
+        id: story_services
+
       - name: Assemble and publish
+        env:
+          STORY_ASSETS: ${{ steps.story_services.outputs.assets }}
         run: |
           set -euo pipefail
-          TASK=(python backend/utilities/digest_publish.py run assemble \
+          TASK=(uv run --project services/cluster-stories --no-sync \
+            python -m cluster_stories.run_digest_task --assets "$STORY_ASSETS" assemble \
             --date "${{ needs.plan.outputs.date }}" \
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
@@ -766,10 +772,12 @@ jobs:
         id: commit_day
         env:
           COMMIT_MESSAGE: "digest: ${{ needs.plan.outputs.date }}"
+          STORY_ASSETS: ${{ steps.story_services.outputs.assets }}
         run: >-
           bun run --no-install services/top-stories/src/run-top-stories-task.ts
           "${{ github.run_id }}" "${{ github.run_attempt }}" --
-          python backend/utilities/digest_publish.py assemble
+          uv run --project services/cluster-stories --no-sync
+          python -m cluster_stories.run_digest_task --assets "$STORY_ASSETS" publish
           --date "${{ needs.plan.outputs.date }}"
           --execution "${{ github.run_id }}" --commit "${{ github.sha }}"
 

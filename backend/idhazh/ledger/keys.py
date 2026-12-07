@@ -38,6 +38,7 @@ from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.seen import PublishedRow, SeenRow
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
+from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.task_performance import TaskPerformanceRow
 from idhazh.contracts.visual_prune import VisualPruneRow
@@ -362,6 +363,7 @@ _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
         LIVE_TELEMETRY_RUNS_KEY, LiveTelemetryRunRow
     ),
     LedgerName.STORY_GROUPING: _DoorShape(STORY_GROUPING_KEY, StoryGroupingRow),
+    LedgerName.STORY_CLUSTERS: _DoorShape(("date",), StoryClustersRow),
     LedgerName.TOP_STORIES_SELECTED_TOP_STORIES: _DoorShape(
         SELECTED_TOP_STORIES_KEY, SelectedTopStoryRow
     ),

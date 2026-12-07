@@ -127,6 +127,33 @@ This rule concerns committed row storage. Scratch CSV passed between jobs of one
 
 **The local faithfulness label file is not a registered ledger.** `evals/labels.py` and `utilities/label_queue.py` can append to `state/labels.csv`, but no instance is committed. [Its retention rule](../../concepts/adaptive-pruning.md) keeps it forever. Before registering or committing it, obtain a retention decision: a new door ledger's yearly expiry would shorten that rule, and the no-CSV test refuses a committed CSV instance.
 
+### Cluster observations
+
+`story-clusters` binds the grouping counts and accepted UUID state to the exact
+digest, recipe, Assembly commit, accepted base and source run. The raw file's
+writer identity links the typed publication receipt to Task Performance when
+that reading is available. The completed count covers distinct articles in
+this digest whose full representation completed, not title passes or earlier
+articles in the request window.
+
+The ledger opts in to the Data explorer for UUID lifecycle evidence. `active`
+contains SHA-256 keys of already published canonical article addresses, not
+URLs, article text, vectors or article source metadata. `lifecycle` contains
+only UUIDs, states and UTC clocks, including the survivor of a merge.
+Assembly reads `active` for matching, never `lifecycle`.
+
+Assembly reads named dates from onboarding through the requested UTC day,
+bounded by the [compaction retention](../publishing/ledger-compaction.md#yearly-expiry).
+It reads late raw files beside the authoritative compact periods, not instead
+of them. Missing, unreadable or lost evidence refuses the read. Each day keeps
+its highest accepted revision, not the highest workflow attempt. That row
+carries forward same-day terminal entries, even when a merge's survivor later
+expires. Ordinary packing preserves the row; manual range pruning is refused
+because it would remove accepted evidence while still inside the retained window.
+
+`story-grouping` is retired, but its historical rows remain readable at their
+own paths. Its compaction stays active so raw observations are not stranded.
+
 ### Task Performance
 
 `task-performance` is an active standalone raw-and-compact family. It opts

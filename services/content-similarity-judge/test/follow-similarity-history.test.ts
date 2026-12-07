@@ -4,6 +4,7 @@ import { canonicalSimilarityJson } from "../src/canonical-similarity-json";
 import type { CouncilLedgerRead, JudgeMeaning } from "../src/declare-similarity-history";
 import { DrawSamplingSchema } from "../src/declare-similarity-preparation";
 import { followSimilarityHistory, similarityFeedback } from "../src/follow-similarity-history";
+import { recipeScorer } from "../src/identify-similarity-score";
 import { shaText } from "../src/similarity-digests";
 import { similaritySamplingBytes } from "../src/write-similarity-preparation-bytes";
 
@@ -17,6 +18,7 @@ test("a prior held interval steers only with complete and comparable evidence", 
       { bucket: "middle_coarse", low: 0.76, high: 0.79 }, interval, { bucket: "fully_similar", low: 0.91, high: 1 },
     ],
   });
+
   const current = { ...source, date: "2026-12-06", run_id: "2026-12-07-10", attempt: 1 };
   const tuning = { lower_start: 0.7, upper_start: 0.93, lower_share_level: 0.25, upper_share_level: 0.9 };
   const meaning: JudgeMeaning = {
@@ -48,4 +50,25 @@ test("a prior held interval steers only with complete and comparable evidence", 
   expect(await similarityFeedback({ ...history, complete: false }, current, tuning, async () => meaning)).toBeUndefined();
   expect(await similarityFeedback(history, current, tuning, async () => ({ ...meaning, grammar_digest: shaText("revised") })))
     .toBeUndefined();
+});
+
+test("a newer old-scale threshold and another preset cannot seed a cluster draw", async () => {
+  const encoder = {
+    model_id: "google/embeddinggemma-2", revision: "b".repeat(40), preset_sha256: "c".repeat(64),
+    runtime: "sentence-transformers", dimensions: 768, max_tokens: 2048,
+  } as const;
+  const recipe = { recipe_sha256: "a".repeat(64), encoder };
+  const scorer = recipeScorer(recipe);
+  const record = (date: string, scorer_model: string, lower_threshold_after: number) => ({
+    date, run_id: `${date}-1`, attempt: 1,
+    row: { date, run_id: `${date}-1`, scorer_model, version: "2026-11-30", lower_threshold_after, upper_threshold_after: 0.94 },
+  });
+  const compatible = record("2026-12-03", scorer, 0.71);
+  const foreign = [
+    record("2026-12-04", "all-minilm-l6-v2-quantized", 0.62),
+    record("2026-12-05", recipeScorer({ ...recipe, encoder: { ...encoder, preset_sha256: "d".repeat(64) } }), 0.65),
+  ];
+  const read = (rows: ReturnType<typeof record>[]): CouncilLedgerRead => async () => ({ rows, complete: true });
+  expect((await followSimilarityHistory(read(foreign), "2026-12-06", 3, scorer)).latest).toBeUndefined();
+  expect((await followSimilarityHistory(read([compatible, ...foreign]), "2026-12-06", 3, scorer)).latest?.lower).toBe(0.71);
 });

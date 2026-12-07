@@ -21,6 +21,7 @@ from idhazh import completed_writes, config, run_context
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.run_plan import RunPlan
+from idhazh.similarity.assemble_story_clusters import StoryClustering
 from idhazh.stages.assemble import stage_assemble
 from utilities import digest_publish, publication_evidence
 from utilities.digest_recovery_download import SourceRun, download
@@ -54,10 +55,18 @@ def assemble_outputs(
     source: SourceRun,
     identity: WriterIdentity,
     settings: config.Settings,
+    story_service: StoryClustering | None = None,
+    check_only: bool = False,
 ) -> None:
     """Keep content provenance on its source run; identify new writes as recovery execution."""
     with completed_writes.collect() as writes:
         try:
+            clustering = (
+                digest_publish.clustering_for(
+                    repo, plan.date, settings, story_service, publish=not check_only,
+                )
+                if story_service is not None else None
+            )
             stage_assemble(
                 plan,
                 settings=settings,
@@ -65,6 +74,7 @@ def assemble_outputs(
                 runner="ubuntu-latest" if os.environ.get("GITHUB_ACTIONS") == "true" else "local",
                 writer_identity=identity,
                 reuse_fragment=True,
+                clustering=clustering,
             )
         finally:
             publication_evidence.save(repo, identity, "assemble", writes)
@@ -105,6 +115,8 @@ def publish_outputs(
     *,
     source: SourceRun,
     identity: WriterIdentity,
+    story_service: StoryClustering | None = None,
+    settings: config.Settings | None = None,
 ) -> PublicationResult:
     """Add independent, exact original-plan import authority to the normal assemble request."""
     request = digest_publish.request_for(
@@ -113,6 +125,8 @@ def publish_outputs(
         date=checked.date,
         source_plan=restored.plan,
         source_commit=source.head_sha,
+        story_service=story_service,
+        settings=settings,
     )
     original_plan = plan_import(
         repo,
@@ -130,7 +144,10 @@ def publish_outputs(
     return digest_publish.deliver(repo, request)
 
 
-def main(argv: list[str] | None = None, *, fetch: FetchSourceRun = download) -> int:
+def main(
+    argv: list[str] | None = None, *, fetch: FetchSourceRun = download,
+    story_service: StoryClustering | None = None,
+) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source_run", help="Completed Content refresh run ID; latest attempt only")
     parser.add_argument("--execution", default=os.environ.get("GITHUB_RUN_ID"), required=False)
@@ -190,7 +207,10 @@ def main(argv: list[str] | None = None, *, fetch: FetchSourceRun = download) -> 
         )
         print(identity.model_dump_json())
         settings = config.load()
-        assemble_outputs(repo, plan, source=source, identity=identity, settings=settings)
+        assemble_outputs(
+            repo, plan, source=source, identity=identity, settings=settings,
+            story_service=story_service, check_only=args.check_only,
+        )
         checked = check_outputs(repo, plan.date)
         if args.check_only:
             return 0
@@ -200,6 +220,8 @@ def main(argv: list[str] | None = None, *, fetch: FetchSourceRun = download) -> 
             checked,
             source=source,
             identity=identity,
+            story_service=story_service,
+            settings=settings,
         )
         if result.exit_code:
             return result.exit_code

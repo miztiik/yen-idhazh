@@ -61,6 +61,7 @@ Every day, month and year here is a UTC one (CLAUDE.md section 2).
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from collections.abc import Collection
 from dataclasses import dataclass
@@ -69,7 +70,7 @@ from pathlib import Path
 from typing import Final
 
 from idhazh.contracts.base import LedgerContract, StalePayloadError
-from idhazh.contracts.file_envelope import Format, Period
+from idhazh.contracts.file_envelope import Format, Period, Tier
 from idhazh.contracts.ledger_fault import LedgerFault
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, EntryState
 from idhazh.contracts.ledger_name import LedgerName
@@ -77,6 +78,7 @@ from idhazh.ledger import keys, paths, raw_files
 from idhazh.ledger.persist import (
     LedgerStoredRow,
     load_stored,
+    read_registered_envelope,
     rows_for_model,
 )
 
@@ -466,6 +468,8 @@ def _stored_or_skipped[C: LedgerContract](
     try:
         return list(load_stored([path], model=model))
     except ValueError as refusal:
+        if ledger is LedgerName.STORY_CLUSTERS:
+            raise
         if read_status is not None:
             read_status.complete = False
         logger.warning(
@@ -503,6 +507,40 @@ def _compact_rows[C: LedgerContract](
     return _stored_or_skipped(
         state_dir, found, ledger=ledger, model=model, read_status=read_status
     )
+
+
+def _accepted_compact_rows[C: LedgerContract](
+    state_dir: Path, period: Period, entry: CompactEntry, *,
+    model: type[C], registry: paths.DoorRegistry | None,
+) -> list[LedgerStoredRow]:
+    """Validate the indexed cluster file before it can supply accepted state."""
+    which = LedgerName.STORY_CLUSTERS
+    candidates = [
+        path
+        for fmt in Format
+        if (path := paths.compact_path(
+            state_dir, which, period, entry.covers, fmt=fmt, registry=registry
+        )).exists()
+    ]
+    if len(candidates) != int(entry.names_file):
+        raise ValueError(f"{which.value} {entry.covers}: compact files disagree with the index")
+    if not candidates:
+        return []
+    (path,) = candidates
+    envelope = read_registered_envelope(path, ledger=which)
+    if (envelope.ledger, envelope.tier, envelope.period, envelope.covers) != (
+        which, Tier.COMPACT, period, entry.covers
+    ):
+        raise ValueError(f"{path.name}: cluster observation is outside its indexed period")
+    if path.stat().st_size != entry.bytes or (
+        entry.file_sha256 is not None
+        and hashlib.sha256(path.read_bytes()).hexdigest() != entry.file_sha256
+    ):
+        raise ValueError(f"{path.name}: cluster compact bytes disagree with the index")
+    rows = list(load_stored([path], model=model))
+    if len(rows) != entry.rows or len({held.day for held in rows}) != entry.rows:
+        raise ValueError(f"{path.name}: cluster compact rows disagree with the index")
+    return rows
 
 
 def load_days[C: LedgerContract](
@@ -547,6 +585,10 @@ def load_stored_days[C: LedgerContract](
     days are kept under each.
     `load_ledger_rows` settles once across every day and keeps the first.
     `packed_only` keeps the same published evidence as a compact-data reader.
+
+    Story-clusters is acceptance evidence: a lost or unreadable input is
+    refused, and the authoritative compact file is settled with all late raw
+    files of its day.
     """
     if paths.is_planner_ledger(ledger):
         raise ValueError(f"{ledger.value} history is read by the TypeScript planner")
@@ -558,45 +600,81 @@ def load_stored_days[C: LedgerContract](
                 f"idhazh/ledger/keys.py, and this read asked for {model.__name__}"
             )
         key = keys.door_key(ledger)
+    wanted = sorted(set(days))
+    accepted = ledger is LedgerName.STORY_CLUSTERS
+    if accepted and not wanted:
+        return []
     yearly, monthly, daily = _indexes(state_dir, ledger, registry=registry)
     index_paths = [
         paths.compact_index_path(state_dir, ledger, period, registry=registry)
         for period in Period
     ]
-    if read_status is not None and any(path.is_file() for path in index_paths) and any(
+    if (read_status is not None or accepted) and any(path.exists() for path in index_paths) and any(
         index is None for index in (yearly, monthly, daily)
     ):
-        read_status.complete = False
+        if accepted:
+            raise ValueError(f"{ledger.value}: compact indexes are incomplete")
+        if read_status is not None:
+            read_status.complete = False
     years = {entry.covers: entry for entry in yearly.period_entries} if yearly else {}
     months = {entry.covers: entry for entry in monthly.period_entries} if monthly else {}
     compact_days = {entry.covers: entry for entry in daily.period_entries} if daily else {}
-    wanted = sorted(set(days))
+    firsts = (
+        ([f"{min(years)}-01-01"] if years else [])
+        + ([f"{min(months)}-01"] if months else [])
+        + ([min(compact_days)] if compact_days else [])
+    ) if accepted else []
+    edges = (
+        ([f"{max(years)}-12-31"] if years else [])
+        + ([_last_day(max(months))] if months else [])
+        + ([max(compact_days)] if compact_days else [])
+    ) if accepted else []
+    if accepted:
+        for period, known, requested in (
+            (Period.YEARLY, years, {day[:4] for day in wanted}),
+            (Period.MONTHLY, months, {day[:7] for day in wanted}),
+            (Period.DAILY, compact_days, set(wanted)),
+        ):
+            for covers in sorted(requested - known.keys()):
+                if compact_file(state_dir, ledger, period, covers, registry=registry) is not None:
+                    raise ValueError(f"{ledger.value} {covers}: compact file has no index entry")
     raw_wanted = set() if packed_only else {
         day
         for day in wanted
-        if day[:4] not in years and day[:7] not in months and day not in compact_days
+        if accepted or (day[:4] not in years and day[:7] not in months and day not in compact_days)
     }
     raw_by_day: dict[str, list[Path]] = {}
     for day in sorted(raw_wanted):
-        folder = raw_files.read_registered_day_folder(
-            state_dir, ledger, day, registry=registry
-        )
-        for path, reason in folder.unreadable:
-            if read_status is not None:
-                read_status.complete = False
-            logger.warning(
-                "skipped a raw file path=%s reason=%s",
-                paths.shown(state_dir, path),
-                reason,
+        if accepted:
+            raw_path = paths.raw_day_folder(state_dir, ledger, day, registry=registry)
+            if raw_path.exists() and not raw_path.is_dir():
+                raise ValueError(f"{ledger.value} {day}: expected a raw day folder")
+            held = raw_files.read_registered_day_files(state_dir, ledger, day, registry=registry)
+        else:
+            folder = raw_files.read_registered_day_folder(
+                state_dir, ledger, day, registry=registry
             )
-        raw_by_day[day] = [held.path for held in folder.files]
+            for path, reason in folder.unreadable:
+                if read_status is not None:
+                    read_status.complete = False
+                logger.warning(
+                    "skipped a raw file path=%s reason=%s",
+                    paths.shown(state_dir, path),
+                    reason,
+                )
+            held = folder.files
+        raw_by_day[day] = [file.path for file in held]
     period_rows: dict[tuple[Period, str], list[LedgerStoredRow]] = {}
 
     def rows_of(period: Period, entry: CompactEntry) -> list[LedgerStoredRow]:
         """One period's rows, read once however many of its days are asked; none with no file."""
         if (period, entry.covers) not in period_rows:
-            period_rows[period, entry.covers] = (
-                _compact_rows(
+            if accepted:
+                packed = _accepted_compact_rows(
+                    state_dir, period, entry, model=model, registry=registry
+                )
+            elif entry.names_file:
+                packed = _compact_rows(
                     state_dir,
                     ledger,
                     period,
@@ -605,15 +683,18 @@ def load_stored_days[C: LedgerContract](
                     registry=registry,
                     read_status=read_status,
                 )
-                if entry.names_file
-                else []
-            )
+            else:
+                packed = []
+            period_rows[period, entry.covers] = packed
         return period_rows[period, entry.covers]
 
     rows: list[LedgerStoredRow] = []
     lost: list[str] = []
     for day in wanted:
-        files: list[list[LedgerStoredRow]]
+        files = [
+            _stored_or_skipped(state_dir, path, ledger=ledger, model=model, read_status=read_status)
+            for path in raw_by_day.get(day, [])
+        ]
         if day[:4] in years:
             period, entry = Period.YEARLY, years[day[:4]]
         elif day[:7] in months:
@@ -621,19 +702,22 @@ def load_stored_days[C: LedgerContract](
         elif day in compact_days:
             period, entry = Period.DAILY, compact_days[day]
         else:
-            files = [
-                _stored_or_skipped(
-                    state_dir, path, ledger=ledger, model=model, read_status=read_status
-                )
-                for path in raw_by_day.get(day, [])
-            ]
+            if accepted and (
+                (yearly is not None and yearly.expired_through is not None
+                 and day[:4] <= yearly.expired_through)
+                or (firsts and min(firsts) <= day <= max(edges))
+            ):
+                raise ValueError(f"{ledger.value} {day}: compact coverage is incomplete")
             rows.extend(raw_files.settle_registered_rows(files, key, ledger=ledger))
             continue
-        if day in _days_lost(entry):
+        day_lost = day in _days_lost(entry)
+        if accepted and (day_lost or entry.set_aside):
+            raise ValueError(f"{ledger.value} {day}: compact evidence was lost or set aside")
+        if day_lost:
             lost.append(day)
             if read_status is not None:
                 read_status.complete = False
-        files = [[held for held in rows_of(period, entry) if held.day == day]]
+        files.insert(0, [held for held in rows_of(period, entry) if held.day == day])
         rows.extend(raw_files.settle_registered_rows(files, key, ledger=ledger))
     _report_lost(ledger, lost)
     return rows

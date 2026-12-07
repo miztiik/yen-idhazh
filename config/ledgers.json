@@ -60,7 +60,7 @@
     },
     {
       "name": "story-grouping",
-      "lifecycle_status": "active",
+      "lifecycle_status": "retired",
       "description": "How the production grouping pass folded articles in each accepted UTC digest.",
       "onboarded": "2026-12-04",
       "ledgers": [
@@ -69,6 +69,21 @@
           "publish_to_data_explorer": true,
           "grain": "raw-and-compact",
           "prefix": ["story-grouping"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "story-clusters",
+      "lifecycle_status": "active",
+      "description": "Digest-bound cluster counts and accepted UUID evidence for Assembly.",
+      "onboarded": "2026-12-07",
+      "ledgers": [
+        {
+          "name": "story-clusters",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["story-clusters"],
           "suffix": null
         }
       ]

@@ -4,8 +4,8 @@
 
 Which items on a published day are one story, and what line decides it? This page
 owns the grouping that runs at build time and the merge line it applies - the score
-two items must reach to be one story, `assemble.same_story.floor_min`: a configured
-value that only a person edits. The nightly judge, its draw, its two thresholds, its
+two items must reach to be one story: the selected cluster recipe's
+`policy.floor_min`, a configured value that only a person edits. The nightly judge, its draw, its two thresholds, its
 ledgers and its known-answer pairs are on
 [how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md).
 The Judge reads the configured floor to aim its upper sample, but decides nothing about
@@ -14,7 +14,10 @@ what Assembly publishes.
 The shape the decision is written into, and the addresses a reader gets, are in
 [layout.md](layout.md).
 
-A day often runs the same story from more than one of our feeds. The published item says so in four fields, all computed at build time from stored full-text vectors, published titles, and (when `assemble.same_story.use_title_vectors` is enabled) ephemeral headline vectors built in memory with the committed local ONNX encoder. The browser never computes this and title vectors are never persisted.
+A day often runs the same story from more than one of our feeds. The published
+item says so in four fields. The job-local API groups complete headlines and
+published summaries, with optional separate headline vectors. Neither vector
+set is persisted. Browser search still reads its existing smaller vectors.
 
 | Field | What it says | What it is not |
 | --- | --- | --- |
@@ -23,13 +26,11 @@ A day often runs the same story from more than one of our feeds. The published i
 | `covered_by` | Which outlets ran it, **by name**, strongest first (other outlets ahead of the item's own outlet), capped at three. | Not on the committed day. The projector derives it, so a day committed before the names existed still serves them. |
 | `also_ran_earlier` | Which outlets ran the same story on an **earlier published day**, with the day and the address. | Not derived and not a fold. It is on the committed item, because a projector sees one day and could not look the name up. |
 
-**Two items become one story down this path, and nowhere else.** Assembly's
-`collapse_same_story` entry uses the shared guarded policy in
+**Two items become one story down this path, and nowhere else.** The
+[local cluster API](../cluster-stories.md) uses the guarded policy in
 [../../../backend/idhazh/similarity/group_story_window.py](../../../backend/idhazh/similarity/group_story_window.py).
-It writes the grouping fields; `covered_by` is derived from what it wrote.
-Every rule below the diagram is one of its boxes. The
-[local cluster API](../cluster-stories.md) exposes that same policy without
-changing current publication.
+Assembly projects the returned membership onto the same fields;
+`covered_by` is derived from what it wrote.
 
 ```mermaid
 flowchart TD
@@ -127,7 +128,7 @@ For two singletons, `median == min == centroid == pairwise score`, so a 1-to-1 m
 
 ## The score and the figure veto
 
-**The bar is the cosine times a weight, and it lives in `assemble.same_story`.** The score runs 0 to 1, its weight is 1.0 - refused by a validator if it is anything else - and the full-text and title-vector thresholds sit on that same scale, enforced by validator in three chains: `0.0 <= relax_member_min <= guard_member_min <= match_member_median_min <= floor_min <= veto_full_ceiling <= 1.0`, `0.0 <= veto_title_below <= match_title_centroid_min <= 1.0`, and `0.0 <= guard_title_pair_min <= match_title_centroid_min <= 1.0`. That rule is what keeps the floors meaning something: let the weight be 1.3 and every pair scores higher against an unchanged floor, silently, and the day publishes a merge nobody chose.
+**The bar is the cosine times a weight, and it lives in the cluster recipe.** The score runs 0 to 1, its weight is 1.0 - refused by a validator if it is anything else - and the full-text and title-vector thresholds sit on that same scale, enforced by validator in three chains: `0.0 <= relax_member_min <= guard_member_min <= match_member_median_min <= floor_min <= veto_full_ceiling <= 1.0`, `0.0 <= veto_title_below <= match_title_centroid_min <= 1.0`, and `0.0 <= guard_title_pair_min <= match_title_centroid_min <= 1.0`. That rule is what keeps the floors meaning something: let the weight be 1.3 and every pair scores higher against an unchanged floor, silently, and the day publishes a merge nobody chose.
 
 | Knob | Ships at | What it governs |
 | --- | ---: | --- |
@@ -179,10 +180,12 @@ The one false merge at 0.93 is on 2026-08-30: Ontario's pushback against the lak
 
 **The configured line is now 0.85, down from 0.94.** All four recorded marked-apart scores clear 0.85, with the highest **0.0907 above** it. These are score comparisons, not evidence of four folds: outlet and URL eligibility, the headline rules, and the cross-pair guard, median and veto checks still govern grouping. The 0.94 readings above describe the former line, not the result of running the new line on old days.
 
-`backend/idhazh/stages/assemble.py` reads `settings.app.assemble.same_story` from `config/idhazh.json`. The run records the value in `same_story_floor_applied`, so a committed `run.json` says which floor grouped its day; a run committed before the field existed carries none. Changing the setting does not regroup already committed days.
+Assembly records the selected recipe's floor in `same_story_floor_applied`, so
+`run.json` names the floor that grouped its day. Changing the recipe does not
+regroup already committed days.
 
 **The Judge samples the configured line; it does not set it.** At preparation it reads
-`settings.app.assemble.same_story.floor_min` and centers the upper band on that exact
+the selected recipe's floor and centers the upper band on that exact
 score, with the learned lower threshold as its other reference. When it repairs an
 older digest, this setting can differ from `same_story_floor_applied` in that digest's
 `run.json`. The manifest describes what grouped the published digest; the verified
@@ -252,7 +255,7 @@ Nineteen more groups form and 45 more items sit in one. The obituary that ran fi
 
 **The headline rule adds groups, and three things pay for the risk.** It leans the other way from the floor - it adds groups rather than withholding them - and because the collapse is drawn, a false merge costs a reader a story they cannot see is missing. The names are one: a folded story is behind a pill rather than behind nothing, so the cost is one click and not the story. `ui.draw_same_story` is the second: the revert is a config edit. The third is that the measurement is still owed - the recall of this pass on a published day - and until it is taken this paragraph is the standing statement of what is being risked rather than a claim that it is small.
 
-## What it costs the runner
+## What the former stored-vector pass cost
 
 The pass builds a sparse candidate graph over all pairs containing at least one today item (quadratic in the day's item count, retaining only pairs at or above `guard_member_min` or matching by reduced headline) and then drains a pure-stdlib `heapq` max-heap over the sparse cluster graph. Measured 2026-12-02 on a developer machine (Windows 11 / Python 3.14.10) across the 12 committed days from 2026-11-21 to 2026-12-02 (4,321 items, 36-hour cross-day window open): **136.74 s total, averaging 11.4 s per day** (12.27 s on 388-item 2026-11-24 and 3.26 s on 134-item 2026-12-02), against 142.31 s for strict all-pairs on the same engine. Earlier single-pass timings taken on 2026-09-01 (developer machine / Python 3.14.2, at 0.94 without the cross-day window) were 10.5 s on 731 items (2026-08-24), 3.6 s on 431 items (2026-08-30) and 0.5 s on 147 items (2026-08-23). The assemble job's timeout is 20 minutes and the month index rebuild beside it takes 88 to 122 milliseconds, so this stays under two percent of the stage budget.
 
@@ -266,7 +269,9 @@ It compares int8 vectors directly rather than decoding them. `embed.dequantise` 
 
 ## The window past midnight
 
-A story that breaks at 23:00 and is picked up at 07:00 is one story, and a day boundary is an accident of the calendar. `assemble.same_story_window_hours`, committed at 36, is how far apart two stories may have appeared and still be one.
+A story that breaks at 23:00 and is picked up at 07:00 is one story, and a
+day boundary is an accident of the calendar. The cluster recipe's `window_hours`
+sets that bound; its initial value is 36 hours.
 
 | What the window does | What it does not do |
 | --- | --- |

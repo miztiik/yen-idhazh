@@ -37,38 +37,42 @@ export async function prepareCouncilWork(input: {
   for (const [index, host] of hosts.entries()) {
     const judge = selection.judges[index]!;
     const trial = judge.status === "paused";
-    for (const day of judge.dates) {
-      if (date !== undefined && day !== date) continue;
-      signal.throwIfAborted();
-      const cell = { run_id, attempt, git_sha, date: day, judge_id: judge.tenant, shard: 0, shards: judge.shards };
-      const started_at = utcStamp();
-      const now = performance.now();
-      input.started();
-      let unit: PreparedUnit;
-      let failure: string | undefined;
-      try {
-        unit = await measureCouncilPreparation({ root, env, cell, trial, signal, execute: () => host.prepare({ cell, trial }) });
-      } catch (error) {
+    const encoderAssets = env.IDHAZH_COUNCIL_ENCODER_ASSETS;
+    try {
+      for (const day of judge.dates) {
+        if (date !== undefined && day !== date) continue;
         signal.throwIfAborted();
-        failure = errorName(error);
-        unit = { ready: false, files: [] };
-        code = 1;
+        const cell = { run_id, attempt, git_sha, date: day, judge_id: judge.tenant, shard: 0, shards: judge.shards };
+        const started_at = utcStamp();
+        const now = performance.now();
+        input.started();
+        let unit: PreparedUnit;
+        let failure: string | undefined;
+        try {
+          unit = await measureCouncilPreparation({ root, env, cell, trial, signal,
+            execute: () => host.prepare({ cell, trial, signal, ...(encoderAssets === undefined ? {} : { encoderAssets }) }) });
+        } catch (error) {
+          signal.throwIfAborted();
+          failure = errorName(error);
+          unit = { ready: false, files: [] };
+          code = 1;
+        }
+        const state = failure !== undefined ? "failed" : unit.ready ? "ready" : "no_work";
+        const fields = {
+          date: day, run_id, judge_id: judge.tenant, evaluation_step: "select_judge_work",
+          work_part_index: null, work_part_count: state === "ready" ? judge.shards : 0,
+          outcome: preparationOutcome[state],
+        };
+        const record = encodeCouncilRecord({
+          version: COUNCIL_FILE_VERSION, ...fields, fault: failure === undefined ? null : "raised",
+          started_at, seconds_spent: (performance.now() - now) / 1_000,
+          model_calls: null, tokens_in: null, tokens_out: null, model_seconds: null,
+        });
+        await exportPreparation({ root, cell, trial, unit, record, signal, ...(failure === undefined ? {} : { error: failure }) });
+        await emit({ event: "unit-finished", ...fields, ...(failure === undefined ? {} : { error: failure }) },
+          failure === undefined ? "info" : "error");
       }
-      const state = failure !== undefined ? "failed" : unit.ready ? "ready" : "no_work";
-      const fields = {
-        date: day, run_id, judge_id: judge.tenant, evaluation_step: "select_judge_work",
-        work_part_index: null, work_part_count: state === "ready" ? judge.shards : 0,
-        outcome: preparationOutcome[state],
-      };
-      const record = encodeCouncilRecord({
-        version: COUNCIL_FILE_VERSION, ...fields, fault: failure === undefined ? null : "raised",
-        started_at, seconds_spent: (performance.now() - now) / 1_000,
-        model_calls: null, tokens_in: null, tokens_out: null, model_seconds: null,
-      });
-      await exportPreparation({ root, cell, trial, unit, record, signal, ...(failure === undefined ? {} : { error: failure }) });
-      await emit({ event: "unit-finished", ...fields, ...(failure === undefined ? {} : { error: failure }) },
-        failure === undefined ? "info" : "error");
-    }
+    } finally { await host.closePreparation?.(); }
   }
   return code;
 }

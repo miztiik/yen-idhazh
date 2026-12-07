@@ -101,7 +101,7 @@ RETENTION_LEDGERS: Final = (
     "feed-retirements", "gardener", "host-fingerprint", "item-health",
     "item-health-summary", "published", "seen", "summary-quality-evals",
     "run-shards",
-    "story-grouping",
+    "story-clusters", "story-grouping",
     "task-performance",
     "harvest-corpus-runs",
     "visual-prunes",

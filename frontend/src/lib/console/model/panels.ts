@@ -10,7 +10,7 @@ export const panelQueries: Readonly<Record<string, readonly PanelQuery[]>> = {
 	'score-cost': [queries.scoreCostQuery],
 	'summary-length': [queries.summaryLengthQuery],
 	'summary-input': [queries.summaryInputQuery, queries.articleInputCutsQuery],
-	'merged-stories': [queries.storyGroupingQuery],
+	'merged-stories': [queries.storyClustersQuery],
 	'top-stories-coverage': [queries.selectionRunsQuery],
 	'top-stories-reasons': [queries.selectedTopStoriesQuery, queries.selectionRunsQuery],
 	'top-stories-cuts': [queries.selectionRunsQuery]

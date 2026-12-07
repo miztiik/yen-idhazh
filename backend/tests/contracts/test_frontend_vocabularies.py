@@ -25,7 +25,6 @@ from idhazh.contracts.ledgers import LEDGER_SEGMENT_PATTERN, Grain, LedgerLifecy
 from idhazh.contracts.machine_panels import WatchedFlag
 from idhazh.contracts.selected_top_story_row import TopStoryReasonKind
 from idhazh.contracts.selection_run_row import TopStoriesSelectionMode
-from idhazh.contracts.story_grouping_row import GroupingAlgorithm, TitleVectorStatus
 
 pytestmark = pytest.mark.contract
 
@@ -63,14 +62,6 @@ def test_frontend_catalog_vocabularies_match_registry_contract() -> None:
         member.value for member in LedgerLifecycleStatus
     )
     assert f"export const LEDGER_SEGMENT_PATTERN = '{LEDGER_SEGMENT_PATTERN}';" in source
-
-
-def test_grouping_reader_names_the_producer_vocabularies() -> None:
-    source = read_text(
-        REPO_ROOT / "frontend" / "src" / "lib" / "console" / "model" / "story-grouping.ts"
-    )
-    assert members(source, "GROUPING_ALGORITHMS") == get_args(GroupingAlgorithm)
-    assert members(source, "TITLE_VECTOR_STATUSES") == get_args(TitleVectorStatus)
 
 
 def test_top_stories_reader_names_the_producer_vocabularies() -> None:

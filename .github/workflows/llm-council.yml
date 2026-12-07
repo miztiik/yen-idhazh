@@ -183,6 +183,12 @@ jobs:
           bun run --no-install tools/council-caller/src/read-council-job-inputs.ts shard-bound \
             >> "$GITHUB_OUTPUT"
 
+      - id: story_services
+        name: Prepare the pinned nightly text encoder
+        if: contains(fromJSON(steps.plan.outputs.selection).judges.*.tenant, 'content-similarity-judge')
+        continue-on-error: true
+        uses: ./.github/actions/prepare-story-services
+
       # The local caller visits the entire selection, retaining independent preparations
       # after ordinary failures. Only a fully visited batch emits the marker.
       - id: prepare
@@ -190,6 +196,7 @@ jobs:
         env:
           COUNCIL_SELECTION: ${{ steps.plan.outputs.selection }}
           COUNCIL_COMMIT: ${{ github.sha }}
+          IDHAZH_COUNCIL_ENCODER_ASSETS: ${{ steps.story_services.outcome == 'success' && steps.story_services.outputs.assets || '' }}
         run: |
           set -euo pipefail
           command=(bun run --no-install tools/council-caller/src/plan-council-run.ts prepare)

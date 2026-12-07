@@ -124,7 +124,7 @@ test('the integrated Summaries route reads the native record and keeps all panel
 		.toContainText('5 of 8 evaluated articles were omitted across 1 API day.');
 	await expect(page.locator('#top-stories-cuts [data-top-stories-cap-tax]'))
 		.toContainText('Cap tax: 1 diversity-capped candidate scored above the cutoff');
-	const packed = (suffix: string) => requests.filter((path) => path.includes('/story-grouping/') && path.endsWith(suffix));
+	const packed = (suffix: string) => requests.filter((path) => path.includes('/story-clusters/') && path.endsWith(suffix));
 	expect(packed('2026/08/20.parquet')).not.toHaveLength(0);
 	expect(packed('2026/08/01.parquet')).toHaveLength(0);
 	await page.locator('[data-window-preset="30"]').click();
@@ -175,10 +175,8 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 			...evaluations, run_id: 'next-evaluation', hhem: 0.9, score_ms: 5000, scored_at: `${commonEnd}T06:12:00Z`, summary_words: 50
 		} });
 	await buildLedger(replacement, { ledger: 'item-health', pinned: itemEnd, days: [{ ago: 0, rows: 2 }], columns: items });
-	const setup = {
-		algorithm: 'guarded-centroid', algorithm_version: itemEnd, grouping_config_sha256: 'a'.repeat(64), title_vector_status: 'built'
-	};
-	await buildRows(groupingPack, 'story-grouping', [
+	const setup = { recipe_sha256: 'a'.repeat(64) };
+	await buildRows(groupingPack, 'story-clusters', [
 		{ covers: commonEnd, rows: [{ ...setup, date: commonEnd, items_published: 4, items_grouping_eligible: 3,
 			items_folded: 0, groups_with_folds: 0, largest_group_size: 0 }] },
 		{ covers: itemEnd, rows: [{ ...setup, date: itemEnd, items_published: 6, items_grouping_eligible: 5,
@@ -186,7 +184,7 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 	]);
 	await serveToPage(context, staged, 'item-health');
 	await serveToPage(context, staged, 'summary-quality-evals');
-	await serveToPage(context, info.outputPath('grouping-not-packed'), 'story-grouping');
+	await serveToPage(context, info.outputPath('grouping-not-packed'), 'story-clusters');
 	await buildRows(staged, 'selection-runs', [{ covers: itemsFirst, rows: [] }]);
 	await buildRows(staged, 'selected-top-stories', [{ covers: itemsFirst, rows: [] }]);
 	await serveToPage(context, staged, 'selection-runs');
@@ -202,8 +200,8 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 	const shared = await liveDay(live, 'item-health', commonEnd, 1);
 	let newest = await liveDay(live, 'item-health', itemEnd, 1);
 	const score = await liveDay(live, 'summary-quality-evals', commonEnd, 2);
-	const noGroups = await liveDay(groupingPack, 'story-grouping', commonEnd, 1);
-	const folded = await liveDay(groupingPack, 'story-grouping', itemEnd, 1);
+	const noGroups = await liveDay(groupingPack, 'story-clusters', commonEnd, 1);
+	const folded = await liveDay(groupingPack, 'story-clusters', itemEnd, 1);
 	let generated = `${itemEnd}T12:00:00Z`;
 	let incomplete = true;
 	let malformed = false;
@@ -219,7 +217,7 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 				ledgers: {
 					'item-health': { compact_through: itemsFirst, days: [early.entry, shared.entry, newest.entry] },
 					'summary-quality-evals': { compact_through: evaluationsFirst, days: [score.entry] },
-					'story-grouping': { compact_through: null, days: [noGroups.entry, folded.entry] }
+					'story-clusters': { compact_through: null, days: [noGroups.entry, folded.entry] }
 				} };
 			return route.fulfill({ json: manifest });
 		}
@@ -282,7 +280,7 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 	const liveSources = dates.locator('[data-source-kind="live"]');
 	await expect(liveSources.filter({ hasText: 'summary-quality-evals' })).toHaveCount(0);
 	await expect(liveSources.filter({ hasText: 'item-health' }).and(dates.locator(`[data-range-to="${itemEnd}"]`))).toHaveCount(1);
-	await expect(liveSources.filter({ hasText: 'story-grouping' })).toHaveCount(1);
+	await expect(liveSources.filter({ hasText: 'story-clusters' })).toHaveCount(1);
 	await expect(dates.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
 	await expect(dates.getByText('Figures included at build time update when the site is published again.')).toBeVisible();
 	await expect(dates.getByText('Site built:', { exact: false })).toHaveCount(0);
@@ -308,12 +306,12 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 		.toHaveText('Live snapshot: 22 Aug 2026 UTC (summary-quality-evals).');
 	expect(await daily.innerText()).toBe(savedFigures);
 
-	await serveToPage(context, groupingPack, 'story-grouping');
+	await serveToPage(context, groupingPack, 'story-clusters');
 	const readsBeforePacking = groupingReads;
 	const refresh = dates.getByRole('button', { name: 'Refresh all telemetry' });
 	await refresh.press('Enter');
-	await expect(dates.locator('[data-source-kind="staged"]').filter({ hasText: 'story-grouping' })).toHaveCount(1);
-	await expect(liveSources.filter({ hasText: 'story-grouping' })).toHaveCount(0);
+	await expect(dates.locator('[data-source-kind="staged"]').filter({ hasText: 'story-clusters' })).toHaveCount(1);
+	await expect(liveSources.filter({ hasText: 'story-clusters' })).toHaveCount(0);
 	await expect(groupingTotal).toContainText('4 of 8 assessed articles were in story groups');
 	expect(groupingReads).toBe(readsBeforePacking);
 
@@ -328,7 +326,7 @@ for (const state of ['quiet', 'missing', 'unreachable'] as const) {
 	test(`native records show the ${state} state without inventing zero readings`, async ({ page, context }, info) => {
 		const root = info.outputPath(`native-${state}`);
 		mkdirSync(root, { recursive: true });
-		for (const ledger of ['item-health', 'summary-quality-evals', 'story-grouping', 'selection-runs', 'selected-top-stories'] as const) {
+		for (const ledger of ['item-health', 'summary-quality-evals', 'story-clusters', 'selection-runs', 'selected-top-stories'] as const) {
 			if (state !== 'missing') await buildRows(root, ledger, [{ covers: '2026-08-20', rows: [] }]);
 			await serveToPage(context, root, ledger);
 		}
@@ -369,7 +367,7 @@ test('pending native doors keep the waiting frame without a settled answer', asy
 test('a quiet native window still names lost days and unread files', async ({ page, context }, info) => {
 	const root = info.outputPath('native-partial');
 	mkdirSync(root, { recursive: true });
-	for (const ledger of ['item-health', 'summary-quality-evals', 'story-grouping', 'selection-runs', 'selected-top-stories'] as const) {
+	for (const ledger of ['item-health', 'summary-quality-evals', 'story-clusters', 'selection-runs', 'selected-top-stories'] as const) {
 		await buildLedger(root, { ledger, pinned: '2026-08-20',
 			days: [{ ago: 2, state: 'lost', setAside: 2 }, { ago: 1, state: 'empty' }, { ago: 0, state: 'empty' }] });
 		await serveToPage(context, root, ledger);

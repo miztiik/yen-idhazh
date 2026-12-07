@@ -28,6 +28,7 @@
     "compact-published",
     "compact-digest-run-plan",
     "compact-run-shards",
+    "compact-story-clusters",
     "compact-story-grouping",
     "compact-seen",
     "compact-summary-quality-evals",

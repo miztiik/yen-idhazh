@@ -1,6 +1,6 @@
 {
   "version": "2026-12-06",
-  "changelog": [{"version": "2026-12-06", "change": "Expose the guarded centroid recipe without activating publication."}],
+  "changelog": [{"version": "2026-12-06", "change": "Score complete headlines and summaries at the pinned encoder context."}],
   "representation": "headline-summary",
   "vector_format": "float",
   "encoder_preset_file": "config/text-encoder/presets/embeddinggemma-2.json",

@@ -206,7 +206,7 @@ jobs:
         run: |
           uv run --frozen --extra replay ruff check src tests
           uv run --frozen --extra replay mypy src
-          uv run --frozen --extra replay pytest tests/test_api.py tests/test_cluster_window.py tests/test_uuid_lifecycle.py
+          uv run --frozen --extra replay pytest tests/test_api.py tests/test_cluster_window.py tests/test_uuid_lifecycle.py tests/test_council_draw.py
 
   site:
     needs: scope

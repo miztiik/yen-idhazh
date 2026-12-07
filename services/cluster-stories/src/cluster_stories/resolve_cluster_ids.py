@@ -5,9 +5,7 @@ import math
 from datetime import timedelta
 from uuid import UUID, uuid5
 
-from pydantic import TypeAdapter
-
-from .declare_uuid_contracts import (
+from idhazh.contracts.story_cluster_identity import (
     CLUSTER_UUID_NAMESPACE,
     AcceptedActiveSlice,
     AcceptedKey,
@@ -18,6 +16,7 @@ from .declare_uuid_contracts import (
     LifecycleChange,
     ResolveClusterIdsRequest,
 )
+from pydantic import TypeAdapter
 
 
 def resolve_cluster_ids(

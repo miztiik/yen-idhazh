@@ -31,7 +31,7 @@ import re
 import shutil
 from collections.abc import Sequence
 from datetime import date as calendar_date
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Final, NamedTuple
 
@@ -103,7 +103,7 @@ from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.source_health_view import SourceHealthView
 from idhazh.contracts.sources import FeedDef
-from idhazh.contracts.story_grouping_row import TitleVectorStatus
+from idhazh.contracts.story_cluster_identity import AcceptedActiveSlice, CandidateClusterIds
 from idhazh.contracts.task_performance import TaskPerformanceRow
 from idhazh.contracts.visual import VisualPlan, VisualType
 from idhazh.contracts.visual_data import (
@@ -126,7 +126,7 @@ from idhazh.telemetry.publish import (
     day_metrics,
     series,
     source_health,
-    story_grouping,
+    story_clusters,
 )
 from idhazh.visual_vocabulary import PLAN_VOCABULARY_VERSION
 
@@ -836,7 +836,9 @@ def build(
         items_planned=len(items),
         items_failed=0,
         retention_window_months=-1,
-        runs=[DigestRunRef(n=1, at=f"{DATE}T06:00:00Z", items_added=len(items))],
+        runs=[
+            DigestRunRef(n=1, at=f"{DATE}T06:00:00Z", items_added=len(items), run_id=SCORE_RUN_ID)
+        ],
         # A deliberately starved desk, so the browser suite has the thin-desk
         # sentence to read. Eight published against forty offered, thirty-one of
         # them a back catalogue: the proportions a real AI desk showed on
@@ -871,14 +873,26 @@ def build(
     digest_json = day.to_json()
     write_atomic(day_dir(target, DATE) / "digest.json", digest_json)
     if grouping_state is not None:
-        title_status: TitleVectorStatus = (
-            "disabled" if title_vectors is None else ("built" if title_vectors else "empty")
-        )
-        story_grouping.record(
-            grouping_state, day, digest_json, grouping=grouping, encoder=encoder,
-            title_vector_status=title_status, identity=_fixture_writer(SCORE_RUN_ID),
-        )
+        file_story_clusters_fixture(grouping_state, day)
     return day
+
+
+def file_story_clusters_fixture(state: Path, day: DigestDay) -> None:
+    run_id = day.runs[-1].run_id
+    if run_id is None:
+        raise ValueError("The cluster fixture must identify its delivery")
+    cutoff = datetime.fromisoformat(day.generated_at)
+    story_clusters.record(
+        state, day, day.to_json(),
+        candidate=CandidateClusterIds(
+            accepted_base=FIXTURE_SHA, source_delivery=run_id, cutoff=cutoff,
+            admitted_fresh_keys=(), groups=(), lifecycle=(),
+            active=AcceptedActiveSlice(cutoff=cutoff, clusters=()),
+        ),
+        previous=None, recipe_sha256=FIXTURE_SHA.ljust(64, "0"),
+        identity=_fixture_writer(run_id), max_lifecycle_entries=1,
+        completed_item_ids={item.item_id for item in day.items if item.also_covered_by is not None},
+    )
 
 
 def _site_bytes(date: str) -> int:
@@ -1067,7 +1081,7 @@ def quiet_day(target: Path, date: str) -> DigestDay:
         items_planned=0,
         items_failed=0,
         retention_window_months=-1,
-        runs=[DigestRunRef(n=1, at=f"{date}T06:00:00Z", items_added=0)],
+        runs=[DigestRunRef(n=1, at=f"{date}T06:00:00Z", items_added=0, run_id=f"{date}-1")],
         verticals=[],
         items=[],
     )
@@ -2187,11 +2201,7 @@ def main() -> int:
     first = quiet_day(args.out, quiet[0])
     for date in quiet[1:]:
         quiet_day(args.out, date)
-    story_grouping.record(
-        args.state, first, first.to_json(), grouping=app.assemble, encoder=app.assist,
-        title_vector_status="empty" if app.assemble.same_story.use_title_vectors else "disabled",
-        identity=_fixture_writer(f"{first.date}-1"),
-    )
+    file_story_clusters_fixture(args.state, first)
     day = build(
         args.out, app.evaluation, app.visuals, grouping=app.assemble, encoder=app.assist,
         grouping_state=args.state,

@@ -57,7 +57,7 @@ mypy_path = ["src", "../local_api_host/src"]
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
-module = ["onnxruntime", "onnxruntime.*", "sentence_transformers", "sentence_transformers.*", "torch", "torch.*"]
+module = ["huggingface_hub", "onnxruntime", "onnxruntime.*", "sentence_transformers", "sentence_transformers.*", "torch", "torch.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

@@ -121,8 +121,8 @@ export async function prepareSimilarityOracle(input: {
       ...planningEnv, EVENT_NAME: "workflow_dispatch", DISPATCH_DATE: DAY, DISPATCH_JUDGES: JSON.stringify([SIMILARITY_JUDGE_ID]),
     }, "night-plan");
     if (!pythonOutput(draft.stdout).equals(planned.stdout)) throw new Error("Similarity selection differs from the original planner");
-    const completion = localCouncil(root, planningEnv, "prepare");
-    if (completion.stdout.toString() !== "preparation_finished=true\n") throw new Error("Unterminated Similarity preparation");
+    // Replay recorded judge exchanges against their retained draw, not a new encoder's scores.
+    run(["-m", "idhazh", "council-prepare", "--run-id", RUN, "--commit", git_sha], { COUNCIL_EVENT_FILE: plannerEvent });
     const matrix = localCouncil(root, planningEnv, "matrix").stdout;
     if (!matrix.equals(pythonOutput(run(["-m", "utilities.council_matrix"]).stdout))) {
       throw new Error("Similarity matrix differs from the original reader");
