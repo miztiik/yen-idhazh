@@ -90,16 +90,14 @@ flowchart TD
   class DAY,HIST,LEDGER,KNOWN ledger;
 ```
 
-Four stages, each a module that takes a file in and leaves a file out, run from
-[the tenant](../../../backend/idhazh/content_similarity_judge/tenant.py). A fifth,
-[judge_canary_pairs.py](../../../backend/idhazh/stages/judge_canary_pairs.py), is called
-by the judging stage and is described under [the known-answer pairs](#the-known-answer-pairs).
+Four steps carry the prepared draw through Council. The scoring worker also
+reads [the known-answer pairs](#the-known-answer-pairs).
 
-- **Pick** ([pick_item_pairs.py](../../../backend/idhazh/stages/pick_item_pairs.py))
+- **Pick** ([prepare-similarity.ts](../../../services/content-similarity-judge/src/prepare-similarity.ts))
   runs once in the planning job for each reviewed digest. It calls no model. It writes
   the draw CSV and, for a ready draw, its exact sampling declaration. The declaration
   names a prior settlement only if its gap changed allocation.
-- **Judge** ([judge_item_pairs.py](../../../backend/idhazh/stages/judge_item_pairs.py))
+- **Judge** ([score-prepared-pairs.ts](../../../services/content-similarity-judge/src/score-prepared-pairs.ts))
   runs on each shard. It judges the known-answer pairs its shard was dealt, reads the rows
   its shard owns, writes the verdict file as it goes, and ships a reading of its own
   instrument ([`StorySimilarityRunnerReport`](../../../backend/idhazh/contracts/story_similarity_runner_report.py))
@@ -107,12 +105,12 @@ by the judging stage and is described under [the known-answer pairs](#the-known-
   leaves the rows it had finished. An inference timeout skips only that pair:
   the log names the shard, digest date and pair key, and the shard tries the next pair
   unless its own deadline has passed.
-- **File** ([file_pair_verdicts.py](../../../backend/idhazh/stages/file_pair_verdicts.py))
+- **File** ([file-similarity-pairs.ts](../../../services/content-similarity-judge/src/file-similarity-pairs.ts))
   runs once a night in the collecting job. It files the rows through the ledger door
   and counts the readings the runners shipped. For a merge-floor draw it verifies
   the returned rows against the original draw before filing. A lost runner is not
   an integrity error: the rows the other runners returned still file.
-- **Review** ([review_thresholds.py](../../../backend/idhazh/stages/review_thresholds.py))
+- **Review** ([settle-similarity.ts](../../../services/content-similarity-judge/src/settle-similarity.ts))
   runs in the collecting job right after the filing. It calls no model. It reads up to
   `thresholds.max_window_nights` of `pair-verdicts`. Each threshold's fit starts at
   `thresholds.window_nights` and expands separately until it reaches
@@ -550,7 +548,7 @@ config file and no clock, and one stage that joins them:
 | Where does the curve through them reach a level? | [`threshold_curve.py`](../../../backend/idhazh/similarity/threshold_curve.py) |
 | What does the gap let the night do? | [`threshold_move.py`](../../../backend/idhazh/similarity/threshold_move.py) |
 | What do the night's lightly sampled ends and runners add up to? | [`night_totals.py`](../../../backend/idhazh/similarity/night_totals.py) |
-| Which rows does a night read, and what does it file? | [`review_thresholds.py`](../../../backend/idhazh/stages/review_thresholds.py) |
+| Which rows does a night read, and what does it file? | [`settle-similarity.ts`](../../../services/content-similarity-judge/src/settle-similarity.ts) |
 
 `build_threshold_row` in the stage is the whole of the joining and takes rows already
 read, so a night can be worked again from its row and `pair-verdicts` alone.

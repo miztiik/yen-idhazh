@@ -19,7 +19,7 @@ import { councilMachineAdmission } from "../src/admit-council-machine";
 import { boundsBundle } from "../src/locate-council-downloads";
 import { loadMachineRegistry, readCouncilTask, readMachineFile, retainCouncilMachineFile } from "../src/retain-council-machine-evidence";
 import { captureCouncilRunner, runCouncilMachineTask } from "../src/run-council-machine-task";
-import { measureCouncilJudge } from "../src/record-council-judge-task";
+import { measureCouncilJudge, recordCouncilServing } from "../src/record-council-judge-task";
 import { configureMachineOracle } from "./prepare-council-machine-oracle";
 
 const rootDir = resolve(import.meta.dir, "../../..");
@@ -135,6 +135,50 @@ test.skipIf(process.platform !== "linux").each(["linked", "invalid-bound"] as co
 );
 test("the collector refuses a real bounds timing row without the admitted fingerprint link",
   () => verifyBoundsAdmission("unlinked"));
+
+test("a serving observation links to the shard opening and carries no elapsed or model-load time", async () => {
+  await withFixture(async root => {
+    const cell = { ...invocation, date: day, shard: 0, shards: 1, judge_id: GUARDRAILS_JUDGE_ID };
+    const alias = "fixture-model";
+    const selection = CouncilSelectionSchema.parse({
+      ...invocation, version: COUNCIL_SELECTION_VERSION, mode: "manual", anchor_date: day, window: [day],
+      judges: [{ tenant: cell.judge_id, status: "active", dates: [day], shards: 1, model: {
+        models_file: "models/model.json", preset_sha256: "0".repeat(64), model_id: alias, weights_sha256: "1".repeat(64),
+      } }],
+    });
+    const env = {
+      ...envBase, GITHUB_JOB: "judge", COUNCIL_SELECTION: JSON.stringify(selection),
+      COUNCIL_TENANT: cell.judge_id, COUNCIL_DATE: day, COUNCIL_SHARD: "0",
+    };
+    const opening = await captureCouncilRunner({ root, env });
+    if (opening?.unit_id === undefined) throw new Error("Missing the shard opening");
+    const scope = { ...invocation, pipeline_name: "council", shard: cell.shard };
+    await withMachineRecording({
+      root, env, scope: { execution: { ...scope, runner_job: "judge", accounting_days: [day] }, memoryEnabled: false },
+      request: async ({ origin, stateRoot, timeoutMs, maxResponseBytes, signal }) => recordCouncilServing({
+        root, cell, trial: false, subject: alias, signal,
+        env: {
+          IDHAZH_MACHINE_API_ORIGIN: origin, IDHAZH_MACHINE_API_STATE_ROOT: stateRoot,
+          IDHAZH_MACHINE_API_TIMEOUT_MS: String(timeoutMs), IDHAZH_MACHINE_API_MAX_RESPONSE_BYTES: String(maxResponseBytes),
+        },
+        reading: {
+          outcome: "success", elapsed_ms: null, model_load_ms: null,
+          server_prompt_tokens: 4, server_prompt_seconds: 1, server_context_peak_tokens: 6,
+        },
+      }),
+    });
+    const task = await readCouncilTask({
+      root, registry: await loadMachineRegistry(root), date: day,
+      store: `backend/var/council/outgoing/shard-${cell.judge_id}-${day}-0`,
+      writer: { ...scope, task_name: `serve-${cell.judge_id}`, job: null, producer: TASK_PERFORMANCE_PRODUCER },
+      kind: "model-serving", subject: alias, hostUnit: opening.unit_id,
+    });
+    expect(task?.row).toMatchObject({
+      host_unit_id: opening.unit_id, subject_id: alias, outcome: "success",
+      elapsed_ms: null, model_load_ms: null, server_prompt_tokens: 4, server_prompt_seconds: 1, server_context_peak_tokens: 6,
+    });
+  });
+});
 
 test.each(["disabled", "unavailable"] as const)("a real command runs once and keeps its exit when telemetry is %s", async mode => {
   await withFixture(async root => {

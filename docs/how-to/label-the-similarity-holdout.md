@@ -41,25 +41,35 @@ The sheet is built from **drawn pairs**, not from the published days directly. A
 drawn pair carries the two articles' address keys and the score the pass gave
 them, which is what lets the sheet sort by distance from the line.
 
-`idhazh council-prepare` writes one draw a day, under
-`backend/var/council/<date>/selection/<judge>/`
-([run-the-pipeline.md](run-the-pipeline.md)). It runs the selection step of every
-tenant registered in `judge_names` in `config/llm_council.json`, so it writes nothing until the
-content-similarity judge's slug is in that list. That tree is not committed, so
-a fresh clone has none of it and you draw the days you want first:
+In an isolated checkout with the locked Council runtime installed and the
+published day available, run the TypeScript planner for one UTC date. It reads
+the selected checkout revision, creates a draw in private scratch, and calls
+no model. No settlement or Git publication is needed.
 
 ```powershell
-python -m idhazh council-prepare --date 2026-09-18 --run-id 2026-09-19-1
+$caller = 'tools/council-caller/src/plan-council-run.ts'
+$env:GITHUB_RUN_ID = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds().ToString()
+$env:GITHUB_RUN_ATTEMPT = '1'
+$env:COUNCIL_COMMIT = git rev-parse HEAD
+$env:EVENT_NAME = 'workflow_dispatch'
+$env:DISPATCH_DATE = '<YYYY-MM-DD>'
+$env:DISPATCH_JUDGES = '["content-similarity-judge"]'
+$identity = bun run --no-install $caller run-identity
+if ($LASTEXITCODE) { throw 'Council could not name the draw run' }
+$env:COUNCIL_RUN_ID = $identity -replace '^run_id=', ''
+$plan = bun run --no-install $caller night-plan
+if ($LASTEXITCODE) { throw 'Council refused the draw selection' }
+$env:COUNCIL_SELECTION = ($plan | Where-Object { $_ -match '^selection=' }) -replace '^selection=', ''
+bun run --no-install $caller prepare
 ```
 
-Any tree of CSVs carrying `date`, `pair_key`, `left_url_key`, `right_url_key`
-and `similarity_score` will do - the tool reads every `*.csv` in a `selection`
-slot under `--draw-root`, so pointing it at `backend/var/council` covers every
-day drawn so far. It reads the selection slot and nothing else because a night
-leaves its verdicts and its instrument rows in the same tree, and those carry no
-score. Name the draw CSVs and every published UTC day needed to resolve their
-two sides. The harvest joins on that named population, and a mark whose pair is not in the draw you
-hand it is a mark that is not saved.
+Read the ready preparation receipt for that date and judge under
+`backend/var/council/runs/<run-id>/1/`. Give `--draw` the exact selection CSV
+it declares, with the `runs/<run-id>/1/` prefix relative to `--draw-root`. If
+the receipt says `no_work`, there is no draw to label. A CSV must carry
+`date`, `pair_key`, `left_url_key`, `right_url_key` and `similarity_score`.
+Name every published UTC day needed to resolve both sides. The harvest
+saves only marks that match those named pairs.
 
 ## Draw a sheet
 
@@ -259,6 +269,6 @@ weighted back to that day's own band populations.
 
 - [../architecture/publishing/autotune-content-similarity.md](../architecture/publishing/autotune-content-similarity.md) - what makes two items one story, what the fixed line decides, and what the current marks say about it.
 - [label-the-faithfulness-queue.md](label-the-faithfulness-queue.md) - the other labelling loop, over summaries rather than pairs.
-- [run-the-pipeline.md](run-the-pipeline.md) - producing a day, and the `council-prepare` verb that writes the draw.
+- [llm-council.md](../architecture/publishing/llm-council.md) - how the Council prepares and admits a draw.
 - [../reference/repository-layout.md](../reference/repository-layout.md) - where the marks sit under `state/`, and who writes them.
 - [../architecture/contracts/schemas.md](../architecture/contracts/schemas.md) - `SimilarityHoldoutPair`, the shape of one row.

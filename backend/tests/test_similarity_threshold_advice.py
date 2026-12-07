@@ -7,34 +7,23 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from support.judged_pairs import CONFIG_VERSIONS, a_judged_pair, a_night_of_pairs, a_verdict_file
-from support.ledger import seed_compact_index, seed_compact_period, writer_identity
-from support.paths import CONFIG_DIR
-from support.threshold_nights import JUDGE, LOOKBACK
+from support.judged_pairs import CONFIG_VERSIONS, a_judged_pair, a_night_of_pairs
+from support.ledger import writer_identity
+from support.threshold_nights import JUDGE
 
-from idhazh import atomic_write, ledger
-from idhazh.content_similarity_judge.exact_attempts import read_attempts
+from idhazh import ledger
 from idhazh.content_similarity_judge.replay_threshold_advice import (
     ReplayAttempt,
     read_saved_reviews,
     replay_saved_reviews,
 )
 from idhazh.contracts.base import ServerJob, derive_text_digest
-from idhazh.contracts.file_envelope import Period
-from idhazh.contracts.ledger_index import CompactEntry, EntryState
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.story_similarity_diagnostics import read_diagnostic_text
-from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDrawSampling, DrawSlice
-from idhazh.contracts.story_similarity_judge_feedback import JudgeFeedback
 from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
 from idhazh.contracts.story_similarity_threshold_history_row import (
     StorySimilarityThresholdHistoryRow,
 )
-from idhazh.similarity.draw_verification import read_prepared_draw
-from idhazh.similarity.slices import merge_floor_grid
 from idhazh.similarity.threshold_advice import AdviceReview, advise_thresholds
-from idhazh.stages import file_pair_verdicts, review_thresholds
-from idhazh.stages.review_thresholds import build_threshold_row
 
 FIRST: Final = "2026-11-27"
 LATER: Final = "2026-11-28"
@@ -289,12 +278,35 @@ def _file_attempt(
     returned = a_night_of_pairs(
         pairs, date=key.date, run_id=key.run_id, first_index=first_index,
     )
-    history = build_threshold_row(
-        key.date, run_id=key.run_id, window=returned, history=[], draw_rows=[], readings=[],
-        expected_shards=0, rules=JUDGE.thresholds, lookback_days_of_the_draw=LOOKBACK,
-        versions=CONFIG_VERSIONS,
+    first = returned[0]
+    # Replay reads the saved record, not the old stage that produced it.
+    held = {
+        "nights_used": 0, "usable_pairs_used": 0, "nights_beyond_ignore_range": 0,
+        "pull_spread": 0.12, "move": 0.0, "move_limited_by": "none",
+        "held_because": "not_enough_evidence",
+    }
+    bounds = {
+        f"{side}_{column}": value
+        for side, threshold, share in (
+            ("lower", first.lower_threshold_in_force, JUDGE.thresholds.lower_share_level),
+            ("upper", first.upper_threshold_in_force, JUDGE.thresholds.upper_share_level),
+        )
+        for column, value in {
+            **held, "threshold_before": threshold, "threshold_after": threshold,
+            "pull_centre": threshold, "share_level": share,
+        }.items()
+    }
+    history = StorySimilarityThresholdHistoryRow.model_validate(
+        bounds | {
+            "date": key.date, "run_id": key.run_id, "scorer_model": first.scorer_model,
+            "cosine_weight": first.cosine_weight, "config_versions": CONFIG_VERSIONS,
+            "above_upper_pairs_available": 0, "above_upper_pairs_usable": 0,
+            "below_lower_pairs_available": 0, "below_lower_pairs_usable": 0,
+            "runners_expected": 0, "runners_reported": 0,
+            "pairs_dealt": 0, "pairs_valid": 0, "pairs_agreed": 0,
+            "pairs_unreadable": 0, "pairs_refused": 0, "pairs_abandoned": 0,
+        }
     )
-    assert history is not None
     writer = writer_identity(key.run_id, attempt=key.attempt, job=ServerJob.SAVE_COUNCIL_RESULTS)
     assert ledger.persist(
         state, returned, ledger=LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS,
@@ -337,170 +349,3 @@ def test_exact_replay_does_not_replace_attempt_one_with_a_retry(tmp_path: Path) 
         read_saved_reviews(tmp_path, [later, first])
     with pytest.raises(ValueError, match="one exact saved threshold-history row"):
         read_saved_reviews(tmp_path, [ReplayAttempt(FIRST, first.run_id, 3)])
-
-
-def _settle_recording(
-    state: Path, key: ReplayAttempt, pairs: Sequence[tuple[float, str | tuple[str, str]]], *,
-    first_index: int = 0, omit_last: bool = False, floor: float = 0.85,
-) -> tuple[StorySimilarityThresholdHistoryRow, tuple[StorySimilarityPairVerdict, ...], JudgeFeedback]:
-    """Run the real filing and review from the draw declaration and returned CSV."""
-    root = state.parent / f"{key.run_id}-{key.attempt}"
-    judge_id = "content-similarity-judge"
-    lower = JUDGE.thresholds.lower_start
-    grid = merge_floor_grid(lower, floor, draw=JUDGE.draw)
-    sampling = ContentSimilarityDrawSampling(
-        version=ContentSimilarityDrawSampling.schema_version(),
-        date=key.date, run_id=key.run_id, attempt=key.attempt,
-        merge_floor=floor, lower_threshold=lower, lower_anchor=grid.lower_anchor,
-        half_width=JUDGE.draw.thin_band_half_width, pair_budget=JUDGE.draw.pair_budget,
-        slices=tuple(DrawSlice(bucket=one.bucket, low=one.low, high=one.high) for one in grid.slices),
-    )
-    score_rows = a_night_of_pairs(
-        pairs, date=key.date, run_id=key.run_id, first_index=first_index,
-        lower=lower, upper=floor, answered=False,
-    )
-    draw_rows = []
-    for row in score_rows:
-        one = grid.slices[grid.index_of(row.similarity_score)]
-        draw_rows.append(row.model_copy(
-            update={"bucket": one.bucket, "slice_low": one.low, "slice_high": one.high},
-        ))
-    draw, sidecar = root / "draw.csv", root / "draw-sampling.json"
-    atomic_write.write_atomic(draw, a_verdict_file(draw_rows))
-    atomic_write.write_atomic(sidecar, sampling.to_json())
-    verified = read_prepared_draw(
-        draw, sidecar, date=key.date, run_id=key.run_id, attempt=key.attempt, shards=1,
-    )
-    returned = a_night_of_pairs(
-        pairs, date=key.date, run_id=key.run_id, first_index=first_index, lower=lower, upper=floor,
-    )
-    verdicts = [
-        row.model_copy(update={
-            "bucket": original.bucket, "slice_low": original.slice_low, "slice_high": original.slice_high,
-            "slice_pairs_usable": None, "sampling_chance": None,
-        })
-        for row, original in zip(returned, draw_rows, strict=True)
-    ]
-    atomic_write.write_atomic(
-        root / "verdicts" / f"{key.date}-{judge_id}-00.csv",
-        a_verdict_file(verdicts[:-1] if omit_last else verdicts),
-    )
-    writer = writer_identity(key.run_id, job=ServerJob.SAVE_COUNCIL_RESULTS, attempt=key.attempt)
-    filed = file_pair_verdicts.stage_file_pair_verdicts(
-        key.date, run_id=key.run_id, judge_id=judge_id, shipped_root=root / "reports",
-        verdicts_dir=root / "verdicts", identity=writer, expected_shards=1, state_dir=state,
-        prepared_draw=verified,
-    )
-    reviewed = review_thresholds.stage_review_thresholds(
-        key.date, run_id=key.run_id, judge_id=judge_id, shipped_root=root / "reports",
-        draw_path=draw, filed_rows=filed.filed_rows, identity=writer, expected_shards=1,
-        state_dir=state, config_dir=CONFIG_DIR, prepared_draw=verified,
-    )
-    assert reviewed.row is not None and reviewed.filed and filed.filed_rows is not None
-    settled = read_attempts(
-        state, LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY, [key.key()],
-        model=StorySimilarityThresholdHistoryRow,
-    )
-    stored, = settled[key.key()].rows
-    assert stored.judge_feedback is not None
-    return stored, filed.filed_rows, read_diagnostic_text(
-        stored.judge_feedback, column="judge_feedback", model=JudgeFeedback,
-    )
-
-
-@pytest.mark.parametrize(
-    ("case", "reason"),
-    [
-        ("retry", None),
-        ("changed_displacer", "confirmation_evidence_changed"),
-        ("missing_displaced_reading", "confirmation_evidence_unavailable"),
-        ("changed_pull", "confirmation_evidence_changed"),
-        ("partial", "confirmation_unsupported_slice"),
-        ("off_grid_floor", "confirmation_reference_changed"),
-    ],
-)
-def test_settlement_checks_original_typed_attempts_and_only_counts_distinct_digests(
-    tmp_path: Path, case: str, reason: str | None,
-) -> None:
-    state = tmp_path / "state"
-    first = ReplayAttempt(FIRST, f"{LATER}-9", 1)
-    later = ReplayAttempt(LATER, "2026-11-29-10", 1)
-    older, older_run = "2026-11-26", "2026-11-27-8"
-    prior = a_night_of_pairs([(0.821, "NO")], date=older, run_id=older_run, first_index=len(UPPER))
-    pairs = LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS
-    previous_path, = ledger.persist(
-        state, prior, ledger=pairs, covers=older,
-        identity=writer_identity(older_run, job=ServerJob.SAVE_COUNCIL_RESULTS),
-    )
-    stored, filed, feedback = _settle_recording(state, first, (*UPPER, (0.821, ("YES", "NO"))))
-    proposed = feedback.upper
-    assert proposed.status == "checking" and proposed.proposal.candidate == 0.83
-    assert [one.key() for one in proposed.proposal.discovery_attempts] == [
-        (older, older_run, 1), first.key(),
-    ]
-    assert not proposed.proposal.confirmation_attempts
-    assert stored.upper_threshold_before == stored.upper_threshold_after == JUDGE.thresholds.upper_start
-    if case == "changed_displacer":
-        replacement = tuple(
-            row.model_copy(update={"verdict": row.verdict_swapped, "verdict_swapped": row.verdict})
-            if not row.readings_agree else row
-            for row in filed
-        )
-        assert ledger.persist(
-            state, replacement, ledger=pairs, covers=first.date, identity=writer_identity(
-                first.run_id, job=ServerJob.SAVE_COUNCIL_RESULTS, producer=file_pair_verdicts.PRODUCER,
-            ),
-        )
-    elif case == "missing_displaced_reading":
-        previous_path.unlink()
-    elif case == "changed_pull":
-        changed = stored.model_copy(update={"upper_pull_centre": stored.upper_pull_centre + 1})
-        assert ledger.persist(
-            state, [changed], ledger=LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY,
-            covers=first.date, identity=writer_identity(
-                first.run_id, job=ServerJob.SAVE_COUNCIL_RESULTS, producer=review_thresholds.PRODUCER,
-            ),
-        )
-    elif case == "retry":
-        retry = ReplayAttempt(FIRST, first.run_id, 2)
-        _, _, retried = _settle_recording(state, retry, [(0.835, "NO")], first_index=100)
-        assert retried.upper == proposed
-        # Equivalent typed rows survive repacking. A later digest repaired after it was
-        # packed as quiet still has a raw confirmation a retry must not replace.
-        seed_compact_period(
-            state, pairs, StorySimilarityPairVerdict, Period.DAILY, older,
-            [(older, older_run, row) for row in prior], producer="tests.conftest",
-        )
-        previous_path.unlink()
-        history = LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY
-        for which, entry in (
-            (pairs, CompactEntry(covers=older, rows=len(prior), bytes=1)),
-            (history, CompactEntry(covers=LATER, rows=0, bytes=0, state=EntryState.EMPTY)),
-        ):
-            seed_compact_index(state, which, Period.DAILY, [entry])
-            seed_compact_index(state, which, Period.MONTHLY, [])
-            seed_compact_index(state, which, Period.YEARLY, [])
-
-    fresh = [(0.835, "YES"), (0.847, "YES")]
-    reviewed, returned, checked = _settle_recording(
-        state, later, fresh, first_index=200, omit_last=case == "partial",
-        floor=0.855 if case == "off_grid_floor" else 0.85,
-    )
-    if reason is None:
-        assert checked.upper.status == "recommend"
-        confirmed = checked.upper.proposal
-        assert confirmed.candidate == proposed.proposal.candidate
-        assert confirmed.discovery_attempts == proposed.proposal.discovery_attempts
-        assert [one.key() for one in confirmed.confirmation_attempts] == [later.key()]
-        assert confirmed.evidence_sha256 != proposed.proposal.evidence_sha256
-        retry = ReplayAttempt(LATER, later.run_id, 2)
-        _, _, retried = _settle_recording(state, retry, [(0.835, "NO")], first_index=400)
-        assert retried.upper == checked.upper
-    else:
-        assert checked.upper.status == "hold" and checked.upper.reason == reason
-        if case == "partial":
-            assert reviewed.pairs_returned == len(returned) == 1
-            gap = checked.upper.unresolved_interval
-            assert gap is not None and (gap.low, gap.high) == (0.84, 0.85)
-        else:
-            assert checked.upper.unresolved_interval is None

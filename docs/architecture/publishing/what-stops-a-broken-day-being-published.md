@@ -151,10 +151,6 @@ was previously unobservable.
 parses every day through `DigestDay` before any check sees it, so a separate
 check asking the same question would have asked it twice.
 
-**Discovery follows `idhazh.council.registry`.** The council finds judges the
-same way and for the same reason, so there is one pattern in this repository
-for "a plugin the code does not name".
-
 **The `ledger` hook ships live with no production consumer.** It is four lines
 in the runner and one integration test. A hook declared and never exercised is
 a hook that stops working silently; shipping it live means the first check that

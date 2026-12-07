@@ -34,7 +34,7 @@ Table C - Status Reckoner
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Restore Council publishing with verified bounds timing | - | A | DONE | special-eureka | - | - |
-| 2 | Cut over the model runner and retire Council-only Python | 1 | B | PENDING | - | - | - |
+| 2 | Cut over the model runner and retire Council-only Python | 1 | B | DONE | - | - | - |
 
 ## 2. Rows
 

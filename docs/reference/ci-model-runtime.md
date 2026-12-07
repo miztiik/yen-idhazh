@@ -1,6 +1,6 @@
 # The model on a runner
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-07
 
 How a job gets the inference runtime and the weights, and how it proves it got
 the ones it asked for. Every value here is exact: a pin, a cache key, a digest,
@@ -12,11 +12,16 @@ a flag. The workflows that use them are in
 `digest.yml`, `llm-council.yml` and `idhazh-pipeline-tests.yaml` run one
 llama.cpp build. Each checks the archive against its digest before it unpacks
 anything, and each goes on to download weights.
-Council passes its admitted judge preset to the shared action for cache,
-download and checksum verification only. The judging task owns startup,
-loaded-identity checks, native inference and shutdown rather than using the
-summary schema as a readiness test. Its native lifecycle CloudEvents and
-existing host recording describe that process.
+Council's TypeScript caller rebinds its admitted preset and checks the draw's
+build against the checkout before restoring the shared cache. It checks the
+complete weight set on hits and misses. Every model cell fetches the pinned
+runtime archive into private scratch, even on a hit: only the metadata
+lookup carries the credential. The HTTPS byte transfer carries no credential,
+and the archive digest must match before extraction. Misses still populate
+`backend/bin` with the binary and relative library links so the cache layout
+stays compatible. Council executes only from a verified private extraction;
+it never executes the restored binary. Its [judging task](../architecture/publishing/llm-council.md)
+owns readiness, loaded identity, scoring and shutdown.
 The independent `yen-ai-pipeline.yml` and `ai-pipeline-tests.yml` launchers
 now use the same pinned build and shared model-server action. Their optional
 `models_file` input selects a scratch config; blank reads the committed pointer.
@@ -67,7 +72,8 @@ passes.
 
 **The pin is `config/llama-cpp-pin.json`** - three keys, `build`, `asset` and
 `sha256`. It is a tunable that changes on an upgrade, so it lives in `config/`
-(Guardrail #6). A workflow step that needs the build runs `print-pinned-build`;
+(Guardrail #6). Council reads it with the TypeScript caller; the shared action
+uses `print-pinned-build`;
 the cache key names the build and the cache step runs before anything is
 installed, so the pin has to be readable without downloading anything.
 
@@ -84,13 +90,14 @@ one home rather than copying it.
 
 ### What the cache key holds
 
-The weights cache key is `llm-<digest over every declared file>-<build>-v5`,
-written once in the shared action. Callers share an entry when they name the
+The weights cache key is `llm-<digest over every declared file>-<build>-v5`.
+The shared action and Council compute the same format. Callers share an entry when they name the
 same weights and runtime. Another judge preset has its own entry when the
 declared files differ.
 
 The digest covers `repo`, `revision`, `file` and `sha256` **per file, in
-declared order** - the weights first, then every companion. It does not cover a
+declared order** - the weights first, then every companion - with tabs between
+fields and newlines between files. It does not cover a
 file's `flag`, which reaches the server command line and would throw several
 gigabytes away over an edit that changed no byte on disk, and it does not cover
 the config root, which is how the files were found rather than part of what they
@@ -101,14 +108,14 @@ restore the entry the daily run already paid to download.
 
 | Format | Where | Why it is its own format |
 | --- | --- | --- |
-| `llm-` | the shared action | the entry used by each caller of the action |
+| `llm-` | the shared action and Council | the entry used by each model job |
 **The suffix is the manual eviction handle.** It moved to `v5` when the model
 half became a digest over the whole declared set. It exists for the three things
 the digest cannot see: an entry already poisoned, a llama.cpp release re-uploaded
 under one tag, and a runtime-install change that alters `backend/bin`, which is
 in `path:` and in no key component.
 
-**The key matters more than the pin.** The fetch step runs only on a cache
+**Keep the build in the cache key.** The shared action fetches only on a cache
 miss. Keyed on the weights alone, the cache froze one binary and then served a
 different one the first time the entry was evicted - the instability of
 following the newest release with none of its freshness, and no record on the
@@ -124,7 +131,7 @@ the pin and handed to the work step, so a published day names the binary that
 decoded it. A run with nothing pinned - a developer machine - records
 `build-not-recorded` rather than inventing a tag.
 
-**The only way this entry costs a run is by being absent.** Two things remove
+**A miss puts the weight transfer back on the run's path.** Two things remove
 it: the digest not running for 7 days, which deletes it outright; or the entry
 sitting unread while newer saves push the repository past its cache limit, since
 eviction takes the oldest last-access first. Either way the next run refetches
@@ -289,13 +296,15 @@ not the one a reviewer read.
 A refusal names four things in this order: the models file, where in it, the
 rule in plain words, and the offending value. Never the regex.
 
-## One function builds the server command, and one variable says the port
+## The preset supplies the flags, and one config value says the port
 
-Digest, Council and pipeline tests build the native server command through
+Digest and pipeline tests build the native server command through
 `server_argv` in `backend/idhazh/llm/server.py`. It takes the validated entry
 from the selected preset and applies the [preset retirement rule](../concepts/config/model-file.md)
 before returning a command. The asset reader and inference clients do not
-make that decision. Workflows select a preset rather than spelling its flags.
+make that decision. Council validates the same retirement rule and projects
+the committed preset and admitted overrides into native arguments. Workflows
+select a preset rather than spelling its flags.
 
 These workflows reach the server through `.github/actions/model-server`, which
 carries the whole block - cache, fetch, digest check, start, health probe - so

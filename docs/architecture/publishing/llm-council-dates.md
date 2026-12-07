@@ -129,11 +129,11 @@ The scoped raw-write exception makes paused-family settlement downloadable
 without reopening production. Its exact-root and invocation checks keep a
 trial's authorization from leaking to another root or attempt.
 
-`backend/tests/council/test_selected_runs.py` drives prepare, shards and
-settlement through real fixture packages and the local Git publisher. It
-checks the remote tip and exact receipt paths, not just the summary. Paused
-output and council records must exist in the downloadable root and be absent
-from publisher writes and the remote tree.
+The [Guardrails](../../../tools/council-caller/test/council-guardrails-handoff.test.ts)
+and [Similarity](../../../tools/council-caller/test/council-similarity-handoff.test.ts)
+handoffs run preparation, scoring and settlement against a disposable Git origin.
+They check the remote tip and exact receipt paths. Paused output and Council
+records exist in the downloadable root but do not reach the remote tree.
 
 ## See also
 

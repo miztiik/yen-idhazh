@@ -256,9 +256,7 @@ suite-walking guard that policed the difference is gone with the difference.
 it.** A prefix naming the single loop that happens to call a stage says which
 loop it is in and nothing about what the stage answers, so the directory listing
 tells a reader nothing, and a second judge writing the same steps could only
-repeat the prefix and lie or break the pattern. The judge's stages are
-`pick_item_pairs`, `judge_item_pairs`, `judge_canary_pairs`, `file_pair_verdicts`
-and `review_thresholds`. The test is the directory listing: read a
+repeat the prefix and lie or break the pattern. The test is the directory listing: read a
 filename and you know what the code inside answers, whoever calls it.
 
 ## Rejected alternatives

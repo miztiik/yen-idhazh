@@ -23,8 +23,8 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from council._config import copy_config
 from pydantic import ValidationError
+from support.copy_config import copy_config
 from support.ledger import seed_scores
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
 
