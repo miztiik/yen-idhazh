@@ -14,10 +14,9 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.council import metrics_sink, outcome, registry, session
 from idhazh.council.tenancy import ShardResult
 
-from ._config import selection
+from ._config import configuration, selection
 from ._tenants import TENANT_SOURCE, a_venue, forget
 from .test_events import DATE, HOSTILE, RUN, lines
-from .test_publication import configuration
 
 PACKAGE = "failed_record_judges"
 

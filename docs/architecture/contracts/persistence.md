@@ -315,20 +315,19 @@ Every ledger whose rows a later run settles files through the door. The table sa
 | published items | `ledger.append_published`, called by the assemble stage | `ledger.load_published`, one month at a time when it reads every published day | the digest day it is given, because the row has no `date` field |
 | feed health | `stages.plan`, through `ledger.persist` | `ledger.load_health`, and the Voices page through `feedHealthRows` in `frontend/src/lib/server/ledger-rows.ts` | the day its `date` names |
 | run plans | `stages.plan`, through `ledger.persist` | `stages.common._load_plan`, through `ledger.load_days` for one named UTC day, keeping the plan of the run `--execution` names | the day its `date` names |
-| council run records | `council.session._collect`, through `ledger.persist` in the `save_council_results` job | the Records explorer, through the ledger door | the judged day its `date` names |
+| council run records | the TypeScript collector's `settle-council-day.ts` in the `save_council_results` job | the Records explorer, through the ledger door | the judged day its `date` names |
 | holdout marks | `backend/utilities/sample_sheet.py --harvest`, a person's command, through `ledger.persist` with job `operator` | Data explorer, for its selected period | the day the marks were made, because the row has no `date` field |
 | story grouping | `telemetry/publish/story_grouping.py`, called by digest assembly | Summaries, through the browser query door | the UTC digest date |
-| similarity judge's pair verdicts | `stages.file_pair_verdicts`, through `ledger.persist` in the `save_council_results` job, under the council's writer identity | `content_similarity_judge.ledger_reads.load_pair_verdicts`, read by the tenant's scheduler over the days the council offers and by `stages.review_thresholds` over the days `review_days` names (up to `max_window_nights`), with tonight's own rows read raw through `load_pair_verdicts_filed_on` | the judged day its `date` names |
-| similarity judge's threshold history | `stages.review_thresholds`, through `ledger.persist` in the `save_council_results` job after the pair verdicts, under the same identity | `content_similarity_judge.ledger_reads.load_threshold_history`, read by `stages.pick_item_pairs` over `thresholds_lookback_days` days before the night and by `stages.review_thresholds` over the days `review_days` names | the judged day its `date` names |
+| similarity judge's pair verdicts | `file-similarity-pairs.ts` in the TypeScript collector, under the Council writer identity | the pinned day reader used by Similarity planning and settlement, and the local Python `load_pair_verdicts` reader | the judged day its `date` names |
+| similarity judge's threshold history | `settle-similarity.ts` in the TypeScript collector after pair verdicts, under the same identity | the pinned day reader used by Similarity planning and settlement, and the local Python `load_threshold_history` reader | the judged day its `date` names |
 
 Each writer names the commit its run checked out, which is why `idhazh plan`, `record`, and `fingerprint` take `--commit` as `idhazh assemble` always did, and a gardener run takes `--git-sha`. No job has to ask for the parquet engine to reach these ledgers, because pyarrow is part of the base install ([What it costs to install](#what-it-costs-to-install)).
 
-`council-settle` passes its workflow commit SHA to `council.session._collect`.
-The save job records its workflow attempt, job name and council run in the file
-envelope, while the row names the judged date, tenant, step and part. A retry's
-later attempt wins when the reader settles rows by `unit_id`. The same identity
-reaches each tenant through `Tenant.settle`, and a tenant changes only the
-producer, so the judge's files name the same run, attempt and commit.
+The [Council collector](../publishing/llm-council.md#units-judge-and-only-the-collecting-job-writes)
+records the selected commit, workflow attempt, job name and Council run in the
+file envelope. The row names the judged date, tenant, step and part. A retry's
+later attempt wins when the reader settles rows by `unit_id`. Each tenant names
+its own producer but retains the same run, attempt and commit.
 
 **Some raw files name `migrate` as their job.** One-shot programs copied the committed files of earlier layouts onto the door, read every row back before they deleted the old file, and named themselves that way. `ServerJob` keeps `migrate` so a reader can still name those files' writer. Each program was deleted once it had nothing left to move; git history holds them.
 

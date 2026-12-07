@@ -1,31 +1,32 @@
-/** Compare the existing Python judge and the owned TypeScript API using the same native replies. */
+/** Compare the judges using the same native replies and read the collector's landed rows. */
 import { expect, test } from "bun:test";
-import { tableFromIPC } from "apache-arrow";
 import { parse } from "csv-parse/sync";
-import { readParquet } from "parquet-wasm/node";
 import { cp, rm, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ArtifactFileSchema } from "@idhazh/common-contracts";
 import { createSimilarityJudgeApp } from "@idhazh/content-similarity-judge/app";
-import { SimilarityStartupSchema } from "@idhazh/content-similarity-judge/contracts";
+import { SIMILARITY_JUDGE_ID, SimilarityStartupSchema } from "@idhazh/content-similarity-judge/contracts";
 import { SCORE_PREPARED_SIMILARITY_SHARD_PATH } from "@idhazh/content-similarity-judge/paths";
 import { verifySimilarityOutput } from "@idhazh/content-similarity-judge/audit";
 import { readPreparedPairs } from "@idhazh/content-similarity-judge/prepared";
+import { SimilarityPairRowContract, SimilarityThresholdRowContract } from "@idhazh/content-similarity-judge/settle";
 import { parseMachineServerEvidence } from "@idhazh/host-probes/machine-evidence";
 import { councilHostUptimeMs, measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { findCouncilIntegrityRefusal } from "../src/council-integrity-veto";
-import { collectorEventFile, reportMachineFile } from "../src/council-report-slots";
+import { reportMachineFile } from "../src/council-report-slots";
 import { captureCouncilRunner, runCouncilMachineTask } from "../src/run-council-machine-task";
 import { runCouncilShard } from "../src/run-council-shard";
 import { requestSimilarityWorker } from "../src/request-similarity-worker";
 import { writeCouncilReport } from "../src/write-council-report";
 import { exportVerifiedShard, utcStamp } from "../src/write-council-shard-bundle";
-import { command, DAY, oracleArchive, ROOT } from "./prepare-council-oracle";
+import { DAY, oracleArchive, ROOT } from "./prepare-council-oracle";
 import { prepareSimilarityOracle } from "./prepare-similarity-oracle";
+import { typedPairRow } from "../../../services/content-similarity-judge/src/declare-similarity-pair-row";
+import { readSimilarityReviewSettings } from "../../../services/content-similarity-judge/src/read-similarity-preparation-settings";
 import { prepareSimilarityJudge } from "../../../services/content-similarity-judge/src/score-prepared-pairs";
 import { requestDigest } from "./capture-similarity-native";
 import type { Exchange } from "./capture-similarity-native";
-import { collectOnSeparateOrigin } from "./collect-on-separate-origin";
+import { collectOnSeparateOrigin, readLandedLedger } from "./collect-on-separate-origin";
 
 async function recorded() {
   const path = join(import.meta.dir, "similarity-native.json.gz");
@@ -64,35 +65,45 @@ function columns(csv: string) {
   return rows[0]!;
 }
 
-function thresholdDecision(row: Record<string, unknown>) {
-  return Object.fromEntries(Object.entries(row).filter(([key]) =>
-    /^(lower|upper)_/.test(key) && !key.endsWith("_evidence") || [
-      "runners_expected", "runners_reported", "pairs_dealt", "pairs_valid", "pairs_agreed",
-      "pairs_refused", "pairs_abandoned", "pairs_timed_out", "canary_kappa", "canary_kappa_pairs",
-      "judge_policy_version", "judge_model", "prompt_digest", "grammar_digest",
-    ].includes(key)));
+type SimilarityOracle = Awaited<ReturnType<typeof prepareSimilarityOracle>>;
+
+async function expectSimilarityDelivery(
+  collection: Awaited<ReturnType<typeof collectOnSeparateOrigin>>, oracle: SimilarityOracle,
+  judged: Awaited<ReturnType<SimilarityOracle["judged"]>>,
+) {
+  const { cell } = oracle;
+  const registration = (name: string) => ({
+    name, family: SIMILARITY_JUDGE_ID, prefix: [SIMILARITY_JUDGE_ID, name],
+    grain: "raw-and-compact" as const, lifecycle_status: "active" as const,
+  });
+  const owner = { ...selectionIdentity(oracle), job: "save_council_results", shard: 0 };
+  const pairs = await readLandedLedger(collection, registration("pair-verdicts"), cell.date, SimilarityPairRowContract);
+  expect(pairs.envelope.identity).toMatchObject({ ...owner, producer: "stages.file_pair_verdicts" });
+  // Settlement recomputes the two sampling columns, but must preserve the admitted grades.
+  const grades = (values: ReturnType<typeof typedPairRow>[]) => values
+    .map(({ slice_pairs_usable: _usable, sampling_chance: _chance, ...grade }) => grade)
+    .sort((a, b) => a.pair_key.localeCompare(b.pair_key));
+  const submitted = judged.verdict.map(typedPairRow);
+  expect(grades(pairs.rows.map(({ row }) => row))).toEqual(grades(submitted));
+
+  const threshold = await readLandedLedger(collection, registration("threshold-history"), cell.date, SimilarityThresholdRowContract);
+  expect(threshold.envelope.identity).toMatchObject({ ...owner, producer: "stages.review_thresholds" });
+  expect(threshold.rows).toHaveLength(1);
+  const { row } = threshold.rows[0]!;
+  const runner = columns(judged.runner);
+  const { judge } = await readSimilarityReviewSettings(join(oracle.root, "config"));
+  const { lower_start, upper_start } = judge.thresholds;
+  // With no history, review holds the configured thresholds, not the draw's merge floor.
+  expect(row).toMatchObject({
+    date: cell.date, run_id: cell.run_id, runners_expected: cell.shards, runners_reported: 1,
+    lower_threshold_before: lower_start, lower_threshold_after: lower_start, lower_held_because: "not_enough_evidence",
+    upper_threshold_before: upper_start, upper_threshold_after: upper_start, upper_held_because: "not_enough_evidence",
+    ...Object.fromEntries(["pairs_dealt", "pairs_valid", "pairs_agreed", "pairs_unreadable",
+      "pairs_refused", "pairs_abandoned", "pairs_timed_out"].map(key => [key, Number(runner[key])])),
+  });
 }
 
-function threshold(oracle: Awaited<ReturnType<typeof prepareSimilarityOracle>>,
-  result: Awaited<ReturnType<typeof oracle.collect>>) {
-  if (!result.threshold) throw new Error("The real collector did not publish a threshold row");
-  const bytes = command(oracle.root, oracle.workerEnv,
-    ["git", "--no-pager", "--git-dir", oracle.origin, "show", `${result.revision}:${result.threshold}`]).stdout;
-  const table = tableFromIPC(readParquet(bytes).intoIPCStream());
-  expect(table.numRows).toBe(1);
-  return table.get(0)!.toJSON() as Record<string, unknown>;
-}
-
-function semanticRows(bytes: Uint8Array) {
-  const table = tableFromIPC(readParquet(bytes).intoIPCStream());
-  const rows = table.toArray().map(row => Object.fromEntries(Object.entries(row.toJSON()).map(([key, value]) => {
-    if (typeof value === "string" && (value.startsWith("{") || value.startsWith("["))) return [key, JSON.parse(value)];
-    return [key, value];
-  })));
-  return { fields: table.schema.fields.map(field => field.name), rows };
-}
-
-test("prepared Similarity scoring retains native requests, both orders, costs and the original thresholds", async () => {
+test("prepared Similarity scoring retains native requests, both orders and costs through Git delivery", async () => {
   const directory = await oracleArchive();
   const recording = await recorded();
   const native = replay(recording.exchanges);
@@ -191,23 +202,14 @@ test("prepared Similarity scoring retains native requests, both orders, costs an
         .find((file: { path: string }) => file.path === name);
       expect(entry).toEqual({ path: name, ...measureBytes(await readFile(join(root, slots.bundle, slots.invocation, name))) });
     }
-    const afterPython = await original.collect(), afterTs = await migrated.collect();
-    expect(thresholdDecision(threshold(migrated, afterTs))).toEqual(thresholdDecision(threshold(original, afterPython)));
-    const collected = await collectOnSeparateOrigin({ root, origin: migrated.origin, env: afterTs.reportEnv, expected: 0 });
-    const prefix = "/content-similarity-judge/";
-    for (const path of afterTs.paths.filter(path => path.includes(prefix))) {
-      const parent = path.slice(0, path.lastIndexOf("/") + 1);
-      const delivered = collected.paths.find(name => name.startsWith(parent));
-      expect(delivered).toBeDefined();
-      const reference = command(root, workerEnv,
-        ["git", "--git-dir", migrated.origin, "show", `${afterTs.revision}:${path}`]).stdout;
-      expect(semanticRows(collected.remoteBytes(delivered!))).toEqual(semanticRows(reference));
-    }
+    await migrated.stageWorker();
+    const collected = await collectOnSeparateOrigin({ root, env: migrated.reportEnv(), expected: 0 });
+    expect(collected.revision).not.toBe(migrated.cell.git_sha);
+    await expectSimilarityDelivery(collected, migrated, right);
     expect(collected.events.find(event => event.event === "night-published")).toMatchObject({ landing: "landed", pushes: 1, code: 0 });
     const report = join(root, "similarity-council-report.md");
-    await writeCouncilReport(root, { ...afterTs.reportEnv, GITHUB_STEP_SUMMARY: report });
+    await writeCouncilReport(root, { ...migrated.reportEnv(), GITHUB_STEP_SUMMARY: report });
     expect(await readFile(report, "utf8")).toContain("completed; exit 0 `ok`");
-    expect(afterTs.paths.some(path => path.startsWith("state/raw/content-similarity-judge/pair-verdicts/"))).toBe(true);
   } finally {
     await native.close();
     await rm(directory.scratch, { recursive: true });
@@ -261,7 +263,7 @@ test("the configured-width canonical draw retains the original slice deal, not t
   }
 }, 180_000);
 
-function selectionIdentity(oracle: Awaited<ReturnType<typeof prepareSimilarityOracle>>) {
+function selectionIdentity(oracle: SimilarityOracle) {
   const { run_id, attempt, git_sha } = oracle.cell;
   return { run_id, attempt, git_sha };
 }
@@ -288,7 +290,7 @@ test("a stopped native request leaves only complete pair grades and a paused run
     const refused = (await original.judged()).verdict[0]!;
     expect(refused.verdict).toBe("");
     expect(refused.grammar_applied).toBe("False");
-    const partial = await prepareSimilarityOracle({ directory, nativeOrigin: native.origin });
+    const partial = await prepareSimilarityOracle({ directory, nativeOrigin: native.origin, typescript: true });
     partial.verify();
     const { root, workerEnv, cell } = partial;
     const { receiptSha256 } = await readPreparedPairs(root, cell, false);
@@ -330,15 +332,14 @@ test("a stopped native request leaves only complete pair grades and a paused run
     const counts = columns(selected.runner);
     expect(counts.pairs_timed_out).toBe("1");
     expect(Number(counts.pairs_abandoned)).toBe(Number(counts.pairs_dealt) - selected.verdict.length);
-    const cancelledSettlement = await partial.collect(1, "cancelled");
+    await partial.stageWorker();
+    const cancelledSettlement = await collectOnSeparateOrigin({ root, env: partial.reportEnv(1, "cancelled"), expected: 1 });
     expect(cancelledSettlement.revision).toBe(cell.git_sha);
-    await rm(join(root, collectorEventFile), { force: true });
-    const stopped = await partial.collect(1, "failure", false);
-    expect(stopped.revision).not.toBe(cell.git_sha);
-    expect(stopped.threshold).toBeDefined();
-    const collected = await collectOnSeparateOrigin({ root, origin: partial.origin, env: stopped.reportEnv, expected: 1 });
+    expect(cancelledSettlement.paths).toEqual([]);
+    const collected = await collectOnSeparateOrigin({ root, env: partial.reportEnv(1, "failure"), expected: 1 });
+    expect(collected.revision).not.toBe(cell.git_sha);
     expect(collected.events.find(event => event.event === "night-published")).toMatchObject({ landing: "landed", pushes: 1, code: 1 });
-    expect(collected.paths.some(path => path.startsWith("state/raw/content-similarity-judge/threshold-history/"))).toBe(true);
+    await expectSimilarityDelivery(collected, partial, selected);
   } finally {
     await reference.close();
     await native.close();
@@ -347,14 +348,19 @@ test("a stopped native request leaves only complete pair grades and a paused run
   const trialDirectory = await oracleArchive();
   const trialNative = replay(record.exchanges);
   try {
-    const trial = await prepareSimilarityOracle({ directory: trialDirectory, nativeOrigin: trialNative.origin, paused: true });
+    const trial = await prepareSimilarityOracle({ directory: trialDirectory, nativeOrigin: trialNative.origin, paused: true, typescript: true });
     trial.verify();
     expect(await runCouncilShard({ root: trial.root, env: trial.workerEnv, signal: new AbortController().signal })).toBe(0);
     expect(trialNative.checked()).toEqual({ cursor: record.exchanges.length, mismatches: 0 });
     expect((await trial.judged()).verdict.length).toBeGreaterThan(1);
-    const published = await trial.collect();
+    await trial.stageWorker();
+    const published = await collectOnSeparateOrigin({ root: trial.root, env: trial.reportEnv(), expected: 0 });
     expect(published.revision).toBe(trial.cell.git_sha);
     expect(published.paths).toEqual([]);
+    expect(trial.slots.verdict).toStartWith("scratch/");
+    const outcome = join(trial.root, "backend", "var", "council", trial.slots.invocation, trial.slots.scratch,
+      "outcomes", trial.cell.judge_id, "combine-judge-results.csv");
+    expect(await readFile(outcome, "utf8")).toContain(",completed,,");
   } finally {
     await trialNative.close();
     await rm(trialDirectory.scratch, { recursive: true });

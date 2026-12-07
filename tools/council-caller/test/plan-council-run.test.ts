@@ -7,6 +7,7 @@ import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts
 import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts";
 import { COUNCIL_DIRECTORY, councilShardSlots } from "@idhazh/serve-pipeline-apis/council-files";
 import { identifyCouncilRun } from "../src/council-invocation";
+import { collectOnSeparateOrigin } from "./collect-on-separate-origin";
 import { command, DAY, localCouncil, oracleArchive, prepareOracle, pythonOutput, RUN } from "./prepare-council-oracle";
 
 const output = (bytes: Buffer, key: string) => {
@@ -61,6 +62,14 @@ test("scheduled catch-up and explicit selections match the native planner withou
     const emptyEnv = { ...env, COUNCIL_SELECTION: output(empty, "selection") };
     expect(localCouncil(root, emptyEnv, "prepare").stdout.toString()).toBe("preparation_finished=true\n");
     expect(localCouncil(root, emptyEnv, "matrix").stdout.toString()).toBe("matrix=[]\nmax_parallel=1\ndates=[]\ncommitted_paths=\n");
+    const noWork = await collectOnSeparateOrigin({
+      root, env: { ...emptyEnv, COUNCIL_MATRIX: "[]", COUNCIL_PLANNED_DATE: anchor, COUNCIL_UNITS_RESULT: "skipped" }, expected: 0,
+    });
+    expect(noWork.revision).toBe(sha);
+    expect(noWork.paths).toEqual([]);
+    expect(noWork.events.find(event => event.event === "night-published")).toMatchObject({
+      landing: "no-changes", code: 0, writes: 0, pushes: 0,
+    });
   } finally {
     await rm(archive.scratch, { recursive: true });
   }

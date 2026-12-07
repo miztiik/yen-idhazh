@@ -4,7 +4,6 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts";
 import { readPairCsv, similaritySlots } from "@idhazh/content-similarity-judge/prepared";
-import { collectorEventFile } from "../src/council-report-slots";
 import { sealCouncilReport } from "../src/seal-council-report";
 import { command, DAY, git, localCouncil, oracleArchive, pythonOutput, ROOT, RUN } from "./prepare-council-oracle";
 
@@ -180,24 +179,17 @@ export async function prepareSimilarityOracle(input: {
       manifest: await Bun.file(join(base, slots.manifest)).json(),
     };
   }
-  async function collect(expected = 0, units = "success", stage = true) {
-    if (stage) {
-      await sealCouncilReport(root, workerEnv);
-      await cp(join(root, slots.bundle), join(incoming, `council-metrics-${cell.judge_id}-${DAY}-0`), { recursive: true });
-    }
-    await clear();
-    run(["-m", "utilities.council_publish", "--run-id", RUN, "--commit", git_sha, "--matrix", matrix,
-      "--units-result", units], { COUNCIL_EVENT_FILE: collectorEventFile }, expected);
-    const revision = git(root, "--git-dir", origin, "rev-parse", "main");
-    const paths = git(root, "--git-dir", origin, "diff", "--name-only", git_sha, revision).split(/\r?\n/).filter(Boolean);
-    const threshold = paths.find(path => path.startsWith("state/raw/content-similarity-judge/threshold-history/"));
-    const reportEnv: NodeJS.ProcessEnv = {
+  async function stageWorker() {
+    await sealCouncilReport(root, workerEnv);
+    await cp(join(root, slots.bundle), join(incoming, `council-metrics-${cell.judge_id}-${DAY}-0`), { recursive: true });
+  }
+  function reportEnv(expected = 0, units = "success"): NodeJS.ProcessEnv {
+    return {
       ...env, GITHUB_JOB: "save_council_results", COUNCIL_PLANNED_DATE: DAY, COUNCIL_MATRIX: matrix,
       COUNCIL_UNITS_RESULT: units, COUNCIL_PLANNING_RESULT: "success",
       COUNCIL_COLLECTOR_OUTCOME: expected === 0 ? "success" : "failure",
       COUNCIL_COLLECTOR_EXIT: String(expected), COUNCIL_COLLECTOR_FILE_OWNED: "true",
     };
-    return { revision, paths, threshold, reportEnv };
   }
-  return { root, origin, cell, matrix, slots, workerEnv, verify, pythonShard, judged, collect, preparation };
+  return { root, cell, matrix, slots, workerEnv, verify, pythonShard, judged, stageWorker, reportEnv, preparation };
 }

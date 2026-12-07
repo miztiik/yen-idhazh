@@ -25,9 +25,8 @@ from idhazh.contracts.council_events import (
 from idhazh.contracts.council_run_record import CouncilRunRecord, ShardOutcome
 from idhazh.council import event_log, metrics_sink, outcome, registry, session
 
-from ._config import selection
+from ._config import configuration, selection
 from ._tenants import TENANT_SOURCE, a_scripted_venue, a_venue, forget
-from .test_publication import configuration
 
 DATE = "2026-10-10"
 RUN = "2026-10-11-123"
@@ -285,8 +284,6 @@ def test_actual_shard_entrypoint_prints_only_json_and_earns_its_real_code(
         ("idhazh.council.run_identity", ["--platform-run-id", HOSTILE]),
         ("idhazh.council.night_plan", ["--tonight", HOSTILE]),
         ("utilities.council_matrix", ["--date", HOSTILE]),
-        ("utilities.council_publish", ["--date", HOSTILE, "--run-id", RUN, "--commit", "a" * 40]),
-        ("utilities.council_publish", ["--date", DATE, "--run-id", HOSTILE, "--commit", "a" * 40]),
     ],
 )
 def test_entrypoint_refusals_are_json_with_no_argument_or_exception_text(

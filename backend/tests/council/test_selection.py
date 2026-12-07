@@ -19,7 +19,7 @@ from idhazh.council.model_selection import (
 from idhazh.council.selection import SelectedJudge, Selection
 from idhazh.fingerprint import runtime_flags_spelling
 from idhazh.llm.server import server_argv, window
-from utilities import council_matrix, council_publish
+from utilities import council_matrix
 
 from ._config import copy_config
 from ._tenants import a_belated_venue, forget
@@ -161,7 +161,7 @@ def test_each_judge_has_its_own_repair_cap(tmp_path: Path, monkeypatch: pytest.M
         forget(package)
 
 
-@pytest.mark.parametrize("command", ["matrix", "prepare", "shard", "settle", "publish"])
+@pytest.mark.parametrize("command", ["matrix", "prepare", "shard", "settle"])
 @pytest.mark.parametrize(
     "payload",
     [
@@ -201,19 +201,6 @@ def test_every_consumer_refuses_invalid_selection_before_any_import_or_write(
     monkeypatch.setenv("COUNCIL_SELECTION", payload)
     if command == "matrix":
         code = council_matrix.main(["--config-root", str(target)])
-    elif command == "publish":
-        code = council_publish.main(
-            [
-                "--config-root",
-                str(target),
-                "--repo-root",
-                str(tmp_path),
-                "--run-id",
-                "2026-10-11-123",
-                "--commit",
-                "a" * 40,
-            ]
-        )
     else:
         code = cli.main(
             [

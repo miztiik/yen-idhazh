@@ -107,15 +107,15 @@ the runner's Unicode version label. The similarity judge's TypeScript
 settlement calculates the thresholds from the same named evidence. Guardrails keeps its existing
 prepared and standalone scoring operations.
 
-The migration checks compare local preparation with the original planner on
-the same named UTC inputs. They run both workers on the admitted draws and
-saved native exchanges, then feed the exact bundles to both collectors against
-separate file-only Git origins. They compare stored rows and writer identities
-and check that delivered bytes match the verified batch. Request digests detect a change in
-rendered prompts, grammar, token choices or sampler controls. The recording
-uses the pinned build and weights and contains no request prompts. It checks
-both orders, token counts, canary feedback and threshold decisions; it does not
-measure production speed or judge quality.
+The handoff checks compare local preparation with the Python reference on the
+same named UTC inputs and replay saved native exchanges. Only the TypeScript
+collector receives the resulting bundles. The checks decode the landed rows,
+verify their owner and judged day, and compare landed Git bytes with the
+verified batch on a disposable file-only origin. Request digests detect a
+change in rendered prompts, grammar, token choices or sampler controls. The
+recording uses the pinned build and weights and contains no request prompts.
+It checks both orders, token counts and canary feedback, not production speed
+or judge quality.
 
 ## Preparation authorizes work, not selection alone
 
@@ -571,9 +571,12 @@ still runs and receives both upstream results and the exact matrix.
 
 ## Units judge, and only the collecting job writes
 
-Units run in parallel, one `llama-server` for each model-running cell, and **none of them commits
-anything**. A `collect` job downloads every unit's output and makes one commit call,
-over every path the night's tenants named. Two processes never share a path.
+Units run in parallel, one `llama-server` for each model-running cell, and
+**none of them commits anything**. The TypeScript collector downloads each
+unit's output and submits one verified delivery batch. Two processes never
+share a path. The local Python `council-prepare`, `council-shard` and
+`council-settle` commands remain available for reference work; local settlement
+writes only to the supplied state and trial roots and does not commit to Git.
 
 Only a model-running cell restores and verifies the assets for its admitted
 preset. The judging task owns the local native llama-server and proves process
@@ -649,10 +652,9 @@ completed writes, and the delivery writer independently confirms the whole
 batch on fresh main without rerunning a judge.
 
 The Council caller's pinned-reader test uses a real partial clone and checks
-quiet, missing and corrupt source data separately. The delivery test confirms
-the whole batch on a disposable origin while unrelated promised objects
-remain unread. Venue records retain their own execution clocks and file
-identities; a second implementation need not repeat them byte for byte.
+quiet, missing and corrupt source data separately. The shared delivery test
+confirms the whole batch on a disposable origin while unrelated promised
+objects remain unread.
 
 **The collecting job hands each tenant the identity it files under.**
 The collecting job builds one writer identity for the night: `run_id` the
