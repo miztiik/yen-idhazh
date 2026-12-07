@@ -49,6 +49,7 @@
 		plotBackground,
 		plotMarks,
 		roundStackTops = false,
+		markInspectedPoints = false,
 		sharedReadout = false,
 		onInspect,
 		onPick,
@@ -83,6 +84,8 @@
 		/** Extra marks belonging to the same day columns and value axis. */
 		plotMarks?: Snippet<[SeriesGeometry]>;
 		roundStackTops?: boolean;
+		/** Mark the inspected column on lines that otherwise have no dots. */
+		markInspectedPoints?: boolean;
 		sharedReadout?: boolean;
 		onInspect?: (column: number | null) => void;
 		/** Told of a day a click or Enter picked. */
@@ -207,7 +210,7 @@
 				</defs>
 			{/if}
 			{@render plotBackground?.(geometry)}
-			{#if tintPicked && picked !== null && geometry.columns[picked] !== undefined}
+			{#if tintPicked && picked !== null && geometry.columns[picked] !== undefined && (!markInspectedPoints || selected === null)}
 				{@const center = geometry.columns[picked]}
 				{@const start = Math.max(box.left, center - geometry.step / 2)}
 				{@const end = Math.min(box.right, center + geometry.step / 2)}
@@ -447,6 +450,20 @@
 						attributes={(point) => ({ 'data-series-day': point.date, 'data-series-point': series.label,
 							'data-readout-key': series.label })} />
 				{/each}
+				{#if markInspectedPoints && selected !== null}
+					{@const date = geometry.dates[selected]}
+					<g class="inspection-points" aria-hidden="true">
+						{#each geometry.lines.filter((series) => series.marker === 'none') as series (series.label)}
+							<TrendDots points={series.points.filter((point) => point.date === date)}
+								paint={`var(${series.token})`} open={series.guide} tier={() => series.guide ? 1 : 0}
+								active={() => true} showRing={() => false}
+								attributes={(point) => ({
+									'data-series-day': point.date, 'data-series-point': series.label,
+									...(point.paint === undefined ? {} : { fill: point.paint })
+								})} />
+						{/each}
+					</g>
+				{/if}
 			</g>
 		</svg>
 		{#if geometry.rules.length > 0}
@@ -488,6 +505,7 @@
 {/if}
 
 <style>
+	.inspection-points :global(circle) { pointer-events: none; }
 	.round-stack-top { clip-path: inset(0 round var(--console-control-radius) var(--console-control-radius) 0 0) fill-box; }
 	.date-series .trends .trace-keyline {
 		stroke-width: calc(var(--console-chart-line-width) + 2 * var(--console-chart-axis-width));

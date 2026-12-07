@@ -206,21 +206,23 @@ The summary prompt chart pairs positive `summary_input_tokens` with
 `n_ctx_configured / n_parallel` from the same item-health row. Its horizontal
 bar shows the largest individual share on the inspected day. The daily
 nearest-rank p90 (`ceil(0.9 * count)`) is computed within each slot size.
-Prompt use and room before reply are smooth lines without dots. The thinner
-red dashed step shows slot capacity. Room stops at zero when use reaches the
-limit, but use itself can draw above it. The p90 line is blue at low use and
-red at or above capacity, using the share of its own slot. Room is green,
-the same color as other held RAM, and does not use the gradient.
+The chart defaults to an adaptive logarithmic token axis, using the observed
+positive readings. The Linear control redraws the same readings. A measured
+zero has its own lane below the log axis and is not joined to the positive
+room line. The dashed step shows slot capacity; use itself can draw above
+the limit. The p90 line is blue at low use and red at or above capacity,
+using the share of its own slot. Room is green, as is other held RAM.
 A mixed day joins every measured cohort inside that date's column. The
 first recorded article start orders those cohorts when all have timestamps;
-otherwise capacity orders them. The offsets are not switch times. Only days
-with no matched prompt and slot break the lines. Hover gives counts, remaining
-share and coverage; the compact key prints the counts and capacity for each
-slot. Prompts without settings still count toward the recorded total.
+otherwise capacity orders them. The offsets are not switch times. Days
+with no matched prompt and slot break the lines and have no points. Hover,
+keyboard and touch mark each recorded point in the inspected column, with
+the exact counts in the compact key. Hover also shows remaining share and
+coverage. Prompts without settings still count toward the recorded total.
 
-Capacity does not establish extraction cuts or completed replies. The information mark opens
-the logarithmic distribution of positive summary prompt counts (even when
-capacity is unavailable) and the count of explicitly recorded extraction cuts.
+Capacity does not establish extraction cuts or completed replies. The information
+mark beside the title opens the distribution of positive summary prompt counts
+(even when capacity is unavailable) and the recorded extraction cut count.
 Too few readings leave the distribution empty instead of inventing marks.
 Each CPU comparison labels the dashed reference once, with its workload and
 unit, rather than repeating a processor name on every track.

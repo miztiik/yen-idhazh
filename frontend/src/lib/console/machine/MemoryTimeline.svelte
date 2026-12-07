@@ -120,8 +120,8 @@
 	const context = $derived(current === null ? invalid : notice(current));
 </script>
 
-<Panel id={name} {title} heading="h3" wide>
-	{#snippet actions()}
+<Panel id={name} {title} heading="h3" wide chartHeading>
+	{#snippet titleHelp()}
 		<ChartMethod label={kind === 'end' ? 'How to read machine memory' : 'How to read article memory'}>
 			{#if kind === 'end'}
 				<p>Each day shows the most RAM held at an article ending. The stack separates anonymous (non-file-backed) RAM. The resident bars use the same sample but include shared and mapped pages. Do not add them to the stack or each other.</p>
