@@ -27,6 +27,8 @@
 	let measuredWidth = $state<number | null>(null);
 	let inspect = $state(false);
 	let inspected = $state<number | null>(null);
+	let scale = $state<'log' | 'linear'>('log');
+	const scaleName = $derived(scale === 'log' ? 'logarithmic' : 'linear');
 	const frame = useChartFrame(() => chart);
 	const labels = useChartLabels();
 	const width = $derived(chartWidth(measuredWidth, chart.width_px));
@@ -52,7 +54,7 @@
 		slots.map(({ capacity, used }) => Math.max(capacity, used)))));
 	const geometry = $derived(summaryContextChart(reading.days, {
 		frame: box, density: chart.tick_density, valueTicks: chart.tick_density,
-		padding: 0.25, number_format: numberFormat, rule
+		padding: 0.25, number_format: numberFormat, rule, logZeroLane: scale === 'log'
 	}));
 	const readout = $derived(readoutOf({
 		type: 'dateSeries', columns: reading.days.map(({ date }) => `${shortDate(date)} UTC`),
@@ -92,11 +94,12 @@
 </script>
 
 <div data-windowed="machine-context" data-window-days={windowDays}>
-	<Panel id="context-headroom" {title} heading="h3" wide>
-		{#snippet actions()}
+	<Panel id="context-headroom" {title} heading="h3" wide chartHeading>
+		{#snippet titleHelp()}
 			<ChartMethod label="How to read prompt room">
 				{#snippet children(close)}
-					<p>The bar shows the inspected day's largest prompt share. The p90 line runs from blue at low use to red near full, relative to its own slot. Green is room left and the dashed line is capacity. About 90% of matched prompts used no more than the p90 reading for that day and slot.</p>
+					<p>The bar shows the inspected day's largest prompt share. The p90 line runs from blue at low use to red near full, relative to its own slot. Green is room left and the dashed line is capacity. Use the green line or exact readings for tokens left: vertical gaps on the log scale are not token differences.</p>
+					<p>About 90% of matched prompts used no more than the p90 reading for that day and slot.</p>
 					<p>{matched(reading.measured, reading.prompts.length)} recorded prompts have a slot size.</p>
 					<button class="analysis-toggle" type="button" aria-expanded={inspect} aria-controls="prompt-analysis"
 						onclick={() => { inspect = !inspect; close(); }}>{inspect ? 'Hide token counts and cuts' : 'Show token counts and cuts'}</button>
@@ -119,10 +122,22 @@
 				{#if reading.measured < reading.prompts.length}
 					<p data-context-coverage>{matched(reading.measured, reading.prompts.length)} recorded summary prompts have a slot size.</p>
 				{/if}
+				<div class="prompt-axis">
+					<span>Tokens per slot ({scaleName})</span>
+					<label>Y-axis
+						<select bind:value={scale} aria-label="Y-axis scale">
+							<option value="log">Logarithmic</option>
+							<option value="linear">Linear</option>
+						</select>
+					</label>
+				</div>
+				{#if scale === 'log' && geometry.axis.ticks.some(({ value }) => value === 0)}
+					<p class="axis-note">Zero room is marked separately below the log scale.</p>
+				{/if}
 				<DateSeries {geometry} {readout} empty={emptyState('quiet', 'No matched summary prompts.')}
-					name="summary-context" label="Slot capacity, prompt use and room before reply in tokens, by UTC date"
+					name="summary-context" label={`Slot capacity, prompt use and room before reply in tokens, by UTC date, ${scaleName} axis`}
 					{width} height={box.height} readoutMaxShare={chart.readout_max_share}
-					sharedReadout picked={readout.resting} tintPicked onInspect={(column) => inspected = column} />
+					sharedReadout picked={readout.resting} tintPicked markInspectedPoints onInspect={(column) => inspected = column} />
 				<div data-readout="summary-context">
 					<CompactChartKey groups={key} subject={day ? `${shortDate(day.date)} UTC` : ''}
 						note={key.length > 0 ? undefined : day?.recorded ? 'Slot capacity not recorded.' : 'No summary prompts recorded.'} />
@@ -158,6 +173,15 @@
 	.track { flex: 1 1 var(--space-8); background: var(--color-surface-sunken); }
 	.track, .track span { display: block; block-size: var(--space-2); border-radius: var(--console-control-radius); }
 	.track span { clip-path: inset(0 var(--unfilled) 0 0); }
+	.prompt-axis { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+		gap: var(--console-control-gap); margin-block: var(--console-control-gap);
+		font-size: var(--console-small-size); color: var(--color-text-secondary); }
+	.prompt-axis label { display: inline-flex; align-items: center; gap: var(--console-control-gap); }
+	.prompt-axis select { min-block-size: var(--console-control-min-height); padding-inline: var(--console-control-padding-inline);
+		border: 1px solid var(--color-rule-strong); border-radius: var(--console-control-radius);
+		background: var(--color-surface); color: var(--color-text); cursor: pointer; }
+	.prompt-axis select:focus-visible { outline: var(--console-chart-line-width) solid var(--color-focus); outline-offset: var(--console-chart-axis-width); }
+	.axis-note { margin: 0; color: var(--color-text-secondary); font-size: var(--console-small-size); }
 	.analysis-toggle { margin-block-start: var(--space-2); color: var(--color-accent); text-decoration: underline; cursor: pointer; }
 	#prompt-analysis { margin-block-start: var(--console-control-gap); border-block-start: 1px solid var(--color-rule); }
 </style>
