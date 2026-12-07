@@ -11,7 +11,7 @@ import { verifySimilarityOutput } from "@idhazh/content-similarity-judge/audit";
 import { readPreparedPairs } from "@idhazh/content-similarity-judge/prepared";
 import { SimilarityPairRowContract, SimilarityThresholdRowContract } from "@idhazh/content-similarity-judge/settle";
 import { parseMachineServerEvidence } from "@idhazh/host-probes/machine-evidence";
-import { councilHostUptimeMs, measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
+import { COUNCIL_DIRECTORY, councilHostUptimeMs, measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { findCouncilIntegrityRefusal } from "../src/council-integrity-veto";
 import { reportMachineFile } from "../src/council-report-slots";
 import { captureCouncilRunner, runCouncilMachineTask } from "../src/run-council-machine-task";
@@ -210,6 +210,27 @@ test("prepared Similarity scoring retains native requests, both orders and costs
     const report = join(root, "similarity-council-report.md");
     await writeCouncilReport(root, { ...migrated.reportEnv(), GITHUB_STEP_SUMMARY: report });
     expect(await readFile(report, "utf8")).toContain("completed; exit 0 `ok`");
+  } finally {
+    await native.close();
+    await rm(directory.scratch, { recursive: true });
+  }
+}, 180_000);
+
+test("a flat singleton planner download binds the original receipt through real scoring", async () => {
+  const directory = await oracleArchive();
+  const recording = await recorded();
+  const native = replay(recording.exchanges);
+  try {
+    const oracle = await prepareSimilarityOracle({ directory, nativeOrigin: native.origin, typescript: true, flatPlanner: true });
+    const { root, cell, workerEnv, slots } = oracle;
+    const delivered = await readFile(join(root, COUNCIL_DIRECTORY, "incoming", slots.invocation, slots.receipt));
+    expect(oracle.verify().stdout.toString()).toMatch(/^models_file=models\/[a-z0-9.-]+\.json\n$/);
+    expect((await readPreparedPairs(root, cell, false)).receiptSha256).toBe(measureBytes(delivered).sha256);
+    expect(await runCouncilShard({ root, env: workerEnv, signal: new AbortController().signal })).toBe(0);
+    expect(native.checked()).toEqual({ cursor: recording.exchanges.length, mismatches: 0 });
+    const judged = await oracle.judged();
+    expect(judged.verdict.length).toBeGreaterThan(0);
+    expect(judged.manifest).toMatchObject(cell);
   } finally {
     await native.close();
     await rm(directory.scratch, { recursive: true });

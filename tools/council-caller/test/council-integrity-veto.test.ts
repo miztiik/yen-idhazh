@@ -1,8 +1,8 @@
 /** Prove a shard refusal stops file-only publication without changing ordinary partial settlement. */
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { createGuardrailsApp } from "@idhazh/model-guardrails/app";
 import { JUDGE_PREPARED_CANARY_SHARD_PATH } from "@idhazh/model-guardrails/paths";
 import { PreparedJudgeStartupSchema } from "@idhazh/model-guardrails/prepared-contracts";
@@ -17,6 +17,7 @@ import {
   CouncilIntegrityMismatch, councilIntegrityDiagnostic, councilIntegrityReceiptSlot, writeCouncilIntegrityRefusal,
 } from "../src/council-integrity-refusal";
 import { findCouncilIntegrityRefusal } from "../src/council-integrity-veto";
+import { requireCouncilPlannerDownload } from "../src/locate-council-downloads";
 import { readJudgeReply } from "../src/request-guardrails-worker";
 import { appendShardEvents, exportPreparedShard, utcStamp } from "../src/write-council-shard-bundle";
 import { command, DAY, git, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
@@ -39,7 +40,7 @@ test("a witnessed byte mismatch vetoes, while an ordinary refusal preserves a ve
   oracle.verify(sibling);
   const recording = await recordedGuardrails();
   const replay = replayRecordedGuardrails(recording);
-  const { judge, budgetMs } = await loadCouncilCell(root, oracle.workerEnv(sibling));
+  const { judge, budgetMs, selection: selected } = await loadCouncilCell(root, oracle.workerEnv(sibling));
   const { receiptSha256 } = await readPreparedCanaryShard(root, sibling, trial);
   const startup = PreparedJudgeStartupSchema.parse({
     identity: { ...sibling, preparation_sha256: receiptSha256 }, trial,
@@ -67,7 +68,8 @@ test("a witnessed byte mismatch vetoes, while an ordinary refusal preserves a ve
   oracle.verify(cell);
   const slots = councilShardSlots(cell, trial);
   const admissionBytes = await readFile(join(root, slots.bundle, slots.event));
-  const { receipt, preparedBytes } = await readDeliveredCouncilReadyReceipt(root, DAY, cell, trial);
+  const planner = await requireCouncilPlannerDownload(root, selected);
+  const { receipt, preparedBytes } = await readDeliveredCouncilReadyReceipt(root, planner, cell, trial);
   const selection = join(root, COUNCIL_DIRECTORY, slots.invocation, slots.selection);
   const bytes = await readFile(selection);
   bytes[0] = bytes[0]! ^ 1;
@@ -120,6 +122,11 @@ test("a witnessed byte mismatch vetoes, while an ordinary refusal preserves a ve
     ...env, GITHUB_RUN_ATTEMPT: "2", COUNCIL_SELECTION: JSON.stringify({ ...JSON.parse(env.COUNCIL_SELECTION), attempt: 2 }),
   })).toBeUndefined();
   const plannerReceipt = join(downloads, `council-selection-${DAY}`, slots.invocation, slots.receipt);
+  const flatReceipt = join(downloads, slots.invocation, slots.receipt);
+  await mkdir(dirname(flatReceipt), { recursive: true });
+  await cp(plannerReceipt, flatReceipt);
+  expect(await findCouncilIntegrityRefusal(root, env)).toBeUndefined();
+  await rm(flatReceipt);
   const originalPlannerReceipt = await readFile(plannerReceipt);
   await writeFile(plannerReceipt, Buffer.concat([originalPlannerReceipt, Buffer.from("\n")]));
   expect(await findCouncilIntegrityRefusal(root, env)).toBeUndefined();

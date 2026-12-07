@@ -3,8 +3,8 @@ import { HOST_FINGERPRINT_PRODUCER, WriterIdentitySchema } from "@idhazh/common-
 import type { CouncilSelection, WriterIdentity } from "@idhazh/common-contracts";
 import { COUNCIL_DIRECTORY } from "@idhazh/serve-pipeline-apis/council-files";
 import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
-import { boundsBundle, cellBundle, plannerBundle } from "./admit-council-artifacts";
 import type { admitCouncilArtifacts } from "./admit-council-artifacts";
+import { boundsBundle, cellBundle, plannerBundle } from "./locate-council-downloads";
 import {
   COUNCIL_MACHINE_PIPELINE, loadMachineRegistry, machineReceiptPath, readCouncilOpening, readCouncilTask,
 } from "./retain-council-machine-evidence";

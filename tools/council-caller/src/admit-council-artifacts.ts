@@ -7,13 +7,15 @@ import {
   COUNCIL_DIRECTORY, councilShardSlots, PreparedWorkRefused, readCouncilBytesWithProof,
 } from "@idhazh/serve-pipeline-apis/council-files";
 import {
-  decodeCouncilRecord, optionalCouncilControlFile, preparationSlots, readPreparation,
+  decodeCouncilRecord, preparationSlots, readPreparation,
   validatePreparationRecord, writeNamedFiles,
 } from "./council-preparation-files";
 import type { PreparedFile } from "./council-preparation-files";
 import { councilText } from "./council-invocation";
 import { councilIntegrityReceiptSlot } from "./council-integrity-refusal";
-import { locateCouncilDownloads } from "./locate-council-downloads";
+import {
+  boundsBundle, cellBundle, locateCouncilDownloads, optionalCouncilControlFile, plannerBundle, plannerDownloadMarkers,
+} from "./locate-council-downloads";
 import type { CouncilWorker } from "./load-council-tenants";
 import { cellEvents, readCouncilEvents } from "./read-council-report-events";
 import { readReportMatrix, reportWorkDays } from "./read-council-report-work";
@@ -35,9 +37,6 @@ export type AdmittedWorkDay = {
   returns: AdmittedReturn[];
   failed: boolean;
 };
-export const cellBundle = (cell: CouncilCell) => `council-metrics-${cell.judge_id}-${cell.date}-${cell.shard}`;
-export const plannerBundle = (selection: CouncilSelection) => `council-selection-${selection.anchor_date}`;
-export const boundsBundle = (selection: CouncilSelection) => `council-bounds-${selection.run_id}-${selection.attempt}`;
 const dayKey = (judge: string, date: string) => `${judge}/${date}`;
 
 function readShardRecord(bytes: Buffer, cell: CouncilCell) {
@@ -134,10 +133,7 @@ export async function admitCouncilArtifacts(input: {
   const bounds = boundsBundle(selection);
   const markers = new Map<string, readonly string[]>([[bounds, extraMarkers.get(bounds) ?? []]]);
   const planner = plannerBundle(selection);
-  markers.set(planner, ["events/planner.jsonl", ...(extraMarkers.get(planner) ?? []), ...Array.from(days.values(), day => {
-    const { invocation, receipt } = preparationSlots(day.cell, day.trial);
-    return `${invocation}/${receipt}`;
-  })]);
+  markers.set(planner, [...plannerDownloadMarkers(selection), ...(extraMarkers.get(planner) ?? [])]);
   for (const [name, candidate] of candidates) {
     const { invocation, manifest, outcome, event } = councilShardSlots(candidate.cell, candidate.trial);
     markers.set(name, [

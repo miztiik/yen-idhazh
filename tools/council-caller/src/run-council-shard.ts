@@ -14,6 +14,7 @@ import {
 import { readDeliveredCouncilReadyReceipt } from "./council-integrity-admission";
 import { CouncilIntegrityMismatch, councilIntegrityDiagnostic, writeCouncilIntegrityRefusal } from "./council-integrity-refusal";
 import { loadCouncilCell } from "./load-council-cell";
+import { requireCouncilPlannerDownload } from "./locate-council-downloads";
 import { requestGuardrailsWorker } from "./request-guardrails-worker";
 import { requestSimilarityWorker } from "./request-similarity-worker";
 import { appendShardEvents, exportPreparedShard, exportVerifiedShard, utcStamp, writeFailedShard } from "./write-council-shard-bundle";
@@ -58,7 +59,8 @@ export async function runCouncilShard(input: {
     }
     const model = admitted.judge.model;
     const deadline_uptime_ms = uptimeStartMs + admitted.budgetMs;
-    const original = await readDeliveredCouncilReadyReceipt(root, admitted.anchorDate, cell, trial);
+    const planner = await requireCouncilPlannerDownload(root, admitted.selection);
+    const original = await readDeliveredCouncilReadyReceipt(root, planner, cell, trial);
     preparationSha256 = original.preparedBytes.sha256;
     const checkReceipt = () => readCouncilBytesWithProof(root,
       `${COUNCIL_DIRECTORY}/${slots.invocation}/${slots.receipt}`, original.preparedBytes)
