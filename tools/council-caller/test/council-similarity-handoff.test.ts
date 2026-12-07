@@ -116,8 +116,11 @@ test("prepared Similarity scoring retains native requests, both orders, costs an
       expect(await Bun.file(join(root, task)).json()).toMatchObject({
         identity: { ...selectionIdentity(migrated), task_name: `judge-${migrated.cell.judge_id}`, shard: 0 },
       });
-      const machine = parseMachineServerEvidence(await Bun.file(join(root, slots.bundle, reportMachineFile)).json(), migrated.cell);
-      const profile = machine.reported_profiles.find(profile => profile.identity.task_name === `judge-${migrated.cell.judge_id}`);
+      const machine = parseMachineServerEvidence(await Bun.file(join(root, slots.bundle, reportMachineFile)).json(), {
+        run_id: workerEnv.GITHUB_RUN_ID!, attempt: migrated.cell.attempt,
+      });
+      const profile = machine.reported_profiles.find(profile => profile.identity.run_id === migrated.cell.run_id
+        && profile.identity.task_name === `judge-${migrated.cell.judge_id}`);
       expect(profile?.processes.worker.closing).toMatchObject({
         pid: evidence.pid, start_ticks: expect.stringMatching(/^\d+$/),
       });
