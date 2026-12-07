@@ -57,8 +57,9 @@ function readChoices(choices: Choices) {
   const live = Object.values(weight).filter(value => value > 0).sort((a, b) => b - a);
   const margin = live.length < 2 ? null : Math.max(0, Math.min(1,
     (live[0]! - live[1]!) / (weight.YES + weight.NO + weight.UNCLEAR)));
+  // The persisted window is a one-line printable field, not a second native request.
   const window = choices.length === 0 ? null : `[${choices.map(choice =>
-    `[${asciiJson(choice.token)},${pythonFloat(roundSix(choice.logprob))}]`).join(",")}]`.slice(0, 1024);
+    `[${asciiJson(choice.token)},${pythonFloat(roundSix(choice.logprob))}]`).join(",")}]`.replace(/ +/g, " ").slice(0, 1024);
   return { margin, window };
 }
 
