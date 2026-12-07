@@ -262,10 +262,16 @@ def test_schedule_settle_and_parquet_roundtrip(tmp_path: Path) -> None:
     )
     assert scheduled.dates == (DAY,)
 
+    selection = tmp_path / "selection.jsonl"
+    tenant._write_jsonl(selection, [run_row])
+    assert tenant._read_runs(selection) == [run_row]
+
     verdict_raw = json.loads(
         read_text(CONTRACT_FIXTURES_DIR / "model-guardrails-canary-verdict" / "clean.json")
     )
     verdict_row = CanaryVerdictRow.model_validate(verdict_raw)
+    verdict_file = tmp_path / "verdicts.jsonl"
+    tenant._write_jsonl(verdict_file, [verdict_row])
     council_identity = WriterIdentity(
         run_id=COUNCIL_RUN_ID,
         attempt=1,
@@ -276,7 +282,7 @@ def test_schedule_settle_and_parquet_roundtrip(tmp_path: Path) -> None:
     )
     filed = judge_model_guardrails.stage_file_canary_verdicts(
         date=DAY,
-        verdicts=[verdict_row],
+        verdicts=tenant._read_verdicts(verdict_file),
         state_dir=state_dir,
         identity=council_identity,
     )
