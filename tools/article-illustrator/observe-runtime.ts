@@ -1,5 +1,6 @@
 /** Reduce native diagnostics to bounded, publishable process evidence without retaining raw lines. */
 import { readFile } from "node:fs/promises";
+import { constants } from "node:os";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { generationProgressSchema, workerEvidenceSchema } from "./declare-batch";
@@ -38,8 +39,10 @@ export async function observeResidentMemory(pid: number, evidence: WorkerEvidenc
   if (peak) evidence.peakResidentBytes = Math.max(evidence.peakResidentBytes ?? 0, Number(peak) * 1024);
 }
 
-export function runtimeExit(code: number | null, signal: string | null, expected: boolean): WorkerEvidence["exit"] {
-  const allowed = workerEvidenceSchema.shape.exit.unwrap().shape.signal.safeParse(signal);
+export function runtimeExit(code: number | null, signal: string | number | null, expected: boolean): WorkerEvidence["exit"] {
+  const name = typeof signal === "number"
+    ? Object.entries(constants.signals).find(([, number]) => number === signal)?.[0] : signal;
+  const allowed = workerEvidenceSchema.shape.exit.unwrap().shape.signal.safeParse(name);
   return { code, signal: allowed.success ? allowed.data : "other", expected };
 }
 
