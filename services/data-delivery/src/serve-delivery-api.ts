@@ -5,7 +5,7 @@ import { runHttpChild } from "@idhazh/serve-pipeline-apis/child";
 import { ApiReadySchema, enabledModules } from "@idhazh/serve-pipeline-apis/startup";
 import { dataDeliveryFailurePolicy } from "./capture-delivery-failure";
 import { createDataDeliveryApp } from "./create-delivery-app";
-import { DataDeliveryStartupSchema } from "./declare-delivery-contracts";
+import { assertDeliveryStartupBound, DataDeliveryStartupSchema } from "./declare-delivery-contracts";
 import { loadDataDeliveryConfig } from "./load-delivery-service-config";
 
 export function runDataDeliveryServer() {
@@ -18,6 +18,7 @@ export function runDataDeliveryServer() {
         const root = resolve(process.cwd());
         const sourceRoot = resolve(root, startup.source_root);
         const loaded = await loadDataDeliveryConfig(root);
+        assertDeliveryStartupBound(startup, loaded.service.max_control_bytes);
         const identity = ApiReadySchema.parse({
           event: "typescript_api_ready",
           nonce: startup.nonce,
@@ -35,6 +36,7 @@ export function runDataDeliveryServer() {
             repositoryRoot: root,
             sourceRoot,
             permittedPaths: startup.permitted_paths,
+            verifiedBatch: startup.verified_batch,
             config: loaded.service,
             committer: loaded.committer,
             retry: loaded.retry,
