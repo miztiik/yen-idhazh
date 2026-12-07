@@ -46,7 +46,7 @@ def own_analysis(
     analysis = load_service_settings(root)
     listener = analysis.listener
     child = subprocess.Popen(
-        [sys.executable, "-m", "text_analysis", "--root", str(root.resolve())],
+        [sys.executable, "-m", "text_analysis", "--root", str(root.resolve()), "--exit-on-stdin"],
         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=stderr,
     )
     failure: BaseException | None = None

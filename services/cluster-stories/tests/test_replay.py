@@ -136,6 +136,27 @@ def test_owned_process_target_refuses_a_stale_start_tick() -> None:
         )
 
 
+def test_owned_analysis_exits_cleanly_when_its_pipe_closes(tmp_path: Path) -> None:
+    import tempfile
+
+    import psutil
+    from utilities.load_cluster_replay import read_settings
+    from utilities.own_replay_analysis import own_analysis
+    from utilities.prepare_cluster_replay import prepare_arm
+
+    from cluster_stories.load_settings import load_settings
+
+    root = Path(__file__).resolve().parents[3]
+    settings = read_settings(root / "config/cluster-stories/replay.json")
+    settings_file, recipe = prepare_arm(
+        root, tmp_path, settings, settings.encoder_presets[0], "plain-lead",
+    )
+    with tempfile.TemporaryFile() as log:
+        with own_analysis(tmp_path, recipe, load_settings(settings_file), log.fileno()) as pid:
+            assert pid is not None and psutil.pid_exists(pid)
+        assert not psutil.pid_exists(pid)
+
+
 def test_real_replay_repeats_charge_actual_forwards_and_partial_coverage(tmp_path: Path) -> None:
     from idhazh.contracts.file_envelope import WriterIdentity
     from idhazh.contracts.story_cluster_replay import ArmReading

@@ -58,6 +58,9 @@ A failed comparison also inspects the pinned contender's real offline
 constructor without article inputs. Its body-free startup artifact records
 the exception class and an import module or required native backend when
 available, never raw diagnostics.
+Replay opts into the native analysis entry point's `--exit-on-stdin` lifetime:
+closing its owned pipe requests graceful shutdown. Ordinary analysis launches
+keep their existing lifetime.
 
 ## Comparisons and accounting
 

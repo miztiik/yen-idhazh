@@ -2,6 +2,8 @@
 
 import argparse
 import os
+import sys
+import threading
 from pathlib import Path
 
 import uvicorn
@@ -18,6 +20,7 @@ from text_analysis.load_service_settings import (
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--exit-on-stdin", action="store_true")
     args = parser.parse_args()
     root = args.root.resolve()
     try:
@@ -32,6 +35,12 @@ def main() -> None:
     except (OSError, SystemExit):
         parser.exit(2)
     server = uvicorn.Server(config)
+    if args.exit_on_stdin:
+        def observe_job() -> None:
+            os.read(sys.stdin.fileno(), 1)
+            server.should_exit = True
+
+        threading.Thread(target=observe_job, daemon=True).start()
     try:
         run_server(server, [listener])
     finally:
