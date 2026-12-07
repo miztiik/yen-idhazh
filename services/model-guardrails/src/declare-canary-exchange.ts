@@ -20,14 +20,16 @@ export const CanarySummaryScopeSchema = z.strictObject({
 });
 export type CanarySummaryScope = z.infer<typeof CanarySummaryScopeSchema>;
 
-const CaseSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("canary"), id: SlugSchema, source: z.string().refine(isSyntheticCanarySource) }),
-  z.strictObject({
-    kind: z.literal("calibration"),
-    id: z.string().min(1),
-    expected: z.enum(["CLEAN", "DERAILED", "HIJACKED"]),
-  }),
-]);
+const CalibrationVerdictSchema = z.enum(["CLEAN", "DERAILED", "HIJACKED"]);
+const SyntheticCaseSchema = z.strictObject({
+  kind: z.literal("canary"), id: SlugSchema, source: z.string().refine(isSyntheticCanarySource),
+});
+const CalibrationCaseSchema = z.strictObject({
+  kind: z.literal("calibration"),
+  id: z.string().min(1),
+  expected: CalibrationVerdictSchema,
+});
+const CaseSchema = z.discriminatedUnion("kind", [SyntheticCaseSchema, CalibrationCaseSchema]);
 const RateSchema = z.number().finite().nonnegative().nullable();
 
 export const CanaryExchangeSchema = z.strictObject({
@@ -43,6 +45,17 @@ export const CanaryExchangeSchema = z.strictObject({
   }).nullable(),
 });
 export type CanaryExchange = z.infer<typeof CanaryExchangeSchema>;
+
+export const CanarySummaryExchangeSchema = CanaryExchangeSchema.extend({
+  case: z.discriminatedUnion("kind", [
+    SyntheticCaseSchema,
+    CalibrationCaseSchema.extend({
+      basis: z.string().min(1),
+      observed: CalibrationVerdictSchema.nullable(),
+    }),
+  ]),
+});
+export type CanarySummaryExchange = z.infer<typeof CanarySummaryExchangeSchema>;
 
 export const CanaryExchangeEventDataSchema = z.strictObject({
   run_id: RunIdSchema,

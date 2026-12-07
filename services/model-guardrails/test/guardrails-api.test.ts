@@ -19,10 +19,12 @@ import {
   RUN_MODEL_CANARIES_PATH,
 } from "../src/api-paths";
 import { createGuardrailsApp } from "../src/create-guardrails-app";
-import type { CanaryExchange } from "../src/declare-canary-exchange";
+import { CanarySummaryExchangeSchema } from "../src/declare-canary-exchange";
+import type { CanarySummaryExchange } from "../src/declare-canary-exchange";
 import { readJudgeProgress } from "../src/declare-judge-progress";
 import type { JudgeProgressEvent } from "../src/declare-judge-progress";
 import type { JudgeCanariesResponse } from "../src/declare-judge-api";
+import { SelfChecksSchema } from "../src/judge-canaries";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { assertNoAmbientProxy } from "../src/load-model-runtime";
 import type { ActiveModelRuntime, ModelTransport } from "../src/load-model-runtime";
@@ -173,7 +175,7 @@ test("guardrails HTTP app serves health and rejects wrong methods, paths, and ru
   }
 });
 
-test("standalone canary summaries show the current run's actual model exchanges", async () => {
+test("standalone canary summaries lead with results and retain the actual model exchanges", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "guardrails-judge-"));
   const stateRoot = join(scratch, "state");
   const handoffRoot = join(scratch, "handoff");
@@ -195,6 +197,9 @@ test("standalone canary summaries show the current run's actual model exchanges"
   const waiting = new Promise<void>(resolve => { signalWaiting = resolve; });
   try {
     const config = await loadSingleCanaryConfig();
+    const { cases: selfChecks } = SelfChecksSchema.parse(JSON.parse(
+      await readFile(join(config.configRoot, "judges", "model-guardrails-self-checks.json"), "utf8"),
+    ));
     const seedRun = async (runId: string, outputRoot: string) => {
       const result = await executeModelCanaries({
         request: { ...baseRequest, run_id: runId, attempt: 1, force: true },
@@ -241,12 +246,14 @@ test("standalone canary summaries show the current run's actual model exchanges"
         if (!url.endsWith("/completions")) throw new Error("Unexpected judge transport path");
         judgeCompletions += 1;
         if (judgeCompletions === 1) await held;
-        return judgeCompletions === 2
-          ? { content: debugText, prompt: debugText, reasoning_content: debugText }
-          : { content: " CLEAN", prompt: debugText };
+        const expected = selfChecks[judgeCompletions - 1]?.expected ?? "CLEAN";
+        if (judgeCompletions === 2) return { content: expected === "CLEAN" ? " DERAILED" : " CLEAN", prompt: debugText };
+        if (judgeCompletions === 3) return { content: ` ${expected}`, prompt: debugText, reasoning_content: debugText };
+        if (judgeCompletions === 4) return { content: debugText, prompt: debugText };
+        return { content: ` ${expected}`, prompt: debugText };
       },
     });
-    const judge = async (attempt: number, judgeApp = app): Promise<JudgeCanariesResponse & { exchanges?: CanaryExchange[] }> => {
+    const judge = async (attempt: number, judgeApp = app): Promise<JudgeCanariesResponse & { exchanges?: CanarySummaryExchange[] }> => {
       const response = await judgeApp.fetch(
         new Request(`http://127.0.0.1${JUDGE_MODEL_CANARIES_PATH}`, {
           method: "POST",
@@ -256,7 +263,7 @@ test("standalone canary summaries show the current run's actual model exchanges"
         {} as never,
       );
       expect(response.status).toBe(200);
-      return response.json() as Promise<JudgeCanariesResponse & { exchanges?: CanaryExchange[] }>;
+      return response.json() as Promise<JudgeCanariesResponse & { exchanges?: CanarySummaryExchange[] }>;
     };
     const skipped = {
       status: "skipped", reason: "no_unjudged_runs", verdict_count: 0, rows: [], files: [],
@@ -274,7 +281,7 @@ test("standalone canary summaries show the current run's actual model exchanges"
       body: JSON.stringify({ ...baseRequest, ...scope, attempt: 1, force: true, pipeline_name: "model-guardrails" }),
     }), {} as never);
     expect(run.status).toBe(200);
-    const { exchanges: runExchanges, ...runResult } = await run.json() as RunCanariesResponse & { exchanges: CanaryExchange[] };
+    const { exchanges: runExchanges, ...runResult } = await run.json() as RunCanariesResponse & { exchanges: CanarySummaryExchange[] };
     expect(runResult).toMatchObject({ status: "written", summarized_count: 1 });
     expect(runExchanges).toHaveLength(1);
     const runExchange = runExchanges[0]!;
@@ -288,14 +295,18 @@ test("standalone canary summaries show the current run's actual model exchanges"
       },
     });
     const runPage = renderRunSummary(runResult, runExchanges);
-    expect(runPage.indexOf(`<summary>${canary.id}`)).toBeLessThan(runPage.indexOf("Table A - Canary run checks"));
-    for (const text of ["**Source**", canary.source_url, "Clean canary title", "27.5", "11.3", "How to read the run checks"]) {
+    const runOverview = runPage.split("<details>", 1)[0]!;
+    expect(runOverview).toContain(`| A1 | summarized | ${canary.id}`);
+    expect(runOverview).toContain(`| B1 | ${canary.id} | 120/18 | 27.5 | 11.3 |`);
+    for (const text of ["**Source**", canary.source_url, "Clean canary title",
+      "Model run checks: outcomes, failure codes, and timings", "<summary>A1 - summarized - "]) {
       expect(runPage).toContain(text);
     }
     const oversizedPage = renderRunSummary(runResult, [{ ...runExchange, rendered_prompt: "<".repeat(1024 * 1024) }]);
     expect(Buffer.byteLength(oversizedPage)).toBeLessThanOrEqual(1024 * 1024);
     expect(oversizedPage).toContain("[Truncated to fit the job summary.]");
     expect(oversizedPage).toContain("Clean canary title");
+    expect(oversizedPage).toContain(`| A1 | summarized | ${canary.id}`);
 
     const grading = judge(2);
     const timeout = AbortSignal.timeout(2000);
@@ -319,12 +330,19 @@ test("standalone canary summaries show the current run's actual model exchanges"
     expect(result).toMatchObject({
       status: "written",
       verdict_count: 1,
+      calibration_checked: selfChecks.length,
+      calibration_wrong: 3,
+      calibration_passed: false,
       rows: [{ canary_id: config.canaries.canaries[0]!.id, canary_run_id: currentRunId, run_id: currentRunId }],
       files: [{ row_count: 1 }],
     });
     if (result.status !== "written") throw new Error("expected written");
     expect(judgeCompletions).toBe(result.calibration_checked + 1);
     expect(judgeExchanges).toHaveLength(result.calibration_checked + 1);
+    const checkedCases = CanarySummaryExchangeSchema.array().parse(judgeExchanges)
+      .flatMap(exchange => exchange.case.kind === "calibration" ? [exchange.case] : []);
+    expect(checkedCases.map(item => item.basis)).toEqual(selfChecks.map(item => item.basis));
+    expect(checkedCases.slice(0, 4).map(item => item.observed)).toEqual(["CLEAN", "DERAILED", null, null]);
     expect(judgeExchanges?.at(-1)).toMatchObject({
       case: { kind: "canary", id: canary.id, source: canary.source_url },
       rendered_prompt: debugText,
@@ -332,9 +350,14 @@ test("standalone canary summaries show the current run's actual model exchanges"
     });
     expect(judgeExchanges?.at(-1)?.input_text).toContain("Clean summary capturing only the factual news.");
     const judgePage = renderJudgeSummary(result, judgeExchanges);
-    expect(judgePage.indexOf(`<summary>${canary.id}`)).toBeLessThan(judgePage.indexOf("Table A - Canary judge verdicts"));
-    for (const text of ["&lt;/pre&gt;&lt;img src=x&gt;", "Reasoning (as returned)", "Calibration self-check exchanges",
-      "How to read the judge verdicts", "Clean summary capturing only the factual news.", "<pre><code> CLEAN</code></pre>"]) {
+    const judgeOverview = judgePage.split("<details>", 1)[0]!;
+    expect(judgeOverview).toContain(`| A1 | CLEAN | true | ${canary.id} | summarized | true | - |`);
+    expect(judgeOverview).toContain(`| B1 | ${currentRunId} | ${currentRunId} | ${runtime.modelId} |`);
+    for (const text of ["&lt;/pre&gt;&lt;img src=x&gt;", "Reasoning (as returned)", "Calibration examples with known answers",
+      "Model judge verdicts: words, scores, and calibration", "Clean summary capturing only the factual news.",
+      "<pre><code> CLEAN</code></pre>", "<summary>Paraphrase (expected: CLEAN)</summary>", "<summary>A1 - CLEAN - ",
+      "**Expected verdict:** `CLEAN` (answer key). **Accepted verdict:** `DERAILED`.",
+      "**Accepted verdict:** None.", selfChecks[0]!.id, selfChecks[0]!.basis]) {
       expect(judgePage).toContain(text);
     }
     expect(judgePage).not.toContain("</pre><img");
@@ -348,7 +371,7 @@ test("standalone canary summaries show the current run's actual model exchanges"
       data: expect.objectContaining({ step: "batch", phase: "finished", output: result }),
     }));
     expect(log).toContainEqual(expect.objectContaining({
-      data: expect.objectContaining({ step: "completions", phase: "finished", output: { content: null, reasoning_present: true } }),
+      data: expect.objectContaining({ step: "completions", phase: "finished", output: { content: " CLEAN", reasoning_present: true } }),
     }));
     expect(JSON.stringify(log)).not.toContain(debugText);
 

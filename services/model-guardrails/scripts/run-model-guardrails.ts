@@ -16,8 +16,8 @@ import {
   JUDGE_MODEL_CANARIES_PATH,
   RUN_MODEL_CANARIES_PATH,
 } from "../src/api-paths";
-import { CanaryExchangeEventDataSchema, CanaryExchangeSchema, STANDALONE_CANARY_PIPELINE } from "../src/declare-canary-exchange";
-import type { CanaryExchange } from "../src/declare-canary-exchange";
+import { CanaryExchangeEventDataSchema, CanarySummaryExchangeSchema, STANDALONE_CANARY_PIPELINE } from "../src/declare-canary-exchange";
+import type { CanaryExchange, CanarySummaryExchange } from "../src/declare-canary-exchange";
 import { JudgeCanariesResponseSchema } from "../src/declare-judge-api";
 import type { JudgeCanariesResponse } from "../src/declare-judge-api";
 import { readJudgeProgress } from "../src/declare-judge-progress";
@@ -32,11 +32,11 @@ import { renderJudgeSummary, renderRunSummary } from "./render-canary-summary";
 import { guardrailsFailurePolicy, GuardrailsStartupSchema } from "./serve-guardrails-api";
 
 const EvidenceSchema = createServerEvidenceSchema(z.never());
-const SummaryResponseSchema = z.looseObject({ exchanges: z.array(CanaryExchangeSchema).optional() });
+const SummaryResponseSchema = z.looseObject({ exchanges: z.array(CanarySummaryExchangeSchema).optional() });
 const STATE_ROOT = "state";
 type GuardrailsResponse = (
   { mode: "judge"; result: JudgeCanariesResponse } | { mode: "run"; result: RunCanariesResponse }
-) & { exchanges: CanaryExchange[] | undefined };
+) & { exchanges: CanarySummaryExchange[] | undefined };
 
 function resolveMode(argv: readonly string[]): GuardrailsMode {
   return argv.includes("--mode=judge") ? "judge" : "run";
@@ -237,11 +237,14 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
       : renderRunSummary(response.result, exchanges);
     await appendFile(summaryPath, summary, "utf8");
     for (const exchange of exchanges ?? []) {
+      const loggedExchange: CanaryExchange = exchange.case.kind === "calibration"
+        ? { ...exchange, case: { kind: "calibration", id: exchange.case.id, expected: exchange.case.expected } }
+        : exchange;
       const event = createCloudEvent({
         source: "/services/model-guardrails",
         type: "model_guardrails.canary_exchange",
         context,
-        data: { run_id: runId, attempt, mode, exchange },
+        data: { run_id: runId, attempt, mode, exchange: loggedExchange },
         parseData: value => CanaryExchangeEventDataSchema.parse(value),
       });
       // Keep legacy Actions workflow commands inert inside the JSON line.
