@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Sector group",
+    "y": "Tariff reduction percentage"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "india-41q8t7kva95hy4bf",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Overall range","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Sector-specific cut range","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-283-285","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": null,"value": "10"},
+    {"derived": null,"element_id": "quantity-649-651","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "10"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Maharashtra Tariff Cut Range By Sector (Planned)",
+  "type": "bar",
+  "version": "2026-11-25"
+}
