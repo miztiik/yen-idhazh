@@ -62,10 +62,10 @@ export function councilMachineAdmission(root: string, selection: CouncilSelectio
     }
   }
   let registered: ReturnType<typeof loadMachineRegistry> | undefined;
-  async function receipts(runner: Runner, store: string) {
+  async function receipts(runner: Runner, store: string, includeOpening = true) {
     const registry = await (registered ??= loadMachineRegistry(root));
     const opening = await readCouncilOpening({ root, registry, store, date: runner.opened, writer: writer(runner) });
-    const files: VerifiedMachine[] = opening === undefined ? [] : [opening];
+    const files: VerifiedMachine[] = !includeOpening || opening === undefined ? [] : [opening];
     for (const task of runner.tasks) {
       const found = await readCouncilTask({
         root, registry, store, date: task.date, writer: writer(runner, task),
@@ -91,8 +91,7 @@ export function councilMachineAdmission(root: string, selection: CouncilSelectio
     },
     async afterSettlement() {
       if (active.length === 0) return [];
-      const files = await receipts(settlement, settlement.name);
-      return files.filter(file => file.receipt.path.startsWith("raw/task-performance/"));
+      return receipts(settlement, settlement.name, false);
     },
   };
 }

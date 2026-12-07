@@ -1,9 +1,12 @@
 /** Give the TypeScript collector the exact same Git base and artifacts as the Python oracle. */
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { CouncilSelectionSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
 import { measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
+import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
 import { expect } from "bun:test";
 import { collectorEventFile } from "../src/council-report-slots";
+import { COUNCIL_MACHINE_PIPELINE, machineReceiptPath } from "../src/retain-council-machine-evidence";
 import { command, git, ROOT } from "./prepare-council-oracle";
 
 export async function collectOnSeparateOrigin(input: {
@@ -26,6 +29,21 @@ export async function collectOnSeparateOrigin(input: {
   const attempt = env.GITHUB_RUN_ATTEMPT!;
   const cleanup = [join(council, "runs", run, attempt), join(council, "trials", run, attempt),
     join(council, "events"), join(council, "publication"), join(root, collectorEventFile)];
+  if (input.machine) {
+    // Keep the opening from this runner, but not the Python oracle's already-closed task.
+    const settlement = join(council, "outgoing", "save_council_results");
+    cleanup.push(join(council, "outgoing", "collector", "reporting"));
+    const { judges, run_id, git_sha } = CouncilSelectionSchema.parse(JSON.parse(env.COUNCIL_SELECTION!));
+    for (const { tenant, dates } of judges) {
+      for (const date of dates) {
+        const writer = WriterIdentitySchema.parse({
+          run_id, git_sha, attempt: Number(attempt), job: null,
+          pipeline_name: COUNCIL_MACHINE_PIPELINE, task_name: `settle-${tenant}`, shard: 0, producer: TASK_PERFORMANCE_PRODUCER,
+        });
+        cleanup.push(join(settlement, machineReceiptPath({ date, writer }, "task-performance")));
+      }
+    }
+  }
   const head = git(root, "rev-parse", "HEAD");
   try {
     for (const path of cleanup) await rm(path, { force: true, recursive: true });
