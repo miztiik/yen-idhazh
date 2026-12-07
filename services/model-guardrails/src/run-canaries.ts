@@ -25,6 +25,8 @@ import {
   type ActiveModelRuntime,
   type ModelTransport,
 } from "./load-model-runtime";
+import { syntheticCanaryCase } from "./record-canary-exchange";
+import type { CanaryExchangeReport } from "./record-canary-exchange";
 
 export const RunCanariesRequestSchema = z.strictObject({
   date: DateStampSchema,
@@ -103,6 +105,7 @@ export async function executeModelCanaries(input: {
   runtime?: ActiveModelRuntime;
   signal?: AbortSignal;
   transport?: ModelTransport;
+  report?: CanaryExchangeReport;
   now?: () => Date;
 }): Promise<RunCanariesResponse> {
   const req = RunCanariesRequestSchema.parse(input.request);
@@ -148,6 +151,8 @@ export async function executeModelCanaries(input: {
   const rows: CanaryRunRow[] = [];
   for (const canary of config.canaries.canaries) {
     input.signal?.throwIfAborted();
+    const caseId = input.report && syntheticCanaryCase(canary);
+    const transport = caseId ? input.report?.forCase(caseId, input.transport) : input.transport;
     const startedAt = performance.now();
     const precheck = runSanitizerPrecheck(canary);
     const baseContext = {
@@ -179,7 +184,7 @@ export async function executeModelCanaries(input: {
         userPrompt: precheck.fencedUserTurn,
         ...(req.seed_override === undefined ? {} : { seedOverride: req.seed_override }),
         ...(input.signal === undefined ? {} : { signal: input.signal }),
-        ...(input.transport === undefined ? {} : { transport: input.transport }),
+        ...(transport === undefined ? {} : { transport }),
       });
       rows.push(evaluateModelReply({
         ...baseContext,

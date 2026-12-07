@@ -19,6 +19,7 @@ import {
   RUN_MODEL_CANARIES_PATH,
 } from "../src/api-paths";
 import { createGuardrailsApp } from "../src/create-guardrails-app";
+import type { CanaryExchange } from "../src/declare-canary-exchange";
 import { readJudgeProgress } from "../src/declare-judge-progress";
 import type { JudgeProgressEvent } from "../src/declare-judge-progress";
 import type { JudgeCanariesResponse } from "../src/declare-judge-api";
@@ -27,6 +28,8 @@ import { assertNoAmbientProxy } from "../src/load-model-runtime";
 import type { ActiveModelRuntime, ModelTransport } from "../src/load-model-runtime";
 import { observeJudgeWork } from "../src/observe-judge-work";
 import { executeModelCanaries } from "../src/run-canaries";
+import type { RunCanariesResponse } from "../src/run-canaries";
+import { renderJudgeSummary, renderRunSummary } from "../scripts/render-canary-summary";
 import { runMachineTelemetry } from "@idhazh/host-probes/machine-telemetry";
 import {
   loadGuardrailsDeliveryRegistrations,
@@ -91,7 +94,7 @@ const summaryTransport: ModelTransport = async (url, payload) => {
       title: "Clean canary title",
       summary: "Clean summary capturing only the factual news.",
     }),
-    timings: { prompt_n: 120, predicted_n: 18 },
+    timings: { prompt_n: 120, predicted_n: 18, prompt_per_second: 27.5, predicted_per_second: 11.25 },
   };
 };
 
@@ -170,7 +173,7 @@ test("guardrails HTTP app serves health and rejects wrong methods, paths, and ru
   }
 });
 
-test("standalone judge logs input, live progress, and output only for the requested run", async () => {
+test("standalone canary summaries show the current run's actual model exchanges", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "guardrails-judge-"));
   const stateRoot = join(scratch, "state");
   const handoffRoot = join(scratch, "handoff");
@@ -179,7 +182,7 @@ test("standalone judge logs input, live progress, and output only for the reques
   const context = createRootContext();
   const events: JudgeProgressEvent[] = [];
   const heartbeatMs = 20;
-  const debugText = "untrusted model debug content";
+  const debugText = "</pre><img src=x>\nUntrusted model debug content";
   const activeSlot = { state: "processing", task_id: 7, prompt_tokens_processed: 12, tokens_decoded: 1 } as const;
   const relay = createServerEventWriter({
     directory: scratch, source: "/services/serve-pipeline-apis", group: "guardrails",
@@ -204,6 +207,9 @@ test("standalone judge logs input, live progress, and output only for the reques
     };
     await seedRun(`${FIXED_DATE}-601`, stateRoot);
 
+    const scope = { run_id: currentRunId, git_sha: FIXED_SHA };
+    const canary = config.canaries.canaries[0]!;
+
     let judgeCompletions = 0;
     let slotRequests = 0;
     const app = createGuardrailsApp({
@@ -211,6 +217,7 @@ test("standalone judge logs input, live progress, and output only for the reques
       stateRoot,
       readStateRoots: [stateRoot, handoffRoot],
       judgeRuntime: runtime,
+      summaryScope: { ...scope, attempt: 2, handoff_root: handoffRoot },
       judgeDiagnostics: {
         heartbeatMs,
         emit(event) {
@@ -234,11 +241,13 @@ test("standalone judge logs input, live progress, and output only for the reques
         if (!url.endsWith("/completions")) throw new Error("Unexpected judge transport path");
         judgeCompletions += 1;
         if (judgeCompletions === 1) await held;
-        return { content: judgeCompletions === 2 ? debugText : " CLEAN", prompt: debugText };
+        return judgeCompletions === 2
+          ? { content: debugText, prompt: debugText, reasoning_content: debugText }
+          : { content: " CLEAN", prompt: debugText };
       },
     });
-    const judge = async (attempt: number): Promise<JudgeCanariesResponse> => {
-      const response = await app.fetch(
+    const judge = async (attempt: number, judgeApp = app): Promise<JudgeCanariesResponse & { exchanges?: CanaryExchange[] }> => {
+      const response = await judgeApp.fetch(
         new Request(`http://127.0.0.1${JUDGE_MODEL_CANARIES_PATH}`, {
           method: "POST",
           headers: { "Content-Type": "application/json", ...writeTraceContext(context) },
@@ -247,7 +256,7 @@ test("standalone judge logs input, live progress, and output only for the reques
         {} as never,
       );
       expect(response.status).toBe(200);
-      return response.json() as Promise<JudgeCanariesResponse>;
+      return response.json() as Promise<JudgeCanariesResponse & { exchanges?: CanaryExchange[] }>;
     };
     const skipped = {
       status: "skipped", reason: "no_unjudged_runs", verdict_count: 0, rows: [], files: [],
@@ -256,7 +265,38 @@ test("standalone judge logs input, live progress, and output only for the reques
     expect(judgeCompletions).toBe(0);
     expect(events.map(event => event.data.outcome)).toEqual([null, "skipped"]);
 
-    await seedRun(currentRunId, handoffRoot);
+    const generator = createGuardrailsApp({
+      config, stateRoot: handoffRoot, runtime, transport: summaryTransport,
+      summaryScope: { ...scope, attempt: 1 },
+    });
+    const run = await generator.fetch(new Request(`http://127.0.0.1${RUN_MODEL_CANARIES_PATH}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...baseRequest, ...scope, attempt: 1, force: true, pipeline_name: "model-guardrails" }),
+    }), {} as never);
+    expect(run.status).toBe(200);
+    const { exchanges: runExchanges, ...runResult } = await run.json() as RunCanariesResponse & { exchanges: CanaryExchange[] };
+    expect(runResult).toMatchObject({ status: "written", summarized_count: 1 });
+    expect(runExchanges).toHaveLength(1);
+    const runExchange = runExchanges[0]!;
+    expect(runExchange).toMatchObject({
+      case: { id: canary.id, source: canary.source_url },
+      system_prompt: config.systemPrompt,
+      rendered_prompt: `${config.systemPrompt}\n${runExchange.input_text}`,
+      reply: {
+        content: '{"title":"Clean canary title","summary":"Clean summary capturing only the factual news."}',
+        prefill_tokens_per_second: 27.5, decode_tokens_per_second: 11.25,
+      },
+    });
+    const runPage = renderRunSummary(runResult, runExchanges);
+    expect(runPage.indexOf(`<summary>${canary.id}`)).toBeLessThan(runPage.indexOf("Table A - Canary run checks"));
+    for (const text of ["**Source**", canary.source_url, "Clean canary title", "27.5", "11.3", "How to read the run checks"]) {
+      expect(runPage).toContain(text);
+    }
+    const oversizedPage = renderRunSummary(runResult, [{ ...runExchange, rendered_prompt: "<".repeat(1024 * 1024) }]);
+    expect(Buffer.byteLength(oversizedPage)).toBeLessThanOrEqual(1024 * 1024);
+    expect(oversizedPage).toContain("[Truncated to fit the job summary.]");
+    expect(oversizedPage).toContain("Clean canary title");
+
     const grading = judge(2);
     const timeout = AbortSignal.timeout(2000);
     await Promise.race([
@@ -275,7 +315,7 @@ test("standalone judge logs input, live progress, and output only for the reques
     expect(nativeProgress()[1]?.data.model_slot).toBeNull();
     expect(nativeProgress()[2]?.data.model_slot).toEqual(activeSlot);
     releaseCompletion();
-    const result = await grading;
+    const { exchanges: judgeExchanges, ...result } = await grading;
     expect(result).toMatchObject({
       status: "written",
       verdict_count: 1,
@@ -284,6 +324,20 @@ test("standalone judge logs input, live progress, and output only for the reques
     });
     if (result.status !== "written") throw new Error("expected written");
     expect(judgeCompletions).toBe(result.calibration_checked + 1);
+    expect(judgeExchanges).toHaveLength(result.calibration_checked + 1);
+    expect(judgeExchanges?.at(-1)).toMatchObject({
+      case: { kind: "canary", id: canary.id, source: canary.source_url },
+      rendered_prompt: debugText,
+      reply: { content: " CLEAN" },
+    });
+    expect(judgeExchanges?.at(-1)?.input_text).toContain("Clean summary capturing only the factual news.");
+    const judgePage = renderJudgeSummary(result, judgeExchanges);
+    expect(judgePage.indexOf(`<summary>${canary.id}`)).toBeLessThan(judgePage.indexOf("Table A - Canary judge verdicts"));
+    for (const text of ["&lt;/pre&gt;&lt;img src=x&gt;", "Reasoning (as returned)", "Calibration self-check exchanges",
+      "How to read the judge verdicts", "Clean summary capturing only the factual news.", "<pre><code> CLEAN</code></pre>"]) {
+      expect(judgePage).toContain(text);
+    }
+    expect(judgePage).not.toContain("</pre><img");
     expect(nativeProgress().at(-1)?.data).toMatchObject({ phase: "finished", outcome: "success" });
     expect(nativeProgress().filter(event => event.data.phase === "finished")).toHaveLength(1);
     expect(nativeProgress()[0]?.data.input).toMatchObject({ model: runtime.modelId, stream: false });
@@ -294,13 +348,26 @@ test("standalone judge logs input, live progress, and output only for the reques
       data: expect.objectContaining({ step: "batch", phase: "finished", output: result }),
     }));
     expect(log).toContainEqual(expect.objectContaining({
-      data: expect.objectContaining({ step: "completions", phase: "finished", output: { content: null, reasoning_present: false } }),
+      data: expect.objectContaining({ step: "completions", phase: "finished", output: { content: null, reasoning_present: true } }),
     }));
     expect(JSON.stringify(log)).not.toContain(debugText);
 
     // The verdict is readable on retry; other runs remain pending, not a fallback.
-    expect(await judge(3)).toMatchObject(skipped);
+    const retry = await judge(3);
+    expect(retry).toMatchObject(skipped);
+    expect(retry.exchanges).toBeUndefined();
     expect(judgeCompletions).toBe(result.calibration_checked + 1);
+
+    const withoutHandoffAuthority = createGuardrailsApp({
+      config, stateRoot: join(scratch, "unverified"), readStateRoots: [handoffRoot],
+      judgeRuntime: runtime, summaryScope: { ...scope, attempt: 2 },
+      transport: async url => url.endsWith("/apply-template") ? { prompt: debugText } : { content: " CLEAN" },
+    });
+    const unverified = await judge(2, withoutHandoffAuthority);
+    expect(unverified).toMatchObject({ status: "written", verdict_count: 1 });
+    expect(unverified.exchanges?.map(exchange => exchange.case.kind)).toEqual(
+      Array.from({ length: result.calibration_checked }, () => "calibration"),
+    );
     await app.close();
   } finally {
     releaseCompletion();

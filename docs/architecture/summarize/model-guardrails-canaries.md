@@ -132,9 +132,19 @@ verdicts to scratch Parquet. Existing verdicts still suppress rejudging by
 `(date, canary_run_id, canary_id)` across attempts. If no matching rows are
 pending, the API returns `no_unjudged_runs` without model calls.
 
-The standalone judge table shows `Canary ID` (`canary_id`), `Canary Run ID`
-(`canary_run_id`, the source batch), and `Judge Run ID` (`run_id`, the
-execution that wrote the verdict).
+The standalone `run-canaries` and `judge-canaries` job summaries start with
+expandable cases. The API captures the actual system and user turns, the
+rendered prompt passed to completion, and the reply text and any separate
+reasoning returned by the model. The case includes its configured synthetic
+source; the judge also shows its known-answer calibration exchanges. Cases
+that never reached the model say so. The tables keep case and run IDs and
+include a collapsed guide to the outcomes, checks, and judge scores.
+
+Prefill (prompt processing) and decode (reply generation) rates come from the
+native reply's `prompt_per_second` and `predicted_per_second` timings. Missing
+readings display as `-`. The run's wall time covers the sanitizer pre-check
+and model calls, not output validation, and does not compute either rate or
+the verdict.
 
 Standalone diagnostics log the batch start and outcome, including skips.
 Native template and completion requests log `started`, `waiting`, and
@@ -151,11 +161,15 @@ request ID. Batch verdicts and deadlines are unchanged.
 The same events write the standalone API's validated input and terminal JSON
 output to the Actions console and the task's `hono-server_guardrails` log.
 The judge job attaches that log as `model-guardrails-judge-log-<run>-<attempt>`.
-Native completion events include the request controls and prompt digest, plus
-the exact verdict text if it matches the closed verdict vocabulary. The native
-reply echoes its prompt, so the log never copies the full native body,
-rendered prompts, reasoning text, or headers. Unexpected reply text is not
-printed; the completion event reports a null `content`.
+The normal progress events keep bounded metadata. Separately, both standalone
+jobs emit the synthetic model exchanges shown in the summary as structured
+console and task log records. The reporting scope is tied to the job's run,
+attempt and revision. The judge only shows canary exchange text for candidates
+that match the verified run artifact and the configured synthetic fixture;
+the nightly Council and Digest do not emit this report. The summary renders
+model text literally, not as Markdown, markup, instructions, or fetchable
+links, and marks text cut to fit GitHub's step summary limit. Exchange records
+contain no HTTP headers or whole native envelopes and never enter the ledgers.
 
 Before grading any live `canary-runs` row, the shard grades every known-answer
 example in `config/judges/model-guardrails-self-checks.json`. The suite covers

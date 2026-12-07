@@ -241,9 +241,11 @@ Table H - Model-guardrails operations
 | H3 | GET | `/api/2026-12-05/get-model-guardrails-health` | Read configured canary suite version, count, and ledger status without starting a model call. |
 | H4 | POST | `/api/2026-12-06/judge-prepared-model-canary-shard` | Judge one verified Council slice and return its outcome and measured verdict bytes without publishing. |
 
-H2 logs its validated input and terminal output without a request flag.
-The [standalone diagnostics](../architecture/summarize/model-guardrails-canaries.md#nightly-cross-family-council-judge)
-also record allowlisted native completion data.
+H2 logs its validated input and terminal outcome without a request flag.
+H1 and H2 return transient `exchanges` only to the run and attempt scoped at
+startup by the [standalone workflow](../architecture/summarize/model-guardrails-canaries.md#nightly-cross-family-council-judge).
+The workflow renders them in both GitHub job summaries without changing
+either ledger.
 
 Prepared mode mounts H3 and H4, not the standalone writers. H4 accepts
 only the admitted run, attempt, revision, judge, UTC day, shard index/width and

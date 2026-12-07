@@ -17,6 +17,7 @@ import {
   JUDGE_PREPARED_CANARY_SHARD_PATH,
   RUN_MODEL_CANARIES_PATH,
 } from "./api-paths";
+import type { CanarySummaryScope } from "./declare-canary-exchange";
 import { JUDGE_CANARIES_FAILURE, JudgeCanariesRequestSchema } from "./declare-judge-api";
 import { PreparedJudgeRequestSchema } from "./declare-prepared-judge-contracts";
 import type { PreparedJudge } from "./judge-prepared-canary-shard";
@@ -25,6 +26,7 @@ import type { LoadedGuardrailsConfig } from "./load-canaries";
 import type { ActiveModelRuntime, ModelTransport } from "./load-model-runtime";
 import { observeJudgeWork } from "./observe-judge-work";
 import type { JudgeDiagnosticSettings, JudgeObservation } from "./observe-judge-work";
+import { startCanaryExchangeReport } from "./record-canary-exchange";
 import { executeModelCanaries, RunCanariesRequestSchema } from "./run-canaries";
 
 const MAX_REQUEST_BYTES = 65_536;
@@ -39,6 +41,7 @@ type StandaloneGuardrailsInputs = {
   transport?: ModelTransport;
   now?: () => Date;
   judgeDiagnostics?: JudgeDiagnosticSettings;
+  summaryScope?: CanarySummaryScope;
 };
 export type GuardrailsAppInputs = StandaloneGuardrailsInputs | {
   config: LoadedGuardrailsConfig;
@@ -163,6 +166,7 @@ function mountStandaloneRoutes(app: Hono<{ Bindings: ApiBindings }>, input: Stan
     try {
       // Model canary batches can run for minutes; opt out of the shared 30-second idle timer.
       c.env?.disableIdleTimeout?.();
+      const report = startCanaryExchangeReport(input.summaryScope, parsed.data);
       const result = await executeModelCanaries({
         request: parsed.data,
         config: input.config,
@@ -171,9 +175,10 @@ function mountStandaloneRoutes(app: Hono<{ Bindings: ApiBindings }>, input: Stan
         ...(input.runtime === undefined ? {} : { runtime: input.runtime }),
         ...(input.transport === undefined ? {} : { transport: input.transport }),
         ...(input.now === undefined ? {} : { now: input.now }),
+        ...(report === undefined ? {} : { report }),
         signal: c.req.raw.signal,
       });
-      return c.json(result, 200, headers);
+      return c.json(report ? { ...result, exchanges: report.exchanges } : result, 200, headers);
     } catch {
       return c.json({ code: "RUN_CANARIES_FAILED", error: "Model canary execution failed" }, 500, headers);
     }
@@ -217,6 +222,7 @@ function mountStandaloneRoutes(app: Hono<{ Bindings: ApiBindings }>, input: Stan
       // Judge batches can run for minutes; opt out of the shared 30-second idle timer.
       c.env?.disableIdleTimeout?.();
       const signal = c.req.raw.signal;
+      const report = startCanaryExchangeReport(input.summaryScope, parsed.data);
       const observation: JudgeObservation | undefined = input.judgeDiagnostics === undefined
         ? undefined
         : {
@@ -233,6 +239,7 @@ function mountStandaloneRoutes(app: Hono<{ Bindings: ApiBindings }>, input: Stan
         ...(input.transport === undefined ? {} : { transport: input.transport }),
         ...(input.now === undefined ? {} : { now: input.now }),
         ...(observation === undefined ? {} : { observation }),
+        ...(report === undefined ? {} : { report }),
         signal,
       }), {
         input: parsed.data,
@@ -240,7 +247,7 @@ function mountStandaloneRoutes(app: Hono<{ Bindings: ApiBindings }>, input: Stan
         failedOutput: JUDGE_CANARIES_FAILURE,
         onSuccess: result => result.status === "skipped" ? "skipped" : "success",
       });
-      return c.json(result, 200, headers);
+      return c.json(report ? { ...result, exchanges: report.exchanges } : result, 200, headers);
     } catch {
       return c.json(JUDGE_CANARIES_FAILURE, 500, headers);
     }
