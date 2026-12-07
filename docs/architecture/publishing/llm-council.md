@@ -68,7 +68,7 @@ Explicit manual selections can also run a paused
 judge as an isolated trial; [judge and date selection](llm-council-dates.md)
 owns those rules. The judging job stays tenant-agnostic. A local Bun command
 admits the downloaded receipt, exact inputs, and committed model pin before
-the model action restores any weights. The caller uses the validated
+the job restores any weights. The caller uses the validated
 `config/council-worker-routing.json` to choose the compiled scoring service.
 A missing or refused service does not fall back to another judge.
 
@@ -91,8 +91,16 @@ Scheduling is a separate `schedule(request=...)` member with no execution verb.
 the plugin's answer. Every phase checks the run and checked-out revision
 against its selection and the current attempt.
 
-The job still owns and reaps the native model, and measures its serving
-task separately. The prepared worker is a separate, supervised loopback
+The TypeScript caller owns and reaps the native model in the judging task.
+It launches from a verified private extraction, not a cached executable.
+The caller checks the child and its sole loopback listener before trusting
+`GET /health` and the loaded path and alias returned by `GET /props`. The
+child stays owned through scoring and verified export. Before shutdown,
+`GET /metrics` supplies any complete token/time pairs and positive context
+peak for the serving task; its verified receipt links to the shard opening.
+Unavailable counters do not retry or replace work. The launch, readiness and
+shutdown events carry no response bodies or native process output. The
+prepared worker is a separate, supervised loopback
 process; its caller records the actual worker's PID and start ticks through
 the inherited Machine API. The caller checks the preparation again before
 exporting the same shard bundle for the existing collector. A verified

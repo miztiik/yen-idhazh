@@ -37,14 +37,19 @@ function mismatch(error: unknown, cause: "ready-receipt-bytes" | "prepared-input
 
 export async function runCouncilShard(input: {
   root: string; env: NodeJS.ProcessEnv; signal: AbortSignal; request?: PreparedRequest;
+  assertModelOwnership?: () => void;
 }): Promise<number> {
-  const { root, env, signal } = input;
+  const { root, env, signal, assertModelOwnership } = input;
   const timing = { started: performance.now(), startedAt: utcStamp() };
   const uptimeStartMs = councilHostUptimeMs();
   let cell: CouncilCell | undefined;
   let trial = false;
   let attempted = false;
   let preparationSha256: string | undefined;
+  const started = () => {
+    assertModelOwnership?.();
+    attempted = true;
+  };
   try {
     const admitted = await loadCouncilCell(root, env);
     cell = admitted.cell;
@@ -76,7 +81,7 @@ export async function runCouncilShard(input: {
         identity: { ...cell, preparation_sha256: preparationSha256 }, trial, model, deadline_uptime_ms,
       });
       const result = await requestSimilarityWorker({
-        root, prepared: startup, signal, env, started: () => { attempted = true; },
+        root, prepared: startup, signal, env, started,
       }).catch(async error => {
         if (error instanceof PreparedWorkRefused && !signal.aborted) attempted = false;
         if (!(error instanceof CouncilIntegrityMismatch) && !signal.aborted) await checkPrepared();
@@ -86,7 +91,7 @@ export async function runCouncilShard(input: {
       const checked = await checkPrepared();
       const verified = await verifySimilarityOutput(root, startup, result, checked)
         .catch(error => { throw mismatch(error, "worker-output-bytes"); });
-      return await exportVerifiedShard({ root, startup, result, verified, timing, signal });
+      return await exportVerifiedShard({ root, startup, result, verified, timing, signal, assertModelOwnership });
     }
     const checkPrepared = async () => {
       await checkReceipt();
@@ -98,7 +103,7 @@ export async function runCouncilShard(input: {
       identity: { ...cell, preparation_sha256: preparationSha256 }, trial, model, deadline_uptime_ms,
     });
     const result = await (input.request ?? requestGuardrailsWorker)({
-      root, prepared: startup, signal, env, started: () => { attempted = true; },
+      root, prepared: startup, signal, env, started,
     }).catch(async error => {
       if (error instanceof PreparedWorkRefused && !signal.aborted) attempted = false;
       if (!(error instanceof CouncilIntegrityMismatch) && !signal.aborted) await checkPrepared();
@@ -106,7 +111,7 @@ export async function runCouncilShard(input: {
     });
     signal.throwIfAborted();
     await checkPrepared();
-    return await exportPreparedShard({ root, startup, result, timing, signal })
+    return await exportPreparedShard({ root, startup, result, timing, signal, assertModelOwnership })
       .catch(error => { throw mismatch(error, "worker-output-bytes"); });
   } catch (error) {
     const failedWork = attempted;

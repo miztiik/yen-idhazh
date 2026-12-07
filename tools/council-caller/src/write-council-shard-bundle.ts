@@ -71,6 +71,7 @@ export async function writeFailedShard(root: string, cell: CouncilCell, trial: b
 
 export async function exportPreparedShard(input: {
   root: string; startup: PreparedJudgeStartup; result: PreparedJudgeResult; timing: ShardTiming; signal: AbortSignal;
+  assertModelOwnership?: (() => void) | undefined;
 }): Promise<0 | 1> {
   const { root, startup: { identity, trial }, result } = input;
   const { slots, invocation, rows } = await readPreparedCanaryShard(root, identity, trial, identity.preparation_sha256);
@@ -88,8 +89,11 @@ export async function exportPreparedShard(input: {
 export async function exportVerifiedShard(input: {
   root: string; startup: PreparedCellStartup; result: PreparedCosts; timing: ShardTiming; signal: AbortSignal;
   verified: Array<{ file: z.infer<typeof ArtifactFileSchema>; bytes: Buffer }>;
+  assertModelOwnership?: (() => void) | undefined;
 }): Promise<0 | 1> {
   const { root, startup: { identity, trial }, result, timing, signal, verified } = input;
+  signal.throwIfAborted();
+  input.assertModelOwnership?.();
   const { preparation_sha256: _receiptHash, ...cell } = identity;
   const slots = councilShardSlots(cell, trial);
   const invocation = `${COUNCIL_DIRECTORY}/${slots.invocation}`;

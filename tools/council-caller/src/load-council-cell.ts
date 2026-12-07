@@ -31,6 +31,9 @@ export async function loadCouncilCell(root: string, env: NodeJS.ProcessEnv) {
   }
   const { hosts } = await loadCouncilTenants({ root, configRoot, roster, names: [judge.tenant] });
   requireSelectedWidth(judge, hosts[0]);
-  await verifyCouncilModel(root, configRoot, roster, judge);
-  return { cell, judge, selection, worker: hosts[0]!.worker, budgetMs: roster.shardSeconds * 1_000 };
+  const preset = await verifyCouncilModel(root, configRoot, roster, judge);
+  return {
+    cell, judge, selection, preset, worker: hosts[0]!.worker,
+    budgetMs: roster.shardSeconds * 1_000, preambleMs: roster.shard_preamble_minutes * 60_000,
+  };
 }
