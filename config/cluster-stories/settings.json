@@ -1,0 +1,27 @@
+{
+  "version": "2026-12-06",
+  "changelog": [{"version": "2026-12-06", "change": "Declare inactive job-local cluster operations."}],
+  "host": {
+    "title": "Cluster stories",
+    "schema_version": "2026-12-06",
+    "health_path": "/api/2026-12-06/get-cluster-stories-health",
+    "schema_path": "/api/2026-12-06/get-cluster-stories-schema",
+    "listener": {"host": "127.0.0.1", "port": 8797, "max_body_bytes": 8388608, "body_read_timeout_ms": 5000},
+    "shutdown_timeout_ms": 10000,
+    "propagate_trace_context": true
+  },
+  "recipe_file": "config/cluster-stories/presets/initial.json",
+  "encoder_settings_file": "config/text-encoder/settings.json",
+  "max_articles": 2048,
+  "max_pairs": 2096128,
+  "max_article_chars": 65536,
+  "max_work_texts": 4096,
+  "max_response_bytes": 8388608,
+  "max_active_keys": 8192,
+  "max_lifecycle_entries": 8192,
+  "startup_timeout_ms": 180000,
+  "force_shutdown_timeout_ms": 10000,
+  "request_timeout_ms": 600000,
+  "probe_interval_ms": 100,
+  "lease_bytes": 32
+}

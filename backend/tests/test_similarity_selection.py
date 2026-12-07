@@ -34,7 +34,6 @@ from support.ledger import SEED_COMMIT
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh import assemble, atomic_write, config, ledger
-from idhazh.assemble import ScoredPair, cross_source_pairs
 from idhazh.content_similarity_judge import settings as judge_settings
 from idhazh.content_similarity_judge import tenant
 from idhazh.contracts.base import ServerJob, Sha256, derive_url_key
@@ -60,6 +59,7 @@ from idhazh.contracts.story_similarity_threshold_history_row import (
 )
 from idhazh.council import session, work_files
 from idhazh.embed import DIMENSIONS, DTYPE, EMBEDDER_ID, to_base64
+from idhazh.similarity.group_story_window import ScoredPair, cross_source_pairs
 from idhazh.similarity.selection import (
     Draw,
     assign_shards,

@@ -14,6 +14,8 @@ from typing import BinaryIO
 
 import httpx
 import psutil
+from local_api_host.propagate_trace_context import OperationMetadata, write_trace_context
+from pydantic import ValidationError
 
 from text_encoder.declare_contracts import (
     ENCODE_PATH,
@@ -76,6 +78,7 @@ class EncoderClient:
         lease: str,
         settings: Settings,
         expected: EncoderIdentity,
+        operation: OperationMetadata | None = None,
     ) -> None:
         listener = settings.host.listener
         host = f"[{listener.host}]" if listener.host == "::1" else listener.host
@@ -83,6 +86,7 @@ class EncoderClient:
         self.lease = lease
         self.settings = settings
         self.expected = expected
+        self.operation = operation
 
     async def _read(
         self,
@@ -96,7 +100,10 @@ class EncoderClient:
             asyncio.timeout(timeout_ms / 1000),
             httpx.AsyncClient(
                 base_url=self.base_url,
-                headers={LEASE_HEADER: self.lease},
+                headers={
+                    LEASE_HEADER: self.lease,
+                    **(write_trace_context(self.operation) if self.operation is not None else {}),
+                },
                 timeout=timeout_ms / 1000,
                 follow_redirects=False,
                 trust_env=False,
@@ -116,7 +123,10 @@ class EncoderClient:
                     raise EncoderOwnershipError("Encoder response exceeds its bound")
                 body.extend(chunk)
             if response.status_code != 200:
-                refusal = Refusal.model_validate_json(bytes(body))
+                try:
+                    refusal = Refusal.model_validate_json(bytes(body))
+                except ValidationError:
+                    raise EncoderOwnershipError("Encoder returned an invalid refusal") from None
                 raise EncoderOwnershipError(f"Encoder refused request: {refusal.code}")
             return bytes(body)
 
@@ -137,8 +147,15 @@ class EncoderClient:
             )
         )
 
-    def encode(self, request: EncodeTextsRequest) -> EncodeTextsResult:
-        result = EncodeTextsResult.model_validate_json(self.read(ENCODE_PATH, request))
+    def encode(
+        self, request: EncodeTextsRequest, *, timeout_ms: float | None = None
+    ) -> EncodeTextsResult:
+        try:
+            result = EncodeTextsResult.model_validate_json(
+                self.read(ENCODE_PATH, request, timeout_ms=timeout_ms)
+            )
+        except ValidationError:
+            raise EncoderOwnershipError("Encoder returned an invalid result") from None
         if len(result.results) != len(request.texts):
             raise EncoderOwnershipError("Encoder response lost input positions")
         if result.encoder != self.expected:
