@@ -97,6 +97,7 @@
 		return [aboveGuide, unsplit].filter(Boolean).join(' ');
 	}
 	function detailsOf(reading: Memory) {
+		const warning = notice(reading);
 		return [
 			...keyOf(reading),
 			{ label: 'Article', value: reading.item, swatch: null },
@@ -107,11 +108,13 @@
 						value: `${formatNumber(reading.swap.used / 2 ** 20, chart.number_format, { si: false })} MiB of ${gib(reading.swap.capacity)}`
 					}])]
 				: [{ label: 'Source', value: reading.source, swatch: null }]),
-			...(notice(reading) ? [{ label: notice(reading), value: '', swatch: null }] : [])
+			...(warning ? [{ label: 'Reading note', value: warning, swatch: null }] : [])
 		];
 	}
 	const hover = $derived({ name, footnote: false, readout: days.map(({ reading }, i) =>
-		factsOf(columns[i], reading === null ? [{ label: invalid, value: '' }] : detailsOf(reading), invalid)) });
+		reading === null
+			? factsOf(columns[i], [{ label: 'Memory', value: null }], invalid)
+			: factsOf(columns[i], detailsOf(reading), 'Not recorded')) });
 	const subject = $derived(shownDate === undefined ? '' : `${shortDate(shownDate)} UTC`);
 	const key = $derived(current === null ? [] : keyOf(current));
 	const context = $derived(current === null ? invalid : notice(current));
@@ -154,9 +157,9 @@
 						{@const anonymous = reading.anonymous[process.key]}
 						<div class="resident" data-resident={process.key} use:hoverReadout={{ name: 'resident-memory',
 							readout: factsOf(`${process.label}, ${subject}`, [
-								{ label: 'Total resident RAM', value: resident },
-								{ label: 'Anonymous RAM', value: anonymous === null ? 'Not recorded' : gib(anonymous) }
-							], invalid), footnote: false }}>
+								{ label: 'Total resident RAM', value: bytes === null ? null : resident },
+								{ label: 'Anonymous RAM', value: anonymous === null ? null : gib(anonymous) }
+							], 'Not recorded'), footnote: false }}>
 							<strong>{process.label}</strong>
 							<span class="track" aria-hidden="true"><span style:background={THERMAL_STRIP}
 								style:--unfilled={`${100 * (1 - Math.min(1, (bytes ?? 0) / Math.min(reading.capacity, ceiling)))}%`}></span></span>
