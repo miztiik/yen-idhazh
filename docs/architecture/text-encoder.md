@@ -90,6 +90,12 @@ Article text, vectors, input identifiers, the lease, asset paths and raw
 model errors are absent. The existing host propagates one receiving trace
 through each request without a telemetry exporter.
 
+The child reserves a separate event writer before inference startup and routes
+raw Python and native file-descriptor diagnostics away from the public stream.
+This includes import-time device discovery notices that native verbosity controls
+cannot prevent. Startup, forward and cleanup exceptions still fail through typed
+events; suppressing their raw diagnostic text does not turn failure into success.
+
 The first native payload and config family has date-stamped schema metadata
 and changelog entries. No earlier encoder payload family is accepted as an
 alias. This addition does not change any existing persisted reader.

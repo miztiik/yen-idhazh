@@ -7,6 +7,7 @@ import socket
 import sys
 import threading
 from pathlib import Path
+from typing import TextIO
 
 import uvicorn
 from local_api_host.configure_server import create_server_config
@@ -17,17 +18,18 @@ from text_encoder.create_app import create_app
 from text_encoder.declare_contracts import EventData
 from text_encoder.emit_events import emit_event
 from text_encoder.load_preset import load_preset, load_settings
+from text_encoder.reserve_event_stream import reserve_event_stream
 
 
-def main() -> None:
+def main(event_stream: TextIO) -> None:
+    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=event_stream)
+    for handler in logging.getLogger().handlers:
+        handler.addFilter(lambda record: record.name == "text_encoder.events")
     parser = argparse.ArgumentParser()
     parser.add_argument("--settings", type=Path, required=True)
     parser.add_argument("--preset", type=Path, required=True)
     parser.add_argument("--assets", type=Path, required=True)
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
-    for handler in logging.getLogger().handlers:
-        handler.addFilter(lambda record: record.name == "text_encoder.events")
     # Third-party diagnostics can include paths and raw inputs; only native events leave.
     for name in ("transformers", "sentence_transformers", "huggingface_hub"):
         logging.getLogger(name).disabled = True
@@ -51,12 +53,13 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (OSError, ValueError, KeyError):
-        emit_event(
-            create_root_operation(),
-            EventData(phase="failed", code="STARTUP_FAILED"),
-            lifecycle=True,
-        )
-        raise SystemExit(1) from None
+    with reserve_event_stream() as event_stream:
+        try:
+            main(event_stream)
+        except Exception:
+            emit_event(
+                create_root_operation(),
+                EventData(phase="failed", code="STARTUP_FAILED"),
+                lifecycle=True,
+            )
+            raise SystemExit(1) from None
