@@ -25,8 +25,9 @@ weights while serving a request and never enables remote model code.
 
 `scripts/prepare_artifacts.py` prepares only that manifest at its pinned
 revision and verifies the result. The model directory is a run intermediate,
-not a committed artifact. Install the optional `gemma` dependency group to use
-the contender. Neither preparation nor this service activates a live caller.
+not a committed artifact. Install the `gemma` extra with
+`uv sync --frozen --extra gemma` before preparing those assets.
+Neither preparation nor this service activates a live caller.
 
 The `minilm-replay.json` preset uses the existing checked-in quantized model
 and tokenizer solely as a replay control. Install `--extra replay` for its
@@ -106,8 +107,12 @@ FastAPI, Pydantic, Uvicorn and native trace parsing are reused through
 `local_api_host`; no second listener implementation is introduced.
 The optional contender stack uses the mature sentence-transformers and CPU
 tensor runtime, paying their download and model-memory cost only in a job
-that selects that extra. The replay extra uses the already-committed model
-through ONNX Runtime rather than downloading a second control.
+that selects that extra. The pinned processor imports vision helpers at
+startup, so the `gemma` extra includes `transformers[vision]` and TorchVision
+from the same CPU wheel index as Torch. This adds wheel downloads to the
+Gemma install but does not enable image or audio inference.
+The replay extra uses the already-committed model through ONNX Runtime
+rather than downloading a second control.
 The small native process-inspection wheel benefits verified Windows child
 identity. These dependencies add no bytes or runtime service to the site.
 
@@ -127,5 +132,7 @@ From `services/text-encoder/`, run `uv lock --locked`, then
 `uv run --frozen --extra replay mypy src` and
 `uv run --frozen --extra replay pytest tests/test_api.py`.
 CI executes the same real Uvicorn exchange on Linux. Replay checks verify
-transport, admission and cleanup, not contender quality or runner fitness;
-those need the separate real-model evidence run.
+transport, admission and cleanup. To check Gemma startup, install
+`--extra gemma`, prepare the pinned assets and use `own_encoder` to encode a
+short text and stop the child. A startup check does not qualify the recipe
+for live use.

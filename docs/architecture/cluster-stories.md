@@ -14,6 +14,9 @@ It proposes state; Assembly alone may accept it.
 saved summary, with optional parallel headline vectors, through the
 [owned text encoder](text-encoder.md). It selects the encoder preset at
 startup; requests cannot choose a destination, model, executable or file.
+To run that preset locally, install the cluster service's frozen `gemma`
+extra. It uses the same CPU wheel index for Torch and TorchVision as the
+standalone encoder environment.
 The initial recipe is not a quality qualification or a release.
 
 The job starts the encoder before the cluster listener. Both readiness

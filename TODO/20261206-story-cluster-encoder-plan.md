@@ -1,6 +1,6 @@
 # Cluster stories: put event membership behind a local API
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-07
 
 **Level**: 5 - new service boundaries, a coordinated contract cutover and a separate release decision.
 
@@ -11,10 +11,10 @@ Table A - Scope
 | Id | Field | Value |
 | --- | --- | --- |
 | A1 | Why this plan exists | Fold more reports of one event without folding different events or making the browser do more work. |
-| A2 | Hard scope - in | - One API computes event membership; one API encodes text.<br>- Assembly gives active clusters persistent IDs.<br>- Compare real inputs, measure runner cost, then cut over consumers and names together. |
-| A3 | Chosen strategy | Proposed Fowler ruling: `cluster-stories` computes membership, the nightly draw and candidate UUID changes; `text-encoder` only returns vectors. Assembly alone accepts and publishes UUID state. Top Stories still only picks leads. No current HTTP service computes event membership. |
-| A4 | ESCALATE triggers | (1) Stop before departing from either interface declared below. (2) Hold release before Row 4 until held-out exact-event and runner results support a named recipe and the user directs activation. (3) Stop on a scope/trust change or incompatible retained-data reader. Keep user decisions out of code and docs. |
-| A5 | Execution | Autonomous orchestrator per [execute-a-plan.md](../docs/how-to/execute-a-plan.md). Parallel N = 1: both APIs, replay and release depend on one another. |
+| A2 | Hard scope - in | - One API computes event membership; one API encodes text.<br>- Assembly gives active clusters persistent IDs.<br>- Fix pinned encoder startup, then check real membership and job cost before cutting over consumers and names together. |
+| A3 | Chosen strategy | Proposed Fowler ruling: `cluster-stories` computes membership, the nightly draw and candidate UUID changes; `text-encoder` only returns vectors. Assembly alone accepts and publishes UUID state. Top Stories still only picks leads. Scheduled consumers still use the direct path. |
+| A4 | ESCALATE triggers | (1) Stop before departing from either interface declared below. (2) Live activation requires the Row 4 real-service check and separate explicit approval. (3) Stop on a scope/trust change or incompatible retained-data reader. Keep user decisions out of code and docs. |
+| A5 | Execution | Autonomous orchestrator per [execute-a-plan.md](../docs/how-to/execute-a-plan.md). Parallel N = 1: the APIs, startup fix and cutover are ordered. |
 
 Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and delegates where it pays; parallel N = 1; consult only where answers change the code; AUTO-merge on green gates subject to section 0.
 
@@ -47,7 +47,6 @@ Table D - Reuse vs new, verified at `23f11f9854742f9a9649ce8f9c7e31847cdf4186`
 | D1 | `backend/idhazh/assemble.py:750-789,1258-1443` owns the pair vetoes and guarded centroid; move it and its existing tests. | Expose complete membership before outlet dedup and capped links at lines 1423-1436. No new scoring engine. |
 | D2 | `backend/idhazh/stages/assemble.py:386-441` sends the result to Top Stories. `services/top-stories/src/select-top-stories.ts:388-405` indexes incoming anchors/members; its watchlist and leads are independent. | Assembly projects that one result onto the current contract. No selector change without a named consumer. |
 | D3 | `config/ledgers.json:62-73` registers aggregate observations with raw and packed files, bound to digest revision/hash. Lead and selection-run observations also lack lifecycle state. | Register one active `story-clusters` ledger in `config/ledgers.json`. Assembly writes under `state/raw/story-clusters/`; Gardener packs into `state/compact/story-clusters/` through `config/gardener/compact-story-clusters.json`. The accepted observation carries both UUID slices. |
-| D4 | spaCy already returns original action/actor spans and sentences (`services/text_analysis/spacy/src/text_analysis/declare_api_contracts.py:328-355,408-419`). Work only requests entities and sentences (`backend/idhazh/ask_text_analysis.py:53-56`). | Recipe reads those existing features on saved summary text; no new extractor or spaCy service. |
 
 Table E - Candidate UUID changes; Assembly owns acceptance
 
@@ -67,7 +66,7 @@ Table F - Pull requests
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | F1 | 1 | Serve verified text vectors | - | A | DONE | text-encoder-api | - | Text encoder API |
 | F2 | 2 | Serve the real event-cluster policy | 1 | B | DONE | cluster-stories-api | - | Cluster stories API |
-| F3 | 3 | Compare recipes and measure the owned work | 2 | C | PENDING | - | - | - |
+| F3 | 3 | Fix pinned Gemma startup on CPU | 2 | C | DONE | silver-fiesta | - | Gemma encoder runtime |
 | F4 | 4 | Cut over consumers and release the qualified recipe | 3 | D | PENDING | - | - | - |
 
 ## 2. Encoder
@@ -107,43 +106,32 @@ Table H - Decisions: policy
 
 - **Rejected alternative:** Put centroid policy in the encoder or duplicate it for replay: either couples model changes to membership or spends a second implementation and parity tests on every change (Fowler).
 
-## 4. Evidence
-### Row #3 - Compare recipes and measure the owned work
+## 4. Encoder startup
+### Row #3 - Fix pinned Gemma startup on CPU
 
-- **Scope:** Run the new API on identical frozen inputs and compare quality and cost before picking a release recipe.
+- **Scope:** Install the processor's required vision imports for the pinned text-only recipe. Keep its inputs, thresholds, callers and settings unchanged.
 - **Files touched:**
-  - `services/cluster-stories/src/cluster_stories/represent_articles.py`, `services/cluster-stories/tests/test_representations.py`, `backend/utilities/replay_story_clusters.py`, `backend/idhazh/telemetry/machine_api.py`, `backend/idhazh/telemetry/task_probe.py`.
-  - `config/cluster-stories/replay.json`, `.github/workflows/cluster-stories-evidence.yml`, `docs/reference/benchmarks/cluster-stories.md`.
-- **Acceptance gates:** Local: focused representation and replay tests with real or recorded native replies, including exact source spans and completed-article accounting. CI: deterministic tests plus a read-only `ubuntu-latest` evidence run using the real services and private receipts. No publishing-workflow dispatch as a gate.
-- **Oracle:** A real batch with a multi-sentence article, partial failure and repeat/retry reconciles forwards, tokens, distinct completions and task receipts. Compare final memberships to independent labels on a fixed roster with skips visible. This cannot establish future quality or runner speed.
-
-Table I - Decisions: what to compare and count
-
-| Id | Decision | Authority |
-| --- | --- | --- |
-| I1 | Re-encode the same input that fits both models; then test full context, starting with `frontend/public/digest/2026/12/05/digest.json` and its two UTC predecessors. Replay the existing centroid for baseline membership before D1's capped projection. Freeze independent, blinded human labels on event-disjoint cases; report final assigned-pair precision/recall by day relation and skips on a fixed roster. | Proposed Fowler evidence boundary |
-| I2 | Compare full text, plain lead and [Story Forest](https://arxiv.org/html/1803.00189#S3.SS2)-inspired event text. Send the saved summary to existing spaCy `run-ner-spacy` for `relations` and `sentences`; validate actor/action offsets and use the first qualifying original sentence with its negation and figures. Add the headline to both sentence inputs. Count plain-lead fallback separately from service failure. | Proposed Fowler ruling |
-| I3 | [USTORY](https://arxiv.org/html/2304.04099#S5.SS2): weight frozen sentence vectors by distinctive terms from the active corpus available at that cutoff. Compare unweighted mean and plain lead. No state or assignment. With eligibility fixed, clocks cannot alter encoder text. Test decay only for a remaining question, against the same text arm at zero decay. | Proposed Fowler ruling |
-| I4 | Profile owned PIDs/start ticks with Host Probes and stop while alive. Record `tokens_in`, `model_seconds`, `model_calls`, `elapsed_ms` and worker CPU/RSS via native Task Performance. Link events and receipts by run/attempt/task. Charge actual forwards once, including retries; count successful nonpadding tokens and one fully represented article per ID per arm. Quote tokens/inference second and articles/wall minute only on matched inputs/hosts, cold/warm. | Proposed Fowler evidence boundary |
-
-- **Rejected alternative:** Use scores, model votes or tokens/sec alone: fast forwards can still hide a false fold, missing coverage or an over-budget job. Price all arms with exact-event labels and owned wall time (Fowler).
+  - `services/text-encoder/pyproject.toml`, `services/text-encoder/uv.lock`, `services/cluster-stories/pyproject.toml`, `services/cluster-stories/uv.lock`.
+  - `docs/architecture/text-encoder.md`, `docs/architecture/cluster-stories.md`.
+- **Acceptance gates:** Validate both locks with `uv lock --locked` and verify that selecting `--extra gemma` resolves compatible CPU Torch and TorchVision wheels. Keep the existing Linux CI service checks. Reuse Row 1's asset preparation and owned encoder for one start, encode and shutdown; reuse saved Linux proof for the same runtime where applicable.
+- **Oracle:** The pinned preset reaches verified readiness, returns a valid vector of the declared width and stops cleanly within the configured bounds. This is a startup check, not a quality finding or activation.
 
 ## 5. Cutover
 ### Row #4 - Cut over consumers and release the qualified recipe
 
-- **Scope:** After the separate hold, select the winning qualified input recipe and replace the live direct path and names in one coordinated release.
+- **Scope:** Replace the live direct path and names in one coordinated release. Check the pinned full-summary recipe through the real services before activation; live activation remains a separate decision.
 - **Files touched:**
   - `backend/idhazh/stages/assemble.py`, `backend/idhazh/stages/pick_item_pairs.py`, `backend/idhazh/assemble.py`, `backend/idhazh/ask_top_stories.py`, `backend/idhazh/similarity/thresholds_in_force.py`, `backend/utilities/digest_assemble.py`, `backend/utilities/digest_publish.py`, `backend/utilities/digest_recover.py`, `backend/tests/workflows/test_publication_conflict.py`, `backend/tests/pipeline/test_cluster_stories_api.py`, `backend/tests/gardener/tasks/test_compaction.py`.
   - `backend/idhazh/contracts/__init__.py`, `backend/idhazh/contracts/ledger_name.py`, `backend/idhazh/contracts/story_clusters_row.py`, `backend/idhazh/telemetry/publish/story_clusters.py`, `backend/idhazh/ledger/keys.py`, `backend/idhazh/ledger/staging.py`, `config/idhazh.json`, `config/appearance.json`, `config/ledgers.json`, `config/gardener/config/idhazh_gardener.json`, `config/gardener/compact-story-clusters.json`, `config/cluster-stories/settings.json`, `config/cluster-stories/presets/initial.json`.
   - `packages/common-contracts/src/schemas/envelope.schema.ts`, `frontend/src/lib/console/queries/model.ts`, `frontend/src/lib/console/model/slice.ts`, `frontend/src/lib/console/model/StoryClusters.svelte`.
   - `.github/workflows/digest.yml`, `.github/workflows/digest-recovery.yml`, `.github/workflows/llm-council.yml`, `docs/architecture/publishing/autotune-content-similarity.md`, `docs/architecture/contracts/ledger-registry.md`. Before dispatch record exact additional matches from the producer, registry, compaction, bindings, views, tests and docs; exclude historical blobs.
-- **Acceptance gates:** Local: `npm run test:changed -- --list` from `frontend/`, then focused Assembly, recovery/regeneration, Council draw, real Top Stories and retained-reader tests; browser smoke for Explorer. CI: real services and current/retained fixtures. Require higher held-out exact-event recall, no newly folded different-event pair or hidden coverage loss, and room inside real job deadlines and memory after observed spread. Observe the next scheduled run; do not dispatch a writer to pass.
+- **Acceptance gates:** Local: `npm run test:changed -- --list` from `frontend/`, then focused Assembly, recovery/regeneration, Council draw, real Top Stories and retained-reader tests; browser smoke for Explorer. CI: real services and current/retained fixtures. Before activation, run one bounded job-shaped window through the owned APIs without publishing. Use `frontend/public/digest/2026/12/05/digest.json` and only the preceding UTC days the configured window needs. Group the two reports of the encryption-readiness programme (`ai-q4je1gkpbtafstnc`, `business-economy-yk3hx6t8k18dtm41`) but keep the separate banking encryption guidance (`business-economy-2c4cdz61v58h1nyh`) out of that group. Check typed skips and compare measured startup, request and shutdown times, total job wall time and peak memory against the configured limits and target runner. Observe the next scheduled run only after activation; do not dispatch a writer to pass.
 - **Oracle:** A restarted publication loser adopts the winner's UUID; retry or backfill cannot refresh it. `test_expired_cluster_remains_traceable_after_compaction_but_cannot_match` expires an ID, settles a later same-day revision and runs real compaction: lookup by date retains the terminal ID/times, but the matching slice cannot return it. Assert merge retirement retains its survivor UUID too. This does not prove lifetime URL uniqueness or retention beyond the configured window.
 
-Table J - Decisions: release
+Table I - Decisions: release
 
 | Id | Decision | Authority |
 | --- | --- | --- |
-| J1 | Any input recipe from Row 3 can win. A relation-based winner must qualify the existing owned spaCy service within the same cost and coverage bounds. Reuse the observation writer for distinct completed article counts linked to digest, recipe and task receipt. Remove direct Assembly calls and unreferenced names. Hold publication or revert the release without undoing accepted state; no MiniLM fallback. | User decides release; proposed Fowler cutover |
+| I1 | The saved 05 Dec current-path baseline kept the known same-event pair separate. Hold activation if the focused check misses it, folds the lookalike or exceeds job bounds. Reuse the observation writer for distinct completed article counts linked to digest, recipe and task receipt. Remove direct Assembly calls and unreferenced names. Hold publication or revert the release without undoing accepted state; no MiniLM fallback. | Separate activation decision |
 
 - **Rejected alternative:** Keep both live paths or rename archived bytes: the first doubles policy/provenance checks; the second costs an archive rewrite and breaks retained references (Fowler).
