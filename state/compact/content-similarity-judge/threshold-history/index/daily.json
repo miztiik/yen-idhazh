@@ -20,7 +20,8 @@
     {"bytes": 78619,"covers": "2026-12-01","rows": 1},
     {"bytes": 79616,"covers": "2026-12-02","rows": 1},
     {"bytes": 78768,"covers": "2026-12-03","rows": 1},
-    {"bytes": 78730,"covers": "2026-12-04","rows": 1}
+    {"bytes": 78730,"covers": "2026-12-04","rows": 1},
+    {"bytes": 74624,"covers": "2026-12-05","rows": 1}
   ],
   "ledger": "threshold-history",
   "period": "daily",
