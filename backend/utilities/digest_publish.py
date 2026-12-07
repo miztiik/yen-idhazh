@@ -326,6 +326,8 @@ def request_for(
         from utilities import digest_assemble
 
         day = "frontend/public/digest/" + date.replace("-", "/")
+        if has_assembly and story_service is not None:
+            authority = (*authority, digest_assemble.story_clusters_scope(date))
         mutable = (
             *tuple(path.format(day_dir=day) for path in DERIVED),
             day,
