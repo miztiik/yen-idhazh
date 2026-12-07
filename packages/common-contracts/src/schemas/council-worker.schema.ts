@@ -138,6 +138,8 @@ export const CouncilRunRecordSchema = z.strictObject({
 }).refine(record => (record.outcome === "failed") === (record.fault === "raised")
   && (record.evaluation_step === "evaluate_work_part") === (record.work_part_index !== null)
   && (record.work_part_index === null || record.work_part_index < record.work_part_count));
+export type CouncilRunRecord = z.infer<typeof CouncilRunRecordSchema>;
+export const CouncilRunRecordContract = { schema: CouncilRunRecordSchema, schemaVersion: COUNCIL_FILE_VERSION };
 
 export const JudgeWorkRatesSchema = z.strictObject({
   drawn_pairs_per_minute: z.number().nonnegative().nullable(),

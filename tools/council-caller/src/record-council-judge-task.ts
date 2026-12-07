@@ -12,7 +12,7 @@ import { readProcessIdentity } from "@idhazh/host-probes/process-identity";
 import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "@idhazh/host-probes/profile-commands";
 import type { CouncilCell, PreparedCellStartup, PreparedCosts } from "@idhazh/common-contracts";
 import { JudgeCostsSchema } from "@idhazh/common-contracts";
-import { councilShardSlots, PreparedWorkRefused } from "@idhazh/serve-pipeline-apis/council-files";
+import { COUNCIL_DIRECTORY, councilShardSlots, PreparedWorkRefused } from "@idhazh/serve-pipeline-apis/council-files";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import {
   RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceResponseSchema, TASK_PERFORMANCE_PRODUCER,
@@ -53,8 +53,15 @@ export function measureCouncilPreparation<Result>(input: {
   return measureCouncilTask({ ...input, phase: "prepare", pid: process.pid });
 }
 
+export function measureCouncilSettlement<Result>(input: {
+  root: string; env: NodeJS.ProcessEnv; cell: CouncilCell; trial: boolean; signal: AbortSignal;
+  execute: () => Promise<Result>;
+}): Promise<Result> {
+  return measureCouncilTask({ ...input, phase: "settle", pid: process.pid });
+}
+
 async function measureCouncilTask<Result>(input: {
-  root: string; env: NodeJS.ProcessEnv; cell: CouncilCell; trial: boolean; phase: "judge" | "prepare";
+  root: string; env: NodeJS.ProcessEnv; cell: CouncilCell; trial: boolean; phase: "judge" | "prepare" | "settle";
   pid: number; signal: AbortSignal; execute: () => Promise<Result>;
   costs?: (result: Result) => PreparedCosts;
   send?: (request: Request) => Promise<Response> | Response;
@@ -63,9 +70,12 @@ async function measureCouncilTask<Result>(input: {
   const origin = env.IDHAZH_MACHINE_API_ORIGIN;
   if (origin === undefined) return execute();
   const slots = councilShardSlots(cell, trial);
-  const preparation = phase === "prepare";
-  const openingStore = preparation ? PLANNER_BUNDLE : trial ? `${slots.bundle}/${slots.invocation}` : slots.bundle;
-  const store = preparation && trial ? `${openingStore}/${slots.invocation}` : openingStore;
+  const job = phase === "prepare" ? "draw" : phase === "settle" ? "save_council_results" : "judge";
+  const workflow = phase !== "judge";
+  const openingStore = phase === "prepare" ? PLANNER_BUNDLE : phase === "settle"
+    ? `${COUNCIL_DIRECTORY}/outgoing/${job}` : trial ? `${slots.bundle}/${slots.invocation}` : slots.bundle;
+  const store = !trial ? openingStore : phase === "settle" ? `${COUNCIL_DIRECTORY}/${slots.invocation}`
+    : phase === "prepare" ? `${openingStore}/${slots.invocation}` : openingStore;
   const writer = WriterIdentitySchema.parse({
     run_id: cell.run_id, attempt: cell.attempt, git_sha: cell.git_sha, shard: cell.shard,
     job: null, pipeline_name: COUNCIL_MACHINE_PIPELINE, task_name: `${phase}-${cell.judge_id}`, producer: TASK_PERFORMANCE_PRODUCER,
@@ -73,13 +83,13 @@ async function measureCouncilTask<Result>(input: {
   const { job: _job, producer: _producer, ...requestWriter } = writer;
   const identity = { run_id: cell.run_id, pipeline_name: COUNCIL_MACHINE_PIPELINE, task_name: writer.task_name };
   const opening = WriterIdentitySchema.parse({
-    ...writer, job: preparation ? "draw" : "judge", task_name: preparation ? "draw" : writer.task_name,
+    ...writer, job, task_name: workflow ? job : writer.task_name,
     producer: HOST_FINGERPRINT_PRODUCER,
   });
-  const openingDay = preparation ? cell.run_id.slice(0, 10) : cell.date;
+  const openingDay = workflow ? cell.run_id.slice(0, 10) : cell.date;
   const date = cell.date;
-  const task_kind = preparation ? "workflow-task" : "judge";
-  const subject_id = preparation ? null : cell.judge_id;
+  const task_kind = workflow ? "workflow-task" : "judge";
+  const subject_id = workflow ? null : cell.judge_id;
   const machine = await prepareMachine();
   if (machine === undefined) return execute();
 
@@ -156,7 +166,7 @@ async function measureCouncilTask<Result>(input: {
     outcome = facts?.outcome === "stopped_on_deadline" ? "cancelled" : "success";
     return result;
   } catch (error) {
-    if (!preparation && error instanceof PreparedWorkRefused) attempted = false;
+    if (!workflow && error instanceof PreparedWorkRefused) attempted = false;
     throw error;
   } finally {
     const timing = finish();

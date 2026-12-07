@@ -25,6 +25,7 @@ import {
 import type { DeliveryFileMapping, GitDeliveryResult, VerifiedDeliveryBatch } from "./declare-delivery-contracts";
 import { loadDataDeliveryServiceConfig } from "./load-delivery-service-config";
 import { trackVerifiedDeliveryFailure } from "./track-verified-delivery-failure";
+import { trackVerifiedDeliveryOutcome } from "./track-verified-delivery-outcome";
 
 const EvidenceSchema = createServerEvidenceSchema(z.never());
 const DEFAULT_SERVER_ENTRY = fileURLToPath(new URL("./serve-delivery-api.ts", import.meta.url));
@@ -48,7 +49,9 @@ function toCheckoutRelativePosix(root: string, target: string): string {
   return PrivatePathSchema.parse(rel === "" ? "." : rel);
 }
 
-export async function deliverDataOverHttp(input: DeliverDataOverHttpInput): Promise<GitDeliveryResult> {
+export type ObservedGitDelivery = GitDeliveryResult & { pushes?: number; observation_failed?: true };
+
+export async function deliverDataOverHttp(input: DeliverDataOverHttpInput): Promise<ObservedGitDelivery> {
   const root = resolve(input.root);
   const permittedPaths = PermittedPathsSchema.parse(input.permittedPaths);
   const requestBody = PersistDataRequestSchema.parse({
@@ -78,10 +81,12 @@ export async function deliverDataOverHttp(input: DeliverDataOverHttpInput): Prom
   assertDeliveryStartupBound(startup, serviceConfig.max_control_bytes);
   const requestContext = startup.verified_batch === undefined ? input.run.context : createChildContext(input.run.context);
   const verifiedFailure = startup.verified_batch === undefined ? undefined : trackVerifiedDeliveryFailure(requestContext);
+  const verifiedOutcome = startup.verified_batch === undefined ? undefined : trackVerifiedDeliveryOutcome(nonce, requestContext);
   let failedResponseTrace: string | null = null;
+  let confirmedResponse: { result: GitDeliveryResult; trace: string | null } | undefined;
   let integrityRefused = false;
 
-  return superviseApiTask({
+  const result = await superviseApiTask({
     root,
     startup,
     kind: "TYPESCRIPT_API",
@@ -90,7 +95,8 @@ export async function deliverDataOverHttp(input: DeliverDataOverHttpInput): Prom
     supervision: deliveryServer.supervision,
     maxControlBytes: serviceConfig.max_control_bytes,
     evidenceSchema: EvidenceSchema,
-    decodeDiagnostic: verifiedFailure?.readDiagnostic ?? readDataDeliveryDiagnostic,
+    decodeDiagnostic: raw => verifiedOutcome?.readDiagnostic(raw)
+      ?? (verifiedFailure?.readDiagnostic ?? readDataDeliveryDiagnostic)(raw),
     ...(input.signal === undefined ? {} : { signal: input.signal }),
     ready: async (message, pid, signal) => {
       const failed = DataDeliveryStartupFailureSchema.safeParse(message);
@@ -150,7 +156,7 @@ export async function deliverDataOverHttp(input: DeliverDataOverHttpInput): Prom
         await response.body?.cancel();
         if (verifiedFailure !== undefined && response.headers.get("cache-control") === "no-store") {
           integrityRefused = response.status === 409;
-          if (response.status === 500) failedResponseTrace = response.headers.get("traceparent");
+          if (response.status === 409 || response.status === 500) failedResponseTrace = response.headers.get("traceparent");
         }
         throw failure.create("DATA_DELIVERY_HTTP_FAILED", `Data delivery API returned HTTP ${response.status}`);
       }
@@ -162,14 +168,22 @@ export async function deliverDataOverHttp(input: DeliverDataOverHttpInput): Prom
           "Data delivery response did not confirm exact requested target paths",
         );
       }
+      if (verifiedOutcome !== undefined) confirmedResponse = { result: rawBody, trace: response.headers.get("traceparent") };
       return rawBody;
     },
   }).catch((error: unknown) => {
+    // A confirmed HTTP response survives a later observation/cleanup failure; the count does not.
+    if (confirmedResponse !== undefined) return { ...confirmedResponse.result, observation_failed: true as const };
     // The supervisor drains the owned child's diagnostics before it returns the HTTP failure.
     if (error instanceof DataDeliveryChildFailure && error.code === "DATA_DELIVERY_HTTP_FAILED") {
       const code = integrityRefused ? "DATA_DELIVERY_INTEGRITY_REFUSED" : verifiedFailure?.codeForResponse(failedResponseTrace);
-      if (code !== undefined) throw new VerifiedDataDeliveryFailure(code, error);
+      if (code !== undefined) {
+        throw new VerifiedDataDeliveryFailure(code, error, verifiedOutcome?.pushesForFailure(failedResponseTrace, code));
+      }
     }
     throw error;
   });
+  const pushes = confirmedResponse === undefined || "observation_failed" in result ? undefined
+    : verifiedOutcome?.pushesForResult(confirmedResponse.trace, result);
+  return pushes === undefined ? result : { ...result, pushes };
 }

@@ -6,6 +6,8 @@ import { captureCouncilRunner } from "../src/run-council-machine-task";
 import { collectorEventFile, reportMachineFile, reportSlots, reportWriter } from "../src/council-report-slots";
 import { readCouncilReport } from "../src/read-council-report";
 import { writeCouncilReport } from "../src/write-council-report";
+import { councilEvents, councilExit } from "../src/write-council-events";
+import { collectOnSeparateOrigin } from "./collect-on-separate-origin";
 import { configureMachineOracle } from "./prepare-council-machine-oracle";
 import { DAY, git, oracleArchive, prepareOracle, RUN } from "./prepare-council-oracle";
 
@@ -21,6 +23,14 @@ test("a genuine empty preparation reports no work; only the finalizer appends th
   await configureMachineOracle(root);
   expect(await captureCouncilRunner({ root, env: { ...env, IDHAZH_MACHINE_APIS_READY: "true" } })).toBeDefined();
   const settled = await oracle.settle(0, "skipped", { machine: true });
+  const native = await collectOnSeparateOrigin({
+    root, origin: oracle.origin, env: { ...env, IDHAZH_MACHINE_APIS_READY: "true", COUNCIL_RETAIN_REPORT_EVIDENCE: "true" },
+    expected: 0, machine: true,
+  });
+  expect(native.events.find(event => event.event === "night-published")).toMatchObject({ landing: "landed", pushes: 1 });
+  if (process.platform === "linux") {
+    expect(native.paths.some(path => path.startsWith("state/raw/task-performance/"))).toBe(true);
+  }
   expect(await Bun.file(summary).exists()).toBe(false);
   const logs = await writeCouncilReport(root, env);
   const text = await readFile(summary, "utf8");
@@ -103,4 +113,12 @@ test("missing and cancelled collection never read a terminal result from diagnos
   expect(partial).not.toContain("Publication:");
   expect(partial).not.toContain("exit 0 `ok`");
   expect(partial).toContain("(starts at 0): **no report**");
+
+  await rm(join(root, collectorEventFile));
+  const emit = councilEvents(root, collectorEventFile);
+  await emit({ event: "publication-observation", run_id: RUN, dates: [DAY], landing: "landed", code: 1, writes: 1 });
+  await emit({ event: "program-finished", program: "publish", code: 1, ...councilExit[1] });
+  const observed = join(root, "observed.md");
+  await writeCouncilReport(root, { ...oracle.reportEnv(1, "failure"), GITHUB_STEP_SUMMARY: observed });
+  expect(await readFile(observed, "utf8")).toContain("Publication: `landed`; 1 write; push count unavailable.");
 });

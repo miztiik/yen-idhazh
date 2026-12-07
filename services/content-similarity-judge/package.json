@@ -10,6 +10,7 @@
     "./prepared": "./src/read-prepared-pairs.ts",
     "./preparation": "./src/prepare-similarity.ts",
     "./audit": "./src/verify-similarity-output.ts",
+    "./settle": "./src/settle-similarity.ts",
     "./contracts": "./src/declare-similarity-shard.ts",
     "./startup": "./scripts/serve-similarity-judge-api.ts"
   },

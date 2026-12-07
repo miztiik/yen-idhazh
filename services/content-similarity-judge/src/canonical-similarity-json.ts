@@ -40,12 +40,17 @@ export function canonicalSimilarityJson(value: unknown, pretty: boolean): string
     + (pretty ? "\n" : "");
 }
 
-export function parseCompactDiagnostic(text: string): unknown {
+export function canonicalDiagnosticLexemes(text: string): unknown {
   const typed = json.parse(text, (_key, value, context) => {
     if (typeof value !== "number") return value;
     const source = context!.source;
     return /[.eE]/.test(source) ? jsonFloat(value) : json.rawJSON(BigInt(source).toString());
   });
   if (canonicalSimilarityJson(typed, false) !== text) throw new Error("Similarity diagnostic text is not canonical JSON");
+  return typed;
+}
+
+export function parseCompactDiagnostic(text: string): unknown {
+  canonicalDiagnosticLexemes(text);
   return JSON.parse(text) as unknown;
 }

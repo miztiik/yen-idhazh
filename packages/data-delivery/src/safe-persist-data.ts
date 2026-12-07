@@ -44,10 +44,13 @@ type GitOptions = {
   timeout?: number;
   literalPaths?: boolean;
   identity?: SafePersistDataCommitter;
+  onSpawn?: () => void;
 };
 
 const MAIN_REF = "refs/heads/main";
 const VERIFICATION_MILLISECONDS = 30_000;
+// Keep literal path arguments under the command-line limit on Windows as well.
+const TREE_PATH_BATCH_BYTES = 16_000;
 const GIT_ENVIRONMENT_KEYS = [
   "GIT_DIR",
   "GIT_WORK_TREE",
@@ -119,6 +122,7 @@ async function runGit(
     stdin: options.input === undefined ? "ignore" : "pipe",
     ...(options.timeout === undefined ? {} : { timeout: options.timeout }),
   });
+  options.onSpawn?.();
   if (options.input !== undefined) {
     if (child.stdin === null || child.stdin === undefined) {
       throw new SafePersistDataError("Git input pipe is unavailable", "delivery-failed");
@@ -231,6 +235,47 @@ async function treeEntries(
   return entries;
 }
 
+async function verifiedTreeEntries(
+  repository: string, tree: string, paths: readonly string[], timeout: number,
+): Promise<Map<string, TreeEntry>> {
+  const levels = new Map<number, string[]>();
+  for (const path of new Set(paths)) {
+    const depth = path.split("/").length;
+    const level = levels.get(depth);
+    if (level === undefined) levels.set(depth, [path]);
+    else level.push(path);
+  }
+  const entries = new Map<string, TreeEntry>();
+  async function readBatch(batch: string[]) {
+    const names = new Set(batch);
+    const listed = await requiredGitOutput(repository, ["ls-tree", "-z", tree, "--", ...batch], { timeout });
+    for (const line of listed.split("\0").filter(Boolean)) {
+      const match = /^(100644|100755|120000|040000|160000) (blob|tree|commit) ([a-f0-9]{40}|[a-f0-9]{64})\t(.+)$/.exec(line);
+      if (match === null || !names.delete(match[4]!)) {
+        throw new SafePersistDataError("Git returned unexpected named tree metadata", "delivery-failed");
+      }
+      const [, mode, type, oid, path] = match;
+      entries.set(path!, { mode: mode!, type: type!, oid: oid! });
+    }
+  }
+  // A pathspec batch must never contain both a tree and its child: ls-tree then lists siblings.
+  for (const level of levels.values()) {
+    let batch: string[] = [], bytes = 0;
+    for (const path of level) {
+      const size = Buffer.byteLength(path) + 1;
+      if (batch.length && bytes + size > TREE_PATH_BATCH_BYTES) {
+        await readBatch(batch);
+        batch = [];
+        bytes = 0;
+      }
+      batch.push(path);
+      bytes += size;
+    }
+    if (batch.length) await readBatch(batch);
+  }
+  return entries;
+}
+
 async function buildGitBlobs(
   repository: string,
   files: readonly FileMapping[],
@@ -265,6 +310,7 @@ async function readGitTargets(
   tree: string,
   files: readonly FileMapping[],
   timeout: number,
+  verified = false,
 ): Promise<Map<string, TreeEntry>> {
   const names = files.flatMap(file => {
     const parts = file.targetPath.split("/");
@@ -273,7 +319,7 @@ async function readGitTargets(
       file.targetPath,
     ];
   });
-  return treeEntries(repository, tree, names, timeout);
+  return (verified ? verifiedTreeEntries : treeEntries)(repository, tree, names, timeout);
 }
 
 function checkGitParents(entries: ReadonlyMap<string, TreeEntry>, target: string): void {
@@ -352,7 +398,7 @@ async function checkReplacementBaselines(
   timeout: number,
 ): Promise<void> {
   const replacements = files.filter(file => verifiedFiles.get(file.targetPath)?.replacement_baseline !== undefined);
-  const entries = await readGitTargets(repository, base, replacements, timeout);
+  const entries = await readGitTargets(repository, base, replacements, timeout, true);
   for (const file of replacements) {
     const baseline = verifiedFiles.get(file.targetPath)?.replacement_baseline;
     checkGitParents(entries, file.targetPath);
@@ -413,13 +459,16 @@ async function createCandidate(
       input: new TextEncoder().encode(entries),
       timeout,
     });
-    const tree = await requiredGit(repository, ["-c", "core.sparseCheckout=false", "-c", "index.sparse=false", "write-tree"], {
+    const tree = await requiredGit(repository, [
+      "-c", "core.sparseCheckout=false", "-c", "index.sparse=false", "write-tree",
+      ...(batchFiles === undefined ? [] : ["--missing-ok"]),
+    ], {
       index,
       timeout,
     });
     if (batchFiles !== undefined) {
       const [entries, changedPaths] = await Promise.all([
-        readGitTargets(repository, tree, batchFiles, timeout),
+        readGitTargets(repository, tree, batchFiles, timeout, true),
         requiredGitOutput(repository, ["diff-tree", "-r", "--no-renames", "--name-only", "-z", base, tree], { timeout }),
       ]);
       if (!batchFiles.every(file => matchesPlainBlob(entries.get(file.targetPath), blobs.get(file.targetPath)))) {
@@ -438,7 +487,10 @@ async function createCandidate(
   }
 }
 
-async function deliverToGit(input: Extract<SafePersistDataInput, { destination: { kind: "git" } }>): Promise<SafePersistDataResult> {
+async function deliverToGit(
+  input: Extract<SafePersistDataInput, { destination: { kind: "git" } }>,
+  progress: { pushes: number },
+): Promise<SafePersistDataResult> {
   if (input.files.length === 0) {
     return { destination: "git", status: "no-changes", commit: null, files: 0, paths: [] };
   }
@@ -459,7 +511,7 @@ async function deliverToGit(input: Extract<SafePersistDataInput, { destination: 
   }
   const deadline = performance.now() + deadlineSeconds * 1000;
   let candidate: string | undefined;
-  let pushCount = 0;
+  const verified = verifiedBatch !== undefined;
   let verifiedBaseChecked = false;
   const confirmed = (commit: string): SafePersistDataResult => ({
     destination: "git",
@@ -482,7 +534,7 @@ async function deliverToGit(input: Extract<SafePersistDataInput, { destination: 
       }
     }
     const blobs = await buildGitBlobs(repository, files, sourceRoot, timeout, verifiedFiles);
-    const entries = await readGitTargets(repository, base, files, timeout);
+    const entries = await readGitTargets(repository, base, files, timeout, verified);
     const { writes, additions } = planGitWrites(entries, files, blobs, verifiedFiles);
     if (writes.length === 0) return confirmed(base);
 
@@ -495,10 +547,11 @@ async function deliverToGit(input: Extract<SafePersistDataInput, { destination: 
     const pushOptions = verifiedBatch === undefined ? [] : [
       `--force-with-lease=${MAIN_REF}:${base}`, "--no-follow-tags", "--recurse-submodules=no",
     ];
-    const pushed = await runGit(repository, ["push", "--no-thin", ...pushOptions, "origin", `${candidate}:${MAIN_REF}`], { timeout });
-    pushCount++;
+    const pushed = await runGit(repository, ["push", "--no-thin", ...pushOptions, "origin", `${candidate}:${MAIN_REF}`], {
+      timeout, onSpawn: () => { progress.pushes++; },
+    });
     const observed = await fetchMain(repository, VERIFICATION_MILLISECONDS);
-    const actual = await readGitTargets(repository, observed, files, VERIFICATION_MILLISECONDS);
+    const actual = await readGitTargets(repository, observed, files, VERIFICATION_MILLISECONDS, verified);
     if (verifiedBatch !== undefined) {
       const exact = files.every(file => matchesPlainBlob(actual.get(file.targetPath), blobs.get(file.targetPath)));
       const sameHistory = await isGitAncestor(repository, verifiedBatch.base_commit, observed, VERIFICATION_MILLISECONDS);
@@ -519,7 +572,7 @@ async function deliverToGit(input: Extract<SafePersistDataInput, { destination: 
     const remaining = deadline - performance.now();
     if (remaining <= 0) break;
     const backoff = Math.ceil(Math.min(
-      input.retry.base_step_seconds * 2 ** Math.min(pushCount - 1, input.retry.ceiling_after),
+      input.retry.base_step_seconds * 2 ** Math.min(progress.pushes - 1, input.retry.ceiling_after),
       input.retry.ceiling_seconds,
     ) * 1000);
     if (backoff >= remaining) break;
@@ -527,7 +580,7 @@ async function deliverToGit(input: Extract<SafePersistDataInput, { destination: 
   }
   throw new SafePersistDataError(
     "Git delivery retry deadline exhausted; completed files are retained",
-    verifiedBatch !== undefined && pushCount > 0 ? "push-refused" : "delivery-failed",
+    verified && progress.pushes > 0 ? "push-refused" : "delivery-failed",
   );
 }
 
@@ -639,14 +692,15 @@ async function deliverToArtifactDirectory(
   };
 }
 
-export function safe_persist_data(input: SafePersistDataInput): Promise<SafePersistDataResult>;
-export async function safe_persist_data(input: SafePersistDataInput): Promise<SafePersistDataResult> {
+export async function safe_persist_data(
+  input: SafePersistDataInput, observeVerifiedPushes?: (count: number) => void,
+): Promise<SafePersistDataResult> {
   const parsed = SafePersistDataInputSchema.parse(input);
-  let result: SafePersistDataResult;
-  if ("retry" in parsed) {
-    result = await deliverToGit(parsed);
-  } else {
-    result = await deliverToArtifactDirectory(parsed);
+  if (!("retry" in parsed)) return SafePersistDataResultSchema.parse(await deliverToArtifactDirectory(parsed));
+  const progress = { pushes: 0 };
+  try {
+    return SafePersistDataResultSchema.parse(await deliverToGit(parsed, progress));
+  } finally {
+    if (parsed.verifiedBatch !== undefined) observeVerifiedPushes?.(progress.pushes);
   }
-  return SafePersistDataResultSchema.parse(result);
 }

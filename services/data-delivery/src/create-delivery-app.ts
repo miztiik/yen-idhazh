@@ -37,6 +37,7 @@ import {
 import type { DataDeliveryEventOutput, DataDeliveryFailureCode } from "./create-delivery-event";
 import type { VerifiedDeliveryBatch } from "./declare-delivery-contracts";
 import type { DataDeliveryServiceConfig } from "./load-delivery-service-config";
+import { verifiedOutcomeEvidence } from "./track-verified-delivery-outcome";
 
 const VERIFIED_WRITER_FAILURE_CODES = {
   stale: "DATA_DELIVERY_STALE",
@@ -123,6 +124,13 @@ export function createDataDeliveryApp(input: DataDeliveryAppInputs): ApiApplicat
     const headers = { "Cache-Control": "no-store", ...writeTraceContext(context) };
 
     let rawBody: unknown;
+    let pushes: number | undefined;
+    const observePushes = verifiedBatch === undefined ? undefined : (count: number) => { pushes = count; };
+    const emitPrivateOutcome = (outcome: Parameters<typeof verifiedOutcomeEvidence>[3]) => {
+      if (pushes !== undefined) {
+        process.stderr.write(`${JSON.stringify(verifiedOutcomeEvidence(identity.nonce, context, pushes, outcome))}\n`);
+      }
+    };
     try {
       rawBody = await readOperatorCommand(c.req.raw, input.config.max_request_bytes, {
         ms: input.config.body_read_timeout_ms,
@@ -189,7 +197,7 @@ export function createDataDeliveryApp(input: DataDeliveryAppInputs): ApiApplicat
       c.req.raw.signal.throwIfAborted();
       // Git push retries can exceed the 30-second shared idle timer; opt out once validated.
       (c.env?.beginDelivery ?? c.env?.disableIdleTimeout)?.();
-      const rawResult = await deliver(deliveryInput.data);
+      const rawResult = await deliver(deliveryInput.data, observePushes);
       const result = SafePersistDataResultSchema.parse(rawResult);
       if (result.destination !== "git") {
         throw new Error("Standardized data delivery requires a Git result");
@@ -199,10 +207,12 @@ export function createDataDeliveryApp(input: DataDeliveryAppInputs): ApiApplicat
         result,
         duration_ms: Math.max(0, performance.now() - startedAt),
       }));
+      emitPrivateOutcome(result);
       return c.json(result, 200, headers);
     } catch (error) {
       if (error instanceof SafePersistDataError && error.code === "integrity-refused") {
         emitFailure(context, "DATA_DELIVERY_INTEGRITY_REFUSED", 409, startedAt);
+        emitPrivateOutcome("DATA_DELIVERY_INTEGRITY_REFUSED");
         return c.json(
           { code: "DATA_DELIVERY_INTEGRITY_REFUSED", error: "Data delivery refused file integrity" },
           409,
@@ -214,6 +224,7 @@ export function createDataDeliveryApp(input: DataDeliveryAppInputs): ApiApplicat
         ? VERIFIED_WRITER_FAILURE_CODES[error.code]
         : "DATA_DELIVERY_FAILED";
       emitFailure(context, code, 500, startedAt);
+      emitPrivateOutcome(code);
       return c.json(
         { code: "DATA_DELIVERY_FAILED", error: "Data delivery did not complete" },
         500,

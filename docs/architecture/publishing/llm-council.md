@@ -76,7 +76,7 @@ Table A - execution verbs
 | --- | --- | --- | --- |
 | A1 | `plan-council-run.ts prepare` | Each selected judge prepares its own work and the council validates its declared files. | One local batch visits the whole selection before fanout. |
 | A2 | Council shard caller | One worker runs one admitted unit under the venue's clock. | One job per ready matrix cell; `plan-council-run.ts verify-work` checks admission before model setup. |
-| A3 | `council-settle` | Each ready or no-work plugin/date settles with its own preparation and normalized reports. | In the collecting job; failed or unknown preparation skips domain settlement. |
+| A3 | `collect-council-results.ts` | Each ready or no-work judge/date settles with its own preparation and verified returns. | The collecting job settles once and delivers one verified batch; failed or unknown preparation skips domain settlement. |
 
 Scheduling is a separate `schedule(request=...)` member with no execution verb.
 [Judge and date selection](llm-council-dates.md) owns the offered window and
@@ -97,14 +97,15 @@ returns the existing verdict and instrument CSV files with measured receipts.
 The judge's local TypeScript preparation uses the saved day's vectors and
 threshold history; it does not call an encoder or a model. Headline matching
 keeps the publisher's Unicode 15.0 assignments and case folding regardless of
-the runner's Unicode version label. The existing
-collector still calculates the thresholds. Guardrails keeps its existing
+the runner's Unicode version label. The similarity judge's TypeScript
+settlement calculates the thresholds from the same named evidence. Guardrails keeps its existing
 prepared and standalone scoring operations.
 
 The migration checks compare local preparation with the original planner on
 the same named UTC inputs. They run both workers on the admitted draws and
-saved native exchanges, then feed the exact bundles to the original collector
-against a file-only Git origin. Request digests detect a change in
+saved native exchanges, then feed the exact bundles to both collectors against
+separate file-only Git origins. They compare stored rows and writer identities
+and check that delivered bytes match the verified batch. Request digests detect a change in
 rendered prompts, grammar, token choices or sampler controls. The recording
 uses the pinned build and weights and contains no request prompts. It checks
 both orders, token counts, canary feedback and threshold decisions; it does not
@@ -176,9 +177,8 @@ digest and state files elsewhere without moving those recorded inputs.
 
 ### Events and exit codes
 
-Every council program writes one JSON event per log line on stderr through
-`backend/idhazh/event_lines.py`, the same writer the gardener uses.
-`backend/idhazh/contracts/council_events.py` declares the event fields.
+Every Council program writes one JSON event per log line on stderr.
+The TypeScript caller retains the event fields read by the Council report.
 The planner records dates and counts, the matrix records committed judge
 declarations, each attempted unit records its result, and the collector records
 collection counts and publication status. No event carries article, judge or
@@ -200,12 +200,13 @@ printed even when the configured log level hides routine progress.
 The collector retains completed work from earlier and later judges and dates
 after an ordinary failure. It receives both `--planning-result` from the draw
 job and `--units-result` from the judging job, so a failed or
-cancelled cell stays red even when its siblings' bytes land. Publication never
-reruns a judge. An integrity failure found after work earns 1 and publishes
+cancelled cell stays red. Verified sibling bytes can land after an ordinary
+failure, but cancellation vetoes publication. Publication never reruns a
+judge. An integrity failure found after work earns 1 and publishes
 nothing; it cannot claim that no unit ran. A raised unit emits one failure
 event and files one failed council record before its exception escapes.
 
-Before starting the collector, the TypeScript caller checks for a distinct
+Before starting settlement, the collector checks for a distinct
 shard integrity receipt. A veto must match the current admitted cell, the
 original planner receipt and the exact producer event bytes. A missing shard,
 an ordinary failure, or a refusal exit without this evidence cannot trigger
@@ -225,7 +226,9 @@ summary destination. A reporting error is visible but cannot change the
 collector's exit or the files it publishes.
 
 The report leads with the collector's terminal code and publication result
-when the event agrees with the workflow step outcome. It groups selected work
+when the event agrees with the workflow step outcome. If delivery is confirmed
+but its private push count is unavailable, the report says so without
+inventing a count or starting another delivery. It groups selected work
 by judge and UTC date, with folded shard details and error annotations outside
 each judge's log group. No work, no report, an invalid report, refusal, a
 deadline stop, failure and cancellation mean different things. An upstream
@@ -612,51 +615,44 @@ host link refuses delivery. Paused observations stay under trial paths; without
 an active selection, even shared control observations stay downloadable only.
 
 **A declared directory is not permission to sweep it.** As the collecting job
-finishes atomic writes, `council_publish.py` records exact paths and byte digests
-per tenant and for the venue. Only those confirmed writes are offered to
-`publish_to_repo.py`; the private candidate excludes unrelated staged and local
-files. Receipts confirm bytes, never permission. Different bytes at an immutable
-UUID are refused, and mutable files require an unchanged baseline.
+finishes atomic writes, it verifies the exact file path, plain mode, ledger
+envelope, writer and bytes under each owner's declaration. Only the active
+files are offered together to [verified `persist-data`](committing.md#deliver-a-verified-batch).
+The private candidate excludes unrelated staged and local files. Receipts
+confirm bytes, never permission. A trial file, including its task or host
+evidence, never enters the batch. No verified files means no delivery call.
 
 There is one collecting job for any number of judges or shards. A tenant/date
 failure does not suppress earlier completed bytes or later tenants/dates.
 
-The collecting job starts with a shallow, blob-less sparse checkout of `config`,
-`backend`, `.github`, the Council caller and its named TypeScript dependencies,
+The collecting job starts with a shallow, blobless sparse checkout of `config`,
+`.github`, the Council caller and its named TypeScript dependencies,
 plus Git's root-level files. It keeps a sparse index.
 After checkout, `GIT_NO_LAZY_FETCH=1` stops Git from downloading missing objects
-implicitly; the collecting entrypoint sets it too. Planning and judging cells
+implicitly; the collector's pinned reader sets it too. Planning and judging cells
 keep their full checkout, with unchanged model, dependency and cache steps.
 
-Before settlement, the shared `publication_inputs.materialize` reads each
-active judge's `publication_inputs(date=...)` from the checkout's fixed commit.
-It lists only those named paths, periods and indexes and explicitly fetches
-their blobs. A tenant with no `publication_inputs` member is refused on a sparse
-checkout. An absent path in that commit remains absent; a listed blob that cannot
-be fetched fails collection, rather than being treated as missing data. A path
-the declaration omits is not noticed here: the ledger loaders read the days they
-find and never fail on a file that is not there, so a read with a missing input
-returns a shorter window and not an error. A tenant whose result depends on the
-window checks that itself. The similarity judge compares the thresholds its draw
-followed with the history it read, and files nothing when they differ. Imported
-bytes are not
-completed writes. Earlier outputs are not replaced when a later date names them.
-The publisher still builds its private candidate on fresh main and never reruns
-a judge.
+Settlement reads registered ledger files from the invocation's pinned commit.
+The bounded reader checks only the tenant's named UTC days, compact indexes
+and the entries selected by those indexes. It explicitly fetches an unavailable
+named blob by object ID and verifies its bytes. An absent unindexed raw day
+remains quiet; an unavailable listed object fails its read; corrupt bytes
+refuse publication. The similarity judge checks that the history it reads
+matches the thresholds the draw followed. Imported source objects are not
+completed writes, and the delivery writer independently confirms the whole
+batch on fresh main without rerunning a judge.
 
-`backend/tests/council/test_sparse_publication.py` uses real local partial
-clones and Git packet traces. It checks exact requested blobs, unavailable
-undeclared and out-of-window blobs, missing optional paths and failed input
-fetches. It checks the completed tenant bytes against the fixed fixture inputs
-and confirms those bytes landed in the local origin. Venue records retain their
-own execution clocks and file identities; the test does not require a rerun to
-repeat them.
+The Council caller's pinned-reader test uses a real partial clone and checks
+quiet, missing and corrupt source data separately. The delivery test confirms
+the whole batch on a disposable origin while unrelated promised objects
+remain unread. Venue records retain their own execution clocks and file
+identities; a second implementation need not repeat them byte for byte.
 
 **The collecting job hands each tenant the identity it files under.**
-`council.session.settle` builds one writer identity for the night: `run_id` the
+The collecting job builds one writer identity for the night: `run_id` the
 council run, `job` `save_council_results`, `shard` 0, the run's attempt, and the
-`--commit` the job checked out. It files the council's own record with it and
-passes it to each tenant's `Tenant.settle`. A tenant names its own producer and
+commit the job checked out. It files the Council's own record with it and uses
+it for each tenant's completed rows. A tenant names its own producer and
 changes nothing else, so every raw file the night commits says which run, job
 and commit wrote it. The similarity judge's `file_pair_verdicts` and
 `review_thresholds` file the night's pair verdicts and its threshold row this way.
@@ -868,7 +864,7 @@ the three nights these uploads keep.
 ## The venue keeps its own record of every unit it ran
 
 The council starts a clock and calls the tenant. On the way out, it ships a row
-for that step to `council-settle`, which files the date's rows through
+for that step to the collector, which files the date's rows through
 `ledger.persist` under `state/raw/council-run-records/` and later compacts them
 under `state/compact/council-run-records/`. The row says which step ran, for
 which tenant, how it ended, how long it took, and what the work inside it cost

@@ -53,12 +53,13 @@ const orderedAttempts = (attempts: readonly DrawAttempt[]) => {
   return distinct.size === attempts.length && attempts.every((key, i) => i === 0
     || (attempts[i - 1]!.date <= key.date && compareInvocations(attempts[i - 1]!, key) <= 0));
 };
-const Meaning = z.strictObject({
+export const UpperFitMeaning = z.strictObject({
   judge_model: SlugSchema, scorer_model: SlugSchema, prompt_digest: Sha256Schema, grammar_digest: Sha256Schema,
   cosine_weight: Share, judge_policy_version: UtcDay,
 });
-export type JudgeMeaning = z.infer<typeof Meaning> & { judge_temperature: number };
-const FrozenProposal = z.strictObject({
+export type JudgeMeaning = z.infer<typeof UpperFitMeaning> & { judge_temperature: number };
+export type UpperFitMeaning = z.infer<typeof UpperFitMeaning>;
+export const FrozenProposal = z.strictObject({
   candidate: Score, affected_intervals: z.array(ScoreIntervalSchema).min(1),
   discovery_attempts: z.array(DrawAttemptSchema).min(1),
   proposal_attempt: DrawAttemptSchema, confirmation_attempts: z.array(DrawAttemptSchema), evidence_sha256: Sha256Schema,
@@ -80,11 +81,21 @@ const BoundResult = z.discriminatedUnion("status", [
   return slices[0]!.low === Math.min(bound.reference, candidate) && slices.at(-1)!.high === Math.max(bound.reference, candidate)
     && slices.every((one, i) => i === 0 || slices[i - 1]!.high === one.low);
 });
+export const FEEDBACK_VERSION = "2026-11-29";
 export const JudgeFeedback = z.strictObject({
-  version: z.literal("2026-11-29"),
-  meaning_stamp: Meaning.nullable().default(null),
-  judge_temperature: z.number().nonnegative().nullable().default(null),
+  version: z.literal(FEEDBACK_VERSION),
+  meaning_stamp: UpperFitMeaning.nullable().default(null),
+  judge_temperature: z.number().min(0).max(2).nullable().default(null),
   lower: BoundResult, upper: BoundResult,
 }).refine(value => (value.meaning_stamp === null) === (value.judge_temperature === null)
   && (value.meaning_stamp !== null || value.lower.status === "hold" && value.upper.status === "hold"));
 export type JudgeFeedback = z.infer<typeof JudgeFeedback>;
+export type BoundFeedback = z.infer<typeof BoundResult>;
+
+export function evidenceThrough(feedback: JudgeFeedback, key: DrawAttempt) {
+  return [feedback.lower, feedback.upper].every(bound => {
+    const refs = bound.status === "hold" ? bound.evidence_attempts
+      : [...bound.proposal.discovery_attempts, ...bound.proposal.confirmation_attempts];
+    return refs.every(ref => ref.date <= key.date && compareInvocations(ref, key) <= 0);
+  });
+}

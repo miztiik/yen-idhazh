@@ -39,17 +39,42 @@ export function similaritySlots(cell: CouncilCell, trial: boolean) {
   };
 }
 
-export function readPairCsv(bytes: Buffer): DrawPair[] {
+const LEGACY_DRAW_COLUMNS = DRAW_COLUMNS.filter(name => name !== "tokens_in" && name !== "tokens_out");
+
+export function readPairCsv(bytes: Buffer, allowLegacy = false): DrawPair[] {
   let header = false;
+  let legacy = false;
   const raw: unknown = parse(decodeUtf8(bytes), { columns(names: string[]) {
-    if (names.length !== DRAW_COLUMNS.length || names.some((name, index) => name !== DRAW_COLUMNS[index])) {
+    legacy = allowLegacy && names.length === LEGACY_DRAW_COLUMNS.length
+      && names.every((name, index) => name === LEGACY_DRAW_COLUMNS[index]);
+    if (!legacy && (names.length !== DRAW_COLUMNS.length || names.some((name, index) => name !== DRAW_COLUMNS[index]))) {
       throw new PreparedWorkRefused("Similarity CSV has an unexpected field set");
     }
     header = true;
     return names;
   } });
   if (!header) throw new PreparedWorkRefused("Similarity CSV has no header");
+  if (legacy && Array.isArray(raw)) {
+    return z.array(TextCells).parse(raw.map(row => ({ ...row, tokens_in: "", tokens_out: "" })));
+  }
   return z.array(TextCells).parse(raw);
+}
+
+export function verifyPreparedPairProvenance(rows: readonly DrawPair[], cell: CouncilCell) {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const shard = Number(row.work_part_index);
+    if (row.date !== cell.date || row.run_id !== cell.run_id || !/^(0|[1-9]\d*)$/.test(row.work_part_index)
+      || shard >= cell.shards
+      || row.left_url_key >= row.right_url_key || seen.has(row.pair_key)
+      || !Sha256Schema.safeParse(row.left_url_key).success || !Sha256Schema.safeParse(row.right_url_key).success
+      || row.pair_key !== measureBytes(Buffer.from(row.left_url_key + row.right_url_key)).sha256
+      || row.sampling_chance !== "" || row.slice_pairs_usable !== ""
+      || VERDICT_COLUMNS.some(column => row[column] !== (column === "readings_agree" ? "False" : ""))) {
+      throw new PreparedWorkRefused("Prepared similarity pair has invalid provenance or already carries a grade");
+    }
+    seen.add(row.pair_key);
+  }
 }
 
 export async function readPreparedPairs(root: string, cell: CouncilCell, trial: boolean, expectedSha?: string) {
@@ -79,20 +104,7 @@ export async function readPreparedPairs(root: string, cell: CouncilCell, trial: 
   const found = new Map(await Promise.all(receipt.files.map(async file =>
     [file.path, await readDeclaredCouncilFile(root, invocation, file)] as const)));
   const rows = readPairCsv(found.get((draw ?? legacy)!.path)!);
-  const seen = new Set<string>();
-  for (const row of rows) {
-    const shard = Number(row.work_part_index);
-    if (row.date !== cell.date || row.run_id !== cell.run_id || !/^(0|[1-9]\d*)$/.test(row.work_part_index)
-      || shard >= cell.shards
-      || row.left_url_key >= row.right_url_key || seen.has(row.pair_key)
-      || !Sha256Schema.safeParse(row.left_url_key).success || !Sha256Schema.safeParse(row.right_url_key).success
-      || row.pair_key !== measureBytes(Buffer.from(row.left_url_key + row.right_url_key)).sha256
-      || row.sampling_chance !== "" || row.slice_pairs_usable !== ""
-      || VERDICT_COLUMNS.some(column => row[column] !== (column === "readings_agree" ? "False" : ""))) {
-      throw new PreparedWorkRefused("Prepared similarity pair has invalid provenance or already carries a grade");
-    }
-    seen.add(row.pair_key);
-  }
+  verifyPreparedPairProvenance(rows, cell);
   if (rows.length === 0) throw new PreparedWorkRefused("A ready similarity draw cannot be empty");
   if (draw !== undefined) {
     let sampling;

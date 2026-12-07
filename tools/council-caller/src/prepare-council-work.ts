@@ -13,12 +13,14 @@ import type { CouncilEvents } from "./write-council-events";
 export async function loadSelectedTenants(root: string, configRoot: string, selection: CouncilSelection) {
   const roster = await readCouncilRoster(configRoot);
   checkSelectedRoster(roster, selection);
-  const { hosts, venuePaths } = await loadCouncilTenants({ root, configRoot, roster, names: selection.judges.map(judge => judge.tenant) });
+  const { hosts, venuePaths, recordPath } = await loadCouncilTenants({
+    root, configRoot, roster, names: selection.judges.map(judge => judge.tenant),
+  });
   await Promise.all(selection.judges.map(async (judge, index) => {
     requireSelectedWidth(judge, hosts[index]);
     await verifyCouncilModel(root, configRoot, roster, judge);
   }));
-  return { roster, hosts, venuePaths };
+  return { roster, hosts, venuePaths, recordPath };
 }
 
 export async function prepareCouncilWork(input: {

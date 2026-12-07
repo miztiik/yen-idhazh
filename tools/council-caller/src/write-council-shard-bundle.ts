@@ -3,12 +3,13 @@ import { appendFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { z } from "zod";
 import {
-  ArtifactFileSchema, CanaryVerdictRowSchema, COUNCIL_FILE_VERSION, CouncilRunRecordSchema, CouncilShardFilesSchema,
+  ArtifactFileSchema, COUNCIL_FILE_VERSION, CouncilRunRecordSchema, CouncilShardFilesSchema,
 } from "@idhazh/common-contracts";
 import type { CouncilCell, PreparedCellStartup, PreparedCosts } from "@idhazh/common-contracts";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import type { PreparedJudgeResult, PreparedJudgeStartup } from "@idhazh/model-guardrails/prepared-contracts";
 import { readPreparedCanaryShard } from "@idhazh/model-guardrails/prepared-files";
+import { readAdmittedCanaryGrades } from "@idhazh/model-guardrails/settlement";
 import { COUNCIL_DIRECTORY, councilDestination, councilShardSlots, readCouncilBytesWithProof } from "@idhazh/serve-pipeline-apis/council-files";
 import { encodeCouncilRecord } from "./council-preparation-files";
 import { councilExit, utcStamp } from "./write-council-events";
@@ -76,18 +77,7 @@ export async function exportPreparedShard(input: {
   const cell = identity;
   const verdict = result.verdict_file === null ? null
     : await readCouncilBytesWithProof(root, `${invocation}/${slots.verdict}`, result.verdict_file);
-  if (verdict !== null) {
-    const text = verdict.toString("latin1");
-    if (/[^\x00-\x7f]/.test(text) || !text.endsWith("\n")) throw new Error("Verdicts are not ASCII JSON lines");
-    const grades = text.slice(0, -1).split("\n").map(line => CanaryVerdictRowSchema.parse(JSON.parse(line)));
-    if (grades.length > rows.length || result.outcome === "completed" && grades.length !== rows.length
-      || grades.some((grade, i) => grade.run_id !== cell.run_id || grade.date !== cell.date
-        || grade.canary_run_id !== rows[i]?.run_id || grade.canary_id !== rows[i]?.canary_id)) {
-      throw new Error("Verdicts do not match the ordered admitted slice");
-    }
-  } else if ((rows.length === 0) !== (result.outcome === "nothing_to_do")) {
-    throw new Error("Reported empty slice does not match prepared work");
-  }
+  readAdmittedCanaryGrades(cell, rows, verdict, result.outcome);
   return exportVerifiedShard({
     ...input, verified: verdict === null || result.verdict_file === null ? [] : [{
       file: { path: slots.verdict, ...result.verdict_file }, bytes: verdict,

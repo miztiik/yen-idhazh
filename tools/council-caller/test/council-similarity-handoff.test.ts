@@ -25,6 +25,7 @@ import { prepareSimilarityOracle } from "./prepare-similarity-oracle";
 import { prepareSimilarityJudge } from "../../../services/content-similarity-judge/src/score-prepared-pairs";
 import { requestDigest } from "./capture-similarity-native";
 import type { Exchange } from "./capture-similarity-native";
+import { collectOnSeparateOrigin } from "./collect-on-separate-origin";
 
 async function recorded() {
   const path = join(import.meta.dir, "similarity-native.json.gz");
@@ -80,6 +81,15 @@ function threshold(oracle: Awaited<ReturnType<typeof prepareSimilarityOracle>>,
   const table = tableFromIPC(readParquet(bytes).intoIPCStream());
   expect(table.numRows).toBe(1);
   return table.get(0)!.toJSON() as Record<string, unknown>;
+}
+
+function semanticRows(bytes: Uint8Array) {
+  const table = tableFromIPC(readParquet(bytes).intoIPCStream());
+  const rows = table.toArray().map(row => Object.fromEntries(Object.entries(row.toJSON()).map(([key, value]) => {
+    if (typeof value === "string" && (value.startsWith("{") || value.startsWith("["))) return [key, JSON.parse(value)];
+    return [key, value];
+  })));
+  return { fields: table.schema.fields.map(field => field.name), rows };
 }
 
 test("prepared Similarity scoring retains native requests, both orders, costs and the original thresholds", async () => {
@@ -183,6 +193,17 @@ test("prepared Similarity scoring retains native requests, both orders, costs an
     }
     const afterPython = await original.collect(), afterTs = await migrated.collect();
     expect(thresholdDecision(threshold(migrated, afterTs))).toEqual(thresholdDecision(threshold(original, afterPython)));
+    const collected = await collectOnSeparateOrigin({ root, origin: migrated.origin, env: afterTs.reportEnv, expected: 0 });
+    const prefix = "/content-similarity-judge/";
+    for (const path of afterTs.paths.filter(path => path.includes(prefix))) {
+      const parent = path.slice(0, path.lastIndexOf("/") + 1);
+      const delivered = collected.paths.find(name => name.startsWith(parent));
+      expect(delivered).toBeDefined();
+      const reference = command(root, workerEnv,
+        ["git", "--git-dir", migrated.origin, "show", `${afterTs.revision}:${path}`]).stdout;
+      expect(semanticRows(collected.remoteBytes(delivered!))).toEqual(semanticRows(reference));
+    }
+    expect(collected.events.find(event => event.event === "night-published")).toMatchObject({ landing: "landed", pushes: 1, code: 0 });
     const report = join(root, "similarity-council-report.md");
     await writeCouncilReport(root, { ...afterTs.reportEnv, GITHUB_STEP_SUMMARY: report });
     expect(await readFile(report, "utf8")).toContain("completed; exit 0 `ok`");
@@ -315,6 +336,9 @@ test("a stopped native request leaves only complete pair grades and a paused run
     const stopped = await partial.collect(1, "failure", false);
     expect(stopped.revision).not.toBe(cell.git_sha);
     expect(stopped.threshold).toBeDefined();
+    const collected = await collectOnSeparateOrigin({ root, origin: partial.origin, env: stopped.reportEnv, expected: 1 });
+    expect(collected.events.find(event => event.event === "night-published")).toMatchObject({ landing: "landed", pushes: 1, code: 1 });
+    expect(collected.paths.some(path => path.startsWith("state/raw/content-similarity-judge/threshold-history/"))).toBe(true);
   } finally {
     await reference.close();
     await native.close();
@@ -335,7 +359,7 @@ test("a stopped native request leaves only complete pair grades and a paused run
     await trialNative.close();
     await rm(trialDirectory.scratch, { recursive: true });
   }
-}, 180_000);
+}, 300_000);
 
 test("the mapped Similarity worker proves a changed local draw without entering inference", async () => {
   const directory = await oracleArchive();

@@ -6,6 +6,7 @@ export const councilExit = {
   0: { label: "ok", sentence: "every unit finished and the rows landed" },
   1: { label: "failed", sentence: "a unit failed, or the rows did not land (stale or lost)" },
   2: { label: "refused", sentence: "stopped before any unit ran" },
+  3: { label: "push_refused", sentence: "main refused every push, so nothing landed" },
 } as const;
 export type CouncilLocalExit = keyof typeof councilExit;
 export const utcStamp = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");

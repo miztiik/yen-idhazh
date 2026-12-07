@@ -40,7 +40,7 @@ function registrationOf(registry: MachineRegistry, name: MachineLedger): LedgerR
   return { name, family: family.name, grain: ledger.grain, prefix: [name], lifecycle_status: family.lifecycle_status };
 }
 
-function receiptPath(scope: EvidenceScope, ledger: MachineLedger) {
+export function machineReceiptPath(scope: EvidenceScope, ledger: MachineLedger) {
   const { date, writer } = scope;
   return `machine-receipts/${date}/${writer.pipeline_name}-${writer.task_name}-${writer.shard}-${ledger}.json`;
 }
@@ -74,7 +74,7 @@ async function readReceipt(root: string, path: string) {
 type RetainedScope = EvidenceScope & { root: string; registry: MachineRegistry; store: string };
 
 async function readRetainedMachineFile<T extends object>(input: RetainedScope, ledger: MachineLedger, contract: LedgerRowContract<T>) {
-  const receipt = await readReceipt(input.root, `${input.store}/${receiptPath(input, ledger)}`);
+  const receipt = await readReceipt(input.root, `${input.store}/${machineReceiptPath(input, ledger)}`);
   if (receipt === undefined) return undefined;
   const entries = Object.entries(receipt.writes);
   const [entry] = entries;
@@ -132,7 +132,7 @@ export async function retainCouncilMachineFile(input: EvidenceScope & {
   root: string; store: string; ledger: MachineLedger; file: { receipt: PersistedLedgerFile; bytes: Buffer };
 }) {
   const path = `state/${input.file.receipt.path}`;
-  const receiptPathInStore = `${input.store}/${receiptPath(input, input.ledger)}`;
+  const receiptPathInStore = `${input.store}/${machineReceiptPath(input, input.ledger)}`;
   const receipt = PublicationReceiptSchema.parse({
     version: "2026-10-09", identity: input.writer, writes: { [path]: measureBytes(input.file.bytes).sha256 },
   });
