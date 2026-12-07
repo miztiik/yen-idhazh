@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { allocateSimilarityDraw } from "../src/allocate-similarity-draw";
 import { cutSimilarityGrid } from "../src/cut-similarity-grid";
 import { compareHeadlines, storyKey } from "../src/compare-similarity-headlines";
+import { containsPublishedAlnum } from "../src/similarity-unicode";
 
 test("cuts at an off-grid merge floor and moves only unreserved upper-band draws", () => {
   const draw = {
@@ -31,4 +32,12 @@ test("rounds headline figures to their coarser written precision without an inte
   expect(compareHeadlines(key("1.25"), key("1.2"))).toBe("match");
   expect(compareHeadlines(key("1.25"), key("1.3"))).toBe("clash");
   expect(compareHeadlines(key("1.25"), storyKey("Lake rises metres"))).toBeUndefined();
+});
+
+test("later Unicode assignments cannot change the published headline key", () => {
+  // The later outlined A must stay a word boundary, not normalize into "a".
+  expect(storyKey("Stra\u00dfe \ufb03 \u03c2 \u{1e030} \u{1ccd6} 42"))
+    .toEqual(storyKey("strasse ffi \u03c3 \u0430 42"));
+  expect(containsPublishedAlnum("\u{11f04}")).toBe(true);
+  expect(containsPublishedAlnum("\u{2ebf0}\u{1ccd6}")).toBe(false);
 });

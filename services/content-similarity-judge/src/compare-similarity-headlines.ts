@@ -1,6 +1,6 @@
 /** Distinguish an identical reduced headline, a contradictory figure, and neither. */
 import { absInt, ratioToFloat, roundToEven } from "./exact-similarity-ratio";
-import { DECIMAL, SPACE, WORD, publishedCasefold, unicode15Words } from "./similarity-unicode";
+import { DECIMAL, SPACE, WORD, publishedCasefold } from "./similarity-unicode";
 
 type Figure = { value: number; significant: number };
 export type StoryKey = { shape: string; numbers: Figure[] };
@@ -13,7 +13,7 @@ const scaleWords = "bn|b|k|m|mn|tn|thousand|million|billion|trillion|crore|lakh"
 const written = new RegExp(`(?<![${WORD}.])([${DECIMAL}][${DECIMAL},]*(?:\\.[${DECIMAL}]+)?)[${SPACE}]*(${scaleWords})?(?![${WORD}])`, "gu");
 const decimal = new RegExp(DECIMAL, "u");
 const noise = new RegExp(`[^${WORD}]+`, "gu");
-const reduce = (title: string) => unicode15Words(publishedCasefold(title)).replace(noise, " ").trim();
+const reduce = (title: string) => publishedCasefold(title).replace(noise, " ").trim();
 const untitled = reduce("Untitled item");
 const floatBits = new DataView(new ArrayBuffer(8));
 
@@ -36,7 +36,7 @@ function figure(digits: string, scale?: string): Figure {
 
 export function storyKey(title: string): StoryKey | undefined {
   const numbers: Figure[] = [];
-  const shape = reduce(unicode15Words(publishedCasefold(title)).replace(written, (_match, digits: string, scale?: string) => {
+  const shape = reduce(publishedCasefold(title).replace(written, (_match, digits: string, scale?: string) => {
     numbers.push(figure(digits, scale));
     return " ";
   }));

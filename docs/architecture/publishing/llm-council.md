@@ -95,7 +95,9 @@ Content Similarity's worker scores only the named prepared draw. It
 reads both orders and the known-answer pairs with the startup-pinned model and
 returns the existing verdict and instrument CSV files with measured receipts.
 The judge's local TypeScript preparation uses the saved day's vectors and
-threshold history; it does not call an encoder or a model. The existing
+threshold history; it does not call an encoder or a model. Headline matching
+keeps the publisher's Unicode 15.0 assignments and case folding regardless of
+the runner's Unicode version label. The existing
 collector still calculates the thresholds. Guardrails keeps its existing
 prepared and standalone scoring operations.
 
