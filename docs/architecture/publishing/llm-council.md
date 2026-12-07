@@ -70,6 +70,12 @@ the model action restores any weights. The caller uses the validated
 `config/council-worker-routing.json` to choose the compiled scoring service.
 A missing or refused service does not fall back to another judge.
 
+Every Council job installs the locked caller, its owned services and the
+shared publication runtime before its first TypeScript command. Optional
+machine setup uses those dependencies but does not supply them. CI repeats
+the install on a fresh sparse runner and starts the real run-name command
+and the other Council entrypoints without starting a model or a writer.
+
 Table A - execution verbs
 
 | Id | The verb | What it does | When |

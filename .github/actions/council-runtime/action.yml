@@ -1,0 +1,25 @@
+name: Council runtime
+description: Install the locked Council CLI, its owned services, and the shared publication runtime.
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/publication-runtime
+
+    - name: Install locked Council runtime
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        packages=(
+          services/serve-pipeline-apis
+          services/host-fingerprints
+          services/task-performance
+          services/host-probes
+          services/data-delivery
+          services/model-guardrails
+          services/content-similarity-judge
+          tools/council-caller
+        )
+        for package in "${packages[@]}"; do
+          bun install --frozen-lockfile --cwd "$package"
+        done

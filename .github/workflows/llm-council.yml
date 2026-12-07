@@ -67,12 +67,7 @@ jobs:
       - name: Install
         run: pip install -e .
 
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.3.13'
-
-      - name: Install the locked Council caller
-        run: bun install --frozen-lockfile --cwd tools/council-caller
+      - uses: ./.github/actions/council-runtime
 
       - id: identity
         name: Mint the name this night files its rows under
@@ -84,6 +79,7 @@ jobs:
         uses: ./.github/actions/machine-apis
         with:
           pipeline: council
+          machine_runtime_ready: 'true'
 
       - name: Capture the bounds runner
         if: env.IDHAZH_MACHINE_APIS_READY == 'true'
@@ -153,18 +149,14 @@ jobs:
       - name: Install
         run: pip install -e .
 
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.3.13'
-
-      - name: Install the locked Council caller
-        run: bun install --frozen-lockfile --cwd tools/council-caller
+      - uses: ./.github/actions/council-runtime
 
       - name: Prepare machine APIs
         continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
           pipeline: council
+          machine_runtime_ready: 'true'
 
       - name: Capture the draw runner
         if: env.IDHAZH_MACHINE_APIS_READY == 'true'
@@ -310,16 +302,7 @@ jobs:
       - name: Install
         run: pip install -e .
 
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.3.13'
-
-      - name: Install locked Council workers
-        run: |
-          set -euo pipefail
-          bun install --frozen-lockfile --cwd services/model-guardrails
-          bun install --frozen-lockfile --cwd services/content-similarity-judge
-          bun install --frozen-lockfile --cwd tools/council-caller
+      - uses: ./.github/actions/council-runtime
 
       - name: Prepare machine APIs
         continue-on-error: true
@@ -328,6 +311,7 @@ jobs:
           date: ${{ matrix.date }}
           pipeline: council
           shard: ${{ matrix.shard }}
+          machine_runtime_ready: 'true'
 
       - name: Capture this judging runner
         if: env.IDHAZH_MACHINE_APIS_READY == 'true'
@@ -439,21 +423,16 @@ jobs:
           git config index.sparse true
           echo "GIT_NO_LAZY_FETCH=1" >> "$GITHUB_ENV"
 
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.3.13'
-
       - id: collector_caller
         name: Install the locked Council collector and verified delivery client
-        run: |
-          bun install --frozen-lockfile --cwd services/data-delivery
-          bun install --frozen-lockfile --cwd tools/council-caller
+        uses: ./.github/actions/council-runtime
 
       - name: Prepare machine APIs
         continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
           pipeline: council
+          machine_runtime_ready: 'true'
 
       - name: Capture the settlement runner
         if: steps.collector_caller.outcome == 'success' && env.IDHAZH_MACHINE_APIS_READY == 'true'
