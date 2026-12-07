@@ -497,7 +497,7 @@ test('Hardware draws newer live item readings without moving the host or run-cou
 	const before = liveIndexReads;
 	generated = `${live}T12:00:30Z`;
 	bytes = replacement;
-	const refresh = dates.getByRole('button', { name: 'Refresh telemetry' });
+	const refresh = dates.getByRole('button', { name: 'Refresh live telemetry', exact: true });
 	await refresh.press('Enter');
 	await expect(dates.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
 	await expect(dates.locator('[data-live-snapshot]')).toHaveText('22 Aug 2026, 12:00:30 UTC');
