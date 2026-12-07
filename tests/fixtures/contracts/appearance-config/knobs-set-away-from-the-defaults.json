@@ -215,6 +215,9 @@
         "chart_failure_fetch": "#246588", "chart_failure_extract": "#606d25",
         "chart_run_planned": "#777d86", "chart_run_published": "#226257",
         "chart_run_failed": "#ac4a64", "chart_run_share": "#23476b", "chart_run_warning": "#b87a48",
+        "chart_thermal_ice": "#4093e2", "chart_thermal_blue": "#347ada",
+        "chart_thermal_violet": "#7858c5", "chart_thermal_yellow": "#e1b830",
+        "chart_input_cut_feeds": ["#126e81", "#1746a2", "#9f1853", "#b87a48", "#ac4a64"],
         "chart_parked_wait": "#9f502e",
         "chart_hardware_read": "#257b50", "chart_hardware_written": "#a92763",
         "chart_timing_faster": "#20814e", "chart_timing_slower": "#de482e",
@@ -239,6 +242,9 @@
         "chart_failure_fetch": "#83d4ea", "chart_failure_extract": "#c6df6e",
         "chart_run_planned": "#8c939a", "chart_run_published": "#83c8ae",
         "chart_run_failed": "#e4778a", "chart_run_share": "#d2e5f4", "chart_run_warning": "#dfb487",
+        "chart_thermal_ice": "#8bcaff", "chart_thermal_blue": "#5599ed",
+        "chart_thermal_violet": "#b098f2", "chart_thermal_yellow": "#f8d659",
+        "chart_input_cut_feeds": ["#6ac4d3", "#90a8ff", "#ff7eb6", "#dfb487", "#e4778a"],
         "chart_parked_wait": "#f8ae87",
         "chart_hardware_read": "#67d292", "chart_hardware_written": "#f18cba",
         "chart_timing_faster": "#73d091", "chart_timing_slower": "#ed6048",
@@ -259,6 +265,9 @@
     },
     "typography": {
       "ui_face": "system-sans", "heading_face": "system-mono", "data_face": "system-mono",
+      "chart_title_face": "system-mono", "chart_description_face": "system-serif",
+      "chart_title": {"size_rem": 1.65, "leading_rem": 2.1, "weight": 650, "tracking_em": -0.015},
+      "chart_description": {"size_rem": 1.1, "leading_rem": 1.4, "weight": 500, "tracking_em": 0.01},
       "small": {"size_rem": 0.875, "leading_rem": 1.125, "weight": 500, "tracking_em": 0.01},
       "body": {"size_rem": 1, "leading_rem": 1.5, "weight": 500, "tracking_em": 0.01},
       "control": {"size_rem": 1, "leading_rem": 1.5, "weight": 600, "tracking_em": 0.01},
@@ -501,5 +510,5 @@
     "movement_good_light": "#2f6f5e",
     "surface_tint_alpha": 0.07
   },
-  "version": "2026-12-06"
+  "version": "2026-12-07"
 }

@@ -333,6 +333,18 @@
       "data_face": "inter",
       "chart_title_face": "system-serif",
       "chart_description_face": "system-sans",
+      "chart_title": {
+        "size_rem": 1.55,
+        "leading_rem": 1.8,
+        "weight": 700,
+        "tracking_em": -0.02
+      },
+      "chart_description": {
+        "size_rem": 1,
+        "leading_rem": 1.5,
+        "weight": 400,
+        "tracking_em": 0
+      },
       "small": {
         "size_rem": 0.75,
         "leading_rem": 1,

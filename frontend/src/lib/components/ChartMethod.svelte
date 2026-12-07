@@ -12,12 +12,12 @@
 	let pinned = false;
 	let timer: ReturnType<typeof setTimeout>;
 
-	function open() {
+	function isExpanded() {
 		return native ? help.matches(':popover-open') : expanded;
 	}
 
 	function place() {
-		if (!open()) return;
+		if (!isExpanded()) return;
 		const root = document.documentElement;
 		const anchor = trigger.getBoundingClientRect();
 		const gap = parseFloat(getComputedStyle(help).paddingBlockStart);
@@ -30,7 +30,7 @@
 
 	function show() {
 		clearTimeout(timer);
-		if (native && !open()) {
+		if (native && !isExpanded()) {
 			// Older DOM typings omit the options argument. The source makes the
 			// trigger part of native light-dismiss and focus restoration.
 			const options: { source: HTMLElement } = { source: trigger };
@@ -44,20 +44,20 @@
 
 	function close() {
 		clearTimeout(timer);
-		if (native && open()) help.hidePopover();
+		if (native && isExpanded()) help.hidePopover();
 		else if (!native) help.hidden = true;
 		pinned = expanded = false;
 	}
 
 	function toggle() {
-		if (open() && pinned) close();
+		if (isExpanded() && pinned) close();
 		else { pinned = true; show(); }
 	}
 
 	function preview(event: PointerEvent) {
 		if ((event.pointerType !== 'mouse' && event.pointerType !== 'pen') || event.buttons) return;
 		clearTimeout(timer);
-		if (!open()) timer = setTimeout(show, revealDelay);
+		if (!isExpanded()) timer = setTimeout(show, revealDelay);
 	}
 
 	function leave() {
@@ -71,12 +71,12 @@
 			const target = event.target as Node;
 			if (help.contains(target) || trigger.contains(target)) return;
 			clearTimeout(timer);
-			if (!native && open()) close();
+			if (!native && isExpanded()) close();
 		}
 		function escape(event: KeyboardEvent) {
 			if (event.key !== 'Escape') return;
 			clearTimeout(timer);
-			if (native || !open()) return;
+			if (native || !isExpanded()) return;
 			const restore = help.contains(document.activeElement);
 			close();
 			if (restore) trigger.focus({ preventScroll: true });
@@ -85,7 +85,7 @@
 			if (help.contains(event.target as Node)) return;
 			clearTimeout(timer);
 			if (pinned) place();
-			else if (open()) close();
+			else if (isExpanded()) close();
 		}
 		document.addEventListener('pointerdown', outside);
 		document.addEventListener('keydown', escape);
@@ -117,7 +117,7 @@
 	onfocusin={() => { clearTimeout(timer); pinned = true; }}
 	ontoggle={() => {
 		if (!native) return;
-		expanded = open();
+		expanded = isExpanded();
 		if (!expanded) { clearTimeout(timer); pinned = false; }
 	}}>
 	{@render children(close)}
