@@ -24,7 +24,7 @@ from idhazh.contracts.story_cluster_replay import (
     HumanLabels,
     ReplaySettings,
 )
-from idhazh.telemetry import machine_evidence, task_probe
+from idhazh.telemetry import machine_evidence, native_capture, task_probe
 from utilities.measure_cluster_replay import (
     EventStream,
     compare_matched_work,
@@ -131,10 +131,10 @@ def run_comparison(
 ) -> None:
     opening = machine_evidence.capture_opening(
         root, output, machine_evidence.ExpectedFile(
-            writer.model_copy(update={
-                "pipeline_name": "cluster-stories-evidence", "task_name": "replay-host",
-                "producer": "telemetry.silicon",
-            }),
+            native_capture.writer_for_task(
+                writer.run_id, writer.git_sha, pipeline="cluster-stories-evidence",
+                task="replay-host", shard=writer.shard, attempt=writer.attempt,
+            ),
             writer.run_id[:10],
         ),
         ask_placement=False,

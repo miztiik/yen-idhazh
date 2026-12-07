@@ -51,6 +51,10 @@ retains private receipts. It has no write permission, publisher, commit, push,
 deployment or production-workflow dispatch. Local success cannot establish
 Linux runner throughput or resource collection.
 
+The measured command binds its execution to the checked-out revision, not the
+pull request event's synthetic merge commit. Opening capture uses the existing
+native writer factory so its runner job matches the listener's admitted job.
+
 ## Comparisons and accounting
 
 The stored baseline uses the original stored vectors and the moved guarded

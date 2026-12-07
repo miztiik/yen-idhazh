@@ -112,6 +112,7 @@ jobs:
         run: |
           DATE="$(date -u +%F)"
           export IDHAZH_MACHINE_ACCOUNTING_DAY="$DATE"
+          export GITHUB_SHA="$(git rev-parse HEAD)"
           PY="$GITHUB_WORKSPACE/services/cluster-stories/.venv/bin/python"
           "$PY" backend/utilities/machine_task.py --run-id "$DATE-$GITHUB_RUN_ID" -- \
             "$PY" -m utilities.replay_story_clusters compare \
