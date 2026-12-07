@@ -80,6 +80,8 @@ MODULE_NAMES = (
     "idhazh.contracts.selection_run_row",
     "idhazh.contracts.source_form",
     "idhazh.contracts.sources",
+    "idhazh.contracts.story_cluster_identity",
+    "idhazh.contracts.story_clusters_row",
     "idhazh.contracts.story_grouping_row",
     "idhazh.contracts.summary",
     "idhazh.contracts.task_performance",

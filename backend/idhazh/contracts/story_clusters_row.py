@@ -33,7 +33,7 @@ class StoryClustersRow(Contract):
     __require_explicit_version__: ClassVar[bool] = True
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
-            version=STORY_CLUSTERS_VERSION,
+            version="2026-12-07",
             change="Declare digest-bound cluster counts and accepted UUID evidence.",
             why="Assembly must resume from accepted state, never a local proposal.",
         ),
