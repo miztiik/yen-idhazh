@@ -224,7 +224,7 @@
         "judge_baseline_brier": "#9c4b2e", "judge_psi_quiet": "#f8f6f2",
         "judge_psi_moderate": "#f8efd9", "judge_psi_significant": "#fae8e2",
         "judge_unclear": "#a76b24", "judge_split": "#88796b",
-        "chart_memory_low": "#98263d", "chart_memory_high": "#286c48",
+        "chart_thermal_ice": "#3b8ddd", "chart_thermal_violet": "#754fc0",
         "operation_written": "#287a58", "operation_deferred": "#a66e14", "operation_failed": "#c74459",
         "categorical": ["#366b9b", "#7e54a1", "#17809a", "#a4437d", "#5a69b0", "#2a749f", "#9a5bac", "#787369"]
       },
@@ -248,12 +248,11 @@
         "judge_baseline_brier": "#eda17e", "judge_psi_quiet": "#282823",
         "judge_psi_moderate": "#3d3122", "judge_psi_significant": "#3d2b27",
         "judge_unclear": "#f0b767", "judge_split": "#82796e",
-        "chart_memory_low": "#b44d56", "chart_memory_high": "#5aad7c",
+        "chart_thermal_ice": "#9bceff", "chart_thermal_violet": "#b291e2",
         "operation_written": "#52c99e", "operation_deferred": "#e2aa47", "operation_failed": "#ed7785",
         "categorical": ["#8cbde6", "#bfa3e0", "#73c7da", "#e7a2ca", "#a5b2e9", "#84c0dd", "#cfa5e1", "#b1ab9f"]
       }
     },
-    "context_room_stops": [0.16, 0.32, 0.60],
     "hardware_l3": {
       "33554432": {"light": "#ad277a", "dark": "#e477c2"}
     },

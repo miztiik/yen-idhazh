@@ -32,7 +32,7 @@ const OUT = join(FRONTEND, 'src', 'styles', 'frame.generated.css');
 const SCOPE = ":root:has([data-surface='operator'])";
 const SANS = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-const FACES = { inter: `'InterVariable', ${SANS}`, 'system-sans': SANS, 'system-mono': MONO };
+const FACES = { inter: `'InterVariable', ${SANS}`, 'system-sans': SANS, 'system-mono': MONO, 'system-serif': "Georgia, 'Times New Roman', serif" };
 const DEFAULTS = {
 	reading_max_px: 1280, console_max_px: null, measure_ch: 68,
 	gutter_min_px: 16, gutter_max_px: 32, zone_mark_rem: 1.75, zone_rail_rem: 14, zone_aside_rem: 18,
@@ -98,10 +98,9 @@ async function consoleColors(style, mode, theme, choice) {
 		'chart-parked-wait': colors.chart_parked_wait,
 		'chart-hardware-read': colors.chart_hardware_read, 'chart-hardware-written': colors.chart_hardware_written,
 		'chart-timing-faster': colors.chart_timing_faster, 'chart-timing-slower': colors.chart_timing_slower,
-		'chart-context-used': colors.chart_context_used, 'chart-context-room': colors.chart_context_room,
-		'chart-context-room-hot': colors.chart_context_room_hot, 'chart-context-room-cool': colors.chart_context_room_cool,
-		'chart-context-room-wide': colors.chart_context_room_wide,
 		'chart-context-limit': colors.chart_context_limit,
+		'chart-thermal-ice': colors.chart_thermal_ice, 'chart-thermal-blue': colors.chart_thermal_blue,
+		'chart-thermal-violet': colors.chart_thermal_violet, 'chart-thermal-yellow': colors.chart_thermal_yellow,
 		'judge-draw-lower': colors.judge_draw_lower, 'judge-draw-middle': colors.judge_draw_middle,
 		'judge-draw-upper': colors.judge_draw_upper,
 		'judge-draw-tail-bg': `color-mix(in srgb, ${colors.judge_draw_lower} ${theme.surface_tint_alpha * 100}%, ${colors.surface})`,
@@ -110,7 +109,6 @@ async function consoleColors(style, mode, theme, choice) {
 		'judge-psi-significant': colors.judge_psi_significant,
 		'judge-unclear': colors.judge_unclear, 'judge-split': colors.judge_split,
 		'judge-entropy-middle': 'var(--judge-unclear)',
-		'chart-memory-low': colors.chart_memory_low, 'chart-memory-high': colors.chart_memory_high,
 		'operation-written': colors.operation_written, 'operation-deferred': colors.operation_deferred,
 		'operation-failed': colors.operation_failed,
 		'chart-marker': colors.text_secondary, 'chart-readout-bg': colors.inset, 'chart-readout-text': colors.text,

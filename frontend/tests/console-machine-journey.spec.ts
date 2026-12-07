@@ -253,12 +253,12 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(context.getByText('Largest measured prompt share', { exact: true })).toBeVisible();
 	await expect(contextPlot.locator('[data-series-line="Slot capacity"]')).toHaveAttribute('stroke-dasharray', '3 3');
 	await expect(contextPlot.locator('[data-series-line="Slot capacity"]')).toHaveCSS('stroke-width', '1px');
-	await expect(contextPlot.locator('[data-series-line="Prompt used (p90)"]')).toHaveAttribute('stroke', 'var(--chart-context-used)');
-	await expect(contextPlot.locator('[data-series-line="Room before reply"]')).toHaveAttribute('stroke', /^url\(#summary-context-trace-/);
+	await expect(contextPlot.locator('[data-series-line="Prompt used (p90)"]')).toHaveAttribute('stroke', /^url\(#summary-context-trace-/);
+	await expect(contextPlot.locator('[data-series-line="Room before reply"]')).toHaveAttribute('stroke', 'var(--chart-run-planned)');
 	await contextPlot.press('End');
 	await expect(contextPlot.locator('[data-trend-dot]')).toHaveCount(0);
-	await expect(contextReadout).toContainText('Room before reply');
-	await expect(contextReadout).toContainText('Matched prompts');
+	await expect(contextReadout).toContainText('Room left');
+	await expect(contextReadout).toContainText('Used (p90)');
 	await contextPlot.hover({ position: await contextPlot.evaluate((plot: SVGSVGElement) => {
 		const guide = plot.querySelector('[data-date-series-guide]')!;
 		const x = Number(guide.getAttribute('x1')) * plot.clientWidth / plot.viewBox.baseVal.width;
@@ -280,11 +280,13 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(cost.locator('[data-article-cost="processor"]')).toContainText('processor-seconds per article');
 	await expect(cost.locator('[data-article-cost="model"]')).toContainText('returned item rows');
 	await expect(cost.locator('[data-article-cost="memory"]')).toContainText('signed MiB per transition');
-	const contextDetails = context.getByText('Token counts and extraction cuts', { exact: true });
+	const contextMethod = context.getByRole('button', { name: 'How to read prompt room' });
 	await expect(context.locator('svg[data-chart-name="context-summary"]')).toHaveCount(0);
-	await contextDetails.click();
+	await contextMethod.click();
+	await context.getByRole('button', { name: 'Show token counts and cuts' }).click();
 	await expect(context.locator('svg[data-chart-name="context-summary"]')).toBeVisible();
-	await contextDetails.click();
+	await contextMethod.click();
+	await context.getByRole('button', { name: 'Hide token counts and cuts' }).click();
 	await context.screenshot({ path: test.info().outputPath('summary-context-wide.png') });
 	const contextFits = () => contextPlot.evaluateAll((plots) =>
 		plots.every((plot) => {
@@ -295,21 +297,19 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect.poll(contextFits).toBe(true);
 	await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 	const memory = page.locator('[data-console-panel-id="closest-to-memory"]');
-	const ramp = memory.locator('.memory-scale .memory-gradient');
-	await expect(ramp).toHaveCSS('background-image', /^linear-gradient\(/);
-	const memoryBar = memory.locator('[data-ranked-row] .memory-track .memory-gradient').first();
-	const darkRamp = await ramp.evaluate((node) => getComputedStyle(node).backgroundImage);
-	await expect(memoryBar).toHaveCSS('background-image', darkRamp);
-	const revealed = await memoryBar.evaluate((node) => ({
-		width: node.getBoundingClientRect().width,
-		track: node.parentElement!.getBoundingClientRect().width,
-		clip: getComputedStyle(node).clipPath
-	}));
-	expect(revealed.width).toBeCloseTo(revealed.track);
-	const unfilled = Number(/^inset\(0px ([\d.]+)% /.exec(revealed.clip)?.[1]);
-	const available = parseFloat(await memory.locator('[data-ranked-cell="value"]').first().innerText());
-	const capacity = Number(await memory.locator('[data-ranked-max]').getAttribute('data-ranked-max'));
-	expect((1 - unfilled / 100) * capacity).toBeCloseTo(available, 2);
+	const memoryPlot = memory.locator('svg[data-chart-name="closest-to-memory"]');
+	const memoryBar = memoryPlot.locator('[data-series-bar="Held RAM"]').first();
+	await expect(memoryBar).toHaveCSS('fill', /^url\(/);
+	await expect(memoryBar).toHaveCSS('clip-path', /round/);
+	const thermalStop = memoryPlot.locator('linearGradient stop').first();
+	const darkThermal = await thermalStop.evaluate((mark) => getComputedStyle(mark).stopColor);
+	await expect(memory.locator('[data-memory-limit]')).toHaveAttribute('data-memory-limit', '16');
+	await expect(memory.locator('[data-readout-row="Min. available"]')).toContainText('GiB');
+	const gap = await memoryBar.evaluate((bar) => {
+		const mark = bar.closest('svg')!.querySelector(`[data-memory-capacity="${bar.getAttribute('data-series-day')}"]`)!;
+		return Number(bar.getAttribute('y')) - Number(mark.getAttribute('y1'));
+	});
+	expect(gap).toBeGreaterThan(0);
 	const reuse = page.locator('[data-console-panel-id="prompt-reuse"]');
 	await expect(reuse.getByRole('heading', { level: 4 })).toHaveText(['Summary', 'Visual planning', 'Label', 'Summary-and-plan']);
 	for (const call of ['label', 'summarize_and_plan']) {
@@ -324,7 +324,7 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(page.locator('[data-console-nav]')).not.toBeVisible();
 	await page.getByRole('button', { name: 'Switch to the light theme' }).click();
 	await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(242, 241, 237)');
-	await expect(ramp).not.toHaveCSS('background-image', darkRamp);
+	await expect(thermalStop).not.toHaveCSS('stop-color', darkThermal);
 	await expect(page.locator('[data-site-footer] [data-theme-toggle]')).toBeVisible();
 	await page.screenshot({ path: test.info().outputPath('console-footer-narrow-light.png') });
 	await page.locator('[data-console-top]').click();
@@ -446,21 +446,25 @@ test('Hardware draws newer live item readings without moving the host or run-cou
 
 	await page.goto('/console/machine/');
 	const memory = page.locator('[data-console-panel-id="memory-held"]');
-	const memoryPlot = memory.locator('svg[data-chart-name="memory-held-history"]');
+	const memoryPlot = memory.locator('svg[data-chart-name="memory-held"]');
 	await expect(memoryPlot.locator(`[data-series-day="${live}"]`).first()).toBeVisible();
 	await memoryPlot.press('End');
-	await expect(memory.locator('[data-readout-row="Median"]')).toContainText('5 GiB');
-	await expect(memory.locator('[data-readout-row="Maximum observed"]')).toContainText('6 GiB');
-	await memoryPlot.press('Enter');
-	await expect(memory.locator(`[data-memory-day="${live}"] [data-memory-item]`)).toHaveText('live-hardware-2');
+	await expect(memory.locator('[data-readout-row="Held RAM (unsplit)"]')).toContainText('6 GiB');
+	await expect(memory.locator('[data-resident="model"]')).toContainText('2 GiB');
+	await memoryPlot.hover({ position: await memoryPlot.evaluate((plot, date) => {
+		const mark = plot.querySelector(`[data-series-day="${date}"]`)!;
+		return { x: Number(mark.getAttribute('x')) + Number(mark.getAttribute('width')) / 2, y: 30 };
+	}, live) });
+	await expect(page.locator('[data-chart-tooltip="memory-held"]')).toContainText('live-hardware-2');
 	await page.locator('[data-window-preset="7"]').click();
 	await expect(page.locator('[data-machine-end]')).toHaveAttribute('data-machine-end', packed);
 	await expect(page.locator('[data-fleet-through]')).toHaveAttribute('data-fleet-through', packed);
 	await expect(page.locator('[data-machine-count-standing]')).toHaveText('4 runs counted for 14 Aug 2026 - 20 Aug 2026 UTC.');
-	await expect(page.locator('[data-panel-query="closest-to-memory"]')).toContainText('live-hardware-0');
+	await expect(page.locator('[data-panel-query="closest-to-memory"] [data-readout-row="Min. available"]')).toContainText('2 GiB');
 	const promptPanel = page.locator('[data-panel-query="context-headroom"]');
 	await promptPanel.locator('svg[data-chart-name="summary-context"]').press('End');
-	await expect(promptPanel.locator('[data-readout="summary-context"]')).toContainText('1,648 tokens');
+	await expect(promptPanel.locator('[data-readout="summary-context"]')).toContainText('1,648');
+	await expect(promptPanel.locator('[data-prompt-meter-day]')).toHaveAttribute('data-prompt-meter-day', live);
 	await expect(page.locator('[data-machine-phases]')).toContainText('L3 record unavailable');
 	await expect(page.locator('[data-recording="machine-destroyed"]').filter({ hasText: live })).toHaveCount(0);
 	const tokens = page.locator('[data-panel-query="read-against-written"]');
