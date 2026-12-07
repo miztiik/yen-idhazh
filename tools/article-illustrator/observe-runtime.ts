@@ -1,7 +1,7 @@
 /** Reduce native diagnostics to bounded, publishable process evidence without retaining raw lines. */
 import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
-import type { Readable } from "node:stream";
+import { Readable } from "node:stream";
 import { generationProgressSchema, workerEvidenceSchema } from "./declare-batch";
 import type { GenerationEvidence, WorkerEvidence } from "./declare-batch";
 
@@ -19,9 +19,9 @@ export function observeNativeLine(line: string, evidence: WorkerEvidence): void 
   }
 }
 
-export function watchNativeOutput(stream: Readable, evidence: WorkerEvidence) {
+export function watchNativeOutput(stream: AsyncIterable<Uint8Array>, evidence: WorkerEvidence) {
   return new Promise<void>((resolve, reject) => {
-    const lines = createInterface({ input: stream, crlfDelay: Infinity });
+    const lines = createInterface({ input: Readable.from(stream), crlfDelay: Infinity });
     lines.on("line", line => observeNativeLine(line, evidence));
     lines.once("error", reject);
     lines.once("close", resolve);

@@ -3,7 +3,6 @@ import { randomBytes } from "node:crypto";
 import { unlink, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { dirname, join } from "node:path";
-import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { IllustratorError, noGeneration } from "./declare-batch";
@@ -145,8 +144,8 @@ export async function startImageWorker(options: {
       stdin: "ignore", stdout: "pipe", stderr: "pipe",
     });
     const output = Promise.allSettled([
-      watchNativeOutput(Readable.fromWeb(child.stdout), evidence),
-      watchNativeOutput(Readable.fromWeb(child.stderr), evidence),
+      watchNativeOutput(child.stdout, evidence),
+      watchNativeOutput(child.stderr, evidence),
     ]);
     let peakAvailable = true;
     const observePeak = async () => {

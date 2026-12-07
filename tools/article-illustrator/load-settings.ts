@@ -160,16 +160,17 @@ export function parsePromptTemplate(
     throw new IllustratorError("Prompt template must be one line of plain text using the allowed placeholders once each.");
   }
 
-  export async function readHeadlineCatalog(settings: LoadedSettings): Promise<unknown> {
-    try {
-      const catalog = Bun.file(join(settings.configRoot, settings.headline_trial.catalog));
-      if (catalog.size > settings.batch.max_digest_bytes) throw new IllustratorError("Headline prompt catalog is oversized.");
-      return await catalog.json() as unknown;
-    } catch (error) {
-      throw new IllustratorError("Cannot read the configured headline prompt catalog.", { cause: error });
-    }
-  }
   return { template, treatment, sha256: sha256(text) };
+}
+
+export async function readHeadlineCatalog(settings: LoadedSettings): Promise<unknown> {
+  try {
+    const catalog = Bun.file(join(settings.configRoot, settings.headline_trial.catalog));
+    if (catalog.size > settings.batch.max_digest_bytes) throw new IllustratorError("Headline prompt catalog is oversized.");
+    return await catalog.json() as unknown;
+  } catch (error) {
+    throw new IllustratorError("Cannot read the configured headline prompt catalog.", { cause: error });
+  }
 }
 
 export async function loadSettings(root = settingsRoot): Promise<LoadedSettings> {
