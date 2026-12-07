@@ -1,10 +1,10 @@
 # Taxonomy
 
+**Last Updated**: 2026-12-07
+
 Source authority tiers are separate from article labels. Their
 configuration and history rules live in
 [../architecture/sources/source-classification.md](../architecture/sources/source-classification.md).
-
-**Last Updated**: 2026-12-03
 
 The words this project puts on a story, and which word answers which question.
 
@@ -270,6 +270,14 @@ returns keys of the mapping it is handed, and the only mapping the pipeline
 hands it is built here - so a hostile page can win itself a word we already
 publish and can never mint one (Guardrail #11). The Python type was a second copy of
 that guarantee, and a second copy is what drifts.
+
+**Sections and tags reuse the existing vocabulary.** A section names what the
+story chiefly explains, reports or argues. A tag names a secondary subject
+only when it materially changes what the reader learns. The live catalog still
+uses `verticals` and `lenses`; moving the section vocabulary to `sections`
+keeps the same ids, display names and lifecycle, not a second list. New
+assignments use only active entries, while readers preserve recorded slugs
+even after retirement. Label ids come from the catalog, not URLs or schema enums.
 
 **What the open type buys is that a frozen day still reads.** A closed type
 refuses a payload whose word this file has since stopped carrying, so the only

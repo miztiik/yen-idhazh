@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./schemas/cloud-event": "./src/schemas/cloud-event.schema.ts",
+    "./schemas/digest-content-labels": "./src/schemas/digest-content-labels.schema.ts",
     "./schemas/operation-metadata": "./src/schemas/operation-metadata.schema.ts",
     "./create-cloud-event": "./src/create-cloud-event.ts",
     "./read-cloud-event": "./src/read-cloud-event.ts",
