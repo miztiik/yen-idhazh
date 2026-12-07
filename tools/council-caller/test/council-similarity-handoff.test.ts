@@ -22,6 +22,7 @@ import { exportVerifiedShard, utcStamp } from "../src/write-council-shard-bundle
 import { DAY, oracleArchive, ROOT } from "./prepare-council-oracle";
 import { prepareSimilarityOracle } from "./prepare-similarity-oracle";
 import { typedPairRow } from "../../../services/content-similarity-judge/src/declare-similarity-pair-row";
+import { readSimilarityReviewSettings } from "../../../services/content-similarity-judge/src/read-similarity-preparation-settings";
 import { prepareSimilarityJudge } from "../../../services/content-similarity-judge/src/score-prepared-pairs";
 import { requestDigest } from "./capture-similarity-native";
 import type { Exchange } from "./capture-similarity-native";
@@ -90,15 +91,16 @@ async function expectSimilarityDelivery(
   expect(threshold.rows).toHaveLength(1);
   const { row } = threshold.rows[0]!;
   const runner = columns(judged.runner);
+  const { judge } = await readSimilarityReviewSettings(join(oracle.root, "config"));
+  const { lower_start, upper_start } = judge.thresholds;
+  // With no history, review holds the configured thresholds, not the draw's merge floor.
   expect(row).toMatchObject({
     date: cell.date, run_id: cell.run_id, runners_expected: cell.shards, runners_reported: 1,
+    lower_threshold_before: lower_start, lower_threshold_after: lower_start, lower_held_because: "not_enough_evidence",
+    upper_threshold_before: upper_start, upper_threshold_after: upper_start, upper_held_because: "not_enough_evidence",
     ...Object.fromEntries(["pairs_dealt", "pairs_valid", "pairs_agreed", "pairs_unreadable",
       "pairs_refused", "pairs_abandoned", "pairs_timed_out"].map(key => [key, Number(runner[key])])),
   });
-  expect(row.lower_threshold_before).toBeCloseTo(submitted[0]!.lower_threshold_in_force, 12);
-  expect(row.upper_threshold_before).toBeCloseTo(submitted[0]!.upper_threshold_in_force, 12);
-  expect(row.lower_threshold_after).toBe(row.lower_threshold_before);
-  expect(row.upper_threshold_after).toBe(row.upper_threshold_before);
 }
 
 test("prepared Similarity scoring retains native requests, both orders and costs through Git delivery", async () => {
