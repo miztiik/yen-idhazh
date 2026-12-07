@@ -14,10 +14,10 @@
  */
 import { area, curveLinear, curveStepAfter, line, stack, stackOrderDescending } from 'd3-shape';
 
-import { dayTicks, type DayTick, type Frame } from '../frame';
+import { dayTicks, logAxis, type DayTick, type Frame } from '../frame';
 import { measuredTrendPath, measuredTrendPoints } from '../measured-trend';
 import type { ChartToken } from '../theme';
-import { valueAxis, type ValueAxis } from './axis';
+import { spaceValueTicks, valueAxis, type ValueAxis } from './axis';
 import { bandScale } from './scale';
 import { checkedRule, LEGACY_MODEL_RULE, ruleBoundaries, ruleEvents, type ModelRule, type RuleBoundary } from './model-rule';
 import { spreadPaint } from './spread-paint';
@@ -78,8 +78,12 @@ export interface DateSeriesOptions {
 	overlaid?: boolean;
 	/** Rank each day's parts independently; other charts retain their declared series order. */
 	stackOrder?: 'series' | 'descending';
+	/** Keep the declared series order when two ranked daily parts have equal size. */
+	stackTies?: 'series';
 	/** Discrete counts may mark a true baseline zero without drawing missing days. */
 	markBarZeros?: boolean;
+	/** Draw the calendar when the caller has its own unmeasured-day marks. */
+	allowEmptyColumns?: boolean;
 	/** Keep whole-number count bounds and ticks on the value axis. */
 	integerTicks?: boolean;
 	/** `chart.tick_density` - the most dates the axis may carry. */
@@ -88,6 +92,8 @@ export interface DateSeriesOptions {
 	valueTicks: number;
 	/** Keep the scale above a guide even when no reading crosses it. */
 	minimumCeiling?: number;
+	/** Positive values of extra marks sharing a log word or duration axis. */
+	logExtent?: readonly number[];
 	/** How the value axis writes a tick, for a caller whose ticks need more than
 	 * the series' unit after them. It wins over that unit. Without it a tick
 	 * carries the unit every series names, or else uses the shared number style. */
@@ -306,7 +312,12 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	}
 	const companionValues = extraReadings.slice(2).flatMap((days) =>
 		[...days.values()].filter((value): value is number => value !== null));
-	if (values.length === 0 && companionValues.length === 0) return null;
+	if (opts.logExtent !== undefined && (barsMode || opts.domain !== undefined ||
+		[...values, ...opts.logExtent].some((value) => !Number.isFinite(value) || value <= 0))) {
+		throw new Error('A log date axis needs positive line and extent readings, without bars or a linear domain.');
+	}
+	if (values.length === 0 && companionValues.length === 0 && !(opts.logExtent?.length) &&
+		!(opts.allowEmptyColumns && dates.length > 0)) return null;
 	if (barsMode && values.some((value) => value < 0)) {
 		throw new RangeError(stacked
 			? 'A stacked bar adds its parts, and a negative part cannot be added to a total.'
@@ -352,6 +363,17 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	const unit = sharedUnit(series);
 	const tickFormat = opts.valueFormat ?? (unit === undefined ? undefined : withUnit(opts.number_format, unit));
 	function axisFor(readings: readonly number[]): ValueAxis {
+		if (opts.logExtent !== undefined) {
+			const values = [...readings, ...spreads, ...opts.logExtent, ...rules.map((named) => named.at)];
+			if (values.some((value) => value <= 0)) throw new Error('A log date axis cannot draw zero or negative guides or bands.');
+			const axis = logAxis(values, [box.bottom, box.top]);
+			return {
+				along: 'y', domain: axis.domain, scale: axis.scale,
+				ticks: spaceValueTicks(axis.ticks.map((value) => ({
+					value, at: axis.scale(value), text: tickFormat?.(value) ?? formatNumber(value, opts.number_format, { si: true })
+				})), box, 'y')
+			};
+		}
 		const axis = valueAxis([
 			...readings, ...spreads, ...rules.map((named) => named.at),
 			...(opts.minimumCeiling === undefined ? [] : [opts.minimumCeiling])
@@ -498,7 +520,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		.keys(keys)
 		.value((day, key) => day[key] ?? 0)(table);
 	const rankedStack = stack<Record<string, number | null>, string>()
-		.keys([...keys].sort().reverse())
+		.keys(opts.stackTies === 'series' ? [...keys].reverse() : [...keys].sort().reverse())
 		.value((day, key) => day[key] ?? 0)
 		.order(stackOrderDescending);
 	const ranked = opts.stackOrder === 'descending'

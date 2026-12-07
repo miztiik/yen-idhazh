@@ -164,6 +164,11 @@ export function routeConsolesFrom(files: Readonly<Record<string, unknown>>): Rou
 			(!Number.isSafeInteger(finite.feed_preview_rows) || finite.feed_preview_rows < 1)) {
 			throw new Error(`${path} knobs.feed_preview_rows must be a positive whole number`);
 		}
+		if (route === 'model' && panels.has('summary-input') &&
+			(!Number.isSafeInteger(finite.input_cut_example_limit) || finite.input_cut_example_limit < 1 ||
+				finite.input_cut_example_limit > 5)) {
+			throw new Error(`${path} knobs.input_cut_example_limit must be a whole number from 1 to 5`);
+		}
 		result[route] = { panel_groups: groups, judged, knobs: finite };
 	}
 	return result;

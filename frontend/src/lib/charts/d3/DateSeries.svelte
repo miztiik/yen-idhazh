@@ -47,10 +47,12 @@
 		picked = null,
 		tintPicked = false,
 		plotBackground,
+		plotMarks,
 		roundStackTops = false,
 		sharedReadout = false,
 		onInspect,
-		onPick
+		onPick,
+		onClear
 	}: {
 		geometry: SeriesGeometry | null;
 		/** What to draw where there is no geometry. */
@@ -78,11 +80,14 @@
 		tintPicked?: boolean;
 		/** Non-interactive context painted behind both the grid and the readings. */
 		plotBackground?: Snippet<[SeriesGeometry]>;
+		/** Extra marks belonging to the same day columns and value axis. */
+		plotMarks?: Snippet<[SeriesGeometry]>;
 		roundStackTops?: boolean;
 		sharedReadout?: boolean;
 		onInspect?: (column: number | null) => void;
 		/** Told of a day a click or Enter picked. */
 		onPick?: (column: number) => void;
+		onClear?: () => void;
 	} = $props();
 
 	function outlinePath(bar: SeriesBar): string {
@@ -183,6 +188,7 @@
 			tabindex={supplied === null ? undefined : 0}
 			data-chart-type="dateSeries"
 			data-chart-name={name}
+			onkeydowncapture={(event) => { if (event.key === 'Escape') onClear?.(); }}
 			use:pointerReadout={{ marks, width: box.width, selected, resting: picked === null ? undefined : showing,
 				hover: hover ?? { name, readout: withEvents }, onSelect: (index) => { selected = index; onInspect?.(index); } }}
 			use:columnPick={{ marks, width: box.width, showing, onPick: (index) => onPick?.(index) }}
@@ -257,6 +263,7 @@
 			{#each geometry.lines.filter((series) => series.spread) as series (series.label)}
 				<path d={series.spread} fill={spreadPaint(series.token)} data-series-spread={series.label} />
 			{/each}
+			{@render plotMarks?.(geometry)}
 			<g data-lede={lede ? '' : undefined} data-date-series-marks={name}>
 				{#if geometry.stacked || geometry.overlaid}
 					{#each geometry.bars.filter((bar) => bar.outline && bar.capBreak?.mode !== 'halo') as bar (`outline:${bar.label} ${bar.date}`)}

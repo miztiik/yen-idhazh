@@ -1,6 +1,6 @@
 # What the quality and source panels draw
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-07
 
 The panels that report what the model wrote and how the sources behaved: the
 retained cards and measurements on `/console/model/`, and
@@ -185,6 +185,34 @@ change can be attributed to.
 **Nothing on the chart says what a summary should have been.** The model is asked
 for no length, so the chart draws no target line, no shaded band and no
 short-or-long verdict: it reports what came out, and the reader judges it.
+
+## Article input length separates extraction from summarizing
+
+The Summaries UTC window aligns three views. The upper box shows the middle
+half of evaluated post-cut input lengths (P25 to P75), the median (P50), and
+the shortest and longest inputs on a log word scale. The dashed reference
+uses the current extractor's word boundary, derived by the extractor from its
+configured token cap. Diamonds come from actual cut records, not that setting.
+A cut that did not produce an evaluated summary can sit above the box's
+maximum without contradicting it.
+The daily distribution pools runs, so it does not draw run-setting changes as
+if every evaluated input that day shared one setup.
+
+The separate compression line takes the daily median of one minus summary
+words divided by post-cut input words, using the two word counts written by
+the work stage in `summary-quality-evals`. Negative means the summary-to-input
+ratio exceeded 100% at the median. The selected day's numeric thermal meter
+runs from red at no reduction to blue at the highest reduction; it measures
+length, not quality. It does not change the word plot's geometry.
+
+The lower stack counts distinct article addresses per feed and UTC day from
+the pipeline's `item-health` records, comparing before and after lengths from
+the same row. Rank up to five feeds by window total, with the largest daily
+segment at the bottom and rank breaking ties. Measured zero has a baseline
+mark; missing or unmeasured days do not. The shared day reading names actual
+words removed and any recorded summary outcome for the largest cuts. The
+method disclosure explains why extraction can succeed while a full summary
+request still exceeds the model's context window.
 
 ## A countdown is drawn as an area, never as a fraction in a chip
 

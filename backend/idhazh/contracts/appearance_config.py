@@ -621,7 +621,7 @@ class AppearanceConfig(Contract):
                 "Extract, failure stages, Run health, Operations, Hardware L3, "
                 "judge draw, outcome, calibration and PSI, and the thermal ramp; "
                 "retired Hardware-specific pressure palettes and room stops are discarded; "
-                "Hardware token flow, and timing colors; "
+                "Hardware token flow, timing colors, and Summaries chart type and paint roles; "
                 "absent story comparison color and reader_palette settings use declared defaults; "
                 "style arrays replace whole; numeric console frame "
                 "maxima retain their caps and null selects the full window; "
@@ -633,8 +633,8 @@ class AppearanceConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-07",
-            change="Share a Hardware pressure palette and allow system serif console headings.",
-            why="Older appearance files inherit the shared palette and keep their configured face.",
+            change="Share the thermal ramp and add chart typography and ranked input-cut colors.",
+            why="Older appearance files inherit the new roles and keep their configured face.",
         ),
         ChangelogEntry(
             version="2026-12-06",
