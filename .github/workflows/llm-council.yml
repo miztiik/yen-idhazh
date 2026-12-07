@@ -58,15 +58,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      - name: Install
-        run: pip install -e .
-
       - uses: ./.github/actions/council-runtime
 
       - id: identity
@@ -94,13 +85,8 @@ jobs:
           COUNCIL_RUN_ID: ${{ steps.identity.outputs.run_id }}
         run: |
           set -euo pipefail
-          command=(python backend/utilities/council_machine.py bounds --phase job_bounds --run-id "$COUNCIL_RUN_ID")
-          if [[ "${IDHAZH_MACHINE_APIS_READY:-}" == true ]]; then
-            command=(bun run --no-install tools/council-caller/src/run-council-machine-task.ts run -- "${command[@]}")
-          else
-            unset IDHAZH_MACHINE_API_ORIGIN IDHAZH_MACHINE_API_STATE_ROOT
-          fi
-          exec "${command[@]}" >> "$GITHUB_OUTPUT"
+          exec bun run --no-install tools/council-caller/src/run-council-machine-task.ts run -- \
+            bun run --no-install tools/council-caller/src/read-council-job-inputs.ts bounds >> "$GITHUB_OUTPUT"
 
       - name: Bind the bounds runner observation to this attempt
         if: always() && env.IDHAZH_MACHINE_APIS_READY == 'true'
@@ -139,15 +125,6 @@ jobs:
       llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
     steps:
       - uses: actions/checkout@v6
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      - name: Install
-        run: pip install -e .
 
       - uses: ./.github/actions/council-runtime
 
@@ -188,7 +165,7 @@ jobs:
         name: Say which llama.cpp build this run installs
         run: |
           set -euo pipefail
-          python3 backend/utilities/model_runtime.py print-pinned-build \
+          bun run --no-install tools/council-caller/src/read-council-job-inputs.ts runtime-pin \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       # How long one unit may take, read from the one file that says so. A job
@@ -203,7 +180,7 @@ jobs:
       - id: bounds
         run: |
           set -euo pipefail
-          python3 backend/utilities/shard_bound.py --key shard_timeout_minutes --config-file llm_council.json \
+          bun run --no-install tools/council-caller/src/read-council-job-inputs.ts shard-bound \
             >> "$GITHUB_OUTPUT"
 
       # The local caller visits the entire selection, retaining independent preparations

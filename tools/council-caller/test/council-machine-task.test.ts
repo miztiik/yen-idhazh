@@ -1,9 +1,9 @@
 /** Exercise Council's workflow caller with real commands and a loopback machine child. */
 import { expect, test } from "bun:test";
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { CurrentTaskPerformanceRowSchema, TASK_PERFORMANCE_VERSION } from "@idhazh/common-contracts";
+import { COUNCIL_SELECTION_VERSION, CouncilSelectionSchema, CurrentTaskPerformanceRowSchema, TASK_PERFORMANCE_VERSION } from "@idhazh/common-contracts";
 import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
 import { loadConfig } from "@idhazh/host-probes/config";
 import { readProcessIdentity } from "@idhazh/host-probes/process-identity";
@@ -13,13 +13,18 @@ import { verifyPrivateRawFile } from "@idhazh/ledger-file-writer";
 import { GUARDRAILS_JUDGE_ID, PreparedJudgeStartupSchema } from "@idhazh/model-guardrails/prepared-contracts";
 import { measureBytes } from "@idhazh/model-guardrails/prepared-files";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
-import { RECORD_TASK_PERFORMANCE_PATH } from "@idhazh/task-performance/api";
+import { RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceResponseSchema, TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
+import { admitCouncilArtifacts } from "../src/admit-council-artifacts";
+import { councilMachineAdmission } from "../src/admit-council-machine";
+import { boundsBundle } from "../src/locate-council-downloads";
+import { loadMachineRegistry, readCouncilTask, readMachineFile, retainCouncilMachineFile } from "../src/retain-council-machine-evidence";
 import { captureCouncilRunner, runCouncilMachineTask } from "../src/run-council-machine-task";
 import { measureCouncilJudge } from "../src/record-council-judge-task";
 import { configureMachineOracle } from "./prepare-council-machine-oracle";
 
 const rootDir = resolve(import.meta.dir, "../../..");
 const entry = resolve(import.meta.dir, "../src/run-council-machine-task.ts");
+const boundsEntry = resolve(import.meta.dir, "../src/read-council-job-inputs.ts");
 const day = "2026-12-05", otherDay = "2026-12-04", openingDay = "2026-12-06";
 const invocation = { run_id: `${openingDay}-1000`, attempt: 2, git_sha: "d".repeat(40) };
 const envBase = {
@@ -49,6 +54,87 @@ async function withFixture(run: (root: string) => Promise<void>, fingerprintEnab
     await run(root);
   } finally { await rm(root, { recursive: true, force: true }); }
 }
+
+async function verifyBoundsAdmission(scenario: "linked" | "invalid-bound" | "unlinked") {
+  await withFixture(async root => {
+    const env = { ...envBase, GITHUB_JOB: "job_bounds" };
+    const signal = new AbortController().signal;
+    const opening = await captureCouncilRunner({ root, env, signal });
+    if (opening?.unit_id === undefined) throw new Error("Missing verified bounds fingerprint");
+    const scope = { ...invocation, pipeline_name: "council", shard: 0 };
+    const writer = { ...scope, task_name: "job_bounds", job: null, producer: TASK_PERFORMANCE_PRODUCER };
+    const council = "backend/var/council";
+    const bundle = `${council}/outgoing/job_bounds`;
+    const ledger = "task-performance";
+    const registry = await loadMachineRegistry(root);
+    const invalid = scenario === "invalid-bound";
+    if (scenario === "unlinked") {
+      await withMachineRecording({
+        root, env, signal, scope: { execution: { ...scope, runner_job: "job_bounds", accounting_days: [openingDay] }, memoryEnabled: false },
+        request: async ({ origin, stateRoot }) => {
+          const { job: _job, producer: _producer, ...requestWriter } = writer;
+          const reply = await fetch(new URL(RECORD_TASK_PERFORMANCE_PATH, origin), {
+            method: "POST", headers: { "content-type": "application/json" }, redirect: "error",
+            body: JSON.stringify({
+              date: openingDay, writer: requestWriter,
+              measurement: { task_kind: "workflow-task", outcome: "success", elapsed_ms: 1, host_unit_id: null },
+            }),
+          });
+          expect(reply.status).toBe(200);
+          const written = RecordTaskPerformanceResponseSchema.parse(await reply.json());
+          if (written.status !== "written") throw new Error("No task receipt was written");
+          const file = await readMachineFile({
+            root, registry, state: stateRoot, path: written.files[0].path, date: openingDay, writer, ledger,
+            contract: { schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION },
+          });
+          await retainCouncilMachineFile({ root, store: bundle, date: openingDay, writer, file, ledger });
+        },
+      });
+    } else {
+      await writeFile(join(root, "config", "llm_council_job_timeouts.json"),
+        `{"planning_timeout_minutes":21,"collection_timeout_minutes":${invalid ? "27.0" : "27"}}`);
+      const caller = Bun.spawn([process.execPath, entry, "run", "--", process.execPath, boundsEntry, "bounds"],
+        { cwd: root, env, stdout: "pipe", stderr: "pipe" });
+      const [code, outputs, diagnostics] = await Promise.all([
+        caller.exited, new Response(caller.stdout).text(), new Response(caller.stderr).text(),
+      ]);
+      if (code !== (invalid ? 1 : 0)) throw new Error(`Unexpected bounds exit ${code}: ${diagnostics}`);
+      expect(outputs).toBe(invalid ? "" : "planning_timeout_minutes=21\ncollection_timeout_minutes=27\n");
+    }
+
+    const selection = CouncilSelectionSchema.parse({
+      ...invocation, version: COUNCIL_SELECTION_VERSION, mode: "manual", anchor_date: day, window: [day],
+      judges: [{ tenant: GUARDRAILS_JUDGE_ID, status: "active", dates: [day], shards: 1, model: null }],
+    });
+    const store = `${council}/incoming/${boundsBundle(selection)}`;
+    await mkdir(join(root, council, "incoming"), { recursive: true });
+    await rename(join(root, bundle), join(root, store));
+    const machine = councilMachineAdmission(root, selection);
+    const admission = await admitCouncilArtifacts({
+      root, selection, matrix: "[]", signal, extraMarkers: machine.extraMarkers,
+      workers: new Map([[GUARDRAILS_JUDGE_ID, "guardrails-api"]]), veto: async () => {},
+    });
+    if (scenario === "unlinked") {
+      await expect(machine.beforeSettlement(admission)).rejects.toThrow("another task or opening fingerprint");
+      return;
+    }
+    const admitted = await machine.beforeSettlement(admission);
+    const timing = await readCouncilTask({
+      root, registry, store, date: openingDay, writer, kind: "workflow-task", hostUnit: opening.unit_id,
+    });
+    if (timing === undefined) throw new Error("Missing verified bounds timing");
+    expect(timing.row).toMatchObject({
+      host_unit_id: opening.unit_id, outcome: invalid ? "error" : "success", subject_id: null, elapsed_ms: expect.any(Number),
+    });
+    expect(admitted.map(file => file.receipt.file_id)).toEqual([opening.file_id, timing.receipt.file_id]);
+  });
+}
+
+test.skipIf(process.platform !== "linux").each(["linked", "invalid-bound"] as const)(
+  "the collector admits the original bounds fingerprint and timing for %s", verifyBoundsAdmission,
+);
+test("the collector refuses a real bounds timing row without the admitted fingerprint link",
+  () => verifyBoundsAdmission("unlinked"));
 
 test.each(["disabled", "unavailable"] as const)("a real command runs once and keeps its exit when telemetry is %s", async mode => {
   await withFixture(async root => {

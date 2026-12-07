@@ -6,9 +6,11 @@ import { captureMachineFingerprint } from "@idhazh/host-probes/machine-telemetry
 import { runRecordingTask, withMachineRecording } from "@idhazh/host-probes/recording-task";
 import { COUNCIL_DIRECTORY, CouncilCellSchema, CouncilInvocationSchema } from "@idhazh/model-guardrails/prepared-contracts";
 import { councilShardSlots } from "@idhazh/model-guardrails/prepared-files";
+import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
 import { loadTaskPerformanceSettings, resolveTaskMemory } from "@idhazh/task-performance/config";
 import { reportSlots, reportWriter } from "./council-report-slots";
 import { readCouncilSelection } from "./load-council-cell";
+import { measureProfiledCouncilTask } from "./record-council-task";
 import {
   COUNCIL_MACHINE_PIPELINE, loadMachineRegistry, readCouncilOpening, retainCouncilMachineFile, verifyCouncilOpening,
 } from "./retain-council-machine-evidence";
@@ -106,6 +108,19 @@ export async function runCouncilMachineTask(input: { root: string; env: NodeJS.P
         } : {}),
       };
     },
+  });
+}
+
+export function measureCouncilBounds<Result>(input: {
+  root: string; env: NodeJS.ProcessEnv; signal: AbortSignal; execute: () => Promise<Result>;
+}) {
+  if (input.env.IDHAZH_MACHINE_API_ORIGIN === undefined) return input.execute();
+  const { date, store, writer: opening } = councilScope(input.env, "run");
+  if (opening.job !== "job_bounds") throw new Error("The Council bounds task must run in the bounds job");
+  const writer = WriterIdentitySchema.parse({ ...opening, job: null, producer: TASK_PERFORMANCE_PRODUCER });
+  return measureProfiledCouncilTask({
+    ...input, pid: process.pid, date, store, writer, opening: { date, store, writer: opening },
+    kind: "workflow-task", subject: null, warn: reason => console.error(`::warning title=Council bounds telemetry::${reason}`),
   });
 }
 
