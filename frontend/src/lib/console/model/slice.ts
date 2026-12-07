@@ -13,6 +13,8 @@ export function modelSlice(query: PanelQuery, range: Range) {
 		case 'faithfulnessQuery': return sliceOnce(queries.faithfulnessQuery, range);
 		case 'scoreCostQuery': return sliceOnce(queries.scoreCostQuery, range);
 		case 'summaryLengthQuery': return sliceOnce(queries.summaryLengthQuery, range);
+		case 'summaryInputQuery': return sliceOnce(queries.summaryInputQuery, range);
+		case 'articleInputCutsQuery': return sliceOnce(queries.articleInputCutsQuery, range);
 		case 'storyGroupingQuery': return sliceOnce(queries.storyGroupingQuery, range).then((answer): SliceResult => {
 			if (answer.state !== 'ok' || groupingReadings(answer.rows) !== null) return answer;
 			console.warn('[ledger] story-grouping contains invalid or repeated observations for the requested UTC period.');

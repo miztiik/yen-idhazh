@@ -6,9 +6,9 @@ from typing import Annotated, Literal, Self
 
 from pydantic import ConfigDict, Field, model_validator
 
-from idhazh.contracts.base import Model
+from idhazh.contracts.base import Model, without_retired_keys
 
-ConsoleFontFace = Literal["inter", "system-sans", "system-mono"]
+ConsoleFontFace = Literal["inter", "system-sans", "system-mono", "system-serif"]
 ConsoleLinecap = Literal["butt", "round", "square"]
 Color = Annotated[str, Field(pattern=r"^#[0-9a-f]{6}$")]
 CapacityBytes = Annotated[str, Field(pattern=r"^[1-9][0-9]{0,14}$")]
@@ -20,7 +20,6 @@ Space = Annotated[float, Field(strict=True, ge=0, le=4, allow_inf_nan=False)]
 Radius = Annotated[float, Field(strict=True, ge=0, le=2, allow_inf_nan=False)]
 Stroke = Annotated[float, Field(strict=True, ge=0.5, le=2, allow_inf_nan=False)]
 Dash = Annotated[float, Field(strict=True, ge=0.5, le=16, allow_inf_nan=False)]
-RoomShare = Annotated[float, Field(strict=True, gt=0, le=1, allow_inf_nan=False)]
 ShadowOffset = Annotated[float, Field(strict=True, ge=0, le=16, allow_inf_nan=False)]
 ShadowBlur = Annotated[float, Field(strict=True, ge=0, le=32, allow_inf_nan=False)]
 ShadowAlpha = Annotated[float, Field(strict=True, ge=0, le=0.2, allow_inf_nan=False)]
@@ -56,16 +55,18 @@ class ConsoleColors(Model):
     chart_run_failed: Color = "#cd4b59"
     chart_run_share: Color = "#193b66"
     chart_run_warning: Color = "#c48349"
+    chart_input_cut_feeds: tuple[Color, Color, Color, Color, Color] = (
+        "#258eb4", "#086bd1", "#9f1853", "#c48349", "#cd4b59",
+    )
     chart_parked_wait: Color = "#a64f2a"
     chart_hardware_read: Color = "#23804a"
     chart_hardware_written: Color = "#9f1853"
     chart_timing_faster: Color = "#25864e"
     chart_timing_slower: Color = "#e0523a"
-    chart_context_used: Color = "#606f7a"
-    chart_context_room: Color = "#ad6d16"
-    chart_context_room_hot: Color = "#e0523a"
-    chart_context_room_cool: Color = "#25864e"
-    chart_context_room_wide: Color = "#246dc0"
+    chart_thermal_ice: Color = "#4093e2"
+    chart_thermal_blue: Color = "#347ada"
+    chart_thermal_violet: Color = "#7858c5"
+    chart_thermal_yellow: Color = "#e1b830"
     chart_context_limit: Color = "#c33442"
     judge_draw_lower: Color = "#267d75"
     judge_draw_middle: Color = "#777fad"
@@ -76,8 +77,6 @@ class ConsoleColors(Model):
     judge_psi_significant: Color = "#fceee8"
     judge_unclear: Color = "#e8ce24"
     judge_split: Color = "#78cbee"
-    chart_memory_low: Color = "#a02b43"
-    chart_memory_high: Color = "#206e49"
     operation_written: Color = "#258e64"
     operation_deferred: Color = "#b8780d"
     operation_failed: Color = "#d7485d"
@@ -104,6 +103,8 @@ class ConsoleColors(Model):
     def distinct_categories(self) -> Self:
         if len(set(self.categorical)) != len(self.categorical):
             raise ValueError("categorical must contain eight distinct colors")
+        if len(set(self.chart_input_cut_feeds)) != len(self.chart_input_cut_feeds):
+            raise ValueError("chart_input_cut_feeds must contain five distinct colors")
         return self
 
 
@@ -141,11 +142,10 @@ class DarkConsoleColors(ConsoleColors):
     chart_hardware_read: Color = "#54cf83"
     chart_hardware_written: Color = "#ff7eb6"
     chart_timing_faster: Color = "#64cc88"
-    chart_context_used: Color = "#bec9cf"
-    chart_context_room: Color = "#edb45a"
-    chart_context_room_hot: Color = "#fb826d"
-    chart_context_room_cool: Color = "#58c789"
-    chart_context_room_wide: Color = "#77b5ff"
+    chart_thermal_ice: Color = "#8bcaff"
+    chart_thermal_blue: Color = "#5599ed"
+    chart_thermal_violet: Color = "#b098f2"
+    chart_thermal_yellow: Color = "#f8d659"
     chart_context_limit: Color = "#fa6f7a"
     judge_draw_lower: Color = "#5cc3b3"
     judge_draw_middle: Color = "#8b97c9"
@@ -156,8 +156,6 @@ class DarkConsoleColors(ConsoleColors):
     judge_psi_significant: Color = "#392924"
     judge_unclear: Color = "#ffe252"
     judge_split: Color = "#78cbee"
-    chart_memory_low: Color = "#bb4e5a"
-    chart_memory_high: Color = "#64bb88"
     operation_written: Color = "#48c99b"
     operation_deferred: Color = "#f2b54b"
     operation_failed: Color = "#ff677b"
@@ -226,18 +224,36 @@ class ConsoleValueType(ConsolePageType):
     size_rem: Size = 1.75
 
 
+class ConsoleChartTitleType(ConsoleType):
+    size_rem: Size = 1.55
+    leading_rem: Leading = 1.8
+    weight: Weight = 700
+    tracking_em: Tracking = -0.02
+
+
+class ConsoleChartDescriptionType(ConsoleType):
+    size_rem: Size = 1
+    leading_rem: Leading = 1.5
+
+
 class ConsoleTypography(Model):
-    """Existing font choices and six bounded type roles."""
+    """Bounded type roles for the console and its chart headings."""
 
     ui_face: ConsoleFontFace = "inter"
     heading_face: ConsoleFontFace = "inter"
     data_face: ConsoleFontFace = "inter"
+    chart_title_face: ConsoleFontFace = "system-serif"
+    chart_description_face: ConsoleFontFace = "system-sans"
     small: ConsoleSmallType = Field(default_factory=ConsoleSmallType)
     body: ConsoleType = Field(default_factory=ConsoleType)
     control: ConsoleControlType = Field(default_factory=ConsoleControlType)
     panel_title: ConsolePanelType = Field(default_factory=ConsolePanelType)
     page_title: ConsolePageType = Field(default_factory=ConsolePageType)
     value: ConsoleValueType = Field(default_factory=ConsoleValueType)
+    chart_title: ConsoleChartTitleType = Field(default_factory=ConsoleChartTitleType)
+    chart_description: ConsoleChartDescriptionType = Field(
+        default_factory=ConsoleChartDescriptionType,
+    )
 
 
 class ConsoleLayout(Model):
@@ -322,10 +338,6 @@ class ConsoleStyleConfig(Model):
     model_config = ConfigDict(allow_inf_nan=False)
 
     colors: ConsoleColorModes = Field(default_factory=ConsoleColorModes)
-    context_room_stops: tuple[RoomShare, RoomShare, RoomShare] = Field(
-        default=(0.18, 0.34, 0.55),
-        description="Increasing room shares for warm, cool, and wide. No room uses the hot color.",
-    )
     hardware_l3: dict[CapacityBytes, HardwareL3Paint] = Field(
         default_factory=lambda: {
             "503316480": HardwareL3Paint(light="#cb95e9", dark="#cb95e9"),
@@ -344,9 +356,25 @@ class ConsoleStyleConfig(Model):
     elevation: ConsoleElevation = Field(default_factory=ConsoleElevation)
     chart: ConsoleChartStyle = Field(default_factory=ConsoleChartStyle)
 
-    @model_validator(mode="after")
-    def ordered_context_room_stops(self) -> Self:
-        warm, cool, wide = self.context_room_stops
-        if not warm < cool < wide:
-            raise ValueError("context_room_stops must strictly increase")
-        return self
+    @model_validator(mode="before")
+    @classmethod
+    def _retire_pressure_palettes(cls, data: object) -> object:
+        """Older appearance configs still read with the shared pressure palette."""
+        if not isinstance(data, dict):
+            return data
+        migrated = without_retired_keys(data, "context_room_stops")
+        colors = migrated.get("colors")
+        if not isinstance(colors, dict):
+            return migrated
+        retired = (
+            "chart_context_used", "chart_context_room", "chart_context_room_hot",
+            "chart_context_room_cool", "chart_context_room_wide", "chart_memory_low",
+            "chart_memory_high",
+        )
+        return {
+            **migrated,
+            "colors": {
+                mode: without_retired_keys(value, *retired) if mode in ("light", "dark") else value
+                for mode, value in colors.items()
+            },
+        }

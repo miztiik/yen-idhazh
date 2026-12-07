@@ -175,18 +175,21 @@ export function linearAxis(
 
 /** Domain rule two: snapped to whole decades, and labelled at each one.
  *
- * Source words run from a release note to a long read, so the axis is a log
- * one. Decades are the only tick a reader can place without counting: a domain
- * that starts at 37 and ends at 8412 has no landmark on it.
+ * Return decade anchors so the axis has interpretable landmarks. A caller can
+ * fit the measured decades rather than reserve a decade above the smallest
+ * actual reading.
  *
  * Zero and negative values cannot sit on a log axis and are dropped from the
  * domain rather than clamped, because a clamped zero draws a point that is not
  * where the data is.
  */
-export function logAxis(values: readonly number[], range: readonly [number, number]): Axis {
+export function logAxis(
+	values: readonly number[], range: readonly [number, number], { fitDecades = false } = {}
+): Axis {
 	const [low, high] = keptBounds(values, (value) => Number.isFinite(value) && value > 0);
 	const lower = 10 ** Math.floor(Math.log10(low ?? 1));
-	const upper = 10 ** Math.ceil(Math.log10(Math.max(high ?? 10, (low ?? 1) * 10)));
+	const decadeStart = fitDecades ? lower : low ?? 1;
+	const upper = 10 ** Math.ceil(Math.log10(Math.max(high ?? 10, decadeStart * 10)));
 	const scale = scaleLog().domain([lower, upper]).range([...range]);
 	const decades: number[] = [];
 	for (let power = Math.log10(lower); power <= Math.log10(upper) + 0.5; power += 1) {

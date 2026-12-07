@@ -104,21 +104,3 @@ export function slowerMachines(rows: readonly Row[]) {
 	}));
 	return { reference, typical, reading: list('read'), writing: list('write'), withoutReference };
 }
-
-/** GiB is a binary unit. Sorting uses the unrounded measurement. */
-const BYTES_PER_GIB = 2 ** 30;
-
-export function closestToMemory(rows: readonly Row[]) {
-	const articles = new Map<string, { label: string; value: number; capacity: number }>();
-	for (const row of rows) {
-		const total = finiteCell(row.os_mem_total_bytes), available = finiteCell(row.os_mem_available_min_bytes);
-		if (total === null || available === null || total <= 0 || available < 0 || available > total) continue;
-		const label = `${row.item_id ?? 'unnamed article'} · ${row.source_id ?? 'source not recorded'} · ${row.date ?? 'date not recorded'}`;
-		const measured = { label, value: available / BYTES_PER_GIB, capacity: total / BYTES_PER_GIB };
-		const old = articles.get(label);
-		// Multiple attempts of one dated article contribute its tightest reading,
-		// not extra ranked rows. The capacity breaks equal-available ties.
-		if (!old || measured.value < old.value || (measured.value === old.value && measured.capacity > old.capacity)) articles.set(label, measured);
-	}
-	return [...articles.values()];
-}

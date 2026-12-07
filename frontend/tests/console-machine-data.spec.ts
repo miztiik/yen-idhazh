@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { summaryContext } from '../src/lib/console/machine/summary-context';
-import { contextRoomPaint, contextRoomScale, summaryContextChart } from '../src/lib/console/machine/summary-context-chart';
+import { summaryContextChart } from '../src/lib/console/machine/summary-context-chart';
 import { numberFormat } from './support/number-format';
 import { frame } from '../src/lib/charts/frame';
 import { machineCounters } from '../src/lib/console/machine/counters';
@@ -205,9 +205,7 @@ test.describe('summary prompts against their own recorded slots', () => {
         frame: frame(760, 220), density: 6, valueTicks: 5, padding: 0.25, number_format: numberFormat,
         rule: { declined: 'The slot comes from each summary prompt record.' }
     };
-    const scale = contextRoomScale([0.18, 0.34, 0.55]);
-
-    test('daily p90 and the window peak use each prompt with its own recorded capacity', () => {
+    test('daily p90 and the day-specific peak use each prompt with its own recorded capacity', () => {
         const reading = summaryContext([
             ...Array.from({ length: 10 }, (_, index) => summary(first, (index + 1) * 100, 4096, 2)),
             summary(next, 512, 1024),
@@ -216,11 +214,14 @@ test.describe('summary prompts against their own recorded slots', () => {
         ], [first, next]);
         expect(reading.days[0].slots).toEqual([{ capacity: 2048, used: 900, room: 1148, measured: 10 }]);
         expect(reading.days[1]).toMatchObject({ recorded: 2, measured: 1, slots: [{ capacity: 1024, used: 512, room: 512 }] });
-        expect(reading.peak).toEqual({ date: next, capacity: 1024, used: 512, share: 0.5 });
+        expect(reading.days.map(({ peak }) => peak)).toEqual([
+            { capacity: 2048, used: 1000, share: 1000 / 2048 },
+            { capacity: 1024, used: 512, share: 0.5 }
+        ]);
         expect(reading.prompts).toHaveLength(12);
         expect(reading.prompts.at(-1)).toBe(9_000);
         expect(reading.cut).toBe(1);
-        const plot = summaryContextChart(reading.days, scale, chartOptions)!;
+        const plot = summaryContextChart(reading.days, chartOptions)!;
         const limit = plot.lines.find((line) => line.label === 'Slot capacity')!;
         expect(limit.points.map(({ value }) => value)).toEqual([2048, 1024]);
         const path = [...limit.path.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)];
@@ -242,7 +243,7 @@ test.describe('summary prompts against their own recorded slots', () => {
             { capacity: 256, used: 256, room: 0, measured: 1 }
         ]);
         expect(reading.days[3]).toMatchObject({ recorded: 1, measured: 0, slots: [] });
-        const plot = summaryContextChart(reading.days, scale, chartOptions)!;
+        const plot = summaryContextChart(reading.days, chartOptions)!;
         const plotted = (label: string) => plot.lines.find((line) => line.label === label)!;
         const room = plotted('Room before reply');
         expect(room.points.map(({ date, value, alone }) => [date, value, alone])).toEqual([
@@ -253,11 +254,12 @@ test.describe('summary prompts against their own recorded slots', () => {
         expect(limit.map(({ value }) => value)).toEqual([1024, 256]);
         expect(limit[0].x).toBeLessThan(plot.columns[2]);
         expect(limit[1].x).toBeGreaterThan(plot.columns[2]);
-        expect(plotted('Prompt used (p90)').points.some(({ value }) => value === 1025)).toBe(true);
-        expect(room.points[0].paint).toBe('var(--chart-context-room-wide)');
-        expect(room.points[2].paint).toBe('var(--chart-context-room-hot)');
-        expect(room.strokeStops?.some(({ paint }) => paint === 'var(--chart-context-room-cool)')).toBe(true);
-        expect(contextRoomPaint(0.4, contextRoomScale([0.15, 0.25, 0.3]))).toBe('var(--chart-context-room-wide)');
+        const used = plotted('Prompt used (p90)');
+        expect(room.token).toBe('--chart-run-planned');
+        expect(room.strokeStops).toBeUndefined();
+        expect(used.points[0].paint).toMatch(/--chart-thermal-ice.*--chart-thermal-blue/);
+        expect(used.points[2]).toMatchObject({ value: 1025, paint: 'var(--chart-run-failed)' });
+        expect(used.strokeStops?.some(({ paint }) => paint === 'var(--chart-thermal-yellow)')).toBe(true);
     });
 
     test('an individual overage does not turn its capacity group p90 into an overage', () => {
@@ -265,10 +267,36 @@ test.describe('summary prompts against their own recorded slots', () => {
             ...Array.from({ length: 9 }, () => summary(first, 60, 100)),
             summary(first, 140, 100), summary(first, 210, 200)
         ], [first]);
-        expect(reading.peak).toMatchObject({ date: first, used: 140, capacity: 100, share: 1.4 });
+        expect(reading.days[0].peak).toEqual({ used: 140, capacity: 100, share: 1.4 });
         expect(reading.days[0].slots).toEqual([
             { capacity: 100, used: 60, room: 40, measured: 10 },
             { capacity: 200, used: 210, room: -10, measured: 1 }
         ]);
+    });
+
+    test('the log axis adapts to measured limits and keeps a true zero separate from gaps', () => {
+        const rows = [summary(first, 2_400, 32_768), summary(next, 3_000, 32_768)];
+        const days = summaryContext(rows, [first, next]).days;
+        const linear = summaryContextChart(days, chartOptions)!;
+        const logOptions = { ...chartOptions, logZeroLane: true };
+        const logarithmic = summaryContextChart(days, logOptions)!;
+        const promptPoints = (plot: typeof logarithmic) => plot.lines.find(({ label }) => label === 'Prompt used (p90)')!.points;
+        const distance = (plot: typeof logarithmic) => {
+            const [one, two] = promptPoints(plot);
+            return Math.abs(two.y - one.y);
+        };
+        expect(promptPoints(logarithmic).map(({ value }) => value)).toEqual([2_400, 3_000]);
+        expect(distance(logarithmic)).toBeGreaterThan(distance(linear));
+        expect(logarithmic.axis.ticks.some(({ value }) => value === 0)).toBe(false);
+
+        const extended = summaryContextChart(summaryContext([
+            ...rows, summary(mixed, 9_000, 8_192), summary(last, 7_000, 131_072)
+        ], [first, next, mixed, gap, last]).days, logOptions)!;
+        expect(extended.axis.domain[1]).toBeGreaterThan(logarithmic.axis.domain[1]);
+        expect(extended.axis.domain[1]).toBeGreaterThanOrEqual(131_072);
+        const room = extended.lines.find(({ label }) => label === 'Room before reply')!;
+        expect(room.points.find(({ date }) => date === mixed)).toMatchObject({ value: 0, y: extended.frame.bottom, alone: true });
+        expect(room.points.some(({ date }) => date === gap)).toBe(false);
+        expect(room.points.find(({ date }) => date === last)?.alone).toBe(true);
     });
 });

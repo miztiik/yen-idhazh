@@ -6,12 +6,13 @@ import { dayMetrics, publishedDates } from '$lib/server/payload';
 import { windowDay } from '$lib/server/window-day';
 import { windowOfDays } from '$lib/charts/viewport';
 import { measurementOff, recordingNotes, recordNotesByWindow } from '$lib/console/recording';
+import { summaryInputSettings } from '$lib/server/summary-input-settings';
 
 export const prerender = true;
 export type { CapPoint, DayWindow, Distribution, ModelDay, ModelRow, RunLength, ScoreCost, WriteBin, WriteTimes } from '$lib/server/model-work';
 export type { EvalDay } from '$lib/console/eval-instruments';
 
-/** Only the retained cards, daily coherence and bounded publication dates cross this boundary. */
+/** Keep private cards, coherence and bounded publication dates build-time; chart settings carry no ledger rows. */
 export async function load() {
 	const shared = consoleConfig();
 	const widest = Math.max(...shared.window_presets);
@@ -52,6 +53,7 @@ export async function load() {
 		cardDays: scores.read.state === 'read' || health.read.state === 'read' ? days : null,
 		cardReads: { article: health.read, score: scores.read },
 		instruments, publishedDates: publishedDates(undefined, widest), windowDay: day, chart: chartConfig(),
+		summaryInputSettings: summaryInputSettings(),
 		leadingMin: leadingMin(), leadingStories: leadingStories(),
 		matchThresholds: { high: Math.round(evaluation.band_high_min * 100), low: Math.round(evaluation.band_medium_min * 100) },
 		recordingNotes: notes, measurementOff: off,

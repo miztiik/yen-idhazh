@@ -11,7 +11,6 @@ export type BatchOptions = {
   digestRoot: string;
   date?: string;
   count?: number;
-  minSummaryWords?: number;
   itemIds?: readonly string[];
   promptProfile?: string;
   briefs?: unknown;
@@ -118,10 +117,6 @@ export async function prepareBatch(settings: LoadedSettings, options: BatchOptio
   if (!Number.isSafeInteger(requested) || requested < 1 || requested > settings.batch.max_count) {
     throw new IllustratorError(`Select between 1 and ${settings.batch.max_count} stories.`);
   }
-  const minWords = options.minSummaryWords ?? 0;
-  if (!Number.isSafeInteger(minWords) || minWords < 0 || (minWords !== 0 && itemIds.length > 0)) {
-    throw new IllustratorError("Minimum summary words must be nonnegative and applies to automatic samples.");
-  }
   const profileId = options.promptProfile ?? settings.default_prompt;
   const profile = settings.templates.get(profileId);
   if (profile?.treatment !== "illustration") throw new IllustratorError("Select a configured illustration prompt profile.");
@@ -135,9 +130,6 @@ export async function prepareBatch(settings: LoadedSettings, options: BatchOptio
   for (const day of days) {
     const candidate = await readEdition(options.digestRoot, day, settings.batch.max_digest_bytes);
     if (candidate === null) continue;
-    if (minWords > 0) {
-      candidate.digest.items = candidate.digest.items.filter(item => (item.summary.match(/\S+/gu)?.length ?? 0) >= minWords);
-    }
     if (itemIds.length ? itemIds.every(id => candidate.digest.items.some(item => item.item_id === id))
       : candidate.digest.items.length >= requested) {
       edition = candidate;

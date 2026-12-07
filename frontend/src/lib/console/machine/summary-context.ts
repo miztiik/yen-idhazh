@@ -17,7 +17,10 @@ export interface ContextDay {
 	recorded: number;
 	measured: number;
 	slots: SlotReading[];
+	peak: PromptPeak | null;
 }
+
+interface PromptPeak { used: number; capacity: number; share: number }
 
 interface SlotSamples {
 	values: number[];
@@ -30,10 +33,11 @@ function positive(value: Row[string] | undefined): number | null {
 }
 
 export function summaryContext(rows: readonly Row[], calendar: readonly string[]) {
-	const buckets = new Map(calendar.map((date) => [date, { recorded: 0, measured: 0, slots: new Map<number, SlotSamples>() }]));
+	const buckets = new Map(calendar.map((date) => [date, {
+		recorded: 0, measured: 0, peak: null as PromptPeak | null, slots: new Map<number, SlotSamples>()
+	}]));
 	const prompts: number[] = [];
 	let cut = 0, measured = 0;
-	let peak: { date: string; used: number; capacity: number; share: number } | null = null;
 	for (const row of rows) {
 		if (typeof row.date !== 'string') continue;
 		const day = buckets.get(row.date);
@@ -48,8 +52,8 @@ export function summaryContext(rows: readonly Row[], calendar: readonly string[]
 		const capacity = context / parallel;
 		if (!Number.isFinite(capacity) || capacity <= 0) continue;
 		const share = used / capacity;
-		if (peak === null || share > peak.share || (share === peak.share && used > peak.used)) {
-			peak = { date: row.date, used, capacity, share };
+		if (day.peak === null || share > day.peak.share || (share === day.peak.share && used > day.peak.used)) {
+			day.peak = { used, capacity, share };
 		}
 		const group = day.slots.get(capacity) ?? { values: [], first: null };
 		group.values.push(used);
@@ -68,7 +72,7 @@ export function summaryContext(rows: readonly Row[], calendar: readonly string[]
 			const used = values.sort((a, b) => a - b)[Math.ceil(UPPER_PROMPT_PERCENTILE * values.length) - 1];
 			return { capacity, used, room: capacity - used, measured: values.length };
 		});
-		return { date, recorded: day.recorded, measured: day.measured, slots };
+		return { date, recorded: day.recorded, measured: day.measured, slots, peak: day.peak };
 	});
-	return { days, prompts, cut, peak, measured };
+	return { days, prompts, cut, measured };
 }

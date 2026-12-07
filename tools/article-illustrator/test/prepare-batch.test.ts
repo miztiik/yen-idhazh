@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createImageRequest, imageJobId } from "../call-image-runtime";
 import { sha256 } from "../declare-batch";
-import { loadSettings, parsePromptTemplate } from "../load-settings";
+import { getModel, loadSettings, parsePromptTemplate, readHeadlineCatalog } from "../load-settings";
 import { prepareBatch } from "../prepare-batch";
+import { prepareHeadlineTrial } from "../prepare-headline-trial";
 
 const roots: string[] = [];
 const today = "2026-12-06";
@@ -61,11 +62,30 @@ test("a configured profile changes the exact paired prompt but not the capped so
   if (!task?.prompt) throw new Error("Expected a prepared prompt");
   expect(task.prompt.text).toContain("stick-figure");
   expect(task.prompt.sha256).toBe(sha256(task.prompt.text));
-  const a1 = createImageRequest(task, settings.models.A1, settings.limits);
-  const a3 = createImageRequest(task, settings.models.A3, settings.limits);
+  const a1 = createImageRequest(task, getModel(settings, "flux-klein"), settings.limits);
+  const a3 = createImageRequest(task, getModel(settings, "animagine-xl"), settings.limits);
   expect(a1.prompt).toBe(a3.prompt);
   expect(a1.seed).toBe(a3.seed);
   expect(a1.sample_params.sample_steps).not.toBe(a3.sample_params.sample_steps);
+});
+
+test("one random headline supplies the same prompt for every worker and a different seed for each image", async () => {
+  const catalog = await readHeadlineCatalog(settings);
+  const batch = prepareHeadlineTrial(catalog, settings, 2);
+  const [one, two] = batch.tasks;
+  if (!one?.prompt || !two?.prompt) throw new Error("The prepared trial has no prompt");
+  expect(batch.requested).toBe(2);
+  expect(one.itemId).toBe(two.itemId);
+  expect(one.prompt.text).toContain("Choose a palette that fits the scene.");
+  expect(one.prompt.text).toBe(two.prompt.text);
+  expect(one.excerpt).toBeNull();
+  expect(one.seed).not.toBe(two.seed);
+  const requests = Object.values(settings.models).map(model => createImageRequest(one, model, settings.limits));
+  expect(new Set(requests.map(request => request.prompt))).toEqual(new Set([one.prompt.text]));
+  expect(new Set(requests.map(request => request.seed))).toEqual(new Set([one.seed]));
+  expect(requests.every(request => request.batch_count === 1)).toBe(true);
+  expect(() => prepareHeadlineTrial(catalog, settings, 0)).toThrow("whole number");
+  expect(() => prepareHeadlineTrial(catalog, settings, settings.headline_trial.max_images + 1)).toThrow("whole number");
 });
 
 test("satire stays grounded in the selected excerpt, while held stories are not replaced", async () => {

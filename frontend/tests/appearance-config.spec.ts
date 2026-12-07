@@ -42,7 +42,7 @@ test.describe('route-owned console configuration', () => {
 		expect(Object.keys(routes).sort()).toEqual([...consoleDestinationIds].sort());
 		expect(routes.machine.judged).toEqual([
 			'slower-machines', 'platform-mix',
-			'slower-on-same-work', 'closest-to-memory', 'memory-held', 'context-headroom',
+			'slower-on-same-work', 'memory-held', 'closest-to-memory', 'context-headroom',
 			'article-cost', 'prompt-reuse', 'read-against-written'
 		]);
 		expect(routes.pipelines.judged).toContain('slowest-articles');
@@ -58,12 +58,13 @@ test.describe('route-owned console configuration', () => {
 		const modelPanels = [
 			'model-cards', 'model-throughput', 'item-cost', 'call-ending',
 			'faithfulness',
-			'score-cost', 'summary-length', 'merged-stories',
+			'score-cost', 'summary-length', 'summary-input', 'merged-stories',
 			'top-stories-coverage', 'top-stories-reasons', 'top-stories-cuts'
 		];
 		expect(routes.model.panel_groups).toEqual([
 			{ id: 'what-the-model-spent', title: 'What the model spent', panels: modelPanels.slice(0, 3) },
 			{ id: 'how-the-summaries-held-up', title: 'How the summaries held up', panels: modelPanels.slice(3, 7) },
+			{ id: 'article-input-and-compression', title: 'Article input and compression', panels: ['summary-input'] },
 			{ id: 'digest-grouping', title: 'Digest grouping', panels: ['merged-stories'] },
 			{ id: 'top-stories', title: 'Top stories', panels: ['top-stories-coverage', 'top-stories-reasons', 'top-stories-cuts'] }
 		]);

@@ -63,16 +63,17 @@ which shape a panel reaches for is
   `frontend/src/lib/charts/` and its callers: 24 domains, 21 adapting and 3 fixed
   with cause. The 1 GB Pages cap is not on this list: it is arithmetic in
   `glance.ts` and never a scale.
-- **A stacked series has a fixed order, stated once, except for daily machine
-  history.** Elsewhere, read stays at the bottom, write at the top, and unclaimed
+- **A stacked series has a fixed order, stated once, unless it ranks daily
+  contributors.** Elsewhere, read stays at the bottom, write at the top, and unclaimed
   and residual always last. A stack whose order moves between panels cannot be
-  compared between panels, and a reader cannot learn it. Machine history alone
+  compared between panels, and a reader cannot learn it. Machine history
   ranks each UTC day's recorded job counts by reported L3 capacity independently,
   largest at the bottom: it answers daily job placement, not fixed stage composition.
   Tint follows the capacity's stable widest-query position, never its daily
-  count; unmeasured L3 stays neutral with its exact count. All other stacks retain their declared
-  series order. See
-  [the machine drawing contract](how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md).
+  count; unmeasured L3 stays neutral with its exact count. The article input cut
+  stack follows [the feed ranking rule](what-the-quality-and-source-panels-draw.md#article-input-length-separates-extraction-from-summarizing);
+  feed paint stays fixed within the window even when its daily rank moves.
+  All other stacks retain their declared series order.
 - **No piecewise or non-uniform value axis.** Where a spread genuinely defeats a
   linear domain, use a log scale and label it as one. Equal pixel steps standing
   for unequal value steps is a chart that misreports by construction; a log axis

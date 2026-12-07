@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Final
 
 from idhazh import atomic_write, config, ledger
-from idhazh.contracts.base import DateStamp, RunId
+from idhazh.contracts.base import DateStamp, RunId, compact_json
 from idhazh.contracts.council_invocation import (
     JudgeSchedule,
     PreparationReceipt,
@@ -56,7 +56,7 @@ def _verdict_path(date: DateStamp, *, shard: int) -> Path:
 
 
 def _write_jsonl(path: Path, rows: list[CanaryRunRow] | list[CanaryVerdictRow]) -> None:
-    text = "".join(f"{row.to_json()}\n" for row in rows)
+    text = "".join(compact_json(row.model_dump(mode="json")) for row in rows)
     atomic_write.write_atomic(path, text)
 
 

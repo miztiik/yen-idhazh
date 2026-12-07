@@ -25,8 +25,6 @@ export interface RouteExpect {
 		readonly minimumPanelCount: number;
 		readonly emptyPanels: string;
 		readonly minimumEmptyLength: number;
-		readonly newestRunExemption: string;
-		readonly newestRunWords: string;
 	} | null;
 }
 

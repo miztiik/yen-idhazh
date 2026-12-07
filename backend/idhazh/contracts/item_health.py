@@ -205,6 +205,9 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
             "label_cached_tokens",
             "summary_finish_reason",
             "label_finish_reason",
+            "url_key",
+            "source_words_before_cap",
+            "summary_words",
         ),
         "frontend/src/lib/console/queries/machine.ts": (
             "cpu_model",
@@ -229,7 +232,6 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
             "summary_cached_tokens",
         ),
         "frontend/src/lib/console/queries/voices.ts": (
-            "url_key",
             "http_status",
             "source_form",
             "tier",
@@ -237,7 +239,6 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
             "fetch_ttfb_ms",
             "retry_total_ms",
             "retry_count",
-            "source_words_before_cap",
             "selection_score",
             "authority_score",
             "tier_score",
@@ -255,7 +256,6 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
         "frontend/src/lib/console/model/work.ts": ("version",),
         "frontend/src/lib/server/payload.ts": ("detail",),
         "backend/utilities/pipeline_artifact_analyzer.py": (
-            "summary_words",
             "summary_decode_ms",
             "summary_output_tokens",
             "visual_plan_tokens_written",

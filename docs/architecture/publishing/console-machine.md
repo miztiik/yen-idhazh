@@ -39,9 +39,8 @@ ledgers through the bounded
 [packed-to-live handoff](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff).
 Article timing, memory, context, cost, cache use and token volume reach as far
 as `item-health` without waiting for machine or shard records. Following panels
-use the chosen preset. The memory history groups actual article-end UTC dates;
-its default breakdown still uses the newest item day rather than falling back
-to an older one. The run count and
+use the chosen preset. The memory breakdown groups actual article-end UTC
+dates and opens on the newest measured day. The run count and
 refusals use the oldest common end of `item-health`, `host-fingerprint` and
 `run-shards`, and require all three to have served the counted dates. A missing
 or partly read day is not an empty run count. Host mix follows
@@ -131,9 +130,9 @@ Membership and order live in `config/console/machine.json`.
 | What the machine was doing | `slower-machines` | Separate prefill and decode rankings for the same estimated workload by CPU; observed phase means by CPU and L3 below them |
 | | `platform-mix` | Recorded jobs grouped across vendors by exact reported L3 capacity: one square a job below the configured floor, otherwise stacked day bars; never unique physical-machine counts or a probability of the next draw |
 | Where the time went | `slower-on-same-work` | One dated seconds reading for a fixed typical article on one reference machine |
-| How close we are to the limits | `closest-to-memory` | Dated articles ranked by minimum available memory, least GiB first |
-| | `memory-held` | Daily median and maximum observed held memory; inspect the actual maximum or the newest-day snapshot |
-| | `context-headroom` | Largest observed prompt share and a daily prompt, room and slot limit chart |
+| How close we are to the limits | `memory-held` | Daily stack of the highest observed held RAM at an article end, with separate resident bars |
+| | `closest-to-memory` | Daily held RAM and available gap at the lowest available sample during an article |
+| | `context-headroom` | Daily prompt use, room, and slot limits, with the inspected day's largest individual prompt share |
 | What the model spends | `article-cost` | Three measured ranges over the chosen window, each with its own unit and sample |
 | | `prompt-reuse` | Summary, Visual planning and measured historical calls on the same UTC calendar, with cached and fresh prompt shares and dashed settings changes on their actual dates |
 | | `read-against-written` | Two run-sequence token lines; Run total or actual Median per article over one paired cohort, with measured/recorded coverage |
@@ -141,12 +140,12 @@ Membership and order live in `config/console/machine.json`.
 Every settled panel has one largest lede, one comparison,
 one model-rule declaration and a plot on the panel's own ground.
 
-Held memory is total minus available RAM, once per valid article-end
-sample. Its daily median represents samples, not machines. Its maximum is one
-observed row, not a sum, an in-item minimum of available RAM, or a continuous
-peak. The readout names sample count, timestamp and shard. Selecting a day
-opens the existing memory split and overlapping process brackets for that
-maximum row rather than fabricating a breakdown for the median.
+The digest's item-health rows supply both memory instruments. The end sample
+uses the actual UTC article-end clock; a bounded predecessor read captures
+ends filed on the preceding day. The during-work minimum uses the filed UTC
+day because the instant of the minimum is not recorded. Neither measures a
+continuous peak. [The drawing rules](../../concepts/console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md#the-two-memory-timelines-answer-different-questions)
+define the stack, available gap, and resident bars.
 
 ### What may not be pooled
 
@@ -203,29 +202,27 @@ The run-wide slowest-article ranking is mounted once on
 Its source family group and newest-day clamp remain independent of Pipelines'
 ordinary item-health endpoint.
 
-Closest-to-memory uses the item's lowest recorded kernel `MemAvailable`, not
-memory held or process resident memory. Only valid available/total pairs rank.
-Repeated readings of one dated article contribute its lowest available reading,
-with the larger total breaking ties. Capacity is printed beside each article.
-
 The summary prompt chart pairs positive `summary_input_tokens` with
-`n_ctx_configured / n_parallel` from the same item-health row. The first bar
-shows the highest individual share, its UTC date and capacity. The daily
+`n_ctx_configured / n_parallel` from the same item-health row. Its horizontal
+bar shows the largest individual share on the inspected day. The daily
 nearest-rank p90 (`ceil(0.9 * count)`) is computed within each slot size.
-Prompt use and room before reply are smooth lines without dots. The thinner
-red dashed step shows slot capacity. Room stops at zero when use reaches the
-limit, but use itself can draw above it. Room's colour follows the share of
-the slot still available, from cool blue when ample to hot red when full.
+The chart defaults to an adaptive logarithmic token axis, using the observed
+positive readings. The Linear control redraws the same readings. A measured
+zero has its own lane below the log axis and is not joined to the positive
+room line. The dashed step shows slot capacity; use itself can draw above
+the limit. The p90 line is blue at low use and red at or above capacity,
+using the share of its own slot. Room is green, as is other held RAM.
 A mixed day joins every measured cohort inside that date's column. The
 first recorded article start orders those cohorts when all have timestamps;
-otherwise capacity orders them. The offsets are not switch times. Only days
-with no matched prompt and slot break the lines. Hover and the standing
-readout give both token counts and remaining share for the selected day,
-with coverage. Prompts without settings still count toward the recorded total.
+otherwise capacity orders them. The offsets are not switch times. Days
+with no matched prompt and slot break the lines and have no points. Hover,
+keyboard and touch mark each recorded point in the inspected column, with
+the exact counts in the compact key. Hover also shows remaining share and
+coverage. Prompts without settings still count toward the recorded total.
 
-Capacity does not establish extraction cuts or completed replies. The disclosure retains
-the logarithmic distribution of positive summary prompt counts (even when
-capacity is unavailable) and the count of explicitly recorded extraction cuts.
+Capacity does not establish extraction cuts or completed replies. The information
+mark beside the title opens the distribution of positive summary prompt counts
+(even when capacity is unavailable) and the recorded extraction cut count.
 Too few readings leave the distribution empty instead of inventing marks.
 Each CPU comparison labels the dashed reference once, with its workload and
 unit, rather than repeating a processor name on every track.
@@ -395,7 +392,7 @@ the twelve compact-plus-pending-raw correction cases.
 
 The shipped representative-browser policy replaces repetitive panel, width,
 theme, layout, readout and mode matrices. Deleted charts-ready and panel-driver
-frameworks stay deleted. `MachineCharts.svelte`, `MemoryHeldPanel.svelte`,
+frameworks stay deleted. `MachineCharts.svelte`, `MemoryTimeline.svelte`,
 `ArticleCostPanel.svelte` and `PromptReusePanel.svelte` remain live native
 maintainers. Their declared queries, `records.ts`, `counters.ts`,
 `article-cost.ts` and `prompt-reuse.ts` supply the actual answers.

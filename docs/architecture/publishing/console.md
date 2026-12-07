@@ -102,7 +102,9 @@ clamp and print their selected UTC bounds.
 
 Summaries retains model-work cards, throughput, item cost, daily length cutoffs,
 HHEM faithfulness with a note where its full-article reading differs, checking
-cost and summary length. Its daily table retains coherence. Mixed reason
+cost and summary length. [Article input and compression](../../concepts/console-design/what-the-quality-and-source-panels-draw.md#article-input-length-separates-extraction-from-summarizing)
+aligns evaluated inputs and extraction cuts under the same UTC control. Its daily
+table retains coherence. Mixed reason
 breakdowns and source doubt rankings have no panel, query or private aggregate.
 
 ### Each route owns its config, expectations and gate drivers

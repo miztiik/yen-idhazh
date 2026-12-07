@@ -3,21 +3,9 @@ name: Article illustrator
 on:
   workflow_dispatch:
     inputs:
-      digest_date:
-        description: UTC edition (YYYY-MM-DD). Blank tries today then yesterday.
-        type: string
-      count:
-        description: Number of stories to sample, unless item IDs are given.
-        type: string
-      item_ids:
-        description: Optional comma-separated item IDs, in comparison order.
-        type: string
-      min_summary_words:
-        description: Minimum source-summary words for automatic sampling.
-        type: string
-      prompt:
-        description: Illustration profile from config/article-illustrator. Blank uses the configured default.
-        type: string
+      images_per_model:
+        description: Images per model for one random headline prompt (1-5; blank uses 1).
+        type: number
 
 permissions:
   contents: read
@@ -27,47 +15,70 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
+      accounting_day: ${{ steps.run.outputs.day }}
       worker_timeout_minutes: ${{ steps.prepare.outputs.worker_timeout_minutes }}
-      handoff_retention_days: ${{ steps.prepare.outputs.handoff_retention_days }}
-      report_retention_days: ${{ steps.prepare.outputs.report_retention_days }}
+      handoff_retention_days: ${{ steps.run.outputs.handoff_retention_days }}
+      report_retention_days: ${{ steps.run.outputs.report_retention_days }}
+      models: ${{ steps.prepare.outputs.models }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          sparse-checkout: |
-            config/article-illustrator
+          sparse-checkout: &illustrator_sources |
+            .github/actions/machine-apis
+            config
+            packages/common-contracts
+            packages/data-delivery
+            packages/ledger-file-writer
+            services/data-delivery
+            services/host-fingerprints
+            services/host-probes
+            services/serve-pipeline-apis
+            services/task-performance
             tools/article-illustrator
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.3.13'
+      - uses: ./.github/actions/machine-apis
       - run: bun install --frozen-lockfile --cwd tools/article-illustrator
+      - name: Fix the UTC accounting day
+        id: run
+        run: bun run tools/article-illustrator/run-host-ledger.ts open-run
+      - name: Capture the preparation runner
+        id: host
+        continue-on-error: true
+        env:
+          ILLUSTRATOR_ACCOUNTING_DAY: ${{ steps.run.outputs.day }}
+        run: bun run tools/article-illustrator/run-host-ledger.ts capture
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && steps.host.outputs.artifact != '' }}
+        continue-on-error: true
+        with:
+          name: ${{ steps.host.outputs.artifact }}
+          path: ${{ steps.host.outputs.directory }}
+          if-no-files-found: error
+          retention-days: ${{ steps.run.outputs.handoff_retention_days }}
       - name: Freeze digest selection and shared inputs
         id: prepare
         env:
-          ILLUSTRATOR_DATE: ${{ inputs.digest_date }}
-          ILLUSTRATOR_COUNT: ${{ inputs.count }}
-          ILLUSTRATOR_ITEM_IDS: ${{ inputs.item_ids }}
-          ILLUSTRATOR_MIN_WORDS: ${{ inputs.min_summary_words }}
-          ILLUSTRATOR_PROMPT: ${{ inputs.prompt }}
+          ILLUSTRATOR_IMAGES: ${{ inputs.images_per_model }}
         run: bun run tools/article-illustrator/run-workflow.ts prepare
       - uses: actions/upload-artifact@v7
         with:
           name: article-illustrator-batch-${{ github.run_attempt }}
           path: backend/var/article-illustrator/handoff/batch.json
           if-no-files-found: error
-          retention-days: ${{ steps.prepare.outputs.handoff_retention_days }}
+          retention-days: ${{ steps.run.outputs.handoff_retention_days }}
 
   render:
-    name: Render ${{ matrix.model }}
+    name: Render ${{ matrix.model.name }}
     needs: prepare
     runs-on: ubuntu-latest
     container: ubuntu:26.04
     timeout-minutes: ${{ fromJSON(needs.prepare.outputs.worker_timeout_minutes) }}
+    env:
+      ILLUSTRATOR_ACCOUNTING_DAY: ${{ needs.prepare.outputs.accounting_day }}
     strategy:
       fail-fast: false
-      max-parallel: 2
       matrix:
-        model: [A1, A3]
+        model: ${{ fromJSON(needs.prepare.outputs.models) }}
     steps:
       - name: Install CPU runtime requirements
         run: |
@@ -76,62 +87,107 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          sparse-checkout: |
-            config/article-illustrator
-            tools/article-illustrator
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.3.13'
+          sparse-checkout: *illustrator_sources
+      - uses: ./.github/actions/machine-apis
       - run: bun install --frozen-lockfile --cwd tools/article-illustrator
+      - name: Capture the model runner
+        id: host
+        continue-on-error: true
+        env:
+          HOST_MODEL_ID: ${{ matrix.model.id }}
+        run: bun run tools/article-illustrator/run-host-ledger.ts capture
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && steps.host.outputs.artifact != '' }}
+        continue-on-error: true
+        with:
+          name: ${{ steps.host.outputs.artifact }}
+          path: ${{ steps.host.outputs.directory }}
+          if-no-files-found: error
+          retention-days: ${{ needs.prepare.outputs.handoff_retention_days }}
       - uses: actions/download-artifact@v8
         with:
           name: article-illustrator-batch-${{ github.run_attempt }}
           path: backend/var/article-illustrator/handoff
       - name: Generate images with the assigned model
         env:
-          MODEL_SLOT: ${{ matrix.model }}
+          MODEL_SLOT: ${{ matrix.model.id }}
         run: bun run tools/article-illustrator/run-workflow.ts render "$MODEL_SLOT"
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
-          name: article-illustrator-worker-${{ github.run_attempt }}-${{ matrix.model }}
-          path: backend/var/article-illustrator/handoff/workers/${{ matrix.model }}.json
+          name: article-illustrator-worker-${{ github.run_attempt }}-${{ matrix.model.id }}
+          path: backend/var/article-illustrator/handoff/workers/${{ matrix.model.id }}.json
           if-no-files-found: warn
           retention-days: ${{ needs.prepare.outputs.handoff_retention_days }}
 
   report:
     needs: [prepare, render]
-    if: ${{ always() && needs.prepare.result == 'success' }}
+    if: ${{ !cancelled() && needs.prepare.outputs.accounting_day != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      ILLUSTRATOR_ACCOUNTING_DAY: ${{ needs.prepare.outputs.accounting_day }}
     steps:
       - uses: actions/checkout@v6
         with:
-          persist-credentials: false
-          sparse-checkout: |
-            config/article-illustrator
-            tools/article-illustrator
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.3.13'
+          persist-credentials: ${{ github.ref == 'refs/heads/main' }}
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: *illustrator_sources
+      - uses: ./.github/actions/machine-apis
       - run: bun install --frozen-lockfile --cwd tools/article-illustrator
+      - name: Capture the report runner
+        id: host
+        continue-on-error: true
+        run: bun run tools/article-illustrator/run-host-ledger.ts capture
       - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: article-illustrator-host-${{ github.run_attempt }}-*
+          path: backend/var/article-illustrator/hosts/incoming
+      - name: Commit the verified host fingerprint ledger
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        env:
+          ILLUSTRATOR_PREPARED: ${{ needs.prepare.result == 'success' }}
+          GIT_NO_LAZY_FETCH: '1'
+        run: bun run tools/article-illustrator/run-host-ledger.ts publish
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.host.outputs.artifact != '' }}
+        continue-on-error: true
+        with:
+          name: ${{ steps.host.outputs.artifact }}
+          path: ${{ steps.host.outputs.directory }}
+          if-no-files-found: error
+          retention-days: ${{ needs.prepare.outputs.handoff_retention_days }}
+      - uses: actions/download-artifact@v8
+        id: download_batch
+        if: ${{ !cancelled() && needs.prepare.result == 'success' }}
         with:
           name: article-illustrator-batch-${{ github.run_attempt }}
           path: backend/var/article-illustrator/handoff
       - uses: actions/download-artifact@v8
+        if: ${{ !cancelled() && steps.download_batch.outcome == 'success' }}
         continue-on-error: true
         with:
           pattern: article-illustrator-worker-${{ github.run_attempt }}-*
           path: backend/var/article-illustrator/handoff/workers
           merge-multiple: true
       - name: Assemble the review
+        if: ${{ !cancelled() && steps.download_batch.outcome == 'success' }}
         id: report
         run: bun run tools/article-illustrator/run-workflow.ts report
       - uses: actions/upload-artifact@v7
         if: ${{ always() && steps.report.outputs.path != '' }}
+        id: upload
         with:
-          name: article-illustrator-report-${{ github.run_id }}-a${{ github.run_attempt }}
           path: ${{ steps.report.outputs.path }}
+          archive: false
           if-no-files-found: error
           retention-days: ${{ needs.prepare.outputs.report_retention_days }}
+      - name: Link the HTML report
+        if: ${{ always() && steps.upload.outputs.artifact-url != '' }}
+        env:
+          REPORT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: printf '\n[Open the HTML comparison report](%s)\n' "$REPORT_URL" >> "$GITHUB_STEP_SUMMARY"

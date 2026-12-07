@@ -38,6 +38,18 @@ export const summaryLengthQuery = {
 	span: 'window'
 } as const satisfies PanelQuery;
 
+export const summaryInputQuery = {
+	name: 'summaryInputQuery', ledger: 'summary-quality-evals',
+	columns: ['date', 'source_words', 'summary_words'],
+	span: 'window'
+} as const satisfies PanelQuery;
+
+export const articleInputCutsQuery = {
+	name: 'articleInputCutsQuery', ledger: 'item-health',
+	columns: ['date', 'source_id', 'url_key', 'source_words_before_cap', 'source_words', 'summary_words', 'stage', 'outcome', 'code'],
+	span: 'window'
+} as const satisfies PanelQuery;
+
 export const storyGroupingQuery = {
 	name: 'storyGroupingQuery', ledger: 'story-grouping',
 	columns: ['date', 'items_published', 'items_grouping_eligible', 'items_folded', 'groups_with_folds',

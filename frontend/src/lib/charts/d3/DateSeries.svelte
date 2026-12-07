@@ -47,9 +47,13 @@
 		picked = null,
 		tintPicked = false,
 		plotBackground,
+		plotMarks,
+		roundStackTops = false,
+		markInspectedPoints = false,
 		sharedReadout = false,
 		onInspect,
-		onPick
+		onPick,
+		onClear
 	}: {
 		geometry: SeriesGeometry | null;
 		/** What to draw where there is no geometry. */
@@ -77,10 +81,16 @@
 		tintPicked?: boolean;
 		/** Non-interactive context painted behind both the grid and the readings. */
 		plotBackground?: Snippet<[SeriesGeometry]>;
+		/** Extra marks belonging to the same day columns and value axis. */
+		plotMarks?: Snippet<[SeriesGeometry]>;
+		roundStackTops?: boolean;
+		/** Mark the inspected column on lines that otherwise have no dots. */
+		markInspectedPoints?: boolean;
 		sharedReadout?: boolean;
 		onInspect?: (column: number | null) => void;
 		/** Told of a day a click or Enter picked. */
 		onPick?: (column: number) => void;
+		onClear?: () => void;
 	} = $props();
 
 	function outlinePath(bar: SeriesBar): string {
@@ -128,6 +138,15 @@
 	const marks = $derived(supplied === null ? [] : readoutMarks(geometry?.columns ?? []));
 	const showing = $derived(shown ?? supplied?.resting ?? null);
 	const pattern = $derived(`${name}-hatch`);
+	const roundedTops = $derived.by(() => {
+		const tops = new Map<string, number>();
+		if (roundStackTops && geometry?.stacked) {
+			for (const bar of geometry.bars) {
+				if (!bar.outline && bar.value > 0) tops.set(bar.date, Math.min(bar.y, tops.get(bar.date) ?? Infinity));
+			}
+		}
+		return tops;
+	});
 	const declaration = $derived(geometry === null ? null : ruleDeclaration(geometry.rule));
 	const guides = $derived.by(() => {
 		if (geometry === null) return [];
@@ -172,6 +191,7 @@
 			tabindex={supplied === null ? undefined : 0}
 			data-chart-type="dateSeries"
 			data-chart-name={name}
+			onkeydowncapture={(event) => { if (event.key === 'Escape') onClear?.(); }}
 			use:pointerReadout={{ marks, width: box.width, selected, resting: picked === null ? undefined : showing,
 				hover: hover ?? { name, readout: withEvents }, onSelect: (index) => { selected = index; onInspect?.(index); } }}
 			use:columnPick={{ marks, width: box.width, showing, onPick: (index) => onPick?.(index) }}
@@ -190,7 +210,7 @@
 				</defs>
 			{/if}
 			{@render plotBackground?.(geometry)}
-			{#if tintPicked && picked !== null && geometry.columns[picked] !== undefined}
+			{#if tintPicked && picked !== null && geometry.columns[picked] !== undefined && (!markInspectedPoints || selected === null)}
 				{@const center = geometry.columns[picked]}
 				{@const start = Math.max(box.left, center - geometry.step / 2)}
 				{@const end = Math.min(box.right, center + geometry.step / 2)}
@@ -246,6 +266,7 @@
 			{#each geometry.lines.filter((series) => series.spread) as series (series.label)}
 				<path d={series.spread} fill={spreadPaint(series.token)} data-series-spread={series.label} />
 			{/each}
+			{@render plotMarks?.(geometry)}
 			<g data-lede={lede ? '' : undefined} data-date-series-marks={name}>
 				{#if geometry.stacked || geometry.overlaid}
 					{#each geometry.bars.filter((bar) => bar.outline && bar.capBreak?.mode !== 'halo') as bar (`outline:${bar.label} ${bar.date}`)}
@@ -299,6 +320,7 @@
 								width={bar.width}
 								height={bar.height}
 								style:fill={bar.hatched && hatch !== null ? `url(#${pattern})` : bar.fill}
+								class:round-stack-top={roundedTops.get(bar.date) === bar.y}
 								data-series-bar={bar.label}
 								data-series-day={bar.date}
 								data-readout-key={bar.label}
@@ -428,6 +450,20 @@
 						attributes={(point) => ({ 'data-series-day': point.date, 'data-series-point': series.label,
 							'data-readout-key': series.label })} />
 				{/each}
+				{#if markInspectedPoints && selected !== null}
+					{@const date = geometry.dates[selected]}
+					<g class="inspection-points" aria-hidden="true">
+						{#each geometry.lines.filter((series) => series.marker === 'none') as series (series.label)}
+							<TrendDots points={series.points.filter((point) => point.date === date)}
+								paint={`var(${series.token})`} open={series.guide} tier={() => series.guide ? 1 : 0}
+								active={() => true} showRing={() => false}
+								attributes={(point) => ({
+									'data-series-day': point.date, 'data-series-point': series.label,
+									...(point.paint === undefined ? {} : { fill: point.paint })
+								})} />
+						{/each}
+					</g>
+				{/if}
 			</g>
 		</svg>
 		{#if geometry.rules.length > 0}
@@ -469,6 +505,8 @@
 {/if}
 
 <style>
+	.inspection-points :global(circle) { pointer-events: none; }
+	.round-stack-top { clip-path: inset(0 round var(--console-control-radius) var(--console-control-radius) 0 0) fill-box; }
 	.date-series .trends .trace-keyline {
 		stroke-width: calc(var(--console-chart-line-width) + 2 * var(--console-chart-axis-width));
 		pointer-events: none;

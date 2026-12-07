@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { collectPairs, compareBatch, hasSamplingOverlap } from "./compare-batch";
-import { IllustratorError, modelIds, runIdSchema } from "./declare-batch";
+import { IllustratorError, runIdSchema } from "./declare-batch";
 import type { FrozenBatch } from "./declare-batch";
 import { loadSettings, repoRoot } from "./load-settings";
 import { prepareBatch } from "./prepare-batch";
@@ -67,6 +67,7 @@ export async function run(argv: string[]): Promise<number> {
   process.once("SIGINT", interrupt);
   process.once("SIGTERM", interrupt);
   try {
+    const modelIds = Object.keys(settings.models);
     const result = await compareBatch(batch, settings, {
       assetsRoot: resolve(args["assets-root"] ?? join(workRoot, "assets")), runDir, signal: cancellation.signal,
     });
@@ -75,12 +76,12 @@ export async function run(argv: string[]): Promise<number> {
     await writeFile(`${output}.tmp`, report, { flag: "wx", mode: 0o600 });
     await rename(`${output}.tmp`, output);
     const generated = result.receipts.filter(receipt => receipt.state === "generated").length;
-    const overlap = hasSamplingOverlap(collectPairs(batch, result.receipts), settings.limits.poll_ms);
+    const overlap = hasSamplingOverlap(collectPairs(batch, result.receipts, modelIds), settings.limits.poll_ms);
     const planned = batch.requested * modelIds.length;
     const summary = {
       runId: batch.runId, day: batch.digest?.day ?? null, generated, planned, overlap, reportBytes: Buffer.byteLength(report),
       report: relative(repoRoot, output).split(sep).join("/"),
-      availableBytes: result.host.initialFreeBytes, requiredBytes: result.host.requiredBytes, notes: result.notes,
+      availableBytes: result.host.initialFreeBytes, notes: result.notes,
     };
     process.stdout.write(`${JSON.stringify(summary)}\n`);
     return generated === planned && overlap && result.notes.length === 0 ? 0 : 1;

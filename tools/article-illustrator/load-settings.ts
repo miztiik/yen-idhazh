@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { dateSchema, IllustratorError, promptIdSchema, sha256 } from "./declare-batch";
+import { dateSchema, IllustratorError, modelIdSchema, promptIdSchema, sha256 } from "./declare-batch";
 
 export const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 const settingsRoot = join(repoRoot, "config", "article-illustrator");
@@ -27,7 +27,11 @@ const sampling = z.object({
   steps: positiveInteger.max(1000),
   cfg: z.number().finite().positive(),
   scheduler: z.literal("discrete"),
-}).strict();
+  sigmas: z.array(z.number().finite().nonnegative()).optional(),
+}).strict().refine(value => value.sigmas === undefined || (
+  value.sigmas.length === value.steps + 1 && value.sigmas.at(-1) === 0 &&
+  value.sigmas.slice(1).every((sigma, index) => sigma < (value.sigmas?.[index] ?? 0))
+), "Custom sigmas must decrease to zero and match the step count");
 const model = z.object({
   name: z.string().min(1),
   quantization: z.string().min(1),
@@ -36,9 +40,14 @@ const model = z.object({
   sampling,
 }).strict();
 const dimension = positiveInteger.min(64).max(1024).multipleOf(64);
+const modelSchema = z.discriminatedUnion("kind", [
+  model.extend({ kind: z.literal("split"), encoder: weights, decoder: weights }),
+  model.extend({ kind: z.literal("checkpoint") }),
+]);
 
-export const settingsSchema = z.object({
-  version: z.literal("2026-12-06"),
+const settingsVersion = "2026-12-07";
+const settingsFields = z.object({
+  version: z.literal(settingsVersion),
   changelog: z.array(z.object({ version: dateSchema, change: z.string().min(1) }).strict()).min(1).max(5),
   batch: z.object({
     default_count: positiveInteger,
@@ -53,6 +62,11 @@ export const settingsSchema = z.object({
     file: z.string().regex(/^prompts\/[a-z][a-z0-9-]*\.txt$/),
     treatment: z.enum(["illustration", "policy-satire"]),
   }).strict()),
+  headline_trial: z.object({
+    catalog: z.string().regex(/^prompts\/[a-z][a-z0-9-]*\.json$/),
+    default_images: positiveInteger,
+    max_images: positiveInteger.max(10),
+  }).strict(),
   limits: z.object({
     width: dimension,
     height: dimension,
@@ -61,7 +75,6 @@ export const settingsSchema = z.object({
     image_ms: positiveInteger,
     shutdown_ms: positiveInteger,
     poll_ms: positiveInteger,
-    reserve_bytes: positiveInteger,
   }).strict(),
   report: z.object({
     measure_rem: positiveInteger,
@@ -76,26 +89,64 @@ export const settingsSchema = z.object({
   }).strict(),
   runtime: z.object({
     revision,
+    log_level: z.enum(["info", "verbose", "debug"]),
     binaries: z.record(z.enum(["win32-x64", "linux-x64"]), filePin.extend({ archive: assetDownload.optional() })),
   }).strict(),
-  models: z.object({ A1: model.extend({ encoder: weights, decoder: weights }), A3: model }).strict(),
-}).strict().refine(value => (
+  models: z.record(modelIdSchema, modelSchema),
+}).strict();
+const legacySettings = settingsFields.omit({ headline_trial: true, models: true, limits: true, runtime: true }).extend({
+  version: z.literal("2026-12-06"),
+  limits: settingsFields.shape.limits.extend({ reserve_bytes: positiveInteger }),
+  runtime: settingsFields.shape.runtime.omit({ log_level: true }),
+  models: z.object({
+    A1: model.extend({ encoder: weights, decoder: weights }),
+    A3: model,
+  }).strict(),
+}).strict().refine(value => value.changelog[0]?.version === value.version);
+
+const currentSettings = settingsFields.refine(value => (
   value.changelog[0]?.version === value.version &&
   value.batch.default_count <= value.batch.max_count &&
   value.prompts[value.default_prompt]?.treatment === "illustration" &&
-  value.models.A1.base_url !== value.models.A3.base_url &&
+  value.headline_trial.default_images <= value.headline_trial.max_images &&
+  Object.keys(value.models).length >= 2 &&
+  new Set(Object.values(value.models).map(profile => profile.base_url)).size === Object.keys(value.models).length &&
   value.limits.poll_ms < Math.min(value.limits.startup_ms, value.limits.image_ms) &&
   Object.keys(value.runtime.binaries).length > 0
 ), "Inconsistent pilot settings");
 
+export const settingsSchema = z.preprocess(raw => {
+  const legacy = legacySettings.safeParse(raw);
+  if (!legacy.success) return raw;
+  const { data } = legacy;
+  const { reserve_bytes: _removed, ...limits } = data.limits;
+  return {
+    ...data,
+    version: settingsVersion,
+    changelog: [{ version: settingsVersion, change: "Read legacy model profiles without reserving memory." }, ...data.changelog].slice(0, 5),
+    headline_trial: { catalog: "prompts/headlines.json", default_images: 1, max_images: 5 },
+    limits,
+    runtime: { ...data.runtime, log_level: "info" },
+    models: {
+      "flux-klein": { ...data.models.A1, kind: "split" },
+      "animagine-xl": { ...data.models.A3, kind: "checkpoint" },
+    },
+  };
+}, currentSettings);
+
 export type Settings = z.infer<typeof settingsSchema>;
-export type ModelProfile = Settings["models"][keyof Settings["models"]];
+export type ModelProfile = z.infer<typeof modelSchema>;
+export function getModel(settings: Settings, id: string): ModelProfile {
+  const profile = Object.hasOwn(settings.models, id) ? settings.models[id] : undefined;
+  if (!profile) throw new IllustratorError(`Unknown configured model: ${id}.`);
+  return profile;
+}
 export type PromptProfile = Readonly<{
   template: string;
   sha256: string;
   treatment: "illustration" | "policy-satire";
 }>;
-export type LoadedSettings = Settings & { readonly templates: ReadonlyMap<string, PromptProfile> };
+export type LoadedSettings = Settings & { readonly templates: ReadonlyMap<string, PromptProfile>; readonly configRoot: string };
 
 export function parsePromptTemplate(
   text: string, treatment: PromptProfile["treatment"], maxBytes: number,
@@ -104,11 +155,22 @@ export function parsePromptTemplate(
   const allowed = treatment === "illustration" ? new Set(["title", "excerpt"]) : new Set(["scene"]);
   const slots = [...template.matchAll(/\{\{([a-z]+)\}\}/g)].map(match => match[1] ?? "");
   const prose = template.replace(/\{\{[a-z]+\}\}/g, "");
-  if (!template || Buffer.byteLength(template) > maxBytes || /[{}<>]|\p{Cc}/u.test(prose) ||
+  if (!template || Buffer.byteLength(template) > maxBytes || /[{}<>]|\p{Cc}|\p{Cf}/u.test(prose) ||
       slots.length === 0 || new Set(slots).size !== slots.length || slots.some(slot => !allowed.has(slot))) {
     throw new IllustratorError("Prompt template must be one line of plain text using the allowed placeholders once each.");
   }
+
   return { template, treatment, sha256: sha256(text) };
+}
+
+export async function readHeadlineCatalog(settings: LoadedSettings): Promise<unknown> {
+  try {
+    const catalog = Bun.file(join(settings.configRoot, settings.headline_trial.catalog));
+    if (catalog.size > settings.batch.max_digest_bytes) throw new IllustratorError("Headline prompt catalog is oversized.");
+    return await catalog.json() as unknown;
+  } catch (error) {
+    throw new IllustratorError("Cannot read the configured headline prompt catalog.", { cause: error });
+  }
 }
 
 export async function loadSettings(root = settingsRoot): Promise<LoadedSettings> {
@@ -131,5 +193,5 @@ export async function loadSettings(root = settingsRoot): Promise<LoadedSettings>
       throw new IllustratorError(`Cannot use prompt profile ${id}; check its file and placeholders.`, { cause: error });
     }
   }
-  return { ...loaded.data, templates };
+  return { ...loaded.data, templates, configRoot: root };
 }

@@ -32,5 +32,5 @@ export async function loadCouncilCell(root: string, env: NodeJS.ProcessEnv) {
   const { hosts } = await loadCouncilTenants({ root, configRoot, roster, names: [judge.tenant] });
   requireSelectedWidth(judge, hosts[0]);
   await verifyCouncilModel(root, configRoot, roster, judge);
-  return { cell, judge, selection, anchorDate: selection.anchor_date, worker: hosts[0]!.worker, budgetMs: roster.shardSeconds * 1_000 };
+  return { cell, judge, selection, worker: hosts[0]!.worker, budgetMs: roster.shardSeconds * 1_000 };
 }

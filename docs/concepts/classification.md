@@ -1,6 +1,6 @@
 # Classification
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-07
 
 Every label this project puts on an article: what the word means, who decided
 it, and whether a reader ever sees it.
@@ -139,9 +139,10 @@ reason and uses the existing phrase tagger for the work run. Invalid
 configuration, missing assets, bad digests, or malformed source entries fail
 with a named validation error instead of looking like an empty classification.
 
-The configured similarity floors and ambiguity margins are provisional estimates
-from a small local comparison, not measured accuracy. Keep them independent per
-group and treat them as tunable policy, not as claims about classifier quality.
+The similarity floors and ambiguity margins are tunable policy, not measured
+accuracy. The initial settings came from a small local comparison. The lens
+floor applies to all semantic lens tags, so raising it can also drop valid
+tags. It does not change desk assignment or the phrase fallback.
 The consumer stores no target vectors, article vectors, scores or comparison
 matrices. Vectors exist only in the consuming process. New day-metrics records
 omit the retired `label_similarity` diagnostic; the optional field remains in

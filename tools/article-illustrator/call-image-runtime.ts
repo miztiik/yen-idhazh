@@ -5,9 +5,10 @@ import { request } from "node:http";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
-import { IllustratorError } from "./declare-batch";
-import type { ModelId, RenderedImage, SamplingWindow, StoryTask } from "./declare-batch";
+import { IllustratorError, noGeneration } from "./declare-batch";
+import type { GenerationEvidence, ModelId, RenderedImage, StoryTask, WorkerEvidence } from "./declare-batch";
 import type { ModelProfile, Settings } from "./load-settings";
+import { observeResidentMemory, runtimeExit, useProgress, watchNativeOutput } from "./observe-runtime";
 import { validateImage } from "./validate-image";
 
 export const imageJobId = z.string().regex(/^job_[0-9a-f]{1,16}_[0-9a-f]{8,16}$/);
@@ -19,7 +20,12 @@ const jobStatus = z.object({
   status: z.enum(["queued", "generating", "completed", "failed", "cancelled"]),
   started: timestamp,
   completed: timestamp,
-  progress: z.object({ stage: z.string(), pass: z.number().int() }).optional(),
+  progress: z.object({
+    stage: z.string(), pass: z.number().int(),
+    completed: z.number().int().nonnegative().safe().nullish(),
+    total: z.number().int().nonnegative().safe().nullish(),
+    stage_elapsed_ms: z.number().finite().nonnegative().optional(),
+  }).optional(),
   result: z.object({
     output_format: z.literal("png"),
     images: z.array(z.object({ b64_json: z.string() })).length(1),
@@ -75,13 +81,15 @@ function requestJson(
   });
 }
 
-export type Generation = {
+export type Generation = GenerationEvidence & {
   image: RenderedImage;
-  started: number | null;
-  ended: number | null;
-  sampling: SamplingWindow | null;
 };
 export class InvalidImageError extends Error {}
+export class GenerationError extends Error {
+  constructor(readonly evidence: GenerationEvidence, readonly accepted: boolean, cause: unknown) {
+    super("The native image request did not return a verified image.", { cause });
+  }
+}
 export type ImageWorker = {
   generate(task: StoryTask, signal: AbortSignal): Promise<Generation>;
   close(): Promise<void>;
@@ -103,6 +111,7 @@ export function createImageRequest(task: StoryTask, profile: ModelProfile, limit
       scheduler: profile.sampling.scheduler,
       sample_method: profile.sampling.method,
       sample_steps: profile.sampling.steps,
+      ...(profile.sampling.sigmas ? { custom_sigmas: profile.sampling.sigmas } : {}),
       guidance: { txt_cfg: profile.sampling.cfg },
     },
   };
@@ -115,8 +124,9 @@ async function waitForExit(child: { exited: Promise<number> }, ms: number) {
 export async function startImageWorker(options: {
   id: ModelId; server: string; args: readonly string[]; profile: ModelProfile;
   limits: Settings["limits"]; threads: number; runDir: string; signal: AbortSignal;
+  logLevel: Settings["runtime"]["log_level"]; evidence: WorkerEvidence;
 }): Promise<ImageWorker> {
-  const { id, server, args, profile, limits, threads, runDir, signal } = options;
+  const { id, server, args, profile, limits, threads, runDir, signal, logLevel, evidence } = options;
   const origin = profile.base_url;
   const keyFile = join(runDir, `${id}.key`);
   const key = randomBytes(32).toString("hex");
@@ -125,15 +135,28 @@ export async function startImageWorker(options: {
   try {
     const port = new URL(origin).port;
     const { SystemRoot, TEMP, TMP, TMPDIR } = process.env;
+    const launch = performance.now();
     const child = Bun.spawn([
       server, "--listen-ip", "127.0.0.1", "--listen-port", port, "--autodl", "off",
-      "--api-key-file", keyFile, "--threads", String(threads), ...args,
+      "--api-key-file", keyFile, "--threads", String(threads), "--log-level", logLevel, ...args,
     ], {
       cwd: dirname(server), env: { SystemRoot, TEMP, TMP, TMPDIR, LD_LIBRARY_PATH: dirname(server) },
-      stdin: "ignore", stdout: "ignore", stderr: "ignore",
+      stdin: "ignore", stdout: "pipe", stderr: "pipe",
     });
+    const output = Promise.allSettled([
+      watchNativeOutput(child.stdout, evidence),
+      watchNativeOutput(child.stderr, evidence),
+    ]);
+    let peakAvailable = true;
+    const observePeak = async () => {
+      if (peakAvailable) {
+        await observeResidentMemory(child.pid, evidence).catch(() => { peakAvailable = false; });
+      }
+    };
     close = async () => {
-      if (child.exitCode === null) {
+      await observePeak();
+      const expected = child.exitCode === null && child.signalCode === null;
+      if (expected) {
         child.kill();
         if (!await waitForExit(child, limits.shutdown_ms)) {
           child.kill("SIGKILL");
@@ -142,12 +165,18 @@ export async function startImageWorker(options: {
           }
         }
       }
+      evidence.exit = runtimeExit(child.exitCode, child.signalCode, expected);
       await unlink(keyFile);
+      if ((await output).some(stream => stream.status === "rejected")) {
+        throw new IllustratorError(`Native diagnostic stream failed for ${id}.`);
+      }
     };
     const startup = AbortSignal.any([signal, AbortSignal.timeout(limits.startup_ms)]);
     for (;;) {
       startup.throwIfAborted();
-      if (child.exitCode !== null) throw new IllustratorError(`Image worker ${id} exited during startup.`);
+      if (child.exitCode !== null || child.signalCode !== null) {
+        throw new IllustratorError(`Image worker ${id} exited during startup.`);
+      }
       try {
         await requestJson(origin, "/v1/models", startup, envelopeBytes);
         throw new IllustratorError(`Image worker ${id} did not require authentication.`);
@@ -158,6 +187,8 @@ export async function startImageWorker(options: {
           if (!readySchema.safeParse(authenticated).success || child.exitCode !== null) {
             throw new IllustratorError(`Image worker ${id} did not confirm its configured model.`);
           }
+          evidence.readyMs = Math.round(performance.now() - launch);
+          await observePeak();
           break;
         }
         await sleep(limits.poll_ms, undefined, { signal: startup });
@@ -167,25 +198,31 @@ export async function startImageWorker(options: {
       close,
       async generate(task, jobSignal) {
         const maxBytes = envelopeBytes + 4 * Math.ceil(limits.max_png_bytes / 3);
-        const accepted = jobAck.parse(await requestJson(
-          origin, "/sdcpp/v1/img_gen", jobSignal, envelopeBytes, key, createImageRequest(task, profile, limits),
-        ));
-        const route = `/sdcpp/v1/jobs/${accepted.id}`;
+        const request = createImageRequest(task, profile, limits);
+        const submittedAt = performance.now();
+        const observed = { ...noGeneration };
+        let route: string | undefined;
         let pass: number | undefined;
-        let sampling: SamplingWindow | null = null;
         try {
+          const accepted = jobAck.parse(await requestJson(
+            origin, "/sdcpp/v1/img_gen", jobSignal, envelopeBytes, key, request,
+          ));
+          route = `/sdcpp/v1/jobs/${accepted.id}`;
           for (;;) {
             const sent = observedNow();
             const status = jobStatus.parse(await requestJson(origin, route, jobSignal, maxBytes, key));
             const received = observedNow();
             if (status.id !== accepted.id) throw new IllustratorError("The worker returned a different image job.");
+            observed.started = status.started;
+            observed.ended = status.completed;
+            if (status.progress) useProgress(observed, status.progress);
+            await observePeak();
             if (status.status === "completed") {
               const encoded = status.result?.images[0]?.b64_json;
               try {
                 if (!encoded) throw new IllustratorError("Completed image job did not return a PNG.");
-                return {
-                  image: validateImage(encoded, limits), started: status.started, ended: status.completed, sampling,
-                };
+                const image = validateImage(encoded, limits);
+                return { ...observed, elapsedMs: Math.round(performance.now() - submittedAt), image };
               } catch (error) {
                 throw new InvalidImageError("Cannot validate worker PNG.", { cause: error });
               }
@@ -194,16 +231,19 @@ export async function startImageWorker(options: {
               throw new IllustratorError("The local image job ended without an image.");
             }
             if (status.status === "generating" && status.progress?.stage === "sampling") {
-              sampling = sampling && pass === status.progress.pass
-                ? { first: sampling.first, last: sent } : { first: received, last: received };
+              observed.sampling = observed.sampling && pass === status.progress.pass
+                ? { first: observed.sampling.first, last: sent } : { first: received, last: received };
               pass = status.progress.pass;
             }
             await sleep(limits.poll_ms, undefined, { signal: jobSignal });
           }
         } catch (error) {
-          await requestJson(origin, `${route}/cancel`, AbortSignal.timeout(limits.shutdown_ms), envelopeBytes, key, {})
-            .catch(() => child.kill());
-          throw error;
+          observed.elapsedMs = Math.round(performance.now() - submittedAt);
+          if (route) {
+            await requestJson(origin, `${route}/cancel`, AbortSignal.timeout(limits.shutdown_ms), envelopeBytes, key, {})
+              .catch(() => child.kill());
+          }
+          throw new GenerationError(observed, route !== undefined, error);
         }
       },
     };

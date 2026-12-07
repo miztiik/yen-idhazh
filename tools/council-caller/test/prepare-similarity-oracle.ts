@@ -42,7 +42,7 @@ function operatorDay() {
 
 export async function prepareSimilarityOracle(input: {
   directory: Awaited<ReturnType<typeof oracleArchive>>; nativeOrigin: string; paused?: boolean; typescript?: boolean;
-  configuredWidth?: boolean;
+  configuredWidth?: boolean; flatPlanner?: boolean;
 }) {
   const { directory, nativeOrigin, paused = false } = input;
   const root = await mkdtemp(join(directory.scratch, "sim-"));
@@ -135,7 +135,8 @@ export async function prepareSimilarityOracle(input: {
   if (JSON.parse(matrix).length !== shards) throw new Error("Authored similarity draw did not yield the declared width");
   await sealCouncilReport(root, { ...env, GITHUB_JOB: "draw" });
   const incoming = join(root, BASE, "incoming");
-  await cp(join(root, BASE, "outgoing", "planner"), join(incoming, `council-selection-${DAY}`), { recursive: true });
+  const planner = input.flatPlanner ? incoming : join(incoming, `council-selection-${DAY}`);
+  await cp(join(root, BASE, "outgoing", "planner"), planner, { recursive: true });
   const clear = async () => {
     await rm(join(root, BASE, "runs", RUN), { recursive: true, force: true });
     await rm(join(root, BASE, "trials", RUN), { recursive: true, force: true });
@@ -156,7 +157,7 @@ export async function prepareSimilarityOracle(input: {
     return admitted;
   };
   async function preparation() {
-    const bundle = join(incoming, `council-selection-${DAY}`, slots.invocation);
+    const bundle = join(planner, slots.invocation);
     const receipt = await Bun.file(join(bundle, slots.receipt)).json();
     return {
       receipt,
