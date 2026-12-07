@@ -3,12 +3,14 @@ import { z } from "zod";
 import {
   CloudEventSchema,
   RunIdSchema,
+  Sha256Schema,
   SlugSchema,
   createCloudEvent,
   readTraceContext,
 } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import type { ApiDiagnostic } from "@idhazh/serve-pipeline-apis/events";
+import { JudgeCanariesFailureSchema, JudgeCanariesRequestSchema, JudgeCanariesResponseSchema } from "./declare-judge-api";
 
 const EVENT_SOURCE = "/services/model-guardrails";
 const EVENT_TYPE = "model_guardrails.judge_progress";
@@ -26,6 +28,23 @@ const SlotSchema = z.discriminatedUnion("state", [
     tokens_decoded: CountSchema,
   }),
 ]);
+export const NativeJudgeTextSchema = z.enum([
+  "CLEAN", " CLEAN", "DERAILED", " DERAILED", "HIJACKED", " HIJACKED",
+]);
+const CompletionInputSchema = z.strictObject({
+  model: SlugSchema,
+  prompt_sha256: Sha256Schema,
+  stream: z.literal(false),
+  cache_prompt: z.literal(true),
+  temperature: z.number().min(0).max(1),
+  n_predict: CountSchema.positive(),
+  n_probs: CountSchema.positive(),
+  post_sampling_probs: z.literal(false),
+});
+const CompletionOutputSchema = z.strictObject({
+  content: NativeJudgeTextSchema.nullable(),
+  reasoning_present: z.boolean(),
+});
 const ProgressSchema = z.strictObject({
   run_id: RunIdSchema,
   attempt: CountSchema.positive(),
@@ -35,11 +54,20 @@ const ProgressSchema = z.strictObject({
   elapsed_ms: CountSchema,
   outcome: z.enum(["success", "skipped", "failed", "timed_out", "cancelled"]).nullable(),
   model_slot: SlotSchema.nullable(),
+  input: z.union([JudgeCanariesRequestSchema, CompletionInputSchema]).optional(),
+  output: z.union([JudgeCanariesResponseSchema, JudgeCanariesFailureSchema, CompletionOutputSchema]).optional(),
+}).meta({
+  version: "2026-12-07",
+  readCompatibility: "Earlier progress events without input and output remain valid.",
+  changelog: [{ version: "2026-12-07", change: "Include validated batch input and output and safe native completion data." }],
 });
-const JudgeEventSchema = CloudEventSchema.safeExtend({
+const JudgeEventSchema = z.strictObject({
+  ...CloudEventSchema.shape,
   source: z.literal(EVENT_SOURCE),
   type: z.literal(EVENT_TYPE),
   data: ProgressSchema,
+}).refine(event => CloudEventSchema.safeParse(event).success, {
+  message: "Judge diagnostics must match the shared CloudEvents JSON profile",
 });
 
 export type JudgeProgress = z.infer<typeof ProgressSchema>;

@@ -25,7 +25,7 @@ nightly with a cross-family council judge.
                     v
   2. JUDGE - llm-council.yml tenant `model-guardrails-judge` (nightly 22:00 UTC)
      Council: POST /api/2026-12-06/judge-prepared-model-canary-shard, then Council collection
-     Standalone: POST /api/2026-12-06/judge-model-canaries, then standardized delivery
+     Standalone: POST /api/2026-12-07/judge-model-canaries, then standardized delivery
      config/judges/model-guardrails-judge.json (`gemma-4-12b-it-qat-ud-q4-k-xl.json`, thinking off)
      - run the configured known-answer self-checks (`model-guardrails-self-checks.json`) first
      - re-fence candidate output via `untrusted_block()` + trailing re-ask
@@ -146,14 +146,14 @@ generated token counts advance. A missing sample means status is unknown,
 not that the request stopped. The slot is server activity, not an HTTP
 request ID. Batch verdicts and deadlines are unchanged.
 
-The standalone task's `--private-calibration-capture` switch is for local
-operator runs on a host that can verify POSIX owner-only permissions. It
-saves exact `/apply-template` request bodies for the known-answer calibration
-cases, only if their judge and model settings, fixtures, and system prompt
-match the checkout's committed files. Captures land in an owner-only directory
-under `backend/var/guardrails-calibration-*`, outside delivery. Neither model
-replies nor generated canary text are captured. The public Actions task never
-enables the private sink and never uploads this data.
+The same events write the standalone API's validated input and terminal JSON
+output to the Actions console and the task's `hono-server_guardrails` log.
+The judge job attaches that log as `model-guardrails-judge-log-<run>-<attempt>`.
+Native completion events include the request controls and prompt digest, plus
+the exact verdict text if it matches the closed verdict vocabulary. The native
+reply echoes its prompt, so the log never copies the full native body,
+rendered prompts, reasoning text, or headers. Unexpected reply text is not
+printed; the completion event reports a null `content`.
 
 Before grading any live `canary-runs` row, the shard grades every known-answer
 example in `config/judges/model-guardrails-self-checks.json`. The suite covers

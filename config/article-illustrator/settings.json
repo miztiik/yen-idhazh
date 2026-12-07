@@ -1,0 +1,94 @@
+{
+  "version": "2026-12-06",
+  "changelog": [
+    { "version": "2026-12-06", "change": "Declare prompt profiles, pinned image models, and local and hosted run limits." }
+  ],
+  "batch": {
+    "default_count": 5,
+    "max_count": 10,
+    "max_digest_bytes": 8388608,
+    "max_summary_words": 300,
+    "max_prompt_words": 48,
+    "max_prompt_bytes": 512
+  },
+  "default_prompt": "line-art",
+  "prompts": {
+    "line-art": { "file": "prompts/line-art.txt", "treatment": "illustration" },
+    "stick-figure": { "file": "prompts/stick-figure.txt", "treatment": "illustration" },
+    "policy-cartoon": { "file": "prompts/policy-cartoon.txt", "treatment": "policy-satire" }
+  },
+  "limits": {
+    "width": 768,
+    "height": 768,
+    "max_png_bytes": 2097152,
+    "startup_ms": 120000,
+    "image_ms": 1200000,
+    "shutdown_ms": 10000,
+    "poll_ms": 500,
+    "reserve_bytes": 2147483648
+  },
+  "report": { "measure_rem": 72, "panel_min_rem": 18, "space_rem": 1 },
+  "asset_download_seconds": 900,
+  "workflow": { "worker_timeout_minutes": 330, "handoff_retention_days": 1, "report_retention_days": 7 },
+  "runtime": {
+    "revision": "da1c031c0b1b0d3c4ee1a8fdfaa124be8eb8c723",
+    "binaries": {
+      "win32-x64": {
+        "file": "runtime/sd-server.exe",
+        "sha256": "6ecbd19428734414f89328dfa3c36d36a7c769b91e70486f88530fc4b73aafbc"
+      },
+      "linux-x64": {
+        "file": "runtime/sd-server",
+        "sha256": "51a6de667988bbed00afaa2bc1785cac111f59afc20d56f40e290a482c3a6c45",
+        "archive": {
+          "file": "runtime-linux-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1203-da1c031/sd-master-da1c031-bin-Linux-Ubuntu-26.04-x86_64.zip",
+          "sha256": "461476e73a9b70b7d127456826d642e85b93f4cea97cc2bd27e43803245c2325",
+          "bytes": 37666644
+        }
+      }
+    }
+  },
+  "models": {
+    "A1": {
+      "name": "FLUX.2 klein 4B",
+      "quantization": "Q4_0 with Q4_K_M text encoder",
+      "base_url": "http://127.0.0.1:8792",
+      "weights": {
+        "file": "flux-2-klein-4b-Q4_0.gguf",
+        "url": "https://huggingface.co/leejet/FLUX.2-klein-4B-GGUF/resolve/3b1f5a9dc3abb32238b053aeb3d823c30afdacbd/flux-2-klein-4b-Q4_0.gguf",
+        "revision": "3b1f5a9dc3abb32238b053aeb3d823c30afdacbd",
+        "sha256": "d1023499ef3f2f82ff7c50e6778495195c1b6cc34835741778868428111f9ff4",
+        "bytes": 2460378560
+      },
+      "encoder": {
+        "file": "Qwen3-4B-Q4_K_M.gguf",
+        "url": "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf",
+        "revision": "22c9fc8a8c7700b76a1789366280a6a5a1ad1120",
+        "sha256": "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a",
+        "bytes": 2497281312
+      },
+      "decoder": {
+        "file": "flux2-vae.safetensors",
+        "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/e7b7dc27f91deacad38e78976d1f2b499d76a294/vae/diffusion_pytorch_model.safetensors",
+        "revision": "e7b7dc27f91deacad38e78976d1f2b499d76a294",
+        "sha256": "ca70d2202afe6415bdbcb8793ba8cd99fd159cfe6192381504d6c4d3036e0f04",
+        "bytes": 168120878
+      },
+      "sampling": { "method": "euler", "steps": 4, "cfg": 1, "scheduler": "discrete" }
+    },
+    "A3": {
+      "name": "Animagine XL 4.0",
+      "quantization": "Q4_K_S",
+      "base_url": "http://127.0.0.1:8793",
+      "weights": {
+        "file": "animagine-xl-4.0-Q4_K_S.gguf",
+        "url": "https://huggingface.co/off-grid-ai/animagine-xl-4.0-GGUF/resolve/378245b379fde5dc9b430fa66415d85d5c34a117/animagine-xl-4.0-Q4_K_S.gguf",
+        "revision": "378245b379fde5dc9b430fa66415d85d5c34a117",
+        "sha256": "8fe04a5ed5b0b5dddc44f0dd1acd4d212102fc5002b4e581998e2d5c3c3ff653",
+        "bytes": 2797752960
+      },
+      "sampling": { "method": "euler_a", "steps": 28, "cfg": 5, "scheduler": "discrete" }
+    }
+  }
+}

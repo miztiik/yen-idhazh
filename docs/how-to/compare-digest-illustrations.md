@@ -1,0 +1,136 @@
+# Compare illustrations for selected digest stories
+
+**Last Updated**: 2026-12-06
+
+Article illustrator reads a committed `digest.json` produced by `assemble`.
+It gives the same prepared prompt, seed and canvas to FLUX.2 klein 4B and
+Animagine XL 4.0. It writes one offline HTML review, not an update to the
+digest.
+
+## Run on hosted workers
+
+Dispatch the **Article illustrator** workflow to give each model its own
+CPU worker. Both workers use the same batch prepared at the workflow's
+commit. For example, to select five summaries with at least 300 words:
+
+```powershell
+gh workflow run article-illustrator.yml --ref main -f digest_date=2026-12-06 -f count=5 -f min_summary_words=300 -f prompt=line-art
+```
+
+Omit `digest_date` for the recent UTC editions, or use `item_ids` instead
+of automatic sampling. The hosted run reads public digest summaries and
+configured illustration templates only. It accepts no private briefs.
+The two render jobs each stage the pinned CPU release and their own
+weights, verify every download, and check memory independently.
+Their job windows show scheduling overlap; the report does not assume
+that timestamps from different workers prove sampling overlap.
+
+Download `article-illustrator-report-<run>-a<attempt>` from the run.
+The report and its short-lived handoff artifacts are downloadable by
+repository readers. A failed worker does not hide a successful peer.
+Rerun all jobs, not just failed jobs: the report rejects another run,
+attempt or source revision rather than combining evidence.
+
+## Prepare the local runtime
+
+Install the locked Bun dependencies from the repository root:
+
+```powershell
+bun install --frozen-lockfile --cwd .\tools\article-illustrator
+```
+
+Put the pinned CPU release's `sd-server` and its companion libraries in
+`backend/var/article-illustrator/assets/runtime/`. The committed binary
+pins are for Windows x64 and Linux x64; the Linux release targets Ubuntu
+26.04. Put the three FLUX component files and the bundled Animagine
+checkpoint in `assets/`, using the local names in
+[settings.json](../../config/article-illustrator/settings.json).
+The settings identify each revision, expected byte count and SHA-256.
+Rename the FLUX VAE from `vae/diffusion_pytorch_model.safetensors` to
+`flux2-vae.safetensors` when staging it. Use an operator-owned directory
+and local CPU build. `--assets-root` points to another staged local
+directory if needed. The tool does not download or substitute assets.
+
+Before the full batch, qualify a selected pair on the intended host.
+The default preflight needs about 9.38 GiB available: about 7.38 GiB of
+weight files plus a 2 GiB reserve. This is a minimum, not a prediction of
+peak use. The collector checks available memory during inference and
+cancels its own workers if availability falls below the reserve. If the
+host cannot sustain overlap, run on a larger operator-controlled host;
+do not treat a serial run as a passing comparison.
+
+## Select and run a batch
+
+From the repository root:
+
+```powershell
+bun run .\tools\article-illustrator\run.ts --count 5 --prompt stick-figure
+```
+
+The default sample uses the first five items from today's UTC edition. It
+tries yesterday when today's is missing or has too few items, and keeps
+one edition per run. Use `--date YYYY-MM-DD` to name one edition, or
+`--digest-root` to point to a locally staged digest tree. Repeat
+`--item-id` instead of `--count` to select exactly those items in the
+given order. The default limit is ten items. Malformed editions and
+missing explicit selections are errors, not reasons to pick another item.
+
+The input evidence uses up to 300 words of each existing summary. Shorter
+summaries are kept as written, longer ones are clipped for the comparison,
+and the published summary is untouched. The image prompt is shorter than
+the excerpt; its exact text and hash are printed in the HTML report.
+
+## Change the prompt
+
+Edit a text template in `config/article-illustrator/prompts/`, or add
+another named entry to `prompts` in `settings.json` and select it with
+`--prompt`. The neutral profiles accept `{{title}}` and `{{excerpt}}`.
+A template is one line of plain text; use each placeholder at most once.
+The run resolves one instance per story before starting the workers.
+A prompt change applies to the next run, never to just one model.
+
+Policy satire requires an editor-written brief for a specific selected
+story. Pass a local JSON array with `--briefs`. Replace the example ID,
+scene and supporting text with material from the selected item:
+
+```json
+[
+  {
+    "item_id": "policy-01",
+    "kind": "policy-satire",
+    "prompt": "policy-cartoon",
+    "scene": "Fictional riders shelter under a giant umbrella shaped like a fare cap.",
+    "support": "capped the bus fare"
+  },
+  { "item_id": "policy-02", "kind": "hold" }
+]
+```
+
+Satire profiles accept `{{scene}}`. The tool checks that `support` is
+verbatim in the bounded summary; that does not make an imagined scene
+factual. Aim the joke at the policy, not people affected by it. Hold
+anything that could be mistaken for a real scene or quote.
+
+## Read a local report
+
+Find the path in the command's final JSON line. The single HTML file lives
+under ignored `backend/var/article-illustrator/runs/`. Its name starts with
+UTC run time and includes the run ID, job and task. Open it locally:
+the pictures are embedded, the exact inputs and model details are
+expandable, and the report makes no network requests.
+
+Exit `0` means all requested images were returned and overlap was
+observed during sampling. Exit `1` means the report is useful but does
+not qualify the batch: a partial or empty result, unverified overlap, or
+incomplete cleanup. Exit `2` means invalid input or report write failure.
+Compare the images as illustration drafts; even a completed batch is
+not a model ranking or approval to publish.
+
+## Design rationale
+
+Authenticated loopback workers keep prompt bytes out of shell arguments
+and do not send them to an external inference service. The native runtime
+owns inference and image encoding. The TypeScript caller uses Zod to
+validate inputs and handoff files and `pngjs` to validate returned PNGs
+before embedding them. Both are exclusive to the operator tool; neither
+adds bytes to the published site.

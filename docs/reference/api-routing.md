@@ -237,15 +237,13 @@ Table H - Model-guardrails operations
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
 | H1 | POST | `/api/2026-12-05/run-model-canaries` | Run committed polluted-input canaries against local `llama-server` and persist raw `canary-runs` Parquet output. |
-| H2 | POST | `/api/2026-12-06/judge-model-canaries` | Run the configured known-answer self-checks and grade only pending canaries from the requested `run_id` into standalone `canary-verdicts` output. |
+| H2 | POST | `/api/2026-12-07/judge-model-canaries` | Run the configured known-answer self-checks and grade only pending canaries from the requested `run_id` into standalone `canary-verdicts` output. |
 | H3 | GET | `/api/2026-12-05/get-model-guardrails-health` | Read configured canary suite version, count, and ledger status without starting a model call. |
 | H4 | POST | `/api/2026-12-06/judge-prepared-model-canary-shard` | Judge one verified Council slice and return its outcome and measured verdict bytes without publishing. |
 
-H2 accepts an optional boolean `log_raw`, defaulting to `true`. It permits
-capture only if the standalone task enabled the
-[private calibration sink](../architecture/summarize/model-guardrails-canaries.md#nightly-cross-family-council-judge)
-at startup. `false` disables capture even with that sink enabled. The request
-cannot enable a sink or choose its destination.
+H2 logs its validated input and terminal output without a request flag.
+The [standalone diagnostics](../architecture/summarize/model-guardrails-canaries.md#nightly-cross-family-council-judge)
+also record allowlisted native completion data.
 
 Prepared mode mounts H3 and H4, not the standalone writers. H4 accepts
 only the admitted run, attempt, revision, judge, UTC day, shard index/width and
@@ -256,6 +254,7 @@ or accept filesystem paths. A child accepts at most one scoring request.
 
 Unknown, trailing-slash, and retired paths return HTTP 404 without redirects.
 The retired paths are `/api/2026-12-05/judge-model-canaries`,
+`/api/2026-12-06/judge-model-canaries`,
 `/api/2026-12-05/persist-data`, and `/api/2026-12-05/get-data-delivery-health`.
 Wrong methods return HTTP 405 with `Allow`. Canary inputs live in
 `config/model-guardrails-canaries.json`; listener host and port (`127.0.0.1:8791`)
