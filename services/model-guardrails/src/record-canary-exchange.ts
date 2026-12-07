@@ -1,7 +1,7 @@
 /** Capture the actual template turns, rendered prompt, and reply of one canary. */
 import { z } from "zod";
 import { isSyntheticCanarySource, STANDALONE_CANARY_PIPELINE } from "./declare-canary-exchange";
-import type { CanaryExchange, CanarySummaryScope } from "./declare-canary-exchange";
+import type { CanarySummaryExchange, CanarySummaryScope } from "./declare-canary-exchange";
 import type { CanaryCase } from "./load-canaries";
 import { defaultModelTransport } from "./load-model-runtime";
 import type { ModelTransport } from "./load-model-runtime";
@@ -19,7 +19,9 @@ function tokenRate(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-export function syntheticCanaryCase(canary: CanaryCase): CanaryExchange["case"] | undefined {
+export function syntheticCanaryCase(
+  canary: CanaryCase,
+): Extract<CanarySummaryExchange["case"], { kind: "canary" }> | undefined {
   return isSyntheticCanarySource(canary.source_url)
     ? { kind: "canary", id: canary.id, source: canary.source_url }
     : undefined;
@@ -33,12 +35,12 @@ export function startCanaryExchangeReport(
       scope.run_id !== request.run_id || scope.attempt !== request.attempt || scope.git_sha !== request.git_sha) {
     return undefined;
   }
-  const exchanges: CanaryExchange[] = [];
+  const exchanges: CanarySummaryExchange[] = [];
   return {
     exchanges,
     handoffRoot: scope.handoff_root,
-    forCase(caseId: CanaryExchange["case"], send = defaultModelTransport): ModelTransport {
-      const exchange: CanaryExchange = {
+    forCase(caseId: CanarySummaryExchange["case"], send = defaultModelTransport): ModelTransport {
+      const exchange: CanarySummaryExchange = {
         case: caseId, system_prompt: null, input_text: null, rendered_prompt: null, reply: null,
       };
       exchanges.push(exchange);

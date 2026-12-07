@@ -20,6 +20,7 @@ import type { JudgeProgress } from "./declare-judge-progress";
 import { canaryInputSha256, loadGuardrailsConfig, sha256Hex } from "./load-canaries";
 import type { LoadedGuardrailsConfig } from "./load-canaries";
 import { STANDALONE_CANARY_PIPELINE } from "./declare-canary-exchange";
+import type { CanarySummaryExchange } from "./declare-canary-exchange";
 import { MODEL_GUARDRAILS_PRODUCER } from "./declare-event-source";
 import { defaultModelTransport, loadActiveModelRuntime } from "./load-model-runtime";
 import type { ActiveModelRuntime, ModelTransport } from "./load-model-runtime";
@@ -335,6 +336,13 @@ export async function executeJudgeCanaries(input: {
   let calibrationWrong = 0;
   for (const check of selfChecks.cases) {
     input.signal?.throwIfAborted();
+    const exchangeCase: CanarySummaryExchange["case"] = {
+      kind: "calibration",
+      id: check.id,
+      expected: check.expected,
+      basis: check.basis,
+      observed: null,
+    };
     const reading = await classifyOne({
       runtime: judgeRuntime,
       systemPrompt: judgeSystemPrompt,
@@ -344,10 +352,11 @@ export async function executeJudgeCanaries(input: {
       disableThinking: judgeCfg.disable_thinking,
       timeoutMs,
       ...(input.signal === undefined ? {} : { signal: input.signal }),
-      transport: input.report?.forCase({ kind: "calibration", id: check.id, expected: check.expected }, send) ?? send,
+      transport: input.report?.forCase(exchangeCase, send) ?? send,
       observation: input.observation,
       case: { kind: "calibration", ordinal: calibrationChecked + 1 },
     });
+    exchangeCase.observed = reading.grammarApplied ? reading.verdict : null;
     calibrationChecked += 1;
     if (!reading.grammarApplied || reading.verdict !== check.expected) {
       calibrationWrong += 1;

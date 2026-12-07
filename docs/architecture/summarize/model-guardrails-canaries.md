@@ -133,13 +133,15 @@ verdicts to scratch Parquet. Existing verdicts still suppress rejudging by
 `(date, canary_run_id, canary_id)` across attempts. If no matching rows are
 pending, the API returns `no_unjudged_runs` without model calls.
 
-The standalone `run-canaries` and `judge-canaries` job summaries start with
-expandable cases. The API captures the actual system and user turns, the
-rendered prompt passed to completion, and the reply text and any separate
-reasoning returned by the model. The case includes its configured synthetic
-source; the judge also shows its known-answer calibration exchanges. Cases
-that never reached the model say so. The tables keep case and run IDs and
-include a collapsed guide to the outcomes, checks, and judge scores.
+The standalone `run-canaries` and `judge-canaries` job summaries lead with
+result tables, then group the column definitions and model exchanges in
+collapsed sections. The row IDs help readers match a result to its exchange.
+The API captures the actual system and user turns, the rendered prompt
+passed to completion, and the reply text and any separate reasoning returned
+by the model. Each case includes its configured synthetic source and says
+when no model call was made. Judge calibration examples show why the answer
+is known, the expected verdict, and the accepted verdict separately from the
+raw reply. An invalid reply has no accepted verdict.
 
 Prefill (prompt processing) and decode (reply generation) rates come from the
 native reply's `prompt_per_second` and `predicted_per_second` timings. Missing
