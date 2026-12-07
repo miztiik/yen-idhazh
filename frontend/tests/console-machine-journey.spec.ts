@@ -9,7 +9,7 @@ import { buildRows } from './support/ledger-lifecycle';
 
 const PANELS = [
 	'slower-machines',
-	'platform-mix', 'slower-on-same-work', 'closest-to-memory', 'memory-held',
+	'platform-mix', 'slower-on-same-work', 'memory-held', 'closest-to-memory',
 	'context-headroom', 'article-cost', 'prompt-reuse', 'read-against-written'
 ];
 const NATIVE = /\/state\/(?:compact|raw)\/(?:item-health|host-fingerprint|run-shards|task-performance)\//;
