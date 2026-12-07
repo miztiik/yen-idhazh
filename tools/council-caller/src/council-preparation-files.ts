@@ -1,6 +1,5 @@
 /** Identify and transport only the preparation receipt and bytes owned by a selected unit. */
-import { lstat, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { parse } from "csv-parse/sync";
 import { z } from "zod";
 import {
@@ -10,15 +9,13 @@ import type { CouncilCell, CouncilPreparationReceipt, CouncilSelection } from "@
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import {
   COUNCIL_DIRECTORY, councilDestination, councilShardSlots, measureBytes, PreparedWorkRefused,
-  readCouncilBytesWithProof, readCouncilFile,
+  readCouncilBytesWithProof,
 } from "@idhazh/serve-pipeline-apis/council-files";
 import { councilText } from "./council-invocation";
+import { optionalCouncilControlFile, requireCouncilPlannerDownload } from "./locate-council-downloads";
 
 export const PLANNER_BUNDLE = `${COUNCIL_DIRECTORY}/outgoing/planner`;
 export const PLANNER_EVENTS = `${PLANNER_BUNDLE}/events/planner.jsonl`;
-const INCOMING = `${COUNCIL_DIRECTORY}/incoming`;
-// Same control-file bound as the collector's integrity corroboration.
-const CONTROL_BYTES = 1_048_576;
 export type PreparedFile = { path: string; bytes: Buffer };
 export type PreparedUnit = { ready: boolean; files: PreparedFile[] };
 export type PreparationState = CouncilPreparationReceipt["state"];
@@ -93,14 +90,6 @@ export function validatePreparationRecord(bytes: Buffer, receipt: CouncilPrepara
   return typed;
 }
 
-export async function optionalCouncilControlFile(root: string, path: string) {
-  try { return await readCouncilFile(root, path, undefined, CONTROL_BYTES); }
-  catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
-    throw error;
-  }
-}
-
 export async function readPreparation(root: string, base: string, cell: CouncilCell, trial: boolean) {
   const slots = preparationSlots(cell, trial);
   const receiptBytes = await optionalCouncilControlFile(root, `${base}/${slots.invocation}/${slots.receipt}`);
@@ -148,39 +137,18 @@ export async function exportPreparation(input: {
   return receipt;
 }
 
-async function plannerDownload(root: string, selection: CouncilSelection) {
-  const named = `${INCOMING}/council-selection-${selection.anchor_date}`;
-  for (const path of [COUNCIL_DIRECTORY, INCOMING, named]) {
-    const info = await lstat(join(root, path), { throwIfNoEntry: false });
-    if (info !== undefined && !info.isDirectory()) throw new PreparedWorkRefused("Invalid Council download root");
-    if (info === undefined && path !== named) return undefined;
-  }
-  const hasNamed = (await lstat(join(root, named), { throwIfNoEntry: false })) !== undefined;
-  const markers = ["events/planner.jsonl", ...selection.judges.flatMap(judge => judge.dates.map(date => {
-    const { invocation, receipt } = preparationSlots({ ...selection, judge_id: judge.tenant, date, shard: 0, shards: judge.shards }, judge.status === "paused");
-    return `${invocation}/${receipt}`;
-  }))];
-  let hasFlat = false;
-  for (const path of markers) {
-    if (await optionalCouncilControlFile(root, `${INCOMING}/${path}`) !== undefined) hasFlat = true;
-  }
-  if (hasNamed && hasFlat) throw new PreparedWorkRefused("Mixed Council download layouts");
-  return hasNamed ? named : hasFlat ? INCOMING : undefined;
-}
-
 export async function importReadyPreparation(input: {
   root: string; selection: CouncilSelection; cell: CouncilCell; trial: boolean; signal: AbortSignal;
 }) {
   const { root, selection, cell, trial, signal } = input;
-  const download = await plannerDownload(root, selection);
-  const canonical = await readPreparation(root, COUNCIL_DIRECTORY, cell, trial);
-  const admitted = download === undefined ? canonical : await readPreparation(root, download, cell, trial);
+  const download = await requireCouncilPlannerDownload(root, selection);
+  const admitted = await readPreparation(root, download, cell, trial);
   if (admitted?.receipt.state !== "ready") throw new PreparedWorkRefused("Cell has no matching ready preparation");
+  const canonical = await readPreparation(root, COUNCIL_DIRECTORY, cell, trial);
   if (canonical !== undefined && !canonical.receiptBytes.equals(admitted.receiptBytes)) {
     throw new PreparedWorkRefused("Canonical preparation differs from its original download");
   }
   if (canonical === undefined) {
-    if (download === undefined) throw new PreparedWorkRefused("No Council preparation download to install");
     const { invocation, receipt, outcome } = preparationSlots(cell, trial);
     const record = await optionalCouncilControlFile(root, `${download}/${invocation}/${outcome}`);
     if (record !== undefined) validatePreparationRecord(record, admitted.receipt);

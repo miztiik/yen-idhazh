@@ -285,7 +285,9 @@ and event addresses. It refuses mixed layouts and collisions, never scans for
 bundles or merges unvalidated files. Missing expected files remain missing
 reports, not empty work. Before model setup,
 `plan-council-run.ts verify-work` receives exactly the execution cell's
-identity, including commit, and verifies its prepared work. Its closed
+identity, including commit, and verifies its prepared work. Verification,
+scoring and integrity corroboration require the original downloaded receipt
+from that layout. An installed receipt alone cannot authorize work. The closed
 `verify-work` event is not a shard exit report. Verification and execution
 append to the same event file. The collector validates their exits separately:
 successful verification still requires the actual shard's unit and exit,
@@ -635,8 +637,10 @@ There is one collecting job for any number of judges or shards. A tenant/date
 failure does not suppress earlier completed bytes or later tenants/dates.
 
 The collecting job starts with a shallow, blobless sparse checkout of `config`,
-`.github`, the Council caller and its named TypeScript dependencies,
-plus Git's root-level files. It keeps a sparse index.
+`.github`, the Council caller and its named TypeScript dependencies, the native
+help snapshot's owning directory `backend/idhazh/llm`, and Git's root-level
+files. It keeps a sparse index. Collection rechecks the selected model
+overrides against the help snapshot named by the committed native build pin.
 After checkout, `GIT_NO_LAZY_FETCH=1` stops Git from downloading missing objects
 implicitly; the collector's pinned reader sets it too. Planning and judging cells
 keep their full checkout, with unchanged model, dependency and cache steps.

@@ -1,7 +1,7 @@
 /** Exercise the local planner against the unchanged UTC selection and verifier. */
 import { expect, test } from "bun:test";
-import { readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { CouncilSelectionSchema } from "@idhazh/common-contracts";
 import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts";
 import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts";
@@ -82,7 +82,8 @@ test("the shard importer cannot authorize another attempt, revision, owner, or m
     const cell = oracle.cellFor(), env = oracle.workerEnv(cell);
     const { invocation, receipt } = councilShardSlots(cell, false);
     const root = oracle.root;
-    const original = join(root, COUNCIL_DIRECTORY, "incoming", `council-selection-${DAY}`, invocation, receipt);
+    const planner = join(root, COUNCIL_DIRECTORY, "incoming", `council-selection-${DAY}`);
+    const original = join(planner, invocation, receipt);
     const bytes = await readFile(original);
     const document = JSON.parse(bytes.toString());
     for (const change of [
@@ -99,6 +100,16 @@ test("the shard importer cannot authorize another attempt, revision, owner, or m
     Object.assign(selection.judges[0]!.model!, { weights_sha256: "e".repeat(64) });
     expect(localCouncil(root, { ...env, COUNCIL_SELECTION: JSON.stringify(selection) }, "verify-work", [], 2).stdout).toHaveLength(0);
     expect(oracle.verify().stdout.toString()).toMatch(/^models_file=models\/[a-z0-9.-]+\.json\n$/);
+
+    const flat = join(root, COUNCIL_DIRECTORY, "incoming", invocation, receipt);
+    const cleanEnv = { ...env, COUNCIL_EVENT_FILE: undefined };
+    await mkdir(dirname(flat), { recursive: true });
+    await writeFile(flat, bytes);
+    expect(localCouncil(root, cleanEnv, "verify-work", [], 2).stdout).toHaveLength(0);
+    await rm(flat);
+    await rename(planner, join(archive.scratch, "detached-planner"));
+    expect(await readFile(join(root, COUNCIL_DIRECTORY, invocation, receipt))).toEqual(bytes);
+    expect(localCouncil(root, cleanEnv, "verify-work", [], 2).stdout).toHaveLength(0);
   } finally {
     await rm(archive.scratch, { recursive: true });
   }

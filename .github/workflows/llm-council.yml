@@ -406,6 +406,7 @@ jobs:
           sparse-checkout: |
             config
             .github
+            backend/idhazh/llm
             packages/common-contracts
             packages/data-delivery
             packages/ledger-file-writer
