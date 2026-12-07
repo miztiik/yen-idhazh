@@ -273,4 +273,30 @@ test.describe('summary prompts against their own recorded slots', () => {
             { capacity: 200, used: 210, room: -10, measured: 1 }
         ]);
     });
+
+    test('the log axis adapts to measured limits and keeps a true zero separate from gaps', () => {
+        const rows = [summary(first, 2_400, 32_768), summary(next, 3_000, 32_768)];
+        const days = summaryContext(rows, [first, next]).days;
+        const linear = summaryContextChart(days, chartOptions)!;
+        const logOptions = { ...chartOptions, logZeroLane: true };
+        const logarithmic = summaryContextChart(days, logOptions)!;
+        const promptPoints = (plot: typeof logarithmic) => plot.lines.find(({ label }) => label === 'Prompt used (p90)')!.points;
+        const distance = (plot: typeof logarithmic) => {
+            const [one, two] = promptPoints(plot);
+            return Math.abs(two.y - one.y);
+        };
+        expect(promptPoints(logarithmic).map(({ value }) => value)).toEqual([2_400, 3_000]);
+        expect(distance(logarithmic)).toBeGreaterThan(distance(linear));
+        expect(logarithmic.axis.ticks.some(({ value }) => value === 0)).toBe(false);
+
+        const extended = summaryContextChart(summaryContext([
+            ...rows, summary(mixed, 9_000, 8_192), summary(last, 7_000, 131_072)
+        ], [first, next, mixed, gap, last]).days, logOptions)!;
+        expect(extended.axis.domain[1]).toBeGreaterThan(logarithmic.axis.domain[1]);
+        expect(extended.axis.domain[1]).toBeGreaterThanOrEqual(131_072);
+        const room = extended.lines.find(({ label }) => label === 'Room before reply')!;
+        expect(room.points.find(({ date }) => date === mixed)).toMatchObject({ value: 0, y: extended.frame.bottom, alone: true });
+        expect(room.points.some(({ date }) => date === gap)).toBe(false);
+        expect(room.points.find(({ date }) => date === last)?.alone).toBe(true);
+    });
 });

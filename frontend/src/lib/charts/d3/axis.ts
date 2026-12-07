@@ -11,7 +11,7 @@
  * no zero worth showing: a bar that does not start at zero is a lie, and an
  * axis of change centred on no change is not a bar.
  */
-import { AXIS_LABEL_GAP_PX, DEFAULT_CHART_LABELS, thinLabels, tickAnchor, type ChartLabels, type Frame } from '../frame';
+import { AXIS_LABEL_GAP_PX, DEFAULT_CHART_LABELS, logAxis, thinLabels, tickAnchor, type ChartLabels, type Frame } from '../frame';
 import { formatNumber, type NumberFormatConfig } from '../../number-format';
 import { linearScale, type Along } from './scale';
 
@@ -80,6 +80,28 @@ function spacedLevel(ticks: readonly ValueTick[], labels: ChartLabels): ValueTic
 
 export function spaceValueTicks(ticks: readonly ValueTick[], box: Frame, along: Along): ValueTick[] {
 	return along === 'y' ? spacedUpright(ticks, box.labels) : spacedLevel(ticks, box.labels);
+}
+
+/** Positive readings use a log axis. A reported zero, when allowed, sits below it. */
+export function logValueAxis(
+	values: readonly number[], box: Frame,
+	{ zeroLane = false, format, number_format }: Pick<ValueAxisOptions, 'format' | 'number_format'> & { zeroLane?: boolean }
+): ValueAxis {
+	if (values.some((value) => !Number.isFinite(value) || value < 0 || (value === 0 && !zeroLane))) {
+		throw new RangeError('A log value axis needs positive readings, or zero in a separate lane.');
+	}
+	const hasZero = values.includes(0);
+	const gap = hasZero ? Math.min(2 * box.labels.leading, box.innerHeight / 3) : 0;
+	const axis = logAxis(values, [box.bottom - gap, box.top], { fitDecades: zeroLane });
+	const scale = (value: number) => value === 0 && hasZero ? box.bottom : axis.scale(value);
+	// Standard decimal log ticks; keep the top label when the denser ticks get thinned.
+	const positiveTicks = zeroLane
+		? axis.ticks.flatMap((decade) => [decade, 2 * decade, 5 * decade].filter((value) => value <= axis.domain[1]))
+		: axis.ticks;
+	const valuesToLabel = hasZero ? [0, ...(values.some((value) => value > 0) ? positiveTicks : [])] : positiveTicks;
+	const raw = valuesToLabel.map((value) => ({ value, at: scale(value), text: format?.(value) ?? tickText(value, number_format) }));
+	const ticks = zeroLane ? spaceValueTicks(raw.reverse(), box, 'y').reverse() : spaceValueTicks(raw, box, 'y');
+	return { along: 'y', domain: axis.domain, scale, ticks };
 }
 
 /** A value axis over the values a chart will draw.

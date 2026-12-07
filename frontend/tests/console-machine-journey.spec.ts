@@ -85,7 +85,7 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(page.locator('[data-machine-refused]')).not.toBeVisible();
 	expect(await page.locator('[data-console-panel-id]').evaluateAll((nodes) =>
 		nodes.map((node) => node.getAttribute('data-console-panel-id')))).toEqual(PANELS);
-	await expect(page.locator('[data-console-panel-id] > header > h3')).toHaveCount(PANELS.length);
+	await expect(page.locator('[data-console-panel-id] > header').getByRole('heading', { level: 3 })).toHaveCount(PANELS.length);
 	for (const id of ['machine-cards', 'processor-lost', 'disk-reads', 'slowest-articles']) {
 		await expect(page.locator(`[data-console-panel-id="${id}"], a[href$="#${id}"]`)).toHaveCount(0);
 	}
@@ -250,13 +250,19 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	const context = page.locator('[data-console-panel-id="context-headroom"]');
 	const contextPlot = context.locator('svg[data-chart-name="summary-context"]');
 	const contextReadout = context.locator('[data-readout="summary-context"]');
+	const scale = context.getByRole('combobox', { name: 'Y-axis scale' });
+	const contextMethod = context.locator('.panel-title-row').getByRole('button', { name: 'How to read prompt room' });
+	await expect(contextMethod).toBeVisible();
+	await expect(scale).toHaveValue('log');
+	await expect(contextPlot).toHaveAccessibleName(/logarithmic axis/);
 	await expect(context.getByText('Largest measured prompt share', { exact: true })).toBeVisible();
 	await expect(contextPlot.locator('[data-series-line="Slot capacity"]')).toHaveAttribute('stroke-dasharray', '3 3');
 	await expect(contextPlot.locator('[data-series-line="Slot capacity"]')).toHaveCSS('stroke-width', '1px');
 	await expect(contextPlot.locator('[data-series-line="Prompt used (p90)"]')).toHaveAttribute('stroke', /^url\(#summary-context-trace-/);
 	await expect(contextPlot.locator('[data-series-line="Room before reply"]')).toHaveAttribute('stroke', 'var(--chart-run-planned)');
-	await contextPlot.press('End');
 	await expect(contextPlot.locator('[data-trend-dot]')).toHaveCount(0);
+	await contextPlot.press('End');
+	await expect(contextPlot.locator('[data-trend-active]')).toHaveCount(3);
 	await expect(contextReadout).toContainText('Room left');
 	await expect(contextReadout).toContainText('Used (p90)');
 	await contextPlot.hover({ position: await contextPlot.evaluate((plot: SVGSVGElement) => {
@@ -269,6 +275,13 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(promptHover).toContainText('Prompt used (p90)');
 	await expect(promptHover).toContainText('Slot capacity');
 	await expect(promptHover).toContainText('% of slot');
+	await expect(contextPlot.locator('[data-trend-active][data-series-point="Prompt used (p90)"]')).toHaveCount(1);
+	const selectedReadings = await contextReadout.innerText();
+	await scale.selectOption('linear');
+	await expect(contextPlot).toHaveAccessibleName(/linear axis/);
+	await contextPlot.press('End');
+	await expect(contextReadout).toHaveText(selectedReadings, { useInnerText: true });
+	await scale.selectOption('log');
 	const phases = page.locator('[data-machine-phases]');
 	await expect(phases.getByRole('heading', { name: 'Measured time by CPU and L3 cache' })).toBeVisible();
 	await expect(phases.locator('[data-ranked-row]').first()).toBeVisible();
@@ -280,7 +293,6 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(cost.locator('[data-article-cost="processor"]')).toContainText('processor-seconds per article');
 	await expect(cost.locator('[data-article-cost="model"]')).toContainText('returned item rows');
 	await expect(cost.locator('[data-article-cost="memory"]')).toContainText('signed MiB per transition');
-	const contextMethod = context.getByRole('button', { name: 'How to read prompt room' });
 	await expect(context.locator('svg[data-chart-name="context-summary"]')).toHaveCount(0);
 	await contextMethod.click();
 	await context.getByRole('button', { name: 'Show token counts and cuts' }).click();
@@ -596,7 +608,7 @@ test('actual prerendered Hardware contains words and reserved frames, never ledg
 		const response = await page.goto('/console/machine/');
 		expect(response?.status()).toBe(200);
 		await expect(page.locator('[data-console-panel-id]')).toHaveCount(PANELS.length);
-		await expect(page.locator('[data-console-panel-id] > header > h3')).toHaveCount(PANELS.length);
+		await expect(page.locator('[data-console-panel-id] > header').getByRole('heading', { level: 3 })).toHaveCount(PANELS.length);
 		await expect(page.locator('[data-panel-query][data-machine-panel-state="loading"]')).toHaveCount(PANELS.length);
 		await expect(page.locator('[data-panel-query] svg')).toHaveCount(PANELS.length);
 		await expect(page.locator('[data-panel-query] svg rect:not([data-reserved-ground]), [data-panel-query] svg path')).toHaveCount(0);
