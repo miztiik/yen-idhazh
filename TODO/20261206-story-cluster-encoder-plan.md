@@ -66,7 +66,7 @@ Table F - Pull requests
 | Id | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | F1 | 1 | Serve verified text vectors | - | A | DONE | text-encoder-api | - | Text encoder API |
-| F2 | 2 | Serve the real event-cluster policy | 1 | B | IN_PROGRESS | cluster-stories-api | - | Cluster stories API |
+| F2 | 2 | Serve the real event-cluster policy | 1 | B | IN_PROGRESS | cluster-stories-api | [#2368](https://github.com/miztiik/yen-idhazh/pull/2368) | Cluster stories API |
 | F3 | 3 | Compare recipes and measure the owned work | 2 | C | PENDING | - | - | - |
 | F4 | 4 | Cut over consumers and release the qualified recipe | 3 | D | PENDING | - | - | - |
 
