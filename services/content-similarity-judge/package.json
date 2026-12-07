@@ -1,0 +1,33 @@
+{
+  "name": "@idhazh/content-similarity-judge",
+  "version": "2026.12.07",
+  "private": true,
+  "type": "module",
+  "description": "Score only a prepared Content Similarity shard using the owned native model. Hono and Zod host the local API; CSV packages preserve the existing collector format. No published-site bytes.",
+  "exports": {
+    "./app": "./src/create-similarity-judge-app.ts",
+    "./paths": "./src/api-paths.ts",
+    "./prepared": "./src/read-prepared-pairs.ts",
+    "./audit": "./src/verify-similarity-output.ts",
+    "./contracts": "./src/declare-similarity-shard.ts",
+    "./startup": "./scripts/serve-similarity-judge-api.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test --timeout 30000 test"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
+    "@idhazh/model-guardrails": "file:../model-guardrails",
+    "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
+    "csv-parse": "^6.1.0",
+    "csv-stringify": "^6.6.0",
+    "hono": "^4.10.0",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.3"
+  }
+}

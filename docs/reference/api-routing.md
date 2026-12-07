@@ -321,20 +321,41 @@ existing publication and search paths are unchanged.
 The [encoder reference](../architecture/text-encoder.md) owns verified assets,
 actual-token admission, work accounting and child cleanup.
 
+## Current Content Similarity family
+
+The `similarity-judge` listener serves only the Council operation in
+`services/content-similarity-judge`. It does not expose model controls or the
+standalone Guardrails operations.
+
+Table L - Prepared Content Similarity operation
+
+| ID | Method | Route | Purpose |
+| --- | --- | --- | --- |
+| L1 | POST | `/api/2026-12-06/score-prepared-similarity-shard` | Score the admitted draw slice and return its outcome, costs, and measured verdict and instrument file bytes. |
+
+The caller starts one owned child with the selected model pin, exact
+preparation digest, cell identity, output slots, and deadline. The request
+echoes the cell and digest and can only shorten the remaining time. It cannot
+choose files, pass summaries, select another model, or grant publication
+rights. The scorer reads the prepared draw and its bounded published-day
+window; the native model's template, tokenizer and completion routes remain
+separate. One admitted request is attempted once, including on an ambiguous
+reply. The collector still owns threshold review and publication.
+
 ## Current cluster-stories family
 
 The independent job-local cluster service uses the fixed HTTP date `2026-12-06`.
 Its native route constants and strict schemas live in
 `services/cluster-stories/src/cluster_stories/declare_contracts.py`.
 
-Table L - Cluster-stories operations
+Table M - Cluster-stories operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
-| L1 | POST | `/api/2026-12-06/cluster-stories` | Complete guarded membership, lead signals and caller-bound candidate UUID changes. |
-| L2 | POST | `/api/2026-12-06/draw-story-pairs` | The existing bounded canonical draw, histogram and sampling provenance; no complete pair pool. |
-| L3 | GET | `/api/2026-12-06/get-cluster-stories-health` | Native PID, readiness and the pinned recipe/encoder identity. |
-| L4 | GET | `/api/2026-12-06/get-cluster-stories-schema` | Native dated OpenAPI, without an interactive documentation UI. |
+| M1 | POST | `/api/2026-12-06/cluster-stories` | Complete guarded membership, lead signals and caller-bound candidate UUID changes. |
+| M2 | POST | `/api/2026-12-06/draw-story-pairs` | The existing bounded canonical draw, histogram and sampling provenance; no complete pair pool. |
+| M3 | GET | `/api/2026-12-06/get-cluster-stories-health` | Native PID, readiness and the pinned recipe/encoder identity. |
+| M4 | GET | `/api/2026-12-06/get-cluster-stories-schema` | Native dated OpenAPI, without an interactive documentation UI. |
 
 All four require a private job lease and return uncached responses. The
 [cluster reference](../architecture/cluster-stories.md) owns execution and

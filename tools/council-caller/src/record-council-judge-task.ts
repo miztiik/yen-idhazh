@@ -3,16 +3,16 @@ import { isDeepStrictEqual } from "node:util";
 import { join } from "node:path";
 import { z } from "zod";
 import {
-  CurrentTaskPerformanceRowSchema, HOST_FINGERPRINT_PRODUCER, TASK_PERFORMANCE_VERSION, WriterIdentitySchema,
+  CurrentTaskPerformanceRowSchema, HOST_FINGERPRINT_PRODUCER, JudgeWorkRatesSchema, TASK_PERFORMANCE_VERSION, WriterIdentitySchema,
 } from "@idhazh/common-contracts";
 import { summarizeClosedTaskProfile } from "@idhazh/host-probes";
 import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
 import { loadConfig } from "@idhazh/host-probes/config";
 import { readProcessIdentity } from "@idhazh/host-probes/process-identity";
 import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "@idhazh/host-probes/profile-commands";
-import type { PreparedJudgeResult, PreparedJudgeStartup } from "@idhazh/model-guardrails/prepared-contracts";
-import { JudgeCostsSchema } from "@idhazh/model-guardrails/prepared-contracts";
-import { councilShardSlots, PreparedWorkRefused } from "@idhazh/model-guardrails/prepared-files";
+import type { PreparedCellStartup, PreparedCosts } from "@idhazh/common-contracts";
+import { JudgeCostsSchema } from "@idhazh/common-contracts";
+import { councilShardSlots, PreparedWorkRefused } from "@idhazh/serve-pipeline-apis/council-files";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import {
   RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceResponseSchema, TASK_PERFORMANCE_PRODUCER,
@@ -35,11 +35,11 @@ function warn(step: string): void {
   console.error(`::warning title=Council judge telemetry::${step}`);
 }
 
-export async function measureCouncilJudge(input: {
-  root: string; env: NodeJS.ProcessEnv; startup: PreparedJudgeStartup; pid: number; signal: AbortSignal;
-  execute: () => Promise<PreparedJudgeResult>;
+export async function measureCouncilJudge<Result extends PreparedCosts>(input: {
+  root: string; env: NodeJS.ProcessEnv; startup: PreparedCellStartup; pid: number; signal: AbortSignal;
+  execute: () => Promise<Result>;
   send?: (request: Request) => Promise<Response> | Response;
-}): Promise<PreparedJudgeResult> {
+}): Promise<Result> {
   const { root, env, pid, signal, startup, execute } = input;
   const origin = env.IDHAZH_MACHINE_API_ORIGIN;
   if (origin === undefined) return execute();
@@ -119,7 +119,7 @@ export async function measureCouncilJudge(input: {
 
   const profile = await openProfile();
   const finish = startTaskTimer();
-  let result: PreparedJudgeResult | undefined;
+  let result: Result | undefined;
   let outcome: TaskOutcome = "error";
   let attempted = false;
   try {
@@ -155,10 +155,15 @@ export async function measureCouncilJudge(input: {
       model_calls: result.model_calls, tokens_in: result.tokens_in, tokens_out: result.tokens_out,
       model_seconds: result.model_seconds,
     });
+    const rates = result?.drawn_pairs_per_minute === undefined ? {} : JudgeWorkRatesSchema.parse({
+      drawn_pairs_per_minute: result.drawn_pairs_per_minute,
+      cgroup_nr_throttled: result.cgroup_nr_throttled,
+      cgroup_throttled_usec: result.cgroup_throttled_usec,
+    });
     const ledger = "task-performance";
     const response = RecordTaskPerformanceResponseSchema.parse(await post(RECORD_TASK_PERFORMANCE_PATH, {
       date, writer: requestWriter,
-      measurement: { ...resources, ...timing, ...costs, outcome, host_unit_id: hostUnitId, task_kind: "judge", subject_id: cell.judge_id },
+      measurement: { ...resources, ...timing, ...costs, ...rates, outcome, host_unit_id: hostUnitId, task_kind: "judge", subject_id: cell.judge_id },
     }));
     if (response.status !== "written") return;
     const [expected] = response.files;

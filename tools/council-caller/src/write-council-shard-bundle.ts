@@ -3,20 +3,19 @@ import { appendFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { CanaryVerdictRowSchema, TimestampSchema } from "@idhazh/common-contracts";
+import {
+  ArtifactFileSchema, CanaryVerdictRowSchema, COUNCIL_FILE_VERSION, CouncilCellSchema, JudgeCostsSchema, TimestampSchema,
+} from "@idhazh/common-contracts";
+import type { CouncilCell, PreparedCellStartup, PreparedCosts } from "@idhazh/common-contracts";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
-import {
-  ArtifactFileSchema, COUNCIL_DIRECTORY, COUNCIL_FILE_VERSION, CouncilCellSchema, JudgeCostsSchema,
-} from "@idhazh/model-guardrails/prepared-contracts";
-import type { CouncilCell, PreparedJudgeResult, PreparedJudgeStartup } from "@idhazh/model-guardrails/prepared-contracts";
-import {
-  councilDestination, councilShardSlots, measureBytes, readCouncilFile, readPreparedCanaryShard,
-} from "@idhazh/model-guardrails/prepared-files";
+import type { PreparedJudgeResult, PreparedJudgeStartup } from "@idhazh/model-guardrails/prepared-contracts";
+import { readPreparedCanaryShard } from "@idhazh/model-guardrails/prepared-files";
+import { COUNCIL_DIRECTORY, councilDestination, councilShardSlots, measureBytes, readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 
 const STEP = "evaluate_work_part";
 const ShardFilesSchema = CouncilCellSchema.extend({
   version: z.literal(COUNCIL_FILE_VERSION),
-  files: z.array(ArtifactFileSchema).max(1),
+  files: z.array(ArtifactFileSchema).max(2),
 });
 const CouncilRecordSchema = z.strictObject({
   version: z.literal(COUNCIL_FILE_VERSION),
@@ -75,7 +74,7 @@ export async function appendShardEvents(input: {
   process.stderr.write(lines.join(""));
 }
 
-function encodeRecord(cell: CouncilCell, timing: ShardTiming, result?: PreparedJudgeResult) {
+function encodeRecord(cell: CouncilCell, timing: ShardTiming, result?: PreparedCosts) {
   const record = CouncilRecordSchema.parse({
     version: COUNCIL_FILE_VERSION, date: cell.date, run_id: cell.run_id, judge_id: cell.judge_id,
     evaluation_step: STEP, work_part_index: cell.shard, work_part_count: cell.shards,
@@ -99,10 +98,9 @@ export async function writeFailedShard(root: string, cell: CouncilCell, trial: b
 export async function exportPreparedShard(input: {
   root: string; startup: PreparedJudgeStartup; result: PreparedJudgeResult; timing: ShardTiming; signal: AbortSignal;
 }): Promise<0 | 1> {
-  const { root, startup: { identity, trial }, result, timing, signal } = input;
+  const { root, startup: { identity, trial }, result } = input;
   const { slots, invocation, rows } = await readPreparedCanaryShard(root, identity, trial, identity.preparation_sha256);
-  const { preparation_sha256: _receiptHash, ...cell } = identity;
-  const code = result.outcome === "stopped_on_deadline" ? 1 : 0;
+  const cell = identity;
   const verdict = result.verdict_file === null ? null
     : await readCouncilFile(root, `${invocation}/${slots.verdict}`, result.verdict_file.size_bytes);
   if (verdict !== null) {
@@ -118,16 +116,32 @@ export async function exportPreparedShard(input: {
   } else if ((rows.length === 0) !== (result.outcome === "nothing_to_do")) {
     throw new Error("Reported empty slice does not match prepared work");
   }
+  return exportVerifiedShard({
+    ...input, verified: verdict === null || result.verdict_file === null ? [] : [{
+      file: { path: slots.verdict, ...result.verdict_file }, bytes: verdict,
+    }],
+  });
+}
+
+export async function exportVerifiedShard(input: {
+  root: string; startup: PreparedCellStartup; result: PreparedCosts; timing: ShardTiming; signal: AbortSignal;
+  verified: Array<{ file: z.infer<typeof ArtifactFileSchema>; bytes: Buffer }>;
+}): Promise<0 | 1> {
+  const { root, startup: { identity, trial }, result, timing, signal, verified } = input;
+  const { preparation_sha256: _receiptHash, ...cell } = identity;
+  const slots = councilShardSlots(cell, trial);
+  const invocation = `${COUNCIL_DIRECTORY}/${slots.invocation}`;
+  const code = result.outcome === "stopped_on_deadline" ? 1 : 0;
   const manifest = ShardFilesSchema.parse({
     ...cell, version: COUNCIL_FILE_VERSION,
-    files: result.verdict_file === null ? [] : [{ path: slots.verdict, ...result.verdict_file }],
+    files: verified.map(({ file }) => file),
   });
   const files: Array<{ path: string; bytes: Buffer }> = [];
   const record = encodeRecord(cell, timing, result);
   for (const base of [invocation, `${slots.bundle}/${slots.invocation}`]) {
     files.push({ path: `${base}/${slots.outcome}`, bytes: record });
   }
-  if (verdict !== null) files.push({ path: `${slots.bundle}/${slots.invocation}/${slots.verdict}`, bytes: verdict });
+  for (const { file, bytes } of verified) files.push({ path: `${slots.bundle}/${slots.invocation}/${file.path}`, bytes });
   for (const base of [invocation, `${slots.bundle}/${slots.invocation}`]) {
     files.push({ path: `${base}/${slots.manifest}`, bytes: Buffer.from(JSON.stringify(manifest), "ascii") });
   }
