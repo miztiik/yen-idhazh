@@ -47,6 +47,7 @@
 		picked = null,
 		tintPicked = false,
 		plotBackground,
+		roundStackTops = false,
 		sharedReadout = false,
 		onInspect,
 		onPick
@@ -77,6 +78,7 @@
 		tintPicked?: boolean;
 		/** Non-interactive context painted behind both the grid and the readings. */
 		plotBackground?: Snippet<[SeriesGeometry]>;
+		roundStackTops?: boolean;
 		sharedReadout?: boolean;
 		onInspect?: (column: number | null) => void;
 		/** Told of a day a click or Enter picked. */
@@ -128,6 +130,15 @@
 	const marks = $derived(supplied === null ? [] : readoutMarks(geometry?.columns ?? []));
 	const showing = $derived(shown ?? supplied?.resting ?? null);
 	const pattern = $derived(`${name}-hatch`);
+	const roundedTops = $derived.by(() => {
+		const tops = new Map<string, number>();
+		if (roundStackTops && geometry?.stacked) {
+			for (const bar of geometry.bars) {
+				if (!bar.outline && bar.value > 0) tops.set(bar.date, Math.min(bar.y, tops.get(bar.date) ?? Infinity));
+			}
+		}
+		return tops;
+	});
 	const declaration = $derived(geometry === null ? null : ruleDeclaration(geometry.rule));
 	const guides = $derived.by(() => {
 		if (geometry === null) return [];
@@ -299,6 +310,7 @@
 								width={bar.width}
 								height={bar.height}
 								style:fill={bar.hatched && hatch !== null ? `url(#${pattern})` : bar.fill}
+								class:round-stack-top={roundedTops.get(bar.date) === bar.y}
 								data-series-bar={bar.label}
 								data-series-day={bar.date}
 								data-readout-key={bar.label}
@@ -469,6 +481,7 @@
 {/if}
 
 <style>
+	.round-stack-top { clip-path: inset(0 round var(--console-control-radius) var(--console-control-radius) 0 0) fill-box; }
 	.date-series .trends .trace-keyline {
 		stroke-width: calc(var(--console-chart-line-width) + 2 * var(--console-chart-axis-width));
 		pointer-events: none;

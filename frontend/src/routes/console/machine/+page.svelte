@@ -30,7 +30,7 @@
 	import MachineCharts from '$lib/console/machine/MachineCharts.svelte';
 	import ContextHeadroomPanel from '$lib/console/machine/ContextHeadroomPanel.svelte';
 	import ArticleCostPanel from '$lib/console/machine/ArticleCostPanel.svelte';
-	import MemoryHeldPanel from '$lib/console/machine/MemoryHeldPanel.svelte';
+	import MemoryTimeline from '$lib/console/machine/MemoryTimeline.svelte';
 	import PlatformMixPanel from '$lib/console/machine/PlatformMixPanel.svelte';
 	import PromptReusePanel from '$lib/console/machine/PromptReusePanel.svelte';
 	import SlowerOnSameWork from '$lib/console/machine/SlowerOnSameWork.svelte';
@@ -41,7 +41,7 @@
 	const groups = routeConsole('machine').panel_groups;
 	const configured = routeKnobs('machine', [
 		'slower_machines_min_articles',
-		'closest_to_memory_rows', 'context_min_values', 'read_write_default_metric',
+		'memory_plot_limit_gib', 'memory_bar_gap_share', 'context_min_values', 'read_write_default_metric',
 		'read_write_history_runs', 'read_write_min_prior_runs', 'read_write_stddev_multiplier'
 	]);
 	const knobs = { ...configured, fleet_top_kinds: shared.fleet_top_kinds };
@@ -245,6 +245,7 @@
 		machine: keys({ fingerprint: job.fingerprint, fingerprintVersion: job.fingerprintVersion, cpuModel: job.cpuModel }), rate: job.rate
 	})), { stops: shared.machine_colour_stops, floor: shared.machine_colour_floor_share }));
 	const memoryRange = $derived(ranges[queries.memoryHeldQuery.name]);
+	const articleMemoryRange = $derived(ranges[queries.closestToMemoryQuery.name]);
 	const healthDates = $derived([...new Set(rows('closestToMemoryQuery').flatMap(({ date }) =>
 		typeof date === 'string' && covers('closestToMemoryQuery', date) ? [date] : []))]);
 	const hostDates = $derived(new Set(rows('platformMixQuery').map((row) => String(row.date))));
@@ -371,7 +372,7 @@
 		<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
 			{#each group.panels as id (id)}
 				<RecordFrame {id} title={titles[id]} state={panelState(id)} height={cfg.chart.height_px} width={cfg.chart.width_px} {retry}
-					windowed={id === 'slower-on-same-work' || id === 'memory-held' ? { name: id, days: windowDays } : undefined}>
+					windowed={id === 'slower-on-same-work' || id === 'memory-held' || id === 'closest-to-memory' ? { name: id, days: windowDays } : undefined}>
 					{#snippet coverage()}
 						{#if id === 'prompt-reuse' && promptAnswer !== 'pending' && promptAnswer.state === 'quiet'}
 							{@render promptEvidence()}
@@ -394,12 +395,18 @@
 							notes={PANEL_QUERIES[id].some(({ name }) => gaps(name).length > 0) ? [`Partial record. ${partialRecord}`] : []} />
 					{:else if id === 'memory-held'}
 						{#if memoryRange !== undefined}
-							<MemoryHeldPanel rows={rows('memoryHeldQuery')} range={memoryRange} chart={cfg.chart} />
+							<MemoryTimeline kind="end" title={titles[id]} rows={rows('memoryHeldQuery')} range={memoryRange}
+								chart={cfg.chart} limit={knobs.memory_plot_limit_gib} barGap={knobs.memory_bar_gap_share} />
+						{/if}
+					{:else if id === 'closest-to-memory'}
+						{#if articleMemoryRange !== undefined}
+							<MemoryTimeline kind="minimum" title={titles[id]} rows={rows('closestToMemoryQuery')} range={articleMemoryRange}
+								chart={cfg.chart} limit={knobs.memory_plot_limit_gib} barGap={knobs.memory_bar_gap_share} />
 						{/if}
 					{:else if id === 'context-headroom'}
 						{#if contextRange !== undefined}
 							<ContextHeadroomPanel rows={rows(queries.contextHeadroomQuery.name)} title={titles[id]} range={contextRange}
-								chart={cfg.chart} roomStops={cfg.contextRoomStops} minValues={knobs.context_min_values} {windowDays} />
+								chart={cfg.chart} minValues={knobs.context_min_values} {windowDays} />
 						{/if}
 					{:else if id === 'read-against-written'}
 						<ReadWritePanel rows={rows('readAgainstWrittenQuery')} chart={cfg.chart} shell={data}

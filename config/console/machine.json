@@ -18,8 +18,8 @@
     {
       "id": "how-close-to-the-limits",
       "panels": [
-        "closest-to-memory",
         "memory-held",
+        "closest-to-memory",
         "context-headroom"
       ],
       "title": "How close we are to the limits"
@@ -38,8 +38,8 @@
     "slower-machines",
     "platform-mix",
     "slower-on-same-work",
-    "closest-to-memory",
     "memory-held",
+    "closest-to-memory",
     "context-headroom",
     "article-cost",
     "prompt-reuse",
@@ -48,7 +48,8 @@
   "knobs": {
     "slower_machines_min_articles": 10,
     "slowest_articles_rows": 20,
-    "closest_to_memory_rows": 20,
+    "memory_plot_limit_gib": 16,
+    "memory_bar_gap_share": 0.42,
     "context_min_values": 2,
     "read_write_default_metric": 0,
     "read_write_history_runs": 30,

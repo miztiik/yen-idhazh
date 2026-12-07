@@ -16,7 +16,7 @@ export const EXPECT: RouteExpect = {
 		{
 			id: 'how-close-to-the-limits',
 			title: 'How close we are to the limits',
-			panels: ['closest-to-memory', 'memory-held', 'context-headroom']
+			panels: ['memory-held', 'closest-to-memory', 'context-headroom']
 		},
 		{
 			id: 'what-the-model-spends',

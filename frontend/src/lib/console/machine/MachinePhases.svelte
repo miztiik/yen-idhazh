@@ -32,7 +32,7 @@
 			{ label: 'Prefill', value: machine.prefill, token: reading },
 			{ label: 'Decode', value: machine.decode, token: writing }
 		]
-	})), { formatValue: (value) => `${print(value)} s/article` }));
+	})), { order: 'smallest-first', formatValue: (value) => `${print(value)} s/article` }));
 	const geometry = $derived(comparison === null ? null : {
 		...comparison,
 		rows: comparison.rows.map((row) => ({
@@ -43,7 +43,7 @@
 
 <section class="machine-phases" data-machine-phases>
 	<h4>Measured time by CPU and L3 cache</h4>
-	<p>Observed mean model seconds per article, without adjusting for article length. Compare time spent here, not CPU speed for the same work.</p>
+	<p>Observed mean model seconds per article, fastest first. Article length is not controlled, so this is not a comparison of CPU speed for the same work.</p>
 	{#if hostUnavailable}<p>Host metadata did not arrive. The available article timings are still shown.</p>{/if}
 	<RankedList {geometry} caption="Mean prefill and decode by CPU and L3"
 		maxText={`${print(comparison?.max ?? 0)} seconds per article`}

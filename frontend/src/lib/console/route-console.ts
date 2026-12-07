@@ -148,6 +148,14 @@ export function routeConsolesFrom(files: Readonly<Record<string, unknown>>): Rou
 		if (route === 'machine' && Object.hasOwn(finite, 'read_write_default_metric')) {
 			readWriteMetricDefault(finite.read_write_default_metric);
 		}
+		if (route === 'machine' && Object.hasOwn(finite, 'memory_plot_limit_gib') &&
+			(!Number.isSafeInteger(finite.memory_plot_limit_gib) || finite.memory_plot_limit_gib <= 0)) {
+			throw new Error(`${path} knobs.memory_plot_limit_gib must be a positive whole number`);
+		}
+		if (route === 'machine' && Object.hasOwn(finite, 'memory_bar_gap_share') &&
+			(finite.memory_bar_gap_share < 0 || finite.memory_bar_gap_share >= 1)) {
+			throw new Error(`${path} knobs.memory_bar_gap_share must be a share below one`);
+		}
 		if (route === 'machine' && ['read_write_history_runs', 'read_write_min_prior_runs', 'read_write_stddev_multiplier']
 			.some((key) => Object.hasOwn(finite, key))) tokenDeviationRules(finite);
 		if (route === 'judgement' && ['judge-coverage', 'judge-cutoff-trend', 'judge-calibration-trend', 'judge-score-ranges', 'pair-score-drift']

@@ -118,8 +118,8 @@ inventing dates.
 
 [Hardware's item readings](console-machine.md#the-publication-boundary)
 follow live-aware item-health, while host mix follows the host record. The
-run count alone uses the shared item, host and shard-count dates. Held-memory
-history follows the item window; its newest-day breakdown remains a snapshot.
+run count alone uses the shared item, host and shard-count dates. Both memory
+timelines and their inspected readings follow the item window.
 Fixed-work settings markers use
 that panel's own clamped item window; the read/write assessment uses the
 widest configured item window regardless of the current preset. Optional
@@ -190,9 +190,8 @@ recorded shard-count answers supply the arithmetic; unknown counts remain
 unknown instead of being derived from the hosts that happened to answer.
 
 **A newest-day question is a snapshot, not a selected-window aggregate.**
-The Hardware memory breakdown defaults to the newest item day, not to an
-older successful reading. The daily held-memory chart beside it follows the
-selected window. The widest host population
+The Hardware memory panels are not newest-day queries: the newest measured
+day is just the starting point for inspecting the selected window. The widest host population
 supplies canonical full-identity palette slots and name qualifiers, so changing
 the selected span cannot recolour or rename a machine.
 

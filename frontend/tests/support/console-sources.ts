@@ -26,7 +26,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'colour-scheme.ts', 'fleet-identity.ts', 'machine-colour.ts', 'machine-name.ts',
 		'label-context.ts', 'machine.ts', 'measured-trend.ts', 'rank.ts', 'readout.ts', 'run-history.ts', 'run-yield.ts', 'series.ts',
 		'skeleton.ts', 'sparkline.ts', 'stack-types.ts', 'targetbar.ts',
-		'theme.ts', 'viewport.ts'
+		'theme.ts', 'thermal-ramp.ts', 'viewport.ts'
 	],
 	'src/lib/charts/d3': [
 		'axis.ts', 'CutoffBubbles.svelte', 'cutoffBubbles.ts', 'DateSeries.svelte', 'DateTileGrid.svelte', 'dateSeries.ts', 'DiagnosticGrid.svelte', 'diagnosticGrid.ts', 'Distribution.svelte', 'distribution.ts', 'drawSliceDistribution.ts',
@@ -38,7 +38,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'TimingBubbles.svelte', 'timingBubbles.ts'
 	],
 	'src/lib/components': [
-		'ArchiveSearch.svelte', 'ChartReadout.svelte', 'ChoiceTiles.svelte',
+		'ArchiveSearch.svelte', 'ChartMethod.svelte', 'ChartReadout.svelte', 'ChoiceTiles.svelte', 'CompactChartKey.svelte',
 		'ConsoleNav.svelte', 'DayNotice.svelte',
 		'DigestItem.svelte', 'DigestList.svelte', 'EmptyDay.svelte', 'FailureList.svelte', 'FailureRuleRanking.svelte',
 		'FilterBar.svelte', 'FoundStories.svelte', 'ItemMeta.svelte',
@@ -98,8 +98,8 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	],
 	'src/lib/console/machine': [
 		'article-cost.ts', 'ArticleCostPanel.svelte', 'ContextHeadroomPanel.svelte', 'FleetDots.svelte',
-		'MachineCharts.svelte', 'RecordFrame.svelte', 'counters.ts', 'host-types.ts', 'records.ts', 'memory-held.ts',
-		'MemoryHeldPanel.svelte', 'MemoryHistory.svelte', 'memory-history.ts', 'PlatformMixPanel.svelte', 'prompt-reuse.ts', 'PromptReusePanel.svelte',
+		'MachineCharts.svelte', 'RecordFrame.svelte', 'counters.ts', 'host-types.ts', 'records.ts', 'memory-timeline.ts',
+		'MemoryTimeline.svelte', 'PlatformMixPanel.svelte', 'prompt-reuse.ts', 'PromptReusePanel.svelte',
 		'query-groups.ts', 'refused-runs.ts', 'run-axis.ts', 'ReadWritePanel.svelte', 'SlowerOnSameWork.svelte', 'slower-on-same-work.ts',
 		'summary-context.ts', 'summary-context-chart.ts'
 	],
