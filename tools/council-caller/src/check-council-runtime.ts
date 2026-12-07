@@ -4,6 +4,7 @@ export async function checkCouncilRuntime() {
   await import("./run-council-shard");
   await import("./collect-council-results");
   await import("./run-council-machine-task");
+  await import("./read-council-job-inputs");
   await import("./write-council-report");
   await import("@idhazh/model-guardrails/preparation");
   await import("@idhazh/content-similarity-judge/preparation");

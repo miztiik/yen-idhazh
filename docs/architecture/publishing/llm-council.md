@@ -41,11 +41,13 @@ the application step. Judging shards read their
 from `config/llm_council.json`; it is not the planning or collection budget.
 
 The `job_bounds` prerequisite checks out the workflow revision, names the run,
-and reads both bounds through `backend/utilities/shard_bound.py`. The shared
-machine listener can measure that read without changing its validation. The
-reader refuses missing keys and values other than positive integers before
-publishing the two job outputs. Planning and collection decode their respective
-output with `fromJSON` at job scope. No model or tenant runs here.
+and reads both bounds through the TypeScript Council caller. It validates both
+positive integer literals before publishing either output. The Machine listener
+records the time against the verified opening fingerprint from that runner;
+collection checks the link before admitting either observation. Planning and
+collection decode their respective output with `fromJSON` at job scope. Draw
+uses the same caller to read the shard bound and the committed runtime pin.
+No model or tenant runs in `job_bounds`.
 
 Collection still runs after planning or judging fails or is cancelled, provided
 the prerequisite succeeded. If budget validation fails, the run is red and
