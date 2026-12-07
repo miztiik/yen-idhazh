@@ -47,23 +47,46 @@ door. The harvest publication process produces these receipts; their native
 contract is `backend/idhazh/contracts/harvest_corpus_run.py`. Preparing an
 update or publishing a digest is not evidence that the corpus changed.
 
-The latest recorded outcome in the selected window sits beside its original
-UTC observation time. Separate readings give the last verified article count
-against its recorded capacity and the greatest verified replacement count for
-the mounted UTC month against its recorded goal. The replacement percentage
-uses that receipt's capacity, not the goal. Both readings carry their own
-confirmation times; a later failed attempt does not erase an earlier count.
-An earlier month's progress stays labelled with that month while the current
-month remains unknown until a receipt confirms it.
+The panel draws three synchronized UTC bands over the selected window, with a
+top-right `By run` / `By day` grain switch (collapsing automatically to daily
+totals when wide windows crowd per-run slots) and an inline help popover reading
+configured capacity and monthly refresh bounds from
+`config/corpus-harvester/harvest-corpus.json`:
 
-Native disclosure retains run, attempt, trigger, source digest day, assessed
-input coverage, additions, evictions, separate rejection counts and closed
-fault reasons in plain words. Null means unknown; a verified zero remains zero.
-An absent ledger is no receipt, not an empty corpus. Partial coverage or a
-failed refresh preserves the dated confirmed readings within the bounded read
-and explicitly says they are not current totals. Retry remains part of the
-route's shared retry. This panel adds no chart, route, corpus body or raw-data
-fetch: the status and counts answer the storage question.
+- **Band 1 (Run cadence):** Shows the latest recorded outcome, its original UTC
+  observation time, the next scheduled UTC slot parsed from
+  `.github/workflows/digest.yml`, window totals, and discrete daily outcome
+  blocks sharing the Operations block vocabulary (solid green for applied,
+  hollow outline for no-change or capped runs, amber vertical stripe for
+  `corpus_changed`, rose diagonal stripe for failed runs, and hatched baseline
+  marks for unavailable days).
+- **Band 2 (Storage and monthly replacement):** Places two paired time-series
+  bar charts side by side on wide viewports (stacking below 1024 px).
+  The left card draws verified `rows_after` against the recorded capacity
+  ceiling, splitting held rows from newly admitted rows and retaining the
+  latest confirmed observation time. The right card draws cumulative
+  `month_replaced_after` against the mounted UTC month's replacement goal,
+  coloring each bar along the shared thermal ramp (cold blue at 0% to hot red
+  at 100% of the monthly goal) with active-run evictions highlighted at the top
+  and a matching thermal progress meter beneath it. While vacancies remain, the
+  card explicitly labels the filling phase rather than presenting zero
+  evictions as a fault. An earlier month's progress stays labelled with that
+  month while the current month remains unknown until a receipt confirms it.
+- **Band 3 (Intake yield and rejections):** Normalizes each run's (or day's)
+  assessed files (`observed_items`) to 100% stacked columns with rounded tops
+  across Admitted, Already held / capped, Quality rejected, Extract failed,
+  Fetch failed, and optional Invalid files (omitted from the key whenever zero
+  across the window). Unread or zero-input attempts draw a dashed baseline mark
+  rather than a fake 0% or 100% bar.
+
+Hovering, clicking, or stepping with the keyboard moves one synchronized green
+selection band (`--console-selected`) and vertical guide across all four charts
+together, updating each band's standing readout, the thermal meter, and the
+console's single hover tooltip. Null remains unknown; a verified zero remains
+zero. An absent ledger is no receipt, not an empty corpus. Partial coverage or
+a failed refresh preserves dated confirmed readings within the bounded read and
+explicitly states they are not current totals. Retry remains part of the
+route's shared retry.
 
 ## Route readiness and loading
 

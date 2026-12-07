@@ -71,7 +71,7 @@
 				{:else if id === 'council-runs'}
 					<CouncilRunsPanel {viewport} {knobs} {chart} reading={reads.council} partial={councilGaps.length > 0} />
 				{:else if id === 'corpus-harvester'}
-					<CorpusRunsPanel {viewport} {days} reading={reads.corpus} confirmed={reads.corpusConfirmed} />
+					<CorpusRunsPanel {viewport} {days} {knobs} {chart} rules={blockRules} reading={reads.corpus} confirmed={reads.corpusConfirmed} />
 				{:else if id === 'gardener-activity'}
 					<GardenerActivity {viewport} {days} {knobs} {chart} tracks={reads.tracks} reading={reads.gardener}
 						retryingPacks={reads.retryingPacks} onRetryPacks={reads.retryPacks} />

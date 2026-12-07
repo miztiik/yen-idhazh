@@ -105,7 +105,7 @@ def test_corpus_panel_columns_match_the_native_receipt_projection() -> None:
     assert query
     columns = re.search(r"columns: \[(.*?)\]", query[1], re.DOTALL)
     assert columns
-    unread = {"version", "newest_captured_at", "stored_bytes", "monthly_refresh_percent"}
+    unread = {"version", "newest_captured_at", "monthly_refresh_percent"}
     assert set(re.findall(r"'([^']+)'", columns[1])) == set(HarvestCorpusRun.model_fields) - unread
 
 

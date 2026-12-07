@@ -43,6 +43,7 @@ declare global {
 	/** Shared knobs and each route's console file, injected by `vite.config.ts`. */
 	const __CONSOLE__: import('$lib/server/config').ConsoleDefine;
 	const __OPERATIONS_CHART__: Pick<import('$lib/server/config').ChartConfig, 'tick_density' | 'readout_max_share'>;
+	const __OPERATIONS_CORPUS__: import('$lib/server/config').OperationsCorpusConfig;
 	const __OPERATIONS_JUDGE_NAMES__: readonly string[];
 
 	/** Data explorer route knobs, injected by `vite.config.ts`. */
