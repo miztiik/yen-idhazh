@@ -40,6 +40,16 @@ CPU, peak resident memory when observed, tensor-load markers and exit.
 Verbose server output is reduced to safe counters; raw logs are not
 published. Separate worker clocks cannot prove sampling overlap.
 
+The prepare runner, each model runner, and the report runner each capture
+an opening hardware fingerprint through the existing TypeScript machine
+API. The prepare job fixes the UTC ledger day before the jobs fan out. The
+report job checks each file's run, attempt and model task, then commits the
+original Parquet files to `state/raw/host-fingerprint/` on `main` in one
+delivery. A render failure does not discard its opening capture. Missing
+captures are reported alongside any verified rows; the HTML review remains
+independent of ledger delivery. Dispatches from other refs retain the
+capture artifacts but do not write to `main`.
+
 The report and short-lived handoffs are downloadable by repository readers.
 A failed worker does not hide a successful peer. Rerun all jobs, not only
 failed jobs: versioned handoffs are scoped to one source revision and run

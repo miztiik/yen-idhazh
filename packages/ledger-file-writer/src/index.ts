@@ -24,6 +24,7 @@ export type { LogicalField, LogicalType } from "./parquet/row-digest";
 export { describeObjectSchema, appendIdentityColumns } from "./row-schema";
 export { PlannerLedgerFileError, PlannerUnsupportedFormatError, readPlannerParquet, readStoredPlannerParquet } from "./read-planner-file";
 export { readPrivateRawDay, verifyPrivateRawFile } from "./read-private-raw-day";
+export { regularLedgerPath } from "./regular-ledger-path";
 export { openCouncilLedgerReader } from "./read-council-ledger";
 export type { CouncilLedgerReader, CouncilLedgerRow } from "./read-council-ledger";
 export { CouncilLedgerSourceMissing, CouncilLedgerSourceCorrupt } from "./council-ledger-source";

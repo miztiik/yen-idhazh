@@ -9,6 +9,11 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/data-delivery-api": "file:../../services/data-delivery",
+    "@idhazh/host-fingerprints": "file:../../services/host-fingerprints",
+    "@idhazh/host-probes": "file:../../services/host-probes",
+    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
     "pngjs": "7.0.0",
     "zod": "3.25.76"
   },

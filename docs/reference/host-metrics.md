@@ -1,6 +1,6 @@
 # What the pipeline records about the machine it ran on
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-07
 
 Every host-fingerprint field, what it means and which readings are optional.
 The hardware fingerprint is reusable by any pipeline. Callers name their
@@ -57,6 +57,11 @@ later setup failure does not erase the opening evidence. The TypeScript caller
 uses the same machine API, checks the exact Parquet named by its receipt, and
 retains those original bytes at the collector's existing path. A later work
 listener can link the retained opening but does not recapture it.
+
+The [article illustrator](../how-to/compare-digest-illustrations.md#run-on-hosted-workers)
+uses the same TypeScript API on the prepare, model, and report runners. It
+uses the actual job name and a distinct task per model, then publishes the
+completed original files from the report job.
 
 The API writes its raw Parquet under the caller's run state root.
 `host-fingerprint.json` retains the request identity, validated row, unavailable
