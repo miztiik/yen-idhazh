@@ -124,10 +124,10 @@ test("prepared Similarity scoring retains native requests, both orders, costs an
       if (profile === undefined) throw new Error("Machine evidence is missing the owned judge measurement");
       const closing = profile.processes.worker.closing;
       const openingSample = profile.samples.find(sample => sample.phase === "opening");
-      expect(closing).toMatchObject({
-        pid: evidence.pid, start_ticks: expect.stringMatching(/^\d+$/),
-      });
-      expect(openingSample?.processes.worker.start_ticks).toBe(closing.start_ticks);
+      const ticks = closing.start_ticks;
+      expect(closing.pid).toBe(evidence.pid);
+      expect(ticks).toMatch(/^\d+$/);
+      expect(openingSample?.processes.worker.start_ticks).toBe(ticks);
     }
     const left = await original.judged(), right = await migrated.judged();
     expect(right.verdict.length).toBeGreaterThan(1);
