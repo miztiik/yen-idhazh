@@ -15,12 +15,14 @@
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
 
 	let { queries, reach, common, preset, presets, retry, height, width, name, onAnswer,
-		requested, evidence, children }: {
+		requested, wholeWindow = false, evidence, children }: {
 		queries: readonly PanelQuery[]; reach: RouteReach | null; preset: number; presets: readonly number[];
 		common: TimeWindow | null;
 		retry: number; height: number; width: number; name: string;
 		onAnswer: (name: string, answer: SliceResult | LedgerReach | 'pending') => void;
 		requested?: Range;
+		/** Give sibling charts the same UTC columns, including a ledger's unrecorded days. */
+		wholeWindow?: boolean;
 		evidence?: Snippet<[Answer, Range | null, readonly Answer[]]>;
 		children?: Snippet<[readonly Row[][], Range]>;
 	} = $props();
@@ -38,6 +40,7 @@
 		const currentReach = reach;
 		const requestedRange = requested;
 		const currentPreset = preset;
+		const align = wholeWindow;
 		const revision = retry;
 		const asked = queries;
 		void revision;
@@ -54,21 +57,30 @@
 		allAnswers = asked.map(() => 'pending');
 		onAnswer(name, 'pending');
 		if (currentReach === null && requestedRange === undefined) return;
-		void Promise.all(asked.map(async (query) => {
-			const selected = requestedRange ?? (currentReach === null ? { state: 'quiet' } as const :
+		type Selection = Range | LedgerReach;
+		type Result = { selected: Selection; answer: Answer };
+		const selectedFor = (query: PanelQuery): Selection =>
+			requestedRange ?? (currentReach === null ? { state: 'quiet' } :
 				rangeFor(query, currentPreset, currentReach, presets));
-			return { selected, answer: 'from' in selected ? await modelSlice(query, selected) : selected };
-		})).then((results) => {
+		const update = (completed: readonly Result[]) => {
 			if (!current || session !== readSession()) return;
-			const answers = results.map(({ answer }) => answer);
-			const worst = answers.find((a) => a.state === 'unreachable') ?? answers.find((a) => a.state === 'missing') ??
-				answers.find((a) => a.state === 'ok') ?? answers[0];
-			answer = worst;
+			const answers = completed.map(({ answer }) => answer);
 			allAnswers = answers;
+			const selected = completed.find((r) => 'from' in r.selected)?.selected;
+			range = selected !== undefined && 'from' in selected ? selected : null;
+			sourceNotes = completed.flatMap(({ answer, selected }, index) =>
+				panelSourceNotes(asked[index].ledger, answer, 'from' in selected ? selected : null));
+			notes = completed.flatMap(({ answer, selected }) =>
+				evidenceOf(answer, 'from' in selected ? selected : null));
+			if (answers.some((a) => a === 'pending')) return;
+			const settled = answers.filter((a): a is Exclude<Answer, 'pending'> => a !== 'pending');
+			const failed = settled.find((a) => a.state === 'unreachable');
+			const partialAnswer = align ? settled.find((a) => 'coverage' in a && partialCoverage(a.coverage)) : undefined;
+			const worst = failed ?? partialAnswer ?? settled.find((a) => a.state === 'missing') ??
+				settled.find((a) => a.state === 'ok') ?? settled[0];
+			answer = worst;
 			onAnswer(name, worst);
 			panelState = worst.state === 'ok' ? 'ready' : worst.state;
-			const selected = results.find((r) => 'from' in r.selected)?.selected;
-			range = selected !== undefined && 'from' in selected ? selected : null;
 			const coverage = 'coverage' in worst ? worst.coverage : undefined;
 			const served = coverage?.served.filter(({ to }) => range === null || to >= range.from);
 			const start = served?.[0] === undefined || range === null ? undefined :
@@ -77,11 +89,35 @@
 			servedWindow = coverage === undefined ? rangeBounds(range)
 				: start === undefined || end === undefined ? null : { start, end };
 			partial = partialCoverage(coverage);
-			rows = answers.map((answer) => 'rows' in answer ? answer.rows : []);
-			sourceNotes = results.flatMap(({ answer, selected }, index) =>
-				panelSourceNotes(asked[index].ledger, answer, 'from' in selected ? selected : null));
-			notes = results.flatMap(({ answer, selected }) =>
-				evidenceOf(answer, 'from' in selected ? selected : null));
+			rows = settled.map((answer) => 'rows' in answer ? answer.rows : []);
+		};
+		async function read(query: PanelQuery, selected: Selection): Promise<Result> {
+			if ('from' in selected && requestedRange !== undefined && align && currentReach !== null) {
+				const ledger = currentReach.ledgers[query.ledger];
+				if (ledger !== undefined && ledger.state !== 'ok') return { selected, answer: ledger };
+				if (ledger?.state === 'ok' && (ledger.first > selected.to || ledger.through < selected.from)) {
+					return { selected, answer: { state: 'quiet' } as const };
+				}
+				const served = ledger?.state === 'ok' ? {
+					...selected, from: ledger.first > selected.from ? ledger.first : selected.from,
+					to: ledger.through < selected.to ? ledger.through : selected.to
+				} : selected;
+				return { selected, answer: await modelSlice(query, served) };
+			}
+			return { selected, answer: 'from' in selected ? await modelSlice(query, selected) : selected };
+		}
+		void Promise.resolve().then(async () => {
+			const pending = asked.map((query): Result => ({ selected: selectedFor(query), answer: 'pending' }));
+			await Promise.all(asked.map(async (query, index) => {
+				try {
+					pending[index] = await read(query, pending[index].selected);
+				} catch (error: unknown) {
+					if (current && session === readSession()) console.warn(`[console] ${name} could not read ${query.ledger}.`, error);
+					pending[index] = { selected: pending[index].selected, answer: { state: 'unreachable' } };
+				}
+				if (align) update([...pending]);
+			}));
+			if (!align) update(pending);
 		}).catch((error: unknown) => {
 			if (!current || session !== readSession()) return;
 			console.warn(`[console] ${name} could not read its ledger.`, error);

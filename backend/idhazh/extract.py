@@ -93,10 +93,15 @@ def approx_tokens(word_total: int) -> int:
     return int(word_total * TOKENS_PER_WORD)
 
 
+def words_at_token_cap(cap_tokens: int) -> int:
+    """Return the extractor's word boundary for a configured token cap."""
+    return int(cap_tokens / TOKENS_PER_WORD)
+
+
 def truncate_to_tokens(text: str, cap_tokens: int) -> tuple[str, bool, int | None]:
     """Cut on a word boundary, and say so. Never silently drop text."""
     words = text.split()
-    allowed = int(cap_tokens / TOKENS_PER_WORD)
+    allowed = words_at_token_cap(cap_tokens)
     if len(words) <= allowed:
         return text, False, None
     return " ".join(words[:allowed]), True, cap_tokens

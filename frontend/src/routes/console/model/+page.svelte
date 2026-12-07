@@ -2,7 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { useTelemetryGeneration, useWindowChoice } from '$lib/console/window-slot';
 	import { buildRecordNotes, datedSourceNotes } from '$lib/console/source-notes';
-	import { consoleKnobs, routeConsole } from '$lib/console/route-console';
+	import { consoleKnobs, routeConsole, routeKnobs } from '$lib/console/route-console';
 	import { routeReach, retryAsks, tallyAsks, type RouteReach } from '$lib/console/queries/window';
 	import { retryReach } from '$lib/console/pipelines/record-window';
 	import type { LedgerReach, SliceResult } from '$lib/data/ledger';
@@ -12,6 +12,7 @@
 	import { settingsRules } from '$lib/console/settings-moved';
 	import { windowFromDates, windowOfDays } from '$lib/charts/viewport';
 	import { nameSpan } from '$lib/console/span-words';
+	import { formatNumber } from '$lib/number-format';
 	import { recordWindowBounds } from '$lib/console/waiting';
 	import RecordNotes from '$lib/console/RecordNotes.svelte';
 	import RouteStatus from '$lib/components/RouteStatus.svelte';
@@ -19,6 +20,7 @@
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
+	import ChartMethod from '$lib/components/ChartMethod.svelte';
 	import Cards from '$lib/console/model/Cards.svelte';
 	import Query from '$lib/console/model/Query.svelte';
 	import Panels from '$lib/console/model/Panels.svelte';
@@ -26,11 +28,13 @@
 	import TopStoriesCoverage from '$lib/console/model/TopStoriesCoverage.svelte';
 	import TopStoriesReasons from '$lib/console/model/TopStoriesReasons.svelte';
 	import TopStoriesCuts from '$lib/console/model/TopStoriesCuts.svelte';
+	import SummaryInputPanels from '$lib/console/model/SummaryInputPanels.svelte';
 	import { panelQueries, titles, modelRuleFor } from '$lib/console/model/panels';
 	const TOP_STORIES_PANELS = ['top-stories-coverage', 'top-stories-reasons', 'top-stories-cuts'] as const;
 	let { data } = $props();
 	const knobs = consoleKnobs();
 	const configured = routeConsole('model');
+	const inputKnobs = routeKnobs('model', ['input_cut_example_limit']);
 	const choice = useWindowChoice();
 	const telemetryGeneration = useTelemetryGeneration();
 	const windowDays = $derived(choice.days);
@@ -57,6 +61,13 @@
 	const first = $derived(reach === null ? null : Object.values(reach.ledgers).flatMap((r) => r?.state === 'ok' ? [r.first] : []).sort()[0] ?? null);
 	const record = $derived({ asked: windowDays, first, through: reach?.through ?? null });
 	const nativeWindow = $derived(recordWindowBounds(record));
+	const summaryInputRange = $derived.by(() => {
+		const through = Object.values(reach?.ledgers ?? {}).flatMap((ledger) =>
+			ledger?.state === 'ok' ? [ledger.through] : []).sort().at(-1);
+		if (through === undefined) return undefined;
+		const { start, end } = windowOfDays(through, windowDays, 'right');
+		return { from: start, to: end, days: windowDays, asked: windowDays };
+	});
 	const publishedWindow = $derived(windowFromDates(data.publishedDates, windowDays));
 	const groupingRange = $derived.by(() => {
 		if (groupingReach === null) return undefined;
@@ -162,7 +173,7 @@
 			const answer = answers[id] ?? 'pending';
 			return isPartial(answer) || (answer !== 'pending' &&
 				(answer.state === 'unreachable' ||
-					((id === 'item-cost' || id === 'merged-stories' || isTopStoriesPanel(id)) && answer.state === 'missing')));
+					((id === 'item-cost' || id === 'summary-input' || id === 'merged-stories' || isTopStoriesPanel(id)) && answer.state === 'missing')));
 		});
 		retryAsks(failed.flatMap((id) => panelQueries[id]));
 		for (const id of failed) answers[id] = 'pending';
@@ -198,15 +209,30 @@
 	{#each configured.panel_groups as group (group.id)}
 		<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
 			{#each group.panels as id (id)}
-				<Panel {id} title={titles[id]} verdict={id === 'model-cards'} wide={id === 'merged-stories' || id === 'top-stories-coverage'}
-					anchor={id === 'merged-stories' || id.startsWith('top-stories-') ? id : null}
-					heading={id === 'merged-stories' || id.startsWith('top-stories-') ? 'h3' : 'h2'}
-					note={id === 'model-cards' ? "Model work and summary checks for each recorded day's articles." : null}>
-					<div data-panel-question={titles[id]}>
+				<Panel {id} title={titles[id]} verdict={id === 'model-cards'}
+					wide={id === 'merged-stories' || id === 'top-stories-coverage' || id === 'summary-input'}
+					anchor={id === 'merged-stories' || id.startsWith('top-stories-') || id === 'summary-input' ? id : null}
+					heading={id === 'merged-stories' || id.startsWith('top-stories-') || id === 'summary-input' ? 'h3' : 'h2'}
+					chartHeading={id === 'summary-input'}
+					titleHelp={id === 'summary-input' ? summaryInputMethod : null}
+					note={id === 'model-cards' ? "Model work and summary checks for each recorded day's articles."
+						: id === 'summary-input' ? 'Evaluated inputs that produced summaries. Words on a log scale.' : null}>
+					<div data-panel-question={titles[id]}
+						data-comparison={id === 'summary-input' ? 'Daily evaluated input lengths against recorded cuts and the current extraction cap' : undefined}>
 					{#if id === 'model-cards'}
 						<WindowCoverage span={cardCoverage} common={publishedWindow} />
 						<Cards days={data.cardDays} reads={data.cardReads} instruments={data.instruments} start={cardSpan.start} end={cardSpan.end}
 							rule={cardRule} chart={data.chart} {windowDays} />
+					{:else if id === 'summary-input'}
+						<Query queries={panelQueries[id]} {reach} common={nativeWindow}
+							requested={summaryInputRange} wholeWindow preset={windowDays} presets={knobs.window_presets}
+							{retry} height={knobs.chart_height} width={knobs.chart_width} name={id}
+							onAnswer={(name, answer) => { answers[name] = answer; }}>
+							{#snippet evidence(_answer, range, allAnswers)}
+								<SummaryInputPanels answers={allAnswers} {range} common={nativeWindow} chart={data.chart}
+									settings={data.summaryInputSettings} exampleLimit={inputKnobs.input_cut_example_limit} />
+							{/snippet}
+						</Query>
 					{:else if id === 'merged-stories'}
 						<Query queries={panelQueries[id]} reach={groupingReach} common={publishedWindow}
 							requested={groupingRange} preset={windowDays} presets={knobs.window_presets}
@@ -262,6 +288,19 @@
 		</PanelGroup>
 	{/each}
 </RouteStatus>
+
+{#snippet summaryInputMethod()}
+	<ChartMethod label="How to read input length and compression">
+		<strong>How to read input length and compression</strong>
+		<p>Each box holds the middle half of the day's evaluated input lengths (P25 to P75).
+			The line inside is the median (P50). The whiskers mark the shortest and longest inputs.</p>
+		<p>Diamonds mark words retained by extraction on recorded cuts. The dashed line is the current setting
+			({formatNumber(data.summaryInputSettings.capTokens, data.chart.number_format, { exact: true })} estimated tokens), not a historical limit
+			or the model's full context. A cut article that produced no summary is counted below, not in the box.</p>
+		<p>Compression is the median share of post-cut input words removed by the summary, not by extraction.
+			A negative value means the median summary-to-input ratio exceeded 100%. This is not a quality score.</p>
+	</ChartMethod>
+{/snippet}
 
 <style>
 	:global([data-console-panels='model'] [data-lede]) { font-size: var(--text-xl); line-height: var(--leading-xl); font-weight: 600; }

@@ -209,6 +209,11 @@
         "chart_run_failed": "#cd4b59",
         "chart_run_share": "#193b66",
         "chart_run_warning": "#c48349",
+        "chart_thermal_yellow": "#e1b830",
+        "chart_thermal_violet": "#7858c5",
+        "chart_thermal_blue": "#347ada",
+        "chart_thermal_ice": "#4093e2",
+        "chart_input_cut_feeds": ["#258eb4", "#086bd1", "#9f1853", "#c48349", "#cd4b59"],
         "chart_parked_wait": "#a64f2a",
         "chart_hardware_read": "#23804a",
         "chart_hardware_written": "#9f1853",
@@ -273,6 +278,11 @@
         "chart_run_failed": "#e9697c",
         "chart_run_share": "#daebff",
         "chart_run_warning": "#e5b77f",
+        "chart_thermal_yellow": "#f8d659",
+        "chart_thermal_violet": "#b098f2",
+        "chart_thermal_blue": "#5599ed",
+        "chart_thermal_ice": "#8bcaff",
+        "chart_input_cut_feeds": ["#258eb4", "#086bd1", "#9f1853", "#c48349", "#cd4b59"],
         "chart_parked_wait": "#f3a579",
         "chart_hardware_read": "#54cf83",
         "chart_hardware_written": "#ff7eb6",
@@ -321,6 +331,8 @@
       "ui_face": "inter",
       "heading_face": "inter",
       "data_face": "inter",
+      "chart_title_face": "system-serif",
+      "chart_description_face": "system-sans",
       "small": {
         "size_rem": 0.75,
         "leading_rem": 1,
@@ -709,5 +721,5 @@
     "movement_good_light": "#2f6f5e",
     "surface_tint_alpha": 0.07
   },
-  "version": "2026-12-06"
+  "version": "2026-12-07"
 }

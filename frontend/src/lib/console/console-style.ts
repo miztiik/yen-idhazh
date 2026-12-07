@@ -1,6 +1,6 @@
 /** Which console-only style values does the CSS producer consume? */
 
-export const CONSOLE_FONT_FACES = ['inter', 'system-sans', 'system-mono'] as const;
+export const CONSOLE_FONT_FACES = ['inter', 'system-sans', 'system-mono', 'system-serif'] as const;
 export const CONSOLE_LINECAPS = ['butt', 'round', 'square'] as const;
 export type ConsoleFontFace = (typeof CONSOLE_FONT_FACES)[number];
 
@@ -32,6 +32,11 @@ export interface ConsoleColors {
 	chart_run_failed: string;
 	chart_run_share: string;
 	chart_run_warning: string;
+	chart_thermal_yellow: string;
+	chart_thermal_violet: string;
+	chart_thermal_blue: string;
+	chart_thermal_ice: string;
+	chart_input_cut_feeds: readonly [string, string, string, string, string];
 	chart_parked_wait: string;
 	chart_hardware_read: string;
 	chart_hardware_written: string;
@@ -84,12 +89,16 @@ export interface ConsoleStyleConfig {
 		ui_face: ConsoleFontFace;
 		heading_face: ConsoleFontFace;
 		data_face: ConsoleFontFace;
+		chart_title_face: ConsoleFontFace;
+		chart_description_face: ConsoleFontFace;
 		small: ConsoleType;
 		body: ConsoleType;
 		control: ConsoleType;
 		panel_title: ConsoleType;
 		page_title: ConsoleType;
 		value: ConsoleType;
+		chart_title: ConsoleType;
+		chart_description: ConsoleType;
 	};
 	layout: {
 		rail_width_rem: number;
@@ -150,6 +159,8 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			chart_stage_extract: '#263967', chart_run_planned: '#258e64', chart_run_published: '#086bd1',
 			chart_failure_fetch: '#00758f', chart_failure_extract: '#527b08',
 			chart_run_failed: '#cd4b59', chart_run_share: '#193b66', chart_run_warning: '#c48349',
+			chart_thermal_yellow: '#e1b830', chart_thermal_violet: '#7858c5', chart_thermal_blue: '#347ada', chart_thermal_ice: '#4093e2',
+			chart_input_cut_feeds: ['#258eb4', '#086bd1', '#9f1853', '#c48349', '#cd4b59'],
 			chart_parked_wait: '#a64f2a',
 			chart_hardware_read: '#23804a', chart_hardware_written: '#9f1853',
 			chart_timing_faster: '#25864e', chart_timing_slower: '#e0523a',
@@ -173,6 +184,8 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			chart_stage_extract: '#8097d9', chart_run_planned: '#48c99b', chart_run_published: '#6eaeff',
 			chart_failure_fetch: '#48cae6', chart_failure_extract: '#b6de4f',
 			chart_run_failed: '#e9697c', chart_run_share: '#daebff', chart_run_warning: '#e5b77f',
+			chart_thermal_yellow: '#f8d659', chart_thermal_violet: '#b098f2', chart_thermal_blue: '#5599ed', chart_thermal_ice: '#8bcaff',
+			chart_input_cut_feeds: ['#258eb4', '#086bd1', '#9f1853', '#c48349', '#cd4b59'],
 			chart_parked_wait: '#f3a579',
 			chart_hardware_read: '#54cf83', chart_hardware_written: '#ff7eb6',
 			chart_timing_faster: '#64cc88', chart_timing_slower: '#e0523a',
@@ -196,12 +209,15 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 	},
 	typography: {
 		ui_face: 'inter', heading_face: 'inter', data_face: 'inter',
+		chart_title_face: 'system-serif', chart_description_face: 'system-sans',
 		small: { size_rem: 0.75, leading_rem: 1, weight: 400, tracking_em: 0 },
 		body: { size_rem: 0.875, leading_rem: 1.25, weight: 400, tracking_em: 0 },
 		control: { size_rem: 0.875, leading_rem: 1.25, weight: 500, tracking_em: 0 },
 		panel_title: { size_rem: 1, leading_rem: 1.5, weight: 600, tracking_em: -0.01 },
 		page_title: { size_rem: 1.5, leading_rem: 2, weight: 600, tracking_em: -0.02 },
-		value: { size_rem: 1.75, leading_rem: 2, weight: 600, tracking_em: -0.02 }
+		value: { size_rem: 1.75, leading_rem: 2, weight: 600, tracking_em: -0.02 },
+		chart_title: { size_rem: 1.55, leading_rem: 1.8, weight: 700, tracking_em: -0.02 },
+		chart_description: { size_rem: 1, leading_rem: 1.5, weight: 400, tracking_em: 0 }
 	},
 	layout: {
 		rail_width_rem: 12, header_min_height_rem: 3.5,
@@ -237,7 +253,9 @@ export function resolveConsoleStyle(input: ConsoleStyleInput = {}): ConsoleStyle
 			control: { ...defaults.typography.control, ...type?.control },
 			panel_title: { ...defaults.typography.panel_title, ...type?.panel_title },
 			page_title: { ...defaults.typography.page_title, ...type?.page_title },
-			value: { ...defaults.typography.value, ...type?.value }
+			value: { ...defaults.typography.value, ...type?.value },
+			chart_title: { ...defaults.typography.chart_title, ...type?.chart_title },
+			chart_description: { ...defaults.typography.chart_description, ...type?.chart_description }
 		},
 		layout: { ...defaults.layout, ...input.layout },
 		radii: { ...defaults.radii, ...input.radii },

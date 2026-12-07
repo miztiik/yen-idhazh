@@ -138,7 +138,11 @@ numeric strings and booleans in numeric fields are refused.
 
 Colors are lowercase six-digit hex. Each theme has eight distinct categorical
 entries, separate from confidence and movement colors. Font choices use the
-existing `inter`, `system-sans` and `system-mono` stacks; no new font is fetched.
+`inter`, `system-sans`, `system-mono` and `system-serif` stacks; no font is fetched.
+The opt-in `chart_title` and `chart_description` roles pair Georgia headings
+with system sans explanations without changing the general panel titles.
+The Summaries input-cut stack uses `chart_input_cut_feeds` in rank order;
+its compression meter reverses the thermal stops so more compression is blue.
 Type size, leading, weight and tracking are validated together. Layout, radii,
 shadow and stroke bounds are declared by the native fields. Primary controls
 retain their touch-target floor.
@@ -211,6 +215,8 @@ appearance block. Named groups on Pipelines, Summaries, Hardware and Voices
 supply the existing rail links and matching `PanelGroup` anchors.
 Grouping does not change panel ids, their order or judged membership. Judgement
 and the Data explorer each keep one untitled group.
+Summaries' `input_cut_example_limit` sets how many of the largest recorded cuts
+an inspected UTC day can list (one to five).
 
 `frontend/src/lib/server/config.ts` reads the named route files through
 `routeConsolesFrom` and exposes `routeConsoles()`. Vite supplies one build-time
