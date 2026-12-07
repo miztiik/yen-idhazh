@@ -32,21 +32,16 @@ export interface ConsoleColors {
 	chart_run_failed: string;
 	chart_run_share: string;
 	chart_run_warning: string;
-	chart_thermal_yellow: string;
-	chart_thermal_violet: string;
-	chart_thermal_blue: string;
-	chart_thermal_ice: string;
 	chart_input_cut_feeds: readonly [string, string, string, string, string];
 	chart_parked_wait: string;
 	chart_hardware_read: string;
 	chart_hardware_written: string;
 	chart_timing_faster: string;
 	chart_timing_slower: string;
-	chart_context_used: string;
-	chart_context_room: string;
-	chart_context_room_hot: string;
-	chart_context_room_cool: string;
-	chart_context_room_wide: string;
+	chart_thermal_ice: string;
+	chart_thermal_blue: string;
+	chart_thermal_violet: string;
+	chart_thermal_yellow: string;
 	chart_context_limit: string;
 	judge_draw_lower: string;
 	judge_draw_middle: string;
@@ -57,8 +52,6 @@ export interface ConsoleColors {
 	judge_psi_significant: string;
 	judge_unclear: string;
 	judge_split: string;
-	chart_memory_low: string;
-	chart_memory_high: string;
 	operation_written: string;
 	operation_deferred: string;
 	operation_failed: string;
@@ -79,11 +72,8 @@ export interface ConsoleShadow {
 	alpha: number;
 }
 
-export type ContextRoomStops = readonly [warm: number, cool: number, wide: number];
-
 export interface ConsoleStyleConfig {
 	colors: { light: ConsoleColors; dark: ConsoleColors };
-	context_room_stops: ContextRoomStops;
 	hardware_l3: Record<string, { light: string; dark: string }>;
 	typography: {
 		ui_face: ConsoleFontFace;
@@ -140,7 +130,7 @@ export type ConsoleStyleInput = {
 							? Partial<ConsoleType>
 							: ConsoleStyleConfig['typography'][P];
 				}
-			: K extends 'hardware_l3' | 'context_room_stops'
+			: K extends 'hardware_l3'
 				? ConsoleStyleConfig[K]
 				: K extends 'elevation'
 					? { [M in 'light' | 'dark']?: { panel?: Partial<ConsoleShadow>; floating?: Partial<ConsoleShadow> } }
@@ -159,18 +149,16 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			chart_stage_extract: '#263967', chart_run_planned: '#258e64', chart_run_published: '#086bd1',
 			chart_failure_fetch: '#00758f', chart_failure_extract: '#527b08',
 			chart_run_failed: '#cd4b59', chart_run_share: '#193b66', chart_run_warning: '#c48349',
-			chart_thermal_yellow: '#e1b830', chart_thermal_violet: '#7858c5', chart_thermal_blue: '#347ada', chart_thermal_ice: '#4093e2',
 			chart_input_cut_feeds: ['#258eb4', '#086bd1', '#9f1853', '#c48349', '#cd4b59'],
 			chart_parked_wait: '#a64f2a',
 			chart_hardware_read: '#23804a', chart_hardware_written: '#9f1853',
 			chart_timing_faster: '#25864e', chart_timing_slower: '#e0523a',
-			chart_context_used: '#606f7a', chart_context_room: '#ad6d16', chart_context_limit: '#c33442',
-			chart_context_room_hot: '#e0523a', chart_context_room_cool: '#25864e', chart_context_room_wide: '#246dc0',
+			chart_context_limit: '#c33442',
+			chart_thermal_ice: '#4093e2', chart_thermal_blue: '#347ada', chart_thermal_violet: '#7858c5', chart_thermal_yellow: '#e1b830',
 			judge_draw_lower: '#267d75', judge_draw_middle: '#777fad', judge_draw_upper: '#c35088',
 			judge_baseline_brier: '#a64f2a', judge_psi_quiet: '#faf8f4',
 			judge_psi_moderate: '#f8f1e0', judge_psi_significant: '#fceee8',
 			judge_unclear: '#e8ce24', judge_split: '#78cbee',
-			chart_memory_low: '#a02b43', chart_memory_high: '#206e49',
 			operation_written: '#258e64', operation_deferred: '#b8780d', operation_failed: '#d7485d',
 			categorical: ['#126e81', '#1746a2', '#9f1853', '#343a3f', '#2773ad', '#8b538e', '#243d72', '#6a7078']
 		},
@@ -184,23 +172,20 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			chart_stage_extract: '#8097d9', chart_run_planned: '#48c99b', chart_run_published: '#6eaeff',
 			chart_failure_fetch: '#48cae6', chart_failure_extract: '#b6de4f',
 			chart_run_failed: '#e9697c', chart_run_share: '#daebff', chart_run_warning: '#e5b77f',
-			chart_thermal_yellow: '#f8d659', chart_thermal_violet: '#b098f2', chart_thermal_blue: '#5599ed', chart_thermal_ice: '#8bcaff',
 			chart_input_cut_feeds: ['#258eb4', '#086bd1', '#9f1853', '#c48349', '#cd4b59'],
 			chart_parked_wait: '#f3a579',
 			chart_hardware_read: '#54cf83', chart_hardware_written: '#ff7eb6',
 			chart_timing_faster: '#64cc88', chart_timing_slower: '#e0523a',
-			chart_context_used: '#bec9cf', chart_context_room: '#edb45a', chart_context_limit: '#fa6f7a',
-			chart_context_room_hot: '#fb826d', chart_context_room_cool: '#58c789', chart_context_room_wide: '#77b5ff',
+			chart_context_limit: '#fa6f7a',
+			chart_thermal_ice: '#8bcaff', chart_thermal_blue: '#5599ed', chart_thermal_violet: '#b098f2', chart_thermal_yellow: '#f8d659',
 			judge_draw_lower: '#5cc3b3', judge_draw_middle: '#8b97c9', judge_draw_upper: '#e986b8',
 			judge_baseline_brier: '#f3a579', judge_psi_quiet: '#262622',
 			judge_psi_moderate: '#392f20', judge_psi_significant: '#392924',
 			judge_unclear: '#ffe252', judge_split: '#78cbee',
-			chart_memory_low: '#bb4e5a', chart_memory_high: '#64bb88',
 			operation_written: '#48c99b', operation_deferred: '#f2b54b', operation_failed: '#ff677b',
 			categorical: ['#6ac4d3', '#90a8ff', '#ff7eb6', '#dde1e6', '#74bce9', '#d397d9', '#aebfe5', '#a3aab4']
 		}
 	},
-	context_room_stops: [0.18, 0.34, 0.55],
 	hardware_l3: {
 		'503316480': { light: '#cb95e9', dark: '#cb95e9' },
 		'272629760': { light: '#3288bd', dark: '#3288bd' },
@@ -244,7 +229,6 @@ export function resolveConsoleStyle(input: ConsoleStyleInput = {}): ConsoleStyle
 			light: { ...defaults.colors.light, ...input.colors?.light },
 			dark: { ...defaults.colors.dark, ...input.colors?.dark }
 		},
-		context_room_stops: input.context_room_stops ?? defaults.context_room_stops,
 		hardware_l3: input.hardware_l3 ?? defaults.hardware_l3,
 		typography: {
 			...defaults.typography, ...type,

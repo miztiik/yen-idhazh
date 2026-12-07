@@ -93,7 +93,7 @@ test('a range shares the divisor with ends and named rules; short rows rank last
 	expect(html).toContain('inline-size: 10.0000%; background: var(--chart-measure)');
 });
 
-test('each CPU and L3 group draws one mean-time bar with visible shares, weighted rates and sample counts', async () => {
+test('CPU and L3 mean-time bars rank fastest first and keep shares, weighted rates and sample counts', async () => {
 	const item = { date: '2026-11-01', run_id: '2026-11-01-1', machine_job: 'work', machine_shard: 0,
 		cpu_model: 'cpu-a', input_tokens: 700, cached_tokens: 100, output_tokens: 300, prefill_ms: 5000, decode_ms: 3000 };
 	const props = { numberFormat, rows: [item,
@@ -106,16 +106,18 @@ test('each CPU and L3 group draws one mean-time bar with visible shares, weighte
 	const html = await draw('MachinePhases', props);
 	const rows = html.split('data-ranked-row=').slice(1).map((row) => row.split('</li>')[0]);
 	expect(rows).toHaveLength(2);
-	expect(rows[0]).toContain('Prefill 60%');
-	expect(rows[0]).toContain('Decode 40%');
-	expect(rows[0]).toContain('133 tokens/s');
-	expect(rows[0]).toContain('100 tokens/s');
-	expect(rows[0]).toContain('>5 s/article</span>');
-	expect(rows[0]).toContain('Intel(R) Xeon(R) measured; L3 48 MiB');
-	expect(rows[0]).toContain('2 articles; 2 shards');
-	expect(rows[1]).toContain('cpu-a; L3 not recorded');
-	expect(rows[1]).toContain('inline-size: 20.0000%');
-	expect(rows[1]).toContain('--chart-filled-width: 40.0000%');
+	const [fastest, slower] = rows;
+	expect(fastest).toContain('cpu-a; L3 not recorded');
+	expect(fastest).toContain('>2 s/article</span>');
+	expect(fastest).toContain('inline-size: 20.0000%');
+	expect(fastest).toContain('--chart-filled-width: 40.0000%');
+	expect(slower).toContain('Prefill 60%');
+	expect(slower).toContain('Decode 40%');
+	expect(slower).toContain('133 tokens/s');
+	expect(slower).toContain('100 tokens/s');
+	expect(slower).toContain('>5 s/article</span>');
+	expect(slower).toContain('Intel(R) Xeon(R) measured; L3 48 MiB');
+	expect(slower).toContain('2 articles; 2 shards');
 	expect(html.match(/data-ranked-max="5"/g)).toHaveLength(1);
 	expect(html).not.toContain('<details');
 	expect(html).toContain('Measured time by CPU and L3 cache');

@@ -42,7 +42,7 @@ test.describe('route-owned console configuration', () => {
 		expect(Object.keys(routes).sort()).toEqual([...consoleDestinationIds].sort());
 		expect(routes.machine.judged).toEqual([
 			'slower-machines', 'platform-mix',
-			'slower-on-same-work', 'closest-to-memory', 'memory-held', 'context-headroom',
+			'slower-on-same-work', 'memory-held', 'closest-to-memory', 'context-headroom',
 			'article-cost', 'prompt-reuse', 'read-against-written'
 		]);
 		expect(routes.pipelines.judged).toContain('slowest-articles');

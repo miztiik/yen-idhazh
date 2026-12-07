@@ -182,13 +182,17 @@ the PSI thresholds, or the colors assigned to judge answers.
 The judge outcome charts use the existing green and red status fills for YES
 and NO, `judge_unclear` for warm amber, and `judge_split` for slate. These
 roles do not change the generic status or category colors.
-Summary prompt use and slot capacity use `chart_context_used` and
-`chart_context_limit` in each `console_style.colors` theme. The room scale
-uses `chart_context_room_hot` at zero, then `chart_context_room` (warm),
-`chart_context_room_cool` and `chart_context_room_wide` at
-`console_style.context_room_stops`. The stops must increase and are shares
-of the configured slot; readings above the last stop keep the wide-room
-colour. Older settings inherit omitted chart-only colours and stops.
+Hardware's Thermal Ramp uses evenly spaced stops: `chart_thermal_ice`,
+`chart_thermal_blue`, `chart_thermal_violet`, `chart_thermal_yellow`,
+`chart_run_warning`, and `chart_run_failed`, in that order in each theme.
+The ramp encodes a measured share, not a run outcome. The summary prompt
+slot guide uses `chart_context_limit`; the remaining-room line and other
+held RAM share `chart_run_planned`. Older configs discard the retired
+memory and room palettes and inherit the new defaults.
+
+`console_style.typography.heading_face` selects a shared console heading
+face. `system-serif` uses Georgia with a system serif fallback and adds no
+font download. Body and data keep their separate configured roles.
 Hardware token and CPU phase comparisons share `chart_hardware_read` and
 `chart_hardware_written`. Cached prompt tokens retain their own plum paint.
 `chart_timing_faster` and `chart_timing_slower` apply only to the writing and
@@ -350,9 +354,9 @@ column types and info tints therefore do not change with the plot palette.
 `console_style.colors.{light,dark}.chart_measure` independently sets the clear
 blue used by ordinary single-measure charts. Older files use the declared
 default if they omit this role. Reader colours remain untouched.
-`chart_memory_low` and `chart_memory_high` in the same theme blocks set the
-endpoints of Hardware's available-memory gradient. They do not replace the
-Console palette, status colours, or the free-memory fill in the memory split.
+`memory_plot_limit_gib` in `config/console/machine.json` sets the shared
+memory guide, and `memory_bar_gap_share` sets the gap between dates. The
+guide clips the drawing, never the underlying memory reading.
 
 The CSS producer uses D3 colour/interpolation and build-time Culori contrast
 comparison to select readable shades of the stock colours for the existing

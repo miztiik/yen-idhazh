@@ -194,7 +194,7 @@
 /* The selector includes the outer canvas and header, never a reading route. */
 :root:has([data-surface='operator']) {
 	--font-reading: 'InterVariable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-	--font-display: 'InterVariable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--font-display: Georgia, 'Times New Roman', serif;
 	--font-data: 'InterVariable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--console-chart-title-face: Georgia, 'Times New Roman', serif;
 	--console-chart-description-face: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -304,21 +304,16 @@
 	--chart-run-failed: #e9697c;
 	--chart-run-share: #daebff;
 	--chart-run-warning: #e5b77f;
-	--chart-thermal-yellow: #f8d659;
-	--chart-thermal-violet: #b098f2;
-	--chart-thermal-blue: #5599ed;
-	--chart-thermal-ice: #8bcaff;
 	--chart-parked-wait: #f3a579;
 	--chart-hardware-read: #54cf83;
 	--chart-hardware-written: #ff7eb6;
 	--chart-timing-faster: #64cc88;
 	--chart-timing-slower: #e0523a;
-	--chart-context-used: #bec9cf;
-	--chart-context-room: #edb45a;
-	--chart-context-room-hot: #fb826d;
-	--chart-context-room-cool: #58c789;
-	--chart-context-room-wide: #77b5ff;
 	--chart-context-limit: #fa6f7a;
+	--chart-thermal-ice: #8bcaff;
+	--chart-thermal-blue: #5599ed;
+	--chart-thermal-violet: #b098f2;
+	--chart-thermal-yellow: #f8d659;
 	--judge-draw-lower: #5cc3b3;
 	--judge-draw-middle: #8b97c9;
 	--judge-draw-upper: #e986b8;
@@ -330,8 +325,6 @@
 	--judge-unclear: #ffe252;
 	--judge-split: #78cbee;
 	--judge-entropy-middle: var(--judge-unclear);
-	--chart-memory-low: #bb4e5a;
-	--chart-memory-high: #64bb88;
 	--operation-written: #48c99b;
 	--operation-deferred: #f2b54b;
 	--operation-failed: #ff677b;
@@ -454,21 +447,16 @@
 	--chart-run-failed: #cd4b59;
 	--chart-run-share: #193b66;
 	--chart-run-warning: #c48349;
-	--chart-thermal-yellow: #e1b830;
-	--chart-thermal-violet: #7858c5;
-	--chart-thermal-blue: #347ada;
-	--chart-thermal-ice: #4093e2;
 	--chart-parked-wait: #a64f2a;
 	--chart-hardware-read: #23804a;
 	--chart-hardware-written: #9f1853;
 	--chart-timing-faster: #25864e;
 	--chart-timing-slower: #e0523a;
-	--chart-context-used: #606f7a;
-	--chart-context-room: #ad6d16;
-	--chart-context-room-hot: #e0523a;
-	--chart-context-room-cool: #25864e;
-	--chart-context-room-wide: #246dc0;
 	--chart-context-limit: #c33442;
+	--chart-thermal-ice: #4093e2;
+	--chart-thermal-blue: #347ada;
+	--chart-thermal-violet: #7858c5;
+	--chart-thermal-yellow: #e1b830;
 	--judge-draw-lower: #267d75;
 	--judge-draw-middle: #777fad;
 	--judge-draw-upper: #c35088;
@@ -480,8 +468,6 @@
 	--judge-unclear: #e8ce24;
 	--judge-split: #78cbee;
 	--judge-entropy-middle: var(--judge-unclear);
-	--chart-memory-low: #a02b43;
-	--chart-memory-high: #206e49;
 	--operation-written: #258e64;
 	--operation-deferred: #b8780d;
 	--operation-failed: #d7485d;

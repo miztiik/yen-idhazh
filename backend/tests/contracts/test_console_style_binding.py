@@ -50,8 +50,7 @@ def test_frontend_fields_defaults_and_partial_leaves_match_native_style() -> Non
         {},
         {
             "typography": {"small": {"weight": 500}},
-            "colors": {"dark": {"accent": "#58bab0", "chart_memory_low": "#b44d56"}},
-            "context_room_stops": [0.1, 0.2, 0.5],
+            "colors": {"dark": {"accent": "#58bab0", "chart_thermal_blue": "#509be5"}},
             "hardware_l3": {"33554432": {"light": "#ad277a", "dark": "#e477c2"}},
             "elevation": {"light": {"floating": {"y_px": 8}}},
             "chart": {"grid_dash_px": [2, 4]},
@@ -67,13 +66,27 @@ def test_frontend_font_and_linecap_vocabularies_match_native_style() -> None:
     assert copied["caps"] == list(get_args(ConsoleChartStyle.model_fields["linecap"].annotation))
 
 
+def test_previous_pressure_palette_reads_with_thermal_defaults() -> None:
+    source = {
+        "version": "2026-12-06",
+        "console_style": {
+            "context_room_stops": [0.18, 0.34, 0.55],
+            "colors": {"light": {"chart_context_room_wide": "#246dc0", "chart_memory_low": "#a02b43"}},
+        },
+    }
+    style = AppearanceConfig.model_validate(source).console_style
+    assert style.model_dump() == ConsoleStyleConfig().model_dump()
+    assert "context_room_stops" in source["console_style"]
+
+
 def test_real_css_producer_substitutes_nondefault_style_without_changing_reader_tokens() -> None:
     fixture = (
         ROOT / "tests/fixtures/contracts/appearance-config/knobs-set-away-from-the-defaults.json"
     )
     style = AppearanceConfig.model_validate_json(fixture.read_text(encoding="utf-8")).console_style
     style.colors.dark.judge_draw_lower = "#57bda5"
-    style.colors.dark.chart_context_room = "#fb923c"
+    style.colors.dark.chart_thermal_yellow = "#fb923c"
+    style.typography.heading_face = "system-serif"
     rendered = frontend(style.model_dump(mode="json"))
     assert rendered["style"] == style.model_dump(mode="json")
     css = rendered["css"]
@@ -84,7 +97,7 @@ def test_real_css_producer_substitutes_nondefault_style_without_changing_reader_
     assert "--chart-measure:" not in reader
     assert "--chart-published:" not in reader
     assert "--chart-stage-fetch:" not in reader
-    assert "--chart-memory-" not in reader
+    assert "--chart-thermal-" not in reader
     assert "--chart-context-" not in reader
     assert "--judge-" not in reader
     assert "--operation-" not in reader
@@ -99,10 +112,10 @@ def test_real_css_producer_substitutes_nondefault_style_without_changing_reader_
     assert f"--chart-measure: {style.colors.dark.chart_measure};" in operator
     assert f"--chart-published: {style.colors.light.chart_published};" in operator
     assert f"--chart-published: {style.colors.dark.chart_published};" in operator
-    assert "--chart-memory-high: #286c48;" in operator
-    assert "--chart-context-room: #fb923c;" in operator
-    for end in ("hot", "cool", "wide"):
-        assert f"--chart-context-room-{end}: {getattr(style.colors.dark, f'chart_context_room_{end}')};" in operator
+    assert "--font-display: Georgia, 'Times New Roman', serif;" in operator
+    assert "--chart-thermal-yellow: #fb923c;" in operator
+    for name in ("ice", "blue", "violet"):
+        assert f"--chart-thermal-{name}: {getattr(style.colors.dark, f'chart_thermal_{name}')};" in operator
     assert "--judge-draw-lower: #57bda5;" in operator
     assert "--judge-unclear: #a76b24;" in operator
     assert "--judge-split: #82796e;" in operator

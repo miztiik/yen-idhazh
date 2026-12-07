@@ -291,14 +291,16 @@
 
 {#snippet summaryInputMethod()}
 	<ChartMethod label="How to read input length and compression">
-		<strong>How to read input length and compression</strong>
-		<p>Each box holds the middle half of the day's evaluated input lengths (P25 to P75).
-			The line inside is the median (P50). The whiskers mark the shortest and longest inputs.</p>
-		<p>Diamonds mark words retained by extraction on recorded cuts. The dashed line is the current setting
-			({formatNumber(data.summaryInputSettings.capTokens, data.chart.number_format, { exact: true })} estimated tokens), not a historical limit
-			or the model's full context. A cut article that produced no summary is counted below, not in the box.</p>
-		<p>Compression is the median share of post-cut input words removed by the summary, not by extraction.
-			A negative value means the median summary-to-input ratio exceeded 100%. This is not a quality score.</p>
+		{#snippet children(_close)}
+			<strong>How to read input length and compression</strong>
+			<p>Each box holds the middle half of the day's evaluated input lengths (P25 to P75).
+				The line inside is the median (P50). The whiskers mark the shortest and longest inputs.</p>
+			<p>Diamonds mark words retained by extraction on recorded cuts. The dashed line is the current setting
+				({formatNumber(data.summaryInputSettings.capTokens, data.chart.number_format, { exact: true })} estimated tokens), not a historical limit
+				or the model's full context. A cut article that produced no summary is counted below, not in the box.</p>
+			<p>Compression is the median share of post-cut input words removed by the summary, not by extraction.
+				A negative value means the median summary-to-input ratio exceeded 100%. This is not a quality score.</p>
+		{/snippet}
 	</ChartMethod>
 {/snippet}
 

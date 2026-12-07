@@ -69,7 +69,7 @@
         "match": {
           "status": "active"
         },
-        "minimum_similarity": 0.2,
+        "minimum_similarity": 0.84,
         "source": "config/taxonomy.json",
         "text_fields": [
           "display_name",
