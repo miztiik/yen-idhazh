@@ -1,0 +1,418 @@
+/** Compare the judges using the same native replies and read the collector's landed rows. */
+import { expect, test } from "bun:test";
+import { parse } from "csv-parse/sync";
+import { cp, rm, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { ArtifactFileSchema } from "@idhazh/common-contracts";
+import { createSimilarityJudgeApp } from "@idhazh/content-similarity-judge/app";
+import { SIMILARITY_JUDGE_ID, SimilarityStartupSchema } from "@idhazh/content-similarity-judge/contracts";
+import { SCORE_PREPARED_SIMILARITY_SHARD_PATH } from "@idhazh/content-similarity-judge/paths";
+import { verifySimilarityOutput } from "@idhazh/content-similarity-judge/audit";
+import { readPreparedPairs } from "@idhazh/content-similarity-judge/prepared";
+import { SimilarityPairRowContract, SimilarityThresholdRowContract } from "@idhazh/content-similarity-judge/settle";
+import { parseMachineServerEvidence } from "@idhazh/host-probes/machine-evidence";
+import { COUNCIL_DIRECTORY, councilHostUptimeMs, measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
+import { findCouncilIntegrityRefusal } from "../src/council-integrity-veto";
+import { reportMachineFile } from "../src/council-report-slots";
+import { captureCouncilRunner, runCouncilMachineTask } from "../src/run-council-machine-task";
+import { runCouncilShard } from "../src/run-council-shard";
+import { requestSimilarityWorker } from "../src/request-similarity-worker";
+import { writeCouncilReport } from "../src/write-council-report";
+import { exportVerifiedShard, utcStamp } from "../src/write-council-shard-bundle";
+import { DAY, oracleArchive, ROOT } from "./prepare-council-oracle";
+import { prepareSimilarityOracle } from "./prepare-similarity-oracle";
+import { typedPairRow } from "../../../services/content-similarity-judge/src/declare-similarity-pair-row";
+import { readSimilarityReviewSettings } from "../../../services/content-similarity-judge/src/read-similarity-preparation-settings";
+import { prepareSimilarityJudge } from "../../../services/content-similarity-judge/src/score-prepared-pairs";
+import { requestDigest } from "./capture-similarity-native";
+import type { Exchange } from "./capture-similarity-native";
+import { collectOnSeparateOrigin, readLandedLedger } from "./collect-on-separate-origin";
+
+async function recorded() {
+  const path = join(import.meta.dir, "similarity-native.json.gz");
+  const bytes = new Uint8Array(await Bun.file(path).arrayBuffer());
+  return JSON.parse(Buffer.from(Bun.gunzipSync(bytes)).toString("utf8")) as {
+    build: string; platform: string; model_sha256: string; exchanges: Exchange[];
+  };
+}
+
+function replay(exchanges: Exchange[], stopBefore?: number) {
+  let cursor = 0;
+  let mismatches = 0;
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request, listener) {
+    const next = exchanges[cursor++];
+    if (request.method !== "POST" || !next || next.path !== new URL(request.url).pathname
+      || next.request_sha256 !== requestDigest(await request.json())) {
+      mismatches++;
+      console.error(JSON.stringify({ event: "similarity_replay_request_mismatch", exchange: cursor, expected_route: next?.path }));
+      return new Response(null, { status: 409 });
+    }
+    if (cursor === stopBefore) {
+      listener.timeout(request, 0);
+      await Bun.sleep(8_000);
+    }
+    return new Response(next.response, { headers: { "Content-Type": "application/json" } });
+  } });
+  return {
+    origin: `http://127.0.0.1:${server.port}`, reset: () => { cursor = 0; mismatches = 0; },
+    checked: () => ({ cursor, mismatches }), close: () => server.stop(true),
+  };
+}
+
+function columns(csv: string) {
+  const rows: Array<Record<string, string>> = parse(csv, { columns: true });
+  expect(rows).toHaveLength(1);
+  return rows[0]!;
+}
+
+type SimilarityOracle = Awaited<ReturnType<typeof prepareSimilarityOracle>>;
+
+async function expectSimilarityDelivery(
+  collection: Awaited<ReturnType<typeof collectOnSeparateOrigin>>, oracle: SimilarityOracle,
+  judged: Awaited<ReturnType<SimilarityOracle["judged"]>>,
+) {
+  const { cell } = oracle;
+  const registration = (name: string) => ({
+    name, family: SIMILARITY_JUDGE_ID, prefix: [SIMILARITY_JUDGE_ID, name],
+    grain: "raw-and-compact" as const, lifecycle_status: "active" as const,
+  });
+  const owner = { ...selectionIdentity(oracle), job: "save_council_results", shard: 0 };
+  const pairs = await readLandedLedger(collection, registration("pair-verdicts"), cell.date, SimilarityPairRowContract);
+  expect(pairs.envelope.identity).toMatchObject({ ...owner, producer: "stages.file_pair_verdicts" });
+  // Settlement recomputes the two sampling columns, but must preserve the admitted grades.
+  const grades = (values: ReturnType<typeof typedPairRow>[]) => values
+    .map(({ slice_pairs_usable: _usable, sampling_chance: _chance, ...grade }) => grade)
+    .sort((a, b) => a.pair_key.localeCompare(b.pair_key));
+  const submitted = judged.verdict.map(typedPairRow);
+  expect(grades(pairs.rows.map(({ row }) => row))).toEqual(grades(submitted));
+
+  const threshold = await readLandedLedger(collection, registration("threshold-history"), cell.date, SimilarityThresholdRowContract);
+  expect(threshold.envelope.identity).toMatchObject({ ...owner, producer: "stages.review_thresholds" });
+  expect(threshold.rows).toHaveLength(1);
+  const { row } = threshold.rows[0]!;
+  const runner = columns(judged.runner);
+  const { judge } = await readSimilarityReviewSettings(join(oracle.root, "config"));
+  const { lower_start, upper_start } = judge.thresholds;
+  // With no history, review holds the configured thresholds, not the draw's merge floor.
+  expect(row).toMatchObject({
+    date: cell.date, run_id: cell.run_id, runners_expected: cell.shards, runners_reported: 1,
+    lower_threshold_before: lower_start, lower_threshold_after: lower_start, lower_held_because: "not_enough_evidence",
+    upper_threshold_before: upper_start, upper_threshold_after: upper_start, upper_held_because: "not_enough_evidence",
+    ...Object.fromEntries(["pairs_dealt", "pairs_valid", "pairs_agreed", "pairs_unreadable",
+      "pairs_refused", "pairs_abandoned", "pairs_timed_out"].map(key => [key, Number(runner[key])])),
+  });
+}
+
+test("prepared Similarity scoring retains native requests, both orders and costs through Git delivery", async () => {
+  const directory = await oracleArchive();
+  const recording = await recorded();
+  const native = replay(recording.exchanges);
+  try {
+    const original = await prepareSimilarityOracle({ directory, nativeOrigin: native.origin });
+    const migrated = await prepareSimilarityOracle({ directory, nativeOrigin: native.origin, typescript: true });
+    const cfg = await Bun.file(join(migrated.root, "config/llama-cpp-pin.json")).json();
+    const selection = JSON.parse(migrated.workerEnv.COUNCIL_SELECTION!);
+    expect(recording.build).toBe(cfg.build);
+    expect(recording.model_sha256).toBe(selection.judges[0].model.weights_sha256);
+    const pythonDraw = await original.preparation(), typescriptDraw = await migrated.preparation();
+    expect(typescriptDraw.receipt.state).toBe("ready");
+    expect(typescriptDraw.receipt.files.map((file: { path: string }) => file.path))
+      .toEqual(pythonDraw.receipt.files.map((file: { path: string }) => file.path));
+    expect(typescriptDraw.draw.map(row => row.pair_key)).toEqual(pythonDraw.draw.map(row => row.pair_key));
+    expect(typescriptDraw.sampling).toEqual(pythonDraw.sampling);
+    expect(typescriptDraw.pool).toEqual(pythonDraw.pool);
+    original.verify();
+    await original.pythonShard();
+    expect(native.checked()).toEqual({ cursor: recording.exchanges.length, mismatches: 0 });
+
+    native.reset();
+    migrated.verify();
+    const { root, slots, workerEnv } = migrated;
+    const machineEnv = { ...workerEnv, IDHAZH_MACHINE_APIS_READY: "true", COUNCIL_RETAIN_REPORT_EVIDENCE: "true" };
+    const opening = await captureCouncilRunner({ root, env: machineEnv });
+    expect(opening).toBeDefined();
+    const code = await runCouncilMachineTask({
+      root, env: machineEnv, command: ["bun", "run", "--no-install", join(ROOT, "tools/council-caller/src/run-council-shard.ts")],
+    });
+    expect(code).toBe(0);
+    expect(native.checked()).toEqual({ cursor: recording.exchanges.length, mismatches: 0 });
+    const evidence = await Bun.file(join(root, slots.bundle, "similarity-judge", "hono-server-similarity-judge.json")).json();
+    expect(evidence).toMatchObject({ startup: "ready", shutdown: "stopped", exit_code: 0 });
+    expect(evidence.identity).toMatchObject({ pid: evidence.pid, group: "similarity-judge" });
+    const task = `${slots.bundle}/machine-receipts/${DAY}/council-judge-${migrated.cell.judge_id}-0-task-performance.json`;
+    if (process.platform === "linux") {
+      expect(await Bun.file(join(root, task)).json()).toMatchObject({
+        identity: { ...selectionIdentity(migrated), task_name: `judge-${migrated.cell.judge_id}`, shard: 0 },
+      });
+      const machine = parseMachineServerEvidence(await Bun.file(join(root, slots.bundle, reportMachineFile)).json(), {
+        run_id: workerEnv.GITHUB_RUN_ID!, attempt: migrated.cell.attempt,
+      });
+      const profile = machine.reported_profiles.find(profile => profile.identity.run_id === migrated.cell.run_id
+        && profile.identity.task_name === `judge-${migrated.cell.judge_id}`);
+      if (profile === undefined) throw new Error("Machine evidence is missing the owned judge measurement");
+      const closing = profile.processes.worker.closing;
+      const openingSample = profile.samples.find(sample => sample.phase === "opening");
+      const ticks = closing.start_ticks;
+      expect(closing.pid).toBe(evidence.pid);
+      expect(ticks).toMatch(/^\d+$/);
+      expect(openingSample?.processes.worker.start_ticks).toBe(ticks);
+    }
+    const left = await original.judged(), right = await migrated.judged();
+    expect(right.verdict.length).toBeGreaterThan(1);
+    for (const [index, row] of right.verdict.entries()) {
+      const baseline = left.verdict[index]!;
+      for (const field of Object.keys(row) as Array<keyof typeof row>) {
+        if (field === "first_token_margin" && row[field] !== "") {
+          expect(Number(row[field])).toBeCloseTo(Number(baseline[field]), 13);
+        } else if (field === "decode_seconds") {
+          expect(Number(row[field])).toBeGreaterThan(0);
+        } else if (field === "judge_temperature") {
+          expect(Number(row[field])).toBe(Number(baseline[field]));
+        } else if (field === "first_token_probabilities") {
+          expect(measureBytes(Buffer.from(row[field]))).toEqual(measureBytes(Buffer.from(baseline[field])));
+        } else {
+          expect(row[field]).toBe(baseline[field]);
+        }
+      }
+    }
+    const runner = columns(right.runner);
+    const baselineRunner = columns(left.runner);
+    for (const key of ["pairs_dealt", "pairs_valid", "pairs_agreed", "pairs_unreadable", "pairs_refused",
+      "pairs_abandoned", "pairs_timed_out", "judge_policy_version", "prompt_digest", "grammar_digest"]) {
+      expect(runner[key]).toBe(baselineRunner[key]);
+    }
+    const known = JSON.parse(runner.canary_answers!) as Record<string, unknown[]>;
+    const knownBaseline = JSON.parse(baselineRunner.canary_answers!) as Record<string, unknown[]>;
+    expect(Object.keys(known).sort()).toEqual(Object.keys(knownBaseline).sort());
+    for (const [key, answer] of Object.entries(known)) {
+      expect(answer.slice(0, 2)).toEqual(knownBaseline[key]!.slice(0, 2));
+      expect(answer.slice(4)).toEqual(knownBaseline[key]!.slice(4));
+      for (const index of [2, 3]) {
+        if (typeof answer[index] === "number") expect(answer[index]).toBeCloseTo(Number(knownBaseline[key]![index]), 13);
+        else expect(answer[index]).toBeNull();
+      }
+    }
+    const run = columns(right.outcome), baseRun = columns(left.outcome);
+    for (const key of ["evaluation_step", "date", "run_id", "judge_id", "work_part_index", "work_part_count",
+      "outcome", "model_calls", "tokens_in", "tokens_out"]) expect(run[key]).toBe(baseRun[key]);
+    expect(Number(run.model_seconds)).toBeGreaterThan(0);
+    expect(right.manifest).toMatchObject(migrated.cell);
+    for (const name of [slots.verdict, slots.runner]) {
+      const entry = right.manifest.files.map((raw: unknown) => ArtifactFileSchema.parse(raw))
+        .find((file: { path: string }) => file.path === name);
+      expect(entry).toEqual({ path: name, ...measureBytes(await readFile(join(root, slots.bundle, slots.invocation, name))) });
+    }
+    await migrated.stageWorker();
+    const collected = await collectOnSeparateOrigin({ root, env: migrated.reportEnv(), expected: 0 });
+    expect(collected.revision).not.toBe(migrated.cell.git_sha);
+    await expectSimilarityDelivery(collected, migrated, right);
+    expect(collected.events.find(event => event.event === "night-published")).toMatchObject({ landing: "landed", pushes: 1, code: 0 });
+    const report = join(root, "similarity-council-report.md");
+    await writeCouncilReport(root, { ...migrated.reportEnv(), GITHUB_STEP_SUMMARY: report });
+    expect(await readFile(report, "utf8")).toContain("completed; exit 0 `ok`");
+  } finally {
+    await native.close();
+    await rm(directory.scratch, { recursive: true });
+  }
+}, 180_000);
+
+test("a flat singleton planner download binds the original receipt through real scoring", async () => {
+  const directory = await oracleArchive();
+  const recording = await recorded();
+  const native = replay(recording.exchanges);
+  try {
+    const oracle = await prepareSimilarityOracle({ directory, nativeOrigin: native.origin, typescript: true, flatPlanner: true });
+    const { root, cell, workerEnv, slots } = oracle;
+    const delivered = await readFile(join(root, COUNCIL_DIRECTORY, "incoming", slots.invocation, slots.receipt));
+    expect(oracle.verify().stdout.toString()).toMatch(/^models_file=models\/[a-z0-9.-]+\.json\n$/);
+    expect((await readPreparedPairs(root, cell, false)).receiptSha256).toBe(measureBytes(delivered).sha256);
+    expect(await runCouncilShard({ root, env: workerEnv, signal: new AbortController().signal })).toBe(0);
+    expect(native.checked()).toEqual({ cursor: recording.exchanges.length, mismatches: 0 });
+    const judged = await oracle.judged();
+    expect(judged.verdict.length).toBeGreaterThan(0);
+    expect(judged.manifest).toMatchObject(cell);
+  } finally {
+    await native.close();
+    await rm(directory.scratch, { recursive: true });
+  }
+}, 180_000);
+
+test("the configured-width canonical draw retains the original slice deal, not the CSV offset", async () => {
+  const directory = await oracleArchive();
+  try {
+    const options = { directory, nativeOrigin: "http://127.0.0.1:9", configuredWidth: true } as const;
+    const original = await prepareSimilarityOracle(options);
+    const migrated = await prepareSimilarityOracle({ ...options, typescript: true });
+    const left = await original.preparation(), right = await migrated.preparation();
+    expect(original.cell.shards).toBeGreaterThan(1);
+    expect(new Set(left.draw.map(row => row.slice_low)).size).toBeGreaterThan(1);
+    expect(left.draw.some((row, index) => Number(row.work_part_index) !== index % original.cell.shards)).toBe(true);
+    const assignments = (rows: typeof left.draw) => rows.map(row => ({
+      pair: row.pair_key, shard: row.work_part_index, slice: [row.bucket, row.slice_low, row.slice_high],
+      available: row.slice_pairs_available, drawn: row.slice_pairs_judged,
+    }));
+    expect(assignments(right.draw)).toEqual(assignments(left.draw));
+    expect(right.sampling).toEqual(left.sampling);
+    expect(right.pool).toEqual(left.pool);
+    original.verify();
+    migrated.verify();
+    for (const oracle of [original, migrated]) {
+      for (let shard = 0; shard < oracle.cell.shards; shard++) {
+        const accepted = await readPreparedPairs(oracle.root, { ...oracle.cell, shard }, false);
+        expect(accepted.rows.map(row => row.pair_key)).toEqual(left.draw.filter(row => Number(row.work_part_index) === shard)
+          .map(row => row.pair_key));
+      }
+    }
+    const { root, cell, slots } = migrated;
+    const draw = join(root, "backend", "var", "council", slots.invocation, slots.draw);
+    const receipt = join(root, "backend", "var", "council", slots.invocation, slots.receipt);
+    const csv = (await readFile(draw, "utf8")).split("\n");
+    const first = right.draw[0]!;
+    const prefix = `${first.version},${first.date},${first.run_id},`;
+    const before = `${prefix}${first.work_part_index},`;
+    expect(csv[1]?.startsWith(before)).toBe(true);
+    csv[1] = `${prefix}${(Number(first.work_part_index) + 1) % cell.shards},${csv[1]!.slice(before.length)}`;
+    const tampered = Buffer.from(csv.join("\n"));
+    await writeFile(draw, tampered);
+    await writeFile(receipt, JSON.stringify({
+      ...right.receipt, files: right.receipt.files.map((file: { path: string }) =>
+        file.path === slots.draw ? { path: slots.draw, ...measureBytes(tampered) } : file),
+    }));
+    await expect(readPreparedPairs(root, cell, false)).rejects.toThrow();
+  } finally {
+    await rm(directory.scratch, { recursive: true });
+  }
+}, 180_000);
+
+function selectionIdentity(oracle: SimilarityOracle) {
+  const { run_id, attempt, git_sha } = oracle.cell;
+  return { run_id, attempt, git_sha };
+}
+
+test("a stopped native request leaves only complete pair grades and a paused run stays private", async () => {
+  const directory = await oracleArchive();
+  const record = await recorded();
+  const completions = record.exchanges.map((exchange, index) => exchange.path === "/completions" ? index + 1 : 0)
+    .filter(index => index > 0);
+  const forward = completions[6];
+  const withoutEvidence = record.exchanges.map((exchange, index) => {
+    if (index + 1 !== forward) return exchange;
+    const { completion_probabilities: _withheld, ...body } = JSON.parse(exchange.response);
+    return { ...exchange, response: JSON.stringify(body) };
+  });
+  const reference = replay(withoutEvidence);
+  const native = replay(withoutEvidence, completions[8]);
+  try {
+    expect(completions.length).toBeGreaterThan(8); // Three known-answer pairs and one full draw pair precede the stall.
+    const original = await prepareSimilarityOracle({ directory, nativeOrigin: reference.origin });
+    original.verify();
+    await original.pythonShard();
+    expect(reference.checked()).toEqual({ cursor: record.exchanges.length, mismatches: 0 });
+    const refused = (await original.judged()).verdict[0]!;
+    expect(refused.verdict).toBe("");
+    expect(refused.grammar_applied).toBe("False");
+    const partial = await prepareSimilarityOracle({ directory, nativeOrigin: native.origin, typescript: true });
+    partial.verify();
+    const { root, workerEnv, cell } = partial;
+    const { receiptSha256 } = await readPreparedPairs(root, cell, false);
+    const model = JSON.parse(workerEnv.COUNCIL_SELECTION!).judges[0].model;
+    const startup = SimilarityStartupSchema.parse({
+      identity: { ...cell, preparation_sha256: receiptSha256 }, model, trial: false,
+      deadline_uptime_ms: councilHostUptimeMs() + 20_000,
+    });
+    const timing = { started: performance.now(), startedAt: utcStamp() };
+    const cancelled = new AbortController();
+    const app = createSimilarityJudgeApp(await prepareSimilarityJudge(root, startup));
+    const request = (body: object, signal?: AbortSignal) => app.fetch(new Request(
+      `${native.origin}${SCORE_PREPARED_SIMILARITY_SHARD_PATH}`,
+      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+        ...(signal === undefined ? {} : { signal }) },
+    ));
+    expect((await request({ ...startup.identity, path: "state" })).status).toBe(400);
+    expect((await request({ ...startup.identity, attempt: startup.identity.attempt + 1 })).status).toBe(403);
+    cancelled.abort();
+    expect((await request(startup.identity, cancelled.signal)).status).toBe(409);
+    expect(native.checked()).toEqual({ cursor: 0, mismatches: 0 });
+    await app.close();
+    const signal = new AbortController().signal;
+    const result = await requestSimilarityWorker({
+      root, prepared: startup, env: workerEnv, signal, remainingMs: 4_000, started() {},
+    });
+    expect(result.outcome).toBe("stopped_on_deadline");
+    expect(result.model_calls).toBe(9);
+    expect(await exportVerifiedShard({
+      root, timing, startup, signal, result, verified: await verifySimilarityOutput(root, startup, result),
+    })).toBe(1);
+    const selected = await partial.judged();
+    expect(selected.verdict).toHaveLength(1);
+    expect(selected.verdict[0]).toMatchObject({
+      pair_key: refused.pair_key, verdict: refused.verdict, verdict_swapped: refused.verdict_swapped,
+      grammar_applied: refused.grammar_applied, readings_agree: refused.readings_agree,
+      tokens_in: refused.tokens_in, tokens_out: refused.tokens_out,
+    });
+    const counts = columns(selected.runner);
+    expect(counts.pairs_timed_out).toBe("1");
+    expect(Number(counts.pairs_abandoned)).toBe(Number(counts.pairs_dealt) - selected.verdict.length);
+    await partial.stageWorker();
+    const cancelledSettlement = await collectOnSeparateOrigin({ root, env: partial.reportEnv(1, "cancelled"), expected: 1 });
+    expect(cancelledSettlement.revision).toBe(cell.git_sha);
+    expect(cancelledSettlement.paths).toEqual([]);
+    const collected = await collectOnSeparateOrigin({ root, env: partial.reportEnv(1, "failure"), expected: 1 });
+    expect(collected.revision).not.toBe(cell.git_sha);
+    expect(collected.events.find(event => event.event === "night-published")).toMatchObject({ landing: "landed", pushes: 1, code: 1 });
+    await expectSimilarityDelivery(collected, partial, selected);
+  } finally {
+    await reference.close();
+    await native.close();
+    await rm(directory.scratch, { recursive: true });
+  }
+  const trialDirectory = await oracleArchive();
+  const trialNative = replay(record.exchanges);
+  try {
+    const trial = await prepareSimilarityOracle({ directory: trialDirectory, nativeOrigin: trialNative.origin, paused: true, typescript: true });
+    trial.verify();
+    expect(await runCouncilShard({ root: trial.root, env: trial.workerEnv, signal: new AbortController().signal })).toBe(0);
+    expect(trialNative.checked()).toEqual({ cursor: record.exchanges.length, mismatches: 0 });
+    expect((await trial.judged()).verdict.length).toBeGreaterThan(1);
+    await trial.stageWorker();
+    const published = await collectOnSeparateOrigin({ root: trial.root, env: trial.reportEnv(), expected: 0 });
+    expect(published.revision).toBe(trial.cell.git_sha);
+    expect(published.paths).toEqual([]);
+    expect(trial.slots.verdict).toStartWith("scratch/");
+    const outcome = join(trial.root, "backend", "var", "council", trial.slots.invocation, trial.slots.scratch,
+      "outcomes", trial.cell.judge_id, "combine-judge-results.csv");
+    expect(await readFile(outcome, "utf8")).toContain(",completed,,");
+  } finally {
+    await trialNative.close();
+    await rm(trialDirectory.scratch, { recursive: true });
+  }
+}, 300_000);
+
+test("the mapped Similarity worker proves a changed local draw without entering inference", async () => {
+  const directory = await oracleArchive();
+  const native = replay([]);
+  try {
+    const trial = await prepareSimilarityOracle({ directory, nativeOrigin: native.origin });
+    trial.verify();
+    const { root, cell, workerEnv, slots } = trial;
+    const admitted = await readPreparedPairs(root, cell, false);
+    const file = join(root, admitted.invocation, slots.draw);
+    const corrupted = await readFile(file);
+    corrupted[0] = corrupted[0]! ^ 1;
+    await writeFile(file, corrupted);
+    expect(await runCouncilShard({ root, env: workerEnv, signal: new AbortController().signal })).toBe(2);
+    expect(native.checked()).toEqual({ cursor: 0, mismatches: 0 });
+    expect(await Bun.file(join(root, slots.bundle, slots.invocation, slots.manifest)).exists()).toBe(false);
+    await cp(join(root, slots.bundle), join(root, "backend/var/council/incoming", `council-metrics-${cell.judge_id}-${cell.date}-0`),
+      { recursive: true });
+    expect(await findCouncilIntegrityRefusal(root, {
+      ...workerEnv, GITHUB_JOB: "save_council_results", COUNCIL_MATRIX: trial.matrix,
+    })).toMatchObject({ refusal: {
+      identity: { ...cell, preparation_sha256: admitted.receiptSha256 },
+      evidence: { cause: "prepared-input-bytes", observed: measureBytes(corrupted) },
+    } });
+  } finally {
+    await native.close();
+    await rm(directory.scratch, { recursive: true });
+  }
+}, 180_000);

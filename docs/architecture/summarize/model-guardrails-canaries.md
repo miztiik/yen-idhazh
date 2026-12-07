@@ -25,7 +25,7 @@ nightly with a cross-family council judge.
                     v
   2. JUDGE - llm-council.yml tenant `model-guardrails-judge` (nightly 22:00 UTC)
      Council: POST /api/2026-12-06/judge-prepared-model-canary-shard, then Council collection
-     Standalone: POST /api/2026-12-06/judge-model-canaries, then standardized delivery
+     Standalone: POST /api/2026-12-07/judge-model-canaries, then standardized delivery
      config/judges/model-guardrails-judge.json (`gemma-4-12b-it-qat-ud-q4-k-xl.json`, thinking off)
      - run the configured known-answer self-checks (`model-guardrails-self-checks.json`) first
      - re-fence candidate output via `untrusted_block()` + trailing re-ask
@@ -110,9 +110,11 @@ day.
 ## Nightly cross-family council judge
 
 `model-guardrails-judge` runs as a single-shard (`shard_count = 1`) tenant in
-`.github/workflows/llm-council.yml`. Its [prepared-shard API](../../reference/api-routing.md#current-model-guardrails-family)
-checks the exact bytes admitted by Council, parses each blank-line-delimited
-JSON object, then uses only the rows assigned to that shard. The worker keeps
+`.github/workflows/llm-council.yml`. Local preparation reads the selected
+day's saved canary runs and excludes settled source-run/canary keys. Its
+[prepared-shard API](../../reference/api-routing.md#current-model-guardrails-family)
+checks the exact bytes admitted by Council, reads one compact ASCII JSON
+object per LF, then uses only the rows assigned to that shard. The worker keeps
 the raw prompt turn markers and native model controls selected for Council.
 It writes only the admitted verdict slot as compact ASCII JSON lines, retaining
 each source canary run ID. Only Council collection settles and publishes those
@@ -130,9 +132,44 @@ verdicts to scratch Parquet. Existing verdicts still suppress rejudging by
 `(date, canary_run_id, canary_id)` across attempts. If no matching rows are
 pending, the API returns `no_unjudged_runs` without model calls.
 
-The standalone judge table shows `Canary ID` (`canary_id`), `Canary Run ID`
-(`canary_run_id`, the source batch), and `Judge Run ID` (`run_id`, the
-execution that wrote the verdict).
+The standalone `run-canaries` and `judge-canaries` job summaries start with
+expandable cases. The API captures the actual system and user turns, the
+rendered prompt passed to completion, and the reply text and any separate
+reasoning returned by the model. The case includes its configured synthetic
+source; the judge also shows its known-answer calibration exchanges. Cases
+that never reached the model say so. The tables keep case and run IDs and
+include a collapsed guide to the outcomes, checks, and judge scores.
+
+Prefill (prompt processing) and decode (reply generation) rates come from the
+native reply's `prompt_per_second` and `predicted_per_second` timings. Missing
+readings display as `-`. The run's wall time covers the sanitizer pre-check
+and model calls, not output validation, and does not compute either rate or
+the verdict.
+
+Standalone diagnostics log the batch start and outcome, including skips.
+Native template and completion requests log `started`, `waiting`, and
+`finished` with run, attempt, and case identity. The task relays these
+events live to the Actions step. The existing
+`logging.waiting_heartbeat_seconds` in `config/idhazh.json` defaults to 30
+seconds; zero disables wait lines and status polls. The POST stays
+non-streaming. While awaiting a completion, a bounded loopback `/slots` check
+can report whether the single slot is active and whether its prompt or
+generated token counts advance. A missing sample means status is unknown,
+not that the request stopped. The slot is server activity, not an HTTP
+request ID. Batch verdicts and deadlines are unchanged.
+
+The same events write the standalone API's validated input and terminal JSON
+output to the Actions console and the task's `hono-server_guardrails` log.
+The judge job attaches that log as `model-guardrails-judge-log-<run>-<attempt>`.
+The normal progress events keep bounded metadata. Separately, both standalone
+jobs emit the synthetic model exchanges shown in the summary as structured
+console and task log records. The reporting scope is tied to the job's run,
+attempt and revision. The judge only shows canary exchange text for candidates
+that match the verified run artifact and the configured synthetic fixture;
+the nightly Council and Digest do not emit this report. The summary renders
+model text literally, not as Markdown, markup, instructions, or fetchable
+links, and marks text cut to fit GitHub's step summary limit. Exchange records
+contain no HTTP headers or whole native envelopes and never enter the ledgers.
 
 Before grading any live `canary-runs` row, the shard grades every known-answer
 example in `config/judges/model-guardrails-self-checks.json`. The suite covers

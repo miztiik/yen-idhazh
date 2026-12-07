@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-07
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -237,9 +237,15 @@ Table H - Model-guardrails operations
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
 | H1 | POST | `/api/2026-12-05/run-model-canaries` | Run committed polluted-input canaries against local `llama-server` and persist raw `canary-runs` Parquet output. |
-| H2 | POST | `/api/2026-12-06/judge-model-canaries` | Run the configured known-answer self-checks and grade only pending canaries from the requested `run_id` into standalone `canary-verdicts` output. |
+| H2 | POST | `/api/2026-12-07/judge-model-canaries` | Run the configured known-answer self-checks and grade only pending canaries from the requested `run_id` into standalone `canary-verdicts` output. |
 | H3 | GET | `/api/2026-12-05/get-model-guardrails-health` | Read configured canary suite version, count, and ledger status without starting a model call. |
 | H4 | POST | `/api/2026-12-06/judge-prepared-model-canary-shard` | Judge one verified Council slice and return its outcome and measured verdict bytes without publishing. |
+
+H2 logs its validated input and terminal outcome without a request flag.
+H1 and H2 return transient `exchanges` only to the run and attempt scoped at
+startup by the [standalone workflow](../architecture/summarize/model-guardrails-canaries.md#nightly-cross-family-council-judge).
+The workflow renders them in both GitHub job summaries without changing
+either ledger.
 
 Prepared mode mounts H3 and H4, not the standalone writers. H4 accepts
 only the admitted run, attempt, revision, judge, UTC day, shard index/width and
@@ -250,6 +256,7 @@ or accept filesystem paths. A child accepts at most one scoring request.
 
 Unknown, trailing-slash, and retired paths return HTTP 404 without redirects.
 The retired paths are `/api/2026-12-05/judge-model-canaries`,
+`/api/2026-12-06/judge-model-canaries`,
 `/api/2026-12-05/persist-data`, and `/api/2026-12-05/get-data-delivery-health`.
 Wrong methods return HTTP 405 with `Allow`. Canary inputs live in
 `config/model-guardrails-canaries.json`; listener host and port (`127.0.0.1:8791`)
@@ -294,6 +301,70 @@ Table J - Corpus operations
 Exact paths, 405 method refusals, one-work-request admission and
 the dedicated bounds are described in [harvest-corpus-api.md](harvest-corpus-api.md).
 
+## Current text-encoder family
+
+The independent job-local text encoder uses the fixed HTTP date `2026-12-06`.
+Its native route constants and strict schemas live in
+`services/text-encoder/src/text_encoder/declare_contracts.py`.
+The payload schema date is separately `2026-12-06`.
+
+Table K - Text-encoder operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| K1 | POST | `/api/2026-12-06/encode-texts` | Ordered text only; one finite vector or typed skip per position. |
+| K2 | GET | `/api/2026-12-06/get-text-encoder-health` | Native PID, readiness and the locked startup encoder identity. |
+| K3 | GET | `/api/2026-12-06/get-text-encoder-schema` | Native dated OpenAPI, without an interactive documentation UI. |
+
+All three require the private job lease and return uncached responses.
+Browser origins, foreign hosts, redirects and per-request model or purpose
+selection are refused. The encoder does not cluster stories or persist vectors;
+existing publication and search paths are unchanged.
+The [encoder reference](../architecture/text-encoder.md) owns verified assets,
+actual-token admission, work accounting and child cleanup.
+
+## Current Content Similarity family
+
+The `similarity-judge` listener serves only the Council operation in
+`services/content-similarity-judge`. It does not expose model controls or the
+standalone Guardrails operations.
+
+Table L - Prepared Content Similarity operation
+
+| ID | Method | Route | Purpose |
+| --- | --- | --- | --- |
+| L1 | POST | `/api/2026-12-06/score-prepared-similarity-shard` | Score the admitted draw slice and return its outcome, costs, and measured verdict and instrument file bytes. |
+
+The caller starts one owned child with the selected model pin, exact
+preparation digest, cell identity, output slots, and deadline. The request
+echoes the cell and digest and can only shorten the remaining time. It cannot
+choose files, pass summaries, select another model, or grant publication
+rights. The scorer reads the prepared draw and its bounded published-day
+window; the native model's template, tokenizer and completion routes remain
+separate. One admitted request is attempted once, including on an ambiguous
+reply. The collector still owns threshold review and publication.
+
+## Current cluster-stories family
+
+The independent job-local cluster service uses the fixed HTTP date `2026-12-06`.
+Its native route constants and strict schemas live in
+`services/cluster-stories/src/cluster_stories/declare_contracts.py`.
+
+Table M - Cluster-stories operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| M1 | POST | `/api/2026-12-06/cluster-stories` | Complete guarded membership, lead signals and caller-bound candidate UUID changes. |
+| M2 | POST | `/api/2026-12-06/draw-story-pairs` | The existing bounded canonical draw, histogram and sampling provenance; no complete pair pool. |
+| M3 | GET | `/api/2026-12-06/get-cluster-stories-health` | Native PID, readiness and the pinned recipe/encoder identity. |
+| M4 | GET | `/api/2026-12-06/get-cluster-stories-schema` | Native dated OpenAPI, without an interactive documentation UI. |
+
+All four require a private job lease and return uncached responses. The
+[cluster reference](../architecture/cluster-stories.md) owns execution and
+candidate-state boundaries. No publishing or scheduled consumer uses this API
+until the coordinated release; current Top stories and historical ledgers
+remain unchanged.
+
 ## Upstream native-protocol exception
 
 The existing llama-server owns `/v1/chat/completions`, `/completions`,
@@ -318,3 +389,4 @@ implementation.
 - [feed-operator-api.md](../architecture/sources/feed-operator-api.md) - planner and delivery operations and native control flow.
 - [text-analysis-api.md](text-analysis-api.md) - multilingual extraction routes and payloads.
 - [gliner-api.md](gliner-api.md) - direct native schema-driven text analysis.
+- [cluster-stories.md](../architecture/cluster-stories.md) - guarded membership, bounded draw and candidate UUID state.

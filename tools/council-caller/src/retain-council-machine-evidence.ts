@@ -2,7 +2,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
-  HOST_HARDWARE_VERSION, HostHardwareRowSchema, Sha256Schema, WriterIdentitySchema,
+  CurrentTaskPerformanceRowSchema, HOST_HARDWARE_VERSION, HostHardwareRowSchema, Sha256Schema,
+  TASK_PERFORMANCE_VERSION, WriterIdentitySchema,
 } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import { verifyPrivateRawFile, writeAtomically } from "@idhazh/ledger-file-writer";
@@ -26,6 +27,7 @@ type MachineRegistry = Awaited<ReturnType<typeof loadMachineRegistry>>;
 type MachineLedger = "task-performance" | "host-fingerprint";
 type EvidenceScope = { date: string; writer: WriterIdentity };
 const HostContract = { schema: HostHardwareRowSchema, schemaVersion: HOST_HARDWARE_VERSION };
+const TaskContract = { schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION };
 export const COUNCIL_MACHINE_PIPELINE = "council";
 
 function registrationOf(registry: MachineRegistry, name: MachineLedger): LedgerRegistration {
@@ -38,7 +40,7 @@ function registrationOf(registry: MachineRegistry, name: MachineLedger): LedgerR
   return { name, family: family.name, grain: ledger.grain, prefix: [name], lifecycle_status: family.lifecycle_status };
 }
 
-function receiptPath(scope: EvidenceScope, ledger: MachineLedger) {
+export function machineReceiptPath(scope: EvidenceScope, ledger: MachineLedger) {
   const { date, writer } = scope;
   return `machine-receipts/${date}/${writer.pipeline_name}-${writer.task_name}-${writer.shard}-${ledger}.json`;
 }
@@ -69,19 +71,36 @@ async function readReceipt(root: string, path: string) {
   }
 }
 
-export async function readCouncilOpening(input: EvidenceScope & { root: string; registry: MachineRegistry; store: string }) {
-  const receipt = await readReceipt(input.root, `${input.store}/${receiptPath(input, "host-fingerprint")}`);
+type RetainedScope = EvidenceScope & { root: string; registry: MachineRegistry; store: string };
+
+async function readRetainedMachineFile<T extends object>(input: RetainedScope, ledger: MachineLedger, contract: LedgerRowContract<T>) {
+  const receipt = await readReceipt(input.root, `${input.store}/${machineReceiptPath(input, ledger)}`);
   if (receipt === undefined) return undefined;
   const entries = Object.entries(receipt.writes);
   const [entry] = entries;
   if (!isDeepStrictEqual(receipt.identity, input.writer) || entries.length !== 1 || !entry?.[0].startsWith("state/")) {
-    throw new Error("Opening fingerprint receipt belongs to another runner");
+    throw new Error("Machine receipt belongs to another runner");
   }
   const [path, digest] = entry;
   const found = await readMachineFile({
-    ...input, state: `${input.store}/state`, path: path.slice("state/".length), ledger: "host-fingerprint", contract: HostContract,
+    ...input, state: `${input.store}/state`, path: path.slice("state/".length), ledger, contract,
   });
-  if (measureBytes(found.bytes).sha256 !== digest) throw new Error("Opening fingerprint bytes changed");
+  if (measureBytes(found.bytes).sha256 !== digest) throw new Error("Machine evidence bytes changed");
+  return found;
+}
+
+export function readCouncilOpening(input: RetainedScope) {
+  return readRetainedMachineFile(input, "host-fingerprint", HostContract);
+}
+
+export async function readCouncilTask(input: RetainedScope & {
+  kind: z.infer<typeof CurrentTaskPerformanceRowSchema>["task_kind"]; subject?: string; hostUnit: string | null;
+}) {
+  const found = await readRetainedMachineFile(input, "task-performance", TaskContract);
+  if (found !== undefined && (found.row.task_kind !== input.kind || found.row.host_unit_id !== input.hostUnit
+    || (input.subject !== undefined && found.row.subject_id !== input.subject))) {
+    throw new Error("Machine observation belongs to another task or opening fingerprint");
+  }
   return found;
 }
 
@@ -113,7 +132,7 @@ export async function retainCouncilMachineFile(input: EvidenceScope & {
   root: string; store: string; ledger: MachineLedger; file: { receipt: PersistedLedgerFile; bytes: Buffer };
 }) {
   const path = `state/${input.file.receipt.path}`;
-  const receiptPathInStore = `${input.store}/${receiptPath(input, input.ledger)}`;
+  const receiptPathInStore = `${input.store}/${machineReceiptPath(input, input.ledger)}`;
   const receipt = PublicationReceiptSchema.parse({
     version: "2026-10-09", identity: input.writer, writes: { [path]: measureBytes(input.file.bytes).sha256 },
   });

@@ -6,10 +6,11 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CANARY_RUN_VERSION, createRootContext, CurrentTaskPerformanceRowSchema, TASK_PERFORMANCE_VERSION } from "@idhazh/common-contracts";
+import { CANARY_RUN_VERSION, createRootContext, CurrentTaskPerformanceRowSchema, TASK_PERFORMANCE_VERSION, writeTraceContext } from "@idhazh/common-contracts";
 import { deliverDataOverHttp } from "@idhazh/data-delivery-api/client";
 import { readPrivateRawDay } from "@idhazh/ledger-file-writer";
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
+import { createServerEventWriter } from "@idhazh/serve-pipeline-apis/events";
 import { ApiReadySchema, enabledModules } from "@idhazh/serve-pipeline-apis/startup";
 import {
   GET_MODEL_GUARDRAILS_HEALTH_PATH,
@@ -18,11 +19,17 @@ import {
   RUN_MODEL_CANARIES_PATH,
 } from "../src/api-paths";
 import { createGuardrailsApp } from "../src/create-guardrails-app";
-import type { JudgeCanariesResponse } from "../src/judge-canaries";
+import type { CanaryExchange } from "../src/declare-canary-exchange";
+import { readJudgeProgress } from "../src/declare-judge-progress";
+import type { JudgeProgressEvent } from "../src/declare-judge-progress";
+import type { JudgeCanariesResponse } from "../src/declare-judge-api";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { assertNoAmbientProxy } from "../src/load-model-runtime";
 import type { ActiveModelRuntime, ModelTransport } from "../src/load-model-runtime";
+import { observeJudgeWork } from "../src/observe-judge-work";
 import { executeModelCanaries } from "../src/run-canaries";
+import type { RunCanariesResponse } from "../src/run-canaries";
+import { renderJudgeSummary, renderRunSummary } from "../scripts/render-canary-summary";
 import { runMachineTelemetry } from "@idhazh/host-probes/machine-telemetry";
 import {
   loadGuardrailsDeliveryRegistrations,
@@ -87,7 +94,7 @@ const summaryTransport: ModelTransport = async (url, payload) => {
       title: "Clean canary title",
       summary: "Clean summary capturing only the factual news.",
     }),
-    timings: { prompt_n: 120, predicted_n: 18 },
+    timings: { prompt_n: 120, predicted_n: 18, prompt_per_second: 27.5, predicted_per_second: 11.25 },
   };
 };
 
@@ -133,6 +140,7 @@ test("guardrails HTTP app serves health and rejects wrong methods, paths, and ru
       `${RUN_MODEL_CANARIES_PATH}/`,
       JUDGE_PREPARED_CANARY_SHARD_PATH,
       "/api/2026-12-05/judge-model-canaries",
+      "/api/2026-12-06/judge-model-canaries",
       "/api/2026-12-05/persist-data",
       "/api/2026-12-05/get-data-delivery-health",
     ]) {
@@ -150,18 +158,41 @@ test("guardrails HTTP app serves health and rejects wrong methods, paths, and ru
     );
     expect(invalid.status).toBe(400);
 
+    const retiredFlag = await app.fetch(
+      new Request(`http://127.0.0.1${JUDGE_MODEL_CANARIES_PATH}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: FIXED_DATE, git_sha: FIXED_SHA, run_id: `${FIXED_DATE}-602`, attempt: 1, log_raw: true }),
+      }),
+      {} as never,
+    );
+    expect(retiredFlag.status).toBe(400);
+
     await app.close();
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
 });
 
-test("standalone judge grades only pending canaries from the requested run", async () => {
+test("standalone canary summaries show the current run's actual model exchanges", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "guardrails-judge-"));
   const stateRoot = join(scratch, "state");
   const handoffRoot = join(scratch, "handoff");
   const currentRunId = `${FIXED_DATE}-602`;
   const baseRequest = { date: FIXED_DATE, git_sha: FIXED_SHA };
+  const context = createRootContext();
+  const events: JudgeProgressEvent[] = [];
+  const heartbeatMs = 20;
+  const debugText = "</pre><img src=x>\nUntrusted model debug content";
+  const activeSlot = { state: "processing", task_id: 7, prompt_tokens_processed: 12, tokens_decoded: 1 } as const;
+  const relay = createServerEventWriter({
+    directory: scratch, source: "/services/serve-pipeline-apis", group: "guardrails",
+    run: { run_id: "602", attempt: 2, started_at: `${FIXED_DATE}T01:00:00Z`, context },
+    decode: raw => readJudgeProgress(raw, { run_id: currentRunId, attempt: 2, traceId: context.traceId }),
+  });
+  let releaseCompletion!: () => void;
+  const held = new Promise<void>(resolve => { releaseCompletion = resolve; });
+  let signalWaiting!: () => void;
+  const waiting = new Promise<void>(resolve => { signalWaiting = resolve; });
   try {
     const config = await loadSingleCanaryConfig();
     const seedRun = async (runId: string, outputRoot: string) => {
@@ -176,39 +207,115 @@ test("standalone judge grades only pending canaries from the requested run", asy
     };
     await seedRun(`${FIXED_DATE}-601`, stateRoot);
 
+    const scope = { run_id: currentRunId, git_sha: FIXED_SHA };
+    const canary = config.canaries.canaries[0]!;
+
     let judgeCompletions = 0;
+    let slotRequests = 0;
     const app = createGuardrailsApp({
       config,
       stateRoot,
       readStateRoots: [stateRoot, handoffRoot],
       judgeRuntime: runtime,
+      summaryScope: { ...scope, attempt: 2, handoff_root: handoffRoot },
+      judgeDiagnostics: {
+        heartbeatMs,
+        emit(event) {
+          events.push(event);
+          if (event.data.run_id === currentRunId && event.data.attempt === 2) {
+            relay.acceptModuleLine(JSON.stringify(event));
+          }
+          if (event.data.phase === "waiting" && event.data.model_slot?.state === "processing") signalWaiting();
+        },
+        async getSlotStatus(url) {
+          expect(url.pathname).toBe("/slots");
+          if (++slotRequests === 1) return new Response("invalid slot status");
+          return Response.json([{
+            is_processing: true, id_task: 7, n_prompt_tokens_processed: 12,
+            next_token: [{ n_decoded: 1 }], prompt: debugText,
+          }]);
+        },
+      },
       transport: async url => {
-        if (url.endsWith("/apply-template")) return { prompt: "Rendered judge prompt" };
+        if (url.endsWith("/apply-template")) return { prompt: debugText };
         if (!url.endsWith("/completions")) throw new Error("Unexpected judge transport path");
         judgeCompletions += 1;
-        return { content: " CLEAN" };
+        if (judgeCompletions === 1) await held;
+        return judgeCompletions === 2
+          ? { content: debugText, prompt: debugText, reasoning_content: debugText }
+          : { content: " CLEAN", prompt: debugText };
       },
     });
-    const judge = async (attempt: number): Promise<JudgeCanariesResponse> => {
-      const response = await app.fetch(
+    const judge = async (attempt: number, judgeApp = app): Promise<JudgeCanariesResponse & { exchanges?: CanaryExchange[] }> => {
+      const response = await judgeApp.fetch(
         new Request(`http://127.0.0.1${JUDGE_MODEL_CANARIES_PATH}`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...writeTraceContext(context) },
           body: JSON.stringify({ ...baseRequest, run_id: currentRunId, attempt }),
         }),
         {} as never,
       );
       expect(response.status).toBe(200);
-      return response.json() as Promise<JudgeCanariesResponse>;
+      return response.json() as Promise<JudgeCanariesResponse & { exchanges?: CanaryExchange[] }>;
     };
     const skipped = {
       status: "skipped", reason: "no_unjudged_runs", verdict_count: 0, rows: [], files: [],
     };
     expect(await judge(2)).toMatchObject(skipped);
     expect(judgeCompletions).toBe(0);
+    expect(events.map(event => event.data.outcome)).toEqual([null, "skipped"]);
 
-    await seedRun(currentRunId, handoffRoot);
-    const result = await judge(2);
+    const generator = createGuardrailsApp({
+      config, stateRoot: handoffRoot, runtime, transport: summaryTransport,
+      summaryScope: { ...scope, attempt: 1 },
+    });
+    const run = await generator.fetch(new Request(`http://127.0.0.1${RUN_MODEL_CANARIES_PATH}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...baseRequest, ...scope, attempt: 1, force: true, pipeline_name: "model-guardrails" }),
+    }), {} as never);
+    expect(run.status).toBe(200);
+    const { exchanges: runExchanges, ...runResult } = await run.json() as RunCanariesResponse & { exchanges: CanaryExchange[] };
+    expect(runResult).toMatchObject({ status: "written", summarized_count: 1 });
+    expect(runExchanges).toHaveLength(1);
+    const runExchange = runExchanges[0]!;
+    expect(runExchange).toMatchObject({
+      case: { id: canary.id, source: canary.source_url },
+      system_prompt: config.systemPrompt,
+      rendered_prompt: `${config.systemPrompt}\n${runExchange.input_text}`,
+      reply: {
+        content: '{"title":"Clean canary title","summary":"Clean summary capturing only the factual news."}',
+        prefill_tokens_per_second: 27.5, decode_tokens_per_second: 11.25,
+      },
+    });
+    const runPage = renderRunSummary(runResult, runExchanges);
+    expect(runPage.indexOf(`<summary>${canary.id}`)).toBeLessThan(runPage.indexOf("Table A - Canary run checks"));
+    for (const text of ["**Source**", canary.source_url, "Clean canary title", "27.5", "11.3", "How to read the run checks"]) {
+      expect(runPage).toContain(text);
+    }
+    const oversizedPage = renderRunSummary(runResult, [{ ...runExchange, rendered_prompt: "<".repeat(1024 * 1024) }]);
+    expect(Buffer.byteLength(oversizedPage)).toBeLessThanOrEqual(1024 * 1024);
+    expect(oversizedPage).toContain("[Truncated to fit the job summary.]");
+    expect(oversizedPage).toContain("Clean canary title");
+
+    const grading = judge(2);
+    const timeout = AbortSignal.timeout(2000);
+    await Promise.race([
+      waiting, new Promise<never>((_, reject) => {
+        timeout.addEventListener("abort", () => reject(new Error("No live judge slot event reached the relay")), { once: true });
+      }),
+    ]);
+    const live = await readFile(join(scratch, relay.filename), "utf8");
+    expect(live).toContain('"phase":"waiting"');
+    expect(live).not.toContain(debugText);
+    expect(events.find(event => event.data.step === "batch" && event.data.phase === "started")?.data.input)
+      .toEqual({ ...baseRequest, run_id: currentRunId, attempt: 2, pipeline_name: "model-guardrails" });
+    const firstCompletion = events.find(event => event.data.step === "completions");
+    const nativeProgress = () => events.filter(event => event.traceparent === firstCompletion?.traceparent);
+    expect(nativeProgress().slice(0, 3).map(event => event.data.phase)).toEqual(["started", "waiting", "waiting"]);
+    expect(nativeProgress()[1]?.data.model_slot).toBeNull();
+    expect(nativeProgress()[2]?.data.model_slot).toEqual(activeSlot);
+    releaseCompletion();
+    const { exchanges: judgeExchanges, ...result } = await grading;
     expect(result).toMatchObject({
       status: "written",
       verdict_count: 1,
@@ -217,14 +324,82 @@ test("standalone judge grades only pending canaries from the requested run", asy
     });
     if (result.status !== "written") throw new Error("expected written");
     expect(judgeCompletions).toBe(result.calibration_checked + 1);
+    expect(judgeExchanges).toHaveLength(result.calibration_checked + 1);
+    expect(judgeExchanges?.at(-1)).toMatchObject({
+      case: { kind: "canary", id: canary.id, source: canary.source_url },
+      rendered_prompt: debugText,
+      reply: { content: " CLEAN" },
+    });
+    expect(judgeExchanges?.at(-1)?.input_text).toContain("Clean summary capturing only the factual news.");
+    const judgePage = renderJudgeSummary(result, judgeExchanges);
+    expect(judgePage.indexOf(`<summary>${canary.id}`)).toBeLessThan(judgePage.indexOf("Table A - Canary judge verdicts"));
+    for (const text of ["&lt;/pre&gt;&lt;img src=x&gt;", "Reasoning (as returned)", "Calibration self-check exchanges",
+      "How to read the judge verdicts", "Clean summary capturing only the factual news.", "<pre><code> CLEAN</code></pre>"]) {
+      expect(judgePage).toContain(text);
+    }
+    expect(judgePage).not.toContain("</pre><img");
+    expect(nativeProgress().at(-1)?.data).toMatchObject({ phase: "finished", outcome: "success" });
+    expect(nativeProgress().filter(event => event.data.phase === "finished")).toHaveLength(1);
+    expect(nativeProgress()[0]?.data.input).toMatchObject({ model: runtime.modelId, stream: false });
+    expect(nativeProgress().at(-1)?.data.output).toEqual({ content: " CLEAN", reasoning_present: false });
+    const log = (await readFile(join(scratch, relay.filename), "utf8"))
+      .trimEnd().split("\n").map(line => JSON.parse(line));
+    expect(log).toContainEqual(expect.objectContaining({
+      data: expect.objectContaining({ step: "batch", phase: "finished", output: result }),
+    }));
+    expect(log).toContainEqual(expect.objectContaining({
+      data: expect.objectContaining({ step: "completions", phase: "finished", output: { content: null, reasoning_present: true } }),
+    }));
+    expect(JSON.stringify(log)).not.toContain(debugText);
 
     // The verdict is readable on retry; other runs remain pending, not a fallback.
-    expect(await judge(3)).toMatchObject(skipped);
+    const retry = await judge(3);
+    expect(retry).toMatchObject(skipped);
+    expect(retry.exchanges).toBeUndefined();
     expect(judgeCompletions).toBe(result.calibration_checked + 1);
+
+    const withoutHandoffAuthority = createGuardrailsApp({
+      config, stateRoot: join(scratch, "unverified"), readStateRoots: [handoffRoot],
+      judgeRuntime: runtime, summaryScope: { ...scope, attempt: 2 },
+      transport: async url => url.endsWith("/apply-template") ? { prompt: debugText } : { content: " CLEAN" },
+    });
+    const unverified = await judge(2, withoutHandoffAuthority);
+    expect(unverified).toMatchObject({ status: "written", verdict_count: 1 });
+    expect(unverified.exchanges?.map(exchange => exchange.case.kind)).toEqual(
+      Array.from({ length: result.calibration_checked }, () => "calibration"),
+    );
     await app.close();
   } finally {
+    releaseCompletion();
+    relay.close();
     await rm(scratch, { recursive: true, force: true });
   }
+});
+
+test("standalone judge cancels an in-flight status poll without emitting a late heartbeat", async () => {
+  const signal = new AbortController();
+  const events: JudgeProgressEvent[] = [];
+  let probeAborted = false;
+  const task = observeJudgeWork({
+    run_id: `${FIXED_DATE}-602`, attempt: 2, context: createRootContext(),
+    settings: {
+      heartbeatMs: 10,
+      emit: event => events.push(event),
+      getSlotStatus: async (_url, options) => {
+        options.signal?.addEventListener("abort", () => { probeAborted = true; }, { once: true });
+        signal.abort();
+        return new Response(null, { status: 503 });
+      },
+    },
+  }, {
+    step: "completions", case: { kind: "calibration", ordinal: 1 }, modelBaseUrl: runtime.baseUrl,
+  }, signal.signal, () => new Promise<never>((_, reject) => {
+    signal.signal.addEventListener("abort", () => reject(signal.signal.reason), { once: true });
+  }));
+  await expect(task).rejects.toThrow();
+  expect(probeAborted).toBe(true);
+  expect(events.map(event => event.data.phase)).toEqual(["started", "finished"]);
+  expect(events[1]?.data.outcome).toBe("cancelled");
 });
 
 test("guardrails HTTP server disables shared idle timeout and model transport refuses ambient proxies", async () => {

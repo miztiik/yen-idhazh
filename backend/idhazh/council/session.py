@@ -27,7 +27,7 @@ from functools import partial
 from pathlib import Path
 from typing import Final
 
-from idhazh import completed_writes, config, ledger, run_context
+from idhazh import config, ledger, run_context
 from idhazh.contracts.base import DateStamp, RunId, ServerJob
 from idhazh.contracts.council_events import NightPlanned, RowsCollected, UnitFinished
 from idhazh.contracts.council_invocation import (
@@ -325,10 +325,7 @@ def settle(
     run_id: RunId,
     state_dir: Path,
     commit_sha: str,
-    completed: Callable[[Tenant | None, dict[Path, str]], None] | None = None,
     selection: Selection,
-    prepare_inputs: Callable[[Tenant], None] | None = None,
-    reports: Callable[[str, str, int], tuple[ShardReport, ...]] | None = None,
 ) -> tuple[ShardResult, ...]:
     """Count, fit, or do nothing, once a date after every shard has reported.
 
@@ -367,20 +364,14 @@ def settle(
             if trial is None
             else lifecycle.isolated_trial(trial / "state", identity=identity)
         )
-        with _route(selection, host.judge_id), trial_writes, completed_writes.collect() as evidence:
+        with _route(selection, host.judge_id), trial_writes:
             try:
                 prepared = work_files.read_preparation(COUNCIL_ROOT, selection, host.judge_id, date)
                 if prepared is None or prepared.state == "failed":
                     raise ValueError("preparation failed or was not reported")
                 for part in range(prepared.shards):
                     work_files.read_shard(COUNCIL_ROOT, selection, host.judge_id, date, part)
-                if prepare_inputs is not None:
-                    prepare_inputs(host)
-                normalized = (
-                    reports(host.judge_id, date, prepared.shards)
-                    if reports is not None
-                    else _reports(selection, host.judge_id, date, prepared.shards)
-                )
+                normalized = _reports(selection, host.judge_id, date, prepared.shards)
                 with performance.profile(
                     runner, recording, selection, CouncilTask.SETTLE, host.judge_id, date,
                 ) as observation:
@@ -407,14 +398,6 @@ def settle(
                 if work_files.fatal(error):
                     raise
                 failures.append(error)
-            finally:
-                if completed is not None and trial is None:
-                    try:
-                        completed(host, evidence)
-                    except Exception as error:
-                        if work_files.fatal(error):
-                            raise
-                        failures.append(error)
             if trial is not None:
                 try:
                     _collect((host,), date=date, state_dir=trial / "state", identity=identity)
@@ -422,23 +405,14 @@ def settle(
                     if work_files.fatal(error):
                         raise
                     failures.append(error)
-    with completed_writes.collect() as evidence:
+    if active:
         try:
-            if active:
-                with _route(selection, active[0].judge_id):
-                    _collect(active, date=date, state_dir=state_dir, identity=identity)
+            with _route(selection, active[0].judge_id):
+                _collect(active, date=date, state_dir=state_dir, identity=identity)
         except Exception as error:
             if work_files.fatal(error):
                 raise
             failures.append(error)
-        finally:
-            if completed is not None and active:
-                try:
-                    completed(None, evidence)
-                except Exception as error:
-                    if work_files.fatal(error):
-                        raise
-                    failures.append(error)
     if failures:
         if len(failures) == 1:
             raise failures[0]

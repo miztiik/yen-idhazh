@@ -1,3 +1,4 @@
+/** Declare allowed delivery paths, one private verified batch, and publication outcomes. */
 import { z } from "zod";
 
 function isRelativePath(value: string): boolean {
@@ -12,6 +13,59 @@ function isRelativePath(value: string): boolean {
 }
 
 export const DeliveryPathSchema = z.string().min(1).refine(isRelativePath, "Expected a canonical relative path");
+
+export const DeliveryPermittedPathsSchema = z.array(DeliveryPathSchema).superRefine((paths, context) => {
+  if (new Set(paths).size !== paths.length) {
+    context.addIssue({ code: "custom", message: "Permitted paths must be unique" });
+  }
+  for (const [index, path] of paths.entries()) {
+    if (["state", "state/raw", "state/compact"].includes(path)) {
+      context.addIssue({ code: "custom", path: [index], message: "Broad state permissions are refused" });
+    }
+  }
+});
+
+export function permitsDeliveryTarget(target: string, scopes: readonly string[]): boolean {
+  return scopes.some(scope => target === scope || target.startsWith(`${scope}/`));
+}
+
+const GitObjectIdSchema = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
+export const DELIVERY_FILE_MODE = "100644";
+const GitBaselineSchema = z.strictObject({
+  mode: z.literal(DELIVERY_FILE_MODE),
+  oid: GitObjectIdSchema,
+});
+
+export const VerifiedDeliveryBatchSchema = z.strictObject({
+  base_commit: GitObjectIdSchema,
+  files: z.array(z.strictObject({
+    source_path: DeliveryPathSchema,
+    target_path: DeliveryPathSchema,
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    replacement_baseline: GitBaselineSchema.nullable().optional(),
+  })).min(1),
+}).superRefine((batch, context) => {
+  const targets = new Set(batch.files.map(file => file.target_path));
+  if (targets.size !== batch.files.length
+    || new Set(batch.files.map(file => file.source_path)).size !== batch.files.length) {
+    context.addIssue({ code: "custom", path: ["files"], message: "Verified source and target paths must each be unique" });
+  }
+  for (const [index, file] of batch.files.entries()) {
+    const issue = (field: string, message: string) =>
+      context.addIssue({ code: "custom", path: ["files", index, field], message });
+    const parts = file.target_path.split("/");
+    for (let count = 1; count < parts.length; count++) {
+      if (targets.has(parts.slice(0, count).join("/"))) {
+        issue("target_path", "Verified targets must not contain one another");
+        break;
+      }
+    }
+    if (file.replacement_baseline && file.replacement_baseline.oid.length !== batch.base_commit.length) {
+      issue("replacement_baseline", "Baseline object ID must use the selected commit's object format");
+    }
+  }
+});
+export type VerifiedDeliveryBatch = z.infer<typeof VerifiedDeliveryBatchSchema>;
 
 const PositiveSecondsSchema = z.number().finite().positive();
 export const PushRetrySchema = z.strictObject({
@@ -35,7 +89,7 @@ const FileSchema = z.strictObject({
 const CommonInput = {
   sourceRoot: z.string().min(1),
   files: z.array(FileSchema),
-  permittedPaths: z.array(DeliveryPathSchema),
+  permittedPaths: DeliveryPermittedPathsSchema,
 };
 
 export const SafePersistDataCommitterSchema = z.strictObject({
@@ -52,6 +106,7 @@ const GitInputSchema = z.strictObject({
   committer: SafePersistDataCommitterSchema,
   message: z.string().trim().min(1),
   retry: PushRetrySchema,
+  verifiedBatch: VerifiedDeliveryBatchSchema.optional(),
 });
 
 const ArtifactDirectoryInputSchema = z.strictObject({
@@ -70,19 +125,19 @@ export const SafePersistDataInputSchema = z.union([
   if (new Set(targets).size !== targets.length) {
     context.addIssue({ code: "custom", path: ["files"], message: "Target paths must be unique" });
   }
-  if (new Set(input.permittedPaths).size !== input.permittedPaths.length) {
-    context.addIssue({ code: "custom", path: ["permittedPaths"], message: "Permitted paths must be unique" });
-  }
-  if (input.permittedPaths.some(path => ["state", "state/raw", "state/compact"].includes(path))) {
-    context.addIssue({ code: "custom", path: ["permittedPaths"], message: "Broad state permissions are refused" });
-  }
   for (const [index, file] of input.files.entries()) {
-    if (!input.permittedPaths.some(scope => file.targetPath === scope || file.targetPath.startsWith(`${scope}/`))) {
+    if (!permitsDeliveryTarget(file.targetPath, input.permittedPaths)) {
       context.addIssue({
         code: "custom",
         path: ["files", index, "targetPath"],
         message: "Target is outside independently declared permissions",
       });
+    }
+  }
+  if ("verifiedBatch" in input && input.verifiedBatch !== undefined) {
+    const expected = new Map(input.verifiedBatch.files.map(file => [file.target_path, file.source_path]));
+    if (input.files.length !== expected.size || input.files.some(file => expected.get(file.targetPath) !== file.sourcePath)) {
+      context.addIssue({ code: "custom", path: ["files"], message: "Request must match the complete verified batch" });
     }
   }
 });

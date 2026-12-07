@@ -21,13 +21,20 @@ const EVENT_CONTRACT = {
   ],
 };
 
-export const DataDeliveryFailureCodeSchema = z.enum([
+const StandardFailureCodeSchema = z.enum([
   "DATA_DELIVERY_BODY_TOO_LARGE",
   "DATA_DELIVERY_BODY_CLEANUP_FAILED",
   "DATA_DELIVERY_INVALID_REQUEST",
   "DATA_DELIVERY_INTEGRITY_REFUSED",
   "DATA_DELIVERY_FAILED",
 ]);
+export const VerifiedDeliveryFailureCodeSchema = z.enum([
+  "DATA_DELIVERY_STALE",
+  "DATA_DELIVERY_LOST",
+  "DATA_DELIVERY_PUSH_REFUSED",
+]);
+export type VerifiedDeliveryFailureCode = z.infer<typeof VerifiedDeliveryFailureCodeSchema>;
+export const DataDeliveryFailureCodeSchema = StandardFailureCodeSchema.or(VerifiedDeliveryFailureCodeSchema);
 export type DataDeliveryFailureCode = z.infer<typeof DataDeliveryFailureCodeSchema>;
 
 export const DataDeliveryCompletedDataSchema = z.strictObject({
@@ -40,11 +47,24 @@ export const DataDeliveryCompletedDataSchema = z.strictObject({
 }).meta(EVENT_CONTRACT);
 export type DataDeliveryCompletedData = z.infer<typeof DataDeliveryCompletedDataSchema>;
 
-export const DataDeliveryFailedDataSchema = z.strictObject({
-  code: DataDeliveryFailureCodeSchema,
+const StandardFailureDataSchema = z.strictObject({
+  code: StandardFailureCodeSchema,
   status: z.int().min(400).max(599),
   duration_ms: z.number().finite().nonnegative(),
-}).meta(EVENT_CONTRACT);
+});
+const VerifiedFailureDataSchema = StandardFailureDataSchema.extend({
+  code: VerifiedDeliveryFailureCodeSchema,
+  status: z.literal(500),
+  context: OperationMetadataSchema,
+});
+export const DataDeliveryFailedDataSchema = StandardFailureDataSchema.or(VerifiedFailureDataSchema).meta({
+  version: "2026-12-07",
+  readCompatibility: "accept original data-delivery failures and trace-bound verified batch failures",
+  changelog: [
+    { version: "2026-12-07", change: "Add trace-bound verified batch failures without changing ordinary failures." },
+    ...EVENT_CONTRACT.changelog,
+  ],
+});
 export type DataDeliveryFailedData = z.infer<typeof DataDeliveryFailedDataSchema>;
 
 const DataDeliveryCompletedEventSchema = z.strictObject({
@@ -59,11 +79,18 @@ const DataDeliveryCompletedEventSchema = z.strictObject({
   return event.traceparent === carrier.traceparent && event.tracestate === carrier.tracestate;
 }, { path: ["traceparent"], message: "Delivery event carrier must match its receiving operation context" });
 
-const DataDeliveryFailedEventSchema = CloudEventSchema.safeExtend({
+const DataDeliveryFailedEventSchema = z.strictObject({
+  ...CloudEventSchema.shape,
   source: z.literal(DATA_DELIVERY_EVENT_SOURCE),
   type: z.literal("data_delivery_failed"),
   data: DataDeliveryFailedDataSchema,
-});
+}).refine(event => CloudEventSchema.safeParse(event).success, {
+  message: "Delivery event must match the shared CloudEvents JSON profile",
+}).refine(event => {
+  if (!("context" in event.data)) return true;
+  const carrier = writeTraceContext(event.data.context);
+  return event.traceparent === carrier.traceparent && event.tracestate === carrier.tracestate;
+}, { path: ["traceparent"], message: "Verified failure carrier must match its receiving operation context" });
 
 export const DataDeliveryDiagnosticEventSchema = z.union([
   DataDeliveryCompletedEventSchema,
@@ -108,6 +135,7 @@ export function createDataDeliveryFailedEvent(input: {
       code: input.code,
       status: input.status,
       duration_ms: input.duration_ms,
+      ...(VerifiedDeliveryFailureCodeSchema.safeParse(input.code).success ? { context: input.context } : {}),
     },
     parseData: value => DataDeliveryFailedDataSchema.parse(value),
   }));

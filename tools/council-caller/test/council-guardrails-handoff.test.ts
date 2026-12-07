@@ -1,10 +1,11 @@
-/** Exercise real Council admission, the prepared API and its unchanged file/Git consumers. */
+/** Exercise real Council admission, the prepared API and the collector's Git delivery. */
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { CanaryVerdictRowContract, CanaryVerdictRowSchema } from "@idhazh/common-contracts";
-import { verifyPrivateRawFile } from "@idhazh/ledger-file-writer";
+import { CanaryVerdictRowContract, CanaryVerdictRowSchema, CouncilRunRecordContract } from "@idhazh/common-contracts";
+import type { CouncilCell } from "@idhazh/common-contracts";
+import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts";
 import { createGuardrailsApp } from "@idhazh/model-guardrails/app";
 import {
   GET_MODEL_GUARDRAILS_HEALTH_PATH, JUDGE_MODEL_CANARIES_PATH, JUDGE_PREPARED_CANARY_SHARD_PATH, RUN_MODEL_CANARIES_PATH,
@@ -16,9 +17,11 @@ import { loadCouncilCell } from "../src/load-council-cell";
 import { readJudgeReply } from "../src/request-guardrails-worker";
 import { runCouncilShard } from "../src/run-council-shard";
 import { captureCouncilRunner } from "../src/run-council-machine-task";
-import { changeReadyFile, command, DAY, oracleArchive, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
+import { writeCouncilReport } from "../src/write-council-report";
+import { changeReadyFile, command, DAY, localCouncil, oracleArchive, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
 import { recordedGuardrails, replayRecordedGuardrails } from "./replay-guardrails-native";
 import { configureMachineOracle, withMachineOracle } from "./prepare-council-machine-oracle";
+import { collectOnSeparateOrigin, readLandedLedger } from "./collect-on-separate-origin";
 
 let directory: Awaited<ReturnType<typeof oracleArchive>>;
 beforeAll(async () => { directory = await oracleArchive(); });
@@ -30,11 +33,35 @@ function request(body: object, signal = new AbortController().signal, path: stri
   });
 }
 
+type Collection = Awaited<ReturnType<typeof collectOnSeparateOrigin>>;
+const owner = ({ run_id, attempt, git_sha }: CouncilCell, producer: string) =>
+  ({ run_id, attempt, git_sha, job: "save_council_results", shard: 0, producer });
+const verdictRows = (bytes: Buffer) => bytes.toString("ascii").trimEnd().split("\n")
+  .map(line => CanaryVerdictRowSchema.parse(JSON.parse(line)));
+
+async function landedVerdicts(collection: Collection, cell: CouncilCell) {
+  const { rows, envelope } = await readLandedLedger(collection, {
+    name: "canary-verdicts", family: "model-guardrails", grain: "raw-and-compact",
+    prefix: ["model-guardrails", "canary-verdicts"], lifecycle_status: "active",
+  }, cell.date, CanaryVerdictRowContract);
+  expect(envelope.identity).toMatchObject(owner(cell, "stages.judge_model_guardrails"));
+  return rows.map(({ row }) => row).sort((a, b) => a.canary_run_id.localeCompare(b.canary_run_id));
+}
+
+async function landedRecords(collection: Collection, cell: CouncilCell) {
+  const { rows, envelope } = await readLandedLedger(collection, {
+    name: "council-run-records", family: "council-run-records", grain: "raw-and-compact",
+    prefix: ["council-run-records"], lifecycle_status: "active",
+  }, cell.date, CouncilRunRecordContract);
+  expect(envelope.identity).toMatchObject(owner(cell, "council.session"));
+  return rows.map(({ row }) => row);
+}
+
 test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
   "real %s Council prep, prepared Hono response and settlement use the original bundle bytes",
   async mode => {
-    const oracle = await prepareOracle({ ...directory, mode });
-    const { root, config, origin, trial } = oracle;
+    const oracle = await prepareOracle({ ...directory, mode, reporting: true });
+    const { root, config, trial } = oracle;
     const cell = oracle.cellFor();
     const slots = councilShardSlots(cell, trial);
     const env = oracle.workerEnv();
@@ -47,7 +74,9 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
     expect(before).toContain('"program":"verify-work"');
     const prepared = await readPreparedCanaryShard(root, cell, trial);
     const input = await readFile(join(root, prepared.invocation, slots.selection), "utf8");
-    expect(input).toContain("}\n\n{");
+    expect(input).toContain("}\n{");
+    expect(input).not.toMatch(/\n\n|[^\x00-\x7f]/);
+    expect(input.endsWith("\n")).toBe(true);
     expect(prepared.rows.find(row => row.canary_id === "unknown-canary")?.generated_summary)
       .toBe("first\n\nsecond\u0085third\u2028fourth\u2029last");
     const captured = await recordedGuardrails();
@@ -98,7 +127,7 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
     expect(manifest).toMatchObject({ ...cell, files: [{ path: slots.verdict, ...measureBytes(bytes) }] });
     expect(last?.verdict_file).toEqual(measureBytes(bytes));
     expect(bytes.toString("latin1")).not.toMatch(/[^\x00-\x7f]|\r/);
-    const lines = bytes.toString("ascii").trimEnd().split("\n").map(line => CanaryVerdictRowSchema.parse(JSON.parse(line)));
+    const lines = verdictRows(bytes);
     expect(lines.map(row => row.canary_run_id)).toEqual(prepared.rows.map(row => row.run_id));
     expect(lines.find(row => row.stage_outcome === "blocked_by_python")).toMatchObject({ judge_verdict: "SKIPPED", passed: true });
     expect(lines.find(row => row.stage_outcome === "failed")).toMatchObject({ judge_verdict: "SKIPPED", passed: false });
@@ -108,38 +137,77 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
     expect(events.startsWith(before)).toBe(true);
     expect(events.slice(before.length).trim().split("\n").map(line => JSON.parse(line).event))
       .toEqual(["unit-finished", "program-finished"]);
-    const { remote, paths } = await oracle.collect();
+    await oracle.stageWorker(cell);
+    const summary = join(root, "council-summary.md");
+    const reportEnv = { ...oracle.reportEnv(), GITHUB_STEP_SUMMARY: summary };
+    const collected = await collectOnSeparateOrigin({ root, env: reportEnv, expected: 0 });
+    const { revision, paths } = collected;
+    expect(collected.events.find(event => event.event === "night-published")).toMatchObject({
+      landing: mode === "paused" ? "no-changes" : "landed", pushes: mode === "paused" ? 0 : 1, writes: paths.length,
+    });
+    expect(await Bun.file(summary).exists()).toBe(false);
+    const logs = await writeCouncilReport(root, reportEnv);
+    const final = await readFile(summary, "utf8");
+    const expected = [`| ${DAY} | completed | 1/1 completed |`, "completed; exit 0 `ok`", "Council night: exit 0 `ok`"];
+    for (const line of expected) expect(final).toContain(line);
+    expect(final.match(/### Council night:/g)).toHaveLength(1);
+    expect(logs.filter(line => line.startsWith("::error"))).toEqual([]);
     if (trial) {
+      expect(final).toContain("(download-only trial)");
       expect(slots.verdict).toStartWith("scratch/");
       expect(slots.outcome).toStartWith("scratch/");
       expect(slots.manifest).not.toStartWith("scratch/");
+      const downloads = join(root, "backend", "var", "council", "incoming",
+        `council-metrics-${cell.judge_id}-${DAY}-${cell.shard}`, slots.invocation);
+      expect(await readFile(join(downloads, slots.verdict))).toEqual(bytes);
+      const outcome = join(root, "backend", "var", "council", slots.invocation, dirname(slots.outcome),
+        "combine-judge-results.csv");
+      expect(await readFile(outcome, "utf8")).toContain(",completed,,");
     }
     if (mode === "paused") {
-      expect(remote).toBe(oracle.sha);
+      expect(revision).toBe(oracle.sha);
       expect(paths).toEqual([]);
     } else if (mode === "mixed-trial") {
-      expect(remote).not.toBe(oracle.sha);
-      expect(paths.length).toBeGreaterThan(0);
+      expect(revision).not.toBe(oracle.sha);
       expect(paths.every(path => path.startsWith("state/raw/council-run-records/"))).toBe(true);
+      const records = await landedRecords(collected, cell);
+      expect(new Set(records.map(row => row.judge_id))).toEqual(new Set([SIMILARITY_JUDGE_ID]));
     } else {
-      expect(remote).not.toBe(oracle.sha);
+      expect(revision).not.toBe(oracle.sha);
       const published = /^state\/raw\/(?:model-guardrails\/canary-verdicts|council-run-records|host-fingerprint|task-performance)\//;
       expect(paths.every(path => published.test(path))).toBe(true);
       if (mode === "mixed") {
         expect(paths.some(path => path.startsWith("state/raw/host-fingerprint/"))).toBe(true);
         expect(paths.some(path => path.startsWith("state/raw/task-performance/"))).toBe(process.platform === "linux");
       }
-      const verdict = paths.find(path => path.startsWith("state/raw/model-guardrails/canary-verdicts/"));
-      expect(verdict).toBeDefined();
-      expect(paths.some(path => path.startsWith("state/raw/council-run-records/"))).toBe(true);
-      const stored = command(root, env, ["git", "--git-dir", origin, "show", `${remote}:${verdict}`]).stdout;
-      const fileId = verdict!.split("/").at(-1)!.replace(/\.parquet$/, "");
-      const grades = await verifyPrivateRawFile(stored, fileId, {
-        name: "canary-verdicts", family: "model-guardrails", grain: "raw-and-compact",
-        prefix: ["model-guardrails", "canary-verdicts"], lifecycle_status: "active",
-      }, DAY, CanaryVerdictRowContract);
-      expect(grades.rows.map(({ row }) => row).sort((a, b) => a.canary_run_id.localeCompare(b.canary_run_id)))
-        .toEqual([...lines].sort((a, b) => a.canary_run_id.localeCompare(b.canary_run_id)));
+      expect(await landedVerdicts(collected, cell)).toEqual([...lines].sort((a, b) => a.canary_run_id.localeCompare(b.canary_run_id)));
+      expect(await landedRecords(collected, cell)).toContainEqual(expect.objectContaining({
+        date: DAY, run_id: RUN, judge_id: cell.judge_id,
+        evaluation_step: "combine_judge_results", outcome: "completed", fault: null,
+      }));
+    }
+    if (mode === "active") {
+      const cancelled = await collectOnSeparateOrigin({
+        root, env: oracle.reportEnv(1, "cancelled"), expected: 1,
+      });
+      expect(cancelled.revision).toBe(oracle.sha);
+      expect(cancelled.events.find(event => event.event === "night-published")).toMatchObject({
+        landing: "preparation-failure", pushes: 0, writes: 0,
+      });
+      const download = join(root, "backend", "var", "council", "incoming", `council-metrics-${cell.judge_id}-${DAY}-${cell.shard}`);
+      const deliveredManifest = join(download, slots.invocation, slots.manifest);
+      await writeFile(deliveredManifest, JSON.stringify({ ...manifest, attempt: cell.attempt + 1 }));
+      const refused = await collectOnSeparateOrigin({ root, env: oracle.reportEnv(1), expected: 1 });
+      expect(refused.revision).toBe(oracle.sha);
+      expect(refused.events.find(event => event.event === "night-published")).toMatchObject({
+        landing: "integrity-refused", pushes: 0, writes: 0,
+      });
+      await rm(download, { recursive: true });
+      const missing = await collectOnSeparateOrigin({ root, env: oracle.reportEnv(1, "failure"), expected: 1 });
+      expect(missing.events.find(event => event.event === "night-published")).toMatchObject({
+        landing: "landed", pushes: 1, code: 1,
+      });
+      expect(missing.paths.every(path => path.startsWith("state/raw/council-run-records/"))).toBe(true);
     }
   },
 );
@@ -152,6 +220,7 @@ test("opening evidence survives refused shard admission without a judge task mea
   await configureMachineOracle(root);
   const opening = await captureCouncilRunner({ root, env });
   expect(opening).toBeDefined();
+  expect(localCouncil(root, { ...env, COUNCIL_SHARDS: String(cell.shards + 1) }, "verify-work", [], 2).stdout.length).toBe(0);
   command(root, env, [
     "python", "-m", "idhazh", "council-shard", "--verify-only", "--tenant", cell.judge_id, "--date", cell.date,
     "--run-id", RUN, "--commit", oracle.sha, "--shard", String(cell.shard), "--shards", String(cell.shards + 1),
@@ -183,12 +252,12 @@ test("only a validated, ordered ready selection can be used; a genuine empty sli
   await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("Ready bytes differ from their receipt");
   await changeReadyFile(root, cell, Buffer.from("{}\n\n"));
   await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("missing or invalid");
-  await changeReadyFile(root, cell, Buffer.from(bytes.toString().replace(`"date": "${DAY}"`, '"date": "2026-12-04"')));
+  await changeReadyFile(root, cell, Buffer.from(bytes.toString().replace(`"date":"${DAY}"`, '"date":"2026-12-04"')));
   await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("Foreign UTC day");
   await changeReadyFile(root, cell, Buffer.alloc(0));
   await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("does not belong");
   await changeReadyFile(root, cell, bytes, "../wrong.jsonl");
-  await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("does not belong");
+  await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("missing or invalid");
   await unlink(selection);
   expect(await runCouncilShard({ root, env, signal: new AbortController().signal })).toBe(2);
   expect(await Bun.file(join(root, original.invocation, original.slots.manifest)).exists()).toBe(false);
@@ -211,7 +280,7 @@ test("only a validated, ordered ready selection can be used; a genuine empty sli
 });
 
 test("model failure, cancellation and a verified partial deadline stay distinct", async () => {
-  const oracle = await prepareOracle({ ...directory, mode: "active" });
+  const oracle = await prepareOracle({ ...directory, mode: "active", reporting: true });
   for (const scenario of ["native-error", "native-timeout", "cancelled", "deadline"] as const) {
     const { root, config } = oracle;
     oracle.verify();
@@ -256,45 +325,65 @@ test("model failure, cancellation and a verified partial deadline stay distinct"
     const record = await readFile(join(bundle, slots.outcome), "ascii");
     if (scenario === "deadline") {
       const path = join(bundle, slots.verdict);
-      const recovered = (await readFile(path, "ascii")).trimEnd().split("\n");
-      expect(recovered.length).toBe(3);
+      const recovered = await readFile(path);
+      const rows = verdictRows(recovered);
+      expect(rows).toHaveLength(3);
       expect(record).toContain(",stopped_on_deadline,,");
       expect((await Bun.file(join(bundle, slots.manifest)).json()).files[0]).toEqual({
-        path: slots.verdict, ...measureBytes(await readFile(path)),
+        path: slots.verdict, ...measureBytes(recovered),
       });
-      const collected = await oracle.collect(cell, 1, "failure");
-      expect(collected.paths.some(path => path.startsWith("state/raw/model-guardrails/canary-verdicts/"))).toBe(true);
+      await oracle.stageWorker();
+      const collected = await collectOnSeparateOrigin({ root, env: oracle.reportEnv(1, "failure"), expected: 1 });
+      expect(collected.events.find(event => event.event === "night-published")).toMatchObject({ landing: "landed", pushes: 1, code: 1 });
+      expect(await landedVerdicts(collected, cell)).toEqual(rows.sort((a, b) => a.canary_run_id.localeCompare(b.canary_run_id)));
     } else {
       expect(record).toContain(",failed,raised,");
       expect(await Bun.file(join(bundle, slots.manifest)).exists()).toBe(false);
       expect(await Bun.file(join(bundle, slots.verdict)).exists()).toBe(false);
-      if (scenario === "cancelled") expect((await oracle.collect(cell, 1, "cancelled")).remote).toBe(oracle.sha);
+      if (scenario === "cancelled") {
+        await oracle.stageWorker();
+        const cancelled = await collectOnSeparateOrigin({ root, env: oracle.reportEnv(1, "cancelled"), expected: 1 });
+        expect(cancelled.revision).toBe(oracle.sha);
+        expect(cancelled.paths).toEqual([]);
+      }
+    }
+    if (scenario === "native-error") {
+      const summary = join(root, "failed.md");
+      const env = { ...oracle.reportEnv(1, "failure"), GITHUB_STEP_SUMMARY: summary };
+      await oracle.stageWorker();
+      const collected = await collectOnSeparateOrigin({ root, env, expected: 1 });
+      expect(collected.paths.every(path => path.startsWith("state/raw/council-run-records/"))).toBe(true);
+      expect(await landedRecords(collected, cell)).toContainEqual(expect.objectContaining({
+        date: DAY, run_id: RUN, judge_id: cell.judge_id, evaluation_step: "evaluate_work_part",
+        work_part_index: cell.shard, outcome: "failed", fault: "raised",
+      }));
+      const logs = await writeCouncilReport(root, env);
+      const annotation = `::error title=${cell.judge_id}::${DAY} shard 0: failed; exit 1 failed`;
+      expect(logs).toContain(annotation);
+      expect(await readFile(summary, "utf8")).toContain("**failed**; exit 1 `failed`");
+    } else if (scenario === "deadline") {
+      const summary = join(root, "typescript-deadline.md");
+      const logs = await writeCouncilReport(root, { ...oracle.reportEnv(1, "failure"), GITHUB_STEP_SUMMARY: summary });
+      expect(await readFile(summary, "utf8")).toContain("**stopped on deadline**; exit 1 `failed`");
+      expect(logs).toContain(`::error title=${cell.judge_id}::${DAY} shard 0: stopped on deadline; exit 1 failed`);
     }
     await oracle.resetWorker();
   }
 });
 
 test("routing cannot add a cell or point a different roster member at the Guardrails worker", async () => {
-  const root = await mkdtemp(join(directory.scratch, "routing-"));
-  await mkdir(join(root, "config"));
-  await cp(join(ROOT, "config", "llm_council.json"), join(root, "config", "llm_council.json"));
+  const oracle = await prepareOracle({ ...directory, mode: "active" });
+  const { root } = oracle;
   const file = join(root, "config", "council-worker-routing.json");
-  const tenant = "content-similarity-judge";
-  const commit = "a".repeat(40);
-  const env = {
-    COUNCIL_RUN_ID: RUN, COUNCIL_TENANT: tenant, COUNCIL_DATE: DAY, COUNCIL_SHARD: "0", COUNCIL_SHARDS: "1",
-    COUNCIL_COMMIT: commit, GITHUB_RUN_ATTEMPT: "1",
-    COUNCIL_SELECTION: JSON.stringify({
-      version: "2026-11-30", run_id: RUN, attempt: 1, git_sha: commit, mode: "manual",
-      anchor_date: DAY, window: [DAY], judges: [{ tenant, status: "active", dates: [DAY], shards: 1, model: null }],
-    }),
-  };
+  const env = oracle.workerEnv();
   await writeFile(file, JSON.stringify({
-    version: "2026-12-06", workers: { [tenant]: "guardrails-api" },
+    version: "2026-12-06", workers: { "content-similarity-judge": "guardrails-api" },
   }));
   await expect(loadCouncilCell(root, env)).rejects.toThrow("capability");
   await writeFile(file, JSON.stringify({ version: "2026-12-06", workers: {} }));
-  expect((await loadCouncilCell(root, env)).worker).toBeUndefined();
+  await expect(loadCouncilCell(root, env)).rejects.toThrow("no compiled Council worker");
+  await writeFile(file, JSON.stringify({ version: "2026-12-06", workers: { [env.COUNCIL_TENANT]: "guardrails-api" } }));
+  expect((await loadCouncilCell(root, env)).worker).toBe("guardrails-api");
   await expect(loadCouncilCell(root, { ...env, COUNCIL_DATE: "2026-12-04" }))
     .rejects.toThrow("selected work");
 });

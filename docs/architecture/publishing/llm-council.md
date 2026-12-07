@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-07
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -64,19 +64,25 @@ The workflow prepares, judges and settles the names selected from
 `config/llm_council.json`. Each phase files what its admitted judges return.
 Explicit manual selections can also run a paused
 judge as an isolated trial; [judge and date selection](llm-council-dates.md)
-owns those rules. The judging job stays tenant-agnostic. After Python verifies
-the downloaded work, the Bun caller uses the validated
-`config/council-worker-routing.json` to choose a compiled worker for that cell.
-Only Model Guardrails uses the prepared API. Unmapped judges retain the
-existing `council-shard` command; a mapped judge never falls back on error.
+owns those rules. The judging job stays tenant-agnostic. A local Bun command
+admits the downloaded receipt, exact inputs, and committed model pin before
+the model action restores any weights. The caller uses the validated
+`config/council-worker-routing.json` to choose the compiled scoring service.
+A missing or refused service does not fall back to another judge.
+
+Every Council job installs the locked caller, its owned services and the
+shared publication runtime before its first TypeScript command. Optional
+machine setup uses those dependencies but does not supply them. CI repeats
+the install on a fresh sparse runner and starts the real run-name command
+and the other Council entrypoints without starting a model or a writer.
 
 Table A - execution verbs
 
 | Id | The verb | What it does | When |
 | --- | --- | --- | --- |
-| A1 | `council-prepare` | Each selected plugin prepares its own work and the council validates its declared files. | One Python batch visits the whole selection before fanout. |
-| A2 | Council shard caller | One worker runs one admitted unit under the venue's clock. | One job per ready matrix cell; `council-shard --verify-only` checks admission before model setup. |
-| A3 | `council-settle` | Each ready or no-work plugin/date settles with its own preparation and normalized reports. | In the collecting job; failed or unknown preparation skips domain settlement. |
+| A1 | `plan-council-run.ts prepare` | Each selected judge prepares its own work and the council validates its declared files. | One local batch visits the whole selection before fanout. |
+| A2 | Council shard caller | One worker runs one admitted unit under the venue's clock. | One job per ready matrix cell; `plan-council-run.ts verify-work` checks admission before model setup. |
+| A3 | `collect-council-results.ts` | Each ready or no-work judge/date settles with its own preparation and verified returns. | The collecting job settles once and delivers one verified batch; failed or unknown preparation skips domain settlement. |
 
 Scheduling is a separate `schedule(request=...)` member with no execution verb.
 [Judge and date selection](llm-council-dates.md) owns the offered window and
@@ -91,15 +97,35 @@ exporting the same shard bundle for the existing collector. A verified
 deadline stop may retain partial verdicts; cancellation or an ambiguous
 scoring error cannot produce a successful manifest or cause a retry.
 
+Content Similarity's worker scores only the named prepared draw. It
+reads both orders and the known-answer pairs with the startup-pinned model and
+returns the existing verdict and instrument CSV files with measured receipts.
+The judge's local TypeScript preparation uses the saved day's vectors and
+threshold history; it does not call an encoder or a model. Headline matching
+keeps the publisher's Unicode 15.0 assignments and case folding regardless of
+the runner's Unicode version label. The similarity judge's TypeScript
+settlement calculates the thresholds from the same named evidence. Guardrails keeps its existing
+prepared and standalone scoring operations.
+
+The handoff checks compare local preparation with the Python reference on the
+same named UTC inputs and replay saved native exchanges. Only the TypeScript
+collector receives the resulting bundles. The checks decode the landed rows,
+verify their owner and judged day, and compare landed Git bytes with the
+verified batch on a disposable file-only origin. Request digests detect a
+change in rendered prompts, grammar, token choices or sampler controls. The
+recording uses the pinned build and weights and contains no request prompts.
+It checks both orders, token counts and canary feedback, not production speed
+or judge quality.
+
 ## Preparation authorizes work, not selection alone
 
-The planner mints identity before producing a selection. `council-prepare`
-without `--date` visits every selected judge/date once in Python, rather than
-looping dates in shell. Ordinary plugin errors record the actual failed step
+The planner mints identity before producing a selection. The local `prepare`
+command visits every selected judge/date once, rather than looping dates in
+shell. Ordinary plugin errors record the actual failed step
 and sanitized fault metadata, then permit independent preparations to continue.
 The step still exits nonzero. Cancellation, phase timeout, invalid ownership
-or file integrity, including a fatal exception-group member, aborts the phase
-rather than becoming an ordinary plugin failure.
+or file integrity aborts the phase rather than becoming an ordinary plugin
+failure.
 
 The native versioned `PreparationReceipt` in
 `backend/idhazh/contracts/council_invocation.py` binds the run, attempt,
@@ -118,7 +144,7 @@ skips that judge/date's domain settlement, retains valid platform records and
 keeps the invocation unsuccessful. A plugin that declined scheduling has no
 selected date and needs no preparation receipt.
 
-Python prints `preparation_finished=true` only after every selected unit has
+The local command prints `preparation_finished=true` only after every selected unit has
 been visited, including an empty selection. Its stdout is teed into
 `GITHUB_OUTPUT`. Fanout explicitly uses `always() && !cancelled()` and requires
 that marker, so ordinary preparation failures can leave the planning job red
@@ -157,9 +183,8 @@ digest and state files elsewhere without moving those recorded inputs.
 
 ### Events and exit codes
 
-Every council program writes one JSON event per log line on stderr through
-`backend/idhazh/event_lines.py`, the same writer the gardener uses.
-`backend/idhazh/contracts/council_events.py` declares the event fields.
+Every Council program writes one JSON event per log line on stderr.
+The TypeScript caller retains the event fields read by the Council report.
 The planner records dates and counts, the matrix records committed judge
 declarations, each attempted unit records its result, and the collector records
 collection counts and publication status. No event carries article, judge or
@@ -181,10 +206,18 @@ printed even when the configured log level hides routine progress.
 The collector retains completed work from earlier and later judges and dates
 after an ordinary failure. It receives both `--planning-result` from the draw
 job and `--units-result` from the judging job, so a failed or
-cancelled cell stays red even when its siblings' bytes land. Publication never
-reruns a judge. An integrity failure found after work earns 1 and publishes
+cancelled cell stays red. Verified sibling bytes can land after an ordinary
+failure, but cancellation vetoes publication. Publication never reruns a
+judge. An integrity failure found after work earns 1 and publishes
 nothing; it cannot claim that no unit ran. A raised unit emits one failure
 event and files one failed council record before its exception escapes.
+
+Before starting settlement, the collector checks for a distinct
+shard integrity receipt. A veto must match the current admitted cell, the
+original planner receipt and the exact producer event bytes. A missing shard,
+an ordinary failure, or a refusal exit without this evidence cannot trigger
+the veto. The gate runs without the optional Machine API or report reader;
+it leaves downloads intact and records `integrity-refused` for the report.
 
 Each entrypoint installs the shared text-free crash printer. Caught failures
 become diagnostic events. An uncaught crash prints exception types and code
@@ -192,17 +225,21 @@ places, never messages, paths, source lines or notes.
 
 ### What a person reads on the collecting job's page
 
-The collector appends one Markdown summary to `GITHUB_STEP_SUMMARY`. It leads
-with the final exit code, label and publication result, then groups the work by
-judge. Each judge has one table with one row per UTC date for prepare, judging
-job counts and settle; its validated unit reports sit in a folded details
-block. The judge names and dates come from the event-backed selection, so
-adding another judge needs no summary formatter edit and keeps the page
-readable. Each planned judging cell still appears when it sends nothing, each
-judge has one folded log group, and a failed unit gets an error annotation
-outside that group. The summary contains only validated identities, closed
-words, counts, dates and fixed sentences. It never repeats an article, a
-verdict or an exception message.
+The Bun finalizer appends one Markdown summary to `GITHUB_STEP_SUMMARY` after
+the collector exits. The collector still validates, settles and publishes once
+with its original exit behavior. Only that command runs without the Actions
+summary destination. A reporting error is visible but cannot change the
+collector's exit or the files it publishes.
+
+The report leads with the collector's terminal code and publication result
+when the event agrees with the workflow step outcome. If delivery is confirmed
+but its private push count is unavailable, the report says so without
+inventing a count or starting another delivery. It groups selected work
+by judge and UTC date, with folded shard details and error annotations outside
+each judge's log group. No work, no report, an invalid report, refusal, a
+deadline stop, failure and cancellation mean different things. An upstream
+cancellation does not identify which shard stopped. A paused trial is
+download-only. The report never copies an article, verdict or exception message.
 
 `COUNCIL_EVENT_FILE` makes the shared event writer append declared events to a
 transient JSON-lines file, even when the configured log level hides progress.
@@ -212,10 +249,21 @@ The planner writes
 `backend/var/council/outgoing/planner/events/planner.jsonl`.
 Each judging cell writes
 `backend/var/council/outgoing/shard-<judge>-<date>-<shard>/events/<judge>/<date>/<shard>.jsonl`.
-These files ride the corresponding always-uploaded bundles. A worker never
-re-uploads incoming planner events. The collector reads only the expected
-matrix-named files and one planner event file, not an archive or directory
-census. They are not committed and no later run uses them.
+The collecting job's own stream stays at
+`backend/var/council/outgoing/collector/events/collector.jsonl`.
+
+The planner and shard upload steps bind their exact report bytes to run,
+attempt, revision and producing job or cell before uploading their existing
+bundles. The event lines alone cannot identify an attempt; absent proof is
+unavailable, and foreign proof or changed bytes are rejected. Receipt files
+under `reporting/` affect only presentation, not the collector's artifact
+admission or publication. Neither reader searches a directory for evidence.
+
+The report verifies native hardware and task receipts against their expected
+writers. An owned machine listener can retain its validated server observation
+before cleanup; the renderer shares the Planner's presentation but does not
+retain raw logs or infer readiness or task profiles from Parquet readings.
+Unobserved readings remain unavailable. These files are not committed.
 
 ### Declared bundles keep transport outside canonical scratch
 
@@ -236,8 +284,10 @@ recognizes these layouts using only selection- and matrix-derived manifest
 and event addresses. It refuses mixed layouts and collisions, never scans for
 bundles or merges unvalidated files. Missing expected files remain missing
 reports, not empty work. Before model setup,
-`council-shard --verify-only` receives exactly the execution cell's
-arguments, including commit, and verifies its prepared work. Its closed
+`plan-council-run.ts verify-work` receives exactly the execution cell's
+identity, including commit, and verifies its prepared work. Verification,
+scoring and integrity corroboration require the original downloaded receipt
+from that layout. An installed receipt alone cannot authorize work. The closed
 `verify-work` event is not a shard exit report. Verification and execution
 append to the same event file. The collector validates their exits separately:
 successful verification still requires the actual shard's unit and exit,
@@ -523,9 +573,12 @@ still runs and receives both upstream results and the exact matrix.
 
 ## Units judge, and only the collecting job writes
 
-Units run in parallel, one `llama-server` for each model-running cell, and **none of them commits
-anything**. A `collect` job downloads every unit's output and makes one commit call,
-over every path the night's tenants named. Two processes never share a path.
+Units run in parallel, one `llama-server` for each model-running cell, and
+**none of them commits anything**. The TypeScript collector downloads each
+unit's output and submits one verified delivery batch. Two processes never
+share a path. The local Python `council-prepare`, `council-shard` and
+`council-settle` commands remain available for reference work; local settlement
+writes only to the supplied state and trial roots and does not commit to Git.
 
 Only a model-running cell restores and verifies the assets for its admitted
 preset. The judging task owns the local native llama-server and proves process
@@ -573,51 +626,45 @@ host link refuses delivery. Paused observations stay under trial paths; without
 an active selection, even shared control observations stay downloadable only.
 
 **A declared directory is not permission to sweep it.** As the collecting job
-finishes atomic writes, `council_publish.py` records exact paths and byte digests
-per tenant and for the venue. Only those confirmed writes are offered to
-`publish_to_repo.py`; the private candidate excludes unrelated staged and local
-files. Receipts confirm bytes, never permission. Different bytes at an immutable
-UUID are refused, and mutable files require an unchanged baseline.
+finishes atomic writes, it verifies the exact file path, plain mode, ledger
+envelope, writer and bytes under each owner's declaration. Only the active
+files are offered together to [verified `persist-data`](committing.md#deliver-a-verified-batch).
+The private candidate excludes unrelated staged and local files. Receipts
+confirm bytes, never permission. A trial file, including its task or host
+evidence, never enters the batch. No verified files means no delivery call.
 
 There is one collecting job for any number of judges or shards. A tenant/date
 failure does not suppress earlier completed bytes or later tenants/dates.
 
-The collecting job starts with a shallow, blob-less sparse checkout of `config`,
-`backend`, `.github`, the Council caller and its named TypeScript dependencies,
-plus Git's root-level files. It keeps a sparse index.
+The collecting job starts with a shallow, blobless sparse checkout of `config`,
+`.github`, the Council caller and its named TypeScript dependencies, the native
+help snapshot's owning directory `backend/idhazh/llm`, and Git's root-level
+files. It keeps a sparse index. Collection rechecks the selected model
+overrides against the help snapshot named by the committed native build pin.
 After checkout, `GIT_NO_LAZY_FETCH=1` stops Git from downloading missing objects
-implicitly; the collecting entrypoint sets it too. Planning and judging cells
+implicitly; the collector's pinned reader sets it too. Planning and judging cells
 keep their full checkout, with unchanged model, dependency and cache steps.
 
-Before settlement, the shared `publication_inputs.materialize` reads each
-active judge's `publication_inputs(date=...)` from the checkout's fixed commit.
-It lists only those named paths, periods and indexes and explicitly fetches
-their blobs. A tenant with no `publication_inputs` member is refused on a sparse
-checkout. An absent path in that commit remains absent; a listed blob that cannot
-be fetched fails collection, rather than being treated as missing data. A path
-the declaration omits is not noticed here: the ledger loaders read the days they
-find and never fail on a file that is not there, so a read with a missing input
-returns a shorter window and not an error. A tenant whose result depends on the
-window checks that itself. The similarity judge compares the thresholds its draw
-followed with the history it read, and files nothing when they differ. Imported
-bytes are not
-completed writes. Earlier outputs are not replaced when a later date names them.
-The publisher still builds its private candidate on fresh main and never reruns
-a judge.
+Settlement reads registered ledger files from the invocation's pinned commit.
+The bounded reader checks only the tenant's named UTC days, compact indexes
+and the entries selected by those indexes. It explicitly fetches an unavailable
+named blob by object ID and verifies its bytes. An absent unindexed raw day
+remains quiet; an unavailable listed object fails its read; corrupt bytes
+refuse publication. The similarity judge checks that the history it reads
+matches the thresholds the draw followed. Imported source objects are not
+completed writes, and the delivery writer independently confirms the whole
+batch on fresh main without rerunning a judge.
 
-`backend/tests/council/test_sparse_publication.py` uses real local partial
-clones and Git packet traces. It checks exact requested blobs, unavailable
-undeclared and out-of-window blobs, missing optional paths and failed input
-fetches. It checks the completed tenant bytes against the fixed fixture inputs
-and confirms those bytes landed in the local origin. Venue records retain their
-own execution clocks and file identities; the test does not require a rerun to
-repeat them.
+The Council caller's pinned-reader test uses a real partial clone and checks
+quiet, missing and corrupt source data separately. The shared delivery test
+confirms the whole batch on a disposable origin while unrelated promised
+objects remain unread.
 
 **The collecting job hands each tenant the identity it files under.**
-`council.session.settle` builds one writer identity for the night: `run_id` the
+The collecting job builds one writer identity for the night: `run_id` the
 council run, `job` `save_council_results`, `shard` 0, the run's attempt, and the
-`--commit` the job checked out. It files the council's own record with it and
-passes it to each tenant's `Tenant.settle`. A tenant names its own producer and
+commit the job checked out. It files the Council's own record with it and uses
+it for each tenant's completed rows. A tenant names its own producer and
 changes nothing else, so every raw file the night commits says which run, job
 and commit wrote it. The similarity judge's `file_pair_verdicts` and
 `review_thresholds` file the night's pair verdicts and its threshold row this way.
@@ -829,7 +876,7 @@ the three nights these uploads keep.
 ## The venue keeps its own record of every unit it ran
 
 The council starts a clock and calls the tenant. On the way out, it ships a row
-for that step to `council-settle`, which files the date's rows through
+for that step to the collector, which files the date's rows through
 `ledger.persist` under `state/raw/council-run-records/` and later compacts them
 under `state/compact/council-run-records/`. The row says which step ran, for
 which tenant, how it ended, how long it took, and what the work inside it cost

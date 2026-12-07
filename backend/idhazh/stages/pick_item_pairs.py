@@ -31,7 +31,8 @@ from idhazh.contracts.story_similarity_score_pool import ContentSimilarityScoreP
 from idhazh.embed import ENCODER_DIRECTORY
 from idhazh.ledger.ledger_files import LedgerReadStatus
 from idhazh.similarity import selection
-from idhazh.similarity.score_pool_drift import pool_recipe_stamp, score_pool_histogram
+from idhazh.similarity.draw_story_window import draw_story_window
+from idhazh.similarity.score_pool_drift import pool_recipe_stamp
 from idhazh.similarity.slices import SamplingGeometryError, merge_floor_grid
 from idhazh.similarity.stamps import ScorerStamp, scorer_inputs
 from idhazh.similarity.thresholds_in_force import lookback_days, thresholds_in_force
@@ -262,45 +263,37 @@ def stage_pick_item_pairs(
         ),
     )
     group_identical_titles = settings.app.assemble.group_identical_titles
-    pool = selection.one_pair_a_key(
-        assemble.cross_source_pairs(
-            day.items,
-            day.embeddings,
-            same_story=same_story,
-            group_identical_titles=group_identical_titles,
-            window_hours=window_hours,
-            earlier=earlier,
-        ),
-        address_of=address_of,
-        own={item.item_id for item in day.items},
-    )
-    score_pool_written = False
-    if score_pool_path is not None:
-        histogram = score_pool_histogram(
-            (_within_the_unit_range(pair.score) for pair in pool),
-            bins=execution.diagnostics.score_bins,
-            stamp=pool_recipe_stamp(
-                stamp,
-                encoder_revision=ENCODER_DIRECTORY,
-                group_identical_titles=group_identical_titles,
-                window_hours=window_hours,
-            ),
-        )
-        score_pool_written = _write_score_pool(
-            score_pool_path, date=date, run_id=run_id, histogram=histogram
-        )
     feedback = draw_feedback(
         history[-1] if history else None, complete=history_status.complete,
         sampling=sampling, settings=settings, scorer=stamp, rules=execution.thresholds,
     )
-    drawn = selection.select(
-        pool,
+    prepared = draw_story_window(
+        day.items,
+        day.embeddings,
+        earlier=earlier,
+        same_story=same_story,
+        group_identical_titles=group_identical_titles,
+        window_hours=window_hours,
+        address_of=address_of,
         grid=grid,
         draw=draw,
         date=date,
         stamp=stamp,
         gaps=feedback.gaps,
+        histogram_bins=execution.diagnostics.score_bins if score_pool_path is not None else None,
+        histogram_stamp=pool_recipe_stamp(
+            stamp,
+            encoder_revision=ENCODER_DIRECTORY,
+            group_identical_titles=group_identical_titles,
+            window_hours=window_hours,
+        ),
     )
+    drawn = prepared.draw
+    score_pool_written = False
+    if score_pool_path is not None and prepared.histogram is not None:
+        score_pool_written = _write_score_pool(
+            score_pool_path, date=date, run_id=run_id, histogram=prepared.histogram
+        )
     if "applied" in drawn.feedback_outcomes:
         sampling = ContentSimilarityDrawSampling.model_validate(
             sampling.model_dump() | {"feedback_source": feedback.source}

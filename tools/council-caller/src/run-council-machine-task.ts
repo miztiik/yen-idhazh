@@ -7,10 +7,12 @@ import { runRecordingTask, withMachineRecording } from "@idhazh/host-probes/reco
 import { COUNCIL_DIRECTORY, CouncilCellSchema, CouncilInvocationSchema } from "@idhazh/model-guardrails/prepared-contracts";
 import { councilShardSlots } from "@idhazh/model-guardrails/prepared-files";
 import { loadTaskPerformanceSettings, resolveTaskMemory } from "@idhazh/task-performance/config";
+import { reportSlots, reportWriter } from "./council-report-slots";
 import { readCouncilSelection } from "./load-council-cell";
 import {
   COUNCIL_MACHINE_PIPELINE, loadMachineRegistry, readCouncilOpening, retainCouncilMachineFile, verifyCouncilOpening,
 } from "./retain-council-machine-evidence";
+import { retainCouncilServerEvidence } from "./seal-council-report";
 
 const PhaseSchema = z.enum(["job_bounds", "draw", "judge", "save_council_results"]);
 const Decimal = z.string().regex(/^(0|[1-9]\d*)$/).transform(Number);
@@ -93,7 +95,16 @@ export async function runCouncilMachineTask(input: { root: string; env: NodeJS.P
     ...input,
     configure: async () => {
       if (input.env.IDHAZH_MACHINE_APIS_READY !== "true") return undefined;
-      return { execution: councilScope(input.env, "run").execution, memoryEnabled: await memoryEnabled(input.root, input.env) };
+      const execution = councilScope(input.env, "run").execution;
+      return {
+        execution, memoryEnabled: await memoryEnabled(input.root, input.env),
+        ...(input.env.COUNCIL_RETAIN_REPORT_EVIDENCE === "true" ? {
+          retainServerEvidence: async (directory, run) => {
+            const { outgoing } = reportSlots(reportWriter(input.env));
+            await retainCouncilServerEvidence(input.root, directory, outgoing, run);
+          },
+        } : {}),
+      };
     },
   });
 }

@@ -18,10 +18,10 @@ import heapq
 from collections.abc import Callable, Iterable, Mapping, Sequence, Set
 from dataclasses import asdict, dataclass
 
-from idhazh.assemble import ScoredPair
 from idhazh.contracts.base import canonical_json, derive_text_digest
 from idhazh.contracts.knobs.content_similarity_judge import DrawConfig
 from idhazh.similarity.draw_allocation import FeedbackGap, allocate, steer_allocation
+from idhazh.similarity.group_story_window import ScoredPair
 from idhazh.similarity.slices import Slice, SliceGrid
 from idhazh.similarity.stamps import ScorerStamp
 

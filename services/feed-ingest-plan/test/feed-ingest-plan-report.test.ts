@@ -9,6 +9,7 @@ import { resolveWorkflowGuideUrl, writePlannerReport } from "../scripts/feed-ing
 import { formatHostFingerprintSummary } from "../scripts/feed-ingest-plan-host-summary";
 import { formatPolicyTable, formatWorkflowPolicy } from "../scripts/feed-ingest-plan-policy-report";
 import { formatWorkflowAnnotation } from "../scripts/feed-ingest-plan-report-format";
+import { renderServerEvidence } from "../scripts/feed-ingest-plan-server-report";
 import { renderPlannerProgressMarkdown } from "../src/reporting";
 import { WorkflowHostFingerprintSchema } from "../scripts/feed-ingest-plan-host-fingerprint";
 import { renderSelectedEvidence } from "../src/reporting/selected-evidence-markdown";
@@ -343,4 +344,13 @@ test("disabled reporting reads no evidence and enabled reporting requires an exp
     expect(lines).toEqual(report.notices.map(formatWorkflowAnnotation));
     await expect(writePlannerReport({ config: enabled, events, annotate: () => {} })).rejects.toThrow("summary output path");
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("missing listener evidence keeps the Planner's table and never claims that no profiles ran", () => {
+  const { document } = parseHTML(Bun.markdown.html(renderServerEvidence([])));
+  expect(document.querySelector("details summary")?.textContent).toBe("API servers");
+  expect(document.querySelector("details h2")?.textContent).toBe("Table L - API servers");
+  expect(document.querySelector("tbody td")?.textContent).toBe("L1");
+  expect(document.querySelector("tbody td:last-child")?.textContent).toBe("No server outcome recorded");
+  expect(document.querySelector("details")?.textContent).toContain("This does not prove no profiles ran.");
 });

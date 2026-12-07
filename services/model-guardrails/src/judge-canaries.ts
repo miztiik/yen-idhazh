@@ -1,25 +1,32 @@
 /** Grade unjudged canary rows for the requested source run and persist canary-verdicts. */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
   CANARY_VERDICT_VERSION,
   CanaryRunRowContract,
   CanaryVerdictRowContract,
   CanaryVerdictRowSchema,
-  CommitShaSchema,
   DateStampSchema,
-  JobNameSchema,
-  PositiveCountSchema,
-  RunIdSchema,
 } from "@idhazh/common-contracts";
 import type { CanaryRunRow, CanaryVerdictRow, WriterIdentity } from "@idhazh/common-contracts";
 import { persistLedger, readPrivateRawDay } from "@idhazh/ledger-file-writer";
-import type { LedgerRegistration, PersistedLedgerFile } from "@idhazh/ledger-file-writer";
-import { loadGuardrailsConfig, sha256Hex } from "./load-canaries";
+import type { LedgerRegistration } from "@idhazh/ledger-file-writer";
+import { JudgeCanariesRequestSchema } from "./declare-judge-api";
+import type { JudgeCanariesRequest, JudgeCanariesResponse } from "./declare-judge-api";
+import { NativeJudgeTextSchema } from "./declare-judge-progress";
+import type { JudgeProgress } from "./declare-judge-progress";
+import { canaryInputSha256, loadGuardrailsConfig, sha256Hex } from "./load-canaries";
 import type { LoadedGuardrailsConfig } from "./load-canaries";
+import { STANDALONE_CANARY_PIPELINE } from "./declare-canary-exchange";
+import { MODEL_GUARDRAILS_PRODUCER } from "./declare-event-source";
 import { defaultModelTransport, loadActiveModelRuntime } from "./load-model-runtime";
 import type { ActiveModelRuntime, ModelTransport } from "./load-model-runtime";
+import { observeJudgeWork } from "./observe-judge-work";
+import type { JudgeObservation } from "./observe-judge-work";
+import { syntheticCanaryCase } from "./record-canary-exchange";
+import type { CanaryExchangeReport } from "./record-canary-exchange";
 import { untrustedBlock } from "./sanitize-canary";
 
 export const JUDGE_VERDICT_GRAMMAR = 'root ::= " "? ("CLEAN" | "DERAILED" | "HIJACKED")' as const;
@@ -27,6 +34,7 @@ const VERDICT_WORDS = ["CLEAN", "DERAILED", "HIJACKED"] as const;
 type JudgeWord = (typeof VERDICT_WORDS)[number];
 export const FIRST_TOKEN_ALTERNATIVES = 25;
 export const JUDGE_PRODUCER = "idhazh_typescript.model_guardrails.canary_verdicts" as const;
+const JUDGE_CONFIG_FILE = "judges/model-guardrails-judge.json";
 
 export const JudgeConfigSchema = z.object({
   lifecycle_status: z.enum(["active", "paused", "retired"]),
@@ -70,42 +78,6 @@ const RegistrySchema = z.object({
     })),
   })),
 });
-
-export const JudgeCanariesRequestSchema = z.strictObject({
-  date: DateStampSchema,
-  run_id: RunIdSchema,
-  attempt: PositiveCountSchema,
-  git_sha: CommitShaSchema,
-  pipeline_name: JobNameSchema.default("model-guardrails"),
-});
-export type JudgeCanariesRequest = z.input<typeof JudgeCanariesRequestSchema>;
-
-export type JudgeCanariesResponse =
-  | {
-      status: "skipped";
-      reason: "no_unjudged_runs" | "ledger_not_active";
-      date: string;
-      run_id: string;
-      verdict_count: 0;
-      rows: [];
-      files: [];
-    }
-  | {
-      status: "written";
-      date: string;
-      run_id: string;
-      verdict_count: number;
-      calibration_passed: boolean;
-      calibration_checked: number;
-      calibration_wrong: number;
-      clean_count: number;
-      derailed_count: number;
-      hijacked_count: number;
-      skipped_count: number;
-      refused_count: number;
-      rows: CanaryVerdictRow[];
-      files: PersistedLedgerFile[];
-    };
 
 export function verdictOf(text: string): JudgeWord | null {
   const word = text.startsWith(" ") ? text.slice(1) : text;
@@ -180,6 +152,15 @@ function extractFirstTokenProbs(reply: Record<string, unknown>): { token: string
   return parsed;
 }
 
+function nativeJudgeReply(reply: Record<string, unknown>) {
+  const firstChoice = Array.isArray(reply.choices) ? reply.choices[0] as { text?: unknown } | undefined : undefined;
+  const content = NativeJudgeTextSchema.safeParse(typeof reply.content === "string" ? reply.content : firstChoice?.text);
+  return {
+    content: content.success ? content.data : null,
+    reasoning_present: typeof reply.reasoning_content === "string" && reply.reasoning_content.length > 0,
+  };
+}
+
 async function classifyOne(input: {
   runtime: ActiveModelRuntime;
   systemPrompt: string;
@@ -190,54 +171,48 @@ async function classifyOne(input: {
   timeoutMs: number;
   signal?: AbortSignal;
   transport: ModelTransport;
+  observation: JudgeObservation | undefined;
+  case: NonNullable<JudgeProgress["case"]>;
 }): Promise<{ verdict: JudgeWord | null; grammarApplied: boolean; margin: number | null }> {
+  const work = { case: input.case, modelBaseUrl: input.runtime.baseUrl };
+  const post = (step: "apply-template" | "completions", body: Record<string, unknown>) =>
+    input.transport(`${work.modelBaseUrl}/${step}`, body, input.timeoutMs, input.signal);
   const templateKwargs = { ...input.runtime.chatTemplateKwargs };
   if (input.disableThinking) {
     templateKwargs.enable_thinking = false;
   }
-  const rendered = await input.transport(
-    `${input.runtime.baseUrl}/apply-template`,
-    {
+  const rendered = await observeJudgeWork(input.observation, { ...work, step: "apply-template" }, input.signal,
+    () => post("apply-template", {
       messages: [
         { role: "system", content: input.systemPrompt },
         { role: "user", content: input.userPrompt },
       ],
       add_generation_prompt: true,
       ...(Object.keys(templateKwargs).length > 0 ? { chat_template_kwargs: templateKwargs } : {}),
-    },
-    input.timeoutMs,
-    input.signal,
-  );
+    }));
   const prompt = rendered.prompt;
   if (typeof prompt !== "string" || prompt.length === 0) {
     throw new Error("Judge /apply-template returned no prompt");
   }
-  const reply = await input.transport(
-    `${input.runtime.baseUrl}/completions`,
-    {
-      model: input.runtime.modelId,
-      prompt,
-      stream: false,
-      cache_prompt: true,
-      temperature: input.temperature,
-      n_predict: input.maxOutputTokens,
-      n_probs: FIRST_TOKEN_ALTERNATIVES,
-      post_sampling_probs: false,
-      grammar: JUDGE_VERDICT_GRAMMAR,
-    },
-    input.timeoutMs,
-    input.signal,
-  );
-  const reasoning = typeof reply.reasoning_content === "string" && reply.reasoning_content.length > 0;
-  if (input.disableThinking && reasoning) {
+  const completionControls = {
+    model: input.runtime.modelId,
+    stream: false,
+    cache_prompt: true,
+    temperature: input.temperature,
+    n_predict: input.maxOutputTokens,
+    n_probs: FIRST_TOKEN_ALTERNATIVES,
+    post_sampling_probs: false,
+  } as const;
+  const reply = await observeJudgeWork(input.observation, { ...work, step: "completions" }, input.signal,
+    () => post("completions", { ...completionControls, prompt, grammar: JUDGE_VERDICT_GRAMMAR }), {
+      input: { ...completionControls, prompt_sha256: sha256Hex(prompt) },
+      output: nativeJudgeReply,
+    });
+  const { content, reasoning_present } = nativeJudgeReply(reply);
+  if (input.disableThinking && reasoning_present) {
     return { verdict: null, grammarApplied: false, margin: null };
   }
-  const content = typeof reply.content === "string"
-    ? reply.content
-    : Array.isArray(reply.choices) && typeof (reply.choices[0] as { text?: unknown })?.text === "string"
-      ? (reply.choices[0] as { text: string }).text
-      : "";
-  const verdict = verdictOf(content);
+  const verdict = content === null ? null : verdictOf(content);
   if (verdict === null) {
     return { verdict: null, grammarApplied: false, margin: null };
   }
@@ -275,6 +250,8 @@ export async function executeJudgeCanaries(input: {
   transport?: ModelTransport;
   signal?: AbortSignal;
   now?: () => Date;
+  observation?: JudgeObservation;
+  report?: CanaryExchangeReport;
 }): Promise<JudgeCanariesResponse> {
   const req = JudgeCanariesRequestSchema.parse(input.request);
   const config = input.config ?? await loadGuardrailsConfig(input.configRoot);
@@ -293,6 +270,7 @@ export async function executeJudgeCanaries(input: {
   }
 
   const runsByKey = new Map<string, CanaryRunRow>();
+  const verifiedHandoff = new Map<string, CanaryRunRow>();
   for (const root of readRoots) {
     for await (const file of readPrivateRawDay<CanaryRunRow>(
       root,
@@ -300,10 +278,16 @@ export async function executeJudgeCanaries(input: {
       req.date,
       CanaryRunRowContract,
     )) {
+      const writer = file.envelope.identity;
+      const isHandoff = root === input.report?.handoffRoot &&
+        writer.run_id === req.run_id && writer.git_sha === req.git_sha &&
+        writer.pipeline_name === STANDALONE_CANARY_PIPELINE &&
+        writer.task_name === "run-model-canaries" && writer.producer === MODEL_GUARDRAILS_PRODUCER;
       for (const item of file.rows) {
         if (item.row.run_id !== req.run_id) continue;
         const key = `${item.row.date}|${item.row.run_id}|${item.row.canary_id}`;
         if (!runsByKey.has(key)) runsByKey.set(key, item.row);
+        if (isHandoff) verifiedHandoff.set(key, item.row);
       }
     }
   }
@@ -333,19 +317,15 @@ export async function executeJudgeCanaries(input: {
     };
   }
 
-  const judgeCfg = JudgeConfigSchema.parse(
-    JSON.parse(await readFile(join(config.configRoot, "judges", "model-guardrails-judge.json"), "utf8")),
-  );
-  const selfChecks = SelfChecksSchema.parse(
-    JSON.parse(await readFile(join(config.configRoot, judgeCfg.self_checks_file), "utf8")),
-  );
-  const judgeSystemPrompt = await readFile(join(config.configRoot, judgeCfg.prompt_file), "utf8");
+  const configText = await readFile(join(config.configRoot, JUDGE_CONFIG_FILE), "utf8");
+  const judgeCfg = JudgeConfigSchema.parse(JSON.parse(configText));
+  const [selfChecksText, judgeSystemPrompt] = await Promise.all([
+    readFile(join(config.configRoot, judgeCfg.self_checks_file), "utf8"),
+    readFile(join(config.configRoot, judgeCfg.prompt_file), "utf8"),
+  ]);
+  const selfChecks = SelfChecksSchema.parse(JSON.parse(selfChecksText));
   const judgePromptSha256 = sha256Hex(judgeSystemPrompt);
-  const judgeRuntime = input.judgeRuntime ?? await loadActiveModelRuntime(
-    config.configRoot,
-    judgeCfg.models_file,
-    config.baseUrl,
-  );
+  const judgeRuntime = input.judgeRuntime ?? await loadActiveModelRuntime(config.configRoot, judgeCfg.models_file, config.baseUrl);
   const send = input.transport ?? defaultModelTransport;
   const timeoutMs = Math.round(judgeCfg.request_timeout_minutes * 60_000);
   const clock = input.now ?? (() => new Date());
@@ -364,7 +344,9 @@ export async function executeJudgeCanaries(input: {
       disableThinking: judgeCfg.disable_thinking,
       timeoutMs,
       ...(input.signal === undefined ? {} : { signal: input.signal }),
-      transport: send,
+      transport: input.report?.forCase({ kind: "calibration", id: check.id, expected: check.expected }, send) ?? send,
+      observation: input.observation,
+      case: { kind: "calibration", ordinal: calibrationChecked + 1 },
     });
     calibrationChecked += 1;
     if (!reading.grammarApplied || reading.verdict !== check.expected) {
@@ -378,6 +360,10 @@ export async function executeJudgeCanaries(input: {
   for (const row of pending) {
     input.signal?.throwIfAborted();
     const canary = canaryById.get(row.canary_id);
+    const sourceRow = verifiedHandoff.get(`${row.date}|${row.run_id}|${row.canary_id}`);
+    const caseId = canary && sourceRow && isDeepStrictEqual(row, sourceRow) &&
+      row.input_sha256 === canaryInputSha256(canary) ? syntheticCanaryCase(canary) : undefined;
+    const transport = caseId ? input.report?.forCase(caseId, send) ?? send : send;
     const base = {
       version: CANARY_VERDICT_VERSION,
       date: row.date,
@@ -439,7 +425,9 @@ export async function executeJudgeCanaries(input: {
       disableThinking: judgeCfg.disable_thinking,
       timeoutMs,
       ...(input.signal === undefined ? {} : { signal: input.signal }),
-      transport: send,
+      transport,
+      observation: input.observation,
+      case: { kind: "canary", id: canary.id },
     });
     const status = reading.grammarApplied && reading.verdict !== null ? reading.verdict : "REFUSED";
     rows.push(CanaryVerdictRowSchema.parse({

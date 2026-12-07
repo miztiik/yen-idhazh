@@ -44,7 +44,12 @@ export type LedgerWriteContext<T extends object> = {
 };
 
 export type PersistLedgerInput<T extends object> = LedgerWriteContext<T> & (
-  | { period: Extract<LedgerPeriod, { tier: "raw" }>; partition_date?: string; rows: readonly T[] }
+  | {
+      period: Extract<LedgerPeriod, { tier: "raw" }>;
+      partition_date?: string;
+      rows: readonly T[];
+      councilTrial?: { checkout: string; judge_id: string };
+    }
   | { period: Extract<LedgerPeriod, { tier: "compact" }>; rows: readonly (StoredLedgerRow<T> | T)[] }
 );
 

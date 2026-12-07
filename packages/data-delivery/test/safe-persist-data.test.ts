@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -8,6 +9,7 @@ import {
   SafePersistDataResultSchema,
   safe_persist_data,
 } from "../src/index";
+import type { VerifiedDeliveryBatch } from "../src/index";
 
 function retry(deadline = 4) {
   return {
@@ -104,6 +106,10 @@ function gitInput(input: Awaited<ReturnType<typeof repositoryFixture>>) {
 async function createSource(root: string, bytes: Uint8Array): Promise<void> {
   await mkdir(join(root, "completed"), { recursive: true });
   await writeFile(join(root, "completed", "item.bin"), bytes);
+}
+
+function gitHookArgument(path: string): string {
+  return `'${path.replaceAll("\\", "/").replaceAll("'", "'\\''")}'`;
 }
 
 test("the input contract refuses unsafe paths, broad permission and repeated targets", () => {
@@ -232,6 +238,130 @@ test("Git delivery checks exact paths in a state tree with unrelated siblings", 
     await fixture.close();
   }
 }, 30000);
+
+test.each(["unrelated advance", "changed source", "changed mode"] as const)(
+  "a verified batch checks both hashes and baselines after a rejected push: %s",
+  async (race) => {
+    const fixture = await repositoryFixture();
+    const sourceBytes = new Uint8Array([4, 5, 0, 255, 13, 10]);
+    const replacement = new TextEncoder().encode("Replacement from the original run.\n");
+    const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+    const bare = ["--git-dir", fixture.origin];
+    try {
+      const request = gitInput(fixture);
+      const immutable = request.files[0]!;
+      const mutable = { sourcePath: "completed/summary.txt", targetPath: "README.md" };
+      request.files.push(mutable);
+      request.permittedPaths.push(mutable.targetPath);
+      await createSource(fixture.sourceRoot, sourceBytes);
+      await writeFile(join(fixture.sourceRoot, mutable.sourcePath), replacement);
+      const verifiedBatch: VerifiedDeliveryBatch = {
+        base_commit: fixture.base,
+        files: [
+          { source_path: immutable.sourcePath, target_path: immutable.targetPath, sha256: sha256(sourceBytes) },
+          {
+            source_path: mutable.sourcePath,
+            target_path: mutable.targetPath,
+            sha256: sha256(replacement),
+            replacement_baseline: {
+              mode: "100644",
+              oid: await git(fixture.repository, ["rev-parse", `${fixture.base}:${mutable.targetPath}`]),
+            },
+          },
+        ],
+      };
+      const concurrent = join(fixture.root, "concurrent");
+      await git(fixture.root, ["clone", "--quiet", fixture.origin, concurrent]);
+      if (race === "changed mode") {
+        await git(concurrent, ["update-index", "--chmod=+x", "--", mutable.targetPath]);
+      } else {
+        await writeFile(join(concurrent, "concurrent.txt"), "Keep this unrelated change.\n");
+        await git(concurrent, ["add", "--", "concurrent.txt"]);
+      }
+      await git(concurrent, ["commit", "-m", "Prepare a concurrent change"]);
+      await git(concurrent, ["push", "origin", "HEAD:refs/heads/prepared"]);
+      const moved = await git(concurrent, ["rev-parse", "HEAD"]);
+      const marker = gitHookArgument(join(fixture.root, "hook-used"));
+      await writeFile(join(fixture.repository, ".git", "hooks", "pre-push"), [
+        "#!/bin/sh",
+        "set -eu",
+        `if test ! -f ${marker}; then`,
+        `  git --git-dir ${gitHookArgument(fixture.origin)} update-ref refs/heads/main ${moved} ${fixture.base}`,
+        ...(race === "changed source"
+          ? [`  printf '%s' 'not the verified bytes' > ${gitHookArgument(join(fixture.sourceRoot, immutable.sourcePath))}`]
+          : []),
+        `  touch ${marker}`,
+        "fi",
+        "",
+      ].join("\n"), { mode: 0o755 });
+
+      const delivery = safe_persist_data({ ...request, retry: retry(50), verifiedBatch });
+      if (race === "unrelated advance") {
+        expect(await delivery).toMatchObject({ status: "landed", paths: [immutable.targetPath, mutable.targetPath] });
+        expect(await git(fixture.root, [...bare, "rev-parse", "main^"])).toBe(moved);
+        expect(await gitBytes(fixture.root, [...bare, "show", `main:${immutable.targetPath}`])).toEqual(sourceBytes);
+        expect(await gitBytes(fixture.root, [...bare, "show", `main:${mutable.targetPath}`])).toEqual(replacement);
+      } else {
+        await expect(delivery).rejects.toMatchObject(race === "changed source"
+          ? { code: "integrity-refused", paths: [immutable.sourcePath] }
+          : { code: "stale", paths: [mutable.targetPath] });
+        expect(await git(fixture.root, [...bare, "rev-parse", "main"])).toBe(moved);
+      }
+      expect(await Bun.file(join(fixture.root, "hook-used")).exists()).toBe(true);
+    } finally {
+      await fixture.close();
+    }
+  },
+  120_000,
+);
+
+test.each(["lost", "push-refused"] as const)("verified delivery distinguishes %s without retrying lost work", async (outcome) => {
+  const fixture = await repositoryFixture();
+  const bytes = new Uint8Array([3, 0, 13, 10]);
+  const bare = ["--git-dir", fixture.origin];
+  try {
+    await createSource(fixture.sourceRoot, bytes);
+    const request = gitInput(fixture);
+    const file = request.files[0]!;
+    const gitDir = gitHookArgument(fixture.origin);
+    const marker = join(fixture.root, "receive-hook-used");
+    const rejectPush = outcome === "push-refused";
+    await writeFile(join(fixture.origin, "hooks", rejectPush ? "pre-receive" : "post-receive"), [
+      "#!/bin/sh",
+      "set -eu",
+      'read -r old new ref',
+      `printf '%s\\n' "$new" >> ${gitHookArgument(marker)}`,
+      ...(rejectPush ? ["exit 1"] : [
+        `lost=$(git --git-dir ${gitDir} -c user.name=Fixture -c user.email=fixture@example.test commit-tree "$old^{tree}" -p "$new" -m "Remove delivered batch")`,
+        `git --git-dir ${gitDir} update-ref "$ref" "$lost" "$new"`,
+      ]),
+      "",
+    ].join("\n"), { mode: 0o755 });
+    await expect(safe_persist_data({
+      ...request,
+      retry: { ...retry(25), base_step_seconds: 25, ceiling_seconds: 25 },
+      verifiedBatch: {
+        base_commit: fixture.base,
+        files: [{
+          source_path: file.sourcePath, target_path: file.targetPath,
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+        }],
+      },
+    })).rejects.toMatchObject({ code: outcome });
+    const attempts = (await readFile(marker, "utf8")).trim().split("\n");
+    expect(attempts).toHaveLength(1);
+    if (rejectPush) {
+      expect(await git(fixture.root, [...bare, "rev-parse", "main"])).toBe(fixture.base);
+    } else {
+      expect(await git(fixture.root, [...bare, "rev-parse", "main^"])).toBe(attempts[0]!);
+      expect(await git(fixture.root, [...bare, "rev-parse", "main^{tree}"])).toBe(
+        await git(fixture.root, [...bare, "rev-parse", `${fixture.base}^{tree}`]),
+      );
+    }
+  } finally {
+    await fixture.close();
+  }
+}, 70_000);
 
 test("a rejected push retries on fresh main without losing a concurrent file or changing completed bytes", async () => {
   const fixture = await repositoryFixture();

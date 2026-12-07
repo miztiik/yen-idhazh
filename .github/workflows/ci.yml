@@ -15,6 +15,38 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  council-runtime:
+    needs: scope
+    if: needs.scope.outputs.bun == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout: |
+            .github/actions
+            config
+            packages/common-contracts
+            packages/data-delivery
+            packages/ledger-file-writer
+            services/serve-pipeline-apis
+            services/host-fingerprints
+            services/task-performance
+            services/host-probes
+            services/data-delivery
+            services/model-guardrails
+            services/content-similarity-judge
+            tools/council-caller
+
+      - uses: ./.github/actions/council-runtime
+
+      - name: Start the Council entrypoints without optional machine setup
+        run: |
+          bun run --no-install tools/council-caller/src/plan-council-run.ts run-identity
+          bun run --no-install tools/council-caller/src/check-council-runtime.ts
+
   scope:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -90,6 +122,7 @@ jobs:
         if: needs.scope.outputs.bun == 'true'
         run: |
           other_services=(
+            services/content-similarity-judge
             services/data-delivery
             services/feed-ingest-plan
             services/model-guardrails
@@ -118,6 +151,62 @@ jobs:
             (cd "$package" && bun run check && bun run test)
             echo "::endgroup::"
           done
+
+  text-encoder:
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: services/text-encoder
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Verify the frozen encoder environment
+        run: |
+          uv lock --locked
+          uv sync --frozen --extra replay
+
+      - name: Check the native encoder and real owned exchange
+        run: |
+          uv run --frozen --extra replay ruff check .
+          uv run --frozen --extra replay mypy src
+          uv run --frozen --extra replay pytest tests/test_api.py
+
+  cluster-stories:
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: services/cluster-stories
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v7
+      - name: Verify the frozen cluster environment
+        run: |
+          uv lock --locked
+          uv sync --frozen --extra replay
+      - name: Check the guarded policy and real owned services
+        run: |
+          uv run --frozen --extra replay ruff check src tests
+          uv run --frozen --extra replay mypy src
+          uv run --frozen --extra replay pytest tests/test_api.py tests/test_cluster_window.py tests/test_uuid_lifecycle.py
 
   site:
     needs: scope

@@ -17,7 +17,11 @@ import pytest
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, FIXTURES_DIR, read_text
 
 from idhazh import config
-from idhazh.assemble import (
+from idhazh.contracts.digest_day import DigestDay, DigestEmbeddings, DigestItem
+from idhazh.contracts.eval_row import ConfidenceBand
+from idhazh.contracts.knobs.placement import AssembleConfig, SameStoryConfig
+from idhazh.embed import DIMENSIONS, DTYPE, EMBEDDER_ID, cosine, from_base64, to_base64
+from idhazh.similarity.group_story_window import (
     EarlierDay,
     collapse_same_story,
     cosine_int8,
@@ -25,10 +29,6 @@ from idhazh.assemble import (
     numbers_agree,
     story_key,
 )
-from idhazh.contracts.digest_day import DigestDay, DigestEmbeddings, DigestItem
-from idhazh.contracts.eval_row import ConfidenceBand
-from idhazh.contracts.knobs.placement import AssembleConfig, SameStoryConfig
-from idhazh.embed import DIMENSIONS, DTYPE, EMBEDDER_ID, cosine, from_base64, to_base64
 
 #: Two stories from 2026-08-30 whose score set the original floor.
 LABELLED_FALSE_PAIR: Final = ("world-8617792855", "business-economy-2218216680")

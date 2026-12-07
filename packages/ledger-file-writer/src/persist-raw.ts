@@ -11,6 +11,7 @@ import { renderLedgerFile } from "./render-ledger-file";
 import { createUnitId } from "./uuid/unit-id";
 import { readPlannerParquet } from "./read-planner-file";
 import type { PersistedLedgerFile } from "./ledger-types";
+import { verifyCouncilTrialRoot } from "./verify-council-trial-root";
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -22,7 +23,11 @@ export async function persistRawLedger<T extends object>(
   const context = validateLedgerInput(input);
   if (input.rows.length === 0) return { status: "empty", files: [] };
   const registration = input.registryEntry;
-  if (registration.lifecycle_status !== "active" && !isMaintenanceJob(context.writerContext?.job ?? null)) {
+  if (input.councilTrial !== undefined) {
+    await verifyCouncilTrialRoot(input.councilTrial, context.outputRoot, context.writerContext);
+  }
+  if (registration.lifecycle_status !== "active" && !isMaintenanceJob(context.writerContext?.job ?? null)
+    && !(registration.lifecycle_status === "paused" && input.councilTrial !== undefined)) {
     const warning = {
       event: "ledger_write_skipped" as const,
       ledger: context.ledger,

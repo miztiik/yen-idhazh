@@ -1,9 +1,9 @@
-/** Run the unchanged Council CLI in a disposable repository with a file-only bare origin. */
+/** Prepare Council artifacts and compare planning and admission with the local Python CLI. */
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
-  CANARY_RUN_VERSION, CanaryRunRowContract, CanaryRunRowSchema,
+  CANARY_RUN_VERSION, CanaryRunRowContract, CanaryRunRowSchema, CouncilPreparationReceiptSchema,
 } from "@idhazh/common-contracts";
 import type { CanaryRunRow } from "@idhazh/common-contracts";
 import { persistLedger } from "@idhazh/ledger-file-writer";
@@ -11,6 +11,9 @@ import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts
 import type { CouncilCell } from "@idhazh/model-guardrails/prepared-contracts";
 import { councilShardSlots, measureBytes } from "@idhazh/model-guardrails/prepared-files";
 import { loadGuardrailsConfig } from "@idhazh/model-guardrails/canaries";
+import { captureCouncilRunner } from "../src/run-council-machine-task";
+import { sealCouncilReport } from "../src/seal-council-report";
+import { configureMachineOracle } from "./prepare-council-machine-oracle";
 
 export const ROOT = resolve(import.meta.dir, "../../..");
 export const DAY = "2026-12-05";
@@ -50,6 +53,14 @@ export function git(root: string, ...args: string[]) {
   return command(root, gitEnv, ["git", "--no-pager", ...args]).stdout.toString().trim();
 }
 
+export function localCouncil(root: string, env: NodeJS.ProcessEnv, verb: string, args: string[] = [], expected = 0) {
+  return command(root, env, ["bun", "run", "--no-install", join(ROOT, "tools", "council-caller", "src", "plan-council-run.ts"),
+    verb, ...args], expected);
+}
+
+export const pythonOutput = (bytes: Buffer) =>
+  process.platform === "win32" ? Buffer.from(bytes.toString().replaceAll("\r\n", "\n")) : bytes;
+
 function output(text: Buffer, key: string): string {
   const line = text.toString().split(/\r?\n/).find(line => line.startsWith(`${key}=`));
   if (line === undefined) throw new Error(`Python did not emit ${key}`);
@@ -72,6 +83,7 @@ async function putFile(root: string, path: string, bytes: string | Uint8Array) {
 
 export async function prepareOracle(input: {
   scratch: string; archive: string; mode: "active" | "paused" | "mixed" | "mixed-trial"; shards?: number;
+  empty?: boolean; reporting?: boolean; measurePreparation?: boolean;
 }) {
   const { mode } = input;
   const trial = mode === "paused" || mode === "mixed-trial";
@@ -126,7 +138,7 @@ export async function prepareOracle(input: {
     }),
     row(`${DAY}-4103`, "summarized"),
   ];
-  const seed = await persistLedger({
+  const seed = input.empty ? undefined : await persistLedger({
     ledger: "canary-runs", rowContract: CanaryRunRowContract, rows,
     outputRoot: join(root, "state"), registryEntry: config.canaryRunsRegistration,
     ledgerSettings: config.ledgerSettings, period: { tier: "raw", covers: DAY },
@@ -135,10 +147,12 @@ export async function prepareOracle(input: {
       task_name: "run-model-canaries", shard: 0, producer: "fixture.canary_runs", git_sha: "a".repeat(40),
     },
   });
-  if (seed.status !== "written") throw new Error("Oracle seed was not written");
   git(root, "init", "-q", "--initial-branch=main");
-  git(root, "add", "--", ...seed.files.map(file => `state/${file.path}`));
-  git(root, "commit", "-qm", "Seed local Council inputs");
+  if (seed !== undefined) {
+    if (seed.status !== "written") throw new Error("Oracle seed was not written");
+    git(root, "add", "--", ...seed.files.map(file => `state/${file.path}`));
+  }
+  git(root, "commit", "--allow-empty", "-qm", "Seed local Council inputs");
   git(root, "init", "-q", "--bare", "--initial-branch=main", origin);
   git(root, "remote", "add", "origin", origin);
   git(root, "push", "-q", "origin", "main");
@@ -150,63 +164,124 @@ export async function prepareOracle(input: {
   };
   const python = (args: string[], overrides: NodeJS.ProcessEnv = {}, expected = 0) =>
     command(root, { ...env, ...overrides }, ["python", ...args], expected);
-  const draft = python([
-    "-m", "idhazh.council.night_plan", "--run-id", RUN, "--commit", sha, "--mode", "manual", "--dispatched", DAY,
-    "--judges", JSON.stringify(mode.startsWith("mixed") ? [GUARDRAILS_JUDGE_ID, CONTENT] : [GUARDRAILS_JUDGE_ID]),
-  ]);
-  const selection = output(draft.stdout, "selection");
   const base = "backend/var/council";
   const plannerEvent = `${base}/outgoing/planner/events/planner.jsonl`;
-  const prepareEnv = { COUNCIL_SELECTION: selection, COUNCIL_EVENT_FILE: plannerEvent };
-  python(["-m", "idhazh", "council-prepare", "--run-id", RUN, "--commit", sha], prepareEnv);
-  const matrix = output(python(["-m", "utilities.council_matrix"], prepareEnv).stdout, "matrix");
-  const incoming = join(root, base, "incoming");
-  await cp(join(root, base, "outgoing", "planner"), join(incoming, `council-selection-${DAY}`), { recursive: true });
+  const judges = JSON.stringify(mode.startsWith("mixed") ? [GUARDRAILS_JUDGE_ID, CONTENT] : [GUARDRAILS_JUDGE_ID]);
+  const draft = python([
+    "-m", "idhazh.council.night_plan", "--run-id", RUN, "--commit", sha, "--mode", "manual", "--dispatched", DAY,
+    "--judges", judges,
+  ]);
+  const selection = output(draft.stdout, "selection");
+  const prepareEnv = { ...env, COUNCIL_SELECTION: selection, COUNCIL_EVENT_FILE: plannerEvent };
+  const prepared = python(["-m", "idhazh", "council-prepare", "--run-id", RUN, "--commit", sha], { COUNCIL_SELECTION: selection });
+  const referenceMatrix = python(["-m", "utilities.council_matrix"], { COUNCIL_SELECTION: selection }).stdout;
   async function clearInvocation() {
     await rm(join(root, base, "runs", RUN), { recursive: true, force: true });
     await rm(join(root, base, "trials", RUN), { recursive: true, force: true });
   }
-  await clearInvocation();
-
   function cellFor(shard = 0) {
     return {
       run_id: RUN, attempt: 1, git_sha: sha, judge_id: GUARDRAILS_JUDGE_ID,
       date: DAY, shard, shards: input.shards ?? 1,
     } satisfies CouncilCell;
   }
+  const slots = councilShardSlots(cellFor(), trial);
+  const previousRoot = join(root, base, slots.invocation);
+  const previous = CouncilPreparationReceiptSchema.parse(await Bun.file(join(previousRoot, slots.receipt)).json());
+  const guardedRows = async (parent: string, old: boolean) => {
+    if (previous.state === "no_work") return [];
+    const text = await readFile(join(parent, slots.selection), "utf8");
+    return (old ? text.trim().split(/\r?\n[ \t]*\r?\n/) : text.slice(0, -1).split("\n"))
+      .map(line => CanaryRunRowSchema.parse(JSON.parse(line)));
+  };
+  const oldRows = await guardedRows(previousRoot, true);
+  await clearInvocation();
+  await rm(join(root, base, "outgoing", "planner"), { recursive: true });
+  const planned = localCouncil(root, {
+    ...prepareEnv, EVENT_NAME: "workflow_dispatch", DISPATCH_DATE: DAY, DISPATCH_JUDGES: judges,
+  }, "night-plan");
+  let migrated: ReturnType<typeof localCouncil>;
+  if (input.measurePreparation) {
+    await configureMachineOracle(root);
+    const machineEnv = {
+      ...prepareEnv, GITHUB_JOB: "draw", IDHAZH_MACHINE_APIS_READY: "true", COUNCIL_RETAIN_REPORT_EVIDENCE: "true",
+    };
+    const opening = await captureCouncilRunner({ root, env: machineEnv });
+    if (opening === undefined) throw new Error("Preparation runner did not retain its original opening");
+    migrated = command(root, machineEnv, [
+      "bun", "run", "--no-install", join(ROOT, "tools", "council-caller", "src", "run-council-machine-task.ts"), "run", "--",
+      "bun", "run", "--no-install", join(ROOT, "tools", "council-caller", "src", "plan-council-run.ts"), "prepare",
+    ]);
+    if (process.platform === "linux") {
+      const original = `machine-receipts/${DAY}/council-prepare-${GUARDRAILS_JUDGE_ID}-0-task-performance.json`;
+      const task = await Bun.file(join(root, base, "outgoing", "planner", original)).json();
+      if (task.identity.task_name !== `prepare-${GUARDRAILS_JUDGE_ID}` || task.identity.git_sha !== sha
+        || task.identity.run_id !== RUN || task.identity.attempt !== 1 || task.identity.shard !== 0
+        || task.identity.job !== null || Object.keys(task.writes).length !== 1) {
+        throw new Error("Preparation task receipt no longer identifies the original work");
+      }
+    }
+  } else {
+    migrated = localCouncil(root, prepareEnv, "prepare");
+  }
+  const matrixOutput = localCouncil(root, prepareEnv, "matrix").stdout;
+  if (!pythonOutput(draft.stdout).equals(planned.stdout) || !pythonOutput(prepared.stdout).equals(migrated.stdout)
+    || !pythonOutput(referenceMatrix).equals(matrixOutput)) {
+    throw new Error("Council selection, completion marker or matrix differs from the unchanged Python CLI");
+  }
+  const after = CouncilPreparationReceiptSchema.parse(await Bun.file(join(previousRoot, slots.receipt)).json());
+  if (after.state !== previous.state || after.shards !== previous.shards
+    || JSON.stringify(after.files.map(file => file.path)) !== JSON.stringify(previous.files.map(file => file.path))
+    || JSON.stringify(await guardedRows(previousRoot, false)) !== JSON.stringify(oldRows)) {
+    throw new Error("Migrated Guardrails preparation changed the selected records or roots");
+  }
+  for (const { path, size_bytes, sha256 } of after.files) {
+    const actual = measureBytes(await readFile(join(previousRoot, path)));
+    if (actual.size_bytes !== size_bytes || actual.sha256 !== sha256) throw new Error("Guardrails receipt differs from prepared bytes");
+  }
+  const matrix = output(matrixOutput, "matrix");
+  const incoming = join(root, base, "incoming");
+  if (input.reporting) await sealCouncilReport(root, { ...env, GITHUB_JOB: "draw" });
+  await cp(join(root, base, "outgoing", "planner"), join(incoming, `council-selection-${DAY}`), { recursive: true });
+  await clearInvocation();
   function workerEnv(cell = cellFor()) {
     const { event, bundle } = councilShardSlots(cell, trial);
     return {
       ...env, COUNCIL_SELECTION: selection, COUNCIL_TENANT: cell.judge_id, COUNCIL_DATE: cell.date,
       COUNCIL_SHARD: String(cell.shard), COUNCIL_SHARDS: String(cell.shards), COUNCIL_EVENT_FILE: `${bundle}/${event}`,
+      COUNCIL_RUNS_MODEL: "true", GITHUB_JOB: "judge",
     };
   }
   function verify(cell = cellFor()) {
-    return python([
+    const migrated = localCouncil(root, workerEnv(cell), "verify-work");
+    const unchanged = python([
       "-m", "idhazh", "council-shard", "--verify-only", "--tenant", cell.judge_id,
       "--date", cell.date, "--run-id", RUN, "--commit", sha,
       "--shard", String(cell.shard), "--shards", String(cell.shards),
-    ], workerEnv(cell));
+    ], { ...workerEnv(cell), COUNCIL_EVENT_FILE: undefined });
+    if (!migrated.stdout.equals(pythonOutput(unchanged.stdout))) throw new Error("Council shard model output differs from the native verifier");
+    return migrated;
   }
-  async function collect(cell = cellFor(), expected = 0, unitsResult = "success") {
+  async function stageWorker(cell = cellFor(), overrides: NodeJS.ProcessEnv = {}) {
     const { bundle } = councilShardSlots(cell, trial);
     const name = `council-metrics-${cell.judge_id}-${cell.date}-${cell.shard}`;
+    if (input.reporting) await sealCouncilReport(root, { ...workerEnv(cell), ...overrides });
     await cp(join(root, bundle), join(incoming, name), { recursive: true });
-    await clearInvocation();
-    const settlement = python([
-      "-m", "utilities.council_publish", "--config-root", "config", "--repo-root", root,
-      "--run-id", RUN, "--commit", sha, "--matrix", matrix, "--units-result", unitsResult,
-    ], { COUNCIL_SELECTION: selection }, expected);
-    const remote = git(root, "--git-dir", origin, "rev-parse", "refs/heads/main");
-    const paths = git(root, "--git-dir", origin, "diff", "--name-only", sha, remote).split(/\r?\n/).filter(Boolean);
-    return { remote, paths, settlement };
+  }
+  function reportEnv(expected = 0, unitsResult = "success") {
+    return {
+      ...env, GITHUB_JOB: "save_council_results", COUNCIL_SELECTION: selection, COUNCIL_MATRIX: matrix,
+      COUNCIL_PLANNED_DATE: DAY, COUNCIL_PLANNING_RESULT: "success", COUNCIL_UNITS_RESULT: unitsResult,
+      COUNCIL_COLLECTOR_EXIT: String(expected), COUNCIL_COLLECTOR_OUTCOME: expected === 0 ? "success" : "failure",
+      COUNCIL_COLLECTOR_FILE_OWNED: "true",
+    };
   }
   async function resetWorker(cell = cellFor()) {
     await clearInvocation();
     await rm(join(root, councilShardSlots(cell, trial).bundle), { recursive: true, force: true });
     await rm(join(incoming, `council-metrics-${cell.judge_id}-${cell.date}-${cell.shard}`), { recursive: true, force: true });
   }
-  return { root, origin, sha, rows, verify, collect, workerEnv, cellFor, config, matrix, resetWorker, trial };
+  return { root, origin, sha, rows, verify, stageWorker, reportEnv, workerEnv, cellFor, config, matrix, resetWorker, trial };
 }
 
 export async function changeReadyFile(root: string, cell: CouncilCell, data: Uint8Array, path?: string) {
