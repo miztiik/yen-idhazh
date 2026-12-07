@@ -1,18 +1,22 @@
 /** Which compiled worker may handle the current, already verified Council cell? */
 import { z } from "zod";
-import { SlugSchema } from "@idhazh/common-contracts";
-import { CouncilCellSchema, CouncilInvocationSchema, GUARDRAILS_JUDGE_ID, SelectedModelSchema } from "@idhazh/model-guardrails/prepared-contracts";
-import { readCouncilFile } from "@idhazh/model-guardrails/prepared-files";
+import { CouncilCellSchema, CouncilInvocationSchema, SelectedModelSchema, SlugSchema } from "@idhazh/common-contracts";
+import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts";
+import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts";
+import { readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 
-const ROUTING_VERSION = "2026-12-06";
-const WorkerSchema = z.enum(["guardrails-api"]);
+const ROUTING_VERSION = "2026-12-07";
+const Workers = { "guardrails-api": GUARDRAILS_JUDGE_ID, "similarity-api": SIMILARITY_JUDGE_ID } as const;
 const RoutingSchema = z.strictObject({
-  version: z.literal(ROUTING_VERSION),
-  workers: z.record(SlugSchema, WorkerSchema),
+  version: z.enum(["2026-12-06", ROUTING_VERSION]),
+  workers: z.record(SlugSchema, z.enum(["guardrails-api", "similarity-api"])),
 }).meta({
   version: ROUTING_VERSION,
-  changelog: [{ version: ROUTING_VERSION, change: "Select compiled workers for admitted Council judges." }],
-  readCompatibility: "current_only; absent judge entries select the existing Python worker",
+  changelog: [
+    { version: ROUTING_VERSION, change: "Admit the compiled similarity judge." },
+    { version: "2026-12-06", change: "Select compiled workers for admitted Council judges." },
+  ],
+  readCompatibility: "Previous maps admit only the original worker; absent judge entries select the existing Python worker.",
 });
 
 const CouncilRosterSchema = z.object({
@@ -62,7 +66,8 @@ export async function loadCouncilCell(root: string, env: NodeJS.ProcessEnv) {
   const routing = RoutingSchema.parse(await readCouncilJson(root, "config/council-worker-routing.json"));
   const registered = new Set(roster.judge_names);
   for (const [judge, worker] of Object.entries(routing.workers)) {
-    if (!registered.has(judge) || (worker === "guardrails-api" && judge !== GUARDRAILS_JUDGE_ID)) {
+    if (!registered.has(judge) || judge !== Workers[worker]
+      || worker === "similarity-api" && routing.version !== ROUTING_VERSION) {
       throw new Error("Council routing names a worker outside its committed roster or capability");
     }
   }
@@ -83,6 +88,7 @@ export async function loadCouncilCell(root: string, env: NodeJS.ProcessEnv) {
   return {
     cell,
     judge,
+    anchorDate: selected.anchor_date,
     worker: Object.hasOwn(routing.workers, cell.judge_id) ? routing.workers[cell.judge_id] : undefined,
     budgetMs: Math.max(0, roster.shard_timeout_minutes - roster.shard_preamble_minutes - roster.shard_wrap_up_minutes) * 60_000,
   };

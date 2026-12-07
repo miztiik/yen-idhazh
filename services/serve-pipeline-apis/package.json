@@ -12,6 +12,8 @@
     "./supervisor": "./src/supervise-api-task.ts",
     "./evidence": "./src/server-evidence.ts",
     "./read-evidence": "./src/read-server-evidence.ts",
+    "./council-files": "./src/council-files.ts",
+    "./response": "./src/read-owned-response.ts",
     "./readiness": "./src/read-api-readiness.ts",
     "./events": "./src/write-server-event.ts",
     "./child": "./src/run-http-child.ts",

@@ -11,6 +11,8 @@
     "./prepared-contracts": "./src/declare-prepared-judge-contracts.ts",
     "./prepared-files": "./src/read-prepared-canary-shard.ts",
     "./prepared-judge": "./src/judge-prepared-canary-shard.ts",
+    "./native-template": "./src/render-council-judge-prompt.ts",
+    "./model-runtime": "./src/load-model-runtime.ts",
     "./startup": "./scripts/serve-guardrails-api.ts",
     "./canaries": "./src/load-canaries.ts",
     "./sanitize": "./src/sanitize-canary.ts",

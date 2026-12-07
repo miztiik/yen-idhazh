@@ -7,6 +7,7 @@ import type { ApiReady, ApiReadiness } from "./api-startup";
 import { apiOrigin } from "./load-settings";
 import type { HonoServerSettings } from "./load-settings";
 import type { HttpChildFailurePolicy, HttpChildKind } from "./http-child-failure";
+import { readOwnedResponse } from "./read-owned-response";
 
 export async function readApiReadiness(input: {
   message: unknown; expected: ApiReady; server: HonoServerSettings; context: OperationMetadata;
@@ -19,7 +20,7 @@ export async function readApiReadiness(input: {
   const origin = apiOrigin(input.server);
   const headers = writeTraceContext(input.context);
   const response = await fetch(new URL(API_HEALTH_PATH, origin), { signal, headers, redirect: "error" });
-  const health = z.strictObject({ identity: ApiReadySchema }).parse(await response.json());
+  const health = z.strictObject({ identity: ApiReadySchema }).parse(await readOwnedResponse(response, 65_536));
   if (response.status !== 200 || response.headers.get("cache-control") !== "no-store"
     || JSON.stringify(health.identity) !== JSON.stringify(ready)) throw mismatch();
   return { origin, identity: ready };

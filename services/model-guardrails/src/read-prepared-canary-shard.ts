@@ -1,90 +1,24 @@
 /** How do the prepared worker and caller identify the exact bytes and slots admitted by Council? */
-import { createHash } from "node:crypto";
-import { lstat, mkdir, open } from "node:fs/promises";
-import { join } from "node:path";
 import { CanaryRunRowSchema } from "@idhazh/common-contracts";
-import type { CanaryRunRow } from "@idhazh/common-contracts";
-import { COUNCIL_DIRECTORY, ReadyReceiptSchema } from "./declare-prepared-judge-contracts";
-import type { CouncilCell } from "./declare-prepared-judge-contracts";
+import type { CanaryRunRow, CouncilCell } from "@idhazh/common-contracts";
+import {
+  COUNCIL_DIRECTORY, councilShardSlots as sharedSlots, measureBytes, PreparedWorkRefused,
+  readCouncilFile, readDeclaredCouncilFile,
+} from "@idhazh/serve-pipeline-apis/council-files";
+import { ReadyReceiptSchema } from "./declare-prepared-judge-contracts";
 
-export class PreparedWorkRefused extends Error {}
-
-export function measureBytes(bytes: Uint8Array) {
-  return { size_bytes: bytes.byteLength, sha256: createHash("sha256").update(bytes).digest("hex") };
-}
+export {
+  councilDestination, ensureCouncilDirectory, measureBytes, PreparedWorkRefused, readCouncilFile,
+} from "@idhazh/serve-pipeline-apis/council-files";
 
 export function councilShardSlots(cell: CouncilCell, trial: boolean) {
-  const { run_id: run, attempt, date, judge_id: judge, shard } = cell;
-  const invocation = trial ? `trials/${run}/${attempt}/${judge}` : `runs/${run}/${attempt}`;
-  const scratch = trial ? "scratch/" : "";
+  const { date, judge_id: judge, shard } = cell;
+  const { scratch, ...slots } = sharedSlots(cell, trial);
   return {
-    invocation,
-    bundle: `${COUNCIL_DIRECTORY}/outgoing/shard-${judge}-${date}-${shard}`,
-    event: `events/${judge}/${date}/${shard}.jsonl`,
-    receipt: `${date}/preparation/${judge}/receipt.json`,
-    selection: `${scratch}${date}/selection/${judge}/${date}-${judge}.jsonl`,
-    verdict: `${scratch}${date}/verdicts/${judge}/${date}-${judge}-${String(shard).padStart(2, "0")}.jsonl`,
-    manifest: `${date}/reports/${judge}/${shard}.json`,
-    outcome: `${scratch}${date}/outcomes/${judge}/${shard}.csv`,
+    ...slots,
+    selection: `${scratch}/selection/${judge}/${date}-${judge}.jsonl`,
+    verdict: `${scratch}/verdicts/${judge}/${date}-${judge}-${String(shard).padStart(2, "0")}.jsonl`,
   };
-}
-
-function pathParts(relative: string): string[] {
-  const parts = relative.split("/");
-  if (parts.some(part => !part || part === "." || part === ".." || /[\\:\x00-\x1f]/.test(part))) {
-    throw new PreparedWorkRefused("Unsafe Council slot");
-  }
-  return parts;
-}
-
-async function checkParents(root: string, parts: readonly string[], create: boolean): Promise<string> {
-  let parent = root;
-  for (const part of parts) {
-    parent = join(parent, part);
-    const existing = await lstat(parent, { throwIfNoEntry: false });
-    if (existing === undefined && create) {
-      await mkdir(parent, { recursive: true });
-    }
-    if (!(await lstat(parent)).isDirectory()) {
-      throw new PreparedWorkRefused("Council slot is not under regular directories");
-    }
-  }
-  return parent;
-}
-
-export const ensureCouncilDirectory = (root: string, relative: string) =>
-  checkParents(root, pathParts(relative), true);
-
-export async function readCouncilFile(root: string, relative: string, size?: number): Promise<Buffer> {
-  const parts = pathParts(relative);
-  const parent = await checkParents(root, parts.slice(0, -1), false);
-  const target = join(parent, parts.at(-1)!);
-  const before = await lstat(target);
-  if (!before.isFile() || (size !== undefined && before.size !== size)) {
-    throw new PreparedWorkRefused("Council file type or length differs from its declaration");
-  }
-  const handle = await open(target, "r");
-  try {
-    const opened = await handle.stat();
-    if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino
-      || opened.size !== before.size) {
-      throw new PreparedWorkRefused("Council file changed while opening it");
-    }
-    return await handle.readFile();
-  } finally {
-    await handle.close();
-  }
-}
-
-export async function councilDestination(root: string, relative: string, exists = false): Promise<string> {
-  const parts = pathParts(relative);
-  const parent = await checkParents(root, parts.slice(0, -1), true);
-  const target = join(parent, parts.at(-1)!);
-  const info = await lstat(target, { throwIfNoEntry: false });
-  if (info !== undefined && (!exists || !info.isFile())) {
-    throw new PreparedWorkRefused("Council destination already exists or is not regular");
-  }
-  return target;
 }
 
 function decode(bytes: Buffer): string {
@@ -109,11 +43,7 @@ export async function readPreparedCanaryShard(
       || file.path !== slots.selection || file.size_bytes === 0) {
       throw new PreparedWorkRefused("Ready preparation does not belong to this cell");
     }
-    const bytes = await readCouncilFile(root, `${invocation}/${slots.selection}`, file.size_bytes);
-    const evidence = measureBytes(bytes);
-    if (evidence.sha256 !== file.sha256 || evidence.size_bytes !== file.size_bytes) {
-      throw new PreparedWorkRefused("Ready bytes differ from their receipt");
-    }
+    const bytes = await readDeclaredCouncilFile(root, invocation, file);
     // The current producer separates complete, pretty-printed objects with a blank line.
     const text = decode(bytes).trim();
     if (text === "") throw new PreparedWorkRefused("Ready preparation contains no records");
