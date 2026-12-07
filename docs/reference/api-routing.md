@@ -299,17 +299,39 @@ Table J - Corpus operations
 Exact paths, 405 method refusals, one-work-request admission and
 the dedicated bounds are described in [harvest-corpus-api.md](harvest-corpus-api.md).
 
+## Current text-encoder family
+
+The independent job-local text encoder uses the fixed HTTP date `2026-12-06`.
+Its native route constants and strict schemas live in
+`services/text-encoder/src/text_encoder/declare_contracts.py`.
+The payload schema date is separately `2026-12-06`.
+
+Table K - Text-encoder operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| K1 | POST | `/api/2026-12-06/encode-texts` | Ordered text only; one finite vector or typed skip per position. |
+| K2 | GET | `/api/2026-12-06/get-text-encoder-health` | Native PID, readiness and the locked startup encoder identity. |
+| K3 | GET | `/api/2026-12-06/get-text-encoder-schema` | Native dated OpenAPI, without an interactive documentation UI. |
+
+All three require the private job lease and return uncached responses.
+Browser origins, foreign hosts, redirects and per-request model or purpose
+selection are refused. The encoder does not cluster stories or persist vectors;
+existing publication and search paths are unchanged.
+The [encoder reference](../architecture/text-encoder.md) owns verified assets,
+actual-token admission, work accounting and child cleanup.
+
 ## Current Content Similarity family
 
 The `similarity-judge` listener serves only the Council operation in
 `services/content-similarity-judge`. It does not expose model controls or the
 standalone Guardrails operations.
 
-Table K - Prepared Content Similarity operation
+Table L - Prepared Content Similarity operation
 
 | ID | Method | Route | Purpose |
 | --- | --- | --- | --- |
-| K1 | POST | `/api/2026-12-06/score-prepared-similarity-shard` | Score the admitted draw slice and return its outcome, costs, and measured verdict and instrument file bytes. |
+| L1 | POST | `/api/2026-12-06/score-prepared-similarity-shard` | Score the admitted draw slice and return its outcome, costs, and measured verdict and instrument file bytes. |
 
 The caller starts one owned child with the selected model pin, exact
 preparation digest, cell identity, output slots, and deadline. The request

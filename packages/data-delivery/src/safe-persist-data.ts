@@ -1,12 +1,14 @@
-/** Publish completed immutable files without modifying the caller's Git worktree. */
-import { randomUUID } from "node:crypto";
+/** Publish completed files without modifying the caller's Git worktree. */
+import { createHash, randomUUID } from "node:crypto";
 import { chmod, lstat, link, mkdir, mkdtemp, readFile, realpath, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
-import { SafePersistDataInputSchema, SafePersistDataResultSchema } from "./safe-persist-data-contract";
-import type { SafePersistDataCommitter, SafePersistDataInput, SafePersistDataResult } from "./safe-persist-data-contract";
+import { DELIVERY_FILE_MODE, SafePersistDataInputSchema, SafePersistDataResultSchema } from "./safe-persist-data-contract";
+import type {
+  SafePersistDataCommitter, SafePersistDataInput, SafePersistDataResult, VerifiedDeliveryBatch,
+} from "./safe-persist-data-contract";
 
-type DeliveryErrorCode = "integrity-refused" | "delivery-failed";
+type DeliveryErrorCode = "integrity-refused" | "delivery-failed" | "stale" | "lost" | "push-refused";
 
 export class SafePersistDataError extends Error {
   constructor(
@@ -19,11 +21,10 @@ export class SafePersistDataError extends Error {
   }
 }
 
-type CheckedFile = {
-  sourcePath: string;
-  targetPath: string;
-  bytes: Uint8Array;
-};
+type FileMapping = SafePersistDataInput["files"][number];
+type CheckedFile = FileMapping & { bytes: Uint8Array };
+type VerifiedFile = VerifiedDeliveryBatch["files"][number];
+type ReplacementBaseline = Exclude<VerifiedFile["replacement_baseline"], undefined>;
 
 type TreeEntry = {
   mode: string;
@@ -46,7 +47,6 @@ type GitOptions = {
 };
 
 const MAIN_REF = "refs/heads/main";
-const PLAIN_FILE_MODE = "100644";
 const VERIFICATION_MILLISECONDS = 30_000;
 const GIT_ENVIRONMENT_KEYS = [
   "GIT_DIR",
@@ -70,7 +70,7 @@ function absoluteRoot(value: string, name: string): void {
   }
 }
 
-async function checkedSource(root: string, file: CheckedFile): Promise<Uint8Array> {
+async function checkedSource(root: string, file: FileMapping): Promise<Uint8Array> {
   let current = root;
   const parts = file.sourcePath.split("/");
   for (const [index, part] of parts.entries()) {
@@ -91,7 +91,9 @@ async function checkedSource(root: string, file: CheckedFile): Promise<Uint8Arra
 }
 
 function gitEnvironment(index?: string, literalPaths = true, identity?: SafePersistDataCommitter): Record<string, string | undefined> {
-  const environment: Record<string, string | undefined> = { ...process.env, GIT_LITERAL_PATHSPECS: "1" };
+  const environment: Record<string, string | undefined> = {
+    ...process.env, GIT_LITERAL_PATHSPECS: "1", GIT_NO_REPLACE_OBJECTS: "1",
+  };
   for (const key of GIT_ENVIRONMENT_KEYS) delete environment[key];
   if (!literalPaths) delete environment.GIT_LITERAL_PATHSPECS;
   if (index !== undefined) environment.GIT_INDEX_FILE = index;
@@ -197,7 +199,7 @@ async function treeEntries(
       throw new SafePersistDataError("Git returned invalid named tree metadata", "delivery-failed", [path]);
     }
     entries.set(path, {
-      mode: type === "tree" ? "040000" : type === "commit" ? "160000" : PLAIN_FILE_MODE,
+      mode: type === "tree" ? "040000" : type === "commit" ? "160000" : DELIVERY_FILE_MODE,
       type, oid,
     });
     if (type === "blob") blobs.push({ path, oid });
@@ -231,13 +233,23 @@ async function treeEntries(
 
 async function buildGitBlobs(
   repository: string,
-  files: CheckedFile[],
+  files: readonly FileMapping[],
   sourceRoot: string,
   timeout: number,
+  verifiedFiles: ReadonlyMap<string, VerifiedFile>,
 ): Promise<Map<string, string>> {
   const blobs = new Map<string, string>();
   for (const file of files) {
-    const bytes = await checkedSource(sourceRoot, file);
+    const seal = verifiedFiles.get(file.targetPath);
+    const bytes = await checkedSource(sourceRoot, file).catch((error: unknown) => {
+      if (seal !== undefined && error instanceof Error && "code" in error && error.code === "ENOENT") {
+        throw new SafePersistDataError("Verified completed output is missing", "integrity-refused", [file.sourcePath]);
+      }
+      throw error;
+    });
+    if (seal !== undefined && createHash("sha256").update(bytes).digest("hex") !== seal.sha256) {
+      throw new SafePersistDataError("Completed output SHA-256 does not match the verified batch", "integrity-refused", [file.sourcePath]);
+    }
     const blob = await requiredGit(
       repository,
       ["hash-object", "--no-filters", "-w", "--stdin"],
@@ -248,13 +260,12 @@ async function buildGitBlobs(
   return blobs;
 }
 
-async function missingGitFiles(
+async function readGitTargets(
   repository: string,
   tree: string,
-  files: CheckedFile[],
-  blobs: Map<string, string>,
+  files: readonly FileMapping[],
   timeout: number,
-): Promise<CheckedFile[]> {
+): Promise<Map<string, TreeEntry>> {
   const names = files.flatMap(file => {
     const parts = file.targetPath.split("/");
     return [
@@ -262,35 +273,98 @@ async function missingGitFiles(
       file.targetPath,
     ];
   });
-  const entries = await treeEntries(repository, tree, names, timeout);
-  const missing: CheckedFile[] = [];
-  for (const file of files) {
-    const parts = file.targetPath.split("/");
-    for (let count = 1; count < parts.length; count++) {
-      const parent = parts.slice(0, count).join("/");
-      const parentEntry = entries.get(parent);
-      if (parentEntry !== undefined && (parentEntry.type !== "tree" || parentEntry.mode !== "040000")) {
-        throw new SafePersistDataError("Completed output parent is not a directory", "integrity-refused", [file.targetPath]);
-      }
-    }
-    const existing = entries.get(file.targetPath);
-    if (existing === undefined) {
-      missing.push(file);
-      continue;
-    }
-    if (existing.mode !== PLAIN_FILE_MODE || existing.type !== "blob") {
-      throw new SafePersistDataError("Completed output target is not a plain data file", "integrity-refused", [file.targetPath]);
-    }
-    if (existing.oid !== blobs.get(file.targetPath)) {
-      throw new SafePersistDataError("Immutable output collision", "integrity-refused", [file.targetPath]);
+  return treeEntries(repository, tree, names, timeout);
+}
+
+function checkGitParents(entries: ReadonlyMap<string, TreeEntry>, target: string): void {
+  const parts = target.split("/");
+  for (let count = 1; count < parts.length; count++) {
+    const parent = entries.get(parts.slice(0, count).join("/"));
+    if (parent !== undefined && (parent.type !== "tree" || parent.mode !== "040000")) {
+      throw new SafePersistDataError("Completed output parent is not a directory", "integrity-refused", [target]);
     }
   }
-  return missing;
+}
+
+function matchesPlainBlob(entry: TreeEntry | undefined, oid: string | undefined): boolean {
+  return entry !== undefined && entry.mode === DELIVERY_FILE_MODE && entry.type === "blob" && entry.oid === oid;
+}
+
+function matchesBaseline(entry: TreeEntry | undefined, baseline: ReplacementBaseline): boolean {
+  return baseline === null ? entry === undefined : entry?.mode === baseline.mode && entry.oid === baseline.oid;
+}
+
+function planGitWrites(
+  entries: ReadonlyMap<string, TreeEntry>,
+  files: readonly FileMapping[],
+  blobs: ReadonlyMap<string, string>,
+  verifiedFiles: ReadonlyMap<string, VerifiedFile>,
+): { writes: FileMapping[]; additions: FileMapping[] } {
+  const writes: FileMapping[] = [];
+  const additions: FileMapping[] = [];
+  for (const file of files) {
+    checkGitParents(entries, file.targetPath);
+    const existing = entries.get(file.targetPath);
+    if (matchesPlainBlob(existing, blobs.get(file.targetPath))) continue;
+    const baseline = verifiedFiles.get(file.targetPath)?.replacement_baseline;
+    if (baseline !== undefined) {
+      if (!matchesBaseline(existing, baseline)) {
+        throw new SafePersistDataError("Replacement baseline changed on main", "stale", [file.targetPath]);
+      }
+    } else if (existing !== undefined) {
+      if (existing.mode !== DELIVERY_FILE_MODE || existing.type !== "blob") {
+        throw new SafePersistDataError("Completed output target is not a plain data file", "integrity-refused", [file.targetPath]);
+      }
+      throw new SafePersistDataError("Immutable output collision", "integrity-refused", [file.targetPath]);
+    }
+    writes.push(file);
+    if (existing === undefined) additions.push(file);
+  }
+  return { writes, additions };
+}
+
+async function isGitAncestor(repository: string, ancestor: string, tip: string, timeout: number): Promise<boolean> {
+  if (ancestor === tip) return true;
+  const result = await runGit(repository, ["merge-base", "--is-ancestor", ancestor, tip], { timeout });
+  if (result.code === 0) return true;
+  if (result.code === 1) return false;
+  throw new SafePersistDataError("Git could not verify delivery history", "delivery-failed");
+}
+
+async function checkVerifiedAuthority(repository: string, base: string, timeout: number): Promise<void> {
+  const [type, fetchUrl, pushUrl] = await Promise.all([
+    requiredGit(repository, ["cat-file", "--batch-check=%(objecttype)"], {
+      input: new TextEncoder().encode(`${base}\n`), timeout,
+    }),
+    requiredGitOutput(repository, ["remote", "get-url", "--all", "origin"], { timeout }),
+    requiredGitOutput(repository, ["remote", "get-url", "--push", "--all", "origin"], { timeout }),
+  ]);
+  if (type !== "commit" || !/^[^\r\n]+\r?\n$/.test(fetchUrl) || fetchUrl !== pushUrl) {
+    throw new SafePersistDataError("Verified delivery requires a commit and one matching fetch and push origin", "integrity-refused");
+  }
+}
+
+async function checkReplacementBaselines(
+  repository: string,
+  base: string,
+  files: readonly FileMapping[],
+  verifiedFiles: ReadonlyMap<string, VerifiedFile>,
+  timeout: number,
+): Promise<void> {
+  const replacements = files.filter(file => verifiedFiles.get(file.targetPath)?.replacement_baseline !== undefined);
+  const entries = await readGitTargets(repository, base, replacements, timeout);
+  for (const file of replacements) {
+    const baseline = verifiedFiles.get(file.targetPath)?.replacement_baseline;
+    checkGitParents(entries, file.targetPath);
+    if (baseline === undefined || !matchesBaseline(entries.get(file.targetPath), baseline)) {
+      throw new SafePersistDataError("Replacement baseline does not match the selected commit", "integrity-refused", [file.targetPath]);
+    }
+  }
 }
 
 async function refuseNewIgnoredFiles(
   repository: string,
-  files: CheckedFile[],
+  files: readonly FileMapping[],
   timeout: number,
 ): Promise<void> {
   if (files.length === 0) return;
@@ -316,11 +390,12 @@ async function refuseNewIgnoredFiles(
 async function createCandidate(
   repository: string,
   base: string,
-  files: CheckedFile[],
-  blobs: Map<string, string>,
+  files: readonly FileMapping[],
+  blobs: ReadonlyMap<string, string>,
   message: string,
   committer: SafePersistDataCommitter,
   timeout: number,
+  batchFiles?: readonly FileMapping[],
 ): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), "safe-persist-data-"));
   const index = join(directory, "index");
@@ -331,7 +406,7 @@ async function createCandidate(
     });
     const entries = files
       .filter(file => blobs.has(file.targetPath))
-      .map(file => `${PLAIN_FILE_MODE} ${blobs.get(file.targetPath)}\t${file.targetPath}\0`)
+      .map(file => `${DELIVERY_FILE_MODE} ${blobs.get(file.targetPath)}\t${file.targetPath}\0`)
       .join("");
     await requiredGit(repository, ["-c", "core.sparseCheckout=false", "-c", "index.sparse=false", "update-index", "-z", "--index-info"], {
       index,
@@ -342,6 +417,19 @@ async function createCandidate(
       index,
       timeout,
     });
+    if (batchFiles !== undefined) {
+      const [entries, changedPaths] = await Promise.all([
+        readGitTargets(repository, tree, batchFiles, timeout),
+        requiredGitOutput(repository, ["diff-tree", "-r", "--no-renames", "--name-only", "-z", base, tree], { timeout }),
+      ]);
+      if (!batchFiles.every(file => matchesPlainBlob(entries.get(file.targetPath), blobs.get(file.targetPath)))) {
+        throw new SafePersistDataError("Git candidate does not contain the full verified write set", "delivery-failed");
+      }
+      const changed = new Set(changedPaths.split("\0").filter(Boolean));
+      if (changed.size !== files.length || !files.every(file => changed.has(file.targetPath))) {
+        throw new SafePersistDataError("Git candidate changed paths outside the verified write set", "delivery-failed");
+      }
+    }
     return requiredGit(repository, [
       "commit-tree", tree, "-p", base, "-m", message,
     ], { timeout, identity: committer });
@@ -363,7 +451,8 @@ async function deliverToGit(input: Extract<SafePersistDataInput, { destination: 
     throw new SafePersistDataError("Git destination must name the worktree root", "integrity-refused");
   }
 
-  const files: CheckedFile[] = input.files.map(file => ({ ...file, bytes: new Uint8Array() }));
+  const { files, verifiedBatch } = input;
+  const verifiedFiles = new Map(verifiedBatch?.files.map(file => [file.target_path, file]));
   const deadlineSeconds = input.retry.deadline_seconds.default;
   if (deadlineSeconds === undefined) {
     throw new SafePersistDataError("Push retry requires deadline_seconds.default", "integrity-refused");
@@ -371,47 +460,75 @@ async function deliverToGit(input: Extract<SafePersistDataInput, { destination: 
   const deadline = performance.now() + deadlineSeconds * 1000;
   let candidate: string | undefined;
   let pushCount = 0;
+  let verifiedBaseChecked = false;
+  const confirmed = (commit: string): SafePersistDataResult => ({
+    destination: "git",
+    status: candidate === undefined ? "already-on-main" : "landed",
+    commit,
+    files: files.length,
+    paths: files.map(file => file.targetPath),
+  });
   while (performance.now() < deadline) {
     const timeout = Math.max(1, Math.ceil(deadline - performance.now()));
     const base = await fetchMain(repository, timeout);
-    const blobs = await buildGitBlobs(repository, files, sourceRoot, timeout);
-    const missing = await missingGitFiles(repository, base, files, blobs, timeout);
-    if (missing.length === 0) {
-      return {
-        destination: "git",
-        status: candidate === undefined ? "already-on-main" : "landed",
-        commit: base,
-        files: files.length,
-        paths: files.map(file => file.targetPath),
-      };
+    if (verifiedBatch !== undefined) {
+      if (!verifiedBaseChecked) {
+        await checkVerifiedAuthority(repository, verifiedBatch.base_commit, timeout);
+        await checkReplacementBaselines(repository, verifiedBatch.base_commit, files, verifiedFiles, timeout);
+        verifiedBaseChecked = true;
+      }
+      if (!await isGitAncestor(repository, verifiedBatch.base_commit, base, timeout)) {
+        throw new SafePersistDataError("Main no longer descends from the selected commit", "stale");
+      }
     }
+    const blobs = await buildGitBlobs(repository, files, sourceRoot, timeout, verifiedFiles);
+    const entries = await readGitTargets(repository, base, files, timeout);
+    const { writes, additions } = planGitWrites(entries, files, blobs, verifiedFiles);
+    if (writes.length === 0) return confirmed(base);
 
-    await refuseNewIgnoredFiles(repository, missing, timeout);
-    candidate = await createCandidate(repository, base, missing, blobs, input.message, input.committer, timeout);
-    const pushed = await runGit(repository, ["push", "--no-thin", "origin", `${candidate}:${MAIN_REF}`], { timeout });
+    await refuseNewIgnoredFiles(repository, additions, timeout);
+    candidate = await createCandidate(
+      repository, base, writes, blobs, input.message, input.committer, timeout,
+      verifiedBatch === undefined ? undefined : files,
+    );
+    // The lease compares the exact inspected tip. Its candidate has that tip as its parent, so it cannot rewrite history.
+    const pushOptions = verifiedBatch === undefined ? [] : [
+      `--force-with-lease=${MAIN_REF}:${base}`, "--no-follow-tags", "--recurse-submodules=no",
+    ];
+    const pushed = await runGit(repository, ["push", "--no-thin", ...pushOptions, "origin", `${candidate}:${MAIN_REF}`], { timeout });
     pushCount++;
     const observed = await fetchMain(repository, VERIFICATION_MILLISECONDS);
-    if ((await missingGitFiles(repository, observed, files, blobs, VERIFICATION_MILLISECONDS)).length === 0) {
-      return {
-        destination: "git",
-        status: "landed",
-        commit: observed,
-        files: files.length,
-        paths: files.map(file => file.targetPath),
-      };
-    }
-    if (pushed.code === 0) {
-      throw new SafePersistDataError("Git accepted the candidate but completed files are not visible", "delivery-failed");
+    const actual = await readGitTargets(repository, observed, files, VERIFICATION_MILLISECONDS);
+    if (verifiedBatch !== undefined) {
+      const exact = files.every(file => matchesPlainBlob(actual.get(file.targetPath), blobs.get(file.targetPath)));
+      const sameHistory = await isGitAncestor(repository, verifiedBatch.base_commit, observed, VERIFICATION_MILLISECONDS);
+      if (exact && sameHistory) return confirmed(observed);
+      if (pushed.code === 0 || await isGitAncestor(repository, candidate, observed, VERIFICATION_MILLISECONDS)) {
+        throw new SafePersistDataError("Git candidate landed but the verified batch is not visible on main", "lost");
+      }
+      if (!sameHistory) {
+        throw new SafePersistDataError("Main no longer descends from the selected commit", "stale");
+      }
+      planGitWrites(actual, files, blobs, verifiedFiles);
+    } else {
+      if (planGitWrites(actual, files, blobs, verifiedFiles).writes.length === 0) return confirmed(observed);
+      if (pushed.code === 0) {
+        throw new SafePersistDataError("Git accepted the candidate but completed files are not visible", "delivery-failed");
+      }
     }
     const remaining = deadline - performance.now();
     if (remaining <= 0) break;
-    const backoff = Math.min(
+    const backoff = Math.ceil(Math.min(
       input.retry.base_step_seconds * 2 ** Math.min(pushCount - 1, input.retry.ceiling_after),
       input.retry.ceiling_seconds,
-    ) * 1000;
-    await new Promise(resolveDelay => setTimeout(resolveDelay, Math.min(backoff, remaining)));
+    ) * 1000);
+    if (backoff >= remaining) break;
+    await new Promise(resolveDelay => setTimeout(resolveDelay, backoff));
   }
-  throw new SafePersistDataError("Git delivery retry deadline exhausted; completed files are retained", "delivery-failed");
+  throw new SafePersistDataError(
+    "Git delivery retry deadline exhausted; completed files are retained",
+    verifiedBatch !== undefined && pushCount > 0 ? "push-refused" : "delivery-failed",
+  );
 }
 
 async function ensureArtifactParents(root: string, path: string): Promise<string> {

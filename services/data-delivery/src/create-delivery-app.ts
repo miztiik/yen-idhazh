@@ -27,7 +27,7 @@ import {
 } from "./declare-api-paths";
 import {
   DataDeliveryHealthResponseSchema,
-  PermittedPathsSchema,
+  DataDeliveryScopeSchema,
   PersistDataRequestSchema,
 } from "./declare-delivery-contracts";
 import {
@@ -35,13 +35,21 @@ import {
   createDataDeliveryFailedEvent,
 } from "./create-delivery-event";
 import type { DataDeliveryEventOutput, DataDeliveryFailureCode } from "./create-delivery-event";
+import type { VerifiedDeliveryBatch } from "./declare-delivery-contracts";
 import type { DataDeliveryServiceConfig } from "./load-delivery-service-config";
+
+const VERIFIED_WRITER_FAILURE_CODES = {
+  stale: "DATA_DELIVERY_STALE",
+  lost: "DATA_DELIVERY_LOST",
+  "push-refused": "DATA_DELIVERY_PUSH_REFUSED",
+} as const;
 
 export type DataDeliveryAppInputs = {
   identity: ApiReady;
   repositoryRoot: string;
   sourceRoot: string;
   permittedPaths: readonly string[];
+  verifiedBatch?: VerifiedDeliveryBatch | undefined;
   config: DataDeliveryServiceConfig;
   committer: SafePersistDataCommitter;
   retry: PushRetry;
@@ -60,7 +68,10 @@ function requestContext(request: Request): OperationMetadata {
 
 export function createDataDeliveryApp(input: DataDeliveryAppInputs): ApiApplication {
   const identity = ApiReadySchema.parse(input.identity);
-  const permittedPaths = PermittedPathsSchema.parse(input.permittedPaths);
+  const { permitted_paths: permittedPaths, verified_batch: verifiedBatch } = DataDeliveryScopeSchema.parse({
+    permitted_paths: input.permittedPaths,
+    verified_batch: input.verifiedBatch,
+  });
   const committer = SafePersistDataCommitterSchema.parse(input.committer);
   const retry = PushRetrySchema.parse(input.retry);
   const deliver = input.persist ?? safe_persist_data;
@@ -162,6 +173,7 @@ export function createDataDeliveryApp(input: DataDeliveryAppInputs): ApiApplicat
       committer,
       message: parsed.data.message,
       retry,
+      ...(verifiedBatch === undefined ? {} : { verifiedBatch }),
     });
     if (!deliveryInput.success) {
       emitFailure(context, "DATA_DELIVERY_INVALID_REQUEST", 400, startedAt);
@@ -197,7 +209,11 @@ export function createDataDeliveryApp(input: DataDeliveryAppInputs): ApiApplicat
           headers,
         );
       }
-      emitFailure(context, "DATA_DELIVERY_FAILED", 500, startedAt);
+      const code = verifiedBatch !== undefined && error instanceof SafePersistDataError
+        && error.code !== "delivery-failed" && error.code !== "integrity-refused"
+        ? VERIFIED_WRITER_FAILURE_CODES[error.code]
+        : "DATA_DELIVERY_FAILED";
+      emitFailure(context, code, 500, startedAt);
       return c.json(
         { code: "DATA_DELIVERY_FAILED", error: "Data delivery did not complete" },
         500,

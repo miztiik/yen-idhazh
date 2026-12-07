@@ -2,6 +2,7 @@
 import { z } from "zod";
 import type { HttpChildFailure, HttpChildFailurePolicy } from "@idhazh/serve-pipeline-apis/child-failure";
 import { DataDeliveryStartupFailureSchema } from "./declare-delivery-contracts";
+import type { VerifiedDeliveryFailureCode } from "./create-delivery-event";
 
 export class DataDeliveryChildFailure extends Error implements HttpChildFailure {
   readonly code: string;
@@ -10,6 +11,16 @@ export class DataDeliveryChildFailure extends Error implements HttpChildFailure 
     super(message, cause === undefined ? undefined : { cause });
     this.code = code;
     this.name = "DataDeliveryChildFailure";
+  }
+}
+
+export class VerifiedDataDeliveryFailure extends DataDeliveryChildFailure {
+  constructor(
+    override readonly code: VerifiedDeliveryFailureCode | "DATA_DELIVERY_INTEGRITY_REFUSED",
+    cause: DataDeliveryChildFailure,
+  ) {
+    super(code, cause.message, cause);
+    this.name = "VerifiedDataDeliveryFailure";
   }
 }
 
