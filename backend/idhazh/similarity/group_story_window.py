@@ -7,6 +7,7 @@ import binascii
 import logging
 import math
 import re
+import time
 import unicodedata
 from array import array
 from collections.abc import Iterator, Mapping, Sequence
@@ -33,11 +34,11 @@ GROUP_IDENTICAL_TITLES: Final = AssembleConfig().group_identical_titles
 _UNTITLED: Final = "Untitled item"
 _LEAD_BANDS: Final = (ConfidenceBand.HIGH, ConfidenceBand.MEDIUM)
 
-def vector_norm(vector: array[int]) -> float:
+def vector_norm(vector: Sequence[float] | array[int]) -> float:
     return math.sqrt(sum(value * value for value in vector)) or 1.0
 
 
-def _unit_vector(vector: array[int], norm: float) -> array[float]:
+def _unit_vector(vector: Sequence[float] | array[int], norm: float) -> array[float]:
     return array("d", (value / norm for value in vector))
 
 
@@ -51,7 +52,11 @@ def _unit_float_vector(vector: Sequence[float]) -> array[float] | None:
 
 
 def cosine_int8(
-    left: array[int], right: array[int], *, left_norm: float, right_norm: float
+    left: array[int] | array[float],
+    right: array[int] | array[float],
+    *,
+    left_norm: float,
+    right_norm: float,
 ) -> float:
     """Cosine between two stored vectors, without decoding either of them.
 
@@ -60,8 +65,8 @@ def cosine_int8(
     the unit vectors they decode to. A test asserts the two agree rather than
     leaving that as a claim.
     """
-    dot: int = sum(map(mul, left, right))
-    return dot / (left_norm * right_norm)
+    dot = sum(map(mul, left, right))
+    return float(dot / (left_norm * right_norm))
 
 
 def _cosine_centroids(left: _Cluster, right: _Cluster) -> float:
@@ -372,7 +377,7 @@ class _DayScoring:
     revert rather than an approximate one.
     """
 
-    vectors: Mapping[str, array[int]]
+    vectors: Mapping[str, array[int] | array[float]]
     norms: Mapping[str, float]
     keys: Mapping[str, StoryKey]
     knobs: SameStoryConfig
@@ -720,6 +725,7 @@ def _day_scoring(
     window_hours: float = 0.0,
     earlier: Sequence[EarlierDay] = (),
     title_vectors: Mapping[str, Sequence[float]] | None = None,
+    full_vectors: Mapping[str, Sequence[float]] | None = None,
 ) -> _DayScoring | None:
     """Build everything a pair's score reads, once for the whole day.
 
@@ -733,7 +739,7 @@ def _day_scoring(
     because a published null that becomes a number is a wider claim than this
     arithmetic is allowed to make.
     """
-    if embeddings is None or not embeddings.vectors:
+    if (embeddings is None or not embeddings.vectors) and not full_vectors:
         return None
 
     today = {item.item_id for item in items}
@@ -762,7 +768,7 @@ def _day_scoring(
             key = story_key(held.title)
             if key is not None:
                 keys[item_id] = key
-    vectors: dict[str, array[int]] = {}
+    vectors: dict[str, array[int] | array[float]] = {}
     norms: dict[str, float] = {}
     unit_vectors: dict[str, array[float]] = {}
     for date, _block, block_vectors in blocks:
@@ -787,6 +793,25 @@ def _day_scoring(
                 )
                 continue
             vectors[item_id] = array("b", raw)
+            norms[item_id] = vector_norm(vectors[item_id])
+            unit_vectors[item_id] = _unit_vector(vectors[item_id], norms[item_id])
+
+    if full_vectors is not None:
+        dimensions: int | None = None
+        for item_id, raw_vector in full_vectors.items():
+            if item_id not in by_id or not _has_summary_text(by_id[item_id]):
+                continue
+            if (
+                not raw_vector
+                or not all(math.isfinite(value) for value in raw_vector)
+                or not any(raw_vector)
+            ):
+                raise ValueError("Full vectors must be finite and nonzero")
+            if dimensions is None:
+                dimensions = len(raw_vector)
+            elif len(raw_vector) != dimensions:
+                raise ValueError("Full vectors must share one width")
+            vectors[item_id] = array("d", raw_vector)
             norms[item_id] = vector_norm(vectors[item_id])
             unit_vectors[item_id] = _unit_vector(vectors[item_id], norms[item_id])
 
@@ -837,6 +862,8 @@ def cross_source_pairs(
     group_identical_titles: bool = GROUP_IDENTICAL_TITLES,
     window_hours: float = 0.0,
     earlier: Sequence[EarlierDay] = (),
+    full_vectors: Mapping[str, Sequence[float]] | None = None,
+    deadline: float | None = None,
 ) -> Iterator[ScoredPair]:
     """Every pair two different mastheads carried, with what it scored.
 
@@ -867,10 +894,13 @@ def cross_source_pairs(
         group_identical_titles=group_identical_titles,
         window_hours=window_hours,
         earlier=earlier,
+        full_vectors=full_vectors,
     )
     if day is None:
         return
     for left, right in combinations(sorted(day.vectors), 2):
+        if deadline is not None and time.monotonic() >= deadline:
+            raise TimeoutError("Story pair work exceeded its configured deadline")
         if left in day.earlier and right in day.earlier:
             continue
         if outlet_of(day.by_id[left]) == outlet_of(day.by_id[right]):
@@ -900,6 +930,7 @@ class StoryClusterSummary:
     centroid_min_cosine: float | None
     unique_summary_count: int
     median_summary_words: int
+    full_member_item_ids: tuple[str, ...] = ()
 
 
 def _today_centroid_cosines(
@@ -927,6 +958,9 @@ def group_same_story(
     window_hours: float = 0.0,
     earlier: Sequence[EarlierDay] = (),
     title_vectors: Mapping[str, Sequence[float]] | None = None,
+    emit_diagnostics: bool = True,
+    full_vectors: Mapping[str, Sequence[float]] | None = None,
+    deadline: float | None = None,
 ) -> tuple[list[DigestItem], list[StoryClusterSummary]]:
     """Group the day on what it already carries and emit today's cluster signals.
 
@@ -944,6 +978,7 @@ def group_same_story(
         window_hours=window_hours,
         earlier=earlier,
         title_vectors=title_vectors,
+        full_vectors=full_vectors,
     )
     if day is None:
         return list(items), []
@@ -982,6 +1017,8 @@ def group_same_story(
     heap: list[_MergeEntry] = []
 
     def register_initial_pair(left_item: str, right_item: str) -> None:
+        if deadline is not None and time.monotonic() >= deadline:
+            raise TimeoutError("Story cluster work exceeded its configured deadline")
         terms = _pair_terms(left_item, right_item, day)
         if terms is None or (not terms.headline and terms.score < candidate_floor):
             return
@@ -1002,6 +1039,8 @@ def group_same_story(
             register_initial_pair(left_item, earlier_item)
 
     while heap:
+        if deadline is not None and time.monotonic() >= deadline:
+            raise TimeoutError("Story cluster work exceeded its configured deadline")
         _, _, _, left_id, right_id = heappop(heap)
         if left_id not in active or right_id not in active:
             continue
@@ -1043,7 +1082,8 @@ def group_same_story(
         )
         clusters.append((mine, before))
     clusters.sort(key=lambda pair: _strength_order(by_id[pair[0][0]]))
-    _log_groups([mine + before for mine, before in clusters], day)
+    if emit_diagnostics:
+        _log_groups([mine + before for mine, before in clusters], day)
 
     keeper: dict[str, str | None] = {}
     covered: dict[str, int] = {}
@@ -1071,6 +1111,7 @@ def group_same_story(
                 centroid_min_cosine=min_cos,
                 unique_summary_count=len(unique_summaries),
                 median_summary_words=_median_int(summary_words),
+                full_member_item_ids=tuple(mine + before),
             )
         )
         for position, member in enumerate(mine):
