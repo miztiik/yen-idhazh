@@ -222,7 +222,8 @@ test("a stopped native request leaves only complete pair grades and a paused run
     const app = createSimilarityJudgeApp(await prepareSimilarityJudge(root, startup));
     const request = (body: object, signal?: AbortSignal) => app.fetch(new Request(
       `${native.origin}${SCORE_PREPARED_SIMILARITY_SHARD_PATH}`,
-      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal },
+      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+        ...(signal === undefined ? {} : { signal }) },
     ));
     expect((await request({ ...startup.identity, path: "state" })).status).toBe(400);
     expect((await request({ ...startup.identity, attempt: startup.identity.attempt + 1 })).status).toBe(403);
