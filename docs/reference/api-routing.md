@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-07
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -298,6 +298,28 @@ Table J - Corpus operations
 
 Exact paths, 405 method refusals, one-work-request admission and
 the dedicated bounds are described in [harvest-corpus-api.md](harvest-corpus-api.md).
+
+## Current text-encoder family
+
+The independent job-local text encoder uses the fixed HTTP date `2026-12-06`.
+Its native route constants and strict schemas live in
+`services/text-encoder/src/text_encoder/declare_contracts.py`.
+The payload schema date is separately `2026-12-06`.
+
+Table K - Text-encoder operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| K1 | POST | `/api/2026-12-06/encode-texts` | Ordered text only; one finite vector or typed skip per position. |
+| K2 | GET | `/api/2026-12-06/get-text-encoder-health` | Native PID, readiness and the locked startup encoder identity. |
+| K3 | GET | `/api/2026-12-06/get-text-encoder-schema` | Native dated OpenAPI, without an interactive documentation UI. |
+
+All three require the private job lease and return uncached responses.
+Browser origins, foreign hosts, redirects and per-request model or purpose
+selection are refused. The encoder does not cluster stories or persist vectors;
+existing publication and search paths are unchanged.
+The [encoder reference](../architecture/text-encoder.md) owns verified assets,
+actual-token admission, work accounting and child cleanup.
 
 ## Upstream native-protocol exception
 
