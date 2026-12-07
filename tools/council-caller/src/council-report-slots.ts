@@ -1,15 +1,13 @@
 /** Name the only Council event and listener files a reporting job may seal or read. */
 import { z } from "zod";
-import { RunIdSchema, SlugSchema } from "@idhazh/common-contracts";
+import { CouncilMatrixCellSchema, RunIdSchema, SlugSchema } from "@idhazh/common-contracts";
 import { ArtifactFileSchema, COUNCIL_DIRECTORY, CouncilInvocationSchema } from "@idhazh/model-guardrails/prepared-contracts";
 import { serverEvidenceFilename } from "@idhazh/serve-pipeline-apis/evidence";
 
 export const ReportTenant = SlugSchema.max(128);
 const ReportRun = RunIdSchema.max(64);
 export const ReportInvocation = CouncilInvocationSchema.extend({ run_id: ReportRun });
-export const MatrixCell = z.strictObject({
-  tenant: ReportTenant, date: z.iso.date(), shard: z.int().nonnegative(), shards: z.int().positive(), runs_model: z.boolean(),
-}).refine(cell => cell.shard < cell.shards);
+export const MatrixCell = CouncilMatrixCellSchema;
 const ReportWriter = z.discriminatedUnion("job", [
   z.strictObject({ job: z.literal("draw") }),
   z.strictObject({ job: z.literal("job_bounds") }),

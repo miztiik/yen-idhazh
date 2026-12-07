@@ -1,24 +1,25 @@
-/** Record the real owned Judge API worker using the inherited machine listener and exact Parquet receipts. */
+/** Record the process doing one Council task, through its inherited machine listener. */
 import { isDeepStrictEqual } from "node:util";
 import { join } from "node:path";
 import { z } from "zod";
 import {
-  CurrentTaskPerformanceRowSchema, HOST_FINGERPRINT_PRODUCER, TASK_PERFORMANCE_VERSION, WriterIdentitySchema,
+  CurrentTaskPerformanceRowSchema, HOST_FINGERPRINT_PRODUCER, JudgeWorkRatesSchema, TASK_PERFORMANCE_VERSION, WriterIdentitySchema,
 } from "@idhazh/common-contracts";
 import { summarizeClosedTaskProfile } from "@idhazh/host-probes";
 import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
 import { loadConfig } from "@idhazh/host-probes/config";
 import { readProcessIdentity } from "@idhazh/host-probes/process-identity";
 import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "@idhazh/host-probes/profile-commands";
-import type { PreparedJudgeResult, PreparedJudgeStartup } from "@idhazh/model-guardrails/prepared-contracts";
-import { JudgeCostsSchema } from "@idhazh/model-guardrails/prepared-contracts";
-import { councilShardSlots, PreparedWorkRefused } from "@idhazh/model-guardrails/prepared-files";
+import type { CouncilCell, PreparedCellStartup, PreparedCosts } from "@idhazh/common-contracts";
+import { JudgeCostsSchema } from "@idhazh/common-contracts";
+import { COUNCIL_DIRECTORY, councilShardSlots, PreparedWorkRefused } from "@idhazh/serve-pipeline-apis/council-files";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import {
   RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceResponseSchema, TASK_PERFORMANCE_PRODUCER,
 } from "@idhazh/task-performance/api";
 import { startTaskTimer } from "@idhazh/task-performance/timer";
 import { readOwnedResponse } from "./read-owned-response";
+import { PLANNER_BUNDLE } from "./council-preparation-files";
 import {
   COUNCIL_MACHINE_PIPELINE, loadMachineRegistry, placeMachineBytes, readCouncilOpening, readMachineFile, retainCouncilMachineFile,
 } from "./retain-council-machine-evidence";
@@ -35,25 +36,60 @@ function warn(step: string): void {
   console.error(`::warning title=Council judge telemetry::${step}`);
 }
 
-export async function measureCouncilJudge(input: {
-  root: string; env: NodeJS.ProcessEnv; startup: PreparedJudgeStartup; pid: number; signal: AbortSignal;
-  execute: () => Promise<PreparedJudgeResult>;
+export async function measureCouncilJudge<Result extends PreparedCosts>(input: {
+  root: string; env: NodeJS.ProcessEnv; startup: PreparedCellStartup; pid: number; signal: AbortSignal;
+  execute: () => Promise<Result>;
   send?: (request: Request) => Promise<Response> | Response;
-}): Promise<PreparedJudgeResult> {
-  const { root, env, pid, signal, startup, execute } = input;
+}): Promise<Result> {
+  return measureCouncilTask({
+    ...input, cell: input.startup.identity, trial: input.startup.trial, phase: "judge", costs: result => result,
+  });
+}
+
+export function measureCouncilPreparation<Result>(input: {
+  root: string; env: NodeJS.ProcessEnv; cell: CouncilCell; trial: boolean; signal: AbortSignal;
+  execute: () => Promise<Result>;
+}): Promise<Result> {
+  return measureCouncilTask({ ...input, phase: "prepare", pid: process.pid });
+}
+
+export function measureCouncilSettlement<Result>(input: {
+  root: string; env: NodeJS.ProcessEnv; cell: CouncilCell; trial: boolean; signal: AbortSignal;
+  execute: () => Promise<Result>;
+}): Promise<Result> {
+  return measureCouncilTask({ ...input, phase: "settle", pid: process.pid });
+}
+
+async function measureCouncilTask<Result>(input: {
+  root: string; env: NodeJS.ProcessEnv; cell: CouncilCell; trial: boolean; phase: "judge" | "prepare" | "settle";
+  pid: number; signal: AbortSignal; execute: () => Promise<Result>;
+  costs?: (result: Result) => PreparedCosts;
+  send?: (request: Request) => Promise<Response> | Response;
+}): Promise<Result> {
+  const { root, env, pid, signal, cell, trial, phase, execute } = input;
   const origin = env.IDHAZH_MACHINE_API_ORIGIN;
   if (origin === undefined) return execute();
-  const { identity: cell, trial } = startup;
   const slots = councilShardSlots(cell, trial);
-  const store = trial ? `${slots.bundle}/${slots.invocation}` : slots.bundle;
+  const job = phase === "prepare" ? "draw" : phase === "settle" ? "save_council_results" : "judge";
+  const workflow = phase !== "judge";
+  const openingStore = phase === "prepare" ? PLANNER_BUNDLE : phase === "settle"
+    ? `${COUNCIL_DIRECTORY}/outgoing/${job}` : trial ? `${slots.bundle}/${slots.invocation}` : slots.bundle;
+  const store = !trial ? openingStore : phase === "settle" ? `${COUNCIL_DIRECTORY}/${slots.invocation}`
+    : phase === "prepare" ? `${openingStore}/${slots.invocation}` : openingStore;
   const writer = WriterIdentitySchema.parse({
     run_id: cell.run_id, attempt: cell.attempt, git_sha: cell.git_sha, shard: cell.shard,
-    job: null, pipeline_name: COUNCIL_MACHINE_PIPELINE, task_name: `judge-${cell.judge_id}`, producer: TASK_PERFORMANCE_PRODUCER,
+    job: null, pipeline_name: COUNCIL_MACHINE_PIPELINE, task_name: `${phase}-${cell.judge_id}`, producer: TASK_PERFORMANCE_PRODUCER,
   });
   const { job: _job, producer: _producer, ...requestWriter } = writer;
   const identity = { run_id: cell.run_id, pipeline_name: COUNCIL_MACHINE_PIPELINE, task_name: writer.task_name };
-  const opening = WriterIdentitySchema.parse({ ...writer, job: "judge", producer: HOST_FINGERPRINT_PRODUCER });
+  const opening = WriterIdentitySchema.parse({
+    ...writer, job, task_name: workflow ? job : writer.task_name,
+    producer: HOST_FINGERPRINT_PRODUCER,
+  });
+  const openingDay = workflow ? cell.run_id.slice(0, 10) : cell.date;
   const date = cell.date;
+  const task_kind = workflow ? "workflow-task" : "judge";
+  const subject_id = workflow ? null : cell.judge_id;
   const machine = await prepareMachine();
   if (machine === undefined) return execute();
 
@@ -92,7 +128,7 @@ export async function measureCouncilJudge(input: {
 
   let hostUnitId: string | null = null;
   try {
-    const found = await readCouncilOpening({ root, registry, store, date, writer: opening });
+    const found = await readCouncilOpening({ root, registry, store: openingStore, date: openingDay, writer: opening });
     if (found !== undefined) {
       await placeMachineBytes(root, `${limits.stateRoot}/${found.receipt.path}`, found.bytes);
       hostUnitId = found.envelope.unit_id;
@@ -119,17 +155,18 @@ export async function measureCouncilJudge(input: {
 
   const profile = await openProfile();
   const finish = startTaskTimer();
-  let result: PreparedJudgeResult | undefined;
+  let facts: PreparedCosts | undefined;
   let outcome: TaskOutcome = "error";
   let attempted = false;
   try {
     signal.throwIfAborted();
     attempted = true;
-    result = await execute();
-    outcome = result.outcome === "stopped_on_deadline" ? "cancelled" : "success";
+    const result = await execute();
+    facts = input.costs?.(result);
+    outcome = facts?.outcome === "stopped_on_deadline" ? "cancelled" : "success";
     return result;
   } catch (error) {
-    if (error instanceof PreparedWorkRefused) attempted = false;
+    if (!workflow && error instanceof PreparedWorkRefused) attempted = false;
     throw error;
   } finally {
     const timing = finish();
@@ -151,14 +188,19 @@ export async function measureCouncilJudge(input: {
   }
 
   async function record(timing: ReturnType<ReturnType<typeof startTaskTimer>>, resources: ReturnType<typeof summarizeClosedTaskProfile>) {
-    const costs = result === undefined ? {} : JudgeCostsSchema.parse({
-      model_calls: result.model_calls, tokens_in: result.tokens_in, tokens_out: result.tokens_out,
-      model_seconds: result.model_seconds,
+    const costs = facts === undefined ? {} : JudgeCostsSchema.parse({
+      model_calls: facts.model_calls, tokens_in: facts.tokens_in, tokens_out: facts.tokens_out,
+      model_seconds: facts.model_seconds,
+    });
+    const rates = facts?.drawn_pairs_per_minute === undefined ? {} : JudgeWorkRatesSchema.parse({
+      drawn_pairs_per_minute: facts.drawn_pairs_per_minute,
+      cgroup_nr_throttled: facts.cgroup_nr_throttled,
+      cgroup_throttled_usec: facts.cgroup_throttled_usec,
     });
     const ledger = "task-performance";
     const response = RecordTaskPerformanceResponseSchema.parse(await post(RECORD_TASK_PERFORMANCE_PATH, {
       date, writer: requestWriter,
-      measurement: { ...resources, ...timing, ...costs, outcome, host_unit_id: hostUnitId, task_kind: "judge", subject_id: cell.judge_id },
+      measurement: { ...resources, ...timing, ...costs, ...rates, outcome, host_unit_id: hostUnitId, task_kind, subject_id },
     }));
     if (response.status !== "written") return;
     const [expected] = response.files;
@@ -168,7 +210,7 @@ export async function measureCouncilJudge(input: {
     });
     const { row } = file;
     if (!isDeepStrictEqual(file.receipt, expected) || row.host_unit_id !== hostUnitId
-      || row.task_kind !== "judge" || row.subject_id !== cell.judge_id || row.outcome !== outcome
+      || row.task_kind !== task_kind || row.subject_id !== subject_id || row.outcome !== outcome
       || !isDeepStrictEqual(row, CurrentTaskPerformanceRowSchema.parse(response.row))) {
       throw new Error("Judge task measurement does not match its receipt and host");
     }

@@ -1,15 +1,10 @@
-/** Decode the closed Python Council event vocabulary without accepting diagnostic prose. */
+/** Decode the closed Council event vocabulary without accepting diagnostic prose. */
 import { z } from "zod";
 import { reportText } from "./read-council-report-proof";
 import { ReportInvocation, ReportTenant } from "./council-report-slots";
 import type { MatrixCell } from "./council-report-slots";
-
-export const councilExit = {
-  0: { label: "ok", sentence: "every unit finished and the rows landed" },
-  1: { label: "failed", sentence: "a unit failed, or the rows did not land (stale or lost)" },
-  2: { label: "refused", sentence: "stopped before any unit ran" },
-  3: { label: "push_refused", sentence: "main refused every push, so nothing landed" },
-} as const;
+import { councilExit } from "./write-council-events";
+export { councilExit };
 const envelope = { at: z.iso.datetime({ precision: 3 }), level: z.enum(["debug", "info", "warning", "error", "critical"]) };
 const run_id = ReportInvocation.shape.run_id;
 const dates = z.array(z.iso.date());
@@ -31,12 +26,19 @@ const terminal = z.strictObject({
   program: z.enum(["run-identity", "night-plan", "matrix", "prepare", "shard", "verify-work", "settle", "publish"]),
   label: z.string(), sentence: z.string(),
 }).refine(event => event.label === councilExit[event.code].label && event.sentence === councilExit[event.code].sentence);
-const publication = z.strictObject({
-  event: z.literal("night-published"), ...envelope, run_id, dates, code, pushes: count, writes: count,
+const publicationScope = {
+  ...envelope, run_id, dates, writes: count,
   landing: z.enum(["landed", "already-on-main", "no-changes", "stale", "lost", "integrity-refused", "refused", "preparation-failure"]),
+};
+const publication = z.strictObject({
+  event: z.literal("night-published"), ...publicationScope, code, pushes: count,
+});
+const observation = z.strictObject({
+  event: z.literal("publication-observation"), ...publicationScope,
+  landing: publicationScope.landing.or(z.literal("unconfirmed")), code: z.literal(1),
 });
 const eventSchema = z.discriminatedUnion("event", [
-  unit, terminal, publication,
+  unit, terminal, publication, observation,
   z.strictObject({ event: z.literal("rows-collected"), ...envelope, date: z.iso.date(), rows: count }),
   z.strictObject({ event: z.literal("run-identified"), ...envelope, run_id }),
   z.strictObject({ event: z.literal("night-planned"), ...envelope, dates, judges: count.nullish(), units: count.nullish() }),
@@ -48,7 +50,7 @@ const eventSchema = z.discriminatedUnion("event", [
 export type CouncilEvent = z.infer<typeof eventSchema>;
 export type Unit = z.infer<typeof unit>;
 export type Program = z.infer<typeof terminal>;
-export type Publication = z.infer<typeof publication>;
+export type Publication = z.infer<typeof publication> | z.infer<typeof observation>;
 
 export function readCouncilEvents(bytes: Uint8Array, run: string): CouncilEvent[] {
   return reportText(bytes).replace(/\r?\n$/, "").split(/\r?\n/).map(line => {

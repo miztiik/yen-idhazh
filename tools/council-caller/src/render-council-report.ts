@@ -160,7 +160,9 @@ export function renderCouncilReport(report: CouncilReport, machines?: MachineRep
   const publication = observed?.publication;
   if (publication) {
     const dates = publication.dates.length ? `Dates (UTC): ${publication.dates.join(", ")}.` : "No UTC dates selected.";
-    blocks.push(`Publication: \`${publication.landing}\`; ${publication.writes} ${publication.writes === 1 ? "write" : "writes"}; ${publication.pushes} ${publication.pushes === 1 ? "push" : "pushes"}. ${dates}`);
+    const pushes = publication.event === "night-published"
+      ? `${publication.pushes} ${publication.pushes === 1 ? "push" : "pushes"}` : "push count unavailable";
+    blocks.push(`Publication: \`${publication.landing}\`; ${publication.writes} ${publication.writes === 1 ? "write" : "writes"}; ${pushes}. ${dates}`);
   }
   if (report.invalidPlan) {
     blocks.push("**Invalid planning report.** Its events or scope were rejected.");

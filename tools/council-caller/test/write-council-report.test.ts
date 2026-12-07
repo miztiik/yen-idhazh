@@ -6,6 +6,8 @@ import { captureCouncilRunner } from "../src/run-council-machine-task";
 import { collectorEventFile, reportMachineFile, reportSlots, reportWriter } from "../src/council-report-slots";
 import { readCouncilReport } from "../src/read-council-report";
 import { writeCouncilReport } from "../src/write-council-report";
+import { councilEvents, councilExit } from "../src/write-council-events";
+import { collectOnSeparateOrigin } from "./collect-on-separate-origin";
 import { configureMachineOracle } from "./prepare-council-machine-oracle";
 import { DAY, git, oracleArchive, prepareOracle, RUN } from "./prepare-council-oracle";
 
@@ -20,7 +22,14 @@ test("a genuine empty preparation reports no work; only the finalizer appends th
   const env = { ...oracle.reportEnv(0, "skipped"), GITHUB_STEP_SUMMARY: summary };
   await configureMachineOracle(root);
   expect(await captureCouncilRunner({ root, env: { ...env, IDHAZH_MACHINE_APIS_READY: "true" } })).toBeDefined();
-  const settled = await oracle.settle(0, "skipped", { machine: true });
+  const native = await collectOnSeparateOrigin({
+    root, env: { ...env, IDHAZH_MACHINE_APIS_READY: "true", COUNCIL_RETAIN_REPORT_EVIDENCE: "true" },
+    expected: 0, machine: true,
+  });
+  expect(native.events.find(event => event.event === "night-published")).toMatchObject({ landing: "landed", pushes: 1 });
+  if (process.platform === "linux") {
+    expect(native.paths.some(path => path.startsWith("state/raw/task-performance/"))).toBe(true);
+  }
   expect(await Bun.file(summary).exists()).toBe(false);
   const logs = await writeCouncilReport(root, env);
   const text = await readFile(summary, "utf8");
@@ -33,7 +42,7 @@ test("a genuine empty preparation reports no work; only the finalizer appends th
   expect(text).toContain("(not retained)");
   expect(text).toContain("Server observations unavailable: Job bounds; Planning.");
   expect(logs.filter(line => line.startsWith("::error"))).toEqual([]);
-  expect(git(root, "--git-dir", oracle.origin, "rev-parse", "refs/heads/main")).toBe(settled.remote);
+  expect(git(root, "--git-dir", oracle.origin, "rev-parse", "refs/heads/main")).toBe(oracle.sha);
   const saved = join(root, reportSlots({ job: "save_council_results" }).outgoing, reportMachineFile);
   const machine = await Bun.file(saved).json();
   expect(machine).toMatchObject({ group: "machine", run_id: "1000", attempt: 1, startup: "ready", shutdown: "stopped" });
@@ -45,7 +54,9 @@ test("a current admitted cell with only verification stays incomplete; foreign o
   const oracle = await prepareOracle({ ...directory, mode: "active", reporting: true });
   const { root } = oracle;
   oracle.verify();
-  await oracle.collect(undefined, 1, "failure");
+  await oracle.stageWorker();
+  const env = oracle.reportEnv(1, "failure");
+  await councilEvents(root, collectorEventFile)({ event: "program-finished", program: "publish", code: 1, ...councilExit[1] });
   const writer = reportWriter(oracle.workerEnv());
   const slots = reportSlots(writer);
   const bundle = join(root, "backend", "var", "council", "incoming", slots.artifact!);
@@ -54,7 +65,7 @@ test("a current admitted cell with only verification stays incomplete; foreign o
   const original = await readFile(seal);
   const read = async (scenario: string) => {
     const summary = join(root, `${scenario}.md`);
-    const logs = await writeCouncilReport(root, { ...oracle.reportEnv(1, "failure"), GITHUB_STEP_SUMMARY: summary });
+    const logs = await writeCouncilReport(root, { ...env, GITHUB_STEP_SUMMARY: summary });
     return { text: await readFile(summary, "utf8"), annotations: logs.filter(line => line.startsWith("::error")) };
   };
   const incomplete = await read("verification-only");
@@ -89,8 +100,7 @@ test("missing and cancelled collection never read a terminal result from diagnos
   const undispatched = await readCouncilReport(root, { ...env, COUNCIL_MATRIX: "[]", COUNCIL_UNITS_RESULT: "skipped" });
   expect(undispatched.dates[0]?.judging[0]?.report.state).toBe("not_dispatched");
 
-  const collection = await oracle.settle(1, "cancelled");
-  expect(collection.remote).toBe(oracle.sha);
+  await councilEvents(root, collectorEventFile)({ event: "program-finished", program: "publish", code: 1, ...councilExit[1] });
   const captured = await readFile(join(root, collectorEventFile), "utf8");
   expect(captured).toContain('"program":"publish"');
   const mismatched = await readCouncilReport(root, { ...env, COUNCIL_COLLECTOR_EXIT: "3" });
@@ -103,4 +113,12 @@ test("missing and cancelled collection never read a terminal result from diagnos
   expect(partial).not.toContain("Publication:");
   expect(partial).not.toContain("exit 0 `ok`");
   expect(partial).toContain("(starts at 0): **no report**");
+
+  await rm(join(root, collectorEventFile));
+  const emit = councilEvents(root, collectorEventFile);
+  await emit({ event: "publication-observation", run_id: RUN, dates: [DAY], landing: "landed", code: 1, writes: 1 });
+  await emit({ event: "program-finished", program: "publish", code: 1, ...councilExit[1] });
+  const observed = join(root, "observed.md");
+  await writeCouncilReport(root, { ...oracle.reportEnv(1, "failure"), GITHUB_STEP_SUMMARY: observed });
+  expect(await readFile(observed, "utf8")).toContain("Publication: `landed`; 1 write; push count unavailable.");
 });

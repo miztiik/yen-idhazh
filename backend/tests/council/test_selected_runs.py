@@ -1,4 +1,4 @@
-"""Do selected dates run end to end while paused bytes stay out of the real Git publisher?"""
+"""Do local Council commands settle only selected dates and keep trial rows isolated?"""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from gardener._garden import an_origin, git, on_origin, quiet_git
 from support.paths import FIXTURES_DIR
 
 from idhazh import config, ledger
@@ -18,11 +17,18 @@ from idhazh.contracts.council_events import CouncilProgram
 from idhazh.contracts.council_invocation import Cell
 from idhazh.contracts.council_run_record import CouncilRunRecord
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.publication_receipt import PublicationReceipt
-from idhazh.council import night_plan, outcome, registry, session, trial_paths, work_files
+from idhazh.council import (
+    event_log,
+    night_plan,
+    outcome,
+    registry,
+    session,
+    trial_paths,
+    work_files,
+)
 from idhazh.council.selection import Selection
 from idhazh.ledger import paths
-from utilities import council_matrix, council_publish
+from utilities import council_matrix
 
 from ._tenants import forget
 from .test_lifecycle import room
@@ -78,10 +84,8 @@ def execute(
     selected: Selection,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    expected_code: int = 0,
 ) -> None:
     council = config.load_council(target)
-    selected = selected.model_copy(update={"git_sha": git(repo, "rev-parse", "HEAD").strip()})
     monkeypatch.setattr(session, "COUNCIL_ROOT", repo / "backend" / "var" / "council")
     monkeypatch.setenv("COUNCIL_SELECTION", selected.model_dump_json())
     monkeypatch.setenv("COUNCIL_EVENT_FILE", str(session.COUNCIL_ROOT / "events" / "planner.jsonl"))
@@ -130,47 +134,32 @@ def execute(
 
         assert outcome.run(CouncilProgram.SHARD, run_cell) == 0
     monkeypatch.delenv("COUNCIL_EVENT_FILE")
-    assert (
-        council_publish.main(
-            [
-                "--config-root",
-                str(target),
-                "--repo-root",
-                str(repo),
-                "--run-id",
-                RUN,
-                "--commit",
-                git(repo, "rev-parse", "HEAD").strip(),
-                "--matrix",
-                output["matrix"],
-            ]
+    event_log.install()
+    for date in selected.dates:
+        results = session.settle(
+            council,
+            date=date,
+            run_id=RUN,
+            state_dir=repo / "state",
+            commit_sha=selected.git_sha,
+            selection=selected,
         )
-        == expected_code
-    )
+        assert outcome.of_results(results) == 0
 
 
-def repository(root: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
-    quiet_git(root, monkeypatch)
-    # A generated bare repository needs an explicit process-only Git permission.
-    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
-    monkeypatch.setenv("GIT_CONFIG_KEY_0", "safe.bareRepository")
-    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "all")
-    return an_origin(
-        root,
-        {
-            "seed": "seed\n",
-            "config/push-retry.json": '{"deadline_seconds":{"default":300},'
-            '"base_step_seconds":0.001,"ceiling_seconds":0.001,"ceiling_after":1}\n',
-            **{f"state/experiments/{slug}/seed.json": '{"count":7}\n' for slug in JUDGES},
-        },
-    )
+def seed_state(state: Path, slug: str) -> None:
+    path = state / "experiments" / slug / "seed.json"
+    path.parent.mkdir(parents=True)
+    path.write_text('{"count":7}\n', encoding="ascii", newline="\n")
 
 
 def test_each_scheduled_judge_prepares_runs_and_settles_only_its_own_dates(
     venue: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    origin, repo = repository(venue, monkeypatch)
+    repo = venue
     target = room(venue, {"older-judge": ("active", False), "current-judge": ("active", False)})
+    for slug in ("older-judge", "current-judge"):
+        seed_state(repo / "state", slug)
     selected = planned(target, capsys)
     assert {judge.tenant: judge.dates for judge in selected.judges} == {
         "older-judge": (DAY, OLD),
@@ -179,13 +168,9 @@ def test_each_scheduled_judge_prepares_runs_and_settles_only_its_own_dates(
     execute(target, repo, selected, monkeypatch, capsys)
     for slug, days in (("older-judge", (DAY, OLD)), ("current-judge", (DAY,))):
         for day in days:
-            content = on_origin(origin, f"state/experiments/{slug}/{day}.json")
-            assert content is not None
-            assert json.loads(content)["seed"] == {"count": 7}
-    assert (
-        git(origin, "ls-tree", "-r", "main", "--", f"state/experiments/current-judge/{OLD}.json")
-        == ""
-    )
+            content = repo / "state" / "experiments" / slug / f"{day}.json"
+            assert json.loads(content.read_text(encoding="utf-8"))["seed"] == {"count": 7}
+    assert not (repo / "state" / "experiments" / "current-judge" / f"{OLD}.json").exists()
     rows = ledger.load_days(
         repo / "state", LedgerName.COUNCIL_RUN_RECORDS, [DAY, OLD], model=CouncilRunRecord
     )
@@ -201,15 +186,14 @@ def test_each_scheduled_judge_prepares_runs_and_settles_only_its_own_dates(
 @pytest.mark.parametrize(
     ("active", "paused_family"), [(True, False), (False, False), (False, True)]
 )
-def test_manual_paused_outputs_and_records_are_downloadable_but_never_published(
+def test_manual_paused_outputs_and_records_stay_in_the_trial_tree(
     venue: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     active: bool,
     paused_family: bool,
 ) -> None:
-    origin, repo = repository(venue, monkeypatch)
-    before = git(origin, "rev-parse", "main")
+    repo = venue
     target = room(
         venue,
         {
@@ -233,8 +217,11 @@ def test_manual_paused_outputs_and_records_are_downloadable_but_never_published(
         target, capsys, "--mode", "manual", "--dispatched", OLD, "--judges", json.dumps(requested)
     )
     assert selected.dates == (OLD,)
+    trial = trial_paths.root(repo / "backend" / "var" / "council", run_id=RUN, judge_id="paused-judge")
+    seed_state(trial / "state", "paused-judge")
+    if active:
+        seed_state(repo / "state", "older-judge")
     execute(target, repo, selected, monkeypatch, capsys)
-    trial = trial_paths.root(session.COUNCIL_ROOT, run_id=RUN, judge_id="paused-judge")
     trial_result = trial / "state" / "experiments" / "paused-judge" / f"{OLD}.json"
     assert json.loads(trial_result.read_text(encoding="utf-8"))["seed"] == {"count": 7}
     trial_rows = ledger.load_days(
@@ -242,77 +229,26 @@ def test_manual_paused_outputs_and_records_are_downloadable_but_never_published(
     )
     assert len(trial_rows) == 3 and {row.judge_id for row in trial_rows} == {"paused-judge"}
     assert not (repo / "state" / "experiments" / "paused-judge" / f"{OLD}.json").exists()
-    assert (
-        git(origin, "ls-tree", "-r", "main", "--", f"state/experiments/paused-judge/{OLD}.json")
-        == ""
+    records = ledger.load_days(
+        repo / "state", LedgerName.COUNCIL_RUN_RECORDS, [OLD], model=CouncilRunRecord
     )
-    assert on_origin(origin, "state/experiments/paused-judge/seed.json") == '{"count":7}\n'
-    # The downloaded run root is bounded. No committed archive is enumerated.
-    receipts_root = session.COUNCIL_ROOT / "publication"
-    receipts = [PublicationReceipt.read(receipts_root / "0000.json")] if active else []
-    assert all("paused-judge" not in path for receipt in receipts for path in receipt.writes)
-    remote_records = git(
-        origin, "ls-tree", "-r", "--name-only", "main", "--", "state/raw/council-run-records"
-    )
-    for relative in remote_records.splitlines():
-        content = on_origin(origin, relative)
-        assert content is not None
-        assert "paused-judge" not in content
+    assert {row.judge_id for row in records} == ({"older-judge"} if active else set())
     if active:
-        content = on_origin(origin, f"state/experiments/older-judge/{OLD}.json")
-        assert content is not None
-        assert json.loads(content)["seed"] == {"count": 7}
-        assert receipts
-        assert git(origin, "rev-parse", "main") != before
-    else:
-        assert receipts == []
-        assert git(origin, "rev-parse", "main") == before
+        content = repo / "state" / "experiments" / "older-judge" / f"{OLD}.json"
+        assert json.loads(content.read_text(encoding="utf-8"))["seed"] == {"count": 7}
     assert f"{PACKAGE}.current_judge.tenant" not in sys.modules
-
-
-def test_failed_paused_input_stays_red_but_later_active_output_lands(
-    venue: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    origin, repo = repository(venue, monkeypatch)
-    target = room(venue, {"paused-judge": ("paused", False), "older-judge": ("active", False)})
-    selected = planned(
-        target,
-        capsys,
-        "--mode",
-        "manual",
-        "--dispatched",
-        OLD,
-        "--judges",
-        '["paused-judge","older-judge"]',
-    )
-    root = trial_paths.root(
-        repo / "backend" / "var" / "council", run_id=RUN, judge_id="paused-judge"
-    )
-    foreign = root / "state" / "experiments" / "paused-judge" / "seed.json"
-    foreign.parent.mkdir(parents=True)
-    foreign.write_text('{"count":99}\n', encoding="ascii", newline="\n")
-    execute(target, repo, selected, monkeypatch, capsys, expected_code=1)
-    content = on_origin(origin, f"state/experiments/older-judge/{OLD}.json")
-    assert content is not None
-    assert json.loads(content)["seed"] == {"count": 7}
-    assert (
-        git(origin, "ls-tree", "-r", "main", "--", f"state/experiments/paused-judge/{OLD}.json")
-        == ""
-    )
-    assert foreign.read_text(encoding="utf-8") == '{"count":99}\n'
 
 
 @pytest.mark.parametrize("paused_family", [False, True])
 @pytest.mark.parametrize("failed_step", ["prepare", "shard", "settle"])
-def test_raised_paused_trial_files_failed_rows_without_publication(
+def test_raised_paused_trial_files_failed_rows_without_production_writes(
     venue: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     paused_family: bool,
     failed_step: str,
 ) -> None:
-    origin, repo = repository(venue, monkeypatch)
-    before = git(origin, "rev-parse", "main")
+    repo = venue
     target = room(venue, {"paused-judge": ("paused", False)})
     method = "run_shard" if failed_step == "shard" else failed_step
     source = INDEPENDENT_SOURCE.format(slug="paused-judge")
@@ -340,7 +276,6 @@ def test_raised_paused_trial_files_failed_rows_without_publication(
         "--judges",
         '["paused-judge"]',
     )
-    selected = selected.model_copy(update={"git_sha": git(repo, "rev-parse", "HEAD").strip()})
     monkeypatch.setattr(session, "COUNCIL_ROOT", repo / "backend" / "var" / "council")
     monkeypatch.setenv("COUNCIL_SELECTION", selected.model_dump_json())
     council = config.load_council(target)
@@ -371,23 +306,15 @@ def test_raised_paused_trial_files_failed_rows_without_publication(
             started=time.monotonic(),
             selection=selected,
         )
-    assert (
-        council_publish.main(
-            [
-                "--config-root",
-                str(target),
-                "--repo-root",
-                str(repo),
-                "--run-id",
-                RUN,
-                "--commit",
-                git(repo, "rev-parse", "HEAD").strip(),
-                "--units-result",
-                "failure",
-            ]
+    with pytest.raises(RuntimeError if failed_step == "settle" else ValueError):
+        session.settle(
+            council,
+            date=OLD,
+            run_id=RUN,
+            state_dir=repo / "state",
+            commit_sha=selected.git_sha,
+            selection=selected,
         )
-        == 1
-    )
     recorded = ledger.load_days(
         trial / "state",
         LedgerName.COUNCIL_RUN_RECORDS,
@@ -404,14 +331,12 @@ def test_raised_paused_trial_files_failed_rows_without_publication(
         sum(row.outcome == "completed" and row.fault is None for row in recorded)
         == expected_count - failed_count
     )
-    assert not (session.COUNCIL_ROOT / "publication").exists()
     assert not ledger.load_days(
         repo / "state",
         LedgerName.COUNCIL_RUN_RECORDS,
         [OLD],
         model=CouncilRunRecord,
     )
-    assert git(origin, "rev-parse", "main") == before
 
 
 def test_paused_manual_judge_cannot_reopen_a_retired_family(
@@ -565,46 +490,6 @@ TENANT = FilePlugin()
 '''
 
 
-def _deliver_document(
-    source: Path,
-    target: Path,
-    selected: Selection,
-    document: object,
-    *,
-    event: str,
-) -> None:
-    from idhazh.contracts.council_invocation import PreparationReceipt, ShardFiles
-
-    assert isinstance(document, (PreparationReceipt, ShardFiles))
-    base = work_files.invocation_root(source, selected, document.judge_id)
-    shard = document.shard if isinstance(document, ShardFiles) else None
-    manifest = (
-        work_files.preparation_path(source, selected, document.judge_id, document.date)
-        if shard is None
-        else work_files.shard_path(
-            source,
-            selected,
-            document.judge_id,
-            document.date,
-            shard,
-        )
-    )
-    named = [
-        manifest,
-        *(base / file.path for file in document.files),
-        work_files.record_path(source, selected, document.judge_id, document.date, shard),
-    ]
-    for path in named:
-        destination = target / path.relative_to(source)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(path, destination)
-    event_source = source / "events" / event
-    destination = target / "events" / event
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    if not destination.exists():
-        shutil.copyfile(event_source, destination)
-
-
 @pytest.mark.parametrize(
     ("raised", "kind"),
     [
@@ -697,8 +582,7 @@ def test_flat_single_planner_download_settles_no_work_without_shards(
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.setattr(registry, "TENANT_PACKAGE", package)
     forget(package)
-    origin, repo = repository(tmp_path, monkeypatch)
-    sha = git(repo, "rev-parse", "HEAD").strip()
+    sha = "a" * 40
     target = room(tmp_path, {name: ("active", False)})
     council = config.load_council(target)
     selected = night_plan.plan_the_night(
@@ -724,38 +608,25 @@ def test_flat_single_planner_download_settles_no_work_without_shards(
     )
     receipt = work_files.read_preparation(planner, selected, name, DAY)
     assert receipt is not None and receipt.state == "no_work"
-    collector = repo / "backend" / "var" / "council"
-    _deliver_document(
-        planner / "outgoing" / "planner",
-        collector / "incoming",
-        selected,
-        receipt,
-        event="planner.jsonl",
-    )
-    monkeypatch.setattr(session, "COUNCIL_ROOT", collector)
-    monkeypatch.setenv("COUNCIL_SELECTION", selected.to_json())
     monkeypatch.delenv("COUNCIL_EVENT_FILE")
+    event_log.install()
+    local = tmp_path / "settlement"
+    local.mkdir()
+    incoming = local / "incoming"
+    (planner / "outgoing" / "planner").rename(incoming)
+    monkeypatch.setattr(session, "COUNCIL_ROOT", local)
+    state = tmp_path / "state"
     try:
-        assert (
-            council_publish.main(
-                [
-                    "--config-root",
-                    str(target),
-                    "--repo-root",
-                    str(repo),
-                    "--run-id",
-                    RUN,
-                    "--commit",
-                    sha,
-                    "--matrix",
-                    "[]",
-                ]
-            )
-            == 0
+        downloaded = work_files.downloaded_bundles(incoming, selected)
+        bundle = downloaded[f"council-selection-{DAY}"]
+        assert work_files.import_preparation(local, bundle, selected, name, DAY) == receipt
+        results = session.settle(
+            council, date=DAY, run_id=RUN, state_dir=state, commit_sha=sha, selection=selected
         )
-        assert json.loads(on_origin(origin, f"state/experiments/{name}/{DAY}.json") or "null") == []
+        assert outcome.of_results(results) == 0
+        assert json.loads((state / "experiments" / name / f"{DAY}.json").read_text("utf-8")) == []
         rows = ledger.load_days(
-            repo / "state",
+            state,
             LedgerName.COUNCIL_RUN_RECORDS,
             (DAY,),
             model=CouncilRunRecord,
@@ -765,7 +636,7 @@ def test_flat_single_planner_download_settles_no_work_without_shards(
             "combine_judge_results",
         }
         assert all(row.work_part_count == 0 for row in rows)
-        assert not work_files.shard_path(collector, selected, name, DAY, 0).exists()
+        assert not work_files.shard_path(local, selected, name, DAY, 0).exists()
     finally:
         forget(package)
 
@@ -775,9 +646,6 @@ def test_preparation_isolated_by_judge_and_date_and_only_ready_work_runs(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Reverting per-cell preparation isolation loses the independently completed remote writes."""
-    from idhazh.contracts.council_invocation import ShardFiles
-
     from ._tenants import a_venue
 
     names = ("declining-judge", "failing-judge", "empty-judge", "unrelated-judge")
@@ -791,8 +659,7 @@ def test_preparation_isolated_by_judge_and_date_and_only_ready_work_runs(
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.setattr(registry, "TENANT_PACKAGE", package)
     forget(package)
-    origin, repo = repository(tmp_path, monkeypatch)
-    sha = git(repo, "rev-parse", "HEAD").strip()
+    sha = "a" * 40
     target = room(tmp_path, dict.fromkeys(names, ("active", False)))
     council = config.load_council(target)
     selected = night_plan.plan_the_night(
@@ -804,10 +671,10 @@ def test_preparation_isolated_by_judge_and_date_and_only_ready_work_runs(
         git_sha=sha,
     )
     assert selected.judges[0].dates == ()
-    planner = tmp_path / "planner"
-    monkeypatch.setattr(session, "COUNCIL_ROOT", planner)
+    local = tmp_path / "council"
+    monkeypatch.setattr(session, "COUNCIL_ROOT", local)
     monkeypatch.setenv(
-        "COUNCIL_EVENT_FILE", str(planner / "outgoing" / "planner" / "events" / "planner.jsonl")
+        "COUNCIL_EVENT_FILE", str(local / "outgoing" / "planner" / "events" / "planner.jsonl")
     )
     assert (
         outcome.run(
@@ -818,7 +685,7 @@ def test_preparation_isolated_by_judge_and_date_and_only_ready_work_runs(
     )
     assert "preparation_finished=true" in capsys.readouterr().out
     receipts = {
-        (judge.tenant, day): work_files.read_preparation(planner, selected, judge.tenant, day)
+        (judge.tenant, day): work_files.read_preparation(local, selected, judge.tenant, day)
         for judge in selected.judges
         for day in judge.dates
     }
@@ -835,20 +702,9 @@ def test_preparation_isolated_by_judge_and_date_and_only_ready_work_runs(
         ("failing-judge", OLD, 0),
         ("unrelated-judge", DAY, 0),
     }
-    planner_bundle = planner / "outgoing" / "planner"
-    collector = repo / "backend" / "var" / "council"
-    incoming_plan = collector / "incoming" / f"council-selection-{DAY}"
-    for receipt in receipts.values():
-        assert receipt is not None
-        _deliver_document(planner_bundle, incoming_plan, selected, receipt, event="planner.jsonl")
     for cell in matrix:
         name, day = str(cell["tenant"]), str(cell["date"])
-        worker = tmp_path / f"worker-{name}-{day}"
-        monkeypatch.setattr(session, "COUNCIL_ROOT", worker)
-        work_files.import_preparation(worker, planner_bundle, selected, name, day)
-        event = f"{name}/{day}/0.jsonl"
-        bundle = worker / "outgoing" / f"shard-{name}-{day}-0"
-        monkeypatch.setenv("COUNCIL_EVENT_FILE", str(bundle / "events" / event))
+        monkeypatch.setenv("COUNCIL_EVENT_FILE", str(local / "events" / name / day / "0.jsonl"))
 
         def run_worker(name: str = name, day: str = day) -> int:
             return outcome.of_results(
@@ -867,49 +723,25 @@ def test_preparation_isolated_by_judge_and_date_and_only_ready_work_runs(
             )
 
         assert outcome.run(CouncilProgram.SHARD, run_worker) == 0
-        document = ShardFiles.read(work_files.shard_path(worker, selected, name, day, 0))
-        _deliver_document(
-            bundle,
-            collector / "incoming" / f"council-metrics-{name}-{day}-0",
-            selected,
-            document,
-            event=event,
-        )
-    monkeypatch.setattr(session, "COUNCIL_ROOT", collector)
-    monkeypatch.setenv("COUNCIL_SELECTION", selected.to_json())
     monkeypatch.delenv("COUNCIL_EVENT_FILE")
-    assert (
-        council_publish.main(
-            [
-                "--config-root",
-                str(target),
-                "--repo-root",
-                str(repo),
-                "--run-id",
-                RUN,
-                "--commit",
-                sha,
-                "--planning-result",
-                "failure",
-                "--matrix",
-                json.dumps(matrix),
-            ]
+    event_log.install()
+    state = tmp_path / "state"
+    with pytest.raises(ValueError, match="preparation failed"):
+        session.settle(
+            council, date=DAY, run_id=RUN, state_dir=state, commit_sha=sha, selection=selected
         )
-        == 1
+    results = session.settle(
+        council, date=OLD, run_id=RUN, state_dir=state, commit_sha=sha, selection=selected
     )
-    assert json.loads(
-        on_origin(origin, f"state/experiments/failing-judge/{OLD}.json") or "null"
-    ) == [OLD]
-    assert json.loads(
-        on_origin(origin, f"state/experiments/unrelated-judge/{DAY}.json") or "null"
-    ) == [DAY]
-    assert (
-        json.loads(on_origin(origin, f"state/experiments/empty-judge/{DAY}.json") or "null") == []
-    )
-    assert on_origin(origin, f"state/experiments/failing-judge/{DAY}.json") is None
-    assert not work_files.shard_path(collector, selected, "empty-judge", DAY, 0).exists()
+    assert outcome.of_results(results) == 0
+    experiments = state / "experiments"
+    assert json.loads((experiments / "failing-judge" / f"{OLD}.json").read_text("utf-8")) == [OLD]
+    assert json.loads((experiments / "unrelated-judge" / f"{DAY}.json").read_text("utf-8")) == [DAY]
+    assert json.loads((experiments / "empty-judge" / f"{DAY}.json").read_text("utf-8")) == []
+    assert not (experiments / "failing-judge" / f"{DAY}.json").exists()
+    assert not work_files.shard_path(local, selected, "empty-judge", DAY, 0).exists()
     rows = ledger.load_days(
-        repo / "state",
+        state,
         LedgerName.COUNCIL_RUN_RECORDS,
         (DAY, OLD),
         model=CouncilRunRecord,

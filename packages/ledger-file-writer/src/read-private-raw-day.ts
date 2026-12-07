@@ -2,14 +2,13 @@
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import {
-  FileEnvelopeSchema, FOOTER_METADATA_KEYS, OPTIONAL_FOOTER_METADATA_KEYS, RowIdentitySchema, validateEnvelopeContainer,
-} from "@idhazh/common-contracts";
+import { RowIdentitySchema } from "@idhazh/common-contracts";
 import type { FileEnvelope } from "@idhazh/common-contracts";
 import { PersistedLedgerFileSchema } from "./ledger-file-receipt";
 import { buildRawDayPath, toRelativePath } from "./ledger-paths";
 import type { LedgerRegistration, LedgerRowContract, PersistedLedgerFile, StoredLedgerRow } from "./ledger-types";
-import { checkParquetFields, readParquetFooter, readVerifiedParquetRows } from "./parquet/read-verified-table";
+import { readLedgerParquetEnvelope } from "./parquet/read-ledger-envelope";
+import { checkParquetFields, readVerifiedParquetRows } from "./parquet/read-verified-table";
 import { initializeParquetWasm } from "./parquet/wasm-serializer";
 import { validatePeriod, validateRegistration } from "./registration";
 import { buildIdentityCells } from "./row-identity";
@@ -19,24 +18,6 @@ import { createUnitId } from "./uuid/unit-id";
 
 const RawFileNameSchema = z.uuid({ version: "v8" });
 const rawFailure = (message: string, cause?: unknown) => new Error(`Raw ledger ${message}`, { cause });
-const decimal = (cell: string | undefined) => cell !== undefined && /^\d+$/.test(cell) ? Number(cell) : undefined;
-
-function readEnvelope(bytes: Uint8Array): FileEnvelope {
-  const values = readParquetFooter(bytes, FOOTER_METADATA_KEYS, OPTIONAL_FOOTER_METADATA_KEYS, rawFailure);
-  return validateEnvelopeContainer(FileEnvelopeSchema.parse({
-    version: values.get("envelope_version"), row_schema_version: values.get("schema_version"),
-    tier: values.get("tier"), ledger: values.get("ledger"), covers: values.get("covers"),
-    period: values.get("period") ?? null, written_at_ms: decimal(values.get("written_at_ms")),
-    identity: {
-      run_id: values.get("run_id"), attempt: decimal(values.get("attempt")), job: values.get("job") ?? null,
-      pipeline_name: values.get("pipeline_name") ?? null, task_name: values.get("task_name") ?? null,
-      shard: decimal(values.get("shard")), producer: values.get("producer"), git_sha: values.get("git_sha"),
-    },
-    unit_id: values.get("unit_id"), file_id: values.get("file_id"), content_sha256: values.get("content_sha256"),
-    writer: values.get("writer"), writer_version: values.get("writer_version"), compression: values.get("compression"),
-    built_from: values.has("built_from") ? decimal(values.get("built_from")) : null,
-  }), "parquet");
-}
 
 async function findPrivateDay(root: string, relativeDay: string): Promise<string | null> {
   try {
@@ -73,7 +54,7 @@ function decodeFile<T extends object>(
 ): CheckedFile<T> {
   const contracts = Array.isArray(contract) ? contract : [contract];
   const identityNames = Object.keys(RowIdentitySchema.shape);
-  const envelope = readEnvelope(bytes);
+  const envelope = readLedgerParquetEnvelope(bytes, rawFailure);
   const version = contracts.find(known => known.schemaVersion === envelope.row_schema_version);
   const writer = envelope.identity;
   const unit_id = createUnitId({

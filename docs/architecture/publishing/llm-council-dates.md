@@ -2,8 +2,8 @@
 
 **Last Updated**: 2026-11-05
 
-The council selects judges and their own dates once, before preparation or any
-model job. The venue's clocks and publication rules are in
+The local Council planner selects judges and their own dates once, before
+preparation or any model job. The venue's clocks and publication rules are in
 [llm-council.md](llm-council.md).
 
 ## Scheduled dates belong to each judge
@@ -108,8 +108,8 @@ width. Scheduled selections retain every active plugin in registration order,
 including plugins with no dates.
 
 The selection travels through `COUNCIL_SELECTION`, not shell source.
-Planning requires `--run-id` and `--commit`; `--attempt` defaults to
-`GITHUB_RUN_ATTEMPT`. Consumers require the selection and exact run, attempt
+The local commands read the workflow run, attempt and revision from their
+environment. Consumers require the selection and exact run, attempt
 and revision agreement with their invocation, as well as current declaration
 and width checks. An explicit `--date` only narrows already authorized work;
 it never grants implicit permission. Local callers must create an explicit

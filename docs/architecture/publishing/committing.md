@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-07
 
 Start here when a workflow delivers generated files. Python jobs use
 [`backend/utilities/publish_to_repo.py`](../../../backend/utilities/publish_to_repo.py)
@@ -150,9 +150,10 @@ history, raw days start at the existing configured `first_ledger_year`; all
 packed heads come from the three validated indexes. No raw archive walk is
 needed. Permanent readers likewise receive their index-named older heads.
 
-The collecting council job serves any number of judges/shards. Later tenants
-and dates still run after a task failure; completed output can land while that
-task failure keeps the job red. No tenants means no row and no commit.
+The TypeScript Council collector serves any number of judges and shards. It
+settles downloaded artifacts and submits one [verified batch](#deliver-a-verified-batch).
+Later tenants and dates still run after a task failure; completed output can
+land while that task failure keeps the job red. No tenants means no row and no commit.
 Sparse tenant inputs are resolved separately, from named paths/periods/indexes
 in the chosen source tree; an unavailable blob is an error, not absence.
 
@@ -221,16 +222,67 @@ calling `safe_persist_data`. Its input schema validates the in-process request;
 it is not a persisted contract because no later run reads the request. The API
 accepts explicitly named completed files and independently
 declared whole-segment permissions, plus a caller-supplied Git committer
-identity. The caller finishes each file before handoff and must not change it
-during delivery. Planner delivery supplies the configured identity described
-above. Git delivery refuses immutable collisions,
-checks source paths and modes before writing bytes as an unfiltered Git blob,
-uses a private candidate on fetched `main`, and
-retries with the named `config/push-retry.json` settings. Artifact-directory
-delivery copies only named files and refuses symlink parents or replacement
-with different bytes, compared directly. Neither destination asks for an
-expected file checksum or supports deletion or mutable
-replacement.
+identity. Callers finish each file before handoff and do not change it during
+delivery. Ordinary Git delivery remains append-only. It refuses immutable
+collisions, writes unfiltered Git blobs and uses a private candidate on fetched
+`main`. Artifact-directory delivery remains immutable and compares bytes
+directly. Neither destination supports deletion.
+
+### Deliver a verified batch
+
+The standard `POST /api/2026-12-06/persist-data` accepts only
+`{files: [{source_path, target_path}], message}` in both modes. A trusted
+producer first verifies the original writer's ownership and the completed
+bytes. Then it calls `deliverDataOverHttp` from `@idhazh/data-delivery-api`
+with the existing `root`, `directory`, `sourceRoot`, `permittedPaths`,
+`files`, `message` and `run` inputs, plus `verifiedBatch`:
+
+- `base_commit` is the full object ID of the selected `origin/main` commit.
+  The checkout's `origin` must have one matching fetch and push URL.
+- `files` contains the same exact mappings plus `sha256`, the lowercase
+  hexadecimal SHA-256 of each completed file. Sources and targets are each
+  unique. All targets stay within the independent startup permissions.
+- Omit `replacement_baseline` for an immutable target. Supply
+  `{mode: "100644", oid}` for an existing plain-file target, using its Git
+  blob ID at `base_commit`, or `null` to require that target to be absent there.
+
+The client passes the batch as `verified_batch` alongside `source_root` and
+`permitted_paths` in the owned child's private startup JSON line. It must fit
+the configured `max_control_bytes`, including the newline. The HTTP body is
+still subject to `max_request_bytes`. The listener refuses any subset,
+addition or changed mapping; order does not matter. A request cannot grant
+replacement authority. Omitting the batch at startup selects the existing
+append-only behavior, not an HTTP fallback.
+
+The writer verifies each replacement declaration against the selected commit
+and checks the completed file bytes again before writing Git blobs on each
+attempt. Each latest `main` must descend from that commit. An immutable
+collision or a changed replacement baseline refuses the whole batch unless
+the target already holds its exact intended plain blob. A blobless checkout
+can verify named modes and object IDs from the tree without downloading
+untouched blobs. The private candidate retains those entries and verifies
+every changed path and new blob. The verified push
+names the inspected tip as both its expected current tip and its candidate's
+parent. It cannot rewrite history. One candidate contains all pending writes;
+only a fresh `main` with all the exact entries confirms delivery. Retries use
+the existing configured deadline and backoff and never rerun the producer.
+When the full backoff no longer fits before the deadline, no retry starts.
+
+The HTTP response remains unchanged. The verified client throws
+`VerifiedDataDeliveryFailure` for an integrity refusal
+(`DATA_DELIVERY_INTEGRITY_REFUSED`, `HTTP 409`), a stale baseline or base
+(`DATA_DELIVERY_STALE`), a landed candidate whose batch is no longer visible
+(`DATA_DELIVERY_LOST`), or a deadline exhausted after a push without
+confirmation (`DATA_DELIVERY_PUSH_REFUSED`). The last three still
+return generic `HTTP 500`. The client requires one valid diagnostic from its
+owned child and the exact response trace to distinguish them. Missing or
+ambiguous proof stays a generic failure; the client never retries an HTTP
+failure. Consumers use the typed error rather than reading diagnostic logs.
+The owned child also reports the actual number of push invocations in a
+versioned private outcome, bound to its startup nonce and the exact response
+trace. A success must match the confirmed commit and complete target set.
+An absent, foreign or ambiguous outcome provides no count and cannot
+authorize replay. The HTTP status and body are unchanged.
 
 The planner's [availability calculations](../sources/feed-availability.md) are ordinary
 immutable health-ledger output. Fetch, parse, collection, selection and health
@@ -275,7 +327,6 @@ does not validate output.
 
 1. Reuse an adapter when its policy fits. See
    [`gardener_publish.py`](../../../backend/utilities/gardener_publish.py),
-   [`council_publish.py`](../../../backend/utilities/council_publish.py),
    [`digest_publish.py`](../../../backend/utilities/digest_publish.py),
    [`record_publish.py`](../../../backend/utilities/record_publish.py) for
    measure, validate and vector backfill,
@@ -340,6 +391,11 @@ inferred types live beside the delivery code rather than in the persisted
 contract collection. The API does not know planner registrations or ledger
 formats. A caller must first validate its completed output and provide
 permissions independently from the output paths.
+
+Verified publication uses the same route and writer. The producer's verified
+batch belongs on the private startup pipe because the HTTP caller only
+requests delivery; it has no authority to change the allowed bytes or replace
+a committed file.
 
 The manual planner test workflow is the first Git consumer. Its adapter
 confirms current raw UUID Parquet files against the registered prefixes and

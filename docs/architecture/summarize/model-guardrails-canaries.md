@@ -110,9 +110,11 @@ day.
 ## Nightly cross-family council judge
 
 `model-guardrails-judge` runs as a single-shard (`shard_count = 1`) tenant in
-`.github/workflows/llm-council.yml`. Its [prepared-shard API](../../reference/api-routing.md#current-model-guardrails-family)
-checks the exact bytes admitted by Council, parses each blank-line-delimited
-JSON object, then uses only the rows assigned to that shard. The worker keeps
+`.github/workflows/llm-council.yml`. Local preparation reads the selected
+day's saved canary runs and excludes settled source-run/canary keys. Its
+[prepared-shard API](../../reference/api-routing.md#current-model-guardrails-family)
+checks the exact bytes admitted by Council, reads one compact ASCII JSON
+object per LF, then uses only the rows assigned to that shard. The worker keeps
 the raw prompt turn markers and native model controls selected for Council.
 It writes only the admitted verdict slot as compact ASCII JSON lines, retaining
 each source canary run ID. Only Council collection settles and publishes those

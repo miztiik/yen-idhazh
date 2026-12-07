@@ -8,7 +8,7 @@ import { HonoServerConfigSchema, HONO_SETTINGS_VERSION, selectHonoSettings } fro
 import { createServerEvidenceSchema, serverLogFilename } from "../src/server-evidence";
 import type { CurrentServerEvidence } from "../src/server-evidence";
 
-const configuration = HonoServerConfigSchema.parse({
+const configuration = {
   version: HONO_SETTINGS_VERSION,
   listeners: {
     planning: { hostname: "127.0.0.1", port: 8787 },
@@ -17,26 +17,29 @@ const configuration = HonoServerConfigSchema.parse({
     assembly: { hostname: "127.0.0.1", port: 8790 },
     guardrails: { hostname: "127.0.0.1", port: 8791 },
     corpus: { hostname: "127.0.0.1", port: 8792 },
+    "similarity-judge": { hostname: "127.0.0.1", port: 8793 },
   },
   idle_timeout_seconds: 30,
   supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
-});
+} as const;
 
 test("changing one configured listener changes only that server's selected address", () => {
   const changed = structuredClone(configuration);
-  changed.listeners.machine.port = 18000;
-  expect(selectHonoSettings(changed, "machine").port).toBe(18000);
+  const listeners = { ...changed.listeners, machine: { ...changed.listeners.machine, port: 18000 } };
+  expect(selectHonoSettings({ ...changed, listeners }, "machine").port).toBe(18000);
   expect(selectHonoSettings(changed, "planning")).toEqual(selectHonoSettings(configuration, "planning"));
   expect(selectHonoSettings(changed, "delivery")).toEqual(selectHonoSettings(configuration, "delivery"));
   expect(selectHonoSettings(changed, "assembly")).toEqual(selectHonoSettings(configuration, "assembly"));
   expect(selectHonoSettings(changed, "guardrails")).toEqual(selectHonoSettings(configuration, "guardrails"));
-  changed.listeners.corpus.port = 18001;
-  expect(selectHonoSettings(changed, "corpus").port).toBe(18001);
+  expect(selectHonoSettings({
+    ...changed, listeners: { ...listeners, corpus: { ...listeners.corpus, port: 18001 } },
+  }, "corpus").port).toBe(18001);
 });
 
-test("collisions and incomplete or legacy listener maps fail before process startup", () => {
-  const collided = structuredClone(configuration);
-  collided.listeners.machine = { ...collided.listeners.planning };
+test("collisions and incomplete listener maps fail before process startup", () => {
+  const collided = { ...configuration, listeners: {
+    ...configuration.listeners, machine: configuration.listeners.planning,
+  } };
   const invalid = HonoServerConfigSchema.safeParse(collided);
   expect(invalid.success).toBe(false);
   if (invalid.success) throw new Error("A shared listener cannot identify independent API servers");
@@ -49,6 +52,20 @@ test("collisions and incomplete or legacy listener maps fail before process star
   expect(HonoServerConfigSchema.safeParse({
     hostname: machine.hostname, port: machine.port,
     idle_timeout_seconds: configuration.idle_timeout_seconds, supervision: configuration.supervision,
+  }).success).toBe(false);
+});
+
+test("the previous map still serves its groups but cannot start the similarity judge", () => {
+  const { "similarity-judge": similarity, ...listeners } = configuration.listeners;
+  const previous = { ...configuration, version: "2026-12-06", listeners };
+  for (const group of ["planning", "machine", "delivery", "assembly", "guardrails", "corpus"] as const) {
+    expect(selectHonoSettings(previous, group)).toEqual(selectHonoSettings(configuration, group));
+  }
+  expect(() => selectHonoSettings(previous, "similarity-judge")).toThrow("not configured");
+  expect(selectHonoSettings(configuration, "similarity-judge").port).toBe(similarity.port);
+  expect(HonoServerConfigSchema.safeParse({ ...configuration, listeners }).success).toBe(false);
+  expect(HonoServerConfigSchema.safeParse({
+    ...configuration, listeners: { ...configuration.listeners, "similarity-judge": listeners.corpus },
   }).success).toBe(false);
 });
 

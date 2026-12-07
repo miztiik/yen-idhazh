@@ -23,7 +23,13 @@ A day often runs the same story from more than one of our feeds. The published i
 | `covered_by` | Which outlets ran it, **by name**, strongest first (other outlets ahead of the item's own outlet), capped at three. | Not on the committed day. The projector derives it, so a day committed before the names existed still serves them. |
 | `also_ran_earlier` | Which outlets ran the same story on an **earlier published day**, with the day and the address. | Not derived and not a fold. It is on the committed item, because a projector sees one day and could not look the name up. |
 
-**Two items become one story down this path, and nowhere else.** `collapse_same_story` in [../../../backend/idhazh/assemble.py](../../../backend/idhazh/assemble.py) is the only thing that writes the grouping fields; `covered_by` is derived from what it wrote. Every rule below the diagram is one of its boxes.
+**Two items become one story down this path, and nowhere else.** Assembly's
+`collapse_same_story` entry uses the shared guarded policy in
+[../../../backend/idhazh/similarity/group_story_window.py](../../../backend/idhazh/similarity/group_story_window.py).
+It writes the grouping fields; `covered_by` is derived from what it wrote.
+Every rule below the diagram is one of its boxes. The
+[local cluster API](../cluster-stories.md) exposes that same policy without
+changing current publication.
 
 ```mermaid
 flowchart TD
@@ -85,7 +91,7 @@ fragment. The payload and the grouping are unchanged.
 
 **A comparison requires two distinct canonical article URLs.** `DigestItem.source_url`
 holds the canonical URL supplied by the article producer. The shared eligibility
-predicate in `assemble._pair_terms` refuses equal URLs before headline or vector
+predicate in `group_story_window._pair_terms` refuses equal URLs before headline or vector
 scoring, for same-day and earlier-day placements alike. Different item ids, desks
 or source labels do not turn one article into independent coverage. The refusal
 also prevents both placements from entering one cluster through a third

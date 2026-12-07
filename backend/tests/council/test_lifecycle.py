@@ -16,7 +16,6 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.council import night_plan, registry, session
 from idhazh.ledger import paths, staging
 from utilities import council_matrix
-from utilities.council_publish import settle_and_publish
 
 from ._config import copy_config, selection
 from ._tenants import a_venue, forget, written
@@ -195,16 +194,6 @@ def test_an_inactive_only_room_runs_every_step_without_import_or_output(
             selection=selected,
         )
         == ()
-    )
-    assert (
-        settle_and_publish(
-            repo=venue / "not-a-git-repository",
-            run_id=RUN,
-            commit_sha=SHA,
-            config_root=target,
-            selection=selected,
-        )
-        == 0
     )
     assert not (venue / "state").exists()
     assert not (venue / "scratch").exists()
