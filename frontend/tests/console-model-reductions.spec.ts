@@ -8,6 +8,7 @@ import { summaryLength } from '../src/lib/console/model/summary-length';
 import { summaryInputDays } from '../src/lib/console/model/summary-input-days';
 import { articleInputCuts } from '../src/lib/console/model/article-input-cuts';
 import { inputTimelines } from '../src/lib/console/model/summary-input-chart';
+import { summaryInputReadout } from '../src/lib/console/model/summary-input-readout';
 import { frame } from '../src/lib/charts/frame';
 import { modelThroughput } from '../src/lib/console/model/model-throughput';
 import { modelRuleFor } from '../src/lib/console/model/panels';
@@ -68,7 +69,8 @@ test('ranked cut history keeps distinct articles, observed caps, and true zero s
 	});
 	expect(charts.words?.axis.scale(14675)).toBeLessThan(charts.words!.axis.scale(100));
 	expect(charts.words?.axis.ticks.map(({ value }) => value)).toContain(10000);
-	expect(charts.compression?.axis.domain[0]).toBeCloseTo(-60);
+	expect(charts.compression?.axis.domain[0]).toBeLessThanOrEqual(-60);
+	expect(charts.compression?.axis.domain[1]).toBe(0);
 	expect(charts.words?.columns).toEqual(charts.stacked?.columns);
 	expect(charts.stacked?.bars.map(({ date, label, value }) => [date, label, value])).toEqual([
 		[days[0], 'latent-space', 2], [days[0], 'tech-policy', 1], [days[1], 'No ranked cuts', 0]
@@ -80,6 +82,57 @@ test('ranked cut history keeps distinct articles, observed caps, and true zero s
 	});
 	expect(tied.feeds.map(({ id }) => id)).toEqual(['latent-space', 'tech-policy']);
 	expect(tieChart.stacked?.bars[0].y).toBeGreaterThan(tieChart.stacked!.bars[1].y);
+});
+
+test('compression fits the UTC window without moving measurements or joining a missing day', () => {
+	const days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'];
+	const rows = [55, 38, 28, null, 10].flatMap((summary_words, index) => summary_words === null ? [] : [
+		{ date: days[index], source_words: 100, summary_words }
+	]);
+	const box = frame(540, 220);
+	const options = { frame: box, density: 5, valueTicks: 6, number_format: numberFormat };
+	const charts = (window: readonly string[], readings = rows) =>
+		inputTimelines(window, summaryInputDays(readings, window), new Map(), [], 0, options);
+	const positive = charts(days);
+	const line = positive.compression!.lines[0];
+	const axis = positive.compression!.axis;
+	expect(positive.compressionLog).toBe(true);
+	expect(axis.domain[0]).toBeGreaterThan(0);
+	expect(axis.domain[0]).toBeLessThan(45);
+	expect(axis.domain[1]).toBeGreaterThan(90);
+	expect(axis.domain[1]).toBeLessThanOrEqual(100);
+	expect(axis.scale(Math.sqrt(axis.domain[0] * axis.domain[1]))).toBeCloseTo((box.top + box.bottom) / 2);
+	expect(line.points.map(({ date }) => date)).toEqual([days[0], days[1], days[2], days[4]]);
+	expect(line.path).toContain('C');
+	expect(line.path.match(/M/g)).toHaveLength(1);
+	expect(line.points.at(-1)?.alone).toBe(true);
+	expect(positive.words?.lines.flatMap(({ points }) => points)).toEqual([]);
+	expect(charts(days.slice(0, 3)).compression?.axis.domain[1]).toBeLessThan(90);
+
+	const zero = charts(days, [...rows, { date: days[3], source_words: 100, summary_words: 100 }]);
+	expect(zero.compressionLog).toBe(false);
+	expect(zero.compression?.lines[0].points.find(({ date }) => date === days[3])).toMatchObject({
+		value: 0, y: box.bottom, alone: false
+	});
+});
+
+test('cuts outside the ranked feeds remain in the day total and can earn a swatch in a different window', () => {
+	const days = ['2026-12-04', '2026-12-05'];
+	const row = (date: string, source_id: string) => ({
+		date, source_id, url_key: source_id, source_words: 1923, source_words_before_cap: 3000
+	});
+	const rows = [...['a', 'b', 'c', 'd', 'e', 'f'].map((id) => row(days[0], id)), row(days[1], 'f')];
+	const short = articleInputCuts(rows, [days[0]], 5, 0);
+	const long = articleInputCuts(rows, days, 5, 0);
+	expect(short.feeds.map(({ id }) => id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+	expect(long.feeds.map(({ id }) => id)).toEqual(['f', 'a', 'b', 'c', 'd']);
+	const names = long.feeds.map(({ id }) => ({ id, label: id }));
+	const readout = summaryInputReadout(days, new Map(), long.days, names, {}, numberFormat);
+	expect(readout.events[0]).toContainEqual({ label: 'Other feeds', value: '1', swatch: null });
+	expect(readout.events[0][0].value).toBe('6 of 6 measured articles across all feeds');
+	expect(readout.events.map((events) => events.find(({ label }) => label === 'f')?.swatch)).toEqual([
+		'var(--chart-input-cut-feed-1)', 'var(--chart-input-cut-feed-1)'
+	]);
 });
 
 test('sparse rules retain every dated fact without moving a boundary onto another measured day', () => {

@@ -11,6 +11,7 @@
  * no zero worth showing: a bar that does not start at zero is a lie, and an
  * axis of change centred on no change is not a bar.
  */
+import { scaleLog } from 'd3-scale';
 import { AXIS_LABEL_GAP_PX, DEFAULT_CHART_LABELS, logAxis, thinLabels, tickAnchor, type ChartLabels, type Frame } from '../frame';
 import { formatNumber, type NumberFormatConfig } from '../../number-format';
 import { linearScale, type Along } from './scale';
@@ -82,20 +83,47 @@ export function spaceValueTicks(ticks: readonly ValueTick[], box: Frame, along: 
 	return along === 'y' ? spacedUpright(ticks, box.labels) : spacedLevel(ticks, box.labels);
 }
 
+/** Fit the observed spread with half a tick of padding. Keep at least the
+ * 1-to-2 interval of a decimal log axis so near-identical readings do not
+ * fill the plot. Only a measure's real upper bound may consume the padding. */
+function fitLogAxis(values: readonly number[], box: Frame, { ceiling, tickCount }: { ceiling: number; tickCount: number }) {
+	const low = Math.min(...values);
+	const high = Math.max(...values);
+	if (values.length === 0 || !Number.isFinite(ceiling) || high > ceiling) {
+		throw new RangeError('A fitted log axis needs readings within its ceiling.');
+	}
+	const first = Math.log10(low);
+	const last = Math.log10(high);
+	const span = Math.max(Math.log10(2), last - first);
+	const padding = span / (2 * tickCount);
+	const end = Math.min(Math.log10(ceiling), (first + last + span) / 2 + padding);
+	const domain: [number, number] = [
+		Math.min(low, 10 ** (end - span - 2 * padding)),
+		Math.min(ceiling, Math.max(high, 10 ** end))
+	];
+	const scale = scaleLog().domain(domain).range([box.bottom, box.top]);
+	return { domain, scale, ticks: scale.ticks(tickCount) };
+}
+
 /** Positive readings use a log axis. A reported zero, when allowed, sits below it. */
 export function logValueAxis(
 	values: readonly number[], box: Frame,
-	{ zeroLane = false, format, number_format }: Pick<ValueAxisOptions, 'format' | 'number_format'> & { zeroLane?: boolean }
+	{ zeroLane = false, fit, format, number_format }: Pick<ValueAxisOptions, 'format' | 'number_format'> & {
+		zeroLane?: boolean;
+		fit?: { ceiling: number; tickCount: number };
+	}
 ): ValueAxis {
-	if (values.some((value) => !Number.isFinite(value) || value < 0 || (value === 0 && !zeroLane))) {
+	if (values.some((value) => !Number.isFinite(value) || value < 0 || (value === 0 && (!zeroLane || fit !== undefined)))) {
 		throw new RangeError('A log value axis needs positive readings, or zero in a separate lane.');
 	}
 	const hasZero = values.includes(0);
 	const gap = hasZero ? Math.min(2 * box.labels.leading, box.innerHeight / 3) : 0;
-	const axis = logAxis(values, [box.bottom - gap, box.top], { fitDecades: zeroLane });
+	const axis = fit === undefined
+		? logAxis(values, [box.bottom - gap, box.top], { fitDecades: zeroLane })
+		: fitLogAxis(values, box, fit);
 	const scale = (value: number) => value === 0 && hasZero ? box.bottom : axis.scale(value);
 	// Standard decimal log ticks; keep the top label when the denser ticks get thinned.
-	const positiveTicks = zeroLane
+	const positiveTicks = zeroLane && fit === undefined
 		? axis.ticks.flatMap((decade) => [decade, 2 * decade, 5 * decade].filter((value) => value <= axis.domain[1]))
 		: axis.ticks;
 	const valuesToLabel = hasZero ? [0, ...(values.some((value) => value > 0) ? positiveTicks : [])] : positiveTicks;

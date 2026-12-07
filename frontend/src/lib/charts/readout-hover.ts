@@ -13,9 +13,11 @@ export interface HoverReadout {
 	/** Optional compact projections of the same readings, keyed by an actual mark. */
 	byMark?: ReadonlyMap<string, HoverSource>;
 	footnote?: boolean;
+	/** A deliberate pick can open the same reading when no hover is available. */
+	showOnSelection?: boolean;
 }
 export type ChartHover =
-	| { source: Element; reading: ReadoutView; name: string; x: number; y: number; footnote?: boolean }
+	| { source: Element; reading: ReadoutView; name: string; x: number; y: number; footnote?: boolean; selection?: boolean }
 	| { source: Element; reading: null };
 
 export function hoverReading(source: HoverReadout, index: number, markKey: string | null = null): ReadoutView | null {
@@ -53,26 +55,36 @@ export function createHoverReadout(node: Element, initial: HoverReadout | undefi
 		if (source?.readout !== null && source !== undefined) node.setAttribute('data-chart-hover', source.name);
 		else node.removeAttribute('data-chart-hover');
 	};
+	const show = (index: number, point: { x: number; y: number }, key: string | null, selection = false) => {
+		const reading = source === undefined ? null : hoverReading(source, index, key);
+		if (source === undefined || reading === null || !node.closest('[data-surface="operator"]')) {
+			hide();
+			return;
+		}
+		shown = true;
+		publish({ source: node, reading, name: source.name, ...point, footnote: source.footnote, selection });
+	};
 	declare();
 	return {
 		show(event: PointerEvent, index: number | null) {
 			if (source === undefined || index === null || event.type !== 'pointermove' ||
 				(event.pointerType !== 'mouse' && event.pointerType !== 'pen') ||
-				event.buttons !== 0 || !node.closest('[data-surface="operator"]')) {
+				event.buttons !== 0) {
 				hide();
 				return;
 			}
 			if (event.target instanceof Element && event.target.closest('[data-chart-hover]') !== node) return;
 			const mark = event.target instanceof Element ? event.target.closest('[data-readout-key]') : null;
 			const key = mark !== null && node.contains(mark) ? mark.getAttribute('data-readout-key') : null;
-			const reading = hoverReading(source, index, key);
-			if (reading === null) { hide(); return; }
-			shown = true;
-			publish({ source: node, reading, name: source.name, x: event.clientX, y: event.clientY, footnote: source.footnote });
+			show(index, { x: event.clientX, y: event.clientY }, key);
+		},
+		showSelection(index: number, point: { x: number; y: number }) {
+			if (source?.showOnSelection) show(index, point, null, true);
 		},
 		update(next: HoverReadout | undefined) {
 			if (next?.readout !== source?.readout || next?.offset !== source?.offset || next?.name !== source?.name ||
-				next?.byMark !== source?.byMark || next?.footnote !== source?.footnote) hide();
+				next?.byMark !== source?.byMark || next?.footnote !== source?.footnote ||
+				next?.showOnSelection !== source?.showOnSelection) hide();
 			source = next;
 			declare();
 		},

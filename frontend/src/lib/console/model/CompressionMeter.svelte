@@ -1,19 +1,21 @@
 <script lang="ts">
+	import type { Frame } from '$lib/charts/frame';
 	import { percentOf } from '$lib/charts/rank';
 	import { REVERSED_THERMAL_STRIP } from '$lib/charts/thermal-ramp';
 	import { shortDate } from '$lib/format';
-	import { numberFormatter } from '$lib/number-format';
 	import { useNumberFormat } from '$lib/number-format-context';
+	import { reductionPercent } from './summary-input-readout';
 
-	let { date, value, low }: { date: string | null; value: number | null; low: number } = $props();
-	const number = numberFormatter(useNumberFormat());
-	const pct = (fraction: number) => `${number(fraction * 100, { si: false })}%`;
+	let { date, value, low, frame }: { date: string | null; value: number | null; low: number; frame: Frame } = $props();
+	const format = useNumberFormat();
+	const pct = (fraction: number) => reductionPercent(fraction * 100, format);
 
 	const zero = $derived(-low / (1 - low));
 	const at = $derived(value === null ? null : (value - low) / (1 - low));
 </script>
 
 <div class="compression-meter" data-compression-meter role="group" aria-label="Selected-day median compression"
+	style:margin-inline={`${frame.left}px ${frame.width - frame.right}px`}
 	style:--ramp={REVERSED_THERMAL_STRIP}
 	style:--zero={percentOf(zero)} style:--at={at === null ? undefined : percentOf(at)}>
 	<p class="reading">
@@ -41,9 +43,7 @@
 	.compression-meter {
 		display: grid;
 		gap: var(--console-control-padding-block);
-		inline-size: 100%;
 		min-inline-size: 0;
-		max-inline-size: calc(var(--zone-aside) + var(--space-6));
 		color: var(--color-text-secondary);
 		font-family: var(--font-data);
 		font-size: var(--console-small-size);

@@ -293,12 +293,14 @@ column - four series or one - and the rules are not negotiable per chart:
  dots. Hover, keyboard and completed tap select the same column without
  requiring a hit on a dot. Show its measured points in their series colours and
  keep coincident values at their true coordinates. The standing readout lists
- every series and does not activate a dot on its own. Missing readings get no
- dot. An inspected cumulative curve marks the containing bin's upper edge,
+ every series and does not activate a dot on its own. Related plots can mark
+ the one day they highlight together. Missing readings get no dot.
+ An inspected cumulative curve marks the containing bin's upper edge,
  never its synthetic start.
 - **Reachable by keyboard.** Left and Right step, Home and End jump, Escape
- returns to rest. **A tooltip is never the only place a value appears**: a
- tooltip needs a hover, and a hover is not a thing a thumb can do.
+ returns to rest. **Hover is never the only way to reach a value**: keyboard
+ and touch can read the standing strip or open the full reading by selecting
+ its day.
 - **It opens on a resting column and is never blank.** When records are supplied
  at build time, the prerendered document carries that column's numbers in words.
  Browser-query panels use the same resting-column rule when records arrive.
@@ -317,13 +319,15 @@ The shared `pointerReadout`
 action resolves actual columns, `markReadout` resolves marked records and
 visible tile offsets, and `hoverReadout` supplies printed tracks without adding
 a duplicate strip. All send the same typed reading event to that surface.
-`chart.hover_readout: false` disables only the tooltip. Touch selects the
-standing reading without raising an overlay. An inspectable touch chart shows
-a short tap hint and emphasizes the selected date in its standing strip.
+`chart.hover_readout: false` disables pointer hover, not deliberate selection.
+Touch normally selects the standing reading without raising an overlay. An
+inspectable touch chart emphasizes the selected date in its standing strip.
 Related cards can share one hint. Empty and reserved drawings send
 no invented measurement; a selectable unmeasured column names its absence.
-Long tooltip contents stay a preview, with the full reading retained on the
-page. Tooltip text is text, never markup.
+Long tooltip contents stay a preview when the full reading is already on the
+page. A plot with a compact standing key can instead open the same full
+reading on selection, with scrolling when it does not fit. Tooltip text is
+text, never markup.
 
 Small multiples with the same day columns can share one standing readout. Each
 plot keeps its own focus and hover target; its selected column updates the
