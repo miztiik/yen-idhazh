@@ -96,6 +96,8 @@ export interface DateSeriesOptions {
 	logExtent?: readonly number[];
 	/** Draw an adaptive log line axis with recorded zeros marked separately. */
 	logZeroLane?: boolean;
+	/** Fit a strictly positive log domain without extending past this upper bound. */
+	logCeiling?: number;
 	/** How the value axis writes a tick, for a caller whose ticks need more than
 	 * the series' unit after them. It wins over that unit. Without it a tick
 	 * carries the unit every series names, or else uses the shared number style. */
@@ -290,7 +292,8 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	}
 	const barsMode = stacked || overlaid;
 	const logZeroLane = opts.logZeroLane === true;
-	const logarithmic = logZeroLane || opts.logExtent !== undefined;
+	const logCeiling = opts.logCeiling;
+	const logarithmic = logZeroLane || opts.logExtent !== undefined || logCeiling !== undefined;
 	const reconciliation = opts.reconciliation;
 	if (reconciliation !== undefined && (!stacked || opts.padding <= 0 || opts.padding >= 1)) {
 		throw new Error('Work reconciliation needs stacked durations with space between their bars.');
@@ -316,8 +319,9 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	}
 	const companionValues = extraReadings.slice(2).flatMap((days) =>
 		[...days.values()].filter((value): value is number => value !== null));
-	if (logarithmic && (barsMode || opts.domain !== undefined || opts.logExtent?.some((value) => !Number.isFinite(value) || value <= 0))) {
-		throw new Error('A log date axis needs positive extent readings, without bars or a linear domain.');
+	if (logarithmic && (barsMode || opts.domain !== undefined || (logZeroLane && logCeiling !== undefined)
+		|| opts.logExtent?.some((value) => !Number.isFinite(value) || value <= 0))) {
+		throw new Error('A log date axis needs positive extents, no bars or linear domain, and either a zero lane or a fitted ceiling.');
 	}
 	if (values.length === 0 && companionValues.length === 0 && !(opts.logExtent?.length) &&
 		!(opts.allowEmptyColumns && dates.length > 0)) return null;
@@ -371,7 +375,8 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 				throw new Error('A log date axis cannot draw zero or negative guides or bands.');
 			}
 			return logValueAxis([...readings, ...spreads, ...(opts.logExtent ?? []), ...rules.map((named) => named.at)], box, {
-				zeroLane: logZeroLane, format: tickFormat, number_format: opts.number_format
+				zeroLane: logZeroLane, format: tickFormat, number_format: opts.number_format,
+				fit: logCeiling === undefined ? undefined : { ceiling: logCeiling, tickCount: opts.valueTicks }
 			});
 		}
 		const axis = valueAxis([

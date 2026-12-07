@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Show one viewport-fitted hover reading without replacing keyboard or touch access. */
+	/** Show one viewport-fitted chart reading. */
 	import { onMount } from 'svelte';
 	import { CHART_HOVER_EVENT, hoverPosition, type ChartHover } from '$lib/charts/readout-hover';
 
@@ -13,33 +13,41 @@
 
 	onMount(() => {
 		const hover = (event: Event) => {
-			if (!(event instanceof CustomEvent) || !enabled) return;
+			if (!(event instanceof CustomEvent)) return;
 			const detail: ChartHover = event.detail;
 			if (!detail.source.closest('[data-surface="operator"]')) return;
 			if (detail.reading === null) {
 				if (active?.source === detail.source) clear();
-			} else {
+			} else if (enabled || detail.selection) {
 				viewport = { width: window.innerWidth, height: window.innerHeight };
 				active = detail;
 			}
 		};
 		const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') clear(); };
+		const outside = (event: Event) => {
+			if (!(event.target instanceof Node) || !tooltip?.contains(event.target)) clear();
+		};
+		const dismissSelection = (event: PointerEvent) => {
+			if (active?.selection && event.target instanceof Node && !active.source.contains(event.target)) outside(event);
+		};
 		document.addEventListener(CHART_HOVER_EVENT, hover);
 		document.addEventListener('keydown', escape);
-		document.addEventListener('focusin', clear);
-		window.addEventListener('scroll', clear, true);
+		document.addEventListener('focusin', outside);
+		document.addEventListener('pointerdown', dismissSelection);
+		window.addEventListener('scroll', outside, true);
 		window.addEventListener('resize', clear);
 		return () => {
 			document.removeEventListener(CHART_HOVER_EVENT, hover);
 			document.removeEventListener('keydown', escape);
-			document.removeEventListener('focusin', clear);
-			window.removeEventListener('scroll', clear, true);
+			document.removeEventListener('focusin', outside);
+			document.removeEventListener('pointerdown', dismissSelection);
+			window.removeEventListener('scroll', outside, true);
 			window.removeEventListener('resize', clear);
 		};
 	});
 
 	$effect(() => {
-		if (!enabled) clear();
+		if (!enabled && !active?.selection) clear();
 	});
 	$effect(() => {
 		if (tooltip === null) return;
@@ -56,8 +64,15 @@
 	});
 </script>
 
+<div class="sr-only" role="status">
+	{#if active?.selection}
+		{active.reading.heading}. {active.reading.entries.filter((entry) => !entry.held)
+			.map(({ label, value }) => value === '' ? label : `${label}: ${value}`).join('; ')}
+	{/if}
+</div>
 {#if active}
-	<aside class="chart-tooltip" role="tooltip" popover="manual" aria-hidden="true" bind:this={tooltip}
+	<aside class="chart-tooltip" class:selection={active.selection} role="tooltip" popover="manual"
+		aria-hidden="true" bind:this={tooltip}
 		data-chart-tooltip={active.name} style:left="{position.left}px" style:top="{position.top}px">
 		<strong>{active.reading.heading}</strong>
 		<dl>
@@ -101,6 +116,8 @@
 	}
 	strong { font-weight: var(--console-panel-title-weight); }
 	dl { min-block-size: 0; overflow: hidden; margin: 0; display: grid; gap: var(--console-control-padding-block); }
+	.selection { pointer-events: auto; }
+	.selection dl { overflow-y: auto; }
 	dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--console-control-gap); }
 	dt { color: var(--color-text-secondary); }
 	dd { margin: 0; font-family: var(--font-data); font-variant-numeric: tabular-nums; }

@@ -2,7 +2,7 @@
 import { readoutOf, type ReadoutLine } from '../../charts/readout';
 import { shortDate } from '../../format';
 import { formatNumber, type NumberFormatConfig } from '../../number-format';
-import type { CutOutcome, InputCutDay } from './article-input-cuts';
+import { inputCutTally, type CutOutcome, type InputCutDay } from './article-input-cuts';
 import type { InputDay } from './summary-input-days';
 
 const OUTCOME: Record<CutOutcome, string> = {
@@ -16,6 +16,14 @@ export function inputWords(value: number, format: NumberFormatConfig): string {
 	return formatNumber(value, format, { exact: true, si: false });
 }
 
+export function inputQuartile(value: number, format: NumberFormatConfig): string {
+	return formatNumber(value, format, { si: false });
+}
+
+export function reductionPercent(value: number, format: NumberFormatConfig): string {
+	return `${formatNumber(value, format, { si: false })}%`;
+}
+
 export function feedName(id: string, names: Readonly<Record<string, string>>): string {
 	return Object.hasOwn(names, id) && names[id] ? names[id] : id;
 }
@@ -26,10 +34,10 @@ export function inputCutPaint(rank: number): string {
 
 export function summaryInputReadout(calendar: readonly string[], inputs: ReadonlyMap<string, InputDay>,
 	cuts: ReadonlyMap<string, InputCutDay>, feeds: readonly { id: string; label: string }[], names: Readonly<Record<string, string>>,
-	format: NumberFormatConfig, compact = false) {
+	format: NumberFormatConfig) {
 	const n = (value: number) => inputWords(value, format);
-	const quartile = (value: number) => formatNumber(value, format, { si: false });
-	const pct = (value: number) => `${formatNumber(value * 100, format, { si: false })}%`;
+	const quartile = (value: number) => inputQuartile(value, format);
+	const pct = (value: number) => reductionPercent(value * 100, format);
 	const series = [
 		{ label: 'Evaluated inputs', value: (day: InputDay) => day.count, format: n, swatch: null },
 		{ label: 'Shortest input', value: (day: InputDay) => day.min, format: n, swatch: null },
@@ -38,7 +46,7 @@ export function summaryInputReadout(calendar: readonly string[], inputs: Readonl
 		{ label: 'P75', value: (day: InputDay) => day.p75, format: quartile, swatch: null },
 		{ label: 'Longest input', value: (day: InputDay) => day.max, format: n, swatch: null },
 		{ label: 'Median compression', value: (day: InputDay) => day.compression, format: pct, swatch: null }
-	].filter((entry) => !compact || ['Longest input', 'Median compression'].includes(entry.label)).map(({ value, ...entry }) => ({
+	].map(({ value, ...entry }) => ({
 		...entry, values: calendar.map((date) => {
 			const day = inputs.get(date);
 			return day === undefined ? null : value(day);
@@ -52,12 +60,13 @@ export function summaryInputReadout(calendar: readonly string[], inputs: Readonl
 			const count = cut.counts.get(id) ?? 0;
 			return count === 0 ? [] : [{ label, value: n(count), swatch: inputCutPaint(rank) }];
 		});
-		const total = [...cut.counts.values()].reduce((sum, count) => sum + count, 0);
+		const { total, other } = inputCutTally(cut, feeds);
 		return [
 			{ label: 'Extraction cuts', value: `${n(total)} of ${n(cut.measured)} measured articles across all feeds`, swatch: null },
-			...(compact ? [] : counts),
+			...counts,
+			...(other > 0 ? [{ label: 'Other feeds', value: n(other), swatch: null }] : []),
 			...cut.caps.map((cap) => ({ label: 'Observed input cut', value: `${n(cap)} words retained`, swatch: null })),
-			...(compact ? cut.examples.slice(0, 2) : cut.examples).map((example) => ({
+			...cut.examples.map((example) => ({
 				label: feedName(example.id, names),
 				value: `${n(example.before)} -> ${n(example.after)} words (${n(example.removed)} removed). ${OUTCOME[example.outcome]}.`,
 				swatch: null

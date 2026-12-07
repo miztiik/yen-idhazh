@@ -64,3 +64,9 @@ export function articleInputCuts(rows: readonly Row[], calendar: readonly string
 		.slice(0, feedLimit).map(([id, count]) => ({ id, count }));
 	return { days, feeds };
 }
+
+export function inputCutTally(day: InputCutDay, feeds: readonly { id: string }[]) {
+	const total = [...day.counts.values()].reduce((sum, count) => sum + count, 0);
+	const ranked = feeds.reduce((sum, { id }) => sum + (day.counts.get(id) ?? 0), 0);
+	return { total, other: total - ranked };
+}

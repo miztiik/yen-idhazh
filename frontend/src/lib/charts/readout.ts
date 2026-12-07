@@ -534,6 +534,15 @@ export function pointerReadout(
 
 	const away = () => { hover.hide(); select(null); };
 
+	const showSelection = (index: number) => {
+		if (!current.hover?.showOnSelection) return;
+		const rect = node.getBoundingClientRect();
+		hover.showSelection(index, {
+			x: rect.left + current.marks[index].x * rect.width / current.width,
+			y: Math.max(0, rect.top)
+		});
+	};
+
 	/** A press that lifted where it landed. A touch that turned into a page
 	 * scroll is cancelled and never gets here, which is the whole difference
 	 * between a tap and the start of a touch. */
@@ -542,6 +551,7 @@ export function pointerReadout(
 		if (index === null) return;
 		select(index);
 		current.onPick?.(index);
+		hover.showSelection(index, { x: event.clientX, y: event.clientY });
 	};
 
 	const step = (event: KeyboardEvent) => {
@@ -549,6 +559,10 @@ export function pointerReadout(
 		const last = current.marks.length - 1;
 		if (last < 0) return;
 		const from = at ?? current.resting ?? current.selected ?? 0;
+		if (event.key === 'Enter') {
+			showSelection(from);
+			return;
+		}
 		if (event.key === 'ArrowLeft') select(Math.max(0, from - 1));
 		else if (event.key === 'ArrowRight') select(Math.min(last, from + 1));
 		else if (event.key === 'Home') select(0);
@@ -561,7 +575,10 @@ export function pointerReadout(
 		// one step through the marks also moved the window under them and left
 		// the readout pointing at a mark that had gone.
 		event.stopPropagation();
-		if (at !== null) current.onPick?.(at);
+		if (at !== null) {
+			current.onPick?.(at);
+			showSelection(at);
+		}
 	};
 
 	// One list, attached and removed from the same entries, so the two halves

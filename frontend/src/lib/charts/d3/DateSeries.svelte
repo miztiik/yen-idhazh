@@ -50,6 +50,7 @@
 		plotMarks,
 		roundStackTops = false,
 		markInspectedPoints = false,
+		markPickedPoints = false,
 		sharedReadout = false,
 		onInspect,
 		onPick,
@@ -86,6 +87,8 @@
 		roundStackTops?: boolean;
 		/** Mark the inspected column on lines that otherwise have no dots. */
 		markInspectedPoints?: boolean;
+		/** Also mark the day supplied by the caller, as in synchronized plots. */
+		markPickedPoints?: boolean;
 		sharedReadout?: boolean;
 		onInspect?: (column: number | null) => void;
 		/** Told of a day a click or Enter picked. */
@@ -134,6 +137,7 @@
 	/** A day held open is the strip's resting day until it is closed, so a tap
 	 * that opened a list leaves that day's numbers under the plot. */
 	const shown = $derived(selected ?? picked);
+	const pointColumn = $derived(markPickedPoints ? shown : markInspectedPoints ? selected : null);
 	const tracker = $derived(tintPicked ? selected : shown);
 	const marks = $derived(supplied === null ? [] : readoutMarks(geometry?.columns ?? []));
 	const showing = $derived(shown ?? supplied?.resting ?? null);
@@ -450,8 +454,8 @@
 						attributes={(point) => ({ 'data-series-day': point.date, 'data-series-point': series.label,
 							'data-readout-key': series.label })} />
 				{/each}
-				{#if markInspectedPoints && selected !== null}
-					{@const date = geometry.dates[selected]}
+				{#if pointColumn !== null}
+					{@const date = geometry.dates[pointColumn]}
 					<g class="inspection-points" aria-hidden="true">
 						{#each geometry.lines.filter((series) => series.marker === 'none') as series (series.label)}
 							<TrendDots points={series.points.filter((point) => point.date === date)}

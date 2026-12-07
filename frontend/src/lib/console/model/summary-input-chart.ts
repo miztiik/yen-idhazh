@@ -3,12 +3,10 @@ import { dateSeries, type DateSeriesOptions, type SeriesInput } from '../../char
 import type { ModelRule } from '../../charts/d3/model-rule';
 import type { InputDay } from './summary-input-days';
 import type { InputCutDay } from './article-input-cuts';
-import { inputCutPaint } from './summary-input-readout';
-import { formatNumber } from '../../number-format';
+import { inputCutPaint, reductionPercent } from './summary-input-readout';
 
 /** These marks occupy the same centre columns; only a fraction of each band is filled. */
 const DAY_PAD = 0.34;
-const MEDIAN_LABEL = 'Median input (P50)';
 const INPUT_POOL_RULE: ModelRule = { declined: 'Daily word distributions can pool runs with different summary settings.' };
 const COMPRESSION_POOL_RULE: ModelRule = { declined: 'Daily compression describes the recorded article mix, not a model comparison.' };
 const CUT_DATA_RULE: ModelRule = { declined: 'Each cut comes from two recorded lengths, not from current model settings.' };
@@ -20,12 +18,15 @@ export function inputTimelines(calendar: readonly string[], inputs: ReadonlyMap<
 	options: InputTimelinesOptions) {
 	const observed = calendar.flatMap((date) => cuts.get(date)?.caps ?? []);
 	const cursor = calendar.map((date) => ({ date, value: inputs.get(date)?.compression ?? null }));
-	const compressionLow = Math.min(0, ...cursor.flatMap(({ value }) => value === null ? [] : [value]));
+	const reductions = cursor.flatMap(({ value }) => value === null ? [] : [value]);
+	const compressionLow = Math.min(0, ...reductions);
+	const compressionLog = reductions.length > 0 && reductions.every((value) => value > 0);
 	const hasWords = inputs.size > 0 || observed.length > 0;
 	const shared = { ...options, padding: DAY_PAD };
 	const words = hasWords ? dateSeries([{
-		label: MEDIAN_LABEL, token: '--chart-measure', marker: 'none',
-		points: calendar.map((date) => ({ date, value: inputs.get(date)?.median ?? null }))
+		label: 'Evaluated input words', token: '--chart-measure',
+		// The boxes own every measured mark; the date series only lays out their columns.
+		points: calendar.map((date) => ({ date, value: null }))
 	}], {
 		...shared,
 		rule: INPUT_POOL_RULE,
@@ -35,8 +36,8 @@ export function inputTimelines(calendar: readonly string[], inputs: ReadonlyMap<
 		label: 'Median compression', token: '--chart-measure', marker: 'none', unit: '%',
 		points: cursor.map(({ date, value }) => ({ date, value: value === null ? null : value * 100 }))
 	}], {
-		...shared, rule: COMPRESSION_POOL_RULE, domain: [compressionLow * 100, 100],
-		valueFormat: (value) => `${formatNumber(value, options.number_format, { si: false })}%`
+		...shared, rule: COMPRESSION_POOL_RULE, logCeiling: compressionLog ? 100 : undefined,
+		valueFormat: (value) => reductionPercent(value, options.number_format)
 	});
 	const series: SeriesInput[] = feeds.map(({ id, label }, rank) => ({
 		label, token: '--chart-measure', fill: inputCutPaint(rank),
@@ -56,5 +57,5 @@ export function inputTimelines(calendar: readonly string[], inputs: ReadonlyMap<
 		...shared, rule: CUT_DATA_RULE, stacked: true, stackOrder: 'descending', stackTies: 'series',
 		markBarZeros: true, integerTicks: true, allowEmptyColumns: cuts.size > 0
 	});
-	return { words, compression, stacked, compressionLow };
+	return { words, compression, stacked, compressionLow, compressionLog };
 }

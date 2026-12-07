@@ -190,7 +190,8 @@ short-or-long verdict: it reports what came out, and the reader judges it.
 
 The Summaries UTC window aligns three views. The upper box shows the middle
 half of evaluated post-cut input lengths (P25 to P75), the median (P50), and
-the shortest and longest inputs on a log word scale. The dashed reference
+the shortest and longest inputs on a log word scale. A median line stays
+inside each box; none connects the days. The dashed reference
 uses the current extractor's word boundary, derived by the extractor from its
 configured token cap. Diamonds come from actual cut records, not that setting.
 A cut that did not produce an evaluated summary can sit above the box's
@@ -203,16 +204,27 @@ words divided by post-cut input words, using the two word counts written by
 the work stage in `summary-quality-evals`. Negative means the summary-to-input
 ratio exceeded 100% at the median. The selected day's numeric thermal meter
 runs from red at no reduction to blue at the highest reduction; it measures
-length, not quality. It does not change the word plot's geometry.
+length, not quality. Its track spans the drawable width and retains a linear
+percentage scale, including any negative readings. The blue line fits a log
+axis to the selected window's positive readings, or uses a labeled linear
+axis if the window includes zero or negative readings. It joins adjacent
+observations smoothly, leaves gaps unjoined, and marks the selected day's
+actual value. It does not change the word plot's geometry.
 
 The lower stack counts distinct article addresses per feed and UTC day from
 the pipeline's `item-health` records, comparing before and after lengths from
 the same row. Rank up to five feeds by window total, with the largest daily
-segment at the bottom and rank breaking ties. Measured zero has a baseline
-mark; missing or unmeasured days do not. The shared day reading names actual
-words removed and any recorded summary outcome for the largest cuts. The
-method disclosure explains why extraction can succeed while a full summary
-request still exceeds the model's context window.
+segment at the bottom, rank breaking ties, and only the exposed top rounded.
+Colors belong to rank, not feed identity. They stay fixed within the window;
+cuts outside the ranking go in the day total and are named as `Other feeds`,
+not drawn as a sixth color. Measured zero has a baseline mark; missing or
+unmeasured days do not.
+
+Each plot keeps its own compact key and selected reading. The shared day
+reading opens on hover or deliberate selection and gives the full input
+statistics, words removed by extraction, and recorded summary outcomes for
+the largest cuts. The method disclosures explain the ranking and why
+extraction can succeed while the full request still exceeds model context.
 
 ## A countdown is drawn as an area, never as a fraction in a chip
 
