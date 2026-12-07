@@ -53,7 +53,7 @@ async function prepare(identity: Identity, settings: LoadedSettings) {
   const batch = prepareHeadlineTrial(await readHeadlineCatalog(settings), settings, images);
   await save(batchPath, encodePlan({ ...batch, runId: identity.runId }, identity.revision));
   await output({
-    ...settings.workflow,
+    worker_timeout_minutes: settings.workflow.worker_timeout_minutes,
     models: JSON.stringify(Object.entries(settings.models).map(([id, model]) => ({ id, name: model.name }))),
   });
   console.log(`Selected ${batch.tasks[0]?.prompt?.profile}: ${batch.requested} image(s) per model.`);

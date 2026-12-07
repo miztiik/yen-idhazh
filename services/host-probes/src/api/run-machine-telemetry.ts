@@ -78,7 +78,7 @@ export async function captureMachineFingerprint(input: {
   return requestFingerprint(input.origin, { date: input.date, writer: input.writer, target }, config, settings, input.signal);
 }
 
-async function loadHostFingerprintRegistration(configRoot: string): Promise<LedgerRegistration> {
+export async function loadHostFingerprintRegistration(configRoot: string): Promise<LedgerRegistration> {
   const raw = JSON.parse(await readFile(join(configRoot, "ledgers.json"), "utf8"));
   const registry = RegistrySchema.parse(raw);
   const matches = registry.families.flatMap(family =>
