@@ -56,7 +56,8 @@ pull request event's synthetic merge commit. Opening capture uses the existing
 native writer factory so its runner job matches the listener's admitted job.
 A failed comparison also inspects the pinned contender's real offline
 constructor without article inputs. Its body-free startup artifact records
-the exception class and a missing module when available, never raw diagnostics.
+the exception class and an import module or required native backend when
+available, never raw diagnostics.
 
 ## Comparisons and accounting
 

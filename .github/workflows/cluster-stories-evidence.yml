@@ -129,7 +129,7 @@ jobs:
           services/cluster-stories/.venv/bin/python - <<'PY'
           import os, subprocess, sys, textwrap
           script = r'''
-          import json, pathlib
+          import json, pathlib, string
           from utilities.load_cluster_replay import read_settings
           from text_encoder.load_model import NativeEncoder
           from text_encoder.load_preset import load_preset
@@ -145,8 +145,23 @@ jobs:
               while error is not None and id(error) not in seen:
                   seen.add(id(error))
                   causes.append(type(error).__name__)
-                  if isinstance(error, ModuleNotFoundError):
-                      result["missing_module"] = error.name
+                  if isinstance(error, ImportError):
+                      if error.name is not None:
+                          result["import_module"] = error.name
+                      try:
+                          from transformers.utils.import_utils import BACKENDS_MAPPING
+                      except ImportError:
+                          result["backend_diagnostic"] = "UNAVAILABLE"
+                      else:
+                          required = []
+                          for backend, (available, template) in BACKENDS_MAPPING.items():
+                              literals = [one for one, _, _, _ in string.Formatter().parse(template)
+                                          if one]
+                              if literals and all(one in str(error) for one in literals):
+                                  if not available():
+                                      required.append(backend)
+                          if required:
+                              result["required_backends"] = required
                   error = error.__cause__ or error.__context__
               result["causes"] = causes
           pathlib.Path("backend/var/cluster-evidence/runtime-startup.json").write_text(
