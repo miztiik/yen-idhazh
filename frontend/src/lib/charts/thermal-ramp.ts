@@ -9,7 +9,13 @@ const PALETTE = [
 export const THERMAL_STOPS = PALETTE.map((token, index) => ({
 	share: index / (PALETTE.length - 1), paint: `var(${token})`
 }));
-export const THERMAL_STRIP = `linear-gradient(to right, ${THERMAL_STOPS.map(({ share, paint }) => `${paint} ${100 * share}%`).join(', ')})`;
+
+function strip(direction: 'to right' | 'to left'): string {
+	return `linear-gradient(${direction}, ${THERMAL_STOPS.map(({ share, paint }) => `${paint} ${100 * share}%`).join(', ')})`;
+}
+
+export const THERMAL_STRIP = strip('to right');
+export const REVERSED_THERMAL_STRIP = strip('to left');
 
 export function thermalPaint(share: number): string {
 	if (!Number.isFinite(share)) throw new RangeError('A thermal color needs a finite share.');

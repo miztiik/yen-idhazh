@@ -73,7 +73,7 @@ EXPECTED_NAMES: Final = {
     "model": (
         "modelThroughputQuery", "itemCostQuery", "callEndingQuery", "faithfulnessQuery",
         "scoreCostQuery",
-        "summaryLengthQuery", "storyGroupingQuery",
+        "summaryLengthQuery", "summaryInputQuery", "articleInputCutsQuery", "storyGroupingQuery",
         "selectionRunsQuery", "selectedTopStoriesQuery",
     ),
     "machine": (
@@ -137,6 +137,11 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     "writeCostQuery": ("date", "item_ended_at", "source_words", "summarize_ms"),
     "scoreCostQuery": ("date", "scored_at", "summary_words", "score_ms"),
     "summaryLengthQuery": ("date", "run_id", "model_id", "summary_words", "compression"),
+    "summaryInputQuery": ("date", "source_words", "summary_words"),
+    "articleInputCutsQuery": (
+        "date", "source_id", "url_key", "source_words_before_cap", "source_words",
+        "summary_words", "stage", "outcome", "code",
+    ),
     "storyGroupingQuery": (
         "date", "items_published", "items_grouping_eligible", "items_folded", "groups_with_folds",
         "largest_group_size", "algorithm", "algorithm_version", "grouping_config_sha256",

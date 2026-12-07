@@ -55,6 +55,9 @@ class ConsoleColors(Model):
     chart_run_failed: Color = "#cd4b59"
     chart_run_share: Color = "#193b66"
     chart_run_warning: Color = "#c48349"
+    chart_input_cut_feeds: tuple[Color, Color, Color, Color, Color] = (
+        "#258eb4", "#086bd1", "#9f1853", "#c48349", "#cd4b59",
+    )
     chart_parked_wait: Color = "#a64f2a"
     chart_hardware_read: Color = "#23804a"
     chart_hardware_written: Color = "#9f1853"
@@ -100,6 +103,8 @@ class ConsoleColors(Model):
     def distinct_categories(self) -> Self:
         if len(set(self.categorical)) != len(self.categorical):
             raise ValueError("categorical must contain eight distinct colors")
+        if len(set(self.chart_input_cut_feeds)) != len(self.chart_input_cut_feeds):
+            raise ValueError("chart_input_cut_feeds must contain five distinct colors")
         return self
 
 
@@ -219,18 +224,36 @@ class ConsoleValueType(ConsolePageType):
     size_rem: Size = 1.75
 
 
+class ConsoleChartTitleType(ConsoleType):
+    size_rem: Size = 1.55
+    leading_rem: Leading = 1.8
+    weight: Weight = 700
+    tracking_em: Tracking = -0.02
+
+
+class ConsoleChartDescriptionType(ConsoleType):
+    size_rem: Size = 1
+    leading_rem: Leading = 1.5
+
+
 class ConsoleTypography(Model):
-    """Existing font choices and six bounded type roles."""
+    """Bounded type roles for the console and its chart headings."""
 
     ui_face: ConsoleFontFace = "inter"
     heading_face: ConsoleFontFace = "inter"
     data_face: ConsoleFontFace = "inter"
+    chart_title_face: ConsoleFontFace = "system-serif"
+    chart_description_face: ConsoleFontFace = "system-sans"
     small: ConsoleSmallType = Field(default_factory=ConsoleSmallType)
     body: ConsoleType = Field(default_factory=ConsoleType)
     control: ConsoleControlType = Field(default_factory=ConsoleControlType)
     panel_title: ConsolePanelType = Field(default_factory=ConsolePanelType)
     page_title: ConsolePageType = Field(default_factory=ConsolePageType)
     value: ConsoleValueType = Field(default_factory=ConsoleValueType)
+    chart_title: ConsoleChartTitleType = Field(default_factory=ConsoleChartTitleType)
+    chart_description: ConsoleChartDescriptionType = Field(
+        default_factory=ConsoleChartDescriptionType,
+    )
 
 
 class ConsoleLayout(Model):

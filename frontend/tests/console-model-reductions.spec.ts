@@ -3,8 +3,12 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { callEnding } from '../src/lib/console/model/call-ending';
-import { faithfulness } from './support/number-format';
+import { faithfulness, numberFormat } from './support/number-format';
 import { summaryLength } from '../src/lib/console/model/summary-length';
+import { summaryInputDays } from '../src/lib/console/model/summary-input-days';
+import { articleInputCuts } from '../src/lib/console/model/article-input-cuts';
+import { inputTimelines } from '../src/lib/console/model/summary-input-chart';
+import { frame } from '../src/lib/charts/frame';
 import { modelThroughput } from '../src/lib/console/model/model-throughput';
 import { modelRuleFor } from '../src/lib/console/model/panels';
 import { timingByWordBand } from '../src/lib/console/timing-by-word-band';
@@ -20,6 +24,63 @@ function recorded(name: string): Row[] {
 	expect(answer.state).toBe('ok');
 	return answer.rows;
 }
+
+test('input boxes preserve evaluated quartiles and signed word reduction, independently of extraction outcomes', () => {
+	const days = ['2026-12-04', '2026-12-05', '2026-12-06'];
+	const evaluate = (date: string, source_words: number, summary_words: number) => ({ date, source_words, summary_words });
+	const reading = summaryInputDays([
+		evaluate(days[0], 100, 40), evaluate(days[0], 200, 70), evaluate(days[0], 400, 200), evaluate(days[0], 600, 120),
+		evaluate(days[0], 14675, 0), evaluate(days[1], 40, 60)
+	], days);
+	expect(reading.get(days[0])).toMatchObject({ count: 4, min: 100, p25: 175, median: 300, p75: 450, max: 600 });
+	expect(reading.get(days[0])?.compression).toBeCloseTo(0.625);
+	expect(reading.get(days[1])?.compression).toBe(-0.5);
+	expect(reading.has(days[2])).toBe(false);
+});
+
+test('ranked cut history keeps distinct articles, observed caps, and true zero separate from missing', () => {
+	const days = ['2026-12-04', '2026-12-05', '2026-12-06'];
+	const row = (date: string, source_id: string, url_key: string, source_words_before_cap: number | null,
+		source_words: number): Row => ({
+		date, source_id, url_key, source_words_before_cap, source_words,
+		stage: 'summarize', outcome: 'failed', code: 'context_exceeded', summary_words: 0
+	});
+	const first = row(days[0], 'tech-policy', 'first', 32338, 14675);
+	const result = articleInputCuts([
+		first, first, row(days[0], 'latent-space', 'second', 19767, 14675),
+		row(days[0], 'latent-space', 'third', 16000, 14675),
+		row(days[1], 'latent-space', 'second', 14675, 14675),
+		row(days[1], 'tech-policy', 'historical', null, 300)
+	], days, 5, 2);
+	expect(result.feeds).toEqual([{ id: 'latent-space', count: 2 }, { id: 'tech-policy', count: 1 }]);
+	expect(result.days.get(days[0])).toMatchObject({
+		measured: 3, caps: [14675],
+		examples: [
+			{ id: 'tech-policy', before: 32338, after: 14675, removed: 17663, outcome: 'context_exceeded' },
+			{ id: 'latent-space', before: 19767, after: 14675, removed: 5092, outcome: 'context_exceeded' }
+		]
+	});
+	expect(result.days.get(days[1])).toMatchObject({ measured: 1, counts: new Map(), caps: [] });
+	expect(result.days.has(days[2])).toBe(false);
+	const inputs = summaryInputDays([{ date: days[0], source_words: 100, summary_words: 160 }], days);
+	const charts = inputTimelines(days, inputs, result.days, result.feeds.map(({ id }) => ({ id, label: id })), 14675, {
+		frame: frame(540, 220), density: 5, valueTicks: 4, number_format: numberFormat
+	});
+	expect(charts.words?.axis.scale(14675)).toBeLessThan(charts.words!.axis.scale(100));
+	expect(charts.words?.axis.ticks.map(({ value }) => value)).toContain(10000);
+	expect(charts.compression?.axis.domain[0]).toBeCloseTo(-60);
+	expect(charts.words?.columns).toEqual(charts.stacked?.columns);
+	expect(charts.stacked?.bars.map(({ date, label, value }) => [date, label, value])).toEqual([
+		[days[0], 'latent-space', 2], [days[0], 'tech-policy', 1], [days[1], 'No ranked cuts', 0]
+	]);
+	expect(charts.stacked?.bars[0].y).toBeGreaterThan(charts.stacked!.bars[1].y);
+	const tied = articleInputCuts([first, row(days[0], 'latent-space', 'tied', 19767, 14675)], days, 5, 2);
+	const tieChart = inputTimelines(days, inputs, tied.days, tied.feeds.map(({ id }) => ({ id, label: id })), 14675, {
+		frame: frame(540, 220), density: 5, valueTicks: 4, number_format: numberFormat
+	});
+	expect(tied.feeds.map(({ id }) => id)).toEqual(['latent-space', 'tech-policy']);
+	expect(tieChart.stacked?.bars[0].y).toBeGreaterThan(tieChart.stacked!.bars[1].y);
+});
 
 test('sparse rules retain every dated fact without moving a boundary onto another measured day', () => {
 	const full = completeModelRule({ changes: [

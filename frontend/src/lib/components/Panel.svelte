@@ -13,6 +13,8 @@
 		heading = 'h2',
 		verdict = false,
 		actions = null,
+		chartHeading = false,
+		titleHelp = null,
 		children
 	}: {
 		title: string;
@@ -37,9 +39,19 @@
 		verdict?: boolean;
 		/** Optional controls that act on the panel as a whole. */
 		actions?: Snippet | null;
+		/** The shared chart title and description typography. */
+		chartHeading?: boolean;
+		titleHelp?: Snippet | null;
 		children: Snippet;
 	} = $props();
 </script>
+
+{#snippet headingText()}
+	<svelte:element this={heading} class="panel-title" class:has-glyph={glyph !== null}>
+		{#if glyph}{@render glyph()}{/if}
+		{title}
+	</svelte:element>
+{/snippet}
 
 <section
 	class="panel-block"
@@ -47,15 +59,17 @@
 	data-console-panel={title}
 	data-console-panel-id={id ?? undefined}
 	data-tone={tone}
+	data-chart-heading={chartHeading ? '' : undefined}
 	data-panel-verdict={verdict ? 'route' : undefined}
 	data-panel-question={verdict ? 'is it working' : undefined}
 	class:wide
 >
 	<header class="panel-head">
-		<svelte:element this={heading} class="panel-title" class:has-glyph={glyph !== null}>
-			{#if glyph}{@render glyph()}{/if}
-			{title}
-		</svelte:element>
+		{#if titleHelp}
+			<div class="panel-title-row">{@render headingText()}{@render titleHelp()}</div>
+		{:else}
+			{@render headingText()}
+		{/if}
 		{#if actions}
 			<div class="panel-actions">
 				{@render actions()}
@@ -105,12 +119,28 @@
 
 	.panel-title.has-glyph :global(svg) { color: var(--color-accent); }
 
+	.panel-title-row { display: flex; gap: var(--console-control-gap); align-items: center; }
+	[data-chart-heading] .panel-title {
+		font-family: var(--console-chart-title-face, var(--font-display));
+		font-size: var(--console-chart-title-size);
+		line-height: var(--console-chart-title-leading);
+		font-weight: var(--console-chart-title-weight);
+		letter-spacing: var(--console-chart-title-tracking);
+		text-wrap: balance;
+	}
+
 	.panel-note {
 		margin: 0;
 		font-size: var(--console-small-size);
 		line-height: var(--console-small-leading);
 		color: var(--color-text-secondary);
 		grid-column: 1 / -1;
+	}
+
+	[data-chart-heading] .panel-note {
+		font-family: var(--console-chart-description-face);
+		font-size: var(--console-chart-description-size);
+		line-height: var(--console-chart-description-leading);
 	}
 
 	.panel-actions {

@@ -135,6 +135,7 @@ async function consoleColors(style, mode, theme, choice) {
 		}
 	}
 	palette.forEach((value, index) => { values[`chart-${index + 1}`] = value; });
+	colors.chart_input_cut_feeds.forEach((value, index) => { values[`chart-input-cut-feed-${index + 1}`] = value; });
 	if (!theme.gradient_enabled) {
 		values['gradient-wordmark'] = `linear-gradient(${colors.accent}, ${colors.accent})`;
 	}
@@ -160,12 +161,14 @@ export async function renderFrameCss(raw = {}) {
 	const base = motion.enabled ? (motion.duration_base_ms ?? DEFAULTS.duration_base_ms) : 0;
 	/** @param {ConsoleFontFace} name */
 	const face = (name) => name === 'inter' && !theme.display_face_enabled ? SANS : FACES[name];
-	const { ui_face, heading_face, data_face, ...typeRoles } = style.typography;
+	const { ui_face, heading_face, data_face, chart_title_face, chart_description_face, ...typeRoles } = style.typography;
 	/** @type {CssTokens} */
 	const tokens = {
 		'font-reading': face(ui_face),
 		'font-display': face(heading_face),
 		'font-data': face(data_face),
+		'console-chart-title-face': face(chart_title_face),
+		'console-chart-description-face': face(chart_description_face),
 		'console-code-face': MONO
 	};
 	for (const [name, type] of Object.entries(typeRoles)) {

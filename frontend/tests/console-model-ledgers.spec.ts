@@ -8,7 +8,7 @@ import { buildLedger, buildRows, serveToPage } from './support/ledger-lifecycle'
 import { LIVE_INDEX_STAMP, type LiveIndex } from '../src/lib/data/live-index';
 
 const panelIds = ['model-cards', 'model-throughput', 'item-cost', 'call-ending', 'faithfulness',
-	'score-cost', 'summary-length', 'merged-stories', 'top-stories-coverage', 'top-stories-reasons', 'top-stories-cuts'];
+	'score-cost', 'summary-length', 'summary-input', 'merged-stories', 'top-stories-coverage', 'top-stories-reasons', 'top-stories-cuts'];
 const publishedWindowPanels = ['merged-stories', 'top-stories-coverage', 'top-stories-reasons', 'top-stories-cuts'];
 const nativePanels = panelIds.filter((id) => !['model-cards', ...publishedWindowPanels].includes(id));
 
@@ -41,6 +41,18 @@ test('the integrated Summaries route reads the native record and keeps all panel
 		'the faithfulness axis carries the percent sign its series declares').toHaveCount(1);
 	await expect(page.locator('[data-console-panel-id="faithfulness"] [data-model-match-note]'))
 		.toHaveText('For a flagged summary: Automated check found a possible mismatch. Read the original.');
+	const input = page.locator('#summary-input');
+	const inputWords = input.locator('[data-chart-name="summary-input-words"]');
+	await expect(inputWords.locator('[data-input-box]')).not.toHaveCount(0);
+	const measured = await inputWords.locator('[data-input-box]').last().getAttribute('data-input-box');
+	await expect(input.locator('[data-compression-meter] time')).toHaveAttribute('datetime', measured!);
+	const method = input.getByRole('button', { name: 'How to read input length and compression' });
+	await method.focus();
+	await method.press('Enter');
+	await expect(method).toHaveAttribute('aria-expanded', 'true');
+	await expect(input.getByText('A cut article that produced no summary', { exact: false })).toBeVisible();
+	await method.press('Escape');
+	await expect(method).toHaveAttribute('aria-expanded', 'false');
 	await page.getByText('Daily figures', { exact: true }).click();
 	await expect(page.locator('[data-instrument="coherence"]')).not.toHaveCount(0);
 	await expect(page.locator('[data-model-cards-note]')).toContainText('Newest recorded day: 2026-08-20 UTC.');
@@ -288,8 +300,13 @@ for (const state of ['quiet', 'missing', 'unreachable'] as const) {
 		await expect(page.locator('[data-console-panels="model"]')).toHaveAttribute('data-route-state', state);
 		await expect(page.locator('[data-console-standing]')).toContainText('Native record:');
 		for (const id of nativePanels) {
-			await expect(page.locator(`[data-console-panel-id="${id}"] [data-empty-state]`))
-				.toHaveText(state === 'quiet' ? 'Nothing recorded.' : state === 'missing' ? 'Not published yet.' : 'Did not arrive.');
+			const empty = page.locator(`[data-console-panel-id="${id}"] [data-empty-state]`);
+			const notice = state === 'quiet' ? 'Nothing recorded.' : state === 'missing' ? 'Not published yet.' : 'Did not arrive.';
+			if (id === 'summary-input') {
+				await expect(empty).toHaveText(state === 'quiet'
+					? ['No evaluated input lengths recorded.', 'No measured extraction cuts recorded.']
+					: [notice, notice]);
+			} else await expect(empty).toHaveText(notice);
 			await expect(page.locator(`[data-console-panel-id="${id}"] [data-lede]`)).toHaveCount(0);
 		}
 		await expect(page.locator('#merged-stories [data-grouping-total]')).toHaveCount(0);
@@ -304,7 +321,7 @@ test('pending native doors keep the waiting frame without a settled answer', asy
 	await page.goto('/console/model/');
 	await expect(page.locator('[data-console-panels="model"]')).toHaveAttribute('data-route-state', 'loading');
 	for (const id of [...nativePanels, ...publishedWindowPanels]) {
-		await expect(page.locator(`[data-console-panel-id="${id}"] [data-reserved]`)).toHaveAttribute('data-panel-state', 'loading');
+		await expect(page.locator(`[data-console-panel-id="${id}"] [data-reserved]`).first()).toHaveAttribute('data-panel-state', 'loading');
 		await expect(page.locator(`[data-console-panel-id="${id}"] [data-lede]`)).toHaveCount(0);
 	}
 });
