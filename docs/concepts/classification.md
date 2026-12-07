@@ -10,6 +10,12 @@ page answers **what the vocabularies are** - vertical, desk, lens, event, and
 how they differ. This one is the register: **for each label an item carries,
 where the value came from and what happens to it.**
 
+The [section and tag contract](../architecture/contracts/schemas.md#one-source-of-truth-and-nothing-generated-from-it)
+is declared but not used by the live digest yet. Under that contract, a story
+without a section stays in All Stories with any tags it earned, but has no
+section pill or section count. There is no secondary section, implicit Other,
+or fallback to the carrying feed. The register below describes the live pipeline.
+
 ## A classification is a label, not a grade
 
 Everything on this page says something about the **article**. Nothing on it
