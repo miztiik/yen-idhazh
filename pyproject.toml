@@ -212,6 +212,7 @@ select = [
 python_version = "3.12"
 mypy_path = "backend"
 files = ["backend"]
+exclude = ["backend/utilities/(load_cluster_replay|score_cluster_replay|measure_cluster_replay|prepare_cluster_replay|run_cluster_replay|replay_stored_clusters|replay_story_clusters|own_replay_analysis)\\.py$"]
 strict = true
 warn_unreachable = true
 enable_error_code = ["redundant-expr", "truthy-bool", "ignore-without-code"]

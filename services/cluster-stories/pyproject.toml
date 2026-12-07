@@ -11,14 +11,23 @@ dependencies = ["idhazh", "local-api-host", "text-encoder", "pydantic>=2.12,<3"]
 
 [project.optional-dependencies]
 replay = ["text-encoder[replay]"]
+representations = ["text-analysis"]
+gemma = ["text-encoder[gemma]"]
 
 [dependency-groups]
 dev = ["pytest>=8.3,<10", "pytest-socket>=0.7,<1", "ruff>=0.9,<1", "mypy>=1.14,<2"]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.uv.sources]
 idhazh = { path = "../..", editable = true }
 local-api-host = { path = "../local_api_host" }
 text-encoder = { path = "../text-encoder", editable = true }
+text-analysis = { path = "../text_analysis/spacy" }
+torch = { index = "pytorch-cpu" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cluster_stories"]
@@ -34,7 +43,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-mypy_path = ["src", "../../backend", "../local_api_host/src", "../text-encoder/src"]
+mypy_path = ["src", "../../backend", "../local_api_host/src", "../text-encoder/src", "../text_analysis/spacy/src"]
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
@@ -42,6 +51,11 @@ module = ["psutil", "psutil.*", "onnxruntime", "onnxruntime.*", "sentence_transf
 ignore_missing_imports = true
 follow_imports = "skip"
 
+[[tool.mypy.overrides]]
+module = ["text_analysis", "text_analysis.*"]
+follow_imports = "silent"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["../../backend"]
 addopts = "-q --import-mode=importlib --disable-socket --allow-hosts=127.0.0.1,::1 --allow-unix-socket"

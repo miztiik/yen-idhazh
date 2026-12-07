@@ -54,6 +54,12 @@ from cluster_stories.declare_contracts import (
     Refusal,
     Settings,
 )
+from cluster_stories.declare_representation_contracts import (
+    RepresentationAccounting,
+    RepresentationCounts,
+    RepresentationFailure,
+    SentenceFailureCode,
+)
 from cluster_stories.emit_events import emit_event
 from cluster_stories.execute_operation import execute_operation
 
@@ -75,9 +81,15 @@ def create_app(
     operation = create_root_operation()
     router = APIRouter()
 
-    async def refuse(request: Request, code: ErrorCode, status: int) -> Response:
+    async def refuse(
+        request: Request,
+        code: ErrorCode,
+        status: int,
+        sentence_failure: SentenceFailureCode | None = None,
+    ) -> Response:
         emit_event(
-            observe_request_operation(request) or operation, EventData(phase="refused", code=code)
+            observe_request_operation(request) or operation,
+            EventData(phase="refused", code=code, sentence_failure=sentence_failure),
         )
         return Response(
             Refusal(code=code).model_dump_json(),
@@ -156,6 +168,7 @@ def create_app(
             ):
                 return await refuse(request, "WORK_LIMIT", 422)
             try:
+                representation: list[RepresentationAccounting] = []
                 child_client = EncoderClient(
                     encoder.lease,
                     encoder.settings,
@@ -164,7 +177,13 @@ def create_app(
                 )
                 work = asyncio.create_task(
                     asyncio.to_thread(
-                        execute_operation, parsed, recipe, identity, settings, child_client
+                        execute_operation,
+                        parsed,
+                        recipe,
+                        identity,
+                        settings,
+                        child_client,
+                        observe_representation=representation.append,
                     )
                 )
                 try:
@@ -175,6 +194,14 @@ def create_app(
             except (EncoderOwnershipError, httpx.HTTPError, TimeoutError):
                 failed = True
                 return await refuse(request, "ENCODER_FAILED", 503)
+            except RepresentationFailure as error:
+                failed = error.code == "ANALYSIS_FAILED"
+                return await refuse(
+                    request,
+                    "ENCODER_FAILED" if failed else "INVALID_REQUEST",
+                    503 if failed else 422,
+                    sentence_failure=error.code,
+                )
             except ValueError:
                 return await refuse(request, "INVALID_REQUEST", 422)
             encoded = result.model_dump_json()
@@ -187,6 +214,9 @@ def create_app(
                     articles=len(parsed.articles),
                     skips=len(result.skips),
                     elapsed_ms=(time.monotonic() - observe_request_started_at(request)) * 1000,
+                    representation=RepresentationCounts.model_validate(
+                        representation[0].model_dump(exclude={"work"})
+                    ),
                 ),
             )
             return Response(encoded, media_type="application/json")

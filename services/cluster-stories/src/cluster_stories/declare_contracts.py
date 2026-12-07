@@ -15,6 +15,12 @@ from local_api_host.propagate_trace_context import OperationMetadata
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from text_encoder.declare_contracts import EncoderIdentity
 
+from cluster_stories.declare_representation_contracts import (
+    Representation,
+    RepresentationCounts,
+    SentenceFailureCode,
+    SentenceSettings,
+)
 from cluster_stories.declare_uuid_contracts import CandidateClusterIds, ResolveClusterIdsRequest
 
 # These exact routes identify the wire family, independently of a recipe or release.
@@ -45,9 +51,10 @@ class DrawSettings(DrawConfig):
 
 
 class Recipe(Contract):
-    version: Literal["2026-12-06"]
-    changelog: tuple[Change, ...] = Field(min_length=1, max_length=5)
-    representation: Literal["headline-summary"]
+    version: Literal["2026-12-06", "2026-12-07"]
+    changelog: tuple["RecipeChange", ...] = Field(min_length=1, max_length=5)
+    representation: Representation
+    sentences: SentenceSettings = Field(default_factory=SentenceSettings)
     vector_format: Literal["float"]
     encoder_preset_file: str = Field(pattern=r"^config/text-encoder/presets/[a-z0-9-]+\.json$")
     policy: Policy
@@ -60,9 +67,18 @@ class Recipe(Contract):
 
     @model_validator(mode="after")
     def bound_inactivity(self) -> Self:
+        if self.version == "2026-12-06" and (
+            self.representation != "headline-summary" or self.sentences != SentenceSettings()
+        ):
+            raise ValueError("Sentence recipe changes require the current dated version")
         if self.inactivity_hours > self.window_hours:
             raise ValueError("Inactivity must not exceed the article window")
         return self
+
+
+class RecipeChange(Contract):
+    version: Literal["2026-12-06", "2026-12-07"]
+    change: str = Field(min_length=1)
 
 
 class Settings(Contract):
@@ -277,6 +293,8 @@ class EventData(Contract):
     articles: int | None = Field(default=None, ge=0)
     skips: int | None = Field(default=None, ge=0)
     elapsed_ms: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    representation: RepresentationCounts | None = None
+    sentence_failure: SentenceFailureCode | None = None
 
 
 class ClusterEvent(Contract):

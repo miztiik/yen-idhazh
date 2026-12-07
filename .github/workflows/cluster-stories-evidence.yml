@@ -1,0 +1,129 @@
+name: Cluster stories evidence
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'services/cluster-stories/**'
+      - 'services/text-encoder/**'
+      - 'backend/utilities/*cluster*replay*.py'
+      - 'backend/utilities/replay_stored_clusters.py'
+      - 'backend/utilities/replay_story_clusters.py'
+      - 'backend/idhazh/contracts/story_cluster_replay.py'
+      - 'backend/idhazh/telemetry/machine_api.py'
+      - 'config/cluster-stories/**'
+      - '.github/workflows/cluster-stories-evidence.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cluster-stories-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      PYTHONPATH: ${{ github.workspace }}/backend
+      TOKENIZERS_PARALLELISM: 'false'
+      HF_HUB_DISABLE_PROGRESS_BARS: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v7
+      - uses: ./.github/actions/machine-apis
+        with:
+          pipeline: cluster-stories-evidence
+
+      - name: Verify the independent frozen environment
+        working-directory: services/cluster-stories
+        run: |
+          uv lock
+          git diff --exit-code -- uv.lock
+          uv sync --frozen --extra replay --extra gemma --extra representations
+          uv run --frozen --extra replay --extra gemma --extra representations pytest tests/test_representations.py tests/test_replay.py
+
+      - name: Retain the independently resolved lock
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cluster-stories-runtime-lock
+          path: services/cluster-stories/uv.lock
+          retention-days: 7
+
+      - name: Prepare the body-free blinded packet
+        run: |
+          services/cluster-stories/.venv/bin/python -m utilities.replay_story_clusters packet \
+            --output backend/var/cluster-evidence
+
+      - name: Prepare only the pinned contender assets
+        continue-on-error: true
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          services/cluster-stories/.venv/bin/python - <<'PY'
+          import json, pathlib, subprocess, sys
+          assets = pathlib.Path("backend/var/cluster-evidence-assets")
+          result = subprocess.run([
+              sys.executable, "services/text-encoder/scripts/prepare_artifacts.py",
+              "--preset", "config/text-encoder/presets/embeddinggemma-2.json",
+              "--assets", str(assets),
+          ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+          if result.returncode:
+              pathlib.Path("backend/var/cluster-evidence/assets-blocker.json").write_text(
+                  json.dumps({"status": "failed", "stage": "pinned-contender-assets",
+                              "qualified": False}), encoding="utf-8")
+          raise SystemExit(result.returncode)
+          PY
+
+      - name: Prepare the configured sentence-analysis model
+        continue-on-error: true
+        run: |
+          services/cluster-stories/.venv/bin/python - <<'PY'
+          import json, os, pathlib, subprocess, sys
+          from cluster_stories.declare_contracts import Recipe
+          from text_analysis.load_service_settings import load_service_settings
+          recipe = Recipe.model_validate_json(pathlib.Path(
+              "config/cluster-stories/presets/replay-sentences.json").read_bytes())
+          language = recipe.sentences.analysis.language
+          settings = load_service_settings(pathlib.Path("."))
+          profile = settings.languages.select(language).default_profile
+          env = {**os.environ, "TEXT_ANALYSIS_LANGUAGE": language,
+                 "TEXT_ANALYSIS_PROFILE": profile}
+          result = subprocess.run([
+              sys.executable, "services/text_analysis/spacy/scripts/prepare-selected-model.py",
+          ], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+          if result.returncode:
+              pathlib.Path("backend/var/cluster-evidence/analysis-blocker.json").write_text(
+                  json.dumps({"status": "failed", "stage": "configured-sentence-model",
+                              "qualified": False}), encoding="utf-8")
+          raise SystemExit(result.returncode)
+          PY
+
+      - name: Compare real services without publication
+        run: |
+          DATE="$(date -u +%F)"
+          export IDHAZH_MACHINE_ACCOUNTING_DAY="$DATE"
+          PY="$GITHUB_WORKSPACE/services/cluster-stories/.venv/bin/python"
+          "$PY" backend/utilities/machine_task.py --run-id "$DATE-$GITHUB_RUN_ID" -- \
+            "$PY" -m utilities.replay_story_clusters compare \
+              --output backend/var/cluster-evidence \
+              --assets backend/var/cluster-evidence-assets \
+              --run-id "$DATE-$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
+
+      - name: Retain only body-free evidence and original private receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cluster-stories-evidence
+          path: backend/var/cluster-evidence/
+          if-no-files-found: warn
+          retention-days: 7

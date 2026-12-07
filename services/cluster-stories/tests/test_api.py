@@ -273,7 +273,11 @@ def test_native_refusals_trace_and_body_free_events(
             for record in caplog.records
             if record.name == "cluster_stories.events"
         ]
-        assert any(one.data.phase == "completed" for one in events)
+        completed = [one.data for one in events if one.data.phase == "completed"]
+        assert len(completed) == 1
+        assert completed[0].representation is not None
+        assert completed[0].representation.completed_articles == len(request().articles)
+        assert completed[0].representation.required_texts == len(request().articles) * 2
         assert events[-1].data.phase == "stopped"
         assert all(
             "world-0" not in one.model_dump_json() and "a" * 64 not in one.model_dump_json()

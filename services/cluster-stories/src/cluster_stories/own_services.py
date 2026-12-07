@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 import httpx
+from local_api_host.propagate_trace_context import OperationMetadata, write_trace_context
 from text_encoder.declare_contracts import HEALTH_PATH as ENCODER_HEALTH_PATH
 from text_encoder.declare_contracts import Health as EncoderHealth
 from text_encoder.own_encoder import (
@@ -52,6 +53,7 @@ class ClusterOwnershipError(RuntimeError):
 class ClusterClient:
     def __init__(self, lease: str, settings: Settings, expected: RecipeIdentity) -> None:
         self.lease, self.settings, self.expected = lease, settings, expected
+        self.operation: OperationMetadata | None = None
         listener = settings.host.listener
         host = f"[{listener.host}]" if listener.host == "::1" else listener.host
         self.base_url = f"http://{host}:{listener.port}"
@@ -67,7 +69,10 @@ class ClusterClient:
             asyncio.timeout(timeout_ms / 1000),
             httpx.AsyncClient(
                 base_url=self.base_url,
-                headers={LEASE_HEADER: self.lease},
+                headers={
+                    LEASE_HEADER: self.lease,
+                    **(write_trace_context(self.operation) if self.operation is not None else {}),
+                },
                 timeout=timeout_ms / 1000,
                 follow_redirects=False,
                 trust_env=False,

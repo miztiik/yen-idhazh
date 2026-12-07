@@ -1,0 +1,25 @@
+{
+  "version": "2026-12-07",
+  "changelog": [{"version": "2026-12-07", "change": "Freeze bounded body-free recipe comparison inputs without release."}],
+  "source_commit": "adada093bf31d3e30b48f20208a616f239ffa0ca",
+  "days": [
+    {"day": "2026-12-03", "sha256": "ef35a7514a08b730199c502bba0ab7104f2f821971a3f2bd32b8437fc63be338"},
+    {"day": "2026-12-04", "sha256": "66e7fbc9645761f899d2273491fbf1414bb78eb85370479824f3fac043472e59"},
+    {"day": "2026-12-05", "sha256": "5768363be8c22a11e6407cdd645d69a7cdf65a3291343c3ce1b391bb2bb9ec53"}
+  ],
+  "cluster_settings_file": "config/cluster-stories/settings.json",
+  "sentence_recipe_file": "config/cluster-stories/presets/replay-sentences.json",
+  "sentence_arms": ["plain-lead", "event-sentence", "sentence-mean", "distinctive-sentence-mean"],
+  "encoder_presets": ["config/text-encoder/presets/minilm-replay.json", "config/text-encoder/presets/embeddinggemma-2.json"],
+  "control_assets": "frontend/static/assist/models/all-minilm-l6-v2-quantized/2026-08-22",
+  "max_digest_bytes": 4194304,
+  "source_timeout_seconds": 120,
+  "max_event_bytes": 65536,
+  "max_labels_bytes": 4194304,
+  "request_timeout_ms": 1800000,
+  "max_work_texts": 32768,
+  "repetitions": 2,
+  "blinded_seed": 20261207,
+  "precision_target": 0.95,
+  "recall_target": 0.8
+}

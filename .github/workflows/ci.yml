@@ -201,12 +201,12 @@ jobs:
       - name: Verify the frozen cluster environment
         run: |
           uv lock --locked
-          uv sync --frozen --extra replay
+          uv sync --frozen --extra replay --extra representations
       - name: Check the guarded policy and real owned services
         run: |
-          uv run --frozen --extra replay ruff check src tests
-          uv run --frozen --extra replay mypy src
-          uv run --frozen --extra replay pytest tests/test_api.py tests/test_cluster_window.py tests/test_uuid_lifecycle.py
+          uv run --frozen --extra replay --extra representations ruff check src tests
+          uv run --frozen --extra replay --extra representations mypy src ../../backend/utilities/load_cluster_replay.py ../../backend/utilities/score_cluster_replay.py ../../backend/utilities/measure_cluster_replay.py ../../backend/utilities/prepare_cluster_replay.py ../../backend/utilities/run_cluster_replay.py ../../backend/utilities/replay_stored_clusters.py ../../backend/utilities/replay_story_clusters.py ../../backend/utilities/own_replay_analysis.py
+          uv run --frozen --extra replay --extra representations pytest tests/test_api.py tests/test_cluster_window.py tests/test_uuid_lifecycle.py tests/test_representations.py tests/test_replay.py
 
   site:
     needs: scope

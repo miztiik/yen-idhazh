@@ -124,6 +124,13 @@ class ProfileIdentity(Model):
     task_name: TaskName
 
 
+class ProcessTarget(Model):
+    """Pin an already-owned live worker, rather than discovering a process."""
+
+    pid: int = Field(gt=0)
+    start_ticks: int = Field(ge=0)
+
+
 class _Started(_Projection):
     status: Literal["started"]
     handle: UUID
@@ -230,18 +237,23 @@ class MachineApi:
             raise MachineApiError("machine response exceeded its byte bound")
         return data
 
-    def _opening(self, identity: ProfileIdentity) -> dict[str, object]:
-        pid = os.getpid()
+    def _opening(
+        self, identity: ProfileIdentity, target: ProcessTarget | None = None,
+    ) -> dict[str, object]:
+        pid = os.getpid() if target is None else target.pid
         ticks = process_start_ticks(pid)
-        if ticks is None:
+        if ticks is None or (target is not None and ticks != target.start_ticks):
             raise MachineApiError("task process pin unavailable")
         return {
             "identity": identity.model_dump(mode="json"),
             "target": {"pid": pid, "start_ticks": str(ticks)},
         }
 
-    def start(self, identity: ProfileIdentity) -> UUID:
-        return _Started.model_validate_json(self._post(_START, self._opening(identity))).handle
+    def start(
+        self, identity: ProfileIdentity, target: ProcessTarget | None = None,
+    ) -> UUID:
+        opening = self._opening(identity, target)
+        return _Started.model_validate_json(self._post(_START, opening)).handle
 
     def start_item_window(
         self, identity: ProfileIdentity, *, heartbeat_seconds: int, server: ModelServerPin | None,

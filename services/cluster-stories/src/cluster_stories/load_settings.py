@@ -25,7 +25,12 @@ def load_recipe(root: Path, settings: Settings) -> Recipe:
 
 
 def identify_recipe(root: Path, recipe: Recipe) -> RecipeIdentity:
+    content = (
+        recipe.model_dump_json(exclude={"sentences"})
+        if recipe.version == "2026-12-06"
+        else recipe.model_dump_json()
+    )
     return RecipeIdentity(
-        recipe_sha256=hashlib.sha256(recipe.model_dump_json().encode()).hexdigest(),
+        recipe_sha256=hashlib.sha256(content.encode()).hexdigest(),
         encoder=identify_encoder(load_preset(resolve_config(root, recipe.encoder_preset_file))),
     )
