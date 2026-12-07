@@ -38,7 +38,7 @@ export type CiAnswer = {
 // Native packages share configuration, contracts, and recorded inputs.
 const BUN_TEST_INPUTS = [
 	/^(?:packages|config|tests\/fixtures|backend\/idhazh\/contracts)\//,
-	/^services\/(?:data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|serve-pipeline-apis|summary-generator|top-stories)\//,
+	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|serve-pipeline-apis|summary-generator|top-stories)\//,
 	/^tools\/(?:council-caller|summary-generator-caller)\//,
 	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|feed-ingest-plan-test|llm-council|yen-ai-pipeline)\.yml$)/,
 	/^(?:full-ci-run|unresolved-change-base)$/
@@ -148,7 +148,7 @@ export function selectPaths(paths: readonly string[]): Selection {
 		} else if (/^frontend\//.test(path)) {
 			selected = [...FRONTEND_GROUPS];
 			reason = 'shared or unmapped frontend input';
-		} else if (/^services\/(?:serve-pipeline-apis|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|top-stories)\//.test(path)
+		} else if (/^services\/(?:content-similarity-judge|serve-pipeline-apis|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|top-stories)\//.test(path)
 			|| /^tools\/council-caller\//.test(path)
 			|| path === 'config/council-worker-routing.json'
 			|| path === '.github/workflows/llm-council.yml'
@@ -160,7 +160,7 @@ export function selectPaths(paths: readonly string[]): Selection {
 			|| path === '.github/workflows/feed-ingest-plan-test.yml') {
 			selected = ['backend'];
 			fullBackend = true;
-			reason = 'pipeline APIs; CI checks composition, planner, fingerprints, probes, model-guardrails and top-stories, plus corpus harvesting and Council handoffs';
+			reason = 'pipeline APIs; CI checks composition, planner, fingerprints, probes, model-guardrails and top-stories, plus corpus harvesting and Council handoffs for both prepared judges';
 		} else if (Object.hasOwn(MODULE_TESTS, path.match(/^backend\/idhazh\/([^/]+)\.py$/)?.[1] ?? '')) {
 			const module = path.split('/').at(-1)!.replace(/\.py$/, '');
 			for (const name of MODULE_TESTS[module]) backendFiles.add(name);

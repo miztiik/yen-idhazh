@@ -18,6 +18,7 @@ test('pipeline APIs select the native gate and all named module dependants', () 
 		'services/top-stories/src/serve-top-stories-api.ts',
 		'services/harvest-corpus/src/serve-corpus-api.ts',
 		'services/model-guardrails/scripts/serve-guardrails-api.ts',
+		'services/content-similarity-judge/src/score-prepared-pairs.ts',
 		'tools/council-caller/src/run-council-shard.ts', 'config/council-worker-routing.json',
 		'.github/workflows/llm-council.yml',
 		'config/hono-server.json', 'config/top-stories.json', 'config/model-guardrails-canaries.json',

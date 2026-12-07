@@ -1,7 +1,9 @@
 /** Which native module and process does one owned listener actually serve? */
 import { z } from "zod";
 
-export const ApiGroupSchema = z.enum(["planning", "machine", "delivery", "assembly", "guardrails", "corpus"]);
+export const ApiGroupSchema = z.enum([
+  "planning", "machine", "delivery", "assembly", "guardrails", "corpus", "similarity-judge",
+]);
 export type ApiGroup = z.infer<typeof ApiGroupSchema>;
 export const ApiReadySchema = z.strictObject({
   event: z.literal("typescript_api_ready"),
@@ -14,9 +16,10 @@ export const ApiReadySchema = z.strictObject({
 }).refine(value => value.modules[0] === value.group, {
   path: ["modules"], message: "Readiness must identify only the selected native module",
 }).meta({
-  version: "2026-12-06",
+  version: "2026-12-07",
   readCompatibility: "current_only; private readiness identifies one native server module",
   changelog: [
+    { version: "2026-12-07", change: "Admit the independently owned similarity judge listener." },
     { version: "2026-12-06", change: "Admit the independently owned corpus harvester listener." },
     { version: "2026-11-07", change: "Identify independently owned native API servers." },
   ],

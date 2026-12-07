@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-07
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -299,6 +299,27 @@ Table J - Corpus operations
 
 Exact paths, 405 method refusals, one-work-request admission and
 the dedicated bounds are described in [harvest-corpus-api.md](harvest-corpus-api.md).
+
+## Current Content Similarity family
+
+The `similarity-judge` listener serves only the Council operation in
+`services/content-similarity-judge`. It does not expose model controls or the
+standalone Guardrails operations.
+
+Table K - Prepared Content Similarity operation
+
+| ID | Method | Route | Purpose |
+| --- | --- | --- | --- |
+| K1 | POST | `/api/2026-12-06/score-prepared-similarity-shard` | Score the admitted draw slice and return its outcome, costs, and measured verdict and instrument file bytes. |
+
+The caller starts one owned child with the selected model pin, exact
+preparation digest, cell identity, output slots, and deadline. The request
+echoes the cell and digest and can only shorten the remaining time. It cannot
+choose files, pass summaries, select another model, or grant publication
+rights. The scorer reads the prepared draw and its bounded published-day
+window; the native model's template, tokenizer and completion routes remain
+separate. One admitted request is attempted once, including on an ambiguous
+reply. The collector still owns threshold review and publication.
 
 ## Upstream native-protocol exception
 

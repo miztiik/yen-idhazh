@@ -1,6 +1,6 @@
 # Serve pipeline APIs
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-07
 
 Which independently owned local servers serve planning, machine measurements,
 output delivery, assembly selection and scratch corpus harvesting?
@@ -22,7 +22,7 @@ Table A - Listener settings
 
 | Id | Field | Default and meaning |
 | --- | --- | --- |
-| A1 | `version` | `2026-12-06`; the current exhaustive listener-map contract. Previous maps without `corpus` are refused. |
+| A1 | `version` | `2026-12-07` adds the Content Similarity address. The `2026-12-06` map still serves its original groups and cannot start Content Similarity. |
 | A2 | `listeners.<group>.hostname` | `127.0.0.1`; only this loopback address and `::1` are accepted. |
 | A3 | `listeners.planning.port` | `8787`; retains the planning address. An occupied port fails startup without adopting or stopping its listener. |
 | A4 | `listeners.machine.port` | `8788`; separates machine operations from the former planning listener. |
@@ -34,6 +34,7 @@ Table A - Listener settings
 | A10 | `supervision.shutdown_timeout_ms` | The existing 10000 milliseconds; allows graceful application and worker cleanup before forced exit. |
 | A11 | `supervision.forced_exit_timeout_ms` | The existing 5000 milliseconds; bounds confirmation after killing only the spawned child. |
 | A12 | `listeners.corpus.port` | `8792`; isolates scratch-only article harvesting without enabling production calls. |
+| A13 | `listeners.similarity-judge.port` | `8793`; isolates prepared Content Similarity scoring in its own job-local process. |
 
 The native loader requires an explicit group and validates the exhaustive map
 before selecting its address. Missing or unknown groups and duplicate
@@ -86,6 +87,7 @@ Table B - Route groups
 | B4 | `assembly` | Native Top stories selection and its read-only health check only; no planner, machine or delivery handlers are mounted. |
 | B5 | `guardrails` | Native model-guardrails canary execution (`services/model-guardrails`) and its read-only health check only. |
 | B6 | `corpus` | Native [scratch-only harvesting](harvest-corpus-api.md), read-only health and generated schemas; no planner, model or Git writer. |
+| B7 | `similarity-judge` | Prepared Content Similarity scoring only (`services/content-similarity-judge`); no publishing, draw preparation, or model startup. |
 
 Each application forwards its current native JSON; it adds
 no identity aliases or response wrapper. The existing

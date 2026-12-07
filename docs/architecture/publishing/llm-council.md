@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-07
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -90,6 +90,20 @@ the inherited Machine API. The caller checks the preparation again before
 exporting the same shard bundle for the existing collector. A verified
 deadline stop may retain partial verdicts; cancellation or an ambiguous
 scoring error cannot produce a successful manifest or cause a retry.
+
+Content Similarity's worker scores only the named Python-prepared draw. It
+reads both orders and the known-answer pairs with the startup-pinned model and
+returns the existing verdict and instrument CSV files with measured receipts.
+Python still chooses the draw and calculates the thresholds. Guardrails keeps
+its existing prepared and standalone operations.
+
+The migration check runs the original and new workers on the same Python draw
+and saved native exchanges, then feeds each exact bundle to the original
+collector against a file-only Git origin. Request digests detect a change in
+rendered prompts, grammar, token choices or sampler controls. The recording
+uses the pinned build and weights and contains no request prompts. It checks
+both orders, token counts, canary feedback and threshold decisions; it does not
+measure production speed or judge quality.
 
 ## Preparation authorizes work, not selection alone
 
@@ -185,6 +199,13 @@ cancelled cell stays red even when its siblings' bytes land. Publication never
 reruns a judge. An integrity failure found after work earns 1 and publishes
 nothing; it cannot claim that no unit ran. A raised unit emits one failure
 event and files one failed council record before its exception escapes.
+
+Before starting the collector, the TypeScript caller checks for a distinct
+shard integrity receipt. A veto must match the current admitted cell, the
+original planner receipt and the exact producer event bytes. A missing shard,
+an ordinary failure, or a refusal exit without this evidence cannot trigger
+the veto. The gate runs without the optional Machine API or report reader;
+it leaves downloads intact and records `integrity-refused` for the report.
 
 Each entrypoint installs the shared text-free crash printer. Caught failures
 become diagnostic events. An uncaught crash prints exception types and code

@@ -4,7 +4,8 @@ import { z } from "zod";
 import { ApiGroupSchema } from "./declare-api-identity";
 import type { ApiGroup } from "./declare-api-identity";
 
-export const HONO_SETTINGS_VERSION = "2026-12-06";
+export const HONO_SETTINGS_VERSION = "2026-12-07";
+const PREVIOUS_HONO_SETTINGS_VERSION = "2026-12-06";
 export const ListenerAddressSchema = z.strictObject({
   hostname: z.enum(["127.0.0.1", "::1"]),
   port: z.int().positive().max(65535),
@@ -24,15 +25,26 @@ export const HonoServerSettingsSchema = z.strictObject({
 });
 export type HonoServerSettings = z.infer<typeof HonoServerSettingsSchema>;
 
-export const HonoServerConfigSchema = z.strictObject({
-  version: z.literal(HONO_SETTINGS_VERSION),
-  listeners: z.record(ApiGroupSchema, ListenerAddressSchema),
+const SharedSettings = {
   idle_timeout_seconds: HonoServerSettingsSchema.shape.idle_timeout_seconds,
   supervision: SupervisionSettingsSchema,
-}).superRefine((value, context) => {
+};
+const PreviousApiGroupSchema = ApiGroupSchema.exclude(["similarity-judge"]);
+export const HonoServerConfigSchema = z.discriminatedUnion("version", [
+  z.strictObject({
+    ...SharedSettings,
+    version: z.literal(HONO_SETTINGS_VERSION),
+    listeners: z.record(ApiGroupSchema, ListenerAddressSchema),
+  }),
+  z.strictObject({
+    ...SharedSettings,
+    version: z.literal(PREVIOUS_HONO_SETTINGS_VERSION),
+    listeners: z.record(PreviousApiGroupSchema, ListenerAddressSchema),
+  }),
+]).superRefine((value, context) => {
   const addresses = new Set<string>();
-  for (const group of ApiGroupSchema.options) {
-    const address = apiOrigin(value.listeners[group]);
+  for (const [group, listener] of Object.entries(value.listeners)) {
+    const address = apiOrigin(listener);
     if (addresses.has(address)) context.addIssue({
       code: "custom", path: ["listeners", group, "port"],
       message: "API server groups require distinct listener addresses",
@@ -41,9 +53,10 @@ export const HonoServerConfigSchema = z.strictObject({
   }
 }).meta({
   version: HONO_SETTINGS_VERSION,
-  readCompatibility: "current_only; committed listener maps replace the shared address",
+  readCompatibility: "Read the previous map for its six groups; the similarity judge requires a current map.",
   changelog: [
-    { version: HONO_SETTINGS_VERSION, change: "Add an isolated corpus harvester listener." },
+    { version: HONO_SETTINGS_VERSION, change: "Add an isolated similarity judge listener." },
+    { version: PREVIOUS_HONO_SETTINGS_VERSION, change: "Add an isolated corpus harvester listener." },
     { version: "2026-12-05", change: "Add assembly and guardrails listener groups." },
     { version: "2026-11-07", change: "Select explicit listeners for independent native API servers." },
   ],
@@ -52,8 +65,14 @@ export const HonoServerConfigSchema = z.strictObject({
 export function selectHonoSettings(input: unknown, group: ApiGroup): HonoServerSettings {
   const selected = ApiGroupSchema.parse(group);
   const config = HonoServerConfigSchema.parse(input);
+  if (selected === "similarity-judge" && config.version === PREVIOUS_HONO_SETTINGS_VERSION) {
+    throw new Error("The selected similarity judge listener is not configured");
+  }
+  const address = config.version === HONO_SETTINGS_VERSION
+    ? config.listeners[selected]
+    : config.listeners[PreviousApiGroupSchema.parse(selected)];
   return HonoServerSettingsSchema.parse({
-    ...config.listeners[selected], idle_timeout_seconds: config.idle_timeout_seconds,
+    ...address, idle_timeout_seconds: config.idle_timeout_seconds,
     supervision: config.supervision,
   });
 }
