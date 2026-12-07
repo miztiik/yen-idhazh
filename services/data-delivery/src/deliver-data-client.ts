@@ -3,17 +3,18 @@ import { randomUUID } from "node:crypto";
 import { isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { writeTraceContext } from "@idhazh/common-contracts";
+import { createChildContext, writeTraceContext } from "@idhazh/common-contracts";
 import { createServerEvidenceSchema } from "@idhazh/serve-pipeline-apis/evidence";
 import type { ServerRun } from "@idhazh/serve-pipeline-apis/evidence";
 import { readApiReadiness } from "@idhazh/serve-pipeline-apis/readiness";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { ApiReadySchema, enabledModules, PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 import { superviseApiTask } from "@idhazh/serve-pipeline-apis/supervisor";
-import { dataDeliveryFailurePolicy } from "./capture-delivery-failure";
+import { DataDeliveryChildFailure, dataDeliveryFailurePolicy, VerifiedDataDeliveryFailure } from "./capture-delivery-failure";
 import { readDataDeliveryDiagnostic } from "./create-delivery-event";
 import { GET_DATA_DELIVERY_HEALTH_PATH, PERSIST_DATA_PATH } from "./declare-api-paths";
 import {
+  assertDeliveryStartupBound,
   DataDeliveryHealthResponseSchema,
   DataDeliveryStartupFailureSchema,
   DataDeliveryStartupSchema,
@@ -21,8 +22,9 @@ import {
   PermittedPathsSchema,
   PersistDataRequestSchema,
 } from "./declare-delivery-contracts";
-import type { DeliveryFileMapping, GitDeliveryResult } from "./declare-delivery-contracts";
+import type { DeliveryFileMapping, GitDeliveryResult, VerifiedDeliveryBatch } from "./declare-delivery-contracts";
 import { loadDataDeliveryServiceConfig } from "./load-delivery-service-config";
+import { trackVerifiedDeliveryFailure } from "./track-verified-delivery-failure";
 
 const EvidenceSchema = createServerEvidenceSchema(z.never());
 const DEFAULT_SERVER_ENTRY = fileURLToPath(new URL("./serve-delivery-api.ts", import.meta.url));
@@ -33,6 +35,7 @@ export type DeliverDataOverHttpInput = {
   sourceRoot: string;
   permittedPaths: readonly string[];
   files: readonly DeliveryFileMapping[];
+  verifiedBatch?: VerifiedDeliveryBatch;
   message: string;
   run: ServerRun;
   signal?: AbortSignal;
@@ -70,7 +73,13 @@ export async function deliverDataOverHttp(input: DeliverDataOverHttpInput): Prom
     source_root: toCheckoutRelativePosix(root, input.sourceRoot),
     run: input.run,
     permitted_paths: permittedPaths,
+    ...(input.verifiedBatch === undefined ? {} : { verified_batch: input.verifiedBatch }),
   });
+  assertDeliveryStartupBound(startup, serviceConfig.max_control_bytes);
+  const requestContext = startup.verified_batch === undefined ? input.run.context : createChildContext(input.run.context);
+  const verifiedFailure = startup.verified_batch === undefined ? undefined : trackVerifiedDeliveryFailure(requestContext);
+  let failedResponseTrace: string | null = null;
+  let integrityRefused = false;
 
   return superviseApiTask({
     root,
@@ -81,7 +90,7 @@ export async function deliverDataOverHttp(input: DeliverDataOverHttpInput): Prom
     supervision: deliveryServer.supervision,
     maxControlBytes: serviceConfig.max_control_bytes,
     evidenceSchema: EvidenceSchema,
-    decodeDiagnostic: readDataDeliveryDiagnostic,
+    decodeDiagnostic: verifiedFailure?.readDiagnostic ?? readDataDeliveryDiagnostic,
     ...(input.signal === undefined ? {} : { signal: input.signal }),
     ready: async (message, pid, signal) => {
       const failed = DataDeliveryStartupFailureSchema.safeParse(message);
@@ -130,7 +139,7 @@ export async function deliverDataOverHttp(input: DeliverDataOverHttpInput): Prom
     request: async (origin, signal) => {
       const response = await fetch(new URL(PERSIST_DATA_PATH, origin), {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...writeTraceContext(input.run.context) },
+        headers: { "Content-Type": "application/json", ...writeTraceContext(requestContext) },
         body: JSON.stringify(requestBody),
         redirect: "error",
         // Push retries can take minutes; rely on supervisor cancellation and config/push-retry.json.
@@ -139,6 +148,10 @@ export async function deliverDataOverHttp(input: DeliverDataOverHttpInput): Prom
       } satisfies RequestInit & { timeout: false; signal: AbortSignal });
       if (response.status !== 200 || response.headers.get("cache-control") !== "no-store") {
         await response.body?.cancel();
+        if (verifiedFailure !== undefined && response.headers.get("cache-control") === "no-store") {
+          integrityRefused = response.status === 409;
+          if (response.status === 500) failedResponseTrace = response.headers.get("traceparent");
+        }
         throw failure.create("DATA_DELIVERY_HTTP_FAILED", `Data delivery API returned HTTP ${response.status}`);
       }
       const rawBody: unknown = await response.json();
@@ -151,5 +164,12 @@ export async function deliverDataOverHttp(input: DeliverDataOverHttpInput): Prom
       }
       return rawBody;
     },
+  }).catch((error: unknown) => {
+    // The supervisor drains the owned child's diagnostics before it returns the HTTP failure.
+    if (error instanceof DataDeliveryChildFailure && error.code === "DATA_DELIVERY_HTTP_FAILED") {
+      const code = integrityRefused ? "DATA_DELIVERY_INTEGRITY_REFUSED" : verifiedFailure?.codeForResponse(failedResponseTrace);
+      if (code !== undefined) throw new VerifiedDataDeliveryFailure(code, error);
+    }
+    throw error;
   });
 }

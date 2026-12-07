@@ -1,22 +1,17 @@
 /** Which request, startup, health, and confirmation contracts govern standardized data delivery? */
+import { Buffer } from "node:buffer";
 import { z } from "zod";
-import { DeliveryPathSchema, SafePersistDataResultSchema } from "@idhazh/data-delivery";
+import {
+  DeliveryPathSchema, DeliveryPermittedPathsSchema, permitsDeliveryTarget, SafePersistDataResultSchema,
+  VerifiedDeliveryBatchSchema,
+} from "@idhazh/data-delivery";
 import type { SafePersistDataResult } from "@idhazh/data-delivery";
 import { ApiHostStartupSchema, ApiReadySchema, PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 import { DATA_DELIVERY_API_DATE } from "./declare-api-paths";
 
-const BROAD_STATE_PREFIXES = new Set(["state", "state/raw", "state/compact"]);
+export type { VerifiedDeliveryBatch } from "@idhazh/data-delivery";
 
-export const PermittedPathsSchema = z.array(DeliveryPathSchema).min(1).superRefine((paths, ctx) => {
-  if (new Set(paths).size !== paths.length) {
-    ctx.addIssue({ code: "custom", message: "Permitted paths must be unique" });
-  }
-  for (const [index, path] of paths.entries()) {
-    if (BROAD_STATE_PREFIXES.has(path)) {
-      ctx.addIssue({ code: "custom", path: [index], message: "Broad state permissions are refused" });
-    }
-  }
-});
+export const PermittedPathsSchema = DeliveryPermittedPathsSchema.min(1);
 
 export const DeliveryFileMappingSchema = z.strictObject({
   source_path: DeliveryPathSchema,
@@ -41,14 +36,27 @@ export const DataDeliveryHealthResponseSchema = z.strictObject({
 });
 export type DataDeliveryHealthResponse = z.infer<typeof DataDeliveryHealthResponseSchema>;
 
-export const DataDeliveryStartupSchema = z.strictObject({
+export const DataDeliveryScopeSchema = z.strictObject({
+  permitted_paths: PermittedPathsSchema,
+  verified_batch: VerifiedDeliveryBatchSchema.optional(),
+}).refine(
+  scope => scope.verified_batch?.files.every(file => permitsDeliveryTarget(file.target_path, scope.permitted_paths)) ?? true,
+  { path: ["verified_batch", "files"], message: "Verified targets must stay within startup-pinned permissions" },
+);
+
+export const DataDeliveryStartupSchema = DataDeliveryScopeSchema.safeExtend({
   ...ApiHostStartupSchema.shape,
   group: z.literal("delivery"),
   nonce: z.uuid(),
   source_root: PrivatePathSchema,
-  permitted_paths: PermittedPathsSchema,
 });
 export type DataDeliveryStartup = z.infer<typeof DataDeliveryStartupSchema>;
+
+export function assertDeliveryStartupBound(startup: DataDeliveryStartup, maxControlBytes: number): void {
+  if (startup.verified_batch !== undefined && Buffer.byteLength(`${JSON.stringify(startup)}\n`) > maxControlBytes) {
+    throw new Error("Verified delivery startup exceeds the private control byte limit");
+  }
+}
 
 export const DataDeliveryStartupFailureSchema = z.strictObject({
   event: z.literal("typescript_api_startup_failed"),
