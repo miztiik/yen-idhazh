@@ -119,6 +119,36 @@ jobs:
             echo "::endgroup::"
           done
 
+  text-encoder:
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: services/text-encoder
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Verify the frozen encoder environment
+        run: |
+          uv lock --locked
+          uv sync --frozen --extra replay
+
+      - name: Check the native encoder and real owned exchange
+        run: |
+          uv run --frozen --extra replay ruff check .
+          uv run --frozen --extra replay mypy src
+          uv run --frozen --extra replay pytest tests/test_api.py
+
   site:
     needs: scope
     if: needs.scope.outputs.code == 'true'
