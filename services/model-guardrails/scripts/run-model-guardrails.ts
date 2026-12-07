@@ -16,8 +16,8 @@ import {
   JUDGE_MODEL_CANARIES_PATH,
   RUN_MODEL_CANARIES_PATH,
 } from "../src/api-paths";
-import type { JudgeCanariesResponse } from "../src/judge-canaries";
-import { assertPrivateCalibrationTask } from "../src/capture-calibration-request";
+import { JudgeCanariesResponseSchema } from "../src/declare-judge-api";
+import type { JudgeCanariesResponse } from "../src/declare-judge-api";
 import { readJudgeProgress } from "../src/declare-judge-progress";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { loadActiveModelRuntime } from "../src/load-model-runtime";
@@ -128,11 +128,6 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
   }
 
   const mode = resolveMode(process.argv);
-  const privateCapture = process.argv.includes("--private-calibration-capture");
-  if (privateCapture) {
-    if (mode !== "judge") throw new Error("Private calibration capture is only available in judge mode");
-    assertPrivateCalibrationTask();
-  }
   const taskName = mode === "judge" ? "judge-model-canaries" : "run-model-canaries";
   const pipelineName = process.env.PIPELINE_NAME
     || process.env.IDHAZH_MACHINE_PIPELINE
@@ -175,8 +170,7 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
     const nonce = randomUUID();
     const endpoint = mode === "judge" ? JUDGE_MODEL_CANARIES_PATH : RUN_MODEL_CANARIES_PATH;
     const payload = mode === "judge"
-      ? { date, run_id: runId, attempt, git_sha: gitSha, pipeline_name: pipelineName,
-          ...(privateCapture ? {} : { log_raw: false }) }
+      ? { date, run_id: runId, attempt, git_sha: gitSha, pipeline_name: pipelineName }
       : { date, run_id: runId, attempt, git_sha: gitSha, pipeline_name: pipelineName, force };
     const startup = GuardrailsStartupSchema.parse({
       group: "guardrails",
@@ -187,7 +181,6 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
       config_root: "config",
       state_root: relative(root, scratchState).replaceAll("\\", "/"),
       read_state_roots: readStateRoots,
-      ...(mode !== "judge" ? {} : { judge_diagnostics: { private_calibration_capture: privateCapture } }),
     });
     return superviseApiTask({
       root,
@@ -241,11 +234,11 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
           timeout: false,
           signal: requestSignal,
         } satisfies RequestInit & { timeout: false; signal: AbortSignal });
-        const body = await response.json() as RunCanariesResponse | JudgeCanariesResponse;
         if (response.status !== 200) {
           throw failure.create("GUARDRAILS_RUN_FAILED", `Guardrails API returned HTTP ${response.status}`);
         }
-        return body;
+        const body: unknown = await response.json();
+        return mode === "judge" ? JudgeCanariesResponseSchema.parse(body) : body as RunCanariesResponse;
       },
     });
   };
