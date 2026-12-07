@@ -8,7 +8,6 @@ from typing import Any
 import pytest
 
 from idhazh.contracts.council_invocation import (
-    Cell,
     PreparationReceipt,
     SelectedJudge,
     Selection,
@@ -128,30 +127,6 @@ def test_symlink_is_refused_without_reading_its_target(tmp_path: Path) -> None:
         work_files.checked_file(tmp_path, "link.json")
 
 
-def test_shard_declaration_cannot_overwrite_an_installed_file(tmp_path: Path) -> None:
-    selected = selection()
-    receipt = prepared(tmp_path / "worker", selected)
-    document = ShardFiles(
-        version=ShardFiles.schema_version(),
-        run_id=selected.run_id,
-        attempt=1,
-        git_sha=selected.git_sha,
-        judge_id=NAME,
-        date=DAY,
-        shard=0,
-        shards=1,
-        files=receipt.files,
-    )
-    work_files.write_document(
-        work_files.shard_path(tmp_path / "worker", selected, NAME, DAY, 0),
-        document,
-    )
-    work_files.export(tmp_path / "worker", tmp_path / "bundle", selected, document)
-    prepared(tmp_path / "collector", selected)
-    with pytest.raises(work_files.FileIntegrityError):
-        work_files.import_shard(tmp_path / "collector", tmp_path / "bundle", selected, NAME, DAY, 0)
-
-
 def test_fatal_exception_group_members_are_not_contained() -> None:
     assert work_files.fatal(
         ExceptionGroup(
@@ -190,42 +165,15 @@ def test_present_local_shard_files_are_rechecked_before_collection(tmp_path: Pat
         work_files.read_shard(root, selected, NAME, DAY, 0)
 
 
-@pytest.mark.parametrize("collision", ["same-bundle", "different-bundle"])
-def test_flat_download_cannot_merge_with_another_artifact(
-    tmp_path: Path,
-    collision: str,
-) -> None:
+def test_flat_planner_download_cannot_merge_with_a_named_download(tmp_path: Path) -> None:
     selected = selection()
     planner = tmp_path / "planner"
     receipt = prepared(planner, selected)
     incoming = tmp_path / "incoming"
     work_files.export(planner, incoming, selected, receipt)
-    cell = Cell(tenant=NAME, date=DAY, shard=0, shards=1, runs_model=False)
-    if collision == "same-bundle":
-        work_files.export(
-            planner,
-            incoming / f"council-selection-{DAY}",
-            selected,
-            receipt,
-        )
-    else:
-        document = ShardFiles(
-            version=ShardFiles.schema_version(),
-            run_id=selected.run_id,
-            attempt=selected.attempt,
-            git_sha=selected.git_sha,
-            judge_id=NAME,
-            date=DAY,
-            shard=0,
-            shards=1,
-            files=(),
-        )
-        work_files.write_document(
-            work_files.shard_path(incoming, selected, NAME, DAY, 0),
-            document,
-        )
+    work_files.export(planner, incoming / f"council-selection-{DAY}", selected, receipt)
     with pytest.raises(work_files.FileIntegrityError, match="colliding"):
-        work_files.downloaded_bundles(incoming, selected, (cell,))
+        work_files.downloaded_bundles(incoming, selected)
 
 
 def test_unexpected_download_directory_cannot_supply_prepared_work(tmp_path: Path) -> None:

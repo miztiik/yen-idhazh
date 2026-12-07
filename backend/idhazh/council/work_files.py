@@ -14,7 +14,6 @@ from idhazh import atomic_write
 from idhazh.contracts.base import RelPath
 from idhazh.contracts.council_invocation import (
     ArtifactFile,
-    Cell,
     PreparationReceipt,
     Selection,
     ShardFiles,
@@ -33,12 +32,6 @@ def fatal(error: BaseException) -> bool:
     if isinstance(error, BaseExceptionGroup):
         return any(fatal(member) for member in error.exceptions)
     return not isinstance(error, Exception) or isinstance(error, (FileIntegrityError, TimeoutError))
-
-
-def integrity_failure(error: BaseException) -> bool:
-    if isinstance(error, BaseExceptionGroup):
-        return any(integrity_failure(member) for member in error.exceptions)
-    return isinstance(error, FileIntegrityError)
 
 
 def invocation_root(root: Path, selected: Selection, judge_id: str) -> Path:
@@ -63,56 +56,31 @@ def shard_path(
     return invocation_root(root, selected, judge_id) / day / "reports" / judge_id / f"{shard}.json"
 
 
-def downloaded_bundles(
-    incoming: Path,
-    selected: Selection,
-    cells: tuple[Cell, ...] = (),
-    *,
-    extra_markers: dict[str, tuple[str, ...]] | None = None,
-) -> dict[str, Path]:
-    """Resolve flat singleton or named downloads using only expected invocation files."""
+def downloaded_bundles(incoming: Path, selected: Selection) -> dict[str, Path]:
+    """Locate the named or flat planner download using only its expected files."""
     if incoming.is_symlink() or (incoming.exists() and not incoming.is_dir()):
         raise FileIntegrityError("invalid artifact download root")
-    expected = {
-        f"council-selection-{selected.anchor_date}": (
-            "events/planner.jsonl",
-            *(
-                preparation_path(Path(), selected, judge.tenant, day).as_posix()
-                for judge in selected.judges
-                for day in judge.dates
-            ),
+    name = f"council-selection-{selected.anchor_date}"
+    target = incoming / name
+    named = target.exists() or target.is_symlink()
+    if named and (target.is_symlink() or not target.is_dir()):
+        raise FileIntegrityError("invalid named artifact directory")
+    markers = (
+        "events/planner.jsonl",
+        *(
+            preparation_path(Path(), selected, judge.tenant, day).as_posix()
+            for judge in selected.judges
+            for day in judge.dates
         ),
-    }
-    for cell in cells:
-        expected[f"council-metrics-{cell.tenant}-{cell.date}-{cell.shard}"] = (
-            shard_path(Path(), selected, cell.tenant, cell.date, cell.shard).as_posix(),
-            record_path(Path(), selected, cell.tenant, cell.date, cell.shard).as_posix(),
-            f"events/{cell.tenant}/{cell.date}/{cell.shard}.jsonl",
-        )
-    for name, markers in (extra_markers or {}).items():
-        expected[name] = (*expected.get(name, ()), *markers)
-    named: dict[str, Path] = {}
-    flat: list[str] = []
-    for name, markers in expected.items():
-        target = incoming / name
-        if target.exists() or target.is_symlink():
-            if target.is_symlink() or not target.is_dir():
-                raise FileIntegrityError("invalid named artifact directory")
-            named[name] = target
-        present = tuple(
-            marker
-            for marker in markers
-            if (incoming / marker).exists() or (incoming / marker).is_symlink()
-        )
-        for marker in present:
+    )
+    flat = False
+    for marker in markers:
+        if (incoming / marker).exists() or (incoming / marker).is_symlink():
             checked_file(incoming, marker)
-        if present:
-            flat.append(name)
-    if flat:
-        if named or len(flat) != 1:
-            raise FileIntegrityError("mixed or colliding artifact download layouts")
-        return {flat[0]: incoming}
-    return named
+            flat = True
+    if flat and named:
+        raise FileIntegrityError("mixed or colliding artifact download layouts")
+    return {name: incoming} if flat else {name: target} if named else {}
 
 
 def checked_file(root: Path, relative: str) -> Path:
@@ -242,7 +210,7 @@ def install(
     root: Path,
     bundle: Path,
     selected: Selection,
-    document: PreparationReceipt | ShardFiles,
+    document: PreparationReceipt,
 ) -> None:
     """Verify every declared source and destination before installing any bytes."""
     identify(document, selected)
@@ -250,11 +218,7 @@ def install(
     verify(incoming_base, document.files, day=document.date, judge_id=document.judge_id)
     base = invocation_root(root, selected, document.judge_id)
     names = tuple(file.path for file in document.files)
-    manifest = (
-        preparation_path(root, selected, document.judge_id, document.date)
-        if isinstance(document, PreparationReceipt)
-        else shard_path(root, selected, document.judge_id, document.date, document.shard)
-    )
+    manifest = preparation_path(root, selected, document.judge_id, document.date)
     sources = (
         *((incoming_base / name, base / name) for name in names),
         (bundle / manifest.relative_to(root), manifest),
@@ -277,7 +241,7 @@ def import_preparation(
     receipt = read_preparation(bundle, selected, judge_id, day)
     if receipt is None:
         return None
-    copy_record(root, bundle, selected, judge_id, day, None, prepared=receipt)
+    copy_record(root, bundle, selected, judge_id, day, prepared=receipt)
     install(root, bundle, selected, receipt)
     return receipt
 
@@ -309,22 +273,6 @@ def read_shard(
         raise FileIntegrityError("invalid shard file declaration") from error
 
 
-def import_shard(
-    root: Path,
-    bundle: Path,
-    selected: Selection,
-    judge_id: str,
-    day: str,
-    shard: int,
-) -> ShardFiles | None:
-    document = read_shard(bundle, selected, judge_id, day, shard)
-    if document is None:
-        return None
-    copy_record(root, bundle, selected, judge_id, day, shard)
-    install(root, bundle, selected, document)
-    return document
-
-
 def record_path(
     root: Path,
     selected: Selection,
@@ -345,60 +293,38 @@ def copy_record(
     selected: Selection,
     name: str,
     day: str,
-    shard: int | None,
     *,
-    prepared: PreparationReceipt | None = None,
+    prepared: PreparationReceipt,
 ) -> None:
-    """Validate a named native platform row before it enters the collecting tree."""
-    source = record_path(bundle, selected, name, day, shard)
+    """Validate one planner row before installing it beside the prepared work."""
+    source = record_path(bundle, selected, name, day, None)
     if not source.exists() and not source.is_symlink():
         return
-    target = record_path(root, selected, name, day, shard)
+    target = record_path(root, selected, name, day, None)
     try:
         checked_file(bundle, source.relative_to(bundle).as_posix())
         rows = list(csv.DictReader(io.StringIO(source.read_text(encoding="utf-8"))))
         if len(rows) != 1:
             raise ValueError("one unit must file one platform row")
         row = CouncilRunRecord.from_csv_row(rows[0])
-        step = (
-            EvaluationStep.SELECT_JUDGE_WORK if shard is None else EvaluationStep.EVALUATE_WORK_PART
-        )
         if (row.run_id, row.judge_id, row.date, row.evaluation_step, row.work_part_index) != (
             selected.run_id,
             name,
             day,
-            step,
-            shard,
+            EvaluationStep.SELECT_JUDGE_WORK,
+            None,
         ):
             raise ValueError("record differs from selected cell")
-        judge = selected.judge(name, day)
-        width = judge.shards if shard is not None else (prepared.shards if prepared else 0)
-        if row.work_part_count != width:
+        if row.work_part_count != prepared.shards:
             raise ValueError("record width differs from selected work")
-        if (
-            prepared is not None
-            and row.outcome
-            != {
-                "ready": ShardOutcome.COMPLETED,
-                "no_work": ShardOutcome.NOTHING_TO_DO,
-                "failed": ShardOutcome.FAILED,
-            }[prepared.state]
-        ):
+        if row.outcome != {
+            "ready": ShardOutcome.COMPLETED,
+            "no_work": ShardOutcome.NOTHING_TO_DO,
+            "failed": ShardOutcome.FAILED,
+        }[prepared.state]:
             raise ValueError("record differs from preparation")
         check_destination(target)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
     except ValueError as error:
         raise FileIntegrityError("invalid platform record") from error
-
-
-def copy_events(root: Path, bundle: Path, relative: str) -> None:
-    """Copy one expected event file without merging unvalidated artifact paths."""
-    source = bundle / "events" / relative
-    if not source.exists() and not source.is_symlink():
-        return
-    checked_file(bundle, source.relative_to(bundle).as_posix())
-    target = root / "events" / relative
-    check_destination(target)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(source, target)

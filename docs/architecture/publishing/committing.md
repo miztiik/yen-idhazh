@@ -150,9 +150,10 @@ history, raw days start at the existing configured `first_ledger_year`; all
 packed heads come from the three validated indexes. No raw archive walk is
 needed. Permanent readers likewise receive their index-named older heads.
 
-The collecting council job serves any number of judges/shards. Later tenants
-and dates still run after a task failure; completed output can land while that
-task failure keeps the job red. No tenants means no row and no commit.
+The TypeScript Council collector serves any number of judges and shards. It
+settles downloaded artifacts and submits one [verified batch](#deliver-a-verified-batch).
+Later tenants and dates still run after a task failure; completed output can
+land while that task failure keeps the job red. No tenants means no row and no commit.
 Sparse tenant inputs are resolved separately, from named paths/periods/indexes
 in the chosen source tree; an unavailable blob is an error, not absence.
 
@@ -326,7 +327,6 @@ does not validate output.
 
 1. Reuse an adapter when its policy fits. See
    [`gardener_publish.py`](../../../backend/utilities/gardener_publish.py),
-   [`council_publish.py`](../../../backend/utilities/council_publish.py),
    [`digest_publish.py`](../../../backend/utilities/digest_publish.py),
    [`record_publish.py`](../../../backend/utilities/record_publish.py) for
    measure, validate and vector backfill,

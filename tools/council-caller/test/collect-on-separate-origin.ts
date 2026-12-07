@@ -1,72 +1,67 @@
-/** Give the TypeScript collector the exact same Git base and artifacts as the Python oracle. */
+/** Deliver downloaded Council artifacts to a fresh, file-only Git origin. */
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { CouncilSelectionSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
-import { measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
-import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
+import { basename, dirname, join } from "node:path";
+import { verifyPrivateRawFile } from "@idhazh/ledger-file-writer";
+import type { LedgerRegistration, LedgerRowContract } from "@idhazh/ledger-file-writer";
+import { COUNCIL_DIRECTORY } from "@idhazh/serve-pipeline-apis/council-files";
 import { expect } from "bun:test";
+import { councilInvocation } from "../src/council-invocation";
 import { collectorEventFile } from "../src/council-report-slots";
-import { COUNCIL_MACHINE_PIPELINE, machineReceiptPath } from "../src/retain-council-machine-evidence";
+import { readCouncilEvents } from "../src/read-council-report-events";
 import { command, git, ROOT } from "./prepare-council-oracle";
 
 export async function collectOnSeparateOrigin(input: {
-  root: string; origin: string; env: NodeJS.ProcessEnv; expected: number; machine?: boolean;
+  root: string; env: NodeJS.ProcessEnv; expected: number; machine?: boolean;
 }) {
-  const { root, origin, env, expected } = input;
-  const isolated = await mkdtemp(join(dirname(origin), "typescript-origin-"));
+  const { root, env, expected } = input;
+  const { run_id, attempt, git_sha } = councilInvocation(env);
+  const origin = git(root, "remote", "get-url", "origin");
+  const isolated = await mkdtemp(join(dirname(root), "collector-origin-"));
   git(root, "init", "--quiet", "--bare", "--initial-branch=main", isolated);
-  git(root, "push", "--quiet", isolated, "HEAD:refs/heads/main");
-  git(root, "remote", "set-url", "origin", isolated);
+  git(root, "push", "--quiet", isolated, `${git_sha}:refs/heads/main`);
   const configPath = join(root, "config", "hono-server.json");
   const configBytes = await readFile(configPath);
   const config = JSON.parse(configBytes.toString("utf8"));
   const held = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
   config.listeners.delivery.port = held.port;
   await held.stop(true);
-  await writeFile(configPath, JSON.stringify(config));
-  const council = join(root, "backend", "var", "council");
-  const run = env.COUNCIL_RUN_ID!;
-  const attempt = env.GITHUB_RUN_ATTEMPT!;
-  const cleanup = [join(council, "runs", run, attempt), join(council, "trials", run, attempt),
-    join(council, "events"), join(council, "publication"), join(root, collectorEventFile)];
-  if (input.machine) {
-    // Keep the opening from this runner, but not the Python oracle's already-closed task.
-    const settlement = join(council, "outgoing", "save_council_results");
-    cleanup.push(join(council, "outgoing", "collector", "reporting"));
-    const { judges, run_id, git_sha } = CouncilSelectionSchema.parse(JSON.parse(env.COUNCIL_SELECTION!));
-    for (const { tenant, dates } of judges) {
-      for (const date of dates) {
-        const writer = WriterIdentitySchema.parse({
-          run_id, git_sha, attempt: Number(attempt), job: null,
-          pipeline_name: COUNCIL_MACHINE_PIPELINE, task_name: `settle-${tenant}`, shard: 0, producer: TASK_PERFORMANCE_PRODUCER,
-        });
-        cleanup.push(join(settlement, machineReceiptPath({ date, writer }, "task-performance")));
-      }
-    }
-  }
-  const head = git(root, "rev-parse", "HEAD");
+  const council = join(root, COUNCIL_DIRECTORY);
+  const run = join(council, "runs", run_id, String(attempt));
+  git(root, "remote", "set-url", "origin", isolated);
   try {
-    for (const path of cleanup) await rm(path, { force: true, recursive: true });
+    await writeFile(configPath, JSON.stringify(config));
+    // Only downloaded artifacts and owned machine openings are inputs to collection.
+    for (const path of [run, join(council, "trials", run_id, String(attempt)), join(council, "publication"),
+      join(council, "outgoing", "collector")]) await rm(path, { force: true, recursive: true });
     const collector = ["bun", "run", "--no-install", join(ROOT, "tools", "council-caller", "src", "collect-council-results.ts")];
     const args = input.machine ? [
       "bun", "run", "--no-install", join(ROOT, "tools", "council-caller", "src", "run-council-machine-task.ts"), "run", "--", ...collector,
     ] : collector;
     const result = command(root, { ...env, COUNCIL_EVENT_FILE: collectorEventFile }, args, expected);
     const revision = git(root, "--git-dir", isolated, "rev-parse", "main");
-    const paths = git(root, "--git-dir", isolated, "diff", "--name-only", head, revision).split(/\r?\n/).filter(Boolean);
-    const source = join(council, "runs", run, attempt, "settlement", "state");
+    const paths = git(root, "--git-dir", isolated, "diff", "--name-only", git_sha, revision).split(/\r?\n/).filter(Boolean);
     const remoteBytes = (path: string) => command(root, env,
       ["git", "--git-dir", isolated, "show", `${revision}:${path}`]).stdout;
     for (const path of paths) {
       expect(path).toStartWith("state/raw/");
-      const bytes = await readFile(join(source, ...path.split("/").slice(1)));
-      expect(measureBytes(remoteBytes(path))).toEqual(measureBytes(bytes));
+      expect(remoteBytes(path)).toEqual(await readFile(join(run, "settlement", path)));
     }
-    const events = (await readFile(join(root, collectorEventFile), "utf8")).trimEnd().split("\n").map(line => JSON.parse(line));
+    const events = readCouncilEvents(await readFile(join(root, collectorEventFile)), run_id);
     expect(events.at(-1)).toMatchObject({ event: "program-finished", program: "publish", code: expected });
     return { revision, paths, events, remoteBytes, result };
   } finally {
     git(root, "remote", "set-url", "origin", origin);
     await writeFile(configPath, configBytes);
   }
+}
+
+export function readLandedLedger<T extends object>(
+  collection: Awaited<ReturnType<typeof collectOnSeparateOrigin>>, registration: LedgerRegistration, date: string,
+  contract: LedgerRowContract<T>,
+) {
+  const day = `state/raw/${registration.prefix.join("/")}/${date.replaceAll("-", "/")}/`;
+  const paths = collection.paths.filter(path => path.startsWith(day));
+  expect(paths).toHaveLength(1);
+  const path = paths[0]!;
+  return verifyPrivateRawFile(collection.remoteBytes(path), basename(path, ".parquet"), registration, date, contract);
 }

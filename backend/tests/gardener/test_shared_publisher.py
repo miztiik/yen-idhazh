@@ -1,6 +1,7 @@
 """Does a private candidate contain only independently permitted, confirmed bytes?"""
 
 import hashlib
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -108,6 +109,25 @@ def test_actual_push_limit_and_refused_outcome(tmp_path: Path,
     assert result.status is Status.REFUSED
     assert result.push_count == 2
     assert result.candidate and result.base and result.observed_tip
+
+
+def test_expired_git_push_deadline_never_starts_the_remote_hook(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    quiet_git(tmp_path, monkeypatch)
+    origin, repo = an_origin(tmp_path, {"seed": "seed\n"})
+    before = git(origin, "rev-parse", "main").strip()
+    write(repo / OUTPUT, "completed\n")
+    git(repo, "add", "--", OUTPUT)
+    git(repo, "commit", "--quiet", "-m", "Completed")
+    candidate = git(repo, "rev-parse", "HEAD").strip()
+    a_hook(origin, 'printf "rejected\\n" >> "$GIT_DIR/rejected-pushes"\nexit 1')
+    repository = Repository(repo)
+    repository.deadline = time.monotonic()
+    with pytest.raises(RuntimeError, match="deadline expired before Git operation"):
+        repository.push(candidate)
+    assert not (origin / "rejected-pushes").exists()
+    assert git(origin, "rev-parse", "main").strip() == before
 
 
 def test_stale_deletion_does_not_remove_newer_bytes(tmp_path: Path,

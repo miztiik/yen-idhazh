@@ -114,17 +114,14 @@ def copy_config(root: Path) -> Path:
     return target
 
 
-def set_host_fingerprint_placement(target: Path, enabled: bool) -> None:
-    path = target / "idhazh.json"
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    raw["observability"].update(
-        {
-            "host_fingerprint": True,
-            "host_fingerprint_bandwidth_jobs": [],
-            "host_fingerprint_placement_enabled": enabled,
-        }
-    )
-    path.write_text(json.dumps(raw, indent=2), encoding="utf-8", newline="\n")
+def configuration(root: Path, slugs: tuple[str, ...]) -> Path:
+    target = copy_config(root)
+    write_declarations(target, slugs)
+    path = target / "llm_council.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["judge_names"] = list(slugs)
+    path.write_text(json.dumps(data), encoding="utf-8", newline="\n")
+    return target
 
 
 def write_declarations(target: Path, slugs: tuple[str, ...]) -> None:

@@ -105,8 +105,9 @@ test("a witnessed byte mismatch vetoes, while an ordinary refusal preserves a ve
   expect(veto.stderr).not.toContain(evidence.observed.sha256);
   expect(await readFile(refusal)).toEqual(receiptBytes);
   expect(await readFile(events)).toEqual(eventBytes);
-  const refused = await collectOnSeparateOrigin({ root, origin, env, expected: 1 });
+  const refused = await collectOnSeparateOrigin({ root, env, expected: 1 });
   expect(refused.revision).toBe(sha);
+  expect(refused.paths).toEqual([]);
   expect(refused.events.find(event => event.event === "night-published")).toMatchObject({
     landing: "integrity-refused", pushes: 0, writes: 0, code: 1,
   });
@@ -139,10 +140,8 @@ test("a witnessed byte mismatch vetoes, while an ordinary refusal preserves a ve
   await oracle.stageWorker(cell);
   expect(await readFile(refusal)).toEqual(receiptBytes);
   command(root, env, ["bun", "run", "--no-install", cli]);
-  const published = await oracle.settle(1, "failure");
-  expect(published.remote).not.toBe(sha);
-  expect(published.paths.some(path => path.startsWith("state/raw/model-guardrails/canary-verdicts/"))).toBe(true);
-  const partial = await collectOnSeparateOrigin({ root, origin, env, expected: 1 });
+  const partial = await collectOnSeparateOrigin({ root, env, expected: 1 });
+  expect(partial.revision).not.toBe(sha);
   expect(partial.events.find(event => event.event === "night-published")).toMatchObject({ landing: "landed", pushes: 1, code: 1 });
   expect(partial.paths.some(path => path.startsWith("state/raw/model-guardrails/canary-verdicts/"))).toBe(true);
 });
