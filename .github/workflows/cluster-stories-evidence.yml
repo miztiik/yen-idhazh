@@ -71,10 +71,12 @@ jobs:
         run: |
           services/cluster-stories/.venv/bin/python - <<'PY'
           import json, pathlib, subprocess, sys
+          from utilities.load_cluster_replay import read_settings
           assets = pathlib.Path("backend/var/cluster-evidence-assets")
+          preset = read_settings(pathlib.Path("config/cluster-stories/replay.json")).encoder_presets[1]
           result = subprocess.run([
               sys.executable, "services/text-encoder/scripts/prepare_artifacts.py",
-              "--preset", "config/text-encoder/presets/embeddinggemma-2.json",
+              "--preset", preset,
               "--assets", str(assets),
           ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
           if result.returncode:
@@ -109,6 +111,7 @@ jobs:
           PY
 
       - name: Compare real services without publication
+        id: replay
         run: |
           DATE="$(date -u +%F)"
           export IDHAZH_MACHINE_ACCOUNTING_DAY="$DATE"
@@ -119,6 +122,43 @@ jobs:
               --output backend/var/cluster-evidence \
               --assets backend/var/cluster-evidence-assets \
               --run-id "$DATE-$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
+
+      - name: Identify a failed pinned runtime without raw diagnostics
+        if: failure() && steps.replay.outcome == 'failure'
+        run: |
+          services/cluster-stories/.venv/bin/python - <<'PY'
+          import os, subprocess, sys, textwrap
+          script = r'''
+          import json, pathlib
+          from utilities.load_cluster_replay import read_settings
+          from text_encoder.load_model import NativeEncoder
+          from text_encoder.load_preset import load_preset
+          preset = read_settings(pathlib.Path("config/cluster-stories/replay.json")).encoder_presets[1]
+          result = {"stage": "pinned-contender-native-startup", "preset": preset, "qualified": False}
+          try:
+              NativeEncoder(load_preset(pathlib.Path(preset)),
+                            pathlib.Path("backend/var/cluster-evidence-assets"))
+              result["status"] = "ready"
+          except Exception as error:
+              result.update(status="failed", code=type(error).__name__)
+              causes, seen = [], set()
+              while error is not None and id(error) not in seen:
+                  seen.add(id(error))
+                  causes.append(type(error).__name__)
+                  if isinstance(error, ModuleNotFoundError):
+                      result["missing_module"] = error.name
+                  error = error.__cause__ or error.__context__
+              result["causes"] = causes
+          pathlib.Path("backend/var/cluster-evidence/runtime-startup.json").write_text(
+              json.dumps(result), encoding="utf-8")
+          '''
+          # The constructor receives only pinned local assets, never article text.
+          result = subprocess.run(
+              [sys.executable, "-c", textwrap.dedent(script)],
+              env={**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"},
+              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+          raise SystemExit(result.returncode)
+          PY
 
       - name: Retain only body-free evidence and original private receipts
         if: always()
