@@ -110,8 +110,9 @@ that selects that extra. The replay extra uses the already-committed model
 through ONNX Runtime rather than downloading a second control.
 The contender also installs the pinned transformer's vision-support extra
 because its text processor requires that import support. This adds an optional
-backend wheel, not image inputs or vision/audio inference; both model branches
-remain disabled.
+backend wheels, not image inputs or vision/audio inference; both model branches
+remain disabled. The vision library uses the same CPU wheel index as the tensor
+runtime so their compiled operators match.
 The small native process-inspection wheel benefits verified Windows child
 identity. These dependencies add no bytes or runtime service to the site.
 
