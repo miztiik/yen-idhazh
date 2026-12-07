@@ -51,15 +51,16 @@ export const DrawSamplingSchema = z.strictObject({
 }, "Similarity sampling must partition the signed range in bucket order around both references");
 export type DrawSampling = z.infer<typeof DrawSamplingSchema>;
 
-export const ScorePoolSchema = z.strictObject({
-  ...DrawAttemptSchema.shape,
-  version: z.literal(POOL_VERSION),
-  histogram: z.strictObject({
+export const ScorePoolHistogram = z.strictObject({
     stamp: Sha256Schema,
     edges: z.array(Score).min(2).max(MAX_SCORE_BINS + 1),
     counts: z.array(z.int().nonnegative()).min(1).max(MAX_SCORE_BINS),
-  }).refine(({ edges, counts }) => edges.length === counts.length + 1 && edges[0] === -1 && edges.at(-1) === 1
-    && edges.every((edge, i) => i === 0 || edges[i - 1]! < edge)),
+}).refine(({ edges, counts }) => edges.length === counts.length + 1 && edges[0] === -1 && edges.at(-1) === 1
+  && edges.every((edge, i) => i === 0 || edges[i - 1]! < edge));
+export const ScorePoolSchema = z.strictObject({
+  ...DrawAttemptSchema.shape,
+  version: z.literal(POOL_VERSION),
+  histogram: ScorePoolHistogram,
 });
 export type ScorePool = z.infer<typeof ScorePoolSchema>;
 

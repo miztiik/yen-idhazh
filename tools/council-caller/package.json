@@ -3,7 +3,7 @@
   "version": "2026.12.06",
   "private": true,
   "type": "module",
-  "description": "Dispatch admitted Council work to its local scoring API and verify the resulting shard bundle. No published-site bytes or Git writer.",
+  "description": "Dispatch and verify Council work, then settle and submit one verified delivery batch.",
   "scripts": {
     "check": "tsc --noEmit",
     "test": "bun test --timeout 300000"
@@ -11,6 +11,7 @@
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
     "@idhazh/content-similarity-judge": "file:../../services/content-similarity-judge",
+    "@idhazh/data-delivery-api": "file:../../services/data-delivery",
     "@idhazh/host-fingerprints": "file:../../services/host-fingerprints",
     "@idhazh/host-probes": "file:../../services/host-probes",
     "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",

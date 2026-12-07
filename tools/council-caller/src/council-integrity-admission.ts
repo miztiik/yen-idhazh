@@ -85,9 +85,12 @@ export async function readIntegrityAdmission(root: string, env: NodeJS.ProcessEn
   return { invocation, anchor: selection.anchor_date, dates: [...new Set(selection.judges.flatMap(judge => judge.dates))].sort().reverse(), cells };
 }
 
-export async function readDeliveredCouncilReadyReceipt(root: string, anchor: string, cell: CouncilCell, trial: boolean) {
+export async function readDeliveredCouncilReadyReceipt(
+  root: string, anchor: string, cell: CouncilCell, trial: boolean,
+  source?: string,
+) {
   const { invocation, receipt } = councilShardSlots(cell, trial);
-  const planner = `${integrityIncoming}/council-selection-${z.iso.date().parse(anchor)}`;
+  const planner = source ?? `${integrityIncoming}/council-selection-${z.iso.date().parse(anchor)}`;
   const bytes = await readCouncilIntegrityBytes(root, `${planner}/${invocation}/${receipt}`);
   const ready = ReadyReceipt.parse(JSON.parse(integrityText(bytes)));
   if (ready.run_id !== cell.run_id || ready.attempt !== cell.attempt || ready.git_sha !== cell.git_sha

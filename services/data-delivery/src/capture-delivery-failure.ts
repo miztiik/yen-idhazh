@@ -18,6 +18,7 @@ export class VerifiedDataDeliveryFailure extends DataDeliveryChildFailure {
   constructor(
     override readonly code: VerifiedDeliveryFailureCode | "DATA_DELIVERY_INTEGRITY_REFUSED",
     cause: DataDeliveryChildFailure,
+    readonly pushes?: number,
   ) {
     super(code, cause.message, cause);
     this.name = "VerifiedDataDeliveryFailure";

@@ -257,7 +257,10 @@ The writer verifies each replacement declaration against the selected commit
 and checks the completed file bytes again before writing Git blobs on each
 attempt. Each latest `main` must descend from that commit. An immutable
 collision or a changed replacement baseline refuses the whole batch unless
-the target already holds its exact intended plain blob. The verified push
+the target already holds its exact intended plain blob. A blobless checkout
+can verify named modes and object IDs from the tree without downloading
+untouched blobs. The private candidate retains those entries and verifies
+every changed path and new blob. The verified push
 names the inspected tip as both its expected current tip and its candidate's
 parent. It cannot rewrite history. One candidate contains all pending writes;
 only a fresh `main` with all the exact entries confirms delivery. Retries use
@@ -274,6 +277,11 @@ return generic `HTTP 500`. The client requires one valid diagnostic from its
 owned child and the exact response trace to distinguish them. Missing or
 ambiguous proof stays a generic failure; the client never retries an HTTP
 failure. Consumers use the typed error rather than reading diagnostic logs.
+The owned child also reports the actual number of push invocations in a
+versioned private outcome, bound to its startup nonce and the exact response
+trace. A success must match the confirmed commit and complete target set.
+An absent, foreign or ambiguous outcome provides no count and cannot
+authorize replay. The HTTP status and body are unchanged.
 
 The planner's [availability calculations](../sources/feed-availability.md) are ordinary
 immutable health-ledger output. Fetch, parse, collection, selection and health

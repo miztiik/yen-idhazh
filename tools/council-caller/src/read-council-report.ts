@@ -41,7 +41,7 @@ function unitByDate(events: CouncilEvent[], days: readonly WorkDay[], step: Unit
 function planEvents(events: CouncilEvent[], days: WorkDay[], anchor: string | undefined) {
   const units = unitByDate(events, days, "select_judge_work");
   const knownDays = new Set([anchor, ...days.map(day => day.day)]);
-  if (events.some(event => event.event === "rows-collected" || event.event === "night-published"
+  if (events.some(event => event.event === "rows-collected" || event.event === "night-published" || event.event === "publication-observation"
     || (event.event === "program-finished" && !planningPrograms.has(event.program))
     || (event.event === "night-planned" && anchor !== undefined && event.dates.some(day => !knownDays.has(day))))) {
     throw new Error("Unexpected Council planning event");
@@ -59,7 +59,7 @@ function collectorEvents(events: CouncilEvent[], days: WorkDay[], selected: bool
     if (event.event === "program-finished") {
       if (event.program !== "publish" || index !== events.length - 1) throw new Error("Unexpected collector exit");
       final = event;
-    } else if (event.event === "night-published") {
+    } else if (event.event === "night-published" || event.event === "publication-observation") {
       if (publication !== undefined || (selected && !isDeepStrictEqual(event.dates, dates))) {
         throw new Error("Unexpected collector publication scope");
       }
@@ -74,7 +74,8 @@ function collectorEvents(events: CouncilEvent[], days: WorkDay[], selected: bool
     || (final.code === 0 && (publication === undefined
       || !["landed", "already-on-main", "no-changes"].includes(publication.landing)))
     || (final.code === 2 && publication !== undefined)
-    || (final.code === 3 && (publication?.landing !== "refused" || publication.pushes === 0)))) {
+    || (final.code === 3 && (publication?.landing !== "refused"
+      || publication.event !== "night-published" || publication.pushes === 0)))) {
     throw new Error("Collector terminal evidence contradicts the workflow exit or publication");
   }
   const confirmed = final !== undefined && collectorResult === (final.code === 0 ? "success" : "failure");

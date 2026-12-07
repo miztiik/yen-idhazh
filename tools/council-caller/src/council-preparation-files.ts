@@ -62,7 +62,7 @@ export function encodeCouncilRecord(record: unknown): Buffer {
   return Buffer.from(`${Object.keys(checked).join(",")}\n${Object.values(checked).join(",")}\n`, "ascii");
 }
 
-function validateRecord(bytes: Buffer, receipt: CouncilPreparationReceipt): void {
+export function decodeCouncilRecord(bytes: Buffer) {
   const csv = z.array(z.record(z.string(), z.string())).length(1).parse(parse(councilText(bytes), {
     columns(names: string[]) {
       const expected = Object.keys(CouncilRunRecordSchema.shape);
@@ -75,20 +75,25 @@ function validateRecord(bytes: Buffer, receipt: CouncilPreparationReceipt): void
   const row = csv[0]!;
   const numberOrNull = (value: string | undefined) => value === "" ? null
     : typeof value === "string" && /^[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(value) ? Number(value) : value;
-  const typed = CouncilRunRecordSchema.parse({
+  return CouncilRunRecordSchema.parse({
     ...row, work_part_count: numberOrNull(row.work_part_count), work_part_index: numberOrNull(row.work_part_index),
     fault: row.fault === "" ? null : row.fault, seconds_spent: numberOrNull(row.seconds_spent),
     model_calls: numberOrNull(row.model_calls), model_seconds: numberOrNull(row.model_seconds),
     tokens_in: numberOrNull(row.tokens_in), tokens_out: numberOrNull(row.tokens_out),
   });
+}
+
+export function validatePreparationRecord(bytes: Buffer, receipt: CouncilPreparationReceipt) {
+  const typed = decodeCouncilRecord(bytes);
   if (typed.date !== receipt.date || typed.run_id !== receipt.run_id || typed.judge_id !== receipt.judge_id
     || typed.evaluation_step !== "select_judge_work" || typed.work_part_count !== receipt.shards
     || typed.outcome !== preparationOutcome[receipt.state]) {
     throw new PreparedWorkRefused("Council preparation record belongs to another unit");
   }
+  return typed;
 }
 
-async function optionalFile(root: string, path: string) {
+export async function optionalCouncilControlFile(root: string, path: string) {
   try { return await readCouncilFile(root, path, undefined, CONTROL_BYTES); }
   catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
@@ -98,7 +103,7 @@ async function optionalFile(root: string, path: string) {
 
 export async function readPreparation(root: string, base: string, cell: CouncilCell, trial: boolean) {
   const slots = preparationSlots(cell, trial);
-  const receiptBytes = await optionalFile(root, `${base}/${slots.invocation}/${slots.receipt}`);
+  const receiptBytes = await optionalCouncilControlFile(root, `${base}/${slots.invocation}/${slots.receipt}`);
   if (receiptBytes === undefined) return undefined;
   const receipt = CouncilPreparationReceiptSchema.parse(JSON.parse(councilText(receiptBytes)));
   if (receipt.run_id !== cell.run_id || receipt.attempt !== cell.attempt || receipt.git_sha !== cell.git_sha
@@ -129,7 +134,7 @@ export async function exportPreparation(input: {
       ArtifactFileSchema.parse({ path: ownedPreparationPath(cell, trial, path), ...measureBytes(bytes) })),
     error: error ?? null, where: null,
   });
-  validateRecord(record, receipt);
+  validatePreparationRecord(record, receipt);
   const receiptBytes = Buffer.from(JSON.stringify(receipt), "ascii");
   const bases = [COUNCIL_DIRECTORY, PLANNER_BUNDLE];
   const toInstall = [...unit.files, { path: outcome, bytes: record }];
@@ -157,7 +162,7 @@ async function plannerDownload(root: string, selection: CouncilSelection) {
   }))];
   let hasFlat = false;
   for (const path of markers) {
-    if (await optionalFile(root, `${INCOMING}/${path}`) !== undefined) hasFlat = true;
+    if (await optionalCouncilControlFile(root, `${INCOMING}/${path}`) !== undefined) hasFlat = true;
   }
   if (hasNamed && hasFlat) throw new PreparedWorkRefused("Mixed Council download layouts");
   return hasNamed ? named : hasFlat ? INCOMING : undefined;
@@ -177,8 +182,8 @@ export async function importReadyPreparation(input: {
   if (canonical === undefined) {
     if (download === undefined) throw new PreparedWorkRefused("No Council preparation download to install");
     const { invocation, receipt, outcome } = preparationSlots(cell, trial);
-    const record = await optionalFile(root, `${download}/${invocation}/${outcome}`);
-    if (record !== undefined) validateRecord(record, admitted.receipt);
+    const record = await optionalCouncilControlFile(root, `${download}/${invocation}/${outcome}`);
+    if (record !== undefined) validatePreparationRecord(record, admitted.receipt);
     const files = [...admitted.files, ...(record === undefined ? [] : [{ path: outcome, bytes: record }]),
       { path: receipt, bytes: admitted.receiptBytes }];
     await writeNamedFiles(root, files.map(file => ({ ...file, path: `${COUNCIL_DIRECTORY}/${invocation}/${file.path}` })), signal);

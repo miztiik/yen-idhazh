@@ -21,6 +21,7 @@ import { writeCouncilReport } from "../src/write-council-report";
 import { changeReadyFile, command, DAY, localCouncil, oracleArchive, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
 import { recordedGuardrails, replayRecordedGuardrails } from "./replay-guardrails-native";
 import { configureMachineOracle, withMachineOracle } from "./prepare-council-machine-oracle";
+import { collectOnSeparateOrigin } from "./collect-on-separate-origin";
 
 let directory: Awaited<ReturnType<typeof oracleArchive>>;
 beforeAll(async () => { directory = await oracleArchive(); });
@@ -115,6 +116,12 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
     const reference = join(root, "python-summary.md");
     const summary = join(root, "typescript-summary.md");
     const { remote, paths, settlement } = await oracle.collect(cell, 0, "success", { legacySummary: reference });
+    const native = await collectOnSeparateOrigin({ root, origin, env: oracle.reportEnv(), expected: 0 });
+    expect(native.events.find(event => event.event === "night-published")).toMatchObject({
+      landing: mode === "paused" ? "no-changes" : "landed", pushes: mode === "paused" ? 0 : 1, writes: native.paths.length,
+    });
+    expect(native.paths.map(path => path.slice(0, path.lastIndexOf("/"))).sort())
+      .toEqual(paths.map(path => path.slice(0, path.lastIndexOf("/"))).sort());
     expect(await Bun.file(summary).exists()).toBe(false);
     const logs = await writeCouncilReport(root, { ...oracle.reportEnv(), GITHUB_STEP_SUMMARY: summary });
     const original = await readFile(reference, "utf8");
@@ -159,6 +166,37 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
       }, DAY, CanaryVerdictRowContract);
       expect(grades.rows.map(({ row }) => row).sort((a, b) => a.canary_run_id.localeCompare(b.canary_run_id)))
         .toEqual([...lines].sort((a, b) => a.canary_run_id.localeCompare(b.canary_run_id)));
+      const newPath = native.paths.find(path => path.startsWith("state/raw/model-guardrails/canary-verdicts/"))!;
+      const nativeGrades = await verifyPrivateRawFile(native.remoteBytes(newPath),
+        newPath.split("/").at(-1)!.replace(/\.parquet$/, ""), {
+          name: "canary-verdicts", family: "model-guardrails", grain: "raw-and-compact",
+          prefix: ["model-guardrails", "canary-verdicts"], lifecycle_status: "active",
+        }, DAY, CanaryVerdictRowContract);
+      expect(nativeGrades.rows).toEqual(grades.rows);
+      expect(nativeGrades.envelope.identity).toEqual(grades.envelope.identity);
+    }
+    if (mode === "active") {
+      const cancelled = await collectOnSeparateOrigin({
+        root, origin, env: oracle.reportEnv(1, "cancelled"), expected: 1,
+      });
+      expect(cancelled.revision).toBe(oracle.sha);
+      expect(cancelled.events.find(event => event.event === "night-published")).toMatchObject({
+        landing: "preparation-failure", pushes: 0, writes: 0,
+      });
+      const deliveredManifest = join(root, "backend", "var", "council", "incoming",
+        `council-metrics-${cell.judge_id}-${DAY}-${cell.shard}`, slots.invocation, slots.manifest);
+      await writeFile(deliveredManifest, JSON.stringify({ ...manifest, attempt: cell.attempt + 1 }));
+      const refused = await collectOnSeparateOrigin({ root, origin, env: oracle.reportEnv(1), expected: 1 });
+      expect(refused.revision).toBe(oracle.sha);
+      expect(refused.events.find(event => event.event === "night-published")).toMatchObject({
+        landing: "integrity-refused", pushes: 0, writes: 0,
+      });
+      await unlink(deliveredManifest);
+      const missing = await collectOnSeparateOrigin({ root, origin, env: oracle.reportEnv(1, "failure"), expected: 1 });
+      expect(missing.events.find(event => event.event === "night-published")).toMatchObject({
+        landing: "landed", pushes: 1, code: 1,
+      });
+      expect(missing.paths.every(path => path.startsWith("state/raw/council-run-records/"))).toBe(true);
     }
   },
 );

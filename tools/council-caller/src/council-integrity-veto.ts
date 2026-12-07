@@ -15,7 +15,9 @@ import {
 const REFUSAL_BYTES = 4096;
 const collectorEventFile = `${COUNCIL_DIRECTORY}/outgoing/collector/events/collector.jsonl`;
 
-export async function findCouncilIntegrityRefusal(root: string, env: NodeJS.ProcessEnv) {
+export async function findCouncilIntegrityRefusal(
+  root: string, env: NodeJS.ProcessEnv, downloads?: ReadonlyMap<string, string>,
+) {
   if (env.GITHUB_JOB !== "save_council_results") return undefined;
   let admission: Awaited<ReturnType<typeof readIntegrityAdmission>>;
   try {
@@ -27,13 +29,16 @@ export async function findCouncilIntegrityRefusal(root: string, env: NodeJS.Proc
   if (admission === undefined) return undefined;
   const { anchor, cells, dates } = admission;
   for (const { cell, trial } of cells) {
-    const shard = `${integrityIncoming}/council-metrics-${cell.judge_id}-${cell.date}-${cell.shard}`;
+    const name = `council-metrics-${cell.judge_id}-${cell.date}-${cell.shard}`;
+    const shard = downloads === undefined ? `${integrityIncoming}/${name}` : downloads.get(name);
+    const planner = downloads?.get(`council-selection-${anchor}`);
+    if (shard === undefined || (downloads !== undefined && planner === undefined)) continue;
     try {
       const raw = await readCouncilIntegrityBytes(root, `${shard}/${councilIntegrityReceiptSlot(cell)}`, REFUSAL_BYTES);
       const refusal = CouncilIntegrityRefusalSchema.parse(JSON.parse(integrityText(raw)));
       const { preparation_sha256, ...owner } = refusal.identity;
       if (refusal.trial !== trial || !isDeepStrictEqual(owner, cell)) continue;
-      const { receipt, preparedBytes } = await readDeliveredCouncilReadyReceipt(root, anchor, cell, trial);
+      const { receipt, preparedBytes } = await readDeliveredCouncilReadyReceipt(root, anchor, cell, trial, planner);
       if (preparation_sha256 !== preparedBytes.sha256) continue;
       const { cause, expected } = refusal.evidence;
       if ((cause === "ready-receipt-bytes" && !sameFileBytes(expected, preparedBytes))

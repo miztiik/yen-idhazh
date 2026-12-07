@@ -21,6 +21,7 @@ import { readJudgeReply } from "../src/request-guardrails-worker";
 import { appendShardEvents, exportPreparedShard, utcStamp } from "../src/write-council-shard-bundle";
 import { command, DAY, git, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
 import { recordedGuardrails, replayRecordedGuardrails } from "./replay-guardrails-native";
+import { collectOnSeparateOrigin } from "./collect-on-separate-origin";
 
 const scratch = join(ROOT, "backend", "var", `integrity-oracle-${randomUUID()}`);
 const archive = join(scratch, "program.tar");
@@ -104,6 +105,11 @@ test("a witnessed byte mismatch vetoes, while an ordinary refusal preserves a ve
   expect(veto.stderr).not.toContain(evidence.observed.sha256);
   expect(await readFile(refusal)).toEqual(receiptBytes);
   expect(await readFile(events)).toEqual(eventBytes);
+  const refused = await collectOnSeparateOrigin({ root, origin, env, expected: 1 });
+  expect(refused.revision).toBe(sha);
+  expect(refused.events.find(event => event.event === "night-published")).toMatchObject({
+    landing: "integrity-refused", pushes: 0, writes: 0, code: 1,
+  });
 
   const matrix = JSON.parse(oracle.matrix);
   expect(await findCouncilIntegrityRefusal(root, {
@@ -136,4 +142,7 @@ test("a witnessed byte mismatch vetoes, while an ordinary refusal preserves a ve
   const published = await oracle.settle(1, "failure");
   expect(published.remote).not.toBe(sha);
   expect(published.paths.some(path => path.startsWith("state/raw/model-guardrails/canary-verdicts/"))).toBe(true);
+  const partial = await collectOnSeparateOrigin({ root, origin, env, expected: 1 });
+  expect(partial.events.find(event => event.event === "night-published")).toMatchObject({ landing: "landed", pushes: 1, code: 1 });
+  expect(partial.paths.some(path => path.startsWith("state/raw/model-guardrails/canary-verdicts/"))).toBe(true);
 });

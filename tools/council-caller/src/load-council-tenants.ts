@@ -61,7 +61,7 @@ export async function loadCouncilTenants(input: {
   root: string; configRoot: string; roster: CouncilRoster; names: readonly string[];
 }) {
   const { root, configRoot, roster, names } = input;
-  if (names.length === 0) return { hosts: [], venuePaths: [] };
+  if (names.length === 0) return { hosts: [], venuePaths: [], recordPath: undefined };
   const workerFor = await readCouncilRouting(configRoot);
   const ledgerConfig = LedgerRegistrySchema.parse(await readCouncilJson(configRoot, "ledgers.json"));
   const readLedger = await openCouncilLedgerReader(root, configRoot);
@@ -109,8 +109,9 @@ export async function loadCouncilTenants(input: {
       hosts.push({ ...judge, name, worker, width: roster.shards, paths });
     }
   }
-  return { hosts, venuePaths: names.some(name => roster.declaration(name).lifecycle_status === "active")
-    ? admittedPaths(VenueLedgers, false) : [] };
+  const active = names.some(name => roster.declaration(name).lifecycle_status === "active");
+  const venue = admittedPaths(VenueLedgers, !active);
+  return { hosts, venuePaths: active ? venue : [], recordPath: venue[0]! };
 }
 
 export function requireSelectedWidth(judge: CouncilSelectedJudge, host: Tenant | undefined): void {
