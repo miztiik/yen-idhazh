@@ -11,14 +11,22 @@ dependencies = ["idhazh", "local-api-host", "text-encoder", "pydantic>=2.12,<3"]
 
 [project.optional-dependencies]
 replay = ["text-encoder[replay]"]
+gemma = ["text-encoder[gemma]", "torchvision"]
 
 [dependency-groups]
 dev = ["pytest>=8.3,<10", "pytest-socket>=0.7,<1", "ruff>=0.9,<1", "mypy>=1.14,<2"]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.uv.sources]
 idhazh = { path = "../..", editable = true }
 local-api-host = { path = "../local_api_host" }
 text-encoder = { path = "../text-encoder", editable = true }
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cluster_stories"]

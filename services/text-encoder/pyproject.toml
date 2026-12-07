@@ -20,8 +20,9 @@ dependencies = [
 gemma = [
     "huggingface-hub>=0.36,<3",
     "sentence-transformers==6.1.0",
-    "transformers==5.19.0",
+    "transformers[vision]==5.19.0",
     "torch==2.14.1+cpu",
+    "torchvision",
 ]
 replay = ["onnxruntime==1.29.0"]
 
@@ -36,6 +37,7 @@ explicit = true
 [tool.uv.sources]
 local-api-host = { path = "../local_api_host" }
 torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/text_encoder"]
