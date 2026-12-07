@@ -1,23 +1,23 @@
-/** Run the same frozen prompt on both workers and account for every planned output. */
+/** Run the frozen inputs on the configured workers and account for every planned output. */
 import { availableParallelism, cpus, freemem, totalmem } from "node:os";
-import { IllustratorError, modelIds, sha256 } from "./declare-batch";
-import type { FrozenBatch, IssueCode, ModelId, SlotReceipt, StoryTask } from "./declare-batch";
-import { InvalidImageError, startImageWorker } from "./call-image-runtime";
+import { IllustratorError, noGeneration, sha256 } from "./declare-batch";
+import type { FrozenBatch, IssueCode, ModelId, SlotReceipt, StoryTask, WorkerHost } from "./declare-batch";
+import { GenerationError, InvalidImageError, startImageWorker } from "./call-image-runtime";
 import type { ImageWorker } from "./call-image-runtime";
+import { getModel } from "./load-settings";
 import type { Settings } from "./load-settings";
-import { totalWeightBytes, verifyAssets } from "./verify-assets";
+import { newWorkerEvidence } from "./observe-runtime";
+import { verifyAssets } from "./verify-assets";
 
 export type BatchResult = {
   receipts: SlotReceipt[];
-  host: { cpu: string; totalBytes: number; initialFreeBytes: number; minimumFreeBytes: number; requiredBytes: number; threads: number };
+  host: WorkerHost;
   notes: string[];
 };
-export type WorkerHost = BatchResult["host"];
 
 function resultIdentity(batch: FrozenBatch, task: StoryTask, model: ModelId) {
   return {
-    runId: batch.runId, itemId: task.itemId, model, promptHash: null,
-    started: null, ended: null, sampling: null,
+    runId: batch.runId, ordinal: task.ordinal, itemId: task.itemId, model, promptHash: null, ...noGeneration,
   };
 }
 
@@ -25,13 +25,13 @@ function notRun(batch: FrozenBatch, task: StoryTask, model: ModelId, reason: Iss
   return { ...resultIdentity(batch, task, model), state: "not-run", reason: task.treatment === "held" ? "editorial-hold" : reason };
 }
 
-export function collectPairs(batch: FrozenBatch, receipts: readonly SlotReceipt[]) {
-  const byId = new Map(batch.tasks.map(task => [task.itemId, task]));
+export function collectPairs(batch: FrozenBatch, receipts: readonly SlotReceipt[], modelIds: readonly ModelId[]) {
+  const byOrdinal = new Map(batch.tasks.map(task => [task.ordinal, task]));
   const slots = new Map<string, SlotReceipt>();
   for (const receipt of receipts) {
-    const task = byId.get(receipt.itemId);
-    const key = `${receipt.itemId}:${receipt.model}`;
-    if (!task || !modelIds.includes(receipt.model) || batch.runId !== receipt.runId || slots.has(key) ||
+    const task = byOrdinal.get(receipt.ordinal);
+    const key = `${receipt.ordinal}:${receipt.model}`;
+    if (!task || task.itemId !== receipt.itemId || !modelIds.includes(receipt.model) || batch.runId !== receipt.runId || slots.has(key) ||
         (receipt.promptHash !== null && receipt.promptHash !== task.prompt?.sha256) ||
         (receipt.state === "generated" && (receipt.promptHash === null || task.prompt === null ||
           receipt.image.sha256 !== sha256(receipt.image.png)))) {
@@ -41,30 +41,31 @@ export function collectPairs(batch: FrozenBatch, receipts: readonly SlotReceipt[
   }
   return batch.tasks.map(task => ({
     task,
-    slots: modelIds.map(model => slots.get(`${task.itemId}:${model}`) ?? notRun(batch, task, model, "worker-unavailable")),
+    slots: modelIds.map(model => slots.get(`${task.ordinal}:${model}`) ?? notRun(batch, task, model, "worker-unavailable")),
   }));
 }
 
 export function hasSamplingOverlap(pairs: ReturnType<typeof collectPairs>, resolutionMs: number): boolean {
-  return pairs.some(({ slots: [a, b] }) => (
-    a?.sampling != null && b?.sampling != null &&
-    Math.min(a.sampling.last, b.sampling.last) - Math.max(a.sampling.first, b.sampling.first) >= resolutionMs
-  ));
+  return pairs.some(({ slots }) => {
+    const windows = slots.flatMap(slot => slot.sampling === null ? [] : [slot.sampling]);
+    return windows.length === slots.length && windows.length >= 2 &&
+      Math.min(...windows.map(window => window.last)) - Math.max(...windows.map(window => window.first)) >= resolutionMs;
+  });
 }
 
 export async function compareBatch(
   batch: FrozenBatch, settings: Settings,
   options: { assetsRoot: string; runDir: string; signal?: AbortSignal; model?: ModelId },
 ): Promise<BatchResult> {
-  const activeModels = options.model === undefined ? modelIds : [options.model];
+  const activeModels = options.model === undefined ? Object.keys(settings.models) : [options.model];
   const observed = freemem();
-  const host = {
+  const host: WorkerHost = {
     cpu: cpus()[0]?.model ?? "Not reported",
     totalBytes: totalmem(),
     initialFreeBytes: observed,
     minimumFreeBytes: observed,
-    requiredBytes: totalWeightBytes(settings, activeModels) + settings.limits.reserve_bytes,
-    threads: Math.floor(availableParallelism() / activeModels.length),
+    threads: Math.max(1, Math.floor(availableParallelism() / activeModels.length)),
+    runtime: null,
   };
   const notes: string[] = [];
   const refused = (reason: IssueCode): BatchResult => ({
@@ -73,10 +74,6 @@ export async function compareBatch(
   });
   if (batch.tasks.every(task => task.prompt === null)) return refused("editorial-hold");
   if (options.signal?.aborted) return refused("interrupted");
-  if (observed < host.requiredBytes || host.threads === 0) {
-    notes.push("Host capacity refused: the assigned checkpoint files and memory reserve must fit, with computation threads available.");
-    return refused("host-capacity");
-  }
   let files;
   try {
     files = await verifyAssets(options.assetsRoot, settings, activeModels);
@@ -85,14 +82,9 @@ export async function compareBatch(
     notes.push(error.message);
     return refused("assets-unavailable");
   }
-  const capacity = new AbortController();
-  const signal = options.signal ? AbortSignal.any([capacity.signal, options.signal]) : capacity.signal;
+  const signal = options.signal ?? new AbortController().signal;
   const observeMemory = () => {
     host.minimumFreeBytes = Math.min(host.minimumFreeBytes, freemem());
-    if (host.minimumFreeBytes < settings.limits.reserve_bytes && !capacity.signal.aborted) {
-      notes.push("Host memory fell below the configured reserve; cancelled owned workers.");
-      capacity.abort();
-    }
   };
   observeMemory();
   const monitor = setInterval(observeMemory, settings.limits.poll_ms);
@@ -103,21 +95,23 @@ export async function compareBatch(
       try {
         const args = files.workers.get(id);
         if (!args) throw new IllustratorError(`No local model arguments for ${id}.`);
+        const evidence = newWorkerEvidence();
+        if (options.model !== undefined) host.runtime = evidence;
         workers.set(id, await startImageWorker({
-          id, server: files.server, args, profile: settings.models[id],
+          id, server: files.server, args, profile: getModel(settings, id),
           limits: settings.limits, threads: host.threads, runDir: options.runDir, signal,
+          logLevel: settings.runtime.log_level, evidence,
         }));
       } catch (error) {
         notes.push(error instanceof IllustratorError ? error.message : `Image worker ${id} could not start.`);
       }
     }));
     if (workers.size !== activeModels.length) {
-      return refused(capacity.signal.aborted ? "host-capacity" : signal.aborted ? "interrupted" : "worker-unavailable");
+      return refused(signal.aborted ? "interrupted" : "worker-unavailable");
     }
     for (const task of batch.tasks) {
       const pair = await Promise.all(activeModels.map(async (id): Promise<SlotReceipt> => {
         const worker = workers.get(id);
-        if (capacity.signal.aborted) return notRun(batch, task, id, "host-capacity");
         if (signal.aborted) return notRun(batch, task, id, "interrupted");
         if (!task.prompt || !worker) return notRun(batch, task, id, "worker-unavailable");
         const identity = resultIdentity(batch, task, id);
@@ -126,9 +120,13 @@ export async function compareBatch(
           const result = await worker.generate(task, AbortSignal.any([signal, deadline]));
           return { ...identity, ...result, state: "generated", promptHash: task.prompt.sha256 };
         } catch (error) {
-          const reason = capacity.signal.aborted ? "host-capacity" : signal.aborted ? "interrupted"
-            : deadline.aborted ? "deadline" : error instanceof InvalidImageError ? "invalid-image" : "worker-failed";
-          return { ...identity, reason, state: "failed" };
+          const reason = signal.aborted ? "interrupted" : deadline.aborted ? "deadline"
+            : error instanceof GenerationError && error.cause instanceof InvalidImageError ? "invalid-image" : "worker-failed";
+          return {
+            ...identity, ...(error instanceof GenerationError ? error.evidence : noGeneration),
+            promptHash: error instanceof GenerationError && error.accepted ? task.prompt.sha256 : null,
+            reason, state: "failed",
+          };
         }
       }));
       receipts.push(...pair);
