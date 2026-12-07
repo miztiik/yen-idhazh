@@ -1,8 +1,10 @@
 /** Which work and model may an owned Council judge process use? */
 import { z } from "zod";
-import { CommitShaSchema, RunIdSchema, Sha256Schema, SlugSchema } from "./primitives";
+import { CommitShaSchema, RelPathSchema, RunIdSchema, Sha256Schema, SlugSchema, TimestampSchema } from "./primitives";
 
 export const COUNCIL_FILE_VERSION = "2026-11-05";
+export const COUNCIL_SELECTION_VERSION = "2026-11-30";
+export const CouncilDateSchema = z.iso.date().refine(day => !day.startsWith("0000-"));
 
 export const CouncilInvocationSchema = z.strictObject({
   run_id: RunIdSchema,
@@ -11,11 +13,19 @@ export const CouncilInvocationSchema = z.strictObject({
 });
 export const CouncilCellSchema = CouncilInvocationSchema.extend({
   judge_id: SlugSchema,
-  date: z.iso.date(),
+  date: CouncilDateSchema,
   shard: z.int().nonnegative(),
   shards: z.int().positive(),
 });
 export type CouncilCell = z.infer<typeof CouncilCellSchema>;
+
+export const CouncilMatrixCellSchema = z.strictObject({
+  tenant: CouncilCellSchema.shape.judge_id,
+  date: CouncilCellSchema.shape.date,
+  shard: CouncilCellSchema.shape.shard,
+  shards: CouncilCellSchema.shape.shards,
+  runs_model: z.boolean(),
+}).refine(cell => cell.shard < cell.shards);
 
 export const PreparedCellIdentitySchema = CouncilCellSchema.extend({
   preparation_sha256: Sha256Schema,
@@ -25,11 +35,31 @@ export const FileBytesSchema = z.strictObject({
   size_bytes: z.int().nonnegative(),
   sha256: Sha256Schema,
 });
-export const ArtifactFileSchema = FileBytesSchema.extend({ path: z.string().min(1) });
+export const ArtifactFileSchema = z.strictObject({ path: RelPathSchema, ...FileBytesSchema.shape });
+const unique = <T>(items: readonly T[]) => new Set(items).size === items.length;
+const distinctFiles = (files: Array<{path: string}>) => unique(files.map(file => file.path));
+const ErrorNameSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).max(128);
+const CodePlaceSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_.]*:[0-9]+$/).max(256);
+export const CouncilPreparationReceiptSchema = CouncilInvocationSchema.extend({
+  version: z.literal(COUNCIL_FILE_VERSION),
+  judge_id: SlugSchema,
+  date: CouncilDateSchema,
+  state: z.enum(["ready", "no_work", "failed"]),
+  shards: z.int().nonnegative(),
+  files: z.array(ArtifactFileSchema),
+  error: ErrorNameSchema.nullish(),
+  where: CodePlaceSchema.nullish(),
+}).refine(receipt => distinctFiles(receipt.files) && (
+  receipt.state === "ready" ? receipt.shards > 0 && receipt.files.length > 0 && receipt.error == null && receipt.where == null
+    : receipt.shards === 0 && (receipt.state === "failed" ? receipt.files.length === 0 && receipt.error != null
+      : receipt.error == null && receipt.where == null)
+));
+export type CouncilPreparationReceipt = z.infer<typeof CouncilPreparationReceiptSchema>;
+
 export const CouncilReadyReceiptSchema = CouncilInvocationSchema.extend({
   version: z.literal(COUNCIL_FILE_VERSION),
   judge_id: SlugSchema,
-  date: z.iso.date(),
+  date: CouncilDateSchema,
   state: z.literal("ready"),
   shards: z.int().positive(),
   files: z.array(ArtifactFileSchema).min(1),
@@ -37,13 +67,41 @@ export const CouncilReadyReceiptSchema = CouncilInvocationSchema.extend({
   where: z.null().optional(),
 });
 
+export const CouncilShardFilesSchema = CouncilCellSchema.extend({
+  version: z.literal(COUNCIL_FILE_VERSION),
+  files: z.array(ArtifactFileSchema),
+}).refine(document => document.shard < document.shards && distinctFiles(document.files));
+
 export const SelectedModelSchema = z.strictObject({
-  models_file: z.string().regex(/^models\/[a-z0-9][a-z0-9._-]*\.json$/),
+  models_file: z.string().regex(/^models\/[a-z0-9]+(?:[.-][a-z0-9]+)*\.json$/),
   preset_sha256: Sha256Schema,
   model_id: SlugSchema,
   weights_sha256: Sha256Schema,
   server_overrides: z.record(z.string(), z.int()).default({}),
 });
+
+export const CouncilJudgeStatusSchema = z.enum(["active", "paused", "retired"]);
+export const CouncilSelectedJudgeSchema = z.strictObject({
+  tenant: SlugSchema,
+  status: CouncilJudgeStatusSchema.exclude(["retired"]),
+  dates: z.array(CouncilDateSchema).refine(unique),
+  shards: z.int().positive(),
+  model: SelectedModelSchema.nullable().default(null),
+});
+export const CouncilSelectionSchema = CouncilInvocationSchema.extend({
+  version: z.literal(COUNCIL_SELECTION_VERSION),
+  mode: z.enum(["manual", "scheduled"]),
+  anchor_date: CouncilDateSchema,
+  window: z.array(CouncilDateSchema).refine(unique),
+  judges: z.array(CouncilSelectedJudgeSchema),
+}).refine(selection =>
+  selection.window.includes(selection.anchor_date) && unique(selection.judges.map(judge => judge.tenant))
+  && selection.judges.every(judge => judge.dates.every(day => selection.window.includes(day)))
+  && (selection.mode === "scheduled" ? selection.judges.every(judge => judge.status === "active")
+    : selection.judges.length > 0 && selection.judges.every(judge => judge.dates.length === 1 && judge.dates[0] === selection.anchor_date))
+);
+export type CouncilSelection = z.infer<typeof CouncilSelectionSchema>;
+export type CouncilSelectedJudge = z.infer<typeof CouncilSelectedJudgeSchema>;
 
 export const PreparedCellStartupSchema = z.strictObject({
   identity: PreparedCellIdentitySchema,
@@ -60,6 +118,27 @@ export const JudgeCostsSchema = z.strictObject({
   model_seconds: z.number().nonnegative(),
 });
 export const PreparedOutcomeSchema = z.enum(["completed", "nothing_to_do", "stopped_on_deadline"]);
+export const CouncilOutcomeSchema = PreparedOutcomeSchema.or(z.literal("failed"));
+export const CouncilRunRecordSchema = z.strictObject({
+  version: z.literal(COUNCIL_FILE_VERSION),
+  date: CouncilDateSchema,
+  run_id: RunIdSchema,
+  judge_id: SlugSchema.max(64),
+  evaluation_step: z.enum(["select_judge_work", "evaluate_work_part", "combine_judge_results"]),
+  work_part_index: z.int().nonnegative().nullable(),
+  work_part_count: z.int().nonnegative(),
+  outcome: CouncilOutcomeSchema,
+  fault: z.literal("raised").nullable(),
+  started_at: TimestampSchema,
+  seconds_spent: z.number().nonnegative(),
+  model_calls: JudgeCostsSchema.shape.model_calls.nullable(),
+  tokens_in: JudgeCostsSchema.shape.tokens_in.nullable(),
+  tokens_out: JudgeCostsSchema.shape.tokens_out.nullable(),
+  model_seconds: JudgeCostsSchema.shape.model_seconds.nullable(),
+}).refine(record => (record.outcome === "failed") === (record.fault === "raised")
+  && (record.evaluation_step === "evaluate_work_part") === (record.work_part_index !== null)
+  && (record.work_part_index === null || record.work_part_index < record.work_part_count));
+
 export const JudgeWorkRatesSchema = z.strictObject({
   drawn_pairs_per_minute: z.number().nonnegative().nullable(),
   cgroup_nr_throttled: z.int().nonnegative().nullable(),

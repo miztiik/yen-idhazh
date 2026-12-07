@@ -88,11 +88,18 @@ test("prepared Similarity scoring retains native requests, both orders, costs an
   const native = replay(recording.exchanges);
   try {
     const original = await prepareSimilarityOracle({ directory, nativeOrigin: native.origin });
-    const migrated = await prepareSimilarityOracle({ directory, nativeOrigin: native.origin });
+    const migrated = await prepareSimilarityOracle({ directory, nativeOrigin: native.origin, typescript: true });
     const cfg = await Bun.file(join(migrated.root, "config/llama-cpp-pin.json")).json();
     const selection = JSON.parse(migrated.workerEnv.COUNCIL_SELECTION!);
     expect(recording.build).toBe(cfg.build);
     expect(recording.model_sha256).toBe(selection.judges[0].model.weights_sha256);
+    const pythonDraw = await original.preparation(), typescriptDraw = await migrated.preparation();
+    expect(typescriptDraw.receipt.state).toBe("ready");
+    expect(typescriptDraw.receipt.files.map((file: { path: string }) => file.path))
+      .toEqual(pythonDraw.receipt.files.map((file: { path: string }) => file.path));
+    expect(typescriptDraw.draw.map(row => row.pair_key)).toEqual(pythonDraw.draw.map(row => row.pair_key));
+    expect(typescriptDraw.sampling).toEqual(pythonDraw.sampling);
+    expect(typescriptDraw.pool).toEqual(pythonDraw.pool);
     original.verify();
     await original.pythonShard();
     expect(native.checked()).toEqual({ cursor: recording.exchanges.length, mismatches: 0 });
@@ -182,6 +189,53 @@ test("prepared Similarity scoring retains native requests, both orders, costs an
     expect(afterTs.paths.some(path => path.startsWith("state/raw/content-similarity-judge/pair-verdicts/"))).toBe(true);
   } finally {
     await native.close();
+    await rm(directory.scratch, { recursive: true });
+  }
+}, 180_000);
+
+test("the configured-width canonical draw retains the original slice deal, not the CSV offset", async () => {
+  const directory = await oracleArchive();
+  try {
+    const options = { directory, nativeOrigin: "http://127.0.0.1:9", configuredWidth: true } as const;
+    const original = await prepareSimilarityOracle(options);
+    const migrated = await prepareSimilarityOracle({ ...options, typescript: true });
+    const left = await original.preparation(), right = await migrated.preparation();
+    expect(original.cell.shards).toBeGreaterThan(1);
+    expect(new Set(left.draw.map(row => row.slice_low)).size).toBeGreaterThan(1);
+    expect(left.draw.some((row, index) => Number(row.work_part_index) !== index % original.cell.shards)).toBe(true);
+    const assignments = (rows: typeof left.draw) => rows.map(row => ({
+      pair: row.pair_key, shard: row.work_part_index, slice: [row.bucket, row.slice_low, row.slice_high],
+      available: row.slice_pairs_available, drawn: row.slice_pairs_judged,
+    }));
+    expect(assignments(right.draw)).toEqual(assignments(left.draw));
+    expect(right.sampling).toEqual(left.sampling);
+    expect(right.pool).toEqual(left.pool);
+    original.verify();
+    migrated.verify();
+    for (const oracle of [original, migrated]) {
+      for (let shard = 0; shard < oracle.cell.shards; shard++) {
+        const accepted = await readPreparedPairs(oracle.root, { ...oracle.cell, shard }, false);
+        expect(accepted.rows.map(row => row.pair_key)).toEqual(left.draw.filter(row => Number(row.work_part_index) === shard)
+          .map(row => row.pair_key));
+      }
+    }
+    const { root, cell, slots } = migrated;
+    const draw = join(root, "backend", "var", "council", slots.invocation, slots.draw);
+    const receipt = join(root, "backend", "var", "council", slots.invocation, slots.receipt);
+    const csv = (await readFile(draw, "utf8")).split("\n");
+    const first = right.draw[0]!;
+    const prefix = `${first.version},${first.date},${first.run_id},`;
+    const before = `${prefix}${first.work_part_index},`;
+    expect(csv[1]?.startsWith(before)).toBe(true);
+    csv[1] = `${prefix}${(Number(first.work_part_index) + 1) % cell.shards},${csv[1]!.slice(before.length)}`;
+    const tampered = Buffer.from(csv.join("\n"));
+    await writeFile(draw, tampered);
+    await writeFile(receipt, JSON.stringify({
+      ...right.receipt, files: right.receipt.files.map((file: { path: string }) =>
+        file.path === slots.draw ? { path: slots.draw, ...measureBytes(tampered) } : file),
+    }));
+    await expect(readPreparedPairs(root, cell, false)).rejects.toThrow();
+  } finally {
     await rm(directory.scratch, { recursive: true });
   }
 }, 180_000);

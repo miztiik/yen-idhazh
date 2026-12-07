@@ -21,9 +21,7 @@ export function councilShardSlots(cell: CouncilCell, trial: boolean) {
   };
 }
 
-function decode(bytes: Buffer): string {
-  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-}
+const decode = (bytes: Buffer) => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
 
 export async function readPreparedCanaryShard(
   root: string, cell: CouncilCell, trial: boolean, expectedReceiptSha256?: string,
@@ -44,12 +42,13 @@ export async function readPreparedCanaryShard(
       throw new PreparedWorkRefused("Ready preparation does not belong to this cell");
     }
     const bytes = await readDeclaredCouncilFile(root, invocation, file);
-    // The current producer separates complete, pretty-printed objects with a blank line.
-    const text = decode(bytes).trim();
-    if (text === "") throw new PreparedWorkRefused("Ready preparation contains no records");
+    const text = bytes.toString("latin1");
+    if (!text.endsWith("\n") || /[\r\x7f-\xff]/.test(text)) {
+      throw new PreparedWorkRefused("Ready preparation must contain ASCII JSON lines");
+    }
     const rows: CanaryRunRow[] = [];
-    for (const [index, block] of text.split(/\r?\n[ \t]*\r?\n/).entries()) {
-      const row = CanaryRunRowSchema.parse(JSON.parse(block));
+    for (const [index, line] of text.slice(0, -1).split("\n").entries()) {
+      const row = CanaryRunRowSchema.parse(JSON.parse(line));
       if (row.date !== cell.date) throw new PreparedWorkRefused("Foreign UTC day in ready preparation");
       if (index % cell.shards === cell.shard) rows.push(row);
     }

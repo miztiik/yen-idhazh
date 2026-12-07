@@ -3,6 +3,7 @@ import { CANARY_VERDICT_VERSION, CanaryVerdictRowSchema } from "@idhazh/common-c
 import type { CanaryRunRow, CanaryVerdictRow } from "@idhazh/common-contracts";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import { buildJudgeUserTurn } from "./judge-canaries";
+import { canaryJsonLine } from "./encode-council-canary-line";
 import { defaultModelTransport } from "./load-model-runtime";
 import type { ModelTransport } from "./load-model-runtime";
 import { sha256Hex } from "./load-canaries";
@@ -17,12 +18,6 @@ export type PreparedJudge = {
   identity: PreparedJudgeIdentity;
   judge: (request: { remaining_ms?: number }, signal: AbortSignal) => Promise<PreparedJudgeResult>;
 };
-
-function verdictLine(row: CanaryVerdictRow): string {
-  // Python splitlines also treats non-ASCII separators as line endings.
-  return JSON.stringify(row).replace(/[\u007f-\uffff]/g, value =>
-    `\\u${value.charCodeAt(0).toString(16).padStart(4, "0")}`) + "\n";
-}
 
 async function scoreRows(input: {
   identity: PreparedJudgeIdentity;
@@ -139,7 +134,7 @@ export async function prepareCanaryJudge(input: {
       let verdictFile = null;
       signal.throwIfAborted();
       if (verdicts.length > 0) {
-        const bytes = Buffer.from(verdicts.map(verdictLine).join(""), "ascii");
+        const bytes = Buffer.from(verdicts.map(canaryJsonLine).join(""), "ascii");
         const file = await councilDestination(input.root, verdictPath);
         signal.throwIfAborted();
         await writeAtomically(file, bytes);

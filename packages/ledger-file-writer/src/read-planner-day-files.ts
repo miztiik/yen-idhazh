@@ -1,13 +1,13 @@
 /** Which regular local files belong to one registered planner UTC day or compact period? */
-import { lstat, readdir, realpath } from "node:fs/promises";
-import { resolve } from "node:path";
+import { readdir } from "node:fs/promises";
 import { z } from "zod";
 import {
-  DateStampSchema, MonthStampSchema, PlannerLedgerNameSchema, RelPathSchema, YearStampSchema,
+  DateStampSchema, MonthStampSchema, PlannerLedgerNameSchema, YearStampSchema,
 } from "@idhazh/common-contracts";
 import type { LedgerRegistration } from "./ledger-types";
 import { validateRegistration } from "./registration";
 import { PlannerLedgerFileError } from "./read-planner-file";
+import { isMissingLedgerPath, regularLedgerPath } from "./regular-ledger-path";
 
 function plannerPrefix(registration: LedgerRegistration) {
   const ledger = PlannerLedgerNameSchema.parse(registration.name);
@@ -46,21 +46,8 @@ export function compactPeriodFile(
 }
 
 export async function regularPlannerPath(root: string, path: string, kind: "file" | "directory" = "file") {
-  const segments = RelPathSchema.parse(path).split("/");
-  let current = await realpath(root);
-  for (const [index, segment] of segments.entries()) {
-    current = resolve(current, segment);
-    const info = await lstat(current);
-    const directory = index < segments.length - 1 || kind === "directory";
-    if (info.isSymbolicLink() || (directory ? !info.isDirectory() : !info.isFile())) {
-      throw new PlannerLedgerFileError("Planner history path is not regular beneath its trusted root");
-    }
-  }
-  return current;
-}
-
-function isMissing(error: unknown) {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
+  return regularLedgerPath(root, path, kind,
+    () => new PlannerLedgerFileError("Planner history path is not regular beneath its trusted root"));
 }
 
 export type PlannerRawDayFiles = {
@@ -76,7 +63,7 @@ export async function readPlannerDayFiles(
   let directory: string;
   try { directory = await regularPlannerPath(root, path, "directory"); }
   catch (error) {
-    if (isMissing(error)) return { present: false, members: [], refused: [] };
+    if (isMissingLedgerPath(error)) return { present: false, members: [], refused: [] };
     throw error;
   }
   const members: string[] = [];
@@ -102,7 +89,7 @@ export async function readPlannerCompactFile(
   const path = compactPeriodFile(registration, period, covers);
   try { await regularPlannerPath(root, path); return path; }
   catch (error) {
-    if (isMissing(error)) return undefined;
+    if (isMissingLedgerPath(error)) return undefined;
     throw error;
   }
 }
