@@ -1,4 +1,4 @@
-/** Prepare Council artifacts and compare planning and admission with the local Python CLI. */
+/** Prepare named Council inputs and exercise the real TypeScript admission commands. */
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -11,6 +11,7 @@ import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts
 import type { CouncilCell } from "@idhazh/model-guardrails/prepared-contracts";
 import { councilShardSlots, measureBytes } from "@idhazh/model-guardrails/prepared-files";
 import { loadGuardrailsConfig } from "@idhazh/model-guardrails/canaries";
+import { readCouncilRuntimePin } from "../src/read-council-runtime-pin";
 import { captureCouncilRunner } from "../src/run-council-machine-task";
 import { sealCouncilReport } from "../src/seal-council-report";
 import { configureMachineOracle } from "./prepare-council-machine-oracle";
@@ -58,20 +59,33 @@ export function localCouncil(root: string, env: NodeJS.ProcessEnv, verb: string,
     verb, ...args], expected);
 }
 
-export const pythonOutput = (bytes: Buffer) =>
-  process.platform === "win32" ? Buffer.from(bytes.toString().replaceAll("\r\n", "\n")) : bytes;
-
-function output(text: Buffer, key: string): string {
+export function output(text: Buffer, key: string): string {
   const line = text.toString().split(/\r?\n/).find(line => line.startsWith(`${key}=`));
-  if (line === undefined) throw new Error(`Python did not emit ${key}`);
+  if (line === undefined) throw new Error(`Council did not emit ${key}`);
   return line.slice(key.length + 1);
 }
 
 export async function oracleArchive() {
   const scratch = await mkdtemp(join(tmpdir(), "cc-"));
   const archive = join(scratch, "program.tar");
-  // Materialize the named program and configuration at the tested revision, not repository data.
-  git(ROOT, "archive", "--format=tar", "-o", archive, "HEAD", "backend/idhazh", "backend/utilities", "config");
+  const config = join(ROOT, "config");
+  const guardrails = `judges/${GUARDRAILS_JUDGE_ID}.json`, content = `judges/${CONTENT}.json`;
+  const [app, guard, similarity, { build }] = await Promise.all([
+    Bun.file(join(config, "idhazh.json")).json(), Bun.file(join(config, guardrails)).json(),
+    Bun.file(join(config, content)).json(), readCouncilRuntimePin(config),
+  ]);
+  const inputs = new Set([
+    "idhazh.json", "llm_council.json", "llm_council_job_timeouts.json", "llama-cpp-pin.json", "ledgers.json",
+    "council-worker-routing.json", "cluster-stories/settings.json", "cluster-stories/presets/initial.json",
+    "text-encoder/settings.json", "text-encoder/presets/minilm-replay.json",
+    "hono-server.json", "host-fingerprints.json", "host-probes.json",
+    "data-delivery.json", "data-delivery-service.json", "push-retry.json", "model-guardrails-canaries.json",
+    "judges/content-similarity-canaries.json", guardrails, content,
+    app.models_file, app.prompt_files.write_digest_summary, app.prompt_files.compare_articles,
+    guard.models_file, guard.self_checks_file, guard.prompt_file, similarity.models_file,
+  ]);
+  git(ROOT, "archive", "--format=tar", "-o", archive, "HEAD",
+    `backend/idhazh/llm/${build}-llama-server-help.txt`, ...Array.from(inputs, name => `config/${name}`));
   return { scratch, archive };
 }
 
@@ -90,7 +104,6 @@ export async function prepareOracle(input: {
   const root = await mkdtemp(join(input.scratch, `${mode[0]}-`));
   const origin = join(root, "..", `${root.split(/[\\/]/).at(-1)}.git`);
   command(root, gitEnv, ["tar", "-xf", input.archive]);
-  await putFile(root, "config/council-worker-routing.json", await readFile(join(ROOT, "config", "council-worker-routing.json")));
   const guardrailsPath = `config/judges/${GUARDRAILS_JUDGE_ID}.json`;
   const judge = await Bun.file(join(root, guardrailsPath)).json();
   await putFile(root, guardrailsPath, JSON.stringify({
@@ -159,22 +172,17 @@ export async function prepareOracle(input: {
 
   const sha = git(root, "rev-parse", "HEAD");
   const env = {
-    ...gitEnv, PYTHONPATH: join(root, "backend"), GITHUB_RUN_ATTEMPT: "1", GITHUB_RUN_ID: "1000",
+    ...gitEnv, GITHUB_RUN_ATTEMPT: "1", GITHUB_RUN_ID: "1000",
     GITHUB_SHA: sha, GITHUB_WORKSPACE: root, COUNCIL_COMMIT: sha, COUNCIL_RUN_ID: RUN,
   };
-  const python = (args: string[], overrides: NodeJS.ProcessEnv = {}, expected = 0) =>
-    command(root, { ...env, ...overrides }, ["python", ...args], expected);
   const base = "backend/var/council";
   const plannerEvent = `${base}/outgoing/planner/events/planner.jsonl`;
   const judges = JSON.stringify(mode.startsWith("mixed") ? [GUARDRAILS_JUDGE_ID, CONTENT] : [GUARDRAILS_JUDGE_ID]);
-  const draft = python([
-    "-m", "idhazh.council.night_plan", "--run-id", RUN, "--commit", sha, "--mode", "manual", "--dispatched", DAY,
-    "--judges", judges,
-  ]);
+  const draft = localCouncil(root, {
+    ...env, COUNCIL_EVENT_FILE: plannerEvent, EVENT_NAME: "workflow_dispatch", DISPATCH_DATE: DAY, DISPATCH_JUDGES: judges,
+  }, "night-plan");
   const selection = output(draft.stdout, "selection");
   const prepareEnv = { ...env, COUNCIL_SELECTION: selection, COUNCIL_EVENT_FILE: plannerEvent };
-  const prepared = python(["-m", "idhazh", "council-prepare", "--run-id", RUN, "--commit", sha], { COUNCIL_SELECTION: selection });
-  const referenceMatrix = python(["-m", "utilities.council_matrix"], { COUNCIL_SELECTION: selection }).stdout;
   async function clearInvocation() {
     await rm(join(root, base, "runs", RUN), { recursive: true, force: true });
     await rm(join(root, base, "trials", RUN), { recursive: true, force: true });
@@ -186,21 +194,8 @@ export async function prepareOracle(input: {
     } satisfies CouncilCell;
   }
   const slots = councilShardSlots(cellFor(), trial);
-  const previousRoot = join(root, base, slots.invocation);
-  const previous = CouncilPreparationReceiptSchema.parse(await Bun.file(join(previousRoot, slots.receipt)).json());
-  const readPreparedRows = async () => {
-    if (previous.state === "no_work") return [];
-    const text = await readFile(join(previousRoot, slots.selection), "utf8");
-    return text.slice(0, -1).split("\n")
-      .map(line => CanaryRunRowSchema.parse(JSON.parse(line)));
-  };
-  const referenceRows = await readPreparedRows();
-  await clearInvocation();
-  await rm(join(root, base, "outgoing", "planner"), { recursive: true });
-  const planned = localCouncil(root, {
-    ...prepareEnv, EVENT_NAME: "workflow_dispatch", DISPATCH_DATE: DAY, DISPATCH_JUDGES: judges,
-  }, "night-plan");
-  let migrated: ReturnType<typeof localCouncil>;
+  const invocation = join(root, base, slots.invocation);
+  let prepared: ReturnType<typeof localCouncil>;
   if (input.measurePreparation) {
     await configureMachineOracle(root);
     const machineEnv = {
@@ -208,7 +203,7 @@ export async function prepareOracle(input: {
     };
     const opening = await captureCouncilRunner({ root, env: machineEnv });
     if (opening === undefined) throw new Error("Preparation runner did not retain its original opening");
-    migrated = command(root, machineEnv, [
+    prepared = command(root, machineEnv, [
       "bun", "run", "--no-install", join(ROOT, "tools", "council-caller", "src", "run-council-machine-task.ts"), "run", "--",
       "bun", "run", "--no-install", join(ROOT, "tools", "council-caller", "src", "plan-council-run.ts"), "prepare",
     ]);
@@ -222,21 +217,16 @@ export async function prepareOracle(input: {
       }
     }
   } else {
-    migrated = localCouncil(root, prepareEnv, "prepare");
+    prepared = localCouncil(root, prepareEnv, "prepare");
   }
+  if (prepared.stdout.toString() !== "preparation_finished=true\n") throw new Error("Unterminated Guardrails preparation");
   const matrixOutput = localCouncil(root, prepareEnv, "matrix").stdout;
-  if (!pythonOutput(draft.stdout).equals(planned.stdout) || !pythonOutput(prepared.stdout).equals(migrated.stdout)
-    || !pythonOutput(referenceMatrix).equals(matrixOutput)) {
-    throw new Error("Council selection, completion marker or matrix differs from the unchanged Python CLI");
+  const receipt = CouncilPreparationReceiptSchema.parse(await Bun.file(join(invocation, slots.receipt)).json());
+  if (receipt.state !== (input.empty ? "no_work" : "ready") || receipt.shards !== (input.empty ? 0 : cellFor().shards)) {
+    throw new Error("Guardrails receipt does not match the prepared work and width");
   }
-  const after = CouncilPreparationReceiptSchema.parse(await Bun.file(join(previousRoot, slots.receipt)).json());
-  if (after.state !== previous.state || after.shards !== previous.shards
-    || JSON.stringify(after.files.map(file => file.path)) !== JSON.stringify(previous.files.map(file => file.path))
-    || JSON.stringify(await readPreparedRows()) !== JSON.stringify(referenceRows)) {
-    throw new Error("Migrated Guardrails preparation changed the selected records or roots");
-  }
-  for (const { path, size_bytes, sha256 } of after.files) {
-    const actual = measureBytes(await readFile(join(previousRoot, path)));
+  for (const { path, size_bytes, sha256 } of receipt.files) {
+    const actual = measureBytes(await readFile(join(invocation, path)));
     if (actual.size_bytes !== size_bytes || actual.sha256 !== sha256) throw new Error("Guardrails receipt differs from prepared bytes");
   }
   const matrix = output(matrixOutput, "matrix");
@@ -253,14 +243,7 @@ export async function prepareOracle(input: {
     };
   }
   function verify(cell = cellFor()) {
-    const migrated = localCouncil(root, workerEnv(cell), "verify-work");
-    const unchanged = python([
-      "-m", "idhazh", "council-shard", "--verify-only", "--tenant", cell.judge_id,
-      "--date", cell.date, "--run-id", RUN, "--commit", sha,
-      "--shard", String(cell.shard), "--shards", String(cell.shards),
-    ], { ...workerEnv(cell), COUNCIL_EVENT_FILE: undefined });
-    if (!migrated.stdout.equals(pythonOutput(unchanged.stdout))) throw new Error("Council shard model output differs from the native verifier");
-    return migrated;
+    return localCouncil(root, workerEnv(cell), "verify-work");
   }
   async function stageWorker(cell = cellFor(), overrides: NodeJS.ProcessEnv = {}) {
     const { bundle } = councilShardSlots(cell, trial);

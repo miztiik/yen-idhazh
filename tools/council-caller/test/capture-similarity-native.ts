@@ -3,6 +3,7 @@ import { oracleArchive } from "./prepare-council-oracle";
 import { prepareSimilarityOracle } from "./prepare-similarity-oracle";
 import { measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { rm } from "node:fs/promises";
+import { runCouncilShard } from "../src/run-council-shard";
 
 const Paths = new Set(["/apply-template", "/tokenize", "/completions"]);
 function canonical(value: unknown): unknown {
@@ -52,7 +53,8 @@ if (import.meta.main) {
   try {
     const oracle = await prepareSimilarityOracle({ directory, nativeOrigin: `http://127.0.0.1:${recorder.port}` });
     oracle.verify();
-    await oracle.pythonShard();
+    const code = await runCouncilShard({ root: oracle.root, env: oracle.workerEnv, signal: new AbortController().signal });
+    if (code !== 0) throw new Error(`Similarity caller refused the recording fixture (exit ${code})`);
     const output = await oracle.judged();
     const build = (await Bun.file("config/llama-cpp-pin.json").json()).build;
     await Bun.write(destination, Bun.gzipSync(JSON.stringify({

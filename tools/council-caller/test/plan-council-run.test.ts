@@ -8,15 +8,9 @@ import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts"
 import { COUNCIL_DIRECTORY, councilShardSlots } from "@idhazh/serve-pipeline-apis/council-files";
 import { identifyCouncilRun } from "../src/council-invocation";
 import { collectOnSeparateOrigin } from "./collect-on-separate-origin";
-import { command, DAY, localCouncil, oracleArchive, prepareOracle, pythonOutput, RUN } from "./prepare-council-oracle";
+import { DAY, localCouncil, oracleArchive, output, prepareOracle, RUN } from "./prepare-council-oracle";
 
-const output = (bytes: Buffer, key: string) => {
-  const line = bytes.toString().split("\n").find(value => value.startsWith(`${key}=`));
-  if (line === undefined) throw new Error(`No ${key} in planner output`);
-  return line.slice(key.length + 1);
-};
-
-test("scheduled catch-up and explicit selections match the native planner without granting other work", async () => {
+test("scheduled catch-up and explicit selections name only the admitted dates and judges", async () => {
   const archive = await oracleArchive();
   try {
     const oracle = await prepareOracle({ ...archive, mode: "active", measurePreparation: process.platform === "linux" });
@@ -25,20 +19,20 @@ test("scheduled catch-up and explicit selections match the native planner withou
     const anchor = "2026-12-06";
     expect(identifyCouncilRun("1000", Date.parse(`${anchor}T00:00:00Z`))).toBe(`${anchor}-1000`);
     const scheduled = localCouncil(root, { ...env, EVENT_NAME: "schedule" }, "night-plan", ["--tonight", anchor]).stdout;
-    const oraclePlan = (mode: string, args: string[]) => pythonOutput(command(root, env, [
-      "python", "-m", "idhazh.council.night_plan", "--run-id", RUN, "--commit", sha,
-      "--mode", mode, ...args,
-    ]).stdout);
-    expect(scheduled).toEqual(oraclePlan("scheduled", ["--tonight", anchor]));
     const selected = CouncilSelectionSchema.parse(JSON.parse(output(scheduled, "selection")));
+    expect(selected).toMatchObject({ run_id: RUN, attempt: 1, git_sha: sha, anchor_date: anchor, mode: "scheduled" });
     expect(selected.judges.find(judge => judge.tenant === GUARDRAILS_JUDGE_ID)?.dates).toEqual([DAY]);
     expect(selected.judges.find(judge => judge.tenant === SIMILARITY_JUDGE_ID)?.dates).toEqual([anchor, DAY]);
     expect(selected.window).toEqual([anchor, "2026-11-29", "2026-11-30", "2026-12-01",
       "2026-12-02", "2026-12-03", "2026-12-04", DAY]);
     const manual = { ...env, EVENT_NAME: "workflow_dispatch", DISPATCH_DATE: DAY };
     const both = JSON.stringify([GUARDRAILS_JUDGE_ID, SIMILARITY_JUDGE_ID]);
-    expect(localCouncil(root, { ...manual, DISPATCH_JUDGES: both }, "night-plan").stdout)
-      .toEqual(oraclePlan("manual", ["--dispatched", DAY, "--judges", both]));
+    const picked = localCouncil(root, { ...manual, DISPATCH_JUDGES: both }, "night-plan").stdout;
+    const explicit = CouncilSelectionSchema.parse(JSON.parse(output(picked, "selection")));
+    expect(explicit).toMatchObject({ run_id: RUN, attempt: 1, git_sha: sha, mode: "manual", anchor_date: DAY, window: [DAY] });
+    expect(explicit.judges.map(({ tenant, dates }) => [tenant, dates])).toEqual([
+      [GUARDRAILS_JUDGE_ID, [DAY]], [SIMILARITY_JUDGE_ID, [DAY]],
+    ]);
     for (const refused of [undefined, "[]", '["not-registered"]', JSON.stringify([GUARDRAILS_JUDGE_ID, GUARDRAILS_JUDGE_ID])]) {
       expect(localCouncil(root, { ...manual, DISPATCH_JUDGES: refused }, "night-plan", [], 2).stdout).toHaveLength(0);
     }
@@ -49,8 +43,8 @@ test("scheduled catch-up and explicit selections match the native planner withou
     expect(localCouncil(root, { ...manual, DISPATCH_JUDGES: both }, "night-plan", [], 2).stdout).toHaveLength(0);
     const guardOnly = JSON.stringify([GUARDRAILS_JUDGE_ID]);
     const single = localCouncil(root, { ...manual, DISPATCH_JUDGES: guardOnly }, "night-plan").stdout;
-    expect(single).toEqual(oraclePlan("manual", ["--dispatched", DAY, "--judges", guardOnly]));
     const selection = output(single, "selection");
+    expect(CouncilSelectionSchema.parse(JSON.parse(selection)).judges.map(({ tenant }) => tenant)).toEqual([GUARDRAILS_JUDGE_ID]);
     expect(localCouncil(root, { ...env, COUNCIL_SELECTION: selection }, "matrix").stdout.toString()).toContain("matrix=[]\n");
     expect(localCouncil(root, { ...env, COUNCIL_SELECTION: selection, GITHUB_RUN_ATTEMPT: "2" }, "matrix", [], 2).stdout).toHaveLength(0);
 
@@ -58,7 +52,7 @@ test("scheduled catch-up and explicit selections match the native planner withou
     const raw = JSON.parse(await readFile(roster, "utf8"));
     await writeFile(roster, JSON.stringify({ ...raw, judge_names: [] }));
     const empty = localCouncil(root, { ...env, EVENT_NAME: "schedule" }, "night-plan", ["--tonight", anchor]).stdout;
-    expect(empty).toEqual(oraclePlan("scheduled", ["--tonight", anchor]));
+    expect(CouncilSelectionSchema.parse(JSON.parse(output(empty, "selection"))).judges).toEqual([]);
     const emptyEnv = { ...env, COUNCIL_SELECTION: output(empty, "selection") };
     expect(localCouncil(root, emptyEnv, "prepare").stdout.toString()).toBe("preparation_finished=true\n");
     expect(localCouncil(root, emptyEnv, "matrix").stdout.toString()).toBe("matrix=[]\nmax_parallel=1\ndates=[]\ncommitted_paths=\n");

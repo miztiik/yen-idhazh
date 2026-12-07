@@ -118,6 +118,13 @@ jobs:
           mypy
           pytest
 
+      - uses: astral-sh/setup-uv@v7
+        if: needs.scope.outputs.bun == 'true'
+
+      - name: Install the real replay encoder for the native Council handoff
+        if: needs.scope.outputs.bun == 'true'
+        run: uv sync --project services/cluster-stories --frozen --extra replay --no-dev
+
       - name: TypeScript checks and tests
         if: needs.scope.outputs.bun == 'true'
         run: |

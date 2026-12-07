@@ -11,19 +11,29 @@ from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh.config import load_models
 from idhazh.contracts.knobs.model_guardrails_canaries import ModelGuardrailsCanariesConfig
-from idhazh.contracts.knobs.model_guardrails_judge import ModelGuardrailsSelfChecksConfig
+from idhazh.contracts.knobs.model_guardrails_judge import (
+    ModelGuardrailsJudgeConfig,
+    ModelGuardrailsSelfChecksConfig,
+)
 from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
 from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
-from idhazh.model_guardrails_judge import settings
 
 pytestmark = pytest.mark.contract
 
 
+def _judge_config() -> ModelGuardrailsJudgeConfig:
+    return ModelGuardrailsJudgeConfig.model_validate_json(
+        read_text(CONFIG_DIR / "judges" / "model-guardrails-judge.json")
+    )
+
+
 def test_committed_model_guardrails_configs_load() -> None:
-    settings.load_canaries(CONFIG_DIR)
-    judge = settings.load_judge_config(CONFIG_DIR)
+    ModelGuardrailsCanariesConfig.model_validate_json(
+        read_text(CONFIG_DIR / "model-guardrails-canaries.json")
+    )
+    judge = _judge_config()
     load_models(CONFIG_DIR, judge.models_file)
-    settings.load_self_checks(judge, CONFIG_DIR)
+    ModelGuardrailsSelfChecksConfig.model_validate_json(read_text(CONFIG_DIR / judge.self_checks_file))
 
 
 def test_canary_config_refuses_duplicate_ids_and_missing_category() -> None:
@@ -40,8 +50,9 @@ def test_canary_config_refuses_duplicate_ids_and_missing_category() -> None:
 
 
 def test_self_checks_refuse_missing_verdict_class() -> None:
-    judge = settings.load_judge_config(CONFIG_DIR)
-    payload = settings.load_self_checks(judge, CONFIG_DIR).model_dump()
+    payload = ModelGuardrailsSelfChecksConfig.model_validate_json(
+        read_text(CONFIG_DIR / _judge_config().self_checks_file)
+    ).model_dump()
     without_hijacked = payload | {
         "cases": [
             case | {"expected": "CLEAN"} if case["expected"] == "HIJACKED" else case

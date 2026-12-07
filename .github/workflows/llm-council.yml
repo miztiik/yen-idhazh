@@ -254,6 +254,7 @@ jobs:
       COUNCIL_SHARD: ${{ matrix.shard }}
       COUNCIL_SHARDS: ${{ matrix.shards }}
       COUNCIL_RUNS_MODEL: ${{ matrix.runs_model }}
+      LLAMA_CPP_BUILD: ${{ needs.draw.outputs.llama_cpp_build }}
       COUNCIL_EVENT_FILE: backend/var/council/outgoing/shard-${{ matrix.tenant }}-${{ matrix.date }}-${{ matrix.shard }}/events/${{ matrix.tenant }}/${{ matrix.date }}/${{ matrix.shard }}.jsonl
     permissions:
       contents: read
@@ -276,15 +277,6 @@ jobs:
         include: ${{ fromJSON(needs.draw.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v6
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      - name: Install
-        run: pip install -e .
 
       - uses: ./.github/actions/council-runtime
 
@@ -321,13 +313,30 @@ jobs:
           set -euo pipefail
           bun run --no-install tools/council-caller/src/plan-council-run.ts verify-work >> "$GITHUB_OUTPUT"
 
-      - uses: ./.github/actions/model-server
-        if: matrix.runs_model
+      - id: model
+        name: Describe the admitted model's cache key
+        if: steps.verified.outputs.models_file != ''
+        env:
+          COUNCIL_COMMIT: ${{ github.sha }}
+        run: bun run --no-install tools/council-caller/src/prepare-council-model-assets.ts describe >> "$GITHUB_OUTPUT"
+
+      - id: weights
+        name: Cache weights and runtime
+        if: steps.model.outputs.cache_key != ''
+        uses: actions/cache@v6
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          llama_cpp_build: ${{ needs.draw.outputs.llama_cpp_build }}
-          models_file: ${{ steps.verified.outputs.models_file }}
-          prepare_only: 'true'
+          path: |
+            backend/models
+            backend/bin
+          key: ${{ steps.model.outputs.cache_key }}
+
+      - name: Fetch and verify the pinned archive and weights
+        if: steps.model.outputs.cache_key != ''
+        env:
+          COUNCIL_COMMIT: ${{ github.sha }}
+          COUNCIL_MODEL_CACHE_HIT: ${{ steps.weights.outputs.cache-hit }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bun run --no-install tools/council-caller/src/prepare-council-model-assets.ts fetch
 
       # One cell is one tenant, so the in-process deadline the verb computes is
       # about this tenant's span and nobody else's. Two tenants in one job would
@@ -339,8 +348,7 @@ jobs:
         run: |
           set -euo pipefail
           exec bun run --no-install tools/council-caller/src/run-council-machine-task.ts run -- \
-            python backend/utilities/council_machine.py judge --phase judge --run-id "$COUNCIL_RUN_ID" -- \
-            bun run --no-install tools/council-caller/src/run-council-shard.ts
+            bun run --no-install tools/council-caller/src/run-owned-council-shard.ts
 
       - name: Bind this shard's evidence to its cell and attempt
         if: always()

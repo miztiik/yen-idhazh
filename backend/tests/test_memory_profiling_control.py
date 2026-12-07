@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from council._config import copy_config
+from support.copy_config import copy_config
 from support.paths import CONFIG_DIR
 
 from idhazh import cli, config

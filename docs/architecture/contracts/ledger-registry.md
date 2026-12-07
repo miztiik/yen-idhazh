@@ -208,7 +208,16 @@ The council's own record has its door row contract: `CouncilRunRecord` in `backe
 
 The collector uses one writer identity for the night. Similarity settlement names `stages.file_pair_verdicts` as the producer of pair rows and `stages.review_thresholds` as the producer of threshold rows. A runner's report, `StorySimilarityRunnerReport`, is a scratch file in the run's upload, not a ledger row. Settlement counts the admitted runner reports onto the night's threshold-history row.
 
-`pair-verdicts` and `threshold-history` have their row contracts: `StorySimilarityPairVerdict` and `StorySimilarityThresholdHistoryRow`. A pair verdict is one pair put to the judge, with the slice of the draw that held it and the sampling chance that follows; it names its part `work_part_index`, and its key is `(date, run_id, work_part_index, pair_key)`. A threshold history row is one run's reading of both thresholds with every number behind each move; it describes a whole run, names no part, and its key is `(date, run_id)`. Both name `run_id` only as the council run, and both file under the judged date. The judge's own loaders read them, `load_pair_verdicts` and `load_threshold_history` in `backend/idhazh/content_similarity_judge/ledger_reads.py`, each over the days its caller names. They are not in `ledger/rows.py`, which the council's verbs import: the council's import test lets no judge contract cross into a council verb, and both contracts are held to the judge-only list. Each was registered with its contract, key, loader, staging entry, retention and explorer consent before its first row. What the two filing stages refuse before they file is on the [judge page](../publishing/how-the-content-similarity-judge-follows-its-thresholds.md). `stages.file_pair_verdicts` files `pair-verdicts` and refuses, before it files, a row that is not the night's own: another date or run, a pair key filed twice, or rows of one slice that disagree on the slice's counts. `stages.review_thresholds` files `threshold-history`, one row a night and one for a night that dealt pairs and lost them all, after the pair verdicts are filed, and refuses a reading that names another night or a history the night's draw did not follow. It was registered with its contract, key, loader, staging entry, retention and explorer consent before its first row.
+`pair-verdicts` and `threshold-history` keep their row contracts:
+`StorySimilarityPairVerdict` and `StorySimilarityThresholdHistoryRow`.
+A pair verdict names its draw slice, sampling chance and work part; its key is
+`(date, run_id, work_part_index, pair_key)`. A threshold history row describes
+the whole run; its key is `(date, run_id)`. Both use the Council run and file
+under the judged date. The pinned day reader uses only the days planning and
+settlement name. The independent threshold replay still reads saved attempts
+through the shared ledger reader. The TypeScript [judge settlement](../publishing/how-the-content-similarity-judge-follows-its-thresholds.md)
+validates and files these rows; the producer IDs above are part of provenance,
+not Python import paths.
 
 | Rule | What it requires |
 | --- | --- |

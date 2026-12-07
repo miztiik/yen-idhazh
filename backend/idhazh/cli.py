@@ -44,7 +44,6 @@ import argparse
 import contextlib
 import logging
 import sys
-import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
@@ -61,8 +60,6 @@ from idhazh.contracts.base import WORK_JOB, ServerJob
 from idhazh.contracts.host_fingerprint import HostHardwareRow
 from idhazh.contracts.knobs.observability import ObservabilityConfig
 from idhazh.contracts.run_plan import RunPlan
-from idhazh.council import run_identity as council_identity
-from idhazh.council import session as council_session
 from idhazh.embed import Embedder
 from idhazh.evals import sampling
 from idhazh.evals.hhem import (
@@ -121,29 +118,6 @@ def _memory_profiling(text: str) -> bool:
     raise argparse.ArgumentTypeError("memory profiling must be 'on' or 'off'")
 
 
-def _council_run(parser: argparse.ArgumentParser, stage: str, given: str | None) -> str:
-    """The run a council verb is, refused rather than invented when a step forgets it.
-
-    Refused here and not defaulted, because every value this could reach for
-    belongs to somebody else: a digest run's id claims a machine and a clock the
-    council never drew, and a name minted per verb splits one night's rows across
-    as many addresses as there are verbs.
-    """
-    if given is None:
-        parser.error(
-            f"{stage} needs --run-id: the council mints its own in its planning job, "
-            "and a row filed under a digest run's id claims a machine and a clock "
-            "this night never drew"
-        )
-    from idhazh.council.run_identity import opened_on
-
-    try:
-        opened_on(given)
-    except ValueError:
-        parser.error(f"{stage} needs a valid --run-id")
-    return given
-
-
 def _machine_run(
     parser: argparse.ArgumentParser,
     *,
@@ -154,7 +128,7 @@ def _machine_run(
     """The run a machine row is filed under: the one it was handed, or this execution's.
 
     A workflow that mints its own name hands it over with `--run-id`, so that a
-    night's rows cannot arrive under two addresses (`_council_run` above). A
+    night's rows cannot arrive under two addresses. A
     digest run names an execution instead, and the address is computed from it
     exactly as the plan stage computes it, so the probe and the plan agree by
     construction rather than by lookup.
@@ -192,9 +166,6 @@ STAGES: Final[tuple[str, ...]] = (
     "site-weight",
     "published-columns",
     "check-publication",
-    "council-prepare",
-    "council-settle",
-    "council-shard",
     # Listed so `--help` names every verb, and never parsed: `main` hands the
     # line to the telemetry or the gardener package before this parser is built.
     telemetry_cli.VERB,
@@ -273,25 +244,6 @@ def main(
 ) -> int:
     crash_trace.install()
     words = list(sys.argv[1:]) if argv is None else list(argv)
-    if words and words[0] in ("council-prepare", "council-shard", "council-settle"):
-        from idhazh.contracts.council_events import CouncilProgram
-        from idhazh.council import outcome
-
-        program = (
-            CouncilProgram.VERIFY_WORK
-            if words[0] == "council-shard" and "--verify-only" in words
-            else CouncilProgram(words[0].removeprefix("council-"))
-        )
-        return outcome.run(program, lambda: _main(words))
-    return _main(words, native_host=native_host, clustering=clustering)
-
-
-def _main(
-    argv: Sequence[str] | None = None, *, native_host: HostHardwareRow | None = None,
-    clustering: AssemblyClustering | None = None,
-) -> int:
-    crash_trace.install()
-    words = list(sys.argv[1:]) if argv is None else list(argv)
     if words and words[0] == telemetry_cli.VERB:
         # The one verb whose rest-of-line belongs to somebody else. Its
         # subcommands are the telemetry package's own surface, so handing over
@@ -310,19 +262,11 @@ def _main(
         # checkout, because what it runs in is a checkout rather than a state tree.
         return gardener_cli.main(words[1:])
 
-    council_command = bool(words and words[0].startswith("council-"))
-    parser: argparse.ArgumentParser
-    if council_command:
-        from idhazh.council.outcome import Parser
-
-        parser = Parser(prog="idhazh", description=__doc__)
-    else:
-        parser = argparse.ArgumentParser(prog="idhazh", description=__doc__)
+    parser = argparse.ArgumentParser(prog="idhazh", description=__doc__)
     parser.add_argument("stage", choices=STAGES)
     parser.add_argument("--date", default=None, help="Defaults to today, UTC.")
     parser.add_argument("--config", type=Path, default=config.DEFAULT_CONFIG_DIR)
     parser.add_argument("--commit", default=_STAND_IN_COMMIT)
-    parser.add_argument("--verify-only", action="store_true")
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--shards", type=int, default=None)
     parser.add_argument(
@@ -349,8 +293,7 @@ def _main(
         "--run-id",
         default=None,
         help=(
-            "Which run this is, for the council's verbs and for the two that record "
-            "a machine. A workflow that mints its own name hands it to every verb "
+            "Which run this is. A workflow that mints its own name hands it to every verb "
             "that writes a row, so a night's rows cannot arrive under two addresses. "
             "A digest run computes its own from --execution instead."
         ),
@@ -464,16 +407,6 @@ def _main(
             "committed state tree; name it to point a run at a scratch copy."
         ),
     )
-    parser.add_argument(
-        "--tenant",
-        default=None,
-        help=(
-            "Which registered tenant `council-shard` runs a shard of, by the slug "
-            "`judge_names` in config/llm_council.json names. One cell of the matrix is "
-            "one tenant: two sharing "
-            "a job would each be handed the whole span the venue meant for one of them."
-        ),
-    )
     args = parser.parse_args(argv)
     if args.stage in {"plan", "run"} and args.shards is not None and args.shards < 1:
         parser.error("--shards must be at least 1")
@@ -486,12 +419,7 @@ def _main(
         )
     except ValueError as error:
         parser.error(str(error))
-    if council_command:
-        from idhazh.council import event_log
-
-        event_log.install(settings.app.logging.level.value)
-    else:
-        configure_command_logging(settings.app.logging.level.value)
+    configure_command_logging(settings.app.logging.level.value)
     # One place, once, before any stage opens a ledger. A trial run exercises
     # production's code path and must not be readable as a production day, and
     # the only way to guarantee that for every ledger at once is to overlay
@@ -525,16 +453,6 @@ def _dispatch(
     parser: argparse.ArgumentParser, args: argparse.Namespace, settings: config.Settings,
     *, native_host: HostHardwareRow | None = None, clustering: AssemblyClustering | None = None,
 ) -> int:
-    if args.stage.startswith("council-"):
-        from idhazh import run_context
-        from idhazh.council.selection import from_environment
-
-        council_selection = from_environment(settings.council)
-        council_selection.identify(
-            run_id=_council_run(parser, args.stage, args.run_id),
-            attempt=run_context.run_attempt(),
-            git_sha=args.commit,
-        )
     if args.stage == "derived-paths":
         # Above everything, including the config-dependent verbs: it reads one
         # tuple and prints one line, and the commit step that consumes it runs
@@ -585,114 +503,6 @@ def _dispatch(
         except PublicationCheckError as error:
             logging.getLogger(__name__).error("check-publication is mis-wired: %s", error)
             return 2
-
-    if args.stage == "council-prepare":
-        # Above the fetcher because picking the work is the council resolving its
-        # own config and handing a date to whatever answers to a slug. Starting a
-        # fetcher here would read every host's robots.txt for nothing.
-        from idhazh.council import outcome
-        from idhazh.council.night_plan import a_date
-
-        results = council_session.prepare(
-            settings.council,
-            date=a_date(args.date, what="--date") if args.date else None,
-            run_id=_council_run(parser, args.stage, args.run_id),
-            selection=council_selection,
-        )
-        return outcome.of_results(results)
-
-    if args.stage == "council-settle":
-        # Beside its siblings: it runs after every shard has reported and calls
-        # no model of its own. It is also the one council verb that writes under
-        # `state/`, so it is the one that is handed the root.
-        from idhazh.council import outcome
-        from idhazh.council.night_plan import a_date
-
-        night = _council_run(parser, args.stage, args.run_id)
-        state_dir = common.STATE_ROOT if args.state_root is None else args.state_root
-        if council_selection.names(publish=True):
-            native_capture.file_opening(
-                date=council_identity.opened_on(night),
-                writer=native_capture.writer_for_task(
-                    night, args.commit, pipeline="council", task="save_council_results",
-                ),
-                settings=settings,
-                state=state_dir,
-            )
-        results = council_session.settle(
-            settings.council,
-            date=a_date(args.date or _today(), what="--date"),
-            run_id=night,
-            state_dir=state_dir,
-            commit_sha=args.commit,
-            selection=council_selection,
-        )
-        return outcome.of_results(results)
-
-    if args.stage == "council-shard":
-        # Above the fetcher because a hosted unit reads committed files and posts
-        # to loopback. Starting a fetcher here would read every host's robots.txt
-        # to answer a question about files already on disk.
-        from idhazh.council import outcome
-        from idhazh.council.night_plan import a_date
-
-        if args.tenant is None:
-            parser.error(
-                "council-shard needs --tenant: a cell of the matrix names which "
-                "registered tenant it is a shard of, and a shard with no tenant would "
-                "spend a whole runner deciding it had nothing to do"
-            )
-        from idhazh.council import work_files
-
-        canonical = work_files.preparation_path(
-            council_session.COUNCIL_ROOT,
-            council_selection,
-            args.tenant,
-            args.date,
-        )
-        if not canonical.exists():
-            downloads = work_files.downloaded_bundles(
-                council_session.COUNCIL_ROOT / "incoming",
-                council_selection,
-            )
-            incoming = downloads.get(f"council-selection-{council_selection.anchor_date}")
-            if incoming is None:
-                raise work_files.FileIntegrityError("prepared download was not reported")
-            work_files.import_preparation(
-                council_session.COUNCIL_ROOT,
-                incoming,
-                council_selection,
-                args.tenant,
-                args.date,
-            )
-        if args.verify_only:
-            council_session.verify_work(
-                settings.council,
-                slug=args.tenant,
-                date=args.date,
-                run_id=args.run_id,
-                shard=args.shard,
-                shards=args.shards,
-                selection=council_selection,
-            )
-            model = council_selection.judge(args.tenant, args.date).model
-            if model is not None:
-                print(f"models_file={model.models_file}")
-            return 0
-        result = council_session.run_shard(
-            settings.council,
-            slug=args.tenant,
-            date=a_date(args.date or _today(), what="--date"),
-            run_id=_council_run(parser, args.stage, args.run_id),
-            shard=args.shard,
-            shards=args.shards,
-            # Read here rather than at the top of this file: the checkout, the
-            # install and the weights restore ran before this process, and the
-            # council's own preamble knob is what accounts for them.
-            started=time.monotonic(),
-            selection=council_selection,
-        )
-        return outcome.of_results((result,))
 
     date = args.date or _today()
     # One fetcher for the whole invocation, so `idhazh run` reads each host's

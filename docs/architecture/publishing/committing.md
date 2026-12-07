@@ -376,9 +376,7 @@ does not validate output.
 7. Test through a real local bare origin, not a fake Git result. Cover a stale
    source, foreign staged files, sparse checkout and immutable collisions.
    Start with
-   [`test_shared_publisher.py`](../../../backend/tests/gardener/test_shared_publisher.py)
-   and
-   [`test_publication.py`](../../../backend/tests/council/test_publication.py).
+   [`test_shared_publisher.py`](../../../backend/tests/gardener/test_shared_publisher.py).
 
 Machine recording is a separate adoption step. Follow
 [host-metrics](../../reference/host-metrics.md); adding the publisher does not

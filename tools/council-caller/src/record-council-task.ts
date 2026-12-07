@@ -27,7 +27,7 @@ const MachineSettings = z.strictObject({
 });
 
 type Measurement = z.input<typeof RecordTaskPerformanceRequestSchema>["measurement"];
-type TaskReading = Omit<Measurement, "host_unit_id" | "task_kind" | "subject_id">;
+export type CouncilTaskReading = Omit<Measurement, "host_unit_id" | "task_kind" | "subject_id">;
 type CouncilTaskRecording = {
   root: string;
   env: NodeJS.ProcessEnv;
@@ -93,13 +93,13 @@ export async function openCouncilTaskRecorder(input: CouncilTaskRecording) {
     return readOwnedResponse(reply, limits.maxBytes);
   }
 
-  async function record(reading: TaskReading) {
+  async function record(reading: CouncilTaskReading, signal?: AbortSignal) {
     const { job: _job, producer: _producer, ...requestWriter } = writer;
     const ledger = "task-performance";
     const response = RecordTaskPerformanceResponseSchema.parse(await post(RECORD_TASK_PERFORMANCE_PATH, {
       date, writer: requestWriter,
       measurement: { ...reading, host_unit_id: hostUnitId, task_kind: kind, subject_id: subject },
-    }));
+    }, signal));
     if (response.status !== "written") return;
     const [expected] = response.files;
     const file = await readMachineFile({
