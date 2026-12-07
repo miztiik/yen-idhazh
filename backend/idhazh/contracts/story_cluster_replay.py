@@ -173,4 +173,3 @@ class MatchedCost(ReplayModel):
     control_articles_per_wall_minute: float | None = Field(ge=0, allow_inf_nan=False)
     contender_articles_per_wall_minute: float | None = Field(ge=0, allow_inf_nan=False)
     article_rate_change_percent: float | None = Field(allow_inf_nan=False)
-
