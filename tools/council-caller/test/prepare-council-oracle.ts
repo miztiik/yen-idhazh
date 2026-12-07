@@ -188,13 +188,13 @@ export async function prepareOracle(input: {
   const slots = councilShardSlots(cellFor(), trial);
   const previousRoot = join(root, base, slots.invocation);
   const previous = CouncilPreparationReceiptSchema.parse(await Bun.file(join(previousRoot, slots.receipt)).json());
-  const guardedRows = async (parent: string, old: boolean) => {
+  const readPreparedRows = async () => {
     if (previous.state === "no_work") return [];
-    const text = await readFile(join(parent, slots.selection), "utf8");
-    return (old ? text.trim().split(/\r?\n[ \t]*\r?\n/) : text.slice(0, -1).split("\n"))
+    const text = await readFile(join(previousRoot, slots.selection), "utf8");
+    return text.slice(0, -1).split("\n")
       .map(line => CanaryRunRowSchema.parse(JSON.parse(line)));
   };
-  const oldRows = await guardedRows(previousRoot, true);
+  const referenceRows = await readPreparedRows();
   await clearInvocation();
   await rm(join(root, base, "outgoing", "planner"), { recursive: true });
   const planned = localCouncil(root, {
@@ -232,7 +232,7 @@ export async function prepareOracle(input: {
   const after = CouncilPreparationReceiptSchema.parse(await Bun.file(join(previousRoot, slots.receipt)).json());
   if (after.state !== previous.state || after.shards !== previous.shards
     || JSON.stringify(after.files.map(file => file.path)) !== JSON.stringify(previous.files.map(file => file.path))
-    || JSON.stringify(await guardedRows(previousRoot, false)) !== JSON.stringify(oldRows)) {
+    || JSON.stringify(await readPreparedRows()) !== JSON.stringify(referenceRows)) {
     throw new Error("Migrated Guardrails preparation changed the selected records or roots");
   }
   for (const { path, size_bytes, sha256 } of after.files) {
