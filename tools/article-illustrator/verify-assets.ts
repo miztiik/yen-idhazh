@@ -4,8 +4,9 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { arch, platform } from "node:os";
 import { join } from "node:path";
-import { IllustratorError, modelIds } from "./declare-batch";
+import { IllustratorError } from "./declare-batch";
 import type { ModelId } from "./declare-batch";
+import { getModel } from "./load-settings";
 import type { Settings } from "./load-settings";
 
 type Pin = { file: string; sha256: string; bytes?: number };
@@ -15,13 +16,8 @@ export type RuntimeFiles = {
 };
 
 export function modelPins(settings: Settings, id: ModelId) {
-  return id === "A1"
-    ? [settings.models.A1.weights, settings.models.A1.encoder, settings.models.A1.decoder]
-    : [settings.models.A3.weights];
-}
-
-export function totalWeightBytes(settings: Settings, ids: readonly ModelId[]): number {
-  return ids.flatMap(id => modelPins(settings, id)).reduce((sum, pin) => sum + pin.bytes, 0);
+  const model = getModel(settings, id);
+  return model.kind === "split" ? [model.weights, model.encoder, model.decoder] : [model.weights];
 }
 
 export async function verifyFile(root: string, pin: Pin): Promise<string> {
@@ -41,7 +37,7 @@ export async function verifyFile(root: string, pin: Pin): Promise<string> {
   }
 }
 
-export async function verifyAssets(root: string, settings: Settings, ids: readonly ModelId[] = modelIds): Promise<RuntimeFiles> {
+export async function verifyAssets(root: string, settings: Settings, ids: readonly ModelId[]): Promise<RuntimeFiles> {
   const os = platform();
   const binary = arch() === "x64" && (os === "win32" || os === "linux")
     ? settings.runtime.binaries[`${os}-x64`] : undefined;
@@ -50,7 +46,7 @@ export async function verifyAssets(root: string, settings: Settings, ids: readon
   const workers = new Map<ModelId, readonly string[]>();
   for (const id of ids) {
     const [weights, encoder, decoder] = await Promise.all(modelPins(settings, id).map(pin => verifyFile(root, pin)));
-    if (!weights || (id === "A1" && (!encoder || !decoder))) {
+    if (!weights || (getModel(settings, id).kind === "split" && (!encoder || !decoder))) {
       throw new IllustratorError(`Incomplete image model assets for ${id}.`);
     }
     workers.set(id, encoder && decoder
