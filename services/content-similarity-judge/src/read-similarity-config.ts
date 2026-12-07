@@ -9,7 +9,7 @@ import type { SimilarityStartup } from "./declare-similarity-shard";
 
 export const VerdictSchema = z.enum(["YES", "NO", "UNCLEAR"]);
 const judgeFile = `config/judges/${SIMILARITY_JUDGE_ID}.json`;
-const JudgeSchema = z.object({
+export const SimilarityJudgeSchema = z.object({
   version: z.iso.date(),
   lifecycle_status: z.enum(["active", "paused"]),
   runs_model: z.literal(true),
@@ -32,7 +32,7 @@ const CanariesSchema = z.object({
   })).min(3).max(12),
 }).refine(config => new Set(config.pairs.map(pair => pair.id)).size === config.pairs.length
   && new Set(config.pairs.map(pair => pair.expected)).size === VerdictSchema.options.length);
-const AppSchema = z.object({
+export const SimilarityAppSchema = z.object({
   model_server: z.object({ base_url: z.url().refine(value => {
     const url = new URL(value);
     return url.protocol === "http:" && ["127.0.0.1", "[::1]"].includes(url.hostname)
@@ -47,9 +47,9 @@ export const decodeUtf8 = (bytes: Uint8Array) =>
 export async function loadSimilarityConfig(root: string, startup: SimilarityStartup) {
   const json = async (path: string): Promise<unknown> => JSON.parse(decodeUtf8(await readCouncilFile(root, path)));
   const [judge, canaries, app, roster] = await Promise.all([
-    json(judgeFile).then(value => JudgeSchema.parse(value)),
+    json(judgeFile).then(value => SimilarityJudgeSchema.parse(value)),
     json("config/judges/content-similarity-canaries.json").then(value => CanariesSchema.parse(value)),
-    json("config/idhazh.json").then(value => AppSchema.parse(value)),
+    json("config/idhazh.json").then(value => SimilarityAppSchema.parse(value)),
     json("config/llm_council.json").then(value => z.object({ shards: z.int().positive() }).parse(value)),
   ]);
   const today = new Date().toISOString().slice(0, 10);
@@ -65,17 +65,22 @@ export async function loadSimilarityConfig(root: string, startup: SimilarityStar
     || model.sha256 !== startup.model.weights_sha256 || model.declared_for !== model.sha256) {
     throw new PreparedWorkRefused("Similarity model preset differs from the admitted pin");
   }
-  const system = decodeUtf8(await readCouncilFile(root, `config/${app.prompt_files.compare_articles}`))
-    .replace(/\r\n?/g, "\n").replace(/\$\$|\$/g, match => {
-      if (match === "$$") return "$";
-      throw new PreparedWorkRefused("Similarity system prompt references an unset substitution");
-    });
-  if (!system.trim()) throw new PreparedWorkRefused("Similarity system prompt is empty");
+  const system = await readSimilaritySystemPrompt(root, `config/${app.prompt_files.compare_articles}`);
   return {
     judge, model, canaries: canaries.pairs,
     system,
     origin: new URL(app.model_server.base_url).origin,
     windowHours: app.assemble.same_story_window_hours,
   };
+}
+
+export async function readSimilaritySystemPrompt(root: string, path: string): Promise<string> {
+  const system = decodeUtf8(await readCouncilFile(root, path))
+    .replace(/\r\n?/g, "\n").replace(/\$\$|\$/g, match => {
+      if (match === "$$") return "$";
+      throw new PreparedWorkRefused("Similarity system prompt references an unset substitution");
+    });
+  if (!system.trim()) throw new PreparedWorkRefused("Similarity system prompt is empty");
+  return system;
 }
 export type SimilarityConfig = Awaited<ReturnType<typeof loadSimilarityConfig>>;

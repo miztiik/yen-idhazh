@@ -13,12 +13,12 @@
         "@idhazh/model-guardrails": "file:../../services/model-guardrails",
         "@idhazh/serve-pipeline-apis": "file:../../services/serve-pipeline-apis",
         "@idhazh/task-performance": "file:../../services/task-performance",
+        "csv-parse": "^6.1.0",
         "zod": "^4.1.12",
       },
       "devDependencies": {
         "@types/bun": "^1.3.0",
         "apache-arrow": "^21.2.0",
-        "csv-parse": "^6.1.0",
         "parquet-wasm": "^0.9.0",
         "typescript": "^5.9.3",
       },

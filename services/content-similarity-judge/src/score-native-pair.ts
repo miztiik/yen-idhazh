@@ -2,17 +2,12 @@
 import { z } from "zod";
 import { assertNoAmbientProxy } from "@idhazh/model-guardrails/model-runtime";
 import { deriveCouncilJudgePrompt } from "@idhazh/model-guardrails/native-template";
-import { untrustedBlock } from "@idhazh/model-guardrails/sanitize";
-import { measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
-import { ALTERNATIVES, boundedEnvelope, openings, readNativeVerdict, REPLIES } from "./read-native-verdict";
+import { ALTERNATIVES, openings, readNativeVerdict, REPLIES } from "./read-native-verdict";
 import type { SimilarityConfig } from "./read-similarity-config";
+import { similarityBoundedReading, similarityReadingStamp, similarityUserTurn } from "./derive-similarity-reading";
 
-const POLICY_VERSION = "2026-11-30";
 const NATIVE_RESPONSE_BYTES = 1_048_576;
-const REASK = "Do these two report on the exact same event? Answer YES, NO or UNCLEAR.";
-const userTurn = (left: string, right: string) =>
-  `First:\n${untrustedBlock(left)}\n\nSecond:\n${untrustedBlock(right)}\n\n${REASK}`;
 const Tokenized = z.object({ tokens: z.array(z.object({ id: z.int().nonnegative(), piece: z.string() })).min(1) });
 const ObjectReply = z.record(z.string(), z.unknown());
 const Count = z.int().nonnegative();
@@ -22,7 +17,6 @@ const ConflictingControls = new Set([
   "reasoning_budget_end_tag", "reasoning_budget_end_tags", "reasoning_budget_message",
   "logit_bias", "ignore_eos", "samplers",
 ]);
-const sha = (text: string) => measureBytes(Buffer.from(text)).sha256;
 
 export class NativeDeadline extends Error {
   constructor(readonly inFlight = false) { super("Similarity reached its admitted deadline"); }
@@ -38,22 +32,10 @@ export class IncompletePair extends Error {
 
 export function nativePairReader(config: SimilarityConfig, deadline: number, signal: AbortSignal) {
   const { judge, model, system, origin } = config;
-  const { end_token_ids: end, max_reasoning_tokens: budget } = judge.bounded_thinking;
-  if (model.thinking_close === null || model.reasoning_delimiters === null || model.thinking_kwarg === null) {
-    throw new Error("Similarity requires the selected thinking preset and closing tokens");
-  }
-  const [open, close] = model.reasoning_delimiters;
-  const closer = model.thinking_close.indexOf(close);
-  const framing = model.thinking_close.slice(closer + close.length);
-  if (closer < 0 || model.thinking_close.slice(0, closer).trim() || framing.trim()
-    || /[^\x00-\x7f]/.test(framing) || Boolean(framing) !== (end.length > 1)) {
-    throw new Error("Similarity closing frame does not match the selected decoder");
-  }
-  const envelope = boundedEnvelope(budget, end, close + framing);
+  const { open, close, envelope } = similarityBoundedReading(model, judge.bounded_thinking);
+  const { end } = envelope;
   const stamp = {
-    judge_model: model.id, judge_temperature: judge.judge_temperature, thinking_spans: 1,
-    prompt_digest: sha(`${system}\n${userTurn("", "")}`), grammar_digest: sha(envelope.grammar),
-    judge_policy_version: POLICY_VERSION,
+    ...similarityReadingStamp(system, model.id, judge.judge_temperature, envelope.grammar), thinking_spans: 1,
   };
   const { max_tokens: _max, ...sampling } = model.sampling;
   const controls = {
@@ -105,7 +87,7 @@ export function nativePairReader(config: SimilarityConfig, deadline: number, sig
     if (known.size !== REPLIES.length / 2) throw new Error("Native tokenizer cannot distinguish the verdict openings");
     const candidate = await deriveCouncilJudgePrompt({
       render: body => send("/apply-template", body, presetTimeoutMs),
-      templateKwargs: model.chat_template_kwargs, thinkingKey: model.thinking_kwarg, thinks: true,
+      templateKwargs: model.chat_template_kwargs, thinkingKey: model.thinking_kwarg!, thinks: true,
     });
     const probe = candidate("", "");
     const openAt = probe.indexOf(open);
@@ -126,7 +108,7 @@ export function nativePairReader(config: SimilarityConfig, deadline: number, sig
     const spent = meter();
     async function readOrder(a: string, b: string) {
       checkTime();
-      const prompt = renderPrompt(system, userTurn(a, b));
+      const prompt = renderPrompt(system, similarityUserTurn(a, b));
       const started = performance.now();
       spent.calls++;
       try {

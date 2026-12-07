@@ -10,6 +10,7 @@
     "./app": "./src/create-guardrails-app.ts",
     "./prepared-contracts": "./src/declare-prepared-judge-contracts.ts",
     "./prepared-files": "./src/read-prepared-canary-shard.ts",
+    "./preparation": "./src/prepare-council-guardrails.ts",
     "./prepared-judge": "./src/judge-prepared-canary-shard.ts",
     "./native-template": "./src/render-council-judge-prompt.ts",
     "./model-runtime": "./src/load-model-runtime.ts",

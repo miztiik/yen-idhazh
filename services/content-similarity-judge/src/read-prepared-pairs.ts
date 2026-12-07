@@ -1,4 +1,4 @@
-/** Read the exact published Python draw for this part, without opening the corpus or changing allocation. */
+/** Read the exact prepared similarity draw for this part, without rescoring or changing allocation. */
 import { parse } from "csv-parse/sync";
 import { z } from "zod";
 import { CouncilReadyReceiptSchema, Sha256Schema } from "@idhazh/common-contracts";
@@ -7,7 +7,9 @@ import {
   COUNCIL_DIRECTORY, councilShardSlots, measureBytes, PreparedWorkRefused, readCouncilFile, readDeclaredCouncilFile,
 } from "@idhazh/serve-pipeline-apis/council-files";
 import { SIMILARITY_JUDGE_ID } from "./declare-similarity-shard";
+import { DrawSamplingSchema, sameAttempt } from "./declare-similarity-preparation";
 import { decodeUtf8 } from "./read-similarity-config";
+import { verifySimilarityDrawDeal } from "./verify-similarity-draw-deal";
 
 export const DRAW_COLUMNS = [
   "version", "date", "run_id", "work_part_index", "pair_key", "left_url_key", "right_url_key",
@@ -74,14 +76,14 @@ export async function readPreparedPairs(root: string, cell: CouncilCell, trial: 
     || receipt.files.some(file => ![slots.draw, slots.legacy, slots.sampling, slots.pool].includes(file.path))) {
     throw new PreparedWorkRefused("Similarity ready receipt does not declare its exact draw files");
   }
-  const found = await Promise.all(receipt.files.map(async file =>
-    [file.path, await readDeclaredCouncilFile(root, invocation, file)] as const));
-  const rows = readPairCsv(new Map(found).get((draw ?? legacy)!.path)!);
+  const found = new Map(await Promise.all(receipt.files.map(async file =>
+    [file.path, await readDeclaredCouncilFile(root, invocation, file)] as const)));
+  const rows = readPairCsv(found.get((draw ?? legacy)!.path)!);
   const seen = new Set<string>();
   for (const row of rows) {
     const shard = Number(row.work_part_index);
     if (row.date !== cell.date || row.run_id !== cell.run_id || !/^(0|[1-9]\d*)$/.test(row.work_part_index)
-      || shard >= cell.shards || draw !== undefined && shard !== seen.size % cell.shards
+      || shard >= cell.shards
       || row.left_url_key >= row.right_url_key || seen.has(row.pair_key)
       || !Sha256Schema.safeParse(row.left_url_key).success || !Sha256Schema.safeParse(row.right_url_key).success
       || row.pair_key !== measureBytes(Buffer.from(row.left_url_key + row.right_url_key)).sha256
@@ -92,5 +94,12 @@ export async function readPreparedPairs(root: string, cell: CouncilCell, trial: 
     seen.add(row.pair_key);
   }
   if (rows.length === 0) throw new PreparedWorkRefused("A ready similarity draw cannot be empty");
+  if (draw !== undefined) {
+    let sampling;
+    try { sampling = DrawSamplingSchema.parse(JSON.parse(decodeUtf8(found.get(slots.sampling)!))); }
+    catch (cause) { throw new PreparedWorkRefused("Similarity sampling declaration is invalid", { cause }); }
+    if (!sameAttempt(sampling, cell)) throw new PreparedWorkRefused("Similarity sampling declaration belongs to a different attempt");
+    verifySimilarityDrawDeal(rows, sampling, cell.shards);
+  }
   return { slots, invocation, receiptSha256, total: rows.length, rows: rows.filter(row => Number(row.work_part_index) === cell.shard) };
 }

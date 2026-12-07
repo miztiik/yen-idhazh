@@ -1,4 +1,4 @@
-/** Dispatch one admitted Council cell and never fall back after mapped work. */
+/** Dispatch one admitted Council cell to its compiled, owned scoring service. */
 import { resolve } from "node:path";
 import type { CouncilCell } from "@idhazh/common-contracts";
 import { verifySimilarityOutput } from "@idhazh/content-similarity-judge/audit";
@@ -53,24 +53,19 @@ export async function runCouncilShard(input: {
       throw new PreparedWorkRefused("Council event file does not match this cell");
     }
     signal.throwIfAborted();
-    if (admitted.worker === undefined) {
-      const child = Bun.spawn([
-        "python", "-m", "idhazh", "council-shard", "--tenant", cell.judge_id, "--date", cell.date,
-        "--run-id", cell.run_id, "--commit", cell.git_sha, "--shard", String(cell.shard), "--shards", String(cell.shards),
-      ], { cwd: root, env, stdin: "inherit", stdout: "inherit", stderr: "inherit", signal });
-      return await child.exited;
-    }
     if (admitted.judge.model === null) {
       throw new PreparedWorkRefused("The compiled worker requires a selected model");
     }
     const model = admitted.judge.model;
     const deadline_uptime_ms = uptimeStartMs + admitted.budgetMs;
+    const original = await readDeliveredCouncilReadyReceipt(root, admitted.anchorDate, cell, trial);
+    preparationSha256 = original.preparedBytes.sha256;
+    const checkReceipt = () => readCouncilBytesWithProof(root,
+      `${COUNCIL_DIRECTORY}/${slots.invocation}/${slots.receipt}`, original.preparedBytes)
+      .catch(error => { throw mismatch(error, "ready-receipt-bytes"); });
     if (admitted.worker === "similarity-api") {
-      const original = await readDeliveredCouncilReadyReceipt(root, admitted.anchorDate, cell, trial);
-      preparationSha256 = original.preparedBytes.sha256;
       const checkPrepared = async () => {
-        await readCouncilBytesWithProof(root, `${COUNCIL_DIRECTORY}/${slots.invocation}/${slots.receipt}`, original.preparedBytes)
-          .catch(error => { throw mismatch(error, "ready-receipt-bytes"); });
+        await checkReceipt();
         return readPreparedPairs(root, admitted.cell, trial, original.preparedBytes.sha256)
           .catch(error => { throw mismatch(error, "prepared-input-bytes"); });
       };
@@ -91,18 +86,26 @@ export async function runCouncilShard(input: {
         .catch(error => { throw mismatch(error, "worker-output-bytes"); });
       return await exportVerifiedShard({ root, startup, result, verified, timing, signal });
     }
-    const { receiptSha256 } = await readPreparedCanaryShard(root, cell, trial);
+    const checkPrepared = async () => {
+      await checkReceipt();
+      return readPreparedCanaryShard(root, admitted.cell, trial, original.preparedBytes.sha256)
+        .catch(error => { throw mismatch(error, "prepared-input-bytes"); });
+    };
+    await checkPrepared();
     const startup = PreparedJudgeStartupSchema.parse({
-      identity: { ...cell, preparation_sha256: receiptSha256 }, trial, model, deadline_uptime_ms,
+      identity: { ...cell, preparation_sha256: preparationSha256 }, trial, model, deadline_uptime_ms,
     });
     const result = await (input.request ?? requestGuardrailsWorker)({
       root, prepared: startup, signal, env, started: () => { attempted = true; },
-    }).catch(error => {
+    }).catch(async error => {
       if (error instanceof PreparedWorkRefused && !signal.aborted) attempted = false;
+      if (!(error instanceof CouncilIntegrityMismatch) && !signal.aborted) await checkPrepared();
       throw error;
     });
     signal.throwIfAborted();
-    return await exportPreparedShard({ root, startup, result, timing, signal });
+    await checkPrepared();
+    return await exportPreparedShard({ root, startup, result, timing, signal })
+      .catch(error => { throw mismatch(error, "worker-output-bytes"); });
   } catch (error) {
     const failedWork = attempted;
     const code: ShardExit = failedWork ? 1 : 2;

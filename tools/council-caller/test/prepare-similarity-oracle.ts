@@ -6,7 +6,7 @@ import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts"
 import { readPairCsv, similaritySlots } from "@idhazh/content-similarity-judge/prepared";
 import { collectorEventFile } from "../src/council-report-slots";
 import { sealCouncilReport } from "../src/seal-council-report";
-import { command, DAY, git, oracleArchive, ROOT, RUN } from "./prepare-council-oracle";
+import { command, DAY, git, localCouncil, oracleArchive, pythonOutput, ROOT, RUN } from "./prepare-council-oracle";
 
 const BASE = "backend/var/council";
 const DAY_PATH = `frontend/public/digest/${DAY.replaceAll("-", "/")}/digest.json`;
@@ -42,7 +42,8 @@ function operatorDay() {
 }
 
 export async function prepareSimilarityOracle(input: {
-  directory: Awaited<ReturnType<typeof oracleArchive>>; nativeOrigin: string; paused?: boolean;
+  directory: Awaited<ReturnType<typeof oracleArchive>>; nativeOrigin: string; paused?: boolean; typescript?: boolean;
+  configuredWidth?: boolean;
 }) {
   const { directory, nativeOrigin, paused = false } = input;
   const root = await mkdtemp(join(directory.scratch, "sim-"));
@@ -66,7 +67,8 @@ export async function prepareSimilarityOracle(input: {
     observability: { ...configObject.parse(value.observability),
       host_fingerprint_placement_enabled: false, host_fingerprint_bandwidth_jobs: [] },
   }));
-  await edit("config/llm_council.json", value => ({ ...value, shards: 1 }));
+  if (!input.configuredWidth) await edit("config/llm_council.json", value => ({ ...value, shards: 1 }));
+  const { shards } = z.object({ shards: z.int().positive() }).parse(await Bun.file(join(root, "config", "llm_council.json")).json());
   await edit(JUDGE, value => ({
     ...value, lifecycle_status: paused ? "paused" : "active", draw: { ...configObject.parse(value.draw), pair_budget: 20 },
   }));
@@ -110,12 +112,28 @@ export async function prepareSimilarityOracle(input: {
   const run = (args: string[], extra: NodeJS.ProcessEnv = {}, expected = 0) =>
     command(root, { ...env, ...extra }, ["python", ...args], expected);
   const draft = run(["-m", "idhazh.council.night_plan", "--run-id", RUN, "--commit", git_sha, "--mode", "manual",
-    "--dispatched", DAY, "--judges", JSON.stringify([SIMILARITY_JUDGE_ID])], { COUNCIL_EVENT_FILE: plannerEvent });
+    "--dispatched", DAY, "--judges", JSON.stringify([SIMILARITY_JUDGE_ID])],
+  input.typescript ? {} : { COUNCIL_EVENT_FILE: plannerEvent });
   const selection = output(draft.stdout, "selection");
   env.COUNCIL_SELECTION = selection;
-  run(["-m", "idhazh", "council-prepare", "--run-id", RUN, "--commit", git_sha], { COUNCIL_EVENT_FILE: plannerEvent });
-  const matrix = output(run(["-m", "utilities.council_matrix"]).stdout, "matrix");
-  if (JSON.parse(matrix).length !== 1) throw new Error("Authored similarity draw did not yield one cell");
+  const planningEnv = { ...env, COUNCIL_EVENT_FILE: plannerEvent };
+  const matrix = input.typescript ? (() => {
+    const planned = localCouncil(root, {
+      ...planningEnv, EVENT_NAME: "workflow_dispatch", DISPATCH_DATE: DAY, DISPATCH_JUDGES: JSON.stringify([SIMILARITY_JUDGE_ID]),
+    }, "night-plan");
+    if (!pythonOutput(draft.stdout).equals(planned.stdout)) throw new Error("Similarity selection differs from the original planner");
+    const completion = localCouncil(root, planningEnv, "prepare");
+    if (completion.stdout.toString() !== "preparation_finished=true\n") throw new Error("Unterminated Similarity preparation");
+    const matrix = localCouncil(root, planningEnv, "matrix").stdout;
+    if (!matrix.equals(pythonOutput(run(["-m", "utilities.council_matrix"]).stdout))) {
+      throw new Error("Similarity matrix differs from the original reader");
+    }
+    return output(matrix, "matrix");
+  })() : (() => {
+    run(["-m", "idhazh", "council-prepare", "--run-id", RUN, "--commit", git_sha], { COUNCIL_EVENT_FILE: plannerEvent });
+    return output(run(["-m", "utilities.council_matrix"]).stdout, "matrix");
+  })();
+  if (JSON.parse(matrix).length !== shards) throw new Error("Authored similarity draw did not yield the declared width");
   await sealCouncilReport(root, { ...env, GITHUB_JOB: "draw" });
   const incoming = join(root, BASE, "incoming");
   await cp(join(root, BASE, "outgoing", "planner"), join(incoming, `council-selection-${DAY}`), { recursive: true });
@@ -124,13 +142,30 @@ export async function prepareSimilarityOracle(input: {
     await rm(join(root, BASE, "trials", RUN), { recursive: true, force: true });
   };
   await clear();
-  const cell = { run_id: RUN, attempt: 1, git_sha, judge_id: SIMILARITY_JUDGE_ID, date: DAY, shard: 0, shards: 1 };
+  const cell = { run_id: RUN, attempt: 1, git_sha, judge_id: SIMILARITY_JUDGE_ID, date: DAY, shard: 0, shards };
   const slots = similaritySlots(cell, paused);
   const shardArgs = ["-m", "idhazh", "council-shard", "--tenant", cell.judge_id,
-    "--date", DAY, "--run-id", RUN, "--commit", git_sha, "--shard", "0", "--shards", "1"];
-  const workerEnv: NodeJS.ProcessEnv = { ...env, COUNCIL_TENANT: cell.judge_id, COUNCIL_DATE: DAY, COUNCIL_SHARD: "0", COUNCIL_SHARDS: "1",
+    "--date", DAY, "--run-id", RUN, "--commit", git_sha, "--shard", "0", "--shards", String(shards)];
+  const workerEnv: NodeJS.ProcessEnv = { ...env, COUNCIL_TENANT: cell.judge_id, COUNCIL_DATE: DAY, COUNCIL_SHARD: "0", COUNCIL_SHARDS: String(shards),
     COUNCIL_EVENT_FILE: `${slots.bundle}/${slots.event}`, COUNCIL_RUNS_MODEL: "true", GITHUB_JOB: "judge" };
-  const verify = () => run([...shardArgs, "--verify-only"], workerEnv);
+  const verify = () => {
+    if (!input.typescript) return run([...shardArgs, "--verify-only"], workerEnv);
+    const admitted = localCouncil(root, workerEnv, "verify-work");
+    if (!admitted.stdout.equals(pythonOutput(run([...shardArgs, "--verify-only"]).stdout))) {
+      throw new Error("Similarity admission differs from the native verifier");
+    }
+    return admitted;
+  };
+  async function preparation() {
+    const bundle = join(incoming, `council-selection-${DAY}`, slots.invocation);
+    const receipt = await Bun.file(join(bundle, slots.receipt)).json();
+    return {
+      receipt,
+      draw: readPairCsv(await readFile(join(bundle, slots.draw))),
+      sampling: await Bun.file(join(bundle, slots.sampling)).json(),
+      pool: await Bun.file(join(bundle, slots.pool)).json(),
+    };
+  }
   async function pythonShard() {
     const child = Bun.spawn(["python", ...shardArgs], { cwd: root, env: workerEnv, stdout: "pipe", stderr: "pipe" });
     const [code, , stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
@@ -164,5 +199,5 @@ export async function prepareSimilarityOracle(input: {
     };
     return { revision, paths, threshold, reportEnv };
   }
-  return { root, origin, cell, matrix, slots, workerEnv, verify, pythonShard, judged, collect };
+  return { root, origin, cell, matrix, slots, workerEnv, verify, pythonShard, judged, collect, preparation };
 }

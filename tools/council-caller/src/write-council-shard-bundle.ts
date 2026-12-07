@@ -1,48 +1,22 @@
 /** Export the exact named bytes and events the existing Council collector understands. */
 import { appendFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
-  ArtifactFileSchema, CanaryVerdictRowSchema, COUNCIL_FILE_VERSION, CouncilCellSchema, JudgeCostsSchema, TimestampSchema,
+  ArtifactFileSchema, CanaryVerdictRowSchema, COUNCIL_FILE_VERSION, CouncilRunRecordSchema, CouncilShardFilesSchema,
 } from "@idhazh/common-contracts";
 import type { CouncilCell, PreparedCellStartup, PreparedCosts } from "@idhazh/common-contracts";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import type { PreparedJudgeResult, PreparedJudgeStartup } from "@idhazh/model-guardrails/prepared-contracts";
 import { readPreparedCanaryShard } from "@idhazh/model-guardrails/prepared-files";
-import { COUNCIL_DIRECTORY, councilDestination, councilShardSlots, measureBytes, readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
+import { COUNCIL_DIRECTORY, councilDestination, councilShardSlots, readCouncilBytesWithProof } from "@idhazh/serve-pipeline-apis/council-files";
+import { encodeCouncilRecord } from "./council-preparation-files";
+import { councilExit, utcStamp } from "./write-council-events";
 
 const STEP = "evaluate_work_part";
-const ShardFilesSchema = CouncilCellSchema.extend({
-  version: z.literal(COUNCIL_FILE_VERSION),
-  files: z.array(ArtifactFileSchema).max(2),
-});
-const CouncilRecordSchema = z.strictObject({
-  version: z.literal(COUNCIL_FILE_VERSION),
-  date: CouncilCellSchema.shape.date,
-  run_id: CouncilCellSchema.shape.run_id,
-  judge_id: CouncilCellSchema.shape.judge_id,
-  evaluation_step: z.literal(STEP),
-  work_part_index: CouncilCellSchema.shape.shard,
-  work_part_count: CouncilCellSchema.shape.shards,
-  outcome: z.enum(["completed", "nothing_to_do", "stopped_on_deadline", "failed"]),
-  fault: z.literal("raised").nullable(),
-  started_at: TimestampSchema,
-  seconds_spent: z.number().nonnegative(),
-  model_calls: JudgeCostsSchema.shape.model_calls.nullable(),
-  tokens_in: JudgeCostsSchema.shape.tokens_in.nullable(),
-  tokens_out: JudgeCostsSchema.shape.tokens_out.nullable(),
-  model_seconds: JudgeCostsSchema.shape.model_seconds.nullable(),
-});
-type Outcome = z.infer<typeof CouncilRecordSchema>["outcome"];
+type Outcome = z.infer<typeof CouncilRunRecordSchema>["outcome"];
 export type ShardExit = 0 | 1 | 2;
-export const utcStamp = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
-
-const EXIT = {
-  0: { label: "ok", sentence: "every unit finished and the rows landed" },
-  1: { label: "failed", sentence: "a unit failed, or the rows did not land (stale or lost)" },
-  2: { label: "refused", sentence: "stopped before any unit ran" },
-} as const;
+export { utcStamp };
 
 function eventLine(code: ShardExit, event: object): string {
   return JSON.stringify({ at: new Date().toISOString(), level: code === 0 ? "info" : "error", ...event }) + "\n";
@@ -64,7 +38,7 @@ export async function appendShardEvents(input: {
       outcome, ...(error === undefined ? {} : { error }),
     }));
   }
-  lines.push(eventLine(code, { event: "program-finished", program: "shard", code, ...EXIT[code] }));
+  lines.push(eventLine(code, { event: "program-finished", program: "shard", code, ...councilExit[code] }));
   if (cell !== undefined) {
     const { bundle, event } = councilShardSlots(cell, false);
     const target = await councilDestination(root, `${bundle}/${event}`, true);
@@ -75,7 +49,7 @@ export async function appendShardEvents(input: {
 }
 
 function encodeRecord(cell: CouncilCell, timing: ShardTiming, result?: PreparedCosts) {
-  const record = CouncilRecordSchema.parse({
+  return encodeCouncilRecord({
     version: COUNCIL_FILE_VERSION, date: cell.date, run_id: cell.run_id, judge_id: cell.judge_id,
     evaluation_step: STEP, work_part_index: cell.shard, work_part_count: cell.shards,
     outcome: result?.outcome ?? "failed", fault: result === undefined ? "raised" : null,
@@ -83,7 +57,6 @@ function encodeRecord(cell: CouncilCell, timing: ShardTiming, result?: PreparedC
     model_calls: result?.model_calls ?? null, tokens_in: result?.tokens_in ?? null,
     tokens_out: result?.tokens_out ?? null, model_seconds: result?.model_seconds ?? null,
   });
-  return Buffer.from(`${Object.keys(record).join(",")}\n${Object.values(record).join(",")}\n`, "ascii");
 }
 type ShardTiming = { started: number; startedAt: string };
 
@@ -102,9 +75,8 @@ export async function exportPreparedShard(input: {
   const { slots, invocation, rows } = await readPreparedCanaryShard(root, identity, trial, identity.preparation_sha256);
   const cell = identity;
   const verdict = result.verdict_file === null ? null
-    : await readCouncilFile(root, `${invocation}/${slots.verdict}`, result.verdict_file.size_bytes);
+    : await readCouncilBytesWithProof(root, `${invocation}/${slots.verdict}`, result.verdict_file);
   if (verdict !== null) {
-    if (!isDeepStrictEqual(measureBytes(verdict), result.verdict_file)) throw new Error("Verdict bytes changed");
     const text = verdict.toString("latin1");
     if (/[^\x00-\x7f]/.test(text) || !text.endsWith("\n")) throw new Error("Verdicts are not ASCII JSON lines");
     const grades = text.slice(0, -1).split("\n").map(line => CanaryVerdictRowSchema.parse(JSON.parse(line)));
@@ -132,7 +104,7 @@ export async function exportVerifiedShard(input: {
   const slots = councilShardSlots(cell, trial);
   const invocation = `${COUNCIL_DIRECTORY}/${slots.invocation}`;
   const code = result.outcome === "stopped_on_deadline" ? 1 : 0;
-  const manifest = ShardFilesSchema.parse({
+  const manifest = CouncilShardFilesSchema.parse({
     ...cell, version: COUNCIL_FILE_VERSION,
     files: verified.map(({ file }) => file),
   });

@@ -3,11 +3,12 @@
   "version": "2026.12.07",
   "private": true,
   "type": "module",
-  "description": "Score only a prepared Content Similarity shard using the owned native model. Hono and Zod host the local API; CSV packages preserve the existing collector format. No published-site bytes.",
+  "description": "Prepare Content Similarity draws from published vectors and score admitted shards using the owned native model. Hono and Zod host the local API; CSV packages preserve the collector format.",
   "exports": {
     "./app": "./src/create-similarity-judge-app.ts",
     "./paths": "./src/api-paths.ts",
     "./prepared": "./src/read-prepared-pairs.ts",
+    "./preparation": "./src/prepare-similarity.ts",
     "./audit": "./src/verify-similarity-output.ts",
     "./contracts": "./src/declare-similarity-shard.ts",
     "./startup": "./scripts/serve-similarity-judge-api.ts"

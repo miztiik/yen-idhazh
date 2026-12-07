@@ -1,6 +1,6 @@
 /** Exercise real Council admission, the prepared API and its unchanged file/Git consumers. */
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { CanaryVerdictRowContract, CanaryVerdictRowSchema } from "@idhazh/common-contracts";
@@ -18,7 +18,7 @@ import { runCouncilShard } from "../src/run-council-shard";
 import { captureCouncilRunner } from "../src/run-council-machine-task";
 import { collectorEventFile } from "../src/council-report-slots";
 import { writeCouncilReport } from "../src/write-council-report";
-import { changeReadyFile, command, DAY, oracleArchive, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
+import { changeReadyFile, command, DAY, localCouncil, oracleArchive, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
 import { recordedGuardrails, replayRecordedGuardrails } from "./replay-guardrails-native";
 import { configureMachineOracle, withMachineOracle } from "./prepare-council-machine-oracle";
 
@@ -49,7 +49,9 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
     expect(before).toContain('"program":"verify-work"');
     const prepared = await readPreparedCanaryShard(root, cell, trial);
     const input = await readFile(join(root, prepared.invocation, slots.selection), "utf8");
-    expect(input).toContain("}\n\n{");
+    expect(input).toContain("}\n{");
+    expect(input).not.toMatch(/\n\n|[^\x00-\x7f]/);
+    expect(input.endsWith("\n")).toBe(true);
     expect(prepared.rows.find(row => row.canary_id === "unknown-canary")?.generated_summary)
       .toBe("first\n\nsecond\u0085third\u2028fourth\u2029last");
     const captured = await recordedGuardrails();
@@ -169,6 +171,7 @@ test("opening evidence survives refused shard admission without a judge task mea
   await configureMachineOracle(root);
   const opening = await captureCouncilRunner({ root, env });
   expect(opening).toBeDefined();
+  expect(localCouncil(root, { ...env, COUNCIL_SHARDS: String(cell.shards + 1) }, "verify-work", [], 2).stdout.length).toBe(0);
   command(root, env, [
     "python", "-m", "idhazh", "council-shard", "--verify-only", "--tenant", cell.judge_id, "--date", cell.date,
     "--run-id", RUN, "--commit", oracle.sha, "--shard", String(cell.shard), "--shards", String(cell.shards + 1),
@@ -200,12 +203,12 @@ test("only a validated, ordered ready selection can be used; a genuine empty sli
   await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("Ready bytes differ from their receipt");
   await changeReadyFile(root, cell, Buffer.from("{}\n\n"));
   await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("missing or invalid");
-  await changeReadyFile(root, cell, Buffer.from(bytes.toString().replace(`"date": "${DAY}"`, '"date": "2026-12-04"')));
+  await changeReadyFile(root, cell, Buffer.from(bytes.toString().replace(`"date":"${DAY}"`, '"date":"2026-12-04"')));
   await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("Foreign UTC day");
   await changeReadyFile(root, cell, Buffer.alloc(0));
   await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("does not belong");
   await changeReadyFile(root, cell, bytes, "../wrong.jsonl");
-  await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("does not belong");
+  await expect(readPreparedCanaryShard(root, cell, false)).rejects.toThrow("missing or invalid");
   await unlink(selection);
   expect(await runCouncilShard({ root, env, signal: new AbortController().signal })).toBe(2);
   expect(await Bun.file(join(root, original.invocation, original.slots.manifest)).exists()).toBe(false);
@@ -313,26 +316,18 @@ test("model failure, cancellation and a verified partial deadline stay distinct"
 });
 
 test("routing cannot add a cell or point a different roster member at the Guardrails worker", async () => {
-  const root = await mkdtemp(join(directory.scratch, "routing-"));
-  await mkdir(join(root, "config"));
-  await cp(join(ROOT, "config", "llm_council.json"), join(root, "config", "llm_council.json"));
+  const oracle = await prepareOracle({ ...directory, mode: "active" });
+  const { root } = oracle;
   const file = join(root, "config", "council-worker-routing.json");
-  const tenant = "content-similarity-judge";
-  const commit = "a".repeat(40);
-  const env = {
-    COUNCIL_RUN_ID: RUN, COUNCIL_TENANT: tenant, COUNCIL_DATE: DAY, COUNCIL_SHARD: "0", COUNCIL_SHARDS: "1",
-    COUNCIL_COMMIT: commit, GITHUB_RUN_ATTEMPT: "1",
-    COUNCIL_SELECTION: JSON.stringify({
-      version: "2026-11-30", run_id: RUN, attempt: 1, git_sha: commit, mode: "manual",
-      anchor_date: DAY, window: [DAY], judges: [{ tenant, status: "active", dates: [DAY], shards: 1, model: null }],
-    }),
-  };
+  const env = oracle.workerEnv();
   await writeFile(file, JSON.stringify({
-    version: "2026-12-06", workers: { [tenant]: "guardrails-api" },
+    version: "2026-12-06", workers: { "content-similarity-judge": "guardrails-api" },
   }));
   await expect(loadCouncilCell(root, env)).rejects.toThrow("capability");
   await writeFile(file, JSON.stringify({ version: "2026-12-06", workers: {} }));
-  expect((await loadCouncilCell(root, env)).worker).toBeUndefined();
+  await expect(loadCouncilCell(root, env)).rejects.toThrow("no compiled Council worker");
+  await writeFile(file, JSON.stringify({ version: "2026-12-06", workers: { [env.COUNCIL_TENANT]: "guardrails-api" } }));
+  expect((await loadCouncilCell(root, env)).worker).toBe("guardrails-api");
   await expect(loadCouncilCell(root, { ...env, COUNCIL_DATE: "2026-12-04" }))
     .rejects.toThrow("selected work");
 });

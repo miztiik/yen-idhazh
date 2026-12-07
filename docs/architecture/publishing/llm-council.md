@@ -64,18 +64,18 @@ The workflow prepares, judges and settles the names selected from
 `config/llm_council.json`. Each phase files what its admitted judges return.
 Explicit manual selections can also run a paused
 judge as an isolated trial; [judge and date selection](llm-council-dates.md)
-owns those rules. The judging job stays tenant-agnostic. After Python verifies
-the downloaded work, the Bun caller uses the validated
-`config/council-worker-routing.json` to choose a compiled worker for that cell.
-Only Model Guardrails uses the prepared API. Unmapped judges retain the
-existing `council-shard` command; a mapped judge never falls back on error.
+owns those rules. The judging job stays tenant-agnostic. A local Bun command
+admits the downloaded receipt, exact inputs, and committed model pin before
+the model action restores any weights. The caller uses the validated
+`config/council-worker-routing.json` to choose the compiled scoring service.
+A missing or refused service does not fall back to another judge.
 
 Table A - execution verbs
 
 | Id | The verb | What it does | When |
 | --- | --- | --- | --- |
-| A1 | `council-prepare` | Each selected plugin prepares its own work and the council validates its declared files. | One Python batch visits the whole selection before fanout. |
-| A2 | Council shard caller | One worker runs one admitted unit under the venue's clock. | One job per ready matrix cell; `council-shard --verify-only` checks admission before model setup. |
+| A1 | `plan-council-run.ts prepare` | Each selected judge prepares its own work and the council validates its declared files. | One local batch visits the whole selection before fanout. |
+| A2 | Council shard caller | One worker runs one admitted unit under the venue's clock. | One job per ready matrix cell; `plan-council-run.ts verify-work` checks admission before model setup. |
 | A3 | `council-settle` | Each ready or no-work plugin/date settles with its own preparation and normalized reports. | In the collecting job; failed or unknown preparation skips domain settlement. |
 
 Scheduling is a separate `schedule(request=...)` member with no execution verb.
@@ -91,15 +91,18 @@ exporting the same shard bundle for the existing collector. A verified
 deadline stop may retain partial verdicts; cancellation or an ambiguous
 scoring error cannot produce a successful manifest or cause a retry.
 
-Content Similarity's worker scores only the named Python-prepared draw. It
+Content Similarity's worker scores only the named prepared draw. It
 reads both orders and the known-answer pairs with the startup-pinned model and
 returns the existing verdict and instrument CSV files with measured receipts.
-Python still chooses the draw and calculates the thresholds. Guardrails keeps
-its existing prepared and standalone operations.
+The judge's local TypeScript preparation uses the saved day's vectors and
+threshold history; it does not call an encoder or a model. The existing
+collector still calculates the thresholds. Guardrails keeps its existing
+prepared and standalone scoring operations.
 
-The migration check runs the original and new workers on the same Python draw
-and saved native exchanges, then feeds each exact bundle to the original
-collector against a file-only Git origin. Request digests detect a change in
+The migration checks compare local preparation with the original planner on
+the same named UTC inputs. They run both workers on the admitted draws and
+saved native exchanges, then feed the exact bundles to the original collector
+against a file-only Git origin. Request digests detect a change in
 rendered prompts, grammar, token choices or sampler controls. The recording
 uses the pinned build and weights and contains no request prompts. It checks
 both orders, token counts, canary feedback and threshold decisions; it does not
@@ -107,13 +110,13 @@ measure production speed or judge quality.
 
 ## Preparation authorizes work, not selection alone
 
-The planner mints identity before producing a selection. `council-prepare`
-without `--date` visits every selected judge/date once in Python, rather than
-looping dates in shell. Ordinary plugin errors record the actual failed step
+The planner mints identity before producing a selection. The local `prepare`
+command visits every selected judge/date once, rather than looping dates in
+shell. Ordinary plugin errors record the actual failed step
 and sanitized fault metadata, then permit independent preparations to continue.
 The step still exits nonzero. Cancellation, phase timeout, invalid ownership
-or file integrity, including a fatal exception-group member, aborts the phase
-rather than becoming an ordinary plugin failure.
+or file integrity aborts the phase rather than becoming an ordinary plugin
+failure.
 
 The native versioned `PreparationReceipt` in
 `backend/idhazh/contracts/council_invocation.py` binds the run, attempt,
@@ -132,7 +135,7 @@ skips that judge/date's domain settlement, retains valid platform records and
 keeps the invocation unsuccessful. A plugin that declined scheduling has no
 selected date and needs no preparation receipt.
 
-Python prints `preparation_finished=true` only after every selected unit has
+The local command prints `preparation_finished=true` only after every selected unit has
 been visited, including an empty selection. Its stdout is teed into
 `GITHUB_OUTPUT`. Fanout explicitly uses `always() && !cancelled()` and requires
 that marker, so ordinary preparation failures can leave the planning job red
@@ -270,8 +273,8 @@ recognizes these layouts using only selection- and matrix-derived manifest
 and event addresses. It refuses mixed layouts and collisions, never scans for
 bundles or merges unvalidated files. Missing expected files remain missing
 reports, not empty work. Before model setup,
-`council-shard --verify-only` receives exactly the execution cell's
-arguments, including commit, and verifies its prepared work. Its closed
+`plan-council-run.ts verify-work` receives exactly the execution cell's
+identity, including commit, and verifies its prepared work. Its closed
 `verify-work` event is not a shard exit report. Verification and execution
 append to the same event file. The collector validates their exits separately:
 successful verification still requires the actual shard's unit and exit,
