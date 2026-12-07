@@ -262,6 +262,7 @@ names the inspected tip as both its expected current tip and its candidate's
 parent. It cannot rewrite history. One candidate contains all pending writes;
 only a fresh `main` with all the exact entries confirms delivery. Retries use
 the existing configured deadline and backoff and never rerun the producer.
+When the full backoff no longer fits before the deadline, no retry starts.
 
 The HTTP response remains unchanged. The verified client throws
 `VerifiedDataDeliveryFailure` for an integrity refusal

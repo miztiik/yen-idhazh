@@ -518,11 +518,12 @@ async function deliverToGit(input: Extract<SafePersistDataInput, { destination: 
     }
     const remaining = deadline - performance.now();
     if (remaining <= 0) break;
-    const backoff = Math.min(
+    const backoff = Math.ceil(Math.min(
       input.retry.base_step_seconds * 2 ** Math.min(pushCount - 1, input.retry.ceiling_after),
       input.retry.ceiling_seconds,
-    ) * 1000;
-    await new Promise(resolveDelay => setTimeout(resolveDelay, Math.min(backoff, remaining)));
+    ) * 1000);
+    if (backoff >= remaining) break;
+    await new Promise(resolveDelay => setTimeout(resolveDelay, backoff));
   }
   throw new SafePersistDataError(
     "Git delivery retry deadline exhausted; completed files are retained",

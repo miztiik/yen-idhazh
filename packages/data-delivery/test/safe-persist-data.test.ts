@@ -330,7 +330,7 @@ test.each(["lost", "push-refused"] as const)("verified delivery distinguishes %s
       "#!/bin/sh",
       "set -eu",
       'read -r old new ref',
-      `printf '%s' "$new" > ${gitHookArgument(marker)}`,
+      `printf '%s\\n' "$new" >> ${gitHookArgument(marker)}`,
       ...(rejectPush ? ["exit 1"] : [
         `lost=$(git --git-dir ${gitDir} -c user.name=Fixture -c user.email=fixture@example.test commit-tree "$old^{tree}" -p "$new" -m "Remove delivered batch")`,
         `git --git-dir ${gitDir} update-ref "$ref" "$lost" "$new"`,
@@ -348,11 +348,12 @@ test.each(["lost", "push-refused"] as const)("verified delivery distinguishes %s
         }],
       },
     })).rejects.toMatchObject({ code: outcome });
-    const attempted = await readFile(marker, "utf8");
+    const attempts = (await readFile(marker, "utf8")).trim().split("\n");
+    expect(attempts).toHaveLength(1);
     if (rejectPush) {
       expect(await git(fixture.root, [...bare, "rev-parse", "main"])).toBe(fixture.base);
     } else {
-      expect(await git(fixture.root, [...bare, "rev-parse", "main^"])).toBe(attempted);
+      expect(await git(fixture.root, [...bare, "rev-parse", "main^"])).toBe(attempts[0]!);
       expect(await git(fixture.root, [...bare, "rev-parse", "main^{tree}"])).toBe(
         await git(fixture.root, [...bare, "rev-parse", `${fixture.base}^{tree}`]),
       );
