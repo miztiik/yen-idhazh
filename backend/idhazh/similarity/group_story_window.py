@@ -1287,5 +1287,3 @@ def vector_bytes(encoded: str, dimensions: int) -> bytes | None:
     except (binascii.Error, ValueError):
         return None
     return raw if len(raw) == dimensions else None
-
-
