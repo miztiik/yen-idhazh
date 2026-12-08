@@ -55,7 +55,7 @@ test("a prior held interval steers only with complete and comparable evidence", 
 test("a newer old-scale threshold and another preset cannot seed a cluster draw", async () => {
   const encoder = {
     model_id: "google/embeddinggemma-2", revision: "b".repeat(40), preset_sha256: "c".repeat(64),
-    runtime: "sentence-transformers", dimensions: 768, max_tokens: 2048,
+    runtime: "transformers-js-onnx-fp32", dimensions: 768, max_tokens: 8192,
   } as const;
   const recipe = { recipe_sha256: "a".repeat(64), encoder };
   const scorer = recipeScorer(recipe);

@@ -12,6 +12,8 @@ import { GET_TOP_STORIES_HEALTH_PATH, SELECT_TOP_STORIES_PATH } from "../src/dec
 import { TOP_STORIES_EVENT_SOURCE } from "../src/declare-event-source";
 import {
   exportTopStoriesJsonSchemas,
+  TOP_STORIES_CONTRACT_VERSION,
+  TOP_STORIES_HEALTH_VERSION,
   SelectTopStoriesRequestSchema,
   SelectTopStoriesResponseSchema,
   TopStoriesHealthResponseSchema,
@@ -28,8 +30,7 @@ const validPayload = {
   items: [
     {
       item_id: "story-1",
-      vertical: "policy",
-      desk: null,
+      section_id: "policy",
       title: "SECRET_HEADLINE_ALPHA major summit opens",
       summary_has_readable_text: true,
       source_id: "feed-1",
@@ -44,8 +45,7 @@ const validPayload = {
     },
     {
       item_id: "story-2",
-      vertical: "energy",
-      desk: null,
+      section_id: "energy",
       title: "SECRET_HEADLINE_BETA grid capacity rises",
       summary_has_readable_text: true,
       source_id: "feed-2",
@@ -60,8 +60,7 @@ const validPayload = {
     },
     {
       item_id: "story-3",
-      vertical: "markets",
-      desk: null,
+      section_id: "markets",
       title: "SECRET_HEADLINE_GAMMA bond sale clears",
       summary_has_readable_text: true,
       source_id: "feed-3",
@@ -94,7 +93,7 @@ const validPayload = {
 };
 
 test("declared protocol paths, event source and JSON Schema exports stay fixed and strict", () => {
-  expect(SELECT_TOP_STORIES_PATH).toBe("/api/2026-12-05/select-top-stories");
+  expect(SELECT_TOP_STORIES_PATH).toBe(`/api/${TOP_STORIES_CONTRACT_VERSION}/select-top-stories`);
   expect(GET_TOP_STORIES_HEALTH_PATH).toBe("/api/2026-12-05/get-top-stories-health");
   expect(TOP_STORIES_EVENT_SOURCE).toBe("/services/top-stories");
 
@@ -210,6 +209,35 @@ test("POST selection propagates W3C trace context, returns validated leads and e
   expect(JSON.stringify(event)).not.toContain("SECRET_HEADLINE");
 });
 
+test("unsectioned leads need a real reason and do not share a section cap", async () => {
+  const app = createTopStoriesApp({ config: committedConfig });
+  const [clustered, carried, filed] = validPayload.items;
+  const noSignal = {
+    ...filed!, item_id: "unsectioned-without-signal", source_id: "another-feed",
+    title: "Footpath reopens", section_id: null, carried_by: null,
+  };
+  const payload = {
+    ...validPayload,
+    items: [{ ...clustered!, section_id: null }, { ...carried!, section_id: null }, filed!, noSignal],
+    policy: { ...validPayload.policy, leading_per_desk: 1 },
+  };
+  const response = await app.fetch(new Request(`http://127.0.0.1${SELECT_TOP_STORIES_PATH}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  }));
+  expect(response.status).toBe(200);
+  const result = SelectTopStoriesResponseSchema.parse(await response.json());
+  expect(result.leads.filter(lead => lead.section_id === null).map(lead => ({
+    item: lead.item_id, reason: lead.reason_kind,
+  }))).toEqual([
+    { item: clustered!.item_id, reason: "multi-outlet-cluster" },
+    { item: carried!.item_id, reason: "carried-by" },
+  ]);
+  expect(result.omitted.map(lead => lead.item_id)).toEqual([noSignal.item_id]);
+  expect(result.stats.omitted_no_reason).toBe(result.omitted.length);
+});
+
 test("health route reports configured limits without emitting work events and routes enforce exact method/path rules", async () => {
   const events: TopStoriesDiagnosticEvent[] = [];
   const app = createTopStoriesApp({
@@ -221,10 +249,10 @@ test("health route reports configured limits without emitting work events and ro
   expect(health.status).toBe(200);
   expect(health.headers.get("Cache-Control")).toBe("no-store");
   expect(TopStoriesHealthResponseSchema.parse(await health.json())).toEqual({
-    version: "2026-12-05",
+    version: TOP_STORIES_HEALTH_VERSION,
     status: "ok",
     algorithm: "centroid-cluster-and-watchlist",
-    algorithm_version: "2026-12-05",
+    algorithm_version: TOP_STORIES_CONTRACT_VERSION,
     limits: {
       max_request_bytes: committedConfig.max_request_bytes,
       max_items: committedConfig.max_items,

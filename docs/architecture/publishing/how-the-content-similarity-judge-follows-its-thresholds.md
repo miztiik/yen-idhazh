@@ -96,8 +96,10 @@ The nightly workflow runs preparation, judging and settlement through the
 
 - **Pick** ([prepare-similarity.ts](../../../services/content-similarity-judge/src/prepare-similarity.ts))
   reads the published day and the dates reached by the recipe window, ending at
-  the last second of the reviewed UTC day. A private child owns the encoder and
-  [cluster API](../cluster-stories.md) for the selected dates. The cluster API
+  the last second of the reviewed UTC day. The job starts the native encoder
+  only when preparation finds a published day. Its private binding admits a
+  bridge that owns the [cluster API](../cluster-stories.md) for the selected
+  dates. The cluster API
   encodes headline and summary and returns sampled placements, the histogram and
   slice evidence, not stored vectors or the whole pair pool. Bun hashes the
   canonical addresses, deals the selected pairs to shards and writes the usual

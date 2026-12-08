@@ -21,7 +21,7 @@ type Tenant = {
   width: number;
   worker: CouncilWorker;
   schedule: (request: ScheduleRequest) => Promise<string[]>;
-  prepare: (input: { cell: CouncilCell; trial: boolean; signal: AbortSignal; encoderAssets?: string }) => Promise<PreparedUnit>;
+  prepare: (input: { cell: CouncilCell; trial: boolean; signal: AbortSignal; encoderReady: boolean }) => Promise<PreparedUnit>;
   closePreparation?: () => Promise<void>;
   checkPlanningFit?: (dates: number, minutes: number) => void;
   paths: string[];
@@ -107,14 +107,18 @@ export async function loadCouncilTenants(input: {
       const paths = admittedPaths(["pair-verdicts", "threshold-history"], trial);
       const { loadSimilarityPreparation, openClusterDraw, readClusterDrawPlan, requireClusterPlanningFit } =
         await import("@idhazh/content-similarity-judge/preparation");
-      const plan = await readClusterDrawPlan(configRoot);
+      const plan = await readClusterDrawPlan(root, configRoot);
       const judge = await loadSimilarityPreparation(root, configRoot, readLedger, plan.pairBudget);
       judge.checkFit(roster.shards, roster.shardSeconds);
       let bridge: ReturnType<typeof openClusterDraw> | undefined;
       hosts.push({
         ...judge, name, worker, width: roster.shards, paths,
         prepare: input => judge.prepare({
-          ...input, connect: () => (bridge ??= openClusterDraw(root, input.encoderAssets ?? "", plan, input.signal)).connection(),
+          ...input,
+          connect: () => {
+            if (!input.encoderReady) throw new Error("Council draw requires the prepared native encoder");
+            return (bridge ??= openClusterDraw(root, plan, input.signal)).connection();
+          },
         }),
         closePreparation: async () => { await bridge?.close(); },
         checkPlanningFit: (dates, minutes) => requireClusterPlanningFit(plan, dates, minutes),

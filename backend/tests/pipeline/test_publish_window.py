@@ -15,7 +15,7 @@ from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, REPO_ROOT, read_tex
 from idhazh import assemble, atomic_write, config, ledger, rank, telemetry
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import ServerJob, StalePayloadError
-from idhazh.contracts.digest_day import DigestDay
+from idhazh.contracts.digest_day import LEGACY_LABEL_FIELDS, DigestDay
 from idhazh.contracts.feed_health import FetchOutcome
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.item_health import FailureCode, ItemHealthRow, ItemOutcome, TimeSource
@@ -864,6 +864,7 @@ def test_a_desk_publishes_why_it_ran_what_it_ran() -> None:
         retention_window_months=-1,
     )
 
+    assert day.verticals is not None
     desk = next(ref for ref in day.verticals if ref.id == "ai")
     assert desk.considered == vertical.considered, "the day dropped what the plan already counted"
     assert desk.too_old == vertical.too_old
@@ -887,6 +888,7 @@ def test_a_desk_no_run_ever_planned_invents_no_shortfall() -> None:
         retention_window_months=-1,
     )
 
+    assert day.verticals is not None
     desk = next(ref for ref in day.verticals if ref.id == "ai")
     assert desk.considered is None
     assert desk.too_old is None
@@ -936,6 +938,7 @@ def test_a_desk_keeps_the_strongest_shortfall_any_run_recorded() -> None:
         retention_window_months=-1,
     )
 
+    assert second.verticals is not None
     desk = next(ref for ref in second.verticals if ref.id == "ai")
     assert desk.considered == 40, "the second run's smaller pool overwrote the first"
     assert desk.too_old == 31, "a run that found more of the day stale must raise the count"
@@ -1015,6 +1018,7 @@ def test_a_desk_retired_mid_day_keeps_the_explanation_it_already_had() -> None:
         retention_window_months=-1,
     )
 
+    assert second.verticals is not None
     desk = next(ref for ref in second.verticals if ref.id == "ai")
     assert desk.considered == vertical.considered
     assert desk.too_old == vertical.too_old
@@ -1556,7 +1560,18 @@ def test_a_later_manifest_counts_verticals_for_its_own_run(tmp_path: Path) -> No
     old_path = tmp_path / "run.json"
     old_path.write_text(json.dumps(old_payload), encoding="utf-8")
 
-    migrated = _load_manifest(old_path, day=second_day)
+    day_payload = second_day.model_dump(mode="json")
+    current = {
+        key: value for key, value in day_payload["items"][-1].items()
+        if key not in LEGACY_LABEL_FIELDS
+    }
+    day_payload["items"].append({
+        **current, "item_id": "article-1111111111111111", "section_id": vertical.id, "tags": [],
+    })
+    day_payload["items_planned"] += 1
+    day_payload["runs"][-1]["items_added"] += 1
+    # The current story's section does not count towards the old feed cohort.
+    migrated = _load_manifest(old_path, day=DigestDay.model_validate(day_payload))
 
     assert migrated is not None
     assert migrated.version == RunManifest.schema_version()

@@ -3,9 +3,8 @@
 import hashlib
 from pathlib import Path
 
-from text_encoder.load_preset import identify_encoder, load_preset
-
 from cluster_stories.declare_contracts import Recipe, RecipeIdentity, Settings
+from cluster_stories.declare_encoder_client_contracts import EncoderIdentity
 
 
 def load_settings(path: Path) -> Settings:
@@ -24,8 +23,8 @@ def load_recipe(root: Path, settings: Settings) -> Recipe:
     return Recipe.model_validate_json(resolve_config(root, settings.recipe_file).read_bytes())
 
 
-def identify_recipe(root: Path, recipe: Recipe) -> RecipeIdentity:
+def identify_recipe(recipe: Recipe, encoder: EncoderIdentity) -> RecipeIdentity:
     return RecipeIdentity(
         recipe_sha256=hashlib.sha256(recipe.model_dump_json().encode()).hexdigest(),
-        encoder=identify_encoder(load_preset(resolve_config(root, recipe.encoder_preset_file))),
+        encoder=encoder,
     )

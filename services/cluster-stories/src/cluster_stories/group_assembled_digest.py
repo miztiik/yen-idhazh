@@ -15,22 +15,20 @@ from idhazh.similarity.assemble_story_clusters import (
 )
 from idhazh.similarity.group_story_window import EarlierDay, StoryClusterSummary
 from pydantic import ValidationError
-from text_encoder.load_preset import load_settings as load_encoder_settings
 
 from cluster_stories.declare_contracts import (
     Article,
     ArticleWindow,
     ClusterStoriesRequest,
-    ClusterStoriesResult,
     Placement,
 )
 from cluster_stories.load_settings import (
     identify_recipe,
     load_recipe,
     load_settings,
-    resolve_config,
 )
-from cluster_stories.own_services import ClusterClient, ClusterOwnershipError, own_services
+from cluster_stories.own_services import ClusterOwnershipError, own_cluster
+from cluster_stories.read_encoder import read_encoder_binding
 from cluster_stories.represent_articles import article_skip
 
 
@@ -58,14 +56,12 @@ def article_window(
 class DigestClusterService:
     """Load the job's immutable recipe; start children only when grouping is needed."""
 
-    def __init__(self, root: Path, settings: Path, assets: Path) -> None:
-        self.root, self.settings_file, self.assets = root, settings, assets
+    def __init__(self, root: Path, settings: Path, encoder_binding: Path) -> None:
+        self.root, self.settings_file, self.encoder_binding = root, settings, encoder_binding
         self.settings = load_settings(settings)
         self.recipe = load_recipe(root, self.settings)
-        self.expected = identify_recipe(root, self.recipe)
-        self.encoder_settings = load_encoder_settings(
-            resolve_config(root, self.settings.encoder_settings_file)
-        )
+        binding = read_encoder_binding(root, self.recipe.encoder_preset_file, encoder_binding)
+        self.expected = identify_recipe(self.recipe, binding.encoder)
 
     @property
     def window_hours(self) -> float:
@@ -82,22 +78,6 @@ class DigestClusterService:
     @property
     def max_lifecycle_entries(self) -> int:
         return self.settings.max_lifecycle_entries
-
-    def _query(
-        self, client: ClusterClient, request: ClusterStoriesRequest, deadline: float | None,
-    ) -> ClusterStoriesResult:
-        timeout_ms = float(self.settings.request_timeout_ms)
-        if deadline is not None:
-            timeout_ms = min(timeout_ms, (deadline - time.monotonic()) * 1000)
-        if timeout_ms <= 0:
-            raise TimeoutError("No publication time remains for the cluster request")
-        return client.cluster(request, timeout_ms=timeout_ms)
-
-    def _exchange(
-        self, request: ClusterStoriesRequest, deadline: float | None,
-    ) -> ClusterStoriesResult:
-        with own_services(self.root, self.settings_file, self.assets, deadline=deadline) as client:
-            return self._query(client, request, deadline)
 
     def cluster(
         self,
@@ -135,12 +115,20 @@ class DigestClusterService:
                 deadline -= (
                     self.settings.host.shutdown_timeout_ms
                     + self.settings.force_shutdown_timeout_ms
-                    + self.encoder_settings.host.shutdown_timeout_ms
-                    + self.encoder_settings.force_shutdown_timeout_ms
                 ) / 1000
                 if deadline <= time.monotonic():
                     raise TimeoutError("No publication time remains to start cluster services")
-            result = self._exchange(request, deadline)
+            with own_cluster(
+                self.root, self.settings_file, self.encoder_binding, deadline=deadline
+            ) as client:
+                if client.expected != self.expected:
+                    raise ClusterOwnershipError("The ready services no longer match the recipe")
+                timeout_ms = float(self.settings.request_timeout_ms)
+                if deadline is not None:
+                    timeout_ms = min(timeout_ms, (deadline - time.monotonic()) * 1000)
+                if timeout_ms <= 0:
+                    raise TimeoutError("No publication time remains for the cluster request")
+                result = client.cluster(request, timeout_ms=timeout_ms)
         except ValidationError:
             raise ClusterOwnershipError("Assembly received invalid cluster evidence") from None
 

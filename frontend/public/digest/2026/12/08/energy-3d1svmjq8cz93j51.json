@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Investment or commitment amount (billion USD)",
+    "y": "Amount"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "energy-3d1svmjq8cz93j51",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Lancium strategic investment","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Potential additional Lancium investment","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "NVentures energy pot total","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "SB Energy commitment","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2256-2266","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "2000000000"},
+    {"derived": null,"element_id": "quantity-2304-2314","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "1000000000"},
+    {"derived": null,"element_id": "quantity-2996-3000","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "$","value": "2.1"},
+    {"derived": null,"element_id": "quantity-3396-3406","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "3000000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Nvidia's energy investments and commitments",
+  "type": "bar",
+  "version": "2026-11-25"
+}

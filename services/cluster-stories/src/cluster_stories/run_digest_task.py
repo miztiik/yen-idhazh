@@ -6,24 +6,23 @@ from pathlib import Path
 
 from cluster_stories.group_assembled_digest import DigestClusterService
 from cluster_stories.load_settings import resolve_config
-from cluster_stories.prepare_recipe_assets import SETTINGS
+from cluster_stories.select_encoder_preset import SETTINGS
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--assets", type=Path, required=True)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--encoder-binding", type=Path, required=True)
     parser.add_argument("operation", choices=("assemble", "publish", "recover"))
-    parser.add_argument("arguments", nargs=argparse.REMAINDER)
-    args = parser.parse_args()
+    args, arguments = parser.parse_known_args()
     root = Path.cwd()
     sys.path.insert(0, str(root / "backend"))
     from utilities import digest_publish, digest_recover
 
-    service = DigestClusterService(root, resolve_config(root, SETTINGS), args.assets)
+    service = DigestClusterService(root, resolve_config(root, SETTINGS), args.encoder_binding)
     if args.operation == "recover":
-        return digest_recover.main(args.arguments, story_service=service)
+        return digest_recover.main(arguments, story_service=service)
     prefix = ["run", "assemble"] if args.operation == "assemble" else ["assemble"]
-    return digest_publish.main([*prefix, *args.arguments], story_service=service)
+    return digest_publish.main([*prefix, *arguments], story_service=service)
 
 
 if __name__ == "__main__":

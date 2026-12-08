@@ -37,7 +37,7 @@ export async function prepareCouncilWork(input: {
   for (const [index, host] of hosts.entries()) {
     const judge = selection.judges[index]!;
     const trial = judge.status === "paused";
-    const encoderAssets = env.IDHAZH_COUNCIL_ENCODER_ASSETS;
+    const encoderReady = env.IDHAZH_COUNCIL_ENCODER_READY === "true";
     try {
       for (const day of judge.dates) {
         if (date !== undefined && day !== date) continue;
@@ -50,7 +50,7 @@ export async function prepareCouncilWork(input: {
         let failure: string | undefined;
         try {
           unit = await measureCouncilPreparation({ root, env, cell, trial, signal,
-            execute: () => host.prepare({ cell, trial, signal, ...(encoderAssets === undefined ? {} : { encoderAssets }) }) });
+            execute: () => host.prepare({ cell, trial, signal, encoderReady }) });
         } catch (error) {
           signal.throwIfAborted();
           failure = errorName(error);

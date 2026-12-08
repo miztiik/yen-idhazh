@@ -1,4 +1,4 @@
-"""How does one job verify both children and stop them in reverse order?"""
+"""How does one job verify and stop only its own cluster child?"""
 
 import asyncio
 import os
@@ -7,20 +7,12 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import BinaryIO
 
 import httpx
-from text_encoder.declare_contracts import HEALTH_PATH as ENCODER_HEALTH_PATH
-from text_encoder.declare_contracts import Health as EncoderHealth
-from text_encoder.own_encoder import (
-    EncoderClient,
-    EncoderOwnershipError,
-    is_owned_pid,
-    kill_owned_child,
-    own_encoder,
-)
+import psutil
 
 from cluster_stories.declare_contracts import (
     CLUSTER_PATH,
@@ -37,16 +29,52 @@ from cluster_stories.declare_contracts import (
     Refusal,
     Settings,
 )
-from cluster_stories.load_settings import (
-    identify_recipe,
-    load_recipe,
-    load_settings,
-    resolve_config,
-)
+from cluster_stories.load_settings import identify_recipe, load_recipe, load_settings
+from cluster_stories.read_encoder import EncoderClient, read_encoder_binding
 
 
 class ClusterOwnershipError(RuntimeError):
     """Report a fixed safe child identity or cleanup failure."""
+
+
+def is_owned_pid(child: subprocess.Popen[bytes], pid: int) -> bool:
+    """Windows virtualenv redirectors introduce exactly one interpreter child."""
+    if pid == child.pid:
+        return True
+    if os.name != "nt":
+        return False
+    try:
+        return bool(psutil.Process(pid).ppid() == child.pid)
+    except (psutil.NoSuchProcess, psutil.AccessDenied):
+        return False
+
+
+def kill_owned_child(child: subprocess.Popen[bytes], timeout_seconds: float) -> None:
+    """Stop the direct Windows interpreter before its redirector, using saved identities."""
+    try:
+        try:
+            children = (
+                psutil.Process(child.pid).children()
+                if os.name == "nt" and child.poll() is None
+                else []
+            )
+        except psutil.NoSuchProcess:
+            children = []
+        for process in children:
+            try:
+                process.kill()
+            except psutil.NoSuchProcess:
+                continue
+        with suppress(ProcessLookupError):
+            child.kill()
+        for process in children:
+            try:
+                process.wait(timeout=timeout_seconds)
+            except psutil.NoSuchProcess:
+                continue
+        child.wait(timeout=timeout_seconds)
+    except (psutil.AccessDenied, psutil.TimeoutExpired, subprocess.TimeoutExpired):
+        raise ClusterOwnershipError("Cluster forced cleanup could not be verified") from None
 
 
 class ClusterClient:
@@ -141,29 +169,25 @@ class ClusterClient:
 def own_cluster(
     root: Path,
     settings_file: Path,
-    encoder: EncoderClient,
+    encoder_binding: Path,
     *,
     stderr: BinaryIO | int | None = None,
     python: Path | None = None,
     deadline: float | None = None,
 ) -> Iterator[ClusterClient]:
     settings = load_settings(settings_file)
-    expected = identify_recipe(root, load_recipe(root, settings))
-    probe_ms = float(encoder.settings.request_timeout_ms)
+    recipe = load_recipe(root, settings)
+    binding = read_encoder_binding(root, recipe.encoder_preset_file, encoder_binding)
+    expected = identify_recipe(recipe, binding.encoder)
+    probe_ms = float(binding.request_timeout_ms)
     if deadline is not None:
         probe_ms = min(probe_ms, (deadline - time.monotonic()) * 1000)
     if probe_ms <= 0:
         raise TimeoutError("No time remains to verify ownership of the encoder")
-    health = EncoderHealth.model_validate_json(
-        encoder.read(ENCODER_HEALTH_PATH, timeout_ms=probe_ms)
-    )
-    if health.encoder != expected.encoder or health.status != "ready":
-        raise ClusterOwnershipError("Cluster requires the selected ready encoder")
+    EncoderClient(binding).check_health(timeout_ms=probe_ms)
     lease = secrets.token_hex(settings.lease_bytes)
     env = os.environ.copy()
     env["CLUSTER_STORIES_LEASE"] = lease
-    env["CLUSTER_ENCODER_LEASE"] = encoder.lease
-    env["CLUSTER_ENCODER_PID"] = str(health.pid)
     child = subprocess.Popen(
         [
             str(python or Path(sys.executable)),
@@ -173,6 +197,8 @@ def own_cluster(
             str(settings_file.resolve()),
             "--root",
             str(root.resolve()),
+            "--encoder-binding",
+            str(encoder_binding.resolve()),
         ],
         env=env,
         stdin=subprocess.PIPE,
@@ -219,7 +245,7 @@ def own_cluster(
         except subprocess.TimeoutExpired:
             try:
                 kill_owned_child(child, settings.force_shutdown_timeout_ms / 1000)
-            except EncoderOwnershipError as error:
+            except ClusterOwnershipError as error:
                 cleanup = error
             else:
                 cleanup = ClusterOwnershipError("Cluster required forced shutdown")
@@ -229,31 +255,3 @@ def own_cluster(
             if failure is not None:
                 raise BaseExceptionGroup("Cluster operation and cleanup failed", [failure, cleanup])
             raise cleanup
-
-
-@contextmanager
-def own_services(
-    root: Path,
-    settings_file: Path,
-    assets: Path,
-    *,
-    stderr: BinaryIO | int | None = None,
-    python: Path | None = None,
-    deadline: float | None = None,
-) -> Iterator[ClusterClient]:
-    settings = load_settings(settings_file)
-    recipe = load_recipe(root, settings)
-    with (
-        own_encoder(
-            resolve_config(root, settings.encoder_settings_file),
-            resolve_config(root, recipe.encoder_preset_file),
-            assets,
-            stderr=stderr,
-            python=python,
-            deadline=deadline,
-        ) as encoder,
-        own_cluster(
-            root, settings_file, encoder, stderr=stderr, python=python, deadline=deadline
-        ) as client,
-    ):
-        yield client

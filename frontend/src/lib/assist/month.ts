@@ -73,7 +73,7 @@ function isEntry(value: unknown): value is SearchIndexEntry {
 		typeof entry.date === 'string' &&
 		typeof entry.item_id === 'string' &&
 		typeof entry.title === 'string' &&
-		typeof entry.vertical === 'string'
+		(entry.vertical == null || typeof entry.vertical === 'string')
 	);
 }
 

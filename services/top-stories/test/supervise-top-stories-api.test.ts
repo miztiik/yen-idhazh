@@ -96,8 +96,7 @@ test("supervised assembly child handles real loopback selection, relays safe Clo
             items: [
               {
                 item_id: "loop-1",
-                vertical: "policy",
-                desk: null,
+                section_id: "policy",
                 title: "SECRET_HEADLINE_DO_NOT_LOG major treaty signed",
                 summary_has_readable_text: true,
                 source_id: "feed-a",
@@ -112,8 +111,7 @@ test("supervised assembly child handles real loopback selection, relays safe Clo
               },
               {
                 item_id: "loop-2",
-                vertical: "energy",
-                desk: null,
+                section_id: "energy",
                 title: "Grid storage milestone",
                 summary_has_readable_text: true,
                 source_id: "feed-b",
@@ -128,8 +126,7 @@ test("supervised assembly child handles real loopback selection, relays safe Clo
               },
               {
                 item_id: "loop-3",
-                vertical: "markets",
-                desk: null,
+                section_id: "markets",
                 title: "Bond auction closes",
                 summary_has_readable_text: true,
                 source_id: "feed-c",

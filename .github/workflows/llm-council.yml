@@ -196,7 +196,7 @@ jobs:
         env:
           COUNCIL_SELECTION: ${{ steps.plan.outputs.selection }}
           COUNCIL_COMMIT: ${{ github.sha }}
-          IDHAZH_COUNCIL_ENCODER_ASSETS: ${{ steps.story_services.outcome == 'success' && steps.story_services.outputs.assets || '' }}
+          IDHAZH_COUNCIL_ENCODER_READY: ${{ steps.story_services.outcome == 'success' && steps.story_services.outputs.preset != '' }}
         run: |
           set -euo pipefail
           command=(bun run --no-install tools/council-caller/src/plan-council-run.ts prepare)

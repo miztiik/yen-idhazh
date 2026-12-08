@@ -1,5 +1,6 @@
 /** How does one admitted terminal task get exactly one verified receipt per attempt? */
 import { resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
   CurrentTaskPerformanceRowSchema, LEGACY_TASK_PERFORMANCE_VERSION, LegacyTaskPerformanceRowSchema,
@@ -8,7 +9,7 @@ import {
   TASK_PERFORMANCE_VERSION, TaskPerformanceRowSchema,
 } from "@idhazh/common-contracts";
 import type { CurrentTaskPerformanceRow, StoredTaskPerformanceRow, WriterIdentity } from "@idhazh/common-contracts";
-import { persistLedger, readPrivateRawDay } from "@idhazh/ledger-file-writer";
+import { persistLedger, readPrivateRawDay, regularLedgerPath, verifyPrivateRawFile } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import { TaskPerformanceExecutionSchema } from "./config";
 import type { TaskPerformanceExecution, TaskPerformanceSettings } from "./config";
@@ -52,6 +53,23 @@ function registration(registry: z.infer<typeof registrySchema>, name: string): L
     throw new Error("Recording requires a uniquely registered standalone raw-and-compact family");
   }
   return { name, family: name, grain: ledger.grain, prefix: ledger.prefix, lifecycle_status: family.lifecycle_status };
+}
+
+export async function verifyTaskPerformanceReceipt(input: {
+  outputRoot: string;
+  registryPath: string;
+  writer: TaskPerformanceWriter;
+  row: CurrentTaskPerformanceRow;
+  receipt: PersistedLedgerFile;
+}): Promise<void> {
+  const { outputRoot, registryPath, writer, row, receipt } = input;
+  const entry = registration(registrySchema.parse(await Bun.file(registryPath).json()), TASK_LEDGER);
+  const refuse = () => new Error("Task Performance receipt does not match its recorded file");
+  const path = await regularLedgerPath(outputRoot, receipt.path, "file", refuse);
+  const file = await verifyPrivateRawFile(await Bun.file(path).bytes(), receipt.file_id, entry, row.date, taskContract);
+  if (!isDeepStrictEqual(file.receipt, receipt)
+    || !isDeepStrictEqual(file.envelope.identity, { ...writer, job: null, producer: TASK_PERFORMANCE_PRODUCER })
+    || !isDeepStrictEqual(file.rows[0]?.row, row)) throw refuse();
 }
 
 function sameExecution(held: WriterIdentity, expected: TaskPerformanceWriter): boolean {

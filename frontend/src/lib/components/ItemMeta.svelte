@@ -2,7 +2,7 @@
 	/** The item's footer: other coverage, listening and the original article. */
 	import { base } from '$app/paths';
 	import { storyHref } from '$lib/links';
-	import type { DigestCoverage, DigestItem } from '$lib/payload/types';
+	import type { DigestCoverage, DigestViewItem } from '$lib/payload/types';
 	import ReadAloud from './ReadAloud.svelte';
 	import SourceLink from './SourceLink.svelte';
 
@@ -12,7 +12,7 @@
 		stack = [],
 		onRead
 	}: {
-		item: DigestItem;
+		item: DigestViewItem;
 		onDate: string;
 		/** The other newsrooms that ran this story, as links this page can reach.
 		 * Empty where a card stands alone, and then the count below prints instead. */

@@ -19,7 +19,6 @@
       "reason_kind": "multi-outlet-cluster",
       "from_yesterday": false,
       "from_desk_fallback": false,
-      "desk": "ai",
       "source_id": "canary-wire",
       "primary_subject_id": null
     },
@@ -41,7 +40,6 @@
       "reason_kind": "shared-subject",
       "from_yesterday": false,
       "from_desk_fallback": false,
-      "desk": "world",
       "source_id": "canary-press",
       "primary_subject_id": "grid-storage"
     },
@@ -63,7 +61,6 @@
       "reason_kind": "desk-fallback",
       "from_yesterday": false,
       "from_desk_fallback": true,
-      "desk": "energy",
       "source_id": "canary-energy",
       "primary_subject_id": null
     }

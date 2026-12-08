@@ -5,11 +5,24 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { assetBaseUrl } from '../asset-base.js';
 import { projectDay } from '../src/lib/payload/project.ts';
-import { publicFiles } from '../src/lib/server/publication.ts';
-import { ledgerCopy, publishedLedgers } from './published-ledgers.mjs';
-import { ledgerFolders, REGISTRY } from './ledger-prefixes.mjs';
 import { stagedPath } from './staged-publication.mjs';
-import { projectPlannerPublication } from './planner-publication.mjs';
+
+if (process.argv[2] === '--project-day') {
+	writeFileSync(1, projectDay(readFileSync(0, 'utf8')));
+	process.exit(0);
+}
+
+const [
+	{ publicFiles },
+	{ ledgerCopy, publishedLedgers },
+	{ ledgerFolders, REGISTRY },
+	{ projectPlannerPublication }
+] = await Promise.all([
+	import('../src/lib/server/publication.ts'),
+	import('./published-ledgers.mjs'),
+	import('./ledger-prefixes.mjs'),
+	import('./planner-publication.mjs')
+]);
 
 const digestRoot = process.env.DIGEST_ROOT
 	? resolve(process.env.DIGEST_ROOT)

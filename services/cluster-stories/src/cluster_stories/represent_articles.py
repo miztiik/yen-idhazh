@@ -5,9 +5,6 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from text_encoder.declare_contracts import EncodeTextsRequest, TextResult, Vector
-from text_encoder.own_encoder import EncoderClient
-
 from cluster_stories.declare_contracts import (
     Article,
     ArticleWindow,
@@ -16,6 +13,8 @@ from cluster_stories.declare_contracts import (
     Settings,
     Skip,
 )
+from cluster_stories.declare_encoder_client_contracts import EncodeTextsRequest, TextResult, Vector
+from cluster_stories.read_encoder import EncoderClient
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,12 +42,14 @@ def article_skip(
 
 def encode_batches(texts: Sequence[str], encoder: EncoderClient) -> Iterator[EncodeTextsRequest]:
     """Bound worst-case padded-free work and wire bytes without splitting a text."""
-    settings = encoder.settings
-    max_count = min(settings.max_texts, settings.max_work_tokens // encoder.expected.max_tokens)
+    budget = encoder.budget
+    if budget is None:
+        raise ValueError("Encoder request budget has not been configured")
+    max_count = min(encoder.max_texts, budget.max_work_tokens // encoder.expected.max_tokens)
     if max_count == 0:
         raise ValueError("Encoder request budget cannot fit one complete context")
     pending: list[str] = []
-    byte_limit = settings.host.listener.max_body_bytes
+    byte_limit = budget.max_body_bytes
     for text in texts:
         request = EncodeTextsRequest(texts=(*pending, text))
         if len(pending) == max_count or len(request.model_dump_json().encode()) > byte_limit:
@@ -90,17 +91,16 @@ def represent_articles(
     if len(texts) > settings.max_work_texts:
         raise ValueError("Article representation exceeds the configured work bound")
     results: list[TextResult] = []
+    timeout_ms = encoder.binding.request_timeout_ms
     for request_batch in encode_batches(texts, encoder):
         remaining_ms = (
-            (deadline - time.monotonic()) * 1000
-            if deadline is not None
-            else encoder.settings.request_timeout_ms
+            (deadline - time.monotonic()) * 1000 if deadline is not None else timeout_ms
         )
         if remaining_ms <= 0:
             raise TimeoutError("Article work exceeded its configured deadline")
         result = encoder.encode(
             request_batch,
-            timeout_ms=min(remaining_ms, encoder.settings.request_timeout_ms),
+            timeout_ms=min(remaining_ms, timeout_ms),
         )
         results.extend(result.results)
     full: dict[str, tuple[float, ...]] = {}

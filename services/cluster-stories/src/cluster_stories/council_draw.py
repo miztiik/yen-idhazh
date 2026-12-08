@@ -3,6 +3,7 @@
 import argparse
 import signal
 import sys
+import time
 from contextlib import ExitStack
 from pathlib import Path
 from types import FrameType
@@ -22,7 +23,8 @@ from cluster_stories.load_settings import (
     load_settings,
     resolve_config,
 )
-from cluster_stories.own_services import ClusterClient, own_services
+from cluster_stories.own_services import ClusterClient, own_cluster
+from cluster_stories.read_encoder import read_encoder_binding
 
 SETTINGS_FILE = "config/cluster-stories/settings.json"
 
@@ -59,11 +61,12 @@ def write_frame(output: BinaryIO, frame: Contract, max_bytes: int) -> bool:
     return True
 
 
-def run_bridge(root: Path, assets: Path, source: BinaryIO, output: BinaryIO) -> None:
+def run_bridge(root: Path, encoder_binding: Path, source: BinaryIO, output: BinaryIO) -> None:
     settings_file = resolve_config(root, SETTINGS_FILE)
     settings = load_settings(settings_file)
     recipe = load_recipe(root, settings)
-    expected = identify_recipe(root, recipe)
+    binding = read_encoder_binding(root, recipe.encoder_preset_file, encoder_binding)
+    expected = identify_recipe(recipe, binding.encoder)
     response_limit = settings.max_response_bytes
     request_limit = settings.host.listener.max_body_bytes
     description = DrawDescription(
@@ -85,8 +88,7 @@ def run_bridge(root: Path, assets: Path, source: BinaryIO, output: BinaryIO) -> 
                 request = DrawStoryPairsRequest.model_validate_json(frame)
                 if (
                     len(request.articles) > settings.max_articles
-                    or len(request.articles) * (len(request.articles) - 1) // 2
-                    > settings.max_pairs
+                    or len(request.articles) * (len(request.articles) - 1) // 2 > settings.max_pairs
                     or len(request.model_dump_json().encode("utf-8")) > request_limit
                 ):
                     raise ValueError("Council draw exceeds the committed request bound")
@@ -95,7 +97,10 @@ def run_bridge(root: Path, assets: Path, source: BinaryIO, output: BinaryIO) -> 
                 continue
             try:
                 if client is None:
-                    client = stack.enter_context(own_services(root, settings_file, assets))
+                    deadline = time.monotonic() + settings.startup_timeout_ms / 1000
+                    client = stack.enter_context(
+                        own_cluster(root, settings_file, encoder_binding, deadline=deadline)
+                    )
                     if client.expected != expected:
                         raise ValueError("Council draw recipe changed after admission")
                 result = client.draw(request)
@@ -111,18 +116,19 @@ def run_bridge(root: Path, assets: Path, source: BinaryIO, output: BinaryIO) -> 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("--assets", type=Path, required=True)
+    parser.add_argument("--encoder-binding", type=Path, required=True)
     args = parser.parse_args()
-    try:
-        def stop(_signum: int, _frame: FrameType | None) -> None:
-            # A second interrupt must not split the cluster and encoder cleanup.
-            signal.signal(signal.SIGINT, signal.SIG_IGN)
-            signal.signal(signal.SIGTERM, signal.SIG_IGN)
-            raise StopBridge
 
+    def stop(_signum: int, _frame: FrameType | None) -> None:
+        # A second interrupt must not split the owned cluster cleanup.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        raise StopBridge
+
+    try:
         signal.signal(signal.SIGINT, stop)
         signal.signal(signal.SIGTERM, stop)
-        run_bridge(args.root, args.assets, sys.stdin.buffer, sys.stdout.buffer)
+        run_bridge(args.root, args.root / args.encoder_binding, sys.stdin.buffer, sys.stdout.buffer)
     except StopBridge:
         return 130
     except (Exception, BaseExceptionGroup):

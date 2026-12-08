@@ -28,11 +28,12 @@
 	 */
 	import { deskOf, markParts } from '$lib/day-shape';
 	import { itemTime, paragraphsOf, shortDate } from '$lib/format';
-	import type { DigestCoverage, DigestItem } from '$lib/payload/types';
+	import type { DigestCoverage, DigestViewItem } from '$lib/payload/types';
 	import type { NumberFormatConfig } from '$lib/number-format';
 	import type { StoryChartGeometryConfig } from '$lib/server/config';
 	import { articleKindLabel } from '$lib/payload/classifiers';
-	import { shownLenses } from '$lib/payload/lenses';
+	import { sectionLabel } from '$lib/payload/desks';
+	import { shownLenses, tagsOf } from '$lib/payload/lenses';
 	import { deskTone } from '$lib/reader-tones';
 	import ClassifierPills from './ClassifierPills.svelte';
 	import ItemMeta from './ItemMeta.svelte';
@@ -45,7 +46,7 @@
 		numberFormat,
 		storyChartGeometry,
 		chartTickDensity,
-		verticalName,
+		verticalName = null,
 		level = 2,
 		showVertical = true,
 		showMark = true,
@@ -58,11 +59,11 @@
 		needle = null,
 		onRead
 	}: {
-		item: DigestItem;
+		item: DigestViewItem;
 		numberFormat: NumberFormatConfig;
 		storyChartGeometry: StoryChartGeometryConfig;
 		chartTickDensity: number;
-		verticalName: string;
+		verticalName?: string | null;
 		/** 2 on a flat list, 3 under a topic heading. A skipped level breaks
 		 * heading-to-heading navigation. */
 		level?: 2 | 3;
@@ -98,7 +99,7 @@
 		onRead?: () => void;
 	} = $props();
 
-	const lenses = $derived(shownLenses(item.lenses));
+	const lenses = $derived(shownLenses(tagsOf(item)));
 	const kindLabel = $derived(articleKindLabel(item.article_kind));
 	/** The summary's paragraphs. One entry on every day published before
 	 * 2026-09-17 and on every short summary written since, so this draws exactly
@@ -122,7 +123,7 @@
 	 * standing for the other, because they are two different facts - and they
 	 * agree on every story nothing relabelled. */
 	const desk = $derived(deskOf(item));
-	const deskColors = $derived(deskTone(desk));
+	const deskColors = $derived(desk === null ? null : deskTone(desk));
 </script>
 
 <!-- One run of the story's own words, with the reader's needle marked where it
@@ -155,11 +156,11 @@
 					<SourceMark name={item.source_name} sourceId={item.source_id} {read} />
 				{/if}
 
-				{#if showVertical}
+				{#if showVertical && desk !== null && deskColors !== null}
 					<span
 						class="topic-chip"
 						style:--chip-bg={deskColors.bg}
-						style:--chip-text={deskColors.text}>{verticalName}</span
+						style:--chip-text={deskColors.text}>{verticalName ?? sectionLabel(desk)}</span
 					>
 				{/if}
 

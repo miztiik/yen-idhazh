@@ -1,9 +1,11 @@
 /** Prepare operator-authored pairs with the Council caller and a file-only origin. */
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts";
 import { readPairCsv, similaritySlots } from "@idhazh/content-similarity-judge/prepared";
+import { measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
+import { RecipeIdentity } from "../../../services/content-similarity-judge/src/declare-cluster-draw";
 import { sealCouncilReport } from "../src/seal-council-report";
 import { command, DAY, git, localCouncil, oracleArchive, output, ROOT, RUN } from "./prepare-council-oracle";
 
@@ -11,17 +13,20 @@ const BASE = "backend/var/council";
 const DAY_PATH = `frontend/public/digest/${DAY.replaceAll("-", "/")}/digest.json`;
 const JUDGE = `config/judges/${SIMILARITY_JUDGE_ID}.json`;
 const CANARIES = "config/judges/content-similarity-canaries.json";
-const RECIPE = "config/cluster-stories/presets/initial.json";
+const CLUSTER_SETTINGS = "config/cluster-stories/settings.json";
 const at = `${DAY}T06:00:00Z`;
 
-function operatorDay() {
+export const ownedSimilarityArchive = () => oracleArchive(join(ROOT, "backend", "var"));
+
+function operatorDay(useIdenticalStory: boolean) {
   const stories = [
     { title: "Ferry service resumes", summary: "The ferry between Alder and Bay Harbor resumed on Friday after the damaged berth reopened." },
     { title: "Harbor berth reopens", summary: "Passengers rode the Alder to Bay Harbor ferry on Friday for the first time since repairs closed the berth." },
     { title: "Village establishes night market", summary: "A market in Riverton began serving dinner under the clock tower on Friday. It will be open twice a week." },
   ];
   const items = stories.map((story, index) => ({
-    ...story, item_id: `world-0${index + 1}`, vertical: "world", source_url: `https://wire${index + 1}.test/news`,
+    ...(useIdenticalStory && index === 1 ? stories[0]! : story),
+    item_id: `world-0${index + 1}`, vertical: "world", source_url: `https://wire${index + 1}.test/news`,
     source_id: `wire-${index + 1}`, source_name: `Paper ${index + 1}`, band: "high", rank_score: 1,
     introduced_by_run: 1, published_at: at, time_source: "feed",
   }));
@@ -32,6 +37,34 @@ function operatorDay() {
     verticals: [{ id: "world", display_name: "World", count: items.length }],
     items,
   };
+}
+
+async function stageOracleEncoder(root: string) {
+  const location = (path: string) => new RegExp(`^config/${path}/[a-z0-9-]+\\.json$`);
+  const recipeFile = z.object({ recipe_file: z.string().regex(location("cluster-stories/presets")) })
+    .parse(await Bun.file(join(ROOT, CLUSTER_SETTINGS)).json()).recipe_file;
+  const preset = z.object({ encoder_preset_file: z.string().regex(location("text-encoder/presets")) })
+    .parse(await Bun.file(join(ROOT, recipeFile)).json()).encoder_preset_file;
+  const raw = await readFile(join(ROOT, preset));
+  const { assets, ...model } = z.object({
+    ...RecipeIdentity.shape.encoder.omit({ preset_sha256: true }).shape,
+    assets: z.array(z.object({ path: z.enum([
+      "config.json", "tokenizer.json", "tokenizer_config.json", "onnx/model.onnx", "onnx/model.onnx_data",
+    ]) })),
+  }).parse(JSON.parse(raw.toString("utf8")));
+  const identity = { ...model, preset_sha256: measureBytes(raw).sha256 };
+  for (const path of [CLUSTER_SETTINGS, recipeFile, "config/text-encoder/settings.json", preset]) {
+    const target = join(root, path);
+    await mkdir(dirname(target), { recursive: true });
+    await cp(join(ROOT, path), target);
+  }
+  for (const { path } of assets) {
+    const relative = join("backend", "var", "text-encoder", identity.preset_sha256, path);
+    const target = join(root, relative);
+    await mkdir(dirname(target), { recursive: true });
+    await link(join(ROOT, relative), target);
+  }
+  return identity;
 }
 
 export async function prepareSimilarityOracle(input: {
@@ -47,6 +80,7 @@ export async function prepareSimilarityOracle(input: {
   }
   command(root, env, ["tar", "-xf", directory.archive]);
   await symlink(join(ROOT, "services"), join(root, "services"), process.platform === "win32" ? "junction" : "dir");
+  const encoder = await stageOracleEncoder(root);
   const configObject = z.record(z.string(), z.unknown());
   const edit = async (relative: string, update: (value: Record<string, unknown>) => object) => {
     const file = join(root, relative);
@@ -62,16 +96,11 @@ export async function prepareSimilarityOracle(input: {
   await edit(JUDGE, value => ({
     ...value, lifecycle_status: paused ? "paused" : "active",
   }));
-  await edit(RECIPE, value => ({
-    ...value, encoder_preset_file: "config/text-encoder/presets/minilm-replay.json",
-    // Retain both low-score pairs so all three recorded judge exchanges replay.
-    draw: { ...configObject.parse(value.draw), pair_budget: 40 },
-  }));
-  for (const settings of ["config/text-encoder/settings.json", "config/cluster-stories/settings.json"]) {
+  {
     const held = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
     const port = held.port;
     await held.stop(true);
-    await edit(settings, value => {
+    await edit(CLUSTER_SETTINGS, value => {
       const host = configObject.parse(value.host);
       return { ...value, host: { ...host, listener: { ...configObject.parse(host.listener), port } } };
     });
@@ -81,14 +110,14 @@ export async function prepareSimilarityOracle(input: {
       .filter((pair, index, pairs) => pairs.findIndex(other => other.kind === pair.kind) === index),
   }));
   const selectedSettings = await Bun.file(join(ROOT, "config", "hono-server.json")).json();
-  for (const group of ["similarity-judge", "machine"]) {
+  for (const group of ["similarity-judge", "machine", "text-encoder"]) {
     const held = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
     selectedSettings.listeners[group].port = held.port;
     await held.stop(true);
   }
   await writeFile(join(root, "config", "hono-server.json"), JSON.stringify(selectedSettings));
   await mkdir(dirname(join(root, DAY_PATH)), { recursive: true });
-  await writeFile(join(root, DAY_PATH), JSON.stringify(operatorDay()));
+  await writeFile(join(root, DAY_PATH), JSON.stringify(operatorDay(input.configuredWidth === true)));
   git(root, "init", "-q", "--initial-branch=main");
   git(root, "add", "--", DAY_PATH);
   git(root, "commit", "-qm", "Seed private similarity comparison");
@@ -105,7 +134,7 @@ export async function prepareSimilarityOracle(input: {
     GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "safe.bareRepository", GIT_CONFIG_VALUE_0: "explicit",
     GIT_AUTHOR_NAME: "Council fixture", GIT_AUTHOR_EMAIL: "fixture@example.test",
     GIT_COMMITTER_NAME: "Council fixture", GIT_COMMITTER_EMAIL: "fixture@example.test",
-    IDHAZH_COUNCIL_ENCODER_ASSETS: join(ROOT, "frontend/static/assist/models/all-minilm-l6-v2-quantized/2026-08-22"),
+    IDHAZH_COUNCIL_ENCODER_READY: "true",
   });
   const plannerEvent = `${BASE}/outgoing/planner/events/planner.jsonl`;
   const planned = localCouncil(root, {
@@ -163,5 +192,5 @@ export async function prepareSimilarityOracle(input: {
       COUNCIL_COLLECTOR_EXIT: String(expected), COUNCIL_COLLECTOR_FILE_OWNED: "true",
     };
   }
-  return { root, cell, matrix, slots, workerEnv, verify, judged, stageWorker, reportEnv, preparation };
+  return { root, cell, encoder, matrix, slots, workerEnv, verify, judged, stageWorker, reportEnv, preparation };
 }

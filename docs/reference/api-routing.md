@@ -209,15 +209,15 @@ safe refusals and diagnostics.
 
 ## Current assembly family
 
-The native TypeScript Top stories service (`services/top-stories`) uses the
-fixed HTTP date `2026-12-05` under the `assembly` listener group. Its path
-constants live in `services/top-stories/src/declare-api-paths.ts`.
+The native TypeScript Top stories service (`services/top-stories`) runs under
+the `assembly` listener group. Each operation's dated path is declared in
+`services/top-stories/src/declare-api-paths.ts`.
 
 Table G - Assembly operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
-| G1 | POST | `/api/2026-12-05/select-top-stories` | Select the day's leading stories from multi-outlet story clusters, watchlist subjects and ranked candidates. |
+| G1 | POST | `/api/2026-12-08/select-top-stories` | Select the day's leading stories from ranked candidates, including candidates with no section. |
 | G2 | GET | `/api/2026-12-05/get-top-stories-health` | Read configured operational request and item/cluster limits without emitting a work event. |
 
 Unknown and trailing-slash paths return HTTP 404 without redirects. Wrong
@@ -303,18 +303,19 @@ the dedicated bounds are described in [harvest-corpus-api.md](harvest-corpus-api
 
 ## Current text-encoder family
 
-The independent job-local text encoder uses the fixed HTTP date `2026-12-06`.
+The independent job-local text encoder uses the fixed HTTP date `2026-12-08`.
 Its native route constants and strict schemas live in
-`services/text-encoder/src/text_encoder/declare_contracts.py`.
-The payload schema date is separately `2026-12-06`.
+`services/text-encoder/src/declare-encoder-contracts.ts`.
+The payload schema date is separately `2026-12-08`. The previous encoder
+route family returns 404 without an alias.
 
 Table K - Text-encoder operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
-| K1 | POST | `/api/2026-12-06/encode-texts` | Ordered text only; one finite vector or typed skip per position. |
-| K2 | GET | `/api/2026-12-06/get-text-encoder-health` | Native PID, readiness and the locked startup encoder identity. |
-| K3 | GET | `/api/2026-12-06/get-text-encoder-schema` | Native dated OpenAPI, without an interactive documentation UI. |
+| K1 | POST | `/api/2026-12-08/encode-texts` | Ordered text only; one finite vector or typed skip per position. |
+| K2 | GET | `/api/2026-12-08/get-text-encoder-health` | Native PID, readiness and the locked startup encoder identity. |
+| K3 | GET | `/api/2026-12-08/get-text-encoder-schema` | OpenAPI derived from the native Zod schemas; no interactive UI. |
 
 All three require the private job lease and return uncached responses.
 Browser origins, foreign hosts, redirects and per-request model or purpose

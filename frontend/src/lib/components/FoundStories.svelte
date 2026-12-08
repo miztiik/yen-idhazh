@@ -7,6 +7,9 @@
 	import DigestItemView from '$lib/components/DigestItem.svelte';
 	import { itemOf, loadDay } from '$lib/assist/day';
 	import { shortDate } from '$lib/format';
+	import { storyHref } from '$lib/links';
+	import { sectionLabel } from '$lib/payload/desks';
+	import { hasCurrentLabels } from '$lib/payload/project';
 	import type { SearchHit } from '$lib/assist/search';
 	import type { DayForPage } from '$lib/payload/types';
 	import type { NumberFormatConfig } from '$lib/number-format';
@@ -63,7 +66,8 @@
 		{#each hits as hit (`${hit.entry.date}-${hit.entry.item_id}`)}
 			{@const sourceDay = hit.entry.date === day.date ? day : days[hit.entry.date] ?? null}
 			{@const item = itemOf(sourceDay, hit.entry.item_id)}
-			{@const href = `${base}/${hit.entry.date}/#${hit.entry.item_id}`}
+			{@const href = storyHref(base, hit.entry.date, hit.entry.item_id)}
+			{@const legacy = hit.entry.vertical}
 			<li data-day-found-date={hit.entry.date}>
 				{#if item}
 					<DigestItemView
@@ -71,9 +75,8 @@
 						{numberFormat}
 						{storyChartGeometry}
 						{chartTickDensity}
-						verticalName={verticalNames[item.vertical] ?? item.vertical}
 						level={3}
-						showVertical={false}
+						showVertical={hasCurrentLabels(item)}
 						showMark={false}
 						editionAnchor={false}
 						day={{ date: hit.entry.date, href }}
@@ -82,8 +85,9 @@
 					<p class="border-b border-rule py-3">
 						<a {href} class="text-lg text-accent hover:underline">{hit.entry.title}</a>
 						<span class="mt-1 block text-sm text-text-tertiary">
-							{shortDate(hit.entry.date)} &mdash; {verticalNames[hit.entry.vertical] ??
-								hit.entry.vertical}
+							{shortDate(hit.entry.date)}{#if legacy}
+								&mdash; {sectionLabel(legacy, verticalNames[legacy])}
+							{/if}
 						</span>
 					</p>
 				{/if}

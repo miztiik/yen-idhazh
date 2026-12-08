@@ -67,7 +67,7 @@ test("a vectorless window renders the cluster's admitted draw and a rebuilt rece
       version: "2026-12-06", recipe: {
         recipe_sha256: "a".repeat(64), encoder: {
           model_id: "google/embeddinggemma-2", revision: "b".repeat(40), preset_sha256: "c".repeat(64),
-          runtime: "sentence-transformers", dimensions: 768, max_tokens: 2048,
+          runtime: "transformers-js-onnx-fp32", dimensions: 768, max_tokens: 8192,
         },
       },
       histogram: { stamp: "a".repeat(64), edges: [-1, 0.75, 1], counts: [2, 1] },
@@ -165,10 +165,11 @@ test("repairs newest unfiled dates without retrying a quiet day already repaired
     if (ledger !== "pair-verdicts") throw new Error("Scheduling must only read pair verdicts");
     return { complete: true, rows: (options?.rawOnly ? postCompaction : compacted).filter(row => dates.includes(row.date)) };
   };
-  const plan = await readClusterDrawPlan(configRoot);
+  const plan = await readClusterDrawPlan(join(configRoot, ".."), configRoot);
   const service = await loadSimilarityPreparation(".", configRoot, read, plan.pairBudget);
   expect(() => service.checkFit(1, 300)).toThrow("known-answer pairs");
   expect(() => requireClusterPlanningFit(plan, 2, 20)).toThrow("planning job that also needs setup");
+  expect(() => requireClusterPlanningFit(plan, 2, 30)).not.toThrow();
   expect(await service.schedule({ anchor_date: date, window: [
     "2026-12-01", "2026-12-04", "2026-12-02", date, "2026-12-03",
   ], max_dates: 2, max_older_dates: 3, shards: 8, shard_seconds: 18_300 })).toEqual([date, "2026-12-02"]);

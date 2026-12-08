@@ -720,14 +720,16 @@ jobs:
 
       - uses: ./.github/actions/prepare-story-services
         id: story_services
+        with:
+          digest_python: 'true'
 
       - name: Assemble and publish
         env:
-          STORY_ASSETS: ${{ steps.story_services.outputs.assets }}
+          STORY_PRESET: ${{ steps.story_services.outputs.preset }}
         run: |
           set -euo pipefail
-          TASK=(uv run --project services/cluster-stories --no-sync \
-            python -m cluster_stories.run_digest_task --assets "$STORY_ASSETS" assemble \
+          TASK=(bun run --no-install services/text-encoder/src/run-text-encoder-task.ts -- \
+            --preset "$STORY_PRESET" -- python -m cluster_stories.run_digest_task assemble \
             --date "${{ needs.plan.outputs.date }}" \
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
@@ -772,12 +774,12 @@ jobs:
         id: commit_day
         env:
           COMMIT_MESSAGE: "digest: ${{ needs.plan.outputs.date }}"
-          STORY_ASSETS: ${{ steps.story_services.outputs.assets }}
+          STORY_PRESET: ${{ steps.story_services.outputs.preset }}
         run: >-
           bun run --no-install services/top-stories/src/run-top-stories-task.ts
           "${{ github.run_id }}" "${{ github.run_attempt }}" --
-          uv run --project services/cluster-stories --no-sync
-          python -m cluster_stories.run_digest_task --assets "$STORY_ASSETS" publish
+          bun run --no-install services/text-encoder/src/run-text-encoder-task.ts --
+          --preset "$STORY_PRESET" -- python -m cluster_stories.run_digest_task publish
           --date "${{ needs.plan.outputs.date }}"
           --execution "${{ github.run_id }}" --commit "${{ github.sha }}"
 

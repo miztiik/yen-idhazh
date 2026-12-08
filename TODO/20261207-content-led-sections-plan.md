@@ -45,8 +45,8 @@ Table C - Work rows
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | C1 | 1 | Declare the TypeScript section and tag contracts | - | A | DONE | shiny-system | - | Copilot |
 | C2 | 2 | Derive stable story IDs in TypeScript | 1 | B | DONE | cuddly-dollop | - | Copilot |
-| C3 | 3 | Read sections and tags in the published digest | 2 | C | PENDING | - | - | - |
-| C4 | 4 | Assign labels once in the worker | 3 | D | PENDING | - | - | - |
+| C3 | 3 | Read sections and tags in the published digest | 2 | C | DONE | psychic-tribble | - | Copilot |
+| C4 | 4 | Assign labels once in the worker | 3 | D | DONE | article-label-assignment | - | Copilot |
 | C5 | 5 | Make TypeScript selection the digest input | 4 | E | PENDING | - | - | - |
 | C6 | 6 | Delete source verticals and legacy acquisition | 5 | F | PENDING | - | - | - |
 | C7 | 7 | Distill the delivered design and retire the plan | 6 | G | PENDING | - | - | - |

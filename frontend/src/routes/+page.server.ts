@@ -37,5 +37,10 @@ export const prerender = true;
 export function load() {
 	const [latest = null, previousEdition = null] = publishedDates();
 	const shell = latest ? homeShell(latest, shellSeedItems()) : null;
-	return { day: shell ? { ...shell.facts, items: shell.seed } : null, today: latest, previousEdition };
+	return {
+		day: shell ? { ...shell.facts, items: shell.seed } : null,
+		seedFallbackTotal: shell?.fallbackTotal ?? null,
+		today: latest,
+		previousEdition
+	};
 }

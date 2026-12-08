@@ -20,11 +20,11 @@ import { publicFiles } from './publication';
 // Relative, not `$lib`: the browser suite imports this module in plain Node,
 // where no Vite alias exists to resolve one.
 import { dayKey, monthsInWindow, toDay, type TimeWindow } from '../charts/viewport';
-import { deskOf, orderByTime } from '../day-shape';
+import { deskOf, orderByTime, publishedStoryCount } from '../day-shape';
 import { settled } from '../feed-health';
 import { isVisualData, publishedVisualData } from '../payload/drawing';
-import { dropVectors, coverageOf, isChartKind } from '../payload/project';
-import type { DigestDay, DigestItem } from '$lib/payload/types';
+import { projectDayValue, isChartKind } from '../payload/project';
+import type { DayForPage, DigestDay, DigestItem, DigestViewItem } from '$lib/payload/types';
 import { feedHealthRows } from './ledger-rows';
 import { isDay } from '../data/slice-shapes';
 
@@ -205,31 +205,15 @@ function inventoryDates(root: string, windowDays: number, files: readonly string
  * Deriving them once, where the day is read, is what keeps the two halves of a
  * reading route the same shape (`frontend/tests/day-seam.spec.ts`).
  */
-export function loadDay(date: string, root: string = DIGEST_ROOT): DigestDay | null {
+function readNamedDay<T>(date: string, root: string, read: (raw: { items: unknown[] }) => T): T | null {
 	const [year, month, day] = date.split('-');
 	if (!year || !month || !day) return null;
 	const path = join(root, year, month, day, 'digest.json');
 	if (!existsSync(path)) return null;
 	try {
-		const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'));
-		// A parser is not a contract. `null`, a list, and an object with no item
-		// list all parse cleanly and all three reach the page as a white screen,
-		// which `CLAUDE.md` section 12 calls a failure. One condition turns each
-		// of them into the same designed screen a missing payload gets.
-		if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as DigestDay).items)) {
-			throw new TypeError('the payload holds no item list');
-		}
-		const loaded = dropVectors(parsed as DigestDay);
-		// Over the whole day, because a group is a fact about the day rather than
-		// about one story.
-		const stacks = coverageOf(loaded.items);
-		return {
-			...loaded,
-			items: loaded.items.map((item) => ({
-				...item,
-				covered_by: stacks.get(item.item_id) ?? []
-			}))
-		};
+		const raw = JSON.parse(readFileSync(path, 'utf8')) as { items?: unknown };
+		if (!Array.isArray(raw?.items)) throw new TypeError('the payload holds no item list');
+		return read({ ...raw, items: raw.items });
 	} catch (cause) {
 		// Degrade, do not fail (`CLAUDE.md` section 1a). A payload we cannot read
 		// is one day; throwing here takes the build down for every other day too,
@@ -240,6 +224,10 @@ export function loadDay(date: string, root: string = DIGEST_ROOT): DigestDay | n
 		console.warn(`[digest] ${date}: payload unreadable, day dropped - ${String(cause)}`);
 		return null;
 	}
+}
+
+export function loadDay(date: string, root: string = DIGEST_ROOT): DayForPage | null {
+	return readNamedDay(date, root, (raw) => ({ ...projectDayValue(raw), date }));
 }
 
 export function latestDate(
@@ -262,9 +250,11 @@ export function latestDate(
  * document holding the same day.
  */
 export interface DayShell {
-	facts: DigestDay;
-	seed: DigestItem[];
-	rest: DigestItem[];
+	facts: DayForPage;
+	seed: DigestViewItem[];
+	rest: DigestViewItem[];
+	/** Only needed for a historical day without reconciled run counts. */
+	fallbackTotal: number | null;
 }
 
 /** Which stories a reading route splits, and which of them the document keeps. */
@@ -310,6 +300,10 @@ export function dayShell(
 	const root = split.root ?? DIGEST_ROOT;
 	const day = loadDay(date, root);
 	if (!day) return null;
+	return splitDay(day, seedItems, split);
+}
+
+function splitDay(day: DayForPage, seedItems: number, split: DayShellSplit): DayShell {
 	// The head has to be the head of the order the PAGE draws, not of the
 	// published one. The stream runs newest first, so a seed taken off the
 	// published order would put the day's highest-scoring stories in the document
@@ -329,11 +323,12 @@ export function dayShell(
 		: ordered;
 	const kept = new Set(split.keep ?? []);
 	const head = new Set(items.slice(0, seedItems).map((item) => item.item_id));
-	const seeded = (item: DigestItem): boolean => head.has(item.item_id) || kept.has(item.item_id);
+	const seeded = (item: DigestViewItem): boolean => head.has(item.item_id) || kept.has(item.item_id);
 	return {
 		facts: { ...day, items: [] },
 		seed: items.filter(seeded),
-		rest: items.filter((item) => !seeded(item))
+		rest: items.filter((item) => !seeded(item)),
+		fallbackTotal: publishedStoryCount(day.runs) === null ? day.items.length : null
 	};
 }
 
@@ -358,7 +353,7 @@ export function homeShell(
 ): DayShell | null {
 	const day = loadDay(date, root);
 	if (!day) return null;
-	return dayShell(date, seedItems, { keep: (day.leads ?? []).map((lead) => lead.item_id), root });
+	return splitDay(day, seedItems, { keep: (day.leads ?? []).map((lead) => lead.item_id) });
 }
 
 /** The cells of a CSV, quoting and all.
@@ -1039,7 +1034,8 @@ export function publishedCharts(
 	const files = publicFiles(publicRoot);
 	const inventory = new Set(files);
 	for (const date of inventoryDates(root, windowDays, files)) {
-		const day = loadDay(date, root);
+		// Chart attribution uses the native correction run, which a reader does not download.
+		const day = readNamedDay(date, root, (raw) => raw as DigestDay);
 		if (day === null) continue;
 		const rendered = day.items.filter((item) => item.visual?.state === 'rendered');
 		const assets = rendered.filter((item) => isChartKind(item.visual?.kind))

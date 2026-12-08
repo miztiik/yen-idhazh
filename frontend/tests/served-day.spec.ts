@@ -1,11 +1,15 @@
 import { expect, test } from '@playwright/test';
+import taxonomy from '../../config/taxonomy.json' with { type: 'json' };
+import { indexDay, shortlist } from '../src/lib/day-shape';
 import {
 	COVERAGE_NAMES_MAX,
 	DAY_FIELDS,
 	ITEM_FIELDS,
 	VIEW_VERSION,
-	projectDay
+	projectDay,
+	projectDayValue
 } from '../src/lib/payload/project';
+import { MAX_LENS_CHIPS, shownLenses } from '../src/lib/payload/lenses';
 import type { DigestViewVisual } from '../src/lib/payload/types';
 
 /**
@@ -170,12 +174,12 @@ test('every day serves the shape the contract names', () => {
 
 	for (const one of DAYS) {
 		expect(Object.keys(one.served).sort(), `${one.name} is not the served day`).toEqual(
-			[...DAY_FIELDS, 'version'].sort()
+			[...DAY_FIELDS.filter((name) => name !== 'verticals'), 'version'].sort()
 		);
 		expect(one.served.version, `${one.name} carries the wrong stamp`).toBe(VIEW_VERSION);
 		for (const item of one.served.items) {
 			expect(Object.keys(item).sort(), `${one.name} ${String(item.item_id)}`).toEqual(
-				[...ITEM_FIELDS].sort()
+				ITEM_FIELDS.filter((name) => !['section_id', 'tags', 'desk'].includes(name)).sort()
 			);
 		}
 	}
@@ -225,7 +229,7 @@ test('a retired visual becomes no visual without rewriting its historical descri
  * published on.
  */
 test('the day facts are projected, and an absent one is null', () => {
-	const facts = DAY_FIELDS.filter((name) => name !== 'items');
+	const facts = DAY_FIELDS.filter((name) => !['items', 'sections', 'verticals'].includes(name));
 	expect(facts.length, 'the served day carries no day-level fact at all').toBeGreaterThan(0);
 
 	for (const one of DAYS) {
@@ -235,6 +239,45 @@ test('the day facts are projected, and an absent one is null', () => {
 			expect(name in served, `${one.name} left ${name} out instead of nulling it`).toBe(true);
 			expect(served[name], `${one.name} invented ${name}`).toEqual(committed[name] ?? null);
 		}
+	}
+});
+
+test('mixed section counts use actual membership, including a folded article', () => {
+	const [source, section] = taxonomy.verticals;
+	const legacy = committedItem(`${source.id}-01`, { vertical: source.id, desk: section.id });
+	const current = (id: string, section_id: string | null, extra = {}) => {
+		const item = committedItem(id, extra);
+		delete item.vertical;
+		delete item.lenses;
+		return { ...item, item_id: id, section_id, tags: [] };
+	};
+	const items = [
+		legacy, current('article-1111111111111111', section.id, { same_story_as: legacy.item_id }),
+		current('article-2222222222222222', null)
+	];
+	const view = projectDayValue({ items });
+	expect(view.items.map((item) => item.item_id)).toEqual(items.map((item) => item.item_id));
+	expect(view.sections).toEqual([{ id: section.id, count: items.length - 1 }]);
+	expect(view.items[0]).not.toHaveProperty('section_id');
+	expect(view.items[1]).not.toHaveProperty('vertical');
+	expect(view.items[2]).toMatchObject({ section_id: null, tags: [] });
+});
+
+test('an earned tag matches by id and display name even without a section or a chip', () => {
+	const active = taxonomy.lenses.filter((lens) => lens.status === 'active');
+	const tag = active.find((lens) => lens.display_name.includes(' '))!;
+	const chips = active.filter((lens) => lens.id !== tag.id).slice(0, MAX_LENS_CHIPS);
+	const tags = [...chips, tag].map((lens) => lens.id);
+	const raw = committedItem('article-3333333333333333', { section_id: null, tags });
+	delete raw.vertical;
+	delete raw.lenses;
+	const view = projectDayValue({ items: [raw] });
+	expect(view.sections).toEqual([]);
+	expect(shownLenses(tags)).not.toContain(tag.id);
+	const index = indexDay(view.items);
+	for (const query of [tag.id, tag.display_name.toLowerCase()]) {
+		expect(shortlist(index, query, null, new Set(), '').visible.map((item) => item.item_id))
+			.toEqual([raw.item_id]);
 	}
 });
 

@@ -14,8 +14,8 @@ file: the shell in their browser can be older than the payload it reads, so the
 shape has to carry its own `version` and every change to it has to say what an
 older shell does (section 11). That address cannot move afterwards either.
 
-**The read-side rule, in one sentence: absent and null both mean unknown, and a
-reader may never fill either with a default.** Every plausible default is a
+**Absent and null both mean unknown, except for a recorded current label pair:
+null section_id means no membership.** Every plausible default is a
 false claim - `0` for `carried_by` says no feed carried the story, `false` for
 `on_front_page` denies a vote nobody counted, `0.0` for `rank_score` puts the
 story at the bottom of its vertical. The projector writes an explicit null for a
@@ -55,7 +55,15 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, ClassVar, Self
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+    with_config,
+)
+from typing_extensions import TypedDict
 
 from idhazh.contracts.article import UntrustedLine
 from idhazh.contracts.base import (
@@ -79,6 +87,9 @@ from idhazh.contracts.digest_day import (
     DigestStance,
     DigestVerticalRef,
     EarlierStory,
+    check_digest_labels,
+    has_current_digest_labels,
+    omit_unrecorded_labels,
 )
 from idhazh.contracts.eval_row import BandReason, ConfidenceBand
 from idhazh.contracts.item_health import TimeSource
@@ -228,7 +239,7 @@ class DigestViewItem(Model):
     """
 
     item_id: ItemId
-    vertical: Slug
+    vertical: Slug | None = None
     desk: Slug | None = Field(
         default=None,
         description=(
@@ -236,6 +247,12 @@ class DigestViewItem(Model):
             "under. Null says nothing relabelled it and the page falls back to "
             "`vertical`. Null is never read as a desk of its own."
         ),
+    )
+    section_id: Slug | None = Field(
+        default=None, description="Current section membership. Recorded null means unsectioned."
+    )
+    tags: list[Slug] = Field(
+        default_factory=list, description="Current content tags, independent of section membership."
     )
     title: UntrustedLine
     summary: Prose = Field(min_length=1)
@@ -360,10 +377,15 @@ class DigestViewItem(Model):
         return without_retired_keys(data, "key_points")
 
     @model_validator(mode="after")
-    def _item_id_is_addressed_by_vertical(self) -> Self:
-        if not self.item_id.startswith(f"{self.vertical}-"):
-            raise ValueError("item_id must be addressed <vertical>-<NN>")
+    def _labels_and_address_agree(self) -> Self:
+        check_digest_labels(self.model_fields_set, self.item_id, self.vertical, self.tags)
         return self
+
+    @model_serializer(mode="wrap")
+    def _serialize_recorded_labels(
+        self, serialize: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        return omit_unrecorded_labels(serialize(self), self.model_fields_set)
 
     @model_validator(mode="after")
     def _the_clock_and_the_time_agree(self) -> Self:
@@ -372,6 +394,14 @@ class DigestViewItem(Model):
         ):
             raise ValueError("time_source names a clock exactly when published_at carries a time")
         return self
+
+
+@with_config(ConfigDict(extra="forbid"))
+class SectionMembership(TypedDict):
+    """Native binding of the section counts emitted by the TypeScript projector."""
+
+    id: Slug
+    count: Annotated[int, Field(gt=0, strict=True)]
 
 
 class DigestView(Contract):
@@ -384,11 +414,18 @@ class DigestView(Contract):
                 "source_kind is not projected from stored days; "
                 "absent article_kind, sentiment, and stances default to null; "
                 "retired visual kinds project to null; absent/null historical kinds "
-                "retain the chart path; cached-day ingestion applies the same rule"
+                "retain the chart path; cached-day ingestion applies the same rule; "
+                "absent current labels preserve legacy filing, while null section_id "
+                "with tags is unsectioned; older views may omit the derived sections"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-08",
+            change="Carry current labels and derived section counts alongside legacy items.",
+            why="A mixed edition keeps the recorded label variant for each article.",
+        ),
         ChangelogEntry(
             version="2026-12-03",
             change="Remove publisher kind from the reader view.",
@@ -405,12 +442,7 @@ class DigestView(Contract):
             why="Old actor pointers must not reach a chart reader or a retired renderer.",
         ),
         ChangelogEntry(
-            version="2026-10-28",
-            change="Project optional visual kind for whowhat reader routing.",
-            why="Older served visuals without kind retain the chart path.",
-        ),
-        ChangelogEntry(
-            version="2026-08-31T12:00",
+            version="2026-08-31",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),
@@ -425,8 +457,7 @@ class DigestView(Contract):
         default=None,
         description=(
             "The newest run's completion, not the clock of whatever assembled this file, "
-            "so a browser holding this day can tell a re-fetch that changed nothing from "
-            "one that did."
+            "which can identify an older response but not prove two responses are equal."
         ),
     )
     partial: bool | None = Field(
@@ -451,6 +482,11 @@ class DigestView(Contract):
         default=None,
         description="Null is unknown, never an empty list: empty says the day had no desk.",
     )
+    sections: list[SectionMembership] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Positive section memberships derived by the TypeScript projector.",
+    )
     leads: list[DigestLead] | None = Field(
         default=None,
         description=(
@@ -468,9 +504,8 @@ class DigestView(Contract):
         this and the projector cannot name two different shapes - and a contract
         test reads the arrays out of `project.ts` and fails when they drift.
 
-        An absent key becomes an explicit null rather than being left out, which
-        is what makes every served item the same shape whichever day it was
-        published on.
+        This compatibility projection copies label variants, but does not derive
+        section counts. The staging projector owns that output.
 
         **A day whose item list is not a list of objects is handed to the model
         as it arrived.** Narrowing it here would throw a `TypeError`, and the
@@ -492,8 +527,10 @@ class DigestView(Contract):
         covered = coverage_names(written)
         items: list[dict[str, Any]] = []
         for item in written:
+            fields = set(item)
+            has_current_digest_labels(fields)
             names = DigestViewItem.model_fields
-            item_view: dict[str, Any] = {name: item.get(name) for name in names}
+            item_view = omit_unrecorded_labels({name: item.get(name) for name in names}, fields)
             visual = item.get("visual")
             item_view["visual"] = (
                 {name: visual.get(name) for name in visual_names}
@@ -537,20 +574,33 @@ class DigestView(Contract):
             counted = {ref.id: ref.count for ref in self.verticals}
             if len(counted) != len(self.verticals):
                 raise ValueError("vertical ids must be distinct")
-            drawn = Counter(item.vertical for item in self.items)
+            drawn = Counter(item.vertical for item in self.items if item.vertical is not None)
             unlisted = sorted(set(drawn) - set(counted))
             if unlisted:
                 raise ValueError(f"items name an unlisted vertical: {', '.join(unlisted)}")
             for vertical_id, count in counted.items():
                 if drawn[vertical_id] != count:
                     raise ValueError(f"vertical {vertical_id} count disagrees with its items")
-            published = Counter(item.desk or item.vertical for item in self.items)
+            published = Counter(
+                item.desk or item.vertical for item in self.items if item.vertical is not None
+            )
             unlisted = sorted(set(published) - set(counted))
             if unlisted:
                 raise ValueError(f"items name an unlisted desk: {', '.join(unlisted)}")
             for ref in self.verticals:
                 if ref.desk_count is not None and published[ref.id] != ref.desk_count:
                     raise ValueError(f"desk {ref.id} desk_count disagrees with its items")
+        if self.sections is not None:
+            counts = {ref["id"]: ref["count"] for ref in self.sections}
+            membership = (
+                item.section_id if "section_id" in item.model_fields_set
+                else item.desk or item.vertical
+                for item in self.items
+            )
+            if len(counts) != len(self.sections) or counts != Counter(
+                section for section in membership if section is not None
+            ):
+                raise ValueError("sections disagree with published item memberships")
         if self.leads is not None:
             led = [lead.item_id for lead in self.leads]
             if len(set(led)) != len(led):

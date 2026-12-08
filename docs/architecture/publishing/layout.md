@@ -45,8 +45,8 @@ state/raw/summary-quality-evals/<YYYY>/<MM>/<DD>/ the ledger - read as one row p
 
 ```
 / the newest published day, rendered inline moving
-/<YYYY-MM-DD>/ that day, every vertical canonical
-/<YYYY-MM-DD>/<vertical>/ that day, one vertical - a projection canonical
+/<YYYY-MM-DD>/ that day, all stories canonical
+/<YYYY-MM-DD>/<section>/ that day, one section - a projection with the existing slug
 /<YYYY-MM-DD>/#<item id> an item anchor
 /archive/ every surviving day moving
 /console/ the run-health dashboard moving
@@ -122,10 +122,10 @@ puts an add/add conflict back on the one file every reader opens - the defect
 this shape exists to remove, re-introduced on the published side. A maximum over
 the set is monotonic and deterministic instead. **What the rule costs**: a
 rewrite that adds no run - a retention pass deleting an old drawing, say -
-changes the payload and leaves the stamp where it was, so a browser already
-holding that day can draw a path that has just gone, until it reloads. That is
-one broken drawing in one open tab, against a conflict on every re-fold, which
-costs the day for every reader.
+changes the payload without moving the stamp. A refresh therefore accepts new
+bytes even when the completion clock and run references did not change. The
+home page keeps its seed only when the full response is missing, unreadable or
+known to be older.
 
 **A day written before runs filed their own blocks is left exactly as it is.** A
 recorded run carrying no `run_id` is a block no fragment can reproduce, so
@@ -157,7 +157,11 @@ Authority: Jony and Fowler, converged, 2026-09-22.
 
 ## One file per day
 
-A day is one JSON payload carrying every item. A vertical route is a filter over that same payload, never a second file.
+A day is one JSON payload carrying every item. A section route filters that
+payload, never a second file. A recorded `section_id` and `tags` pair is current;
+null `section_id` means no section, not a fallback. Only items without the pair
+read the recorded legacy desk or feed cohort and lenses. The story address and
+tags do not depend on section membership.
 
 The consequence worth protecting: **rendering any page costs at most two requests, no matter how old the archive is.** Any scheme whose request count or index size grows with total history is rejected on sight, at any granularity. A per-item file multiplies requests and defeats compression - a small body never warms the gzip dictionary, where a whole day reaches the measured prose ratio. A global index of everything ever published grows without bound on the hot path.
 
@@ -165,13 +169,13 @@ The consequence worth protecting: **rendering any page costs at most two request
 
 ## Two rules a reading page owes an address
 
-**A day notice prints a count it is handed, never one it takes off the list in
-hand.** A seeded list grows as the browser fetches, so a count read off it ticks
-up while the reader watches, and with script off it freezes at the seed - four
-lines above a topic row stating the real total. The figure is the day's total
-across `day.verticals`, or one desk's `count` on a topic route: a bounded fact
-that does not grow with the seed. A topic page states its own desk, because the
-reader chose that desk and the whole day is one pill away on the same row.
+**All Stories counts every published item.** The notice uses the reconciled
+`runs[].items_added` totals, including unsectioned and folded items. An older
+edition without those facts uses its complete item array before splitting the
+seed or dropping unreadable cards. A partial seed alone cannot prove a count.
+The served projection derives `sections` from actual, non-null membership.
+Each section uses its own count, and filtering can match any recorded,
+supported tag even when a card has no room for its chip.
 
 **A fragment names a story anywhere in the day, so the pager reaches it.**
 `/<YYYY-MM-DD>/#<item id>` is a canonical reader address, and the stream pages,

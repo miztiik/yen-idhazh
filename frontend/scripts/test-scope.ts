@@ -33,6 +33,7 @@ export type CiAnswer = {
 	bun: boolean;
 	logic: boolean;
 	tooling: boolean;
+	text_encoder: boolean;
 };
 
 // Native packages share configuration, contracts, and recorded inputs.
@@ -44,13 +45,25 @@ const BUN_TEST_INPUTS = [
 	/^(?:full-ci-run|unresolved-change-base)$/
 ];
 
+const TEXT_ENCODER_TEST_INPUTS = [
+	/^services\/(?:text-encoder|cluster-stories|serve-pipeline-apis|host-fingerprints|host-probes|local_api_host|task-performance)\//,
+	/^services\/content-similarity-judge\/src\/(?:declare-cluster-draw|open-cluster-draw|prepare-similarity|read-cluster-draw-plan)\.ts$/,
+	/^tools\/council-caller\/(?:package\.json|src\/(?:load-council-tenants|prepare-council-work)\.ts|test\/(?:council-similarity-handoff\.test|prepare-(?:council|similarity)-oracle)\.ts)$/,
+	/^packages\/(?:common-contracts|ledger-file-writer)\//,
+	/^config\/(?:text-encoder\/|cluster-stories\/|(?:hono-server|host-probes|host-fingerprints|idhazh|ledgers)\.json$)/,
+	/^backend\/idhazh\/(?:similarity|contracts)\//,
+	/^\.github\/(?:actions\/(?:machine-apis|prepare-story-services)\/|workflows\/(?:ci|digest|digest-recovery|llm-council)\.yml$)/,
+	/^(?:pyproject\.toml|frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
+];
+
 export function ciAnswer(paths: readonly string[]): CiAnswer {
 	const { groups, contracts, tooling, reasons } = selectPaths(paths);
 	return {
 		code: groups.length > 0 || contracts || tooling,
 		bun: reasons.some(({ path }) => BUN_TEST_INPUTS.some((input) => input.test(path))),
 		logic: groups.includes('logic'),
-		tooling
+		tooling,
+		text_encoder: reasons.some(({ path }) => TEXT_ENCODER_TEST_INPUTS.some((input) => input.test(path)))
 	};
 }
 

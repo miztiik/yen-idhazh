@@ -1,4 +1,4 @@
-"""Assign article labels from configured, locally encoded comparison groups."""
+"""Compare sanitized article text with configured, locally encoded descriptions."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from idhazh.contracts.knobs.classification_encoding import (
     ClassificationEncodingConfig,
     ComparisonGroup,
 )
-from idhazh.contracts.taxonomy import Taxonomy
+from idhazh.contracts.taxonomy import LifecycleStatus, Taxonomy
 from idhazh.contracts.watchlist import Watchlist
 
 LOG = logging.getLogger("idhazh")
@@ -250,22 +250,85 @@ def _onnx_runtime_failures() -> tuple[type[Exception], ...]:
 
 
 def assign(article: Article, context: ClassificationContext) -> Article:
-    """Compare sanitized article text against all groups, then assign known fields."""
+    """Assign the legacy labels to a fetched article."""
     if article.status is not ArticleStatus.OK:
         return article
-    if context.session is None or context.tokenizer is None:
-        return tag.tagged(article, taxonomy=context.taxonomy, watchlist=context.watchlist)
-
     text = f"{article.title or ''}. {article.text or ''}"
+    comparisons = _compare(article.item_id, text, context)
+    if comparisons is None:
+        return tag.tagged(article, taxonomy=context.taxonomy, watchlist=context.watchlist)
+    return article.model_copy(update=_semantic_fields(context, comparisons, text, legacy=True))
+
+
+def current_label_groups(context: ClassificationContext) -> tuple[Group, Group]:
+    """Read the configured section and tag comparisons, intersecting no vocabularies silently."""
+    groups = {group.config.destination: group for group in context.groups}
+    sections, tags = groups.get("desk"), groups.get("lenses")
+    if sections is None or tags is None:
+        raise ValueError("current digest labels require desk and lens comparison groups")
+    for group, active in (
+        (sections, {entry.id for entry in context.taxonomy.verticals
+                    if entry.status is LifecycleStatus.ACTIVE}),
+        (tags, {entry.id for entry in context.taxonomy.lenses
+                if entry.status is LifecycleStatus.ACTIVE}),
+    ):
+        if not all(target.id in active for target in group.targets):
+            raise ValueError(f"classification group {group.config.id} must select active labels")
+    return sections, tags
+
+
+def collect_label_evidence(
+    item_id: str,
+    title: str | None,
+    body: str,
+    context: ClassificationContext,
+    *,
+    sections: Group,
+    tags: Group,
+) -> tuple[dict[str, object], dict[str, object]]:
+    """Return decision evidence and the existing event/entity fields from the same comparison."""
+    text = f"{title or ''}. {body}"
+    comparisons = _compare(item_id, text, context)
+    if comparisons is None:
+        lens_terms = context.taxonomy.lens_terms()
+        matched = tag.tags(
+            {target.id: lens_terms[target.id] for target in tags.targets}, title, body
+        )
+        return (
+            {"item_id": item_id, "kind": "phrases", "matched_tags": matched},
+            {
+                "events": tag.tags(context.taxonomy.event_terms(), title, body),
+                "entities": tag.tags(context.watchlist.entity_terms(), title, body),
+            },
+        )
+    return (
+        {
+            "item_id": item_id,
+            "kind": "semantic",
+            "sections": comparisons[sections.config.id],
+            "tags": comparisons[tags.config.id],
+        },
+        _semantic_fields(context, comparisons, text, legacy=False),
+    )
+
+
+def _compare(
+    item_id: str, text: str, context: ClassificationContext
+) -> dict[str, dict[str, float]] | None:
+    if context.session is None or context.tokenizer is None:
+        return None
     try:
-        vector = embed.encode_texts(context.session, context.tokenizer, [text])[0]
+        vectors = embed.encode_texts(context.session, context.tokenizer, [text])
     except context.runtime_failures as error:
         LOG.warning(
             "classification encoder failed for article %s; phrase tags are used: %s",
-            article.item_id,
+            item_id,
             _failure_reason(error),
         )
-        return tag.tagged(article, taxonomy=context.taxonomy, watchlist=context.watchlist)
+        return None
+    if len(vectors) != 1:
+        raise ValueError("classification encoder must return one vector for one article")
+    (vector,) = vectors
     if context.dimensions is None:
         raise ValueError("classification context has no declared dimensions")
     if len(vector) != context.dimensions:
@@ -274,25 +337,32 @@ def assign(article: Article, context: ClassificationContext) -> Article:
             f"expected {context.dimensions}, got {len(vector)}"
         )
 
-    comparisons: dict[str, dict[str, float]] = {}
-    for group in context.groups:
-        comparisons[group.config.id] = {
-            target.id: _cosine(vector, target.vector)
-            for target in group.targets
-            if target.vector is not None
+    return {
+        group.config.id: {
+            target.id: _cosine(vector, target.vector) for target in group.targets
         }
+        for group in context.groups
+    }
 
+
+def _semantic_fields(
+    context: ClassificationContext,
+    comparisons: dict[str, dict[str, float]],
+    text: str,
+    *,
+    legacy: bool,
+) -> dict[str, object]:
     updates: dict[str, object] = {}
     for group in context.groups:
         destination = group.config.destination
         scores = comparisons[group.config.id]
-        if destination == "desk":
+        if destination == "desk" and legacy:
             chosen = _unambiguous_desks(group.config, scores)
             if chosen:
                 updates["desk"] = chosen[0]
             if len(chosen) > 1:
                 updates["secondary_desk"] = chosen[1]
-        elif destination in {"lenses", "events"}:
+        elif destination == "events" or (destination == "lenses" and legacy):
             floor = _required_similarity(group.config)
             updates[destination] = sorted(
                 identity for identity, score in scores.items() if score >= floor
@@ -300,7 +370,7 @@ def assign(article: Article, context: ClassificationContext) -> Article:
         elif destination == "entities":
             updates[destination] = _named_entities(group, scores, text)
 
-    return article.model_copy(update=updates)
+    return updates
 
 
 def _targets_for_group(

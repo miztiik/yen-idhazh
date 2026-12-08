@@ -11,7 +11,7 @@ import type { TaskPerformanceRecordingOptions, TaskPerformanceResult } from "./p
 import { RecordTaskPerformanceRequestSchema, RecordTaskPerformanceResponseSchema } from "./record-task-performance-schema";
 
 export { RecordTaskPerformanceRequestSchema, RecordTaskPerformanceResponseSchema };
-export { TASK_PERFORMANCE_PRODUCER } from "./persist-task-performance";
+export { TASK_PERFORMANCE_PRODUCER, verifyTaskPerformanceReceipt } from "./persist-task-performance";
 export type { TaskPerformanceRecordingOptions } from "./persist-task-performance";
 
 // The release date identifies this native wire format, not the stored row's schema version.

@@ -110,6 +110,7 @@ def record(
     digest_revision = day.runs[-1].n
     leads_selected = len(selection.leads)
     config_sha256 = selection_config_digest(ui, placement)
+    legacy_members = {item.item_id for item in day.items if not item.has_content_labels}
     rows = [
         SelectedTopStoryRow(
             version=SelectedTopStoryRow.schema_version(),
@@ -124,7 +125,7 @@ def record(
             position=lead.position,
             leads_selected=leads_selected,
             item_id=lead.item_id,
-            desk=lead.desk,
+            desk=lead.section_id if lead.item_id in legacy_members else None,
             source_id=lead.source_id,
             cluster_anchor_item_id=lead.cluster_anchor_item_id,
             score=lead.score,
@@ -194,6 +195,8 @@ def record_selection_run(
     reuse_draft: bool = False,
 ) -> Path | None:
     """Persist one per-run Top stories summary row bound to this digest candidate."""
+    if selection is None and any(item.has_content_labels for item in day.items):
+        return None
     if selection is not None:
         if selection.date != day.date:
             raise ValueError(

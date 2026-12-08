@@ -1,6 +1,5 @@
 /** Capture exact native exchanges for the authored fixture, never production input. */
-import { oracleArchive } from "./prepare-council-oracle";
-import { prepareSimilarityOracle } from "./prepare-similarity-oracle";
+import { ownedSimilarityArchive, prepareSimilarityOracle } from "./prepare-similarity-oracle";
 import { measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { rm } from "node:fs/promises";
 import { runCouncilShard } from "../src/run-council-shard";
@@ -49,7 +48,7 @@ if (import.meta.main) {
     exchanges.push({ path, request_sha256, response: retainedNativeReply(path, response) });
     return new Response(response, { headers: { "Content-Type": "application/json" } });
   } });
-  const directory = await oracleArchive();
+  const directory = await ownedSimilarityArchive();
   try {
     const oracle = await prepareSimilarityOracle({ directory, nativeOrigin: `http://127.0.0.1:${recorder.port}` });
     oracle.verify();

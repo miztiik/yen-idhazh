@@ -4,6 +4,7 @@ import asyncio
 import hmac
 import os
 import time
+from dataclasses import replace
 
 import httpx
 from fastapi import APIRouter, FastAPI
@@ -34,9 +35,6 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
-from text_encoder.declare_contracts import HEALTH_PATH as ENCODER_HEALTH_PATH
-from text_encoder.declare_contracts import Health as EncoderHealth
-from text_encoder.own_encoder import EncoderClient, EncoderOwnershipError
 
 from cluster_stories.declare_contracts import (
     CLUSTER_PATH,
@@ -56,6 +54,7 @@ from cluster_stories.declare_contracts import (
 )
 from cluster_stories.emit_events import emit_event
 from cluster_stories.execute_operation import execute_operation
+from cluster_stories.read_encoder import EncoderClient, EncoderOwnershipError
 
 
 def create_app(
@@ -63,7 +62,6 @@ def create_app(
     recipe: Recipe,
     identity: RecipeIdentity,
     encoder: EncoderClient,
-    encoder_pid: int,
     lease: str,
 ) -> FastAPI:
     if len(lease) != settings.lease_bytes * 2 or not lease.isascii():
@@ -90,15 +88,8 @@ def create_app(
         return await refuse(request, code, 403)
 
     async def start() -> None:
-        observed = EncoderHealth.model_validate_json(
-            await asyncio.to_thread(encoder.read, ENCODER_HEALTH_PATH)
-        )
-        if (
-            observed.status != "ready"
-            or observed.pid != encoder_pid
-            or observed.encoder != identity.encoder
-        ):
-            raise EncoderOwnershipError("Cluster startup requires its owned pinned encoder")
+        nonlocal encoder
+        encoder = await asyncio.to_thread(encoder.verify_ready)
 
     async def shutdown() -> None:
         if busy:
@@ -156,10 +147,8 @@ def create_app(
             ):
                 return await refuse(request, "WORK_LIMIT", 422)
             try:
-                child_client = EncoderClient(
-                    encoder.lease,
-                    encoder.settings,
-                    encoder.expected,
+                child_client = replace(
+                    encoder,
                     operation=observe_request_operation(request) or operation,
                 )
                 work = asyncio.create_task(
@@ -295,6 +284,7 @@ def create_app(
         }
         result["security"] = [{"clusterLease": []}]
         result["info"]["x-schema-changelog"] = [
+            {"version": "2026-12-08", "change": "Identify the verified native text encoder."},
             {"version": "2026-12-06", "change": "Expose guarded membership and the bounded draw."}
         ]
         return result

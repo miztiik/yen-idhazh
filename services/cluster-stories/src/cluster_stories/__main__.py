@@ -13,19 +13,13 @@ import uvicorn
 from local_api_host.configure_server import create_server_config
 from local_api_host.propagate_trace_context import create_root_operation
 from local_api_host.run_server import run_server
-from text_encoder.load_preset import load_settings as load_encoder_settings
-from text_encoder.own_encoder import EncoderClient
-from text_encoder.reserve_event_stream import reserve_event_stream
 
 from cluster_stories.create_app import create_app
 from cluster_stories.declare_contracts import EventData
 from cluster_stories.emit_events import emit_event
-from cluster_stories.load_settings import (
-    identify_recipe,
-    load_recipe,
-    load_settings,
-    resolve_config,
-)
+from cluster_stories.load_settings import identify_recipe, load_recipe, load_settings
+from cluster_stories.read_encoder import EncoderClient, read_encoder_binding, read_encoder_budget
+from cluster_stories.reserve_event_stream import reserve_event_stream
 
 
 def main(event_stream: TextIO) -> None:
@@ -35,21 +29,17 @@ def main(event_stream: TextIO) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--settings", type=Path, required=True)
     parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--encoder-binding", type=Path, required=True)
     args = parser.parse_args()
     settings = load_settings(args.settings)
     recipe = load_recipe(args.root, settings)
-    identity = identify_recipe(args.root, recipe)
-    encoder = EncoderClient(
-        os.environ.pop("CLUSTER_ENCODER_LEASE"),
-        load_encoder_settings(resolve_config(args.root, settings.encoder_settings_file)),
-        identity.encoder,
-    )
+    binding = read_encoder_binding(args.root, recipe.encoder_preset_file, args.encoder_binding)
+    identity = identify_recipe(recipe, binding.encoder)
     app = create_app(
         settings,
         recipe,
         identity,
-        encoder,
-        int(os.environ.pop("CLUSTER_ENCODER_PID")),
+        EncoderClient(binding, budget=read_encoder_budget(args.root)),
         os.environ.pop("CLUSTER_STORIES_LEASE"),
     )
     listener = settings.host.listener

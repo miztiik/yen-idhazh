@@ -69,7 +69,6 @@ type CapCounts = {
 
 type LeadCandidate = {
   readonly item: TopStoryCandidateItem;
-  readonly desk: string;
   readonly clusterAnchorItemId: string;
   readonly primarySubjectId: string | null;
   readonly matchedSubjects: readonly string[];
@@ -94,10 +93,6 @@ function spelled(count: number): string {
 
 function capitalise(word: string): string {
   return word.length === 0 ? word : `${word[0]!.toUpperCase()}${word.slice(1)}`;
-}
-
-function filedDeskOf(item: TopStoryCandidateItem): string {
-  return item.desk ?? item.vertical;
 }
 
 function strongestSubjectCluster(clusters: readonly SubjectCluster[]): SubjectCluster {
@@ -162,7 +157,8 @@ function computeDeskLeads(items: readonly TopStoryCandidateItem[]): Map<string, 
     if (item.same_story_as !== null || !isReadableTitle(item.title) || !item.summary_has_readable_text) {
       continue;
     }
-    const desk = filedDeskOf(item);
+    const desk = item.section_id;
+    if (desk === null) continue;
     const held = bestByDesk.get(desk);
     if (held === undefined) {
       bestByDesk.set(desk, item);
@@ -191,7 +187,6 @@ function computeMultiOutletTerm(faithfulOutletsToday: number, policy: TopStories
 
 function resolveReason(input: {
   item: TopStoryCandidateItem;
-  desk: string;
   faithfulOutletsToday: number;
   matchedClusters: readonly SubjectCluster[];
   qualifyingClusters: readonly SubjectCluster[];
@@ -199,7 +194,7 @@ function resolveReason(input: {
   deskNames: Readonly<Record<string, string>>;
   policy: TopStoriesPolicy;
 }): { reason: string; reasonKind: LeadReasonKind; fromDeskFallback: boolean } | null {
-  const { item, desk, faithfulOutletsToday, matchedClusters, qualifyingClusters, deskLeads, deskNames, policy } = input;
+  const { item, faithfulOutletsToday, matchedClusters, qualifyingClusters, deskLeads, deskNames, policy } = input;
   if (faithfulOutletsToday >= policy.lead_multi_outlet_floor) {
     return {
       reason: `${capitalise(spelled(faithfulOutletsToday))} of our sources covered this story today.`,
@@ -230,7 +225,8 @@ function resolveReason(input: {
       fromDeskFallback: false,
     };
   }
-  if (deskLeads.get(desk) === item.item_id) {
+  const desk = item.section_id;
+  if (desk !== null && deskLeads.get(desk) === item.item_id) {
     const deskLabel = deskNames[desk] ?? desk;
     return {
       reason: `The lead story on our ${deskLabel} desk.`,
@@ -288,8 +284,9 @@ function takeCappedLeads(
     if (chosen.length >= policy.leading_stories) {
       return { kind: "block-full", refusal: "block-full" };
     }
-    if ((perDesk.get(candidate.desk) ?? 0) >= policy.leading_per_desk) {
-      return { kind: "desk-full", refusal: `desk-full:${candidate.desk}` };
+    const desk = candidate.item.section_id;
+    if (desk !== null && (perDesk.get(desk) ?? 0) >= policy.leading_per_desk) {
+      return { kind: "desk-full", refusal: `desk-full:${desk}` };
     }
     if (usedSources.has(candidate.item.source_id)) {
       return { kind: "source-cap", refusal: `source-already-leading:${candidate.item.source_id}` };
@@ -335,7 +332,8 @@ function takeCappedLeads(
 
   const accept = (candidate: LeadCandidate): void => {
     chosen.push(candidate);
-    perDesk.set(candidate.desk, (perDesk.get(candidate.desk) ?? 0) + 1);
+    const desk = candidate.item.section_id;
+    if (desk !== null) perDesk.set(desk, (perDesk.get(desk) ?? 0) + 1);
     usedSources.add(candidate.item.source_id);
     usedClusters.add(candidate.clusterAnchorItemId);
     for (const subject of candidate.matchedSubjects) {
@@ -455,7 +453,6 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
     }
     eligibleItems += 1;
 
-    const desk = filedDeskOf(item);
     const faithfulOutletsToday = cluster?.faithful_outlets_today ?? 1;
     if (faithfulOutletsToday >= policy.lead_multi_outlet_floor) {
       eligibleMultiOutletClusters.add(clusterAnchorItemId);
@@ -466,7 +463,6 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
 
     const resolvedReason = resolveReason({
       item,
-      desk,
       faithfulOutletsToday,
       matchedClusters,
       qualifyingClusters,
@@ -497,7 +493,6 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
 
     candidates.push({
       item,
-      desk,
       clusterAnchorItemId,
       primarySubjectId,
       matchedSubjects: matchedClusters.map(entry => entry.entity),
@@ -576,7 +571,7 @@ export function selectTopStories(input: SelectTopStoriesRequestInput): SelectTop
     item_id: candidate.item.item_id,
     reason: candidate.reason,
     reason_kind: candidate.reasonKind,
-    desk: candidate.desk,
+    section_id: candidate.item.section_id,
     source_id: candidate.item.source_id,
     score: candidate.score,
     rank_score: candidate.item.rank_score,

@@ -55,6 +55,7 @@ jobs:
       bun: ${{ steps.select.outputs.bun }}
       logic: ${{ steps.select.outputs.logic }}
       tooling: ${{ steps.select.outputs.tooling }}
+      text_encoder: ${{ steps.select.outputs.text_encoder }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -118,13 +119,6 @@ jobs:
           mypy
           pytest
 
-      - uses: astral-sh/setup-uv@v7
-        if: needs.scope.outputs.bun == 'true'
-
-      - name: Install the real replay encoder for the native Council handoff
-        if: needs.scope.outputs.bun == 'true'
-        run: uv sync --project services/cluster-stories --frozen --extra replay --no-dev
-
       - name: TypeScript checks and tests
         if: needs.scope.outputs.bun == 'true'
         run: |
@@ -161,12 +155,11 @@ jobs:
 
   text-encoder:
     needs: scope
-    if: needs.scope.outputs.code == 'true'
+    if: needs.scope.outputs.text_encoder == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: services/text-encoder
+    timeout-minutes: 15
+    env:
+      ONNXRUNTIME_NODE_INSTALL: skip
     steps:
       - uses: actions/checkout@v6
         with:
@@ -178,16 +171,33 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
 
-      - name: Verify the frozen encoder environment
-        run: |
-          uv lock --locked
-          uv sync --frozen --extra replay
+      - uses: ./.github/actions/machine-apis
 
-      - name: Check the native encoder and real owned exchange
+      - name: Check the frozen TypeScript encoder
         run: |
-          uv run --frozen --extra replay ruff check .
-          uv run --frozen --extra replay mypy src
-          uv run --frozen --extra replay pytest tests/test_api.py
+          bun install --frozen-lockfile --cwd services/text-encoder
+          bun run --cwd services/text-encoder check
+          bun run --cwd services/text-encoder test
+
+      - name: Prepare the pinned FP32 text artifacts
+        run: bun run services/text-encoder/scripts/prepare-assets.ts
+
+      - name: Check real owned encoding and Task Performance
+        run: bun run --cwd services/text-encoder test:owned
+
+      - name: Exercise the cluster HTTP reader against the owned encoder
+        run: |
+          uv sync --frozen --project services/cluster-stories
+          bun run services/text-encoder/src/run-text-encoder-task.ts -- -- \
+            uv run --frozen --project services/cluster-stories pytest \
+              -c services/cluster-stories/pyproject.toml \
+              services/cluster-stories/tests/test_api.py \
+              services/cluster-stories/tests/test_publication_race.py
+
+      - uses: ./.github/actions/council-runtime
+
+      - name: Check Council preparation through the native encoder
+        run: bun run --cwd tools/council-caller test:owned
 
   cluster-stories:
     needs: scope
@@ -208,12 +218,12 @@ jobs:
       - name: Verify the frozen cluster environment
         run: |
           uv lock --locked
-          uv sync --frozen --extra replay
-      - name: Check the guarded policy and real owned services
+          uv sync --frozen
+      - name: Check the guarded story policy
         run: |
-          uv run --frozen --extra replay ruff check src tests
-          uv run --frozen --extra replay mypy src
-          uv run --frozen --extra replay pytest tests/test_api.py tests/test_cluster_window.py tests/test_uuid_lifecycle.py tests/test_council_draw.py
+          uv run --frozen ruff check src tests
+          uv run --frozen mypy src
+          uv run --frozen pytest tests/test_encoder_binding.py tests/test_cluster_window.py tests/test_uuid_lifecycle.py tests/test_council_draw.py
 
   site:
     needs: scope

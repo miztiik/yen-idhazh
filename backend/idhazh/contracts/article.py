@@ -13,9 +13,15 @@ siblings never notice.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, ClassVar, Final, Self
+from typing import Annotated, Any, ClassVar, Final, Self
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import (
+    Field,
+    SerializerFunctionWrapHandler,
+    StringConstraints,
+    model_serializer,
+    model_validator,
+)
 
 from idhazh.contracts.base import (
     ChangelogEntry,
@@ -39,6 +45,8 @@ from idhazh.contracts.taxonomy import SourceTier
 #: raise part-way through an article.
 UNTRUSTED_LINE_MAX: Final = 500
 UntrustedLine = Annotated[str, StringConstraints(min_length=1, max_length=UNTRUSTED_LINE_MAX)]
+CURRENT_ARTICLE_LABEL_FIELDS = frozenset({"section_id", "tags"})
+LEGACY_ARTICLE_LABEL_FIELDS = frozenset({"vertical", "desk", "secondary_desk", "lenses"})
 
 
 class ArticleStatus(StrEnum):
@@ -71,6 +79,11 @@ class Article(Contract):
     __schema_stem__: ClassVar[str] = "article"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-08",
+            change="Read current section and tag decisions without legacy feed labels.",
+            why="Prepared articles can leave feed labels, offered URL and carrier count unknown.",
+        ),
+        ChangelogEntry(
             version="2026-12-05",
             change="Expand the shared failure vocabulary with summary_too_short.",
             why="The code is summarize-only; the accepted article failure codes do not change.",
@@ -86,11 +99,6 @@ class Article(Contract):
             why="Registry membership can change without invalidating recorded payloads.",
         ),
         ChangelogEntry(
-            version="2026-10-10",
-            change="Successful articles may carry body text without a source headline.",
-            why="The summarizer generates its own headline from the body.",
-        ),
-        ChangelogEntry(
             version="2026-08-21",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
@@ -101,7 +109,7 @@ class Article(Contract):
     url_key: UrlKey = Field(
         description="sha256 of canonical_url. Identity for dedupe and skip - a field, never a path."
     )
-    source_url: Url = Field(description="The address as discovered.")
+    source_url: Url | None = Field(default=None, description="The offered address, if recorded.")
     canonical_url: Url = Field(
         description="The address after canonicalisation. url_key derives from it."
     )
@@ -112,7 +120,8 @@ class Article(Contract):
         description="Form supported by the fetched page. Unknown when evidence is insufficient.",
     )
 
-    vertical: Slug = Field(
+    vertical: Slug | None = Field(
+        default=None,
         description=(
             "The vertical the carrying feed declares about itself, copied from the "
             "source config and never read out of the article. `item_id` is addressed "
@@ -138,11 +147,15 @@ class Article(Contract):
             "`vertical`; a null is never read as a second desk and never as 'none'."
         ),
     )
+    section_id: Slug | None = Field(
+        default=None, description="Current section membership. Recorded null means no fit."
+    )
+    tags: list[Slug] = Field(default_factory=list, description="Current content tags.")
     lenses: list[Slug] = Field(default_factory=list)
     events: list[Slug] = Field(default_factory=list)
     entities: list[Slug] = Field(default_factory=list)
-    carried_by: int = Field(
-        default=1, ge=1, description="Independent sources that carried this story today."
+    carried_by: int | None = Field(
+        default=None, ge=1, description="Independent sources that carried this story, if recorded."
     )
     rank_score: float = Field(ge=0.0)
 
@@ -212,21 +225,42 @@ class Article(Contract):
     extractor_version: str = Field(min_length=1)
     sanitizer_version: str = Field(min_length=1)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy_carrier_default(cls, data: Any) -> Any:
+        if isinstance(data, dict) and (
+            not CURRENT_ARTICLE_LABEL_FIELDS.intersection(data) and "carried_by" not in data
+        ):
+            return {**data, "carried_by": 1}
+        return data
+
     @model_validator(mode="after")
     def _identity_is_rebuilt_not_trusted(self) -> Self:
-        """Both halves of the identity are recomputed rather than believed.
-
-        The second clause is also what keeps `vertical` unrepointable. `item_id`
-        is addressed from the carrying feed's word and a published address never
-        moves, so pointing `vertical` at a reading of the article would reject,
-        at read time, every item whose desk moved. That is why `desk` is a field
-        beside it rather than a second meaning for it.
-        """
+        """Recheck the URL key and legacy prefix without rekeying a saved item."""
         if self.url_key != derive_url_key(self.canonical_url):
             raise ValueError("url_key must be the sha256 of canonical_url, recomputed on read")
-        if not self.item_id.startswith(f"{self.vertical}-"):
+        fields = self.model_fields_set
+        current = fields & CURRENT_ARTICLE_LABEL_FIELDS
+        if current:
+            if current != CURRENT_ARTICLE_LABEL_FIELDS or fields & LEGACY_ARTICLE_LABEL_FIELDS:
+                raise ValueError("current labels require section_id and tags without legacy labels")
+            if len(set(self.tags)) != len(self.tags):
+                raise ValueError("tags must be distinct")
+        elif self.vertical is None or not self.item_id.startswith(f"{self.vertical}-"):
             raise ValueError("item_id must be addressed <vertical>-<NN>")
+        elif self.source_url is None or self.carried_by is None:
+            raise ValueError("legacy articles require source_url and carried_by")
         return self
+
+    @model_serializer(mode="wrap")
+    def _serialize_recorded_variant(
+        self, serialize: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        data: dict[str, Any] = serialize(self)
+        current = CURRENT_ARTICLE_LABEL_FIELDS.intersection(self.model_fields_set)
+        for key in LEGACY_ARTICLE_LABEL_FIELDS if current else CURRENT_ARTICLE_LABEL_FIELDS:
+            data.pop(key, None)
+        return data
 
     @model_validator(mode="after")
     def _state_is_complete(self) -> Self:

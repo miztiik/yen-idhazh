@@ -860,6 +860,38 @@ in its existing workflow. Evaluator/workflow verification is explicit, as
 described above. These checks do not dispatch either live
 content workflow or prove new summary quality.
 
+### Native text encoder
+
+Run the shared [machine APIs setup](../../.github/actions/machine-apis/action.yml)
+first, then use the encoder's frozen lock and targeted checks. Prepare the
+verified artifacts outside the tests; the owned exchange reads them locally.
+
+```bash
+bun install --frozen-lockfile --cwd services/text-encoder
+bun run --cwd services/text-encoder check
+bun run --cwd services/text-encoder test
+bun run services/text-encoder/scripts/prepare-assets.ts
+bun run --cwd services/text-encoder test:owned
+```
+
+The real cluster consumer check runs through the same owned encoder:
+
+```bash
+uv sync --frozen --project services/cluster-stories
+bun run services/text-encoder/src/run-text-encoder-task.ts -- -- \
+  uv run --frozen --project services/cluster-stories pytest \
+    -c services/cluster-stories/pyproject.toml \
+    services/cluster-stories/tests/test_api.py \
+    services/cluster-stories/tests/test_publication_race.py
+```
+
+With the [Council runtime](../../.github/actions/council-runtime/action.yml)
+installed, `bun run --cwd tools/council-caller test:owned` also takes a small
+native draw through preparation and replay of saved judge responses.
+
+These are transport, native execution and receipt checks. They do not dispatch
+publication or compare model quality.
+
 ## Design rationale
 
 ### One real site build

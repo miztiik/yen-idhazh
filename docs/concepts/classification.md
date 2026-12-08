@@ -1,6 +1,6 @@
 # Classification
 
-**Last Updated**: 2026-12-07
+**Last Updated**: 2026-12-08
 
 Every label this project puts on an article: what the word means, who decided
 it, and whether a reader ever sees it.
@@ -10,11 +10,12 @@ page answers **what the vocabularies are** - vertical, desk, lens, event, and
 how they differ. This one is the register: **for each label an item carries,
 where the value came from and what happens to it.**
 
-The [section and tag contract](../architecture/contracts/schemas.md#one-source-of-truth-and-nothing-generated-from-it)
-is declared but not used by the live digest yet. Under that contract, a story
-without a section stays in All Stories with any tags it earned, but has no
-section pill or section count. There is no secondary section, implicit Other,
-or fallback to the carrying feed. The register below describes the live pipeline.
+The digest can read [current sections and tags](../architecture/contracts/schemas.md#one-source-of-truth-and-nothing-generated-from-it),
+and the worker can assign them to a prepared shard. The live digest still
+fetches and classifies using the legacy path described in the register below.
+A current story without a section stays in All Stories with any tags it earned,
+but has no section pill or section count. There is no secondary section,
+implicit Other, or fallback to the carrying feed.
 
 ## A classification is a label, not a grade
 
@@ -154,6 +155,27 @@ matrices. Vectors exist only in the consuming process. New day-metrics records
 omit the retired `label_similarity` diagnostic; the optional field remains in
 the read contract for existing historical records. Historical state is not
 rewritten or deleted.
+
+## Label decisions for prepared shards
+
+The worker uses the same verified encoder, tokenizer cap and comparison scores
+for prepared text. It sends the shard's verified item IDs, the configured label
+policy and scores to one local TypeScript command over stdin and stdout. Events
+and entities still use the same evidence in Python. Article text and vectors
+never go to the command.
+
+The command chooses at most one section. The winner must meet the configured
+desk floor and be clear of any other qualifying section by the configured margin.
+Each tag must meet the existing semantic lens floor, independently of section
+membership. If the encoder cannot load or run after asset validation, the worker
+warns and sends existing phrase matches for active tags instead. Those matches
+do not assign a section.
+
+The worker checks the whole reply against the selected item IDs and remaining
+shard time before writing any prepared Article or starting summary. Bad or
+missing evidence fails the shard; a validated null section is a decision, not
+an outage. Saved Articles and the corpus reader retain recorded labels without
+reclassifying old items or inventing an offered URL or carrier count.
 
 ## Design rationale
 

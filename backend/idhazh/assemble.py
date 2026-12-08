@@ -65,7 +65,7 @@ from idhazh.embed import (
     text_for,
     to_base64,
 )
-from idhazh.placement import desk_bounds, freshness_multiplier, place, secondary_desk_of
+from idhazh.placement import DeskBounds, desk_bounds, freshness_multiplier, place, secondary_desk_of
 from idhazh.rank import desk_of, desks_below_floor
 from idhazh.similarity.group_story_window import (
     EarlierDay as EarlierDay,
@@ -190,14 +190,17 @@ def to_digest_item(
     published where it repeats the desk the day already filed, or names a desk
     this run will not render.
     """
-    filed_as = desk_of(article.vertical, article.desk, below_floor=below_floor_desks)
+    vertical = article.vertical
+    if vertical is None:
+        raise ValueError("legacy digest assembly requires the Article's feed vertical")
+    filed_as = desk_of(vertical, article.desk, below_floor=below_floor_desks)
     return DigestItem(
         item_id=summary.item_id,
-        vertical=article.vertical,
+        vertical=vertical,
         desk=filed_as,
         secondary_desk=secondary_desk_of(
             article.secondary_desk,
-            filed_as=filed_as or article.vertical,
+            filed_as=filed_as or vertical,
             below_floor=below_floor_desks,
         ),
         title=summary.title or article.title or _UNTITLED,
@@ -638,8 +641,9 @@ def _reason_for(
         return _WATCHLIST_LINE.format(subject=best.display_name), False
     if (item.carried_by or 0) >= 2:
         return _CARRIED_LINE.format(count=_spelled(item.carried_by or 0)), False
-    if desk_leads.get(item.vertical) == item.item_id:
-        return _DESK_LINE.format(desk=desk_names.get(item.vertical, item.vertical)), True
+    vertical = item.require_legacy_vertical()
+    if desk_leads.get(vertical) == item.item_id:
+        return _DESK_LINE.format(desk=desk_names.get(vertical, vertical)), True
     return None, False
 
 
@@ -706,6 +710,8 @@ def leading_stories(
     five with one filler, and a day with too few is a day that goes straight to
     the stream.
     """
+    if any(item.has_content_labels for item in items):
+        return []
     clusters = subject_clusters(items, watchlist)
     floor = ui.lead_cluster_floor
     clusters_by_item: dict[str, tuple[SubjectCluster, ...]] = {}
@@ -782,9 +788,10 @@ def _desk_leads(items: Sequence[DigestItem]) -> dict[str, str]:
     for item in items:
         if item.same_story_as is not None or not _has_readable_text(item):
             continue
-        held = best.get(item.vertical)
+        vertical = item.require_legacy_vertical()
+        held = best.get(vertical)
         if held is None or strength(item) < strength(held):
-            best[item.vertical] = item
+            best[vertical] = item
     return {vertical: item.item_id for vertical, item in best.items()}
 
 
@@ -815,8 +822,9 @@ def _take_leads(
         item = candidate.item
         if len(taken) >= ui.leading_stories:
             return "block-full"
-        if per_desk.get(item.vertical, 0) >= ui.leading_per_desk:
-            return f"desk-full:{item.vertical}"
+        vertical = item.require_legacy_vertical()
+        if per_desk.get(vertical, 0) >= ui.leading_per_desk:
+            return f"desk-full:{vertical}"
         if item.source_id in used_sources:
             return f"source-already-leading:{item.source_id}"
         # Every subject the title names, not only the one that scored. A story
@@ -829,7 +837,8 @@ def _take_leads(
 
     def take(candidate: LeadCandidate) -> None:
         taken.append(candidate)
-        per_desk[candidate.item.vertical] = per_desk.get(candidate.item.vertical, 0) + 1
+        vertical = candidate.item.require_legacy_vertical()
+        per_desk[vertical] = per_desk.get(vertical, 0) + 1
         used_sources.add(candidate.item.source_id)
         used_subjects.update(candidate.subjects)
 
@@ -1157,7 +1166,7 @@ def build_day(
         title_vectors=title_vectors,
     )
     frame = placement or PlacementConfig()
-    combined = place(
+    combined = _place_legacy_items(
         combined,
         config=frame,
         bounds=desk_bounds(taxonomy),
@@ -1185,12 +1194,12 @@ def build_day(
     # of the three carries a 0 for the others rather than being left out - which
     # would leave a story naming a topic the day never listed.
     present = sorted(
-        {item.vertical for item in combined}
+        {item.vertical for item in combined if item.vertical is not None}
         | {item.desk for item in combined if item.desk}
         | {item.secondary_desk for item in combined if item.secondary_desk}
     )
     this_run = {vertical.id: vertical for vertical in plan.verticals}
-    already_said = {ref.id: ref for ref in (previous.verticals if previous else [])}
+    already_said = {ref.id: ref for ref in (previous.verticals if previous else None) or ()}
     published = len(combined)
     failed = (
         sum(1 for row in item_health_rows if row.outcome is ItemOutcome.FAILED)
@@ -1224,7 +1233,7 @@ def build_day(
                 earlier=already_said.get(vertical_id),
             )
             for vertical_id in present
-        ],
+        ] if present or not any(item.has_content_labels for item in combined) else None,
         items=combined,
         leads=leading_stories(
             combined,
@@ -1326,6 +1335,21 @@ class PreparedDay:
     desk_names: Mapping[str, str]
 
 
+def _place_legacy_items(
+    items: Sequence[DigestItem],
+    *,
+    config: PlacementConfig,
+    bounds: Mapping[str, DeskBounds],
+    closed: Container[str],
+) -> list[DigestItem]:
+    """Only legacy items can be refiled; current members keep their sealed seats."""
+    legacy = [item for item in items if not item.has_content_labels]
+    if not legacy:
+        return list(items)
+    placed = iter(place(legacy, config=config, bounds=bounds, closed=closed))
+    return [item if item.has_content_labels else next(placed) for item in items]
+
+
 def prepare_day(
     fragments: Sequence[DigestRunFragment],
     *,
@@ -1380,14 +1404,18 @@ def prepare_day(
         )
     )
     frame = placement or PlacementConfig()
-    combined = place(
+    legacy_plan = next(
+        (fragment.verticals for fragment in reversed(ordered) if fragment.verticals is not None),
+        (),
+    )
+    combined = _place_legacy_items(
         combined,
         config=frame,
         bounds=desk_bounds(taxonomy),
-        # The newest block's plan, because a desk the day has since re-opened
+        # The newest legacy block's plan, because a desk the day has since re-opened
         # may receive a story again. An older block's answer is a statement
         # about a run that has already finished.
-        closed=desks_below_floor(ordered[-1].verticals),
+        closed=desks_below_floor(legacy_plan),
     )
 
     # Failure is a fact about a run; the reader's question is about the day. A
@@ -1428,7 +1456,7 @@ def build_assembled_day(
     # below rather than carried through this one.
     shortfall: dict[str, DigestVerticalRef] = {}
     for fragment in prepared.ordered_fragments:
-        for vertical in fragment.verticals:
+        for vertical in fragment.verticals or ():
             shortfall[vertical.id] = desk_ref(
                 vertical.id,
                 display_name=names.get(vertical.id, vertical.id),
@@ -1441,11 +1469,14 @@ def build_assembled_day(
     # published under another and hold a claim on a third, and a ref is owed for
     # each or the day lists a topic it never declared.
     present = sorted(
-        {item.vertical for item in combined}
+        {item.vertical for item in combined if item.vertical is not None}
         | {item.desk for item in combined if item.desk}
         | {item.secondary_desk for item in combined if item.secondary_desk}
     )
 
+    recorded_verticals = bool(present) or any(
+        fragment.verticals is not None for fragment in prepared.ordered_fragments
+    )
     return DigestDay(
         version=DigestDay.schema_version(),
         date=prepared.date,
@@ -1476,7 +1507,7 @@ def build_assembled_day(
                 earlier=shortfall.get(vertical_id),
             )
             for vertical_id in present
-        ],
+        ] if recorded_verticals else None,
         items=combined,
         leads=list(leads),
         embeddings=prepared.embeddings,
@@ -1621,6 +1652,10 @@ def build_manifest(
         decision.decision_ms for decision in (decisions or []) if decision.decision_ms is not None
     ]
     prefiltered = sum(1 for decision in (decisions or []) if not decision.asked_the_model)
+    introduced = [item for item in day.items if item.introduced_by_run == run_n]
+    legacy_statistics = (
+        () if introduced and all(item.has_content_labels for item in introduced) else plan.verticals
+    )
     record = RunRecord(
         run_id=plan.run_id,
         n=run_n,
@@ -1649,14 +1684,14 @@ def build_manifest(
                 planned=vertical.planned,
                 published=sum(
                     1
-                    for item in day.items
-                    if item.vertical == vertical.id and item.introduced_by_run == run_n
+                    for item in introduced
+                    if item.vertical == vertical.id
                 ),
                 below_feed_floor=vertical.below_feed_floor,
                 eligible_feeds=vertical.eligible_feeds,
                 feed_floor=vertical.feed_floor,
             )
-            for vertical in plan.verticals
+            for vertical in legacy_statistics
         ],
         inputs=inputs,
         site_bytes=site_bytes,

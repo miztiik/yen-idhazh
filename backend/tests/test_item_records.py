@@ -108,6 +108,7 @@ def _planned(article: Article) -> PlannedItem:
     about which item this is, and every ranking term carries a distinct value -
     a term left at its default proves nothing about the term beside it.
     """
+    assert article.source_url is not None and article.vertical is not None
     return PlannedItem(
         item_id=article.item_id,
         url_key=article.url_key,

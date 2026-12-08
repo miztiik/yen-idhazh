@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-07",
+  "version": "2026-12-08",
   "listeners": {
     "planning": { "hostname": "127.0.0.1", "port": 8787 },
     "machine": { "hostname": "127.0.0.1", "port": 8788 },
@@ -7,7 +7,16 @@
     "assembly": { "hostname": "127.0.0.1", "port": 8790 },
     "guardrails": { "hostname": "127.0.0.1", "port": 8791 },
     "corpus": { "hostname": "127.0.0.1", "port": 8792 },
-    "similarity-judge": { "hostname": "127.0.0.1", "port": 8793 }
+    "similarity-judge": { "hostname": "127.0.0.1", "port": 8793 },
+    "text-encoder": {
+      "hostname": "127.0.0.1",
+      "port": 8796,
+      "supervision": {
+        "readiness_timeout_ms": 180000,
+        "shutdown_timeout_ms": 10000,
+        "forced_exit_timeout_ms": 10000
+      }
+    }
   },
   "idle_timeout_seconds": 30,
   "supervision": {

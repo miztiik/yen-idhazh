@@ -27,11 +27,14 @@ export const ClusterDrawRequest = z.strictObject({
 });
 export type ClusterDrawRequest = z.infer<typeof ClusterDrawRequest>;
 
+export const EncoderPresetFile = z.string().regex(/^config\/text-encoder\/presets\/[a-z0-9-]+\.json$/);
 export const RecipeIdentity = z.strictObject({
   recipe_sha256: Sha256Schema,
   encoder: z.strictObject({
-    model_id: z.string().min(1), revision: z.string().regex(/^[0-9a-f]{40}$/), preset_sha256: Sha256Schema,
-    runtime: z.enum(["sentence-transformers", "onnx-replay"]), dimensions: Positive, max_tokens: Positive,
+    model_id: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)
+      .refine(id => id.split("/").every(part => part !== "." && part !== "..")),
+    revision: z.string().regex(/^[0-9a-f]{40}$/), preset_sha256: Sha256Schema,
+    runtime: z.literal("transformers-js-onnx-fp32"), dimensions: z.literal(768), max_tokens: Positive.max(8192),
   }),
 });
 export type RecipeIdentity = z.infer<typeof RecipeIdentity>;

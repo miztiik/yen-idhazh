@@ -9,6 +9,8 @@
 	import { dateInRange, monthsInRange, windowStart, type ArchiveRange } from '$lib/assist/month';
 	import { dayRange, type SearchOutcome } from '$lib/assist/search';
 	import { longDate, plural, shortDate } from '$lib/format';
+	import { storyHref } from '$lib/links';
+	import { hasCurrentLabels } from '$lib/payload/project';
 	import type { DayForPage, SearchIndexEntry } from '$lib/payload/types';
 
 	let { data } = $props();
@@ -83,7 +85,7 @@
 		status = 'ready';
 		const dates = [...new Set(outcome.hits.map((hit) => hit.entry.date))];
 		await Promise.all(dates.map(async (date) => {
-			const day = await loadDay(date, (input, init) => fetch(input, { ...init, cache: 'no-cache' }), true);
+			const day = await loadDay(date, fetch, true);
 			if (mine === attempt) dayPayloads = { ...dayPayloads, [date]: day };
 		}));
 	}
@@ -138,13 +140,13 @@
 			<ul class="story-list" data-story-list="rows">
 				{#each rows as entry (`${entry.date}-${entry.item_id}`)}
 					{@const item = results === null ? null : itemOf(dayPayloads[entry.date] ?? null, entry.item_id)}
-					{@const href = `${base}/${entry.date}/#${entry.item_id}`}
+					{@const href = storyHref(base, entry.date, entry.item_id)}
 					<li data-story-date={entry.date}>
 						{#if item}
 							<DigestItem {item} numberFormat={data.ui.number_format}
 								storyChartGeometry={data.ui.story_chart_geometry}
 								chartTickDensity={data.ui.chart_tick_density}
-								verticalName={item.vertical} level={3} showVertical={false} showMark={false}
+								level={3} showVertical={hasCurrentLabels(item)} showMark={false}
 								day={{ date: entry.date, href }} />
 						{:else}
 							<div class="story-row">

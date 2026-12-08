@@ -1028,6 +1028,19 @@ def test_every_term_runs_zero_to_one() -> None:
         assert 0.0 <= pair.score <= 1.0
 
 
+@pytest.mark.parametrize("sign", [1.0, -1.0])
+def test_float_pairs_keep_exact_similarity_endpoints(sign: float) -> None:
+    left = item("world-01", source="wire", title="Central bank meets")
+    right = item("world-02", source="paper", title="Flood closes airport")
+    pairs = cross_source_pairs(
+        [left, right],
+        None,
+        full_vectors={left.item_id: [1.0, 5.0], right.item_id: [sign, sign * 5.0]},
+    )
+    pair, = pairs
+    assert (pair.cosine, pair.score) == (sign, sign)
+
+
 @pytest.mark.parametrize("cosine_weight", [0.5, 0.0, 0.7, 0.99])
 def test_a_cosine_weight_that_is_not_one_is_refused(cosine_weight: float) -> None:
     """A score off 0 to 1 cannot be compared against a floor on 0 to 1.

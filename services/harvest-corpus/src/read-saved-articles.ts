@@ -4,9 +4,10 @@ import { lstat, open, opendir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import {
-  deriveUrlKey, SchemaVersionSchema as SharedSchemaVersionSchema, Sha256Schema as SharedSha256Schema,
+  deriveUrlKey, DigestItemIdSchema, SchemaVersionSchema as SharedSchemaVersionSchema, Sha256Schema as SharedSha256Schema,
   SlugSchema as SharedSlugSchema, TimestampSchema as SharedTimestampSchema, UrlSchema as SharedUrlSchema,
 } from "@idhazh/common-contracts";
+import { DigestContentLabelsSchema } from "@idhazh/common-contracts/schemas/digest-content-labels";
 import { CORPUS_VERSION, CorpusFault, CorpusRowSchema } from "./declare-corpus-contracts";
 import type { CorpusRow, CorpusStartup } from "./declare-corpus-contracts";
 import type { CorpusSettings } from "./load-corpus-settings";
@@ -17,8 +18,7 @@ const Sha256Schema = SharedSha256Schema.length(64);
 const SlugSchema = SharedSlugSchema.refine(exact);
 const TimestampSchema = SharedTimestampSchema.length(20);
 const UrlSchema = SharedUrlSchema.refine(value => exact(value) && !value.includes("\u0085"));
-const ItemIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*-(?:[0-9]{2,}|[0-9a-hjkmnp-tv-z]{16})$/)
-  .refine(exact);
+const ItemIdSchema = DigestItemIdSchema.refine(exact);
 // Python counts Unicode code points, not JavaScript UTF-16 code units.
 const LineSchema = z.string().min(1).refine(value => Array.from(value).length <= 500, "Line exceeds native character bound");
 const NonnegativeIntegerSchema = z.number().int().nonnegative();
@@ -39,24 +39,27 @@ const ArticleFailureCodes = new Set([
   "too_short", "not_prose", "boilerplate", "contaminated", "paywalled", "unsupported_form", "unknown",
 ]);
 const ExtractSignals = new Set(["too_short", "not_prose", "boilerplate", "contaminated"]);
+const ARTICLE_VERSION = "2026-12-08";
 
 /** Full wire copy of backend/idhazh/contracts/article.py, not a corpus projection. */
 export const SavedArticleFieldsSchema = z.strictObject({
-  version: SchemaVersionSchema.default("2026-12-05"),
+  version: SchemaVersionSchema.default(ARTICLE_VERSION),
   item_id: ItemIdSchema,
   url_key: Sha256Schema,
-  source_url: UrlSchema,
+  source_url: UrlSchema.nullable().default(null),
   canonical_url: UrlSchema,
   source_id: SlugSchema,
   tier: z.number().int().positive(),
   source_form: z.enum(["article", "abstract", "unknown"]).default("unknown"),
-  vertical: SlugSchema,
-  desk: SlugSchema.nullable().default(null),
-  secondary_desk: SlugSchema.nullable().default(null),
-  lenses: z.array(SlugSchema).default([]),
+  vertical: SlugSchema.nullable().optional(),
+  desk: SlugSchema.nullable().optional(),
+  secondary_desk: SlugSchema.nullable().optional(),
+  section_id: DigestContentLabelsSchema.shape.section_id.optional(),
+  tags: DigestContentLabelsSchema.shape.tags.optional(),
+  lenses: z.array(SlugSchema).optional(),
   events: z.array(SlugSchema).default([]),
   entities: z.array(SlugSchema).default([]),
-  carried_by: z.number().int().min(1).default(1),
+  carried_by: z.number().int().min(1).nullable().default(null),
   rank_score: z.number().nonnegative(),
   title: LineSchema.nullable().default(null),
   title_source: z.enum(["feed", "page"]).nullable().default(null),
@@ -78,7 +81,16 @@ export const SavedArticleFieldsSchema = z.strictObject({
 }).superRefine((value, ctx) => {
   const invalid = (message: string) => ctx.addIssue({ code: "custom", message });
   if (value.url_key !== deriveUrlKey(value.canonical_url)) invalid("Article canonical identity must agree");
-  if (!value.item_id.startsWith(`${value.vertical}-`)) invalid("Article vertical identity must agree");
+  if (value.section_id !== undefined || value.tags !== undefined) {
+    if (value.section_id === undefined || value.tags === undefined || value.vertical !== undefined
+      || value.desk !== undefined || value.secondary_desk !== undefined || value.lenses !== undefined) {
+      invalid("Current labels require section_id and tags without legacy labels");
+    }
+  } else if (!value.vertical || !value.item_id.startsWith(`${value.vertical}-`)) {
+    invalid("Article vertical identity must agree");
+  } else if (value.source_url === null || value.carried_by === null) {
+    invalid("Legacy articles require source_url and carried_by");
+  }
   if (value.status === "ok") {
     if (!value.text) invalid("An ok article carries text");
     if (value.title === null && value.title_source !== null) invalid("A headless article names no title source");
@@ -91,12 +103,18 @@ export const SavedArticleFieldsSchema = z.strictObject({
   if (value.failure_code !== null && !ArticleFailureCodes.has(value.failure_code)) invalid("Article failures belong to fetch or extract");
   if (value.truncated !== (value.truncated_at_tokens !== null)) invalid("Truncation flag and location must agree");
   if (value.source_word_count !== null && value.source_word_count < value.word_count) invalid("Pre-cap count cannot be less than retained count");
-  if (new Set(value.lenses).size !== value.lenses.length) invalid("Lenses must be distinct");
+  if (value.lenses && new Set(value.lenses).size !== value.lenses.length) invalid("Lenses must be distinct");
   if (new Set(value.events).size !== value.events.length) invalid("Events must be distinct");
+}).transform(value => {
+  if (value.tags !== undefined) return value;
+  return { ...value, desk: value.desk ?? null, secondary_desk: value.secondary_desk ?? null, lenses: value.lenses ?? [] };
 }).meta({
-  version: "2026-12-05",
-  readCompatibility: "Article native read compatibility; complete saved fields and fetch/extract invariants",
-  changelog: [{ version: "2026-12-05", change: "Copy the native saved Article boundary for corpus intake." }],
+  version: ARTICLE_VERSION,
+  readCompatibility: "Read both current and legacy Article fields without changing identity or intake eligibility.",
+  changelog: [
+    { version: ARTICLE_VERSION, change: "Read current Article labels and unknown carrier facts." },
+    { version: "2026-12-05", change: "Copy the native saved Article boundary for corpus intake." },
+  ],
 });
 
 // Article's non-strict integer, float and boolean fields accept native Pydantic
@@ -105,6 +123,9 @@ export const SavedArticleFieldsSchema = z.strictObject({
 function nativeArticleScalars(raw: unknown): unknown {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return raw;
   const value = { ...raw } as Record<string, unknown>;
+  if (!Object.hasOwn(value, "section_id") && !Object.hasOwn(value, "tags") && !Object.hasOwn(value, "carried_by")) {
+    value.carried_by = 1;
+  }
   for (const field of [
     "carried_by", "word_count", "source_word_count", "corroborated_word_count",
     "token_count", "truncated_at_tokens",

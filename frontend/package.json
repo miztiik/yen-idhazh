@@ -21,6 +21,7 @@
   "devDependencies": {
     "@duckdb/duckdb-wasm": "^1.33.1-dev57.0",
     "@huggingface/transformers": "^3.8.1",
+    "@idhazh/common-contracts": "file:../packages/common-contracts",
     "@playwright/test": "^1.62.1",
     "@sveltejs/adapter-static": "^3.0.6",
     "@sveltejs/kit": "^2.8.0",

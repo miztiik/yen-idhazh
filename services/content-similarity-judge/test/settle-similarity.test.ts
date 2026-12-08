@@ -149,7 +149,7 @@ test("settlement follows thresholds from the prepared recipe, not a prior stored
   const scorer = recipeScorer({
     recipe_sha256: "a".repeat(64),
     encoder: { model_id: "google/embeddinggemma-2", revision: "b".repeat(40), preset_sha256: "c".repeat(64),
-      runtime: "sentence-transformers", dimensions: 768, max_tokens: 2048 },
+      runtime: "transformers-js-onnx-fp32", dimensions: 768, max_tokens: 8192 },
   });
   const next = asCell("2026-12-05", "2026-12-06-10");
   const { row, pairRows } = await settle(prepare(next, [[0.7, "YES"]], 1, judge, judge.thresholds.lower_start, 0.85, { scorer }));

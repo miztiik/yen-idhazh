@@ -79,7 +79,7 @@ export const selectedTopStoriesQuery = {
 		'date', 'run_id', 'digest_revision', 'position', 'leads_selected', 'score', 'rank_score',
 		'rank_term', 'shared_subject_term', 'multi_outlet_term', 'also_covered_by',
 		'faithful_outlets_today', 'freshness', 'age_hours', 'reason_kind', 'from_yesterday',
-		'from_desk_fallback', 'desk', 'source_id', 'primary_subject_id'
+		'from_desk_fallback', 'source_id', 'primary_subject_id'
 	],
 	span: 'window'
 } as const satisfies PanelQuery;

@@ -1443,7 +1443,7 @@ def _eval_row(item: DigestItem, measured: _Measured, evaluation: EvaluationConfi
         url_key=derive_url_key(item.source_url),
         source_url=item.source_url,
         title=item.title,
-        vertical=item.vertical,
+        vertical=item.require_legacy_vertical(),
         model_id="canary",
         summary_attempt=1,
         hhem=measured.hhem,

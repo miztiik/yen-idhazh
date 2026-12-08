@@ -37,7 +37,7 @@
 		active: string | null;
 		/** The count on the `All` pill. A fact off the payload, never the length
 		 * of whatever list happens to be in hand. */
-		total: number;
+		total: number | null;
 		pillsMax: number;
 		/** How many stories ahead a desk must be before it passes another on the
 		 * row. `digest.pill_move_min`, never a literal here. */
@@ -145,6 +145,7 @@
 {/snippet}
 
 <section class="filter-bar" aria-label={label} data-filter-bar>
+	{#if verticals.length > 0}
 	<div class="pills" data-filter-scripted={linked ? undefined : ''}>
 		<div class="pill-row" data-topic-row>
 			{#if linked}
@@ -154,7 +155,7 @@
 					class:on={active === null}
 					aria-current={active === null ? 'page' : undefined}
 				>
-					All {total}
+					All{total === null ? '' : ` ${total}`}
 				</a>
 			{:else}
 				<button
@@ -164,7 +165,7 @@
 					aria-pressed={active === null}
 					onclick={() => onTopic?.(null)}
 				>
-					All {total}
+					All{total === null ? '' : ` ${total}`}
 				</button>
 			{/if}
 
@@ -184,6 +185,7 @@
 			{/if}
 		</div>
 	</div>
+	{/if}
 
 	{#if showField}
 		<div class="field" data-filter-scripted>
@@ -228,7 +230,7 @@
 {#if shortfall}
 	<p class="shortfall" data-desk-shortfall>
 		Today our sources offered {shortfall.offered}
-		{shortfall.offered === 1 ? 'story' : 'stories'} on this topic. {shortfall.tooOld}
+		{shortfall.offered === 1 ? 'story' : 'stories'} in this section. {shortfall.tooOld}
 		{shortfall.tooOld === 1 ? 'was' : 'were'} too old for today's page.
 	</p>
 {/if}

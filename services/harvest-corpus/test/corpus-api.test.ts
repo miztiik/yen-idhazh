@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRootContext } from "@idhazh/common-contracts";
+import { createRootContext, deriveDigestItemId } from "@idhazh/common-contracts";
 import { createHash } from "node:crypto";
 import { CORPUS_VERSION, CorpusSealSchema, CorpusSnapshotSchema, CorpusStartupSchema } from "../src/declare-corpus-contracts";
 import { CorpusSettingsSchema } from "../src/load-corpus-settings";
@@ -63,7 +63,14 @@ test("a corrupt Article followed by good, duplicate, failed and defective siblin
   const downloads = join(root, "backend", "var", "downloads");
   await mkdir(downloads);
   const good = { ...article(2), truncated: true, truncated_at_tokens: 10 };
-  const other = article(3);
+  const { vertical: _vertical, source_url: _offered, ...unknownCarrier } = article(3);
+  const other = {
+    ...unknownCarrier,
+    item_id: deriveDigestItemId(unknownCarrier.url_key),
+    version: "2026-12-08",
+    section_id: null,
+    tags: ["chips"],
+  };
   await writeFile(join(downloads, "ai-01.article.json"), "{bad");
   for (const input of [
     good, other, article(4, good.canonical_url),

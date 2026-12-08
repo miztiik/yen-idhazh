@@ -22,15 +22,16 @@ async function bounded<T>(work: Promise<T>, ms: number, signal?: AbortSignal): P
   }
 }
 
-export function openClusterDraw(root: string, assets: string, plan: ClusterDrawPlan, signal: AbortSignal) {
+export function openClusterDraw(root: string, plan: ClusterDrawPlan, signal: AbortSignal) {
   const python = join(root, "services", "cluster-stories", ".venv",
     ...(process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"]));
-  if (assets.trim() === "") throw new Error("Council draw requires its job's prepared encoder assets");
+  const owner = join(root, "services", "text-encoder", "src", "run-text-encoder-task.ts");
   signal.throwIfAborted();
   const opened = performance.now();
-  const child = Bun.spawn([python, "-m", "cluster_stories.council_draw", "--root", root, "--assets", assets], {
-    cwd: root, stdin: "pipe", stdout: "pipe", stderr: "inherit",
-  });
+  const child = Bun.spawn([
+    process.execPath, "run", "--no-install", owner, "--root", root, "--preset", plan.presetFile,
+    "--", python, "-m", "cluster_stories.council_draw", "--root", root,
+  ], { cwd: root, stdin: "pipe", stdout: "pipe", stderr: "inherit" });
   const reader = child.stdout.getReader();
   let remainder: Uint8Array = new Uint8Array();
   async function readFrame(): Promise<unknown> {
@@ -114,12 +115,12 @@ export function openClusterDraw(root: string, assets: string, plan: ClusterDrawP
         if (child.exitCode === null && !stopped && !signal.aborted) throw error;
       });
       try {
-        const [code] = await bounded(Promise.all([child.exited, pipe]), plan.gracefulMs + plan.forcedMs);
+        const [code] = await bounded(Promise.all([child.exited, pipe]), plan.shutdownMs);
         if (code !== 0 && !stopped && !signal.aborted) throw new Error("Council draw bridge did not shut down cleanly");
       } catch (error) {
         if (child.exitCode === null) {
           child.kill("SIGKILL");
-          await bounded(child.exited, plan.forcedMs);
+          await bounded(child.exited, plan.reapMs);
         }
         throw error;
       } finally { await reader.cancel(); }
