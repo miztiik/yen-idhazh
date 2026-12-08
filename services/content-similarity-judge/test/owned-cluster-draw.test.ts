@@ -135,21 +135,6 @@ test("a foreign lease is never adopted and the cluster is reaped before its enco
               expect(reply).toMatchObject({ status: "refused", code: "BUSY" });
               break;
             }
-            {
-              const path = join(root, "config", "cluster-stories", "settings.json");
-              const committed = await Bun.file(path).json();
-              await writeFile(path, JSON.stringify({ ...committed, request_timeout_ms: 1 }));
-              const limited = ownClusterDrawProcess(root, await readClusterDrawPlan(root), binding, directory);
-              try {
-                await limited.ready(signal);
-                const reply = await fetch(new URL(DRAW_PATH, plan.origin), {
-                  method: "POST", headers: { ...limited.headers, "content-type": "application/json" },
-                  body: JSON.stringify(request),
-                });
-                expect(reply.status).toBe(503);
-                expect(await reply.json()).toMatchObject({ status: "refused", code: "ENCODER_FAILED" });
-              } finally { await limited.close(); }
-            }
             expect(busy.status).toBe(422);
             await Bun.sleep(10);
           }
@@ -159,6 +144,29 @@ test("a foreign lease is never adopted and the cluster is reaped before its enco
           upload?.destroy();
           await Promise.allSettled([stalled.close()]);
         }
+      }
+      {
+        const path = join(root, "config", "cluster-stories", "settings.json");
+        const settings = await Bun.file(path).json();
+        await writeFile(path, JSON.stringify({ ...settings, request_timeout_ms: 1 }));
+        const limited = ownClusterDrawProcess(root, await readClusterDrawPlan(root), binding, directory);
+        try {
+          await limited.ready(signal);
+          const reply = await fetch(new URL(DRAW_PATH, plan.origin), {
+            method: "POST", headers: { ...limited.headers, "content-type": "application/json" },
+            body: JSON.stringify({ ...request, articles: [{ day: request.date, article: {
+              item_id: "world-01", vertical: "world", source_url: "https://wire.test/one",
+              source_id: "wire", source_name: "Wire", title: "Harbor berth reopens",
+              summary: "Passengers boarded the ferry after repairs.",
+              published_at: "2026-12-06T12:00:00Z", time_source: "feed",
+              band: "high", truncated: false, rank_score: 1, introduced_by_run: 1,
+            } }] }),
+          });
+          expect(reply.status).toBe(503);
+          expect(await reply.json()).toMatchObject({ status: "refused", code: "ENCODER_FAILED" });
+          const health = await fetch(new URL(HEALTH_PATH, plan.origin), { headers: limited.headers });
+          expect(ClusterHealth.parse(await health.json()).status).toBe("failed");
+        } finally { await limited.close(); }
       }
       expect((await fetch(new URL("/api/2026-12-08/get-text-encoder-health", binding.origin), {
         headers: { "x-text-encoder-lease": binding.lease },
