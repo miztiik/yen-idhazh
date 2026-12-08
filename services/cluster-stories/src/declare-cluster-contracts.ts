@@ -1,5 +1,5 @@
 /** Which article windows, identities and results cross the cluster HTTP boundary? */
-import { DigestItemIdSchema, RunIdSchema, Sha256Schema, SlugSchema, TimestampSchema } from "@idhazh/common-contracts";
+import { DigestItemIdSchema, hasClusterPlacementAddress, RunIdSchema, Sha256Schema, SlugSchema, TimestampSchema } from "@idhazh/common-contracts";
 import { DrawSamplingSchema, DrawSliceSchema, Score, ScorePoolHistogram, UtcDay } from "@idhazh/common-contracts/story-draw/contract";
 import { z } from "zod";
 import { EncoderIdentitySchema, TextSkipCodeSchema } from "../../text-encoder/src/declare-encoder-contracts";
@@ -15,11 +15,11 @@ const SourceUrl = Utf8.refine(value => /^https?:\/\/[^\p{White_Space}"'<>\\]+$/u
   && [...value].length <= 2048);
 
 export const Article = z.strictObject({
-  item_id: DigestItemIdSchema, vertical: SlugSchema, source_url: SourceUrl, source_id: SlugSchema,
+  item_id: DigestItemIdSchema, vertical: SlugSchema.nullable().default(null), source_url: SourceUrl, source_id: SlugSchema,
   source_name: Utf8.min(1), title: Utf8, summary: Utf8, published_at: TimestampSchema.nullable(),
   time_source: z.enum(["feed", "first_seen", "unknown"]).nullable(), band: z.enum(["high", "medium", "low"]),
   truncated: z.boolean(), rank_score: z.number().nullable(), introduced_by_run: Positive, carried_by: Positive.default(1),
-}).refine(article => article.item_id.startsWith(`${article.vertical}-`));
+}).refine(hasClusterPlacementAddress);
 export type Article = z.infer<typeof Article>;
 export const Placement = z.strictObject({ day: UtcDay, article: Article });
 export type Placement = z.infer<typeof Placement>;

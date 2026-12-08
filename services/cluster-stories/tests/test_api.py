@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.story_cluster_identity import AcceptedActiveSlice, ResolveClusterIdsRequest
+from idhazh.rank import item_id
 from pydantic import BaseModel
 
 from cluster_stories.cluster_window import cluster_window
@@ -87,8 +88,8 @@ def request() -> ClusterStoriesRequest:
         Article.model_validate_json(
             json.dumps(
                 {
-                    "item_id": f"world-{index:02}",
-                    "vertical": "world",
+                    **({"item_id": item_id("article", derive_url_key("https://example.test/0"))}
+                       if index == 0 else {"item_id": f"world-{index:02}", "vertical": "world"}),
                     "title": "Central bank raises rate" if index < 2 else "Flood closes airport",
                     "summary": "The monetary committee approved a rate increase."
                     if index < 2
@@ -96,7 +97,9 @@ def request() -> ClusterStoriesRequest:
                     "source_url": f"https://example.test/{index}",
                     "source_id": f"feed-{index}",
                     "source_name": f"Newsroom {index}",
-                    "published_at": "2026-12-06T12:00:00Z",
+                    "published_at": (
+                        "2026-12-05T14:00:00Z" if index == 1 else "2026-12-06T12:00:00Z"
+                    ),
                     "time_source": "feed",
                     "band": "high",
                     "truncated": False,
@@ -110,12 +113,17 @@ def request() -> ClusterStoriesRequest:
     return ClusterStoriesRequest(
         date=date(2026, 12, 6),
         cutoff=NOW,
-        articles=tuple(Placement(day=date(2026, 12, 6), article=one) for one in articles),
+        articles=tuple(
+            Placement(day=date(2026, 12, 5 if index == 1 else 6), article=one)
+            for index, one in enumerate(articles)
+        ),
         uuid=ResolveClusterIdsRequest(
             accepted_base="accepted-base",
             source_delivery="delivery",
             cutoff=NOW,
-            admitted_fresh_keys=tuple(derive_url_key(one.source_url) for one in articles),
+            admitted_fresh_keys=tuple(
+                derive_url_key(one.source_url) for index, one in enumerate(articles) if index != 1
+            ),
             accepted=AcceptedActiveSlice(cutoff=NOW, clusters=()),
         ),
     )
@@ -145,7 +153,10 @@ def test_real_owned_exchange_membership_draw_parity_and_cluster_only_cleanup(
         with own_cluster(ROOT, settings_file, encoder_binding, stderr=stream) as client:
             health = json.loads(client.read(HEALTH_PATH))
             result = client.cluster(source)
-            assert sorted(len(one.member_item_ids) for one in result.clusters) == [1, 2]
+            current, legacy, _ = (one.article.item_id for one in source.articles)
+            cluster = next(one for one in result.clusters if one.anchor_item_id == current)
+            assert cluster.member_item_ids == (current,)
+            assert cluster.full_member_item_ids == (current, legacy)
             represented = represent_articles(source, recipe, settings, caller)
             assert result.recipe == identify_recipe(recipe, caller.expected)
             assert result.clusters == cluster_window(source, represented, recipe)
@@ -192,6 +203,21 @@ def test_real_owned_exchange_membership_draw_parity_and_cluster_only_cleanup(
                 cwd=ROOT,
                 timeout=30,
             )
+            invalid = draw.model_dump(mode="json")
+            invalid["articles"][1]["article"]["vertical"] = "local"
+            reference = create_app(settings, recipe, result.recipe, caller, client.lease)
+            with (
+                TestClient(
+                    reference, base_url=client.base_url, headers={LEASE_HEADER: client.lease},
+                ) as old,
+                httpx.Client(
+                    base_url=client.base_url, headers={LEASE_HEADER: client.lease}, trust_env=False,
+                ) as new,
+            ):
+                before, after = (host.post(DRAW_PATH, json=invalid) for host in (old, new))
+                assert before.status_code == after.status_code == 422
+                assert before.json() == after.json()
+                assert after.json()["code"] == "INVALID_REQUEST"
         stream.seek(0)
         events = [ClusterEvent.model_validate_json(line) for line in stream.read().splitlines()]
         assert events[-1].data.phase == "stopped"

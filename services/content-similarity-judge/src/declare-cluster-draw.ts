@@ -1,24 +1,25 @@
 /** Validate the existing cluster HTTP draw and its admitted recipe. */
-import { Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
+import { DigestItemIdSchema, hasClusterPlacementAddress, Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { BucketSchema, DrawAttemptSchema, DrawSamplingSchema, DrawSliceSchema, Score, ScorePoolHistogram, UtcDay } from "./declare-similarity-preparation";
 
 const Positive = z.int().positive();
 const Unit = z.number().min(0).max(1);
 const Count = z.int().nonnegative();
-const ItemId = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*-(?:[0-9]{2,}|[0-9a-hjkmnp-tv-z]{16})$/);
+const ItemId = DigestItemIdSchema;
 const Timestamp = z.iso.datetime({ precision: 0 });
 const LoneSurrogate = /[\uD800-\uDFFF]/u;
 export const ClusterDrawArticle = z.object({
-  item_id: ItemId, vertical: SlugSchema, source_url: z.string().max(2048).regex(/^https?:\/\/[^\s"'<>\\]+$/),
+  item_id: ItemId, vertical: SlugSchema.nullish(), source_url: z.string().max(2048).regex(/^https?:\/\/[^\s"'<>\\]+$/),
   source_id: SlugSchema, source_name: z.string().min(1), title: z.string(), summary: z.string(),
   published_at: Timestamp.nullable().default(null),
   time_source: z.enum(["feed", "first_seen", "unknown"]).nullable().default(null),
   band: z.enum(["high", "medium", "low"]), truncated: z.boolean().default(false),
   rank_score: z.number().nonnegative().nullable().default(null),
   introduced_by_run: Positive, carried_by: Positive.nullish().transform(count => count ?? 1),
-}).refine(article => article.item_id.startsWith(`${article.vertical}-`)
-  && !LoneSurrogate.test(article.title) && !LoneSurrogate.test(article.summary));
+}).refine(article => hasClusterPlacementAddress(article)
+  && !LoneSurrogate.test(article.title) && !LoneSurrogate.test(article.summary))
+  .transform(({ vertical, ...one }) => vertical == null ? one : { ...one, vertical });
 
 export const ClusterDrawRequest = z.strictObject({
   ...DrawAttemptSchema.shape, cutoff: Timestamp,
