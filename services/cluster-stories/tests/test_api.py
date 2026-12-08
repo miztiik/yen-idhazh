@@ -2,20 +2,16 @@
 
 import json
 import socket
-import tempfile
-from contextlib import ExitStack
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import get_args
 
 import psutil
 import pytest
 from fastapi.testclient import TestClient
 from idhazh.contracts.base import derive_url_key
-from text_encoder.declare_contracts import HEALTH_PATH as ENCODER_HEALTH_PATH
-from text_encoder.declare_contracts import EncoderEvent
-from text_encoder.declare_contracts import Health as EncoderHealth
-from text_encoder.load_preset import load_settings as encoder_settings
-from text_encoder.own_encoder import EncoderOwnershipError, own_encoder
+from pydantic import BaseModel
 
 from cluster_stories.create_app import create_app
 from cluster_stories.declare_contracts import (
@@ -30,61 +26,50 @@ from cluster_stories.declare_contracts import (
     DrawStoryPairsRequest,
     Placement,
 )
+from cluster_stories.declare_encoder_client_contracts import (
+    SCHEMA_PATH as ENCODER_SCHEMA_PATH,
+)
+from cluster_stories.declare_encoder_client_contracts import (
+    EncoderBinding,
+    EncoderIdentity,
+    EncodeTextsRequest,
+    EncodeTextsResult,
+    ErrorCode,
+    Health,
+    Refusal,
+    Skip,
+    TextSkipCode,
+    Vector,
+    Work,
+)
 from cluster_stories.declare_uuid_contracts import AcceptedActiveSlice, ResolveClusterIdsRequest
 from cluster_stories.draw_story_pairs import draw_story_pairs
 from cluster_stories.load_settings import identify_recipe, load_recipe, load_settings
-from cluster_stories.own_services import (
-    own_cluster,
-    own_services,
-)
+from cluster_stories.own_services import own_cluster
+from cluster_stories.read_encoder import EncoderClient, EncoderOwnershipError, read_encoder_binding
 from cluster_stories.represent_articles import represent_articles
 
 ROOT = Path(__file__).resolve().parents[3]
-ASSETS = ROOT / "frontend/static/assist/models/all-minilm-l6-v2-quantized/2026-08-22"
+SETTINGS = ROOT / "config/cluster-stories/settings.json"
 NOW = datetime(2026, 12, 6, 13, tzinfo=UTC)
 
 
-def free_port() -> int:
+@pytest.fixture(scope="module")
+def encoder(encoder_binding: Path) -> EncoderClient:
+    recipe = load_recipe(ROOT, load_settings(SETTINGS))
+    return EncoderClient(read_encoder_binding(ROOT, recipe.encoder_preset_file, encoder_binding))
+
+
+@pytest.fixture
+def settings_file(tmp_path: Path) -> Path:
     with socket.socket() as bound:
         bound.bind(("127.0.0.1", 0))
-        return int(bound.getsockname()[1])
-
-
-def prepare(root: Path) -> Path:
-    cluster = load_settings(ROOT / "config/cluster-stories/settings.json")
-    recipe = load_recipe(ROOT, cluster).model_copy(
-        update={
-            "encoder_preset_file": "config/text-encoder/presets/minilm-replay.json",
-        }
-    )
-    encoder = encoder_settings(ROOT / "config/text-encoder/settings.json")
-    encoder = encoder.model_copy(
-        update={
-            "host": encoder.host.model_copy(
-                update={"listener": encoder.host.listener.model_copy(update={"port": free_port()})}
-            ),
-        }
-    )
-    cluster = cluster.model_copy(
-        update={
-            "host": cluster.host.model_copy(
-                update={"listener": cluster.host.listener.model_copy(update={"port": free_port()})}
-            ),
-        }
-    )
-    for relative, content in (
-        ("config/cluster-stories/settings.json", cluster.model_dump_json()),
-        ("config/cluster-stories/presets/initial.json", recipe.model_dump_json()),
-        ("config/text-encoder/settings.json", encoder.model_dump_json()),
-        (
-            "config/text-encoder/presets/minilm-replay.json",
-            (ROOT / "config/text-encoder/presets/minilm-replay.json").read_text(),
-        ),
-    ):
-        path = root / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content)
-    return root / "config/cluster-stories/settings.json"
+        port = int(bound.getsockname()[1])
+    settings = load_settings(SETTINGS).model_dump(mode="json")
+    settings["host"]["listener"]["port"] = port
+    path = tmp_path / "cluster-settings.json"
+    path.write_text(json.dumps(settings), encoding="utf-8")
+    return path
 
 
 def request() -> ClusterStoriesRequest:
@@ -139,19 +124,19 @@ def draw_request() -> DrawStoryPairsRequest:
     )
 
 
-def test_real_owned_exchange_draw_parity_and_reverse_cleanup(tmp_path: Path) -> None:
-    settings_file = prepare(tmp_path)
-    observed: list[int] = []
-    with tempfile.TemporaryFile() as stream:
-        with own_services(tmp_path, settings_file, ASSETS, stderr=stream) as client:
+def test_real_owned_exchange_draw_parity_and_cluster_only_cleanup(
+    tmp_path: Path, settings_file: Path, encoder_binding: Path, encoder: EncoderClient
+) -> None:
+    settings = load_settings(settings_file)
+    recipe = load_recipe(ROOT, settings)
+    caller = encoder.verify_ready()
+    with (tmp_path / "cluster-events.jsonl").open("w+b") as stream:
+        with own_cluster(ROOT, settings_file, encoder_binding, stderr=stream) as client:
             health = json.loads(client.read(HEALTH_PATH))
-            observed.append(health["pid"])
             result = client.cluster(request())
             assert sorted(len(one.member_item_ids) for one in result.clusters) == [1, 2]
             assert result.candidate.accepted_base == "accepted-base"
             assert len(result.candidate.active.clusters) == 2
-            replay = client.cluster(request())
-            assert replay == result
             accepted = request().model_copy(
                 update={
                     "uuid": request().uuid.model_copy(
@@ -172,154 +157,169 @@ def test_real_owned_exchange_draw_parity_and_reverse_cleanup(tmp_path: Path) -> 
             assert "vectors" not in drawn.model_dump_json()
             schema = json.loads(client.read(SCHEMA_PATH))
             assert set(schema["paths"]) == {CLUSTER_PATH, DRAW_PATH, HEALTH_PATH}
-        stream.seek(0)
-        events = [
-            ClusterEvent.model_validate_json(line)
-            if json.loads(line)["source"] == "/services/cluster-stories"
-            else EncoderEvent.model_validate_json(line)
-            for line in stream.read().splitlines()
-        ]
-        stopped = [one.source for one in events if one.data.phase == "stopped"]
-        assert stopped == ["/services/cluster-stories", "/services/text-encoder"]
-        completed = [
-            one.operation
-            for one in events
-            if isinstance(one, ClusterEvent) and one.data.phase == "completed"
-        ]
-        assert all(
-            any(
-                isinstance(one, EncoderEvent)
-                and one.data.phase == "completed"
-                and one.operation.trace_id == parent.trace_id
-                and one.operation.parent_span_id == parent.span_id
-                for one in events
+            represented = represent_articles(draw_request(), recipe, settings, caller)
+            expected = draw_story_pairs(
+                draw_request(), represented, recipe, identify_recipe(recipe, caller.expected)
             )
-            for parent in completed
-        )
-    assert all(not psutil.pid_exists(pid) for pid in observed)
-
-    settings = load_settings(settings_file)
-    recipe = load_recipe(tmp_path, settings)
-    with (
-        own_encoder(
-            tmp_path / "config/text-encoder/settings.json",
-            tmp_path / recipe.encoder_preset_file,
-            ASSETS,
-        ) as encoder,
-        own_cluster(tmp_path, settings_file, encoder) as client,
-    ):
-        represented = represent_articles(draw_request(), recipe, settings, encoder)
-        expected = draw_story_pairs(
-            draw_request(), represented, recipe, identify_recipe(tmp_path, recipe)
-        )
-        assert client.draw(draw_request()) == expected
+            assert drawn == expected
+        stream.seek(0)
+        events = [ClusterEvent.model_validate_json(line) for line in stream.read().splitlines()]
+        assert events[-1].data.phase == "stopped"
+    assert not psutil.pid_exists(health["pid"])
+    assert encoder.check_health().pid == encoder.binding.pid
 
 
 def test_native_refusals_trace_and_body_free_events(
-    tmp_path: Path,
+    settings_file: Path,
+    encoder: EncoderClient,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    settings_file = prepare(tmp_path)
     settings = load_settings(settings_file)
-    recipe = load_recipe(tmp_path, settings)
-    identity = identify_recipe(tmp_path, recipe)
+    recipe = load_recipe(ROOT, settings)
+    identity = identify_recipe(recipe, encoder.expected)
+    lease = "a" * 64
     caplog.set_level("INFO", logger="cluster_stories.events")
-    with own_encoder(
-        tmp_path / "config/text-encoder/settings.json",
-        tmp_path / recipe.encoder_preset_file,
-        ASSETS,
-    ) as encoder:
-        pid = EncoderHealth.model_validate_json(encoder.read(ENCODER_HEALTH_PATH)).pid
-        wrong = create_app(settings, recipe, identity, encoder, pid + 1, "a" * 64)
+    foreign_pid = encoder.binding.model_copy(update={"pid": encoder.binding.pid + 1})
+    foreign_encoder = encoder.binding.model_copy(
+        update={"encoder": encoder.expected.model_copy(update={"revision": "0" * 40})}
+    )
+    for binding in (foreign_pid, foreign_encoder):
+        bound_identity = identify_recipe(recipe, binding.encoder)
+        wrong = create_app(
+            settings, recipe, bound_identity, EncoderClient(binding), lease
+        )
         with pytest.raises(EncoderOwnershipError, match="owned pinned encoder"), TestClient(wrong):
             pass
-        app = create_app(settings, recipe, identity, encoder, pid, "a" * 64)
-        with TestClient(
-            app,
-            base_url=f"http://127.0.0.1:{settings.host.listener.port}",
-            headers={LEASE_HEADER: "a" * 64},
-        ) as client:
-            response = client.post(
-                CLUSTER_PATH,
-                content=request().model_dump_json(),
-                headers={"content-type": "application/json"},
-            )
-            assert response.status_code == 200
-            assert response.headers["cache-control"] == "no-store"
-            assert "traceparent" in response.headers
-            for bad in (
-                {"extra": "https://example.invalid"},
-                request().model_dump(mode="json") | {"model": "foreign"},
-            ):
-                assert client.post(CLUSTER_PATH, json=bad).status_code == 422
-            assert (
-                client.get(HEALTH_PATH, headers={"origin": client.base_url.__str__()}).status_code
-                == 403
-            )
-            assert client.get(HEALTH_PATH, headers={"host": "example.invalid"}).status_code == 403
-            assert client.get(HEALTH_PATH, headers={LEASE_HEADER: "foreign"}).status_code == 403
-            assert client.get(HEALTH_PATH + "/").status_code == 404
-            assert client.get(CLUSTER_PATH).status_code == 405
-            assert (
-                client.post(
-                    DRAW_PATH,
-                    content=b"x" * (settings.host.listener.max_body_bytes + 1),
-                    headers={"content-type": "application/json"},
-                ).status_code
-                == 413
-            )
-        events = [
-            ClusterEvent.model_validate_json(record.message)
-            for record in caplog.records
-            if record.name == "cluster_stories.events"
-        ]
-        assert any(one.data.phase == "completed" for one in events)
-        assert events[-1].data.phase == "stopped"
-        assert all(
-            "world-0" not in one.model_dump_json() and "a" * 64 not in one.model_dump_json()
-            for one in events
+    trace_id, parent_span_id = "1" * 32, "2" * 16
+    app = create_app(settings, recipe, identity, encoder, lease)
+    with TestClient(
+        app,
+        base_url=f"http://127.0.0.1:{settings.host.listener.port}",
+        headers={LEASE_HEADER: lease},
+    ) as client:
+        response = client.post(
+            CLUSTER_PATH,
+            content=request().model_dump_json(),
+            headers={
+                "content-type": "application/json",
+                "traceparent": f"00-{trace_id}-{parent_span_id}-01",
+            },
         )
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        span_id = response.headers["traceparent"].split("-")[2]
+        for bad in (
+            {"extra": "https://example.invalid"},
+            request().model_dump(mode="json") | {"model": "foreign"},
+        ):
+            assert client.post(CLUSTER_PATH, json=bad).status_code == 422
+        assert client.get(HEALTH_PATH, headers={"origin": str(client.base_url)}).status_code == 403
+        assert client.get(HEALTH_PATH, headers={"host": "example.invalid"}).status_code == 403
+        assert client.get(HEALTH_PATH, headers={LEASE_HEADER: "foreign"}).status_code == 403
+        assert client.get(HEALTH_PATH + "/").status_code == 404
+        assert client.get(CLUSTER_PATH).status_code == 405
+        assert (
+            client.post(
+                DRAW_PATH,
+                content=b"x" * (settings.host.listener.max_body_bytes + 1),
+                headers={"content-type": "application/json"},
+            ).status_code
+            == 413
+        )
+    events = [
+        ClusterEvent.model_validate_json(record.message)
+        for record in caplog.records
+        if record.name == "cluster_stories.events"
+    ]
+    completed = [one.operation for one in events if one.data.phase == "completed"]
+    assert [(one.trace_id, one.span_id, one.parent_span_id) for one in completed] == [
+        (trace_id, span_id, parent_span_id),
+    ]
+    assert events[-1].data.phase == "stopped"
+    assert all(
+        "world-0" not in one.model_dump_json() and lease not in one.model_dump_json()
+        for one in events
+    )
 
 
-def test_encoder_loss_is_explicit_and_cleanup_preserves_failure(tmp_path: Path) -> None:
-    settings_file = prepare(tmp_path)
+def test_cluster_cancellation_reaps_its_child_and_preserves_failure(
+    settings_file: Path, encoder_binding: Path, encoder: EncoderClient
+) -> None:
     with (
         pytest.raises(RuntimeError, match="cancel"),
-        own_services(tmp_path, settings_file, ASSETS) as client,
+        own_cluster(ROOT, settings_file, encoder_binding) as client,
     ):
         pid = json.loads(client.read(HEALTH_PATH))["pid"]
         raise RuntimeError("cancel")
     assert not psutil.pid_exists(pid)
+    encoder.check_health()
+
+
+def test_encoder_response_failure_is_explicit_without_stopping_the_encoder(
+    settings_file: Path, encoder: EncoderClient
+) -> None:
     settings = load_settings(settings_file)
-    recipe = load_recipe(tmp_path, settings)
-    with ExitStack() as owned:
-        encoder = owned.enter_context(
-            own_encoder(
-                tmp_path / "config/text-encoder/settings.json",
-                tmp_path / recipe.encoder_preset_file,
-                ASSETS,
-            )
+    recipe = load_recipe(ROOT, settings)
+    limited = replace(
+        encoder,
+        binding=encoder.binding.model_copy(
+            update={"max_response_bytes": len(encoder.read(ENCODER_SCHEMA_PATH))}
+        ),
+    )
+    app = create_app(settings, recipe, identify_recipe(recipe, encoder.expected), limited, "a" * 64)
+    with TestClient(
+        app,
+        base_url=f"http://127.0.0.1:{settings.host.listener.port}",
+        headers={LEASE_HEADER: "a" * 64},
+    ) as client:
+        response = client.post(
+            CLUSTER_PATH,
+            content=request().model_dump_json(),
+            headers={"content-type": "application/json"},
         )
-        encoder_pid = EncoderHealth.model_validate_json(encoder.read(ENCODER_HEALTH_PATH)).pid
-        app = create_app(
-            settings,
-            recipe,
-            identify_recipe(tmp_path, recipe),
-            encoder,
-            encoder_pid,
-            "a" * 64,
-        )
-        with TestClient(
-            app,
-            base_url=f"http://127.0.0.1:{settings.host.listener.port}",
-            headers={LEASE_HEADER: "a" * 64},
-        ) as client:
-            owned.close()
-            response = client.post(
-                CLUSTER_PATH,
-                content=request().model_dump_json(),
-                headers={"content-type": "application/json"},
-            )
-            assert response.status_code == 503
-            assert response.json()["code"] == "ENCODER_FAILED"
-            assert client.get(HEALTH_PATH).json()["status"] == "failed"
+        assert response.status_code == 503
+        assert response.json()["code"] == "ENCODER_FAILED"
+        assert client.get(HEALTH_PATH).json()["status"] == "failed"
+    encoder.check_health()
+
+
+def test_served_encoder_schema_binds_strict_reader_fields(encoder: EncoderClient) -> None:
+    schemas = json.loads(encoder.read(ENCODER_SCHEMA_PATH))["components"]["schemas"]
+    result = schemas["EncodeTextsResult"]["properties"]
+    branches = {
+        shape["properties"]["status"]["const"]: shape
+        for shape in result["results"]["items"]["oneOf"]
+    }
+    fields: tuple[tuple[dict, type[BaseModel]], ...] = (
+        (schemas["EncodeTextsRequest"], EncodeTextsRequest),
+        (schemas["EncodeTextsResult"], EncodeTextsResult),
+        (schemas["EncoderBinding"], EncoderBinding),
+        (schemas["EncoderHealth"], Health),
+        (schemas["EncoderRefusal"], Refusal),
+        (result["encoder"], EncoderIdentity),
+        (result["work"], Work),
+        (branches["encoded"], Vector),
+        (branches["skipped"], Skip),
+    )
+    for schema, model in fields:
+        assert schema["additionalProperties"] is False
+        assert set(schema["properties"]) == set(model.model_fields)
+        assert set(schema["required"]) == {
+            name for name, field in model.model_fields.items() if field.is_required()
+        }
+
+
+def test_served_encoder_schema_binds_skip_and_refusal_codes(encoder: EncoderClient) -> None:
+    schemas = json.loads(encoder.read(ENCODER_SCHEMA_PATH))["components"]["schemas"]
+    results = schemas["EncodeTextsResult"]["properties"]["results"]["items"]["oneOf"]
+    skipped = next(
+        shape for shape in results if shape["properties"]["status"]["const"] == "skipped"
+    )
+    assert set(skipped["properties"]["code"]["enum"]) == set(get_args(TextSkipCode))
+    assert set(schemas["EncoderRefusal"]["properties"]["code"]["enum"]) == set(get_args(ErrorCode))
+    foreign = replace(
+        encoder,
+        binding=encoder.binding.model_copy(update={"lease": "0" * len(encoder.binding.lease)}),
+    )
+    with pytest.raises(EncoderOwnershipError, match="LEASE_FORBIDDEN"):
+        foreign.check_health()

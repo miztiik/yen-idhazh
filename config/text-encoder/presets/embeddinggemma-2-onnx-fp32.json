@@ -1,0 +1,19 @@
+{
+  "version": "2026-12-08",
+  "changelog": [{"version": "2026-12-08", "change": "Pin the standalone FP32 text-only ONNX export."}],
+  "model_id": "onnx-community/embeddinggemma-2-ONNX",
+  "revision": "daa72c51243991dfcaf9f9137d2c573d8f7790c0",
+  "runtime": "transformers-js-onnx-fp32",
+  "runtime_versions": {"bun": "1.3.13", "transformers_js": "4.3.2", "onnxruntime_node": "1.30.0"},
+  "prefix": "task: sentence similarity | query: ",
+  "dimensions": 768,
+  "max_tokens": 2048,
+  "threads": 4,
+  "assets": [
+    {"path": "config.json", "bytes": 5031, "sha256": "8d011bfe08b5e345bbe0b81e5c6fd02c381920b345b986047bc2a33ce7b90d1d"},
+    {"path": "tokenizer.json", "bytes": 32170510, "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"},
+    {"path": "tokenizer_config.json", "bytes": 1599, "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"},
+    {"path": "onnx/model.onnx", "bytes": 421421, "sha256": "bc47de15f81208a5c99e5ab10f746d5e33b51ea228b7dc0bef9c133a94f1c1c3"},
+    {"path": "onnx/model.onnx_data", "bytes": 1084170240, "sha256": "9fd452bfc6916e5a92f080f8dada35598ca4512b21c65897d4c5974d5f9630a2"}
+  ]
+}

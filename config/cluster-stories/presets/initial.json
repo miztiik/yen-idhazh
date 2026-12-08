@@ -1,9 +1,12 @@
 {
-  "version": "2026-12-06",
-  "changelog": [{"version": "2026-12-06", "change": "Expose the guarded centroid recipe without activating publication."}],
+  "version": "2026-12-08",
+  "changelog": [
+    {"version": "2026-12-08", "change": "Select the native FP32 ONNX text encoder."},
+    {"version": "2026-12-06", "change": "Expose the guarded centroid recipe without activating publication."}
+  ],
   "representation": "headline-summary",
   "vector_format": "float",
-  "encoder_preset_file": "config/text-encoder/presets/embeddinggemma-2.json",
+  "encoder_preset_file": "config/text-encoder/presets/embeddinggemma-2-onnx-fp32.json",
   "policy": {
     "cosine_weight": 1.0, "floor_min": 0.85, "guard_member_min": 0.75,
     "guard_title_pair_min": 0.65, "match_member_median_min": 0.8,

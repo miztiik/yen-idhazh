@@ -13,8 +13,12 @@ from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDra
 from local_api_host.contracts import HostSettings
 from local_api_host.propagate_trace_context import OperationMetadata
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from text_encoder.declare_contracts import EncoderIdentity
 
+from cluster_stories.declare_encoder_client_contracts import (
+    PRESET_FILE_PATTERN,
+    EncoderIdentity,
+    TextSkipCode,
+)
 from cluster_stories.declare_uuid_contracts import CandidateClusterIds, ResolveClusterIdsRequest
 
 # These exact routes identify the wire family, independently of a recipe or release.
@@ -32,7 +36,7 @@ class Contract(BaseModel):
 
 
 class Change(Contract):
-    version: Literal["2026-12-06"]
+    version: Literal["2026-12-08", "2026-12-06"]
     change: str = Field(min_length=1)
 
 
@@ -45,11 +49,11 @@ class DrawSettings(DrawConfig):
 
 
 class Recipe(Contract):
-    version: Literal["2026-12-06"]
+    version: Literal["2026-12-08"]
     changelog: tuple[Change, ...] = Field(min_length=1, max_length=5)
     representation: Literal["headline-summary"]
     vector_format: Literal["float"]
-    encoder_preset_file: str = Field(pattern=r"^config/text-encoder/presets/[a-z0-9-]+\.json$")
+    encoder_preset_file: str = Field(pattern=PRESET_FILE_PATTERN)
     policy: Policy
     group_identical_titles: bool
     window_hours: float = Field(gt=0, allow_inf_nan=False)
@@ -66,11 +70,10 @@ class Recipe(Contract):
 
 
 class Settings(Contract):
-    version: Literal["2026-12-06"]
+    version: Literal["2026-12-08"]
     changelog: tuple[Change, ...] = Field(min_length=1, max_length=5)
     host: HostSettings
     recipe_file: str = Field(pattern=r"^config/cluster-stories/presets/[a-z0-9-]+\.json$")
-    encoder_settings_file: str = Field(pattern=r"^config/text-encoder/[a-z0-9-]+\.json$")
     max_articles: int = Field(gt=0)
     max_pairs: int = Field(gt=0)
     max_article_chars: int = Field(gt=0)
@@ -186,14 +189,7 @@ class Cluster(Contract):
 class Skip(Contract):
     item_id: str
     role: Literal["full", "title"] = "full"
-    code: Literal[
-        "EMPTY_TEXT",
-        "TEXT_TOO_LARGE",
-        "TOKEN_LIMIT",
-        "WORK_LIMIT",
-        "OUT_OF_WINDOW",
-        "MISSING_TIME",
-    ]
+    code: Literal[TextSkipCode, "OUT_OF_WINDOW", "MISSING_TIME"]
 
 
 class ClusterStoriesResult(Contract):

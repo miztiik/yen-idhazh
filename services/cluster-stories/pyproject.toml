@@ -7,26 +7,18 @@ name = "cluster-stories"
 version = "2026.12.6"
 description = "Job-local guarded event membership and candidate state without publication."
 requires-python = ">=3.12,<3.13"
-dependencies = ["idhazh", "local-api-host", "text-encoder", "pydantic>=2.12,<3"]
-
-[project.optional-dependencies]
-replay = ["text-encoder[replay]"]
-gemma = ["text-encoder[gemma]", "torchvision"]
+dependencies = ["httpx>=0.28,<1", "idhazh", "local-api-host", "psutil>=7,<8", "pydantic>=2.12,<3"]
 
 [dependency-groups]
 dev = ["pytest>=8.3,<10", "pytest-socket>=0.7,<1", "ruff>=0.9,<1", "mypy>=1.14,<2"]
 
-[[tool.uv.index]]
-name = "pytorch-cpu"
-url = "https://download.pytorch.org/whl/cpu"
-explicit = true
+[tool.uv]
+# The shared membership code does not execute the backend's scheduled embedder.
+exclude-dependencies = ["onnxruntime", "tokenizers"]
 
 [tool.uv.sources]
 idhazh = { path = "../..", editable = true }
 local-api-host = { path = "../local_api_host" }
-text-encoder = { path = "../text-encoder", editable = true }
-torch = { index = "pytorch-cpu" }
-torchvision = { index = "pytorch-cpu" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cluster_stories"]
@@ -42,11 +34,11 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-mypy_path = ["src", "../../backend", "../local_api_host/src", "../text-encoder/src"]
+mypy_path = ["src", "../../backend", "../local_api_host/src"]
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
-module = ["psutil", "psutil.*", "onnxruntime", "onnxruntime.*", "sentence_transformers", "sentence_transformers.*", "torch", "torch.*", "transformers", "transformers.*", "pyarrow", "pyarrow.*", "feedparser"]
+module = ["psutil", "psutil.*", "pyarrow", "pyarrow.*", "feedparser"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

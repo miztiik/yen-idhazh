@@ -1,4 +1,4 @@
-"""How does the child keep native diagnostics separate from validated stderr events?"""
+"""How does the cluster child keep diagnostics separate from validated stderr events?"""
 
 import os
 import sys

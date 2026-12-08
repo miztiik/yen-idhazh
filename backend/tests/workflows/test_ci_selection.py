@@ -45,22 +45,42 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
         (
             "pull_request",
             ["docs/a.md", "frontend/src/routes/+page.svelte"],
-            {"code": "true", "bun": "false", "logic": "true", "tooling": "false"},
+            {
+                "code": "true", "bun": "false", "logic": "true", "tooling": "false",
+                "text_encoder": "false",
+            },
         ),
         (
             "push",
             ["backend/idhazh/discover.py"],
-            {"code": "true", "bun": "false", "logic": "false", "tooling": "false"},
+            {
+                "code": "true", "bun": "false", "logic": "false", "tooling": "false",
+                "text_encoder": "false",
+            },
         ),
         (
             "push",
             ["services/feed-ingest-plan/bun.lock"],
-            {"code": "true", "bun": "true", "logic": "false", "tooling": "false"},
+            {
+                "code": "true", "bun": "true", "logic": "false", "tooling": "false",
+                "text_encoder": "false",
+            },
+        ),
+        (
+            "pull_request",
+            ["services/cluster-stories/src/cluster_stories/read_encoder.py"],
+            {
+                "code": "true", "bun": "false", "logic": "true", "tooling": "false",
+                "text_encoder": "true",
+            },
         ),
         (
             "push",
             ["docs/a.md"],
-            {"code": "false", "bun": "false", "logic": "false", "tooling": "false"},
+            {
+                "code": "false", "bun": "false", "logic": "false", "tooling": "false",
+                "text_encoder": "false",
+            },
         ),
     ],
 )
