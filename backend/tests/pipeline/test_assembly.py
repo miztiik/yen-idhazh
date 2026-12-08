@@ -13,7 +13,7 @@ from pytest import MonkeyPatch
 from support.paths import CONFIG_DIR, REPO_ROOT, read_text
 from support.server import RecordedEndpoint
 
-from idhazh import assemble, cli, completed_writes, config, rank
+from idhazh import assemble, cli, completed_writes, config, ledger, rank
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import ServerJob, derive_output_digest
 from idhazh.contracts.digest_day import DigestDay, DigestRunRef
@@ -21,12 +21,14 @@ from idhazh.contracts.digest_run_fragment import DigestRunFragment
 from idhazh.contracts.eval_row import BandReason, ConfidenceBand, EvalRow
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.item_health import FailureCode
+from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_manifest import RunManifest
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.evals import metrics
 from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
+from idhazh.stages.plan import plan_writer, stage_selected_plan
 from idhazh.stages.work import read_prepared_selection, stage_work
 from utilities import replay_article_calls
 from utilities.digest_recovery_inputs import select_plan
@@ -61,6 +63,24 @@ try {
   else await Bun.write(member, Bun.file(join(f.directory, result.outputs.selected_articles_artifact)));
 } finally { await listener.close(); await f.close(); }
 """
+
+
+def test_a_saved_python_plan_blocks_selected_intake_for_its_day(
+    tmp_path: Path, monkeypatch: MonkeyPatch,
+) -> None:
+    isolate_ledgers(tmp_path, monkeypatch)
+    historical = plan()
+    commit = "a" * 40
+    ledger.persist(
+        common.STATE_ROOT, [historical], ledger=LedgerName.DIGEST_RUN_PLAN,
+        covers=historical.date, identity=plan_writer(historical.run_id, commit),
+    )
+    with pytest.raises(ValueError, match="edition with a saved plan"):
+        stage_selected_plan(
+            historical.date, settings=config.load(CONFIG_DIR), commit_sha=commit,
+            execution=700, member=tmp_path / "selected-articles.json", member_sha256="0" * 64,
+        )
+    assert common._load_plan(historical.date, historical.run_id).items == historical.items
 
 
 @pytest.mark.parametrize("empty", [False, True])

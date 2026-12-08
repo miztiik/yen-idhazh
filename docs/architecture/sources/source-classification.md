@@ -1,6 +1,6 @@
 # Source classification
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-08
 
 How source authority tiers are configured, and what historical digests retain.
 [Classification](../../concepts/classification.md) owns article labels.
@@ -8,7 +8,7 @@ How source authority tiers are configured, and what historical digests retain.
 ## Recorded identifiers
 
 A source tier identifies its authority weight. It does not assign an article's
-kind, vertical, publication desk, lens or event.
+section, tags, kind or event.
 
 Recorded tiers are strict positive integers, including in Parquet. A historical
 payload does not need membership in the current registry, and its recorded
@@ -37,10 +37,12 @@ entries declare a display name, lifecycle and a finite weight from zero to one.
 Stable IDs are retired, never reused. IDs are not ordinal; IDs 1, 2 and 3
 currently have weights 1.0, 0.6 and 0.3 respectively.
 
-The loader checks unique IDs, active live references and source vertical
-references before fetching. It supplies omitted entity-feed tiers from the
-configured default and binds tier weights to ranking. Contract modules never
-open configuration files.
+The loader checks unique IDs and registered tiers for live sources. An obsolete
+vertical on a dated older catalog can be read and discarded; the current
+catalog has no source-to-section assignment in either list. It retains the feed
+ID, endpoint, publisher, tier, weight and lifecycle, including retired feed IDs
+needed to read older editions. Omitted entity-feed tiers still use the configured
+default. Contract modules never open configuration files.
 
 Current configuration has no `collect.tier_weights`. The explicit historical
 reader retains the old named weight block and its omitted-field defaults, but

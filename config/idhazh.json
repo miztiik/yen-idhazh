@@ -47,7 +47,7 @@
       {
         "ambiguity_margin": 0.05,
         "destination": "desk",
-        "entries_key": "verticals",
+        "entries_key": "sections",
         "id": "verticals",
         "id_field": "id",
         "match": {
@@ -63,7 +63,7 @@
       {
         "ambiguity_margin": null,
         "destination": "lenses",
-        "entries_key": "lenses",
+        "entries_key": "tags",
         "id": "lenses",
         "id_field": "id",
         "match": {
@@ -166,15 +166,6 @@
     "source_yield_alarm_min_decisions": 30,
     "source_yield_alarm_point": 0.5,
     "source_yield_min_complete_days": 30,
-    "vertical_feed_floors": {
-      "ai": 35,
-      "business-economy": 21,
-      "climate": 6,
-      "energy": 21,
-      "india": 21,
-      "science": 6,
-      "world": 21
-    },
     "watchlist_bonus": 0.5
   },
   "console": {
@@ -411,7 +402,7 @@
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark"
   },
-  "version": "2026-12-06",
+  "version": "2026-12-08",
   "visuals": {
     "asset_base_url": "",
     "downgrade_enabled": false,

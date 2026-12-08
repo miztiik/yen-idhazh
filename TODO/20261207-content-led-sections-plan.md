@@ -48,7 +48,7 @@ Table C - Work rows
 | C3 | 3 | Read sections and tags in the published digest | 2 | C | DONE | psychic-tribble | - | Copilot |
 | C4 | 4 | Assign labels once in the worker | 3 | D | DONE | article-label-assignment | - | Copilot |
 | C5 | 5 | Make TypeScript selection the digest input | 4 | E | IN-FLIGHT | digest-planner-handoff | - | Copilot |
-| C6 | 6 | Delete source verticals and legacy acquisition | 5 | F | PENDING | - | - | - |
+| C6 | 6 | Delete source verticals and legacy acquisition | 5 | F | DONE | retire-legacy-digest-selection | - | Copilot |
 | C7 | 7 | Distill the delivered design and retire the plan | 6 | G | PENDING | - | - | - |
 
 ## Row #1 - Declare the TypeScript section and tag contracts

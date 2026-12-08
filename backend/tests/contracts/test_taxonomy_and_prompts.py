@@ -70,7 +70,7 @@ def test_editing_one_definition_moves_the_prompt_and_nothing_else() -> None:
     right = json_leaves(json.loads(b.to_json()))
     assert set(left) == set(right), "the two fixtures are not the same vocabulary"
     differing = sorted(address for address in left if left[address] != right[address])
-    assert differing == ["/lenses[0]/definition"], "the two fixtures differ somewhere else too"
+    assert differing == ["/tags[0]/definition"], "the two fixtures differ somewhere else too"
 
     assert a.definition_block() != b.definition_block()
     assert a.definition_block().count("\n") == b.definition_block().count("\n")
@@ -96,7 +96,7 @@ def test_a_draft_or_retired_entry_reaches_no_prompt() -> None:
                 )
 
     payload = json.loads(offered.to_json())
-    for entry in [*payload["verticals"], *payload["lenses"]]:
+    for entry in [*payload["sections"], *payload["tags"]]:
         if entry["status"] != LifecycleStatus.ACTIVE.value:
             entry["definition"] = "a sentence no prompt may carry"
 
@@ -105,10 +105,10 @@ def test_a_draft_or_retired_entry_reaches_no_prompt() -> None:
     assert "ai-roi" not in definition_block
 
 
-@pytest.mark.parametrize("collection", ["verticals", "lenses", "events"])
+@pytest.mark.parametrize("collection", ["sections", "tags", "events"])
 def test_an_offered_entry_without_a_definition_is_refused(collection: str) -> None:
     """Each vocabulary rejects an active entry the prompt cannot explain."""
-    payload = taxonomy_fixture("definitions-a").model_dump(mode="json")
+    payload = taxonomy_fixture("definitions-a").model_dump(mode="json", by_alias=True)
     entry = next(
         item for item in payload[collection] if item["status"] == LifecycleStatus.ACTIVE.value
     )

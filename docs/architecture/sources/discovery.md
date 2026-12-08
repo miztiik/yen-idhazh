@@ -1,89 +1,25 @@
 # Source Discovery
 
-**Last Updated**: 2026-12-05
-What the Collect stage consults, how those sources are organised, and how that organisation is changed without breaking a payload an earlier run wrote. Collect is one of the two stages that see the whole day ([../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md)); this page owns the shape of what it sees.
+**Last Updated**: 2026-12-08
+How a feed enters the catalog and how its identity survives a change in source or article labels.
 
-## Three primitives, not one
+## Live acquisition
 
-The common mistake is to model every topic a reader cares about as a source list. Most topics are not source lists. Three primitives, and the distinction between them is what keeps curation affordable:
+[Feed harvesting](feed-harvesting.md) owns the TypeScript planner's feed and
+article intake. `config/sources.json` supplies endpoints, identities, weights
+and lifecycle, not topics. Denied or rejected responses are recorded by the
+planner, not handed to digest workers as articles. There is no source quota by
+section and no Python acquisition fallback. The native plan records the
+verified selected member of that run; it does not open feeds.
 
-| Primitive | What it is | What it costs |
-| --- | --- | --- |
-| **Vertical** | A subject that has its own reporters and its own feeds. Carries a curated feed list. | ~25 feeds to curate |
-| **Lens** | A question asked of items already collected. A tag, applied after the fetch. | nothing |
-| **Entity** | A name followed across days: a standing organisation with its own primary feeds, or a running subject with neither. | ~1 feed, or none |
+Python probes and pipeline tests still fetch their explicitly named inputs
+through their existing permission checks. A fixed draw binds each named article
+to its carrying feed and uses the shared URL-key ID codec; it does not choose
+article labels or authorize a digest publication. Saved editions and retained
+replay continue to use their recorded identities and inputs without refetch.
 
-A lens and an entity never get their own feed list. "China" is not a desk - it appears inside four verticals. "Return on AI investment" is not a desk - no outlet publishes one. Both are questions asked of items already in hand, and asking them is free.
-
-**A vertical and an entity can both be called a subject, and they are not the same thing.** A vertical is a desk with its own reporters and its own feed list. A subject in the entity registry - a pandemic, a tournament, an export-control regime - is one name we follow, with no feed of its own. `EntityKind` in `backend/idhazh/contracts/watchlist.py` is what separates that from a standing organisation.
-
-The payoff compounds. One supply agreement between a chip maker and a datacentre operator is three verticals, two lenses, two event types and two entities: eight index entries, one fetch, one summary.
-
-## Verticals
-
-Each carries a feed list, a feed floor and a lifecycle status. A vertical below its floor is not published.
-
-| id | feed floor | feeds we may ask | margin |
-| --- | --- | --- | --- |
-| `ai` | 35 | 43 | 8 |
-| `energy` | 21 | 27 | 6 |
-| `business-economy` | 21 | 25 | 4 |
-| `world` | 21 | 25 | 4 |
-| `india` | 21 | 24 | 3 |
-
-Counts measured 2026-09-02 from the committed config and the committed health record, with no network involved. **A feed counts when we are allowed to ask its address**, not when it answered: a curated tombstone, an address a server reported permanently gone, a `robots.txt` refusal and a permission we could not establish are each out of the count, and a resting or failing address is in it. The rule and what it costs are in [health.md](health.md#the-feed-floor-counts-the-addresses-we-may-ask).
-
-**There is no per-vertical daily cap and no daily item ceiling.** How many items a vertical publishes is decided by supply, by the score, and by `max_per_source`. What one feed may hold of the whole day is `max_source_share_per_day`. See [freshness.md](freshness.md).
-
-**Lenses** are a closed vocabulary of cross-cutting tags. **Events** are a closed vocabulary of what happened to an item - a release, a deal, an acquisition, a funding round, a capital commitment, results, a regulatory action, research, an incident. **What closes them is [`../../../config/taxonomy.json`](../../../config/taxonomy.json), not the Python type**: both ids are open slugs, and the matcher can only ever emit a word that file carries, so adding one is a config edit and nothing can invent one ([../../concepts/taxonomy.md](../../concepts/taxonomy.md), [../contracts/schemas.md](../contracts/schemas.md)). A closed Python enum would charge a code change, four regenerated schemas and a release for a word.
-
-## The match rule
-
-The rule is one sentence.
-
-> **A tag is assigned when one of its curated terms appears in the item's words as a whole-word phrase, case-folded. Nothing is derived from the tag's id or its display name.**
-
-The second sentence is the load-bearing half. Derive the terms from the id and `ai-roi` matches almost every story, because `ai` sits inside `said`, `remains` and `chair` - one unstated choice turns a filter into noise. `backend/idhazh/tag.py` derives nothing: the terms are curated in `config/taxonomy.json` under `keywords` on each lens and each event, and a vocabulary with no terms is never assigned. Punctuation is dropped on both sides before the comparison, so `ai-roi`, `AI/ROI` and `AI ROI` are one term. A term must be at least two characters, which the contract enforces.
-
-**A keyword set is curated against real articles, not by judgement.** A first draft using bare `research`, `study`, `revenue` and `profit` tagged one article in three, and a filter taking one in three is not a filter. Phrases - `researchers`, `arxiv`, `preprint`, `quarterly results`, `fiscal quarter` - are what made it selective. Running a candidate list over a sample of real articles is the only thing that finds this; no opinion about good keywords does.
-
-**Where it runs: on the extracted article, after `sanitize`.** `stages.common._fetch_one` calls `tag.tagged(article, taxonomy=...)` immediately after `extract.to_article`, so the matcher reads text that has already crossed the trust boundary exactly once, `Article` already holds the three fields, and nothing new is persisted. The alternative - tagging inside the plan job - is rejected: it sees the feed title alone, and it would need three new fields on `PlannedItem`, making `run-plan` a second persisted contract to version for a worse signal.
-
-A failed article keeps its empty lists. It has no text, it never reaches a reader, and a tag on it would be a tag on a feed title.
-
-**The tagger is deliberately not a recorded input.** A tag does not change a summary, so declaring the vocabulary on `PipelineInputs` would say the pipeline moved when only the labels did ([../contracts/determinism.md](../contracts/determinism.md) owns what the record carries and why). A vocabulary edit therefore re-tags what runs next and leaves the past alone.
-
-### A lens can also score, and then two more rules apply
-
-A lens carries a `weight`. Zero, the default, means it only labels. Above zero it adds to a story's rank at plan time, where the same match rule runs against the **headline alone** - the body has not been fetched yet. The label is unchanged: it is still matched on title plus body after summarizing, so **every scoring hit is also a label** and the reverse does not hold.
-
-Two rules govern which lens may carry a weight, and both are about what a bonus is for. Authority: Editor, 2026-08-30.
-
-> **A weighted lens must be an under-carried theme, never an over-carried one.**
-
-A bonus exists to rescue a story one outlet has and nobody has repeated yet. `reach` already multiplies a story every wire carried, so a weight on a well-covered theme compounds a lead the story had anyway. That is why `trade` and `chips` carry 0.3 and `war`, `china` and `markets` carry zero despite being the three largest lenses: a tariff filing or a fab announcement breaks in one place, and a war does not.
-
-> **A keyword that is ambiguous in a headline does not ship in a scoring set.**
-
-A headline is eight to twelve words and the matcher has no surrounding context to disambiguate with. Bare `shares` was removed from `markets` for this - it is a verb in "OpenAI shares research" as often as a noun - and replaced with `share price` and four `shares <verb>` phrases. Bare `roi`, bare `vulnerability` and bare `nifty` went the same way. The rule binds every keyword, because one list serves both jobs.
-
-**One fact earns one bonus.** No lens keyword may repeat a watchlist alias. ASML, Nvidia, Intel, Samsung and Huawei are entities carrying `watchlist_bonus`; putting them in the `chips` keywords would pay twice for a single fact. The lens names the thing, the watchlist names the company.
-
-**A theme takes the largest weight it earned, never the sum.** Two themes in one headline is not twice the story, and summing would let a keyword list outweigh the fact that another feed carried it too. The shipped weight of 0.3 sits above `collect.carriage_step` (0.25), because what a second feed brings with it is a second tier's authority as well as the repeat. `backend/tests/test_discover.py::test_a_theme_is_worth_less_than_a_second_feed_carrying_the_story` asserts a themed single-sourced story ranks below the same story a better-trusted second feed carried.
-
-### Entities, and the watchlist term they feed
-
-An entity matches by the same one-sentence rule, with `aliases` in `config/watchlist.json` as the curated surface instead of `keywords`.
-
-**An entity nobody has published about does not enter the registry.** A candidate is run over a real corpus before it is written down, and one that matches nothing is cut rather than kept in hope. Adding it later is one config edit the day a story needs it, and a vocabulary full of entries that never fire is decoration that every reader of the file has to think about.
-
-**`watchlist_bonus` pays the candidates whose feed title matches an alias.** The title, not the article text, and the asymmetry is deliberate: a plan runs before a single page is fetched, so the title is all it has. An article whose body names an entity its title does not still earns the published tag at Extract. **The tag says what the item is about, the bonus says what we were already watching for.** Those are different questions and they are allowed to disagree.
-
-**A bonus that starts firing reorders every future day and no past one.** That makes wiring one a live ranking change and a maintainer's decision rather than a defect fix. The published ledger stops an already-published address being planned again, so no day a reader has already seen moves.
-
-**An entry is an organisation or a subject, and only the second kind has a gap worth measuring.** `EntityDef.kind` defaults to `organisation`. A company is in the news most weeks, so the time between our own mentions of it is near zero; a running story - a pandemic, a tournament, an export-control regime - goes quiet between instalments. The field exists so the second kind can enter the vocabulary at all, which an organisation-only registry could not allow. A subject carries no SEC filer id and the contract refuses one.
-
-**Nothing fades a subject's score across days, and one shape of that idea is refused rather than deferred.** Three different features answer to the word decay. Keeping a running story visible on a quiet day is the one worth building, and it waits on a registry entry that actually goes quiet - our silence about a name we track is short enough that a fade rate would fire on every name every day. A **running total that a subject adds to every day and a rate then shrinks is refused outright**: it grows for as long as the subject runs, so a two-year story eventually outranks every fresh story permanently, and on a day the subject did produce coverage the shared-subject term below has already counted it. Stopping one subject from leading five days running is a third thing again, and its control is the per-subject cap below rather than a rate - a rate doing that job would have to penalise a subject still producing coverage, which is exactly the case the request was protecting. Authority: Editor, 2026-08-31.
+The sections below describe saved Python ranking evidence unless they explicitly
+name current feed admission or the published leading stories.
 
 ## Sources are tiered, and the tier is scaled by the feed's own weight
 
@@ -377,19 +313,16 @@ sources carried is a stronger claim than a story one did.
 
 ## Changing the source set without breaking history
 
-A vertical will be retired. A feed will die quietly when a site is redesigned. Both are normal, and both are handled in config rather than in code.
+Feed IDs remain stable. Move a curated retirement from `feeds` to `retired` so
+the planner does not ask it and published items still resolve its name. A
+rejected candidate that never entered `feeds` is not a tombstone.
+[Feed health](health.md) separates source decisions from observed request
+outcomes. When retiring a feed, remove its candidates from
+`config/pipeline-tests.json` in the same change: a new draw requires the named
+article's active feed, while retained verification needs no current assignment.
 
-- **An id is an immutable slug; the display name is a separate, freely mutable field.** Renaming what a reader sees must never orphan a payload that referenced the id.
-- **Retire, never delete.** A retired vertical, lens or entity keeps its entry with a retired status and the date. Deleting an id breaks every payload written under it and forces a read-side migration; a tombstone costs one object.
-- **A retired feed moves to its own key.** `config/sources.json` has a `feeds` list and a `retired` list. A tombstone kept in the live list is a tombstone every run has to filter past, and one missed filter is a request to a source we decided to stop asking. Moving it makes the live list mean exactly what it says, and the record survives either way.
-- **A draft status plus a minimum-feed floor** lets a vertical be built in the open over weeks. Below the floor it is not published, so an under-sourced desk never reaches a reader.
-- **Feed health is recorded, not configured.** Repeated failures rest a feed automatically, and nothing in a run ever edits `config/sources.json`. See the [source lifecycle flow](health.md#from-item-outcome-to-feed-rest-or-retirement).
-- **Soft retirement before hard.** Drop a source's weight, watch what changes, then retire it. Reversible in one field.
-- **A candidate that failed research never enters `retired`.** That list preserves the ids of feeds this project configured and later stopped asking, so that an item already published under one still resolves a name. An address nobody ever ran is not a tombstone, and filling the list with them makes it stop meaning anything.
-- **A retirement date is the last day a plan could select the feed**, read off the committed health record rather than chosen. An earlier date claims a stop that did not happen.
-- **A feed can answer every read, deliver items, publish them, and still serve no article.** Reliability asks whether the door opened and yield asks whether anything was behind it ([health.md](health.md#per-source-yield-is-measured-and-since-2026-09-06-it-speaks)); a host that serves one template page to every address passes both. What gives it away is the body: near enough the same short length on every row, under one extraction code. So this retirement is read off `state/item-health/**` - the `code` cell and the extracted length - and never off the words in a body, which would put fetched text in charge of curation (`CLAUDE.md` Guardrail #11).
-- **Read the whole feed's rows, not the rows that failed.** A feed's failures always look like a template host, because that is what a failure is. The question is what share of the feed they are, and the only reading that answers it counts the rows carrying no code as well. A feed that serves chrome four times in five is a different decision from one that serves it every time, and the subset hides which one you have.
-- **Retiring a feed orphans every address recorded against it.** `config/pipeline-tests.json` names a feed per candidate and the dispatch resolves the vertical and the tier off the live list, so a candidate left behind is a `KeyError` 40 minutes into a test dispatch. Drop the candidate in the same change, and keep the list above its floor.
+Reference dataset imports associate a host with a feed ID only when it is
+unambiguous. They leave the historical vertical field unrecorded.
 
 ## Feed Admission Check
 
@@ -429,15 +362,16 @@ current limits matter when reading a green exit code:
  not establish access from the GitHub runner or permission to reuse text for
  training. Publisher restrictions still apply.
 
-Sample several articles and keep the report for review, for example:
+Sample several articles and keep the report for review. To recheck a configured
+feed, select it by ID rather than topic:
 
 ```text
-bun run --cwd packages/feed-probe probe-feeds --articles 3 --report backend/var/probes/candidate-feeds.jsonl https://finshots.in/archive/rss/
+bun run --cwd packages/feed-probe probe-feeds --from-config feeds --id <feed-id>
 ```
 
 Admission remains a curator's decision. Ongoing feed availability and article
 yield answer different questions and have different controls; see
-[health.md](health.md#per-source-yield-is-measured-and-since-2026-09-06-it-speaks).
+[health.md](health.md).
 
 ### Three things a green probe does not tell you
 
@@ -462,45 +396,6 @@ publisher's stated intent and one of our uses point in opposite directions. This
 is recorded rather than resolved: the maintainer takes that call, and if it goes the
 other way the fix is one `retired_on`.
 
-### The feed floor counts feeds, not working feeds
-
-`rank.plan_vertical` compares `collect.vertical_feed_floors` against the number of feeds
-**configured** as active in that vertical. It cannot count feeds that work,
-because it runs before anything is fetched. So the gate can be green while the
-source pool is not, and a desk can sit well under its floor on the count that
-matters.
-
-**A vertical under its floor plans nothing at all**, which is why a curation
-sweep replaces rather than only removes. Retiring feeds without adding any takes
-a desk silent, and silence is the one failure a reader cannot tell from a quiet
-day.
-
-The floor is not lowered to fit. Lowering it would trade a gate that reads the
-wrong number for a lower gate that reads the same wrong number. What would fix it
-is a floor read from the health ledger rather than from config, and that is a
-contract change nobody has costed - recorded here rather than done.
-
-**What the floor does have is the run's own report.** `stages/plan._plan_desks`
-writes one `WARNING` per active desk that goes silent on its floor, naming the
-desk, the feeds it may ask and the floor it was asked against:
-`desk silent on its feed floor vertical=ai askable=6 floor=35`.
-`backend/tests/test_plan.py::test_a_desk_that_goes_silent_on_its_floor_says_so_in_the_run`
-holds it to that, from a built config.
-
-It used to be a merge gate instead - a test reading the committed
-`config/sources.json` and `config/taxonomy.json` and failing the build when a
-desk dropped under its collection floor. That gate could not be fired by a code change,
-only by a source outage, a retirement or a curator's edit, so it went red on pull
-requests that had touched neither file (`CLAUDE.md` section 13). The report is
-weaker in one way and stronger in another: it cannot stop a bad config reaching
-`main`, and it does see a desk that goes dark for a reason no config records.
-
-The run-time floor is silent by design - the run succeeds, the digest publishes,
-and one section is simply absent - so a config edit that emptied a desk would
-reach a reader before it reached anybody's attention. The gate does not make the
-floor read the right number. It makes the number it does read impossible to break
-by accident.
-
 ## Design rationale
 
 **Classify what a piece says, not who publishes it.** A single outlet can
@@ -509,15 +404,9 @@ authority, but never substitute for article evidence in the leading block.
 
 **The affiliate-page control sits at collection, not at the score.** An affiliate review that summarizes faithfully separates "the summary is wrong" from "the item should not be here" - every instrument in the eval ledger compares our summary to the article, and all of them pass. Collection is also the cheapest place a rejection can happen: a blocked address is never fetched, never summarized and never scored (Guardrail #2). Authority: maintainer, 2026-08-24, closing known defect 7.
 
-Segmenting by subject is a source-diversity problem, not a compute one. The pipeline had spare capacity long before it had spare sources, so the binding constraint was never how many items could be summarized - it was how many were worth summarizing, and whether they covered more than one subject.
-
-Two findings from prior art settled the shape. First, every system that publishes a multi-subject daily digest attaches a curated feed list per subject; none of them sorts a single firehose into subjects. Second, those systems enforce a floor below which a subject is not surfaced at all, because a thin list produces a thin day and the reader cannot tell the difference between a quiet day and a broken one.
-
-**A borrowed constant is not a floor.** Twenty-five feeds per vertical came from prior art and is wrong here, because it does not scale with how much a vertical publishes: the systems it came from surface dozens of items per subject per day and ours surface a handful. The shipped numbers - 35 and 21 - came instead from seven times each vertical's daily cap. That cap has since been removed and the floor numbers stayed behind, which is deliberate rather than an oversight: the ratio was always a judgement, and what it produced is a candidate pool several times larger than any day is likely to publish, which is what keeps the ranking with something to choose between when a day is quiet.
-
-State the sequence honestly - the live counts were measured first, then the rule was written, so the rule is fitted to what the source pool supports rather than derived from an independent finding. It is recorded here so a later reader can overturn it with a real measurement instead of re-deriving it.
-
-Tiering the sources was the cheap half. Once a source carries a tier, ranking needs no model, no classifier and no judgement at run time: the arithmetic of "how authoritative" times "how widely carried" reproduces most of what an editor would pick, and it reproduces it identically on every re-run.
+Source coverage is a catalog question, not a requirement for an article to
+receive a section. The former feed floor and per-desk counterfactual rank
+comparison survive only as evidence on their saved plans and ledgers.
 
 The lifecycle rules exist because the alternative was discovered the expensive way in other projects: a config edit that deletes an identifier silently invalidates every artifact that referenced it, and the breakage surfaces months later when someone loads an old payload.
 
@@ -526,10 +415,7 @@ The lifecycle rules exist because the alternative was discovered the expensive w
 | Option | Why rejected |
 | --- | --- |
 | A single link aggregator as the only source | No subject taxonomy; one global front page whose only tags are post types. Keyword queries against it are lexical - a query for a subject catches every casual mention of the word - and it carries no world, energy or regional coverage at all. |
-| A classifier sorting one firehose into verticals | Nobody who has shipped this does it. It also puts model time into the planning step, which today loads no weights and finishes in seconds. |
-| One vertical per topic of interest | Eleven verticals is roughly 275 feeds to curate, for eleven desks that would each be under their floor. Most candidate topics turned out to be lenses or entities on inspection. |
 | A market-prices vertical | A once-daily, statically-committed digest is the wrong instrument for a number that moves continuously. Kept as a lens so a structural story still surfaces. |
-| Splitting a subject into two verticals by angle | The same feed list serves both, so the split doubles curation to buy one taxonomy line. The separation is recovered for free by the event vocabulary. |
 | Deleting a retired entry from config | Breaks every payload written under that id and forces a read-side migration. |
 | Leaving a retired feed in the live `feeds` list with a status flag | Every run has to filter past it, and one missed filter is a request to a source we decided to stop asking. |
 | Adding the feed weight to the tier score instead of multiplying | Addition lets a weighted-down institution overtake a full-weight one of the same tier, which is the opposite of what turning it down meant. |
@@ -543,8 +429,6 @@ The lifecycle rules exist because the alternative was discovered the expensive w
 | An `events`-based consequence proxy in the lead score | `events` names the kind of event and never its size - a seed round and a multi-billion acquisition both read `funding`. It would make every acquisition outrank every research paper, which is a rule about grammar rather than about importance. |
 | Asking the summarizer for the lens, event and entity tags | A tag decides what a reader is shown under a filter, so a page that picks its own tags writes its own index entry - fetched text steering a control (Guardrail #11). It also adds decode tokens to the one stage that already dominates the run. A deterministic matcher costs no model time and returns the same answer on every re-run, which is the property the rest of this page's arithmetic already has. Andre, consulted 2026-08-26. |
 | A per-feed weight only, with no tier | The tier is the reusable half: it is a fact about a kind of source, and a new feed inherits it without anyone inventing a number. |
-| Keeping the flat floor of twenty-five and leaving two verticals unpublished | The floor would then be measuring the borrowed constant, not the health of the desk. Two verticals stay dark for a reason that does not survive being stated. |
-| Dropping the floor to whatever the thinnest vertical reached | That is tuning the target to the result with no rule behind it, and the floor stops being able to fail. |
 
 ## See also
 

@@ -44,10 +44,9 @@ DATE = "2026-08-20"
 COLLECT = CollectConfig()
 
 
-def feed(feed_id: str, *, vertical: str = "ai") -> FeedDef:
+def feed(feed_id: str) -> FeedDef:
     return FeedDef(
         id=feed_id,
-        vertical=vertical,
         title=f"{feed_id} title",
         url=f"https://{feed_id}.example.com/feed.xml",
         tier=2,
@@ -155,9 +154,7 @@ def test_a_view_carries_no_field_that_could_hold_an_address_or_a_diagnostic() ->
 def test_the_published_bytes_carry_no_address_key_or_robots_answer_body(tmp_path: Path) -> None:
     """The same check one level down: what a page reads is the file, not the class."""
     settings = config.load()
-    known = source_health.active_feeds(
-        settings.sources, [vertical.id for vertical in settings.taxonomy.verticals]
-    )[0]
+    known = source_health.active_feeds(settings.sources)[0]
     feed_row = health(
         known.id, date=DATE, n=1, outcome=FetchOutcome.OK, items=4, endpoint_url=known.url
     )
@@ -168,7 +165,6 @@ def test_the_published_bytes_carry_no_address_key_or_robots_answer_body(tmp_path
     path = tmp_path / "public" / source_health.PUBLIC_FILENAME
     source_health.publish(
         sources=settings.sources,
-        taxonomy=settings.taxonomy,
         collect=settings.app.collect,
         date=DATE,
         run_id=f"{DATE}-1",
@@ -531,9 +527,7 @@ def test_publish_writes_the_view_where_the_console_reads_it(tmp_path) -> None:  
     """And it reads the committed ledgers rather than anything held in memory."""
     state = tmp_path / "state"
     settings = config.load()
-    known = source_health.active_feeds(
-        settings.sources, [vertical.id for vertical in settings.taxonomy.verticals]
-    )[0]
+    known = source_health.active_feeds(settings.sources)[0]
     seed_feed_health(
         state,
         DATE,
@@ -557,7 +551,6 @@ def test_publish_writes_the_view_where_the_console_reads_it(tmp_path) -> None:  
     path = tmp_path / "public" / source_health.PUBLIC_FILENAME
     returned = source_health.publish(
         sources=settings.sources,
-        taxonomy=settings.taxonomy,
         collect=settings.app.collect,
         date=DATE,
         run_id=f"{DATE}-1",
@@ -574,26 +567,37 @@ def test_publish_writes_the_view_where_the_console_reads_it(tmp_path) -> None:  
     assert (row.opportunities, row.publications, row.source_failures) == (2, 1, 1)
     assert view.to_json() == returned.to_json()
     assert len(view.sources) == len(
-        source_health.active_feeds(
-            settings.sources, [vertical.id for vertical in settings.taxonomy.verticals]
-        )
+        source_health.active_feeds(settings.sources)
     )
 
 
-def test_the_active_census_is_exactly_the_addresses_a_run_would_ask() -> None:
-    """A feed a curator retired is not an address we may ask, so it is not counted.
+def test_the_census_includes_only_curated_active_sources() -> None:
+    """Lifecycle controls membership without claiming permission to fetch.
 
     Read against the committed config, because the claim that would rot is the
     one about this repository rather than about a fixture.
     """
     settings = config.load()
-    counted = source_health.active_feeds(
-        settings.sources, [vertical.id for vertical in settings.taxonomy.verticals]
-    )
+    counted = source_health.active_feeds(settings.sources)
     names = {feed.id for feed in counted}
     assert names, "the committed source list is empty"
     assert names & {feed.id for feed in settings.sources.retired} == set()
     assert len(names) == len(counted), "one address counted twice inflates a permission state"
+
+
+def test_the_legacy_snapshot_does_not_infer_new_yield_or_permission() -> None:
+    source = feed("wire")
+    observed = item(source.id, date="2026-08-18", n=1, index=0, published=True)
+    selected = item(source.id, date="2026-08-19", n=2, index=0, published=True).model_copy(
+        update={"vertical": None}
+    )
+    view = fold(feeds=[source], items=[observed, selected])
+    row = only(view)
+    assert view.last_date == observed.date
+    assert row.publications == 1
+    assert row.permission is SourcePermission.UNRECORDED
+    assert row.retires_on is None
+    assert "vertical" not in row.model_dump(mode="json")
 
 
 def test_the_published_factor_is_the_one_the_ranker_applied(tmp_path) -> None:  # type: ignore[no-untyped-def]
@@ -610,9 +614,7 @@ def test_the_published_factor_is_the_one_the_ranker_applied(tmp_path) -> None:  
     state = tmp_path / "state"
     settings = config.load()
     collect = settings.app.collect
-    known = source_health.active_feeds(
-        settings.sources, [vertical.id for vertical in settings.taxonomy.verticals]
-    )
+    known = source_health.active_feeds(settings.sources)
     assert len(known) >= 2, "the committed config needs two addresses for this to bite"
     good, bad = known[0].id, known[1].id
     inside = day_partition.days_in_window(DATE, collect.reliability_window_days)
@@ -633,7 +635,6 @@ def test_the_published_factor_is_the_one_the_ranker_applied(tmp_path) -> None:  
 
     view = source_health.publish(
         sources=settings.sources,
-        taxonomy=settings.taxonomy,
         collect=collect,
         date=DATE,
         run_id=f"{DATE}-1",
@@ -1029,17 +1030,13 @@ def test_publish_reads_the_selected_dates_and_writes_the_complete_read_s_bytes(
     """
     state = tmp_path / "state"
     settings = config.load()
-    known = source_health.active_feeds(
-        settings.sources, [vertical.id for vertical in settings.taxonomy.verticals]
-    )[0]
+    known = source_health.active_feeds(settings.sources)[0]
     rows = _gap_items(known.id)
     _write_item_health(state, rows)
     run_id = f"{_GAP_TODAY}-1"
     generated_at = f"{_GAP_TODAY}T06:20:00Z"
     reference = source_health.build(
-        feeds=source_health.active_feeds(
-            settings.sources, [vertical.id for vertical in settings.taxonomy.verticals]
-        ),
+        feeds=source_health.active_feeds(settings.sources),
         collect=_GAP_SHORT,
         health=[],
         items=rows,
@@ -1052,7 +1049,6 @@ def test_publish_reads_the_selected_dates_and_writes_the_complete_read_s_bytes(
     path = tmp_path / "public" / source_health.PUBLIC_FILENAME
     view = source_health.publish(
         sources=settings.sources,
-        taxonomy=settings.taxonomy,
         collect=_GAP_SHORT,
         date=_GAP_TODAY,
         run_id=run_id,
@@ -1111,7 +1107,6 @@ def test_publish_opens_only_the_files_that_hold_the_selected_dates(
     settings = config.load()
     source_health.publish(
         sources=settings.sources,
-        taxonomy=settings.taxonomy,
         collect=_GAP_SHORT,
         date=_GAP_TODAY,
         run_id=f"{_GAP_TODAY}-1",

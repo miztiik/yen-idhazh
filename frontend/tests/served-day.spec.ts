@@ -243,7 +243,7 @@ test('the day facts are projected, and an absent one is null', () => {
 });
 
 test('mixed section counts use actual membership, including a folded article', () => {
-	const [source, section] = taxonomy.verticals;
+	const [source, section] = taxonomy.sections;
 	const legacy = committedItem(`${source.id}-01`, { vertical: source.id, desk: section.id });
 	const current = (id: string, section_id: string | null, extra = {}) => {
 		const item = committedItem(id, extra);
@@ -264,7 +264,7 @@ test('mixed section counts use actual membership, including a folded article', (
 });
 
 test('an earned tag matches by id and display name even without a section or a chip', () => {
-	const active = taxonomy.lenses.filter((lens) => lens.status === 'active');
+	const active = taxonomy.tags.filter((lens) => lens.status === 'active');
 	const tag = active.find((lens) => lens.display_name.includes(' '))!;
 	const chips = active.filter((lens) => lens.id !== tag.id).slice(0, MAX_LENS_CHIPS);
 	const tags = [...chips, tag].map((lens) => lens.id);

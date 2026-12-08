@@ -27,7 +27,6 @@ const CatalogSourceSchema = z.object({
       return false;
     }
   }),
-  vertical: SlugSchema.optional(),
   weight: z.number().finite().min(0).max(1).optional().default(1),
 }).passthrough();
 
@@ -44,7 +43,6 @@ export type FeedProbeTarget = {
   publisher_id: string | null;
   url: string;
   status: z.infer<typeof LifecycleStatusSchema>;
-  vertical: string | null;
 };
 
 export class FeedProbeInputError extends Error {}
@@ -187,7 +185,7 @@ export async function resolveFeedProbeTargets(
   const catalog = parseSourceCatalog(catalogRaw);
 
   if (options.urls.length > 0) {
-    if (options.fromConfig !== null || options.vertical !== null || options.ids.length > 0) {
+    if (options.fromConfig !== null || options.ids.length > 0) {
       throw new FeedProbeInputError("URL mode cannot be combined with source catalog selectors");
     }
     const targets: FeedProbeTarget[] = [];
@@ -206,15 +204,11 @@ export async function resolveFeedProbeTargets(
       const feedId = deriveSourceId(normalized);
       if (ids.has(feedId)) throw new FeedProbeInputError(`Duplicate derived source ID target: ${feedId}`);
       ids.add(feedId);
-      targets.push({ feed_id: feedId, publisher_id: null, url: rawUrl, status: "draft", vertical: null });
+      targets.push({ feed_id: feedId, publisher_id: null, url: rawUrl, status: "draft" });
     }
     return targets;
   }
-  if (
-    options.fromConfig === null
-    && options.vertical === null
-    && options.ids.length === 0
-  ) {
+  if (options.fromConfig === null && options.ids.length === 0) {
     throw new FeedProbeInputError("No feed targets were provided");
   }
 
@@ -226,9 +220,6 @@ export async function resolveFeedProbeTargets(
       : catalog.sources;
 
   let selected = catalogByMode;
-  if (options.vertical !== null) {
-    selected = selected.filter(source => source.vertical === options.vertical);
-  }
   if (options.ids.length > 0) {
     const ids = new Set(options.ids);
     selected = selected.filter(source => ids.has(source.id));
@@ -250,7 +241,6 @@ export async function resolveFeedProbeTargets(
       publisher_id: source.publisher_id,
       url: source.url,
       status: source.status,
-      vertical: source.vertical ?? null,
     });
   }
   return targets;

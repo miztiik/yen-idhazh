@@ -250,11 +250,18 @@ def _onnx_runtime_failures() -> tuple[type[Exception], ...]:
 
 
 def assign(article: Article, context: ClassificationContext) -> Article:
-    """Assign the legacy labels to a fetched article."""
+    """Annotate a fetched article; a named trial has no source-derived labels."""
     if article.status is not ArticleStatus.OK:
         return article
     text = f"{article.title or ''}. {article.text or ''}"
     comparisons = _compare(article.item_id, text, context)
+    if article.vertical is None:
+        if comparisons is None:
+            return article.model_copy(update={
+                "events": tag.tags(context.taxonomy.event_terms(), article.title, article.text),
+                "entities": tag.tags(context.watchlist.entity_terms(), article.title, article.text),
+            })
+        return article.model_copy(update=_semantic_fields(context, comparisons, text, legacy=False))
     if comparisons is None:
         return tag.tagged(article, taxonomy=context.taxonomy, watchlist=context.watchlist)
     return article.model_copy(update=_semantic_fields(context, comparisons, text, legacy=True))

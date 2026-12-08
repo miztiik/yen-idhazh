@@ -83,9 +83,9 @@ test.describe('editorial classifier pills, without a browser', () => {
 		}
 		expect(stanceVars.size).toBe(taxonomy.stance_axes.length * 2);
 
-		const deskVars = new Set(taxonomy.verticals.map((v) => deskTone(v.id, counts).bg));
-		expect(deskVars.size).toBe(taxonomy.verticals.length);
-		const activeLenses = taxonomy.lenses.filter((l) => l.status !== 'retired');
+		const deskVars = new Set(taxonomy.sections.map((v) => deskTone(v.id, counts).bg));
+		expect(deskVars.size).toBe(taxonomy.sections.length);
+		const activeLenses = taxonomy.tags.filter((l) => l.status !== 'retired');
 		const lensVars = new Set(activeLenses.map((l) => lensTone(l.id, counts).bg));
 		expect(lensVars.size).toBe(activeLenses.length);
 

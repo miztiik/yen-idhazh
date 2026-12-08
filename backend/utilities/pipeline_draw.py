@@ -7,10 +7,12 @@ import os
 from datetime import UTC, datetime
 from pathlib import Path
 
-from idhazh import assemble, atomic_write, config, discover, rank
+from idhazh import assemble, atomic_write, config, discover
 from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.pipeline_tests import PipelineTestsConfig
-from idhazh.contracts.run_plan import PlannedItem, RunPlan, VerticalPlan
+from idhazh.contracts.run_plan import PlannedItem, RunPlan
+from idhazh.contracts.taxonomy import LifecycleStatus
+from idhazh.stages.plan import derive_fixed_item_ids
 
 PLAN_FILE = Path("backend/var/pipeline-tests/plan.json")
 TESTS_FILE = Path("config/pipeline-tests.json")
@@ -32,41 +34,40 @@ def pick(args: argparse.Namespace) -> int:
 
 def plan(args: argparse.Namespace) -> int:
     settings = config.load(args.config_root)
-    feeds = {feed.id: feed for feed in settings.sources.feeds}
+    feeds = {
+        feed.id: feed for feed in settings.sources.feeds
+        if feed.status is LifecycleStatus.ACTIVE
+    }
     # These addresses fell out of their feeds' windows long ago, so the headline
     # comes off the list - a missing one raises here rather than degrading later.
     tests = _tests(args.config_root)
-    headlines = {candidate.url: candidate.title for candidate in tests.candidates}
+    candidates = {candidate.url: candidate for candidate in tests.candidates}
     date = datetime.now(UTC).strftime("%Y-%m-%d")
 
-    items = []
+    named = []
     for address, source_id in zip(args.addresses.split(), args.feeds.split(), strict=True):
-        feed = feeds[source_id]
+        candidate = candidates.get(address)
+        feed = feeds.get(source_id)
+        if candidate is None or candidate.source_id != source_id or feed is None:
+            raise ValueError("a draw requires the named article and its active catalog feed")
         canonical = discover.canonicalise(address)
-        url_key = derive_url_key(canonical)
-        items.append(
-            PlannedItem(
-                item_id=rank.item_id(feed.vertical, url_key),
-                url_key=url_key,
-                source_url=address,
-                canonical_url=canonical,
-                source_id=feed.id,
-                tier=feed.tier,
-                vertical=feed.vertical,
-                title=headlines[address],
-                rank_score=0.0,
-            )
+        named.append((canonical, derive_url_key(canonical), feed, candidate.title))
+    ids = derive_fixed_item_ids(
+        [key for _, key, _, _ in named],
+        maximum=len(tests.candidates),
+        timeout=settings.app.extract.request_timeout_seconds,
+    )
+    items = [
+        PlannedItem(
+            item_id=item_id,
+            url_key=key,
+            canonical_url=canonical,
+            source_id=feed.id,
+            tier=feed.tier,
+            title=title,
+            rank_score=0.0,
         )
-
-    # `feeds_read` stays zero, which is the honest reading: this plan came off a
-    # config list, so no feed was asked anything.
-    counts: dict[str, int] = {}
-    for item in items:
-        assert item.vertical is not None  # The draw above assigns each configured feed's vertical.
-        counts[item.vertical] = counts.get(item.vertical, 0) + 1
-    verticals = [
-        VerticalPlan(id=name, considered=drawn, planned=drawn, eligible_feeds=drawn)
-        for name, drawn in sorted(counts.items())
+        for (canonical, key, feed, title), item_id in zip(named, ids, strict=True)
     ]
 
     written = RunPlan(
@@ -74,7 +75,7 @@ def plan(args: argparse.Namespace) -> int:
         date=date,
         run_id=f"{date}-{args.execution}",
         generated_at=assemble.utc_now(),
-        verticals=verticals,
+        fixed_input=True,
         items=items,
     )
     PLAN_FILE.parent.mkdir(parents=True, exist_ok=True)

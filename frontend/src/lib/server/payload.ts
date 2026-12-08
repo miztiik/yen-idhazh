@@ -717,7 +717,8 @@ export interface DayYield {
 export interface SourceHealthRow {
 	source_id: string;
 	title: string;
-	vertical: string;
+	/** A historical source cohort; the current catalog does not assign one. */
+	vertical?: string | null;
 	permission: 'allowed' | 'denied' | 'unreachable' | 'unrecorded' | 'unavailable';
 	availability: 'answering' | 'failing' | 'resting' | 'never_asked' | 'unavailable';
 	retired: boolean;
@@ -725,7 +726,7 @@ export interface SourceHealthRow {
 	opportunities: number;
 	publications: number;
 	source_failures: number;
-	/** The multiplier the ranker applied to this feed's authority on the run that
+	/** The multiplier the former ranker applied to this feed's authority on the run that
 	 * wrote this view. Read, never recomputed: a page that reduced the feed-health
 	 * rows again would be a second verdict on a question the run already answered. */
 	reliability: number;

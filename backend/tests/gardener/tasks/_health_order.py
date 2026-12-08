@@ -35,7 +35,7 @@ def verify_health_order_compaction(root: Path) -> None:
     threshold = recording["threshold"]
     feeds = [
         FeedDef(
-            id=case["id"], title=case["id"], vertical="ai",
+            id=case["id"], title=case["id"],
             url=f"https://fixture.example/{case['id']}/feed", tier=1,
         )
         for case in cases

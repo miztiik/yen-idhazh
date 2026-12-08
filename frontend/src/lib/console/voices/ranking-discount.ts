@@ -1,4 +1,4 @@
-/** What ranking weight did the published source view apply to each live feed? */
+/** What ranking discount did the former Python planner record for each feed? */
 import { shareMarks, type TargetMarks } from '$lib/charts/targetbar';
 import type { SourceHealthView } from '../../server/payload';
 import { rankedList } from '../../charts/d3/rankedList';
@@ -6,7 +6,6 @@ import { rankedList } from '../../charts/d3/rankedList';
 export interface FeedStanding {
 	sourceId: string;
 	title: string;
-	vertical: string;
 	factor: number;
 	reads: number;
 	onTheFloor: boolean;
@@ -33,7 +32,6 @@ export function standing(view: SourceHealthView | null, rows: number): Standing 
 		.map((row) => ({
 			sourceId: row.source_id,
 			title: row.title,
-			vertical: row.vertical,
 			factor: row.reliability,
 			reads: row.reliability_reads,
 			onTheFloor: row.reliability_reads > 0 && row.reliability <= view.reliability_floor,
@@ -66,7 +64,7 @@ export function rankingDiscount(view: SourceHealthView | null, cap: number) {
 	const drawn = discounted.slice(0, cap);
 	const geometry = rankedList(drawn.map((row) => ({
 		label: row.sourceId, value: 1 - row.factor,
-		context: `${row.reads} evidence-bearing reads; ${row.vertical}`,
+		context: `${row.reads} evidence-bearing reads`,
 		status: row.onTheFloor ? 'on the floor' : undefined
 	})), { rules: [{ at: 1 - snapshot.floor, label: 'the most the ranking takes' }] });
 	if (geometry) {
@@ -75,7 +73,7 @@ export function rankingDiscount(view: SourceHealthView | null, cap: number) {
 	}
 	return {
 		snapshot, geometry,
-		lede: `${discounted.length} feeds were discounted by run ${snapshot.runId}.`,
+		lede: `${discounted.length} feeds were discounted by the former planner in run ${snapshot.runId}.`,
 		maxText: geometry ? `${Math.round(geometry.max * 100)}% discount` : '',
 		tail: `${Math.max(0, discounted.length - cap)} more discounted, ${discounted.slice(cap).filter((row) => row.onTheFloor).length} on the floor; ${snapshot.feeds.filter((row) => row.reads > 0 && row.factor === 1).length} answered every evidence-bearing read. ${snapshot.unmeasured} unread feeds keep full weight; they were not read in ${snapshot.windowDays} days.`
 	};

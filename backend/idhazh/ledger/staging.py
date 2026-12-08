@@ -147,12 +147,12 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset({"assemble"}),
     ),
     LedgerName.SEEN: LedgerStaging(
-        writer="idhazh.ledger.rows.append_seen, called by `python -m idhazh plan`",
+        writer="Saved first-sight rows from the former Python plan stage",
         symbol="idhazh.ledger.rows.append_seen",
         job_labels=frozenset({"plan"}),
     ),
     LedgerName.FEED_HEALTH: LedgerStaging(
-        writer=("idhazh.ledger.persist, called by idhazh.stages.plan.stage_plan and the canary"),
+        writer="Saved Python feed observations and the local canary",
         symbol="idhazh.ledger.persist",
         job_labels=frozenset({"plan"}),
     ),
@@ -197,10 +197,7 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset({"assemble"}),
     ),
     LedgerName.FEED_RETIREMENTS: LedgerStaging(
-        writer=(
-            "idhazh.telemetry.source_health.file_retirements, called from both the plan "
-            "stage's five `410 Gone` answers and the assemble stage's low-yield fold"
-        ),
+        writer="Saved endpoint retirements from the former Python acquisition and yield fold",
         symbol="idhazh.telemetry.source_health.file_retirements",
         job_labels=frozenset({"plan", "assemble"}),
     ),
@@ -213,13 +210,13 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset(),
     ),
     LedgerName.COUNTERFACTUAL_SCORES: LedgerStaging(
-        writer="idhazh.stages.plan.stage_plan, through the ledger door",
-        symbol="idhazh.stages.plan.stage_plan",
+        writer="Saved ranking comparisons from the former Python plan stage",
+        symbol=None,
         job_labels=frozenset({"plan"}),
     ),
     LedgerName.DIGEST_RUN_PLAN: LedgerStaging(
-        writer="idhazh.stages.plan.stage_plan, through the ledger door",
-        symbol="idhazh.stages.plan.stage_plan",
+        writer="Record the verified selection through the ledger door",
+        symbol="idhazh.stages.plan.stage_selected_plan",
         job_labels=frozenset({"plan"}),
     ),
     LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS: LedgerStaging(

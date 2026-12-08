@@ -11,17 +11,17 @@
 	} = $props();
 	let selected = $state<number | null>(null);
 </script>
-<VoicesPanel id="retiring" title="Sources close to retiring themselves" question="what happened"
-	comparison="distance against the retirement rule" reason="distance from the run's retirement rule, not a model trend">
+<VoicesPanel id="retiring" title="Saved source retirement evidence" question="what happened"
+	comparison="distance against the former retirement rule" reason="distance from the run's retirement rule, not a model trend" snapshot="saved legacy run">
 	{#if strip === null}
 		<div data-retiring="absent"><RecordFrame panelState="missing" {width} {height} name="retiring" label="Sources close to retiring" kind="rankedList">{#snippet children()}{/snippet}</RecordFrame></div>
 	{:else if strip.rows.length + strip.hidden + strip.unjudged.length + strip.unjudgedHidden + strip.clear === 0}
 		<div data-retiring-empty><RecordFrame panelState="quiet" {width} {height} name="retiring" label="Sources close to retiring" kind="rankedList">{#snippet children()}{/snippet}</RecordFrame></div>
 	{:else}
-		<p data-lede>{strip.rows.length + strip.hidden} sources are close to retiring themselves.</p>
-		<p class="notes" data-retiring-lead data-window-exempt="retiring">Run {strip.runId} counted this distance. A source under {Math.round(strip.alarmPoint * 100)}% every day for {strip.dwellDays} days running stops being asked. This does not follow the window control.</p>
+		<p data-lede>{strip.rows.length + strip.hidden} sources were close to the former retirement threshold.</p>
+		<p class="notes" data-retiring-lead data-window-exempt="retiring">Run {strip.runId} counted this distance using a threshold of {Math.round(strip.alarmPoint * 100)}% over {strip.dwellDays} consecutive days. This record does not retire sources for the current planner.</p>
 		{#if !strip.autoRetire}<p class="notes" data-retiring-watching>Nothing retires on this reading yet - this panel is watching only.</p>{/if}
-		<p class="notes" data-retiring-clear>{strip.clear} judged sources are at or above the mark today.</p>
+		<p class="notes" data-retiring-clear>{strip.clear} judged sources were at or above the mark in this snapshot.</p>
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<div class="evidence" data-chart-type="rankedList" data-chart-name="source-yield" data-retiring="table" data-retiring-dwell={strip.dwellDays} data-retiring-auto={strip.autoRetire ? 'yes' : 'no'}
 			data-retiring-drawn={strip.rows.length} data-retiring-hidden={strip.hidden} data-retiring-cap={cap}

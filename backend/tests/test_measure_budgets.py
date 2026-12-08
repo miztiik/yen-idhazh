@@ -164,13 +164,13 @@ def test_a_draft_entry_costs_a_labelling_prompt_nothing(tmp_path: Path) -> None:
     """The other half: a word no prompt carries may not weigh on the bound that sizes it."""
     live = json.loads(read_text(CONFIG_DIR / "taxonomy.json"))
     drafted = json.loads(read_text(CONFIG_DIR / "taxonomy.json"))
-    drafted["lenses"][0]["status"] = "draft"
+    drafted["tags"][0]["status"] = "draft"
 
     block, offered = definition_probe(a_config_dir(tmp_path / "live", live))
     quieter, fewer = definition_probe(a_config_dir(tmp_path / "drafted", drafted))
 
     assert fewer == offered - 1
-    assert live["lenses"][0]["definition"] not in quieter
+    assert live["tags"][0]["definition"] not in quieter
     assert len(quieter) < len(block)
 
 
@@ -200,7 +200,7 @@ def test_the_definition_probe_refuses_an_invalid_vocabulary(
     tokenizer: RecordedTokenizer, tmp_path: Path, definition: str
 ) -> None:
     taxonomy = json.loads(read_text(CONFIG_DIR / "taxonomy.json"))
-    taxonomy["lenses"][0].update(status="active", definition=definition)
+    taxonomy["tags"][0].update(status="active", definition=definition)
 
     with pytest.raises(ValidationError):
         read_definition_budget(
@@ -215,7 +215,7 @@ def test_a_vocabulary_that_offers_nothing_yields_no_reading(
 ) -> None:
     """The refusing half: a bound sized on nothing would be a number with no method."""
     drafted = json.loads(read_text(CONFIG_DIR / "taxonomy.json"))
-    for group in ("verticals", "lenses", "events"):
+    for group in ("sections", "tags", "events"):
         for entry in drafted[group]:
             entry["status"] = "draft"
             entry.pop("retired_on", None)

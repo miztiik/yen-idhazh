@@ -739,21 +739,18 @@ def read_url_list(path: Path) -> tuple[list[tuple[int, str]], list[tuple[int, st
     return accepted, refused
 
 
-def feeds_by_host(sources_path: Path) -> dict[str, tuple[str, str] | None]:
-    """Host to (feed id, vertical), and `None` where the host is not one answer.
+def feeds_by_host(sources_path: Path) -> dict[str, str | None]:
+    """Host to feed ID, and `None` where the host is not one answer.
 
-    A host two feeds in different verticals share is not an unambiguous
-    association, so it maps to nothing rather than to whichever feed sorted
-    first.
+    A host shared by several feeds implies neither one feed nor an article label.
     """
     declared = json.loads(sources_path.read_text(encoding="utf-8"))
-    found: dict[str, set[tuple[str, str]]] = defaultdict(set)
+    found: dict[str, set[str]] = defaultdict(set)
     for feed in declared.get("feeds", []):
         url = str(feed.get("url") or "")
-        if not url:
-            continue
-        found[host_of(url)].add((str(feed["id"]), str(feed["vertical"])))
-    return {host: next(iter(pair)) if len(pair) == 1 else None for host, pair in found.items()}
+        if url:
+            found[host_of(url)].add(str(feed["id"]))
+    return {host: next(iter(ids)) if len(ids) == 1 else None for host, ids in found.items()}
 
 
 def build_manifest(
@@ -799,8 +796,7 @@ def build_manifest(
                 source_domain=registrable_domain(canonical_url),
                 host=host,
                 publisher=publishers[host],
-                source_id=feed[0] if feed else None,
-                vertical=feed[1] if feed else None,
+                source_id=feed,
             )
         )
         identities.add(rows[-1].url_key)

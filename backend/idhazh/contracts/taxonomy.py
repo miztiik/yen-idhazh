@@ -1,4 +1,4 @@
-"""The label vocabularies and the vertical registry (`config/taxonomy.json`).
+"""The label vocabularies in `config/taxonomy.json`.
 
 Every id here is an open slug, so adding or retiring a word is a config edit.
 The closed vocabulary is this file, not the Python type: nothing may invent a
@@ -22,7 +22,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Annotated, ClassVar, Final, Self
 
-from pydantic import ConfigDict, Field, StringConstraints, model_validator
+from pydantic import AliasChoices, ConfigDict, Field, StringConstraints, model_validator
 
 from idhazh.contracts.base import (
     ChangelogEntry,
@@ -139,12 +139,7 @@ AUTO_DISCOVERED_DESCRIPTION: Final = (
 
 
 class VerticalDef(VocabularyEntry, Lifecycled):
-    """A subject with its own reporters and its own feeds.
-
-    It is also the desk vocabulary: a feed declares one of these and a model
-    reading the article names one of these. Two deciders, one list of words
-    (`docs/concepts/taxonomy.md`).
-    """
+    """One content section, also used to name a historical publication desk."""
 
     id: Slug
     floor: int = Field(
@@ -286,11 +281,17 @@ class Taxonomy(Contract):
             "readCompatibility": (
                 "absent article_kinds, sentiments, stance_axes, source_tiers, and "
                 "default_entity_tier keep earlier taxonomy files without registries readable; "
-                "live configuration no longer accepts publisher-kind rules"
+                "live configuration no longer accepts publisher-kind rules; "
+                "earlier verticals and lenses keys still read, but writers use sections and tags"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-08",
+            change="Name the section and tag vocabularies after the article labels they supply.",
+            why="The source catalog no longer assigns article subjects.",
+        ),
         ChangelogEntry(
             version="2026-12-03",
             change="Use article kinds for card format labels and remove publisher-kind rules.",
@@ -307,19 +308,18 @@ class Taxonomy(Contract):
             why="Membership, weights and publisher safeguards have one configuration source.",
         ),
         ChangelogEntry(
-            version="2026-09-13T13:49",
-            change="Added VerticalDef.floor, the fewest stories a desk publishes in a day.",
-            why="Nothing in the code stopped a desk going empty on a quiet day.",
-        ),
-        ChangelogEntry(
             version="2026-08-21",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),
     )
 
-    verticals: list[VerticalDef]
-    lenses: list[LensDef]
+    verticals: list[VerticalDef] = Field(
+        validation_alias=AliasChoices("sections", "verticals"), serialization_alias="sections"
+    )
+    lenses: list[LensDef] = Field(
+        validation_alias=AliasChoices("tags", "lenses"), serialization_alias="tags"
+    )
     events: list[EventDef]
     source_tiers: list[SourceTierDefinition] = Field(default_factory=list)
     default_entity_tier: SourceTier | None = None
@@ -431,7 +431,7 @@ class Taxonomy(Contract):
             "sentiments",
             "stance_axes",
         } - self.model_fields_set
-        return records_json(self.model_dump(mode="json", exclude=historical_fields))
+        return records_json(self.model_dump(mode="json", by_alias=True, exclude=historical_fields))
 
     def active_article_kinds(self) -> list[ArticleKindDef]:
         return [item for item in self.article_kinds if item.status is LifecycleStatus.ACTIVE]

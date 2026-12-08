@@ -16,7 +16,6 @@ from idhazh import assemble, atomic_write, config, ledger, telemetry
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import ServerJob, StalePayloadError
 from idhazh.contracts.digest_day import LEGACY_LABEL_FIELDS, DigestDay
-from idhazh.contracts.feed_health import FetchOutcome
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.item_health import FailureCode, ItemHealthRow, ItemOutcome, TimeSource
 from idhazh.contracts.ledger_name import LedgerName
@@ -27,11 +26,10 @@ from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.sources import FeedDef
 from idhazh.contracts.taxonomy import LifecycleStatus
 from idhazh.contracts.visual_decision import VisualDecision
-from idhazh.fetch import FetchResult
 from idhazh.stages import common
 from idhazh.stages.assemble import _published_rows, stage_assemble
 from idhazh.stages.common import _item_payloads, _load_manifest, shard_of
-from idhazh.stages.plan import _next_run_n, stage_plan
+from idhazh.stages.plan import _next_run_n, _run_id
 from idhazh.stages.record import stage_record
 from idhazh.stages.work import stage_work
 from idhazh.telemetry import native_capture
@@ -200,7 +198,6 @@ def test_a_retired_feed_still_identifies_its_publisher() -> None:
             "retired": [
                 FeedDef(
                     id="defunct-daily",
-                    vertical="ai",
                     title="Defunct Daily",
                     url="https://defunct.example.com/rss",
                     tier=1,
@@ -640,15 +637,7 @@ def test_two_runs_that_start_before_either_publishes_cannot_share_a_run_id(
     )
 
     def planned(execution: int | None) -> str:
-        return stage_plan(
-            date,
-            settings=settings,
-            commit_sha="a" * 40,
-            fetcher=lambda _url: FetchResult(outcome=FetchOutcome.TRANSIENT, detail="offline"),
-            now=lambda: "2026-08-21T09:00:00Z",
-            execution=execution,
-            state_dir=tmp_path / "state",
-        ).run_id
+        return _run_id(date, execution)
 
     # Neither run has published, so the count is the same answer for both.
     assert _next_run_n(date) == _next_run_n(date) == 2
