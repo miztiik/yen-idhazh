@@ -50,7 +50,7 @@ export async function readOperatorCommand(
     throw error;
   } finally { clearTimeout(timer); reader.releaseLock(); }
   let text: string;
-  try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: timeout?.preserveBom }).decode(Buffer.concat(chunks)); }
+  try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: timeout?.preserveBom ?? false }).decode(Buffer.concat(chunks)); }
   catch (error) {
     if (!(error instanceof TypeError)) throw error;
     throw new InvalidUtf8BodyError();
