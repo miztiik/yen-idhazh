@@ -1710,8 +1710,16 @@ def build_manifest(
         config_digests=list(config_digests),
         note=note,
     )
-    runs = [record if run.n == run_n else run for run in (previous.runs if previous else [])]
-    if all(run.n != run_n for run in (previous.runs if previous else [])):
+    # A fragment can finish before one that publishes first. Rejoin by run ID
+    # before replacing an ordinal so the rebuild retains the other run's record.
+    ordinals = {ref.run_id: ref.n for ref in day.runs}
+    runs = []
+    for held in previous.runs if previous else ():
+        ordinal = ordinals.get(held.run_id, held.n)
+        if ordinal != held.n:
+            held = held.model_copy(update={"n": ordinal})
+        runs.append(record if ordinal == run_n else held)
+    if all(run.n != run_n for run in runs):
         runs.append(record)
     return RunManifest(version=RunManifest.schema_version(), date=plan.date, runs=runs)
 
