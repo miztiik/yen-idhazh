@@ -108,10 +108,8 @@ def require_selected_candidate(
     if edition_path.is_file():
         edition = DigestDay.read(edition_path)
         manifest = RunManifest.read(manifest_path)
-        if edition.date != plan.date or manifest.date != plan.date or any(
-            run.rank_version != binding.rank_version for run in manifest.runs
-        ):
-            raise IntegrityError("selected candidate would mix edition inputs")
+        if edition.date != plan.date or manifest.date != plan.date:
+            raise IntegrityError("selected candidate has a different base edition date")
         own = next((run for run in edition.runs if run.run_id == plan.run_id), None)
         if own is not None and held is not None:
             expected = {item.item_id: item.source_url for item in fragment.items}

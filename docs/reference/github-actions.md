@@ -94,15 +94,14 @@ export does not feed workers, and assembly and recovery do not read the archive.
 A manual date must name the producer's UTC day; use retained recovery for an
 older edition.
 
-The merge switches new runs, not a date setting. Legacy runs retain their
-original independent plan job. Merge after those runs have drained, on an
-unopened UTC day before its first scheduled slot.
-Skip that window if legacy work is queued or the edition has a plan.
-Roll back by changing the workflow on another unopened UTC day. Both native
-plan variants remain readable. On the first
-ordinary scheduled selected run, match the producer and member checksum to
-the plan, confirm the worker Article evidence, and verify the landed
-publication receipt before removing legacy acquisition.
+The workflow revision switches new runs on `main` immediately, even if the
+UTC day already has Python plans or published items. In-flight runs keep
+their original plan job. Roll back by changing the workflow for new runs,
+not by changing the date; both native plan variants remain readable. On the
+next successful manual or scheduled publish using the TypeScript selection,
+match the producing attempt, revision and member checksum to the plan,
+confirm the verified worker Articles, and check the landed publication receipt
+before removing legacy acquisition.
 
 The independent `run-model-canaries` job checks whether today's raw
 `state/raw/model-guardrails/canary-runs/` folder already holds a complete run

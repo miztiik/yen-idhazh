@@ -136,11 +136,16 @@ files first and refuses foreign changes.
 For selected input, the native plan binds the member checksum, producing
 attempt and revision, config digest, and ordered items. The existing digest
 publisher checks the completed fragment against the candidate's exact base on
-first admission and on a changed tip. Another publication of the same URL key,
-an exhausted day ceiling, or a legacy edition on that date refuses delivery.
-A safe retry only regenerates derived files. Retained assembly can reuse a
-byte-equal fragment already represented in the edition. It does not open the
-private selection again or replace the legacy global source-health view.
+first admission and on a changed tip. The base digest and manifest must be
+paired and name the same date. An overlapping item or run, another publication
+of the same URL key, or an exhausted day ceiling refuses delivery. A day can
+hold both Python-planned and TypeScript-planned runs: each keeps its rank
+version, and the published items keep their IDs. If a fragment finished
+before a run that published first, the manifest follows the rebuilt day's
+run IDs, not the old block positions. A safe retry only regenerates derived
+files. Retained assembly can reuse a byte-equal fragment already
+represented in the edition. It does not open the private selection again or
+replace the legacy global source-health view.
 
 Assembly recovery performs no corpus operation. It uses the same adapter and fresh-main preparation with an
 explicit saved source plan. The content run retains its source code revision;
