@@ -135,7 +135,7 @@ For two singletons, `median == min == centroid == pairwise score`, so a 1-to-1 m
 | `same_story.cosine_weight` | 1.0 | Cosine between the two stored int8 vectors. The whole score, which is why 1.0 is its only legal value. |
 | `same_story.floor_min` | 0.85 | Minimum pairwise score for two singletons to merge, and minimum spherical centroid cosine for two clusters to merge on vector similarity. |
 | `same_story.match_member_median_min` | 0.80 | Minimum median pairwise score across every cross-pair for vector merges, and minimum centroid cosine when at least one cross-pair matches by reduced headline. |
-| `same_story.guard_member_min` | 0.75 | Hard minimum pairwise score on every cross-pair between two clusters (except when every cross-pair matches by reduced headline or title relaxation applies). Blocks bridge chaining and centroid drift. |
+| `same_story.guard_member_min` | 0.80 | Minimum score for the weakest non-headline cross-pair when title relaxation does not apply. The median is a separate check on the middle of all cross-pair scores. |
 | `same_story.use_title_vectors` | true | Enables ephemeral build-time headline vectors for title veto and pairwise guard relaxation. Setting to `false` reverts exactly to full-vector agglomerative clustering. |
 | `same_story.veto_title_below` | 0.55 | Rejects a merge whose full centroid sits below `veto_full_ceiling` when both clusters carry title vectors and title centroid is below this floor. |
 | `same_story.veto_full_ceiling` | 0.88 | Full centroid at or above this bypasses the title veto so divergent or metaphorical headlines with strongly matching summaries still merge. |

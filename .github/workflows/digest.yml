@@ -647,7 +647,7 @@ jobs:
     # !cancelled() overrides implicit success() without reviving cancelled runs.
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
 

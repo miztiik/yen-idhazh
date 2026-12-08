@@ -134,4 +134,5 @@ Table I - Decisions: release
 | --- | --- | --- |
 | I1 | The saved 05 Dec current-path baseline kept the known same-event pair separate. Hold activation if the focused check misses it, folds the lookalike or exceeds job bounds. Reuse the observation writer for distinct completed article counts linked to digest, recipe and task receipt. Remove direct Assembly calls and unreferenced names. Hold publication or revert the release without undoing accepted state; no MiniLM fallback. | Separate activation decision |
 
+- **Follow-up:** If larger windows make repeated full-window encoding costly, compare one Assembly and conflict retry with and without reusing recipe-scoped vectors on the production runner. Price the saved time, invalidation and storage cost before deciding whether to store them. This cutover does not persist vectors.
 - **Rejected alternative:** Keep both live paths or rename archived bytes: the first doubles policy/provenance checks; the second costs an archive rewrite and breaks retained references (Fowler).

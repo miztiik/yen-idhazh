@@ -77,6 +77,11 @@ budget. Replays, historical recovery and check-only runs cannot refresh a
 UUID. The ledger holds the active slice and same-day lifecycle together.
 There is no service state file, publication writer or accepted-state cache.
 
+The read-only qualification feeds the exact saved comparison window through
+the normal Assembly rebuild and Top Stories selection, then verifies a push
+to a disposable local origin. It measures the whole retry, not just the
+encoder request, and does not update a production branch.
+
 ## Design rationale
 
 The shared function is moved rather than reimplemented so the scheduled

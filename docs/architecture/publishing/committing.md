@@ -183,6 +183,10 @@ artifact. No checkout ledger directory is used as artifact input.
 ## The deadline bounds retries
 
 `config/push-retry.json` supplies monotonic job deadlines and configured backoff.
+Normal digest publication and recovery both use the `assemble` writer key:
+their retry budget is 15 minutes within a 30-minute job. That budget covers
+rebuilding against the winner, candidate creation, push and verification.
+Other writers keep their existing deadlines.
 An optional limit counts actual pushes, not preparation/fetch iterations.
 Candidates have one parent: the fetched main used to build them. Ordinary
 non-force pushes name the candidate SHA and main explicitly, with `--no-thin`.

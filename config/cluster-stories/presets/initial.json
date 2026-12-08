@@ -5,7 +5,7 @@
   "vector_format": "float",
   "encoder_preset_file": "config/text-encoder/presets/embeddinggemma-2.json",
   "policy": {
-    "cosine_weight": 1.0, "floor_min": 0.85, "guard_member_min": 0.75,
+    "cosine_weight": 1.0, "floor_min": 0.85, "guard_member_min": 0.8,
     "guard_title_pair_min": 0.65, "match_member_median_min": 0.8,
     "match_title_centroid_min": 0.8, "relax_member_min": 0.7,
     "use_title_vectors": true, "veto_full_ceiling": 0.88, "veto_title_below": 0.55
