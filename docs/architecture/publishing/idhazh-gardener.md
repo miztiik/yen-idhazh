@@ -1,6 +1,6 @@
 # The gardener
 
-**Last Updated**: 2026-11-26
+**Last Updated**: 2026-12-08
 
 How the one program that deletes and rewrites what this repository keeps is put
 together: where its tasks come from, how a wake is split into shards, what a
@@ -216,25 +216,21 @@ waits for every `run-tasks` shard to end, so no shard push races the rewrite,
 and then runs even if a dependency failed. A red shard does not hold it off:
 that shard's push has already ended, and its work is tried again at the next
 wake either way. A failed `plan` job, which skips every shard, does not hold it
-off either, and a person's cancel still stops it. The person's ruling,
-2026-09-29. It replaced
-`always() && (needs.run-tasks.result == 'success' || needs.run-tasks.result == 'skipped')`,
-under which a task that failed at every wake - a compaction that meets a hole, a
-shard over its ceiling - held off every squash until a person acted.
+off either, and a person's cancel still stops it.
 
 **The history job writes its record with the plan job's run id**, so every
 record of one run carries one id even when the run crosses 00:00 UTC, and the
 job makes an id from its own UTC day only when a failed `plan` job left none.
 
-**The push carries a lease, and a refused push squashes again.**
+**The push carries a lease, and a moved tip makes the squash retry.**
 `corpus_history.py` pushes with `--force-with-lease=refs/heads/main:<tip>`,
 naming the tip it read before it rewrote anything, so git refuses the push if
 another run landed a commit meanwhile. The program then waits
 `push_retry_delay_seconds`, fetches `main`, and runs the whole squash again on
 the new tip, which replays the other run's commits with the rest. It never
-pushes the refused rewrite again. After `push_attempts` pushes in all it stops,
-unstamped, and the squash is due again at the next wake. The person's ruling,
-2026-09-29.
+pushes the refused rewrite again. A refusal with no tip change fails
+immediately. If the tip moves on every try, the program stops unstamped after
+`push_attempts` pushes, and the squash is due again at the next wake.
 
 **History cadence is separate from article replacement.** The due check reads
 `corpus-squash.meta.json` in the [configured corpus directory](../../reference/harvest-corpus-api.md).
@@ -246,26 +242,11 @@ Gardener alone dates it after replay and before the leased push; a failed
 push leaves no successful stamp. The record task does not rewrite the article
 snapshot or its named parts.
 
-The drained-job format cutover starts clean article storage empty and transfers
-only the verified history-cleanup day, 2026-11-29, from the previous committed
-metadata. Cadence, retention and force-with-lease policy stay unchanged. This
-is a data-format cutover, not permission for a manual history rewrite.
-
-**The first squash that rewrites history is due about 2026-10-29, and a person
-reads two things in its log.** No squash has collapsed a commit yet, so neither
-has been seen on a runner. The replay is a rebase, and a rebase flattens merge
-commits; the history it replays holds merge commits, six from September 2026.
-If one carried a change of its own, the replayed tree differs from the tip and
-the program stops with exit 2 before any push, for a person to decide; a replay
-that stops on a conflict ends the same way. And nobody has timed one replay on
-`ubuntu-latest`: on the Windows development machine 1,001 commits took 824 s,
-and the first squash replays about 4,800, so at that rate one replay alone would
-outlast the job (an estimate). Read the replay's time in the history job's log -
-a job stopped at its limit means one replay did not fit - and if one replay takes
-more than about a third of the job's 30 minutes, about 8 minutes once the clone,
-the install and the waits are paid
-([the budget](../../concepts/config/idhazh-gardener.md#the-history-declaration-corpus-squash)),
-lower `push_attempts` or raise the job's `timeout-minutes`.
+**Replay keeps the exact trees.** The squash recreates each later first-parent
+commit from its recorded tree using `git commit-tree`, so it keeps the result
+of a merge without rerunning it. If the replayed tip's tree differs from the
+original tip's tree, the program exits 2 before it writes the checkpoint or
+pushes.
 
 **`digest.yml` is not on this picture, and that is the point.** It writes
 today's rows, and every day the gardener acts on ended at least a whole day

@@ -14,11 +14,22 @@ Scheduled digests and the existing manual **Content refresh** start call
 optional; a valid digest can publish without either. The ordinary worker artifact
 download is unchanged. A separate, time-bounded optional step acquires corpus
 provenance and Article copies; any failure leaves mandatory assembly untouched.
-The native API prepares
-private scratch only. The digest publisher verifies the sealed output against
-each proposed parent, then lands the corpus and its receipt together.
-An update marked `prepared` is not an applied or landed update. Assembly recovery
-does not harvest. See [publication](../architecture/publishing/committing.md).
+Assembly recovery does not harvest.
+
+`dataset_root` names one lower-case folder directly under `corpus/`. The
+current collection is `corpus/harvested-articles/` on `main`: `corpus.meta.json`
+and its named `active/` parts. The separate `corpus-squash.meta.json` records the
+[Gardener history job's](../architecture/publishing/idhazh-gardener.md) last
+cleanup, not the last harvest. The API writes only to private scratch under
+`backend/var`; requests cannot choose the committed destination. There is no
+manual purge route.
+
+The [digest publisher](../architecture/publishing/committing.md) verifies the
+sealed output against each proposed parent and lands an applied update with
+its receipt. To verify an update, look for `status: applied` in
+[`harvest-corpus-runs`](../architecture/contracts/state-ledgers.md#what-each-ledger-answers)
+for the matching run ID and attempt. Neither a green digest nor a private
+`prepared` result proves the corpus changed.
 
 Table A - Native operations
 
@@ -146,12 +157,6 @@ No active data is changed, including after an over-budget preparation.
 Dedicated settings live in
 [harvest-corpus.json](../../config/corpus-harvester/harvest-corpus.json).
 Defaults are safety proposals, not measured runner requirements.
-
-`dataset_root` names the committed collection: one lower-case folder directly
-under `corpus/`. The digest reads and writes its manifest and active parts
-there. The API still writes only to private scratch; an HTTP request cannot
-choose the repository destination. Gardener reads and writes its separate
-history checkpoint in the same folder.
 
 To change the directory, let existing digest and history jobs finish first.
 Move the manifest, its named parts and the history checkpoint unchanged in
