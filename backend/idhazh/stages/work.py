@@ -1,4 +1,4 @@
-"""Fetch, extract, summarize and score one item at a time, writing as it goes.
+"""Prepare one shard, then summarize and score its articles as time permits.
 
 One stage, one module. `idhazh.cli` chooses which stage runs and holds no stage
 body of its own (CLAUDE.md section 1a, "A router is the sharpest case").
@@ -6,15 +6,19 @@ body of its own (CLAUDE.md section 1a, "A router is the sharpest case").
 
 from __future__ import annotations
 
+import json
+import subprocess
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import IO, Any, NamedTuple
 
 from idhazh import (
     ask_text_analysis,
     assemble,
     atomic_write,
+    classification,
     config,
     extract,
     ledger,
@@ -23,9 +27,13 @@ from idhazh import (
     telemetry,
 )
 from idhazh.anchor_mentions import Mention
-from idhazh.classification import load_context as load_classification_context
 from idhazh.classify import calls
-from idhazh.contracts.article import Article, ArticleStatus
+from idhazh.contracts.article import (
+    CURRENT_ARTICLE_LABEL_FIELDS,
+    LEGACY_ARTICLE_LABEL_FIELDS,
+    Article,
+    ArticleStatus,
+)
 from idhazh.contracts.base import ServerJob, canonical_json
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.file_envelope import WriterIdentity
@@ -125,8 +133,8 @@ class _FetchedWorkItem(NamedTuple):
     item: PlannedItem
     article: Article
     source_text: str
-    fetch_ms: int
-    extract_ms: int
+    fetch_ms: int | None
+    extract_ms: int | None
     started: float
     original_index: int
     #: The item's own record, opened when it was fetched and still open. The
@@ -143,6 +151,168 @@ class _FetchedWorkItem(NamedTuple):
     #: apart from the recorder's cell because the model loop subtracts it from the
     #: item's wait, and a wait is read in whole milliseconds like the other two.
     analyze_ms: int = 0
+
+
+class PreparedArticle(NamedTuple):
+    """Verified, sanitized Article fields before labels, plus the body before the cap."""
+
+    fields: Mapping[str, object]
+    source_text: str
+
+
+_LABEL_COMMAND = "services/feed-ingest-plan/scripts/decide-digest-labels.ts"
+_REPLY_FIELDS = CURRENT_ARTICLE_LABEL_FIELDS | {"item_id"}
+
+
+def _label_json(value: object) -> bytes:
+    return json.dumps(value, separators=(",", ":"), allow_nan=False).encode("ascii")
+
+
+def _label_time_left(deadline: float) -> float:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("digest label command has no worker time left")
+    return remaining
+
+
+def _write_label_request(stream: IO[bytes], request: bytes) -> None:
+    with stream:
+        stream.write(request)
+
+
+def _run_label_command(request: bytes, *, deadline: float, reply_limit: int) -> bytes:
+    _label_time_left(deadline)
+    try:
+        with (
+            ThreadPoolExecutor(max_workers=2) as pipes,
+            subprocess.Popen(
+                ["bun", "run", "--no-install", "--no-env-file", _LABEL_COMMAND],
+                cwd=config.REPO_ROOT,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            ) as child,
+        ):
+            assert child.stdin is not None and child.stdout is not None
+            try:
+                # A blocked write must not stop the worker from enforcing its deadline.
+                sent = pipes.submit(_write_label_request, child.stdin, request)
+                received = pipes.submit(child.stdout.read, reply_limit + 1)
+                reply = received.result(timeout=_label_time_left(deadline))
+                if len(reply) > reply_limit:
+                    raise ValueError("digest label command exceeded its reply size bound")
+                code = child.wait(timeout=_label_time_left(deadline))
+                if code != 0:
+                    raise RuntimeError(f"digest label command exited with status {code}")
+                sent.result(timeout=_label_time_left(deadline))
+                return reply
+            finally:
+                if child.poll() is None:
+                    child.kill()
+    except (TimeoutError, subprocess.TimeoutExpired) as error:
+        raise TimeoutError("digest label command exceeded the remaining worker time") from error
+    except OSError:
+        raise RuntimeError("digest label command could not exchange data with Bun") from None
+
+
+def _distinct_reply_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    row = dict(pairs)
+    if len(row) != len(pairs):
+        raise ValueError("digest label reply repeats an object field")
+    return row
+
+
+def _bind_label_reply(
+    reply: bytes, *, item_ids: set[str], sections: list[str], tags: list[str]
+) -> dict[str, dict[str, object]]:
+    """Refuse an incomplete, foreign or malformed reply before any Article is written."""
+    try:
+        rows = json.loads(reply.decode("utf-8"), object_pairs_hook=_distinct_reply_fields)
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+        raise ValueError("digest label command returned invalid JSON") from None
+    if not isinstance(rows, list) or len(rows) != len(item_ids):
+        raise ValueError("digest label reply does not cover the prepared items")
+    decisions: dict[str, dict[str, object]] = {}
+    for row in rows:
+        if not isinstance(row, dict) or row.keys() != _REPLY_FIELDS:
+            raise ValueError("digest label reply has invalid fields")
+        item_id, section, assigned_tags = row["item_id"], row["section_id"], row["tags"]
+        if not isinstance(item_id, str) or item_id not in item_ids or item_id in decisions:
+            raise ValueError("digest label reply does not cover each prepared item exactly once")
+        if section is not None and (not isinstance(section, str) or section not in sections):
+            raise ValueError("digest label reply contains an invalid section")
+        if (
+            not isinstance(assigned_tags, list)
+            or any(not isinstance(tag, str) or tag not in tags for tag in assigned_tags)
+            or assigned_tags != sorted(set(assigned_tags))
+        ):
+            raise ValueError("digest label reply contains invalid tags")
+        decisions[item_id] = {"section_id": section, "tags": assigned_tags}
+    return decisions
+
+
+def prepare_current_articles(
+    selected: Mapping[str, str],
+    *,
+    prepared: Mapping[str, PreparedArticle],
+    context: classification.ClassificationContext,
+    max_items: int,
+    deadline: float,
+) -> dict[str, Article]:
+    """Bind one shard's prepared Articles to its verified selection and label reply."""
+    if selected.keys() != prepared.keys() or len(selected) > max_items:
+        raise ValueError("prepared articles must match the bounded shard selection")
+    if not selected:
+        return {}
+    section_group, tag_group = classification.current_label_groups(context)
+    sections = [target.id for target in section_group.targets]
+    tags = [target.id for target in tag_group.targets]
+    evidence: list[dict[str, object]] = []
+    fields_by_id: dict[str, dict[str, object]] = {}
+    for item_id, url_key in selected.items():
+        _label_time_left(deadline)
+        fields = prepared[item_id].fields
+        if fields.get("item_id") != item_id or fields.get("url_key") != url_key:
+            raise ValueError("prepared Article does not match the selected item ID and URL key")
+        if fields.keys() & (CURRENT_ARTICLE_LABEL_FIELDS | LEGACY_ARTICLE_LABEL_FIELDS):
+            raise ValueError("prepared Article must not carry an earlier label decision")
+        title, body = fields.get("title"), fields.get("text")
+        if (
+            fields.get("status") != ArticleStatus.OK
+            or not isinstance(body, str)
+            or not body.strip()
+            or (title is not None and not isinstance(title, str))
+        ):
+            raise ValueError("prepared Article must carry sanitized usable text")
+        row, annotations = classification.collect_label_evidence(
+            item_id, title, body, context, sections=section_group, tags=tag_group
+        )
+        evidence.append(row)
+        fields_by_id[item_id] = {**fields, **annotations}
+    request = _label_json({
+        "max_items": max_items,
+        "sections": {
+            "ids": sections,
+            "floor": section_group.config.minimum_similarity,
+            "margin": section_group.config.ambiguity_margin,
+        },
+        "tags": {"ids": tags, "floor": tag_group.config.minimum_similarity},
+        "items": evidence,
+    })
+    largest_section = max([None, *sections], key=lambda value: len(_label_json(value)))
+    reply_limit = len(_label_json([
+        {"item_id": item_id, "section_id": largest_section, "tags": tags} for item_id in selected
+    ]))
+    decisions = _bind_label_reply(
+        _run_label_command(request, deadline=deadline, reply_limit=reply_limit),
+        item_ids=set(selected), sections=sections, tags=tags,
+    )
+    return {
+        item_id: Article.model_validate(
+            fields_by_id[item_id] | decisions[item_id] | {"version": Article.schema_version()}
+        )
+        for item_id in selected
+    }
 
 
 def _work_order(work: _FetchedWorkItem) -> tuple[int, int]:
@@ -322,15 +492,21 @@ def stage_work(
     shard: int = 0,
     shards: int = 1,
     fetcher: Fetcher | None = None,
+    prepared: Mapping[str, PreparedArticle] | None = None,
     model_endpoint: str | None = None,
     server_pid: int | None = None,
     commit_sha: str = "0" * 40,
     native_host: HostHardwareRow | None = None,
 ) -> None:
-    """Fetch, extract, summarize and score one item at a time, writing as it goes."""
+    """Work a legacy fetch shard or prepare one verified shard before summary."""
     if shards < 1 or not 0 <= shard < shards:
         raise ValueError("work shard must be inside the selected fanout")
     mine = shard_of(plan, shard=shard, shards=shards)
+    if prepared is not None and (
+        fetcher is not None or prepared.keys() != {item.item_id for item in mine}
+        or len(prepared) != len(mine)
+    ):
+        raise ValueError("prepared work requires exactly the assigned items and no fetcher")
     if not mine:
         LOG.info("working shard=%s/%s items=0", shard, shards)
         return
@@ -352,11 +528,41 @@ def stage_work(
     )
     model_endpoint = model_endpoint or resolve_endpoint(settings.app.model_server.base_url)
     shard_started = time.monotonic()
+    # Keep the same wrap-up reserve for the label command and the summary loop.
+    run = settings.app.run
+    deadline = shard_started + max(run.shard_timeout_minutes - run.shard_wrap_up_minutes, 0) * 60
+    if prepared is not None:
+        _label_time_left(deadline)
     tracer = telemetry.Tracer(
         sink=trace_sink(settings, run_id=plan.run_id, shard=shard),
         now=assemble.utc_now,
     )
-    read_url = fetcher or common.live_fetcher(settings, tracer=tracer)
+    context = classification.load_context(
+        config=settings.app.classification_encoding,
+        repo_root=config.REPO_ROOT,
+        config_dir=settings.config_dir,
+        taxonomy=settings.taxonomy,
+        watchlist=settings.watchlist,
+    )
+    current = None
+    extractor_version, sanitizer_version = extract.EXTRACTOR_VERSION, SANITIZER_VERSION
+    if prepared is not None:
+        current = prepare_current_articles(
+            {item.item_id: item.url_key for item in mine},
+            prepared=prepared,
+            context=context,
+            max_items=(run.safety_ceiling_per_run + shards - 1) // shards,
+            deadline=deadline,
+        )
+        fingerprints = {
+            (article.extractor_version, article.sanitizer_version) for article in current.values()
+        }
+        if len(fingerprints) != 1:
+            raise ValueError("prepared shard must have one extractor and sanitizer fingerprint")
+        ((extractor_version, sanitizer_version),) = fingerprints
+    read_url = (
+        (fetcher or common.live_fetcher(settings, tracer=tracer)) if prepared is None else None
+    )
     model = settings.models.summarizer
     observed = props(model_endpoint, timeout=request_timeout_seconds(model))
     markers = derive_turn_markers(
@@ -384,8 +590,8 @@ def stage_work(
             settings.app.visuals, taxonomy=settings.taxonomy
         ),
         runner_class=runner_class(),
-        extractor_version=extract.EXTRACTOR_VERSION,
-        sanitizer_version=SANITIZER_VERSION,
+        extractor_version=extractor_version,
+        sanitizer_version=sanitizer_version,
         markers=markers,
     )
     scorer_version = metrics.scorer_version(
@@ -400,14 +606,6 @@ def stage_work(
     # one back, so composing the column anywhere else would leave the durable
     # per-item payload carrying a null forever (`docs/concepts/evaluation.md`).
     encoder = encoder_if_committed(config.REPO_ROOT, settings.app.assist)
-    classification = load_classification_context(
-        config=settings.app.classification_encoding,
-        repo_root=config.REPO_ROOT,
-        config_dir=settings.config_dir,
-        taxonomy=settings.taxonomy,
-        watchlist=settings.watchlist,
-    )
-
     items_dir = _run_dir(plan.date) / "items"
     # The decision crosses to assembly; the worker's chart file must not enter its receipt.
     chart_scratch = items_dir.parent / "chart-scratch"
@@ -440,29 +638,38 @@ def stage_work(
             **_planned_cells(item, index=original_index),
         )
         recorder.start()
+        fetch_ms: int | None
+        extract_ms: int | None
         with (
             tracer.trace(_trace_id(plan.run_id, item)),
             tracer.span(telemetry.SpanName.ITEM) as span,
         ):
             telemetry.item_attributes(span, item, run_id=plan.run_id, shard=shard)
-            fetched = _fetch_one(item, settings, read_url, classification, tracer)
+            if current is None:
+                assert read_url is not None
+                fetched = _fetch_one(item, settings, read_url, context, tracer)
+                article, source_text = fetched.article, fetched.source_text
+                fetch_ms, extract_ms = fetched.fetch_ms, fetched.extract_ms
+                recorder.note(**fetched.timings.cells())
+            else:
+                assert prepared is not None
+                article, source_text = current[item.item_id], prepared[item.item_id].source_text
+                fetch_ms = extract_ms = None
             # Asked for here, after the article is known to be readable and before
             # the model is, so a hung service costs this loop and never overlaps a
             # decode. One call, no retry: a failure of any kind leaves the item
             # with the names the patterns alone can find, and it publishes.
             analysis: ask_text_analysis.Answer | None = None
-            if fetched.article.status is ArticleStatus.OK:
+            if article.status is ArticleStatus.OK:
                 with tracer.span(telemetry.SpanName.ANALYZE) as analyze_span:
                     analysis = ask_text_analysis.ask_for_mentions(
-                        fetched.article,
+                        article,
                         settings.app.text_analysis,
                         capture_root=items_dir.parent / common.CAPTURES_DIRNAME,
                     )
                     analyze_span.set(telemetry.AttrKey.OUTCOME, analysis.outcome.value)
                     analyze_span.set(telemetry.AttrKey.HTTP_STATUS, analysis.http_status)
                     analyze_span.set(telemetry.AttrKey.MENTION_COUNT, len(analysis.mentions))
-        article, source_text = fetched.article, fetched.source_text
-        fetch_ms, extract_ms = fetched.fetch_ms, fetched.extract_ms
         # One reading of the pair, split across the two cells the stage records
         # separately, so the stage lines and the census row cannot disagree about
         # which milliseconds belonged to which half. The fetch's own split -
@@ -471,13 +678,13 @@ def stage_work(
         recorder.note(
             fetch_ms=fetch_ms,
             extract_ms=extract_ms,
-            **fetched.timings.cells(),
             **_article_cells(article),
         )
         if analysis is not None:
             recorder.note(analyze_ms=analysis.elapsed_ms)
-        recorder.stage_done(ItemStage.FETCH, fetch_ms)
-        recorder.stage_done(ItemStage.EXTRACT, extract_ms)
+        if fetch_ms is not None and extract_ms is not None:
+            recorder.stage_done(ItemStage.FETCH, fetch_ms)
+            recorder.stage_done(ItemStage.EXTRACT, extract_ms)
         atomic_write.write_atomic(items_dir / f"{item.item_id}.article.json", article.to_json())
         if article.status is not ArticleStatus.OK:
             LOG.info("item degraded id=%s reason=%s", item.item_id, article.failure_detail)
@@ -525,11 +732,6 @@ def stage_work(
     # The gate is the slowest item this shard has already finished, which needs
     # no estimate and calibrates itself to whichever processor the shard drew.
     # Before the first item finishes it is zero, so the first item always runs.
-    deadline = (
-        shard_started
-        + max(settings.app.run.shard_timeout_minutes - settings.app.run.shard_wrap_up_minutes, 0)
-        * 60
-    )
     slowest_item_s = 0.0
 
     for work in sorted(ready, key=_work_order):
@@ -557,8 +759,8 @@ def stage_work(
         # ahead of them. The analysis stays in the item's time as `analyze_ms`.
         queue_wait_ms = (
             int((time.monotonic() - work.started) * 1000)
-            - work.fetch_ms
-            - work.extract_ms
+            - (work.fetch_ms or 0)
+            - (work.extract_ms or 0)
             - work.analyze_ms
         )
         recorder.note(queue_wait_ms=queue_wait_ms)
@@ -631,15 +833,7 @@ def stage_work(
             )
             recorder.note(summarize_ms=summarize_ms, model_wait_ms=max(summarize_ms - served, 0))
             recorder.stage_done(ItemStage.SUMMARIZE, summarize_ms)
-            summary = summary.model_copy(
-                update={
-                    "duration_ms": int((time.monotonic() - work.started) * 1000),
-                    "fetch_ms": work.fetch_ms,
-                    "extract_ms": work.extract_ms,
-                    "summarize_ms": summarize_ms,
-                }
-            )
-            atomic_write.write_atomic(items_dir / f"{item.item_id}.summary.json", summary.to_json())
+            summary = _write_work_summary(items_dir, work, summary, summarize_ms=summarize_ms)
             published = summary.status is SummaryStatus.OK
             # A call that never returned is absent on both sides rather than
             # zero: the census row holds the flat five to the sum over the slots
@@ -753,16 +947,8 @@ def stage_work(
                 model_id=model.id,
                 generated_at=assemble.utc_now(),
                 no_reply=FailureCode.SHARD_OUT_OF_TIME,
-            ).model_copy(
-                update={
-                    "duration_ms": int((time.monotonic() - work.started) * 1000),
-                    "fetch_ms": work.fetch_ms,
-                    "extract_ms": work.extract_ms,
-                }
             )
-            atomic_write.write_atomic(
-                items_dir / f"{work.item.item_id}.summary.json", abandoned.to_json()
-            )
+            _write_work_summary(items_dir, work, abandoned)
             work.recorder.note(
                 stage=ItemStage.SUMMARIZE.value,
                 outcome=ItemOutcome.FAILED.value,
@@ -788,6 +974,24 @@ def stage_work(
         visual_outcomes=count_visual_outcomes(finished)._asdict(),
     )
     tracer.flush()
+
+
+def _write_work_summary(
+    items_dir: Path, work: _FetchedWorkItem, summary: Summary, *, summarize_ms: int | None = None
+) -> Summary:
+    """Write the native summary without supplying unavailable preparation times."""
+    preparation = {"fetch_ms": work.fetch_ms, "extract_ms": work.extract_ms}
+    updates = {key: value for key, value in preparation.items() if value is not None}
+    updates["duration_ms"] = int((time.monotonic() - work.started) * 1000)
+    if summarize_ms is not None:
+        updates["summarize_ms"] = summarize_ms
+    recorded = summary.model_copy(update=updates)
+    absent_timings = preparation.keys() - updates.keys()
+    atomic_write.write_atomic(
+        items_dir / f"{work.item.item_id}.summary.json",
+        canonical_json(recorded.model_dump(mode="json", exclude=absent_timings)),
+    )
+    return recorded
 
 
 def _write_evidence(row: EvalRow, *, premise: str, summary: str) -> Path:

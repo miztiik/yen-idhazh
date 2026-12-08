@@ -1463,6 +1463,7 @@ def test_classification_propagates_to_digest_view_and_census(
         DigestStance(axis=axis, value=value) for axis, value in announcement.stances.items()
     ]
 
+    assert article.vertical is not None
     planned = PlannedItem(
         item_id=article.item_id,
         url_key=article.url_key,

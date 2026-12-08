@@ -190,14 +190,17 @@ def to_digest_item(
     published where it repeats the desk the day already filed, or names a desk
     this run will not render.
     """
-    filed_as = desk_of(article.vertical, article.desk, below_floor=below_floor_desks)
+    vertical = article.vertical
+    if vertical is None:
+        raise ValueError("legacy digest assembly requires the Article's feed vertical")
+    filed_as = desk_of(vertical, article.desk, below_floor=below_floor_desks)
     return DigestItem(
         item_id=summary.item_id,
-        vertical=article.vertical,
+        vertical=vertical,
         desk=filed_as,
         secondary_desk=secondary_desk_of(
             article.secondary_desk,
-            filed_as=filed_as or article.vertical,
+            filed_as=filed_as or vertical,
             below_floor=below_floor_desks,
         ),
         title=summary.title or article.title or _UNTITLED,
