@@ -1,0 +1,148 @@
+/** Guard each leased route, then run at most one bounded cluster operation. */
+import { timingSafeEqual } from "node:crypto";
+import { createRootContext, writeTraceContext } from "@idhazh/common-contracts";
+import type { OperationMetadata } from "@idhazh/common-contracts";
+import { CommandBodyError, InvalidUtf8BodyError } from "@idhazh/serve-pipeline-apis/operator-command";
+import { ClusterDeadlineError, ClusterEncoderError, ClusterInputError } from "./cluster-errors";
+import { instantMicros } from "./cluster-utc";
+import { ClusterStoriesRequest, ClusterStoriesResult, DrawStoryPairsRequest, DrawStoryPairsResult, Health, Refusal } from "./declare-cluster-contracts";
+import type { ClusterErrorCode, Recipe, RecipeIdentity, Settings } from "./declare-cluster-contracts";
+import { CLUSTER_PATH, CLUSTER_VERSION, DRAW_PATH, HEALTH_PATH, LEASE_HEADER, SCHEMA_PATH } from "./declare-cluster-paths";
+import { describeClusterRoutes } from "./describe-cluster-routes";
+import { clusterRequestContext, emitClusterEvent } from "./emit-cluster-event";
+import type { ClusterEncoder } from "./read-cluster-encoder";
+import { readClusterRequest } from "./read-cluster-request";
+import { representArticles } from "./represent-articles";
+import { runClusterWork } from "./run-cluster-work";
+import type { ClusterWork } from "./run-cluster-work";
+
+const methods = new Map([[CLUSTER_PATH, "POST"], [DRAW_PATH, "POST"], [HEALTH_PATH, "GET"], [SCHEMA_PATH, "GET"]]);
+
+export function createClusterApp(input: {
+  settings: Settings; recipe: Recipe; identity: RecipeIdentity; encoder: ClusterEncoder; lease: string;
+  context?: OperationMetadata;
+}) {
+  const { settings, recipe, encoder, identity } = input;
+  const lease = Buffer.from(input.lease, "ascii");
+  const context = input.context ?? createRootContext();
+  if (!/^[\x00-\x7f]+$/.test(input.lease) || lease.length !== settings.lease_bytes * 2) {
+    throw new Error("A private cluster lease is required");
+  }
+  const { host, port } = settings.host.listener;
+  const address = host === "::1" ? "[::1]" : host;
+  const allowedHosts = new Set([address, `${address}:${port}`]);
+  const schema = describeClusterRoutes(settings);
+  let task: Promise<Response> | undefined;
+  let failed = false, closing = false, ready = false;
+
+  const headers = (operation: OperationMetadata, extra?: Record<string, string>) =>
+    ({ "Cache-Control": "no-store", ...writeTraceContext(operation), ...extra });
+  const refuse = (operation: OperationMetadata, code: ClusterErrorCode, status: number, extra?: Record<string, string>) => {
+    emitClusterEvent(operation, { phase: "refused", code });
+    return Response.json(Refusal.parse({ version: CLUSTER_VERSION, status: "refused", code }),
+      { status, headers: headers(operation, extra) });
+  };
+
+  async function execute(request: Request, path: string, operation: OperationMetadata, started: number) {
+    let body: unknown;
+    try {
+      body = await readClusterRequest(request, settings,
+        () => emitClusterEvent(operation, { phase: "failed", code: "INPUT_TIMEOUT" }));
+    } catch (error) {
+      if (request.signal.aborted) {
+        emitClusterEvent(operation, { phase: "failed", code: "INVALID_REQUEST" });
+        return new Response(null, { status: 422, headers: headers(operation) });
+      }
+      if (error instanceof InvalidUtf8BodyError) return refuse(operation, "UNSUPPORTED_MEDIA", 422);
+      if (error instanceof CommandBodyError) return refuse(operation, error.reason, error.status === 413 ? 413 : 422);
+      if (error instanceof SyntaxError) return refuse(operation, "INVALID_REQUEST", 422);
+      throw error;
+    }
+    let work: ClusterWork;
+    if (path === DRAW_PATH) {
+      const parsed = DrawStoryPairsRequest.safeParse(body);
+      if (!parsed.success) return refuse(operation, "INVALID_REQUEST", 422);
+      work = { route: "draw", request: parsed.data };
+    } else {
+      const parsed = ClusterStoriesRequest.safeParse(body);
+      if (!parsed.success) return refuse(operation, "INVALID_REQUEST", 422);
+      work = { route: "cluster", request: parsed.data };
+    }
+    const count = work.request.articles.length;
+    if (count > settings.max_articles || count * (count - 1) / 2 > settings.max_pairs) {
+      return refuse(operation, "WORK_LIMIT", 422);
+    }
+    const deadline = performance.now() + settings.request_timeout_ms;
+    const signal = AbortSignal.timeout(settings.request_timeout_ms);
+    try {
+      const represented = await representArticles(work.request, recipe, settings, encoder, operation, deadline, signal);
+      const scored = await runClusterWork({
+        ...work, represented, recipe, identity, settings, expiresAt: performance.timeOrigin + deadline,
+      }, signal);
+      if ("error" in scored) {
+        if (scored.error === "request") return refuse(operation, "INVALID_REQUEST", 422);
+        if (scored.error === "internal") throw new Error("Cluster scorer failed");
+        throw new ClusterDeadlineError("Cluster scorer timed out");
+      }
+      if (performance.now() >= deadline) throw new ClusterDeadlineError("Cluster scorer timed out");
+      const result = work.route === "draw" ? DrawStoryPairsResult.parse(scored.result) : ClusterStoriesResult.parse(scored.result);
+      const encoded = JSON.stringify(result);
+      if (Buffer.byteLength(encoded) > settings.max_response_bytes) return refuse(operation, "RESPONSE_TOO_LARGE", 500);
+      emitClusterEvent(operation, {
+        phase: "completed", articles: count, skips: result.skips.length, elapsed_ms: performance.now() - started,
+      });
+      return new Response(encoded, { headers: headers(operation, { "Content-Type": "application/json" }) });
+    } catch (error) {
+      if (signal.aborted || error instanceof ClusterDeadlineError || error instanceof ClusterEncoderError) {
+        failed = true;
+        return refuse(operation, "ENCODER_FAILED", 503);
+      }
+      if (error instanceof ClusterInputError) return refuse(operation, "INVALID_REQUEST", 422);
+      throw error;
+    }
+  }
+
+  return {
+    async fetch(request: Request) {
+      const started = performance.now();
+      const operation = clusterRequestContext(request);
+      if (request.headers.has("origin")) return refuse(operation, "ORIGIN_FORBIDDEN", 403);
+      if (!allowedHosts.has(request.headers.get("host") ?? "")) return refuse(operation, "HOST_FORBIDDEN", 403);
+      const supplied = Buffer.from(request.headers.get(LEASE_HEADER) ?? "");
+      if (supplied.length !== lease.length || !timingSafeEqual(lease, supplied)) {
+        return refuse(operation, "LEASE_FORBIDDEN", 403);
+      }
+      const path = new URL(request.url).pathname;
+      const method = methods.get(path);
+      if (method === undefined) return refuse(operation, "NOT_FOUND", 404);
+      if (request.method !== method && !(path === SCHEMA_PATH && request.method === "HEAD")) {
+        return refuse(operation, "METHOD_NOT_ALLOWED", 405, { Allow: path === SCHEMA_PATH ? "GET, HEAD" : method });
+      }
+      if (path === SCHEMA_PATH) {
+        return request.method === "HEAD" ? new Response(null, { headers: headers(operation) })
+          : Response.json(schema, { headers: headers(operation) });
+      }
+      if (path === HEALTH_PATH) {
+        if (!ready && !failed && !closing) {
+          emitClusterEvent(context, { phase: "ready" }, true);
+          ready = true;
+        }
+        return Response.json(Health.parse({
+          version: CLUSTER_VERSION, status: failed || closing ? "failed" : "ready", pid: process.pid, recipe: identity,
+        }), { headers: headers(operation) });
+      }
+      if (failed) return refuse(operation, "ENCODER_FAILED", 503);
+      if (task !== undefined || closing) return refuse(operation, "BUSY", 503);
+      task = execute(request, path, operation, started);
+      try { return await task; }
+      catch {
+        emitClusterEvent(operation, { phase: "failed" });
+        return new Response("Internal Server Error", { status: 500, headers: headers(operation) });
+      } finally { task = undefined; }
+    },
+    async close() {
+      closing = true;
+      await task;
+    },
+  };
+}

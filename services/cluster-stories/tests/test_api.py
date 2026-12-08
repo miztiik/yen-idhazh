@@ -1,11 +1,15 @@
 """Do real owned sockets serve membership and the canonical draw without publication?"""
 
 import json
+import socket
+import subprocess
 from dataclasses import replace
 from datetime import UTC, date, datetime
+from http.client import HTTPResponse
 from pathlib import Path
 from typing import get_args
 
+import httpx
 import psutil
 import pytest
 from fastapi.testclient import TestClient
@@ -46,6 +50,7 @@ from cluster_stories.declare_encoder_client_contracts import (
 from cluster_stories.draw_story_pairs import draw_story_pairs
 from cluster_stories.load_settings import identify_recipe, load_recipe, load_settings
 from cluster_stories.own_services import own_cluster
+from cluster_stories.propose_cluster_state import propose_cluster_state
 from cluster_stories.read_encoder import (
     EncoderClient,
     EncoderOwnershipError,
@@ -144,6 +149,9 @@ def test_real_owned_exchange_membership_draw_parity_and_cluster_only_cleanup(
             represented = represent_articles(source, recipe, settings, caller)
             assert result.recipe == identify_recipe(recipe, caller.expected)
             assert result.clusters == cluster_window(source, represented, recipe)
+            candidate = propose_cluster_state(source, result.clusters, recipe, settings)
+            assert result.candidate == candidate
+            assert result.skips == represented.skips
             assert result.candidate.accepted_base == "accepted-base"
             assert len(result.candidate.active.clusters) == 2
             accepted = source.model_copy(
@@ -168,10 +176,72 @@ def test_real_owned_exchange_membership_draw_parity_and_cluster_only_cleanup(
             assert set(schema["paths"]) == {CLUSTER_PATH, DRAW_PATH, HEALTH_PATH}
             expected = draw_story_pairs(draw, represented, recipe, result.recipe)
             assert drawn == expected
+            subprocess.run(
+                ["bun", "services/content-similarity-judge/test/compare-owned-draw-artifacts.ts"],
+                input=json.dumps({
+                    "window": [{"article": {
+                        "item_id": one.article.item_id, "source_url": one.article.source_url,
+                    }} for one in source.articles],
+                    "reference": expected.model_dump(mode="json"),
+                    "candidate": drawn.model_dump(mode="json"),
+                    "cosine_weight": recipe.policy.cosine_weight,
+                    "versions": {settings.recipe_file: recipe.version},
+                }),
+                text=True,
+                check=True,
+                cwd=ROOT,
+                timeout=30,
+            )
         stream.seek(0)
         events = [ClusterEvent.model_validate_json(line) for line in stream.read().splitlines()]
         assert events[-1].data.phase == "stopped"
     assert not psutil.pid_exists(health["pid"])
+    assert encoder.check_health().pid == encoder.binding.pid
+
+
+def test_native_http_refusals_and_input_deadline(
+    settings_file: Path, encoder_binding: Path, encoder: EncoderClient,
+) -> None:
+    settings = load_settings(settings_file)
+    listener = settings.host.listener.model_copy(update={"body_read_timeout_ms": 100})
+    settings = settings.model_copy(update={"host": settings.host.model_copy(
+        update={"listener": listener},
+    )})
+    settings_file.write_text(settings.model_dump_json(), encoding="utf-8")
+    with own_cluster(ROOT, settings_file, encoder_binding) as cluster:
+        headers = {LEASE_HEADER: cluster.lease, "content-type": "application/json"}
+        with httpx.Client(base_url=cluster.base_url, headers=headers, trust_env=False) as client:
+            for route, method, extra, body, code, status in (
+                (HEALTH_PATH, "GET", {"origin": cluster.base_url}, None, "ORIGIN_FORBIDDEN", 403),
+                (HEALTH_PATH, "GET", {"host": "foreign.test"}, None, "HOST_FORBIDDEN", 403),
+                (HEALTH_PATH, "GET", {LEASE_HEADER: "foreign"}, None, "LEASE_FORBIDDEN", 403),
+                (HEALTH_PATH + "/", "GET", {}, None, "NOT_FOUND", 404),
+                (CLUSTER_PATH, "GET", {}, None, "METHOD_NOT_ALLOWED", 405),
+                (DRAW_PATH, "POST", {"content-encoding": "gzip"}, b"{}", "UNSUPPORTED_MEDIA", 422),
+                (DRAW_PATH, "POST", {"content-type": "application/json; charset=latin-1"},
+                 b"{}", "UNSUPPORTED_MEDIA", 422),
+                (DRAW_PATH, "POST", {}, b"\xff", "UNSUPPORTED_MEDIA", 422),
+                (DRAW_PATH, "POST", {}, b"{}", "INVALID_REQUEST", 422),
+                (DRAW_PATH, "POST", {}, b"x" * (settings.host.listener.max_body_bytes + 1),
+                 "BODY_TOO_LARGE", 413),
+            ):
+                reply = client.request(method, route, headers=extra, content=body)
+                assert reply.status_code == status
+                assert reply.json() == {
+                    "version": "2026-12-06", "status": "refused", "code": code,
+                }
+                assert reply.headers["cache-control"] == "no-store"
+        with socket.create_connection((listener.host, listener.port), timeout=2) as upload:
+            upload.sendall((
+                f"POST {DRAW_PATH} HTTP/1.1\r\nHost: {listener.host}:{listener.port}\r\n"
+                f"{LEASE_HEADER}: {cluster.lease}\r\nContent-Type: application/json\r\n"
+                "Transfer-Encoding: chunked\r\n\r\n1\r\n{\r\n"
+            ).encode("ascii"))
+            with HTTPResponse(upload) as reply:
+                reply.begin()
+                assert reply.status == 422
+                assert json.loads(reply.read())["code"] == "INPUT_TIMEOUT"
+        assert json.loads(cluster.read(HEALTH_PATH))["status"] == "ready"
     assert encoder.check_health().pid == encoder.binding.pid
 
 

@@ -49,12 +49,12 @@ scratch through the owned cluster and text encoder APIs. It does not run
 the verdict model, settle evidence or publish to Git.
 
 ```powershell
-uv sync --project .\services\cluster-stories --frozen --no-dev
-if ($LASTEXITCODE) { throw 'Could not install the cluster runtime' }
-$preset = uv run --project .\services\cluster-stories --no-sync python -m cluster_stories.select_encoder_preset
-if ($LASTEXITCODE) { throw 'Could not resolve the cluster recipe' }
 bun install --frozen-lockfile --cwd services\text-encoder
 if ($LASTEXITCODE) { throw 'Could not install the encoder runtime' }
+bun install --frozen-lockfile --cwd services\cluster-stories
+if ($LASTEXITCODE) { throw 'Could not install the cluster runtime' }
+$preset = bun run --no-install .\services\cluster-stories\src\select-encoder-preset.ts
+if ($LASTEXITCODE) { throw 'Could not resolve the cluster recipe' }
 bun run .\services\text-encoder\scripts\prepare-assets.ts --preset $preset
 if ($LASTEXITCODE) { throw 'Could not prepare the pinned encoder assets' }
 $env:IDHAZH_COUNCIL_ENCODER_READY = 'true'

@@ -874,9 +874,15 @@ bun run services/text-encoder/scripts/prepare-assets.ts
 bun run --cwd services/text-encoder test:owned
 ```
 
-The real cluster consumer check runs through the same owned encoder:
+Install the locked cluster service and Council runtime before comparing both
+implementations against the same owned encoder. The comparison includes the
+Council artifacts and the real Python client's assembly, publication and
+Recovery stages against a disposable local origin:
 
 ```bash
+bun install --frozen-lockfile --cwd services/cluster-stories
+bun run --cwd services/cluster-stories check
+bun run --cwd services/cluster-stories test
 uv sync --frozen --project services/cluster-stories
 bun run services/text-encoder/src/run-text-encoder-task.ts -- -- \
   uv run --frozen --project services/cluster-stories pytest \

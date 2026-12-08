@@ -1,13 +1,19 @@
-/** Start and reap only the Python cluster listener admitted by this Council task. */
+/** Start and reap the native cluster listener admitted by this Council task. */
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
+import { z } from "zod";
 import { ClusterHealth, ClusterRefusal, HEALTH_PATH, LEASE_HEADER } from "./declare-cluster-draw";
 import { ClusterDrawIntegrityError } from "./declare-cluster-draw-failure";
 import type { ClusterEncoderBinding } from "./load-cluster-encoder-task";
 import type { ClusterDrawPlan } from "./read-cluster-draw-plan";
+
+const NativeRecipe = z.object({
+  readClusterRecipeIdentity: z.custom<(root: string, file: string) => Promise<string>>(value => typeof value === "function"),
+});
 
 async function beforeDeadline<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -18,31 +24,12 @@ async function beforeDeadline<T>(work: Promise<T>, ms: number, message: string):
   } finally { clearTimeout(timer); }
 }
 
-// psutil is the cluster runtime's existing process-identity dependency. Windows
-// virtualenv redirectors own one interpreter child; killing the redirector alone leaks it.
-const WINDOWS_PROCESS = `
-import json, sys, psutil
-parent = psutil.Process(int(sys.argv[1]))
-children = parent.children()
-if sys.argv[2] == "verify":
-    pid = int(sys.argv[3])
-    print(json.dumps(pid == parent.pid or any(child.pid == pid for child in children)))
-else:
-    for child in children:
-        try:
-            child.kill()
-            child.wait(timeout=float(sys.argv[3]))
-        except psutil.NoSuchProcess:
-            pass
-    print("true")
-`;
-
 export function ownClusterDrawProcess(root: string, plan: ClusterDrawPlan, binding: ClusterEncoderBinding, directory: string) {
-  const python = join(root, "services", "cluster-stories", ".venv",
-    ...(process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"]));
+  const source = join(root, "services", "cluster-stories", "src");
+  const settings = join(plan.configRoot, "cluster-stories", "settings.json");
   const lease = randomBytes(plan.leaseBytes).toString("hex");
-  const child = Bun.spawn([python, "-m", "cluster_stories",
-    "--settings", join(plan.configRoot, "cluster-stories", "settings.json"), "--root", root,
+  const child = Bun.spawn([process.execPath, join(source, "serve-cluster-api.ts"),
+    "--settings", settings, "--root", root,
     "--encoder-binding", join(directory, "encoder-binding.json")],
   { cwd: root, env: { ...process.env, CLUSTER_STORIES_LEASE: lease }, stdin: "pipe", stdout: "ignore", stderr: "inherit" });
   const failed = new AbortController();
@@ -50,23 +37,6 @@ export function ownClusterDrawProcess(root: string, plan: ClusterDrawPlan, bindi
   let admitted = false;
   void child.exited.then(() => failed.abort(new Error("Council cluster child exited")));
   const headers = { [LEASE_HEADER]: lease, "accept-encoding": "identity" };
-  const windowsProcess = async (mode: "verify" | "stop", value: number) => {
-    const probe = Bun.spawn([python, "-c", WINDOWS_PROCESS, String(child.pid), mode, String(value)], {
-      cwd: root, stdin: "ignore", stdout: "pipe", stderr: "ignore",
-    });
-    try {
-      const [code, output] = await beforeDeadline(Promise.all([probe.exited, new Response(probe.stdout).text()]),
-        plan.clusterReapMs, "Council cluster interpreter inspection exceeded its bound");
-      if (code !== 0 || output.trim() !== "true") {
-        throw new ClusterDrawIntegrityError("Council cluster interpreter ownership could not be verified");
-      }
-    } finally {
-      if (probe.exitCode === null) {
-        probe.kill("SIGKILL");
-        await beforeDeadline(probe.exited, plan.clusterReapMs, "Council cluster interpreter inspector could not be reaped");
-      }
-    }
-  };
   return {
     signal: failed.signal, headers,
     async ready(signal: AbortSignal) {
@@ -76,7 +46,7 @@ export function ownClusterDrawProcess(root: string, plan: ClusterDrawPlan, bindi
         let response: Response;
         try {
           response = await fetch(new URL(HEALTH_PATH, plan.origin), {
-            headers, redirect: "error", signal: deadline,
+            headers, redirect: "error", proxy: "", signal: deadline,
           });
         } catch (error) {
           if (!(error instanceof Error) || !("code" in error)
@@ -89,12 +59,17 @@ export function ownClusterDrawProcess(root: string, plan: ClusterDrawPlan, bindi
           throw new Error(`Council cluster refused readiness: ${ClusterRefusal.parse(data).code}`);
         }
         const health = ClusterHealth.parse(data);
-        if (health.status !== "ready" || !isDeepStrictEqual(health.recipe.encoder, binding.encoder)
-          || child.exitCode !== null || response.headers.get("cache-control") !== "no-store") {
+        if (health.status !== "ready" || health.pid !== child.pid
+          || !isDeepStrictEqual(health.recipe.encoder, binding.encoder)
+          || child.exitCode !== null || response.headers.get("cache-control") !== "no-store"
+          || (response.headers.get("content-encoding") ?? "identity") !== "identity") {
           throw new ClusterDrawIntegrityError("Council cluster readiness differs from its owned encoder");
         }
-        if (process.platform === "win32") await windowsProcess("verify", health.pid);
-        else if (health.pid !== child.pid) throw new ClusterDrawIntegrityError("Council cluster readiness belongs to a different child");
+        const native = NativeRecipe.parse(await import(pathToFileURL(join(source, "load-cluster-settings.ts")).href));
+        const expected = await native.readClusterRecipeIdentity(root, settings);
+        if (expected !== health.recipe.recipe_sha256 || child.exitCode !== null) {
+          throw new ClusterDrawIntegrityError("Council cluster readiness differs from its owned recipe");
+        }
         deadline.throwIfAborted();
         admitted = true;
         return health.recipe;
@@ -114,13 +89,10 @@ export function ownClusterDrawProcess(root: string, plan: ClusterDrawPlan, bindi
           if (pipeFailure !== undefined) throw pipeFailure;
         } catch (error) {
           if (child.exitCode === null) {
-            let cleanup: unknown;
-            try { if (process.platform === "win32") await windowsProcess("stop", plan.clusterReapMs / 1000); }
-            catch (failure) { cleanup = failure; }
-            if (child.exitCode === null) child.kill("SIGKILL");
-            try { await beforeDeadline(child.exited, plan.clusterReapMs, "Council cluster could not be reaped"); }
-            catch (failure) { cleanup = cleanup === undefined ? failure : new AggregateError([cleanup, failure]); }
-            if (cleanup !== undefined) throw new AggregateError([error, cleanup], "Council cluster cleanup failed");
+            try {
+              child.kill("SIGKILL");
+              await beforeDeadline(child.exited, plan.clusterReapMs, "Council cluster could not be reaped");
+            } catch (cleanup) { throw new AggregateError([error, cleanup], "Council cluster cleanup failed"); }
           }
           throw error;
         }

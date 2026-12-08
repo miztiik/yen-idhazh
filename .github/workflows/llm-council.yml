@@ -184,7 +184,7 @@ jobs:
             >> "$GITHUB_OUTPUT"
 
       - id: story_services
-        name: Prepare the pinned nightly text encoder
+        name: Prepare the native cluster service and pinned encoder
         if: contains(fromJSON(steps.plan.outputs.selection).judges.*.tenant, 'content-similarity-judge')
         continue-on-error: true
         uses: ./.github/actions/prepare-story-services

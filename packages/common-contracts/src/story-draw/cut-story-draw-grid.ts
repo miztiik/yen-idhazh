@@ -1,24 +1,24 @@
 /** Cut the signed range into the exact lower-grid and Assembly-floor slices. */
-import { BUCKETS, type Bucket, type DrawSlice } from "./declare-similarity-preparation";
-import { ceilInt, compareInt, decimalRatio, ratioToFloat } from "./exact-similarity-ratio";
-import { GRID_NOISE, type DrawKnobs } from "./read-similarity-preparation-settings";
+import { GRID_NOISE, type Bucket, type DrawKnobs, type DrawSlice } from "./declare-story-draw";
+import { ceilInt, decimalRatio, ratioToFloat } from "./exact-story-draw-ratio";
+import { bucketBudgets } from "./allocate-story-draw";
 
+export { allocateStoryDraw, bucketBudgets, type FeedbackGap } from "./allocate-story-draw";
 export type SliceGrid = { slices: DrawSlice[]; lowerAnchor: number; upperAnchor: number };
+export class DrawGeometryError extends Error {}
 
-export function bucketBudgets(draw: DrawKnobs): Record<Bucket, number> {
-  const weights = BUCKETS.map(bucket => BigInt(draw.bucket_weights[bucket]));
-  const whole = weights.reduce((sum, weight) => sum + weight, 0n);
-  const quotas = weights.map(weight => weight * BigInt(draw.pair_budget));
-  const takes = quotas.map(quota => Number(quota / whole));
-  const spare = draw.pair_budget - takes.reduce((sum, take) => sum + take, 0);
-  const byRemainder = BUCKETS.map((_, index) => index).sort((a, b) =>
-    compareInt(quotas[b]! % whole, quotas[a]! % whole) || compareInt(weights[b]!, weights[a]!) || a - b);
-  for (const index of byRemainder.slice(0, spare)) takes[index] = takes[index]! + 1;
-  return Object.fromEntries(BUCKETS.map((bucket, index) => [bucket, takes[index]!])) as Record<Bucket, number>;
+export function bisectRight(edges: readonly number[], value: number): number {
+  let low = 0, high = edges.length;
+  while (low < high) {
+    const mid = low + Math.floor((high - low) / 2);
+    if (edges[mid]! <= value) low = mid + 1;
+    else high = mid;
+  }
+  return low;
 }
 
-export function cutSimilarityGrid(lower: number, floor: number, draw: DrawKnobs): SliceGrid {
-  if (lower >= floor) throw new Error("Similarity merge floor must be above the lower threshold");
+export function cutStoryDrawGrid(lower: number, floor: number, draw: DrawKnobs): SliceGrid {
+  if (lower >= floor) throw new DrawGeometryError("Similarity merge floor must be above the lower threshold");
   const perUnit = Math.round(1 / draw.slice_width);
   const halfTicks = Math.round(draw.thin_band_half_width / draw.slice_width);
   const [numerator, tick] = decimalRatio(floor);
@@ -28,9 +28,9 @@ export function cutSimilarityGrid(lower: number, floor: number, draw: DrawKnobs)
   const lowerStart = lowerCenter - half, lowerEnd = lowerCenter + half;
   const upperStart = upperCenter - half, upperEnd = upperCenter + half;
   if (lowerStart < -unit + tick || upperEnd > unit - tick) {
-    throw new Error("Similarity sampling bands must leave both tails at least one thin slice wide");
+    throw new DrawGeometryError("Similarity sampling bands must leave both tails at least one thin slice wide");
   }
-  if (lowerEnd > upperStart) throw new Error("Similarity sampling bands overlap");
+  if (lowerEnd > upperStart) throw new DrawGeometryError("Similarity sampling bands overlap");
   const budgets = bucketBudgets(draw);
   const slices: DrawSlice[] = [];
   const push = (bucket: Bucket, start: bigint, end: bigint) => {

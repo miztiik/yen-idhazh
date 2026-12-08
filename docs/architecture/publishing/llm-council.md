@@ -116,10 +116,10 @@ reads both orders and the known-answer pairs with the startup-pinned model and
 returns the existing verdict and instrument CSV files with measured receipts.
 The judge's local TypeScript preparation reads the published day's text and
 threshold history, not saved vectors. When a published day exists, Bun owns
-the pinned native encoder and Python cluster listener and calls the existing
-leased `POST /api/2026-12-06/draw-story-pairs` route directly. Health verifies
-the owned child and encoder identity before a draw; EOF closes the cluster
-before the encoder stops. There is no Python stdin/stdout draw bridge.
+the pinned native encoder and the [cluster listener](../cluster-stories.md),
+then calls the leased draw route directly. Health verifies the owned child and
+encoder identity before a draw; EOF closes the cluster before the encoder
+stops. Only draw setup installs these services and verifies their assets.
 The cluster API returns sampled pairs and slice evidence, never vectors.
 Headline matching
 keeps the publisher's Unicode 15.0 assignments and case folding regardless of

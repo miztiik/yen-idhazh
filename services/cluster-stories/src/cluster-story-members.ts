@@ -1,0 +1,150 @@
+/** Apply the strongest available merge and recheck only its candidate neighbors. */
+import { ClusterDeadlineError } from "./cluster-errors";
+import type { Article } from "./declare-cluster-contracts";
+import { evaluateStoryMerge, mergeStoryMembers } from "./evaluate-story-merge";
+import type { StoryMergeCluster } from "./evaluate-story-merge";
+import { compareStoryStrength } from "./order-story-members";
+import { scoreStoryPair } from "./score-story-window";
+import type { StoryPairScore, StoryScoring } from "./score-story-window";
+import { storyNorm, unitStoryVector } from "./score-story-vectors";
+
+type Merge = { score: number; leftId: number; left: Article; rightId: number; right: Article };
+const compareMerges = (left: Merge, right: Merge) => right.score - left.score
+  || compareStoryStrength(left.left, right.left)
+  || compareStoryStrength(left.right, right.right)
+  || left.leftId - right.leftId || left.rightId - right.rightId;
+
+function pushMerge(heap: Merge[], entry: Merge): void {
+  let index = heap.length;
+  heap.push(entry);
+  while (index > 0) {
+    const parent = Math.floor((index - 1) / 2);
+    if (compareMerges(entry, heap[parent]!) >= 0) break;
+    heap[index] = heap[parent]!;
+    index = parent;
+  }
+  heap[index] = entry;
+}
+
+function popMerge(heap: Merge[]): Merge {
+  const first = heap[0]!;
+  const tail = heap.pop()!;
+  if (!heap.length) return first;
+  let index = 0;
+  while (index * 2 + 1 < heap.length) {
+    let child = index * 2 + 1;
+    if (child + 1 < heap.length && compareMerges(heap[child + 1]!, heap[child]!) < 0) child++;
+    if (compareMerges(tail, heap[child]!) <= 0) break;
+    heap[index] = heap[child]!;
+    index = child;
+  }
+  heap[index] = tail;
+  return first;
+}
+
+export function checkStoryClusterDeadline(deadline: number): void {
+  if (performance.now() >= deadline) throw new ClusterDeadlineError("Story cluster work exceeded its configured deadline");
+}
+
+const pairKey = (left: string, right: string) => left < right ? `${left}\0${right}` : `${right}\0${left}`;
+
+function readTitleUnits(scoring: StoryScoring, titles: ReadonlyMap<string, readonly number[]>): Map<string, Float64Array> {
+  const units = new Map<string, Float64Array>();
+  if (!scoring.recipe.policy.use_title_vectors) return units;
+  let width: number | undefined;
+  for (const id of scoring.vectors.keys()) {
+    const raw = titles.get(id);
+    if (!raw?.length) continue;
+    const norm = storyNorm(raw);
+    if (norm <= 0) continue;
+    width ??= raw.length;
+    if (raw.length === width) units.set(id, unitStoryVector(raw, norm));
+  }
+  return units;
+}
+
+export function clusterStoryMembers(
+  scoring: StoryScoring,
+  rawTitleVectors: ReadonlyMap<string, readonly number[]>,
+  deadline: number,
+): string[][] {
+  const today = scoring.today.map(({ article }) => article.item_id);
+  const earlier = [...scoring.earlierIds].sort();
+  const ids = [...today, ...earlier];
+  const active = new Map<number, StoryMergeCluster>();
+  const adjacent = new Map<number, Set<number>>();
+  const heap: Merge[] = [];
+  const policy = scoring.recipe.policy;
+  const titleVectors = readTitleUnits(scoring, rawTitleVectors);
+  const candidateFloor = titleVectors.size ? policy.relax_member_min : policy.guard_member_min;
+  let nextId = ids.length;
+  ids.forEach((id, index) => {
+    const title = titleVectors.get(id);
+    active.set(index, {
+      members: [id], full: { sum: scoring.vectors.get(id)!.unit, norm: 1 },
+      title: title ? { sum: title, norm: 1 } : undefined,
+      hasToday: index < today.length, strongest: scoring.byId.get(id)!.article,
+    });
+    adjacent.set(index, new Set());
+  });
+
+  const todayPairs = new Map<string, StoryPairScore>();
+  const earlierPairs = new Map<string, StoryPairScore | null>();
+  function pair(left: string, right: string): StoryPairScore | null {
+    const key = pairKey(left, right);
+    if (!scoring.earlierIds.has(left) || !scoring.earlierIds.has(right)) return todayPairs.get(key) ?? null;
+    const cached = earlierPairs.get(key);
+    if (cached !== undefined) return cached;
+    const terms = scoreStoryPair(left, right, scoring);
+    earlierPairs.set(key, terms);
+    return terms;
+  }
+
+  function enqueue(leftId: number, rightId: number): void {
+    const left = active.get(leftId)!, right = active.get(rightId)!;
+    const score = evaluateStoryMerge(left, right, policy, titleVectors, pair);
+    if (score === null) return;
+    pushMerge(heap, compareStoryStrength(left.strongest, right.strongest) <= 0
+      ? { score, leftId, left: left.strongest, rightId, right: right.strongest }
+      : { score, leftId: rightId, left: right.strongest, rightId: leftId, right: left.strongest });
+  }
+
+  for (let leftId = 0; leftId < today.length; leftId++) {
+    const left = ids[leftId]!;
+    for (let rightId = leftId + 1; rightId < ids.length; rightId++) {
+      checkStoryClusterDeadline(deadline);
+      const right = ids[rightId]!;
+      const terms = scoreStoryPair(left, right, scoring);
+      if (!terms || (!terms.headline && terms.score < candidateFloor)) continue;
+      todayPairs.set(pairKey(left, right), terms);
+      adjacent.get(leftId)!.add(rightId);
+      adjacent.get(rightId)!.add(leftId);
+      enqueue(leftId, rightId);
+    }
+  }
+
+  while (heap.length) {
+    checkStoryClusterDeadline(deadline);
+    const { leftId, rightId } = popMerge(heap);
+    if (!active.has(leftId) || !active.has(rightId)) continue;
+    const mergedId = nextId++;
+    active.set(mergedId, mergeStoryMembers(active.get(leftId)!, active.get(rightId)!));
+    active.delete(leftId);
+    active.delete(rightId);
+    const neighbors = new Set([...adjacent.get(leftId)!, ...adjacent.get(rightId)!]);
+    adjacent.delete(leftId);
+    adjacent.delete(rightId);
+    neighbors.delete(leftId);
+    neighbors.delete(rightId);
+    adjacent.set(mergedId, neighbors);
+    for (const neighbor of neighbors) {
+      const links = adjacent.get(neighbor)!;
+      links.delete(leftId);
+      links.delete(rightId);
+      links.add(mergedId);
+      checkStoryClusterDeadline(deadline);
+      enqueue(mergedId, neighbor);
+    }
+  }
+  return [...active.values()].filter(cluster => cluster.hasToday).map(cluster => cluster.members);
+}

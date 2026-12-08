@@ -5,8 +5,7 @@ import sys
 from pathlib import Path
 
 from cluster_stories.group_assembled_digest import DigestClusterService
-from cluster_stories.load_settings import resolve_config
-from cluster_stories.select_encoder_preset import SETTINGS
+from cluster_stories.load_settings import CLUSTER_SETTINGS, resolve_config
 
 
 def main() -> int:
@@ -18,7 +17,9 @@ def main() -> int:
     sys.path.insert(0, str(root / "backend"))
     from utilities import digest_publish, digest_recover
 
-    service = DigestClusterService(root, resolve_config(root, SETTINGS), args.encoder_binding)
+    service = DigestClusterService(
+        root, resolve_config(root, CLUSTER_SETTINGS), args.encoder_binding,
+    )
     if args.operation == "recover":
         return digest_recover.main(arguments, story_service=service)
     prefix = ["run", "assemble"] if args.operation == "assemble" else ["assemble"]
