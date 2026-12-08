@@ -10,7 +10,7 @@
 	comparison="each source's yield against the best source's" reason="permissions and one run's census are not a model trend" snapshot="saved legacy run">
 	<p class="notes">This snapshot does not include current planner requests. For current outcomes, open <a href="{base}/console/data-explorer/">Data Explorer</a> and choose <code>feed-health-state</code>.</p>
 	{#if census === null}
-		<div data-source-health="absent"><RecordFrame panelState="missing" {width} {height} name="source-health" label="Source census" kind="rankedList">{#snippet children()}{/snippet}</RecordFrame></div>
+		<div data-source-health="absent"><RecordFrame panelState="missing" missingNote="No saved source health snapshot is available." {width} {height} name="source-health" label="Source census" kind="rankedList">{#snippet children()}{/snippet}</RecordFrame></div>
 	{:else if census.view.sources.length === 0}
 		<div data-source-health="empty"><RecordFrame panelState="quiet" {width} {height} name="source-health" label="Source census" kind="rankedList">{#snippet children()}{/snippet}</RecordFrame></div>
 	{:else}

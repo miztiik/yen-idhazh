@@ -7,7 +7,7 @@
 </script>
 <VoicesPanel id="ranking-discount" title="Saved feed ranking discounts" question="what happened"
 	comparison="discount against the former ranking limit" reason="one run's ranking setting, not a model trend" snapshot="saved legacy run">
-	{#if discount === null}<RecordFrame panelState="missing" {width} {height} name="ranking-discount" label="Ranking discounts" kind="rankedList">{#snippet children()}{/snippet}</RecordFrame>
+	{#if discount === null}<RecordFrame panelState="missing" missingNote="No saved ranking discounts are available." {width} {height} name="ranking-discount" label="Ranking discounts" kind="rankedList">{#snippet children()}{/snippet}</RecordFrame>
 	{:else if discount.snapshot.counted === 0}<RecordFrame panelState="quiet" {width} {height} name="ranking-discount" label="Ranking discounts" kind="rankedList">{#snippet children()}{/snippet}</RecordFrame>
 	{:else}
 		<p data-lede>{discount.lede}</p>

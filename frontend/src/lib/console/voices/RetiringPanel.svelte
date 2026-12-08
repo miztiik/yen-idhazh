@@ -14,13 +14,13 @@
 <VoicesPanel id="retiring" title="Saved source retirement evidence" question="what happened"
 	comparison="distance against the former retirement rule" reason="distance from the run's retirement rule, not a model trend" snapshot="saved legacy run">
 	{#if strip === null}
-		<div data-retiring="absent"><RecordFrame panelState="missing" {width} {height} name="retiring" label="Sources close to retiring" kind="rankedList">{#snippet children()}{/snippet}</RecordFrame></div>
+		<div data-retiring="absent"><RecordFrame panelState="missing" missingNote="No saved source retirement evidence is available." {width} {height} name="retiring" label="Source retirement evidence" kind="rankedList">{#snippet children()}{/snippet}</RecordFrame></div>
 	{:else if strip.rows.length + strip.hidden + strip.unjudged.length + strip.unjudgedHidden + strip.clear === 0}
-		<div data-retiring-empty><RecordFrame panelState="quiet" {width} {height} name="retiring" label="Sources close to retiring" kind="rankedList">{#snippet children()}{/snippet}</RecordFrame></div>
+		<div data-retiring-empty><RecordFrame panelState="quiet" {width} {height} name="retiring" label="Source retirement evidence" kind="rankedList">{#snippet children()}{/snippet}</RecordFrame></div>
 	{:else}
 		<p data-lede>{strip.rows.length + strip.hidden} sources were close to the former retirement threshold.</p>
 		<p class="notes" data-retiring-lead data-window-exempt="retiring">Run {strip.runId} counted this distance using a threshold of {Math.round(strip.alarmPoint * 100)}% over {strip.dwellDays} consecutive days. This record does not retire sources for the current planner.</p>
-		{#if !strip.autoRetire}<p class="notes" data-retiring-watching>Nothing retires on this reading yet - this panel is watching only.</p>{/if}
+		{#if !strip.autoRetire}<p class="notes" data-retiring-watching>This run did not retire sources based on yield.</p>{/if}
 		<p class="notes" data-retiring-clear>{strip.clear} judged sources were at or above the mark in this snapshot.</p>
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<div class="evidence" data-chart-type="rankedList" data-chart-name="source-yield" data-retiring="table" data-retiring-dwell={strip.dwellDays} data-retiring-auto={strip.autoRetire ? 'yes' : 'no'}
@@ -31,13 +31,13 @@
 				: "Every source's days, one square a day. Arrow keys read a square, Escape returns to the first source's newest day."}
 			use:markReadout={{ count: drawing.records.length, walk: Math.max(1, strip.dates.length), selected, hover: { name: 'source-yield', readout: drawing.records }, onSelect: (index) => selected = index }}>
 			{#if strip.rows.length === 0 && strip.unjudged.length === 0}
-				<p class="notes" data-retiring-empty>{#if strip.clear > 0}No source is close to retiring itself.{:else}The census arrived successfully, but no source has a yield to judge. This is not a missing census.{/if}</p>
+				<p class="notes" data-retiring-empty>{#if strip.clear > 0}No source was close to the former threshold.{:else}The saved census records no yield to judge.{/if}</p>
 			{/if}
 			<ol class="source-rows" data-retiring-rows>
 				{#each strip.rows as row (row.sourceId)}
 					<li data-retiring-row={row.sourceId} data-retiring-days-under={row.daysUnder} data-retiring-on={row.retiresOn} data-retiring-track={row.marks.track}>
-						<p>{row.title} <small data-source-note-id>{row.sourceId}</small> {#if row.retired}<span data-retiring-chip>retired</span>{:else if row.daysLeft !== null}<span data-retiring-chip>retires in {row.daysLeft} {row.daysLeft === 1 ? 'day' : 'days'}</span>{/if}</p>
-						<div data-retiring-cell="bar"><TargetBar marks={row.marks} label="Published out of offered" valueText={row.share === null ? 'no decisions' : `${Math.round(row.share * 100)}%`} targetText="retires under {Math.round(strip.alarmPoint * 100)}%" emptyNote="This source has decided nothing yet." tone="health"/></div>
+						<p>{row.title} <small data-source-note-id>{row.sourceId}</small> {#if row.retired}<span data-retiring-chip>retired in this record</span>{:else if row.daysLeft !== null}<span data-retiring-chip>{row.daysLeft} {row.daysLeft === 1 ? 'day' : 'days'} short of the former rule</span>{/if}</p>
+						<div data-retiring-cell="bar"><TargetBar marks={row.marks} label="Published out of offered" valueText={row.share === null ? 'no decisions' : `${Math.round(row.share * 100)}%`} targetText="former threshold: {Math.round(strip.alarmPoint * 100)}%" emptyNote="This snapshot records no decisions for this source." tone="health"/></div>
 						{#if row.squares.length}
 							<div class="squares" data-retiring-strip={row.sourceId} style="grid-template-columns: repeat({strip.dates.length}, {drawing.cell.cell}px); gap: {drawing.cell.gap}px">
 								{#each row.squares as square (square.date)}
