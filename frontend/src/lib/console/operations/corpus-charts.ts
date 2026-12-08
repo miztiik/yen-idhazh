@@ -3,6 +3,7 @@
 import { factsOf, type FactInput, type ReadoutFacts } from '../../charts/readout';
 import type { Row } from '../../data/slice-shapes';
 import { clockUtc, dayMonth, longDate } from '../../format';
+import { projectRunDaySeries, type RunDayGrain, type RunDaySeries } from '../project-run-day-series';
 import {
 	corpusBucketOf,
 	corpusCount,
@@ -14,7 +15,6 @@ import {
 	type CorpusStatus
 } from './corpus-run-rows';
 
-export type CorpusGrain = 'run' | 'day';
 export type CorpusPlotKind = 'cadence' | 'stored' | 'replaced' | 'yield';
 
 export interface YieldParts {
@@ -45,7 +45,7 @@ export const CORPUS_YIELD_SERIES: readonly YieldSeriesDef[] = [
 ] as const;
 
 export interface CorpusPlotItem {
-	readonly kind: CorpusGrain;
+	readonly kind: RunDayGrain;
 	readonly key: string;
 	readonly day: string;
 	readonly indexInDay: number;
@@ -78,14 +78,9 @@ export interface CorpusSelection {
 	readonly item: CorpusPlotItem | null;
 }
 
-export interface CorpusView {
+export interface CorpusView extends RunDaySeries<Row, CorpusPlotItem> {
 	readonly days: readonly string[];
-	readonly byDay: ReadonlyMap<string, readonly Row[]>;
 	readonly unavailable: ReadonlySet<string>;
-	readonly runsInWindow: readonly Row[];
-	readonly items: readonly CorpusPlotItem[];
-	readonly effectiveGrain: CorpusGrain;
-	readonly autoCollapsed: boolean;
 	readonly totals: Readonly<Record<CorpusBucket | 'total', number>>;
 	readonly hasInvalid: boolean;
 	readonly hasZeroObs: boolean;
@@ -193,56 +188,38 @@ function combineDay(day: string, list: readonly Row[]): CorpusPlotItem {
 	};
 }
 
-/** Derive every chart's aligned UTC items and totals in one pass. */
+/** Derive aligned UTC items and totals for the harvest charts. */
 export function deriveCorpusView(input: {
 	runs: readonly Row[];
 	calendar: readonly string[];
 	unavailableDays: readonly string[];
-	requestedGrain: CorpusGrain;
+	requestedGrain: RunDayGrain;
 	plotWidth: number;
 	minBarSlotPx: number;
 }): CorpusView {
 	const { runs, calendar, unavailableDays, requestedGrain, plotWidth, minBarSlotPx } = input;
-	const start = calendar[0] ?? '';
-	const end = calendar.at(-1) ?? '';
 	const unavailable = new Set(unavailableDays);
-	const runsInWindow = runs.filter((row) => {
-		const date = String(row.date);
-		return date >= start && date <= end;
+	const series = projectRunDaySeries({
+		runs,
+		calendar,
+		utcDayOf: (run) => String(run.date),
+		requestedGrain,
+		plotWidth,
+		daySlotGutterPx: 4,
+		minBarSlotPx,
+		collapseAtDays: 30,
+		projectRun: asItem,
+		summarizeDay: combineDay
 	});
-	const byDay = new Map<string, Row[]>(calendar.map((day) => [day, []]));
-	for (const run of runsInWindow) {
-		byDay.get(String(run.date))?.push(run);
-	}
-	const maxRunsPerDay = Math.max(1, ...[...byDay.values()].map((list) => list.length));
-	const slotWidth = calendar.length > 0 ? Math.max(1, plotWidth) / calendar.length : plotWidth;
-	const autoCollapsed = calendar.length >= 30 || (slotWidth - 4) / maxRunsPerDay < minBarSlotPx;
-	const effectiveGrain: CorpusGrain = autoCollapsed ? 'day' : requestedGrain;
-
-	const items: CorpusPlotItem[] = [];
-	if (effectiveGrain === 'run') {
-		for (const day of calendar) {
-			const list = byDay.get(day) ?? [];
-			list.forEach((run, index) => items.push(asItem(run, day, index, list.length)));
-		}
-	} else {
-		for (const day of calendar) {
-			const list = byDay.get(day) ?? [];
-			if (list.length > 0) items.push(combineDay(day, list));
-		}
-	}
+	const { runsInWindow, items } = series;
 
 	const totals = { total: runsInWindow.length, updated: 0, unchanged: 0, contended: 0, failed: 0 };
 	for (const run of runsInWindow) totals[corpusBucketOf(String(run.status) as CorpusStatus)] += 1;
 
 	return {
+		...series,
 		days: calendar,
-		byDay,
 		unavailable,
-		runsInWindow,
-		items,
-		effectiveGrain,
-		autoCollapsed,
 		totals,
 		hasInvalid: items.some((item) => (item.parts?.invalid ?? 0) > 0),
 		hasZeroObs: items.some((item) => item.parts === null),
