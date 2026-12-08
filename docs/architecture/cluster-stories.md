@@ -27,6 +27,14 @@ disable redirects and cache nothing. Typed CloudEvents carry only counts,
 timings, refusal codes and trace relationships, never text, vectors, input
 identities or leases. Encoder requests inherit the cluster operation's trace.
 
+Council's Bun caller uses the existing native encoder task callback to own
+the Python cluster child directly. It admits the child's leased health
+identity, then posts request data to the existing dated draw route; no draw
+text crosses a process command line, URL or stdin/stdout bridge. The cluster's
+stdin remains only a parent-lifetime pipe. Closing it and verifying child exit
+precedes encoder shutdown. A failed operation or failed forced cleanup stays
+an error. Digest and recovery retain their existing Python caller.
+
 Requests contain a finite article window and one trusted UTC cutoff.
 Item and potential-pair limits are checked before encoding. Text, encoder
 batch, response, request, startup, shutdown and candidate-state limits are
@@ -108,6 +116,11 @@ The API and nightly draw share the membership scorer so their pair rules
 do not drift. The encoder runs in a separate owned process so Assembly
 does not load the inference stack, and the browser receives neither service
 nor clustering vectors.
+Council reuses the native task helpers and their existing runtime dependencies
+instead of wrapping the HTTP service in a second Python request protocol.
+This changes transport ownership, not the recipe hash, scoring or draw files.
+Process identity probes run asynchronously within the configured force-exit
+bound so lifecycle and cancellation handlers can run during ownership checks.
 
 ## See also
 

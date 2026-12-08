@@ -114,8 +114,14 @@ scoring error cannot produce a successful manifest or cause a retry.
 Content Similarity's worker scores only the named prepared draw. It
 reads both orders and the known-answer pairs with the startup-pinned model and
 returns the existing verdict and instrument CSV files with measured receipts.
-The judge's local TypeScript preparation uses the saved day's vectors and
-threshold history; it does not call an encoder or a model. Headline matching
+The judge's local TypeScript preparation reads the published day's text and
+threshold history, not saved vectors. When a published day exists, Bun owns
+the pinned native encoder and Python cluster listener and calls the existing
+leased `POST /api/2026-12-06/draw-story-pairs` route directly. Health verifies
+the owned child and encoder identity before a draw; EOF closes the cluster
+before the encoder stops. There is no Python stdin/stdout draw bridge.
+The cluster API returns sampled pairs and slice evidence, never vectors.
+Headline matching
 keeps the publisher's Unicode 15.0 assignments and case folding regardless of
 the runner's Unicode version label. The similarity judge's TypeScript
 settlement calculates the thresholds from the same named evidence. Guardrails keeps its existing

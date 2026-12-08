@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "description": "Serve bounded local text vectors. Transformers.js and ONNX Runtime provide FP32 CPU inference without Python or published-site dependencies.",
+  "exports": {
+    "./task": "./src/run-text-encoder-task.ts",
+    "./contracts": "./src/declare-encoder-contracts.ts"
+  },
   "scripts": {
     "check": "tsc --noEmit",
     "test": "bun test test/encoder-contracts.test.ts",

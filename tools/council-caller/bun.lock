@@ -28,7 +28,7 @@
   "packages": {
     "@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
 
-    "@idhazh/content-similarity-judge": ["@idhazh/content-similarity-judge@file:../../services/content-similarity-judge", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer", "@idhazh/model-guardrails": "file:../model-guardrails", "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis", "csv-parse": "^6.1.0", "csv-stringify": "^6.6.0", "hono": "^4.10.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
+    "@idhazh/content-similarity-judge": ["@idhazh/content-similarity-judge@file:../../services/content-similarity-judge", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer", "@idhazh/model-guardrails": "file:../model-guardrails", "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis", "@idhazh/text-encoder": "file:../text-encoder", "csv-parse": "^6.1.0", "csv-stringify": "^6.6.0", "hono": "^4.10.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
 
     "@idhazh/data-delivery-api": ["@idhazh/data-delivery-api@file:../../services/data-delivery", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/data-delivery": "file:../../packages/data-delivery", "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis", "hono": "^4.10.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
 
@@ -85,6 +85,8 @@
     "@idhazh/content-similarity-judge/@idhazh/model-guardrails": ["@idhazh/model-guardrails@file:..\\..\\services\\model-guardrails", {}],
 
     "@idhazh/content-similarity-judge/@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@file:..\\..\\services\\serve-pipeline-apis", {}],
+
+    "@idhazh/content-similarity-judge/@idhazh/text-encoder": ["@idhazh/text-encoder@file:../../services/text-encoder", {}],
 
     "@idhazh/data-delivery-api/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", {}],
 

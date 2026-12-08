@@ -16,13 +16,15 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "bun test --timeout 30000 test"
+    "test": "bun test --timeout 30000 --path-ignore-patterns '**/owned-cluster-draw.test.ts' test",
+    "test:owned": "bun test --timeout 300000 test/owned-cluster-draw.test.ts"
   },
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
     "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
     "@idhazh/model-guardrails": "file:../model-guardrails",
     "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
+    "@idhazh/text-encoder": "file:../text-encoder",
     "csv-parse": "^6.1.0",
     "csv-stringify": "^6.6.0",
     "hono": "^4.10.0",

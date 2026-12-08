@@ -1,4 +1,4 @@
-/** Validate the private process exchange for the existing cluster draw contract. */
+/** Validate the existing cluster HTTP draw and its admitted recipe. */
 import { Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { BucketSchema, DrawAttemptSchema, DrawSamplingSchema, DrawSliceSchema, Score, ScorePoolHistogram, UtcDay } from "./declare-similarity-preparation";
@@ -44,7 +44,7 @@ export const ClusterDrawRecipe = z.strictObject({
 });
 export type ClusterDrawRecipe = z.infer<typeof ClusterDrawRecipe>;
 
-const ClusterDrawResult = z.strictObject({
+export const ClusterDrawResult = z.strictObject({
   version: z.literal("2026-12-06"), recipe: RecipeIdentity, histogram: ScorePoolHistogram, sampling: DrawSamplingSchema,
   pairs: z.array(z.strictObject({
     left: ItemId, right: ItemId, cosine: Score, score: Score, headline: z.boolean(), bucket: BucketSchema,
@@ -58,10 +58,19 @@ const ClusterDrawResult = z.strictObject({
   })),
 });
 export type ClusterDrawResult = z.infer<typeof ClusterDrawResult>;
-export const ClusterDrawReply = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("draw"), result: ClusterDrawResult }),
-  z.strictObject({ kind: z.literal("refused"), code: z.enum(["INVALID_DRAW_REQUEST", "DRAW_FAILED", "REPLY_TOO_LARGE"]) }),
-]);
+// Dated paths and refusal codes identify the existing Python wire protocol.
+export const DRAW_PATH = "/api/2026-12-06/draw-story-pairs";
+export const HEALTH_PATH = "/api/2026-12-06/get-cluster-stories-health";
+export const LEASE_HEADER = "x-cluster-stories-lease";
+export const ClusterHealth = z.strictObject({
+  version: z.literal("2026-12-06"), status: z.enum(["ready", "failed"]), pid: Positive, recipe: RecipeIdentity,
+});
+export const ClusterRefusal = z.strictObject({
+  version: z.literal("2026-12-06"), status: z.literal("refused"),
+  code: z.enum(["HOST_FORBIDDEN", "ORIGIN_FORBIDDEN", "LEASE_FORBIDDEN", "INVALID_REQUEST", "BODY_TOO_LARGE",
+    "UNSUPPORTED_MEDIA", "INPUT_TIMEOUT", "NOT_FOUND", "METHOD_NOT_ALLOWED", "BUSY", "ENCODER_FAILED",
+    "RESPONSE_TOO_LARGE", "WORK_LIMIT"]),
+});
 
 export type ClusterDraw = {
   recipe: ClusterDrawRecipe;

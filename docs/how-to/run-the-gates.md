@@ -888,6 +888,10 @@ bun run services/text-encoder/src/run-text-encoder-task.ts -- -- \
 With the [Council runtime](../../.github/actions/council-runtime/action.yml)
 installed, `bun run --cwd tools/council-caller test:owned` also takes a small
 native draw through preparation and replay of saved judge responses.
+`bun run --cwd services/content-similarity-judge test:owned` checks the real
+leased draw route, input refusal, foreign-listener rejection and verified
+cluster-before-encoder cleanup. Both use the same prepared native artifacts;
+ordinary similarity tests do not start a model.
 
 These are transport, native execution and receipt checks. They do not dispatch
 publication or compare model quality.
