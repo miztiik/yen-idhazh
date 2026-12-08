@@ -182,6 +182,8 @@ test('THE ORACLE: only the panel that is waiting for rows changes size', async (
 	expect(Object.keys(first).length, 'the page drew no panels at all').toBeGreaterThan(3);
 
 	await settled(page);
+	await page.locator('#where-the-time-went').scrollIntoViewIfNeeded();
+	await settled(page);
 	// A frame after the rows land, so layout has run.
 	await page.screenshot();
 	const after = await panelBoxes(page);

@@ -42,7 +42,11 @@ function needsRetry(answer: Answer): boolean {
 	return answer !== 'pending' && (answer.state === 'unreachable' || ('coverage' in answer && partialCoverage(answer.coverage)));
 }
 
-export function useOperationReads(request: CompactWriteRequest) {
+export interface OperationReadOptions extends Omit<CompactWriteRequest, 'days'> {
+	days: () => number;
+}
+
+export function useOperationReads(request: OperationReadOptions) {
 	let pages = $state.raw(pending);
 	let liveTelemetry = $state.raw(pending);
 	let council = $state.raw(pending);
@@ -52,6 +56,12 @@ export function useOperationReads(request: CompactWriteRequest) {
 	let packs = $state.raw<Partial<Record<Period, PackReading>>>({});
 	let retryingPacks = $state(false);
 	let mounted = $state(false);
+	let reportLoadedDays: number | null = null;
+	let packLoadedDays: number | null = null;
+	let lastReportGen = -1;
+	let lastPackGen = -1;
+	let packTicket = 0;
+	const reportTickets = new Map<string, number>();
 	const telemetryGeneration = useTelemetryGeneration();
 	const packedGeneration = useTelemetryGeneration(false);
 	const tracks: PackTracks = $derived(Object.fromEntries(COMPACT_PERIODS.flatMap((period) => {
@@ -66,13 +76,16 @@ export function useOperationReads(request: CompactWriteRequest) {
 	]);
 	const busy = $derived(answers.includes('pending'));
 
-	function readReport(query: ReportQuery, publish: (next: OperationReading) => void) {
+	function readReport(query: ReportQuery, days: number, publish: (next: OperationReading) => void) {
 		const session = readSession(query.ledger);
+		const ticket = (reportTickets.get(query.name) ?? 0) + 1;
+		reportTickets.set(query.name, ticket);
+		const current = () => mounted && session === readSession(query.ledger) && reportTickets.get(query.name) === ticket;
 		publish(pending);
 		async function read(): Promise<OperationReading | null> {
 			const reach = await routeReach([query.ledger]);
-			if (!mounted || session !== readSession(query.ledger)) return null;
-			const requestRange = rangeFor(query, request.days, reach, request.presets);
+			if (!current()) return null;
+			const requestRange = rangeFor(query, days, reach, request.presets);
 			if ('from' in requestRange) {
 				const held = heldSlice(query, requestRange);
 				return { range: requestRange, answer: held ?? await reportReaders[query.name](requestRange) };
@@ -80,33 +93,46 @@ export function useOperationReads(request: CompactWriteRequest) {
 			return { range: null, answer: requestRange };
 		}
 		void read().then((reading) => {
-			if (reading !== null && mounted && session === readSession(query.ledger)) publish(reading);
+			if (reading !== null && current()) publish(reading);
 		}, (error: unknown) => {
-			if (!mounted || session !== readSession(query.ledger)) return;
+			if (!current()) return;
 			console.warn(`[operations] The ${query.ledger} record could not be read.`, error);
 			publish({ range: null, answer: { state: 'unreachable' } });
 		});
 	}
 
-	function readPacks(periods: readonly Period[], retry = false) {
+	function readPacks(periods: readonly Period[], days: number, retry = false, preserveOther = false) {
 		if (periods.length === 0 || (retry && retryingPacks)) return;
 		const session = readSession();
+		const ticket = ++packTicket;
+		const current = () => mounted && session === readSession() && packTicket === ticket;
 		retryingPacks = retry;
-		if (!retry) packs = {};
-		const work = Promise.resolve().then(() => mounted && session === readSession() ? compactWrites(request) : null);
+		if (!retry) {
+			if (preserveOther) {
+				const kept = { ...packs };
+				for (const period of periods) delete kept[period];
+				packs = kept;
+			} else {
+				packs = {};
+			}
+		}
+		const packRequest: CompactWriteRequest = {
+			days, presets: request.presets, maxFiles: request.maxFiles, maxBytes: request.maxBytes
+		};
+		const work = Promise.resolve().then(() => current() ? compactWrites(packRequest) : null);
 		const settled = COMPACT_PERIODS.map((period) =>
 			work.then((all) => all?.[period]).then((track) => {
-				if (track !== undefined && mounted && session === readSession() && periods.includes(period)) {
+				if (track !== undefined && current() && periods.includes(period)) {
 					packs = { ...packs, [period]: { state: 'ok', track } };
 				}
 			}, (error: unknown) => {
-				if (!mounted || session !== readSession() || !periods.includes(period)) return;
+				if (!current() || !periods.includes(period)) return;
 				console.warn(`[operations] ${period} pack evidence could not be read.`, error);
 				packs = { ...packs, [period]: {
 					state: 'unreachable',
 					track: {
 						period, candidates: 0, writes: [], undated: 0, notPacked: [],
-						spans: [], days: request.days, omitted: false,
+						spans: [], days, omitted: false,
 						...packs[period]?.track,
 						issues: [{ message: `The ${period} packs could not be read.`, retryable: true }]
 					}
@@ -114,15 +140,15 @@ export function useOperationReads(request: CompactWriteRequest) {
 			})
 		);
 		if (retry) void Promise.all(settled).then(() => {
-			if (mounted && session === readSession()) retryingPacks = false;
+			if (current()) retryingPacks = false;
 		});
 	}
 
-	const readPages = () => readReport(pagesPublicationsQuery, (next) => { pages = next; });
-	const readLiveTelemetry = () => readReport(liveTelemetryRunsQuery, (next) => { liveTelemetry = next; });
-	const readCouncil = () => readReport(councilRunsQuery, (next) => { council = next; });
-	const readGardener = () => readReport(gardenerWakeQuery, (next) => { gardener = next; });
-	const readCorpus = () => readReport(harvestCorpusRunsQuery, (next) => {
+	const readPages = (days: number) => readReport(pagesPublicationsQuery, days, (next) => { pages = next; });
+	const readLiveTelemetry = (days: number) => readReport(liveTelemetryRunsQuery, days, (next) => { liveTelemetry = next; });
+	const readCouncil = (days: number) => readReport(councilRunsQuery, days, (next) => { council = next; });
+	const readGardener = (days: number) => readReport(gardenerWakeQuery, days, (next) => { gardener = next; });
+	const readCorpus = (days: number) => readReport(harvestCorpusRunsQuery, days, (next) => {
 		corpus = next;
 		if (next.answer !== 'pending' && next.answer.state === 'ok' && 'rows' in next.answer) {
 			const held = needsRetry(next.answer) && corpusConfirmed.answer !== 'pending' &&
@@ -138,19 +164,31 @@ export function useOperationReads(request: CompactWriteRequest) {
 		return () => { mounted = false; };
 	});
 	$effect(() => {
-		telemetryGeneration();
+		const gen = telemetryGeneration();
+		const activeDays = request.days();
 		if (!mounted) return;
+		const refreshed = gen !== lastReportGen;
+		if (!refreshed && reportLoadedDays !== null && activeDays <= reportLoadedDays) return;
+		lastReportGen = gen;
+		reportLoadedDays = activeDays;
 		untrack(() => {
-			readPages();
-			readLiveTelemetry();
-			readCouncil();
-			readGardener();
-			readCorpus();
+			readPages(activeDays);
+			readLiveTelemetry(activeDays);
+			readCouncil(activeDays);
+			readGardener(activeDays);
+			readCorpus(activeDays);
 		});
 	});
 	$effect(() => {
-		packedGeneration();
-		if (mounted) untrack(() => readPacks(COMPACT_PERIODS));
+		const gen = packedGeneration();
+		const activeDays = request.days();
+		if (!mounted) return;
+		const refreshed = gen !== lastPackGen;
+		if (!refreshed && packLoadedDays !== null && activeDays <= packLoadedDays) return;
+		const widening = !refreshed && packLoadedDays !== null;
+		lastPackGen = gen;
+		packLoadedDays = activeDays;
+		untrack(() => readPacks(widening ? ['daily'] : COMPACT_PERIODS, activeDays, false, widening));
 	});
 
 	return {
@@ -165,30 +203,32 @@ export function useOperationReads(request: CompactWriteRequest) {
 		get busy() { return busy; },
 		get retryingPacks() { return retryingPacks; },
 		retryPacks() {
-			readPacks(COMPACT_PERIODS.filter((period) => tracks[period]?.issues.some((issue) => issue.retryable)), true);
+			const days = packLoadedDays ?? request.days();
+			readPacks(COMPACT_PERIODS.filter((period) => tracks[period]?.issues.some((issue) => issue.retryable)), days, true);
 		},
 		retry() {
+			const days = reportLoadedDays ?? request.days();
 			if (needsRetry(pages.answer)) {
 				retryAsks([pagesPublicationsQuery]);
-				readPages();
+				readPages(days);
 			}
 			if (needsRetry(liveTelemetry.answer)) {
 				retryAsks([liveTelemetryRunsQuery]);
-				readLiveTelemetry();
+				readLiveTelemetry(days);
 			}
 			if (needsRetry(council.answer)) {
 				retryAsks([councilRunsQuery]);
-				readCouncil();
+				readCouncil(days);
 			}
 			if (needsRetry(gardener.answer)) {
 				retryAsks([gardenerWakeQuery]);
-				readGardener();
+				readGardener(days);
 			}
 			if (needsRetry(corpus.answer)) {
 				retryAsks([harvestCorpusRunsQuery]);
-				readCorpus();
+				readCorpus(days);
 			}
-			readPacks(COMPACT_PERIODS.filter((period) => packs[period]?.state === 'unreachable'), true);
+			readPacks(COMPACT_PERIODS.filter((period) => packs[period]?.state === 'unreachable'), packLoadedDays ?? request.days(), true);
 		}
 	};
 }

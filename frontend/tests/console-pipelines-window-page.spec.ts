@@ -45,6 +45,7 @@ for (const one of cases) {
 		await servePipelines(page, roots.get(one.state)!);
 		await page.goto(routeHref('pipelines'));
 		await hydrated(page);
+		await page.locator('#where-the-time-went').scrollIntoViewIfNeeded();
 		await setWindow(page, 90);
 		await settled(page);
 		await expect(page.locator('[data-source-kind="staged"]').filter({ hasText: '18 Mar 2030 - 15 Jun 2030 UTC' })).toHaveCount(1);
@@ -99,6 +100,7 @@ test('the timing key follows the painted marks, not the unplotted call details',
 	await setWindow(page, 7);
 	await settled(page);
 	const section = page.locator('[data-windowed="item-time-split"]');
+	await section.scrollIntoViewIfNeeded();
 	const plot = section.locator('[data-chart-name="item-time-split"]');
 	const readout = section.locator('[data-readout="item-time-split"]');
 	await expect(readout.locator('[data-readout-row="Work"]')).toContainText('0.77 s');
@@ -215,6 +217,7 @@ test('a rule stated over 14 days prints no median in a 7-day window', async ({ p
 	await page.goto(routeHref('pipelines'));
 	await hydrated(page);
 	const section = page.locator('[data-windowed="chart-drawing"]');
+	await section.scrollIntoViewIfNeeded();
 	await setWindow(page, 14);
 	await expect(section.locator('[data-window-too-narrow="chart-drawing"]')).toHaveCount(0);
 	await setWindow(page, 7);
@@ -236,6 +239,7 @@ test('denied local and session storage cannot stop native loads or window change
 	await settled(page);
 	await setWindow(page, 7);
 	await settled(page);
+	await page.locator('#where-the-time-went').scrollIntoViewIfNeeded();
 	await expect(page.locator('[data-duration-cohort]')).toContainText('7 of 21 recorded item clocks');
 	await expect(page.locator('[data-console-panel="What one more article costs"]')).toBeVisible();
 	expect(errors).toEqual([]);
@@ -275,6 +279,7 @@ test('lagging native endpoints do not move private published-day evidence', asyn
 	await expect(native.filter({ hasText: `${shortDate(nativeWeek.start)} - ${shortDate(nativeThrough)} UTC` })).toHaveCount(1);
 	await expect(published).toHaveAttribute('data-range-to', publishedDay);
 	await expect(page.locator('[data-windowed="item-time-split"] [data-coverage-exception]')).toHaveCount(0);
+	await page.locator('#where-the-time-went').scrollIntoViewIfNeeded();
 	const writeCoverage = page.locator('[data-console-panel-id="write-cost"] [data-coverage-exception]');
 	await expect(writeCoverage).toHaveCount(1);
 	await expect(writeCoverage).toContainText('Older records only:');

@@ -3,7 +3,8 @@
 	import { useTelemetryGeneration, useWindowChoice } from '$lib/console/window-slot';
 	import { buildRecordNotes, datedSourceNotes, panelSourceNotes } from '$lib/console/source-notes';
 	import { consoleKnobs, routeConsole, routeKnobs } from '$lib/console/route-console';
-	import { routeReach, sliceOnce, retryAsks, type PanelQuery, type Range, type RouteReach } from '$lib/console/queries/window';
+	import { routeReach, retryAsks, type PanelQuery, type Range, type RouteReach } from '$lib/console/queries/window';
+	import { coalesceLedgerQueries, type CoalescedAsk } from '$lib/console/coalesce-ledger-queries';
 	import { pipelinesRecord } from '$lib/console/pipelines/record-window';
 	import { recordWindowBounds } from '$lib/console/waiting';
 	import { rangeBounds } from '$lib/console/window-coverage';
@@ -49,33 +50,36 @@
 	const timing = routeKnobs('pipelines', ['write_cost_min_samples']);
 	const ranking = routeKnobs('machine', ['slowest_articles_rows']);
 	const asks: readonly PanelQuery[] = PIPELINES_QUERY_GROUPS.flatMap((group) => [...group.queries]);
-	const readers: Record<string, (range: Range) => Promise<SliceResult>> = {
-		[queries.failureMixQuery.name]: (range) => sliceOnce(queries.failureMixQuery, range),
-		[queries.failedRuleQuery.name]: (range) => sliceOnce(queries.failedRuleQuery, range),
-		[queries.itemTimeSplitQuery.name]: (range) => sliceOnce(queries.itemTimeSplitQuery, range),
-		[queries.stageTimingsQuery.name]: (range) => sliceOnce(queries.stageTimingsQuery, range),
-		[queries.writeCostQuery.name]: (range) => sliceOnce(queries.writeCostQuery, range),
-		[queries.tailTrendQuery.name]: (range) => sliceOnce(queries.tailTrendQuery, range),
-		[queueWaitQuery.name]: (range) => sliceOnce(queueWaitQuery, range),
-		[queries.runTimelineQuery.name]: (range) => sliceOnce(queries.runTimelineQuery, range),
-		[queries.shardRateQuery.name]: (range) => sliceOnce(queries.shardRateQuery, range),
-		[queries.slowestArticlesQuery.name]: (range) => sliceOnce(queries.slowestArticlesQuery, range),
-		[queries.articleAgeQuery.name]: (range) => sliceOnce(queries.articleAgeQuery, range)
-	};
+	const deferredGroupId = configured.panel_groups[1]?.id ?? '';
+	const deferredQueryNames = new Set<string>([
+		queries.runTimelineQuery.name,
+		queries.slowestArticlesQuery.name,
+		queries.writeCostQuery.name
+	]);
 	type Answer = SliceResult | LedgerReach | 'pending';
 	const choice = useWindowChoice();
 	const telemetryGeneration = useTelemetryGeneration();
 	const windowDays = $derived(choice.days);
 	let mounted = $state(false);
+	let visibleGroups = $state.raw<ReadonlySet<string>>(new Set([configured.panel_groups[0].id]));
 	let reaches = $state.raw<Record<string, RouteReach>>({});
 	const reach = $derived(reaches.native ?? null);
 	let answers = $state.raw<Record<string, Answer>>(Object.fromEntries(asks.map((query) => [query.name, 'pending'])));
 	let ranges = $state.raw<Record<string, Range>>({});
-	let revision = 0;
-	const allAnswers = $derived(asks.map((query) => answers[query.name]));
+	let epoch = 0;
+	let ticketSeq = 0;
+	const queryTicket = new Map<string, number>();
+	const startedInEpoch = new Set<string>();
+	const deferredGroupVisible = $derived(visibleGroups.has(deferredGroupId));
+	const activeAsks = $derived(deferredGroupVisible ? asks : asks.filter((query) => !deferredQueryNames.has(query.name)));
+	const allAnswers = $derived(activeAsks.map((query) => answers[query.name]));
 	const routeAnswers = $derived(allAnswers.map((answer) => partial(answer) ? { state: 'unreachable' as const } : answer));
 	const busy = $derived(allAnswers.some((answer) => answer === 'pending'));
-	const nativeBusy = $derived(PIPELINES_QUERY_GROUPS[0].queries.some((query) => answers[query.name] === 'pending'));
+	const nativeBusy = $derived(
+		PIPELINES_QUERY_GROUPS[0].queries
+			.filter((query) => deferredGroupVisible || !deferredQueryNames.has(query.name))
+			.some((query) => answers[query.name] === 'pending')
+	);
 	const recordReady = $derived(mounted && reach?.through !== null && reach?.through !== undefined && !nativeBusy);
 	const publishedWindow = $derived(windowFromDates(data.charts.filter((day) => Object.hasOwn(data.publishedItems, day.date)).map((day) => day.date), windowDays));
 	const viewport = $derived(publishedWindow ?? windowOfDays(data.windowDay, windowDays, 'right'));
@@ -91,52 +95,122 @@
 	const sourceNotes = $derived([
 		...datedSourceNotes('build', 'Published-day records', Object.keys(data.publishedItems), viewport),
 		...buildRecordNotes('Visual attempts', data.visualAttempts.read, attemptWindow ?? viewport),
-		...asks.flatMap((query) => panelSourceNotes(query.ledger, answers[query.name], ranges[query.name]))
+		...activeAsks.flatMap((query) => panelSourceNotes(query.ledger, answers[query.name], ranges[query.name]))
 	]);
 
-	async function ask(selected: readonly PanelQuery[], retryWindow = false, days = windowDays) {
-		if (selected.length === 0) return;
-		const ticket = ++revision;
-		const session = readSession();
-		const current = () => ticket === revision && session === readSession();
-		answers = { ...answers, ...Object.fromEntries(selected.map((query) => [query.name, 'pending'])) };
-		if (!retryWindow) reaches = {};
-		ranges = Object.fromEntries(Object.entries(ranges).filter(([name]) => !selected.some((query) => query.name === name)));
-		async function read(query: PanelQuery, nextReach: RouteReach) {
-			const range = pipelinesRange(query, days, nextReach, knobs.window_presets);
-			const answer = 'from' in range ? await readers[query.name](range) : range;
-			if (current()) {
-				if ('from' in range) ranges = { ...ranges, [query.name]: range };
-				answers = { ...answers, [query.name]: answer };
-			}
+	function revealGroup(id: string) {
+		if (visibleGroups.has(id)) return;
+		visibleGroups = new Set([...visibleGroups, id]);
+	}
+
+	async function ask(selected: readonly PanelQuery[], incremental = false, days = windowDays) {
+		if (!incremental) {
+			epoch += 1;
+			startedInEpoch.clear();
+			reaches = {};
+			ranges = {};
+			answers = Object.fromEntries(asks.map((query) => [query.name, 'pending']));
 		}
-		await Promise.all(PIPELINES_QUERY_GROUPS.map(async (group) => {
-			const names = new Set<string>(group.queries.map((query) => query.name));
-			const chosen = selected.filter((query) => names.has(query.name));
-			if (chosen.length === 0) return;
-			const previous = retryWindow ? reaches[group.id] ?? null : null;
-			const refreshed = await routeReach(group.ledgers);
-			if (!current()) return;
-			const nextReach = pipelinesReach(group.id, refreshed, previous);
-			reaches = { ...reaches, [group.id]: nextReach };
-			await Promise.all(chosen.map((query) => read(query, nextReach)));
-		}));
+		if (selected.length === 0) return;
+		const runEpoch = epoch;
+		const session = readSession();
+		const tickets = new Map<string, number>();
+		for (const query of selected) {
+			startedInEpoch.add(query.name);
+			ticketSeq += 1;
+			tickets.set(query.name, ticketSeq);
+			queryTicket.set(query.name, ticketSeq);
+		}
+		const stillEpoch = () => runEpoch === epoch && session === readSession();
+		const isCurrent = (name: string) => stillEpoch() && queryTicket.get(name) === tickets.get(name);
+		if (incremental) {
+			const selectedNames = new Set(selected.map((query) => query.name));
+			answers = { ...answers, ...Object.fromEntries(selected.map((query) => [query.name, 'pending'])) };
+			ranges = Object.fromEntries(Object.entries(ranges).filter(([name]) => !selectedNames.has(name)));
+		}
+
+		async function runBatch(chosen: readonly PanelQuery[], nextReach: RouteReach) {
+			const batch: CoalescedAsk[] = [];
+			const immediateAnswers: Record<string, Answer> = {};
+			const immediateRanges: Record<string, Range> = {};
+			for (const query of chosen) {
+				const range = pipelinesRange(query, days, nextReach, knobs.window_presets);
+				if ('from' in range) batch.push({ id: query.name, query, range });
+				else if (isCurrent(query.name)) immediateAnswers[query.name] = range;
+			}
+			const reads = coalesceLedgerQueries(batch);
+			const rangeById = new Map(batch.map((item) => [item.id, item.range]));
+			const pending: Promise<void>[] = [];
+			for (const [name, read] of reads) {
+				const range = rangeById.get(name)!;
+				if (read.held !== null) {
+					if (isCurrent(name)) {
+						immediateRanges[name] = range;
+						immediateAnswers[name] = read.held;
+					}
+				} else {
+					pending.push(read.promise.then((answer) => {
+						if (!isCurrent(name)) return;
+						ranges = { ...ranges, [name]: range };
+						answers = { ...answers, [name]: answer };
+					}));
+				}
+			}
+			if (Object.keys(immediateRanges).length > 0) ranges = { ...ranges, ...immediateRanges };
+			if (Object.keys(immediateAnswers).length > 0) answers = { ...answers, ...immediateAnswers };
+			await Promise.all(pending);
+		}
+
+		const itemGroupNames = new Set<string>([
+			...PIPELINES_QUERY_GROUPS[0].queries.map((query) => query.name),
+			...PIPELINES_QUERY_GROUPS[1].queries.map((query) => query.name)
+		]);
+		const writeCostNames = new Set<string>(PIPELINES_QUERY_GROUPS[2].queries.map((query) => query.name));
+		const itemSelected = selected.filter((query) => itemGroupNames.has(query.name));
+		const writeCostSelected = selected.filter((query) => writeCostNames.has(query.name));
+
+		await Promise.all([
+			itemSelected.length === 0 ? Promise.resolve() : (async () => {
+				const previous = incremental ? reaches.native ?? null : null;
+				const refreshed = await routeReach(PIPELINES_QUERY_GROUPS[0].ledgers);
+				if (!stillEpoch()) return;
+				const nextReach = pipelinesReach('native', refreshed, previous);
+				reaches = { ...reaches, native: nextReach, 'article-timing': nextReach };
+				await runBatch(itemSelected, nextReach);
+			})(),
+			writeCostSelected.length === 0 ? Promise.resolve() : (async () => {
+				const previous = incremental ? reaches['write-cost'] ?? null : null;
+				const refreshed = await routeReach(PIPELINES_QUERY_GROUPS[2].ledgers);
+				if (!stillEpoch()) return;
+				const nextReach = pipelinesReach('write-cost', refreshed, previous);
+				reaches = { ...reaches, 'write-cost': nextReach };
+				await runBatch(writeCostSelected, nextReach);
+			})()
+		]);
 	}
 	onMount(() => {
 		mounted = true;
-		return () => { revision += 1; };
+		return () => { epoch += 1; };
 	});
 	$effect(() => {
 		const days = windowDays;
 		telemetryGeneration();
-		if (mounted) untrack(() => { void ask(asks, false, days); });
+		if (mounted) untrack(() => { void ask(activeAsks, false, days); });
+	});
+	$effect(() => {
+		const revealed = deferredGroupVisible;
+		if (!mounted || !revealed) return;
+		untrack(() => {
+			const needed = asks.filter((query) => deferredQueryNames.has(query.name) && !startedInEpoch.has(query.name));
+			if (needed.length > 0) void ask(needed, true, windowDays);
+		});
 	});
 	function show(days: number) {
 		choice.select(days);
 	}
 	function retry() {
 		if (busy) return;
-		const failed = asks.filter((query) => {
+		const failed = activeAsks.filter((query) => {
 			const answer = answers[query.name];
 			return answer !== 'pending' && (answer.state === 'missing' || answer.state === 'unreachable' || partial(answer));
 		});
@@ -183,7 +257,7 @@
 		const span = queryWindow(query);
 		return settingsRules(data, { from: span.start, to: span.end }, 'none');
 	}
-	const notes = $derived(asks.flatMap((query) => {
+	const notes = $derived(activeAsks.flatMap((query) => {
 		const answer = answers[query.name];
 		if (answer === 'pending') return [];
 		const lost = 'lostDays' in answer && answer.lostDays.length > 0
@@ -224,8 +298,9 @@
 <RouteStatus route="pipelines" answers={routeAnswers} days={windowDays} through={recordReady ? reach?.through : null}
 	recordScope="Native record"
 	shimmerAfterMs={knobs.shimmer_after_ms} onRetry={retry}>
-	{#each configured.panel_groups as group (group.id)}
-		<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
+	{#each configured.panel_groups as group, groupIndex (group.id)}
+		{@const groupActive = visibleGroups.has(group.id)}
+		<PanelGroup id={group.id} title={group.title} panels={group.panels.length} defer={groupIndex > 0} onVisible={() => revealGroup(group.id)}>
 			{#each group.panels as id (id)}
 				{#if id === 'tail-trend'}
 					{@const answer = answers[queries.tailTrendQuery.name]}
@@ -233,12 +308,12 @@
 					{@const covered = coverage(queries.tailTrendQuery)}
 					{#snippet tailEvidence()}{@render partialRecord([queries.tailTrendQuery])}{/snippet}
 					<div>
-						{#if answer !== 'pending' && answer.state !== 'ok'}{@render tailEvidence()}{/if}
-						<RecordFrame {id} title={titles[id]} heading="h2" state={answer === 'pending' ? 'loading' : answer.state}
+						{#if groupActive && answer !== 'pending' && answer.state !== 'ok'}{@render tailEvidence()}{/if}
+						<RecordFrame {id} title={titles[id]} heading="h2" state={groupActive ? (answer === 'pending' ? 'loading' : answer.state) : 'loading'}
 							height={knobs.chart_height} width={knobs.chart_width} {retry}
 							windowed={{ name: 'machine-latency', days: windowDays }}>
-							{#snippet coverage()}<WindowCoverage span={covered} common={nativeWindow} />{/snippet}
-							{#if range !== undefined}
+							{#snippet coverage()}{#if groupActive}<WindowCoverage span={covered} common={nativeWindow} />{/if}{/snippet}
+							{#if groupActive && range !== undefined}
 								<TailTrendPanel rows={rows(queries.tailTrendQuery)} {range} shell={data} chart={data.chart}
 									{windowDays} floor={knobs.min_attempts_for_rate} evidence={tailEvidence} />
 							{/if}
@@ -259,20 +334,38 @@
 						{#if id === 'site-cost-per-item'}
 							<SiteCostPerItem manifests={data.manifests} publishedItems={data.publishedItems} window={viewport} {knobs} chart={data.chart} rule={settings} />
 						{:else if id === 'chart-drawing'}
-							<ChartDrawing days={charts} {flowDays} {typeHistory} {windowDays} {knobs} chart={data.chart}
-								seriesFloorShare={data.seriesFloorShare} />
+							{#if groupActive}
+								<ChartDrawing days={charts} {flowDays} {typeHistory} {windowDays} {knobs} chart={data.chart}
+									seriesFloorShare={data.seriesFloorShare} />
+							{:else}
+								<Reserved panelState="loading" height={knobs.chart_height} width={knobs.chart_width} name={id} label={titles[id]}>
+									<span></span>
+								</Reserved>
+							{/if}
 						{:else if id === 'visual-refusals'}
-							<VisualRefusals days={data.visualAttempts.days} read={data.visualAttempts.read} window={attemptWindow ?? viewport} common={publishedWindow} {knobs} chart={data.chart} />
+							{#if groupActive}
+								<VisualRefusals days={data.visualAttempts.days} read={data.visualAttempts.read} window={attemptWindow ?? viewport} common={publishedWindow} {knobs} chart={data.chart} />
+							{:else}
+								<Reserved panelState="loading" height={knobs.chart_height} width={knobs.chart_width} name={id} label={titles[id]}>
+									<span></span>
+								</Reserved>
+							{/if}
 						{:else if id === 'run-timeline'}
-							{@render partialRecord([queries.runTimelineQuery])}
-							<RunTimeline {knobs} chart={data.chart} answer={answers[queries.runTimelineQuery.name]} />
-							{@const historyRange = ranges[queries.shardRateQuery.name]}
-							{@render partialRecord([queries.shardRateQuery])}
-							{#if historyRange !== undefined}
-								<WindowCoverage span={coverage(queries.shardRateQuery)} common={nativeWindow} />
-								<Reserved record panelState={panelState(queries.shardRateQuery)} height={knobs.chart_height}
-									width={knobs.chart_width} name="shard-rates" label="Daily attempts per minute by shard">
-									<ShardRates rows={rows(queries.shardRateQuery)} range={historyRange} chart={data.chart} rule={queryRule(queries.shardRateQuery)} />
+							{#if groupActive}
+								{@render partialRecord([queries.runTimelineQuery])}
+								<RunTimeline {knobs} chart={data.chart} answer={answers[queries.runTimelineQuery.name]} />
+								{@const historyRange = ranges[queries.shardRateQuery.name]}
+								{@render partialRecord([queries.shardRateQuery])}
+								{#if historyRange !== undefined}
+									<WindowCoverage span={coverage(queries.shardRateQuery)} common={nativeWindow} />
+									<Reserved record panelState={panelState(queries.shardRateQuery)} height={knobs.chart_height}
+										width={knobs.chart_width} name="shard-rates" label="Daily attempts per minute by shard">
+										<ShardRates rows={rows(queries.shardRateQuery)} range={historyRange} chart={data.chart} rule={queryRule(queries.shardRateQuery)} />
+									</Reserved>
+								{/if}
+							{:else}
+								<Reserved record panelState="loading" height={knobs.chart_height} width={knobs.chart_width} name={id} label={titles[id]}>
+									<span></span>
 								</Reserved>
 							{/if}
 						{:else if id === 'failure-mix'}
@@ -286,15 +379,15 @@
 							{#each [...new Set(notes)] as note}<p data-record-note>{note}</p>{/each}
 						{:else if panelQueries[id] !== undefined}
 							{@const query = panelQueries[id]}
-							{#if id !== 'slowest-articles'}
+							{#if groupActive && id !== 'slowest-articles'}
 								<WindowCoverage span={coverage(query)} common={nativeWindow}
 									source={id === 'write-cost' && evaluationLimitsCost ? 'Limited by evaluation dates' : undefined} />
 							{/if}
-							{@render partialRecord([query])}
-							{#if id === 'write-cost' && evaluationReach !== undefined && evaluationReach.state !== 'ok' && panelState(query) !== 'loading'}
+							{#if groupActive}{@render partialRecord([query])}{/if}
+							{#if groupActive && id === 'write-cost' && evaluationReach !== undefined && evaluationReach.state !== 'ok' && panelState(query) !== 'loading'}
 								<p class="evidence">Write cost needs an evaluation date. None is available.</p>
 							{/if}
-							<Reserved record panelState={panelState(query)} height={knobs.chart_height} width={knobs.chart_width} name={id} label={titles[id]}>
+							<Reserved record panelState={groupActive ? panelState(query) : 'loading'} height={knobs.chart_height} width={knobs.chart_width} name={id} label={titles[id]}>
 								{#if id === 'item-time-split'}
 									<ItemTimeSplit rows={rows(query)} calendar={calendar(query)} {knobs} chart={data.chart} rule={queryRule(query)} />
 								{:else if id === 'stage-timings'}

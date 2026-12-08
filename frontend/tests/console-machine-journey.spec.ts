@@ -372,7 +372,9 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await page.getByText('Console menu', { exact: true }).click();
 	await page.locator('[data-console-tab="pipelines"]').click();
 	await expect(page.locator('[data-console-panels="pipelines"]')).toBeVisible();
-	await expect(page.locator('[data-console-panel-id="slowest-articles"]')).toHaveCount(1);
+	const slowest = page.locator('[data-console-panel-id="slowest-articles"]');
+	await expect(slowest).toHaveCount(1);
+	await slowest.scrollIntoViewIfNeeded();
 	await expect(page.locator('[data-slowest-run]')).toBeVisible();
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
 	const beforeHardwareReturn = [...nativeRequests];
@@ -383,6 +385,7 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(page).toHaveTitle(/Hardware/);
 	expect(nativeRequests, 'returning to Hardware reuses the loaded native files').toEqual(beforeHardwareReturn);
 
+	await tokens.scrollIntoViewIfNeeded();
 	const before = Number(await plot.locator('line[stroke="var(--chart-grid)"]').first().getAttribute('x1'));
 	const substitution = await page.addStyleTag({ content: await renderFrameCss({
 		console_style: {
@@ -458,6 +461,7 @@ test('Hardware draws newer live item readings without moving the host or run-cou
 
 	await page.goto('/console/machine/');
 	const memory = page.locator('[data-console-panel-id="memory-held"]');
+	await memory.scrollIntoViewIfNeeded();
 	const memoryPlot = memory.locator('svg[data-chart-name="memory-held"]');
 	await expect(memoryPlot.locator(`[data-series-day="${live}"]`).first()).toBeVisible();
 	await memoryPlot.press('End');
@@ -480,6 +484,7 @@ test('Hardware draws newer live item readings without moving the host or run-cou
 	await expect(page.locator('[data-machine-phases]')).toContainText('L3 record unavailable');
 	await expect(page.locator('[data-recording="machine-destroyed"]').filter({ hasText: live })).toHaveCount(0);
 	const tokens = page.locator('[data-panel-query="read-against-written"]');
+	await tokens.scrollIntoViewIfNeeded();
 	await tokens.locator('svg[data-chart-type="runSeries"]').press('End');
 	await expect(tokens.locator(`[data-run-marker="Read"][data-run-id="${live}-1"]`)).toHaveAttribute('data-run-value', '900');
 	await expect(tokens.locator('[data-readout]')).toContainText('Unassessed: the fixed history contains lost days or unread files.');
@@ -530,7 +535,9 @@ test('a failed host index alone is retried while successful article and count fi
 		(route) => route.abort('failed'));
 	await page.goto('/console/machine/');
 	await expect(page.locator('[data-console-panels="machine"]')).toHaveAttribute('data-route-state', 'unreachable');
+	await page.locator('[data-panel-query="memory-held"]').scrollIntoViewIfNeeded();
 	await expect(page.locator('[data-panel-query="memory-held"]')).toHaveAttribute('data-machine-panel-state', 'ok');
+	await page.locator('[data-console-panel-id="article-cost"]').scrollIntoViewIfNeeded();
 	await expect(page.locator('[data-article-cost="processor"]')).toContainText('Host counts are unavailable.');
 	const modelRange = page.locator('[data-article-cost="model"] [data-article-cost-value]');
 	await expect(modelRange).toBeVisible();
@@ -553,6 +560,7 @@ test('a failed run-count index alone offers the same retry, and the run count fo
 	await page.route(countIndex, (route) => route.abort('failed'));
 	await page.goto('/console/machine/');
 	await expect(page.locator('[data-console-panels="machine"]')).toHaveAttribute('data-route-state', 'unreachable');
+	await page.locator('[data-panel-query="memory-held"]').scrollIntoViewIfNeeded();
 	await expect(page.locator('[data-panel-query="memory-held"]')).toHaveAttribute('data-machine-panel-state', 'ok');
 	await expect(page.locator('[data-console-standing]'), 'the line names a part of the record and claims no blank panel')
 		.toContainText('1 part of the record did not arrive.');
@@ -575,6 +583,7 @@ test('an unpublished serving ledger leaves the host count, legacy speed and arti
 	await settled(page);
 	await expect(page.locator('[data-source-kind="staged"][data-range-to="2026-08-20"]').first()).toBeAttached();
 	await expect(page.locator('[data-source-kind="staged"]').filter({ hasText: 'task-performance' })).toHaveCount(0);
+	await page.locator('[data-panel-query="article-cost"]').scrollIntoViewIfNeeded();
 	await expect(page.locator('[data-panel-query="article-cost"]')).toHaveAttribute('data-machine-panel-state', 'ok');
 	await page.locator('[data-fleet-square]').last().click();
 	const newest = page.locator('[data-fleet-jobs="2026-08-20"]');

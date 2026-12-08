@@ -79,6 +79,7 @@ test('live shard timings rank recorded windows and work independently, with arti
 	await expect(failure.locator('[data-pipelines-partial]')).toHaveText(
 		'Partial record. Includes live snapshot readings. Live snapshot unavailable for 14 Jun 2030 UTC: no index lists those dates.');
 	await expect(failure.locator(`[data-series-day="${gap}"]`)).toHaveCount(0);
+	await page.locator('#where-the-time-went').scrollIntoViewIfNeeded();
 	const writeCoverage = page.locator('[data-console-panel-id="write-cost"] [data-coverage-exception]');
 	await expect(writeCoverage).toHaveAttribute('data-range-to', evaluated);
 	await expect(writeCoverage).toContainText('Limited by evaluation dates');

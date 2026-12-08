@@ -105,10 +105,13 @@ does not end the wait for daily packs or task reports. A verified receipt or
 readable report can appear while the other parts are still pending. The
 remaining checks are named beside the calendar; a check that has not answered
 does not draw a no-write mark. Retry asks only for the failed parts.
-Changing the visible window reuses the bounded reads. All five report ledgers
-read at most the widest preset, from the first indexed coverage or the bound,
-whichever is later. The panels draw only recorded execution days within the
-selected UTC window. **Data sources** follows the panels and
+Changing the visible window to a narrower preset reuses the already-loaded
+bounded reads without issuing new fetches. Initial report and daily pack reads
+scope to the active UTC window (from the first indexed coverage or the selected
+window bound, whichever is later), and widen lazily when the reader selects a
+longer preset, reusing cached daily files and pack footers already held in
+memory. The panels draw only recorded execution days within the selected UTC
+window. **Data sources** follows the panels and
 names the served staged, bridged and provisional dates and any Council or
 Gardener report gaps. These are source dates, not the dates of the chart marks:
 Council files by digest date; Gardener, Pages publication, and Live telemetry
@@ -117,7 +120,8 @@ file by UTC execution day.
 ## LLM Council and reports by judge
 
 The Council collector files the steps in `council-run-records`. The browser asks
-for their named columns over the widest available digest span, including the
+for their named columns over the active UTC window (plus the preceding filed
+digest day), widening lazily when a longer preset is selected, including the
 uncompacted live tail. An older digest can be judged later. This bounded read
 is not a full census of backfills.
 
