@@ -10,8 +10,10 @@ import {
   PositiveSchema,
   RecordedInstantSchema,
 } from "@idhazh/common-contracts";
+import { DigestSectionIdSchema } from "@idhazh/common-contracts/schemas/digest-content-labels";
 
-export const TOP_STORIES_CONTRACT_VERSION = "2026-12-05" as const;
+export const TOP_STORIES_CONTRACT_VERSION = "2026-12-08" as const;
+export const TOP_STORIES_HEALTH_VERSION = "2026-12-05" as const;
 export const TOP_STORIES_ALGORITHM = "centroid-cluster-and-watchlist" as const;
 
 const selectionContractMeta = {
@@ -20,8 +22,9 @@ const selectionContractMeta = {
   changelog: [
     {
       version: TOP_STORIES_CONTRACT_VERSION,
-      change: "Declare Top stories selection contracts with per-lead attribution, funnel, refusal, recall and cap-tax metrics.",
+      change: "Use nullable section membership in Top stories selection.",
     },
+    { version: "2026-12-05", change: "Declare lead selection, attribution and refusal contracts." },
   ],
 };
 
@@ -38,8 +41,7 @@ export type LeadReasonKind = z.infer<typeof LeadReasonKindSchema>;
 
 export const TopStoryCandidateItemSchema = z.strictObject({
   item_id: NonEmptySchema,
-  vertical: NonEmptySchema,
-  desk: NonEmptySchema.nullable(),
+  section_id: DigestSectionIdSchema,
   title: z.string(),
   summary_has_readable_text: z.boolean(),
   source_id: NonEmptySchema,
@@ -183,7 +185,7 @@ export const SelectedTopStorySchema = z.strictObject({
   item_id: NonEmptySchema,
   reason: NonEmptySchema,
   reason_kind: LeadReasonKindSchema,
-  desk: NonEmptySchema,
+  section_id: DigestSectionIdSchema,
   source_id: NonEmptySchema,
   score: FiniteSchema,
   rank_score: FiniteSchema.nullable(),
@@ -448,7 +450,7 @@ export const SelectTopStoriesResponseSchema = z.strictObject({
 export type SelectTopStoriesResponse = z.infer<typeof SelectTopStoriesResponseSchema>;
 
 export const TopStoriesHealthResponseSchema = z.strictObject({
-  version: z.literal(TOP_STORIES_CONTRACT_VERSION),
+  version: z.literal(TOP_STORIES_HEALTH_VERSION),
   status: z.literal("ok"),
   algorithm: z.literal(TOP_STORIES_ALGORITHM),
   algorithm_version: z.literal(TOP_STORIES_CONTRACT_VERSION),

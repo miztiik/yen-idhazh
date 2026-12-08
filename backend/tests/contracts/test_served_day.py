@@ -4,14 +4,20 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+from pathlib import Path
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
+from support.ledger import record_fixture_day
 from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
 
+from idhazh import assemble, config
+from idhazh.cli import main
 from idhazh.contracts.base import paragraphs_of
-from idhazh.contracts.digest_day import DigestItem, DigestVisual
+from idhazh.contracts.digest_day import DigestDay, DigestItem, DigestVisual
+from idhazh.contracts.digest_run_fragment import DigestRunFragment
 from idhazh.contracts.digest_view import (
     COVERAGE_NAMES_MAX,
     DigestView,
@@ -123,6 +129,104 @@ def test_the_projector_writes_exactly_the_shape_the_contract_names() -> None:
     # languages disagreed about would write a payload longer than its own schema
     # allows, which the contract refuses at read time on the reader's device.
     assert projector_number("COVERAGE_NAMES_MAX") == COVERAGE_NAMES_MAX
+
+
+def _content_labelled_day(*, mixed: bool) -> DigestDay:
+    settings = config.load()
+    section = settings.taxonomy.verticals[0].id
+    tag = settings.taxonomy.lenses[0].id
+    legacy = DigestItem.model_validate(a_group((f"{section}-01", "Archive", 0.9))[0])
+    # This is the selection order even though the second story has the higher score.
+    current = [
+        DigestItem.model_validate({
+            **legacy.model_dump(exclude={"vertical", "desk", "secondary_desk", "lenses"}),
+            "item_id": f"article-{digit * 16}",
+            "title": title,
+            "section_id": None,
+            "tags": [tag],
+            "rank_score": rank,
+        })
+        for digit, title, rank in (("1", "A walk after the rain", 0.5), ("2", "Public holidays", 0.8))
+    ]
+    date = "2026-08-23"
+    fragment = DigestRunFragment(
+        version=DigestRunFragment.schema_version(),
+        date=date,
+        run_id=f"{date}-2",
+        completed_at=f"{date}T06:00:00Z",
+        items=current,
+        items_planned=len(current),
+    )
+    sealed = DigestRunFragment.from_json(fragment.to_json())
+    assert sealed == fragment
+    assert "verticals" not in json.loads(fragment.to_json())
+    blocks = [sealed]
+    if mixed:
+        blocks.insert(0, DigestRunFragment(
+            version=DigestRunFragment.schema_version(),
+            date=date,
+            run_id=f"{date}-1",
+            completed_at=f"{date}T05:00:00Z",
+            items=[legacy],
+            verticals=[],
+            items_planned=1,
+        ))
+    day = assemble.assemble_day(
+        blocks, taxonomy=settings.taxonomy, retention_window_months=-1
+    )
+    assert day.leads == []
+    assert day.items[-len(current):] == [
+        item.model_copy(update={"introduced_by_run": len(blocks)}) for item in current
+    ]
+    return day
+
+
+@pytest.mark.parametrize("mixed", [False, True], ids=["only-unsectioned", "mixed-with-legacy"])
+def test_the_staging_entry_and_compatibility_reader_keep_recorded_item_variants(mixed: bool) -> None:
+    day = _content_labelled_day(mixed=mixed)
+    raw = day.to_json().encode()
+    if not mixed:
+        assert "verticals" not in json.loads(raw)
+    script = ["scripts/stage-publication.mjs", "--project-day"]
+    outputs = [
+        subprocess.run(
+            [*runner, *script], cwd=REPO_ROOT / "frontend", input=raw,
+            capture_output=True, check=True,
+        ).stdout
+        for runner in (["node"], ["bun", "run", "--no-install"])
+    ]
+    assert outputs[0] == outputs[1]
+    view = DigestView.model_validate_json(outputs[0])
+    compat = DigestView.project(json.loads(raw))
+    assert view.items == compat.items
+    expected_sections = [{"id": day.items[0].vertical, "count": 1}] if mixed else []
+    assert view.sections == expected_sections
+    assert sum(run.items_added for run in view.runs or []) == len(day.items)
+    assert [item.item_id for item in view.items] == [item.item_id for item in day.items]
+    search, _ = assemble.build_search_index(day.date[:7], [day])
+    assert [(entry.date, entry.item_id) for entry in search.entries] == [
+        (day.date, item.item_id) for item in day.items
+    ]
+    for item, row in zip(day.items, json.loads(search.to_json())["entries"], strict=True):
+        assert ("vertical" not in row) == item.has_content_labels
+
+
+def test_named_publication_check_refuses_an_invalid_current_projection(tmp_path: Path) -> None:
+    day = _content_labelled_day(mixed=False)
+    path = assemble.day_dir(tmp_path / "digest", day.date) / "digest.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(day.to_json(), encoding="utf-8")
+    record_fixture_day(tmp_path, day.date, items=len(day.items))
+    args = [
+        "check-publication", "--day", day.date, "--digest-root", str(tmp_path / "digest"),
+        "--state-root", str(tmp_path / "state"),
+    ]
+    assert main(args) == 0
+
+    malformed = json.loads(day.to_json())
+    malformed["items"][0].pop("tags")
+    path.write_text(json.dumps(malformed), encoding="utf-8")
+    assert main(args) == 1
 
 
 def test_a_folded_story_is_named_by_the_card_that_folds_it() -> None:

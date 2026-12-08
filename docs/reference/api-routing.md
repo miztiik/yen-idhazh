@@ -209,15 +209,15 @@ safe refusals and diagnostics.
 
 ## Current assembly family
 
-The native TypeScript Top stories service (`services/top-stories`) uses the
-fixed HTTP date `2026-12-05` under the `assembly` listener group. Its path
-constants live in `services/top-stories/src/declare-api-paths.ts`.
+The native TypeScript Top stories service (`services/top-stories`) runs under
+the `assembly` listener group. Each operation's dated path is declared in
+`services/top-stories/src/declare-api-paths.ts`.
 
 Table G - Assembly operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
-| G1 | POST | `/api/2026-12-05/select-top-stories` | Select the day's leading stories from multi-outlet story clusters, watchlist subjects and ranked candidates. |
+| G1 | POST | `/api/2026-12-08/select-top-stories` | Select the day's leading stories from ranked candidates, including candidates with no section. |
 | G2 | GET | `/api/2026-12-05/get-top-stories-health` | Read configured operational request and item/cluster limits without emitting a work event. |
 
 Unknown and trailing-slash paths return HTTP 404 without redirects. Wrong

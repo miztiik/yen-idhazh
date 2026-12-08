@@ -13,11 +13,12 @@
  * shell can be older than the payload it reads. `VIEW_VERSION` below is that
  * contract's stamp, and a backend contract test fails if the two drift.
  *
- * **The read-side rule: absent and null both mean unknown.** A reader may never
+ * **Absent and null normally both mean unknown.** A reader may never
  * fill either with a default - `0` for `carried_by` says no feed carried the
  * story, `false` for `on_front_page` denies a vote nobody counted. The
  * projector writes an explicit null for a key the committed day does not hold,
- * so an older payload and a newer one read the same way.
+ * so an older payload and a newer one read the same way. Label variants are
+ * the exception: a recorded null section means no membership.
  *
  * **This module imports nothing at run time, and that is a constraint rather
  * than an accident.** `stage-publication.mjs` is run by plain `node` before Vite
@@ -28,7 +29,8 @@
  * which is erased with the annotations, and no value is imported at all.
  */
 
-import type { DigestCoverage, DigestDay } from './types';
+import type { DigestSectionList } from '@idhazh/common-contracts/schemas/digest-content-labels';
+import type { DigestCoverage, DigestView, DigestViewItem } from './types';
 
 /** Parsed JSON, before anything has been proved about it. */
 type Json = Record<string, unknown>;
@@ -41,9 +43,9 @@ type Json = Record<string, unknown>;
  */
 export interface CoverageSource {
 	item_id: string;
-	source_name?: string | null;
-	rank_score?: number | null;
-	same_story_as?: string | null;
+	source_name?: unknown;
+	rank_score?: unknown;
+	same_story_as?: unknown;
 }
 
 /** The stamp `DigestView` carries, and the same string
@@ -54,7 +56,7 @@ export interface CoverageSource {
  * file and fails if it and the contract disagree, which is what stops the two
  * halves of one payload drifting across two languages.
  */
-export const VIEW_VERSION = '2026-12-03';
+export const VIEW_VERSION = '2026-12-08';
 
 /** How many publisher names a served item may carry.
  *
@@ -127,6 +129,7 @@ export const ITEM_FIELDS: readonly string[] = [
 	'item_id',
 	'vertical',
 	'desk',
+	'section_id',
 	'title',
 	'summary',
 	'reader_note',
@@ -146,6 +149,7 @@ export const ITEM_FIELDS: readonly string[] = [
 	'also_covered_by',
 	'introduced_by_run',
 	'lenses',
+	'tags',
 	'same_story_as',
 	'covered_by',
 	'also_ran_earlier',
@@ -192,6 +196,7 @@ export const DAY_FIELDS: readonly string[] = [
 	'retention_window_months',
 	'runs',
 	'verticals',
+	'sections',
 	'leads',
 	'items'
 ];
@@ -219,6 +224,30 @@ if (leaked.length > 0) {
  */
 const pick = (source: Json, fields: readonly string[]): Json =>
 	Object.fromEntries(fields.map((name) => [name, source[name] ?? null]));
+
+const LEGACY_ITEM_LABELS = ['vertical', 'desk', 'lenses', 'secondary_desk'];
+const CURRENT_ITEM_LABELS = ['section_id', 'tags'];
+
+/** Only a missing current label pair permits a legacy fallback. */
+export function hasCurrentLabels(item: object): boolean {
+	return Object.hasOwn(item, 'section_id') || Object.hasOwn(item, 'tags');
+}
+
+export function sectionIdOf(
+	item: Pick<DigestViewItem, 'section_id' | 'tags' | 'desk' | 'vertical'>
+): string | null {
+	return hasCurrentLabels(item) ? item.section_id ?? null : item.desk ?? item.vertical ?? null;
+}
+
+function sectionsOf(items: readonly DigestViewItem[]): DigestSectionList {
+	const counts = new Map<string, number>();
+	for (const item of items) {
+		const id = sectionIdOf(item);
+		if (id !== null) counts.set(id, (counts.get(id) ?? 0) + 1);
+	}
+	return [...counts].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+		.map(([id, count]) => ({ id, count }));
+}
 
 /** What each story in a day carries as its publisher stack, by item id.
  *
@@ -287,8 +316,17 @@ export function coverageOf(items: readonly CoverageSource[]): Map<string, Digest
  * `stack` is the day's answer for this story, because the publisher names are a
  * fact about the day's grouping and not a field on the story - see `coverageOf`.
  */
-export function projectItem(item: Json, stack: readonly DigestCoverage[] = []): Json {
-	const projected = pick(item, ITEM_FIELDS);
+export function projectItem(item: Json, stack: readonly DigestCoverage[] = []): DigestViewItem {
+	if (hasCurrentLabels(item) && (
+		!CURRENT_ITEM_LABELS.every((name) => Object.hasOwn(item, name)) ||
+		LEGACY_ITEM_LABELS.some((name) => Object.hasOwn(item, name))
+	)) {
+		throw new TypeError('current labels require section_id and tags without legacy labels');
+	}
+	const projected = pick(item, ITEM_FIELDS.filter((name) =>
+		Object.hasOwn(item, name) ||
+		(!CURRENT_ITEM_LABELS.includes(name) && !LEGACY_ITEM_LABELS.includes(name))
+	));
 	const visual = item.visual;
 	projected.visual = visual !== null && typeof visual === 'object' && !Array.isArray(visual) &&
 		isChartKind('kind' in visual ? visual.kind : undefined)
@@ -299,7 +337,7 @@ export function projectItem(item: Json, stack: readonly DigestCoverage[] = []): 
 	// one. Unlike `covered_by` it is copied and never derived: this projector can
 	// only see one day, so a name from another day is one it cannot look up.
 	projected.also_ran_earlier = item.also_ran_earlier ?? [];
-	return projected;
+	return projected as DigestViewItem;
 }
 
 /** The day, narrowed to its facts and its items and stamped with the shape it is.
@@ -313,34 +351,33 @@ export function projectItem(item: Json, stack: readonly DigestCoverage[] = []): 
  * has the head of the response already has the date, the desks and the notice.
  */
 export function projectDay(text: string): string {
-	const day = JSON.parse(text) as Json;
-	const items = (day.items ?? []) as Json[];
-	const facts = pick(
-		day,
-		DAY_FIELDS.filter((name) => name !== 'items')
-	);
-	const stacks = coverageOf(items as unknown as CoverageSource[]);
-	return JSON.stringify({
-		version: VIEW_VERSION,
-		...facts,
-		items: items.map((item) => projectItem(item, stacks.get(String(item.item_id)) ?? []))
-	});
+	return JSON.stringify(projectDayValue(JSON.parse(text)));
 }
 
-/** The committed day with its vector block removed.
- *
- * The other half of the same rule, for the caller that keeps the whole day
- * rather than the projection of it. Whatever the build-time reader returns
- * is inlined into every prerendered document that renders the day, and nothing
- * in a browser opens the block: its one production reader is the backend's
- * index rebuild, which reads `frontend/public/` from disk. The committed
- * payload keeps it - that tree is the only collection the vectors have.
- *
- * Measured 2026-08-27 on Intel Core i7-1265U / Windows 11 / node 24.12.0, six
- * committed days, 2,237 items, `gzip -9`, heaviest of five builds: the block
- * was 232,462 of the 581,553 gzipped bytes of `/<date>/`, which is 40.0 percent
- * of a page nobody could read it on, and it rode in twelve documents per day.
- */
-export function dropVectors(day: DigestDay): DigestDay {
-	return { ...day, embeddings: null };
+/** The browser response and the prerendered seed narrow the same day. */
+export function projectDayValue(raw: unknown): DigestView {
+	if (raw === null || typeof raw !== 'object' || !('items' in raw) || !Array.isArray(raw.items)) {
+		throw new TypeError('the payload holds no item list');
+	}
+	const day = raw as Json;
+	const items: unknown[] = raw.items;
+	if (!items.every((item): item is Json & CoverageSource =>
+		item !== null && typeof item === 'object' && 'item_id' in item &&
+		typeof item.item_id === 'string'
+	)) {
+		throw new TypeError('the payload holds a story without an address');
+	}
+	const facts = pick(
+		day,
+		DAY_FIELDS.filter((name) => name !== 'items' && name !== 'sections' &&
+			(name !== 'verticals' || Object.hasOwn(day, name)))
+	);
+	const stacks = coverageOf(items);
+	const projected = items.map((item) => projectItem(item, stacks.get(String(item.item_id)) ?? []));
+	return {
+		version: VIEW_VERSION,
+		...facts,
+		sections: sectionsOf(projected),
+		items: projected
+	};
 }

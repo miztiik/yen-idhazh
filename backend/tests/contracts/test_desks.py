@@ -116,6 +116,7 @@ def test_the_two_counts_answer_two_questions() -> None:
     home["desk_count"] = home["count"] - 1
     other["desk_count"] = other["count"] + 1
     settled = DigestDay.model_validate(day)
+    assert settled.verticals is not None
     by_id = {ref.id: ref for ref in settled.verticals}
     assert by_id[home["id"]].count == home["count"], "the feed's word still counts the story"
     assert by_id[home["id"]].desk_count == home["count"] - 1, "the page no longer draws it here"
@@ -179,6 +180,7 @@ def test_a_day_written_before_desk_count_existed_still_reads() -> None:
     for item in day["items"]:
         item.pop("desk", None)
     settled = DigestDay.model_validate(day)
+    assert settled.verticals is not None
     assert all(ref.desk_count is None for ref in settled.verticals)
     assert all(item.desk is None for item in settled.items)
 

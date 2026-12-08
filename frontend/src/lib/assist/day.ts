@@ -25,8 +25,9 @@
  */
 
 import { base } from '$app/paths';
-import type { DayForPage, DigestItem } from '$lib/payload/types';
+import type { DayForPage, DigestViewItem } from '$lib/payload/types';
 import { isChartKind } from '$lib/payload/project';
+import { publishedStoryCount } from '$lib/day-shape';
 
 /** What one ask came back with.
  *
@@ -41,23 +42,11 @@ import { isChartKind } from '$lib/payload/project';
  */
 export interface DayReply {
 	day: DayForPage | null;
+	fallbackTotal?: number;
 	/** The host answered, and its answer was that this date has no payload. A
 	 * dropped connection is never this: telling a reader a day was never
 	 * published when their train went into a tunnel is a lie they can check. */
 	missing: boolean;
-}
-
-/** One date this session has asked for.
- *
- * `revision` is the payload's own `generated_at`, which is what a republish
- * moves and nothing else does. It is null while the request is in flight and
- * for a payload that declares no revision, and both mean the same thing: this
- * day may not be reused for one the host is serving now.
- */
-interface HeldDay {
-	revision: string | null;
-	payload: DayForPage | null;
-	day: Promise<DayReply>;
 }
 
 /** How many days one session keeps in hand.
@@ -83,7 +72,7 @@ interface HeldDay {
  */
 const HELD_DAYS = 12;
 
-const days = new Map<string, HeldDay>();
+const days = new Map<string, Promise<DayReply>>();
 
 /** A published date, and nothing else. Three parts split on a dash is not the
  * same test: `not-a-date` splits into three truthy parts and would have become
@@ -124,9 +113,8 @@ export function loadDay(
 
 /** One ask for a date, answered from what the session holds or from the host.
  *
- * `again` is the reader pressing the retry control. It goes back to the host
- * whatever this session holds, because the reader is asking about the host and
- * not about this session.
+ * Refresh bypasses the held response. A correction may change an article
+ * without changing the completion clock or the set of recorded runs.
  */
 function requestDay(date: string, fetcher: typeof fetch, again: boolean): Promise<DayReply> {
 	const held = days.get(date);
@@ -135,63 +123,18 @@ function requestDay(date: string, fetcher: typeof fetch, again: boolean): Promis
 		// has come back to least recently rather than the one it met first.
 		days.delete(date);
 		days.set(date, held);
-		return held.day;
+		return held;
 	}
-	if (held !== undefined) days.delete(date);
-	return fetchDay(date, fetcher, held ?? null);
-}
-
-function fetchDay(date: string, fetcher: typeof fetch, previous: HeldDay | null): Promise<DayReply> {
-	// The record exists before the request settles, because the settling has to
-	// know whether it is still the request this date is holding. An `again` or an
-	// eviction between the two replaces it, and a late arrival may not overwrite
-	// what took its place.
-	const entry: HeldDay = {
-		revision: null,
-		payload: null,
-		day: Promise.resolve({ day: null, missing: false })
-	};
-	entry.day = readDay(date, fetcher).then((fresh) => settle(date, entry, previous, fresh));
-	hold(date, entry);
-	return entry.day;
-}
-
-function settle(
-	date: string,
-	entry: HeldDay,
-	previous: HeldDay | null,
-	fresh: DayReply
-): DayReply {
-	const ours = days.get(date) === entry;
-	if (fresh.day === null) {
-		// A day that could not be read is not an answer, so nothing holds one -
-		// including a host that says it has no such day, because the host is what
-		// the next ask is about.
-		if (ours) days.delete(date);
+	const request = readDay(date, fetcher, again).then((fresh) => {
+		if (fresh.day === null && days.get(date) === request) days.delete(date);
 		return fresh;
-	}
-	// The revision is the key. A day that came back unchanged is the day the page
-	// already holds, so it is handed back as the same value and every index built
-	// on it survives; a day that came back at another revision, or at none this
-	// can read, replaces it.
-	const revision =
-		typeof fresh.day.generated_at === 'string' && fresh.day.generated_at !== ''
-			? fresh.day.generated_at
-			: null;
-	const unchanged =
-		revision !== null && previous !== null && previous.payload !== null
-			? previous.revision === revision
-			: false;
-	const day = unchanged && previous?.payload ? previous.payload : fresh.day;
-	if (ours) {
-		entry.revision = revision;
-		entry.payload = day;
-	}
-	return { day, missing: false };
+	});
+	hold(date, request);
+	return request;
 }
 
 /** Newest ask last, oldest ask first, and never more than the cap. */
-function hold(date: string, entry: HeldDay): void {
+function hold(date: string, entry: Promise<DayReply>): void {
 	days.delete(date);
 	days.set(date, entry);
 	for (const oldest of days.keys()) {
@@ -219,7 +162,7 @@ function hold(date: string, entry: HeldDay): void {
  * contract is checked where it can be checked properly: `idhazh check-publication`
  * opens every story of every committed day in CI and before every publish.
  */
-function renderable(item: DigestItem): boolean {
+function renderable(item: DigestViewItem): boolean {
 	return (
 		typeof item?.item_id === 'string' &&
 		item.item_id !== '' &&
@@ -228,14 +171,14 @@ function renderable(item: DigestItem): boolean {
 	);
 }
 
-async function readDay(date: string, fetcher: typeof fetch): Promise<DayReply> {
+async function readDay(date: string, fetcher: typeof fetch, refresh: boolean): Promise<DayReply> {
 	const url = dayUrl(date);
 	// Not a date at all. One shell answers every URL under the dated route now, so
 	// `/nonsense/` reaches here - and the honest answer is that this site has no
 	// such day, which is the same answer a real date nobody published gets.
 	if (url === null) return { day: null, missing: true };
 	try {
-		const response = await fetcher(url);
+		const response = await fetcher(url, refresh ? { cache: 'no-cache' } : undefined);
 		if (!response.ok) {
 			// 404 and 410 are the host answering. Anything else - a 500, a proxy, a
 			// captive portal - is the connection, and a reader must not be told a day
@@ -245,7 +188,11 @@ async function readDay(date: string, fetcher: typeof fetch): Promise<DayReply> {
 			return { day: null, missing };
 		}
 		const payload = (await response.json()) as DayForPage;
-		if (!Array.isArray(payload?.items)) return { day: null, missing: false };
+		if (!Array.isArray(payload?.items) || (payload.date != null && payload.date !== date)) {
+			console.warn(`[digest] ${date}: the response does not contain this edition`);
+			return { day: null, missing: false };
+		}
+		const total = publishedStoryCount(payload.runs);
 		// Degrade, do not fail (`CLAUDE.md` section 1a). One story the page cannot
 		// render must not cost a reader the other three hundred, so it is dropped
 		// and counted. The console is the whole logging surface (section 1b), so
@@ -261,7 +208,14 @@ async function readDay(date: string, fetcher: typeof fetch): Promise<DayReply> {
 					'stories are not readable and were dropped'
 			);
 		}
-		return { day: { ...payload, items }, missing: false };
+		if (items.length === 0 && (total ?? payload.items.length) > 0) {
+			return { day: null, missing: false };
+		}
+		return {
+			day: { ...payload, date, items },
+			missing: false,
+			fallbackTotal: total === null ? payload.items.length : undefined
+		};
 	} catch (error) {
 		console.warn(`[digest] the stories of ${date} could not be read`, error);
 		return { day: null, missing: false };
@@ -282,15 +236,14 @@ export type DayStatus = 'loading' | 'slow' | 'ready' | 'unreachable' | 'missing'
 
 export interface DayWatch {
 	/** Told on every change, so the page holds no timer of its own. */
-	onStatus: (status: DayStatus, day: DayForPage | null) => void;
+	onStatus: (status: DayStatus, day: DayForPage | null, fallbackTotal: number | null) => void;
 	/** How long the wait may last before it is worth one sentence. It comes from
 	 * `ui.payload_slow_ms` and is never a number written here (Guardrail #6). */
 	slowMs: number;
 	/** Go back to the host about a day this session already holds. This is what
 	 * the retry control calls. A failed day is no longer held, so a plain ask
 	 * already reaches the host; what this adds is asking about a day the session
-	 * has an answer for - and the answer is kept when the revision comes back
-	 * unchanged. */
+	 * has an answer for. */
 	again?: boolean;
 	fetcher?: typeof fetch;
 	/** Stop telling this watcher anything once it aborts. The shared request is
@@ -316,8 +269,8 @@ export function watchDay(date: string, watch: DayWatch): Promise<DayForPage | nu
 	// Every status goes through here, so an aborted watch is told nothing - not
 	// the slow note, not the final one. The request itself runs on, because the
 	// day-cache and any other caller waiting on it still want the answer.
-	const report = (status: DayStatus, day: DayForPage | null) => {
-		if (signal?.aborted !== true) watch.onStatus(status, day);
+	const report = (status: DayStatus, day: DayForPage | null, fallbackTotal: number | null = null) => {
+		if (signal?.aborted !== true) watch.onStatus(status, day, fallbackTotal);
 	};
 	report('loading', null);
 	const slow = setTimeout(() => {
@@ -331,7 +284,8 @@ export function watchDay(date: string, watch: DayWatch): Promise<DayForPage | nu
 	return requestDay(date, watch.fetcher ?? fetch, watch.again === true).then((reply) => {
 		stop();
 		signal?.removeEventListener('abort', stop);
-		report(reply.day !== null ? 'ready' : reply.missing ? 'missing' : 'unreachable', reply.day);
+		report(reply.day !== null ? 'ready' : reply.missing ? 'missing' : 'unreachable',
+			reply.day, reply.fallbackTotal ?? null);
 		return reply.day;
 	});
 }
@@ -372,12 +326,12 @@ export function restoreAnchor(hash?: string): boolean {
  *
  * **The key is the payload itself, and that is what makes it revision-owned.**
  * A fetch that finds a republished day hands back a different object, so an
- * index can never answer for a payload it was not built from; a fetch that
- * finds the day unchanged hands back the same object, so the index survives.
+ * index can never answer for a payload it was not built from. A held reply
+ * is reused until refresh, so its index survives ordinary lookups.
  * Keying on the date string would do neither. Weak, so an index is collected
  * with the day it describes and holds nothing open.
  */
-const lookups = new WeakMap<DayForPage, Map<string, DigestItem>>();
+const lookups = new WeakMap<DayForPage, Map<string, DigestViewItem>>();
 
 /** One item out of a day already in hand, or null.
  *
@@ -389,7 +343,7 @@ const lookups = new WeakMap<DayForPage, Map<string, DigestItem>>();
  * Both fallbacks are unchanged and both are designed states: a day that could
  * not be read is null, and a story the day does not hold is null.
  */
-export function itemOf(day: DayForPage | null, itemId: string): DigestItem | null {
+export function itemOf(day: DayForPage | null, itemId: string): DigestViewItem | null {
 	if (!day) return null;
 	let byId = lookups.get(day);
 	if (byId === undefined) {

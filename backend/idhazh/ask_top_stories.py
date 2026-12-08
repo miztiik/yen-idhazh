@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from idhazh import config
 from idhazh.assemble import StoryClusterSummary
-from idhazh.contracts.base import DateStamp
+from idhazh.contracts.base import DateStamp, Slug
 from idhazh.contracts.digest_day import DigestItem, DigestLead
 from idhazh.contracts.knobs.placement import PlacementConfig, TopStoriesApiConfig
 from idhazh.contracts.knobs.ui import UiConfig
@@ -36,7 +36,7 @@ from idhazh.contracts.watchlist import Watchlist
 
 #: Protocol constants pinned to `services/top-stories/src/declare-api-paths.ts`
 #: and `declare-selection-contracts.ts`, enforced by `test_top_stories_binding.py`.
-TOP_STORIES_CONTRACT_VERSION: Final = "2026-12-05"
+TOP_STORIES_CONTRACT_VERSION: Final = "2026-12-08"
 TOP_STORIES_ALGORITHM: Final = "centroid-cluster-and-watchlist"
 SELECT_TOP_STORIES_PATH: Final = f"/api/{TOP_STORIES_CONTRACT_VERSION}/select-top-stories"
 
@@ -71,8 +71,7 @@ class _ApiModel(BaseModel):
 
 class TopStoryCandidatePayload(_ApiModel):
     item_id: NonEmptyStr
-    vertical: NonEmptyStr
-    desk: NonEmptyStr | None
+    section_id: Slug | None
     title: str
     summary_has_readable_text: bool
     source_id: NonEmptyStr
@@ -167,7 +166,7 @@ class SelectedTopStory(_ApiModel):
     item_id: NonEmptyStr
     reason: NonEmptyStr
     reason_kind: LeadReasonKind
-    desk: NonEmptyStr
+    section_id: Slug | None
     source_id: NonEmptyStr
     score: FiniteFloat
     rank_score: FiniteFloat | None
@@ -309,11 +308,11 @@ class TopStoriesStats(_ApiModel):
 
 
 class TopStoriesSelectionResult(_ApiModel):
-    """Validated response returned by `POST /api/2026-12-05/select-top-stories`."""
+    """Validated response returned by the current select-top-stories operation."""
 
-    version: Literal["2026-12-05"]
+    version: Literal["2026-12-08"]
     algorithm: Literal["centroid-cluster-and-watchlist"]
-    algorithm_version: Literal["2026-12-05"]
+    algorithm_version: Literal["2026-12-08"]
     date: DateStamp
     leads: list[SelectedTopStory]
     omitted: list[OmittedTopStory]
@@ -426,8 +425,7 @@ def build_selection_request(
     candidate_items = [
         TopStoryCandidatePayload(
             item_id=item.item_id,
-            vertical=item.vertical,
-            desk=item.desk,
+            section_id=item.section_id if item.has_content_labels else item.desk or item.vertical,
             title=item.title,
             summary_has_readable_text=any(character.isalnum() for character in item.summary),
             source_id=item.source_id,

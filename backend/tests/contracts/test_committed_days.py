@@ -209,6 +209,7 @@ def test_a_desk_written_before_the_shortfall_counts_reads_each_as_unknown() -> N
     assert stripped, "the fixture carries no desk, so removing the counts proved nothing"
 
     day = DigestDay.from_json(text)
+    assert day.verticals is not None
     assert len(day.verticals) == stripped
     for desk in day.verticals:
         for name in DESK_SHORTFALL:

@@ -10,6 +10,7 @@ import {
   SelectTopStoriesRequestSchema,
   TOP_STORIES_ALGORITHM,
   TOP_STORIES_CONTRACT_VERSION,
+  TOP_STORIES_HEALTH_VERSION,
   TopStoriesHealthResponseSchema,
 } from "./declare-selection-contracts";
 import type { TopStoriesServiceConfig } from "./load-top-stories-config";
@@ -82,7 +83,7 @@ export function createTopStoriesApp(input: TopStoriesAppInputs): ApiApplication 
       });
     }
     const health = TopStoriesHealthResponseSchema.parse({
-      version: TOP_STORIES_CONTRACT_VERSION,
+      version: TOP_STORIES_HEALTH_VERSION,
       status: "ok",
       algorithm: TOP_STORIES_ALGORITHM,
       algorithm_version: TOP_STORIES_CONTRACT_VERSION,

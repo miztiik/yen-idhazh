@@ -45,6 +45,7 @@
 
 	/** The day, once it is in hand. Null until then, and after a failure. */
 	let arrived = $state<DayForPage | null>(null);
+	let fallbackTotal = $state<number | null>(null);
 	/** What the loader last reported. `loading` until it has said anything, which
 	 * is what it is: the request goes out on mount. */
 	let reported = $state<DayStatus>('loading');
@@ -75,11 +76,12 @@
 			slowMs: data.ui.payload_slow_ms,
 			again,
 			signal: controller.signal,
-			onStatus: (next, whole) => {
+			onStatus: (next, whole, total) => {
 				reported = next;
 				if (next === 'unreachable') void offerHeldDays(date);
 				if (whole === null) return;
 				arrived = whole;
+				fallbackTotal = total;
 				// A browser honours a fragment once, at load. The story a deep link
 				// names has only arrived now.
 				void tick().then(() => restoreAnchor());
@@ -94,6 +96,7 @@
 	$effect(() => {
 		const { date } = data;
 		arrived = null;
+		fallbackTotal = null;
 		reported = 'loading';
 		held = [];
 		fetchDay(date, false);
@@ -118,7 +121,7 @@
 	/>
 {:else}
 	{#if day}
-		<DigestList {day} datePrefix="{data.date}/" settled={reported === 'ready'} status={reported} ui={data.ui} />
+		<DigestList {day} {fallbackTotal} datePrefix="{data.date}/" settled={reported === 'ready'} status={reported} ui={data.ui} />
 	{/if}
 	<PayloadState
 		status={reported}

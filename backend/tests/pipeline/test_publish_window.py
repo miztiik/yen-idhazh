@@ -864,6 +864,7 @@ def test_a_desk_publishes_why_it_ran_what_it_ran() -> None:
         retention_window_months=-1,
     )
 
+    assert day.verticals is not None
     desk = next(ref for ref in day.verticals if ref.id == "ai")
     assert desk.considered == vertical.considered, "the day dropped what the plan already counted"
     assert desk.too_old == vertical.too_old
@@ -887,6 +888,7 @@ def test_a_desk_no_run_ever_planned_invents_no_shortfall() -> None:
         retention_window_months=-1,
     )
 
+    assert day.verticals is not None
     desk = next(ref for ref in day.verticals if ref.id == "ai")
     assert desk.considered is None
     assert desk.too_old is None
@@ -936,6 +938,7 @@ def test_a_desk_keeps_the_strongest_shortfall_any_run_recorded() -> None:
         retention_window_months=-1,
     )
 
+    assert second.verticals is not None
     desk = next(ref for ref in second.verticals if ref.id == "ai")
     assert desk.considered == 40, "the second run's smaller pool overwrote the first"
     assert desk.too_old == 31, "a run that found more of the day stale must raise the count"
@@ -1015,6 +1018,7 @@ def test_a_desk_retired_mid_day_keeps_the_explanation_it_already_had() -> None:
         retention_window_months=-1,
     )
 
+    assert second.verticals is not None
     desk = next(ref for ref in second.verticals if ref.id == "ai")
     assert desk.considered == vertical.considered
     assert desk.too_old == vertical.too_old

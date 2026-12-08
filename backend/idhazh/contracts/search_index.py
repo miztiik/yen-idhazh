@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from typing import Annotated, ClassVar, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from idhazh.contracts.article import UntrustedLine
 from idhazh.contracts.base import (
@@ -65,7 +65,11 @@ class SearchIndexEntry(Model):
     date: DateStamp
     item_id: ItemId
     title: UntrustedLine
-    vertical: Slug
+    vertical: Slug | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Historical feed cohort, omitted for current content-labelled articles.",
+    )
     vector: VectorOffset | None = Field(
         default=None,
         description=(
@@ -77,7 +81,7 @@ class SearchIndexEntry(Model):
 
     @model_validator(mode="after")
     def _item_id_is_addressed_by_vertical(self) -> Self:
-        if not self.item_id.startswith(f"{self.vertical}-"):
+        if self.vertical is not None and not self.item_id.startswith(f"{self.vertical}-"):
             raise ValueError("item_id must be addressed <vertical>-<NN>")
         return self
 
@@ -86,7 +90,18 @@ class SearchIndex(Contract):
     """`frontend/public/assist/index/<YYYY-MM>.json`."""
 
     __schema_stem__: ClassVar[str] = "search-index"
+    model_config = ConfigDict(
+        json_schema_extra={
+            "readCompatibility": "Historical cohorts remain bound to the recorded item prefix; "
+            "current entries omit the cohort and keep their original item address."
+        }
+    )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-08",
+            change="Allow current search entries without the historical feed cohort.",
+            why="An index names a story and its address without copying its current labels.",
+        ),
         ChangelogEntry(
             version="2026-09-12T18:40",
             change="item_id accepts a second shape: sixteen Crockford base32 symbols.",

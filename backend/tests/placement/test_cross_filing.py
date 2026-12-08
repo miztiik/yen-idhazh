@@ -62,7 +62,7 @@ def published_day(items: list[DigestItem]) -> DigestDay:
     copy of that rule in a test would only ever agree with itself.
     """
     present = sorted(
-        {item.vertical for item in items}
+        {item.require_legacy_vertical() for item in items}
         | {item.desk for item in items if item.desk}
         | {item.secondary_desk for item in items if item.secondary_desk}
     )
@@ -110,6 +110,7 @@ def test_a_story_is_in_the_stream_once_and_on_at_most_two_desks() -> None:
     crossed = sorted(item.item_id for item in out if item.secondary_desk is not None)
     assert crossed == [f"ai-crossed-{index:02d}" for index in range(3)]
 
+    assert published.verticals is not None
     counted = {ref.id: ref for ref in published.verticals}
     assert {name: ref.count for name, ref in counted.items()} == {
         "ai": 13,

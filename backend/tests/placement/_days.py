@@ -55,7 +55,7 @@ def story(
 
 
 def desk_of(item: DigestItem) -> str:
-    return item.desk or item.vertical
+    return item.desk or item.require_legacy_vertical()
 
 
 def lopsided_day() -> list[DigestItem]:

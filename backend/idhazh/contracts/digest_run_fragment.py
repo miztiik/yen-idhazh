@@ -45,7 +45,8 @@ class DigestRunFragment(Contract):
                 "historical items and their recorded confidence decisions remain readable; "
                 "replay preserves sealed band/reason values and inert source_kind provenance "
                 "while validating saved content and run identity; new items omit source_kind; "
-                "historical source forms are read as recorded"
+                "historical source forms are read as recorded; current items retain their "
+                "section_id and tags; missing legacy vertical statistics are not filled in"
             )
         }
     )
@@ -55,6 +56,11 @@ class DigestRunFragment(Contract):
     #: separates them so the assembly is reproducible rather than arbitrary.
     __sort_key__: ClassVar[tuple[str, str]] = ("completed_at", "run_id")
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-08",
+            change="Preserve sealed content labels and allow absent legacy statistics.",
+            why="The publisher replays current selections without running legacy placement.",
+        ),
         ChangelogEntry(
             version="2026-12-03",
             change="Use observed source form and omit publisher kind on new fragment items.",
@@ -69,11 +75,6 @@ class DigestRunFragment(Contract):
             version="2026-11-15",
             change="New confidence uses faithfulness alone; replay retains sealed decisions.",
             why="A changed confidence policy must not invalidate unchanged completed work.",
-        ),
-        ChangelogEntry(
-            version="2026-10-20",
-            change="Embedded item source kinds accept open identifiers.",
-            why="A fragment must accept every source kind its published day can read.",
         ),
         ChangelogEntry(
             version="2026-09-22",
@@ -94,7 +95,9 @@ class DigestRunFragment(Contract):
             "story keeps it."
         )
     )
-    verticals: list[VerticalPlan] = Field(
+    verticals: list[VerticalPlan] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
         description=(
             "What this run planned per topic, kept so the day can say why a desk ran "
             "thin without the config that produced the plan."

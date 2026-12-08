@@ -47,17 +47,20 @@
 		indexDay,
 		leadingStories,
 		orderByTime,
+		publishedStoryCount,
 		revealed,
+		sectionsForPage,
 		shortlist
 	} from '$lib/day-shape';
 	import type { ReaderUiConfig } from '$lib/server/config';
-	import type { DayForPage, DigestCoverage, DigestItem } from '$lib/payload/types';
+	import type { DayForPage, DigestCoverage, DigestViewItem } from '$lib/payload/types';
 	import { trackUtcDay } from '$lib/track-utc-day';
 	import { forgetAll, loadHideRead, loadRead, markRead, setHideRead } from '$lib/readstate';
 	import { onMount, tick } from 'svelte';
 
 	let {
 		day,
+		fallbackTotal = null,
 		vertical = null,
 		datePrefix = '',
 		settled = true,
@@ -65,6 +68,7 @@
 		ui
 	}: {
 		day: DayForPage;
+		fallbackTotal?: number | null;
 		vertical?: string | null;
 		datePrefix?: string;
 		/** Whether the list in hand is everything this page will ever hold. False
@@ -166,11 +170,12 @@
 	const inScope = $derived(
 		vertical ? day.items.filter((item) => deskOf(item) === vertical) : day.items
 	);
+	const needle = $derived(filterNeedle(query, ui.filter_min_chars));
 	// The stories drawn behind another story's card. `wanted` is never one of them,
 	// which is the whole reachability answer: a reader who followed a publisher
 	// name, or any deep link, gets the story they asked for drawn, paged to and
 	// focused. See `foldedMembers`.
-	const folded = $derived(foldedMembers(inScope, ui.draw_same_story, wanted));
+	const folded = $derived(foldedMembers(inScope, ui.draw_same_story && needle === null, wanted));
 	// The order the reader gets, decided before read-state is consulted. Newest
 	// first by the time on the item, which is a re-order and never a filter: the
 	// set here is the set the payload published, and the day's own view of what
@@ -188,34 +193,20 @@
 	// lost either way: `also_covered_by` is the whole count, so a name dropped here
 	// is still in the remainder the card prints.
 	const onPage = $derived(new Set(inScope.map((item) => item.item_id)));
-	function stackOf(item: DigestItem): DigestCoverage[] {
+	function stackOf(item: DigestViewItem): DigestCoverage[] {
 		if (!ui.draw_same_story) return [];
 		return (item.covered_by ?? []).filter((one) => onPage.has(one.item_id));
 	}
-	// The topics the day published, or none when the payload does not say. A day
-	// fetched by a shell older than the facts carries no topic list, and an empty
-	// list is what draws no topic row - never an invented one.
-	//
-	// A topic the day drew nothing under is not one of them. It is listed on the
-	// payload because its feeds carried a story the day then published elsewhere,
-	// and `count` is owed that answer - but a pill is a way in, and one leading
-	// to an empty room is a dead end.
-	const desks = $derived((day.verticals ?? []).filter((ref) => deskCount(ref) > 0));
-	// What the day published, not what is in hand. A reading route's document
-	// carries a seed and fetches the rest, so counting the list here would print
-	// a number that ticks up while the reader watches - and the topic pill beside
-	// it already shows the day's own count for its own topic. Both halves read a
-	// bounded fact off the payload instead: one topic's count, or every topic's.
-	// `deskCount` and not `count`, because this is the number beside the stories
-	// the page is actually drawing.
+	const desks = $derived(sectionsForPage(day) ?? []);
+	const published = $derived(publishedStoryCount(day.runs) ?? fallbackTotal);
+	// A section count is not the All count, even when the day holds only one section.
 	const total = $derived.by(() => {
 		if (vertical) {
 			const ref = desks.find((entry) => entry.id === vertical);
-			return ref ? deskCount(ref) : scoped.length;
+			return ref ? deskCount(ref) : settled ? inScope.length : null;
 		}
-		return desks.length > 0 ? desks.reduce((sum, ref) => sum + deskCount(ref), 0) : scoped.length;
+		return published;
 	});
-	const needle = $derived(filterNeedle(query, ui.filter_min_chars));
 	// The day's searchable text, lowercased, and every story's place in it.
 	// Derived from `scoped` rather than captured, so when a reading route's fetch
 	// lands the whole day is re-indexed and the filter runs over all of it - an
@@ -365,13 +356,13 @@
 	// cards off the page that `total` still counts, so leaving the day's own number
 	// as the floor would offer a reader stories the pager can never draw.
 	const reachable = $derived(
-		filtering || hideRead || folded.size > 0 ? visible.length : Math.max(visible.length, total)
+		filtering || hideRead || folded.size > 0 ? visible.length : Math.max(visible.length, total ?? 0)
 	);
 	const remaining = $derived(Math.max(reachable - paged.length, 0));
-	const complete = $derived(status === 'ready' && inScope.length >= total);
+	const complete = $derived(status === 'ready' && (total === null || inScope.length >= total));
 	const caption = $derived(
 		!filtering ? ''
-			: complete ? `${settledCount} of ${plural(total, 'story', 'stories')} on this page.`
+			: complete ? `${settledCount} of ${plural(total ?? inScope.length, 'story', 'stories')} on this page.`
 			: `${plural(settledCount, 'match', 'matches')} among stories loaded so far.`
 	);
 	const relatedHits = $derived.by(() => {
@@ -493,6 +484,8 @@
 				{#if added > 0}<span class="sr-only">{plural(added, 'more story', 'more stories')} shown. </span>{/if}
 				{#if ending}
 					<strong>{ending}</strong>
+				{:else if total === null && !complete}
+					Showing {plural(paged.length, 'story', 'stories')} loaded so far.
 				{:else}
 					Showing {paged.length} of {plural(reachable, 'story', 'stories')}
 				{/if}
@@ -507,7 +500,7 @@
 					display: none;
 				}
 			</style>
-			<p class="pager-noscript">{plural(remaining, 'more story needs', 'more stories need')} JavaScript. Every topic above is a link and still works.</p>
+			<p class="pager-noscript">{plural(remaining, 'more story needs', 'more stories need')} JavaScript.</p>
 		</noscript>
 	{/if}
 {/snippet}
@@ -517,12 +510,12 @@
 		<DayNotice {day} count={total} />
 	{:else if section === 'leads'}
 		<LeadingStories stories={leads} />
-	{:else if section === 'topics' && desks.length > 0}
+	{:else if section === 'topics' && (desks.length > 0 || ui.show_filter)}
 		<FilterBar
-			label="Topics and search"
+			label="Sections and search"
 			verticals={desks}
 			active={vertical}
-			{total}
+			total={published}
 			pillsMax={ui.topic_pills_max}
 			pillMoveMin={ui.pill_move_min}
 			{datePrefix}
@@ -537,7 +530,7 @@
 			{onType}
 			deskThinMax={ui.desk_thin_max}
 			matchNote={ui.show_filter ? caption : ''}
-			noscriptNote="Filtering and search need JavaScript. Every topic above is a link and still works."
+			noscriptNote="Filtering and search need JavaScript."
 		/>
 		{#if searchShown}
 			<SearchState
@@ -568,12 +561,13 @@
 				</p>
 			{:else}
 				{#each paged as item (item.item_id)}
+					{@const section = deskOf(item)}
 					<DigestItemView
 						{item}
 						numberFormat={ui.number_format}
 						storyChartGeometry={ui.story_chart_geometry}
 						chartTickDensity={ui.chart_tick_density}
-						verticalName={verticalNames[deskOf(item)] ?? deskOf(item)}
+						verticalName={section === null ? null : verticalNames[section]}
 						showMark={ui.source_mark}
 						stack={stackOf(item)}
 						onDate={day.date}

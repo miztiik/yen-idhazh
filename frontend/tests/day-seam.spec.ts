@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deskOf, orderByTime } from '../src/lib/day-shape';
 import { dayShell, homeShell, loadDay, publishedDates } from '../src/lib/server/payload';
-import type { DigestDay, DigestItem } from '../src/lib/payload/types';
+import type { DayForPage, DigestViewItem } from '../src/lib/payload/types';
 import { publishedSite } from './support/published-site';
 
 /**
@@ -61,7 +61,7 @@ test.beforeEach(() => {
 const SEEDS = [0, 1, 3, 8, 500];
 
 /** The day as a route renders it: the loader's day, in the order the page draws. */
-function reading(day: DigestDay): DigestDay {
+function reading(day: DayForPage): DayForPage {
 	return { ...day, items: orderByTime(day.items) };
 }
 
@@ -110,7 +110,8 @@ test.describe('the reading routes load a day in two halves', () => {
 		const shell = dayShell(date, 3, { root: FIXTURE })!;
 		expect(shell.facts.items).toEqual([]);
 		expect(shell.facts.date).toBe(date);
-		expect(shell.facts.verticals.length).toBeGreaterThan(0);
+		expect(shell.facts.sections?.length).toBeGreaterThan(0);
+		expect(shell.fallbackTotal).toBe(shell.seed.length + shell.rest.length);
 	});
 
 	test('a date that was never published has no shell', () => {
@@ -122,12 +123,13 @@ test.describe('the reading routes load a day in two halves', () => {
  *
  * `items` is in the order the page draws, so every expectation built from it is
  * about the list the seam actually splits. */
-function busiest(): { date: string; vertical: string; items: DigestItem[] } {
+function busiest(): { date: string; vertical: string; items: DigestViewItem[] } {
 	for (const date of publishedDates(FIXTURE)) {
 		const day = loadDay(date, FIXTURE);
 		if (!day || day.items.length < 2) continue;
 		const items = orderByTime(day.items);
-		return { date, vertical: deskOf(items[0]), items };
+		const vertical = deskOf(items[0]);
+		if (vertical !== null) return { date, vertical, items };
 	}
 	throw new Error('no fixture day carries more than one story');
 }
@@ -152,7 +154,7 @@ test.describe('a topic route splits its own list', () => {
 	test('the facts are the whole day, so the pill row still counts every topic', () => {
 		const { date, vertical, items } = busiest();
 		const shell = dayShell(date, 1, { vertical, root: FIXTURE })!;
-		expect(shell.facts.verticals.map((ref) => ref.id).sort()).toEqual(
+		expect(shell.facts.sections?.map((ref) => ref.id).sort()).toEqual(
 			[...new Set(items.map((item) => deskOf(item)))].sort()
 		);
 	});

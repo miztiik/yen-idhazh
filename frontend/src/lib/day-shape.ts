@@ -10,23 +10,56 @@
  * asserts.
  */
 
-import { AUTO_DISCOVERED_DESKS } from './payload/desks';
-import type { DigestItem, DigestLead, DigestVerticalRef } from './payload/types';
+import { AUTO_DISCOVERED_DESKS, sectionLabel } from './payload/desks';
+import { tagFilterFields } from './payload/lenses';
+import type { DayForPage, DigestLead, DigestRunRef, DigestVerticalRef, DigestViewItem } from './payload/types';
 
-/** The topic a story is read under.
- *
- * `vertical` is the word the carrying feed declares about itself, and it is
- * what `item_id` is addressed from, so it never moves. `desk` is where the day
- * published the story. They agree on every story nothing relabelled, and every
- * day published before 2026-09-12 carries no `desk` at all - so absent and null
- * both fall back to the vertical rather than becoming a topic of their own.
- *
- * One function, because the fallback has to be the same in the filter, in the
- * heading and on the chip. Two copies of it disagree on the day a story moves,
- * and the reader sees a page whose stories and whose count are about different
- * sets. */
-export function deskOf(item: { vertical: string; desk?: string | null }): string {
-	return item.desk ?? item.vertical;
+export { sectionIdOf as deskOf } from './payload/project';
+
+/** A known run total is for the whole edition, including stories with no section. */
+export function publishedStoryCount(runs: DayForPage['runs']): number | null {
+	if (!Array.isArray(runs) || runs.length === 0 ||
+		!runs.every((run) => Number.isSafeInteger(run?.items_added) && run.items_added >= 0)) return null;
+	return runs.reduce((sum, run) => sum + run.items_added, 0);
+}
+
+/** A clock or a known shorter run history can prove age, never byte equality. */
+export function olderEdition(
+	candidate: Pick<DayForPage, 'generated_at' | 'runs'>,
+	held: Pick<DayForPage, 'generated_at' | 'runs'>
+): boolean {
+	const candidateAt = Date.parse(candidate.generated_at ?? '');
+	const heldAt = Date.parse(held.generated_at ?? '');
+	if (Number.isFinite(candidateAt) && Number.isFinite(heldAt) && candidateAt !== heldAt) {
+		return candidateAt < heldAt;
+	}
+	const next = candidate.runs;
+	const prior = held.runs;
+	if (!Array.isArray(next) || !Array.isArray(prior) || next.length === 0 || next.length >= prior.length) {
+		return false;
+	}
+	const matches = (a: DigestRunRef, b: DigestRunRef): boolean =>
+		a?.n === b?.n && (a?.run_id && b?.run_id
+			? a.run_id === b.run_id : typeof a?.at === 'string' && a.at === b?.at);
+	return next.every((run) => prior.some((old) => matches(run, old)));
+}
+
+/** Prefer actual section membership; retain the legacy shortfall facts separately. */
+export function sectionsForPage(day: Pick<DayForPage, 'sections' | 'verticals'>): DigestVerticalRef[] | null {
+	const legacy = day.verticals ?? null;
+	if (day.sections == null) {
+		return legacy?.filter((ref) => deskCount(ref) > 0).map((ref) => ({
+			...ref, display_name: sectionLabel(ref.id, ref.display_name)
+		})) ?? null;
+	}
+	const recorded = new Map((legacy ?? []).map((ref) => [ref.id, ref]));
+	return day.sections.map(({ id, count }) => {
+		const ref = recorded.get(id);
+		return {
+			...ref, id, display_name: sectionLabel(id, ref?.display_name),
+			count: ref?.count ?? count, desk_count: count
+		};
+	});
 }
 
 /** How many stories a topic shows, which is not always how many its feeds carried.
@@ -262,9 +295,9 @@ export function markParts(text: string, needle: string | null): TextPart[] {
  * afterwards, with nothing on screen saying so. `DigestList` derives it from
  * the list the page is holding, so it is rebuilt when that list changes.
  */
-export interface DayIndex {
+export interface DayIndex<T extends DigestViewItem = DigestViewItem> {
 	/** The stories, in the order the page draws them. */
-	items: DigestItem[];
+	items: T[];
 	/** Each story's searchable text, lowercased: its title, then its summary, in
 	 * that order.
 	 *
@@ -278,12 +311,12 @@ export interface DayIndex {
 }
 
 /** The day, prepared for the two questions a filter and a link keep asking. */
-export function indexDay(items: DigestItem[]): DayIndex {
+export function indexDay<T extends DigestViewItem>(items: T[]): DayIndex<T> {
 	const fields: string[][] = [];
 	const at = new Map<string, number>();
 	for (let row = 0; row < items.length; row += 1) {
 		const item = items[row];
-		const lowered = [item.title.toLowerCase(), item.summary.toLowerCase()];
+		const lowered = [item.title.toLowerCase(), item.summary.toLowerCase(), ...tagFilterFields(item)];
 		fields.push(lowered);
 		// First wins, which is what a scan down the day would have found. A
 		// payload cannot hold one id twice, so this only decides what happens if
@@ -295,13 +328,13 @@ export function indexDay(items: DigestItem[]): DayIndex {
 }
 
 /** What the page shows, and where the two stories it has to point at landed. */
-export interface Shortlist {
+export interface Shortlist<T extends DigestViewItem = DigestViewItem> {
 	/** How many stories the needle kept, before read state hid any. This is the
 	 * number beside the filter box, and it is counted rather than collected -
 	 * the list it would have built is never drawn. */
 	matched: number;
 	/** The stories the page would show, in draw order. */
-	visible: DigestItem[];
+	visible: T[];
 	/** Where each of the day's published leads landed in `visible`, ascending.
 	 * A lead is chosen across the whole day, so it is routinely past the page a
 	 * reader has revealed, and the pager has to draw it anyway. */
@@ -322,14 +355,14 @@ export interface Shortlist {
  * `hidden` is null rather than an empty set when the reader is not hiding what
  * they have read, so the ordinary case does no lookups at all.
  */
-export function shortlist(
-	day: DayIndex,
+export function shortlist<T extends DigestViewItem>(
+	day: DayIndex<T>,
 	needle: string | null,
 	hidden: ReadonlySet<string> | null,
 	pinned: ReadonlySet<string>,
 	wanted: string
-): Shortlist {
-	const visible: DigestItem[] = [];
+): Shortlist<T> {
+	const visible: T[] = [];
 	const pinnedRows: number[] = [];
 	let matched = 0;
 	let wantedRow = -1;
@@ -364,13 +397,13 @@ export function shortlist(
  * the reader has hidden drops out of it. `pinnedRows` says where every
  * published lead sits; `leading` says which of them the page is pointing at.
  */
-export function revealed(
-	visible: readonly DigestItem[],
+export function revealed<T extends DigestViewItem>(
+	visible: readonly T[],
 	pinnedRows: readonly number[],
 	leading: ReadonlySet<string>,
 	shown: number,
 	initial: number = shown
-): DigestItem[] {
+): T[] {
 	if (leading.size === 0) return visible.slice(0, shown);
 	const start = Math.min(initial, shown);
 	const drawn = visible.slice(0, start);
@@ -397,7 +430,7 @@ export function revealed(
  * becomes reachable the moment a route draws part of a day, because the leads
  * are chosen across the whole day and are NOT a prefix of the published order.
  */
-export function leadingStories(leads: DigestLead[], items: DigestItem[]): LeadingStory[] {
+export function leadingStories(leads: DigestLead[], items: DigestViewItem[]): LeadingStory[] {
 	const titles = new Map(items.map((item) => [item.item_id, item.title]));
 	return leads
 		.filter((lead) => titles.has(lead.item_id))
@@ -427,7 +460,7 @@ export function leadingStories(leads: DigestLead[], items: DigestItem[]): Leadin
  * `item_id` breaks a tie, and it is derived from the story's own address, so
  * two builds of one day agree and nothing about the order can be gamed.
  */
-export function orderByTime(items: DigestItem[]): DigestItem[] {
+export function orderByTime<T extends Pick<DigestViewItem, 'published_at' | 'item_id'>>(items: T[]): T[] {
 	return [...items].sort((left, right) => {
 		const a = left.published_at;
 		const b = right.published_at;
@@ -461,7 +494,7 @@ export function orderByTime(items: DigestItem[]): DigestItem[] {
  *   `ui.draw_same_story`.
  */
 export function foldedMembers(
-	items: readonly DigestItem[],
+	items: readonly DigestViewItem[],
 	draw: boolean,
 	keep: string
 ): Set<string> {
