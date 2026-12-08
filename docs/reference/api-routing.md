@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-07
+**Last Updated**: 2026-12-08
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -294,9 +294,10 @@ Table J - Corpus operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
-| J1 | POST | `/api/2026-12-06/harvest-corpus` | Prepare one startup-owned article batch in scratch; no Git writer. |
-| J2 | GET | `/api/2026-12-06/get-corpus-health` | Read process and admission state. |
-| J3 | GET | `/api/2026-12-06/get-corpus-schema` | Read generated native request and result schemas. |
+| J1 | POST | `/api/2026-12-06/prepare-corpus-update` | Select articles from one startup-owned batch and prepare the update in scratch. |
+| J2 | POST | `/api/2026-12-06/harvest-corpus` | Compatibility alias for J1; shares its single admission. |
+| J3 | GET | `/api/2026-12-06/get-corpus-health` | Read process and admission state. |
+| J4 | GET | `/api/2026-12-06/get-corpus-schema` | Read generated native request and result schemas. |
 
 Exact paths, 405 method refusals, one-work-request admission and
 the dedicated bounds are described in [harvest-corpus-api.md](harvest-corpus-api.md).

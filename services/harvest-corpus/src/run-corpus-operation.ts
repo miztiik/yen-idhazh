@@ -2,6 +2,7 @@
 import { CORPUS_VERSION, CorpusFault, CorpusObservationSchema } from "./declare-corpus-contracts";
 import type { CorpusObservation, CorpusSeal, CorpusStartup } from "./declare-corpus-contracts";
 import type { CorpusSettings } from "./load-corpus-settings";
+import { loadCorpusPublishers } from "./load-corpus-publishers";
 import { readSavedArticles } from "./read-saved-articles";
 import { readCorpusSnapshot } from "./read-corpus-snapshot";
 import type { VerifiedCorpus } from "./read-corpus-snapshot";
@@ -59,7 +60,10 @@ export async function runCorpusOperation(input: {
       observation = CorpusObservationSchema.parse({ ...observation, status: "no_input", fault_reason: "missing_input" });
     } else {
       const month = observation.observed_at_utc.slice(0, 7);
-      const prepared = prepareCorpusUpdate({ baseline, candidates: intake.candidates, settings, month, signal });
+      const publishersByFeed = await loadCorpusPublishers(input.root, signal);
+      const prepared = prepareCorpusUpdate({
+        baseline, candidates: intake.candidates, publishersByFeed, settings, month, signal,
+      });
       if (prepared.status === "prepared") {
         update = { prepared_month: month, ...await writeCorpusParts(paths.scratch, prepared, signal) };
         observation = CorpusObservationSchema.parse({

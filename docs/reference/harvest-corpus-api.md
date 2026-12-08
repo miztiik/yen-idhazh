@@ -1,6 +1,6 @@
 # Harvest corpus API
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-08
 
 How one native operation prepares a bounded collection of saved cleaned
 articles without writing the active corpus or making the digest depend on it.
@@ -24,15 +24,16 @@ Table A - Native operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
-| A1 | POST | `/api/2026-12-06/harvest-corpus` | Prepare one update from startup-owned inputs; strict JSON `{max_items?}`. |
-| A2 | GET | `/api/2026-12-06/get-corpus-health` | Read process availability, admission state and operational limits without harvesting. |
-| A3 | GET | `/api/2026-12-06/get-corpus-schema` | Read generated native request and terminal-seal schemas. |
+| A1 | POST | `/api/2026-12-06/prepare-corpus-update` | Select articles and prepare one update from startup-owned inputs; strict JSON `{max_items?}`. |
+| A2 | POST | `/api/2026-12-06/harvest-corpus` | Compatibility alias for A1, with the same inputs, result and single admission. |
+| A3 | GET | `/api/2026-12-06/get-corpus-health` | Read process availability, admission state and effective settings without harvesting. |
+| A4 | GET | `/api/2026-12-06/get-corpus-schema` | Read generated native request and terminal-seal schemas. |
 
 Unknown or trailing-slash routes return 404; wrong methods return 405 and
 `Allow`. A valid work request consumes the listener's single admission even
 when the operation refuses. Another work request returns 409. Invalid requests
 do not consume admission. The API never accepts a URL, path, revision, run
-identity, writer identity or input cohort from a work request.
+identity, writer identity, input cohort or selection policy from a work request.
 
 ## Trusted startup and CLI
 
@@ -60,7 +61,7 @@ bun services\harvest-corpus\src\run-corpus-task.ts --startup backend/var/corpus-
 `--log-level DEBUG|INFO|WARNING|ERROR` and `--quiet` filter native diagnostics,
 not the terminal seal or JSON result. Shared lifecycle evidence remains
 available. The CLI supervises the real child, verifies its private and uncached
-HTTP identities and native health, submits once, and awaits cleanup.
+HTTP identities and native health, calls `prepare-corpus-update` once, and awaits cleanup.
 An ambiguous response is reconciled from the same invocation's seal; it is
 never resubmitted. Typed refusal, interruption or missing terminal evidence
 returns a nonzero exit code.
@@ -71,10 +72,10 @@ with the `corpus` group on `127.0.0.1:8792`.
 
 ## Input and eligibility
 
-The input cohort is only the current digest's own downloaded worker Article
-files. No worker plan, Summary, Eval, previous-run data or network fetch is
-needed. Separate optional acquisition downloads each proven current-attempt
-worker archive through the authenticated platform API and verifies its digest.
+New candidates come only from the current digest attempt's saved worker Article
+files. The API does not open publisher pages or read plans, summaries or scores.
+Separate optional acquisition downloads each proven current-attempt worker
+archive through the authenticated platform API and verifies its digest.
 Its platform requests and private staging share the configured
 `operation_timeout_ms` bound. Corpus input is separated from
 mandatory assembly inputs: only artifacts matching the run and revision and
@@ -85,25 +86,37 @@ Date-only Article filenames do not independently prove run provenance; the API
 binds the caller's exact root and rejects foreign directory layouts, not a
 foreign file disguised as a valid current Article.
 The supported download is flat, with `<item_id>.article.json` filenames.
-A missing input group
-reports `no_input`; invalid provenance refuses rather than being described as
-an assessed empty batch.
+The API inspects the bounded batch in filename order. Missing input reports
+`no_input`; invalid provenance refuses rather than reporting an assessed empty batch.
 
 Each saved Article is validated before its canonical-address SHA-256 is
 recomputed. Successful extractions with nonblank sanitized text and no recorded
-extraction defect are eligible. A corrupt, failed, defective or duplicate
-Article does not stop valid siblings. Text and the extraction's truncation
-flag are retained unchanged; other source metadata is discarded. Candidates
-are distinct keys ordered by UTC capture instant, then key.
+extraction defect count as eligible after deduplication by address. A corrupt,
+failed, defective or duplicate Article does not stop valid siblings. Truncated
+text is eligible; the stored text and truncation flag do not change.
+
+Skip addresses already held or removed in the current UTC month before
+selecting. Resolve the saved feed ID to its publisher in the committed source
+catalog. Feeds from the same publisher share the run's cap. Articles without
+a known publisher or a positive saved word count are not selected.
+
+Find the median saved word count for each publisher, then the median of those
+numbers. The default length range is half to one and a half times that center.
+The inner half of the range is medium; the rest is short or long. For a center
+of 800 words, 400 to 1,200 are allowed and 600 to 1,000 are medium.
+In the configured order, take the earliest UTC capture in each band, breaking
+ties by address key. The default order is medium, short, medium, long, with at
+most one article per publisher. Skip bands with nothing left to pick, and stop
+when no further pick fits or there is no room. A later run can use unspent
+room with its own batch; skipped articles are not queued. Feed, publisher and
+word count are only used to choose articles, not stored.
 
 ## Rolling policy and formats
 
 Pydantic owns the persisted row, snapshot and seal shapes in
 `backend/idhazh/contracts/article_corpus.py`. Native Zod copies are checked by
 `backend/tests/contracts/test_corpus_typescript_bindings.py`; the service does
-not start Python. These new formats accept only their current dated version,
-not the retired chat corpus. The active collection starts empty; frozen
-reference datasets and their independent consumers are unchanged.
+not start Python. These formats accept only their current dated version.
 
 Each row contains only `version`, `url_key`, `captured_at` (UTC, from the saved
 Article's `fetched_at`), `text` and `truncated`. Exact UTF-8 JSON Lines bytes,
@@ -120,8 +133,9 @@ refresh policy; unused allowance does not carry forward. An unchanged batch
 keeps the old checkpoint without relabeling its month. Lowering configured
 capacity below retained rows refuses instead of silently trimming.
 
-Intact parts remain unchanged. Only an affected oldest prefix is trimmed,
-then new bounded parts are appended. Scratch contains only changed parts,
+Intact parts remain unchanged. Only an affected oldest prefix is trimmed.
+New articles are appended in UTC capture order, then address-key order,
+regardless of the order they were picked. Scratch contains only changed parts,
 the proposed manifest, and `seal.json`, written last. The seal binds the
 original run, attempt, revision, digest day, UTC observation and baseline
 manifest digest, plus exact content-addressed writes and deletions.
@@ -155,9 +169,12 @@ Table B - Dedicated bounds
 | B5 | `max_part_bytes`, `max_snapshot_bytes` | 32 MiB per part and 256 MiB including manifest; excessive proposed stores refuse before writes. |
 | B6 | `operation_timeout_ms` | 45,000 ms; timeout produces refusal evidence when the process remains able to seal it. |
 | B7 | `logging.level`, `logging.max_event_bytes` | INFO and 8 KiB; diagnostics contain scalar observations, never article text, addresses, paths or exception messages. |
+| B8 | `selection.max_per_publisher`, `selection.length_spread_percent`, `selection.length_order` | One article per publisher per run, 50% below and above the center, and medium/short/medium/long turns. Omitted controls use these defaults. |
 
-No-change results distinguish no files, no eligible articles, all keys already
-held or excluded, no opening articles left, and the exhausted monthly allowance.
+No-change results distinguish no files, no eligible articles, and an
+`unchanged` batch in which clean articles are already held or were skipped.
+Exhausted opening rows and exhausted monthly allowance stay separate.
+`eligible_articles` counts clean, distinct input before selection.
 Failure reasons are closed codes. Unverified counts remain null rather than
 assumed zero. Trace-linked CloudEvents carry the same observation as the seal.
 Missing terminal evidence is not a success, failure observation or public row.
@@ -169,3 +186,11 @@ harvesting independent of training and evaluation. Fresh current-run input
 avoids historical replay and recovery coupling. Content-addressed parts bound
 individual Git objects while retaining unaffected bytes. Scratch preparation
 separates a verified candidate from a future publisher's decision to land it.
+Giving each publisher one vote on the center prevents a high-volume feed from
+setting the length range. The per-run cap spreads additions without tracking
+publisher shares across the stored collection or forcing a run to fill its room.
+
+## See also
+
+- [Corpus run receipts](../architecture/contracts/state-ledgers.md) - what publication records.
+- [Publication](../architecture/publishing/committing.md) - how verified updates land.

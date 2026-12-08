@@ -38,6 +38,7 @@ from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
+from idhazh.contracts.sources import FeedDef, PublisherDef, Sources
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.task_performance import TaskPerformanceRow
 from idhazh.contracts.visual import EncodingRole
@@ -89,11 +90,12 @@ def native_corpus_request(repo: Path, *, run: int, input_kind: str = "article") 
         assert input_root is not None
         url = f"https://example.test/article-{run}"
         key = derive_url_key(url)
+        text = f"Saved sanitized article number {run}."
         article = Article(
             version=Article.schema_version(), item_id=rank.item_id("world", key),
             url_key=key, source_url=url, canonical_url=url, source_id="feed",
-            tier=1, vertical="world", title="Saved article", rank_score=1.0,
-            fetched_at=f"{day}T12:00:00Z", text=f"Saved sanitized article number {run}.",
+            tier=1, vertical="world", title="Saved article", rank_score=1.0, carried_by=1,
+            fetched_at=f"{day}T12:00:00Z", text=text, word_count=len(text.split()),
             status=ArticleStatus.OK, extractor_version="test", sanitizer_version="test",
         )
         name = f"{article.item_id}.article.json"
@@ -155,6 +157,14 @@ def corpus_origin(tmp_path: Path) -> tuple[Path, Path]:
     settings = json.loads((CONFIG_DIR / "corpus-harvester/harvest-corpus.json").read_bytes())
     settings.update(dataset_root=DATASET, capacity_rows=200, monthly_refresh_percent=10)
     server = json.loads((CONFIG_DIR / "hono-server.json").read_bytes())
+    sources = Sources(
+        feeds=[FeedDef(
+            id="feed", vertical="world", title="Test feed", tier=1, status="active",
+            url="https://example.test/feed", publisher_id="publisher",
+        )],
+        salience=[],
+        publishers=[PublisherDef(id="publisher", display_name="Test publisher")],
+    )
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         server["listeners"]["corpus"]["port"] = listener.getsockname()[1]
@@ -164,6 +174,7 @@ def corpus_origin(tmp_path: Path) -> tuple[Path, Path]:
         "config/corpus-harvester/harvest-corpus.json": json.dumps(settings),
         "config/hono-server.json": json.dumps(server),
         "config/push-retry.json": (CONFIG_DIR / "push-retry.json").read_text(encoding="utf-8"),
+        "config/sources.json": sources.to_json(),
     })
 
 

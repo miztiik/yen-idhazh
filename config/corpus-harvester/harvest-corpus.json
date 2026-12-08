@@ -14,5 +14,10 @@
   "logging": {
     "level": "INFO",
     "max_event_bytes": 8192
+  },
+  "selection": {
+    "max_per_publisher": 1,
+    "length_spread_percent": 50,
+    "length_order": ["medium", "short", "medium", "long"]
   }
 }
