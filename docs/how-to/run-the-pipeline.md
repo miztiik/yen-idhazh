@@ -1,6 +1,6 @@
 # How the pipeline runs
 
-**Last Updated**: 2026-10-11
+**Last Updated**: 2026-12-08
 
 What each production stage does, what it writes, and where it runs. Model
 inference runs in GitHub Actions; local inference is not supported.
@@ -13,8 +13,8 @@ as part of the whole is a stage nobody can debug.
 
 | Stage | Does | Needs the network | Needs a model |
 | --- | --- | --- | --- |
-| `plan` | Reads every live feed, records what each one did, deduplicates, ranks, drops what was already published | yes | no |
-| `work` | Fetches, extracts, summarizes and scores one item at a time | yes | yes |
+| `plan` | Records the verified selection made by the preceding TypeScript feed planner | no | no |
+| `work` | Verifies its assigned articles, then labels, summarizes and scores them without refetching | model services only | yes |
 | `assemble` | Collects whatever finished, publishes it, appends the ledger | no | no |
 
 The production `Content refresh` workflow runs the three stages in order.
@@ -31,7 +31,8 @@ article text must go only to a model process controlled by the operator
 | Flag | For |
 | --- | --- |
 | `--date YYYY-MM-DD` | Re-run a specific day. Defaults to today, UTC. |
-| `--execution N` | Name the run. The plan stage files its plan under this run, and a later stage reads this run's plan. Left out, a later stage reads the newest plan of the day. |
+| `--execution N` | Name the run. Required for planning and work; later read-only steps should name the saved run rather than assume the newest one is theirs. |
+| `--selected-articles PATH` | Give plan and work the same verified selection member. Plan also requires its `--selected-sha256`. |
 | `--shard N --shards M` | Take one worker's share. Round-robin, so lengths spread evenly. |
 | `--no-faithfulness` | Skip the scorer. The digest still publishes; **the eval ledger stays empty.** |
 | `--config PATH` | Point at a different `config/` directory. |
@@ -46,23 +47,21 @@ article text must go only to a model process controlled by the operator
 | `state/raw/summary-quality-evals/<YYYY>/<MM>/<DD>/` | One row per scored item, packed later under `state/compact/summary-quality-evals/` | **yes** |
 | `state/raw/seen/<YYYY>/<MM>/<DD>/` | First sight of every address, so an undated article still has an age, packed later under `state/compact/seen/` | **yes** |
 | `state/raw/published/<YYYY>/<MM>/<DD>/` | Every address that reached a digest, so nothing runs twice, packed later under `state/compact/published/` | **yes** |
-| `state/raw/feed-health/<YYYY>/<MM>/<DD>/` | What every feed did on every run, packed later under `state/compact/feed-health/` | **yes** |
-| `state/raw/feed-retirements/<YYYY>/<MM>/<DD>/` | Every endpoint the run stopped asking, and the evidence | **yes** |
+| `state/raw/feed-ingest-plan/feed-health-state/<YYYY>/<MM>/<DD>/` | Current feed outcomes and lifecycle evidence | **yes** |
+| `state/raw/feed-health/` and `state/raw/feed-retirements/` | Saved Python observations and endpoint retirements | **historical** |
 | `state/raw/item-health/<YYYY>/<MM>/<DD>/` | What every planned item did on every run, packed later under `state/compact/item-health/` | **yes** |
 
-**The ledgers under `state/` are the pipeline's whole memory.** Plan reads them
-at the start of a run and appends to them before it ranks anything, and Assemble
-appends item health after it has seen every worker payload. A local run that is
-never committed forgets everything the moment it ends - the second run will
-re-publish what the first one did. `state/` is read at build time and never
-served to a reader
+**The ledgers under `state/` are the pipeline's durable memory.** The TypeScript
+planner reads bounded history before selecting; the native plan files that
+selection, and Assemble accounts for the worker payloads it received. The
+private state tree is not served to a reader
 ([../architecture/sources/freshness.md](../architecture/sources/freshness.md),
 [../architecture/sources/health.md](../architecture/sources/health.md),
 [../architecture/sources/item-health.md](../architecture/sources/item-health.md)).
 
-**No article body is ever committed.** The extracted text lives under
-`backend/var/`, which is gitignored, and is what the model reads. What ships is
-the link, the title and our own summary.
+**The digest does not publish article bodies.** The private selection member
+and worker artifacts carry the text the model reads. The reader gets the link,
+the title and our own summary.
 
 ## Turning state cleanup on
 
@@ -209,34 +208,13 @@ rebuilt file names as its writer. `summary-quality-evals` is refused by its own
 declaration, because every eval row is kept for ever. The steps are in
 [prune-a-collection.md](prune-a-collection.md#a-ledger-the-door-files).
 
-## Three things that will bite
+## When fewer articles are selected
 
-**A quiet news day is decided by the tie-break.** When no story is carried by
-more than one feed every score is identical, so the ordering rule - score, then
-when it appeared, then the address - is what picks the day, and
-`collect.max_per_source` is what stops one prolific blog becoming the whole
-vertical. A quiet day is also where `collect.max_source_share_per_day` earns its
-keep: the same two-per-desk rule that is a rounding error on a 400-item day is a
-quarter of a four-item one, and the share is what says so.
-
-**A vertical below its feed floor plans nothing.** The floor is
-`collect.vertical_feed_floors[vertical_id]` in
-`config/idhazh.json`, and it counts only the endpoints the run
-may lawfully ask - a curated tombstone, a retired endpoint, a robots denial and
-unknown permission are all excluded, while a resting or failing endpoint still
-counts. That is the floor working, not a bug: a thin list produces a thin day,
-and a reader cannot tell a quiet day from a broken one. Fix it by adding sources,
-not by lowering the floor.
-
-**A feed that is resting is not read at all.** Five failed attempts in a row put
-a feed to sleep, and the log says `feed resting id=...` rather than an error.
-The rest ends on its own after five skips. Nothing here ever edits
-`config/sources.json`, which stays curated by a person - but retirement is no
-longer a person's job: five HTTP 410 results across five distinct runs write one
-row under `state/raw/feed-retirements/` and the run stops asking that address, for
-good. Changing that feed's configured URL makes a new endpoint, with no inherited
-strikes and no inherited retirement
-([../architecture/sources/health.md](../architecture/sources/health.md)).
+Selection can finish below its limit. No per-section feed floor applies and
+workers do not fetch replacements. Use
+[feed health](../architecture/sources/health.md) to tell a refused or resting
+feed from a short selection. A saved Python plan blocks planner intake for the
+same UTC edition; switch on an unopened day rather than clearing the saved plan.
 
 ## In CI
 
