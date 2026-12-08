@@ -1,0 +1,20 @@
+{
+  "name": "@idhazh/cluster-stories",
+  "version": "2026.12.06",
+  "private": true,
+  "type": "module",
+  "description": "Host job-local story membership and draw operations; Zod validates the native wire boundary without loading an inference runtime.",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test --timeout 30000 test"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.3"
+  }
+}

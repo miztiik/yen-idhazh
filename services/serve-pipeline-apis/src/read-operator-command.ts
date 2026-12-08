@@ -6,8 +6,13 @@ export class CommandBodyError extends Error {
   ) { super(message); }
 }
 
+export class InvalidUtf8BodyError extends CommandBodyError {
+  constructor() { super(400, "Request body must be UTF-8 JSON"); }
+}
+
 export async function readOperatorCommand(
-  request: Request, maxBytes: number, timeout?: { ms: number; onCleanupError: () => void },
+  request: Request, maxBytes: number,
+  timeout?: { ms: number; onCleanupError: () => void; parseJson?: (text: string) => unknown; preserveBom?: boolean },
 ): Promise<unknown> {
   if (request.signal.aborted) throw new CommandBodyError(400, "Operator request aborted");
   if (request.headers.has("Origin")) throw new CommandBodyError(400, "Commands accept operator requests, not browser origins");
@@ -45,10 +50,10 @@ export async function readOperatorCommand(
     throw error;
   } finally { clearTimeout(timer); reader.releaseLock(); }
   let text: string;
-  try { text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)); }
+  try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: timeout?.preserveBom ?? false }).decode(Buffer.concat(chunks)); }
   catch (error) {
     if (!(error instanceof TypeError)) throw error;
-    throw new CommandBodyError(400, "Request body must be UTF-8 JSON");
+    throw new InvalidUtf8BodyError();
   }
-  return JSON.parse(text);
+  return timeout?.parseJson === undefined ? JSON.parse(text) : timeout.parseJson(text);
 }

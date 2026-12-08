@@ -26,7 +26,8 @@ def test_loser_rebuild_adopts_winner_uuid_without_crediting_the_same_report_twic
     from idhazh.stages import common
     from idhazh.stages.assemble import stage_assemble
     from idhazh.telemetry.publish.story_clusters import read_accepted
-    from utilities import digest_assemble, digest_publish, publication_evidence
+    from utilities import digest_assemble, digest_publish, digest_recover, publication_evidence
+    from utilities.digest_recovery_download import SourceRun
     from utilities.publication_git import Repository
     from utilities.publish_to_repo import Status
     from workflows.test_digest_publication import save_chart_worker_output
@@ -49,7 +50,7 @@ def test_loser_rebuild_adopts_winner_uuid_without_crediting_the_same_report_twic
     appeared = (now - timedelta(seconds=1)).isoformat(timespec="seconds").replace("+00:00", "Z")
     stamp = day.isoformat()
 
-    def prepare_delivery(repo: Path, sequence: int):
+    def prepare_delivery(repo: Path, sequence: int, *, recovery: bool = False):
         monkeypatch.setattr(config, "REPO_ROOT", repo)
         monkeypatch.setattr(common, "STATE_ROOT", repo / "state")
         monkeypatch.setattr(common, "PUBLIC_ROOT", repo / "frontend/public/digest")
@@ -70,13 +71,23 @@ def test_loser_rebuild_adopts_winner_uuid_without_crediting_the_same_report_twic
             run_id=run.run_id, attempt=1, job=ServerJob.ASSEMBLE, shard=0,
             producer="test", git_sha=git(repo, "rev-parse", "HEAD").strip(),
         )
-        context = digest_publish.clustering_for(repo, stamp, settings, service)
-        with completed_writes.collect() as writes:
-            stage_assemble(
-                run, settings=settings, commit_sha=identity.git_sha,
-                writer_identity=identity, clustering=context,
+        if recovery:
+            digest_recover.assemble_outputs(
+                repo, run, source=SourceRun(
+                    id=sequence, run_attempt=1, head_sha=identity.git_sha,
+                    path=".github/workflows/digest.yml",
+                    status="completed", conclusion="success", run_started_at=appeared,
+                ),
+                identity=identity, settings=settings, story_service=service,
             )
-        publication_evidence.save(repo, identity, "assemble", writes)
+        else:
+            context = digest_publish.clustering_for(repo, stamp, settings, service)
+            with completed_writes.collect() as writes:
+                stage_assemble(
+                    run, settings=settings, commit_sha=identity.git_sha,
+                    writer_identity=identity, clustering=context,
+                )
+            publication_evidence.save(repo, identity, "assemble", writes)
         row = read_accepted(repo / "state", day, config_dir=settings.config_dir)
         assert row is not None and row.observation_revision == 1
         request = digest_publish.request_for(
@@ -89,7 +100,7 @@ def test_loser_rebuild_adopts_winner_uuid_without_crediting_the_same_report_twic
         return request, row, path
 
     pending, loser_row, draft_path = prepare_delivery(loser, 101)
-    accepted, winner_row, _ = prepare_delivery(winner, 102)
+    accepted, winner_row, _ = prepare_delivery(winner, 102, recovery=True)
     assert loser_row.active.clusters[0].cluster_id != winner_row.active.clusters[0].cluster_id
     assert digest_publish.deliver(winner, accepted).status is Status.LANDED
     monkeypatch.setattr(common, "VAR_ROOT", loser / "backend/var/run")

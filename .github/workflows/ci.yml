@@ -183,13 +183,21 @@ jobs:
           bun run --cwd services/text-encoder check
           bun run --cwd services/text-encoder test
 
+      - name: Check the frozen TypeScript cluster service
+        run: |
+          bun install --frozen-lockfile --cwd services/cluster-stories
+          bun run --cwd services/cluster-stories check
+          bun run --cwd services/cluster-stories test
+
       - name: Prepare the pinned FP32 text artifacts
         run: bun run services/text-encoder/scripts/prepare-assets.ts
 
       - name: Check real owned encoding and Task Performance
         run: bun run --cwd services/text-encoder test:owned
 
-      - name: Exercise the cluster HTTP reader against the owned encoder
+      - uses: ./.github/actions/council-runtime
+
+      - name: Compare cluster services and exercise local Digest publication and recovery
         run: |
           uv sync --frozen --project services/cluster-stories
           bun run services/text-encoder/src/run-text-encoder-task.ts -- -- \
@@ -197,8 +205,6 @@ jobs:
               -c services/cluster-stories/pyproject.toml \
               services/cluster-stories/tests/test_api.py \
               services/cluster-stories/tests/test_publication_race.py
-
-      - uses: ./.github/actions/council-runtime
 
       - name: Check Council preparation through the native encoder
         run: |

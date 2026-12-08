@@ -1,8 +1,8 @@
 /** Locate affected half-open slices exactly on the reference-relative decimal advice grid. */
-import { cutSimilarityGrid } from "./cut-similarity-grid";
+import { cutStoryDrawGrid } from "@idhazh/common-contracts/story-draw/grid";
 import type { DrawSampling, DrawSlice } from "./declare-similarity-preparation";
 import type { ThresholdSide } from "./declare-similarity-threshold-row";
-import { absInt, decimalRatio, ratioToFloat } from "./exact-similarity-ratio";
+import { absInt, decimalRatio, ratioToFloat } from "@idhazh/common-contracts/story-draw/ratio";
 import { GRID_NOISE, type ReviewJudgeKnobs } from "./read-similarity-preparation-settings";
 
 export type Interval = readonly [number, number];
@@ -47,7 +47,7 @@ export function drawableAdvice(lower: number, upper: number, config: ReviewJudge
   const { thresholds: rules, draw } = config;
   if (lower < rules.lowest_lower_threshold || upper > rules.highest_upper_threshold
     || upper - lower + GRID_NOISE * draw.slice_width < rules.smallest_gap) return false;
-  try { cutSimilarityGrid(lower, upper, draw); return true; }
+  try { cutStoryDrawGrid(lower, upper, draw); return true; }
   catch { return false; }
 }
 

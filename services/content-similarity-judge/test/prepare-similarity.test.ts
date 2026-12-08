@@ -31,7 +31,9 @@ async function write(path: string, contents: string | Buffer) {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, contents);
 }
-async function writeDay(root: string, date: string, entries: ReturnType<typeof item>[]) {
+async function writeDay(
+  root: string, date: string, entries: (Omit<ReturnType<typeof item>, "vertical"> & { vertical?: string | null })[],
+) {
   await write(join(root, "frontend", "public", "digest", ...date.split("-"), "digest.json"), JSON.stringify({
     date, items: entries, embeddings: null,
   }));
@@ -42,14 +44,15 @@ test("a vectorless window renders the cluster's admitted draw and a rebuilt rece
   const read: CouncilLedgerRead = async () => ({ rows: [], complete: true });
   try {
     const corpus = join(root, "frontend", "public", "digest");
+    const current = "article-0123456789abcdef";
     await writeDay(root, date, [
-      item(1, "harbor-one", "Harbor opens"),
+      { ...item(1, "harbor-one", "Harbor opens"), item_id: current, vertical: null },
       item(2, "harbor-two", "Harbor opens"),
       item(3, "riverside", "Flood barriers installed", null),
       item(4, "placeholder", "Pending", at, "!!!"),
     ]);
     await writeDay(root, "2026-12-04", [
-      item(1, "duplicate", "A repeated placement", "2026-12-04T12:00:00Z"),
+      { ...item(1, "duplicate", "A repeated placement", "2026-12-04T12:00:00Z"), item_id: current, vertical: null },
       item(5, "storm", "Storm approaches", "2026-12-04T14:00:00Z"),
     ]);
     await write(join(corpus, "2026", "12", "03", "digest.json"), "not in this window");
@@ -59,6 +62,7 @@ test("a vectorless window renders the cluster's admitted draw and a rebuilt rece
     const window = await readClusterDrawWindow(corpus, (await readClusterDrawDay(corpus, date))!, 36);
     const request = ClusterDrawRequest.parse({ ...key, ...window, lower_threshold: 0.7, gaps: [] });
     expect(request.cutoff).toBe(`${date}T23:59:59Z`);
+    expect(request.articles[0]!.article).not.toHaveProperty("vertical");
     expect(request.articles.map(one => [one.day, one.article.source_url])).toEqual([
       [date, url("harbor-one")], [date, url("harbor-two")], [date, url("riverside")], [date, url("placeholder")],
       ["2026-12-04", url("storm")],
@@ -80,10 +84,10 @@ test("a vectorless window renders the cluster's admitted draw and a rebuilt rece
         ],
       },
       pairs: [
-        { left: "world-01", right: "world-05", cosine: 0.1, headline: false, score: 0.1,
+        { left: current, right: "world-05", cosine: 0.1, headline: false, score: 0.1,
           bucket: "fully_dissimilar", slice_low: -1, slice_high: 0.64,
           slice_pairs_available: 2, slice_pairs_judged: 2, slice_rank: 0, deal_index: 0 },
-        { left: "world-02", right: "world-01", cosine: 0.9, headline: true, score: 1,
+        { left: "world-02", right: current, cosine: 0.9, headline: true, score: 1,
           bucket: "fully_similar", slice_low: 0.91, slice_high: 1,
           slice_pairs_available: 1, slice_pairs_judged: 1, slice_rank: 0, deal_index: 2 },
         { left: "world-02", right: "world-05", cosine: 0.3, headline: false, score: 0.3,

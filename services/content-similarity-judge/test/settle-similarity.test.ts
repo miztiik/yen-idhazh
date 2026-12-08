@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { stringify } from "csv-stringify/sync";
 import { measureBytes, PreparedWorkRefused } from "@idhazh/serve-pipeline-apis/council-files";
 import { canonicalSimilarityJson, jsonFloat } from "../src/canonical-similarity-json";
-import { cutSimilarityGrid } from "../src/cut-similarity-grid";
+import { cutStoryDrawGrid as cutSimilarityGrid } from "@idhazh/common-contracts/story-draw/grid";
 import { JudgeProbabilityEvidence, ScoreDriftBaseline, readDiagnostic } from "../src/declare-similarity-diagnostics";
 import { JudgeFeedback } from "../src/declare-similarity-history";
 import { DRAW_VERSION, POOL_VERSION, SAMPLING_VERSION, bisectRight } from "../src/declare-similarity-preparation";
