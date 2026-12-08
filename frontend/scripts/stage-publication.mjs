@@ -3,6 +3,7 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
+import { assetBaseUrl } from '../asset-base.js';
 import { projectDay } from '../src/lib/payload/project.ts';
 import { stagedPath } from './staged-publication.mjs';
 
@@ -12,13 +13,11 @@ if (process.argv[2] === '--project-day') {
 }
 
 const [
-	{ assetBaseUrl },
 	{ publicFiles },
 	{ ledgerCopy, publishedLedgers },
 	{ ledgerFolders, REGISTRY },
 	{ projectPlannerPublication }
 ] = await Promise.all([
-	import('../asset-base.js'),
 	import('../src/lib/server/publication.ts'),
 	import('./published-ledgers.mjs'),
 	import('./ledger-prefixes.mjs'),
