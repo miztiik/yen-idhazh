@@ -206,29 +206,46 @@ class ConsoleControlType(ConsoleType):
     weight: Weight = 500
 
 
+class ConsoleGroupType(ConsoleType):
+    size_rem: Size = 1.25
+    leading_rem: Leading = 1.6
+    weight: Weight = 400
+    tracking_em: Tracking = -0.015
+
+
 class ConsolePanelType(ConsoleType):
-    size_rem: Size = 1
-    leading_rem: Leading = 1.5
-    weight: Weight = 600
+    size_rem: Size = 1.0625
+    leading_rem: Leading = 1.4
+    weight: Weight = 400
     tracking_em: Tracking = -0.01
 
 
+class ConsoleSubpanelType(ConsoleType):
+    size_rem: Size = 0.9375
+    leading_rem: Leading = 1.3
+    weight: Weight = 400
+    tracking_em: Tracking = -0.005
+
+
 class ConsolePageType(ConsoleType):
-    size_rem: Size = 1.5
+    size_rem: Size = 1.75
+    leading_rem: Leading = 2.15
+    weight: Weight = 400
+    tracking_em: Tracking = -0.02
+
+
+class ConsoleValueType(ConsoleType):
+    size_rem: Size = 1.75
     leading_rem: Leading = 2
     weight: Weight = 600
     tracking_em: Tracking = -0.02
 
 
-class ConsoleValueType(ConsolePageType):
-    size_rem: Size = 1.75
-
-
 class ConsoleChartTitleType(ConsoleType):
-    size_rem: Size = 1.55
-    leading_rem: Leading = 1.8
-    weight: Weight = 700
-    tracking_em: Tracking = -0.02
+    size_rem: Size = 1.0625
+    leading_rem: Leading = 1.4
+    weight: Weight = 400
+    tracking_em: Tracking = -0.01
 
 
 class ConsoleChartDescriptionType(ConsoleType):
@@ -242,12 +259,14 @@ class ConsoleTypography(Model):
     ui_face: ConsoleFontFace = "inter"
     heading_face: ConsoleFontFace = "inter"
     data_face: ConsoleFontFace = "inter"
-    chart_title_face: ConsoleFontFace = "system-serif"
-    chart_description_face: ConsoleFontFace = "system-sans"
+    chart_title_face: ConsoleFontFace = "inter"
+    chart_description_face: ConsoleFontFace = "inter"
     small: ConsoleSmallType = Field(default_factory=ConsoleSmallType)
     body: ConsoleType = Field(default_factory=ConsoleType)
     control: ConsoleControlType = Field(default_factory=ConsoleControlType)
+    subpanel_title: ConsoleSubpanelType = Field(default_factory=ConsoleSubpanelType)
     panel_title: ConsolePanelType = Field(default_factory=ConsolePanelType)
+    group_title: ConsoleGroupType = Field(default_factory=ConsoleGroupType)
     page_title: ConsolePageType = Field(default_factory=ConsolePageType)
     value: ConsoleValueType = Field(default_factory=ConsoleValueType)
     chart_title: ConsoleChartTitleType = Field(default_factory=ConsoleChartTitleType)

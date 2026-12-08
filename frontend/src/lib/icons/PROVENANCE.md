@@ -1,6 +1,6 @@
 # Icon provenance
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-08
 
 ## Source
 
@@ -52,6 +52,12 @@ The Operations destination uses `operations` from Lucide `chart-gantt`, unmodifi
 The `council` glyph is original project artwork with no upstream source. Its
 three figures identify the Council panel and use the same box and stroke as the
 rest of the set.
+Console controls and disclosure buttons add five Lucide 0.544.0 icons:
+`info` from Lucide `info` (unmodified), `theme-light` from Lucide `sun`
+(unmodified), `panel-left-close` from Lucide `panel-left-close` (unmodified),
+`panel-left-open` from Lucide `panel-left-open` (unmodified), and `pin` from
+Lucide `pin` rotated 45 degrees around `(12, 12)` inside the shared 24-unit
+viewBox.
 
 ## How a new icon is added
 

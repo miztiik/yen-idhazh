@@ -130,6 +130,29 @@ test.describe('the icon set', () => {
         expect(errors[0].code).toBe(2322);
         expect(errors[0].message).toContain('__not-a-named-icon__');
     });
+    test('console utility icons render SVG geometry with size-compensated stroke width', async ({}, info) => {
+        const compile = serverCompiler(info.outputPath('utility-icons'));
+        const module = await compile('src/lib/icons/Icon.svelte', 'Icon', [
+            ['./generated', '$lib/icons/generated']
+        ]);
+        const icon: Component<Record<string, unknown>> = (await import(pathToFileURL(module).href)).default;
+        const strokePx = iconsConfig().stroke_px;
+        Object.assign(globalThis, { __ICON_STROKE_PX__: strokePx });
+        for (const [id, size] of [
+            ['info', 14],
+            ['theme-light', 16],
+            ['pin', 14],
+            ['panel-left-close', 16],
+            ['panel-left-open', 16],
+            ['go-top', 18]
+        ] as const) {
+            const body = renderConfigured(icon, { props: { id, size } }).body;
+            expect(body, `${id} must draw SVG geometry`).toMatch(/<(?:path|line|polyline|polygon|rect|circle|ellipse)\b/);
+            expect(body).toContain(`width="${size}"`);
+            expect(body).toContain(`height="${size}"`);
+            expect(body).toContain(`stroke-width="${(strokePx * 24) / size}"`);
+        }
+    });
     test('choice-list is Lucide chevron-down, unmodified, as PROVENANCE.md records it', () => {
         const provenance = readFileSync(join(ICON_DIRECTORY, 'PROVENANCE.md'), 'utf8').replace(/\s+/g, ' ');
         const version = provenance.match(/version `([\d.]+)` of `lucide-static`/)?.[1];
