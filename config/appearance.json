@@ -314,15 +314,15 @@
     },
     "typography": {
       "ui_face": "inter",
-      "heading_face": "system-serif",
+      "heading_face": "inter",
       "data_face": "inter",
-      "chart_title_face": "system-serif",
-      "chart_description_face": "system-sans",
+      "chart_title_face": "inter",
+      "chart_description_face": "inter",
       "chart_title": {
-        "size_rem": 1.55,
-        "leading_rem": 1.8,
-        "weight": 700,
-        "tracking_em": -0.02
+        "size_rem": 1.0625,
+        "leading_rem": 1.4,
+        "weight": 400,
+        "tracking_em": -0.01
       },
       "chart_description": {
         "size_rem": 1,
@@ -348,16 +348,28 @@
         "weight": 500,
         "tracking_em": 0
       },
+      "subpanel_title": {
+        "size_rem": 0.9375,
+        "leading_rem": 1.3,
+        "weight": 400,
+        "tracking_em": -0.005
+      },
       "panel_title": {
-        "size_rem": 1,
-        "leading_rem": 1.5,
-        "weight": 600,
+        "size_rem": 1.0625,
+        "leading_rem": 1.4,
+        "weight": 400,
         "tracking_em": -0.01
       },
+      "group_title": {
+        "size_rem": 1.25,
+        "leading_rem": 1.6,
+        "weight": 400,
+        "tracking_em": -0.015
+      },
       "page_title": {
-        "size_rem": 1.5,
-        "leading_rem": 2,
-        "weight": 600,
+        "size_rem": 1.75,
+        "leading_rem": 2.15,
+        "weight": 400,
         "tracking_em": -0.02
       },
       "value": {
@@ -718,5 +730,5 @@
     "movement_good_light": "#2f6f5e",
     "surface_tint_alpha": 0.07
   },
-  "version": "2026-12-07"
+  "version": "2026-12-08"
 }

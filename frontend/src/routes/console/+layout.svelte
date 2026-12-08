@@ -162,7 +162,7 @@
 		<div class="console-toolbar" bind:this={toolbar}>
 		<header class="console-route-head">
 			<h1 id="console-route-title" tabindex="-1" bind:this={heading}>
-				<span class="page-glyph" data-route-glyph={ROUTE_GLYPHS[active]}><Icon id={ROUTE_GLYPHS[active]} /></span>
+				<span class="page-glyph" data-route-glyph={ROUTE_GLYPHS[active]}><Icon id={ROUTE_GLYPHS[active]} size={24} /></span>
 				{route.label}
 			</h1>
 			{#if !explorer}
@@ -234,8 +234,7 @@
 		font-weight: var(--console-page-title-weight);
 		letter-spacing: var(--console-page-title-tracking);
 	}
-	.page-glyph { display: flex; flex: none; inline-size: var(--console-page-title-leading); block-size: var(--console-page-title-leading); color: var(--color-accent); }
-	.page-glyph :global(svg) { inline-size: 100%; block-size: 100%; }
+	.page-glyph { display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--color-accent); }
 	.console-completeness, .console-noscript {
 		margin: 0;
 		color: var(--color-text-secondary);
@@ -258,8 +257,7 @@
 	@media (max-width: 1023px) {
 		.console-shell { gap: var(--console-control-gap); padding-block-start: var(--console-control-gap); }
 		@media (max-width: 639px) {
-			h1 { font-size: var(--console-panel-title-size); line-height: var(--console-panel-title-leading); }
-			.page-glyph { inline-size: var(--console-panel-title-leading); block-size: var(--console-panel-title-leading); }
+			h1 { font-size: var(--console-group-title-size); line-height: var(--console-group-title-leading); }
 		}
 	}
 	@media (min-width: 1024px) {

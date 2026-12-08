@@ -43,7 +43,7 @@
 							aria-current={route.id === active ? 'page' : undefined}
 							data-console-tab={route.id} data-console-tab-active={route.id === active ? 'true' : null}
 							onclick={closeMenu}>
-							<span class="route-glyph" data-route-glyph={ROUTE_GLYPHS[route.id]}><Icon id={ROUTE_GLYPHS[route.id]} /></span>
+							<span class="route-glyph" data-route-glyph={ROUTE_GLYPHS[route.id]}><Icon id={ROUTE_GLYPHS[route.id]} size={16} /></span>
 							<span>{route.label}</span>
 						</a>
 						{#if route.id === active && groups.length > 0}
@@ -100,8 +100,7 @@
 	}
 	.route-link:hover { background: var(--color-surface-sunken); color: var(--color-accent-strong); }
 	.route-link[aria-current='page'] { background: var(--console-selected); border-color: var(--color-accent); color: var(--color-text); }
-	.route-glyph { display: flex; flex: none; inline-size: var(--console-panel-title-size); block-size: var(--console-panel-title-size); }
-	.route-glyph :global(svg) { inline-size: 100%; block-size: 100%; }
+	.route-glyph { display: inline-flex; align-items: center; justify-content: center; flex: none; }
 	.group-links { margin-block: var(--console-rail-gap); padding-inline: var(--console-control-padding-inline); }
 	.group-links ul { display: grid; gap: var(--console-control-padding-block); }
 	.group-links a {

@@ -220,12 +220,14 @@
 		margin-block-end: var(--console-control-gap);
 	}
 	.cut-heading { align-items: center; flex-wrap: nowrap; }
-	.cut-heading h4 {
-		font: var(--console-chart-title-weight) var(--console-chart-title-size)/var(--console-chart-title-leading) var(--console-chart-title-face);
-		letter-spacing: var(--console-chart-title-tracking);
+	.cut-heading h4, .companion-heading h4 {
+		font-family: var(--font-display);
+		font-size: var(--console-subpanel-title-size);
+		line-height: var(--console-subpanel-title-leading);
+		font-weight: var(--console-subpanel-title-weight);
+		letter-spacing: var(--console-subpanel-title-tracking);
 		margin: 0;
 	}
-	.companion-heading h4 { font-size: var(--console-body-size); font-weight: var(--console-panel-title-weight); margin: 0; }
 	.companion-heading span {
 		color: var(--color-text-secondary);
 		font-size: var(--console-small-size);

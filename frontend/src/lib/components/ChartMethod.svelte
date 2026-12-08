@@ -1,7 +1,8 @@
 <script lang="ts">
-	/** Explain a chart on demand with the same information mark as Gardener. */
+	/** Explain a chart on demand with the shared Lucide information icon. */
 	import { onDestroy, type Snippet } from 'svelte';
 	import { hoverPosition } from '$lib/charts/readout-hover';
+	import Icon from '$lib/icons/Icon.svelte';
 
 	let { label, children }: { label: string; children: Snippet<[() => void]> } = $props();
 	const id = $props.id();
@@ -39,13 +40,10 @@
 	onDestroy(() => { clearTimeout(dismissal); });
 </script>
 
-<button type="button" bind:this={button} aria-label={label} aria-controls={id} aria-expanded={expanded}
+<button type="button" bind:this={button} aria-label={label} aria-controls={id} aria-expanded={expanded} data-chart-method
 	onpointerenter={(event) => { if (event.pointerType !== 'touch') show(); }} onpointerleave={linger}
 	onclick={() => { if (pinned) hide(); else { pinned = true; show(); } }}>
-	<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
-		<circle cx="8" cy="8" r="7" />
-		<path d="M8 7v5m0-8v1" />
-	</svg>
+	<Icon id="info" size={14} />
 </button>
 <aside bind:this={panel} {id} popover="auto" aria-label={label}
 	onpointerenter={() => clearTimeout(dismissal)} onpointerleave={linger}
@@ -55,10 +53,23 @@
 <svelte:window onresize={() => { if (expanded) place(); }} onscroll={() => { if (expanded) hide(); }} />
 
 <style>
-	button { display: grid; place-items: center; inline-size: var(--space-5); block-size: var(--space-5); border-radius: var(--console-control-radius); color: var(--color-text-secondary); cursor: pointer; }
+	button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+		inline-size: var(--space-5);
+		block-size: var(--space-5);
+		padding: 0;
+		border: 0;
+		border-radius: var(--console-control-radius);
+		background: transparent;
+		color: var(--color-text-secondary);
+		line-height: 0;
+		cursor: pointer;
+	}
 	button:focus-visible { outline: var(--console-chart-line-width) solid var(--color-focus); }
 	button:hover, button[aria-expanded='true'] { color: var(--color-text); background: var(--color-surface-sunken); }
-	svg { inline-size: var(--space-3); block-size: var(--space-3); }
 	aside {
 		position: fixed;
 		inset: auto;

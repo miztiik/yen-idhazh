@@ -40,7 +40,7 @@
 	.wordmark {
 		display: block;
 		width: fit-content;
-		font-family: var(--font-display);
+		font-family: var(--font-wordmark, var(--font-display));
 		font-size: var(--wordmark-size);
 		font-weight: 300;
 		line-height: var(--wordmark-leading);
