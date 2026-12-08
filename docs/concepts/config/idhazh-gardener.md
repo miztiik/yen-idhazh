@@ -1,6 +1,6 @@
 # The gardener's knobs and declarations
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-12-08
 
 What the gardener may delete and rewrite, and how each of its tasks is declared.
 Two inputs, both under `config/`: the gardener's own knobs in
@@ -223,43 +223,32 @@ matrix.
 | --- | --- | --- |
 | `window` | `{unit: days, value: 7}` | How many days of history a squash keeps |
 | `every_days` | `30` | How many whole days apart two squashes may run |
-| `push_attempts` | `3` | How many pushes one run makes in all. Git refuses a push when `main` moved after the run read it, and each refusal is followed by the whole squash again on the new tip. After the last refusal the run is not recorded, so the squash is due again at the next daily wake |
-| `push_retry_delay_seconds` | `60` | How long a run waits after a refused push before it fetches `main` and squashes again |
+| `push_attempts` | `3` | How many pushes one run makes in all. Only a moved `main` triggers a retry. If it moves on every try, no checkpoint lands and the squash is due again at the next daily wake |
+| `push_retry_delay_seconds` | `60` | How long to wait before fetching the moved tip of `main` and squashing again |
 | `owns` | `["corpus"]` | Permission ceiling; the task writes only `corpus-squash.meta.json` in the configured article collection |
-| `dry_run` | `false` | The squash has run live since 2026-08-28 by maintainer decision (`CLAUDE.md` section 8), so the declaration transcribes a live squash rather than starting one |
+| `dry_run` | `false` | Runs the squash when due rather than only reporting what it would do |
 
 History cadence and retention belong only to this declaration. The UTC
 `last_run` is read from the separately versioned `CorpusSquashCheckpoint`,
-never the article snapshot. The format cutover carries the verified prior
-cleanup day, 2026-11-29, without resetting the cadence. Older app configurations
-discard the retired training block; new ones cannot offer those settings.
+never the article snapshot.
 
-**Three pushes a minute apart is an estimate, and one number decides whether it
-fits.** A run pays for its clone and its install once, then for one whole squash
-a push and one wait before each push after the first. So three pushes fit the
-history job's 30 minutes only while one squash takes under about 8 minutes on
-the runner. A squash replays every commit after its boundary - about 560 when
-the window is full, at September 2026's rate of about 80 commits a day - and that
-replay has not been timed on a runner. The first due run's step time is the
-measurement that settles it. A job stopped at its timeout has pushed nothing and
-recorded nothing, so the squash is due again at the next wake, as after a last
-refused push. The person's ruling of 2026-09-29 added the two keys.
+Use the history job's step timings from a due run with one push to budget its
+30-minute timeout. Count checkout and setup once, a full squash per allowed
+push, and the configured delay before each retry. If the retries do not fit,
+reduce `push_attempts` (less tolerance for concurrent pushes) or review the
+job's `timeout-minutes`. After a timeout, check the committed checkpoint to
+see whether the cleanup landed.
 
 **Every other switch ships `dry_run: true`**, and a contract test holds the
 committed tree to that. It finds every `dry_run` a declaration carries, a
 fold's as well as the task's own; every compaction's `month_deletes_dry_run`,
 which is live only while its task's own `dry_run` is `false` too; and every
 `yearly_prune_enable`, which is live only when it is `true` and its task's own
-`dry_run` is `false`. It names the live ones as its exceptions, each with the
-decision beside it: `corpus-squash`'s `dry_run`; `dry_run` for the two live
-retention tasks above; the `dry_run` and the
-`yearly_prune_enable` of all fourteen compactions, `compact-gardener` among
-them, under the maintainer's approval of 2026-10-07; the same two of each compaction
-for a ledger moved onto the door since, under that approval and the maintainer's
-direction of 2026-10-05 that a moved ledger takes its retention and upkeep with
-it; and the `month_deletes_dry_run`
-of `compact-feed-retirements`, `compact-gardener`, `compact-host-fingerprint`,
-`compact-item-health`, `compact-summary-quality-evals` and
+`dry_run` is `false`. It names the live switches as exceptions: `corpus-squash`'s
+`dry_run`; `dry_run` for the two live retention tasks above; the live `dry_run`
+and `yearly_prune_enable` switches in the compaction declarations; and the
+`month_deletes_dry_run` of `compact-feed-retirements`, `compact-gardener`,
+`compact-host-fingerprint`, `compact-item-health`, `compact-summary-quality-evals` and
 `compact-visual-prunes`, whose forever monthly windows drop no month. A task
 earns its first deletion from a person reading its records, so turning one live
 is an edit to that list, never a side effect of the change that added the task.
