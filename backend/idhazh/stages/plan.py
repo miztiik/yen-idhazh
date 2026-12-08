@@ -6,12 +6,16 @@ body of its own (CLAUDE.md section 1a, "A router is the sharpest case").
 
 from __future__ import annotations
 
+import json
+import subprocess
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from datetime import date as date_type
 from pathlib import Path
 from typing import Final
+
+from pydantic import ValidationError
 
 from idhazh import assemble, config, discover, fetch, ledger, publication, rank, run_context, tag
 from idhazh.contracts.base import ServerJob, fit_field
@@ -66,6 +70,103 @@ _UNSTATED: Final = "detail could not be printed"
 
 
 Clock = Callable[[], str]
+_DIGEST_INPUT_COMMAND: Final = "services/feed-ingest-plan/scripts/export-digest-input.ts"
+
+
+def export_digest_input(
+    request: Mapping[str, object], *, timeout: float
+) -> dict[str, object]:
+    """Exchange the bounded projection privately with the TypeScript owner."""
+    result = subprocess.run(
+        ["bun", "run", "--no-install", "--no-env-file", _DIGEST_INPUT_COMMAND],
+        cwd=config.REPO_ROOT,
+        input=json.dumps(request, allow_nan=False).encode(),
+        stdout=subprocess.PIPE,
+        stderr=None,
+        timeout=timeout,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise ValueError("TypeScript refused the digest input")
+    reply = json.loads(result.stdout)
+    if not isinstance(reply, dict):
+        raise ValueError("digest input must return one private object")
+    return reply
+
+
+def selected_plan_from(
+    exported: object, *, settings: config.Settings, shards: int | None
+) -> RunPlan:
+    """Validate the native binding without printing potentially untrusted input."""
+    if not isinstance(exported, dict):
+        raise ValueError("verified selection has no native plan")
+    items = exported.get("items")
+    if not isinstance(items, list):
+        raise ValueError("verified selection must enumerate its ordered items")
+    tiers = {feed.id: feed.tier for feed in settings.sources.feeds}
+    projected = []
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("source_id"), str):
+            raise ValueError("verified selection lacks its carrying feed")
+        tier = tiers.get(item["source_id"])
+        if tier is None:
+            raise ValueError("verified selection names an unconfigured feed")
+        projected.append({**item, "tier": tier})
+    width = shard_count(len(items), run=settings.app.run) if shards is None else shards
+    try:
+        plan = RunPlan.model_validate({
+            **exported, "version": RunPlan.schema_version(), "items": projected, "shards": width,
+        })
+    except ValidationError:
+        raise ValueError("verified selection does not satisfy the native plan") from None
+    if plan.selected_input is None:
+        raise ValueError("verified selection has no input binding")
+    return plan
+
+
+def stage_selected_plan(
+    date: str,
+    *,
+    settings: config.Settings,
+    commit_sha: str,
+    execution: int,
+    member: Path,
+    member_sha256: str,
+    state_dir: Path | None = None,
+    article_limit: int | None = None,
+    shards: int | None = None,
+) -> RunPlan:
+    """Persist the native projection of this attempt's one verified selection."""
+    run_id = _run_id(date, execution)
+    identity = plan_writer(run_id, commit_sha)
+    state = common.STATE_ROOT if state_dir is None else state_dir
+    _require_edition_input(state, date, selected=True)
+    maximum = settings.app.run.safety_ceiling_per_run
+    result = export_digest_input(
+        {
+            "operation": "plan",
+            "member": str(member.absolute()),
+            "artifact_sha256": member_sha256,
+            "run_id": run_id,
+            "date": date,
+            "attempt": identity.attempt,
+            "producer_sha": commit_sha,
+            "max_items": maximum if article_limit is None else min(maximum, article_limit),
+            "max_body_bytes": settings.app.extract.max_body_bytes,
+        },
+        timeout=settings.app.extract.request_timeout_seconds,
+    )
+    plan = selected_plan_from(result.get("plan"), settings=settings, shards=shards)
+    if plan.date != date or plan.run_id != run_id:
+        raise ValueError("verified selection does not name its native run")
+    _persist_plan(state, plan, identity)
+    return plan
+
+
+def _require_edition_input(state: Path, date: str, *, selected: bool) -> None:
+    held = ledger.load_days(state, LedgerName.DIGEST_RUN_PLAN, [date], model=RunPlan)
+    if any((plan.selected_input is not None) != selected for plan in held):
+        raise ValueError("cannot change the digest input for an edition with a saved plan")
 
 
 def stage_plan(
@@ -128,8 +229,9 @@ def stage_plan(
         raise ValueError(f"article_limit must be at least 1, got {article_limit}")
     if shards is not None and shards < 1:
         raise ValueError(f"shards must be at least 1, got {shards}")
-    read_url = fetcher or common.live_fetcher(settings)
     state = state_dir if state_dir is not None else common.STATE_ROOT
+    _require_edition_input(state, date, selected=False)
+    read_url = fetcher or common.live_fetcher(settings)
     collect = settings.app.collect
     checked_at = validate_recorded_instant(
         now()
@@ -466,19 +568,25 @@ def stage_plan(
             shards if shards is not None else shard_count(len(items), run=settings.app.run)
         ),
     )
+    _persist_plan(state, plan, identity)
+    return plan
+
+
+def _persist_plan(state: Path, plan: RunPlan, identity: WriterIdentity) -> None:
     plan_files = ledger.persist(
         state,
         [plan],
         ledger=LedgerName.DIGEST_RUN_PLAN,
-        covers=date,
+        covers=plan.date,
         identity=identity,
     )
+    if plan.selected_input is not None and len(plan_files) != 1:
+        raise ValueError("selected intake requires one native plan record")
     LOG.info(
         "run plan recorded date=%s files=%s",
-        date,
+        plan.date,
         [f"{ledger.STATE_DIRNAME}/{path.relative_to(state).as_posix()}" for path in plan_files],
     )
-    return plan
 
 
 def _plan_desks(

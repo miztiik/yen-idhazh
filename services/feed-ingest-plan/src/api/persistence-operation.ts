@@ -4,7 +4,7 @@ import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import {
   PartitionedFeedBatchSchema, SelectedFeedBatchSchema, StageReferenceRequestSchema, SelectedArticleRowContract,
-  SelectedArticlesArtifactSchema, selectedArticleMetadata,
+  DigestSelectedArticlesArtifactSchema, DIGEST_SELECTED_ARTICLES_VERSION, SelectedArticlesArtifactSchema, selectedArticleMetadata,
 } from "@idhazh/common-contracts";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import type { PersistLedgerResult } from "@idhazh/ledger-file-writer";
@@ -59,10 +59,23 @@ export async function executePersistence(raw: unknown, inputs: PlanInputs, runti
     throw new PlanError("REQUEST_CONFLICT", "Selection differs from this execution's finalized health capture", "links");
   }
   await rememberCompletedSelection(inputs, batch);
-  const artifact = SelectedArticlesArtifactSchema.parse({
-    schema_version: SelectedArticleRowContract.schemaVersion, run_id: batch.context.run_id,
-    attempt: batch.context.writer.attempt, date: batch.context.date, evaluated_at: batch.evaluated_at,
-    articles: batch.articles.map(article => ({ ...selectedArticleMetadata(article), article_text: article.article_text })),
+  const header = {
+    run_id: batch.context.run_id, attempt: batch.context.writer.attempt,
+    date: batch.context.date, evaluated_at: batch.evaluated_at,
+  };
+  const content = batch.articles.map(article => ({ ...selectedArticleMetadata(article), article_text: article.article_text }));
+  const extractions = combined?.selectedExtractions;
+  if (combined?.parsedArticles !== undefined && (extractions === undefined
+    || content.some(article => !extractions.has(article.url_key)))) {
+    throw new PlanError("ARTIFACT_INVALID", "Digest persistence lacks the exact selected occurrences");
+  }
+  const artifact = extractions === undefined ? SelectedArticlesArtifactSchema.parse({
+    ...header, schema_version: SelectedArticleRowContract.schemaVersion, articles: content,
+  }) : DigestSelectedArticlesArtifactSchema.parse({
+    ...header, schema_version: DIGEST_SELECTED_ARTICLES_VERSION,
+    producer_sha: batch.context.writer.git_sha, config_sha256: batch.config_sha256,
+    rank_offset: inputs.harvest.config.curate_articles.substance.headline_hype_penalty,
+    articles: content.map(article => ({ ...article, ...extractions.get(article.url_key) })),
   });
   const bytes = JSON.stringify(artifact);
   const fingerprint = createHash("sha256").update(JSON.stringify({

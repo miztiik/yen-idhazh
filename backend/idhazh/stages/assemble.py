@@ -230,6 +230,8 @@ def stage_assemble(
     the work jobs that filed a row: a denominator taken from those rows could
     not disagree with them, and disagreeing is the only thing the cell is for.
     """
+    if plan.selected_input is not None and plan.selected_input.producer_sha != commit_sha:
+        raise ValueError("selected assembly must retain the producing revision")
     publication.read_inventory(common.PUBLIC_ROOT.parent)
     items_dir = _run_dir(plan.date) / "items"
     names = assemble.source_names(settings.sources)
@@ -278,6 +280,15 @@ def stage_assemble(
         summary = payload.summary
         if article is None or summary is None:
             continue
+        if plan.selected_input is not None and (
+            article.vertical is not None or article.item_id != payload.planned.item_id
+            or article.url_key != payload.planned.url_key
+            or article.canonical_url != payload.planned.canonical_url
+            or article.source_id != payload.planned.source_id
+            or summary.item_id != payload.planned.item_id
+            or summary.url_key != payload.planned.url_key
+        ):
+            raise ValueError("worker payloads do not agree with the selected plan member")
         summaries.append(summary)
         if summary.status is not SummaryStatus.OK:
             continue
@@ -334,7 +345,9 @@ def stage_assemble(
     )
     failed_item_ids = [row.item_id for row in item_health_rows if row.outcome is ItemOutcome.FAILED]
     legacy_statistics = (
-        None if digest_items and all(item.has_content_labels for item in digest_items)
+        None if plan.selected_input is not None or (
+            digest_items and all(item.has_content_labels for item in digest_items)
+        )
         else list(plan.verticals)
     )
     retained_fragment = (
@@ -533,7 +546,10 @@ def stage_assemble(
         evaluation_sample_rate=observability.sample_rate,
         evaluation_sampled=sampling.run_is_sampled(run_id, observability.sample_rate),
         scorer_version=instruments[0] if len(instruments) == 1 else None,
-        rank_version=rank.RANK_VERSION,
+        rank_version=(
+            rank.RANK_VERSION if plan.selected_input is None
+            else plan.selected_input.rank_version
+        ),
         same_story_floor_applied=clustering.service.floor if clustering is not None else None,
     )
     _report_prose_change(recorded_inputs, previous_manifest)
@@ -601,8 +617,9 @@ def stage_assemble(
         # The day this run assembled. It is the newest day the record can cover,
         # because this run is the one writing it.
         covers_through=plan.date,
+        include_source_health=plan.selected_input is None and writer_identity is None,
     )
-    yield_alarm = source_health_publish.yield_alarm(
+    yield_alarm = None if instrument.sources is None else source_health_publish.yield_alarm(
         instrument.sources,
         alarm_point=settings.app.collect.source_yield_alarm_point,
         min_decisions=settings.app.collect.source_yield_alarm_min_decisions,
@@ -613,7 +630,7 @@ def stage_assemble(
         # counts all along and nobody read them, which is why this speaks.
         print(f"::warning title=Sources answering but not reading::{yield_alarm}")
         LOG.warning("%s", yield_alarm)
-    if not regenerate_only:
+    if not regenerate_only and instrument.sources is not None:
         _retire_low_yield_sources(
             instrument.sources,
             plan=plan,

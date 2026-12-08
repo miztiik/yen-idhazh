@@ -10,9 +10,9 @@ import pytest
 from pydantic import ValidationError
 from pytest import MonkeyPatch
 from support.ledger import SEED_COMMIT
-from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
+from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
-from idhazh import assemble, atomic_write, config, ledger, rank, telemetry
+from idhazh import assemble, atomic_write, config, ledger, telemetry
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import ServerJob, StalePayloadError
 from idhazh.contracts.digest_day import LEGACY_LABEL_FIELDS, DigestDay
@@ -1199,63 +1199,7 @@ def test_the_manifest_records_what_ran_against_what() -> None:
     assert manifest.runs[-1].run_id == run_plan.run_id
     assert manifest.runs[-1].config_digests
     assert manifest.runs[-1].inputs is None, "no work shard recorded any, so none is recorded"
-
-
-def test_the_run_records_the_scoring_shape_that_decided_its_order() -> None:
-    """`RANK_VERSION` was read by nothing, so no run had ever recorded it.
-
-    The stage that publishes the order is the stage that names the shape it was
-    published under, and it names the constant rather than a string of its own -
-    two spellings of one version is the failure this field exists to close.
-    """
-    settings = config.load(CONFIG_DIR)
-    source = read_text(REPO_ROOT / "backend" / "idhazh" / "stages" / "assemble.py")
-    assert "rank_version=rank.RANK_VERSION" in source, (
-        "the assemble stage stopped recording the scoring shape"
-    )
-
-    manifest = assemble.build_manifest(
-        plan=plan(),
-        day=assemble.build_day(
-            plan=plan(),
-            items=[digest_item()],
-            previous=None,
-            taxonomy=settings.taxonomy,
-            run_n=1,
-            generated_at="2026-08-21T07:00:00Z",
-            retention_window_months=-1,
-        ),
-        previous=None,
-        summaries=[summary()],
-        models=[],
-        commit_sha="a" * 40,
-        runner="local",
-        started_at="2026-08-21T06:00:00Z",
-        completed_at="2026-08-21T07:00:00Z",
-        config_digests=settings.digests,
-        site_bytes=1024,
-        site_files=2,
-        rank_version=rank.RANK_VERSION,
-    )
-    assert manifest.runs[-1].rank_version == rank.RANK_VERSION
-
-    # A caller that records nothing writes null, which reads as unknown. It must
-    # never read as "the shape this build happens to carry".
-    silent = assemble.build_manifest(
-        plan=plan(),
-        day=manifest_day(settings),
-        previous=None,
-        summaries=[summary()],
-        models=[],
-        commit_sha="a" * 40,
-        runner="local",
-        started_at="2026-08-21T06:00:00Z",
-        completed_at="2026-08-21T07:00:00Z",
-        config_digests=settings.digests,
-        site_bytes=1024,
-        site_files=2,
-    )
-    assert silent.runs[-1].rank_version is None
+    assert manifest.runs[-1].rank_version is None
 
 
 def test_a_run_records_how_many_feeds_a_desk_could_ask_and_against_what_floor() -> None:

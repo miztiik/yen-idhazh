@@ -1,6 +1,6 @@
 /** Screen the complete parsed input and retain only chosen metadata, text and grouped losses. */
 import { RejectedArticleRowSchema } from "@idhazh/common-contracts";
-import type { ParsedFeedBatch, PlannerRejectionCount } from "@idhazh/common-contracts";
+import type { DigestExtraction, ParsedFeedBatch, PlannerRejectionCount } from "@idhazh/common-contracts";
 import type { PlanInputs } from "./load-plan-inputs";
 import { screenArticleCandidates } from "./screen-article-candidates/triage-gates";
 import { curateArticles } from "./curate-article-portfolio/editorial-selection";
@@ -19,7 +19,8 @@ import { operationRunContext } from "./api/operation-context";
 
 export async function selectArticles(batch: ParsedFeedBatch, inputs: PlanInputs, selectionStartedAt: string,
   currentHealth?: Pick<Awaited<ReturnType<typeof prepareExecutionHealth>>, "sources" | "request_report">,
-  context: RunContext = operationRunContext(batch), captured?: RunHistory) {
+  context: RunContext = operationRunContext(batch), captured?: RunHistory,
+  captureExtraction?: (urlKey: string, extraction: DigestExtraction) => void) {
   const request = resolvePlanRequest(batch.request, inputs.harvest.config);
   const planning = resolvePlanningInputs(inputs, request);
   const baseline = captured ?? (await requireDocumentState(inputs, operationRunContext(batch))).baseline;
@@ -58,6 +59,7 @@ export async function selectArticles(batch: ParsedFeedBatch, inputs: PlanInputs,
   });
   const curation = curateArticles({
     articles: screening.admitted, batch, inputs, health: health.sources, context, selectionStartedAt,
+    ...(captureExtraction === undefined ? {} : { captureExtraction }),
   });
   const rejectedArticles = [
     ...screening.rejections.map(rejection => ({

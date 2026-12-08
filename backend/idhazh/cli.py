@@ -270,6 +270,18 @@ def main(
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--shards", type=int, default=None)
     parser.add_argument(
+        "--selected-articles", type=Path,
+        help="The verified selected-articles.json member for an explicit plan or work execution.",
+    )
+    parser.add_argument(
+        "--selected-sha256",
+        help="The exact producing member checksum, required when recording a selected plan.",
+    )
+    parser.add_argument(
+        "--verify-selected-input", action="store_true",
+        help="Verify the named shard before starting the model; print only its item count.",
+    )
+    parser.add_argument(
         "--server-pid",
         type=_positive_int,
         default=None,
@@ -408,6 +420,18 @@ def main(
         ),
     )
     args = parser.parse_args(argv)
+    if args.selected_articles is not None and (
+        args.stage not in {"plan", "work"} or args.execution is None
+    ):
+        parser.error("--selected-articles requires an explicit plan or work execution")
+    if (args.selected_sha256 is not None) != (
+        args.stage == "plan" and args.selected_articles is not None
+    ):
+        parser.error("--selected-sha256 belongs to recording a selected plan")
+    if args.selected_articles is not None and args.cap is not None:
+        parser.error("selected input does not use a legacy vertical cap")
+    if args.verify_selected_input and (args.stage != "work" or args.selected_articles is None):
+        parser.error("--verify-selected-input requires selected work")
     if args.stage in {"plan", "run"} and args.shards is not None and args.shards < 1:
         parser.error("--shards must be at least 1")
     if args.stage != "plan" and args.shards is None:
@@ -505,9 +529,11 @@ def _dispatch(
             return 2
 
     date = args.date or _today()
-    # One fetcher for the whole invocation, so `idhazh run` reads each host's
-    # robots.txt once across all three stages rather than once per stage.
-    read_url = common.live_fetcher(settings)
+    # A legacy full run shares one crawler permission cache. Selected work never dials sources.
+    read_url = (
+        common.live_fetcher(settings)
+        if args.stage in {"plan", "run"} and args.selected_articles is None else None
+    )
 
     if args.stage == "backfill-vectors":
         return backfill_vectors.stage_backfill_vectors(
@@ -528,25 +554,53 @@ def _dispatch(
         return 0
 
     if args.stage in ("plan", "run"):
-        plan = plan_stage.stage_plan(
-            date,
-            settings=settings,
-            commit_sha=args.commit,
-            fetcher=read_url,
-            cap=args.cap,
-            article_limit=args.article_limit,
-            execution=args.execution,
-            shards=args.shards,
-        )
-        common.LOG.info("planned date=%s items=%s feeds=%s", date, len(plan.items), plan.feeds_read)
+        if args.selected_articles is not None:
+            plan = plan_stage.stage_selected_plan(
+                date, settings=settings, commit_sha=args.commit, execution=args.execution,
+                member=args.selected_articles, member_sha256=args.selected_sha256,
+                article_limit=args.article_limit, shards=args.shards,
+            )
+        else:
+            plan = plan_stage.stage_plan(
+                date,
+                settings=settings,
+                commit_sha=args.commit,
+                fetcher=read_url,
+                cap=args.cap,
+                article_limit=args.article_limit,
+                execution=args.execution,
+                shards=args.shards,
+            )
+        if plan.selected_input is None:
+            common.LOG.info(
+                "planned date=%s items=%s feeds=%s", date, len(plan.items), plan.feeds_read
+            )
+        else:
+            common.LOG.info(
+                "planned selected input date=%s attempt=%s items=%s member_sha256=%s",
+                date, plan.selected_input.attempt, len(plan.items),
+                plan.selected_input.artifact_sha256,
+            )
 
     if args.stage in ("work", "run"):
         work_plan = _planned(date, args.execution, run_id=args.run_id)
+        if (work_plan.selected_input is None) != (args.selected_articles is None):
+            parser.error("work must use the exact input variant of its native plan")
+        if read_url is None and work_plan.selected_input is None:
+            read_url = common.live_fetcher(settings)
+        prepared = None if args.selected_articles is None else work.read_prepared_selection(
+            work_plan, settings=settings, commit_sha=args.commit, member=args.selected_articles,
+            shard=args.shard, shards=args.shards,
+        )
+        if args.verify_selected_input:
+            assert prepared is not None
+            print(len(prepared))
+            return 0
         work.stage_work(
             work_plan,
             settings=settings,
             commit_sha=args.commit,
-            scorer=_scorer(
+            scorer=None if prepared == {} else _scorer(
                 _scores_this_run(
                     settings.app.observability,
                     run_id=work_plan.run_id,
@@ -556,6 +610,7 @@ def _dispatch(
             shard=args.shard,
             shards=args.shards,
             fetcher=read_url,
+            prepared=prepared,
             server_pid=args.server_pid,
             native_host=native_host,
         )

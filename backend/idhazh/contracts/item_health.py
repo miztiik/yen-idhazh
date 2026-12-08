@@ -658,6 +658,11 @@ class ItemHealthRow(Contract):
     __schema_stem__: ClassVar[str] = "item-health-row"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-08",
+            change="Allow an unknown source vertical for selected digest work.",
+            why="New work has feed identity but no feed label; historical values still read.",
+        ),
+        ChangelogEntry(
             version="2026-12-05",
             change="Add the source-neutral summary_too_short failure code.",
             why="Older rows and their failure codes remain readable.",
@@ -673,11 +678,6 @@ class ItemHealthRow(Contract):
             why="Item ledger records both raw model stances and post-filter values for audit.",
         ),
         ChangelogEntry(
-            version="2026-11-17",
-            change="Append analyze_ms; a summary call may be recorded without a label call.",
-            why="The analysis step is a named stage, and an item may make one model call.",
-        ),
-        ChangelogEntry(
             version="2026-09-21",
             change="Earlier changes are in this contract's git history.",
             why="Git is the archive for older shape changes.",
@@ -689,7 +689,7 @@ class ItemHealthRow(Contract):
     item_id: ItemId
     url_key: UrlKey
     canonical_url: Url
-    vertical: Slug
+    vertical: Slug | None
     source_id: Slug
     stage: ItemStage
     outcome: ItemOutcome

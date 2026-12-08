@@ -428,6 +428,21 @@ def request_for(
             story_service=story_service,
             prepared_cutoff=prepared_cutoff,
         )
+        from idhazh.stages import common
+
+        plan = (
+            common._load_plan(date, identity.run_id) if source_plan is None else source_plan
+        )
+        if plan.selected_input is not None:
+            scratch = repo / "backend" / "var" / "publication" / f"selection-{uuid4().hex}"
+            scratch.mkdir(parents=True)
+            try:
+                digest_assemble.require_selected_candidate(
+                    git, source, plan, request, settings=settings, scratch=scratch,
+                    source_commit=source_commit,
+                )
+            finally:
+                shutil.rmtree(scratch)
 
         request = dataclasses.replace(
             request,

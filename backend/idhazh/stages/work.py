@@ -70,6 +70,7 @@ from idhazh.llm.server import (
 )
 from idhazh.sanitize import SANITIZER_VERSION
 from idhazh.stages import common
+from idhazh.stages import plan as plan_stage
 from idhazh.stages.common import (
     INPUTS_PAYLOAD,
     LOG,
@@ -158,6 +159,82 @@ class PreparedArticle(NamedTuple):
 
     fields: Mapping[str, object]
     source_text: str
+
+
+def read_prepared_selection(
+    plan: RunPlan, *, settings: config.Settings, commit_sha: str,
+    member: Path, shard: int, shards: int,
+) -> dict[str, PreparedArticle]:
+    """Refuse a foreign or incomplete shard before the model or a fetcher can be used."""
+    binding = plan.selected_input
+    if (
+        binding is None or binding.attempt != run_context.run_attempt()
+        or binding.producer_sha != commit_sha or plan.shards != shards
+        or not 0 <= shard < shards
+    ):
+        raise ValueError("work execution does not match the selected plan attempt and shard")
+    reply = plan_stage.export_digest_input(
+        {
+            "operation": "work",
+            "member": str(member.absolute()),
+            "artifact_sha256": binding.artifact_sha256,
+            "run_id": plan.run_id,
+            "date": plan.date,
+            "attempt": binding.attempt,
+            "producer_sha": commit_sha,
+            "max_items": settings.app.run.safety_ceiling_per_run,
+            "max_body_bytes": settings.app.extract.max_body_bytes,
+            "shard": shard,
+            "shards": shards,
+        },
+        timeout=settings.app.extract.request_timeout_seconds,
+    )
+    if plan_stage.selected_plan_from(reply.get("plan"), settings=settings, shards=shards) != plan:
+        raise ValueError("verified selection differs from the saved native plan")
+    mine = shard_of(plan, shard=shard, shards=shards)
+    members = reply.get("articles")
+    if not isinstance(members, list) or len(members) != len(mine):
+        raise ValueError("verified shard does not cover the assigned items")
+    prepared: dict[str, PreparedArticle] = {}
+    for item, member_row in zip(mine, members, strict=True):
+        if not isinstance(member_row, dict) or (
+            member_row.get("item_id") != item.item_id
+            or member_row.get("url_key") != item.url_key
+        ):
+            raise ValueError("verified article differs from its assigned item")
+        full = member_row.get("article_text")
+        if not isinstance(full, str) or not full.strip():
+            raise ValueError("verified article lacks usable text")
+        text, truncated, cut_at = extract.truncate_to_tokens(
+            full, settings.app.extract.truncation_cap_tokens
+        )
+        words = len(text.split())
+        source_words = len(full.split())
+        prepared[item.item_id] = PreparedArticle(
+            {
+                "item_id": item.item_id,
+                "url_key": item.url_key,
+                "canonical_url": item.canonical_url,
+                "source_id": item.source_id,
+                "tier": item.tier,
+                "rank_score": item.rank_score,
+                "title": item.title,
+                "published_at": item.published_at,
+                "fetched_at": member_row.get("fetched_at"),
+                "status": ArticleStatus.OK,
+                "text": text,
+                "word_count": words,
+                "source_word_count": source_words,
+                "token_count": extract.approx_tokens(words),
+                "brief": source_words < settings.app.extract.min_source_words,
+                "truncated": truncated,
+                "truncated_at_tokens": cut_at,
+                "extractor_version": member_row.get("extractor_version"),
+                "sanitizer_version": member_row.get("sanitizer_version"),
+            },
+            full,
+        )
+    return prepared
 
 
 _LABEL_COMMAND = "services/feed-ingest-plan/scripts/decide-digest-labels.ts"
@@ -375,7 +452,7 @@ def _planned_cells(item: PlannedItem, *, index: int) -> dict[str, Any]:
         "item_id": item.item_id,
         "url_key": item.url_key,
         "canonical_url": item.canonical_url,
-        "vertical": item.vertical.value if hasattr(item.vertical, "value") else item.vertical,
+        "vertical": item.vertical,
         "source_id": item.source_id,
         "item_index": index,
         "selection_score": item.rank_score,
@@ -501,6 +578,8 @@ def stage_work(
     """Work a legacy fetch shard or prepare one verified shard before summary."""
     if shards < 1 or not 0 <= shard < shards:
         raise ValueError("work shard must be inside the selected fanout")
+    if plan.selected_input is not None and (prepared is None or plan.shards != shards):
+        raise ValueError("selected plan requires its verified prepared shard")
     mine = shard_of(plan, shard=shard, shards=shards)
     if prepared is not None and (
         fetcher is not None or prepared.keys() != {item.item_id for item in mine}

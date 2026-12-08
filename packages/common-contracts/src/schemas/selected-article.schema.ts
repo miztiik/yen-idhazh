@@ -2,9 +2,9 @@
 import { z } from "zod";
 import { SELECTED_ARTICLE_VERSION } from "../version";
 import {
-  CountSchema, DateStampSchema, FiniteSchema, NonEmptySchema,
+  CandidateIdSchema, CommitShaSchema, CountSchema, DateStampSchema, FiniteSchema, NonEmptySchema,
   PositiveCountSchema, RunIdSchema, Sha256Schema, SlugSchema, UrlSchema,
-  checkUrlIdentity, reject,
+  checkUrlIdentity, deriveDigestItemId, reject,
 } from "./primitives";
 import { RecordedInstantSchema } from "./recorded-instant.schema";
 
@@ -97,6 +97,56 @@ const ArtifactFields = {
 export const SelectedArticlesArtifactSchema = z.strictObject(ArtifactFields).superRefine((value, ctx) => {
   if (!value.run_id.startsWith(`${value.date}-`)) reject(ctx, "artifact date must be its run's UTC accounting day");
 }).meta({ version: SELECTED_ARTICLE_VERSION, changelog });
+
+export const DIGEST_SELECTED_ARTICLES_VERSION = "2026-12-08";
+export const DigestExtractionSchema = z.strictObject({
+  occurrence_id: CandidateIdSchema,
+  fetched_at: RecordedInstantSchema,
+  extractor_version: NonEmptySchema,
+  sanitizer_version: NonEmptySchema,
+});
+type DigestExtraction = z.infer<typeof DigestExtractionSchema>;
+const DigestSelectedArticleSchema = z.strictObject({
+  ...MetadataFields, ...DigestExtractionSchema.shape,
+  article_text: NonEmptySchema,
+}).superRefine(validateMetadata).superRefine(validatePublication);
+
+export const DigestSelectedArticlesArtifactSchema = z.strictObject({
+  ...ArtifactFields,
+  schema_version: z.literal(DIGEST_SELECTED_ARTICLES_VERSION),
+  producer_sha: CommitShaSchema,
+  config_sha256: Sha256Schema,
+  rank_offset: FiniteSchema.nonnegative(),
+  articles: z.array(DigestSelectedArticleSchema),
+}).superRefine((value, ctx) => {
+  if (!value.run_id.startsWith(`${value.date}-`) || !value.evaluated_at.startsWith(`${value.date}T`)) {
+    reject(ctx, "selection belongs to another UTC day");
+  }
+  const ids = new Set<string>();
+  const keys = new Set<string>();
+  const occurrences = new Set<string>();
+  for (const [index, article] of value.articles.entries()) {
+    if (!Sha256Schema.safeParse(article.url_key).success) continue;
+    const id = deriveDigestItemId(article.url_key);
+    if (article.editorial_rank !== index + 1 || ids.has(id) || keys.has(article.url_key)
+      || occurrences.has(article.occurrence_id)) {
+      reject(ctx, "selection requires ordered distinct articles with derived IDs", ["articles", index]);
+    }
+    const rank = article.ratings.base_article_score + value.rank_offset;
+    if (!Number.isFinite(rank) || rank < 0) {
+      reject(ctx, "native rank must be nonnegative and finite", ["articles", index]);
+    }
+    ids.add(id);
+    keys.add(article.url_key);
+    occurrences.add(article.occurrence_id);
+  }
+}).meta({
+  version: DIGEST_SELECTED_ARTICLES_VERSION,
+  changelog: [{ version: DIGEST_SELECTED_ARTICLES_VERSION, change: "Retain producer and exact extraction evidence in the completed text artifact." }],
+});
+export type DigestSelectedArticlesArtifact = z.infer<typeof DigestSelectedArticlesArtifactSchema>;
+export type { DigestExtraction };
+
 export type SelectedArticleMetadata = z.infer<typeof SelectedArticleMetadataSchema>;
 export type SelectedArtifactArticle = z.infer<typeof SelectedArtifactArticleSchema>;
 export type SelectedArticleRow = z.infer<typeof SelectedArticleRowSchema>;
@@ -105,8 +155,8 @@ export const SelectedArticleRowContract = {
   schema: SelectedArticleRowSchema, schemaVersion: SELECTED_ARTICLE_VERSION,
 } as const;
 
-export function readSelectedArticlesArtifact(raw: unknown): SelectedArticlesArtifact {
-  return SelectedArticlesArtifactSchema.parse(raw);
+export function readSelectedArticlesArtifact(raw: unknown): SelectedArticlesArtifact | DigestSelectedArticlesArtifact {
+  return z.union([DigestSelectedArticlesArtifactSchema, SelectedArticlesArtifactSchema]).parse(raw);
 }
 export function selectedArticleMetadata(article: SelectedArtifactArticle): SelectedArticleMetadata {
   return SelectedArticleMetadataSchema.parse({

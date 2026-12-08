@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       date:
-        description: 'Digest date (YYYY-MM-DD). Defaults to today, UTC.'
+        description: 'Require this planner UTC date (YYYY-MM-DD). Blank uses the producing day.'
         default: ''
       shards:
         description: 'Total work-shard jobs'
@@ -53,6 +53,8 @@ env:
 
 jobs:
   plan:
+    needs: plan-feed-ingestion
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -64,6 +66,7 @@ jobs:
       shard_timeout_minutes: ${{ steps.bounds.outputs.shard_timeout_minutes }}
       faithfulness: ${{ steps.decide.outputs.faithfulness }}
       llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+      selected_artifact_id: ${{ steps.decide.outputs.selected_artifact_id }}
     steps:
       - uses: actions/checkout@v6
 
@@ -80,15 +83,21 @@ jobs:
         env:
           # Pass dispatch input as data, not interpolated shell code.
           DISPATCH_DATE: ${{ inputs.date }}
+          PLANNER_DATE: ${{ needs.plan-feed-ingestion.outputs.date }}
+          PLANNER_ARTIFACT_ID: ${{ needs.plan-feed-ingestion.outputs.article_artifact_id }}
+          PLANNER_ARTIFACT_ATTEMPT: ${{ needs.plan-feed-ingestion.outputs.article_artifact_attempt }}
+          PLANNER_MEMBER_SHA256: ${{ needs.plan-feed-ingestion.outputs.selected_sha256 }}
         run: |
           set -euo pipefail
-          DATE="${DISPATCH_DATE:-}"
-          [ -n "$DATE" ] || DATE=$(date -u +%F)
-          # Reject malformed dates before they become published paths.
-          if ! [[ "$DATE" =~ ^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$ ]]; then
-            echo "date must be YYYY-MM-DD, and it becomes the day's address" >&2
+          DATE="${DISPATCH_DATE:-$PLANNER_DATE}"
+          if [[ ! "$DATE" =~ ^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$ \
+              || "$PLANNER_DATE" != "$DATE" || "$PLANNER_ARTIFACT_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" \
+              || ! "$PLANNER_ARTIFACT_ID" =~ ^[1-9][0-9]*$ || ! "$PLANNER_MEMBER_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Digest needs the selected artifact for its UTC day and current attempt; rerun all jobs if it is unavailable." >&2
             exit 1
           fi
+          echo "selected_artifact_id=$PLANNER_ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+          echo "selected_sha256=$PLANNER_MEMBER_SHA256" >> "$GITHUB_OUTPUT"
           # Scheduled runs have no inputs; compare faithfulness as a string.
           FAITH="${{ inputs.faithfulness }}"
           [ -n "$FAITH" ] || FAITH=true
@@ -105,6 +114,12 @@ jobs:
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
           echo "faithfulness=$FAITH" >> "$GITHUB_OUTPUT"
 
+      - name: Read the producing attempt's selected member
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ steps.decide.outputs.selected_artifact_id }}
+          path: ${{ runner.temp }}/digest-selection
+
       # Share the installed runtime pin with cache keys and run manifests.
       - id: runtime
         name: Say which llama.cpp build this run installs
@@ -118,25 +133,6 @@ jobs:
         run: |
           set -euo pipefail
           python3 backend/utilities/shard_bound.py >> "$GITHUB_OUTPUT"
-
-      - name: Say which slot this is and how late it started
-        if: github.event_name == 'schedule'
-        env:
-          SLOT: ${{ github.event.schedule }}
-        run: |
-          set -euo pipefail
-          SLOT_MINUTE=$(printf '%s' "$SLOT" | cut -d' ' -f1)
-          SLOT_HOUR=$(printf '%s' "$SLOT" | cut -d' ' -f2)
-          # Force decimal arithmetic for zero-padded UTC clock fields.
-          ASKED=$(( 10#$SLOT_HOUR * 60 + 10#$SLOT_MINUTE ))
-          NOW=$(( 10#$(date -u +%H) * 60 + 10#$(date -u +%M) ))
-          LATE=$(( NOW - ASKED ))
-          # A negative difference means the slot ran after midnight.
-          [ "$LATE" -ge 0 ] || LATE=$(( LATE + 1440 ))
-          echo "slot ${SLOT_HOUR}:${SLOT_MINUTE} UTC, started ${LATE} minutes late"
-          if [ "$LATE" -ge 120 ]; then
-            echo "::warning title=Late run::Slot ${SLOT_HOUR}:${SLOT_MINUTE} UTC started ${LATE} minutes late. GitHub queues scheduled runs by load and drops slots it cannot place - see docs/reference/github-actions.md."
-          fi
 
       # Checkout uses the trigger commit; refresh state before planning writes it.
       - name: Take the run state from the tip, not from the trigger commit
@@ -165,10 +161,12 @@ jobs:
       # github.run_id gives every shard the same unique execution identity.
       # A blank article limit (every scheduled run) plans the full day.
       - name: Plan the day
+        id: plan
         env:
           # Pass dispatch input as data, not interpolated shell code.
           DISPATCH_ARTICLE_LIMIT: ${{ inputs.article_limit }}
           DISPATCH_SHARDS: ${{ inputs.shards }}
+          SELECTED_SHA256: ${{ steps.decide.outputs.selected_sha256 }}
         run: |
           set -euo pipefail
           LIMIT=()
@@ -187,6 +185,8 @@ jobs:
             --date "${{ steps.decide.outputs.date }}" \
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
+            --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json" \
+            --selected-sha256 "$SELECTED_SHA256" \
             "${LIMIT[@]}" \
             "${SHARD_ARGS[@]}")
           python backend/utilities/digest_publish.py measure "${TASK[@]}"
@@ -205,9 +205,8 @@ jobs:
           echo "shards=$SHARDS" >> "$GITHUB_OUTPUT"
           echo "matrix=$(seq 0 $((SHARDS - 1)) | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
 
-      # Persist seen and health records even if workers fail later.
       # A failed push must not prevent the plan artifact from reaching workers.
-      - name: Commit what the plan saw
+      - name: Commit the native plan
         continue-on-error: true
         env:
           COMMIT_MESSAGE: "plan: ${{ steps.decide.outputs.date }}"
@@ -217,10 +216,9 @@ jobs:
           --execution "${{ github.run_id }}" --commit "${{ github.sha }}"
 
 
-      # Hand this day's run plans on even after a failed push; fail here if the plan
-      # stage wrote none. Later jobs pick their own run's plan by --execution.
+      # Keep the native plan artifact for workers and retained assembly.
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ !cancelled() && steps.plan.outcome == 'success' }}
         with:
           name: plan
           path: ${{ steps.decide.outputs.plan_dir }}/
@@ -230,9 +228,32 @@ jobs:
   plan-feed-ingestion:
     runs-on: ubuntu-latest
     timeout-minutes: 360
-    # Pages listens for a successful Content refresh, even though only Python drives it.
     continue-on-error: true
+    outputs:
+      date: ${{ steps.collect.outputs.date }}
+      article_artifact_id: ${{ steps.article-artifact.outputs.artifact-id }}
+      article_artifact_attempt: ${{ steps.member.outputs.attempt }}
+      selected_sha256: ${{ steps.member.outputs.sha256 }}
     steps:
+      - name: Say which slot this is and how late it started
+        if: github.event_name == 'schedule'
+        env:
+          SLOT: ${{ github.event.schedule }}
+        run: |
+          set -euo pipefail
+          SLOT_MINUTE=$(printf '%s' "$SLOT" | cut -d' ' -f1)
+          SLOT_HOUR=$(printf '%s' "$SLOT" | cut -d' ' -f2)
+          # Force decimal arithmetic for zero-padded UTC clock fields.
+          ASKED=$(( 10#$SLOT_HOUR * 60 + 10#$SLOT_MINUTE ))
+          NOW=$(( 10#$(date -u +%H) * 60 + 10#$(date -u +%M) ))
+          LATE=$(( NOW - ASKED ))
+          # A negative difference means the slot ran after midnight.
+          [ "$LATE" -ge 0 ] || LATE=$(( LATE + 1440 ))
+          echo "slot ${SLOT_HOUR}:${SLOT_MINUTE} UTC, started ${LATE} minutes late"
+          if [ "$LATE" -ge 120 ]; then
+            echo "::warning title=Late run::Slot ${SLOT_HOUR}:${SLOT_MINUTE} UTC started ${LATE} minutes late. GitHub queues scheduled runs by load and drops slots it cannot place - see docs/reference/github-actions.md."
+          fi
+
       - uses: actions/checkout@v6
         with:
           persist-credentials: true
@@ -268,6 +289,8 @@ jobs:
         id: collect
         env:
           PERSIST_ARTICLE_TEXT: 'true'
+          BOUND_DIGEST_WORK: 'true'
+          ARTICLE_LIMIT: ${{ inputs.article_limit }}
         run: bun run services/feed-ingest-plan/scripts/run-feed-ingest-plan.ts
 
       - name: Commit planner ledgers
@@ -297,8 +320,20 @@ jobs:
           if-no-files-found: error
 
       # The verified export is independent of whether metadata delivery succeeded.
-      - name: Upload completed planner article text
+      - name: Bind the existing selected member to this attempt
+        id: member
         if: ${{ !cancelled() && steps.collect.outputs.parsed_articles_artifact != '' }}
+        env:
+          SELECTED_MEMBER: ${{ steps.collect.outputs.selected_articles_artifact }}
+        run: |
+          set -euo pipefail
+          member_digest=$(sha256sum -- "$SELECTED_MEMBER")
+          echo "sha256=${member_digest%% *}" >> "$GITHUB_OUTPUT"
+          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+      - name: Upload completed planner article text
+        id: article-artifact
+        if: ${{ !cancelled() && steps.member.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: planner-article-text-${{ github.run_id }}-${{ github.run_attempt }}
@@ -402,6 +437,12 @@ jobs:
           name: plan
           path: ${{ needs.plan.outputs.plan_dir }}/
 
+      - name: Read the same selected artifact as the plan
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.plan.outputs.selected_artifact_id }}
+          path: ${{ runner.temp }}/digest-selection
+
       - name: Prepare machine APIs
         continue-on-error: true
         uses: ./.github/actions/machine-apis
@@ -423,10 +464,21 @@ jobs:
             --shard ${{ matrix.shard }} \
             --job work
 
+      - name: Verify the selected shard before model startup
+        id: selected-input
+        run: |
+          set -euo pipefail
+          count=$(python -m idhazh work --verify-selected-input \
+            --date "${{ needs.plan.outputs.date }}" --execution "$GITHUB_RUN_ID" \
+            --commit "$GITHUB_SHA" --shard "${{ matrix.shard }}" --shards "${{ needs.plan.outputs.shards }}" \
+            --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json")
+          if [ "$count" = 0 ]; then echo 'has_items=false' >> "$GITHUB_OUTPUT"; fi
+
       # The service follows the fingerprint, which wants an idle runner, and
       # precedes the model server, while the runner's memory is still free. The
       # action never fails the shard: without the service the work stage still runs.
       - name: Start the text-analysis service
+        if: steps.selected-input.outputs.has_items != 'false'
         uses: ./.github/actions/text-analysis-service
         with:
           mode: start
@@ -434,6 +486,7 @@ jobs:
       # Share runtime setup and caches with the other model workflows.
       - uses: ./.github/actions/model-server
         id: model_server
+        if: steps.selected-input.outputs.has_items != 'false'
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           probe_url: ${{ env.MODEL_SERVER_PROBE }}
@@ -442,6 +495,7 @@ jobs:
           entry_proof: digest
 
       - name: Report digest prompt budget
+        if: steps.selected-input.outputs.has_items != 'false'
         continue-on-error: true
         run: python3 backend/utilities/report_digest_prompt_budget.py --config-root config
 
@@ -482,6 +536,7 @@ jobs:
             --commit "${{ github.sha }}" \
             --shard ${{ matrix.shard }} \
             --shards ${{ needs.plan.outputs.shards }} \
+            --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json" \
             "${SERVER_ARGS[@]}" \
             ${{ needs.plan.outputs.faithfulness == 'false' && '--no-faithfulness' || '' }})
           python backend/utilities/digest_publish.py measure "${TASK[@]}"

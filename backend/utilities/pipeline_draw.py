@@ -62,6 +62,7 @@ def plan(args: argparse.Namespace) -> int:
     # config list, so no feed was asked anything.
     counts: dict[str, int] = {}
     for item in items:
+        assert item.vertical is not None  # The draw above assigns each configured feed's vertical.
         counts[item.vertical] = counts.get(item.vertical, 0) + 1
     verticals = [
         VerticalPlan(id=name, considered=drawn, planned=drawn, eligible_feeds=drawn)

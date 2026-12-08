@@ -12,8 +12,9 @@ from datetime import date as date_type
 from pathlib import Path
 from uuid import uuid4
 
-from idhazh import completed_writes, config, ledger
+from idhazh import assemble, completed_writes, config, ledger
 from idhazh.contracts.digest_day import DigestDay
+from idhazh.contracts.digest_run_fragment import DigestRunFragment
 from idhazh.contracts.file_envelope import Period, WriterIdentity
 from idhazh.contracts.knobs.collect import UNBOUNDED_WINDOW
 from idhazh.contracts.knobs.windows import months_a_window_can_touch
@@ -21,6 +22,7 @@ from idhazh.contracts.ledger_index import CompactIndex, EntryState
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain
 from idhazh.contracts.publication_inventory import PublicationInventory
+from idhazh.contracts.run_manifest import RunManifest
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
@@ -46,6 +48,103 @@ from utilities.publication_request import (
 )
 
 INVENTORY = "frontend/public/publication.json"
+
+
+def require_selected_candidate(
+    git: Repository,
+    base: str,
+    plan: RunPlan,
+    active: PublicationRequest,
+    *,
+    settings: config.Settings,
+    scratch: Path,
+    source_commit: str | None,
+) -> None:
+    """Check the completed selected fragment against the exact base on either path."""
+    binding = plan.selected_input
+    if binding is None:
+        return
+    if (
+        binding.producer_sha != (source_commit or active.identity.git_sha)
+        or (source_commit is None and binding.attempt != active.identity.attempt)
+    ):
+        raise IntegrityError("selected plan belongs to another producer execution")
+    fragment_path = assemble.fragment_path(Path("state"), date=plan.date, run_id=plan.run_id)
+    relative = fragment_path.as_posix()
+    write = active.writes.get(relative)
+    if write is None or not write.immutable:
+        raise IntegrityError("selected candidate has no immutable completed fragment", (relative,))
+    completed = safe_file(git.repo, relative, exists=True).read_bytes()
+    if hashlib.sha256(completed).hexdigest() != write.sha256:
+        raise IntegrityError("selected fragment differs from its completed bytes", (relative,))
+    fragment = DigestRunFragment.model_validate_json(completed)
+    if (
+        fragment.run_id != plan.run_id or fragment.date != plan.date
+        or fragment.items_planned != len(plan.items)
+    ):
+        raise IntegrityError("selected fragment does not account for its plan", (relative,))
+    planned = {item.item_id: item for item in plan.items}
+    pending: dict[str, str] = {}
+    for row in fragment.items:
+        item = planned.get(row.item_id)
+        if (
+            item is None or not row.has_content_labels or row.source_url != item.canonical_url
+            or row.source_id != item.source_id or row.rank_score != item.rank_score
+        ):
+            raise IntegrityError("selected fragment contains a different planned item", (relative,))
+        pending[item.item_id] = item.url_key
+    held = git.entry(base, relative)
+    if held is not None and (
+        held.mode != "100644" or git.blob(held.oid, fetches=True) != completed
+    ):
+        raise IntegrityError("existing selected fragment has different bytes", (relative,))
+
+    day = f"frontend/public/digest/{plan.date.replace('-', '/')}"
+    digest_file, manifest_file = f"{day}/digest.json", f"{day}/run.json"
+    materialize(git, base, (digest_file, manifest_file), scratch)
+    edition_path, manifest_path = scratch / digest_file, scratch / manifest_file
+    if edition_path.is_file() != manifest_path.is_file():
+        raise IntegrityError("selected candidate has an incomplete base edition")
+    if edition_path.is_file():
+        edition = DigestDay.read(edition_path)
+        manifest = RunManifest.read(manifest_path)
+        if edition.date != plan.date or manifest.date != plan.date or any(
+            run.rank_version != binding.rank_version for run in manifest.runs
+        ):
+            raise IntegrityError("selected candidate would mix edition inputs")
+        own = next((run for run in edition.runs if run.run_id == plan.run_id), None)
+        if own is not None and held is not None:
+            expected = {item.item_id: item.source_url for item in fragment.items}
+            accepted = {
+                item.item_id: item.source_url for item in edition.items
+                if item.introduced_by_run == own.n
+            }
+            if expected == accepted:
+                return
+            raise IntegrityError("retained fragment differs from accepted edition membership")
+        if (
+            own is not None or held is not None
+            or any(item.item_id in pending for item in edition.items)
+        ):
+            raise IntegrityError("selected candidate overlaps an existing edition item or run")
+        if len(edition.items) + len(pending) > settings.app.run.safety_ceiling_per_day:
+            raise IntegrityError("selected candidate exceeds the day's work ceiling")
+    elif held is not None:
+        raise IntegrityError("retained selected fragment has no base edition")
+    if not pending:
+        return
+    window = settings.app.collect.published_window_days
+    if window == UNBOUNDED_WINDOW:
+        evidence = tuple(
+            name for name in resolved_inputs(git, base, date=plan.date, settings=settings)
+            if name.startswith(("state/raw/published/", "state/compact/published/"))
+        )
+    else:
+        evidence = ledger_window(LedgerName.PUBLISHED, through=plan.date, days=window + 1)
+    materialize(git, base, evidence, scratch)
+    published = ledger.load_published(scratch / "state", today=plan.date, within_days=window)
+    if not set(pending.values()).isdisjoint(published):
+        raise IntegrityError("selected candidate contains an already published address")
 
 
 def _band_input_days(settings: config.Settings) -> int:
@@ -386,9 +485,7 @@ def preparation(
     from idhazh.stages import common
 
     git = Repository(repo)
-    plan = source_plan
-    if plan is None:
-        plan = common._load_plan(date, original.identity.run_id)
+    plan = common._load_plan(date, original.identity.run_id) if source_plan is None else source_plan
     if plan is None:
         raise IntegrityError("completed assemble has no own run plan")
     scopes = original.preparation_scopes
@@ -399,6 +496,10 @@ def preparation(
         scratch = repo / "backend" / "var" / "publication" / f"assemble-{uuid4().hex}"
         scratch.mkdir(parents=True)
         try:
+            require_selected_candidate(
+                git, base, plan, active, settings=settings, scratch=scratch,
+                source_commit=source_commit,
+            )
             immutable = {
                 path: write
                 for path, write in active.writes.items()
