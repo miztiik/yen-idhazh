@@ -56,6 +56,7 @@ from idhazh.contracts.host_fingerprint import (
 )
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_shards import RunShards
+from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.ledger import paths
 from idhazh.ledger.host_storage import HostStorageError
 from idhazh.ledger.keys import host_record_key, preference_for
@@ -330,6 +331,10 @@ def settle_rows[C: Contract](
         if ledgers != {LedgerName.RUN_SHARDS}:
             raise ValueError("count settlement requires only run-shards rows")
         return list(_settle_run_shards(files, key))
+    if LedgerName.STORY_CLUSTERS in ledgers:
+        if ledgers != {LedgerName.STORY_CLUSTERS}:
+            raise ValueError("cluster settlement requires only story-clusters rows")
+        return _settle_cluster_observations(files)
     if LedgerName.HOST_FINGERPRINT in ledgers:
         if ledgers != {LedgerName.HOST_FINGERPRINT}:
             raise ValueError("host settlement requires only host-fingerprint rows")
@@ -355,6 +360,30 @@ def settle_rows[C: Contract](
             kept[record] = winner
             _say_what_was_dropped(record, winner.row, loser.row)
     return list(kept.values())
+
+
+def _settle_cluster_observations[C: Contract](
+    files: Sequence[Sequence[StoredRow[C]]],
+) -> list[StoredRow[C]]:
+    """Keep the newest accepted revision, even across attempts of the same work unit."""
+    revisions: dict[tuple[str, int], StoryClustersRow] = {}
+    newest: dict[str, tuple[int, StoredRow[C]]] = {}
+    for rows in files:
+        for held in rows:
+            row = held.row
+            if not isinstance(row, StoryClustersRow):
+                raise ValueError("cluster settlement requires a validated observation")
+            revision = row.observation_revision
+            incumbent = revisions.setdefault((row.date, revision), row)
+            if incumbent != row:
+                raise ValueError(
+                    f"story-clusters {row.date} has conflicting observations at revision "
+                    f"{revision}"
+                )
+            latest = newest.get(row.date)
+            if latest is None or revision > latest[0]:
+                newest[row.date] = (revision, held)
+    return [held for _, held in newest.values()]
 
 
 def _settle_harvest_attempts[C: Contract](

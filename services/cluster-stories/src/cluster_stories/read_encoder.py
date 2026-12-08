@@ -18,16 +18,24 @@ from cluster_stories.declare_encoder_client_contracts import (
     LEASE_HEADER,
     SCHEMA_PATH,
     EncoderBinding,
+    EncoderBudget,
     EncoderIdentity,
     EncodeTextsRequest,
     EncodeTextsResult,
     Health,
     Refusal,
 )
+from cluster_stories.load_settings import resolve_config
 
 
 class EncoderOwnershipError(RuntimeError):
     """Report safe ownership or protocol failures without private startup data."""
+
+
+def read_encoder_budget(root: Path) -> EncoderBudget:
+    return EncoderBudget.model_validate_json(
+        resolve_config(root, "config/text-encoder/settings.json").read_bytes()
+    )
 
 
 def read_encoder_binding(root: Path, preset_file: str, binding_file: Path) -> EncoderBinding:
@@ -58,6 +66,7 @@ class EncoderClient:
     binding: EncoderBinding
     operation: OperationMetadata | None = None
     _max_texts: int | None = None
+    budget: EncoderBudget | None = None
 
     @property
     def expected(self) -> EncoderIdentity:
@@ -131,9 +140,9 @@ class EncoderClient:
             self._read(path, request, min(timeout_ms, limit) if timeout_ms is not None else limit)
         )
 
-    def check_health(self) -> Health:
+    def check_health(self, *, timeout_ms: float | None = None) -> Health:
         try:
-            health = Health.model_validate_json(self.read(HEALTH_PATH))
+            health = Health.model_validate_json(self.read(HEALTH_PATH, timeout_ms=timeout_ms))
         except ValidationError:
             raise EncoderOwnershipError("Encoder returned invalid health") from None
         if (

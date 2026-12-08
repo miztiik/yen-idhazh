@@ -136,8 +136,12 @@ class ClusterClient:
             )
         )
 
-    def cluster(self, request: ClusterStoriesRequest) -> ClusterStoriesResult:
-        result = ClusterStoriesResult.model_validate_json(self.read(CLUSTER_PATH, request))
+    def cluster(
+        self, request: ClusterStoriesRequest, *, timeout_ms: float | None = None
+    ) -> ClusterStoriesResult:
+        result = ClusterStoriesResult.model_validate_json(
+            self.read(CLUSTER_PATH, request, timeout_ms=timeout_ms)
+        )
         if (
             result.recipe != self.expected
             or result.candidate.accepted_base != request.uuid.accepted_base
@@ -169,12 +173,18 @@ def own_cluster(
     *,
     stderr: BinaryIO | int | None = None,
     python: Path | None = None,
+    deadline: float | None = None,
 ) -> Iterator[ClusterClient]:
     settings = load_settings(settings_file)
     recipe = load_recipe(root, settings)
     binding = read_encoder_binding(root, recipe.encoder_preset_file, encoder_binding)
     expected = identify_recipe(recipe, binding.encoder)
-    EncoderClient(binding).check_health()
+    probe_ms = float(binding.request_timeout_ms)
+    if deadline is not None:
+        probe_ms = min(probe_ms, (deadline - time.monotonic()) * 1000)
+    if probe_ms <= 0:
+        raise TimeoutError("No time remains to verify ownership of the encoder")
+    EncoderClient(binding).check_health(timeout_ms=probe_ms)
     lease = secrets.token_hex(settings.lease_bytes)
     env = os.environ.copy()
     env["CLUSTER_STORIES_LEASE"] = lease
@@ -196,13 +206,15 @@ def own_cluster(
         stderr=stderr,
     )
     client = ClusterClient(lease, settings, expected)
-    deadline = time.monotonic() + settings.startup_timeout_ms / 1000
+    startup_deadline = time.monotonic() + settings.startup_timeout_ms / 1000
+    if deadline is not None:
+        startup_deadline = min(startup_deadline, deadline)
     failure: BaseException | None = None
     try:
         while True:
             if child.poll() is not None:
                 raise ClusterOwnershipError("Cluster child exited before readiness")
-            remaining = (deadline - time.monotonic()) * 1000
+            remaining = (startup_deadline - time.monotonic()) * 1000
             if remaining <= 0:
                 raise ClusterOwnershipError("Cluster startup exceeded its bound")
             try:

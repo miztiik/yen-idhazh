@@ -82,8 +82,8 @@ export async function verifyProposal(input: {
   const wanted = refs.filter(ref => !sameAttempt(ref, current.key));
   const same = sameAttempt(proposal.proposal_attempt, current.key);
   const [pairs, threshold] = await Promise.all([
-    wanted.length ? readExactPairAttempts(reader, wanted) : { rows: [], complete: true },
-    same ? { rows: [], complete: true } : readExactThresholdAttempt(reader, proposal.proposal_attempt),
+    wanted.length ? readExactPairAttempts(reader, wanted, stamp.scorer_model) : { rows: [], complete: true },
+    same ? { rows: [], complete: true } : readExactThresholdAttempt(reader, proposal.proposal_attempt, stamp.scorer_model),
   ]);
   if (!pairs.complete || !threshold.complete) throw unavailable();
   const grouped = new Map<string, SimilarityPairRow[]>();

@@ -880,8 +880,14 @@ The real cluster consumer check runs through the same owned encoder:
 uv sync --frozen --project services/cluster-stories
 bun run services/text-encoder/src/run-text-encoder-task.ts -- -- \
   uv run --frozen --project services/cluster-stories pytest \
-    -c services/cluster-stories/pyproject.toml services/cluster-stories/tests/test_api.py
+    -c services/cluster-stories/pyproject.toml \
+    services/cluster-stories/tests/test_api.py \
+    services/cluster-stories/tests/test_publication_race.py
 ```
+
+With the [Council runtime](../../.github/actions/council-runtime/action.yml)
+installed, `bun run --cwd tools/council-caller test:owned` also takes a small
+native draw through preparation and replay of saved judge responses.
 
 These are transport, native execution and receipt checks. They do not dispatch
 publication or compare model quality.

@@ -50,10 +50,10 @@ export const articleInputCutsQuery = {
 	span: 'window'
 } as const satisfies PanelQuery;
 
-export const storyGroupingQuery = {
-	name: 'storyGroupingQuery', ledger: 'story-grouping',
+export const storyClustersQuery = {
+	name: 'storyClustersQuery', ledger: 'story-clusters',
 	columns: ['date', 'items_published', 'items_grouping_eligible', 'items_folded', 'groups_with_folds',
-		'largest_group_size', 'algorithm', 'algorithm_version', 'grouping_config_sha256', 'title_vector_status'],
+		'largest_group_size', 'recipe_sha256'],
 	span: 'window'
 } as const satisfies PanelQuery;
 

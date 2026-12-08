@@ -39,6 +39,16 @@ IN_MEMORY_PAYLOADS: Final[dict[str, dict[str, Any]]] = {
         "observed_at_utc": "2026-12-06T00:00:00Z", "trigger": "manual",
         "status": "no_input", "input_coverage": "not_read", "fault_reason": "missing_input",
     },
+    "story-clusters-row": {
+        "version": "2026-12-07", "date": "2026-12-07",
+        "observation_revision": 1, "digest_revision": 1,
+        "digest_sha256": "a" * 64, "assembly_git_sha": "b" * 40,
+        "accepted_base": "c" * 40, "source_delivery": "2026-12-07-1", "recipe_sha256": "d" * 64,
+        "items_published": 0, "items_grouping_eligible": 0, "items_folded": 0,
+        "groups_with_folds": 0, "largest_group_size": 0,
+        "active": {"version": "2026-12-06", "cutoff": "2026-12-07T00:00:00Z", "clusters": []},
+        "lifecycle": [],
+    },
 }
 
 CONFIG_FILES: dict[str, type[Contract]] = {

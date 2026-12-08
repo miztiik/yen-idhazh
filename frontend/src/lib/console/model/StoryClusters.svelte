@@ -13,7 +13,7 @@
 	import { evidenceOf, rowsOf, type Answer } from '../voices/record';
 	import { utcSpan } from '../window-coverage';
 	import type { Range } from '../queries/window';
-	import { groupingDays, groupingReadings, groupingSetup, summarizeGrouping } from './story-grouping';
+	import { groupingDays, groupingReadings, summarizeGrouping } from './story-grouping';
 
 	let { answer, range, chart }: { answer: Answer; range: Range | null; chart: ChartConfig } = $props();
 	const numberFormat = useNumberFormat();
@@ -33,7 +33,7 @@
 	const setupChange = 'First recorded day with a different grouping setup';
 	const rule = $derived({
 		note: null,
-		changes: readings.flatMap((row, i) => i > 0 && groupingSetup(row) !== groupingSetup(readings[i - 1])
+		changes: readings.flatMap((row, i) => i > 0 && row.recipe_sha256 !== readings[i - 1].recipe_sha256
 			? [{ date: row.date, kind: 'settings' as const, words: setupChange }]
 			: [])
 	});

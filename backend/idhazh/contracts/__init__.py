@@ -118,6 +118,7 @@ from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
 from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.source_health_view import SourceHealthView
 from idhazh.contracts.sources import FeedDef, SalienceFeedDef, Sources
+from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.story_encoder_candidate import (
     CandidateVectorState,
     CandidateVectorUnit,
@@ -227,6 +228,7 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     SimilarityHoldoutPair,
     SourceHealthView,
     Sources,
+    StoryClustersRow,
     StoryGroupingRow,
     StorySimilarityPairVerdict,
     StorySimilarityRunnerReport,

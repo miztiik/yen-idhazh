@@ -38,7 +38,6 @@ from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
-from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.task_performance import TaskPerformanceRow
 from idhazh.contracts.visual import EncodingRole
@@ -50,7 +49,6 @@ from idhazh.render.write import asset_relpath
 from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
 from idhazh.telemetry import machine_api, machine_evidence
-from idhazh.telemetry.publish import story_grouping
 from utilities import digest_assemble, digest_performance, digest_publish, publication_evidence
 from utilities.digest_recovery_download import Artifact
 from utilities.download_digest_items import WorkJob, current_artifact, stage_articles
@@ -769,8 +767,6 @@ def test_fresh_main_rebuild_publishes_only_charts_the_day_names(
     with completed_writes.collect() as evidence:
         initial = stage_assemble(run, settings=settings, commit_sha=identity.git_sha, writer_identity=identity)
     publication_evidence.save(repo, identity, "assemble", evidence)
-    scope = digest_assemble.grouping_scope(covers)
-    (draft,) = [path for path in evidence if path.parent == repo / scope]
     assert unused.data_path is not None and drawn.data_path is not None and incoming.data_path is not None
     assert drawn.spec is not None and incoming.spec is not None
     assert (common.PUBLIC_ROOT.parent / unused.data_path) in evidence
@@ -789,11 +785,6 @@ def test_fresh_main_rebuild_publishes_only_charts_the_day_names(
     )
     digest_path = f"digest/{covers.replace('-', '/')}/digest.json"
     write(public / digest_path, prior_day.to_json())
-    story_grouping.record(
-        rival / "state", prior_day, prior_day.to_json(),
-        grouping=settings.app.assemble, encoder=settings.app.assist, title_vector_status="empty",
-        identity=identity.model_copy(update={"run_id": earlier.run_id}),
-    )
     write(assemble.fragment_path(rival / "state", date=covers, run_id=earlier.run_id), earlier.to_json())
     saved_chart = VisualData.from_json(drawn.spec).model_copy(update={"title": "Published chart"}).to_json()
     write(public / drawn.data_path, saved_chart)
@@ -812,19 +803,7 @@ def test_fresh_main_rebuild_publishes_only_charts_the_day_names(
         return remote.blob(entry.oid)
 
     digest = DigestDay.model_validate_json(committed(digest_path))
-    assert remote.entry("main", draft.relative_to(repo).as_posix()) is None
-    assert result.base is not None
-    (observation_path,) = git(
-        origin, "diff", "--name-only", result.base, "main", "--", scope
-    ).splitlines()
-    observation_entry = remote.entry("main", observation_path)
-    assert observation_entry is not None
-    observation_file = tmp_path / "accepted-observation.parquet"
-    observation_file.write_bytes(remote.blob(observation_entry.oid))
-    (observation,) = ledger.load([observation_file], model=StoryGroupingRow)
-    assert observation.digest_sha256 == hashlib.sha256(committed(digest_path)).hexdigest()
-    assert observation.observation_revision == observation.digest_revision == digest.runs[-1].n == 2
-    assert observation.items_folded == sum(item.same_story_as is not None for item in digest.items)
+    assert digest.runs[-1].n == 2
     assert next(item for item in digest.items if item.item_id == duplicate.item_id).visual is None
     assert remote.entry("main", f"frontend/public/{unused.data_path}") is None
     inventory = PublicationInventory.model_validate_json(committed("publication.json"))

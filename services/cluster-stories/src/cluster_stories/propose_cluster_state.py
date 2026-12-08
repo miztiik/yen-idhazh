@@ -1,6 +1,9 @@
 """How are complete event groups bound to caller-accepted canonical UUID evidence?"""
 
+from datetime import date
+
 from idhazh.contracts.base import derive_url_key
+from idhazh.contracts.story_cluster_identity import CandidateClusterIds, CompleteGroup
 
 from cluster_stories.declare_contracts import (
     Cluster,
@@ -8,7 +11,6 @@ from cluster_stories.declare_contracts import (
     Recipe,
     Settings,
 )
-from cluster_stories.declare_uuid_contracts import CandidateClusterIds, CompleteGroup
 from cluster_stories.resolve_cluster_ids import resolve_cluster_ids
 
 
@@ -18,18 +20,28 @@ def propose_cluster_state(
     recipe: Recipe,
     settings: Settings,
 ) -> CandidateClusterIds:
-    articles = {one.article.item_id: one.article for one in request.articles}
-    owners: dict[str, tuple[str, int]] = {}
+    articles = {one.article.item_id: one for one in request.articles}
+    fresh = set(request.uuid.admitted_fresh_keys)
+    known = {
+        key.canonical_key for cluster in request.uuid.accepted.clusters for key in cluster.keys
+    }
+    owners: dict[str, tuple[date, int, str, int]] = {}
     for index, group in enumerate(groups):
         for item_id in group.full_member_item_ids:
-            key = derive_url_key(articles[item_id].source_url)
-            claimant = (item_id, index)
+            placement = articles[item_id]
+            key = derive_url_key(placement.article.source_url)
+            # A retained article can affect reader coverage without inventing
+            # an acceptance time for it at cutover or after UUID expiry.
+            if fresh and key not in known and key not in fresh:
+                continue
+            claimant = (placement.day, placement.article.introduced_by_run, item_id, index)
             if key not in owners or claimant < owners[key]:
                 owners[key] = claimant
+    by_group: dict[int, list[str]] = {}
+    for key, (*_, owner) in owners.items():
+        by_group.setdefault(owner, []).append(key)
     canonical = tuple(
-        CompleteGroup(canonical_keys=tuple(sorted(keys)))
-        for index in range(len(groups))
-        if (keys := [key for key, (_, owner) in owners.items() if owner == index])
+        CompleteGroup(canonical_keys=tuple(sorted(by_group[index]))) for index in sorted(by_group)
     )
     if sum(len(one.keys) for one in request.uuid.accepted.clusters) > settings.max_active_keys:
         raise ValueError("Accepted UUID evidence exceeds its configured bound")

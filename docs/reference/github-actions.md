@@ -144,15 +144,21 @@ outputs; completed sibling outputs remain, and the normal census records
 unfinished items honestly. A source run whose artifacts expired cannot be
 completed this way.
 
-From a clean checkout with the publication runtime and site dependencies
-installed, the same entry is:
+To reproduce assembly locally, use the workflow's command from a clean
+checkout with the publication runtime, site dependencies and pinned encoder
+assets prepared. The encoder imports Host Probes even when it does not record.
+Install the shared machine runtime without a pipeline or accounting date so
+recovery leaves machine recording off. The command runs `cluster_stories.run_digest_task recover`
+under the owned Top Stories and [native encoder](../architecture/text-encoder.md)
+tasks. The direct utility can restore without starting either service:
 
 ```powershell
-python backend/utilities/digest_recover.py <source-run-id> --execution <new-execution-id> --check-only
+python backend/utilities/digest_recover.py <source-run-id> --restore-only
 ```
 
-Omit `--check-only` to deliver through the normal publisher. `--restore-only`
-validates and restores the retained inputs without assembly or publication.
+Omit `--check-only` from the owned assembly command to deliver through the
+normal publisher. `--restore-only` validates and restores the retained inputs
+without assembly or publication.
 The recovery execution must differ from the source execution. The source plan,
 worker payloads and content record retain the source run and code revision.
 New raw file envelopes and publication receipts name the recovery execution,

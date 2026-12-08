@@ -6,9 +6,7 @@ from itertools import permutations
 from uuid import UUID, uuid5
 
 import pytest
-from pydantic import ValidationError
-
-from cluster_stories.declare_uuid_contracts import (
+from idhazh.contracts.story_cluster_identity import (
     CLUSTER_UUID_NAMESPACE,
     SCHEMA_VERSION,
     AcceptedActiveSlice,
@@ -19,6 +17,8 @@ from cluster_stories.declare_uuid_contracts import (
     LifecycleChange,
     ResolveClusterIdsRequest,
 )
+from pydantic import ValidationError
+
 from cluster_stories.resolve_cluster_ids import resolve_cluster_ids
 
 T0 = datetime(2026, 12, 6, 23, tzinfo=UTC)

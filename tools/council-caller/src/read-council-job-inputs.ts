@@ -7,8 +7,9 @@ import { readCouncilRuntimePin } from "./read-council-runtime-pin";
 import { measureCouncilBounds } from "./run-council-machine-task";
 import { errorName } from "./write-council-events";
 
+const ACTIONS_JOB_LIMIT_MINUTES = 6 * 60;
 const JobBounds = z.object({
-  planning_timeout_minutes: z.int().positive(),
+  planning_timeout_minutes: z.int().positive().max(ACTIONS_JOB_LIMIT_MINUTES),
   collection_timeout_minutes: z.int().positive(),
 });
 const ShardBound = z.object({ shard_timeout_minutes: z.int().positive() });
@@ -21,15 +22,20 @@ async function readBounds(configRoot: string, path: string, names: readonly stri
     names.includes(key) && !/^[1-9]\d*$/.test(context?.source ?? "") ? null : value);
 }
 
+async function readPlanningBounds(configRoot: string) {
+  return JobBounds.parse(await readBounds(configRoot, "llm_council_job_timeouts.json", Object.keys(JobBounds.shape)));
+}
+export async function readCouncilPlanningTimeout(configRoot: string) {
+  return (await readPlanningBounds(configRoot)).planning_timeout_minutes;
+}
+
 export async function readCouncilJobInputs(input: {
   root: string; env: NodeJS.ProcessEnv; signal: AbortSignal; command: z.infer<typeof Input>;
 }) {
   const configRoot = join(input.root, "config");
   switch (input.command) {
     case "bounds":
-      return measureCouncilBounds({ ...input, execute: async () => JobBounds.parse(
-        await readBounds(configRoot, "llm_council_job_timeouts.json", Object.keys(JobBounds.shape)),
-      ) });
+      return measureCouncilBounds({ ...input, execute: () => readPlanningBounds(configRoot) });
     case "shard-bound":
       return ShardBound.parse(await readBounds(configRoot, "llm_council.json", Object.keys(ShardBound.shape)));
     case "runtime-pin":

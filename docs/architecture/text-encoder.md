@@ -61,6 +61,11 @@ An admitted input gets one forward and a normalized, finite vector. The
 reply retains order and includes the actual export/preset identity and
 reconciled work counts. No previous routes or alternate model are served.
 
+The cluster recipe preserves the full 8,192-token cap including the prefix
+and special tokens. The cluster caller batches complete texts within the
+default encoder's committed work and serialized byte limits; it never
+breaks one input into pieces.
+
 The supervisor verifies the private readiness nonce and PID and the native
 health identity before launching the caller. Only a verified loopback
 binding crosses to the caller. A disconnected caller does not release a busy

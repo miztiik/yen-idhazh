@@ -65,8 +65,9 @@ export function output(text: Buffer, key: string): string {
   return line.slice(key.length + 1);
 }
 
-export async function oracleArchive() {
-  const scratch = await mkdtemp(join(tmpdir(), "cc-"));
+export async function oracleArchive(scratchRoot = tmpdir()) {
+  await mkdir(scratchRoot, { recursive: true });
+  const scratch = await mkdtemp(join(scratchRoot, "cc-"));
   const archive = join(scratch, "program.tar");
   const config = join(ROOT, "config");
   const guardrails = `judges/${GUARDRAILS_JUDGE_ID}.json`, content = `judges/${CONTENT}.json`;
@@ -75,7 +76,8 @@ export async function oracleArchive() {
     Bun.file(join(config, content)).json(), readCouncilRuntimePin(config),
   ]);
   const inputs = new Set([
-    "idhazh.json", "llm_council.json", "llama-cpp-pin.json", "ledgers.json", "council-worker-routing.json",
+    "idhazh.json", "llm_council.json", "llm_council_job_timeouts.json", "llama-cpp-pin.json", "ledgers.json",
+    "council-worker-routing.json", "cluster-stories/settings.json", "cluster-stories/presets/initial.json",
     "hono-server.json", "host-fingerprints.json", "host-probes.json",
     "data-delivery.json", "data-delivery-service.json", "push-retry.json", "model-guardrails-canaries.json",
     "judges/content-similarity-canaries.json", guardrails, content,

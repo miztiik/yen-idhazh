@@ -41,22 +41,29 @@ test("owned FP32 model reconciles ordered vectors, admitted work and its termina
           method: "POST", headers, signal: AbortSignal.timeout(binding.request_timeout_ms),
           body: JSON.stringify({ texts: [
             "Keep <|image|> as literal text \u{1f30d}.", "\u0085",
-            " article".repeat(binding.encoder.max_tokens + 1),
+            " the".repeat(binding.encoder.max_tokens - 32),
+            " the".repeat(binding.encoder.max_tokens + 1),
           ] }),
         });
         expect(response.status).toBe(200);
         expect(response.headers.get("cache-control")).toBe("no-store");
         const result = EncodeTextsResultSchema.parse(await response.json());
         expect(result.encoder).toEqual(binding.encoder);
-        expect(result.results.map(value => value.status)).toEqual(["encoded", "skipped", "skipped"]);
+        expect(result.results.map(value => value.status)).toEqual(["encoded", "skipped", "encoded", "skipped"]);
         const first = result.results[0];
+        const complete = result.results[2];
         if (first?.status !== "encoded") throw new Error("Real encoder did not return a vector");
+        if (complete?.status !== "encoded") throw new Error("Real encoder did not accept the whole long input");
         expect(first.vector).toHaveLength(binding.encoder.dimensions);
         expect(Math.hypot(...first.vector)).toBeCloseTo(1, 6);
-        expect(result.work).toMatchObject({ tokens_in: first.tokens_in, successful_texts: 1, forwards: 1, skips: 2 });
+        // The former 2,048-token limit would refuse this text before a forward.
+        expect(complete.tokens_in).toBeGreaterThan(2048);
+        expect(complete.tokens_in).toBeLessThanOrEqual(binding.encoder.max_tokens);
+        expect(result.work).toMatchObject({ tokens_in: first.tokens_in + complete.tokens_in,
+          successful_texts: 2, forwards: 2, skips: 2 });
         expect(result.results[1]).toEqual({ status: "skipped", code: "EMPTY_TEXT", tokens_in: 0 });
-        expect(result.results[2]).toMatchObject({ status: "skipped", code: "TOKEN_LIMIT" });
-        expect(result.results[2]!.tokens_in).toBeGreaterThan(binding.encoder.max_tokens);
+        expect(result.results[3]).toMatchObject({ status: "skipped", code: "TOKEN_LIMIT" });
+        expect(result.results[3]!.tokens_in).toBeGreaterThan(binding.encoder.max_tokens);
         return 0;
       });
     expect(exit).toBe(0);
@@ -74,7 +81,7 @@ test("owned FP32 model reconciles ordered vectors, admitted work and its termina
       throw new Error("Encoder work has no verified terminal receipt");
     }
     expect(receipt.row).toMatchObject({ task_name: "encode-texts", outcome: "success",
-      tokens_in: completed.data.work.tokens_in, model_calls: 1, model_seconds: completed.data.work.model_seconds });
+      tokens_in: completed.data.work.tokens_in, model_calls: 2, model_seconds: completed.data.work.model_seconds });
     expect(events.some(event => event.data.phase === "stopped")).toBe(true);
     expect(await Bun.file(join(ownedDirectory, "encoder-binding.json")).exists()).toBe(false);
     expect(log).not.toContain("Keep <|image|>");

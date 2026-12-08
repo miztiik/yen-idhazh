@@ -56,6 +56,14 @@ class EncoderBinding(Contract):
         return value
 
 
+class EncoderBudget(BaseModel):
+    """Read only limits shared with the job's committed native encoder settings."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True, strict=True)
+    max_work_tokens: PositiveInteger
+    max_body_bytes: PositiveInteger
+
+
 class EncodeTextsRequest(Contract):
     texts: tuple[str, ...] = Field(min_length=1)
 

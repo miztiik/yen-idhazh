@@ -986,7 +986,7 @@ def group_same_story(
     )
     if day is None:
         return list(items), []
-    by_id, day_of = day.by_id, day.day_of
+    by_id = day.by_id
 
     today_ids = [item.item_id for item in items if item.item_id in day.vectors]
     earlier_ids = sorted(day.earlier)
@@ -1089,9 +1089,6 @@ def group_same_story(
     if emit_diagnostics:
         _log_groups([mine + before for mine, before in clusters], day)
 
-    keeper: dict[str, str | None] = {}
-    covered: dict[str, int] = {}
-    ran_earlier: dict[str, tuple[EarlierStory, ...]] = {}
     summaries: list[StoryClusterSummary] = []
     for mine, before in clusters:
         outlets = {outlet_of(by_id[member]) for member in mine}
@@ -1118,24 +1115,56 @@ def group_same_story(
                 full_member_item_ids=tuple(mine + before),
             )
         )
+    return project_story_groups(items, earlier, summaries), summaries
+
+
+def project_story_groups(
+    items: Sequence[DigestItem],
+    earlier: Sequence[EarlierDay],
+    groups: Sequence[StoryClusterSummary],
+) -> list[DigestItem]:
+    """Apply complete membership to existing reader fields without re-scoring it."""
+    today = {item.item_id: item for item in items}
+    past: dict[str, tuple[str, DigestItem]] = {}
+    for day in earlier:
+        for item in day.items:
+            if item.item_id not in today:
+                past.setdefault(item.item_id, (day.date, item))
+    keeper: dict[str, str | None] = {}
+    covered: dict[str, int] = {}
+    ran_earlier: dict[str, tuple[EarlierStory, ...]] = {}
+    seen_members: set[str] = set()
+    for group in groups:
+        mine = group.member_item_ids
+        before = group.full_member_item_ids[len(mine):]
+        full = group.full_member_item_ids
+        if (
+            not mine or mine[0] != group.anchor_item_id or full[:len(mine)] != mine
+            or len(set(full)) != len(full) or seen_members.intersection(full)
+            or not today.keys() >= set(mine) or not past.keys() >= set(before)
+        ):
+            raise ValueError("Story cluster membership does not fit the supplied window")
+        seen_members.update(full)
+        outlets = {outlet_of(today[member]) for member in mine}
         for position, member in enumerate(mine):
             # The anchor is this day's best eligible telling and never an earlier
             # one. A card the page does not hold is a fold onto nothing.
-            mine_outlet = outlet_of(by_id[member])
+            mine_outlet = outlet_of(today[member])
             keeper[member] = None if position == 0 else mine[0]
             covered[member] = len(outlets - {mine_outlet})
             seen: set[str] = set()
             earlier_other: list[EarlierStory] = []
             earlier_same: list[EarlierStory] = []
             for other in before:
-                outlet = outlet_of(by_id[other])
+                date, previous = past[other]
+                outlet = outlet_of(previous)
                 if outlet in seen:
                     continue
                 seen.add(outlet)
                 entry = EarlierStory(
-                    date=str(day_of[other]),
+                    date=date,
                     item_id=other,
-                    source_name=by_id[other].source_name,
+                    source_name=previous.source_name,
                 )
                 if outlet == mine_outlet:
                     earlier_same.append(entry)
@@ -1143,7 +1172,7 @@ def group_same_story(
                     earlier_other.append(entry)
             ran_earlier[member] = tuple((earlier_other + earlier_same)[:EARLIER_OUTLETS_MAX])
 
-    stamped = [
+    return [
         item
         if item.item_id not in covered and _has_summary_text(item)
         else item.model_copy(
@@ -1155,7 +1184,6 @@ def group_same_story(
         )
         for item in items
     ]
-    return stamped, summaries
 
 
 def collapse_same_story(

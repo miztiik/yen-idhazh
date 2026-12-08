@@ -7,9 +7,11 @@ import type { DrawSampling } from "./declare-similarity-preparation";
 import type { SimilaritySettlementInput, SimilaritySettlementReader } from "./declare-similarity-settlement";
 import { SimilarityThresholdRowContract, SimilarityThresholdRowSchema } from "./declare-similarity-threshold-row";
 import { fileSimilarityPairs } from "./file-similarity-pairs";
+import { isRecipeScorer } from "./identify-similarity-score";
 import { driftColumns } from "./measure-similarity-drift";
 import { probabilityColumns } from "./measure-similarity-probability";
 import { sampleColumns } from "./measure-similarity-sample";
+import { readClusterDrawKnobs } from "./read-cluster-draw-plan";
 import { CANARY_FILE, JUDGE_FILE, readSimilarityReviewSettings } from "./read-similarity-preparation-settings";
 import { readReviewHistory, similarityInputDays } from "./read-similarity-review-history";
 import { readSimilaritySettlementDraw } from "./read-similarity-settlement-draw";
@@ -33,17 +35,26 @@ const samplingText = (draw: DrawSampling) => canonicalSimilarityJson({
 export async function loadSimilaritySettlement({ root, configRoot, readLedger }: {
   root: string; configRoot: string; readLedger: SimilaritySettlementReader;
 }) {
-  const settings = await readSimilarityReviewSettings(resolve(root, configRoot));
-  const { judge } = settings;
+  const config = resolve(root, configRoot);
+  const settings = await readSimilarityReviewSettings(config);
   return {
-    inputDays: (date: string) => similarityInputDays(date, judge),
+    inputDays: (date: string) => similarityInputDays(date, settings.judge),
     async settle(input: SimilaritySettlementInput): Promise<{ outcome: "completed" | "nothing_to_do" }> {
       const { cell, save } = input;
       const { date, run_id: runId, attempt } = cell;
       const prepared = await readSimilaritySettlementDraw(root, input), { sampling, draw } = prepared;
+      const scorer = draw[0]?.scorer_model;
+      let { judge } = settings;
+      if (scorer !== undefined && isRecipeScorer(scorer)) {
+        const recipeDraw = await readClusterDrawKnobs(config);
+        if (sampling === undefined || sampling.pair_budget !== recipeDraw.pair_budget || sampling.half_width !== recipeDraw.thin_band_half_width) {
+          throw new Error("Recipe-scoped settlement requires the prepared recipe's draw settings");
+        }
+        judge = { ...judge, draw: { ...recipeDraw, thresholds_lookback_days: judge.draw.thresholds_lookback_days } };
+      }
       const { filed, persisted, readings } = await fileSimilarityPairs(input, draw, sampling);
-
-      const history = await readReviewHistory(readLedger, { date, run_id: runId, attempt }, judge, filed, sampling !== undefined);
+      const history = await readReviewHistory(readLedger, { date, run_id: runId, attempt }, judge, filed,
+        sampling !== undefined, scorer ?? filed?.[0]?.scorer_model);
       const canaries = await settings.readCanaries();
       const versions = canonicalSimilarityJson({ [JUDGE_FILE]: judge.version, [CANARY_FILE]: canaries.version }, false);
       const base = buildSimilarityThresholdRow({

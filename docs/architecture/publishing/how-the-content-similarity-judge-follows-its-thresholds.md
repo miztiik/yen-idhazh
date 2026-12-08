@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-07
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -38,7 +38,7 @@ in slowly, a step at a time, with every number behind the move written down.
 | Usable pair | A judged pair whose two readings, in file order and swapped, agree. Two agreed UNCLEAR readings are usable |
 | Lower bound threshold | The score at which the fitted same-story share reaches the lower target, marking the entry to the ambiguous range |
 | Upper bound threshold | A learned score where the fitted same-story share reaches the upper target. It is not the upper sampling center or a publication decision |
-| Assembly merge floor | The score-only cutoff in the prepared Assembly settings. It is the exact upper sampling center, not a learned threshold or a reporting cutoff |
+| Assembly merge floor | The score-only cutoff in the selected cluster recipe. It is the exact upper sampling center, not a learned threshold or a reporting cutoff |
 | Ambiguous range | The scores between the two thresholds, where the judge's answers are mixed |
 | Slice | A narrow range of scores that has its own sampling chance. The score range from -1 to 1 is cut into slices every night |
 | Bucket | A group of slices: `fully_dissimilar`, `lower_thin`, `middle_coarse`, `upper_thin`, `fully_similar` |
@@ -66,9 +66,9 @@ in slowly, a step at a time, with every number behind the move written down.
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "sans-serif", "primaryColor": "#f8fafc", "primaryTextColor": "#1f2937", "primaryBorderColor": "#64748b", "lineColor": "#64748b", "textColor": "#1f2937", "clusterBkg": "#f8fafc", "clusterBorder": "#94a3b8", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart TD
-  DAY[("Published day and the earlier days the window reaches")] --> PICK["pick-item-pairs<br/>Score the pairs, cut them into slices,<br/>take each slice's share, deal the shards"]
+  DAY[("Published day and the earlier days the window reaches")] --> PICK["Council preparation and owned cluster draw<br/>Score and sample pairs with the cluster API;<br/>render the draw and deal the shards in Bun"]
   HIST[("threshold-history<br/>Learned lower value and any compatible prior gap")] --> PICK
-  FLOOR["Assembly settings<br/>Exact score-only floor"] --> PICK
+  FLOOR["Cluster recipe<br/>Exact score-only floor"] --> PICK
   PICK --> DRAW["Draw CSV and declaration<br/>Pair rows and the exact grid"]
   KNOWN[("Known-answer pairs<br/>config/judges/content-similarity-canaries.json")] --> JUDGE
   DRAW --> JUDGE["judge-item-pairs, one job a shard<br/>Judge the known-answer pairs it was dealt, then read each drawn pair twice, summaries swapped the second time"]
@@ -90,13 +90,21 @@ flowchart TD
   class DAY,HIST,LEDGER,KNOWN ledger;
 ```
 
-Four steps carry the prepared draw through Council. The scoring worker also
-reads [the known-answer pairs](#the-known-answer-pairs).
+The nightly workflow runs preparation, judging and settlement through the
+[native Council caller](llm-council.md). It also deals
+[known-answer pairs](#the-known-answer-pairs) to the judging shards.
 
 - **Pick** ([prepare-similarity.ts](../../../services/content-similarity-judge/src/prepare-similarity.ts))
-  runs once in the planning job for each reviewed digest. It calls no model. It writes
-  the draw CSV and, for a ready draw, its exact sampling declaration. The declaration
-  names a prior settlement only if its gap changed allocation.
+  reads the published day and the dates reached by the recipe window, ending at
+  the last second of the reviewed UTC day. The job starts the native encoder
+  only when preparation finds a published day. Its private binding admits a
+  bridge that owns the [cluster API](../cluster-stories.md) for the selected
+  dates. The cluster API
+  encodes headline and summary and returns sampled placements, the histogram and
+  slice evidence, not stored vectors or the whole pair pool. Bun hashes the
+  canonical addresses, deals the selected pairs to shards and writes the usual
+  draw CSV and exact sampling declaration. The declaration names a prior
+  settlement only if its gap changed allocation.
 - **Judge** ([score-prepared-pairs.ts](../../../services/content-similarity-judge/src/score-prepared-pairs.ts))
   runs on each shard. It judges the known-answer pairs its shard was dealt, reads the rows
   its shard owns, writes the verdict file as it goes, and ships a reading of its own
@@ -124,6 +132,13 @@ If the review fails, the night keeps its pair rows and has no threshold row. The
 scheduler reads `pair-verdicts` only, so it does not name the night again; the runners'
 readings that would have gone onto the row are artifacts that expire, and only the
 threshold columns can be worked out again from the ledger.
+
+The score has a recorded scorer slug: the encoder's name plus a digest of the
+cluster recipe and pinned encoder preset. Preparations and settlement use only
+that exact scorer's thresholds, feedback, fit rows and drift history. A new
+recipe starts at the configured lower threshold; the selected recipe supplies
+the fixed upper sampling center. A prior draw keeps its original bytes and
+evidence, and its verdicts can still show that a digest was judged.
 
 The draw file and the verdict file are one shape. The draw leaves every judge column,
 the usable count and the sampling chance empty; a shard fills the judge columns; the

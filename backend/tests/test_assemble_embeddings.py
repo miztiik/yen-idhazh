@@ -166,15 +166,10 @@ class TestTheStageAssembledTwice:
         assert committed.embeddings is not None
         assert set(committed.embeddings.vectors) == {item.item_id for item in committed.items}
 
-    def test_the_committed_day_carries_the_duplicate_pass(
+    def test_search_vectors_do_not_substitute_for_unavailable_grouping(
         self, tmp_path: Path, monkeypatch: MonkeyPatch
     ) -> None:
-        """The pass runs inside `build_day`, over the merged block and the whole day.
-
-        Two different stories, so nothing groups - and `also_covered_by` reads 0
-        rather than null, which is what says the pass looked. The rules it
-        applies are held in `test_same_story.py`; this is the wiring.
-        """
+        """A build outside the owned job must not group with browser search vectors."""
         if not Embedder(REPO_ROOT).available:
             pytest.skip("the encoder is not committed in this checkout")
         settings = config.load(CONFIG_DIR)
@@ -190,7 +185,8 @@ class TestTheStageAssembledTwice:
             plan_for(1, execution=2), settings=settings, commit_sha="a" * 40, runner="fixture"
         )
 
-        assert [item.also_covered_by for item in day.items] == [0, 0]
+        assert day.embeddings is not None
+        assert [item.also_covered_by for item in day.items] == [None, None]
         assert [item.same_story_as for item in day.items] == [None, None]
 
     def test_ephemeral_title_vectors_are_built_without_persisting_them(

@@ -13,6 +13,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from idhazh import completed_writes, config, ledger
+from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.file_envelope import Period, WriterIdentity
 from idhazh.contracts.knobs.collect import UNBOUNDED_WINDOW
 from idhazh.contracts.knobs.windows import months_a_window_can_touch
@@ -23,12 +24,18 @@ from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
-from idhazh.contracts.story_grouping_row import StoryGroupingRow
+from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.ledger import paths, staging
 from idhazh.ledger.persist import rows_for_model
 from idhazh.path_classes import DERIVED
+from idhazh.similarity.assemble_story_clusters import (
+    AssemblyClustering,
+    StoryClustering,
+    read_story_base,
+)
+from idhazh.telemetry.publish.story_clusters import accepted_days
 from utilities import publication_evidence
-from utilities.publication_git import Repository
+from utilities.publication_git import INVOCATION_DEADLINE, Repository
 from utilities.publication_inputs import ledger_window, materialize
 from utilities.publication_request import (
     IntegrityError,
@@ -60,7 +67,9 @@ def _input_window(which: LedgerName, settings: config.Settings) -> int:
     return window
 
 
-def input_paths(*, date: str, settings: config.Settings) -> tuple[str, ...]:
+def input_paths(
+    *, date: str, settings: config.Settings, story_window_hours: float | None = None,
+) -> tuple[str, ...]:
     """A configured period window plus named records, indexes and current-month days."""
     through = date_type.fromisoformat(date)
     asked: set[str] = {
@@ -72,7 +81,11 @@ def input_paths(*, date: str, settings: config.Settings) -> tuple[str, ...]:
             asked.update(ledger_window(which, through=date, days=_input_window(which, settings)))
     # Search-index rebuilding opens only this month; same-story reads an earlier
     # configured day window. Days and manifests are concrete inputs, not the archive.
-    earlier = max(31, int(settings.app.assemble.same_story_window_hours // 24) + 1)
+    window = (
+        settings.app.assemble.same_story_window_hours
+        if story_window_hours is None else story_window_hours
+    )
+    earlier = max(31, int(window // 24) + 1)
     for offset in range(earlier):
         stamp = (through - timedelta(days=offset)).isoformat().replace("-", "/")
         asked.add(f"frontend/public/digest/{stamp}")
@@ -94,10 +107,11 @@ def input_paths(*, date: str, settings: config.Settings) -> tuple[str, ...]:
 
 
 def resolved_inputs(
-    git: Repository, tree: str, *, date: str, settings: config.Settings
+    git: Repository, tree: str, *, date: str, settings: config.Settings,
+    story_window_hours: float | None = None,
 ) -> tuple[str, ...]:
     """Resolve permanent heads and recorded-day windows from three named indexes."""
-    asked = set(input_paths(date=date, settings=settings))
+    asked = set(input_paths(date=date, settings=settings, story_window_hours=story_window_hours))
     count = max(
         settings.app.console.max_window_days,
         settings.appearance.console.max_window_days,
@@ -106,6 +120,13 @@ def resolved_inputs(
         ledger.HEALTH_WINDOW_DAYS,
     )
     through = max(date_type.fromisoformat(date), datetime.now(UTC).date())
+    if story_window_hours is not None:
+        retained = accepted_days(through, config_dir=settings.config_dir)
+        asked.update(
+            ledger_window(
+                LedgerName.STORY_CLUSTERS, through=through.isoformat(), days=len(retained)
+            )
+        )
     cutoff = through - timedelta(days=count - 1)
     permanent = (LedgerName.FEED_RETIREMENTS, LedgerName.VISUAL_PRUNES)
     unbounded_published = settings.app.collect.published_window_days == UNBOUNDED_WINDOW
@@ -206,8 +227,8 @@ def count_scope(date: str) -> str:
     return f"{staging.staged_path(LedgerName.RUN_SHARDS)}/{date.replace('-', '/')}"
 
 
-def grouping_scope(date: str) -> str:
-    return f"{staging.staged_path(LedgerName.STORY_GROUPING)}/{date.replace('-', '/')}"
+def story_clusters_scope(date: str) -> str:
+    return f"{staging.staged_path(LedgerName.STORY_CLUSTERS)}/{date.replace('-', '/')}"
 
 
 def top_stories_scope(date: str) -> str:
@@ -224,35 +245,45 @@ def selection_run_scope(date: str) -> str:
     )
 
 
-def grouping_candidate(
-    root: Path, date: str, identity: WriterIdentity, hashes: Mapping[str, str]
-) -> str | None:
-    """A replaceable observation can only attest to this candidate's own digest."""
-    scope = grouping_scope(date)
-    prefix = staging.staged_path(LedgerName.STORY_GROUPING)
+def clusters_candidate(
+    root: Path, date: str, identity: WriterIdentity, hashes: Mapping[str, str],
+    *, base: str, delivery: str, service: StoryClustering | None,
+) -> tuple[str, StoryClustersRow] | None:
+    """Admit only the observation sealed with this digest, base, writer and recipe."""
+    scope = story_clusters_scope(date)
+    prefix = staging.staged_path(LedgerName.STORY_CLUSTERS)
     named = tuple(path for path in hashes if contains(prefix, path))
     if not named:
         return None
     if len(named) != 1:
-        raise IntegrityError("expected one grouping observation per candidate", named)
+        raise IntegrityError("expected one story-clusters observation per candidate", named)
     (path,) = named
     if Path(path).parent.as_posix() != scope:
-        raise IntegrityError("grouping observation is not in this candidate's day", (path,))
+        raise IntegrityError("story-clusters observation is not in this candidate's day", (path,))
     publication_evidence.identified(root, identity, {path: hashes[path]})
     stored = ledger.load_registered_stored(
-        [safe_file(root, path, exists=True)], ledger=LedgerName.STORY_GROUPING,
-        model=StoryGroupingRow,
+        [safe_file(root, path, exists=True)], ledger=LedgerName.STORY_CLUSTERS,
+        model=StoryClustersRow,
     )
     if len(stored) != 1 or stored[0].day != date:
-        raise IntegrityError("grouping observation does not hold one row for this day", (path,))
-    (row,) = rows_for_model(stored, model=StoryGroupingRow)
+        raise IntegrityError(
+            "story-clusters observation does not hold one row for this day", (path,)
+        )
+    (row,) = rows_for_model(stored, model=StoryClustersRow)
     digest = f"frontend/public/digest/{date.replace('-', '/')}/digest.json"
+    candidate = DigestDay.read(safe_file(root, digest, exists=True))
     if (
         row.date != date or row.assembly_git_sha != identity.git_sha
         or row.digest_sha256 != hashes.get(digest)
+        or row.accepted_base != base
+        or service is None
+        or row.recipe_sha256 != service.recipe_sha256
+        or row.digest_revision != candidate.runs[-1].n
+        or row.source_delivery != delivery
+        or not any(run.run_id == row.source_delivery for run in candidate.runs)
     ):
-        raise IntegrityError("grouping observation does not name this digest candidate", (path,))
-    return path
+        raise IntegrityError("story-clusters observation does not name this candidate", (path,))
+    return path, row
 
 
 def top_stories_candidate(
@@ -348,8 +379,10 @@ def preparation(
     settings: config.Settings,
     source_plan: RunPlan | None = None,
     source_commit: str | None = None,
+    story_service: StoryClustering | None = None,
+    prepared_cutoff: datetime | None = None,
 ) -> Callable[[str, PublicationRequest], PublicationRequest]:
-    """Keep incoming raw bytes; regenerate derived files without calling any judge/model."""
+    """Keep immutable worker bytes; regenerate derived coverage on a newer accepted base."""
     from idhazh.stages import common
 
     git = Repository(repo)
@@ -372,7 +405,23 @@ def preparation(
                 if write.immutable or not any(contains(scope, path) for scope in scopes)
             }
             materialize(
-                git, base, resolved_inputs(git, base, date=date, settings=settings), scratch
+                git, base, resolved_inputs(
+                    git, base, date=date, settings=settings,
+                    story_window_hours=story_service.window_hours if story_service else None,
+                ), scratch,
+            )
+            story_context = (
+                AssemblyClustering(
+                    story_service,
+                    read_story_base(
+                        scratch / "state", config_dir=settings.config_dir, revision=base,
+                        day=date, published_days=settings.app.collect.published_window_days,
+                        now=datetime.now(UTC), prepared_cutoff=prepared_cutoff,
+                        publish=prepared_cutoff is not None,
+                    ),
+                    deadline=INVOCATION_DEADLINE.get(),
+                )
+                if story_service is not None else None
             )
             inventory_file = scratch / INVENTORY
             if inventory_file.is_file():
@@ -420,6 +469,7 @@ def preparation(
                         runner="ubuntu-latest",
                         regenerate_only=True,
                         writer_identity=original.identity if source_plan is not None else None,
+                        clustering=story_context,
                     )
             finally:
                 common.STATE_ROOT, common.PUBLIC_ROOT = previous
@@ -435,8 +485,9 @@ def preparation(
             rebuilt_hashes = {
                 target.relative_to(scratch).as_posix(): digest for target, digest in rebuilt.items()
             }
-            grouping = grouping_candidate(
-                scratch, date, original.identity, rebuilt_hashes,
+            clusters = clusters_candidate(
+                scratch, date, original.identity, rebuilt_hashes, base=base,
+                delivery=plan.run_id, service=story_service,
             )
             selected_top_stories = top_stories_candidate(
                 scratch, date, original.identity, rebuilt_hashes,
@@ -445,10 +496,10 @@ def preparation(
                 scratch, date, original.identity, rebuilt_hashes,
             )
             for path, digest in rebuilt_hashes.items():
-                if path == grouping:
+                if clusters is not None and path == clusters[0]:
                     if path in immutable or git.entry(base, path) is not None:
                         raise IntegrityError(
-                            "grouping would replace committed raw evidence", (path,)
+                            "story-clusters would replace committed raw evidence", (path,)
                         )
                     writes[path] = Write(digest, None, baseline_tip=base)
                     continue

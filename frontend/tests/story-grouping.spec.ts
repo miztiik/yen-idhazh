@@ -2,8 +2,7 @@ import { expect, test } from '@playwright/test';
 import { groupingDays, groupingReadings, summarizeGrouping } from '../src/lib/console/model/story-grouping';
 
 const quiet = {
-	date: '2026-12-05', algorithm: 'guarded-centroid', algorithm_version: '2026-12-03',
-	grouping_config_sha256: 'a'.repeat(64), title_vector_status: 'built',
+	date: '2026-12-05', recipe_sha256: 'a'.repeat(64),
 	items_published: 10, items_grouping_eligible: 8, items_folded: 0,
 	groups_with_folds: 0, largest_group_size: 0
 };
@@ -37,4 +36,5 @@ test('an assessed zero differs from missing or unassessed evidence', () => {
 	expect(groupingReadings([quiet, quiet])).toBeNull();
 	expect(groupingReadings([{ ...withFold, largest_group_size: 4 }])).toBeNull();
 	expect(groupingReadings([{ ...quiet, items_folded: null }])).toBeNull();
+	expect(groupingReadings([{ ...quiet, recipe_sha256: 'unbound' }])).toBeNull();
 });

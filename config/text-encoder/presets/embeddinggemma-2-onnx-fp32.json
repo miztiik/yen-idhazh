@@ -1,13 +1,13 @@
 {
   "version": "2026-12-08",
-  "changelog": [{"version": "2026-12-08", "change": "Pin the standalone FP32 text-only ONNX export."}],
+  "changelog": [{"version": "2026-12-08", "change": "Pin the FP32 text-only ONNX export at its complete context."}],
   "model_id": "onnx-community/embeddinggemma-2-ONNX",
   "revision": "daa72c51243991dfcaf9f9137d2c573d8f7790c0",
   "runtime": "transformers-js-onnx-fp32",
   "runtime_versions": {"bun": "1.3.13", "transformers_js": "4.3.2", "onnxruntime_node": "1.30.0"},
   "prefix": "task: sentence similarity | query: ",
   "dimensions": 768,
-  "max_tokens": 2048,
+  "max_tokens": 8192,
   "threads": 4,
   "assets": [
     {"path": "config.json", "bytes": 5031, "sha256": "8d011bfe08b5e345bbe0b81e5c6fd02c381920b345b986047bc2a33ce7b90d1d"},

@@ -647,7 +647,7 @@ jobs:
     # !cancelled() overrides implicit success() without reviving cancelled runs.
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
 
@@ -718,10 +718,18 @@ jobs:
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd services/top-stories
 
+      - uses: ./.github/actions/prepare-story-services
+        id: story_services
+        with:
+          digest_python: 'true'
+
       - name: Assemble and publish
+        env:
+          STORY_PRESET: ${{ steps.story_services.outputs.preset }}
         run: |
           set -euo pipefail
-          TASK=(python backend/utilities/digest_publish.py run assemble \
+          TASK=(bun run --no-install services/text-encoder/src/run-text-encoder-task.ts -- \
+            --preset "$STORY_PRESET" -- python -m cluster_stories.run_digest_task assemble \
             --date "${{ needs.plan.outputs.date }}" \
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
@@ -766,10 +774,12 @@ jobs:
         id: commit_day
         env:
           COMMIT_MESSAGE: "digest: ${{ needs.plan.outputs.date }}"
+          STORY_PRESET: ${{ steps.story_services.outputs.preset }}
         run: >-
           bun run --no-install services/top-stories/src/run-top-stories-task.ts
           "${{ github.run_id }}" "${{ github.run_attempt }}" --
-          python backend/utilities/digest_publish.py assemble
+          bun run --no-install services/text-encoder/src/run-text-encoder-task.ts --
+          --preset "$STORY_PRESET" -- python -m cluster_stories.run_digest_task publish
           --date "${{ needs.plan.outputs.date }}"
           --execution "${{ github.run_id }}" --commit "${{ github.sha }}"
 

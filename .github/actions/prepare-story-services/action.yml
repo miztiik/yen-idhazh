@@ -1,0 +1,33 @@
+name: Prepare owned story services
+description: Install the frozen CPU runtime and verify the selected recipe's pinned assets.
+inputs:
+  digest_python:
+    description: Install the cluster client alongside Digest's existing search encoder.
+    default: 'false'
+outputs:
+  preset:
+    description: The verified checkout-relative encoder preset selected by the cluster recipe.
+    value: ${{ steps.prepare.outputs.preset }}
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v7
+      if: inputs.digest_python != 'true'
+    - id: prepare
+      shell: bash
+      env:
+        DIGEST_PYTHON: ${{ inputs.digest_python }}
+        ONNXRUNTIME_NODE_INSTALL: skip
+      run: |
+        set -euo pipefail
+        if [[ "$DIGEST_PYTHON" == true ]]; then
+          python -m pip install -e services/cluster-stories services/local_api_host
+          command=(python)
+        else
+          uv sync --project services/cluster-stories --frozen --no-dev
+          command=(uv run --project services/cluster-stories --no-sync python)
+        fi
+        preset="$("${command[@]}" -m cluster_stories.select_encoder_preset)"
+        bun install --frozen-lockfile --cwd services/text-encoder
+        bun run services/text-encoder/scripts/prepare-assets.ts --preset "$preset"
+        printf 'preset=%s\n' "$preset" >> "$GITHUB_OUTPUT"

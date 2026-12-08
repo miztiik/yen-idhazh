@@ -5,6 +5,7 @@ import type { CouncilInvocationSchema, CouncilSelectedJudge } from "@idhazh/comm
 import { bindCouncilModel } from "./bind-council-model";
 import { offsetDay, utcDay } from "./council-invocation";
 import { loadCouncilTenants } from "./load-council-tenants";
+import { readCouncilPlanningTimeout } from "./read-council-job-inputs";
 import { checkSelectedRoster, scheduledWindow, selectManualNames } from "./read-council-roster";
 import type { CouncilRoster } from "./read-council-roster";
 
@@ -32,6 +33,7 @@ export async function selectCouncilWork(input: {
       max_dates: roster.repair_dates_a_night + 1, max_older_dates: roster.repair_dates_a_night,
       shards: host.width, shard_seconds: roster.shardSeconds,
     });
+    if (host.checkPlanningFit !== undefined) host.checkPlanningFit(dates.length, await readCouncilPlanningTimeout(configRoot));
     judges.push({ tenant: host.name, status, dates, shards: host.width, model: models[index]! });
   }
   const selection = CouncilSelectionSchema.parse({ ...invocation, version: COUNCIL_SELECTION_VERSION, mode, anchor_date, window, judges });
