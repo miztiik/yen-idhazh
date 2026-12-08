@@ -15,8 +15,7 @@ const NOW = "2026-12-05T16:00:00Z";
 
 function item(overrides: Partial<TopStoryCandidateItem> & { item_id: string }): TopStoryCandidateItem {
   return {
-    vertical: "tech",
-    desk: null,
+    section_id: "tech",
     title: `Headline for ${overrides.item_id}`,
     summary_has_readable_text: true,
     source_id: `feed-${overrides.item_id}`,
@@ -67,10 +66,10 @@ function baseRequest(
 
 test("multi-outlet clusters score sublinearly with a cap and never reward centroid cosine", () => {
   const items = [
-    item({ item_id: "mega", vertical: "policy", rank_score: 0.4 }),
-    item({ item_id: "mid-high-cos", vertical: "energy", rank_score: 0.5 }),
-    item({ item_id: "mid-low-cos", vertical: "markets", rank_score: 0.5 }),
-    item({ item_id: "below-floor", vertical: "tech", rank_score: 0.55, carried_by: 2 }),
+    item({ item_id: "mega", section_id: "policy", rank_score: 0.4 }),
+    item({ item_id: "mid-high-cos", section_id: "energy", rank_score: 0.5 }),
+    item({ item_id: "mid-low-cos", section_id: "markets", rank_score: 0.5 }),
+    item({ item_id: "below-floor", section_id: "tech", rank_score: 0.55, carried_by: 2 }),
   ];
   const clusters = [
     cluster("mega", {
@@ -169,9 +168,9 @@ test("multi-outlet clusters score sublinearly with a cap and never reward centro
 test("default zero multi-outlet weight gives parity scoring while still emitting the cluster reason", () => {
   const response = selectTopStories(baseRequest({
     items: [
-      item({ item_id: "c1", vertical: "policy", rank_score: 0.4 }),
-      item({ item_id: "c2", vertical: "energy", rank_score: 0.7, carried_by: 3 }),
-      item({ item_id: "c3", vertical: "markets", rank_score: 0.5, carried_by: 2 }),
+      item({ item_id: "c1", section_id: "policy", rank_score: 0.4 }),
+      item({ item_id: "c2", section_id: "energy", rank_score: 0.7, carried_by: 3 }),
+      item({ item_id: "c3", section_id: "markets", rank_score: 0.5, carried_by: 2 }),
     ],
     story_clusters: [
       cluster("c1", { faithful_outlets_today: 12, total_outlets_today: 12, unique_summary_count: 8 }),
@@ -188,11 +187,11 @@ test("default zero multi-outlet weight gives parity scoring while still emitting
 test("collapse guard rejects boilerplate clusters without rejecting genuinely distinct multi-outlet clusters", () => {
   const response = selectTopStories(baseRequest({
     items: [
-      item({ item_id: "short-boiler", vertical: "policy", rank_score: 0.9 }),
-      item({ item_id: "identical-boiler", vertical: "energy", rank_score: 0.9 }),
-      item({ item_id: "two-outlet-ok", vertical: "markets", rank_score: 0.6, carried_by: 2 }),
-      item({ item_id: "distinct-multi", vertical: "tech", rank_score: 0.7 }),
-      item({ item_id: "single-ok", vertical: "ai", rank_score: 0.5, carried_by: 2 }),
+      item({ item_id: "short-boiler", section_id: "policy", rank_score: 0.9 }),
+      item({ item_id: "identical-boiler", section_id: "energy", rank_score: 0.9 }),
+      item({ item_id: "two-outlet-ok", section_id: "markets", rank_score: 0.6, carried_by: 2 }),
+      item({ item_id: "distinct-multi", section_id: "tech", rank_score: 0.7 }),
+      item({ item_id: "single-ok", section_id: "ai", rank_score: 0.5, carried_by: 2 }),
     ],
     story_clusters: [
       cluster("short-boiler", {
@@ -247,10 +246,10 @@ test("eligibility filters reject low band, truncated, non-feed clocks, folded it
       item({ item_id: "folded", same_story_as: "keep-1", carried_by: 3 }),
       item({ item_id: "untitled", title: "Untitled item", carried_by: 3 }),
       item({ item_id: "blank-summary", summary_has_readable_text: false, carried_by: 3 }),
-      item({ item_id: "no-reason", vertical: "tech", rank_score: 0.1, carried_by: 1 }),
-      item({ item_id: "keep-1", vertical: "tech", rank_score: 0.9, carried_by: 2 }),
-      item({ item_id: "keep-2", vertical: "energy", rank_score: 0.8, carried_by: 2 }),
-      item({ item_id: "keep-3", vertical: "markets", rank_score: 0.7, carried_by: 2 }),
+      item({ item_id: "no-reason", section_id: "tech", rank_score: 0.1, carried_by: 1 }),
+      item({ item_id: "keep-1", section_id: "tech", rank_score: 0.9, carried_by: 2 }),
+      item({ item_id: "keep-2", section_id: "energy", rank_score: 0.8, carried_by: 2 }),
+      item({ item_id: "keep-3", section_id: "markets", rank_score: 0.7, carried_by: 2 }),
     ],
   }));
 
@@ -288,11 +287,11 @@ test("watchlist matching uses whole-word punctuation folding and applies one sha
       { id: "aid-word", display_name: "Aid", terms: ["aid"] },
     ],
     items: [
-      item({ item_id: "w1", vertical: "tech", title: "Acme reports AI/ROI gains", rank_score: 0.6 }),
-      item({ item_id: "w2", vertical: "energy", title: "Acme expands power contracts", rank_score: 0.55 }),
-      item({ item_id: "w3", vertical: "markets", title: "Acme shares climb after AI ROI update", rank_score: 0.5 }),
-      item({ item_id: "w4", vertical: "policy", title: "Regulators review AI-ROI disclosures", rank_score: 0.45 }),
-      item({ item_id: "non-match", vertical: "ai", title: "Ministers said talks remain open", rank_score: 0.4 }),
+      item({ item_id: "w1", section_id: "tech", title: "Acme reports AI/ROI gains", rank_score: 0.6 }),
+      item({ item_id: "w2", section_id: "energy", title: "Acme expands power contracts", rank_score: 0.55 }),
+      item({ item_id: "w3", section_id: "markets", title: "Acme shares climb after AI ROI update", rank_score: 0.5 }),
+      item({ item_id: "w4", section_id: "policy", title: "Regulators review AI-ROI disclosures", rank_score: 0.45 }),
+      item({ item_id: "non-match", section_id: "ai", title: "Ministers said talks remain open", rank_score: 0.4 }),
     ],
     policy: TopStoriesPolicySchema.parse({
       lead_cluster_floor: 3,
@@ -335,10 +334,10 @@ test("reason priority ladder picks the strongest true claim and desk fallback us
   const response = selectTopStories(baseRequest({
     watchlist: [{ id: "grid", display_name: "National Grid", terms: ["National Grid"] }],
     items: [
-      item({ item_id: "r1", vertical: "tech", desk: "policy", title: "National Grid blackout", carried_by: 4, rank_score: 0.9 }),
-      item({ item_id: "r2", vertical: "tech", desk: "energy", title: "National Grid adds storage", carried_by: 3, rank_score: 0.8 }),
-      item({ item_id: "r3", vertical: "markets", title: "Bond yields move", carried_by: 3, rank_score: 0.7 }),
-      item({ item_id: "r4", vertical: "tech", desk: "ai", title: "New chip architecture unveiled", carried_by: 1, rank_score: 0.6 }),
+      item({ item_id: "r1", section_id: "policy", title: "National Grid blackout", carried_by: 4, rank_score: 0.9 }),
+      item({ item_id: "r2", section_id: "energy", title: "National Grid adds storage", carried_by: 3, rank_score: 0.8 }),
+      item({ item_id: "r3", section_id: "markets", title: "Bond yields move", carried_by: 3, rank_score: 0.7 }),
+      item({ item_id: "r4", section_id: "ai", title: "New chip architecture unveiled", carried_by: 1, rank_score: 0.6 }),
     ],
     story_clusters: [
       cluster("r1", { faithful_outlets_today: 4, total_outlets_today: 4, unique_summary_count: 4 }),
@@ -346,7 +345,7 @@ test("reason priority ladder picks the strongest true claim and desk fallback us
     policy: TopStoriesPolicySchema.parse({ leading_stories: 5, leading_min: 3 }),
   }));
 
-  expect(response.leads.map(lead => [lead.item_id, lead.reason_kind, lead.desk, lead.reason])).toEqual([
+  expect(response.leads.map(lead => [lead.item_id, lead.reason_kind, lead.section_id, lead.reason])).toEqual([
     ["r1", "multi-outlet-cluster", "policy", "Four of our sources covered this story today."],
     ["r3", "carried-by", "markets", "The same report reached us through three of our feeds."],
     ["r4", "desk-fallback", "ai", "The lead story on our AI desk."],
@@ -362,14 +361,14 @@ test("caps enforce block size, filed desk cap, source cap, cluster cap, yesterda
 
   const response = selectTopStories(baseRequest({
     items: [
-      item({ item_id: "today-ai-1", vertical: "tech", desk: "ai", source_id: "s1", rank_score: 0.95, carried_by: 2 }),
-      item({ item_id: "today-ai-dup-source", vertical: "tech", desk: "energy", source_id: "s1", rank_score: 0.94, carried_by: 2 }),
-      item({ item_id: "today-ai-dup-cluster", vertical: "tech", desk: "markets", source_id: "s2", rank_score: 0.93, carried_by: 2 }),
-      item({ item_id: "today-ai-2", vertical: "tech", desk: "ai", source_id: "s3", rank_score: 0.9, carried_by: 2 }),
-      item({ item_id: "today-ai-3", vertical: "tech", desk: "ai", source_id: "s4", rank_score: 0.88, carried_by: 2 }),
-      item({ item_id: "yest-1", vertical: "energy", source_id: "s5", published_at: "2026-12-04T23:00:00Z", rank_score: 0.99, carried_by: 2 }),
-      item({ item_id: "yest-2", vertical: "markets", source_id: "s6", published_at: "2026-12-04T22:00:00Z", rank_score: 0.98, carried_by: 2 }),
-      item({ item_id: "yest-3", vertical: "policy", source_id: "s7", published_at: "2026-12-04T21:00:00Z", rank_score: 0.97, carried_by: 2 }),
+      item({ item_id: "today-ai-1", section_id: "ai", source_id: "s1", rank_score: 0.95, carried_by: 2 }),
+      item({ item_id: "today-ai-dup-source", section_id: "energy", source_id: "s1", rank_score: 0.94, carried_by: 2 }),
+      item({ item_id: "today-ai-dup-cluster", section_id: "markets", source_id: "s2", rank_score: 0.93, carried_by: 2 }),
+      item({ item_id: "today-ai-2", section_id: "ai", source_id: "s3", rank_score: 0.9, carried_by: 2 }),
+      item({ item_id: "today-ai-3", section_id: "ai", source_id: "s4", rank_score: 0.88, carried_by: 2 }),
+      item({ item_id: "yest-1", section_id: "energy", source_id: "s5", published_at: "2026-12-04T23:00:00Z", rank_score: 0.99, carried_by: 2 }),
+      item({ item_id: "yest-2", section_id: "markets", source_id: "s6", published_at: "2026-12-04T22:00:00Z", rank_score: 0.98, carried_by: 2 }),
+      item({ item_id: "yest-3", section_id: "policy", source_id: "s7", published_at: "2026-12-04T21:00:00Z", rank_score: 0.97, carried_by: 2 }),
     ],
     story_clusters: [
       cluster("today-ai-1", {
@@ -416,11 +415,11 @@ test("caps enforce block size, filed desk cap, source cap, cluster cap, yesterda
 
   const tooShort = selectTopStories(baseRequest({
     items: [
-      item({ item_id: "only-1", vertical: "tech", source_id: "s1", rank_score: 0.9, carried_by: 2 }),
-      item({ item_id: "only-2", vertical: "energy", source_id: "s2", rank_score: 0.8, carried_by: 2 }),
-      item({ item_id: "dup-src", vertical: "markets", source_id: "s1", rank_score: 0.85, carried_by: 2 }),
-      item({ item_id: "low-band", vertical: "policy", source_id: "s3", band: "low", carried_by: 3 }),
-      item({ item_id: "no-sig", vertical: "tech", source_id: "s4", rank_score: 0.1, carried_by: 1 }),
+      item({ item_id: "only-1", section_id: "tech", source_id: "s1", rank_score: 0.9, carried_by: 2 }),
+      item({ item_id: "only-2", section_id: "energy", source_id: "s2", rank_score: 0.8, carried_by: 2 }),
+      item({ item_id: "dup-src", section_id: "markets", source_id: "s1", rank_score: 0.85, carried_by: 2 }),
+      item({ item_id: "low-band", section_id: "policy", source_id: "s3", band: "low", carried_by: 3 }),
+      item({ item_id: "no-sig", section_id: "tech", source_id: "s4", rank_score: 0.1, carried_by: 1 }),
     ],
     story_clusters: [
       cluster("only-1", {
@@ -483,11 +482,11 @@ test("tie-breaks follow carried_by desc, band high-before-medium, published_at d
 
   const response = selectTopStories(baseRequest({
     items: [
-      item({ item_id: "b-id", vertical: "tech", rank_score: 0.5, carried_by: 2, band: "medium", published_at: "2026-12-05T14:00:00Z" }),
-      item({ item_id: "a-id", vertical: "energy", rank_score: 0.5, carried_by: 2, band: "medium", published_at: "2026-12-05T14:00:00Z" }),
-      item({ item_id: "newer", vertical: "markets", rank_score: 0.5, carried_by: 2, band: "medium", published_at: "2026-12-05T15:00:00Z" }),
-      item({ item_id: "high-band", vertical: "policy", rank_score: 0.5, carried_by: 2, band: "high", published_at: "2026-12-05T13:00:00Z" }),
-      item({ item_id: "more-carried", vertical: "ai", rank_score: 0.5, carried_by: 4, band: "medium", published_at: "2026-12-05T12:00:00Z" }),
+      item({ item_id: "b-id", section_id: "tech", rank_score: 0.5, carried_by: 2, band: "medium", published_at: "2026-12-05T14:00:00Z" }),
+      item({ item_id: "a-id", section_id: "energy", rank_score: 0.5, carried_by: 2, band: "medium", published_at: "2026-12-05T14:00:00Z" }),
+      item({ item_id: "newer", section_id: "markets", rank_score: 0.5, carried_by: 2, band: "medium", published_at: "2026-12-05T15:00:00Z" }),
+      item({ item_id: "high-band", section_id: "policy", rank_score: 0.5, carried_by: 2, band: "high", published_at: "2026-12-05T13:00:00Z" }),
+      item({ item_id: "more-carried", section_id: "ai", rank_score: 0.5, carried_by: 4, band: "medium", published_at: "2026-12-05T12:00:00Z" }),
     ],
   }));
 
@@ -510,7 +509,7 @@ test("per-lead rank_term, age_hours, primary_subject_id, multi-outlet recall and
       // Multi-outlet cluster with watchlist match (below shared-subject cluster floor) and scaled rank_term.
       item({
         item_id: "lead-1",
-        vertical: "policy",
+        section_id: "policy",
         source_id: "s1",
         title: "National Grid unveils interconnector plan",
         published_at: "2026-12-05T19:00:00Z", // Future timestamp clamps age_hours to 0.
@@ -520,7 +519,7 @@ test("per-lead rank_term, age_hours, primary_subject_id, multi-outlet recall and
       // Diversity-capped above cutoff (same source s1 as lead-1, higher score than lead-3).
       item({
         item_id: "capped-high",
-        vertical: "energy",
+        section_id: "energy",
         source_id: "s1",
         title: "Offshore wind auction closes",
         published_at: "2026-12-05T15:00:00Z",
@@ -530,7 +529,7 @@ test("per-lead rank_term, age_hours, primary_subject_id, multi-outlet recall and
       // Eligible multi-outlet cluster also capped by source s1 (excluded from selected recall).
       item({
         item_id: "capped-cluster",
-        vertical: "markets",
+        section_id: "markets",
         source_id: "s1",
         title: "Regional bank merger clears review",
         published_at: "2026-12-05T14:00:00Z",
@@ -539,7 +538,7 @@ test("per-lead rank_term, age_hours, primary_subject_id, multi-outlet recall and
       // Multi-outlet cluster with null rank_score and null published_at plus watchlist match.
       item({
         item_id: "lead-2",
-        vertical: "tech",
+        section_id: "tech",
         source_id: "s2",
         title: "Silicon Works opens fabrication line",
         published_at: null,
@@ -548,7 +547,7 @@ test("per-lead rank_term, age_hours, primary_subject_id, multi-outlet recall and
       }),
       item({
         item_id: "lead-3",
-        vertical: "ai",
+        section_id: "ai",
         source_id: "s3",
         title: "Research consortium releases benchmark",
         published_at: "2026-12-05T12:30:00Z",
@@ -558,7 +557,7 @@ test("per-lead rank_term, age_hours, primary_subject_id, multi-outlet recall and
       // Uncapped candidate omitted only because block is full.
       item({
         item_id: "block-full-next",
-        vertical: "markets",
+        section_id: "markets",
         source_id: "s4",
         title: "Treasury auction sees steady bids",
         published_at: "2026-12-05T14:00:00Z",

@@ -116,7 +116,7 @@ def _day(items: Sequence[DigestItem]) -> DigestDay:
                 display_name=vertical,
                 count=sum(item.vertical == vertical for item in items),
             )
-            for vertical in sorted({item.vertical for item in items})
+            for vertical in sorted({item.require_legacy_vertical() for item in items})
         ],
     )
 

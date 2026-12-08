@@ -125,6 +125,7 @@ def test_a_day_lists_both_words_and_counts_each_under_its_own() -> None:
         retention_window_months=-1,
     )
 
+    assert day.verticals is not None
     refs = {ref.id: ref for ref in day.verticals}
     assert set(refs) == {vertical.id for vertical in run_plan.verticals}
     assert refs["energy"].count == 1, "the feed that carried it still declares energy"

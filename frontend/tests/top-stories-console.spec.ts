@@ -220,7 +220,7 @@ test('Panel 2 treats 0-lead blackouts as measured zero, catches cross-ledger gap
 	])!;
 	const leads = selectedTopStoryReadings([
 		leadRow({ position: 1, reason_kind: 'multi-outlet-cluster', score: 1.8, rank_term: 1.5, shared_subject_term: 0, multi_outlet_term: 0.3, freshness: 1.0, age_hours: 2.0 }),
-		leadRow({ position: 2, reason_kind: 'shared-subject', score: 1.4, rank_term: 1.2, shared_subject_term: 0.2, multi_outlet_term: 0, freshness: 0.9, age_hours: 4.0, from_yesterday: true }),
+		leadRow({ position: 2, desk: null, reason_kind: 'shared-subject', score: 1.4, rank_term: 1.2, shared_subject_term: 0.2, multi_outlet_term: 0, freshness: 0.9, age_hours: 4.0, from_yesterday: true }),
 		leadRow({ position: 3, reason_kind: 'desk-fallback', score: 1.1, rank_term: 1.1, shared_subject_term: 0, multi_outlet_term: 0, freshness: 0.8, age_hours: 6.0, from_desk_fallback: true }),
 		// 2026-12-07 is deliberately short (1 of 3 leads) to exercise cross-ledger gap detection.
 		leadRow({ date: '2026-12-07', run_id: '2026-12-07-1', position: 1, leads_selected: 3 })

@@ -125,7 +125,7 @@ def _desk_of(item: DigestItem) -> str:
     back to the feed's declared vertical. The frame has to count the same name
     the reader sees under the story, or it would cap a grouping nobody meets.
     """
-    return item.desk or item.vertical
+    return item.desk or item.require_legacy_vertical()
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,7 +223,7 @@ def second_desk(item: DigestItem, *, filed_as: str, closed: Container[str]) -> s
     keeps one out of a move, and both are owed because the day also holds items
     an earlier run published against a different set of closed desks.
     """
-    other = item.secondary_desk or item.vertical
+    other = item.secondary_desk or item.require_legacy_vertical()
     if other == filed_as or other in closed:
         return None
     return other

@@ -25,7 +25,7 @@ flowchart TD
   end
   subgraph assemble["assemble - after each scheduled read"]
     rank --> fold["group_same_story<br/>agglomerative guarded-centroid clustering<br/>with lead-eligible anchors and cluster signals"]
-    fold --> stream["placement.place<br/>orders inside what each run added,<br/>then the desk rules and the head frame"]
+    fold --> stream["Sealed order for current items;<br/>placement.place within legacy run blocks"]
     fold --> lead["services/top-stories (loopback)<br/>weighted score across the WHOLE day"]
     subject["a subject several sources named"] --> lead
     covered["distinct faithful outlets<br/>in today's story cluster"] --> lead
@@ -56,17 +56,24 @@ When `assemble.top_stories_api.enabled` is true, `stage_assemble` sends the
 day's placed items, cluster signals from `assemble.group_same_story`, active
 watchlist entries and selection policy to the local TypeScript service
 (`services/top-stories`, bound to `listeners.assembly` in
-`config/hono-server.json`). Each assemble run that selects leads records one
+`config/hono-server.json`). The request carries each recorded section, or the
+recorded desk then feed cohort for a legacy item. An unsectioned item can lead
+on a real signal, but does not consume a section slot or get a section
+fallback. All other caps and the rank signal are unchanged. Each assemble
+run that selects leads records one
 `SelectedTopStoryRow` per lead (keyed by `(date, run_id, position)`, carrying
 scoring terms and per-lead attribution `rank_term`, `age_hours`, and
-`primary_subject_id`, with zero rows on zero-lead runs and no untrusted prose)
-under `state/raw/top-stories/selected-top-stories/`, and every assemble run
+`primary_subject_id`, with zero rows on zero-lead runs, a legacy desk only for
+legacy items, and no untrusted prose) under
+`state/raw/top-stories/selected-top-stories/`. A run that performs selection
 records one `SelectionRunRow` (keyed by `(date, run_id)`, carrying funnel,
 multi-outlet recall, closed refusal, overflow, and cap-tax boundary metrics on
 API runs, or always-known counts with null API fields on `fallback-legacy`
 runs) under `state/raw/top-stories/selection-runs/`
 ([state-ledgers.md](../contracts/state-ledgers.md)). Both shapes are enforced by
-the TypeScript Zod schemas and Python contracts. The score is a weighted
+the TypeScript Zod schemas and Python contracts. Disabling the selector for a
+current or mixed edition leaves the lead block empty and records no selection
+observation. Legacy-only editions retain the native fallback. The score is a weighted
 sum of what the story is worth, multiplied by what its age has done to that.
 
 Assemble reads the multi-outlet floor, weight, cap, and minimum summary length
@@ -102,7 +109,7 @@ boilerplate false positives, and zero boost on two-outlet wire pairs. Setting
 `assemble.top_stories_api.enabled` to false or `ui.lead_multi_outlet_weight` to
 0.0 reverts scoring without code changes.
 
-## A topic says why it ran what it ran
+## Legacy feed cohorts explain what ran
 
 Each entry of `verticals` on the committed day carries three more fields since
 2026-09-02. The planning step already computed all three, wrote them into the

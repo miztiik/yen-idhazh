@@ -1,4 +1,5 @@
 /** Shapes the published payload carries, mirroring `DigestDay`. */
+import type { DigestContentLabels, DigestSectionList } from '@idhazh/common-contracts/schemas/digest-content-labels';
 
 export type ConfidenceBand = 'high' | 'medium' | 'low';
 export type SourceForm = 'article' | 'abstract' | 'unknown';
@@ -105,16 +106,16 @@ export interface VisualData {
 	encoding: VisualEncoding;
 }
 
-export interface DigestItem {
+export interface DigestItem extends Partial<DigestContentLabels> {
 	item_id: string;
-	vertical: string;
+	vertical?: string;
 	title: string;
 	source_url: string;
 	source_id: string;
 	source_name: string;
 	published_at: string | null;
 	summary: string;
-	lenses: string[];
+	lenses?: string[];
 	events: string[];
 	entities: string[];
 	band: ConfidenceBand;
@@ -215,6 +216,7 @@ export interface DigestRunRef {
 	n: number;
 	at: string;
 	items_added: number;
+	run_id?: string | null;
 }
 
 export interface DigestVerticalRef {
@@ -274,7 +276,7 @@ export interface DigestDay {
 	items_failed: number;
 	retention_window_months: number;
 	runs: DigestRunRef[];
-	verticals: DigestVerticalRef[];
+	verticals?: DigestVerticalRef[];
 	items: DigestItem[];
 	/** Optional because every day published before 2026-09-01 omits the key.
 	 * Absent and empty both mean the block does not render, which is the
@@ -310,6 +312,8 @@ export type DigestViewItem = Pick<
 	| 'item_id'
 	| 'vertical'
 	| 'desk'
+	| 'section_id'
+	| 'tags'
 	| 'title'
 	| 'summary'
 	| 'reader_note'
@@ -333,6 +337,7 @@ export type DigestViewItem = Pick<
 	| 'article_kind'
 	| 'sentiment'
 	| 'stances'
+	| 'also_ran_earlier'
 > & { visual: DigestViewVisual | null };
 
 /** `<base>/digest/<YYYY>/<MM>/<DD>/digest.json` - the day a browser fetches.
@@ -346,22 +351,9 @@ export type DigestViewItem = Pick<
  * 2026-09-09 can be handed a payload written before it, which carries none of
  * them. Absent is unknown: never read an absent `partial` as false, an absent
  * `items_failed` as 0, or an absent `verticals` as a day with no desk. */
-export interface DigestView {
+export interface DigestView extends Omit<DayForPage, 'date'> {
 	version: string;
 	date?: string | null;
-	generated_at?: string | null;
-	partial?: boolean | null;
-	items_planned?: number | null;
-	items_failed?: number | null;
-	/** `-1` is the day saying nothing is deleted. Null is the payload not
-	 * saying, and the footer prints neither sentence for it. */
-	retention_window_months?: number | null;
-	runs?: DigestRunRef[] | null;
-	verticals?: DigestVerticalRef[] | null;
-	/** Null is the payload not saying; empty is the day saying it has no leading
-	 * block, which is its ordinary state. Both draw nothing. */
-	leads?: DigestLead[] | null;
-	items: DigestViewItem[];
 }
 
 /** What a page needs to draw a day, from whichever carrier brought it.
@@ -385,8 +377,9 @@ export interface DayForPage {
 	retention_window_months?: number | null;
 	runs?: DigestRunRef[] | null;
 	verticals?: DigestVerticalRef[] | null;
+	sections?: DigestSectionList | null;
 	leads?: DigestLead[] | null;
-	items: DigestItem[];
+	items: DigestViewItem[];
 }
 
 /** One published story as the archive's list reads it, mirroring
@@ -399,7 +392,7 @@ export interface SearchIndexEntry {
 	date: string;
 	item_id: string;
 	title: string;
-	vertical: string;
+	vertical?: string | null;
 	/** Byte offset into the sibling vector file, or null when the story has none.
 	 * Nothing reads it yet - the archive list browses, it does not search. */
 	vector: number | null;

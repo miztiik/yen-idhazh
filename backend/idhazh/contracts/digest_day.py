@@ -56,7 +56,13 @@ from __future__ import annotations
 
 from typing import Any, ClassVar, Final, Literal, Self
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from idhazh.contracts.article import UntrustedLine
 from idhazh.contracts.base import (
@@ -313,11 +319,42 @@ class DigestStance(Model):
     value: Slug = Field(description="Assigned pole identifier or decline identifier.")
 
 
+CURRENT_LABEL_FIELDS = frozenset({"section_id", "tags"})
+LEGACY_LABEL_FIELDS = frozenset({"vertical", "desk", "secondary_desk", "lenses"})
+
+
+def has_current_digest_labels(fields: set[str]) -> bool:
+    """Discriminate on presence, before null or defaults can hide the variant."""
+    current = fields & CURRENT_LABEL_FIELDS
+    if current and (current != CURRENT_LABEL_FIELDS or fields & LEGACY_LABEL_FIELDS):
+        raise ValueError("current labels require section_id and tags without legacy labels")
+    return bool(current)
+
+
+def check_digest_labels(
+    fields: set[str], item_id: str, vertical: str | None, tags: list[str]
+) -> None:
+    """Check the two label encodings without deriving classification or item identity."""
+    if has_current_digest_labels(fields):
+        if len(tags) != len(set(tags)):
+            raise ValueError("tags must not repeat a slug")
+    elif vertical is None or not item_id.startswith(f"{vertical}-"):
+        raise ValueError("item_id must be addressed <vertical>-<NN>")
+
+
+def omit_unrecorded_labels(data: dict[str, Any], fields: set[str]) -> dict[str, Any]:
+    """A default is not evidence that its variant was recorded."""
+    for key in (CURRENT_LABEL_FIELDS | LEGACY_LABEL_FIELDS) - fields:
+        data.pop(key, None)
+    return data
+
+
 class DigestItem(Model):
     """One item as a reader consumes it. The link is a first-class element, not a footnote."""
 
     item_id: ItemId
-    vertical: Slug = Field(
+    vertical: Slug | None = Field(
+        default=None,
         description=(
             "The vertical the carrying feed declares. `item_id` is addressed from it, "
             "so it is the story's address and never a reading of the story."
@@ -341,6 +378,12 @@ class DigestItem(Model):
             "desk'. No page draws it yet: `count` and `desk_count` both still answer "
             "for the desk a story is filed under."
         ),
+    )
+    section_id: Slug | None = Field(
+        default=None, description="Current section membership. Recorded null means unsectioned."
+    )
+    tags: list[Slug] = Field(
+        default_factory=list, description="Current content tags, independent of section membership."
     )
     title: UntrustedLine
     source_url: Url
@@ -493,11 +536,25 @@ class DigestItem(Model):
         """Every day published before 2026-09-24 carries them, and they are frozen."""
         return without_retired_keys(data, "key_points")
 
+    @property
+    def has_content_labels(self) -> bool:
+        return "section_id" in self.model_fields_set
+
+    def require_legacy_vertical(self) -> str:
+        if self.vertical is None:
+            raise ValueError(f"item {self.item_id} is not a legacy vertical member")
+        return self.vertical
+
     @model_validator(mode="after")
-    def _item_id_is_addressed_by_vertical(self) -> Self:
-        if not self.item_id.startswith(f"{self.vertical}-"):
-            raise ValueError("item_id must be addressed <vertical>-<NN>")
+    def _labels_and_address_agree(self) -> Self:
+        check_digest_labels(self.model_fields_set, self.item_id, self.vertical, self.tags)
         return self
+
+    @model_serializer(mode="wrap")
+    def _serialize_recorded_labels(
+        self, serialize: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        return omit_unrecorded_labels(serialize(self), self.model_fields_set)
 
     @model_validator(mode="after")
     def _a_story_names_at_most_two_desks(self) -> Self:
@@ -577,11 +634,18 @@ class DigestDay(Contract):
                 "historical confidence decisions remain readable without regrading items; "
                 "historical source forms are read as recorded and absent form is unknown; "
                 "historical source_kind is inert, and new items omit it; "
+                "current labels are present as a pair; absent keys retain historical labels; "
+                "vertical statistics cover only legacy membership; "
                 "the wrapper version is not item-level scoring provenance"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-08",
+            change="Read current content labels alongside historical digest items.",
+            why="Item membership can change without rekeying an already shared address.",
+        ),
         ChangelogEntry(
             version="2026-12-03",
             change="Use observed source form and omit publisher kind on new digest items.",
@@ -596,11 +660,6 @@ class DigestDay(Contract):
             version="2026-11-15",
             change="Fresh confidence uses faithfulness alone; historical decisions stay readable.",
             why="Retired number and hedge checks must not surface as current reader warnings.",
-        ),
-        ChangelogEntry(
-            version="2026-11-11",
-            change="Retire actor-grid publication while preserving historical visual metadata.",
-            why="Readers suppress retired visual pointers and keep legacy chart kinds readable.",
         ),
         ChangelogEntry(
             version="2026-08-21",
@@ -627,7 +686,9 @@ class DigestDay(Contract):
         description="Stated to the reader before anything is deleted. -1 means nothing is deleted.",
     )
     runs: list[DigestRunRef] = Field(min_length=1)
-    verticals: list[DigestVerticalRef]
+    verticals: list[DigestVerticalRef] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     items: list[DigestItem]
     leads: list[DigestLead] = Field(
         default_factory=list,
@@ -674,10 +735,13 @@ class DigestDay(Contract):
             if introduced.count(run.n) != run.items_added:
                 raise ValueError(f"run {run.n} items_added disagrees with the items it introduced")
 
-        counted = {ref.id: ref.count for ref in self.verticals}
-        if len(counted) != len(self.verticals):
+        verticals = self.verticals or []
+        counted = {ref.id: ref.count for ref in verticals}
+        if len(counted) != len(verticals):
             raise ValueError("vertical ids must be distinct")
         for item in self.items:
+            if item.has_content_labels:
+                continue
             if item.vertical not in counted:
                 raise ValueError(f"item {item.item_id} names an unlisted vertical")
             if item.desk is not None and item.desk not in counted:
@@ -688,7 +752,7 @@ class DigestDay(Contract):
             actual = sum(1 for item in self.items if item.vertical == vertical_id)
             if actual != count:
                 raise ValueError(f"vertical {vertical_id} count disagrees with its items")
-        for ref in self.verticals:
+        for ref in verticals:
             if ref.desk_count is None:
                 continue
             drawn = sum(1 for item in self.items if (item.desk or item.vertical) == ref.id)

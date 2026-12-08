@@ -537,7 +537,7 @@ def _manifest_with_run_vertical_counts(payload: object, day: DigestDay) -> RunMa
         return RunManifest.model_validate(payload)
 
     counts: Counter[tuple[int, str]] = Counter(
-        (item.introduced_by_run, item.vertical) for item in day.items
+        (item.introduced_by_run, item.vertical) for item in day.items if item.vertical is not None
     )
     migrated_runs = []
     for run in payload.get("runs", []):

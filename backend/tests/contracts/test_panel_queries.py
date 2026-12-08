@@ -162,7 +162,7 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
         "date", "run_id", "digest_revision", "position", "leads_selected", "score", "rank_score",
         "rank_term", "shared_subject_term", "multi_outlet_term", "also_covered_by",
         "faithful_outlets_today", "freshness", "age_hours", "reason_kind", "from_yesterday",
-        "from_desk_fallback", "desk", "source_id", "primary_subject_id",
+        "from_desk_fallback", "source_id", "primary_subject_id",
     ),
     "slowerMachinesQuery": (
         "date", "run_id", "attempt", "machine_job", "machine_pipeline_name", "machine_task_name", "machine_shard",

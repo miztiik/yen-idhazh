@@ -129,7 +129,7 @@ interface Answer {
 	missing: boolean;
 }
 
-function ids(items: readonly DigestItem[]): string[] {
+function ids(items: readonly { item_id: string }[]): string[] {
 	return items.map((item) => item.item_id);
 }
 

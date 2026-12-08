@@ -327,6 +327,10 @@ def stage_assemble(
         else generated_at
     )
     failed_item_ids = [row.item_id for row in item_health_rows if row.outcome is ItemOutcome.FAILED]
+    legacy_statistics = (
+        None if digest_items and all(item.has_content_labels for item in digest_items)
+        else list(plan.verticals)
+    )
     retained_fragment = (
         DigestRunFragment.read(fragment_file) if reuse_fragment and fragment_file.exists() else None
     )
@@ -339,7 +343,7 @@ def stage_assemble(
         != [item.model_dump(exclude=sealed_fields) for item in digest_items]
         or retained_fragment.items_planned != len(plan.items)
         or retained_fragment.failed_item_ids != failed_item_ids
-        or retained_fragment.verticals != list(plan.verticals)
+        or retained_fragment.verticals != legacy_statistics
     ):
         raise ValueError("retained source fragment does not match the saved completed items")
     if retained_fragment is not None:
@@ -357,7 +361,7 @@ def stage_assemble(
                 run_id=run_id,
                 completed_at=landed_at,
                 items=digest_items,
-                verticals=list(plan.verticals),
+                verticals=legacy_statistics,
                 items_planned=len(plan.items),
                 failed_item_ids=failed_item_ids,
                 embeddings=assemble.build_embeddings(digest_items, embedder),

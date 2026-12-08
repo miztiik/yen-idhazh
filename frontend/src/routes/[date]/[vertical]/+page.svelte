@@ -17,7 +17,8 @@
 	import DigestList from '$lib/components/DigestList.svelte';
 	import NotHere from '$lib/components/NotHere.svelte';
 	import PayloadState from '$lib/components/PayloadState.svelte';
-	import { deskCount } from '$lib/day-shape';
+	import { sectionsForPage } from '$lib/day-shape';
+	import { sectionLabel } from '$lib/payload/desks';
 	import { longDate } from '$lib/format';
 	import { daysHeldOffline } from '$lib/offline';
 	import type { DayForPage } from '$lib/payload/types';
@@ -27,11 +28,12 @@
 
 	/** The day, once it is in hand. Null until then, and after a failure. */
 	let arrived = $state<DayForPage | null>(null);
+	let fallbackTotal = $state<number | null>(null);
 	let reported = $state<DayStatus>('loading');
 	let held = $state<{ label: string; href: string }[]>([]);
 
 	const day = $derived(arrived === null ? null : { ...arrived, date: data.date });
-	const desks = $derived(arrived?.verticals ?? null);
+	const sections = $derived(arrived === null ? null : sectionsForPage(arrived));
 	/** Whether the day says it published this topic. Null until the day is in
 	 * hand, and null again for a payload that names no topic at all - absent is
 	 * unknown, and refusing a topic on a payload that did not say is a screen
@@ -41,10 +43,10 @@
 	 * carried stories that were then published under another name, and a page
 	 * that took the listing alone would draw an empty room with a heading on it. */
 	const ran = $derived(
-		desks === null ? null : desks.some((ref) => ref.id === data.vertical && deskCount(ref) > 0)
+		sections === null ? null : sections.some((ref) => ref.id === data.vertical)
 	);
 	const name = $derived(
-		desks?.find((ref) => ref.id === data.vertical)?.display_name ?? data.vertical
+		sections?.find((ref) => ref.id === data.vertical)?.display_name ?? sectionLabel(data.vertical)
 	);
 
 	async function offerHeldDays(current: string) {
@@ -65,11 +67,12 @@
 			slowMs: data.ui.payload_slow_ms,
 			again,
 			signal: controller.signal,
-			onStatus: (next, whole) => {
+			onStatus: (next, whole, total) => {
 				reported = next;
 				if (next === 'unreachable') void offerHeldDays(date);
 				if (whole === null) return;
 				arrived = whole;
+				fallbackTotal = total;
 				void tick().then(() => restoreAnchor());
 			}
 		});
@@ -81,6 +84,7 @@
 	$effect(() => {
 		const { date } = data;
 		arrived = null;
+		fallbackTotal = null;
 		reported = 'loading';
 		held = [];
 		fetchDay(date, false);
@@ -107,13 +111,14 @@
 	<NotHere
 		status={404}
 		headline="Not here"
-		detail="Nothing was published under {data.vertical} on {longDate(data.date)}."
-		next="The day itself is here, and every topic it did publish is on it."
+		detail="Nothing was published in {name} on {longDate(data.date)}."
+		next="The edition is here with all its stories and sections."
 	/>
 {:else}
 	{#if day}
 		<DigestList
 			{day}
+			{fallbackTotal}
 			vertical={data.vertical}
 			datePrefix="{data.date}/"
 			settled={reported === 'ready'}

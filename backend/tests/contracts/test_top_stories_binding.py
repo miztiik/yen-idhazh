@@ -251,15 +251,18 @@ def test_selected_top_story_row_enforces_position_dates_finiteness_and_additive_
     assert minimal.rank_score is None
     assert minimal.also_covered_by is None
     assert minimal.rank_term is None
+    assert minimal.desk == _valid_selected_top_story_row()["desk"]
     assert minimal.age_hours is None
     assert minimal.primary_subject_id is None
     with_attribution = SelectedTopStoryRow.model_validate(
         _valid_selected_top_story_row(
+            desk=None,
             rank_term=1.2,
             age_hours=2.5,
             primary_subject_id="nvidia",
         )
     )
+    assert with_attribution.desk is None
     assert with_attribution.rank_term == 1.2
     assert with_attribution.age_hours == 2.5
     assert with_attribution.primary_subject_id == "nvidia"

@@ -13,10 +13,15 @@ fetch it are [frontend.md](frontend.md).
 
 Two copies of every day used to carry the vector block, and no browser has ever opened it. Its one production reader is the backend's index rebuild, which reads `frontend/public/` off the filesystem. So both copies are narrowed on the way out, in the two places the narrowing can happen:
 
-- **`payload.ts` `loadDay` drops `embeddings` after the parse.** Whatever that function returns is inlined into every prerendered document that renders the day, and there are twelve of those per day - six documents and their six `__data.json` twins.
+- **`payload.ts` `loadDay` projects the complete named day.** The home page
+  splits the projected day into facts and a seed after that read.
 - **`stage-publication.mjs` stages a projection rather than a copy.** A named allow-list of thirteen item fields, a one-line projector, and a guard that fails the build if a forbidden name ever reaches the list. The [served-day contract](../../../backend/idhazh/contracts/digest_view.py) keeps the projection's trust boundary explicit: a projection that has quietly widened looks exactly like one that has not.
 
-**Both narrowings are written once, in [../../../frontend/src/lib/payload/project.ts](../../../frontend/src/lib/payload/project.ts).** They used to be two rules in two files: the allow-list sat in the build script, where TypeScript could not read it and the page loader could not import it, and the vector drop was a separate two-line statement of the same idea. Since 2026-08-31 the list, the projector, the forbidden-name guard and the vector drop are one module that both callers import. The module imports nothing itself, because the staging step is run by plain `node` before Vite starts and reaches it through node's own type stripping. Nothing about the bytes moved: all ten published days stage byte-identical, and so does the built site.
+**Both use [one projector](../../../frontend/src/lib/payload/project.ts).**
+The staging entry runs before Vite, so it imports the shared content-label
+contract as types only. Installing the development package gives the compiler
+those types and their schema dependencies without adding browser bytes or a
+runtime dependency to the publication check.
 
 `frontend/public/` keeps the whole day, block and all. It is committed, it is in git, and it is the only collection the vectors have.
 
@@ -43,7 +48,10 @@ The staged file is now `DigestView`, in [../../../backend/idhazh/contracts/diges
 
 **What changed is the consumer, not the file.** A reading route is about to fetch this day rather than inline it, so a browser we do not control parses it and a reader's cached shell can be older than the payload it reads. Two things follow, and neither is undone by rebuilding. `<base>/digest/<YYYY>/<MM>/<DD>/digest.json` becomes a public address. And the shape needs a stamp a shell can branch on, which is why `version` is here from the first byte rather than added when it is first needed - a version added later cannot help the shells that are already out.
 
-**The read-side rule is one sentence: absent and null both mean unknown, and a reader may never fill either.** Every plausible default is a false claim - `0` for `carried_by` says no feed carried the story, `false` for `on_front_page` denies a vote nobody counted, `0.0` for `rank_score` puts the story at the bottom of its desk. The projector writes an explicit null for a key the committed day does not hold, so an older shell sees a key it knows with a value it can read, and a newer shell reading an older file sees the key missing. Both are the same fact.
+Absent and null normally both mean unknown, not a default such as zero
+`carried_by`. The [content label variant](layout.md#one-file-per-day) is the
+exception: the projector preserves absence on legacy items and a recorded
+null section on current items.
 
 **From here on, a breaking change to this shape needs the read-side migration in the shell, not only in the build.** Section 11 already required a migration; what is new is that the two halves are not upgraded together, so the migration has to live where the reader is. Additive is unchanged and stays cheap: declare the field optional, stamp the version, append the changelog entry, and an older shell ignores a key it does not know. **Changing the address is not a schema change at all - it is a broken bookmark**, and there is no version to branch on for that.
 
@@ -82,7 +90,7 @@ A dated URL used to be answered by a document a build wrote for that date, and t
 | `runs` | the footer's run list, and the sentence naming how many runs published the day |
 | `partial`, `items_failed`, `items_planned` | the day notice: a run that lost stories says so, and says how many of how many |
 | `retention_window_months` | the footer's promise, stated before anything is deleted |
-| `generated_at` | the revision key [../../../frontend/src/lib/assist/day.ts](../../../frontend/src/lib/assist/day.ts) has always read and never found, so a re-fetch that changed nothing now keeps the day the page is holding |
+| `generated_at` | the newest run's completion; it can prove a response is older, but equality cannot prove the edition has not changed |
 
 **Every one of them is optional, and that is the read-side rule rather than a softness.** The service worker keeps day payloads, so a shell built after this change can be handed a file written before it, carrying none of the nine. Absent is unknown: a page may not read an absent `partial` as false, an absent `items_failed` as 0, or an absent `verticals` as a day with no desk. `retention_window_months` carries the sharpest version of that - `-1` is the day saying nothing is deleted, and null is the payload not saying, so the footer prints neither sentence for a null.
 

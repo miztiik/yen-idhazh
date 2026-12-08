@@ -33,6 +33,11 @@ class SelectedTopStoryRow(Contract):
     __schema_stem__: ClassVar[str] = "selected-top-story-row"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-08",
+            change="Allow a null legacy desk on selected lead rows.",
+            why="Current lead rows keep their attribution without storing another content label.",
+        ),
+        ChangelogEntry(
             version="2026-12-05",
             change="Record per-lead Top stories scores, attribution and digest provenance.",
             why="Track front-page selection evolution, attribution and scoring inputs across runs.",
@@ -41,7 +46,7 @@ class SelectedTopStoryRow(Contract):
     model_config = ConfigDict(
         json_schema_extra={
             "readCompatibility": (
-                "Initial shape; additive nullable fields default to null on older rows."
+                "Recorded historical desks remain readable; current rows may leave desk null."
             )
         }
     )
@@ -67,7 +72,7 @@ class SelectedTopStoryRow(Contract):
         ge=1, description="Total Top stories selected in this assemble run."
     )
     item_id: ItemId = Field(description="Identifier of the selected lead article.")
-    desk: Slug = Field(description="Published desk slug of the selected lead.")
+    desk: Slug | None = Field(default=None, description="Recorded desk for legacy leads only.")
     source_id: Slug = Field(description="Source identifier of the selected lead.")
     cluster_anchor_item_id: ItemId = Field(
         description="Anchor article identifier of the lead's same-story cluster."

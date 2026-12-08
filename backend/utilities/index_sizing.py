@@ -255,17 +255,20 @@ def vector_shapes(days: list[DigestDay]) -> dict[str, bytes]:
 def browse_shapes(days: list[DigestDay]) -> dict[str, bytes]:
     """A real browse entry per real item - no estimated field widths.
 
-    `flat` carries what a search result renders plus the vertical the plan asked
-    to see priced: the item id, the date, the vertical and the title. `grouped`
-    is the same information with the date lifted to a key and the vertical left
-    where it already is, inside the item id, so the floor is visible next to it.
+    `flat` carries the item id, date, title and any recorded legacy vertical.
+    `grouped` lifts the date to a key and omits the separate vertical cell to
+    show the size of the leanest entry.
     """
     flat: list[dict[str, str]] = []
     grouped: dict[str, list[list[str]]] = {}
     for day in days:
         date = str(day.date)
         for item in day.items:
-            flat.append({"i": item.item_id, "d": date, "v": item.vertical, "t": item.title})
+            entry = {"i": item.item_id, "d": date}
+            if item.vertical is not None:
+                entry["v"] = item.vertical
+            entry["t"] = item.title
+            flat.append(entry)
             grouped.setdefault(date, []).append([item.item_id, item.title])
     dumped = json.dumps
     return {

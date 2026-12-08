@@ -87,7 +87,7 @@ FIXTURE_DAYS: Final[tuple[tuple[str, tuple[Spec, ...]], ...]] = (
 
 def a_day(root: Path, stamp: str, items: Sequence[DigestItem]) -> None:
     """One committed day payload, in the layout `day_paths` globs for."""
-    counted = Counter(item.vertical for item in items)
+    counted = Counter(item.require_legacy_vertical() for item in items)
     day = DigestDay(
         version=DigestDay.schema_version(),
         date=stamp,

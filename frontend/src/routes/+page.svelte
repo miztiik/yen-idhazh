@@ -23,7 +23,7 @@
 	import DigestList from '$lib/components/DigestList.svelte';
 	import EmptyDay from '$lib/components/EmptyDay.svelte';
 	import PayloadState from '$lib/components/PayloadState.svelte';
-	import { deskCount } from '$lib/day-shape';
+	import { olderEdition, publishedStoryCount } from '$lib/day-shape';
 	import { longDate } from '$lib/format';
 	import type { DayForPage } from '$lib/payload/types';
 	import { tick } from 'svelte';
@@ -31,25 +31,18 @@
 	let { data } = $props();
 
 	/** The whole day, once it is in hand. Null until then, and after a failure. */
-	let arrived = $state<DayForPage | null>(null);
+	let arrived = $state.raw<{ day: DayForPage; fallbackTotal: number | null } | null>(null);
 	let reported = $state<DayStatus>('loading');
 
-	/** Keep seeded story identities when the rest arrives, so mounted charts
-	 * retain their fetched data rather than requesting it again. */
-	const day = $derived.by(() => {
-		if (arrived === null) return data.day;
-		const seeded = new Map((data.day?.items ?? []).map((item) => [item.item_id, item]));
-		return { ...arrived, items: arrived.items.map((item) => seeded.get(item.item_id) ?? item) };
-	});
+	const day = $derived(arrived?.day ?? data.day);
+	const fallbackTotal = $derived(arrived === null ? data.seedFallbackTotal : arrived.fallbackTotal);
 
 	/** How much of the day is on screen against how much it published, in the
 	 * day's own units. `PayloadState` formats nothing, so the sentence is built
 	 * here - and it is only true to say when both numbers are known. */
-	const published = $derived(
-		(data.day?.verticals ?? []).reduce((sum, topic) => sum + deskCount(topic), 0)
-	);
+	const published = $derived(publishedStoryCount(day?.runs) ?? fallbackTotal);
 	const shortfall = $derived(
-		published > 0 && (day?.items.length ?? 0) < published
+		published !== null && (day?.items.length ?? 0) < published
 			? `${day?.items.length ?? 0} of ${published} stories arrived.`
 			: undefined
 	);
@@ -64,10 +57,18 @@
 			slowMs: data.ui.payload_slow_ms,
 			again,
 			signal: controller.signal,
-			onStatus: (next, whole) => {
+			onStatus: (next, whole, fallbackTotal) => {
+				if (whole === null) {
+					reported = next;
+					return;
+				}
+				const held = arrived?.day ?? data.day;
+				if (held !== null && olderEdition(whole, held)) {
+					reported = 'unreachable';
+					return;
+				}
 				reported = next;
-				if (whole === null) return;
-				arrived = whole;
+				arrived = { day: whole, fallbackTotal };
 				// A browser honours a fragment once, at load. A story the reader's
 				// address named may only have arrived now.
 				void tick().then(() => restoreAnchor());
@@ -81,7 +82,8 @@
 	$effect(() => {
 		const date = data.day?.date;
 		if (!date) return;
-		fetchDay(date, false);
+		arrived = null;
+		fetchDay(date, true);
 		return () => {
 			watcher?.abort();
 			watcher = null;
@@ -96,7 +98,7 @@
 
 <div data-surface="reading">
 	{#if day}
-		<DigestList {day} datePrefix="{day.date}/" settled={reported === 'ready'} status={reported} ui={data.ui} />
+		<DigestList {day} {fallbackTotal} datePrefix="{day.date}/" settled={reported === 'ready'} status={reported} ui={data.ui} />
 		<PayloadState
 			status={reported}
 			holding={true}

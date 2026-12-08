@@ -80,6 +80,13 @@ both in one run is the difference between one fix and two.
 | `planned-items-reconciliation` | day | A day that planned stories, published none and failed none. Nothing can write that day honestly, and it looks exactly like a quiet day. |
 | `console` | tree | A console month shard, or the band file, that its own reader refuses. |
 
+For any edition with current labels, `projection` validates stdout from the
+same TypeScript projector the site uses. It passes the already-read bytes on
+stdin to `stage-publication.mjs --project-day`; that path opens no inventory
+and writes no staged files. The existing named-day command uses Bun for this
+mode and refuses a projector or contract failure. Legacy-only editions still
+use the existing native compatibility projection.
+
 Each module's own docstring carries the defect it exists for. None of them
 declares a ledger: what a day planned against what it published is already a
 column of `day_metrics`, and a second record of the same arithmetic is a second

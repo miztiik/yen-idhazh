@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import taxonomy from '../../config/taxonomy.json' with { type: 'json' };
 import type { BuildRecord } from '../scripts/build-state';
 import { isVisualData } from '../src/lib/payload/drawing';
-import type { DigestDay, VisualData } from '../src/lib/payload/types';
+import { projectDayValue, sectionIdOf } from '../src/lib/payload/project';
+import type { DigestDay, DigestView, SearchIndex, VisualData } from '../src/lib/payload/types';
 import { dayReady } from './support/day-ready';
 import { CANARY, newestDate, publishedDates } from './support/published';
 import { uiConfig } from '../src/lib/server/config';
@@ -418,6 +420,73 @@ test(journey, async ({ page }) => {
 			await expect(chartStory.getByRole('img')).toBeVisible();
 		}
 		expect(missingResponses).toEqual([assetUrl]);
+
+		const dayPath = `/${date}/`;
+		const dayAsset = new URL(`/digest/${date.replaceAll('-', '/')}/digest.json`, page.url()).href;
+		const original: DigestView = await (await page.request.get(dayAsset)).json();
+		const old = original.items.find((item) => item.item_id === plainItemId)!;
+		const section = taxonomy.verticals.find((entry) =>
+			entry.status === 'active' && entry.id !== sectionIdOf(old))!;
+		const tag = taxonomy.lenses.find((entry) =>
+			entry.status === 'active' && entry.display_name.includes(' '))!;
+		const correctedTitle = 'A corrected afternoon edition';
+		const changedItems = original.items.map(({ vertical, desk, lenses, ...item }) => ({
+			...item,
+			section_id: item.item_id === old.item_id ? section.id : null,
+			tags: item.item_id === old.item_id ? [tag.id] : [],
+			title: item.item_id === old.item_id ? correctedTitle : item.title
+		}));
+		const fresh = projectDayValue({ ...original, items: changedItems });
+		const older = {
+			...fresh,
+			generated_at: new Date(Date.parse(original.generated_at!) - 1000).toISOString()
+		};
+		await page.route(dayAsset, (route) => route.fulfill({ json: fresh }));
+		await page.route(dayAsset, (route) => route.fulfill({ json: older }), { times: 1 });
+		// The tab already holds this date from the dated route. Home must fetch it
+		// again, reject the older response, then adopt the corrected bytes on retry.
+		await page.locator('[data-site-header] a[href="/"]').first().click();
+		const card = page.locator(`article.item[id=${JSON.stringify(old.item_id)}]`);
+		const retry = page.getByRole('button', { name: 'Try again', exact: true });
+		await expect(retry).toBeVisible();
+		await expect(card.getByRole('heading')).toHaveText(old.title);
+		await retry.click();
+		await dayReady(page);
+		await expect(card.getByRole('heading')).toHaveText(correctedTitle);
+		await expect(card.locator('.topic-chip')).toHaveText(section.display_name);
+		await expect(card.locator('.lens-group')).toContainText(tag.display_name);
+		await expect(page.getByRole('link', { name: `All ${original.items.length}` })).toBeVisible();
+
+		const unsectioned = projectDayValue({
+			...fresh, items: changedItems.map((item) => ({ ...item, section_id: null }))
+		});
+		const monthAsset = new URL(`/index/${date.slice(0, 7)}.json`, page.url()).href;
+		const index: SearchIndex = await (await page.request.get(monthAsset)).json();
+		await page.route(monthAsset, (route) => route.fulfill({ json: {
+			...index,
+			entries: index.entries.map(({ vertical, ...entry }) => entry.item_id === old.item_id
+				? { ...entry, title: correctedTitle } : { ...entry, vertical })
+		} }));
+		await page.unroute(dayAsset);
+		await page.route(dayAsset, (route) => route.fulfill({ json: unsectioned }));
+		// A direct revisit releases the earlier full response held in this tab.
+		await page.goto('/archive/');
+		const link = page.getByRole('link', { name: correctedTitle });
+		await expect(link).toHaveAttribute('href', `${dayPath}#${old.item_id}`);
+		await link.click();
+		await dayReady(page);
+		await expect(card).toBeFocused();
+		await expect(card.locator('.topic-chip')).toHaveCount(0);
+		await expect(page.locator('[data-topic-row]')).toHaveCount(0);
+		await page.getByRole('searchbox', { name: /Filter this page/ }).fill(tag.display_name);
+		await expect(stories).toHaveCount(1);
+		await expect(card.locator('.lens-group')).toContainText(tag.display_name);
+
+		expectedMissing.add(dayAsset);
+		await page.route(dayAsset, (route) => route.fulfill({ status: 404 }), { times: 1 });
+		await page.goto(dayPath);
+		await expect(page.locator('[data-error-screen][data-status="404"]')).toBeVisible();
+		expect(missingResponses).toEqual([assetUrl, dayAsset]);
 	}
 	expect(errors).toEqual([]);
 });

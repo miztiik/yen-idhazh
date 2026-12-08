@@ -122,7 +122,7 @@ def test_the_day_validates_as_a_payload_after_the_frame_has_run() -> None:
                 display_name=desk.replace("-", " ").title(),
                 count=sum(1 for item in out if item.vertical == desk),
             )
-            for desk in sorted({item.vertical for item in out})
+            for desk in sorted({item.require_legacy_vertical() for item in out})
         ],
         items=out,
     )

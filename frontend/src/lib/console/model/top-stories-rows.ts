@@ -82,7 +82,6 @@ export interface SelectedTopStoryReading {
 	reason_kind: TopStoryReasonKind;
 	from_yesterday: boolean;
 	from_desk_fallback: boolean;
-	desk: string;
 	source_id: string;
 	primary_subject_id: string | null;
 }
@@ -247,7 +246,6 @@ function isValidSelectedTopStory(row: Row): row is Row & SelectedTopStoryReading
 		TOP_STORY_REASON_KINDS.some((kind) => row.reason_kind === kind) &&
 		typeof row.from_yesterday === 'boolean' &&
 		typeof row.from_desk_fallback === 'boolean' &&
-		isNonEmptyString(row.desk) &&
 		isNonEmptyString(row.source_id) &&
 		(row.primary_subject_id === null || isNonEmptyString(row.primary_subject_id))
 	);
