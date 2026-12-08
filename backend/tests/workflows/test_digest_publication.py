@@ -41,6 +41,7 @@ from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.sources import FeedDef, PublisherDef, Sources
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.task_performance import TaskPerformanceRow
+from idhazh.contracts.taxonomy import LifecycleStatus
 from idhazh.contracts.visual import EncodingRole
 from idhazh.contracts.visual_data import RENDERER_VERSION, VisualData
 from idhazh.contracts.visual_decision import PAYLOAD_SUFFIX, VisualDecision, VisualKind, VisualState
@@ -158,8 +159,9 @@ def corpus_origin(tmp_path: Path) -> tuple[Path, Path]:
     settings.update(dataset_root=DATASET, capacity_rows=200, monthly_refresh_percent=10)
     server = json.loads((CONFIG_DIR / "hono-server.json").read_bytes())
     sources = Sources(
+        version=Sources.schema_version(),
         feeds=[FeedDef(
-            id="feed", vertical="world", title="Test feed", tier=1, status="active",
+            id="feed", vertical="world", title="Test feed", tier=1, status=LifecycleStatus.ACTIVE,
             url="https://example.test/feed", publisher_id="publisher",
         )],
         salience=[],
