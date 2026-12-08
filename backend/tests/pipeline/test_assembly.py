@@ -28,7 +28,7 @@ from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.evals import metrics
 from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
-from idhazh.stages.plan import plan_writer, stage_selected_plan
+from idhazh.stages.plan import plan_writer
 from idhazh.stages.work import read_prepared_selection, stage_work
 from utilities import replay_article_calls
 from utilities.digest_recovery_inputs import select_plan
@@ -65,24 +65,6 @@ try {
 """
 
 
-def test_a_saved_python_plan_blocks_selected_intake_for_its_day(
-    tmp_path: Path, monkeypatch: MonkeyPatch,
-) -> None:
-    isolate_ledgers(tmp_path, monkeypatch)
-    historical = plan()
-    commit = "a" * 40
-    ledger.persist(
-        common.STATE_ROOT, [historical], ledger=LedgerName.DIGEST_RUN_PLAN,
-        covers=historical.date, identity=plan_writer(historical.run_id, commit),
-    )
-    with pytest.raises(ValueError, match="edition with a saved plan"):
-        stage_selected_plan(
-            historical.date, settings=config.load(CONFIG_DIR), commit_sha=commit,
-            execution=700, member=tmp_path / "selected-articles.json", member_sha256="0" * 64,
-        )
-    assert common._load_plan(historical.date, historical.run_id).items == historical.items
-
-
 @pytest.mark.parametrize("empty", [False, True])
 def test_verified_selection_reaches_native_work_and_retained_assembly(
     tmp_path: Path, monkeypatch: MonkeyPatch, capsys: pytest.CaptureFixture[str], empty: bool,
@@ -100,14 +82,24 @@ def test_verified_selection_reaches_native_work_and_retained_assembly(
     bytes_ = member.read_bytes()
     selected = json.loads(bytes_)
     checksum = hashlib.sha256(bytes_).hexdigest()
+    date = selected["date"]
+    legacy = RunPlan.model_validate(plan().model_dump() | {
+        "version": RunPlan.schema_version(), "date": date, "run_id": f"{date}-699",
+        "generated_at": f"{date}T00:00:00Z",
+    })
+    ledger.persist(
+        common.STATE_ROOT, [legacy], ledger=LedgerName.DIGEST_RUN_PLAN, covers=date,
+        identity=plan_writer(legacy.run_id, selected["producer_sha"]),
+    )
     controls = [
-        "--date", selected["date"], "--execution", "700", "--commit", selected["producer_sha"],
+        "--date", date, "--execution", "700", "--commit", selected["producer_sha"],
         "--selected-articles", str(member),
     ]
     with completed_writes.collect() as written:
         assert cli.main(["plan", *controls, "--selected-sha256", checksum]) == 0
     (plan_file,) = written
-    run_plan = common._load_plan(selected["date"], selected["run_id"])
+    assert common._load_plan(date, legacy.run_id) == legacy
+    run_plan = common._load_plan(date, selected["run_id"])
     assert [item.url_key for item in run_plan.items] == [
         row["url_key"] for row in selected["articles"]
     ]

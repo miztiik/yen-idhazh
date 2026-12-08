@@ -209,6 +209,7 @@ ${declarations({
 		'zone-mark': `${frame.zone_mark_rem}rem`, 'zone-rail': `${frame.zone_rail_rem}rem`, 'zone-aside': `${frame.zone_aside_rem}rem`,
 		'dur-fast': `${fast}ms`, 'dur-base': `${base}ms`,
 		'font-display': theme.display_face_enabled ? FACES.inter : 'var(--font-reading)',
+		'font-wordmark': theme.display_face_enabled ? FACES.inter : 'var(--font-reading)',
 		...readerPaletteCounts(readerPalette)
 	})}
 }

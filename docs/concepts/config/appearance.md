@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-08
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -139,8 +139,13 @@ numeric strings and booleans in numeric fields are refused.
 Colors are lowercase six-digit hex. Each theme has eight distinct categorical
 entries, separate from confidence and movement colors. Font choices use the
 `inter`, `system-sans`, `system-mono` and `system-serif` stacks; no font is fetched.
-The opt-in `chart_title` and `chart_description` roles pair Georgia headings
-with system sans explanations without changing the general panel titles.
+Console headings default to `inter` at weight `400` in a monotonic scale across
+`page_title` (H1: `1.75rem` / `2.15rem`), `group_title` (H2: `1.25rem` / `1.6rem`),
+`panel_title` (H3: `1.0625rem` / `1.4rem`), and `subpanel_title` (H4: `0.9375rem`
+/ `1.3rem`). `chart_title` and `chart_description` default to `inter`, with
+`chart_title` aligned to `panel_title` so chart headings stay below page and
+group headings. Older appearance files omitting `group_title` or `subpanel_title`
+inherit these declared defaults.
 The Summaries input-cut stack uses `chart_input_cut_feeds` in rank order;
 its compression meter reverses the thermal stops so more compression is blue.
 Type size, leading, weight and tracking are validated together. Layout, radii,
@@ -149,10 +154,12 @@ retain their touch-target floor.
 
 `frontend/scripts/build-frame-css.mjs` validates the appearance document through
 the existing Python environment, then emits `frame.generated.css`. Its callable
-renderer also accepts validated in-memory inputs. The operator selector covers
-the root canvas and shared header before paint, and rebinds dependent series
-aliases inside that scope. Reader/base token values are unchanged. Display-face,
-elevation and motion switches retain their existing fallbacks.
+renderer also accepts validated in-memory inputs. `:root` declares
+`--font-wordmark` alongside `--font-display`, and the operator selector covers
+the root canvas and shared header before paint without overriding
+`--font-wordmark`, rebinding dependent series aliases inside that scope.
+Reader/base token values are unchanged. Display-face, elevation and motion
+switches retain their existing fallbacks.
 
 Shared console knobs stay in `config/appearance.json`. Each route owns its panel
 order, judged ids and route-only numeric knobs in `config/console/<route>.json`.
@@ -191,8 +198,8 @@ held RAM share `chart_run_planned`. Older configs discard the retired
 memory and room palettes and inherit the new defaults.
 
 `console_style.typography.heading_face` selects a shared console heading
-face. `system-serif` uses Georgia with a system serif fallback and adds no
-font download. Body and data keep their separate configured roles.
+face and defaults to `inter`. Body and data keep their separate configured
+roles; `system-serif` remains valid in the schema for older configs.
 Hardware token and CPU phase comparisons share `chart_hardware_read` and
 `chart_hardware_written`. Cached prompt tokens retain their own plum paint.
 `chart_timing_faster` and `chart_timing_slower` apply only to the writing and

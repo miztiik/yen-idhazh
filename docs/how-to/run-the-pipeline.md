@@ -213,8 +213,10 @@ declaration, because every eval row is kept for ever. The steps are in
 Selection can finish below its limit. No per-section feed floor applies and
 workers do not fetch replacements. Use
 [feed health](../architecture/sources/health.md) to tell a refused or resting
-feed from a short selection. A saved Python plan blocks planner intake for the
-same UTC edition; switch on an unopened day rather than clearing the saved plan.
+feed from a short selection. A new run can use the current planner on a UTC day
+that already has a saved Python plan. Leave the saved plan intact. The
+[publication checks](../architecture/publishing/committing.md#the-caller-owns-recovery-policy)
+still refuse duplicate work and enforce the day ceiling.
 
 ## In CI
 

@@ -1,6 +1,6 @@
 # How the query door answers a written question
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-08
 
 The Data explorer runs one operator-written, read-only DuckDB statement over the tables that SQL names. Repository tables use selected UTC days; local Parquet tables do not. The statement sees views, not repository addresses.
 
@@ -51,7 +51,7 @@ When `ledger.live_base_url` is nonempty (and offline fixture mode has not disabl
 
 The registry parser produces one immutable catalog per session. [Explorer consent](../contracts/ledger-registry.md#explorer-consent-and-its-runtime-catalog) controls both the offered names and every request. A registered name without consent is refused before its indexes are read. Consent does not promise packed data. Build-time publication membership does not decide explorer membership.
 
-Refresh fences old page results, ends the old reader session, drops its owned views and releases its compact and live files, imports and cached indexes (including `state/live/index.json`). It then fetches a fresh registry and starts a new reader. Registry, compact indexes, live manifest and Parquet files use `cache: 'no-store'`; a changed file with unchanged row count and byte length is fetched again. Refresh may describe columns, but never runs the operator's SQL. Press Run explicitly.
+Refresh fences old page results, ends the old reader session, drops its owned views and releases its compact and live files, imports and cached indexes (including `state/live/index.json`). It then fetches a fresh registry and starts a new reader. Registry, compact indexes, live manifest and live Parquet files use `cache: 'no-store'`; immutable versioned compact archive `.parquet?v=<rows>-<bytes>` files use `cache: 'default'` so the browser HTTP cache can reuse unchanged versions. Refresh may describe columns, but never runs the operator's SQL. Press Run explicitly.
 
 Repository files (both compact and live) are fetched as buffers. The engine receives only names it minted for those buffers, never repository URLs. Source addresses come only from committed configuration, not fetched text or an environment destination.
 

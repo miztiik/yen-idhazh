@@ -185,14 +185,19 @@ test.describe('Panel handoff', () => {
 		let archiveKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, archive.fetcher), engine.open, options.archiveCatalog ?? configuredCatalog);
 		const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
 		let registryReads = 0;
-		const reader = panelHandoff(stagedKeeper, {
+		const makeReader = () => panelHandoff(stagedKeeper, {
 			live: options.liveEnabled === false ? undefined : liveKeeper,
 			archive: options.archiveEnabled === false ? undefined : async () => { registryReads++; return archiveKeeper; },
 			maxTailDays: options.maxTailDays ?? 7, maxFiles: options.maxFiles ?? 128, maxBytes: options.maxBytes ?? 10_000_000
 		});
+		let reader = makeReader();
 		return {
-			reader, archive, live, get registryReads() { return registryReads; },
-			refreshArchive() { archiveKeeper = archiveKeeper.freshIndexes(); },
+			get reader() { return reader; },
+			archive, live, get registryReads() { return registryReads; },
+			refreshArchive() {
+				archiveKeeper = archiveKeeper.freshIndexes();
+				reader = makeReader();
+			},
 			release: () => Promise.all([stagedKeeper.release(), archiveKeeper.release(), liveKeeper.release()])
 		};
 	}
@@ -251,6 +256,58 @@ test.describe('Panel handoff', () => {
 			expect(parquetPaths(bound.live)).toEqual([dayPath(liveDay)]);
 		} finally {
 			await bound.release();
+		}
+	});
+
+	test('panelHandoff memoizes valid ledger resolutions across concurrent reach and slice calls, and retries after failure', async ({}, info) => {
+		const roots = rootsFor(info.outputPath('memoized-handoff'));
+		await stagedReport(roots.staged);
+		await monthlyBridge(roots.archive);
+		await liveReport(roots.live, archiveDay);
+		const bound = bind(roots);
+		try {
+			const [reach, first, second] = await Promise.all([
+				bound.reader.reach(ledger),
+				bound.reader.slice(ledger, span),
+				bound.reader.slice(ledger, { ...span, from: archiveDay, to: liveDay })
+			]);
+			expect(reach).toMatchObject({ state: 'ok', through: liveDay });
+			expect(first.state).toBe('ok');
+			expect(second.state).toBe('ok');
+			await bound.reader.slice(ledger, { ...span, from: stageDay, to: archiveDay });
+			expect(bound.registryReads).toBe(1);
+		} finally {
+			await bound.release();
+		}
+
+		// A transient archive failure is not permanently cached, so the next call succeeds on retry.
+		const engine = makeEngine();
+		const staged = serveDir(roots.staged, STAGED_PREFIX, 'state');
+		const archive = serveDir(roots.archive, COMPACT_PREFIX, 'state');
+		const live = serveDir(roots.live, LIVE_PREFIX, 'state/live');
+		const stagedKeeper = pageKeeper(fetchedBytes(STAGED_PREFIX, staged.fetcher), engine.open, configuredCatalog);
+		const archiveKeeper = pageKeeper(compactBytes(COMPACT_PREFIX, archive.fetcher), engine.open, configuredCatalog);
+		const liveKeeper = pageKeeper(liveBytes(LIVE_PREFIX, live.fetcher), engine.open, configuredCatalog);
+		let attempts = 0;
+		const retrying = panelHandoff(stagedKeeper, {
+			live: liveKeeper,
+			archive: async () => {
+				attempts += 1;
+				if (attempts === 1) throw new Error('transient registry error');
+				return archiveKeeper;
+			},
+			maxTailDays: 7, maxFiles: 128, maxBytes: 10_000_000
+		});
+		try {
+			const { result: blocked } = await captureWarnings(() => retrying.slice(ledger, span));
+			expect(blocked.coverage?.issues.some((issue) => issue.reason === 'watermark-unverified')).toBe(true);
+			const recovered = await retrying.slice(ledger, span);
+			expect(recovered.rows.map(({ label }) => label)).toEqual(['staged', 'archive', 'live']);
+			expect(recovered.coverage?.issues).toEqual([]);
+			await retrying.reach(ledger);
+			expect(attempts).toBe(2);
+		} finally {
+			await Promise.all([stagedKeeper.release(), archiveKeeper.release(), liveKeeper.release()]);
 		}
 	});
 

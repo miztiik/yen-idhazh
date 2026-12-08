@@ -294,7 +294,8 @@ test('one shared file cap counts unique candidates including an empty-view sourc
 		expect((await readColumns(keeper, options.ledgers, options.from, options.to, options.maxFetchBytes, 3)).length).toBeGreaterThan(0);
 		expect(await readAsk(keeper, { ...options, maxFiles: 3 })).toMatchObject({ state: 'ok', rows: [{ rows: '2', empty_rows: '0' }] });
 		expect(response.asked.filter((one) => one.path.endsWith('.parquet'))).toHaveLength(3);
-		expect(response.asked.every((one) => one.cache === 'no-store')).toBe(true);
+		expect(response.asked.filter((one) => one.path.endsWith('.json')).every((one) => one.cache === 'no-store')).toBe(true);
+		expect(response.asked.filter((one) => one.path.endsWith('.parquet')).every((one) => one.cache === 'default')).toBe(true);
 	} finally {
 		await dropOwnedViews(await engine.open());
 		await keeper.release();
@@ -335,7 +336,7 @@ test('a fresh compact session reads changed same-size rows and removes views abs
 		expect(await (await engine.open()).rows("SELECT table_name FROM information_schema.views WHERE table_name = 'runtime-old'", [])).toEqual([]);
 		const requests = response.asked.filter((one) => one.path.endsWith('15.parquet') && one.path.includes(LEDGER));
 		expect(requests).toHaveLength(2);
-		expect(requests.every((one) => one.cache === 'no-store')).toBe(true);
+		expect(requests.every((one) => one.cache === 'default')).toBe(true);
 	} finally {
 		await dropOwnedViews(await engine.open());
 		await second.release();
@@ -413,6 +414,8 @@ interface CountedEngine {
 	registered: string[];
 	/** Every name the door asked the engine to drop, in order. */
 	dropped: string[];
+	/** Every SQL statement executed through `rows()`, in order. */
+	queries: string[];
 }
 
 /**
@@ -428,6 +431,7 @@ function counted(): CountedEngine {
 	let tracking: Awaited<ReturnType<EngineOpener>> | null = null;
 	const registered: string[] = [];
 	const dropped: string[] = [];
+	const queries: string[] = [];
 	const open: EngineOpener = async () => {
 		opened += 1;
 		if (tracking !== null) return tracking;
@@ -444,12 +448,15 @@ function counted(): CountedEngine {
 				dropped.push(...names);
 				await engine.drop(names);
 			},
-			rows: (sql, params) => engine.rows(sql, params)
+			rows(sql, params) {
+				queries.push(sql);
+				return engine.rows(sql, params);
+			}
 		};
 		trackedEngines.add(tracking);
 		return tracking;
 	};
-	return { open, opened: () => opened, registered, dropped };
+	return { open, opened: () => opened, registered, dropped, queries };
 }
 
 /** A page that has read nothing yet: a keeper over recorded responses, as
@@ -1051,7 +1058,7 @@ test.describe('the statement, and the values it hands back', () => {
 		const { sql, params } = statementFor("['door/1.parquet']", new Set(['date', 'shard', 'job']), request, '2026-09-02');
 		expect(sql).toBe(
 			`SELECT "date", "shard", NULL AS "absent" FROM read_parquet(['door/1.parquet'], union_by_name = true) ` +
-				`WHERE "date" >= ? AND "date" <= ? AND "job" IN (?, ?) AND "shard" >= ? ORDER BY ALL`
+				`WHERE "date" >= ? AND "date" <= ? AND "job" IN (?, ?) AND "shard" >= ?`
 		);
 		expect(params).toEqual(['2026-09-01', '2026-09-02', "work'); drop table x; --", 'plan', 1]);
 		expect(sql).not.toContain('drop table');
@@ -1064,7 +1071,7 @@ test.describe('the statement, and the values it hands back', () => {
 		const dateless = statementFor("['door/1.parquet']", new Set(['covers', 'left_url']), request, '2026-09-02');
 		expect(dateless.sql).toBe(
 			`SELECT "covers", "left_url" FROM read_parquet(['door/1.parquet'], union_by_name = true) ` +
-				`WHERE "covers" >= ? AND "covers" <= ? ORDER BY ALL`
+				`WHERE "covers" >= ? AND "covers" <= ?`
 		);
 		// Where a file holds both, `date` places the row, as it always has.
 		const dated = statementFor("['door/1.parquet']", new Set(['date', 'covers', 'left_url']), request, '2026-09-02');
@@ -1248,6 +1255,29 @@ test.describe('what a page keeps', () => {
 		expect(two).toEqual(one);
 		expect(askedCounts(asked)).toEqual(ONCE_EACH);
 		expect(engine.registered).toHaveLength(3);
+	});
+
+	test('cached Parquet column sets avoid repeated schema queries across overlapping slices until release', async () => {
+		const { fetcher } = recorded();
+		const engine = counted();
+		const page = freshPage(fetcher, engine);
+		const schemaQueries = () => engine.queries.filter((sql) => sql.includes('parquet_schema') || sql.startsWith('DESCRIBE'));
+		expect(await readSlice(page, LEDGER, ask('2026-08-30', '2026-09-01'))).toMatchObject({ state: 'ok' });
+		expect(schemaQueries()).toHaveLength(1);
+		// A repeat slice over the same files runs zero schema queries.
+		expect(await readSlice(page, LEDGER, ask('2026-08-30', '2026-09-01', { columns: ['date', 'cores'] }))).toMatchObject({ state: 'ok' });
+		expect(schemaQueries()).toHaveLength(1);
+		// A concurrent burst over overlapping files queries only the unseen 2026-09-02 file once.
+		await Promise.all([
+			readSlice(page, LEDGER, ask('2026-09-01', '2026-09-02')),
+			readSlice(page, LEDGER, ask('2026-09-01', '2026-09-02', { columns: ['date', 'job'] }))
+		]);
+		expect(schemaQueries()).toHaveLength(2);
+		expect(schemaQueries()[1]).not.toContain(engine.registered[1]!);
+		// After release, column sets are cleared so a re-opened file is described again.
+		await page.release();
+		expect(await readSlice(page, LEDGER, ask('2026-09-01', '2026-09-01'))).toMatchObject({ state: 'ok' });
+		expect(schemaQueries()).toHaveLength(3);
 	});
 
 	test('a fetch that threw is not kept, so the next slice asks again', async () => {

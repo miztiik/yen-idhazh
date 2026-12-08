@@ -112,6 +112,8 @@ def test_real_css_producer_substitutes_nondefault_style_without_changing_reader_
     assert f"--chart-measure: {style.colors.dark.chart_measure};" in operator
     assert f"--chart-published: {style.colors.light.chart_published};" in operator
     assert f"--chart-published: {style.colors.dark.chart_published};" in operator
+    assert "--font-wordmark: 'InterVariable'," in reader
+    assert "--font-wordmark:" not in operator
     assert "--font-display: Georgia, 'Times New Roman', serif;" in operator
     assert "--chart-thermal-yellow: #fb923c;" in operator
     for name in ("ice", "blue", "violet"):
@@ -187,3 +189,42 @@ def test_reader_palette_config_generates_reader_tokens_without_repainting_consol
     assert "--pill-stance-4-b-border:" in tuned_reader
     assert "--pill-sentiment-" not in tuned_operator
     assert tuned_operator == base_operator
+
+
+def test_default_console_typography_is_monotonic_inter_400_and_migrates_old_configs() -> None:
+    legacy = AppearanceConfig.model_validate(
+        {
+            "version": "2026-12-07",
+            "console_style": {
+                "typography": {
+                    "heading_face": "inter",
+                    "page_title": {"size_rem": 1.75, "leading_rem": 2.15, "weight": 400, "tracking_em": -0.02},
+                }
+            },
+        }
+    ).console_style.typography
+    defaults = ConsoleTypography()
+    assert legacy.group_title == defaults.group_title
+    assert legacy.subpanel_title == defaults.subpanel_title
+    assert (
+        defaults.heading_face,
+        defaults.chart_title_face,
+        defaults.chart_description_face,
+    ) == ("inter", "inter", "inter")
+    assert defaults.chart_title.model_dump() == defaults.panel_title.model_dump()
+    assert (
+        defaults.page_title.size_rem
+        > defaults.group_title.size_rem
+        > defaults.panel_title.size_rem
+        > defaults.subpanel_title.size_rem
+    )
+    assert all(
+        role.weight == 400
+        for role in (
+            defaults.page_title,
+            defaults.group_title,
+            defaults.panel_title,
+            defaults.subpanel_title,
+            defaults.chart_title,
+        )
+    )

@@ -53,7 +53,7 @@
 		<button type="button" class="back-to-top" aria-label="Back to top" title="Back to top" onclick={goTop}
 			data-console-top={reading ? undefined : ''} data-reader-top={reading ? '' : undefined}
 			style:--console-footer-room="{footerVisible ? footerHeight : 0}px">
-			{#if reading}<Icon id="go-top" size={24} />{:else}<Icon id="sort-ascending" /><span>Top</span>{/if}
+			<Icon id="go-top" size={reading ? 24 : 18} />
 		</button>
 	{/if}
 </span>
@@ -64,28 +64,29 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: var(--console-control-gap);
 		min-inline-size: var(--console-control-min-height);
 		min-block-size: var(--console-control-min-height);
-		padding-inline: var(--console-control-gap);
+		padding: 0;
 		border: 1px solid var(--color-rule-strong);
-		border-radius: var(--console-control-radius);
+		border-radius: var(--radius-full);
 		background: var(--color-surface-raised);
 		box-shadow: var(--shadow-md);
-		color: var(--color-accent);
-		font-size: var(--console-control-size);
-		line-height: var(--console-control-leading);
+		color: var(--color-text-secondary);
+		cursor: pointer;
+		transition: border-color var(--dur-fast) var(--ease-standard),
+			color var(--dur-fast) var(--ease-standard);
 	}
-	.back-to-top span { display: none; }
+	.back-to-top:hover {
+		border-color: var(--color-text-tertiary);
+		color: var(--color-text);
+	}
 	@media (min-width: 1024px) {
 		.top-slot { inline-size: 0; }
 		.back-to-top {
 			position: fixed;
 			inset-block-end: calc(var(--console-panel-gap) + var(--console-footer-room) + env(safe-area-inset-bottom));
 			inset-inline-start: calc(var(--gutter) + env(safe-area-inset-left));
-			padding-inline: var(--console-control-padding-inline);
 		}
-		.back-to-top span { display: inline; }
 	}
 	.reader {
 		display: none;

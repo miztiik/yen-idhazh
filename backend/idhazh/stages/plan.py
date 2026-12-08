@@ -125,7 +125,6 @@ def stage_selected_plan(
     run_id = _run_id(date, execution)
     identity = plan_writer(run_id, commit_sha)
     state = common.STATE_ROOT if state_dir is None else state_dir
-    _require_edition_input(state, date)
     maximum = settings.app.run.safety_ceiling_per_run
     result = export_digest_input(
         {
@@ -146,12 +145,6 @@ def stage_selected_plan(
         raise ValueError("verified selection does not name its native run")
     _persist_plan(state, plan, identity)
     return plan
-
-
-def _require_edition_input(state: Path, date: str) -> None:
-    held = ledger.load_days(state, LedgerName.DIGEST_RUN_PLAN, [date], model=RunPlan)
-    if any(plan.selected_input is None for plan in held):
-        raise ValueError("cannot change the digest input for an edition with a saved plan")
 
 
 def _persist_plan(state: Path, plan: RunPlan, identity: WriterIdentity) -> None:
