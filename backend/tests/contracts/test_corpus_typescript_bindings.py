@@ -142,8 +142,17 @@ def article_cases() -> list[dict[str, Any]]:
         for name in ("ok.json", "brief.json", "truncated.json", "fetch-failed.json")
     ]
     ok, _, truncated, failed = fixtures
+    current = {
+        key: value for key, value in ok.items()
+        if key not in {"vertical", "desk", "secondary_desk", "lenses", "source_url", "carried_by"}
+    } | {"section_id": None, "tags": ["chips"]}
     cases = [
         *fixtures,
+        current, current | {"section_id": "ai", "tags": []},
+        current | {"vertical": None}, current | {"tags": ["chips", "chips"]},
+        {key: value for key, value in current.items() if key != "section_id"},
+        {key: value for key, value in current.items() if key != "tags"},
+        ok | {"source_url": None}, ok | {"carried_by": None},
         ok | {"title": None, "title_source": None},
         ok | {"title": None, "title_source": "page"},
         ok | {"title": "😀" * 500}, ok | {"title": "😀" * 501},
@@ -235,8 +244,11 @@ def test_corpus_persisted_shapes_and_metadata_match(bindings: dict[str, Any]) ->
         typescript = bindings[name]["schema"]
         if name == "SavedArticle":
             # Pydantic default_factory omits a schema default; Zod emits its concrete value.
-            for field in ("lenses", "events", "entities"):
+            for field in ("events", "entities"):
                 native["properties"][field]["default"] = []
+            # Variant presence is checked before these in-memory defaults.
+            for field in ("vertical", "desk", "secondary_desk", "section_id"):
+                native["properties"][field].pop("default")
             # The shared normalizer follows $ref but drops its default sibling.
             source_form = native["properties"]["source_form"]
             source_form_definition = native["$defs"][source_form["$ref"].split("/")[-1]]

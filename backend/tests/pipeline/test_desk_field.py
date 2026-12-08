@@ -2,18 +2,41 @@
 
 from __future__ import annotations
 
-from support.paths import CONFIG_DIR
+import json
+import math
+import subprocess
+import time
+from dataclasses import replace
+from pathlib import Path
 
-from idhazh import assemble, config
-from idhazh.contracts.article import Article
-from idhazh.contracts.run_plan import VerticalPlan
+import pytest
+from support.paths import CONFIG_DIR, REPO_ROOT
+
+from idhazh import assemble, classification, config, extract
+from idhazh.contracts.article import Article, ArticleStatus
+from idhazh.contracts.run_plan import PlannedItem, VerticalPlan
+from idhazh.contracts.summary import Summary
+from idhazh.contracts.taxonomy import LifecycleStatus
+from idhazh.sanitize import SANITIZER_VERSION
+from idhazh.stages.work import (
+    PreparedArticle,
+    _bind_label_reply,
+    _label_json,
+    _run_label_command,
+    prepare_current_articles,
+    stage_work,
+)
 
 from ._builders import (
+    a_server_that_refuses_every_completion,
     article,
+    captured_article_fetch,
     digest_item,
+    isolate_ledgers,
     plan,
     row,
     summary,
+    with_an_analysis_service,
 )
 
 #
@@ -155,3 +178,170 @@ def test_a_day_nothing_relabelled_publishes_the_same_two_numbers() -> None:
     assert day.verticals
     for ref in day.verticals:
         assert ref.desk_count == ref.count
+
+
+def _classification_context(settings: config.Settings) -> classification.ClassificationContext:
+    return classification.load_context(
+        config=settings.app.classification_encoding,
+        repo_root=REPO_ROOT, config_dir=settings.config_dir,
+        taxonomy=settings.taxonomy, watchlist=settings.watchlist,
+    )
+
+
+def _prepared(item: PlannedItem, *, title: str, body: str) -> PreparedArticle:
+    return PreparedArticle({
+        "item_id": item.item_id, "url_key": item.url_key, "canonical_url": item.canonical_url,
+        "source_id": item.source_id, "tier": item.tier, "rank_score": item.rank_score,
+        "title": title, "text": body, "word_count": len(body.split()),
+        "status": ArticleStatus.OK, "fetched_at": article().fetched_at,
+        "extractor_version": extract.EXTRACTOR_VERSION, "sanitizer_version": SANITIZER_VERSION,
+    }, body)
+
+
+def test_prepared_shard_persists_bound_labels_and_legacy_work_keeps_its_wire_shape(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = config.load(CONFIG_DIR)
+    section_target = next(
+        entry for entry in settings.taxonomy.verticals if entry.status is LifecycleStatus.ACTIVE
+    )
+    tag_target = next(
+        entry for entry in settings.taxonomy.lenses
+        if entry.id == "trade" and entry.status is LifecycleStatus.ACTIVE
+    )
+    run_plan = plan(item_count=2)
+    items = run_plan.items
+    prepared = {
+        item.item_id: _prepared(item, title=target.display_name, body=target.definition)
+        for item, target in zip(items, (section_target, tag_target), strict=True)
+    }
+
+    isolate_ledgers(tmp_path, monkeypatch)
+    items_dir = tmp_path / "run" / run_plan.date / "items"
+    with (
+        with_an_analysis_service(settings) as read,
+        a_server_that_refuses_every_completion() as server,
+    ):
+        stage_work(run_plan, settings=read, scorer=None, prepared=prepared,
+                   model_endpoint=server.endpoint)
+        assert server.served == len(prepared)
+        paths = [items_dir / f"{item.item_id}.article.json" for item in items]
+        saved = [Article.read(path) for path in paths]
+        assert saved[0].section_id == section_target.id
+        assert saved[1].section_id is None
+        assert tag_target.id in saved[1].tags
+        for item, record in zip(items, saved, strict=True):
+            assert (record.item_id, record.url_key) == (item.item_id, item.url_key)
+            assert record.vertical is None
+            assert record.source_url is None
+            assert record.carried_by is None
+            summary_file = items_dir / f"{item.item_id}.summary.json"
+            summary_wire = json.loads(summary_file.read_bytes())
+            assert Summary.model_validate(summary_wire).item_id == item.item_id
+            assert {"fetch_ms", "extract_ms"}.isdisjoint(summary_wire)
+        current_wire = [json.loads(path.read_bytes()) for path in paths]
+
+        legacy_plan = plan(item_count=len(items) + 1)
+        legacy = legacy_plan.items[-1]
+        stage_work(legacy_plan, settings=read, scorer=None, fetcher=captured_article_fetch,
+                   shard=len(items), shards=len(legacy_plan.items), model_endpoint=server.endpoint)
+        legacy_wire = json.loads((items_dir / f"{legacy.item_id}.article.json").read_bytes())
+        assert legacy_wire["vertical"] == legacy.vertical
+        assert legacy_wire["item_id"] == legacy.item_id
+        assert {"section_id", "tags"}.isdisjoint(legacy_wire)
+
+    parsed = subprocess.run(
+        ["bun", "--no-install", "-e", """
+import { SavedArticleSchema } from './src/read-saved-articles.ts';
+process.stdout.write(JSON.stringify((await Bun.stdin.json()).map(row => SavedArticleSchema.parse(row))));
+"""],
+        cwd=REPO_ROOT / "services" / "harvest-corpus",
+        input=_label_json([*current_wire, legacy_wire]), capture_output=True, check=True,
+        timeout=settings.app.run.shard_timeout_minutes * 60,
+    )
+    assert json.loads(parsed.stdout) == [*current_wire, legacy_wire]
+
+
+def test_label_command_requires_complete_evidence_and_exact_worker_reply() -> None:
+    settings = config.load(CONFIG_DIR)
+    section_group, tag_group = classification.current_label_groups(_classification_context(settings))
+    floor, margin = section_group.config.minimum_similarity, section_group.config.ambiguity_margin
+    tag_floor = tag_group.config.minimum_similarity
+    assert floor is not None and margin is not None and tag_floor is not None
+    sections = sorted(target.id for target in section_group.targets)
+    tags = sorted(target.id for target in tag_group.targets)
+    primary, runner_up = sections[:2]
+    tag_id = tags[0]
+    qualified, ambiguous, foreign = plan(item_count=3).items
+    low_sections = dict.fromkeys(sections, math.nextafter(floor, -math.inf))
+    tag_scores = dict.fromkeys(tags, math.nextafter(tag_floor, -math.inf)) | {tag_id: tag_floor}
+    rows = [
+        {"item_id": qualified.item_id, "kind": "semantic",
+         "sections": low_sections | {primary: floor}, "tags": tag_scores},
+        {"item_id": ambiguous.item_id, "kind": "semantic",
+         "sections": low_sections | {primary: floor, runner_up: floor}, "tags": tag_scores},
+    ]
+    batch = {"max_items": settings.app.run.safety_ceiling_per_run,
+             "sections": {"ids": sections, "floor": floor, "margin": margin},
+             "tags": {"ids": tags, "floor": tag_floor}, "items": rows}
+    encoded = _label_json(batch)
+    deadline = time.monotonic() + settings.app.run.shard_timeout_minutes * 60
+    reply = _run_label_command(encoded, deadline=deadline, reply_limit=len(encoded))
+    received = _bind_label_reply(
+        reply, item_ids={qualified.item_id, ambiguous.item_id}, sections=sections, tags=tags
+    )
+    assert received[qualified.item_id] == {"section_id": primary, "tags": [tag_id]}
+    assert received[ambiguous.item_id] == {
+        "section_id": None if margin > 0 else primary, "tags": [tag_id],
+    }
+
+    invalid = _label_json(batch | {"items": [rows[0] | {"tags": {}}]})
+    with pytest.raises(RuntimeError):
+        _run_label_command(invalid, deadline=deadline, reply_limit=len(encoded))
+    with pytest.raises(ValueError):
+        _run_label_command(encoded, deadline=deadline, reply_limit=len(reply) - 1)
+    for refused, ids in (
+        (b"[]", {qualified.item_id, ambiguous.item_id}),
+        (reply, {qualified.item_id, foreign.item_id}),
+        (_label_json([json.loads(reply)[0]] * len(rows)), {qualified.item_id, ambiguous.item_id}),
+    ):
+        with pytest.raises(ValueError):
+            _bind_label_reply(refused, item_ids=ids, sections=sections, tags=tags)
+
+
+def test_prepared_phrase_fallback_preserves_tags_without_assigning_a_section() -> None:
+    settings = config.load(CONFIG_DIR)
+    context = _classification_context(settings)
+    _, tags = classification.current_label_groups(context)
+    terms = settings.taxonomy.lens_terms()
+    tag_id = next(target.id for target in tags.targets if terms[target.id])
+    item = plan().items[0]
+    draft = _prepared(item, title="Reporting", body=terms[tag_id][0])
+    records = prepare_current_articles(
+        {item.item_id: item.url_key}, prepared={item.item_id: draft},
+        context=replace(context, session=None, tokenizer=None),
+        max_items=settings.app.run.safety_ceiling_per_run,
+        deadline=time.monotonic() + settings.app.run.shard_timeout_minutes * 60,
+    )
+    assert records[item.item_id].section_id is None
+    assert tag_id in records[item.item_id].tags
+
+
+def test_prepared_shard_without_time_for_labels_leaves_no_article_or_summary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = config.load(CONFIG_DIR)
+    run = settings.app.run.model_copy(update={"shard_wrap_up_minutes": settings.app.run.shard_timeout_minutes})
+    settings = replace(settings, app=settings.app.model_copy(update={"run": run}))
+    run_plan = plan(item_count=1)
+    item = run_plan.items[0]
+    draft = _prepared(item, title="Prepared article", body="The sanitized source body.")
+    isolate_ledgers(tmp_path, monkeypatch)
+    with a_server_that_refuses_every_completion() as server:
+        with pytest.raises(TimeoutError):
+            stage_work(run_plan, settings=settings, scorer=None, prepared={item.item_id: draft},
+                       model_endpoint=server.endpoint)
+        assert server.served == 0
+    items_dir = tmp_path / "run" / run_plan.date / "items"
+    assert not (items_dir / f"{item.item_id}.article.json").exists()
+    assert not (items_dir / f"{item.item_id}.summary.json").exists()

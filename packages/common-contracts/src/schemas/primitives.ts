@@ -10,6 +10,7 @@ export const MonthStampSchema = z.string().regex(/^\d{4}-\d{2}$/);
 export const YearStampSchema = z.string().regex(/^\d{4}$/);
 export const TimestampSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
 export const SlugSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+export const DigestItemIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*-(?:[0-9]{2,}|[0-9a-hjkmnp-tv-z]{16})$/);
 export const RunIdSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}-[0-9]+$/);
 export const UrlSchema = z.string().max(2048).regex(/^https?:\/\/[^\s"'<>\\]+$/);
 export const Sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
