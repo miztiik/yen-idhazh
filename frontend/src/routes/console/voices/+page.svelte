@@ -5,7 +5,8 @@
 	import { buildRecordNotes, datedSourceNotes, panelSourceNotes } from '$lib/console/source-notes';
 	import { rangeBounds } from '$lib/console/window-coverage';
 	import { consoleKnobs, routeConsole, routeKnobs } from '$lib/console/route-console';
-	import { rangeFor, routeReach, sliceOnce, retryAsks, type Range, type RouteReach } from '$lib/console/queries/window';
+	import { rangeFor, routeReach, retryAsks, type Range, type RouteReach } from '$lib/console/queries/window';
+	import { coalesceLedgerQueries, type CoalescedAsk } from '$lib/console/coalesce-ledger-queries';
 	import { feedsFailedQuery, fetchTimeQuery, sourceCutsQuery, whyChosenQuery } from '$lib/console/queries/voices';
 	import { readSession } from '$lib/data/read-session';
 	import { evidenceOf, rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
@@ -36,6 +37,7 @@
 	const telemetryGeneration = useTelemetryGeneration();
 	const windowDays = $derived(choice.days);
 	let ready = $state(false);
+	let visibleGroups = $state.raw<ReadonlySet<string>>(new Set([config.panel_groups[0].id]));
 	let reach = $state<RouteReach | null>(null);
 	let feedsAnswer = $state<Answer>('pending');
 	let laterAnswer = $state<Answer>({ state: 'quiet' });
@@ -47,9 +49,16 @@
 	let fetchSpan = $state<Range | null>(null);
 	let cutsSpan = $state<Range | null>(null);
 	let chosenSpan = $state<Range | null>(null);
-	let generation = 0;
+	let epoch = 0;
+	let ticketSeq = 0;
+	let chosenStarted = false;
+	const askTicket = new Map<string, number>();
 	let session: symbol | null = null;
-	const answers = $derived([feedsAnswer, laterAnswer, fetchAnswer, cutsAnswer, chosenAnswer]);
+	const group1Id = config.panel_groups[1].id;
+	const group1Visible = $derived(visibleGroups.has(group1Id));
+	const answers = $derived(group1Visible
+		? [feedsAnswer, laterAnswer, fetchAnswer, cutsAnswer, chosenAnswer]
+		: [feedsAnswer, laterAnswer, fetchAnswer, cutsAnswer]);
 	const busy = $derived(answers.includes('pending'));
 	const census = $derived(sourceHealth(data.sourceView, console.source_rows));
 	const discount = $derived(rankingDiscount(data.sourceView, console.source_rows));
@@ -79,41 +88,89 @@
 		...panelSourceNotes(feedsFailedQuery.ledger, laterAnswer, laterSpan),
 		...panelSourceNotes(fetchTimeQuery.ledger, fetchAnswer, fetchSpan),
 		...panelSourceNotes(sourceCutsQuery.ledger, cutsAnswer, cutsSpan),
-		...panelSourceNotes(whyChosenQuery.ledger, chosenAnswer, chosenSpan)
+		...(group1Visible ? panelSourceNotes(whyChosenQuery.ledger, chosenAnswer, chosenSpan) : [])
 	]);
+
+	function revealGroup(id: string) {
+		if (visibleGroups.has(id)) return;
+		visibleGroups = new Set([...visibleGroups, id]);
+	}
 
 	onMount(() => {
 		ready = true;
-		return () => { generation++; };
+		return () => { epoch++; };
 	});
 	$effect(() => {
 		const days = windowDays;
 		telemetryGeneration();
 		if (ready) untrack(() => { void ask(false, days); });
 	});
+	$effect(() => {
+		const revealed = group1Visible;
+		if (!ready || !revealed || chosenStarted) return;
+		untrack(() => { void askChosen(windowDays); });
+	});
 	function show(days: number) {
 		choice.select(days);
 	}
-	async function ask(retry = false, days = windowDays) {
-		const turn = ++generation;
+	async function askChosen(days = windowDays) {
+		const runEpoch = epoch;
 		const current = readSession();
-		const active = () => turn === generation && current === readSession();
+		const ticket = ++ticketSeq;
+		chosenStarted = true;
+		askTicket.set('chosen', ticket);
+		const active = () => runEpoch === epoch && current === readSession() && askTicket.get('chosen') === ticket;
+		chosenAnswer = 'pending';
+		const found = reach ?? await routeReach([whyChosenQuery.ledger]);
+		if (!active()) return;
+		reach = found;
+		const y = rangeFor(whyChosenQuery, days, found, console.window_presets);
+		chosenSpan = 'from' in y ? y : null;
+		if (!('from' in y)) {
+			chosenAnswer = y;
+			return;
+		}
+		const read = coalesceLedgerQueries([{ id: 'chosen', query: whyChosenQuery, range: y }]).get('chosen')!;
+		if (read.held !== null) {
+			chosenAnswer = read.held;
+		} else {
+			const answer = await read.promise;
+			if (active()) chosenAnswer = answer;
+		}
+	}
+	async function ask(retry = false, days = windowDays) {
+		const current = readSession();
 		if (session !== current) retry = false;
 		session = current;
+		if (!retry) {
+			epoch += 1;
+			chosenStarted = false;
+			reach = null;
+		}
+		const runEpoch = epoch;
 		const needFeeds = !retry || stateOf(feedsAnswer) === 'unreachable';
 		const needLater = !retry || stateOf(laterAnswer) === 'unreachable';
 		const needFetch = !retry || stateOf(fetchAnswer) === 'unreachable';
 		const needCuts = !retry || stateOf(cutsAnswer) === 'unreachable';
-		const needChosen = !retry || stateOf(chosenAnswer) === 'unreachable';
+		const needChosen = group1Visible && (!retry || stateOf(chosenAnswer) === 'unreachable');
 		if (retry) retryAsks([
 			...(needFeeds || needLater ? [feedsFailedQuery] : []), ...(needFetch ? [fetchTimeQuery] : []),
 			...(needCuts ? [sourceCutsQuery] : []), ...(needChosen ? [whyChosenQuery] : [])
 		]);
-		if (needFeeds) feedsAnswer = 'pending';
-		if (needLater) laterAnswer = 'pending';
-		if (needFetch) fetchAnswer = 'pending';
-		if (needCuts) cutsAnswer = 'pending';
-		if (needChosen) chosenAnswer = 'pending';
+		type Slot = 'feeds' | 'later' | 'fetch' | 'cuts' | 'chosen';
+		const tickets = new Map<Slot, number>();
+		const claim = (slot: Slot) => {
+			const ticket = ++ticketSeq;
+			tickets.set(slot, ticket);
+			askTicket.set(slot, ticket);
+		};
+		if (needFeeds) { claim('feeds'); feedsAnswer = 'pending'; }
+		if (needLater) { claim('later'); laterAnswer = 'pending'; }
+		if (needFetch) { claim('fetch'); fetchAnswer = 'pending'; }
+		if (needCuts) { claim('cuts'); cutsAnswer = 'pending'; }
+		if (needChosen) { claim('chosen'); chosenStarted = true; chosenAnswer = 'pending'; }
+		const active = (slot?: Slot) => runEpoch === epoch && current === readSession() &&
+			(slot === undefined || askTicket.get(slot) === tickets.get(slot));
 		const found = await routeReach([feedsFailedQuery.ledger]);
 		if (!active()) return;
 		reach = found;
@@ -130,15 +187,42 @@
 		if (needFetch) fetchSpan = 'from' in t ? t : null;
 		if (needCuts) cutsSpan = 'from' in c ? c : null;
 		if (needChosen) chosenSpan = 'from' in y ? y : null;
-		await Promise.all([
-			needFeeds ? (paired ? sliceOnce(feedsFailedQuery, paired) : Promise.resolve<Answer>('from' in f ? { state: 'quiet' } : f))
-				.then((answer) => { if (active()) feedsAnswer = answer; }) : null,
-			needLater ? (later ? sliceOnce(feedsFailedQuery, later) : Promise.resolve<Answer>({ state: 'quiet' }))
-				.then((answer) => { if (active()) laterAnswer = answer; }) : null,
-			needFetch ? ('from' in t ? sliceOnce(fetchTimeQuery, t) : Promise.resolve(t)).then((answer) => { if (active()) fetchAnswer = answer; }) : null,
-			needCuts ? ('from' in c ? sliceOnce(sourceCutsQuery, c) : Promise.resolve(c)).then((answer) => { if (active()) cutsAnswer = answer; }) : null,
-			needChosen ? ('from' in y ? sliceOnce(whyChosenQuery, y) : Promise.resolve(y)).then((answer) => { if (active()) chosenAnswer = answer; }) : null
-		]);
+		const publish = (slot: Slot, answer: Answer) => {
+			if (!active(slot)) return;
+			if (slot === 'feeds') feedsAnswer = answer;
+			else if (slot === 'later') laterAnswer = answer;
+			else if (slot === 'fetch') fetchAnswer = answer;
+			else if (slot === 'cuts') cutsAnswer = answer;
+			else chosenAnswer = answer;
+		};
+		const batch: CoalescedAsk<Slot>[] = [];
+		if (needFeeds) {
+			if (paired !== null) batch.push({ id: 'feeds', query: feedsFailedQuery, range: paired });
+			else publish('feeds', 'from' in f ? { state: 'quiet' } : f);
+		}
+		if (needLater) {
+			if (later !== null) batch.push({ id: 'later', query: feedsFailedQuery, range: later });
+			else publish('later', { state: 'quiet' });
+		}
+		if (needFetch) {
+			if ('from' in t) batch.push({ id: 'fetch', query: fetchTimeQuery, range: t });
+			else publish('fetch', t);
+		}
+		if (needCuts) {
+			if ('from' in c) batch.push({ id: 'cuts', query: sourceCutsQuery, range: c });
+			else publish('cuts', c);
+		}
+		if (needChosen) {
+			if ('from' in y) batch.push({ id: 'chosen', query: whyChosenQuery, range: y });
+			else publish('chosen', y);
+		}
+		const reads = coalesceLedgerQueries(batch);
+		const pending: Promise<void>[] = [];
+		for (const [slot, read] of reads) {
+			if (read.held !== null) publish(slot, read.held);
+			else pending.push(read.promise.then((answer) => publish(slot, answer)));
+		}
+		await Promise.all(pending);
 	}
 </script>
 
@@ -153,8 +237,8 @@
 		<RetiringPanel strip={data.retiring} drawing={retirement} cap={console.source_rows} readoutMaxShare={data.chart.readout_max_share} width={console.chart_width} height={console.chart_height}/>
 		<SourceCutsPanel days={windowDays} view={cuts} panelState={stateOf(cutsAnswer)} width={console.chart_width} height={console.chart_height} readoutMaxShare={data.chart.readout_max_share} notes={evidenceOf(cutsAnswer, cutsSpan)}/>
 	</PanelGroup>
-	<PanelGroup id={config.panel_groups[1].id} title={config.panel_groups[1].title} panels={config.panel_groups[1].panels.length}>
+	<PanelGroup id={config.panel_groups[1].id} title={config.panel_groups[1].title} panels={config.panel_groups[1].panels.length} defer onVisible={() => revealGroup(group1Id)}>
 		<RankingDiscountPanel {discount} width={console.chart_width} height={console.chart_height}/>
-		<WhyChosenPanel view={chosen} panelState={stateOf(chosenAnswer)} width={console.chart_width} height={console.chart_height} readoutMaxShare={data.chart.readout_max_share} notes={evidenceOf(chosenAnswer, chosenSpan)}/>
+		<WhyChosenPanel view={chosen} panelState={group1Visible ? stateOf(chosenAnswer) : 'loading'} width={console.chart_width} height={console.chart_height} readoutMaxShare={data.chart.readout_max_share} notes={group1Visible ? evidenceOf(chosenAnswer, chosenSpan) : []}/>
 	</PanelGroup>
 </RouteStatus>

@@ -8,7 +8,8 @@
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
 	import RouteStatus from '$lib/components/RouteStatus.svelte';
 	import { consoleKnobs, readWriteMetricDefault, routeConsole, routeKnobs, tokenDeviationRules } from '$lib/console/route-console';
-	import { heldSlice, routeReach, rangeFor, sliceOnce, retryAsks, tallyAsks, windowRange, type Range, type PanelQuery, type RouteReach } from '$lib/console/queries/window';
+	import { routeReach, rangeFor, retryAsks, tallyAsks, windowRange, type Range, type PanelQuery, type RouteReach } from '$lib/console/queries/window';
+	import { coalesceLedgerQueries, type CoalescedAsk } from '$lib/console/coalesce-ledger-queries';
 	import type { LedgerReach, Row, SliceResult } from '$lib/data/ledger';
 	import { readSession } from '$lib/data/read-session';
 	import { partialCoverage } from '$lib/data/slice-shapes';
@@ -57,20 +58,33 @@
 	const telemetryGeneration = useTelemetryGeneration();
 	const windowDays = $derived(choice.days);
 	let ready = $state(false);
+	let visibleGroups = $state.raw<ReadonlySet<string>>(new Set([groups[0].id]));
 	let generation = $state(0);
 	let reaches = $state.raw<Record<string, RouteReach>>({});
 	let ranges = $state.raw<Record<string, Range>>({});
 	let answers = $state.raw<Partial<Record<string, SliceResult | LedgerReach>>>({});
 	let tokenHistory = $state<TokenHistory | null>(null);
 	let tokenHistoryRange = $state<Range | null>(null);
+	const memoryGroupId = groups.find((group) => group.panels.includes('memory-held'))?.id ?? '';
+	const spendsGroupId = groups.find((group) => group.panels.includes('read-against-written'))?.id ?? '';
+	const memoryGroupVisible = $derived(visibleGroups.has(memoryGroupId));
+	const spendsGroupVisible = $derived(visibleGroups.has(spendsGroupId));
 	const asked: readonly PanelQuery[] = [
 		...MACHINE_QUERY_GROUPS.flatMap((group) => [...group.queries]),
 		queries.articleCostHostsQuery, queries.servingSpeedQuery
 	];
 	let requestedDays: number | null = null;
 	let requestedGeneration = 0;
+	let epoch = 0;
+	let memoryStartedEpoch = -1;
+	let historyStartedEpoch = -1;
+	function revealGroup(id: string) {
+		if (visibleGroups.has(id)) return;
+		visibleGroups = new Set([...visibleGroups, id]);
+	}
 	onMount(() => {
 		ready = true;
+		return () => { epoch += 1; };
 	});
 	function show(days: number) {
 		choice.select(days);
@@ -86,6 +100,47 @@
 		}));
 		generation++;
 	}
+	async function readTokenHistory(found: RouteReach, days: number, historyOptions: typeof tokenOptions, runEpoch: number, session: symbol) {
+		const current = () => runEpoch === epoch && session === readSession();
+		try {
+			const range = rangeFor(tokenHistoryQuery, days, found, presets);
+			if ('state' in range) {
+				if (current()) tokenHistory = { state: range.state, readings: [], incomplete: false };
+				return;
+			}
+			if (current()) tokenHistoryRange = range;
+			const result = await tokenDeviationsOnce(range, historyOptions);
+			if (current()) tokenHistory = result;
+		} catch (error) {
+			if (!current()) return;
+			console.warn('[machine] Earlier token history did not arrive.', error);
+			tokenHistory = { state: 'unreachable', readings: [], incomplete: false };
+		}
+	}
+	function combineReach(entries: readonly (readonly [string, LedgerReach])[]): RouteReach {
+		const days = entries.flatMap(([, reach]) => reach.state === 'ok' ? [reach.through] : []);
+		return { through: days.sort()[0] ?? null, ledgers: Object.fromEntries(entries) };
+	}
+	async function readMemoryHeld(found: RouteReach, days: number, runEpoch: number, session: symbol) {
+		const current = () => runEpoch === epoch && session === readSession();
+		const query = queries.memoryHeldQuery;
+		try {
+			const range = rangeFor(query, days, found, presets);
+			if ('state' in range) {
+				if (current()) answers = { ...answers, [query.name]: range };
+				return;
+			}
+			const read = coalesceLedgerQueries([{ id: query.name, query, range }]).get(query.name)!;
+			const result = read.held ?? await read.promise;
+			if (!current()) return;
+			ranges = { ...ranges, [query.name]: range };
+			answers = { ...answers, [query.name]: result };
+		} catch (error) {
+			if (!current()) return;
+			console.warn('[machine] The published record did not arrive.', query.name, error);
+			answers = { ...answers, [query.name]: { state: 'unreachable' } };
+		}
+	}
 	$effect(() => {
 		const days = windowDays;
 		const fresh = telemetryGeneration();
@@ -93,8 +148,11 @@
 		const historyOptions = tokenOptions;
 		if (!ready) return;
 		let active = true;
+		const runEpoch = ++epoch;
 		const session = readSession();
-		const current = () => active && session === readSession();
+		const current = () => active && runEpoch === epoch && session === readSession();
+		const includeMemory = untrack(() => memoryGroupVisible);
+		const includeHistory = untrack(() => spendsGroupVisible);
 		const previousRanges = untrack(() => ranges);
 		const retryWindow = requestedDays === days && requestedGeneration === fresh;
 		requestedDays = days;
@@ -107,80 +165,176 @@
 		answers = retained;
 		if (!retryWindow) reaches = {};
 		ranges = Object.fromEntries(Object.entries(previousRanges).filter(([name]) => name in retained));
-		tokenHistory = null;
-		tokenHistoryRange = null;
+		const previousHistory = untrack(() => tokenHistory);
+		if (!retryWindow || previousHistory === null || previousHistory.state === 'unreachable' || previousHistory.incomplete) {
+			tokenHistory = null;
+			tokenHistoryRange = null;
+			historyStartedEpoch = -1;
+		} else {
+			historyStartedEpoch = runEpoch;
+		}
+		memoryStartedEpoch = includeMemory ? runEpoch : -1;
 
-		const hostReach = routeReach([queries.platformMixQuery.ledger]);
-		async function readQuery(query: PanelQuery, plan: () => Range | LedgerReach | Promise<Range | LedgerReach>) {
-			try {
-				const range = await plan();
-				if (!current()) return;
-				if ('from' in range && query.name in retained &&
-					sameBounds(rangeBounds(range), rangeBounds(previousRanges[query.name]))) return;
-				if (query.name in retained) {
-					answers = { ...answers, [query.name]: undefined };
-					const remaining = { ...ranges };
-					delete remaining[query.name];
-					ranges = remaining;
+		void (async () => {
+			const [itemRes, hostRes, shardRes] = await Promise.allSettled([
+				routeReach(['item-health']),
+				routeReach(['host-fingerprint']),
+				routeReach(['run-shards'])
+			]);
+			if (!current()) return;
+			const itemFound = itemRes.status === 'fulfilled' ? itemRes.value : null;
+			const hostFound = hostRes.status === 'fulfilled' ? hostRes.value : null;
+			const shardFound = shardRes.status === 'fulfilled' ? shardRes.value : null;
+			if (itemRes.status === 'rejected') console.warn('[machine] The published record did not arrive.', 'item', itemRes.reason);
+			if (hostRes.status === 'rejected') console.warn('[machine] The published record did not arrive.', 'host', hostRes.reason);
+			if (shardRes.status === 'rejected') console.warn('[machine] The published record did not arrive.', 'count', shardRes.reason);
+
+			const itemLedger: LedgerReach = itemFound?.ledgers['item-health'] ?? { state: 'unreachable' };
+			const hostLedger: LedgerReach = hostFound?.ledgers['host-fingerprint'] ?? { state: 'unreachable' };
+			const shardLedger: LedgerReach = shardFound?.ledgers['run-shards'] ?? { state: 'unreachable' };
+			const countFound = combineReach([
+				['item-health', itemLedger],
+				['host-fingerprint', hostLedger],
+				['run-shards', shardLedger]
+			]);
+			const nextReaches: Record<string, RouteReach> = { ...reaches, count: countFound };
+			if (itemFound !== null) nextReaches.item = itemFound;
+			if (hostFound !== null) nextReaches.host = hostFound;
+			reaches = nextReaches;
+
+			const batch: CoalescedAsk[] = [];
+			const immediateAnswers: Partial<Record<string, SliceResult | LedgerReach>> = {};
+			const clearedNames: string[] = [];
+
+			function queue(query: PanelQuery, planned: Range | LedgerReach) {
+				if ('from' in planned && query.name in retained &&
+					sameBounds(rangeBounds(planned), rangeBounds(previousRanges[query.name]))) return;
+				if (query.name in retained) clearedNames.push(query.name);
+				if ('state' in planned) {
+					immediateAnswers[query.name] = planned;
+				} else {
+					batch.push({ id: query.name, query, range: planned });
 				}
-				const result = 'state' in range ? range : heldSlice(query, range) ?? await sliceOnce(query, range);
-				if (!current()) return;
-				if ('from' in range) ranges = { ...ranges, [query.name]: range };
-				answers = { ...answers, [query.name]: result };
-			} catch (error) {
-				if (!current()) return;
-				console.warn('[machine] The published record did not arrive.', query.name, error);
-				answers = { ...answers, [query.name]: { state: 'unreachable' } };
 			}
-		}
-		async function readHistory(found: RouteReach) {
-			try {
-				const range = rangeFor(tokenHistoryQuery, days, found, presets);
-				if ('state' in range) {
-					tokenHistory = { state: range.state, readings: [], incomplete: false };
-					return;
+
+			if (itemFound === null) {
+				for (const query of [...MACHINE_QUERY_GROUPS[0].queries, queries.articleCostHostsQuery]) {
+					if (!(query.name in retained)) immediateAnswers[query.name] = { state: 'unreachable' };
 				}
-				tokenHistoryRange = range;
-				const result = await tokenDeviationsOnce(range, historyOptions);
-				if (current()) tokenHistory = result;
-			} catch (error) {
-				if (!current()) return;
-				console.warn('[machine] Earlier token history did not arrive.', error);
+				historyStartedEpoch = runEpoch;
 				tokenHistory = { state: 'unreachable', readings: [], incomplete: false };
-			}
-		}
-		void Promise.all(MACHINE_QUERY_GROUPS.map(async (group) => {
-			try {
-				const found = await (group.id === 'host' ? hostReach : routeReach(group.ledgers));
-				if (!current()) return;
-				reaches = { ...reaches, [group.id]: found };
-				const reads = group.queries.map((query) => readQuery(query, () => rangeFor(query, days, found, presets)));
-				if (group.id === 'item') {
-					const query = queries.articleCostHostsQuery;
-					reads.push(readHistory(found), readQuery(query, async () =>
-						matchingHardwareRange(rangeFor(queries.articleCostQuery, days, found, presets),
-							(await hostReach).ledgers[query.ledger] ?? { state: 'unreachable' })));
+			} else {
+				for (const query of MACHINE_QUERY_GROUPS[0].queries) {
+					if (query.name === queries.memoryHeldQuery.name && !includeMemory) {
+						const planned = rangeFor(query, days, itemFound, presets);
+						if ('state' in planned) immediateAnswers[query.name] = planned;
+						continue;
+					}
+					queue(query, rangeFor(query, days, itemFound, presets));
 				}
-				if (group.id === 'host') {
-					const query = queries.servingSpeedQuery;
-					const hosts = rangeFor(queries.platformMixQuery, days, found, presets);
-					if ('from' in hosts) reads.push(readQuery(query, async () => {
-						const serving = await routeReach([query.ledger]);
-						if (current()) reaches = { ...reaches, serving };
-						return matchingHardwareRange(hosts, serving.ledgers[query.ledger] ?? { state: 'unreachable' });
+				queue(queries.articleCostHostsQuery,
+					matchingHardwareRange(rangeFor(queries.articleCostQuery, days, itemFound, presets), hostLedger));
+				if (includeHistory && historyStartedEpoch !== runEpoch) {
+					historyStartedEpoch = runEpoch;
+					void readTokenHistory(itemFound, days, historyOptions, runEpoch, session);
+				}
+			}
+
+			if (hostFound === null) {
+				if (!(queries.platformMixQuery.name in retained)) immediateAnswers[queries.platformMixQuery.name] = { state: 'unreachable' };
+			} else {
+				const hostsRange = rangeFor(queries.platformMixQuery, days, hostFound, presets);
+				queue(queries.platformMixQuery, hostsRange);
+				if ('from' in hostsRange) {
+					const servingQuery = queries.servingSpeedQuery;
+					void (async () => {
+						try {
+							const serving = await routeReach([servingQuery.ledger]);
+							if (!current()) return;
+							reaches = { ...reaches, serving };
+							const range = matchingHardwareRange(hostsRange, serving.ledgers[servingQuery.ledger] ?? { state: 'unreachable' });
+							if ('from' in range && servingQuery.name in retained &&
+								sameBounds(rangeBounds(range), rangeBounds(previousRanges[servingQuery.name]))) return;
+							if ('state' in range) {
+								answers = { ...answers, [servingQuery.name]: range };
+								return;
+							}
+							const read = coalesceLedgerQueries([{ id: servingQuery.name, query: servingQuery, range }]).get(servingQuery.name)!;
+							const result = read.held ?? await read.promise;
+							if (!current()) return;
+							ranges = { ...ranges, [servingQuery.name]: range };
+							answers = { ...answers, [servingQuery.name]: result };
+						} catch (error) {
+							if (!current()) return;
+							console.warn('[machine] The published record did not arrive.', servingQuery.name, error);
+							answers = { ...answers, [servingQuery.name]: { state: 'unreachable' } };
+						}
+					})();
+				}
+			}
+
+			for (const query of COUNT_QUERIES) {
+				queue(query, rangeFor(query, days, countFound, presets));
+			}
+
+			if (clearedNames.length > 0) {
+				const nextRanges = { ...ranges };
+				const nextAnswers = { ...answers };
+				for (const name of clearedNames) {
+					delete nextRanges[name];
+					nextAnswers[name] = undefined;
+				}
+				ranges = nextRanges;
+				answers = nextAnswers;
+			}
+
+			const reads = coalesceLedgerQueries(batch);
+			const rangeById = new Map(batch.map((item) => [item.id, item.range]));
+			const immediateRanges: Record<string, Range> = {};
+			const pending: Promise<void>[] = [];
+			for (const [name, read] of reads) {
+				const range = rangeById.get(name)!;
+				if (read.held !== null) {
+					immediateRanges[name] = range;
+					immediateAnswers[name] = read.held;
+				} else {
+					pending.push(read.promise.then((result) => {
+						if (!current()) return;
+						ranges = { ...ranges, [name]: range };
+						answers = { ...answers, [name]: result };
+					}, (error: unknown) => {
+						if (!current()) return;
+						console.warn('[machine] The published record did not arrive.', name, error);
+						answers = { ...answers, [name]: { state: 'unreachable' } };
 					}));
 				}
-				await Promise.all(reads);
-			} catch (error) {
-				if (!current()) return;
-				console.warn('[machine] The published record did not arrive.', group.id, error);
-				const failed = group.id === 'item' ? [...group.queries, queries.articleCostHostsQuery] : group.queries;
-				if (group.id === 'item') tokenHistory = { state: 'unreachable', readings: [], incomplete: false };
-				answers = { ...answers, ...Object.fromEntries(failed.filter((query) => !(query.name in retained))
-					.map((query) => [query.name, { state: 'unreachable' }])) };
 			}
-		}));
+			if (Object.keys(immediateRanges).length > 0) ranges = { ...ranges, ...immediateRanges };
+			if (Object.keys(immediateAnswers).length > 0) answers = { ...answers, ...immediateAnswers };
+			await Promise.all(pending);
+		})();
 		return () => { active = false; };
+	});
+	$effect(() => {
+		const visible = memoryGroupVisible;
+		const itemFound = reaches.item;
+		if (!ready || !visible || itemFound === undefined) return;
+		const runEpoch = epoch;
+		if (memoryStartedEpoch === runEpoch) return;
+		memoryStartedEpoch = runEpoch;
+		const session = readSession();
+		untrack(() => { void readMemoryHeld(itemFound, windowDays, runEpoch, session); });
+	});
+	$effect(() => {
+		const visible = spendsGroupVisible;
+		const itemFound = reaches.item;
+		const historyOptions = tokenOptions;
+		if (!ready || !visible || itemFound === undefined) return;
+		const runEpoch = epoch;
+		if (historyStartedEpoch === runEpoch) return;
+		historyStartedEpoch = runEpoch;
+		const session = readSession();
+		untrack(() => { void readTokenHistory(itemFound, windowDays, historyOptions, runEpoch, session); });
 	});
 	function rows(name: string): Row[] {
 		const answer = answers[name];
@@ -219,7 +373,9 @@
 		const widest = ranges[queries.platformMixQuery.name];
 		return widest === undefined ? null : windowRange(windowDays, widest.to, widest.from);
 	});
-	const routeAnswers = $derived(asked.filter((query) => query.name !== queries.servingSpeedQuery.name)
+	const routeAnswers = $derived(asked.filter((query) =>
+		query.name !== queries.servingSpeedQuery.name &&
+		(memoryGroupVisible || query.name !== queries.memoryHeldQuery.name))
 		.map((query) => {
 			const answer = answers[query.name];
 			return partialAnswer(answer) || (query === queries.runShardsQuery && countFault !== null)
@@ -368,12 +524,15 @@
 		</div>
 	</details>
 	{/if}
-	{#each groups as group (group.id)}
-		<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
+	{#each groups as group, groupIndex (group.id)}
+		{@const groupActive = visibleGroups.has(group.id)}
+		<PanelGroup id={group.id} title={group.title} panels={group.panels.length} defer={groupIndex > 0} onVisible={() => revealGroup(group.id)}>
 			{#each group.panels as id (id)}
-				<RecordFrame {id} title={titles[id]} state={panelState(id)} height={cfg.chart.height_px} width={cfg.chart.width_px} {retry}
+				{@const resolvedState = panelState(id)}
+				<RecordFrame {id} title={titles[id]} state={groupActive ? resolvedState : resolvedState === 'ok' ? 'loading' : resolvedState} height={cfg.chart.height_px} width={cfg.chart.width_px} {retry}
 					windowed={id === 'slower-on-same-work' || id === 'memory-held' || id === 'closest-to-memory' ? { name: id, days: windowDays } : undefined}>
 					{#snippet coverage()}
+						{#if groupActive}
 						{#if id === 'prompt-reuse' && promptAnswer !== 'pending' && promptAnswer.state === 'quiet'}
 							{@render promptEvidence()}
 						{/if}
@@ -384,7 +543,9 @@
 						{#each spans as entry (entry.source)}
 							<WindowCoverage span={entry.span} common={itemWindow} source={spans.length > 1 ? entry.source : undefined} />
 						{/each}
+						{/if}
 					{/snippet}
+					{#if groupActive}
 					{#if id === 'platform-mix'}
 						<PlatformMixPanel {ramp} start={open.start} end={open.end} {windowDays} {lost} {jobs} recording={cfg.recording}
 							chart={cfg.chart} knobs={shared} {servingCovers}
@@ -430,6 +591,7 @@
 							hostRows={id === 'slower-machines' ? rows('articleCostHostsQuery') : []}
 							hostState={id === 'slower-machines' ? hostState('slowerMachinesQuery') : undefined}
 							chart={cfg.chart} {knobs} />
+					{/if}
 					{/if}
 				</RecordFrame>
 			{/each}

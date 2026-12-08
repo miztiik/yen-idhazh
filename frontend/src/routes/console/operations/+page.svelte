@@ -31,7 +31,7 @@
 	});
 	const chart = __OPERATIONS_CHART__;
 	const reads = useOperationReads({
-		days: Math.max(...knobs.window_presets), presets: knobs.window_presets,
+		days: () => days, presets: knobs.window_presets,
 		maxFiles: __EXPLORER_CONFIG__.max_files, maxBytes: __EXPLORER_CONFIG__.max_fetch_bytes
 	});
 	const councilSource = 'Council digest reports';

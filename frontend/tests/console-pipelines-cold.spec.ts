@@ -67,7 +67,7 @@ async function coldPipelines(page: Page, context: BrowserContext, serialWaits: b
 	await page.goto('/console/');
 	await page.waitForFunction(() =>
 		document.querySelector('[data-console-panels="pipelines"]')?.getAttribute('data-route-state') === 'ok' &&
-		document.querySelector('[data-timing="plot"]') !== null, undefined, { timeout: 20000 });
+		document.querySelector('[data-console-panel-id="failure-mix"] svg[data-chart-type="dateSeries"]') !== null, undefined, { timeout: 20000 });
 	finished.sort((left, right) => left.start - right.start);
 	expect(finished.length, 'an empty request trace proves no dependency bound').toBeGreaterThan(0);
 	const isWholeFile = (url: string) => /\/state\/compact\/(item-health|summary-quality-evals)\/(daily|monthly)\/.+\.parquet/.test(url);

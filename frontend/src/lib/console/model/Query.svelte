@@ -15,7 +15,7 @@
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
 
 	let { queries, reach, common, preset, presets, retry, height, width, name, onAnswer,
-		requested, wholeWindow = false, evidence, children }: {
+		requested, wholeWindow = false, active = true, readSlice = modelSlice, evidence, children }: {
 		queries: readonly PanelQuery[]; reach: RouteReach | null; preset: number; presets: readonly number[];
 		common: TimeWindow | null;
 		retry: number; height: number; width: number; name: string;
@@ -23,6 +23,9 @@
 		requested?: Range;
 		/** Give sibling charts the same UTC columns, including a ledger's unrecorded days. */
 		wholeWindow?: boolean;
+		/** Defer ledger reads and chart mounts while this panel's group is below the fold. */
+		active?: boolean;
+		readSlice?: (query: PanelQuery, range: Range) => Promise<SliceResult>;
 		evidence?: Snippet<[Answer, Range | null, readonly Answer[]]>;
 		children?: Snippet<[readonly Row[][], Range]>;
 	} = $props();
@@ -37,6 +40,7 @@
 	let allAnswers = $state.raw<readonly Answer[]>([]);
 	registerSourceNotes('model', () => sourceNotes);
 	$effect(() => {
+		const isActive = active;
 		const currentReach = reach;
 		const requestedRange = requested;
 		const currentPreset = preset;
@@ -55,6 +59,7 @@
 		sourceNotes = [];
 		answer = 'pending';
 		allAnswers = asked.map(() => 'pending');
+		if (!isActive) return;
 		onAnswer(name, 'pending');
 		if (currentReach === null && requestedRange === undefined) return;
 		type Selection = Range | LedgerReach;
@@ -92,6 +97,7 @@
 			rows = settled.map((answer) => 'rows' in answer ? answer.rows : []);
 		};
 		async function read(query: PanelQuery, selected: Selection): Promise<Result> {
+			const reader = readSlice;
 			if ('from' in selected && requestedRange !== undefined && align && currentReach !== null) {
 				const ledger = currentReach.ledgers[query.ledger];
 				if (ledger !== undefined && ledger.state !== 'ok') return { selected, answer: ledger };
@@ -102,9 +108,9 @@
 					...selected, from: ledger.first > selected.from ? ledger.first : selected.from,
 					to: ledger.through < selected.to ? ledger.through : selected.to
 				} : selected;
-				return { selected, answer: await modelSlice(query, served) };
+				return { selected, answer: await reader(query, served) };
 			}
-			return { selected, answer: 'from' in selected ? await modelSlice(query, selected) : selected };
+			return { selected, answer: 'from' in selected ? await reader(query, selected) : selected };
 		}
 		void Promise.resolve().then(async () => {
 			const pending = asked.map((query): Result => ({ selected: selectedFor(query), answer: 'pending' }));

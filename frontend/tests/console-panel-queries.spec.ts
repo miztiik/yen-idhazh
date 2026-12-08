@@ -16,8 +16,11 @@ import { modelThroughput } from '../src/lib/console/model/model-throughput';
 import { throughputWithin } from '../src/lib/server/model-work';
 import {
 	createQueryWindow, rangeFor, tallyAsks, windowRange,
-	type PanelDoor, type Range, type RouteReach
+	type PanelDoor, type PanelQuery, type Range, type RouteReach
 } from '../src/lib/console/queries/window';
+import {
+	coalesceLedgerQueries, planCoalescedGroups, projectSlice
+} from '../src/lib/console/coalesce-ledger-queries';
 import { finiteCell, itemRates, nearestRank, qualifyingWork, referenceWork, typicalSeconds } from '../src/lib/console/rates';
 import type { Row, SliceResult } from '../src/lib/data/ledger';
 import type { LedgerReach } from '../src/lib/data/ledger-reach';
@@ -943,4 +946,141 @@ test('shard percentiles weight workers, not items, and exclude incomplete attemp
 		{ date, complete: 2, recorded: 4, median: 2, p10: 1, p90: 2, p95: 2 },
 		{ date: '2026-11-11', complete: 0, recorded: 0, median: null, p10: null, p90: null, p95: null }
 	]);
+});
+
+test('coalesceLedgerQueries merges compatible asks into one explicit column union and isolates incompatible predicates or spans', async () => {
+	const range: Range = { from: '2026-11-10', to: '2026-11-11', days: 2, asked: 2 };
+	const shifted: Range = { from: '2026-11-11', to: '2026-11-11', readFrom: '2026-11-10', days: 1, asked: 1 };
+	const newest: Range = { from: '2026-11-11', to: '2026-11-11', days: 1, asked: 1 };
+	const qA: PanelQuery = { name: 'qA', ledger: 'item-health', columns: ['date', 'stage', 'outcome'], span: 'window' };
+	const qB: PanelQuery = { name: 'qB', ledger: 'item-health', columns: ['date', 'fetch_ms'], span: 'window', previousFiledDay: true };
+	const qFiltered: PanelQuery = {
+		name: 'qFiltered', ledger: 'item-health', columns: ['date', 'source_id', 'stage'],
+		where: [{ column: 'stage', op: '=', value: 'fetch' }], span: 'window'
+	};
+	const qNewest: PanelQuery = { name: 'qNewest', ledger: 'item-health', columns: ['run_id', 'item_total_ms'], span: 'newest-day' };
+	const qOtherLedger: PanelQuery = { name: 'qOther', ledger: 'host-fingerprint', columns: ['date', 'cpu_model'], span: 'window' };
+
+	const planned = planCoalescedGroups([
+		{ id: 'a', query: qA, range },
+		{ id: 'b', query: qB, range: shifted },
+		{ id: 'filtered', query: qFiltered, range },
+		{ id: 'newest', query: qNewest, range: newest },
+		{ id: 'other', query: qOtherLedger, range }
+	]);
+	expect(planned).toHaveLength(4);
+	expect(planned[0]!.needsProjection).toBe(true);
+	expect(planned[0]!.query.columns).toEqual(['date', 'fetch_ms', 'outcome', 'stage']);
+	expect(planned[0]!.asks.map((ask) => ask.id)).toEqual(['a', 'b']);
+	expect(planned[1]!.query).toBe(qFiltered);
+	expect(planned[2]!.query).toBe(qNewest);
+	expect(planned[3]!.query).toBe(qOtherLedger);
+
+	const calls: { ledger: string; columns: readonly string[]; from: string; to: string; whereCount: number }[] = [];
+	const rowsByLedger: Record<string, Row[]> = {
+		'item-health': [
+			{ date: '2026-11-10', stage: 'fetch', outcome: 'failed', fetch_ms: 120, source_id: 's1', run_id: '2026-11-10-1', item_total_ms: 200 },
+			{ date: '2026-11-11', stage: 'summarize', outcome: 'ok', fetch_ms: 80, source_id: 's2', run_id: '2026-11-11-1', item_total_ms: 350 }
+		],
+		'host-fingerprint': [{ date: '2026-11-11', cpu_model: 'epyc' }]
+	};
+	const windowReader = createQueryWindow({
+		reach: async () => ({ state: 'ok', first: '2026-11-10', through: '2026-11-11', lastRows: null, fault: null }),
+		rows: async (ledger, options) => {
+			calls.push({ ledger, columns: options.columns, from: options.from, to: options.to, whereCount: options.where?.length ?? 0 });
+			const all = (rowsByLedger[ledger] ?? []).filter((row) => {
+				if (options.where?.some((predicate) => row[predicate.column] !== predicate.value)) return false;
+				return typeof row.date !== 'string' || (row.date >= options.from && row.date <= options.to);
+			});
+			const projected = all.map((row) => Object.fromEntries(options.columns.map((col) => [col, row[col] ?? null])));
+			return {
+				state: 'ok', rows: projected, first: options.from, through: options.to,
+				lostDays: ['2026-11-09'], setAside: { '2026-11': 1 },
+				coverage: { served: [{ from: options.from, to: options.to, source: 'staged' }], issues: [], liveGeneratedAt: null }
+			};
+		}
+	}, 2);
+
+	const firstRun = coalesceLedgerQueries([
+		{ id: 'a', query: qA, range },
+		{ id: 'b', query: qB, range: shifted },
+		{ id: 'filtered', query: qFiltered, range }
+	], windowReader);
+	expect(calls).toHaveLength(2);
+	const aAnswer = await firstRun.get('a')!.promise;
+	const bAnswer = await firstRun.get('b')!.promise;
+	const filteredAnswer = await firstRun.get('filtered')!.promise;
+	expect(aAnswer.state).toBe('ok');
+	expect(aAnswer.rows).toEqual([
+		{ date: '2026-11-10', stage: 'fetch', outcome: 'failed' },
+		{ date: '2026-11-11', stage: 'summarize', outcome: 'ok' }
+	]);
+	expect(bAnswer.rows).toEqual([
+		{ date: '2026-11-10', fetch_ms: 120 },
+		{ date: '2026-11-11', fetch_ms: 80 }
+	]);
+	expect(aAnswer).toMatchObject({ first: '2026-11-10', through: '2026-11-11', lostDays: ['2026-11-09'], setAside: { '2026-11': 1 } });
+	expect(filteredAnswer.rows).toEqual([{ date: '2026-11-10', source_id: 's1', stage: 'fetch' }]);
+
+	// Second ask reuses the coalesced cache synchronously with zero additional door calls.
+	const cachedRun = coalesceLedgerQueries([
+		{ id: 'a', query: qA, range },
+		{ id: 'b', query: qB, range: shifted }
+	], windowReader);
+	expect(calls).toHaveLength(2);
+	expect(cachedRun.get('a')!.held?.rows).toEqual(aAnswer.rows);
+	expect(cachedRun.get('b')!.held?.rows).toEqual(bAnswer.rows);
+
+	// Selective retry on one coalesced member invalidates its backing wide slice without touching unrelated entries.
+	windowReader.retryAsks([qA]);
+	const afterRetry = coalesceLedgerQueries([
+		{ id: 'a', query: qA, range },
+		{ id: 'b', query: qB, range: shifted },
+		{ id: 'filtered', query: qFiltered, range }
+	], windowReader);
+	expect(afterRetry.get('filtered')!.held?.rows).toEqual(filteredAnswer.rows);
+	expect(afterRetry.get('a')!.held).toBeNull();
+	await afterRetry.get('a')!.promise;
+	expect(calls).toHaveLength(3);
+});
+
+test('coalesceLedgerQueries propagates partial coverage, missing, and unreachable states without caching failures', async () => {
+	const range: Range = { from: '2026-11-10', to: '2026-11-11', days: 2, asked: 2 };
+	const q1: PanelQuery = { name: 'q1', ledger: 'item-health', columns: ['date', 'stage'], span: 'window' };
+	const q2: PanelQuery = { name: 'q2', ledger: 'item-health', columns: ['date', 'outcome'], span: 'window' };
+	const missing: SliceResult = { state: 'missing', rows: [], fault: 'not-packed' };
+	expect(projectSlice(missing, q1.columns)).toBe(missing);
+
+	let attempt = 0;
+	const windowReader = createQueryWindow({
+		reach: async () => ({ state: 'ok', first: '2026-11-10', through: '2026-11-11', lastRows: null, fault: null }),
+		rows: async () => {
+			attempt += 1;
+			if (attempt === 1) {
+				return {
+					state: 'ok', rows: [{ date: '2026-11-10', stage: 'fetch', outcome: 'ok' }],
+					first: '2026-11-10', through: '2026-11-11', lostDays: [], setAside: {},
+					coverage: {
+						served: [{ from: '2026-11-10', to: '2026-11-10', source: 'staged' }],
+						issues: [{ from: '2026-11-11', to: '2026-11-11', source: 'live', reason: 'file-unreadable' }],
+						liveGeneratedAt: '2026-11-11T12:00:00Z'
+					}
+				};
+			}
+			return { state: 'unreachable', rows: [], at: '2026-11-11', fault: 'file-missing' };
+		}
+	});
+
+	const first = coalesceLedgerQueries([{ id: '1', query: q1, range }, { id: '2', query: q2, range }], windowReader);
+	const r1 = await first.get('1')!.promise;
+	const r2 = await first.get('2')!.promise;
+	expect(r1.coverage?.issues).toHaveLength(1);
+	expect(r2.rows).toEqual([{ date: '2026-11-10', outcome: 'ok' }]);
+
+	// Partial answers are never retained, so a second ask re-reads the door.
+	const second = coalesceLedgerQueries([{ id: '1', query: q1, range }, { id: '2', query: q2, range }], windowReader);
+	expect(second.get('1')!.held).toBeNull();
+	expect(await second.get('1')!.promise).toEqual({ state: 'unreachable', rows: [], at: '2026-11-11', fault: 'file-missing' });
+	expect(await second.get('2')!.promise).toEqual({ state: 'unreachable', rows: [], at: '2026-11-11', fault: 'file-missing' });
+	expect(attempt).toBe(2);
 });
