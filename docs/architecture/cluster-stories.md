@@ -36,6 +36,9 @@ precedes encoder shutdown. A failed operation or failed forced cleanup stays
 an error. Digest and recovery retain their existing Python caller.
 
 Requests contain a finite article window and one trusted UTC cutoff.
+The window preserves the original item IDs and keeps the newest placement
+of each ID. Legacy placements carry a matching vertical prefix; current
+`article-` IDs carry no vertical. Sections and tags do not enter scoring.
 Item and potential-pair limits are checked before encoding. Text, encoder
 batch, response, request, startup, shutdown and candidate-state limits are
 committed settings. Unusable summaries, absent times, out-of-window reports

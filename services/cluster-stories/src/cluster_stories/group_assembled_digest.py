@@ -35,7 +35,7 @@ from cluster_stories.represent_articles import article_skip
 def article_window(
     day: date, cutoff: datetime, items: Sequence[DigestItem], earlier: Sequence[EarlierDay],
 ) -> ArticleWindow:
-    """The digest retains every placement; the API sees only the newest copy of each ID."""
+    """Project the newest placement of each ID into the private scoring window."""
     articles: dict[str, Placement] = {}
     blocks = [(day, items), *((date.fromisoformat(i.date), i.items) for i in earlier)]
     for held_day, block in blocks:
@@ -47,8 +47,6 @@ def article_window(
                         exclude={"carried_by"} if item.carried_by is None else None,
                     )
                 )
-                # Item IDs and the vertical in this route describe the placement;
-                # desk labels can change without changing its address.
                 articles[item.item_id] = Placement(day=held_day, article=article)
     return ArticleWindow(date=day, cutoff=cutoff, articles=tuple(articles.values()))
 
