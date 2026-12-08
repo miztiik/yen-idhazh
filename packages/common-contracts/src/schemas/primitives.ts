@@ -34,8 +34,23 @@ export function hasUrlCredentials(url: URL): boolean {
     || [...url.searchParams.keys()].some(key => /token|secret|signature|credential|authorization|key|auth|sig/i.test(key));
 }
 
+const DIGEST_ITEM_ID_PREFIX = "article-";
+const DIGEST_ITEM_ID_HASH_BITS = 80;
+const CROCKFORD_BASE32_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
+
 export function deriveUrlKey(canonicalUrl: string): string {
   return createHash("sha256").update(canonicalUrl, "utf8").digest("hex");
+}
+
+/** Keep the established short suffix without tying a reader's link to a filing label. */
+export function deriveDigestItemId(urlKey: string): string {
+  const key = Sha256Schema.parse(urlKey);
+  const leadingBits = BigInt(`0x${key.slice(0, DIGEST_ITEM_ID_HASH_BITS / 4)}`);
+  let suffix = "";
+  for (let shift = DIGEST_ITEM_ID_HASH_BITS - 5; shift >= 0; shift -= 5) {
+    suffix += CROCKFORD_BASE32_ALPHABET.charAt(Number((leadingBits >> BigInt(shift)) & 0x1fn));
+  }
+  return `${DIGEST_ITEM_ID_PREFIX}${suffix}`;
 }
 
 export function reject(ctx: z.RefinementCtx, message: string, path: PropertyKey[] = []): void {
