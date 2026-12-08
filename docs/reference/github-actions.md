@@ -146,7 +146,9 @@ completed this way.
 
 To reproduce assembly locally, use the workflow's command from a clean
 checkout with the publication runtime, site dependencies and pinned encoder
-assets prepared. The command runs `cluster_stories.run_digest_task recover`
+assets prepared. The encoder imports Host Probes even when it does not record.
+Install the shared machine runtime without a pipeline or accounting date so
+recovery leaves machine recording off. The command runs `cluster_stories.run_digest_task recover`
 under the owned Top Stories and [native encoder](../architecture/text-encoder.md)
 tasks. The direct utility can restore without starting either service:
 
