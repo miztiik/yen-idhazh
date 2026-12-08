@@ -5,6 +5,7 @@
 	import ChartMethod from '$lib/components/ChartMethod.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import { evidenceOf, rowsOf, stateOf, unavailableDaysOf } from '$lib/console/voices/record';
+	import type { RunDayGrain } from '$lib/console/project-run-day-series';
 	import { partialCoverage } from '$lib/data/slice-shapes';
 	import { dayMonth, longDate } from '$lib/format';
 	import { numberFormatter } from '$lib/number-format';
@@ -17,7 +18,6 @@
 		CORPUS_YIELD_SERIES,
 		corpusItemHeading,
 		deriveCorpusView,
-		type CorpusGrain,
 		type CorpusSelection
 	} from './corpus-charts';
 	import {
@@ -54,7 +54,7 @@
 	let wideWidth = $state<number | null>(null);
 	let leftWidth = $state<number | null>(null);
 	let rightWidth = $state<number | null>(null);
-	let requestedGrain = $state<CorpusGrain>('run');
+	let requestedGrain = $state<RunDayGrain>('run');
 	let hovered = $state<CorpusSelection | null>(null);
 	let pinned = $state<CorpusSelection | null>(null);
 

@@ -79,6 +79,12 @@ configured capacity and monthly refresh bounds from
   across the window). Unread or zero-input attempts draw a dashed baseline mark
   rather than a fake 0% or 100% bar.
 
+The switch does not change the ledger query. The browser uses the shared
+`projectRunDaySeries` utility to group the same receipts on the UTC calendar.
+Each panel supplies its own daily summary rules, such as summing new admissions
+but keeping the last verified storage count. The cadence band keeps one block
+per run in either mode.
+
 Hovering, clicking, or stepping with the keyboard moves one synchronized green
 selection band (`--console-selected`) and vertical guide across all four charts
 together, updating each band's standing readout, the thermal meter, and the
