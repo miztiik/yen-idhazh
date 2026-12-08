@@ -223,7 +223,7 @@ thing a person runs while waiting, not a thing that needs a job.
 
 The Python training corpus was retired on 2026-12-06. The figures and examples
 above remain historical results for that named population, not current
-instructions. The measurement utility now takes `--corpus corpus/corpus.meta.json`
+instructions. The measurement utility reads the configured corpus manifest by default
 and reads only its verified manifest-named clean article parts under the
 dedicated harvester byte bounds. It does not reconstruct the old population.
 

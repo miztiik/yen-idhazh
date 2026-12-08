@@ -4,6 +4,7 @@
 
 The job-local text encoder turns ordered text into bounded vectors. It does
 not own article identity, clustering, publication, or saved vectors.
+It is separate from the [browser search encoder](publishing/the-on-device-encoder-and-its-vectors.md).
 
 ## Install and prepare
 
@@ -87,3 +88,8 @@ forwards and inference time. If enabled, Host Probes samples the verified
 child, not the caller. Unknown resources remain null. Failed recording is
 reported and never creates a success receipt. The receipt does not publish
 state or authorize a release.
+
+## See also
+
+- [cluster-stories.md](cluster-stories.md) - how Digest and Council use the vectors.
+- [../reference/api-routing.md](../reference/api-routing.md#current-text-encoder-family) - dated encoder operations.

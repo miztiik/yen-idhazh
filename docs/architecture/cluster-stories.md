@@ -10,13 +10,13 @@ state; Assembly alone may accept it.
 ## Execution boundary
 
 `config/cluster-stories/settings.json` selects a strict recipe beneath
-`config/cluster-stories/presets/`. The initial recipe encodes the headline and
-complete published summary as one input, with optional headline vectors, through the
-[owned text encoder](text-encoder.md). It selects the encoder preset at
+`config/cluster-stories/presets/`. Digest, recovery and the nightly draw use
+the same configured recipe. It encodes the headline and complete published
+summary as one input, with optional separate headline vectors, through the
+[owned text encoder](text-encoder.md). The job selects the encoder preset at
 startup; requests cannot choose a destination, model, executable or file.
 The cluster package installs no inference stack. Prepare the encoder's
 verified artifacts and use its native task owner to start a cluster command.
-The initial recipe is not a quality qualification or a release.
 
 The TypeScript task owner starts the encoder and supplies a private binding
 before the cluster caller starts its listener. The caller checks that the
@@ -76,24 +76,38 @@ publisher binds the typed observation to the exact digest and its execution
 receipt. A conflict reads the winning base before overlaying saved worker
 bytes and recomputes derived coverage within the remaining publication
 budget. Replays, historical recovery and check-only runs cannot refresh a
-UUID. The ledger holds the active slice and same-day lifecycle together.
+UUID. The [`story-clusters` ledger](contracts/ledger-registry.md#cluster-observations)
+holds the active slice and same-day lifecycle together.
 There is no service state file, publication writer or accepted-state cache.
 
-Release qualification checks that the API returns the same memberships as the
-shared policy for the same inputs and selected recipe. It also checks one
-bounded window through the Assembly rebuild and Top Stories selection, with a
-verified push to a disposable local origin. Reuse that evidence when the
-relevant code, inputs and settings are unchanged. Different encoders can
-produce different memberships; parity does not assert better event matches.
+The API and the shared policy must return the same memberships for the same
+inputs and recipe. Different encoders can produce different memberships;
+this check does not assert better event matches.
+
+## Retry cost and vector reuse
+
+When another job moves `main`, the publisher may have to rebuild against
+the new base. That can encode the same texts again even if nothing about
+those articles changed. For example, if encoding and clustering take about
+five minutes per rebuild, two attempts can use about ten minutes of the
+[15-minute publication budget](publishing/committing.md#the-deadline-bounds-retries).
+A third can run out of time before the push, so the previous digest stays
+published.
+
+Vector reuse is a follow-up, not current behavior. Compare one job and
+conflict rebuild with and without bounded private reuse on the same runner
+and input window. Reuse only vectors for identical encoder inputs and
+the same pinned encoder and settings. Recompute membership, UUID changes
+and the publication candidate from the winning base; never replay an old
+cluster decision. Measure saved wall time against storage and invalidation
+cost before adding persistence.
 
 ## Design rationale
 
-The shared function is moved rather than reimplemented so the scheduled
-policy, API and draw cannot drift into separate algorithms. A separate
-process keeps inference and HTTP dependencies out of existing publishing
-activation. FastAPI/Uvicorn supply native hosting, Pydantic supplies strict
-validation, and the existing HTTP client supplies bounded transport; their
-cost is the isolated service environment, not published browser bytes.
+The API and nightly draw share the membership scorer so their pair rules
+do not drift. The encoder runs in a separate owned process so Assembly
+does not load the inference stack, and the browser receives neither service
+nor clustering vectors.
 
 ## See also
 

@@ -51,6 +51,7 @@ from typing import Any, Final, Protocol
 
 from idhazh import config
 from idhazh.contracts.taxonomy import LifecycleStatus, Taxonomy
+from idhazh.corpus_location import MANIFEST_NAME, load_corpus_root
 from idhazh.measured import (
     SIZED_BY_A_READING_HERE,
     Unreached,
@@ -61,7 +62,6 @@ from utilities.read_local_article_corpus import read_local_snapshot
 
 REPO_ROOT: Final = Path(__file__).resolve().parents[2]
 CONFIG_DIR: Final = REPO_ROOT / "config"
-CORPUS: Final = REPO_ROOT / "corpus" / "corpus.meta.json"
 
 #: How many corpus rows the tokens-a-word probe reads. Bounded on purpose: the
 #: corpus grows with every harvest and a probe whose cost rises because a run
@@ -429,7 +429,7 @@ def run_read(args: argparse.Namespace) -> int:
         readings = take_every_reading(
             tokenizer,
             config_dir=args.config,
-            corpus=args.corpus,
+            corpus=args.corpus or REPO_ROOT / load_corpus_root(CONFIG_DIR) / MANIFEST_NAME,
             samples=args.samples,
             stamp=stamp,
         )
@@ -462,7 +462,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     read = verbs.add_parser("read", help="retake both against a running server")
     read.add_argument("--base", default="http://127.0.0.1:8080")
     read.add_argument("--config", type=Path, default=CONFIG_DIR)
-    read.add_argument("--corpus", type=Path, default=CORPUS)
+    read.add_argument("--corpus", type=Path, help="override the configured corpus manifest")
     read.add_argument("--samples", type=int, default=DEFAULT_SAMPLES)
     read.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
     read.add_argument("--subject", default=None, help="weights digest; defaults to the config's")

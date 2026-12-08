@@ -550,7 +550,7 @@ bun run --cwd .\services\serve-pipeline-apis test .\test\listener-settings.test.
 CI installs the harvester before backend binding checks and runs its
 native suite with the normal selected Bun gate. The
 [API reference](../reference/harvest-corpus-api.md) owns formats, bounds,
-scratch evidence and the still-separate production cutover.
+scratch evidence and the publication boundary.
 
 Maintainer ruling, 2026-10-21: remaining feed-planner development and tests do not
 invoke Python or introduce Python tests/helpers. Its isolated workflow does

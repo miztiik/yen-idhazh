@@ -318,7 +318,7 @@ commitment to convert any of them.
 | Collection | Path | Writer | Why not |
 | --- | --- | --- | --- |
 | Source health view | `frontend/public/source-health.json` | `telemetry.publish.source_health` | One document, rewritten whole each run. Row 20 of the constant-cost-reads plan bounded the read behind it to the recorded dates it needs (#485), so it no longer walks all history to write the same document. |
-| Clean article corpus | `corpus/corpus.meta.json` and its named `corpus/active/<sha256>.jsonl` parts | Native harvester, optional digest publication | Capacity and monthly replacement bounds come from dedicated harvester config. Exact LF bytes and no merge driver preserve part identities. Gardener alone writes the separate `corpus/corpus-squash.meta.json` history checkpoint. |
+| Clean article corpus | `<dataset_root>/corpus.meta.json` and its named `active/<sha256>.jsonl` parts | Native harvester, optional digest publication | Location, capacity and monthly replacement bounds come from dedicated harvester config. Exact LF bytes and no merge driver preserve part identities. Gardener alone writes the separate `corpus-squash.meta.json` history checkpoint. |
 | Published days | `frontend/public/digest/<YYYY>/<MM>/<DD>/` | `stages.assemble.stage_assemble` | Partitioned by **day**, and listed here because it is the tree the day grain came from rather than because it is unpartitioned. A day is frozen the moment it is written. The month partitions above are keyed off this tree, and so is the published ledger. |
 
 ## Design rationale

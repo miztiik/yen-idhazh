@@ -20,6 +20,7 @@ pytestmark = pytest.mark.workflow
 STEP_NAMES: Final = frozenset(
     {"EVENT_NAME", "CONCLUSION", "CHECKED", "DEPLOYED", "TIP", "DISPATCHED_REF", "DEFAULT_BRANCH"}
 )
+DATASET = "corpus/test-pages"
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -50,7 +51,10 @@ def repository(tmp_path: Path) -> tuple[Path, str]:
     repo = tmp_path / "checkout"
     repo.mkdir()
     _git(repo, "init", "--quiet")
-    first = _commit(repo, {"frontend/src/page.ts": "export const page = 1;\n"})
+    first = _commit(repo, {
+        "frontend/src/page.ts": "export const page = 1;\n",
+        "config/corpus-harvester/harvest-corpus.json": '{"dataset_root":"corpus/test-pages"}\n',
+    })
     return repo, first
 
 
@@ -58,7 +62,7 @@ def decision(workspace: Path, **step_env: str) -> dict[str, str]:
     env = {name: value for name, value in os.environ.items() if name not in STEP_NAMES}
     env.update(step_env)
     result = subprocess.run(
-        [sys.executable, str(PUBLISH_DECISION_MODULE)],
+        [sys.executable, "-I", "-S", str(PUBLISH_DECISION_MODULE)],
         cwd=workspace,
         env=env,
         check=True,
@@ -145,8 +149,9 @@ def test_generated_updates_can_reuse_deployed_code(
         {
             "frontend/public/publication.json": "{}\n",
             "state/raw/ledger/row.json": "{}\n",
-            "corpus/corpus-squash.meta.json": "{}\n",
-            "corpus/corpus.meta.json": "{}\n",
+            f"{DATASET}/corpus-squash.meta.json": "{}\n",
+            f"{DATASET}/corpus.meta.json": "{}\n",
+            f"{DATASET}/active/{'c' * 64}.jsonl": "{}\n",
             "docs/page.md": "# Updated\n",
         },
     )
@@ -169,6 +174,8 @@ def test_generated_updates_can_use_a_full_ci_anchor(repository: tuple[Path, str]
         "frontend/src/page.ts",
         ".github/workflows/ci.yml",
         "corpus/reference-dataset-1/config.json",
+        "corpus/corpus.meta.json",
+        f"{DATASET}/script.py",
         "new-code.py",
     ],
 )

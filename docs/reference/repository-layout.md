@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-12-08
 
 Every top-level directory, what it holds, who writes it, and whether a reader
 ever sees it. Read this before adding a directory, or when deciding where a new
@@ -45,6 +45,8 @@ question, and the four answers do not mix.
 | `services/feed-ingest-plan/`, `services/host-probes/`, `services/task-performance/` | Native API implementations: feed owns planning/delivery, probes sample host resources, and task performance records completed measurements | a person | no |
 | `services/serve-pipeline-apis/` | Reusable local listener, health identity, private-pipe lifetime, cancellation, exact-child cleanup, safe diagnostics and typed evidence; no native API dependencies; [listener contract](serve-pipeline-apis.md) | a person | no |
 | `services/local_api_host/` | Installed neutral Python package for guarded loopback FastAPI applications and explicit complete-application assembly: strict shared bounds, native lifecycle/health/schema retention, bounded body reads, one receiving operation and exact Uvicorn exit; no provider imports or service payload/event vocabulary; [host architecture](../architecture/local-api-host.md) | a person | no |
+| `services/text-encoder/` | Native job-local API for verified text vectors, with pinned presets under `config/text-encoder/`; [encoder architecture](../architecture/text-encoder.md) | a person | no |
+| `services/cluster-stories/` | Job-local cluster and nightly draw API, with settings and recipes under `config/cluster-stories/`; proposes UUID state but does not publish it; [cluster architecture](../architecture/cluster-stories.md) | a person | no |
 | `services/summary_evaluator/` | Installed Python summary evaluator with `serve_http/`, `shared/`, `hhem/` and `unieval/` children under `src/summary_evaluator/`; one locked distribution with independent API processes, CPU workers and a locked path dependency on `services/local_api_host/`. Strict previous-settings and disabled-coverage health readers live with the serving contracts, not as a retired service. Service cases stay in `tests/`; `tests/summary_evaluator_cases/` is their recording/process harness shared with the distinct comparison workflow. Settings live in `config/summary-evals/`; existing HHEM and UniEval recordings retain their provenance | a person | no |
 | `services/text_analysis/` | Container for independent provider projects. New files belong in provider subdirectories, never directly at this root; GLiNER additions go under `services/text_analysis/gliner/`. | a person | no |
 | `services/text_analysis/spacy/` | Complete installed Python multilingual spaCy feature API, its manifest/lock, process-pool/model runtime, tests and model preparation script. The parent `services/text_analysis/` is a container with no loose spaCy project files. Production settings live in `config/text-analysis/`; the API writes only HTTP responses and stderr CloudEvents. [API architecture](../architecture/text-analysis/text-analysis-api.md) | a person | no |
@@ -155,11 +157,12 @@ of two rolls is a file holding rows the roll already threw out. It is not under
 `backend/var/`, because that is gitignored reproducible run output and an article
 window has to survive a fresh checkout.
 
-`corpus/corpus.meta.json` names the verified, LF content-addressed parts under
-`corpus/active/`. The harvester's [API reference](harvest-corpus-api.md) owns
-admission and monthly replacement. `corpus/corpus-squash.meta.json` is the
-separate Gardener-only history checkpoint. Frozen examples and reference
-datasets remain independent of both.
+`corpus/harvested-articles/` is the configured root of the live collection.
+Its `corpus.meta.json` names the verified, LF content-addressed parts under
+`active/`. Its `corpus-squash.meta.json` is the separate Gardener-only history
+checkpoint. Frozen examples and reference datasets are siblings, not part of
+this collection. The [API reference](harvest-corpus-api.md) owns the location,
+admission and monthly replacement rules.
 
 The Pages workflow uploads `frontend/build` and nothing else, so `state/` cannot
 reach a reader even by accident. Ordinary panels use their staged compact

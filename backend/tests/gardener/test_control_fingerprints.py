@@ -24,6 +24,9 @@ from utilities.publish_to_repo import Status
 
 from ._garden import an_origin, git, quiet_git, write
 
+DATASET = "corpus/test-history"
+CHECKPOINT = f"{DATASET}/corpus-squash.meta.json"
+
 
 def test_control_evidence_appends_without_shards_and_keeps_original_producing_attempts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str],
@@ -39,7 +42,8 @@ def test_control_evidence_appends_without_shards_and_keeps_original_producing_at
             CONFIG_DIR / "gardener" / "corpus-squash.json"
         ).read_text(encoding="utf-8"),
         "config/push-retry.json": (CONFIG_DIR / "push-retry.json").read_text(encoding="utf-8"),
-        "corpus/corpus-squash.meta.json": json.dumps({"version": "2026-12-06", "last_run": day}),
+        "config/corpus-harvester/harvest-corpus.json": json.dumps({"dataset_root": DATASET}),
+        CHECKPOINT: json.dumps({"version": "2026-12-06", "last_run": day}),
         "state/raw/gardener/keep.txt": "original gardener evidence",
         "state/raw/council-run-records/keep.txt": "original Council evidence",
     }
@@ -67,7 +71,7 @@ def test_control_evidence_appends_without_shards_and_keeps_original_producing_at
         command=due, worktree=repo,
     ) == 0
     assert "due=false" in capfd.readouterr().out.splitlines()
-    write(repo / "corpus/corpus-squash.meta.json", "{}")
+    write(repo / CHECKPOINT, "{}")
     assert gardener_control_task.run(
         Operation.CHECK_HISTORY, repo=REPO_ROOT, opening=readings[3], bundle=tmp_path / "untimed",
         command=due, worktree=repo,

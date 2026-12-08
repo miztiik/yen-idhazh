@@ -1,12 +1,11 @@
 /** Follow the latest earlier learned threshold and steer only with compatible saved holds. */
 import { isDeepStrictEqual } from "node:util";
-import type { FeedbackGap } from "./allocate-similarity-draw";
 import { parseCompactDiagnostic } from "./canonical-similarity-json";
 import {
   type CouncilLedgerRead, FiledPair, JudgeFeedback, type JudgeMeaning, LedgerResult, PAIR_LEDGER, THRESHOLD_LEDGER,
   ThresholdRow, compareInvocations,
 } from "./declare-similarity-history";
-import { DrawAttemptSchema, DrawSamplingSchema, sameAttempt, type DrawAttempt, type DrawSampling } from "./declare-similarity-preparation";
+import { DrawAttemptSchema, DrawSamplingSchema, sameAttempt, type DrawAttempt, type DrawSampling, type DrawSlice } from "./declare-similarity-preparation";
 import { sameScoreRecipe } from "./identify-similarity-score";
 import { utcDaysBefore } from "./read-similarity-corpus";
 import type { ThresholdKnobs } from "./read-similarity-preparation-settings";
@@ -36,6 +35,7 @@ export async function filedSimilarityDates(readLedger: CouncilLedgerRead, dates:
 }
 
 type History = { key: DrawAttempt; lower: number; draw: DrawSampling | undefined; feedback: JudgeFeedback | undefined };
+type FeedbackGap = readonly [section: DrawSlice, reference: number];
 function savedFeedback(text: string, key: DrawAttempt): JudgeFeedback | undefined {
   try {
     const feedback = JudgeFeedback.parse(parseCompactDiagnostic(text));

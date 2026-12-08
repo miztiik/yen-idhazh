@@ -11,7 +11,7 @@ import { createServerEvidenceSchema } from "@idhazh/serve-pipeline-apis/evidence
 import { CorpusSealSchema, CorpusStartupSchema, HarvestCorpusRequestSchema } from "./declare-corpus-contracts";
 import type { CorpusSeal, CorpusStartup } from "./declare-corpus-contracts";
 import { CorpusSettingsSchema, loadCorpusSettings } from "./load-corpus-settings";
-import { CORPUS_HEALTH_PATH, HARVEST_CORPUS_PATH } from "./create-corpus-app";
+import { CORPUS_HEALTH_PATH, PREPARE_CORPUS_UPDATE_PATH } from "./create-corpus-app";
 import { readCorpusDiagnostic } from "./create-corpus-event";
 import { captureCorpusFailure } from "./capture-corpus-failure";
 import { resolveCorpusPaths, resolvePrivatePath } from "./write-corpus-parts";
@@ -63,7 +63,7 @@ export async function runCorpusTask(input: {
         const resultLimit = Math.max(settings.max_snapshot_bytes, settings.logging.max_event_bytes);
         let raw: unknown;
         try {
-          const response = await fetch(new URL(HARVEST_CORPUS_PATH, origin), {
+          const response = await fetch(new URL(PREPARE_CORPUS_UPDATE_PATH, origin), {
             method: "POST", redirect: "error", signal: requestSignal,
             headers: { "Content-Type": "application/json", ...writeTraceContext(startup.run.context) },
             body: JSON.stringify(HarvestCorpusRequestSchema.parse({ max_items: input.maxItems })),

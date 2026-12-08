@@ -1,6 +1,6 @@
 # Freshness and Identity
 
-**Last Updated**: 2026-12-07
+**Last Updated**: 2026-12-08
 
 How often the pipeline runs, what makes an article worth today's slot, what stops the same article being published twice, and how an item keeps its name across the runs of one day. This page owns the decisions the planning step makes before any model loads.
 
@@ -403,7 +403,11 @@ The pass records what it would collapse before it cuts anything, because a cut n
 
 **It compares a day against itself, and not against the days already published - deliberately, and for now.** The design called for a second comparison: embed the stories published in a trailing window, decayed by recency, and drop today's story if it repeats one, so a re-run of the same day cannot publish the same story twice. That step is deferred, because the ledger it would read cannot answer it. The published ledger carries `item_id`, `published_on` and `url_key` and no title, so even under a finite `collect.published_window_days` there is no text to embed. Embedding a trailing window of published stories needs a bounded, title-carrying published surface that does not exist, and creating one is a new retention surface this plan refused. The within-day collapse is the honest part today's committed state supports; the cross-day part waits for a surface that carries the text (Guardrail #12).
 
-**Two knobs shipped, not four.** The deferred cross-day step needs a window length and a recency half-life; both are added when that step lands, not before, because a config knob no code reads is a knob nobody can trust. `collect.dedup_similarity_min` borrowed 0.94 from the original [publication floor](../publishing/autotune-content-similarity.md#what-chose-094-measured-on-the-cosine-alone) (measured 2026-09-01, a developer machine, 3,978 items). The collection threshold stays at 0.94 when `assemble.same_story.floor_min` changes. Both score cosine over MiniLM vectors, but the text each embeds differs: the feed's headline and lead here, our published headline and summary at assemble.
+`collect.dedup_similarity_min` is independent of the
+[publication merge floor](../publishing/autotune-content-similarity.md#the-score-and-the-figure-veto).
+Collection compares MiniLM vectors of feed headlines and leads. Assembly
+compares the published headlines and summaries with its own encoder and
+recipe. A change in one cutoff does not change the other.
 
 ### Age became a hard gate on 2026-08-30, and the argument above is the thing it overturned
 

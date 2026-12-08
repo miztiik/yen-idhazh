@@ -38,6 +38,10 @@ JUST_AFTER_THE_CUT: Final = "2026-04-16T00:00:01Z"
 FETCHED: Final = "Breaking: click https://example.invalid/now"
 PLANTED: Final = "example.invalid"
 
+DATASET = "corpus/test-history"
+CHECKPOINT = f"{DATASET}/corpus-squash.meta.json"
+MANIFEST = f"{DATASET}/corpus.meta.json"
+
 
 def a_declaration(**changes: Any) -> dict[str, Any]:
     """The squash's declaration, keeping 60 days, live, with some keys changed.
@@ -105,10 +109,14 @@ class History:
         declaration = write(root / "declared" / "corpus-squash.json", json.dumps(declared))
         a_config(self.author, declaration)
         write(
-            self.author / "corpus" / "corpus-squash.meta.json",
+            self.author / "config/corpus-harvester/harvest-corpus.json",
+            json.dumps({"dataset_root": DATASET}),
+        )
+        write(
+            self.author / CHECKPOINT,
             CorpusSquashCheckpoint(version=CorpusSquashCheckpoint.schema_version()).to_json(),
         )
-        write(self.author / "corpus" / "corpus.meta.json", "{}\n")
+        write(self.author / MANIFEST, "{}\n")
         self.shas: dict[str, str] = {}
 
     def add(self, instant: str, subject: str, files: dict[str, str] | None = None) -> str:
@@ -155,7 +163,7 @@ def tree(repo: Path, commitish: str) -> str:
 
 def last_run_on_origin(history: History) -> str | None:
     meta = CorpusSquashCheckpoint.from_json(
-        history.on_origin("show", "main:corpus/corpus-squash.meta.json")
+        history.on_origin("show", f"main:{CHECKPOINT}")
     )
     return meta.last_run
 
@@ -168,7 +176,7 @@ def the_six_commits(root: Path, **changes: Any) -> History:
     built.add(AT_THE_CUT, "a change at the cut")
     built.add(JUST_AFTER_THE_CUT, "a change just after the cut")
     built.add("2026-05-01T09:00:00Z", "a recent change")
-    built.add("2026-06-01T09:00:00Z", "a harvest", {"corpus/corpus.meta.json": '{"rows": 1}\n'})
+    built.add("2026-06-01T09:00:00Z", "a harvest", {MANIFEST: '{"rows": 1}\n'})
     return built
 
 
@@ -249,7 +257,7 @@ def test_the_squash_collapses_the_commits_at_or_before_the_cut_and_keeps_every_l
         "corpus: squash history older than 60 days"
     )
     changed = history.on_origin("diff", "--name-only", harvest, recorded).split()
-    assert changed == ["corpus/corpus-squash.meta.json"]
+    assert changed == [CHECKPOINT]
     assert last_run_on_origin(history) == TODAY
 
 
@@ -463,8 +471,8 @@ def test_a_commit_that_lands_after_the_tip_was_read_is_refused_by_the_lease_and_
         "a run pushed meanwhile",
         {
             "docs/raced.md": "a run pushed meanwhile\n",
-            "corpus/corpus.meta.json": '{"rows": 2}\n',
-            "corpus/corpus-squash.meta.json": harvested.to_json(),
+            MANIFEST: '{"rows": 2}\n',
+            CHECKPOINT: harvested.to_json(),
         },
     )
     a_racer_before_every_push(checkout, racer, "git push --quiet origin HEAD:refs/heads/main")
@@ -491,13 +499,13 @@ def test_a_commit_that_lands_after_the_tip_was_read_is_refused_by_the_lease_and_
     assert replayed != raced, "the commit is replayed inside the rewritten history"
     assert history.tree(replayed) == tree(racer, raced), "a file it changed is missing"
     assert history.on_origin("diff", "--name-only", replayed, recorded).split() == [
-        "corpus/corpus-squash.meta.json"
+        CHECKPOINT
     ]
     meta = CorpusSquashCheckpoint.from_json(
-        history.on_origin("show", "main:corpus/corpus-squash.meta.json")
+        history.on_origin("show", f"main:{CHECKPOINT}")
     )
     assert meta.last_run == TODAY
-    assert history.on_origin("show", "main:corpus/corpus.meta.json") == '{"rows": 2}\n'
+    assert history.on_origin("show", f"main:{MANIFEST}") == '{"rows": 2}\n'
 
 
 def test_a_run_whose_every_push_is_refused_leaves_main_to_the_other_writer_and_stays_due(
@@ -600,14 +608,14 @@ def test_a_dry_run_says_what_it_would_collapse_and_writes_nothing(
     history.add("2026-05-01T09:00:00Z", "a recent change")
     checkout = history.publish()
     tip = git(checkout, "rev-parse", "HEAD").strip()
-    meta = (checkout / "corpus" / "corpus-squash.meta.json").read_bytes()
+    meta = (checkout / CHECKPOINT).read_bytes()
 
     assert squash(checkout) == 0
 
     assert "dry run: a squash would collapse 2 commits" in capsys.readouterr().out
     assert git(checkout, "rev-parse", "HEAD").strip() == tip
     assert git(checkout, "status", "--porcelain").strip() == ""
-    assert (checkout / "corpus" / "corpus-squash.meta.json").read_bytes() == meta
+    assert (checkout / CHECKPOINT).read_bytes() == meta
     assert history.on_origin("rev-parse", "main").strip() == tip
 
 
@@ -663,7 +671,7 @@ def test_a_run_it_cannot_record_names_where_it_broke_and_never_what_the_stamp_ho
     history.add(
         "2026-06-02T09:00:00Z",
         "a stamp the contract refuses",
-        {"corpus/corpus-squash.meta.json": json.dumps(stamp | {"unknown": FETCHED})},
+        {CHECKPOINT: json.dumps(stamp | {"unknown": FETCHED})},
     )
     checkout = history.publish()
     tip = history.on_origin("rev-parse", "main").strip()

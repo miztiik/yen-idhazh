@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-07
+**Last Updated**: 2026-12-08
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -176,12 +176,12 @@ The draw follows the learned lower threshold and the exact Assembly merge floor.
 It reads the days of `thresholds_lookback_days` before the night from `threshold-history`
 and takes `lower_threshold_after` from the newest row dated before the night. With no
 row it uses `thresholds.lower_start`. It never uses a row from the reviewed digest itself.
-The upper sampling reference is `settings.app.assemble.same_story.floor_min` on the
-preparing invocation, even when repairing an older digest. It is not the floor in that
+The upper sampling reference is the selected cluster recipe's `policy.floor_min`,
+even when repairing an older digest. It is not the floor in that
 digest's `run.json`, the learned upper threshold, or `diagnostics.cutoff`.
 
-[`thresholds_in_force.py`](../../../backend/idhazh/similarity/thresholds_in_force.py)
-names the days to read and resolves the learned starts for review. Review still takes the
+The [preparation history reader](../../../services/content-similarity-judge/src/follow-similarity-history.ts)
+uses only compatible scorer history. Review still takes the
 learned upper from `upper_threshold_after` or `thresholds.upper_start`; its fit, agreement
 at the learned upper, and `upper_threshold_before` and `upper_threshold_after` retain
 their meaning. Each pair row carries its two sampling references unrounded. Review checks
@@ -1089,7 +1089,7 @@ On the first ordinary scheduled Council attempt after a sampling change, open
 `council-selection-<anchor-date>` from the planning job. For the reviewed UTC digest,
 read `runs/<run-id>/<attempt>/<digest>/preparation/content-similarity-judge/receipt.json`
 and follow its declared CSV and `.draw-sampling.json`. Match the recorded floor to
-`assemble.same_story.floor_min` at the receipt's build revision. Check the realized
+the selected recipe's `policy.floor_min` at the receipt's build revision. Check the realized
 upper endpoints against the saved half-width and the number of CSV rows against
 the drawn slice counts. Then read that digest, run and attempt in the
 `state/raw/content-similarity-judge/threshold-history/` ledger partition or its
@@ -1124,7 +1124,7 @@ changing a setting still takes an edit that bumps its file's `version`
 | First ordinary settlement with sample readings | Read the named `threshold-history` partition while the draw and verdict artifacts are available. Match the run and attempt, count the draw and returned rows, close each drawn slice, and compare the four agreement counts at `evaluated_cutoff`. | Inspect which attempt's draw and verdict rows were filed. A mismatch does not warrant rerunning the pipeline as a merge check. |
 | First ordinary settlement with a pool histogram | Match the histogram count to the picker's `available` count, not to the draw. Until the baseline fills there are no distances. Once it fills, check the saved earlier dates, runs and histogram digests against the configured number of comparable pools. | Check the declaration and scoring stamp. Missing comparators do not warrant a production rerun or backfill. |
 | First ordinary settlement with a comparable prior fit | Check that the reference names an earlier digest and earlier Council run. Before a fit with exact keys is retained, no reference is expected. | Check the stored training settings, keys and support against the current attempt. Do not reconstruct an old fit or rerun the judge. |
-| First council run | Every drawn pair names at least one item of the night's published day | Revert the guard in `assemble.cross_source_pairs`. [What the guard gives up](autotune-content-similarity.md#design-rationale) is a story added to the day after the council read it |
+| First council run | Every drawn pair names at least one item of the night's published day | Inspect the [shared pair policy](../../../backend/idhazh/similarity/group_story_window.py); do not expand the draw to earlier-only pairs |
 | First council run | `canary_answers` on the night's `threshold-history` row holds each configured id once, and a lost runner's ids are absent. Read each answer against its expected one | A wrong answer may point at the model, runtime, prompt, grammar or label. Nothing holds or re-runs the night, so a person reads it. For a missing id when every runner reported, check the runner log for an error or deadline ([the check](#the-known-answer-pairs)) |
 | First council run | Older nights with no `pair-verdicts` row are named one a night, newest first, until the 7-night window has slid past the rest | A night that has rows and is named again is a fault in the scheduler's read ([which nights](#which-nights-the-judge-is-behind-on)) |
 | First gardener run | Three compaction tasks for this judge: `pair-verdicts`, `threshold-history` and `holdout-pairs` | A ledger missing from the list is never packed: its compaction declaration or its name in the gardener's task list is missing ([adding a ledger](../contracts/ledger-registry.md#onboarding-and-offboarding)) |
@@ -1143,7 +1143,7 @@ Each is left out on purpose. None is a gap to fill unasked.
 | --- | --- | --- |
 | Using a judge threshold to decide what publishes | The site groups stories at its [separate configured floor](autotune-content-similarity.md#the-score-and-the-figure-veto) while the judge tracks the evidence, so the two can disagree | A request naming which threshold the site follows and which mistake costs more, merging two stories or publishing a duplicate; then a plan |
 | A trend of threshold moves or known-answer results | Read the full threshold history and known-answer records in Data explorer. [Judgement](console.md#judgement-draws-the-nightly-judge-record) shows known-answer results for the selected digest. | A request naming the question a trend would answer; then a design consult |
-| Remembering judged pairs from earlier nights | A pair drawn again is judged again. In the old design's 14 nights, none of the 767 pairs that held a story of the night's own day had been judged on an earlier night | Repeats counted by `pair_key` over the first 10 nights of `pair-verdicts`. A bounded read of two nights plus a match on the meaning stamp prices it ([the reason](autotune-content-similarity.md#design-rationale)) |
+| Remembering judged pairs from earlier nights | A pair drawn again is judged again | Count repeats by `pair_key` and compatible meaning stamp over a named span of `pair-verdicts` before adding another lookup |
 | Re-measuring the seconds a pair is budgeted at (`SECONDS_A_JUDGED_PAIR`) | The [fit check](#the-known-answer-pairs) uses a fixed planning constant in `budget.py` rather than live per-model timings | Read recent `decode_seconds` from `pair-verdicts` and `task-performance` ([pipeline-cost.md](../../reference/pipeline-cost.md#what-a-work-shard-costs)) |
 | Dating the other config files | A night's rows name the judge's own two files and no other tuning | A plan that gives every config file a `version` and a bump rule ([the rule so far](../../concepts/config.md#judge-config-files-carry-a-revision-date)) |
 
@@ -1390,7 +1390,7 @@ night, so a total kept beside it would be wrong from the first night. The rows o
 `pair-verdicts` carry each pair's own chance, which is why a night's totals can be rebuilt
 from them.
 
-**The merge line is a fixed number.** Nothing here moves `assemble.same_story.floor_min`: the
+**The merge line is a recipe setting.** Nothing here moves `policy.floor_min`: the
 thresholds steer which pairs the judge reads and decide nothing about what publishes, so a
 night of the judge being wrong, down or absent changes no published day. The run's record
 names the line it grouped at.

@@ -1,6 +1,6 @@
 # Glossary
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-12-08
 
 The words this project uses for its own machinery, and where each one is defined.
 
@@ -50,7 +50,7 @@ a doc is a fine change to make; moving it into *this* page is not.
 | **known-answer pair**, **canary pair** | Two summaries whose right answer was decided before the judge saw them, put to the content-similarity judge once a run to check the judge itself. Not the planted injection example the **canary** row names | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#the-known-answer-pairs) |
 | **ledger** | A committed file under `state/` that one run writes so a later run can read a fact it found: one row shape, filed one way, at one address. **The directory is a ledger too**: `state/day-metrics/` is the day-metrics ledger, and `state/raw/item-health/` with `state/compact/item-health/` is the item-health ledger. Every ledger sits in exactly one **family**. The pipeline has no memory of its own: every run starts on a fresh machine with a fresh checkout | [../architecture/contracts/state-ledgers.md](../architecture/contracts/state-ledgers.md); which ones exist is `config/ledgers.json` and the code is `backend/idhazh/ledger/` |
 | **lower bound threshold**, **upper bound threshold** | The two scores the nightly judge's draw is built around: below the lower, pairs are fully dissimilar, and above the upper, fully similar | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#words-this-page-uses) |
-| **merge line** | The score two items have to reach to be one story on the published day: `assemble.same_story.floor_min`, a fixed number a person sets and nothing moves. Not the judge's two thresholds, which only steer which pairs it reads | [../architecture/publishing/autotune-content-similarity.md](../architecture/publishing/autotune-content-similarity.md) |
+| **merge line** | The selected cluster recipe's `policy.floor_min`, used for joins based on vector similarity. It is not either of the Judge's learned thresholds. | [Membership rule](../architecture/publishing/autotune-content-similarity.md#the-score-and-the-figure-veto) |
 | **partition** | One file holding one period of a collection that grows. The directory is the collection and the filename says the period | [partitions.md](partitions.md) |
 | **run** | One turn of the pipeline. Its UTC schedule is declared in the digest workflow | [pipeline-loop.md](pipeline-loop.md) |
 | **sampling chance** | Usable pairs over available pairs in one slice on one night. A pair's weight is one over it | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#the-sampling-chance) |

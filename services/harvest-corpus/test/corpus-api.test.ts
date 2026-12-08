@@ -7,7 +7,9 @@ import { createRootContext, deriveDigestItemId } from "@idhazh/common-contracts"
 import { createHash } from "node:crypto";
 import { CORPUS_VERSION, CorpusSealSchema, CorpusSnapshotSchema, CorpusStartupSchema } from "../src/declare-corpus-contracts";
 import { CorpusSettingsSchema } from "../src/load-corpus-settings";
-import { CORPUS_HEALTH_PATH, CORPUS_SCHEMA_PATH, createCorpusApp, HARVEST_CORPUS_PATH } from "../src/create-corpus-app";
+import {
+  CORPUS_HEALTH_PATH, CORPUS_SCHEMA_PATH, createCorpusApp, HARVEST_CORPUS_PATH, PREPARE_CORPUS_UPDATE_PATH,
+} from "../src/create-corpus-app";
 import type { CorpusDiagnostic } from "../src/create-corpus-event";
 import { runCorpusOperation } from "../src/run-corpus-operation";
 import { readCorpusSnapshot } from "../src/read-corpus-snapshot";
@@ -23,6 +25,12 @@ async function setup() {
   const root = await mkdtemp(join(tmpdir(), "corpus-api-"));
   await mkdir(join(root, "backend", "var", "baseline"), { recursive: true });
   await writeFile(join(root, "backend", "var", "baseline", "corpus.meta.json"), JSON.stringify(empty));
+  await mkdir(join(root, "config"));
+  await writeFile(join(root, "config", "sources.json"), JSON.stringify({
+    feeds: [{ id: "example", publisher_id: "publisher-a" }, { id: "another-feed", publisher_id: "publisher-a" }],
+    retired: [{ id: "former-feed", publisher_id: "publisher-b" }],
+    publishers: [{ id: "publisher-a" }, { id: "publisher-b" }],
+  }));
   const startup = CorpusStartupSchema.parse({
     group: "corpus", nonce: crypto.randomUUID(), directory: "backend/var/evidence",
     server: {
@@ -41,8 +49,8 @@ async function setup() {
   return { root, startup, app, events };
 }
 
-async function post(app: ReturnType<typeof createCorpusApp>, body: unknown = {}) {
-  return app.fetch(new Request(`http://localhost${HARVEST_CORPUS_PATH}`, {
+async function post(app: ReturnType<typeof createCorpusApp>, body: unknown = {}, path = PREPARE_CORPUS_UPDATE_PATH) {
+  return app.fetch(new Request(`http://localhost${path}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   }));
 }
@@ -52,22 +60,23 @@ function article(n: number, canonical = `https://example.org/article/${n}`) {
     version: "2026-12-05", item_id: `ai-${String(n).padStart(2, "0")}`,
     url_key: createHash("sha256").update(canonical).digest("hex"),
     source_url: canonical, canonical_url: canonical, source_id: "example", tier: 1, vertical: "ai",
-    rank_score: 0, text: `Saved article body ${n}.\nSecond paragraph.`,
-    fetched_at: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+    rank_score: 0, carried_by: 1, text: `Saved article body ${n}.\nSecond paragraph.`, word_count: 6,
+    fetched_at: "2026-12-08T01:00:00Z",
     status: "ok", extractor_version: "extractor-1", sanitizer_version: "sanitizer-1",
   };
 }
 
-test("a corrupt Article followed by good, duplicate, failed and defective siblings keeps only distinct clean bodies", async () => {
+test("the update route keeps distinct clean bodies from different configured publishers", async () => {
   const { root, startup, app: original } = await setup();
   const downloads = join(root, "backend", "var", "downloads");
   await mkdir(downloads);
   const good = { ...article(2), truncated: true, truncated_at_tokens: 10 };
-  const { vertical: _vertical, source_url: _offered, ...unknownCarrier } = article(3);
+  const { vertical: _vertical, source_url: _offered, carried_by: _carried, ...unknownCarrier } = article(3);
   const other = {
     ...unknownCarrier,
     item_id: deriveDigestItemId(unknownCarrier.url_key),
     version: "2026-12-08",
+    source_id: "former-feed",
     section_id: null,
     tags: ["chips"],
   };
@@ -77,6 +86,7 @@ test("a corrupt Article followed by good, duplicate, failed and defective siblin
     { ...article(5), status: "fetch_failed", text: null, failure_detail: "Recorded fetch failure" },
     { ...article(6), status: "extract_failed", text: null, failure_detail: "Recorded extract failure" },
     { ...article(7), failure_code: "too_short" },
+    { ...article(8), source_id: "another-feed", fetched_at: "2026-12-08T01:01:00Z" },
   ]) await writeFile(join(downloads, `${input.item_id}.article.json`), JSON.stringify(input));
   await writeFile(join(downloads, "inputs.json"), "{this plan must not be opened");
   await writeFile(join(downloads, "ai-02.summary.json"), "{must not be opened");
@@ -92,7 +102,7 @@ test("a corrupt Article followed by good, duplicate, failed and defective siblin
     const seal = CorpusSealSchema.parse(await response.json());
     expect(seal.observation).toMatchObject({
       status: "prepared", rows_before: 0, rows_after: 2, new_rows: 2, evicted_rows: 0,
-      observed_items: 7, eligible_articles: 2, invalid_items: 1, fetch_failed_items: 1,
+      observed_items: 8, eligible_articles: 3, invalid_items: 1, fetch_failed_items: 1,
       extract_failed_items: 1, quality_rejected_items: 1, truncated_candidates: 1,
     });
     const result = await readCorpusSnapshot(join(root, "backend", "var", "output", "corpus"), settings, new AbortController().signal);
@@ -104,6 +114,28 @@ test("a corrupt Article followed by good, duplicate, failed and defective siblin
     expect(JSON.stringify(seal)).not.toContain("example.org");
     expect(JSON.stringify(events)).not.toContain("Saved article body");
     expect(JSON.parse(await readFile(join(root, "backend", "var", "baseline", "corpus.meta.json"), "utf8"))).toEqual(empty);
+  } finally { await app.close(); await original.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test("clean articles without a known publisher or usable length do not prepare a change", async () => {
+  const { root, startup, app: original } = await setup();
+  const downloads = join(root, "backend", "var", "downloads");
+  await mkdir(downloads);
+  for (const input of [{ ...article(1), source_id: "unknown-feed" }, { ...article(2), word_count: 0 }]) {
+    await writeFile(join(downloads, `${input.item_id}.article.json`), JSON.stringify(input));
+  }
+  const app = createCorpusApp({
+    root, startup: { ...startup, harvest: { ...startup.harvest, input_root: "backend/var/downloads" } },
+    settings, writeEvent: () => undefined,
+  });
+  try {
+    const response = await post(app);
+    expect(response.status).toBe(200);
+    const seal = CorpusSealSchema.parse(await response.json());
+    expect(seal.observation).toMatchObject({
+      status: "unchanged", eligible_articles: 2, new_rows: 0, evicted_rows: 0, rotation_month: null,
+    });
+    expect(seal.update).toBeNull();
   } finally { await app.close(); await original.close(); await rm(root, { recursive: true, force: true }); }
 });
 
@@ -182,12 +214,15 @@ test("individual byte excess skips a sibling, while aggregate byte excess refuse
     }
 });
 
-test("strict requests, exact paths and methods cannot select inputs, and a listener admits one work request", async () => {
+test("both update paths share strict inputs and one work admission", async () => {
   const { root, app, events } = await setup();
   try {
-    expect((await app.fetch(new Request(`http://localhost${HARVEST_CORPUS_PATH}`))).status).toBe(405);
-    expect((await app.fetch(new Request(`http://localhost${HARVEST_CORPUS_PATH}/`))).status).toBe(404);
+    for (const path of [PREPARE_CORPUS_UPDATE_PATH, HARVEST_CORPUS_PATH]) {
+      expect((await app.fetch(new Request(`http://localhost${path}`))).status).toBe(405);
+      expect((await app.fetch(new Request(`http://localhost${path}/`))).status).toBe(404);
+    }
     expect((await post(app, { input_root: "other" })).status).toBe(400);
+    expect((await post(app, { selection: { max_per_publisher: 7 } }, HARVEST_CORPUS_PATH)).status).toBe(400);
     expect((await post(app, { max_items: 0 })).status).toBe(400);
     expect((await post(app, { max_items: 1.5 })).status).toBe(400);
     const response = await post(app);
@@ -199,7 +234,7 @@ test("strict requests, exact paths and methods cannot select inputs, and a liste
     expect(seal.update).toBeNull();
     expect(JSON.parse(await readFile(join(root, "backend", "var", "output", "seal.json"), "utf8"))).toEqual(seal);
     expect(events.at(-1)?.data).toEqual(seal.observation);
-    expect((await post(app)).status).toBe(409);
+    expect((await post(app, {}, HARVEST_CORPUS_PATH)).status).toBe(409);
     expect(JSON.parse(await readFile(join(root, "backend", "var", "baseline", "corpus.meta.json"), "utf8"))).toEqual(empty);
   } finally { await app.close(); await rm(root, { recursive: true, force: true }); }
 });

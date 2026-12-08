@@ -3,8 +3,8 @@
 `backend/utilities/corpus_squash_due.py` is the gate in front of the one job that
 force-pushes `main`. It runs on a shallow checkout before any install, and its
 `due` line decides whether that job takes a full clone and rewrites history.
-Each case runs it the way the job does - a fresh interpreter, the checkout's two
-files, stdout read as step outputs - against a checkout built in a temporary
+Each case runs it the way the job does - a fresh interpreter, committed-layout
+inputs, stdout read as step outputs - against a checkout built in a temporary
 folder.
 
 **The last case is the one that protects the force push.** A stamp the check
@@ -36,6 +36,7 @@ LONG_AGO = "2000-01-01"
 
 #: Far enough ahead that no cadence has passed it on any day this suite runs.
 FAR_AHEAD = "2999-12-31"
+DATASET = "corpus/test-history"
 
 
 def a_declaration(**changes: Any) -> dict[str, Any]:
@@ -52,15 +53,18 @@ def a_declaration(**changes: Any) -> dict[str, Any]:
 
 
 def a_checkout(tmp_path: Path, meta: str | None, **declared: Any) -> Path:
-    """The two files the job's shallow checkout gives the check, and nothing else."""
+    """Only the named inputs the job's shallow checkout gives the check."""
     config = tmp_path / "config" / "gardener"
     config.mkdir(parents=True)
     (config / "corpus-squash.json").write_text(
         json.dumps(a_declaration(**declared)), encoding="ascii"
     )
+    settings = tmp_path / "config/corpus-harvester/harvest-corpus.json"
+    settings.parent.mkdir()
+    settings.write_text(json.dumps({"dataset_root": DATASET}), encoding="ascii")
     if meta is not None:
-        corpus = tmp_path / "corpus"
-        corpus.mkdir()
+        corpus = tmp_path / DATASET
+        corpus.mkdir(parents=True)
         (corpus / "corpus-squash.meta.json").write_text(meta, encoding="ascii")
     return tmp_path
 
@@ -70,7 +74,7 @@ def ask(checkout: Path, *, force: bool = False) -> subprocess.CompletedProcess[s
     if force:
         env["FORCE"] = "true"
     return subprocess.run(
-        [sys.executable, str(SQUASH_DUE_MODULE)],
+        [sys.executable, "-I", "-S", str(SQUASH_DUE_MODULE)],
         cwd=checkout,
         env=env,
         capture_output=True,
@@ -89,9 +93,18 @@ def meta(**fields: Any) -> str:
     return json.dumps({"version": "2026-12-06", **fields})
 
 
-def test_no_file_has_never_run_and_is_due(tmp_path: Path) -> None:
-    outputs = answered(ask(a_checkout(tmp_path, None)))
-    assert (outputs["due"], outputs["last_run"]) == ("true", "never")
+@pytest.mark.parametrize("force", [False, True], ids=["scheduled", "forced"])
+def test_missing_configured_checkpoint_refuses_even_with_an_old_checkpoint(
+    tmp_path: Path, force: bool,
+) -> None:
+    checkout = a_checkout(tmp_path, None)
+    legacy = checkout / "corpus/corpus-squash.meta.json"
+    legacy.parent.mkdir()
+    legacy.write_text(meta(last_run=LONG_AGO), encoding="ascii")
+    done = ask(checkout, force=force)
+    assert done.returncode != 0
+    assert "due=" not in done.stdout
+    assert "checkpoint is missing" in done.stderr
 
 
 @pytest.mark.parametrize(("last", "due"), [(LONG_AGO, "true"), (FAR_AHEAD, "false")])
@@ -157,7 +170,9 @@ def test_a_squash_that_is_not_active_is_never_due(
 
 
 def test_the_window_it_keeps_is_the_declarations_and_counted_from_today(tmp_path: Path) -> None:
-    outputs = answered(ask(a_checkout(tmp_path, None, window={"unit": "days", "value": 45})))
+    outputs = answered(
+        ask(a_checkout(tmp_path, meta(last_run=None), window={"unit": "days", "value": 45}))
+    )
     assert outputs["keep_days"] == "45"
     today, boundary = date.fromisoformat(outputs["today"]), date.fromisoformat(outputs["boundary"])
     assert (today - boundary).days == 45
