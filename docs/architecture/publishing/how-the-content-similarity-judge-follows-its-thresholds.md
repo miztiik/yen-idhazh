@@ -96,17 +96,11 @@ The nightly workflow runs preparation, judging and settlement through the
 
 - **Pick** ([prepare-similarity.ts](../../../services/content-similarity-judge/src/prepare-similarity.ts))
   reads the published day and the dates reached by the recipe window, ending at
-  the last second of the reviewed UTC day. The job starts the native encoder
-  only when preparation finds a published day. Bun supplies its private binding
-  to the owned [cluster API](../cluster-stories.md) for the selected dates and
-  calls its existing leased draw route directly, without a Python draw bridge.
-  The caller verifies the health identity, bounds each HTTP response and stops
-  the cluster before the encoder. The cluster API
-  encodes headline and summary and returns sampled placements, the histogram and
-  slice evidence, not stored vectors or the whole pair pool. Bun hashes the
-  canonical addresses, deals the selected pairs to shards and writes the usual
-  draw CSV and exact sampling declaration. The declaration names a prior
-  settlement only if its gap changed allocation.
+  the last second of the reviewed UTC day. If the published day exists,
+  preparation calls the [owned Bun draw route](../cluster-stories.md#one-policy-two-callers).
+  It hashes the sampled canonical addresses, deals the selected pairs to
+  shards and writes the draw CSV and exact sampling declaration. The
+  declaration names a prior settlement only if its gap changed allocation.
 - **Judge** ([score-prepared-pairs.ts](../../../services/content-similarity-judge/src/score-prepared-pairs.ts))
   runs on each shard. It judges the known-answer pairs its shard was dealt, reads the rows
   its shard owns, writes the verdict file as it goes, and ships a reading of its own
@@ -628,8 +622,10 @@ shows. They would also hand the few pairs from the lightly sampled ends the loud
 in a fit about the scores beside a threshold. Weights are used only for the totals of the
 two lightly sampled ends below.
 
-The fit is Newton's method with the step halved until the surface does not fall: two
-parameters, a concave surface, at most 50 steps, in pure Python with no added dependency.
+Settlement fits the curve in
+[fit-threshold-curve.ts](../../../services/content-similarity-judge/src/fit-threshold-curve.ts)
+without an added dependency. Newton's method halves a step until the fit no
+longer worsens, with two parameters and at most 50 steps on a concave surface.
 A window whose answers are all alike has no maximum, because the curve keeps sliding
 away, and a steepness that is not above zero says nothing about where a share is crossed.
 Both are reported as no curve, and the threshold is held as `fit_failed` with its curve,

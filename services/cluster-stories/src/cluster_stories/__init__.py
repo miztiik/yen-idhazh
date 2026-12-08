@@ -1,1 +1,1 @@
-"""Serve event membership without accepting or publishing its proposed state."""
+"""Use owned event membership in Digest and Recovery without publishing it directly."""

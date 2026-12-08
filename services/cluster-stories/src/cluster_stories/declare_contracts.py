@@ -1,19 +1,16 @@
-"""Which bounded native payloads describe event membership and the nightly draw?"""
+"""Which native payloads must the Digest cluster client validate?"""
 
 import re
 from datetime import date, datetime, timedelta
 from typing import Final, Literal, Self
 
-from idhazh.contracts.base import ItemId, RunId, Slug, Timestamp, Url
+from idhazh.contracts.base import ItemId, Slug, Timestamp, Url
 from idhazh.contracts.eval_row import ConfidenceBand
 from idhazh.contracts.item_health import TimeSource
 from idhazh.contracts.knobs.content_similarity_judge import DrawConfig
 from idhazh.contracts.knobs.placement import SameStoryConfig
 from idhazh.contracts.story_cluster_identity import CandidateClusterIds, ResolveClusterIdsRequest
-from idhazh.contracts.story_similarity_diagnostics import ScorePoolHistogram
-from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDrawSampling, DrawSlice
 from local_api_host.contracts import HostSettings
-from local_api_host.propagate_trace_context import OperationMetadata
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from cluster_stories.declare_encoder_client_contracts import (
@@ -25,7 +22,6 @@ from cluster_stories.declare_encoder_client_contracts import (
 # These exact routes identify the wire family, independently of a recipe or release.
 API_PREFIX: Final = "/api/2026-12-06"
 CLUSTER_PATH: Final = f"{API_PREFIX}/cluster-stories"
-DRAW_PATH: Final = f"{API_PREFIX}/draw-story-pairs"
 HEALTH_PATH: Final = f"{API_PREFIX}/get-cluster-stories-health"
 SCHEMA_PATH: Final = f"{API_PREFIX}/get-cluster-stories-schema"
 SCHEMA_VERSION: Final = "2026-12-06"
@@ -205,43 +201,6 @@ class ClusterStoriesResult(Contract):
     skips: tuple[Skip, ...]
 
 
-class Gap(Contract):
-    interval: DrawSlice
-    reference: float = Field(ge=-1, le=1, allow_inf_nan=False)
-
-
-class DrawStoryPairsRequest(ArticleWindow):
-    lower_threshold: float = Field(ge=0, le=1, allow_inf_nan=False)
-    run_id: RunId
-    attempt: int = Field(ge=1)
-    gaps: tuple[Gap, ...] = Field(max_length=2)
-
-
-class Pair(Contract):
-    left: str
-    right: str
-    cosine: float = Field(ge=-1, le=1, allow_inf_nan=False)
-    headline: bool
-    score: float = Field(ge=-1, le=1, allow_inf_nan=False)
-    bucket: str
-    slice_low: float
-    slice_high: float
-    slice_pairs_available: int = Field(ge=0)
-    slice_pairs_judged: int = Field(ge=0)
-    slice_rank: int = Field(ge=0)
-    deal_index: int = Field(ge=0)
-
-
-class DrawStoryPairsResult(Contract):
-    version: Literal["2026-12-06"] = SCHEMA_VERSION
-    recipe: RecipeIdentity
-    pairs: tuple[Pair, ...]
-    histogram: ScorePoolHistogram
-    sampling: ContentSimilarityDrawSampling
-    feedback_outcomes: tuple[str, ...]
-    skips: tuple[Skip, ...]
-
-
 ErrorCode = Literal[
     "HOST_FORBIDDEN",
     "ORIGIN_FORBIDDEN",
@@ -270,22 +229,3 @@ class Health(Contract):
     status: Literal["ready", "failed"]
     pid: int = Field(gt=0)
     recipe: RecipeIdentity
-
-
-class EventData(Contract):
-    phase: Literal["started", "ready", "stopped", "failed", "completed", "refused"]
-    code: ErrorCode | Literal["STARTUP_FAILED", "SHUTDOWN_FAILED"] | None = None
-    articles: int | None = Field(default=None, ge=0)
-    skips: int | None = Field(default=None, ge=0)
-    elapsed_ms: float | None = Field(default=None, ge=0, allow_inf_nan=False)
-
-
-class ClusterEvent(Contract):
-    specversion: Literal["1.0"] = "1.0"
-    id: str
-    source: Literal["/services/cluster-stories"] = "/services/cluster-stories"
-    type: Literal["cluster-stories.lifecycle", "cluster-stories.request"]
-    time: str
-    datacontenttype: Literal["application/json"] = "application/json"
-    operation: OperationMetadata
-    data: EventData

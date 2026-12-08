@@ -3,9 +3,8 @@
 **Last Updated**: 2026-12-08
 
 How does a job compute event groups without giving the model ownership of
-published state? One Bun listener runs the guarded centroid policy and
-the canonical nightly draw. It proposes
-state; Assembly alone may accept it.
+published state? One Bun listener serves both guarded membership and the
+canonical nightly draw. It proposes state; Assembly alone may accept it.
 
 ## Execution boundary
 
@@ -28,12 +27,12 @@ disable redirects and cache nothing. Typed CloudEvents carry only counts,
 timings, refusal codes and trace relationships, never text, vectors, input
 identities or leases. Encoder requests inherit the cluster operation's trace.
 
-Council's Bun caller uses the native encoder task callback and calls the
-draw route directly. Scheduled Digest assembly, publish and Recovery use the
-same native listener through the Python HTTP client. The cluster's stdin only
-signals parent lifetime. Article text crosses only in a validated request
-body, not in arguments, URLs or logs. A failed operation or forced cleanup
-stays an error. Assembly remains the sole publisher.
+Council calls the draw route from its native encoder task. Digest assembly,
+publication and Recovery use the membership route through the Python HTTP
+client, which validates the candidate before Assembly can accept it. The
+cluster's stdin only signals parent lifetime. Article text crosses only in a
+validated request body, not in arguments, URLs or logs. A failed operation or
+forced cleanup stays an error.
 
 Requests contain a finite article window and one trusted UTC cutoff.
 The window preserves the original item IDs and keeps the newest placement
@@ -50,6 +49,7 @@ another model. The service returns no vectors.
 
 `services/cluster-stories/src/score-story-window.ts` supplies both routes
 with the same admitted window, pair vetoes and float-vector cosine.
+Headline matching uses pinned Unicode 15.0 rules regardless of the runner.
 The membership operation adds the guarded centroid policy.
 The small stored vectors still serve browser search, not published grouping.
 Pair cosines are bounded at the mathematical endpoints before the draw,
@@ -91,11 +91,10 @@ UUID. The [`story-clusters` ledger](contracts/ledger-registry.md#cluster-observa
 holds the active slice and same-day lifecycle together.
 There is no service state file, publication writer or accepted-state cache.
 
-The bounded parity gate compares both native responses with the Python
-reference using the same pinned encoder. It checks membership, candidate
-state, sampled pairs and the generated Council files. The normalized recipe
-hash is unchanged so threshold history and drift still refer to the same
-scorer. This gate does not assert better event matches.
+The [owned-listener checks](../how-to/run-the-gates.md#native-text-encoder)
+exercise both routes with the pinned encoder. They check the Python client's
+membership and publication handoff against a disposable origin, and Council's
+draw and generated files separately.
 
 ## Retry cost and vector reuse
 

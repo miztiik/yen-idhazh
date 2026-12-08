@@ -77,7 +77,7 @@ test("counts each eligible pair of addresses once, preferring today's copy and t
   expect(result.sampling.feedback_source).toBeNull();
 });
 
-test("cuts a capped slice by Python's draw hash and interleaves slice ranks without changing deal indices", () => {
+test("keeps the historical draw order and deal indices even when placements arrive reversed", () => {
   const { request, represented } = windowWith([
     [placement("01", "hub", "A"), [1, 0]],
     [placement("02", "negative", "B"), [-1, 0]],
@@ -93,6 +93,9 @@ test("cuts a capped slice by Python's draw hash and interleaves slice ranks with
     ["article-02", "fully_dissimilar", 2, 2, 1, 1],
   ]);
   expect(result.histogram.counts).toEqual([1, 0, 1, 2]);
+  const reversed = [...represented.articles].reverse();
+  expect(drawStoryPairs({ ...request, articles: reversed }, { ...represented, articles: reversed },
+    recipe, identity, Infinity)).toEqual(result);
 });
 
 test("refuses an expired draw or an overlapping sampling band through the correct error", () => {

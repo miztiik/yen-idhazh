@@ -5,15 +5,15 @@ build-backend = "hatchling.build"
 [project]
 name = "cluster-stories"
 version = "2026.12.6"
-description = "Job-local guarded event membership and candidate state without publication."
+description = "Digest and Recovery client for job-local guarded event membership."
 requires-python = ">=3.12,<3.13"
-dependencies = ["httpx>=0.28,<1", "idhazh", "local-api-host", "psutil>=7,<8", "pydantic>=2.12,<3"]
+dependencies = ["httpx>=0.28,<1", "idhazh", "local-api-host", "pydantic>=2.12,<3"]
 
 [dependency-groups]
-dev = ["pytest>=8.3,<10", "pytest-socket>=0.7,<1", "ruff>=0.9,<1", "mypy>=1.14,<2"]
+dev = ["psutil>=7,<8", "pytest>=8.3,<10", "pytest-socket>=0.7,<1", "ruff>=0.9,<1", "mypy>=1.14,<2"]
 
 [tool.uv]
-# The shared membership code does not execute the backend's scheduled embedder.
+# The Digest client uses the owned encoder, not the backend's scheduled embedder.
 exclude-dependencies = ["onnxruntime", "tokenizers"]
 
 [tool.uv.sources]
