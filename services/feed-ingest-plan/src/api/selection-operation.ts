@@ -1,6 +1,6 @@
 /** Select from one complete current server batch without writing feed health as a side effect. */
 import { createRootContext, ParsedFeedBatchSchema, SelectedFeedBatchSchema, StageReferenceRequestSchema } from "@idhazh/common-contracts";
-import type { PlanApiTiming } from "@idhazh/common-contracts";
+import type { DigestExtraction, PlanApiTiming } from "@idhazh/common-contracts";
 import type { PlanInputs } from "../load-plan-inputs";
 import type { PlanRuntime } from "../run-feed-plan";
 import {
@@ -91,12 +91,16 @@ export async function executeSelection(raw: unknown, inputs: PlanInputs, runtime
       recordHealthTiming?.(timing);
       await appendDocumentTiming(inputs, context.run_id, timing);
     }
-    const result = await selectArticles(parsed, inputs, selectionStartedAt, health, context, original.baseline);
+    const extractions = keepOriginal && collection?.parsedArticles !== undefined
+      ? new Map<string, DigestExtraction>() : undefined;
+    const result = await selectArticles(parsed, inputs, selectionStartedAt, health, context, original.baseline,
+      extractions === undefined ? undefined : (key, evidence) => { extractions.set(key, evidence); });
     const batch = store.write("selected", SelectedFeedBatchSchema, {
       ...operationMetadata(context), config_sha256: parsed.config_sha256,
       context: stageContext(context), selection_started_at_utc: selectionStartedAt, evaluated_at: parsed.context.now, ...result,
     });
     store.ownership(batch).scope = keepOriginal ? claim.scope : "standalone";
+    if (extractions !== undefined && collection !== undefined) collection.selectedExtractions = extractions;
     await rememberCompletedSelection(inputs, batch);
     await appendDocumentTiming(inputs, batch.context.run_id, { operation: "select", duration_ms: Math.round(performance.now() - started), status: "completed" });
     return { batch, health_summary_duration_ms: healthDuration };

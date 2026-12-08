@@ -135,6 +135,11 @@ class EvalRow(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-08",
+            change="Allow an unknown source vertical for selected digest work.",
+            why="Source identity does not assign a content section; historical values still read.",
+        ),
+        ChangelogEntry(
             version="2026-11-15",
             change="Retire heuristic cells; new bands use faithfulness alone.",
             why="Discard old cells without changing recorded bands or scorer identities.",
@@ -150,11 +155,6 @@ class EvalRow(Contract):
             why="Two columns did not signal what they named, and two that do replace them.",
         ),
         ChangelogEntry(
-            version="2026-09-13T22:00",
-            change="pipeline_fingerprint stays on this one shape after leaving the other nine.",
-            why="The console still reads its column on every day that recorded no input manifest.",
-        ),
-        ChangelogEntry(
             version="2026-08-21",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
@@ -167,7 +167,7 @@ class EvalRow(Contract):
     url_key: UrlKey
     source_url: Url
     title: UntrustedLine
-    vertical: Slug
+    vertical: Slug | None
     model_id: Slug
     summary_attempt: int = Field(
         ge=1,

@@ -3,7 +3,9 @@ import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { ParsedArticleSchema, PLANNER_API_PREFIX, readSelectedArticlesArtifact } from "@idhazh/common-contracts";
+import { createHash } from "node:crypto";
+import { deriveDigestItemId, DigestSelectedArticlesArtifactSchema, ParsedArticleSchema, PLANNER_API_PREFIX, readSelectedArticlesArtifact } from "@idhazh/common-contracts";
+import { exportDigestInput } from "../scripts/export-digest-input";
 import { requestPlannerHttp } from "../scripts/feed-ingest-plan-http-client";
 import { verifyArticleTextArtifactPaths } from "../scripts/feed-ingest-plan-verification";
 import { readWorkflowRequest } from "../scripts/feed-ingest-plan-workflow-inputs";
@@ -97,6 +99,54 @@ test("only an enabled empty plan publishes an empty JSONL file", async () => {
         expect(await file.exists()).toBe(false);
       }
     }
+  } finally { await listener.close(); await f.close(); }
+});
+
+test("digest selection seals the surviving extraction, not the first offered slot", async () => {
+  const f = await recordedPlan();
+  const feed = f.inputs.harvest.sources[0]!;
+  const bad = "https://news.example/empty-body";
+  const good = "https://news.example/story/?edition=other";
+  const listener = createPlanTestServer(f.inputs, f.runtime);
+  try {
+    f.transport.recordings.responses[feed.url] = [{ status: 200, body: `
+    <rss version="2.0"><channel><title>Fixture</title>
+      <item><title>No usable extraction</title><link>${bad}</link></item>
+      <item><title>Science story</title><link>${good}</link></item>
+    </channel></rss>` }];
+    const result = await requestPlannerHttp(listener.origin + PLANNER_API_PREFIX, f.inputs,
+      { article_limit: 1, persist_article_text: true }, f.directory);
+    expect(result.summary.status).toBe("completed");
+    const member = join(f.directory, result.outputs.selected_articles_artifact!);
+    const bytes = await Bun.file(member).bytes();
+    const selection = DigestSelectedArticlesArtifactSchema.parse(JSON.parse(new TextDecoder().decode(bytes)));
+    expect(f.transport.requests.map(request => request.url.href)).toEqual(expect.arrayContaining([bad, good]));
+    expect(selection.articles.map(row => row.canonical_url)).toEqual([good]);
+    const [chosen] = selection.articles;
+    expect(chosen!.article_text).toBeTruthy();
+    expect(chosen!.fetched_at).toBe(f.runtime.observation_clock!().toISOString().replace(".000", ""));
+    const request = { operation: "work", member, max_items: 1,
+      max_body_bytes: f.inputs.harvest.extraction.max_body_bytes,
+      run_id: selection.run_id, date: selection.date, producer_sha: f.runtime.git_sha,
+      attempt: selection.attempt, shard: 0, shards: 1,
+      artifact_sha256: createHash("sha256").update(bytes).digest("hex"),
+    };
+    const exported = await exportDigestInput(request);
+    expect(exported).toMatchObject({
+      articles: [{ item_id: deriveDigestItemId(chosen!.url_key), article_text: chosen!.article_text }],
+    });
+    for (const change of [
+      { attempt: request.attempt + 1 }, { shard: request.shards },
+      { artifact_sha256: "0".repeat(64) }, { producer_sha: "b".repeat(40) },
+    ]) {
+      await expect(exportDigestInput({ ...request, ...change })).rejects.toBeInstanceOf(Error);
+    }
+    const { articles: _missing, ...incomplete } = selection;
+    const partial = JSON.stringify(incomplete);
+    await Bun.write(member, partial);
+    await expect(exportDigestInput({
+      ...request, artifact_sha256: createHash("sha256").update(partial).digest("hex"),
+    })).rejects.toBeInstanceOf(Error);
   } finally { await listener.close(); await f.close(); }
 });
 

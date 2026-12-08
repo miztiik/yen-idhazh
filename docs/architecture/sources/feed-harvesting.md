@@ -87,6 +87,20 @@ query is data, not another target; only an actual HTTP redirect can supply
 another destination. The source fetcher checks each such hop before dispatch.
 Unsafe targets remain typed fetch refusals, not media exclusions.
 
+### The private digest input
+
+The completed text export still writes `selected-articles.json` in the same
+archive. Its newer private version records the producer revision, effective
+config digest, and each winning occurrence's fetch instant and extractor and
+sanitizer fingerprints. The older artifact remains readable. Committed
+metadata, downloading, screening and ranking do not change.
+
+The digest invocation uses the planner's existing article-limit request,
+bounded by `config/idhazh.json` and any smaller dispatch limit. This bounds
+selected work, not prefetch. A failed extraction never uses a selection slot.
+`parsed-articles.jsonl` remains diagnostic: the worker reads the exact selected
+text, not the first successful extraction for that URL.
+
 ## Request and extraction controls
 
 `harvest.fetch_timeout_ms` remains 6000 ms per HTTP attempt in the committed

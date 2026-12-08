@@ -54,7 +54,7 @@ class Published:
     """What one publication step did: the route it took, and the view it folded."""
 
     dispatched: tuple[str, ...]
-    sources: SourceHealthView
+    sources: SourceHealthView | None
 
 
 def publish_all(
@@ -72,6 +72,7 @@ def publish_all(
     compaction_lag_days: int = 0,
     rows_uncompacted: int = 0,
     covers_through: str | None = None,
+    include_source_health: bool = True,
 ) -> Published:
     """Dispatch every projection `PROJECTIONS` names, once each, in that order.
 
@@ -124,7 +125,7 @@ def publish_all(
             console=settings.appearance.console,
             run=settings.app.run,
             collect=settings.app.collect,
-            sources=folded[0].sources,
+            sources=folded[0].sources if folded else (),
             compaction_lag_days=compaction_lag_days,
             rows_uncompacted=rows_uncompacted,
             covers_through=covers_through,
@@ -133,7 +134,9 @@ def publish_all(
 
     dispatched: list[str] = []
     for projection in PROJECTIONS:
+        if projection.name == "source-health" and not include_source_health:
+            continue
         writers[projection.name]()
         dispatched.append(projection.name)
     publication.record_month(series.console_root(digest_root), month)
-    return Published(dispatched=tuple(dispatched), sources=folded[0])
+    return Published(dispatched=tuple(dispatched), sources=folded[0] if folded else None)

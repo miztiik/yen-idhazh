@@ -110,6 +110,11 @@ def select_plan(
         plan = stored[0]
         if plan.run_id != identity.run_id or plan.date != envelope.covers or plan.shards is None:
             raise RecoveryRefusalError(RefusalReason.PLAN_RUN_DATE_OR_SHARDS_MISMATCH, (name,))
+        if plan.selected_input is not None and (
+            plan.selected_input.attempt != identity.attempt
+            or plan.selected_input.producer_sha != identity.git_sha
+        ):
+            raise RecoveryRefusalError(RefusalReason.PLAN_WRITER_MISMATCH, (name,))
         found.append((plan, name))
     if len(found) != 1:
         raise RecoveryRefusalError(RefusalReason.NO_ONE_SOURCE_ATTEMPT_PLAN)

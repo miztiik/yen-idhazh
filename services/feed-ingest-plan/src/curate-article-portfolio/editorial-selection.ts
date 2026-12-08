@@ -1,6 +1,6 @@
 /** Prepare cached numerical scores and project the sole selector's chosen identities. */
-import { NumericalSelectionInputSchema, SelectedArticleContentSchema } from "@idhazh/common-contracts";
-import type { ParsedFeedBatch, ScreenedCandidate } from "@idhazh/common-contracts";
+import { DigestExtractionSchema, NumericalSelectionInputSchema, SelectedArticleContentSchema } from "@idhazh/common-contracts";
+import type { DigestExtraction, ParsedFeedBatch, ScreenedCandidate } from "@idhazh/common-contracts";
 import type { PlanInputs } from "../load-plan-inputs";
 import type { SourceHistoryEvidence } from "../read-ledger-history/read-feed-history";
 import type { RunContext } from "../resolve-run-context";
@@ -12,6 +12,7 @@ export function curateArticles(input: {
   articles: readonly ScreenedCandidate[]; batch: ParsedFeedBatch; inputs: PlanInputs;
   health: ReadonlyMap<string, SourceHistoryEvidence>;
   selectionStartedAt: string; context?: RunContext;
+  captureExtraction?: (urlKey: string, extraction: DigestExtraction) => void;
 }) {
   const context = input.context ?? input.batch.context;
   const policy = input.inputs.harvest.config.curate_articles;
@@ -40,7 +41,7 @@ export function curateArticles(input: {
   const articles = selected.chosen.map((choice, index) => {
     const { article, authority, recency, passAdjustment, substance } = prepared.get(choice.record.candidate_id)!;
     const { candidate, freshness } = article;
-    return SelectedArticleContentSchema.parse({
+    const row = SelectedArticleContentSchema.parse({
       run_id: context.run_id, attempt: context.writer.attempt, date: context.date,
       url_key: candidate.url_key, feed_id: candidate.feed_id, publisher_id: candidate.source.publisher_id,
       canonical_url: candidate.canonical_url, title: candidate.title, categories: candidate.categories,
@@ -65,6 +66,14 @@ export function curateArticles(input: {
         ],
       },
     });
+    const quality = input.batch.observations[candidate.candidate_id]?.diagnostics?.quality;
+    if (input.captureExtraction !== undefined && quality != null && !quality.rejected) {
+      input.captureExtraction(row.url_key, DigestExtractionSchema.parse({
+        occurrence_id: candidate.candidate_id, fetched_at: candidate.fetched_at,
+        extractor_version: quality.extractor_version, sanitizer_version: quality.sanitizer_version,
+      }));
+    }
+    return row;
   });
   const losses = selected.losses.map(loss => ({
     article: prepared.get(loss.record.candidate_id)!.article,

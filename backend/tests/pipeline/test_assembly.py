@@ -2,17 +2,24 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from pytest import MonkeyPatch
-from support.paths import CONFIG_DIR, read_text
+from support.paths import CONFIG_DIR, REPO_ROOT, read_text
+from support.server import RecordedEndpoint
 
-from idhazh import assemble, cli, config
-from idhazh.contracts.base import derive_output_digest
+from idhazh import assemble, cli, completed_writes, config
+from idhazh.contracts.article import Article
+from idhazh.contracts.base import ServerJob, derive_output_digest
 from idhazh.contracts.digest_day import DigestDay, DigestRunRef
 from idhazh.contracts.digest_run_fragment import DigestRunFragment
 from idhazh.contracts.eval_row import BandReason, ConfidenceBand, EvalRow
+from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.item_health import FailureCode
 from idhazh.contracts.run_manifest import RunManifest
 from idhazh.contracts.run_plan import RunPlan
@@ -20,19 +27,145 @@ from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.evals import metrics
 from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
-from idhazh.stages.work import stage_work
+from idhazh.stages.work import read_prepared_selection, stage_work
+from utilities import replay_article_calls
+from utilities.digest_recovery_inputs import select_plan
 
 from ._builders import (
     SilentCompletionEndpoint,
     a_server_that_refuses_every_completion,
     article,
     captured_article_fetch,
+    declining_wind_replies,
     isolate_ledgers,
     plan,
     row,
     summary,
     with_an_analysis_service,
 )
+
+_PRODUCE_MEMBER = """
+import { recordedPlan } from './services/feed-ingest-plan/test/plan-recordings.ts';
+import { source } from './services/feed-ingest-plan/test/harvest-recordings.ts';
+import { createPlanTestServer } from './services/feed-ingest-plan/test/plan-test-server.ts';
+import { requestPlannerHttp } from './services/feed-ingest-plan/scripts/feed-ingest-plan-http-client.ts';
+import { PLANNER_API_PREFIX } from './packages/common-contracts/src/index.ts';
+import { join } from 'node:path';
+const { member, empty, feed_id } = await Bun.stdin.json();
+const f = await recordedPlan([source({ id: feed_id, ...(empty ? {url: "https://news.example/empty.xml"} : {}) })]);
+const listener = createPlanTestServer(f.inputs, f.runtime);
+try {
+  const result = await requestPlannerHttp(listener.origin + PLANNER_API_PREFIX, f.inputs,
+    { article_limit: 1, persist_article_text: true }, f.directory);
+  if (result.http_status !== 200 || !result.summary.planning_complete) process.exitCode = 1;
+  else await Bun.write(member, Bun.file(join(f.directory, result.outputs.selected_articles_artifact)));
+} finally { await listener.close(); await f.close(); }
+"""
+
+
+@pytest.mark.parametrize("empty", [False, True])
+def test_verified_selection_reaches_native_work_and_retained_assembly(
+    tmp_path: Path, monkeypatch: MonkeyPatch, capsys: pytest.CaptureFixture[str], empty: bool,
+) -> None:
+    isolate_ledgers(tmp_path, monkeypatch)
+    member = tmp_path / "selected-articles.json"
+    settings = config.load(CONFIG_DIR)
+    subprocess.run(
+        ["bun", "--no-install", "--no-env-file", "-e", _PRODUCE_MEMBER],
+        cwd=REPO_ROOT, check=True, capture_output=True, timeout=60,
+        input=json.dumps({
+            "member": str(member), "empty": empty, "feed_id": settings.sources.feeds[0].id,
+        }).encode(),
+    )
+    bytes_ = member.read_bytes()
+    selected = json.loads(bytes_)
+    checksum = hashlib.sha256(bytes_).hexdigest()
+    controls = [
+        "--date", selected["date"], "--execution", "700", "--commit", selected["producer_sha"],
+        "--selected-articles", str(member),
+    ]
+    with completed_writes.collect() as written:
+        assert cli.main(["plan", *controls, "--selected-sha256", checksum]) == 0
+    (plan_file,) = written
+    run_plan = common._load_plan(selected["date"], selected["run_id"])
+    assert [item.url_key for item in run_plan.items] == [
+        row["url_key"] for row in selected["articles"]
+    ]
+    assert run_plan.shards is not None
+    verify = ["work", *controls, "--verify-selected-input", "--shards", str(run_plan.shards)]
+    assert cli.main(verify) == 0
+    assert capsys.readouterr().out.strip() == str(len(run_plan.items))
+    with monkeypatch.context() as retry:
+        retry.setenv("GITHUB_RUN_ATTEMPT", str(selected["attempt"] + 1))
+        with pytest.raises(ValueError):
+            cli.main(verify)
+    prepared = read_prepared_selection(
+        run_plan, settings=settings, commit_sha=selected["producer_sha"], member=member,
+        shard=0, shards=run_plan.shards,
+    )
+    retained: tuple[Article, ...] = ()
+    if empty:
+        assert not prepared
+        stage_work(run_plan, settings=settings, scorer=None, prepared=prepared)
+    else:
+        with (
+            with_an_analysis_service(settings) as local,
+            RecordedEndpoint(200, *declining_wind_replies()) as server,
+        ):
+            stage_work(
+                run_plan, settings=local, scorer=None, prepared=prepared,
+                shards=run_plan.shards, model_endpoint=server.endpoint,
+            )
+        (item,) = run_plan.items
+        files = common.VAR_ROOT / run_plan.date / "items"
+        saved = Article.read(files / f"{item.item_id}.article.json")
+        retained = (saved,)
+        assert {"section_id", "tags"}.issubset(saved.model_fields_set)
+        assert "vertical" not in saved.model_fields_set
+        assert saved.source_word_count == len(prepared[item.item_id].source_text.split())
+        assert saved.extractor_version == selected["articles"][0]["extractor_version"]
+        assert Summary.read(files / f"{item.item_id}.summary.json").status is SummaryStatus.OK
+    member.unlink()
+    with pytest.raises(ValueError):
+        read_prepared_selection(
+            run_plan, settings=settings, commit_sha=selected["producer_sha"], member=member,
+            shard=0, shards=run_plan.shards,
+        )
+    day = stage_assemble(run_plan, settings=settings, commit_sha=selected["producer_sha"])
+    assert [item.item_id for item in day.items] == [item.item_id for item in run_plan.items]
+    assert [(item.section_id, item.tags) for item in day.items] == [
+        (item.section_id, item.tags) for item in retained
+    ]
+    path = assemble.fragment_path(common.STATE_ROOT, date=run_plan.date, run_id=run_plan.run_id)
+    sealed = path.read_bytes()
+    scratch = tmp_path / "recovery"
+    scratch.mkdir()
+    source_plan, _ = select_plan(
+        {plan_file.name: plan_file.read_bytes()}, scratch, execution="700",
+        attempt=selected["attempt"], commit=selected["producer_sha"],
+    )
+    recovered = stage_assemble(
+        source_plan, settings=settings, commit_sha=selected["producer_sha"], reuse_fragment=True,
+    )
+    assert recovered.items == day.items
+    assert path.read_bytes() == sealed
+    if retained:
+        replay_root = tmp_path / "retained-replay"
+        with RecordedEndpoint(200, *declining_wind_replies()) as server:
+            replay_settings = replace(settings, app=type(settings.app).model_validate(
+                settings.app.model_dump() | {"model_server": {"base_url": server.base_url}},
+            ))
+            replay_article_calls.run_calls(
+                replay_root, plan=run_plan, articles=retained, settings=replay_settings,
+                identity=WriterIdentity(
+                    run_id=f"{run_plan.date}-701", attempt=1, job=ServerJob.WORK, shard=0,
+                    producer="utilities.replay_article_calls", git_sha="b" * 40,
+                ),
+            )
+        item_id = retained[0].item_id
+        reply = replay_root / "outputs" / item_id / "items" / f"{item_id}.summary.json"
+        assert Summary.read(reply).item_id == item_id
+        assert path.read_bytes() == sealed
 
 
 def _saved_completed_item(tmp_path: Path, monkeypatch: MonkeyPatch) -> RunPlan:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -9,11 +10,19 @@ from pathlib import Path
 
 import pytest
 from fixture_git import command as fixture_git_command
-from support.paths import FIXTURES_DIR, REPO_ROOT, read_text
+from gardener._garden import an_origin, git, quiet_git, write
+from support.paths import CONFIG_DIR, FIXTURES_DIR, REPO_ROOT, read_text
 
-from idhazh import assemble
+from idhazh import assemble, completed_writes, config, ledger
+from idhazh.contracts.article import Article, ArticleStatus
+from idhazh.contracts.base import ServerJob, derive_output_digest, derive_url_key
 from idhazh.contracts.digest_day import DigestDay
+from idhazh.contracts.file_envelope import WriterIdentity
+from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.publication_inventory import PublicationInventory
+from idhazh.contracts.run_plan import PlannedItem, RunPlan, SelectedInputBinding
+from idhazh.contracts.seen import PublishedRow
+from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.publication import (
     initialize_inventory,
     read_inventory,
@@ -22,7 +31,12 @@ from idhazh.publication import (
     record_month,
     record_state_files,
 )
+from idhazh.stages import common
+from idhazh.stages.assemble import stage_assemble
+from utilities import digest_publish, publication_evidence
 from utilities.publication_conflict import capture_publication_delta, replay_publication_delta
+from utilities.publication_request import IntegrityError
+from utilities.publish_to_repo import Status
 
 from ._harness import _run_commit_script, _write
 
@@ -84,6 +98,109 @@ def _register_day(checkout: Path, day: DigestDay, *, index: bool = False) -> lis
         "frontend/public/publication.json",
         *(f"frontend/public/{entry.path}" for entry in inventory.entries),
     ]
+
+
+@pytest.mark.parametrize("same_resource", [False, True])
+def test_fresh_selected_candidate_distinguishes_current_queries_but_refuses_a_repeat(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, same_resource: bool,
+) -> None:
+    quiet_git(tmp_path, monkeypatch)
+    origin, repo = an_origin(tmp_path, {
+        "config/push-retry.json": read_text(CONFIG_DIR / "push-retry.json"),
+        "frontend/public/publication.json": PublicationInventory(
+            version=PublicationInventory.schema_version(), dates=[]
+        ).to_json(),
+    })
+    base = git(repo, "rev-parse", "HEAD").strip()
+    monkeypatch.setattr(common, "STATE_ROOT", repo / "state")
+    monkeypatch.setattr(common, "PUBLIC_ROOT", repo / "frontend" / "public" / "digest")
+    monkeypatch.setattr(common, "VAR_ROOT", repo / "backend" / "var" / "run")
+    day = "2026-10-09"
+    earlier = "2026-10-08"
+    selected = "https://example.test/story?item=one%26variant=two"
+    distinct = "https://example.test/story?item=one&variant=two"
+    result = subprocess.run(
+        ["bun", "--no-install", "--no-env-file", "-e", """
+import { deriveDigestItemId, deriveUrlKey, DIGEST_SELECTED_ARTICLES_VERSION } from './packages/common-contracts/src/index.ts';
+const urls = await Bun.stdin.json();
+console.log(JSON.stringify({ rank: `selected-articles-${DIGEST_SELECTED_ARTICLES_VERSION}`,
+  ids: urls.map(url => deriveDigestItemId(deriveUrlKey(url))) }));
+"""],
+        cwd=REPO_ROOT, check=True, capture_output=True, timeout=30,
+        input=json.dumps([selected, distinct]).encode(),
+    )
+    derived = json.loads(result.stdout)
+    item = PlannedItem(
+        item_id=derived["ids"][0], url_key=derive_url_key(selected), canonical_url=selected,
+        source_id="recorded-feed", tier=2, rank_score=1.0, title="Grid planning report",
+    )
+    now = f"{day}T00:00:00Z"
+    checksum = hashlib.sha256(result.stdout).hexdigest()
+    plan = RunPlan(
+        version=RunPlan.schema_version(), run_id=f"{day}-2", date=day, generated_at=now,
+        shards=1, items=[item], selected_input=SelectedInputBinding(
+            producer_sha=base, attempt=1, config_sha256=checksum, artifact_sha256=checksum,
+            rank_version=derived["rank"],
+        ),
+    )
+    identity = WriterIdentity(
+        run_id=plan.run_id, attempt=1, job=ServerJob.ASSEMBLE, shard=0,
+        producer="stages.assemble", git_sha=base,
+    )
+    ledger.persist(
+        common.STATE_ROOT, [plan], ledger=LedgerName.DIGEST_RUN_PLAN, covers=day,
+        identity=identity.model_copy(update={"job": ServerJob.PLAN, "producer": "stages.plan"}),
+    )
+    settings = config.load(CONFIG_DIR)
+    items = common.VAR_ROOT / day / "items"
+    text = "The agency published its grid planning report after consulting local utilities."
+    article = Article(
+        version=Article.schema_version(), item_id=item.item_id, url_key=item.url_key,
+        canonical_url=selected, source_id=item.source_id, tier=item.tier, rank_score=item.rank_score,
+        status=ArticleStatus.OK, text=text, word_count=len(text.split()), fetched_at=now,
+        extractor_version="recorded", sanitizer_version="recorded", section_id=None, tags=[],
+    )
+    summary = Summary(
+        version=Summary.schema_version(), item_id=item.item_id, url_key=item.url_key,
+        title=item.title, status=SummaryStatus.OK, summary=text,
+        output_digest=derive_output_digest(text, title=item.title), model_id="test-model",
+        generated_at=now,
+    )
+    write(items / f"{item.item_id}.article.json", article.to_json())
+    write(items / f"{item.item_id}.summary.json", summary.to_json())
+    with completed_writes.collect() as evidence:
+        stage_assemble(plan, settings=settings, commit_sha=base)
+    publication_evidence.save(repo, identity, "assemble", evidence)
+    request = digest_publish.request_for(repo=repo, identity=identity, date=day)
+
+    rival = tmp_path / "rival"
+    git(tmp_path, "clone", "--quiet", str(origin), str(rival))
+    url_key = derive_url_key(selected if same_resource else distinct)
+    row = PublishedRow(
+        version=PublishedRow.schema_version(), url_key=url_key, published_on=earlier,
+        item_id=item.item_id if same_resource else derived["ids"][1],
+    )
+    ledger.append_published(
+        rival / "state", earlier, [row],
+        identity=identity.model_copy(update={"run_id": f"{earlier}-3"}),
+    )
+    git(rival, "add", "state")
+    git(rival, "commit", "--quiet", "-m", "record another published resource")
+    git(rival, "push", "--quiet", "origin", "main")
+    rival_tip = git(rival, "rev-parse", "HEAD").strip()
+
+    delivery = digest_publish.deliver(repo, request)
+    if same_resource:
+        assert delivery.status is Status.INTEGRITY_REFUSED
+        assert git(origin, "rev-parse", "main").strip() == rival_tip
+        git(repo, "update-ref", "refs/worktree/publication-input-state", rival_tip)
+        with pytest.raises(IntegrityError):
+            digest_publish.request_for(repo=repo, identity=identity, date=day)
+    else:
+        assert delivery.status is Status.LANDED and delivery.prepared, delivery
+        output = git(origin, "show", f"main:frontend/public/digest/{day.replace('-', '/')}/digest.json")
+        digest = DigestDay.from_json(output)
+        assert [(row.item_id, row.source_url) for row in digest.items] == [(item.item_id, selected)]
 
 
 def test_replay_updates_and_removes_only_this_runs_named_entries(tmp_path: Path) -> None:

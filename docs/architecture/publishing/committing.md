@@ -133,6 +133,15 @@ imports both public files and its raw state, indexes and index-named compact
 heads from one observed published tip. An import validates all named local
 files first and refuses foreign changes.
 
+For selected input, the native plan binds the member checksum, producing
+attempt and revision, config digest, and ordered items. The existing digest
+publisher checks the completed fragment against the candidate's exact base on
+first admission and on a changed tip. Another publication of the same URL key,
+an exhausted day ceiling, or a legacy edition on that date refuses delivery.
+A safe retry only regenerates derived files. Retained assembly can reuse a
+byte-equal fragment already represented in the edition. It does not open the
+private selection again or replace the legacy global source-health view.
+
 Assembly recovery performs no corpus operation. It uses the same adapter and fresh-main preparation with an
 explicit saved source plan. The content run retains its source code revision;
 the new raw writes and receipts carry the recovery execution's identity.

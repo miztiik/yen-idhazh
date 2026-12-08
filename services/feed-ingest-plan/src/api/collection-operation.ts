@@ -1,6 +1,6 @@
 /** Own one complete collection and refuse selection before all its work settles. */
 import { createChildContext, PlanApiTimingSchema } from "@idhazh/common-contracts";
-import type { OperationLink, PlannerFailureOperation, PlannerFeedOffer, RejectedArticleRow, SelectedFeedBatch } from "@idhazh/common-contracts";
+import type { DigestExtraction, OperationLink, PlannerFailureOperation, PlannerFeedOffer, RejectedArticleRow, SelectedFeedBatch } from "@idhazh/common-contracts";
 import type { HarvestArticleResult } from "../harvest-feeds/harvest-types";
 import type { PlanInputs } from "../load-plan-inputs";
 import type { PlanRuntime } from "../run-feed-plan";
@@ -42,6 +42,7 @@ export type Collection = {
   finalization?: { request: string; result: z.infer<typeof FinalizedCollectionSchema> };
   rejections?: ReturnType<typeof recordHarvestFailures>;
   persistedRejections?: readonly RejectedArticleRow[];
+  selectedExtractions?: ReadonlyMap<string, DigestExtraction>;
   completed?: OperationLink;
   parses: Map<string, OperationLink | undefined>;
   offers: Map<string, PlannerFeedOffer>;

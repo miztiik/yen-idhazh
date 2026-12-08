@@ -14,16 +14,24 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any, ClassVar, Final, Self
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from idhazh.contracts.article import UntrustedLine
 from idhazh.contracts.base import (
     ChangelogEntry,
+    CommitSha,
     Contract,
     DateStamp,
     ItemId,
     Model,
     RunId,
+    Sha256,
     Slug,
     Timestamp,
     Url,
@@ -109,11 +117,11 @@ class PlannedItem(Model):
 
     item_id: ItemId
     url_key: UrlKey
-    source_url: Url = Field(description="The address as the feed gave it.")
+    source_url: Url | None = Field(default=None, description="The offered address, if recorded.")
     canonical_url: Url = Field(description="After canonicalisation. url_key derives from it.")
     source_id: Slug = Field(description="The feed that carried it first.")
     tier: SourceTier
-    vertical: Slug
+    vertical: Slug | None = None
     title: UntrustedLine | None = None
     published_at: Timestamp | None = None
     time_source: TimeSource | None = Field(
@@ -124,14 +132,14 @@ class PlannedItem(Model):
         ),
     )
 
-    carried_by: int = Field(
-        default=1, ge=1, description="Independent feeds that carried this story today."
+    carried_by: int | None = Field(
+        default=None, ge=1, description="Independent feeds that carried this story, if recorded."
     )
-    watchlist_hit: bool = False
-    on_front_page: bool = Field(
-        default=False, description="A salience feed voted for it. A vote, never a discovery."
+    watchlist_hit: bool | None = None
+    on_front_page: bool | None = Field(
+        default=None, description="Whether a salience feed voted for it, if observed."
     )
-    rank_score: float = Field(ge=0.0)
+    rank_score: float = Field(ge=0.0, allow_inf_nan=False)
 
     authority_score: float | None = Field(
         default=None,
@@ -230,12 +238,33 @@ class PlannedItem(Model):
         ),
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy_defaults(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("vertical") is not None:
+            return {"carried_by": 1, "watchlist_hit": False, "on_front_page": False, **data}
+        return data
+
     @model_validator(mode="after")
     def _identity_is_rebuilt_not_trusted(self) -> Self:
         if self.url_key != derive_url_key(self.canonical_url):
             raise ValueError("url_key must be the sha256 of canonical_url, recomputed on read")
-        if not self.item_id.startswith(f"{self.vertical}-"):
+        if self.vertical is None:
+            if not self.item_id.startswith("article-") or any(
+                value is not None for value in (
+                    self.source_url, self.carried_by, self.watchlist_hit, self.on_front_page,
+                    self.authority_score, self.tier_score, self.feed_weight, self.feed_reliability,
+                    self.carriage_step, self.watchlist_bonus, self.lens_bonus, self.recency_bonus,
+                )
+            ):
+                raise ValueError("selected articles require the current ID without legacy facts")
+        elif not self.item_id.startswith(f"{self.vertical}-"):
             raise ValueError("item_id must be addressed <vertical>-<NN>")
+        elif any(
+            value is None
+            for value in (self.source_url, self.carried_by, self.watchlist_hit, self.on_front_page)
+        ):
+            raise ValueError("legacy planned items require the offered address and rank facts")
         return self
 
     @model_validator(mode="after")
@@ -245,6 +274,14 @@ class PlannedItem(Model):
         ):
             raise ValueError("time_source names a clock exactly when published_at carries a time")
         return self
+
+    @model_serializer(mode="wrap")
+    def _serialize_variant(self, serialize: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = serialize(self)
+        if self.vertical is None:
+            for key in ("source_url", "vertical", "carried_by", "watchlist_hit", "on_front_page"):
+                data.pop(key, None)
+        return data
 
 
 class VerticalPlan(Model):
@@ -318,16 +355,33 @@ class VerticalPlan(Model):
         return self
 
 
+class SelectedInputBinding(Model):
+    """Native proof of the one selection; the selection itself is owned by Zod."""
+
+    producer_sha: CommitSha
+    attempt: int = Field(ge=1, strict=True)
+    artifact_sha256: Sha256
+    config_sha256: Sha256
+    rank_version: Slug
+
+
 class RunPlan(Contract):
-    """What the plan job decided, before a single byte of an article was fetched."""
+    """Which articles the plan job assigned to the native workers."""
 
     __schema_stem__: ClassVar[str] = "run-plan"
     model_config = ConfigDict(
         json_schema_extra={
-            "readCompatibility": "The active ledger and recovery exclude plans with the old layout."
+            "readCompatibility": (
+                "Plans without a selected input retain their feed facts, order and readers."
+            )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-08",
+            change="Bind selected digest inputs to the original member and producer.",
+            why="Work and recovery must use the same selection without reopening offers.",
+        ),
         ChangelogEntry(
             version="2026-12-03",
             change="Remove source_form from planned items.",
@@ -345,11 +399,6 @@ class RunPlan(Contract):
         ),
         ChangelogEntry(
             version="2026-09-14",
-            change="A planned item carries the eight terms that add up to rank_score.",
-            why="Only the total survived, so nobody could read why a story ranked where it did.",
-        ),
-        ChangelogEntry(
-            version="2026-08-21T04:00",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),
@@ -392,6 +441,7 @@ class RunPlan(Contract):
     )
     verticals: list[VerticalPlan] = Field(default_factory=list)
     items: list[PlannedItem] = Field(default_factory=list)
+    selected_input: SelectedInputBinding | None = None
     shards: int | None = Field(
         default=None,
         ge=1,
@@ -430,9 +480,21 @@ class RunPlan(Contract):
         if len({item.item_id for item in self.items}) != len(self.items):
             raise ValueError("item ids must be distinct")
 
+        if self.selected_input is not None:
+            if (
+                self.run_id[:10] != self.date or self.shards is None
+                or self.stale or self.verticals
+                or self.dropped_published is not None
+                or any(item.vertical is not None for item in self.items)
+            ):
+                raise ValueError("selected plan requires its own UTC day, order and bound")
+            return self
+
         seen: dict[str, float] = {}
         counts: dict[str, int] = {}
         for item in self.items:
+            if item.vertical is None:
+                raise ValueError("a plan without selected input requires legacy items")
             previous = seen.get(item.vertical)
             if previous is not None and item.rank_score > previous:
                 raise ValueError("within a vertical, rank_score may never increase down the list")
@@ -444,3 +506,10 @@ class RunPlan(Contract):
             if counted.get(vertical_id) != total:
                 raise ValueError(f"vertical {vertical_id} counts disagree with its items")
         return self
+
+    @model_serializer(mode="wrap")
+    def _serialize_binding(self, serialize: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = serialize(self)
+        if self.selected_input is None:
+            data.pop("selected_input", None)
+        return data

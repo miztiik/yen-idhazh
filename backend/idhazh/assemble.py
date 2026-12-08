@@ -190,50 +190,55 @@ def to_digest_item(
     published where it repeats the desk the day already filed, or names a desk
     this run will not render.
     """
-    vertical = article.vertical
-    if vertical is None:
-        raise ValueError("legacy digest assembly requires the Article's feed vertical")
-    filed_as = desk_of(vertical, article.desk, below_floor=below_floor_desks)
-    return DigestItem(
-        item_id=summary.item_id,
-        vertical=vertical,
-        desk=filed_as,
-        secondary_desk=secondary_desk_of(
-            article.secondary_desk,
-            filed_as=filed_as or vertical,
-            below_floor=below_floor_desks,
-        ),
-        title=summary.title or article.title or _UNTITLED,
-        source_url=article.canonical_url,
-        source_id=article.source_id,
-        source_name=source_name,
-        published_at=article.published_at,
+    labels: dict[str, object]
+    if article.vertical is None:
+        labels = {"section_id": article.section_id, "tags": article.tags}
+    else:
+        vertical = article.vertical
+        filed_as = desk_of(vertical, article.desk, below_floor=below_floor_desks)
+        labels = {
+            "vertical": vertical,
+            "desk": filed_as,
+            "secondary_desk": secondary_desk_of(
+                article.secondary_desk,
+                filed_as=filed_as or vertical,
+                below_floor=below_floor_desks,
+            ),
+            "lenses": article.lenses,
+        }
+    return DigestItem.model_validate({
+        **labels,
+        "item_id": summary.item_id,
+        "title": summary.title or article.title or _UNTITLED,
+        "source_url": article.canonical_url,
+        "source_id": article.source_id,
+        "source_name": source_name,
+        "published_at": article.published_at,
         # Extract copies the plan row's `published_at` onto the article verbatim,
         # so this label describes the time above and not a second one.
-        time_source=planned.time_source if planned is not None else None,
-        summary=summary.summary or "",
-        article_kind=summary.article_kind,
-        sentiment=summary.sentiment,
-        stances=(
+        "time_source": planned.time_source if planned is not None else None,
+        "summary": summary.summary or "",
+        "article_kind": summary.article_kind,
+        "sentiment": summary.sentiment,
+        "stances": (
             [DigestStance(axis=axis, value=value) for axis, value in summary.stances.items()]
             if summary.stances is not None
             else None
         ),
-        lenses=article.lenses,
-        events=article.events,
-        entities=article.entities,
-        band=band,
-        band_reason=band_reason,
-        source_form=article.source_form,
-        reader_note=reader_note(article),
-        truncated=article.truncated,
-        introduced_by_run=run_n,
-        visual=to_digest_visual(decision),
-        carried_by=planned.carried_by if planned is not None else None,
-        watchlist_hit=planned.watchlist_hit if planned is not None else None,
-        on_front_page=planned.on_front_page if planned is not None else None,
-        rank_score=planned.rank_score if planned is not None else None,
-    )
+        "events": article.events,
+        "entities": article.entities,
+        "band": band,
+        "band_reason": band_reason,
+        "source_form": article.source_form,
+        "reader_note": reader_note(article),
+        "truncated": article.truncated,
+        "introduced_by_run": run_n,
+        "visual": to_digest_visual(decision),
+        "carried_by": planned.carried_by if planned is not None else None,
+        "watchlist_hit": planned.watchlist_hit if planned is not None else None,
+        "on_front_page": planned.on_front_page if planned is not None else None,
+        "rank_score": planned.rank_score if planned is not None else None,
+    })
 
 
 def read_share(article: Article) -> int | None:

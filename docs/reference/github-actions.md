@@ -66,12 +66,11 @@ scheduled and manually dispatched runs keep the committed default.
 
 ## Content refresh
 
-Plan once in Python, then distribute that plan across workers. Derive worker
-counts and job bounds from config before the work matrix starts. Workers must
-not plan separately: they would read changing feeds and could skip or duplicate
-articles.
+Plan once, then distribute the native plan across workers. Derive worker
+counts and job bounds from config before the work matrix starts. Workers do
+not plan separately.
 
-The independent `plan-feed-ingestion` job calls the local feed planner API and
+The `plan-feed-ingestion` job calls the existing local feed planner API and
 commits the existing [feed planner ledgers](feed-planner-ledgers.md) for the
 live UTC day. If collection reported a run ID and the Git delivery step did
 not succeed, recovery can still run after cancellation. If verified output
@@ -83,9 +82,21 @@ been cancelled, the job uploads `selected-articles.json` and
 `parsed-articles.jsonl` together as `planner-article-text-<run-id>-<attempt>` for
 14 days, even if metadata delivery failed. An empty parsed export is a valid
 zero-byte file. Anyone with access to the run's artifacts can read the files.
-The files are not committed, printed in logs, or used by workers or assembly.
-TypeScript job failures stay visible without blocking the digest or its
-automatic Pages publication trigger.
+Neither file is committed or logged. Starting at the workflow's
+`DIGEST_SELECTED_FROM_UTC`, `plan` and `work` consume the existing archive by
+its exact upload ID. The Python plan records the selected member checksum,
+producer attempt and revision; it preserves the planner's winner order and
+applies the existing native shard width. Before model startup each worker
+verifies and consumes only its assigned shard. A verified empty shard skips
+model startup. Missing or unequal input fails; rerun all jobs if a
+failed-jobs-only retry lacks this attempt's selection. The diagnostic parsed
+export does not feed workers, and assembly and recovery do not read the archive.
+
+Let legacy jobs drain before the cutover day opens and roll back only on an
+unopened UTC day. Both native plan variants remain readable. On the first
+ordinary scheduled selected run, match the producer and member checksum to
+the plan, confirm the worker Article evidence, and verify the landed
+publication receipt before removing legacy acquisition.
 
 The independent `run-model-canaries` job checks whether today's raw
 `state/raw/model-guardrails/canary-runs/` folder already holds a complete run

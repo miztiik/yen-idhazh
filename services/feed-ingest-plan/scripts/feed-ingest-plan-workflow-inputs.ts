@@ -1,7 +1,7 @@
 /** Prepare bounded history, effective settings and execution evidence for one workflow invocation. */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CommitShaSchema, createRootContext, JobNameSchema, PositiveCountSchema } from "@idhazh/common-contracts";
+import { CommitShaSchema, createRootContext, DateStampSchema, JobNameSchema, PositiveCountSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { loadPlanInputs } from "../src/load-plan-inputs";
 import { parseCliRequest } from "../src/api/plan-request";
@@ -43,7 +43,14 @@ export function readWorkflowRequest(environment: Record<string, string | undefin
 }
 
 export async function preparePlannerWorkflow(root: string, environment: Record<string, string | undefined>) {
-  const { request, policy_overrides: policyOverrides } = readWorkflowRequest(environment);
+  const captured = new Date();
+  const date = captured.toISOString().slice(0, 10);
+  const cutover = DateStampSchema.optional().parse(environment.DIGEST_SELECTED_FROM_UTC);
+  const dispatchDate = environment.DIGEST_DISPATCH_DATE || date;
+  const digest = cutover !== undefined && dispatchDate >= cutover;
+  const { request, policy_overrides: policyOverrides } = readWorkflowRequest(digest
+    ? { ...environment, ARTICLE_LIMIT: environment.DIGEST_DISPATCH_ARTICLE_LIMIT }
+    : environment);
   const dumpRawDocuments = environment.DUMP_RAW_DOCUMENT_CONTENTS === undefined ? undefined
     : parseRawDocumentDumpControl(environment.DUMP_RAW_DOCUMENT_CONTENTS);
   const { RUNNER_TEMP, GITHUB_OUTPUT, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT } = environment;
@@ -53,13 +60,18 @@ export async function preparePlannerWorkflow(root: string, environment: Record<s
   const directory = join(RUNNER_TEMP, "feed-ingest-plan");
   const inputs = await loadPlanInputs(root);
   inputs.harvest = { ...inputs.harvest, config: resolveRunPolicy(inputs.harvest.config, policyOverrides) };
+  if (digest) {
+    const { run } = z.object({ run: z.object({ safety_ceiling_per_run: PositiveCountSchema }) })
+      .parse(await Bun.file(join(root, inputs.settings.inputs.extraction)).json());
+    request.article_limit = Math.min(run.safety_ceiling_per_run,
+      request.article_limit ?? inputs.harvest.config.curate_articles.article_limit);
+  }
   const attempt = PositiveCountSchema.parse(Number(GITHUB_RUN_ATTEMPT));
   inputs.settings = ServiceSettingsSchema.parse({
     ...inputs.settings, enabled: true,
     ...(dumpRawDocuments === undefined ? {} : { dump_raw_document_contents: dumpRawDocuments }),
   });
   inputs.outputRoot = join(directory, "state");
-  const captured = new Date();
   const context = createRootContext();
   await mkdir(directory, { recursive: true });
   const { persist_article_text: _export, ...planningControls } = request;
@@ -67,7 +79,7 @@ export async function preparePlannerWorkflow(root: string, environment: Record<s
     config: inputs.harvest.config, request: { ...planningControls, ...policyOverrides }, history: inputs.clock_config.collect,
     parser_concurrency: inputs.settings.listener.parser_concurrency,
   })));
-  const identity = { run_id: `${captured.toISOString().slice(0, 10)}-${GITHUB_RUN_ID}`,
+  const identity = { run_id: `${date}-${GITHUB_RUN_ID}`,
     attempt, git_sha: gitSha, job };
   const registryPath = join(root, inputs.settings.inputs.registrations);
   const registrations = await readMetadataRegistrations(registryPath);
@@ -76,5 +88,5 @@ export async function preparePlannerWorkflow(root: string, environment: Record<s
     attempt, captured_at: captured.toISOString(),
   });
   return { root, directory, inputs, startup, request, identity, registrations,
-    outputPath: GITHUB_OUTPUT, date: captured.toISOString().slice(0, 10) };
+    outputPath: GITHUB_OUTPUT, date };
 }

@@ -112,6 +112,9 @@ jobs:
       - name: Install corpus API for Python contract checks
         run: bun install --frozen-lockfile --cwd services/harvest-corpus
 
+      - name: Install feed planner for the native handoff test
+        run: bun install --frozen-lockfile --cwd services/feed-ingest-plan
+
       - name: Python checks and tests
         run: |
           pip install -e ".[dev]"
@@ -125,7 +128,6 @@ jobs:
           other_services=(
             services/content-similarity-judge
             services/data-delivery
-            services/feed-ingest-plan
             services/model-guardrails
             services/summary-generator
             services/top-stories
@@ -145,6 +147,7 @@ jobs:
             services/serve-pipeline-apis
             services/host-fingerprints
             services/host-probes
+            services/feed-ingest-plan
             "${other_services[@]}"
           )
           for package in "${packages[@]}"; do
