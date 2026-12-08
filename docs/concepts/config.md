@@ -1,6 +1,6 @@
 # Config
 
-**Last Updated**: 2026-12-02
+**Last Updated**: 2026-12-08
 
 Where tunable behaviour lives, and the rule that separates a knob from an identifier. Config-driven with sane defaults is a project principle ([principles.md](principles.md), Guardrail #6): a fresh clone runs on the defaults, and no threshold, cap or source list is hardcoded in code.
 
@@ -58,7 +58,7 @@ Knobs, by the surface they tune:
 - **Run shape** - the safety ceiling, the batch size, per-job timeouts, and concurrency ([pipeline-loop.md](pipeline-loop.md)). Every knob here is the digest pipeline's; the judging night's own clock is in `config/llm_council.json` ([config/run-limits.md](config/run-limits.md)).
 - **Push retries** - the deadlines and wait steps in `config/push-retry.json` ([../architecture/publishing/committing.md](../architecture/publishing/committing.md#the-deadline-bounds-retries)).
 - **Council** - `config/llm_council.json` holds the clocks, width, repair window and `judge_names` for one judging night. The ordered judge list may be empty: every council step still runs and judges nothing. [The council's settings and registration rule](../architecture/publishing/llm-council.md#the-tenant-list-and-the-judge-in-it).
-- **Same-story line** - `assemble.same_story` holds the agglomerative clustering thresholds: `floor_min`, `match_member_median_min`, `guard_member_min`, `cosine_weight`, and the ephemeral build-time title-vector knobs (`use_title_vectors`, `veto_title_below`, `veto_full_ceiling`, `match_title_centroid_min`, `guard_title_pair_min`, and `relax_member_min`). All are plain values a person edits and nothing moves them; the run records `floor_min` in `same_story_floor_applied`, so a committed `run.json` says which merge line shaped its clusters ([../architecture/publishing/autotune-content-similarity.md](../architecture/publishing/autotune-content-similarity.md)). The judge's own thresholds are in `config/judges/content-similarity-judge.json` and steer only which pairs it reads ([../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#settings)).
+- **Story clusters** - the recipe selected by `config/cluster-stories/settings.json` sets the merge floor, member and title checks, cross-day window, expiry and encoder preset. The [membership rule](../architecture/publishing/autotune-content-similarity.md#the-score-and-the-figure-veto) distinguishes those settings from the Judge's sampling thresholds.
 - **Retention** - the image age window, the dry-run switch, the deletion fuse, the published-site alarm point and the published-site cap ([../architecture/publishing/layout.md](../architecture/publishing/layout.md)). `retention.site_budget_mb` and `retention.pages_hard_cap_mb` are read by `idhazh site-weight`, which runs after the site is built and measures the built bundle - never the committed payload tree, which is a different tree eighteen times smaller. The alarm point warns; the cap fails the job ([config/run-limits.md](config/run-limits.md)).
 - **Drift** - the window and per-domain sample floors and the length/copying
  alert thresholds. The workflow owns the schedule and its date-window inputs

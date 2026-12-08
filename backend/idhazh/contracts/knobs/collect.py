@@ -398,11 +398,9 @@ class CollectConfig(Model):
         description=(
             "How alike two of a day's planned stories have to be, by cosine over the "
             "headline-and-lead vectors the plan builds, before they are recorded as one "
-            "story carried at two addresses. Its 0.94 starting point came from the "
-            "original publication floor, the first round hundredth above the "
-            "highest-scoring pair marked as two stories in that reading. This setting "
-            "is independent of assemble.same_story.floor_min: the plan scores a feed's "
-            "headline and lead, not the published headline and summary. Raising it "
+            "story carried at two addresses. This setting is independent of the "
+            "publication cluster recipe: the plan scores a feed's headline and lead, "
+            "not the published headline and summary. Raising it "
             "misses duplicates; lowering it risks recording two stories as one."
         ),
     )
