@@ -16,7 +16,11 @@ def split_window(
     today: list[DigestItem] = []
     before: dict[str, list[DigestItem]] = defaultdict(list)
     for placement in represented.articles:
-        article = DigestItem.model_validate_json(placement.article.model_dump_json())
+        data = placement.article.model_dump()
+        if placement.article.vertical is None:
+            # The scoring view needs the current label keys, not the published labels.
+            data.update(section_id=None, tags=[])
+        article = DigestItem.model_validate(data)
         if placement.day == request.date:
             today.append(article)
         else:

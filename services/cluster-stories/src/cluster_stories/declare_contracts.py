@@ -1,5 +1,6 @@
 """Which bounded native payloads describe event membership and the nightly draw?"""
 
+import re
 from datetime import date, datetime, timedelta
 from typing import Final, Literal, Self
 
@@ -29,6 +30,7 @@ HEALTH_PATH: Final = f"{API_PREFIX}/get-cluster-stories-health"
 SCHEMA_PATH: Final = f"{API_PREFIX}/get-cluster-stories-schema"
 SCHEMA_VERSION: Final = "2026-12-06"
 LEASE_HEADER: Final = "x-cluster-stories-lease"
+_CONTENT_ID_PATTERN: Final = re.compile(r"article-[0-9a-hjkmnp-tv-z]{16}")
 
 
 class Contract(BaseModel):
@@ -101,7 +103,7 @@ class Settings(Contract):
 
 class Article(Contract):
     item_id: ItemId
-    vertical: Slug
+    vertical: Slug | None = Field(default=None, exclude_if=lambda value: value is None)
     source_url: Url
     source_id: Slug
     source_name: str = Field(min_length=1)
@@ -117,7 +119,10 @@ class Article(Contract):
 
     @model_validator(mode="after")
     def require_addressed_id(self) -> Self:
-        if not self.item_id.startswith(f"{self.vertical}-"):
+        if self.vertical is None:
+            if _CONTENT_ID_PATTERN.fullmatch(self.item_id) is None:
+                raise ValueError("An article without a vertical requires a stable content ID")
+        elif not self.item_id.startswith(f"{self.vertical}-"):
             raise ValueError("Placement IDs must be addressed by their vertical")
         return self
 
