@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Customer group",
+    "y": "Interest rate per annum"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "business-economy-1r23crtsvef5h914",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "General customers including NRIs (single-term deposit, less than Rs 3 crore, 18\u2011","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Senior citizens (same terms)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-271-276","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "7.15"},
+    {"derived": null,"element_id": "quantity-325-330","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "7.75"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Federal Bank Fixed Deposit Interest Rates by Customer Group",
+  "type": "dot",
+  "version": "2026-11-25"
+}
