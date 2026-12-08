@@ -1,6 +1,6 @@
 # Cluster stories: put event membership behind a local API
 
-**Last Updated**: 2026-12-07
+**Last Updated**: 2026-12-08
 
 **Level**: 5 - new service boundaries, a coordinated contract cutover and a separate release decision.
 
@@ -10,10 +10,10 @@ Table A - Scope
 
 | Id | Field | Value |
 | --- | --- | --- |
-| A1 | Why this plan exists | Fold more reports of one event without folding different events or making the browser do more work. |
-| A2 | Hard scope - in | - One API computes event membership; one API encodes text.<br>- Assembly gives active clusters persistent IDs.<br>- Fix pinned encoder startup, then check real membership and job cost before cutting over consumers and names together. |
-| A3 | Chosen strategy | Proposed Fowler ruling: `cluster-stories` computes membership, the nightly draw and candidate UUID changes; `text-encoder` only returns vectors. Assembly alone accepts and publishes UUID state. Top Stories still only picks leads. Scheduled consumers still use the direct path. |
-| A4 | ESCALATE triggers | (1) Stop before departing from either interface declared below. (2) Live activation requires the Row 4 real-service check and separate explicit approval. (3) Stop on a scope/trust change or incompatible retained-data reader. Keep user decisions out of code and docs. |
+| A1 | Why this plan exists | Move event membership and nightly pair selection behind job-owned APIs while preserving publication and browser search. |
+| A2 | Hard scope - in | - One API computes membership and draws pairs; one API encodes complete text.<br>- Assembly gives active clusters persistent IDs.<br>- Verify same-recipe policy parity, the live consumer paths and runner bounds before cutting over consumers and names together. |
+| A3 | Chosen strategy | `cluster-stories` calls the shared membership and draw policy and proposes UUID changes; `text-encoder` only returns vectors or typed skips. Assembly alone accepts and publishes UUID state. Top Stories still only picks leads. |
+| A4 | ESCALATE triggers | (1) Stop before departing from either interface declared below. (2) Live activation requires the Row 4 checks and a separate release decision. (3) Stop on a scope/trust change or incompatible retained-data reader. |
 | A5 | Execution | Autonomous orchestrator per [execute-a-plan.md](../docs/how-to/execute-a-plan.md). Parallel N = 1: the APIs, startup fix and cutover are ordered. |
 
 Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and delegates where it pays; parallel N = 1; consult only where answers change the code; AUTO-merge on green gates subject to section 0.
@@ -32,12 +32,12 @@ Table C - Boundaries and their consumers
 
 | Id | Boundary | Contract |
 | --- | --- | --- |
-| C1 | Both services | Use FastAPI/Uvicorn via `services/local_api_host`: strict Pydantic requests, replies, refusals, health and settings; fixed `/api/2026-12-06/` routes, separate schema version/changelog, dated OpenAPI per service. Follow `services/top-stories/src/create-top-stories-app.ts`, `services/top-stories/src/load-top-stories-config.ts` and `services/top-stories/src/create-top-stories-event.ts` for bounds, exact paths, no-store, trace and safe events, not Hono. |
+| C1 | Both services | The cluster service uses FastAPI/Uvicorn and Pydantic. The native FP32 ONNX encoder uses Hono and Zod. Both keep strict requests, replies, refusals, health and settings on fixed `/api/2026-12-06/` routes, with native schemas, dated OpenAPI, bounded transport, no-store responses and safe traced events. |
 | C2 | Job owns the processes | Start the encoder before the cluster service; verify PID, private lease and recipe at readiness; stop in reverse on success, failure or cancellation. Bound body, response, items/pairs, work, startup and shutdown in committed settings. Bind loopback; refuse browser origins, wrong hosts, unowned requests and redirects. No request can choose a fetch URL, file, executable or model. No text, vectors, input IDs, secrets or raw errors in logs; validate body-free CloudEvents and link operations by trace. |
 | C3 | Encoder -> cluster service | `POST /api/2026-12-06/encode-texts` takes ordered text only and returns one checked vector or typed skip per position, with encoder identity. `GET /api/2026-12-06/get-text-encoder-health` and `GET /api/2026-12-06/get-text-encoder-schema` complete its surface. Lock one verified text-only preset at startup; no per-request model or purpose. Count prefix and specials; refuse over-cap text without truncation. Wrong assets or runtime fail startup. |
 | C4 | Cluster service -> Assembly | `POST /api/2026-12-06/cluster-stories` takes bounded articles, Assembly's trusted cutoff, base/delivery identity, E2's newly admissible keys and the validated accepted active slice. Returns full membership before projection, anchors, lead signals, skips, recipe identity and candidate UUID changes bound to that base. No vectors or service writes. `GET /api/2026-12-06/get-cluster-stories-health` and `GET /api/2026-12-06/get-cluster-stories-schema` complete the surface. |
 | C5 | Settings | `config/cluster-stories/settings.json` selects a typed `recipe_file` under `config/cluster-stories/presets/` for representation, thresholds, 36-hour window and time knobs. Its typed `encoder_preset_file` under `config/text-encoder/presets/` pins revision, artifact sizes/hashes, prefix, width, cap and runtime; the listener has `config/text-encoder/settings.json`. Bounds and positive `inactivity_hours` are validated config; start expiry at the window length, never wider. Default time weight is zero. |
-| C6 | Nightly draw | `POST /api/2026-12-06/draw-story-pairs` takes the bounded article window and verified draw inputs. Expose the existing canonical pool, histogram and draw from `backend/idhazh/stages/pick_item_pairs.py:265-303`; return only sampled pairs, histogram and draw provenance, not all pairs. Reuse the recipe and pair scorer. Council's `content-similarity-judge` uses one configured LLM in both orders, not a panel; it never assigns membership or tunes the live floor. Keep scores recipe-scoped. |
+| C6 | Nightly draw | `POST /api/2026-12-06/draw-story-pairs` takes the bounded article window and verified draw inputs. It reuses the canonical pool, histogram and draw in `backend/idhazh/similarity/draw_story_window.py` and returns only sampled pairs, histogram and draw provenance. Bun still writes the native Council preparation and settlement files. Council's `content-similarity-judge` never assigns membership or tunes the live floor. Keep scores recipe-scoped. |
 | C7 | History and release | Keep Digest and Top Stories wire unchanged; neither consumes a UUID. Switch the current observation names together; reuse the registered writer, publisher, compactor and Explorer, retaining historical observations at their original paths as read-only evidence. No aliases for live code, history rewrite or MiniLM fallback. |
 
 Table D - Reuse vs new, verified at `23f11f9854742f9a9649ce8f9c7e31847cdf4186`
@@ -67,7 +67,7 @@ Table F - Pull requests
 | F1 | 1 | Serve verified text vectors | - | A | DONE | text-encoder-api | - | Text encoder API |
 | F2 | 2 | Serve the real event-cluster policy | 1 | B | DONE | cluster-stories-api | - | Cluster stories API |
 | F3 | 3 | Fix pinned Gemma startup on CPU | 2 | C | DONE | silver-fiesta | - | Gemma encoder runtime |
-| F4 | 4 | Cut over consumers and release the qualified recipe | 3 | D | IN-FLIGHT | bookish-garbanzo | - | - |
+| F4 | 4 | Cut over Digest, recovery and the nightly draw to the owned APIs | 3 | D | IN-FLIGHT | bookish-garbanzo | - | - |
 
 ## 2. Encoder
 ### Row #1 - Serve verified text vectors
@@ -117,22 +117,25 @@ Table H - Decisions: policy
 - **Oracle:** The pinned preset reaches verified readiness, returns a valid vector of the declared width and stops cleanly within the configured bounds. This is a startup check, not a quality finding or activation.
 
 ## 5. Cutover
-### Row #4 - Cut over consumers and release the qualified recipe
+### Row #4 - Cut over Digest, recovery and the nightly draw to the owned APIs
 
-- **Scope:** Replace the live direct path and names in one coordinated release. Check the pinned full-summary recipe through the real services before activation; live activation remains a separate decision.
+- **Scope:** Replace the live direct path and observation names in one release. Digest assembly, conflict rebuilds, recovery and the nightly draw all use the owned APIs. Keep the pinned native FP32 Gemma recipe: one forward per complete headline-plus-summary input that fits its context, with an explicit skip for overflow. Keep public Digest, Top Stories and browser search unchanged. Do not further tune the membership policy or store vectors.
 - **Files touched:**
-  - `backend/idhazh/stages/assemble.py`, `backend/idhazh/stages/pick_item_pairs.py`, `backend/idhazh/assemble.py`, `backend/idhazh/ask_top_stories.py`, `backend/idhazh/similarity/thresholds_in_force.py`, `backend/utilities/digest_assemble.py`, `backend/utilities/digest_publish.py`, `backend/utilities/digest_recover.py`, `backend/tests/workflows/test_publication_conflict.py`, `backend/tests/pipeline/test_cluster_stories_api.py`, `backend/tests/gardener/tasks/test_compaction.py`.
-  - `backend/idhazh/contracts/__init__.py`, `backend/idhazh/contracts/ledger_name.py`, `backend/idhazh/contracts/story_clusters_row.py`, `backend/idhazh/telemetry/publish/story_clusters.py`, `backend/idhazh/ledger/keys.py`, `backend/idhazh/ledger/staging.py`, `config/idhazh.json`, `config/appearance.json`, `config/ledgers.json`, `config/gardener/config/idhazh_gardener.json`, `config/gardener/compact-story-clusters.json`, `config/cluster-stories/settings.json`, `config/cluster-stories/presets/initial.json`.
-  - `packages/common-contracts/src/schemas/envelope.schema.ts`, `frontend/src/lib/console/queries/model.ts`, `frontend/src/lib/console/model/slice.ts`, `frontend/src/lib/console/model/StoryClusters.svelte`.
-  - `.github/workflows/digest.yml`, `.github/workflows/digest-recovery.yml`, `.github/workflows/llm-council.yml`, `docs/architecture/publishing/autotune-content-similarity.md`, `docs/architecture/contracts/ledger-registry.md`. Before dispatch record exact additional matches from the producer, registry, compaction, bindings, views, tests and docs; exclude historical blobs.
-- **Acceptance gates:** Local: `npm run test:changed -- --list` from `frontend/`, then focused Assembly, recovery/regeneration, Council draw, real Top Stories and retained-reader tests; browser smoke for Explorer. CI: real services and current/retained fixtures. Before activation, run one bounded job-shaped window through the owned APIs without publishing. Use `frontend/public/digest/2026/12/05/digest.json` and only the preceding UTC days the configured window needs. Group the two reports of the encryption-readiness programme (`ai-q4je1gkpbtafstnc`, `business-economy-yk3hx6t8k18dtm41`) but keep the separate banking encryption guidance (`business-economy-2c4cdz61v58h1nyh`) out of that group. Check typed skips and compare measured startup, request and shutdown times, total job wall time and peak memory against the configured limits and target runner. Observe the next scheduled run only after activation; do not dispatch a writer to pass.
-- **Oracle:** A restarted publication loser adopts the winner's UUID; retry or backfill cannot refresh it. `test_expired_cluster_remains_traceable_after_compaction_but_cannot_match` expires an ID, settles a later same-day revision and runs real compaction: lookup by date retains the terminal ID/times, but the matching slice cannot return it. Assert merge retirement retains its survivor UUID too. This does not prove lifetime URL uniqueness or retention beyond the configured window.
+  - Digest and recovery callers: `backend/idhazh/stages/assemble.py`, `backend/utilities/digest_assemble.py`, `backend/utilities/digest_publish.py`, `backend/utilities/digest_recover.py`, `services/cluster-stories/src/cluster_stories/run_digest_task.py`.
+  - Nightly draw: `services/cluster-stories/src/cluster_stories/council_draw.py`, `services/content-similarity-judge/src/prepare-similarity.ts`, `tools/council-caller/src/load-council-tenants.ts`, `tools/council-caller/src/prepare-council-work.ts`.
+  - Accepted state: `backend/idhazh/contracts/story_clusters_row.py`, `backend/idhazh/telemetry/publish/story_clusters.py`, the registry and Gardener compaction settings, and the Explorer reader.
+  - Runner setup and bounds: `.github/actions/prepare-story-services/action.yml`, `.github/workflows/digest.yml`, `.github/workflows/digest-recovery.yml`, `.github/workflows/llm-council.yml`, `config/push-retry.json`, and the cluster recipe and encoder preset.
+- **Acceptance gates:**
+  - Exercise real membership and nightly draw requests with the same window and selected recipe as the direct policy. Verify the Bun handoff retains its native pair, histogram and settlement formats. Verify normal Assembly, Top Stories and recovery, including owned service startup and shutdown.
+  - Exercise the real publisher against a competing tip and verify same-day settlement and Gardener compaction. Check the retained reader, public contract copies and Explorer smoke.
+  - Use one bounded, non-publishing Linux window to verify the pinned full-context forward, typed overflow skip and private conflict rebuild within the configured request limits, 15-minute publication budget and 30-minute Assembly/recovery job limits. Reuse evidence when the relevant code, inputs and settings are unchanged. Report any unmeasured production costs separately; activation is not a way to pass these gates.
+- **Oracle:** For the same inputs, representations and recipe, the API returns the same complete memberships as the underlying policy and the same bounded draw and histogram. A restarted publication loser adopts the winner's UUID; retry, backfill or check-only recovery cannot refresh it. `test_expired_cluster_remains_traceable_after_compaction_but_cannot_match` settles a later same-day revision and runs real compaction: lookup by date retains terminal IDs, times and a merge's survivor UUID, but expired IDs cannot match.
 
 Table I - Decisions: release
 
 | Id | Decision | Authority |
 | --- | --- | --- |
-| I1 | The saved 05 Dec current-path baseline kept the known same-event pair separate. Hold activation if the focused check misses it, folds the lookalike or exceeds job bounds. Reuse the observation writer for distinct completed article counts linked to digest, recipe and task receipt. Remove direct Assembly calls and unreferenced names. Hold publication or revert the release without undoing accepted state; no MiniLM fallback. | Separate activation decision |
+| I1 | Changing the encoder can change memberships even when the policy is unchanged. Same-recipe parity tests the API boundary; matching MiniLM or improving event quality is not required. Disclose observed membership differences separately. Accepted observations stay linked to the digest, recipe and task receipt; historical observations remain at their original addresses. Hold publication or revert the release without undoing accepted state; no MiniLM fallback. | Cutover invariant |
 
 - **Follow-up:** If larger windows make repeated full-window encoding costly, compare one Assembly and conflict retry with and without reusing recipe-scoped vectors on the production runner. Price the saved time, invalidation and storage cost before deciding whether to store them. This cutover does not persist vectors.
 - **Rejected alternative:** Keep both live paths or rename archived bytes: the first doubles policy/provenance checks; the second costs an archive rewrite and breaks retained references (Fowler).

@@ -13,6 +13,7 @@ from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.story_cluster_identity import AcceptedActiveSlice, ResolveClusterIdsRequest
 from pydantic import BaseModel
 
+from cluster_stories.cluster_window import cluster_window
 from cluster_stories.create_app import create_app
 from cluster_stories.declare_contracts import (
     CLUSTER_PATH,
@@ -115,8 +116,7 @@ def request() -> ClusterStoriesRequest:
     )
 
 
-def draw_request() -> DrawStoryPairsRequest:
-    source = request()
+def draw_request(source: ClusterStoriesRequest) -> DrawStoryPairsRequest:
     return DrawStoryPairsRequest(
         date=source.date,
         cutoff=source.cutoff,
@@ -128,22 +128,27 @@ def draw_request() -> DrawStoryPairsRequest:
     )
 
 
-def test_real_owned_exchange_draw_parity_and_cluster_only_cleanup(
+def test_real_owned_exchange_membership_draw_parity_and_cluster_only_cleanup(
     tmp_path: Path, settings_file: Path, encoder_binding: Path, encoder: EncoderClient
 ) -> None:
     settings = load_settings(settings_file)
     recipe = load_recipe(ROOT, settings)
     caller = encoder.verify_ready()
+    source = request()
+    draw = draw_request(source)
     with (tmp_path / "cluster-events.jsonl").open("w+b") as stream:
         with own_cluster(ROOT, settings_file, encoder_binding, stderr=stream) as client:
             health = json.loads(client.read(HEALTH_PATH))
-            result = client.cluster(request())
+            result = client.cluster(source)
             assert sorted(len(one.member_item_ids) for one in result.clusters) == [1, 2]
+            represented = represent_articles(source, recipe, settings, caller)
+            assert result.recipe == identify_recipe(recipe, caller.expected)
+            assert result.clusters == cluster_window(source, represented, recipe)
             assert result.candidate.accepted_base == "accepted-base"
             assert len(result.candidate.active.clusters) == 2
-            accepted = request().model_copy(
+            accepted = source.model_copy(
                 update={
-                    "uuid": request().uuid.model_copy(
+                    "uuid": source.uuid.model_copy(
                         update={
                             "accepted_base": "landed-base",
                             "admitted_fresh_keys": (),
@@ -155,16 +160,13 @@ def test_real_owned_exchange_draw_parity_and_cluster_only_cleanup(
             repeated = client.cluster(accepted)
             assert repeated.candidate.active == result.candidate.active
             assert repeated.candidate.lifecycle == ()
-            drawn = client.draw(draw_request())
+            drawn = client.draw(draw)
             assert sum(drawn.histogram.counts) == 3
             assert len(drawn.pairs) <= drawn.sampling.pair_budget
             assert "vectors" not in drawn.model_dump_json()
             schema = json.loads(client.read(SCHEMA_PATH))
             assert set(schema["paths"]) == {CLUSTER_PATH, DRAW_PATH, HEALTH_PATH}
-            represented = represent_articles(draw_request(), recipe, settings, caller)
-            expected = draw_story_pairs(
-                draw_request(), represented, recipe, identify_recipe(recipe, caller.expected)
-            )
+            expected = draw_story_pairs(draw, represented, recipe, result.recipe)
             assert drawn == expected
         stream.seek(0)
         events = [ClusterEvent.model_validate_json(line) for line in stream.read().splitlines()]

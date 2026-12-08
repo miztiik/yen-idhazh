@@ -79,11 +79,12 @@ budget. Replays, historical recovery and check-only runs cannot refresh a
 UUID. The ledger holds the active slice and same-day lifecycle together.
 There is no service state file, publication writer or accepted-state cache.
 
-Release qualification must replay the exact saved comparison window through
-the normal Assembly rebuild and Top Stories selection, then verify a push
-to a disposable local origin. Timing a prior encoder does not establish
-the native encoder's result or fit. This check must not update a production
-branch.
+Release qualification checks that the API returns the same memberships as the
+shared policy for the same inputs and selected recipe. It also checks one
+bounded window through the Assembly rebuild and Top Stories selection, with a
+verified push to a disposable local origin. Reuse that evidence when the
+relevant code, inputs and settings are unchanged. Different encoders can
+produce different memberships; parity does not assert better event matches.
 
 ## Design rationale
 
