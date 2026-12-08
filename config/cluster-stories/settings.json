@@ -1,6 +1,9 @@
 {
-  "version": "2026-12-06",
-  "changelog": [{"version": "2026-12-06", "change": "Declare inactive job-local cluster operations."}],
+  "version": "2026-12-08",
+  "changelog": [
+    {"version": "2026-12-08", "change": "Accept encoder startup from the native task owner."},
+    {"version": "2026-12-06", "change": "Declare inactive job-local cluster operations."}
+  ],
   "host": {
     "title": "Cluster stories",
     "schema_version": "2026-12-06",
@@ -11,7 +14,6 @@
     "propagate_trace_context": true
   },
   "recipe_file": "config/cluster-stories/presets/initial.json",
-  "encoder_settings_file": "config/text-encoder/settings.json",
   "max_articles": 2048,
   "max_pairs": 2096128,
   "max_article_chars": 65536,

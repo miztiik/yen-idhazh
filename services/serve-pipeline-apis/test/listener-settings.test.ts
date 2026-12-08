@@ -18,6 +18,8 @@ const configuration = {
     guardrails: { hostname: "127.0.0.1", port: 8791 },
     corpus: { hostname: "127.0.0.1", port: 8792 },
     "similarity-judge": { hostname: "127.0.0.1", port: 8793 },
+    "text-encoder": { hostname: "127.0.0.1", port: 8796,
+      supervision: { readiness_timeout_ms: 180000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 10000 } },
   },
   idle_timeout_seconds: 30,
   supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
@@ -56,12 +58,17 @@ test("collisions and incomplete listener maps fail before process startup", () =
 });
 
 test("the previous map still serves its groups but cannot start the similarity judge", () => {
-  const { "similarity-judge": similarity, ...listeners } = configuration.listeners;
+  const { "similarity-judge": similarity, "text-encoder": encoder, ...listeners } = configuration.listeners;
   const previous = { ...configuration, version: "2026-12-06", listeners };
+  const similarityMap = { ...configuration, version: "2026-12-07",
+    listeners: { ...listeners, "similarity-judge": similarity } };
   for (const group of ["planning", "machine", "delivery", "assembly", "guardrails", "corpus"] as const) {
     expect(selectHonoSettings(previous, group)).toEqual(selectHonoSettings(configuration, group));
   }
   expect(() => selectHonoSettings(previous, "similarity-judge")).toThrow("not configured");
+  expect(() => selectHonoSettings(similarityMap, "text-encoder")).toThrow("not configured");
+  expect(selectHonoSettings(similarityMap, "similarity-judge").supervision).toEqual(configuration.supervision);
+  expect(selectHonoSettings(configuration, "text-encoder").supervision).toEqual(encoder.supervision);
   expect(selectHonoSettings(configuration, "similarity-judge").port).toBe(similarity.port);
   expect(HonoServerConfigSchema.safeParse({ ...configuration, listeners }).success).toBe(false);
   expect(HonoServerConfigSchema.safeParse({

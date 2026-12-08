@@ -313,20 +313,21 @@ test('documentation alone starts no code suite and cannot hide a mixed edit', ()
 
 test('CI selects only applicable extra suites on top of the checks for any code change', () => {
 	const cases = [
-		[['docs/a.md', 'TODO/a-plan.md'], false, false, false, false],
-		[['backend/idhazh/discover.py'], true, false, false, false],
-		[['frontend/src/routes/+page.svelte'], true, false, true, false],
-		[['frontend/scripts/build-canary.mjs'], true, false, true, true],
-		[['docs/a.md', 'packages/common-contracts/src/config.ts'], true, true, true, false],
-		[['config/hono-server.json'], true, true, false, false],
-		[['tests/fixtures/feed-ingest-plan/entry-points/response.json'], true, true, true, false],
-		[['backend/idhazh/contracts/article.py'], true, true, true, false],
-		[['.github/workflows/ci.yml'], true, true, true, true],
-		[['full-ci-run'], true, true, true, true],
-		[['unresolved-change-base'], true, true, true, true]
+		[['docs/a.md', 'TODO/a-plan.md'], false, false, false, false, false],
+		[['backend/idhazh/discover.py'], true, false, false, false, false],
+		[['frontend/src/routes/+page.svelte'], true, false, true, false, false],
+		[['frontend/scripts/build-canary.mjs'], true, false, true, true, false],
+		[['docs/a.md', 'packages/common-contracts/src/config.ts'], true, true, true, false, true],
+		[['config/hono-server.json'], true, true, false, false, true],
+		[['tests/fixtures/feed-ingest-plan/entry-points/response.json'], true, true, true, false, false],
+		[['backend/idhazh/contracts/article.py'], true, true, true, false, true],
+		[['services/text-encoder/src/load-encoder-model.ts'], true, false, true, false, true],
+		[['.github/workflows/ci.yml'], true, true, true, true, true],
+		[['full-ci-run'], true, true, true, true, true],
+		[['unresolved-change-base'], true, true, true, true, true]
 	];
-	for (const [paths, code, bun, logic, tooling] of cases) {
-		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling }, paths.join(', '));
+	for (const [paths, code, bun, logic, tooling, text_encoder] of cases) {
+		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder }, paths.join(', '));
 	}
 });
 

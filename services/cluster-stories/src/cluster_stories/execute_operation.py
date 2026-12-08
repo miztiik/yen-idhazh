@@ -2,8 +2,6 @@
 
 import time
 
-from text_encoder.own_encoder import EncoderClient
-
 from cluster_stories.cluster_window import cluster_window
 from cluster_stories.declare_contracts import (
     ClusterStoriesRequest,
@@ -16,6 +14,7 @@ from cluster_stories.declare_contracts import (
 )
 from cluster_stories.draw_story_pairs import draw_story_pairs
 from cluster_stories.propose_cluster_state import propose_cluster_state
+from cluster_stories.read_encoder import EncoderClient
 from cluster_stories.represent_articles import represent_articles
 
 

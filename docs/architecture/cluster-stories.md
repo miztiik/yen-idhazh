@@ -1,6 +1,6 @@
 # How the local cluster API proposes event membership
 
-**Last Updated**: 2026-12-07
+**Last Updated**: 2026-12-08
 
 How can a job compute complete event groups without accepting their identities
 or changing publication? The cluster service runs the existing guarded
@@ -14,13 +14,13 @@ It proposes state; Assembly alone may accept it.
 saved summary, with optional parallel headline vectors, through the
 [owned text encoder](text-encoder.md). It selects the encoder preset at
 startup; requests cannot choose a destination, model, executable or file.
-To run that preset locally, install the cluster service's frozen `gemma`
-extra. It uses the same CPU wheel index for Torch and TorchVision as the
-standalone encoder environment.
+The cluster package installs no inference stack. Prepare the encoder's
+verified artifacts and use its native task owner to start a cluster command.
 The initial recipe is not a quality qualification or a release.
 
-The job starts the encoder before the cluster listener. Both readiness
-checks require the private lease, owned PID and pinned identity. Cleanup
+The TypeScript task owner starts the encoder and supplies a private binding
+before the cluster caller starts its listener. The caller checks that the
+binding matches its recipe and the encoder's live PID and identity. Cleanup
 stops the cluster child before the encoder, including exceptional exits.
 Both listeners bind loopback, reject browser origins and foreign hosts,
 disable redirects and cache nothing. Typed CloudEvents carry only counts,
@@ -40,6 +40,8 @@ another model. The service returns no vectors.
 `backend/idhazh/similarity/group_story_window.py` owns the moved pair vetoes
 and guarded centroid. Stored int8 vectors remain the scheduled input;
 the API supplies checked in-memory float vectors to the same arithmetic.
+Pair cosines are bounded at the mathematical endpoints before the draw,
+so rounding cannot make identical vectors fail the response contract.
 Full membership includes earlier placements before outlet deduplication
 and capped reader links. Lead signals keep their existing meaning.
 

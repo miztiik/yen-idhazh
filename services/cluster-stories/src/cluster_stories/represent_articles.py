@@ -4,10 +4,9 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from text_encoder.declare_contracts import EncodeTextsRequest, TextResult, Vector
-from text_encoder.own_encoder import EncoderClient
-
 from cluster_stories.declare_contracts import ArticleWindow, Placement, Recipe, Settings, Skip
+from cluster_stories.declare_encoder_client_contracts import EncodeTextsRequest, TextResult, Vector
+from cluster_stories.read_encoder import EncoderClient
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,17 +57,16 @@ def represent_articles(
     if len(texts) > settings.max_work_texts:
         raise ValueError("Article representation exceeds the configured work bound")
     results: list[TextResult] = []
-    for start in range(0, len(texts), encoder.settings.max_texts):
+    batch_size, timeout_ms = encoder.max_texts, encoder.binding.request_timeout_ms
+    for start in range(0, len(texts), batch_size):
         remaining_ms = (
-            (deadline - time.monotonic()) * 1000
-            if deadline is not None
-            else encoder.settings.request_timeout_ms
+            (deadline - time.monotonic()) * 1000 if deadline is not None else timeout_ms
         )
         if remaining_ms <= 0:
             raise TimeoutError("Article work exceeded its configured deadline")
         result = encoder.encode(
-            EncodeTextsRequest(texts=tuple(texts[start : start + encoder.settings.max_texts])),
-            timeout_ms=min(remaining_ms, encoder.settings.request_timeout_ms),
+            EncodeTextsRequest(texts=tuple(texts[start : start + batch_size])),
+            timeout_ms=remaining_ms,
         )
         results.extend(result.results)
     full: dict[str, tuple[float, ...]] = {}

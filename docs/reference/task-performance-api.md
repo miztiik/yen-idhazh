@@ -41,6 +41,12 @@ verified opening fingerprint or null. The native model owner records serving
 counters separately. If the optional listener or profile is unavailable, the
 command still runs once with its own exit status; no task receipt is invented.
 
+The [text encoder](../architecture/text-encoder.md#logs-and-task-performance)
+files workflow task `encode-texts` once after draining the verified child.
+It supplies counted input tokens and forward attempts from its native events,
+not from the result vector width. Its trusted recording context selects one
+accounting day. Standalone encoding without that context writes nothing.
+
 ## Record
 
 `POST /api/2026-11-26/record-task-performance` files one completed
