@@ -1,4 +1,9 @@
 /** Verify the cold Council CLI and owned child entrypoints without opening a model or writer. */
+import { join, resolve } from "node:path";
+import { loadSelectedTenants } from "./prepare-council-work";
+import { readCouncilRoster } from "./read-council-roster";
+import { selectCouncilWork } from "./select-council-work";
+
 export async function checkCouncilRuntime() {
   await import("./plan-council-run");
   await import("./run-council-shard");
@@ -13,6 +18,18 @@ export async function checkCouncilRuntime() {
   await import("../../../services/model-guardrails/scripts/serve-guardrails-api");
   await import("../../../services/content-similarity-judge/scripts/serve-similarity-judge-api");
   await import("../../../services/data-delivery/src/serve-delivery-api");
+  const root = resolve(".");
+  const configRoot = join(root, "config");
+  const roster = await readCouncilRoster(configRoot);
+  const names = roster.judge_names.filter(name => roster.declaration(name).lifecycle_status !== "retired");
+  if (names.length > 0) {
+    const selection = await selectCouncilWork({
+      root, configRoot, roster, mode: "manual", requestedDate: roster.first_night,
+      requestedJudges: JSON.stringify(names), signal: new AbortController().signal,
+      invocation: { run_id: `${roster.first_night}-1`, attempt: 1, git_sha: "0".repeat(40) },
+    });
+    await loadSelectedTenants(root, configRoot, selection);
+  }
 }
 
 if (import.meta.main) {

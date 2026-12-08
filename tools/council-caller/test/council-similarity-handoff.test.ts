@@ -1,8 +1,8 @@
 /** Replay the recorded native replies and read the collector's landed rows. */
 import { expect, test } from "bun:test";
 import { parse } from "csv-parse/sync";
-import { cp, rm, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { cp, mkdir, rm, readFile, symlink, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { ArtifactFileSchema } from "@idhazh/common-contracts";
 import { createSimilarityJudgeApp } from "@idhazh/content-similarity-judge/app";
 import { SIMILARITY_JUDGE_ID, SimilarityStartupSchema } from "@idhazh/content-similarity-judge/contracts";
@@ -19,7 +19,8 @@ import { runCouncilShard } from "../src/run-council-shard";
 import { requestSimilarityWorker } from "../src/request-similarity-worker";
 import { writeCouncilReport } from "../src/write-council-report";
 import { exportVerifiedShard, utcStamp } from "../src/write-council-shard-bundle";
-import { DAY, RUN } from "./prepare-council-oracle";
+import { DAY, localCouncil, oracleArchive, output, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
+import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts";
 import { ownedSimilarityArchive, prepareSimilarityOracle } from "./prepare-similarity-oracle";
 import { typedPairRow } from "../../../services/content-similarity-judge/src/declare-similarity-pair-row";
 import { recipeScorer } from "../../../services/content-similarity-judge/src/identify-similarity-score";
@@ -36,6 +37,36 @@ async function recorded() {
     build: string; platform: string; model_sha256: string; exchanges: Exchange[];
   };
 }
+
+test("a refused encoder startup still finishes preparation and preserves a ready sibling", async () => {
+  const archive = await oracleArchive();
+  try {
+    const oracle = await prepareOracle({ ...archive, mode: "active" });
+    const { root } = oracle;
+    await symlink(join(ROOT, "services"), join(root, "services"), process.platform === "win32" ? "junction" : "dir");
+    const settings = await Bun.file(join(ROOT, "config", "text-encoder", "settings.json")).json();
+    for (const file of ["config/text-encoder/settings.json", settings.default_preset_file]) {
+      await mkdir(dirname(join(root, file)), { recursive: true });
+      await cp(join(ROOT, file), join(root, file));
+    }
+    const digest = join(root, "frontend", "public", "digest", ...DAY.split("-"), "digest.json");
+    await mkdir(dirname(digest), { recursive: true });
+    await writeFile(digest, JSON.stringify({ date: DAY, items: [] }));
+    const env = { ...oracle.reportEnv(), COUNCIL_EVENT_FILE: undefined };
+    const planned = localCouncil(root, {
+      ...env, EVENT_NAME: "workflow_dispatch", DISPATCH_DATE: DAY,
+      DISPATCH_JUDGES: JSON.stringify([SIMILARITY_JUDGE_ID, GUARDRAILS_JUDGE_ID]),
+    }, "night-plan");
+    const selected = { ...env, COUNCIL_SELECTION: output(planned.stdout, "selection"), IDHAZH_COUNCIL_ENCODER_READY: "true" };
+    await rm(join(root, COUNCIL_DIRECTORY, "outgoing", "planner"), { recursive: true, force: true });
+    const prepared = localCouncil(root, selected, "prepare", [], 1);
+    expect(prepared.stderr).toContain("ASSETS_MISSING");
+    expect(prepared.stdout.toString()).toBe("preparation_finished=true\n");
+    const matrix = JSON.parse(output(localCouncil(root, selected, "matrix").stdout, "matrix"));
+    expect(matrix.length).toBeGreaterThan(0);
+    expect(new Set(matrix.map((cell: { tenant: string }) => cell.tenant))).toEqual(new Set([GUARDRAILS_JUDGE_ID]));
+  } finally { await rm(archive.scratch, { recursive: true }); }
+}, 180_000);
 
 function replay(exchanges: Exchange[], faults?: { stopAtCompletion: number; omitEvidenceAtCompletion: number }) {
   let cursor = 0, mismatches = 0, completions = 0;

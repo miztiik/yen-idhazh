@@ -3,9 +3,10 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
-import type { EncoderBinding } from "@idhazh/text-encoder/contracts";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { ClusterHealth, ClusterRefusal, HEALTH_PATH, LEASE_HEADER } from "./declare-cluster-draw";
+import { ClusterDrawIntegrityError } from "./declare-cluster-draw-failure";
+import type { ClusterEncoderBinding } from "./load-cluster-encoder-task";
 import type { ClusterDrawPlan } from "./read-cluster-draw-plan";
 
 async function beforeDeadline<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
@@ -36,7 +37,7 @@ else:
     print("true")
 `;
 
-export function ownClusterDrawProcess(root: string, plan: ClusterDrawPlan, binding: EncoderBinding, directory: string) {
+export function ownClusterDrawProcess(root: string, plan: ClusterDrawPlan, binding: ClusterEncoderBinding, directory: string) {
   const python = join(root, "services", "cluster-stories", ".venv",
     ...(process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"]));
   const lease = randomBytes(plan.leaseBytes).toString("hex");
@@ -46,6 +47,7 @@ export function ownClusterDrawProcess(root: string, plan: ClusterDrawPlan, bindi
   { cwd: root, env: { ...process.env, CLUSTER_STORIES_LEASE: lease }, stdin: "pipe", stdout: "ignore", stderr: "inherit" });
   const failed = new AbortController();
   let closing: Promise<void> | undefined;
+  let admitted = false;
   void child.exited.then(() => failed.abort(new Error("Council cluster child exited")));
   const headers = { [LEASE_HEADER]: lease, "accept-encoding": "identity" };
   const windowsProcess = async (mode: "verify" | "stop", value: number) => {
@@ -56,7 +58,7 @@ export function ownClusterDrawProcess(root: string, plan: ClusterDrawPlan, bindi
       const [code, output] = await beforeDeadline(Promise.all([probe.exited, new Response(probe.stdout).text()]),
         plan.clusterReapMs, "Council cluster interpreter inspection exceeded its bound");
       if (code !== 0 || output.trim() !== "true") {
-        throw new Error("Council cluster interpreter ownership could not be verified");
+        throw new ClusterDrawIntegrityError("Council cluster interpreter ownership could not be verified");
       }
     } finally {
       if (probe.exitCode === null) {
@@ -89,11 +91,12 @@ export function ownClusterDrawProcess(root: string, plan: ClusterDrawPlan, bindi
         const health = ClusterHealth.parse(data);
         if (health.status !== "ready" || !isDeepStrictEqual(health.recipe.encoder, binding.encoder)
           || child.exitCode !== null || response.headers.get("cache-control") !== "no-store") {
-          throw new Error("Council cluster readiness differs from its owned encoder");
+          throw new ClusterDrawIntegrityError("Council cluster readiness differs from its owned encoder");
         }
         if (process.platform === "win32") await windowsProcess("verify", health.pid);
-        else if (health.pid !== child.pid) throw new Error("Council cluster readiness belongs to a different child");
+        else if (health.pid !== child.pid) throw new ClusterDrawIntegrityError("Council cluster readiness belongs to a different child");
         deadline.throwIfAborted();
+        admitted = true;
         return health.recipe;
       }
     },
@@ -107,7 +110,7 @@ export function ownClusterDrawProcess(root: string, plan: ClusterDrawPlan, bindi
         try {
           const [code] = await beforeDeadline(Promise.all([child.exited, pipe]), plan.clusterShutdownMs,
             "Council cluster shutdown exceeded its bound");
-          if (code !== 0) throw new Error("Council cluster did not shut down cleanly");
+          if (code !== 0 && admitted) throw new Error("Council cluster did not shut down cleanly");
           if (pipeFailure !== undefined) throw pipeFailure;
         } catch (error) {
           if (child.exitCode === null) {

@@ -24,7 +24,6 @@
     "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
     "@idhazh/model-guardrails": "file:../model-guardrails",
     "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
-    "@idhazh/text-encoder": "file:../text-encoder",
     "csv-parse": "^6.1.0",
     "csv-stringify": "^6.6.0",
     "hono": "^4.10.0",

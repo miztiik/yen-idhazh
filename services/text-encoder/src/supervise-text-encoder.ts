@@ -58,12 +58,12 @@ export async function superviseTextEncoder<T>(input: {
     assets: config.assetPath, encoder: config.identity, lease: randomBytes(config.settings.lease_bytes).toString("hex"),
   });
   const failure = encoderFailurePolicy();
-  return superviseApiTask<T, never, EncoderTaskError, EncoderEvent["data"]>({
+  return superviseApiTask({
     root: config.root, startup, kind: "TYPESCRIPT_API", failure,
     serverEntry: fileURLToPath(new URL("./serve-text-encoder-api.ts", import.meta.url)),
     supervision: server.supervision, maxControlBytes: config.settings.max_response_bytes,
     evidenceSchema: createServerEvidenceSchema(z.never()), decodeDiagnostic: input.evidence.decode,
-    ...(input.signal === undefined ? {} : { signal: input.signal }),
+    signal: input.signal,
     async ready(message, pid, signal) {
       const refused = StartupFailureSchema.safeParse(message);
       if (refused.success) throw new EncoderTaskError(refused.data.code);

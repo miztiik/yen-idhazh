@@ -1,9 +1,11 @@
 /** Call the leased cluster draw while Bun owns its encoder and listener lifetime. */
 import { isDeepStrictEqual } from "node:util";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
-import { runTextEncoderTask } from "@idhazh/text-encoder/task";
 import { ClusterDrawRecipe, ClusterDrawResult, ClusterDrawRequest, ClusterRefusal, DRAW_PATH, type ClusterDraw } from "./declare-cluster-draw";
+import { isFatalClusterDrawFailure } from "./declare-cluster-draw-failure";
 import { sameAttempt } from "./declare-similarity-preparation";
+import { loadClusterEncoderTask } from "./load-cluster-encoder-task";
+import type { ClusterEncoderBinding } from "./load-cluster-encoder-task";
 import { ownClusterDrawProcess } from "./own-cluster-draw-process";
 import type { ClusterDrawPlan } from "./read-cluster-draw-plan";
 import { requireClusterRecipe } from "./read-cluster-draw-plan";
@@ -18,7 +20,8 @@ export function openClusterDraw(root: string, plan: ClusterDrawPlan, signal: Abo
   const released = new Promise<void>(resolve => { release = resolve; });
   const closed = new AbortController();
   let connected = false;
-  const task = runTextEncoderTask({ root, preset: plan.presetFile, command: [], signal }, async (binding, directory, encoderSignal) => {
+  let reportedStartup = false;
+  const runDraw = async (binding: ClusterEncoderBinding, directory: string, encoderSignal: AbortSignal) => {
     signal.throwIfAborted();
     if (closed.signal.aborted) return 0;
     await requireClusterRecipe(plan);
@@ -91,17 +94,25 @@ export function openClusterDraw(root: string, plan: ClusterDrawPlan, signal: Abo
         throw cleanup;
       }
     }
-  }).then(code => {
+  };
+  const task = loadClusterEncoderTask(root).then(runTextEncoderTask =>
+    runTextEncoderTask({ root, preset: plan.presetFile, command: [], signal }, runDraw)).then(code => {
     if (code !== 0) throw new Error("Council draw encoder did not shut down cleanly");
     if (!connected) refuse(new Error("Council draw closed before readiness"));
   }).catch(error => { refuse(error); throw error; });
   void task.catch(() => {});
   return {
-    connection: () => connection,
+    connection: () => connection.catch(error => {
+      reportedStartup = true;
+      throw error;
+    }),
     async close() {
       closed.abort(new Error("Council draw closed"));
       release();
-      await task;
+      try { await task; }
+      catch (error) {
+        if (!reportedStartup || connected || signal.aborted || isFatalClusterDrawFailure(error)) throw error;
+      }
     },
   };
 }

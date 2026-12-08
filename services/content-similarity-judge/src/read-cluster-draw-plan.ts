@@ -6,6 +6,7 @@ import { z } from "zod";
 import { EncoderPresetFile, HEALTH_PATH } from "./declare-cluster-draw";
 import { decodeUtf8 } from "./read-similarity-config";
 import { DrawKnobs } from "./read-similarity-preparation-settings";
+import { ClusterDrawIntegrityError } from "./declare-cluster-draw-failure";
 
 const Positive = z.int().positive();
 const Lifetime = z.object({
@@ -64,7 +65,7 @@ export type ClusterDrawPlan = Awaited<ReturnType<typeof readClusterDrawPlan>>;
 export async function requireClusterRecipe(plan: ClusterDrawPlan) {
   const bytes = await readCouncilFile(plan.configRoot, relative(plan.recipeFile));
   if (measureBytes(bytes).sha256 !== plan.recipeBytesSha256) {
-    throw new Error("Council draw recipe changed after admission");
+    throw new ClusterDrawIntegrityError("Council draw recipe changed after admission");
   }
 }
 

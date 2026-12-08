@@ -27,6 +27,7 @@ jobs:
           filter: blob:none
           sparse-checkout: |
             .github/actions
+            backend/idhazh/llm
             config
             packages/common-contracts
             packages/data-delivery

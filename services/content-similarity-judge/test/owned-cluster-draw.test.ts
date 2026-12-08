@@ -3,9 +3,9 @@ import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { cp, link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { runTextEncoderTask } from "@idhazh/text-encoder/task";
-import { EncoderPresetSchema, HEALTH_PATH as ENCODER_HEALTH, LEASE_HEADER as ENCODER_LEASE } from "@idhazh/text-encoder/contracts";
+import { z } from "zod";
 import { ClusterHealth, DRAW_PATH, HEALTH_PATH } from "../src/declare-cluster-draw";
+import { loadClusterEncoderTask } from "../src/load-cluster-encoder-task";
 import { openClusterDraw } from "../src/open-cluster-draw";
 import { ownClusterDrawProcess } from "../src/own-cluster-draw-process";
 import { readClusterDrawPlan } from "../src/read-cluster-draw-plan";
@@ -40,7 +40,7 @@ async function isolatedRoot() {
     await writeFile(join(root, "config", "cluster-stories", "settings.json"), JSON.stringify(settings));
     await symlink(join(checkout, "services"), join(root, "services"), process.platform === "win32" ? "junction" : "dir");
     const raw = await readFile(join(root, plan.presetFile));
-    const preset = EncoderPresetSchema.parse(JSON.parse(raw.toString("utf8")));
+    const preset = z.object({ assets: z.array(z.object({ path: z.string() })) }).parse(JSON.parse(raw.toString("utf8")));
     const stamp = createHash("sha256").update(raw).digest("hex");
     for (const { path } of preset.assets) {
       const relative = join("backend", "var", "text-encoder", stamp, path);
@@ -83,6 +83,7 @@ test("a foreign lease is never adopted and the cluster is reaped before its enco
   const { root, plan } = await isolatedRoot();
   let clusterPid: number | undefined;
   try {
+    const runTextEncoderTask = await loadClusterEncoderTask(root);
     const code = await runTextEncoderTask({ root, preset: plan.presetFile, command: [] }, async (binding, directory, signal) => {
       const child = ownClusterDrawProcess(root, plan, binding, directory);
       try {
@@ -93,7 +94,7 @@ test("a foreign lease is never adopted and the cluster is reaped before its enco
         clusterPid = health.pid;
         const foreign = ownClusterDrawProcess(root, plan, binding, directory);
         try { await expect(foreign.ready(signal)).rejects.toThrow(); }
-        finally { await expect(foreign.close()).rejects.toThrow(); }
+        finally { await foreign.close(); }
         const invalid = await fetch(new URL(DRAW_PATH, plan.origin), {
           method: "POST", headers: { ...child.headers, "content-type": "application/json" },
           body: JSON.stringify({ ...request, model: "foreign" }),
@@ -121,8 +122,8 @@ test("a foreign lease is never adopted and the cluster is reaped before its enco
           expect(() => process.kill(health.pid, 0)).toThrow();
         } finally { await Promise.allSettled([stalled.close()]); }
       }
-      expect((await fetch(new URL(ENCODER_HEALTH, binding.origin), {
-        headers: { [ENCODER_LEASE]: binding.lease },
+      expect((await fetch(new URL("/api/2026-12-08/get-text-encoder-health", binding.origin), {
+        headers: { "x-text-encoder-lease": binding.lease },
       })).status).toBe(200);
       return 0;
     });
@@ -139,6 +140,21 @@ test("parent cancellation closes the owned cluster instead of leaving a reusable
     cancellation.abort(new Error("cancel Council preparation"));
     await expect(owner.close()).rejects.toThrow();
     await expect(cluster.draw(request, new AbortController().signal)).rejects.toThrow();
+    await expect(fetch(new URL(HEALTH_PATH, plan.origin))).rejects.toThrow();
+  } finally {
+    await Promise.allSettled([owner.close()]);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a recipe changed after admission remains fatal even when startup cleanup succeeds", async () => {
+  const { root, plan } = await isolatedRoot();
+  const recipe = join(root, plan.recipeFile);
+  await writeFile(recipe, `${await readFile(recipe, "utf8")}\n`);
+  const owner = openClusterDraw(root, plan, new AbortController().signal);
+  try {
+    await expect(owner.connection()).rejects.toThrow("ENCODER_TASK_FAILED");
+    await expect(owner.close()).rejects.toThrow("ENCODER_TASK_FAILED");
     await expect(fetch(new URL(HEALTH_PATH, plan.origin))).rejects.toThrow();
   } finally {
     await Promise.allSettled([owner.close()]);

@@ -121,6 +121,11 @@ instead of wrapping the HTTP service in a second Python request protocol.
 This changes transport ownership, not the recipe hash, scoring or draw files.
 Process identity probes run asynchronously within the configured force-exit
 bound so lifecycle and cancellation handlers can run during ownership checks.
+The native task is loaded only for a draw, leaving sparse judging and collection
+installs independent of encoder source, dependencies and model assets.
+An ordinary refused startup is filed once as failed preparation; successful
+cleanup does not repeat it or prevent an independent judge from preparing.
+Cancellation, ownership-integrity and cleanup failures remain fatal.
 
 ## See also
 

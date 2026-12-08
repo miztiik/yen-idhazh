@@ -47,7 +47,7 @@ const BUN_TEST_INPUTS = [
 
 const TEXT_ENCODER_TEST_INPUTS = [
 	/^services\/(?:text-encoder|cluster-stories|serve-pipeline-apis|host-fingerprints|host-probes|local_api_host|task-performance)\//,
-	/^services\/content-similarity-judge\/(?:src\/(?:declare-cluster-draw|open-cluster-draw|own-cluster-draw-process|prepare-similarity|read-cluster-draw-plan)\.ts|test\/owned-cluster-draw\.test\.ts|package\.json|bun\.lock)$/,
+	/^services\/content-similarity-judge\/(?:src\/(?:declare-cluster-draw(?:-failure)?|load-cluster-encoder-task|open-cluster-draw|own-cluster-draw-process|prepare-similarity|read-cluster-draw-plan)\.ts|test\/owned-cluster-draw\.test\.ts|package\.json|bun\.lock)$/,
 	/^tools\/council-caller\/(?:package\.json|src\/(?:load-council-tenants|prepare-council-work)\.ts|test\/(?:council-similarity-handoff\.test|prepare-(?:council|similarity)-oracle)\.ts)$/,
 	/^packages\/(?:common-contracts|ledger-file-writer)\//,
 	/^config\/(?:text-encoder\/|cluster-stories\/|(?:hono-server|host-probes|host-fingerprints|idhazh|ledgers)\.json$)/,
