@@ -146,10 +146,10 @@ def test_owned_membership_preserves_placement_ids_and_emits_body_free_trace(
     events = [json.loads(line) for line in log.splitlines()]
     (completed,) = [
         one for one in events
-        if one["data"]["phase"] == "completed" and one["operation"]["trace_id"] == trace_id
+        if one["data"]["phase"] == "completed" and one["operation"]["traceId"] == trace_id
     ]
-    assert completed["operation"]["span_id"] == response.headers["traceparent"].split("-")[2]
-    assert completed["operation"]["parent_span_id"] == parent_span_id
+    assert completed["operation"]["spanId"] == response.headers["traceparent"].split("-")[2]
+    assert completed["operation"]["parentSpanId"] == parent_span_id
     assert events[-1]["data"]["phase"] == "stopped"
     article = source.articles[0].article
     leaked = any(value in log for value in (
@@ -164,10 +164,11 @@ def test_digest_admits_only_scoring_eligible_completed_reports(
     settings_file: Path, encoder_binding: Path,
 ) -> None:
     article = membership_request().articles[0].article
-    eligible = DigestItem.model_validate(article.model_dump())
+    fields = article.model_dump() | {"section_id": "markets", "tags": []}
+    eligible = DigestItem.model_validate(fields)
     skipped_url = "https://example.test/placeholder"
     skipped_key = derive_url_key(skipped_url)
-    skipped = DigestItem.model_validate(article.model_dump() | {
+    skipped = DigestItem.model_validate(fields | {
         "item_id": item_id("article", skipped_key),
         "source_url": skipped_url,
         "summary": "...",
