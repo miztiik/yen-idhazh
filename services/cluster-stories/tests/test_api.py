@@ -1,7 +1,6 @@
 """Do real owned sockets serve membership and the canonical draw without publication?"""
 
 import json
-import socket
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -11,8 +10,10 @@ import psutil
 import pytest
 from fastapi.testclient import TestClient
 from idhazh.contracts.base import derive_url_key
+from idhazh.contracts.story_cluster_identity import AcceptedActiveSlice, ResolveClusterIdsRequest
 from pydantic import BaseModel
 
+from cluster_stories.cluster_window import cluster_window
 from cluster_stories.create_app import create_app
 from cluster_stories.declare_contracts import (
     CLUSTER_PATH,
@@ -42,12 +43,16 @@ from cluster_stories.declare_encoder_client_contracts import (
     Vector,
     Work,
 )
-from cluster_stories.declare_uuid_contracts import AcceptedActiveSlice, ResolveClusterIdsRequest
 from cluster_stories.draw_story_pairs import draw_story_pairs
 from cluster_stories.load_settings import identify_recipe, load_recipe, load_settings
 from cluster_stories.own_services import own_cluster
-from cluster_stories.read_encoder import EncoderClient, EncoderOwnershipError, read_encoder_binding
-from cluster_stories.represent_articles import represent_articles
+from cluster_stories.read_encoder import (
+    EncoderClient,
+    EncoderOwnershipError,
+    read_encoder_binding,
+    read_encoder_budget,
+)
+from cluster_stories.represent_articles import encode_batches, represent_articles
 
 ROOT = Path(__file__).resolve().parents[3]
 SETTINGS = ROOT / "config/cluster-stories/settings.json"
@@ -57,19 +62,19 @@ NOW = datetime(2026, 12, 6, 13, tzinfo=UTC)
 @pytest.fixture(scope="module")
 def encoder(encoder_binding: Path) -> EncoderClient:
     recipe = load_recipe(ROOT, load_settings(SETTINGS))
-    return EncoderClient(read_encoder_binding(ROOT, recipe.encoder_preset_file, encoder_binding))
+    return EncoderClient(
+        read_encoder_binding(ROOT, recipe.encoder_preset_file, encoder_binding),
+        budget=read_encoder_budget(ROOT),
+    )
 
 
-@pytest.fixture
-def settings_file(tmp_path: Path) -> Path:
-    with socket.socket() as bound:
-        bound.bind(("127.0.0.1", 0))
-        port = int(bound.getsockname()[1])
-    settings = load_settings(SETTINGS).model_dump(mode="json")
-    settings["host"]["listener"]["port"] = port
-    path = tmp_path / "cluster-settings.json"
-    path.write_text(json.dumps(settings), encoding="utf-8")
-    return path
+def test_cluster_batches_whole_texts_within_native_work_limit(encoder: EncoderClient) -> None:
+    budget = read_encoder_budget(ROOT)
+    caller = replace(encoder.verify_ready(), budget=budget.model_copy(
+        update={"max_work_tokens": encoder.expected.max_tokens}
+    ))
+    texts = ["A whole article.", "Another whole article."]
+    assert [batch.texts for batch in encode_batches(texts, caller)] == [(text,) for text in texts]
 
 
 def request() -> ClusterStoriesRequest:
@@ -111,8 +116,7 @@ def request() -> ClusterStoriesRequest:
     )
 
 
-def draw_request() -> DrawStoryPairsRequest:
-    source = request()
+def draw_request(source: ClusterStoriesRequest) -> DrawStoryPairsRequest:
     return DrawStoryPairsRequest(
         date=source.date,
         cutoff=source.cutoff,
@@ -124,22 +128,27 @@ def draw_request() -> DrawStoryPairsRequest:
     )
 
 
-def test_real_owned_exchange_draw_parity_and_cluster_only_cleanup(
+def test_real_owned_exchange_membership_draw_parity_and_cluster_only_cleanup(
     tmp_path: Path, settings_file: Path, encoder_binding: Path, encoder: EncoderClient
 ) -> None:
     settings = load_settings(settings_file)
     recipe = load_recipe(ROOT, settings)
     caller = encoder.verify_ready()
+    source = request()
+    draw = draw_request(source)
     with (tmp_path / "cluster-events.jsonl").open("w+b") as stream:
         with own_cluster(ROOT, settings_file, encoder_binding, stderr=stream) as client:
             health = json.loads(client.read(HEALTH_PATH))
-            result = client.cluster(request())
+            result = client.cluster(source)
             assert sorted(len(one.member_item_ids) for one in result.clusters) == [1, 2]
+            represented = represent_articles(source, recipe, settings, caller)
+            assert result.recipe == identify_recipe(recipe, caller.expected)
+            assert result.clusters == cluster_window(source, represented, recipe)
             assert result.candidate.accepted_base == "accepted-base"
             assert len(result.candidate.active.clusters) == 2
-            accepted = request().model_copy(
+            accepted = source.model_copy(
                 update={
-                    "uuid": request().uuid.model_copy(
+                    "uuid": source.uuid.model_copy(
                         update={
                             "accepted_base": "landed-base",
                             "admitted_fresh_keys": (),
@@ -151,16 +160,13 @@ def test_real_owned_exchange_draw_parity_and_cluster_only_cleanup(
             repeated = client.cluster(accepted)
             assert repeated.candidate.active == result.candidate.active
             assert repeated.candidate.lifecycle == ()
-            drawn = client.draw(draw_request())
+            drawn = client.draw(draw)
             assert sum(drawn.histogram.counts) == 3
             assert len(drawn.pairs) <= drawn.sampling.pair_budget
             assert "vectors" not in drawn.model_dump_json()
             schema = json.loads(client.read(SCHEMA_PATH))
             assert set(schema["paths"]) == {CLUSTER_PATH, DRAW_PATH, HEALTH_PATH}
-            represented = represent_articles(draw_request(), recipe, settings, caller)
-            expected = draw_story_pairs(
-                draw_request(), represented, recipe, identify_recipe(recipe, caller.expected)
-            )
+            expected = draw_story_pairs(draw, represented, recipe, result.recipe)
             assert drawn == expected
         stream.seek(0)
         events = [ClusterEvent.model_validate_json(line) for line in stream.read().splitlines()]

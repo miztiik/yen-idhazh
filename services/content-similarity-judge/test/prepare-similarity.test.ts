@@ -6,9 +6,12 @@ import { dirname, join, relative } from "node:path";
 import { COUNCIL_FILE_VERSION, type CouncilCell } from "@idhazh/common-contracts";
 import { COUNCIL_DIRECTORY, measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { stringify } from "csv-stringify/sync";
-import { loadSimilarityPreparation, type CouncilLedgerRead } from "../src/prepare-similarity";
+import { ClusterDrawReply, ClusterDrawRequest } from "../src/declare-cluster-draw";
+import { loadSimilarityPreparation, readClusterDrawPlan, requireClusterPlanningFit, type CouncilLedgerRead } from "../src/prepare-similarity";
+import { readClusterDrawDay, readClusterDrawWindow } from "../src/read-cluster-draw-corpus";
 import { DRAW_COLUMNS, readPairCsv, readPreparedPairs, similaritySlots } from "../src/read-prepared-pairs";
 import { SIMILARITY_JUDGE_ID } from "../src/declare-similarity-shard";
+import { renderClusterDraw } from "../src/render-cluster-draw";
 
 const configRoot = join(import.meta.dir, "../../../config");
 const date = "2026-12-05";
@@ -28,55 +31,88 @@ async function write(path: string, contents: string | Buffer) {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, contents);
 }
-async function writeDay(root: string, date: string, entries: ReturnType<typeof item>[], terms: readonly number[][] | null) {
-  const vectors = terms === null ? null : {
-    model_id: "all-minilm-l6-v2-quantized", dimensions: 384, dtype: "int8",
-    vectors: Object.fromEntries(entries.map(({ item_id }, index) => {
-      const bytes = Buffer.alloc(384);
-      terms[index]!.forEach((value, offset) => bytes.writeInt8(value, offset));
-      return [item_id, bytes.toString("base64")];
-    })),
-  };
+async function writeDay(root: string, date: string, entries: ReturnType<typeof item>[]) {
   await write(join(root, "frontend", "public", "digest", ...date.split("-"), "digest.json"), JSON.stringify({
-    version: "2026-12-03", date, generated_at: `${date}T06:00:00Z`, partial: false,
-    items_planned: entries.length, items_failed: 0,
-    runs: [{ n: 1, at: `${date}T06:00:00Z`, items_added: entries.length }],
-    verticals: [{ id: "world", display_name: "World", count: entries.length }], items: entries, embeddings: vectors,
+    date, items: entries, embeddings: null,
   }));
 }
 
-test("prepares verified slice-dealt shards, and an updated receipt cannot authorize swapping a pair", async () => {
-  const root = join(relative(process.cwd(), import.meta.dir), `.similarity-${randomUUID()}`);
+test("a vectorless window renders the cluster's admitted draw and a rebuilt receipt cannot swap shards", async () => {
+  const root = join(relative(process.cwd(), join(import.meta.dir, "..", "..", "..")), ".pytest_cache", randomUUID().slice(0, 8));
   const read: CouncilLedgerRead = async () => ({ rows: [], complete: true });
   try {
+    const corpus = join(root, "frontend", "public", "digest");
     await writeDay(root, date, [
-      item(1, "harbor-one", "Stra\u00dfe reaches \uff12\u0665 percent"),
-      item(2, "harbor-two", "STRASSE reaches 25 percent"),
+      item(1, "harbor-one", "Harbor opens"),
+      item(2, "harbor-two", "Harbor opens"),
       item(3, "riverside", "Flood barriers installed", null),
-      item(4, "placeholder", "Pending", at, "\u{10d40}"),
-    ], [[127, 0], [120, 35], [80, 100], [127, 0]]);
+      item(4, "placeholder", "Pending", at, "!!!"),
+    ]);
     await writeDay(root, "2026-12-04", [
-      item(0, "harbor-two", "Road crew arrives", "2026-12-04T00:00:00Z"),
-      item(5, "storm", "Storm approaches", "2026-12-03T12:00:00Z"),
-      item(6, "too-old", "Prior weather system", "2026-12-03T11:59:59Z"),
-    ], [[1, 127], [-127, 0], [-127, 0]]);
+      item(1, "duplicate", "A repeated placement", "2026-12-04T12:00:00Z"),
+      item(5, "storm", "Storm approaches", "2026-12-04T14:00:00Z"),
+    ]);
+    await write(join(corpus, "2026", "12", "03", "digest.json"), "not in this window");
 
-    const service = await loadSimilarityPreparation(root, configRoot, read);
-    const { ready, files } = await service.prepare({ cell, trial: true });
+    const { date: day, run_id, attempt } = cell;
+    const key = { date: day, run_id, attempt };
+    const window = await readClusterDrawWindow(corpus, (await readClusterDrawDay(corpus, date))!, 36);
+    const request = ClusterDrawRequest.parse({ ...key, ...window, lower_threshold: 0.7, gaps: [] });
+    expect(request.cutoff).toBe(`${date}T23:59:59Z`);
+    expect(request.articles.map(one => [one.day, one.article.source_url])).toEqual([
+      [date, url("harbor-one")], [date, url("harbor-two")], [date, url("riverside")], [date, url("placeholder")],
+      ["2026-12-04", url("storm")],
+    ]);
+    const reply = ClusterDrawReply.parse({ kind: "draw", result: {
+      version: "2026-12-06", recipe: {
+        recipe_sha256: "a".repeat(64), encoder: {
+          model_id: "google/embeddinggemma-2", revision: "b".repeat(40), preset_sha256: "c".repeat(64),
+          runtime: "transformers-js-onnx-fp32", dimensions: 768, max_tokens: 8192,
+        },
+      },
+      histogram: { stamp: "a".repeat(64), edges: [-1, 0.75, 1], counts: [2, 1] },
+      sampling: {
+        ...key, version: "2026-11-29", merge_floor: 0.85, lower_threshold: 0.7, lower_anchor: 0.7,
+        half_width: 0.06, pair_budget: 150, feedback_source: null, slices: [
+          { bucket: "fully_dissimilar", low: -1, high: 0.64 }, { bucket: "lower_thin", low: 0.64, high: 0.76 },
+          { bucket: "middle_coarse", low: 0.76, high: 0.79 }, { bucket: "upper_thin", low: 0.79, high: 0.91 },
+          { bucket: "fully_similar", low: 0.91, high: 1 },
+        ],
+      },
+      pairs: [
+        { left: "world-01", right: "world-05", cosine: 0.1, headline: false, score: 0.1,
+          bucket: "fully_dissimilar", slice_low: -1, slice_high: 0.64,
+          slice_pairs_available: 2, slice_pairs_judged: 2, slice_rank: 0, deal_index: 0 },
+        { left: "world-02", right: "world-01", cosine: 0.9, headline: true, score: 1,
+          bucket: "fully_similar", slice_low: 0.91, slice_high: 1,
+          slice_pairs_available: 1, slice_pairs_judged: 1, slice_rank: 0, deal_index: 2 },
+        { left: "world-02", right: "world-05", cosine: 0.3, headline: false, score: 0.3,
+          bucket: "fully_dissimilar", slice_low: -1, slice_high: 0.64,
+          slice_pairs_available: 2, slice_pairs_judged: 2, slice_rank: 1, deal_index: 1 },
+      ],
+      feedback_outcomes: [], skips: [{ item_id: "world-04", role: "full", code: "EMPTY_TEXT" },
+        { item_id: "world-03", role: "full", code: "MISSING_TIME" }],
+    } });
+    if (reply.kind !== "draw") throw new Error("Expected an admitted cluster draw");
+
+    const original = { request, key, result: reply.result, cell, trial: true, cosineWeight: 1,
+      versions: '{"judges/content-similarity-judge.json":"2026-12-05"}', feedback: undefined };
+    const { ready, files } = renderClusterDraw(original);
     const slots = similaritySlots(cell, true);
     expect(ready).toBe(true);
     expect(files.map(file => file.path)).toEqual([slots.draw, slots.pool, slots.sampling]);
     const rows = readPairCsv(files[0]!.bytes);
-    expect(rows.some((row, index) => Number(row.work_part_index) !== index % cell.shards)).toBe(true);
-    expect(new Set(rows.map(row => row.pair_key))).toEqual(new Set([
-      pairKey("harbor-one", "harbor-two"), pairKey("harbor-one", "riverside"), pairKey("harbor-two", "riverside"),
-      pairKey("harbor-one", "storm"), pairKey("harbor-two", "storm"),
-    ]));
+    expect(rows.map(row => [row.pair_key, row.work_part_index])).toEqual([
+      [pairKey("harbor-one", "storm"), "0"], [pairKey("harbor-one", "harbor-two"), "2"], [pairKey("harbor-two", "storm"), "1"],
+    ]);
     const headline = rows.find(row => row.pair_key === pairKey("harbor-one", "harbor-two"));
     expect(headline?.headline).toBe("True");
     expect(headline?.similarity_score).toBe("1.0");
     const pool = JSON.parse(files[1]!.bytes.toString("utf8"));
-    expect(pool.histogram.counts.reduce((total: number, count: number) => total + count, 0)).toBe(5);
+    expect(pool.histogram).toEqual(reply.result.histogram);
+    expect(() => renderClusterDraw({ ...original, result: { ...reply.result, pairs: [
+      { ...reply.result.pairs[0]!, deal_index: cell.shards }, ...reply.result.pairs.slice(1),
+    ] } })).toThrow("provenance");
 
     const destination = join(root, COUNCIL_DIRECTORY, slots.invocation);
     const publish = async (payloads: typeof files) => {
@@ -102,14 +138,12 @@ test("prepares verified slice-dealt shards, and an updated receipt cannot author
     expect((await readPreparedPairs(root, cell, true, legacyReceipt)).total).toBe(rows.length);
 
     const quiet = { ...cell, date: "2026-12-06" };
-    const missing = await service.prepare({ cell: quiet, trial: false });
+    const service = await loadSimilarityPreparation(root, configRoot, read, reply.result.sampling.pair_budget);
+    const missing = await service.prepare({ cell: quiet, trial: false, signal: new AbortController().signal,
+      connect: () => Promise.reject(new Error("No digest does not open an encoder")) });
     expect(missing.ready).toBe(false);
     expect(missing.files.map(file => file.path)).toEqual([similaritySlots(quiet, false).draw]);
     expect(readPairCsv(missing.files[0]!.bytes)).toEqual([]);
-    await writeDay(root, quiet.date, [item(7, "no-vectors", "Published without vectors")], null);
-    const vectorless = await service.prepare({ cell: quiet, trial: false });
-    expect(vectorless.ready).toBe(false);
-    expect(vectorless.files.map(file => file.path)).toEqual([similaritySlots(quiet, false).draw, similaritySlots(quiet, false).pool]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -131,8 +165,11 @@ test("repairs newest unfiled dates without retrying a quiet day already repaired
     if (ledger !== "pair-verdicts") throw new Error("Scheduling must only read pair verdicts");
     return { complete: true, rows: (options?.rawOnly ? postCompaction : compacted).filter(row => dates.includes(row.date)) };
   };
-  const service = await loadSimilarityPreparation(".", configRoot, read);
+  const plan = await readClusterDrawPlan(join(configRoot, ".."), configRoot);
+  const service = await loadSimilarityPreparation(".", configRoot, read, plan.pairBudget);
   expect(() => service.checkFit(1, 300)).toThrow("known-answer pairs");
+  expect(() => requireClusterPlanningFit(plan, 2, 20)).toThrow("planning job that also needs setup");
+  expect(() => requireClusterPlanningFit(plan, 2, 30)).not.toThrow();
   expect(await service.schedule({ anchor_date: date, window: [
     "2026-12-01", "2026-12-04", "2026-12-02", date, "2026-12-03",
   ], max_dates: 2, max_older_dates: 3, shards: 8, shard_seconds: 18_300 })).toEqual([date, "2026-12-02"]);

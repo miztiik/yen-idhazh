@@ -7,9 +7,9 @@ body of its own (CLAUDE.md section 1a, "A router is the sharpest case").
 from __future__ import annotations
 
 import math
-from array import array
+from collections.abc import Sequence
 from datetime import date as date_type
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Final
 
@@ -26,7 +26,7 @@ from idhazh import (
     telemetry,
 )
 from idhazh.contracts.base import ServerJob
-from idhazh.contracts.digest_day import DigestDay
+from idhazh.contracts.digest_day import DigestDay, DigestItem
 from idhazh.contracts.digest_run_fragment import DigestRunFragment
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.file_envelope import WriterIdentity
@@ -37,7 +37,6 @@ from idhazh.contracts.run_manifest import ModelRole, ModelUse, RunManifest
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.seen import PublishedRow
 from idhazh.contracts.source_health_view import SourceHealthView
-from idhazh.contracts.story_grouping_row import TitleVectorStatus
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind
 from idhazh.embed import Embedder
@@ -46,6 +45,8 @@ from idhazh.fingerprint import (
     prose_changed_alone,
 )
 from idhazh.render import write_charts_from_decisions
+from idhazh.similarity.assemble_story_clusters import AssemblyClustering, ClusteredStories
+from idhazh.similarity.group_story_window import project_story_groups
 from idhazh.stages import common
 from idhazh.stages.common import (
     INPUTS_PAYLOAD,
@@ -57,7 +58,7 @@ from idhazh.stages.common import (
     _run_dir,
 )
 from idhazh.telemetry import run_shards, source_health
-from idhazh.telemetry.publish import day_metrics, dispatch, story_grouping, top_stories
+from idhazh.telemetry.publish import day_metrics, dispatch, story_clusters, top_stories
 from idhazh.telemetry.publish import source_health as source_health_publish
 
 #: The shard element of this job's segment names. `assemble` runs once for the
@@ -82,7 +83,9 @@ def _index_root() -> Path:
     return common.PUBLIC_ROOT.parent / "assist" / "index"
 
 
-def _earlier_days(date: str, *, window_hours: float) -> list[assemble.EarlierDay]:
+def _earlier_days(
+    date: str, *, window_hours: float, cutoff: datetime | None = None,
+) -> list[assemble.EarlierDay]:
     """The published days the same-story window can still reach, newest first.
 
     **Guardrail #12 declaration.** This read is bounded by the window and never
@@ -104,7 +107,10 @@ def _earlier_days(date: str, *, window_hours: float) -> list[assemble.EarlierDay
     if window_hours <= 0.0:
         return []
     today = date_type.fromisoformat(date)
-    reach = math.ceil(window_hours / 24.0)
+    reach = (
+        (today - (cutoff - timedelta(hours=window_hours)).date()).days
+        if cutoff is not None else math.ceil(window_hours / 24.0)
+    )
     found: list[assemble.EarlierDay] = []
     for back in range(1, reach + 1):
         stem = (today - timedelta(days=back)).isoformat()
@@ -216,6 +222,7 @@ def stage_assemble(
     writer_identity: WriterIdentity | None = None,
     reuse_fragment: bool = False,
     top_stories_origin: str | None = None,
+    clustering: AssemblyClustering | None = None,
 ) -> DigestDay:
     """Collect whatever finished, publish it, and append the ledger.
 
@@ -314,7 +321,6 @@ def stage_assemble(
         )
 
     generated_at = assemble.utc_now()
-    same_story = settings.app.assemble.same_story
     embedder = Embedder(config.REPO_ROOT, settings.app.assist)
     identity = writer_identity or WriterIdentity(
         run_id=run_id,
@@ -390,25 +396,35 @@ def stage_assemble(
         day = previous_day
     else:
         fragments = assemble.read_fragments(common.STATE_ROOT, plan.date)
-        earlier_days = _earlier_days(
-            plan.date, window_hours=settings.app.assemble.same_story_window_hours
-        )
-        title_vectors: dict[str, array[float]] | None = None
-        if same_story.use_title_vectors:
-            window_items = [
-                *(item for fragment in fragments for item in fragment.items),
-                *(item for earlier in earlier_days for item in earlier.items),
-            ]
-            title_vectors = assemble.build_title_vectors(window_items, embedder)
+        clustered: ClusteredStories | None = None
+        completed_ids = frozenset(item.item_id for item in digest_items)
+
+        def cluster_members(
+            items: Sequence[DigestItem],
+        ) -> tuple[list[DigestItem], list[assemble.StoryClusterSummary]]:
+            nonlocal clustered
+            if clustering is None:
+                # Local builds without the publishing job have search vectors,
+                # not permission to use them as story-grouping evidence.
+                return list(items), []
+            earlier_days = _earlier_days(
+                plan.date, window_hours=clustering.service.window_hours,
+                cutoff=clustering.base.cutoff,
+            )
+            clustered = clustering.service.cluster(
+                clustering.base, plan.run_id, items, earlier_days, completed_ids,
+                deadline=clustering.deadline,
+            )
+            return (
+                project_story_groups(items, earlier_days, clustered.groups),
+                list(clustered.groups),
+            )
+
         prepared = assemble.prepare_day(
             fragments,
             taxonomy=settings.taxonomy,
             placement=settings.app.placement,
-            same_story=same_story,
-            group_identical_titles=settings.app.assemble.group_identical_titles,
-            same_story_window_hours=settings.app.assemble.same_story_window_hours,
-            earlier_days=earlier_days,
-            title_vectors=title_vectors,
+            cluster_members=cluster_members,
         )
         top_stories_selection: ask_top_stories.TopStoriesSelectionResult | None = None
         if settings.app.assemble.top_stories_api.enabled:
@@ -449,14 +465,16 @@ def stage_assemble(
         )
         digest_json = day.to_json()
         atomic_write.write_atomic(target / "digest.json", digest_json)
-        vector_status: TitleVectorStatus = (
-            "disabled" if title_vectors is None else ("built" if title_vectors else "empty")
-        )
-        story_grouping.record(
-            common.STATE_ROOT, day, digest_json, grouping=settings.app.assemble,
-            encoder=settings.app.assist, title_vector_status=vector_status, identity=identity,
-            reuse_draft=not regenerate_only,
-        )
+        if clustering is not None and clustering.base.may_settle and clustered is not None:
+            story_clusters.record(
+                common.STATE_ROOT, day, digest_json, candidate=clustered.candidate,
+                previous=clustering.base.previous, recipe_sha256=clustering.service.recipe_sha256,
+                identity=identity, max_lifecycle_entries=clustering.service.max_lifecycle_entries,
+                completed_item_ids={
+                    item for group in clustered.groups for item in group.member_item_ids
+                },
+                reuse_draft=not regenerate_only,
+            )
         top_stories.record(
             common.STATE_ROOT,
             day,
@@ -532,7 +550,7 @@ def stage_assemble(
             rank.RANK_VERSION if plan.selected_input is None
             else plan.selected_input.rank_version
         ),
-        same_story_floor_applied=same_story.floor_min,
+        same_story_floor_applied=clustering.service.floor if clustering is not None else None,
     )
     _report_prose_change(recorded_inputs, previous_manifest)
     atomic_write.write_atomic(target / "run.json", manifest.to_json())

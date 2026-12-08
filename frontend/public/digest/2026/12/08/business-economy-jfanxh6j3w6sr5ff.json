@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Peak brightness (nits)",
+    "y": "Model"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "business-economy-jfanxh6j3w6sr5ff",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "S27 Ultra projected peak brightness","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "S26 Ultra peak brightness","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-161-171","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "nit","value": "3000"},
+    {"derived": null,"element_id": "quantity-201-211","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "nit","value": "2600"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Galaxy S27 Ultra peak brightness vs. previous model",
+  "type": "dot",
+  "version": "2026-11-25"
+}

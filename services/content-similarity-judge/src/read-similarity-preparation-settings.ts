@@ -14,7 +14,7 @@ const PositiveCount = z.int().positive();
 const UnitPositive = z.number().gt(0).max(1);
 const Share = z.number().gt(0).lt(1);
 const Positive = z.number().positive();
-const DrawKnobs = z.object({
+export const DrawKnobs = z.object({
   pair_budget: PositiveCount,
   slice_width: UnitPositive,
   thin_band_half_width: UnitPositive,
@@ -124,14 +124,6 @@ const Canary = z.strictObject({
 const Canaries = z.strictObject({ version: UtcDay, pairs: z.array(Canary).min(3).max(12) })
   .refine(config => new Set(config.pairs.map(pair => pair.id)).size === config.pairs.length
     && new Set(config.pairs.map(pair => pair.kind)).size === Object.keys(answers).length);
-const Assemble = z.object({
-  same_story_window_hours: z.number().nonnegative().default(36),
-  group_identical_titles: z.boolean().default(true),
-  same_story: z.object({ floor_min: Score.min(0).default(0.85), cosine_weight: z.literal(1).default(1) })
-    .default({ floor_min: 0.85, cosine_weight: 1 }),
-});
-export type AssembleKnobs = z.infer<typeof Assemble>;
-
 async function namedConfig(configRoot: string, path: string): Promise<unknown> {
   return JSON.parse(decodeUtf8(await readCouncilFile(configRoot, path)));
 }
@@ -160,10 +152,9 @@ export async function readSimilarityPreparationSettings(configRoot: string) {
   ]);
   const judge = Judge.parse(judgeRaw);
   const canaries = Canaries.parse(canariesRaw);
-  const assemble = z.object({ assemble: Assemble }).parse(appRaw).assemble;
   checkVersions(judge.version, canaries.version);
   return {
-    judge, canaries, assemble,
+    judge, canaries,
     async readJudgeStamp() {
       const reading = ReadingSettings.parse(judgeRaw);
       const { compare_articles } = z.object({ prompt_files: SimilarityAppSchema.shape.prompt_files }).parse(appRaw).prompt_files;

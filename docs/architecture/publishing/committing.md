@@ -83,19 +83,19 @@ Pre-staged files never ride along.
 | Gardener | Reapply exact operations only while every target matches its source; otherwise skip the whole shard, including its record. Never rerun tasks. |
 | Council | Reparent completed immutable bytes; refuse a different committed blob at the same UUID. Mutable tenant files need unchanged baselines. Never merge text or rerun judges. |
 | Digest PLAN/WORK | Preserve raw files and replay only named inventory changes through the existing inventory writer. Imported tip state is a baseline, not generated output. |
-| Digest ASSEMBLE | Preserve completed raw/fragments/items and regenerate the complete derived set against fresh named inputs. No model regeneration. |
+| Digest ASSEMBLE | Preserve completed raw/fragments/items and regenerate the derived set against fresh named inputs. Group saved summaries through the owned cluster and encoder APIs; never regenerate summaries. |
 
 The rebuilt day determines which chart files to publish. Assembly writes
 missing charts from saved decisions only for stories that still reference them,
 preserves referenced chart bytes already on `main`, and records the inventory
 afterward. The consistency check still refuses unreferenced files from `main`.
 
-The grouping observation is part of the digest candidate. A rebuild may
-replace its own unpublished observation, not an already committed raw file.
-The observation must match the candidate digest hash and the executing
-writer. It advances the observation sequence from the fresh tip's named UTC
-day; an unchanged result files nothing new. The digest and any new
-observation become visible in the same commit.
+The `story-clusters` observation is part of the digest candidate. The
+publisher validates its exact digest, accepted base, recipe and execution
+receipt. A rebuild reads the winning active slice and published addresses
+before applying its saved fragments. It can replace its unpublished draft
+but not an accepted raw file; the winning day sequence carries terminal
+lifecycle entries forward. An unchanged result files nothing new.
 
 The selected Top stories and selection run observations follow the same
 candidate rule. A run with zero selected leads writes no `selected-top-stories`
@@ -192,6 +192,10 @@ artifact. No checkout ledger directory is used as artifact input.
 ## The deadline bounds retries
 
 `config/push-retry.json` supplies monotonic job deadlines and configured backoff.
+Normal digest publication and recovery both use the `assemble` writer key:
+their retry budget is 15 minutes within a 30-minute job. That budget covers
+rebuilding against the winner, candidate creation, push and verification.
+Other writers keep their existing deadlines.
 An optional limit counts actual pushes, not preparation/fetch iterations.
 Candidates have one parent: the fetched main used to build them. Ordinary
 non-force pushes name the candidate SHA and main explicitly, with `--no-thin`.

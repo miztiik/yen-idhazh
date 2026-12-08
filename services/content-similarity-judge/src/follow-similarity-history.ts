@@ -7,6 +7,7 @@ import {
   ThresholdRow, compareInvocations,
 } from "./declare-similarity-history";
 import { DrawAttemptSchema, DrawSamplingSchema, sameAttempt, type DrawAttempt, type DrawSampling } from "./declare-similarity-preparation";
+import { sameScoreRecipe } from "./identify-similarity-score";
 import { utcDaysBefore } from "./read-similarity-corpus";
 import type { ThresholdKnobs } from "./read-similarity-preparation-settings";
 
@@ -52,12 +53,13 @@ function savedFeedback(text: string, key: DrawAttempt): JudgeFeedback | undefine
   }
 }
 
-export async function followSimilarityHistory(readLedger: CouncilLedgerRead, date: string, days: number) {
+export async function followSimilarityHistory(readLedger: CouncilLedgerRead, date: string, days: number, scorer?: string) {
   const window = utcDaysBefore(date, days).reverse();
   const source = LedgerResult.parse(await readLedger(THRESHOLD_LEDGER, window));
   const named = new Set(window);
   let latest: History | undefined, complete = source.complete;
   for (const { date, run_id, attempt, row } of source.rows) {
+    if (scorer !== undefined && !sameScoreRecipe(scorer, row.scorer_model)) continue;
     let found: History;
     try {
       const key = DrawAttemptSchema.parse({ date, run_id, attempt });
@@ -81,7 +83,8 @@ export async function followSimilarityHistory(readLedger: CouncilLedgerRead, dat
 }
 
 export async function similarityFeedback(
-  history: Awaited<ReturnType<typeof followSimilarityHistory>>, sampling: DrawSampling, rules: ThresholdKnobs,
+  history: Awaited<ReturnType<typeof followSimilarityHistory>>,
+  sampling: Pick<DrawSampling, keyof DrawAttempt | "merge_floor" | "lower_threshold">, rules: ThresholdKnobs,
   reading: () => Promise<JudgeMeaning>,
 ): Promise<{ source: DrawAttempt; gaps: FeedbackGap[] } | undefined> {
   const { latest, complete } = history;

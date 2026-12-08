@@ -66,7 +66,8 @@
     {"bytes": 19592,"covers": "2026-12-02","rows": 96},
     {"bytes": 19484,"covers": "2026-12-03","rows": 94},
     {"bytes": 19072,"covers": "2026-12-04","rows": 84},
-    {"bytes": 19939,"covers": "2026-12-05","rows": 107}
+    {"bytes": 19939,"covers": "2026-12-05","rows": 107},
+    {"bytes": 21198,"covers": "2026-12-06","rows": 130}
   ],
   "ledger": "host-fingerprint",
   "period": "daily",

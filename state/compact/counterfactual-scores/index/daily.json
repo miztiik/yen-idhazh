@@ -66,7 +66,8 @@
     {"bytes": 61329,"covers": "2026-12-02","rows": 1260},
     {"bytes": 68893,"covers": "2026-12-03","rows": 1440},
     {"bytes": 53791,"covers": "2026-12-04","rows": 1100},
-    {"bytes": 62963,"covers": "2026-12-05","rows": 1344}
+    {"bytes": 62963,"covers": "2026-12-05","rows": 1344},
+    {"bytes": 59914,"covers": "2026-12-06","rows": 1186}
   ],
   "ledger": "counterfactual-scores",
   "period": "daily",

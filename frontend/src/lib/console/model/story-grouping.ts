@@ -2,9 +2,6 @@
 import type { Row } from '../../data/ledger';
 import { isDay } from '../../data/slice-shapes';
 
-export const GROUPING_ALGORITHMS = ['guarded-centroid'] as const;
-export const TITLE_VECTOR_STATUSES = ['disabled', 'empty', 'built'] as const;
-
 const COUNT_FIELDS = [
 	'items_published', 'items_grouping_eligible', 'items_folded', 'groups_with_folds', 'largest_group_size'
 ] as const;
@@ -12,17 +9,12 @@ const COUNT_FIELDS = [
 type CountField = (typeof COUNT_FIELDS)[number];
 export type GroupingReading = Record<CountField, number> & {
 	date: string;
-	algorithm: (typeof GROUPING_ALGORITHMS)[number];
-	algorithm_version: string;
-	grouping_config_sha256: string;
-	title_vector_status: (typeof TITLE_VECTOR_STATUSES)[number];
+	recipe_sha256: string;
 };
 
 function isReading(row: Row): row is Row & GroupingReading {
-	return isDay(row.date) && isDay(row.algorithm_version) &&
-		GROUPING_ALGORITHMS.some((name) => row.algorithm === name) &&
-		TITLE_VECTOR_STATUSES.some((name) => row.title_vector_status === name) &&
-		typeof row.grouping_config_sha256 === 'string' && /^[a-f0-9]{64}$/.test(row.grouping_config_sha256) &&
+	return isDay(row.date) &&
+		typeof row.recipe_sha256 === 'string' && /^[a-f0-9]{64}$/.test(row.recipe_sha256) &&
 		COUNT_FIELDS.every((field) => {
 			const value = row[field];
 			return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -42,10 +34,6 @@ export function groupingReadings(rows: readonly Row[]): GroupingReading[] | null
 		days.set(row.date, row);
 	}
 	return [...days.values()].sort((one, other) => one.date.localeCompare(other.date));
-}
-
-export function groupingSetup(row: GroupingReading): string {
-	return `${row.algorithm} ${row.algorithm_version}, settings ${row.grouping_config_sha256}`;
 }
 
 function groupedArticles(row: GroupingReading): number {

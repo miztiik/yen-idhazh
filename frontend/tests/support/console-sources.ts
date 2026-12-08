@@ -80,7 +80,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'summary-input-days.ts', 'article-input-cuts.ts', 'summary-input-chart.ts', 'summary-input-readout.ts',
 		'model-throughput.ts', 'model-rule.ts', 'item-cost.ts', 'ItemCost.svelte', 'Query.svelte', 'Series.svelte',
 		'CallCutoffs.svelte', 'CutoffDetail.svelte', 'cutoff-detail.ts', 'Cards.svelte', 'cards.ts', 'Panels.svelte', 'panels.ts', 'slice.ts', 'work.ts',
-		'story-grouping.ts', 'StoryGrouping.svelte',
+		'story-grouping.ts', 'StoryClusters.svelte',
 		'top-stories-rows.ts', 'top-stories.ts', 'TopStoriesCoverage.svelte', 'TopStoriesReasons.svelte', 'TopStoriesCuts.svelte'
 	],
 	'src/lib/console/voices': [

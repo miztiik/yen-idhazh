@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 from array import array
-from collections.abc import Container, Mapping, Sequence
+from collections.abc import Callable, Container, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from datetime import date as date_type
@@ -1365,6 +1365,9 @@ def prepare_day(
     same_story_window_hours: float = 0.0,
     earlier_days: Sequence[EarlierDay] = (),
     title_vectors: Mapping[str, Sequence[float]] | None = None,
+    cluster_members: Callable[
+        [Sequence[DigestItem]], tuple[list[DigestItem], list[StoryClusterSummary]]
+    ] | None = None,
 ) -> PreparedDay:
     """Merge fragments, group same-story clusters and apply desk placement once."""
     ordered = sorted(fragments, key=_landing_order)
@@ -1392,14 +1395,18 @@ def prepare_day(
         failed.update(fragment.failed_item_ids)
         planned = max(planned, fragment.items_planned)
 
-    combined, clusters = group_same_story(
-        combined,
-        merged,
-        same_story=same_story,
-        group_identical_titles=group_identical_titles,
-        window_hours=same_story_window_hours,
-        earlier=earlier_days,
-        title_vectors=title_vectors,
+    combined, clusters = (
+        cluster_members(combined)
+        if cluster_members is not None
+        else group_same_story(
+            combined,
+            merged,
+            same_story=same_story,
+            group_identical_titles=group_identical_titles,
+            window_hours=same_story_window_hours,
+            earlier=earlier_days,
+            title_vectors=title_vectors,
+        )
     )
     frame = placement or PlacementConfig()
     legacy_plan = next(

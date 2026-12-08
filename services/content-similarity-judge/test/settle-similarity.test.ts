@@ -12,6 +12,7 @@ import { DRAW_VERSION, POOL_VERSION, SAMPLING_VERSION, bisectRight } from "../sr
 import { RUNNER_COLUMNS } from "../src/declare-similarity-runner-row";
 import { SIMILARITY_JUDGE_ID } from "../src/declare-similarity-shard";
 import { SimilarityThresholdRowSchema, type SimilarityThresholdRow } from "../src/declare-similarity-threshold-row";
+import { recipeScorer } from "../src/identify-similarity-score";
 import { DRAW_COLUMNS, similaritySlots } from "../src/read-prepared-pairs";
 import { CANARY_FILE, JUDGE_FILE, readSimilarityReviewSettings } from "../src/read-similarity-preparation-settings";
 import { loadSimilaritySettlement } from "../src/settle-similarity";
@@ -36,7 +37,7 @@ function rendered(columns: readonly string[], objects: readonly object[]) {
 function prepare(
   cell: Cell, answers: readonly Pair[], firstIndex: number, config: Review["judge"], lower: number, floor: number,
   options: { legacy?: boolean; oldColumns?: boolean; omit?: number; noReturns?: boolean;
-    repeat?: { index: number; identity: number }; pool?: number[]; canaries?: Record<string, Answer> } = {},
+    repeat?: { index: number; identity: number }; pool?: number[]; canaries?: Record<string, Answer>; scorer?: string } = {},
 ): Work {
   const { date, run_id, attempt, shards } = cell, slots = similaritySlots(cell, false);
   const grid = cutSimilarityGrid(lower, floor, config.draw);
@@ -60,7 +61,7 @@ function prepare(
       const score = {
         version, date, run_id, work_part_index: dealt++ % shards,
         pair_key: shaText(left_url_key + right_url_key), left_url_key, right_url_key,
-        similarity_score, cosine: similarity_score, headline: false, scorer_model: "fixture-encoder", cosine_weight: 1,
+        similarity_score, cosine: similarity_score, headline: false, scorer_model: options.scorer ?? "fixture-encoder", cosine_weight: 1,
         bucket: slice.bucket, slice_low: slice.low, slice_high: slice.high, slice_pairs_available: indices.length * 2,
         slice_pairs_judged: indices.length, slice_pairs_usable: null, sampling_chance: null,
         lower_threshold_in_force: preparedLower, upper_threshold_in_force: floor, config_versions,
@@ -134,6 +135,28 @@ async function nightlySettlement(configRoot: string, history: PinnedHistory) {
     return { pairRows, row };
   };
 }
+
+test("settlement follows thresholds from the prepared recipe, not a prior stored-vector scale", async () => {
+  const { judge } = await readSimilarityReviewSettings(CONFIG);
+  const history = new PinnedHistory(), settle = await nightlySettlement(CONFIG, history);
+  const earlier = asCell("2026-12-04", "2026-12-04-9");
+  const baseline = (await settle(prepare(earlier, [[0.7, "NO"]], 0, judge, judge.thresholds.lower_start, 0.85))).row;
+  const oldFloor = 0.61;
+  history.add(earlier, [{ ledger: "threshold-history", rows: [SimilarityThresholdRowSchema.parse({
+    ...baseline, lower_threshold_before: oldFloor, lower_threshold_after: oldFloor,
+  })] }]);
+  history.pack("threshold-history", earlier.date);
+  const scorer = recipeScorer({
+    recipe_sha256: "a".repeat(64),
+    encoder: { model_id: "google/embeddinggemma-2", revision: "b".repeat(40), preset_sha256: "c".repeat(64),
+      runtime: "transformers-js-onnx-fp32", dimensions: 768, max_tokens: 8192 },
+  });
+  const next = asCell("2026-12-05", "2026-12-06-10");
+  const { row, pairRows } = await settle(prepare(next, [[0.7, "YES"]], 1, judge, judge.thresholds.lower_start, 0.85, { scorer }));
+  expect(row).toMatchObject({ scorer_model: scorer, lower_threshold_before: judge.thresholds.lower_start,
+    lower_usable_pairs_used: 1 });
+  expect(pairRows[0]?.scorer_model).toBe(scorer);
+});
 
 const UPPER: Pair[] = [
   [0.791, "NO"], [0.793, "NO"],

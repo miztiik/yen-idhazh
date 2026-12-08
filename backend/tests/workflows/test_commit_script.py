@@ -52,7 +52,7 @@ def test_the_production_backoff_grows_and_caps() -> None:
     retry = load_retry(CONFIG_DIR / "push-retry.json")
     assert [retry.backoff_seconds(n) for n in range(1, 8)] == [1, 2, 4, 8, 8, 8, 8]
     assert retry.deadline_for("work") == 120
-    assert retry.deadline_for("assemble") == 300
+    assert retry.deadline_for(ServerJob.ASSEMBLE) == 900
     assert retry.deadline_for("a-new-job") == 300
 
 
@@ -92,7 +92,7 @@ def test_invalid_or_missing_retry_knobs_are_refused_by_name(
         load_retry(target)
 
 
-@pytest.mark.parametrize("job", ["default", "work"])
+@pytest.mark.parametrize("job", ["default", "work", ServerJob.ASSEMBLE])
 @pytest.mark.parametrize("invalid", [None, True, "1", 0, -1, float("inf"), float("nan")])
 def test_invalid_or_missing_job_deadlines_are_refused_by_name(
     tmp_path: Path, job: str, invalid: object

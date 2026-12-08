@@ -47,7 +47,7 @@ from typing import Any, Final, Literal, cast
 
 from pydantic import ValidationError
 
-from idhazh import atomic_write, config
+from idhazh import atomic_write, completed_writes, config
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.base import Contract, LedgerContract, PeriodStamp
 from idhazh.contracts.file_envelope import (
@@ -69,6 +69,7 @@ from idhazh.contracts.host_fingerprint import (
 from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_shards import RunShards, RunShardsProvenance
+from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.ledger import arrow_schema, filenames, host_storage, json_lines, lifecycle, paths
 from idhazh.ledger.arrow_schema import Column
 from idhazh.ledger.keys import DATE_CELL
@@ -456,6 +457,11 @@ def persist(
         )
         built.append((raw_path(state_dir, ledger, day, name, fmt=chosen, registry=registry), data))
     for target, data in built:
+        if ledger is LedgerName.STORY_CLUSTERS and target.exists():
+            if target.read_bytes() != data:
+                raise ValueError(f"{target.name}: cannot replace a cluster observation receipt")
+            completed_writes.record(target, data)
+            continue
         atomic_write.write_atomic_bytes(target, data)
     return [target for target, _ in built]
 
@@ -830,6 +836,18 @@ def _opened(path: Path) -> tuple[FileEnvelope, list[dict[str, Any]], Any | None]
         raise ValueError(f"{path.name} is neither a parquet nor a JSON-lines ledger file")
     _refuse_planner_file(metadata, path)
     envelope = envelope_from_metadata(metadata).validate_container(container)
+    if envelope.ledger is LedgerName.STORY_CLUSTERS:
+        if hashlib.sha256(json_lines.rows_bytes(stored)).hexdigest() != envelope.content_sha256:
+            raise ValueError(f"{path.name}: cluster observation does not match its content digest")
+        if envelope.tier is Tier.RAW:
+            unit = _unit(envelope.ledger, envelope.covers, envelope.identity)
+            file = filenames.file_id(
+                unit=unit, attempt=envelope.identity.attempt, written_at_ms=envelope.written_at_ms,
+            )
+            if (envelope.unit_id, envelope.file_id, path.name) != (
+                unit, file, f"{file}.{container.value}"
+            ):
+                raise ValueError(f"{path.name}: cluster observation has a different raw identity")
     return envelope, stored, schema
 
 
@@ -931,6 +949,13 @@ def load_stored[C: Contract](
     for path in paths:
         envelope, stored, schema = _opened(path)
         host = model in (HostFingerprintRow, HostHardwareRow)
+        if model is StoryClustersRow and (
+            envelope.ledger is not LedgerName.STORY_CLUSTERS
+            or envelope.row_schema_version != wanted
+            or not stored
+            or (envelope.tier is Tier.RAW and len(stored) != 1)
+        ):
+            raise ValueError(f"{path.name}: invalid cluster observation file")
         if envelope.row_schema_version > wanted and not host:
             raise ValueError(
                 f"{path.name} ({envelope.ledger.value}, {envelope.covers}) holds "
@@ -951,12 +976,15 @@ def load_stored[C: Contract](
                 identity = RowIdentity.model_validate(
                     {column.name: cells.get(column.name) for column in _IDENTITY_COLUMNS}
                 )
+                row = model.model_validate(
+                    {key: value for key, value in cells.items() if key not in added},
+                    context=envelope if envelope.tier is Tier.RAW else identity,
+                )
+                if isinstance(row, StoryClustersRow):
+                    _check_story_clusters_identity(path, envelope, identity, row)
                 held.append(StoredRow(
                     identity=identity,
-                    row=model.model_validate(
-                        {key: value for key, value in cells.items() if key not in added},
-                        context=envelope if envelope.tier is Tier.RAW else identity,
-                    ),
+                    row=row,
                     provenance=RunShardsProvenance.model_validate(
                         {
                             column.name: cells.get(column.name)
@@ -970,6 +998,26 @@ def load_stored[C: Contract](
             )
             raise ValueError(f"{path.name} holds a row this build refuses: {facts}") from None
     return held
+
+
+def _check_story_clusters_identity(
+    path: Path, envelope: FileEnvelope, identity: RowIdentity, row: StoryClustersRow,
+) -> None:
+    """Refuse an observation filed under another date, ledger or raw writer."""
+    if (
+        identity.ledger is not envelope.ledger
+        or row.date != identity.covers
+        or not _inside(row.date, envelope.covers)
+    ):
+        raise ValueError(f"{path.name}: cluster observation is outside its envelope")
+    if envelope.tier is Tier.RAW:
+        writer = envelope.identity
+        if identity != RowIdentity(
+            ledger=envelope.ledger, covers=envelope.covers, unit_id=str(envelope.unit_id),
+            run_id=writer.run_id, attempt=writer.attempt, job=writer.job, shard=writer.shard,
+            pipeline_name=writer.pipeline_name, task_name=writer.task_name,
+        ) or row.assembly_git_sha != writer.git_sha:
+            raise ValueError(f"{path.name}: cluster observation differs from its raw writer")
 
 
 def load_registered_stored[C: LedgerContract](

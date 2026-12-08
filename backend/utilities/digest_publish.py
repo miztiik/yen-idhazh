@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, datetime
@@ -26,11 +27,17 @@ from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.task_performance import TaskPerformanceOutcome
 from idhazh.ledger import staging
+from idhazh.similarity.assemble_story_clusters import (
+    AssemblyClustering,
+    StoryClustering,
+    read_story_base,
+)
 from idhazh.telemetry import machine_api, machine_evidence, task_probe
+from idhazh.telemetry.publish.story_clusters import accepted_days
 from utilities import digest_performance, machine_task, model_runtime, publication_evidence
 from utilities.publication_conflict import capture_publication_delta, replay_publication_delta
 from utilities.publication_git import Repository
-from utilities.publication_inputs import materialize, named_entries
+from utilities.publication_inputs import ledger_window, materialize, named_entries
 from utilities.publication_request import (
     IntegrityError,
     PublicationRequest,
@@ -94,7 +101,46 @@ def identify(args: list[str], *, job: str) -> WriterIdentity:
     )
 
 
-def run(args: list[str]) -> int:
+def _source_revision(git: Repository, head: str) -> str:
+    imported = git.run("rev-parse", "--verify", "--quiet", "refs/worktree/publication-input-state")
+    return imported.stdout.decode().strip() if imported.returncode == 0 else head
+
+
+def clustering_for(
+    repo: Path,
+    date: str,
+    settings: config.Settings,
+    service: StoryClustering,
+    *,
+    publish: bool = True,
+) -> AssemblyClustering:
+    """Read only committed credit for reports, never contents of a worktree draft."""
+    git = Repository(repo)
+    source = _source_revision(git, git.git("rev-parse", "HEAD").strip())
+    now = datetime.now(UTC)
+    workspace = repo / "backend" / "var"
+    workspace.mkdir(parents=True, exist_ok=True)
+    published_days = settings.app.collect.published_window_days
+    with tempfile.TemporaryDirectory(dir=workspace, prefix="story-base-") as directory:
+        scratch = Path(directory)
+        if publish and date == now.date().isoformat():
+            retained = accepted_days(now.date(), config_dir=settings.config_dir)
+            materialize(
+                git, source,
+                (
+                    *ledger_window(LedgerName.PUBLISHED, through=date, days=published_days + 1),
+                    *ledger_window(LedgerName.STORY_CLUSTERS, through=date, days=len(retained)),
+                ),
+                scratch,
+            )
+        base = read_story_base(
+            scratch / "state", config_dir=settings.config_dir, revision=source, day=date,
+            published_days=published_days, now=now, publish=publish,
+        )
+    return AssemblyClustering(service, base)
+
+
+def run(args: list[str], *, story_service: StoryClustering | None = None) -> int:
     """Observe one real producer invocation, including completed writes before failure."""
     from idhazh import cli
     from idhazh.stages import common
@@ -131,10 +177,11 @@ def run(args: list[str]) -> int:
                 digest_performance.bundle(repo, identity),
             )
         with profile as observation, completed_writes.collect() as writes:
-            result = (
-                cli.main(args, native_host=native_host)
-                if native_host is not None else cli.main(args)
+            clustering = (
+                clustering_for(config.REPO_ROOT, date, config.load(), story_service)
+                if verb == "assemble" and story_service is not None else None
             )
+            result = cli.main(args, native_host=native_host, clustering=clustering)
             if observation is not None and result:
                 observation.outcome = "error"
             return result
@@ -247,15 +294,16 @@ def request_for(
     date: str,
     source_plan: RunPlan | None = None,
     source_commit: str | None = None,
+    story_service: StoryClustering | None = None,
+    settings: config.Settings | None = None,
 ) -> PublicationRequest:
     git = Repository(repo)
     head = git.git("rev-parse", "HEAD").strip()
-    imported = git.run("rev-parse", "--verify", "--quiet", "refs/worktree/publication-input-state")
-    source = imported.stdout.decode().strip() if imported.returncode == 0 else head
+    source = _source_revision(git, head)
     if identity.job is None:
         raise ValueError("digest publication requires a workflow job identity")
     job = ServerJob(identity.job)
-    settings = config.load()
+    settings = settings if settings is not None else config.load()
     hashes = publication_evidence.read(
         repo, identity, VERBS[job], excluded=(staging.staged_path(LedgerName.TASK_PERFORMANCE),),
     )
@@ -269,7 +317,8 @@ def request_for(
         hashes[path] = digest
     authority = permissions(job, date=date)
     mutable: tuple[str, ...] = (INVENTORY,)
-    grouping_mutable: tuple[str, ...] = ()
+    clusters_mutable: tuple[str, ...] = ()
+    prepared_cutoff: datetime | None = None
     top_stories_mutable: tuple[str, ...] = ()
     selection_run_mutable: tuple[str, ...] = ()
     if job is ServerJob.ASSEMBLE:
@@ -277,22 +326,39 @@ def request_for(
         from utilities import digest_assemble
 
         day = "frontend/public/digest/" + date.replace("-", "/")
+        if has_assembly and story_service is not None:
+            authority = (*authority, digest_assemble.story_clusters_scope(date))
         mutable = (
             *tuple(path.format(day_dir=day) for path in DERIVED),
             day,
         )
-        grouping = digest_assemble.grouping_candidate(repo, date, identity, hashes)
-        if grouping is not None:
-            previous = git.entry(source, grouping)
+        clusters = digest_assemble.clusters_candidate(
+            repo, date, identity, hashes, base=source, service=story_service,
+            delivery=source_plan.run_id if source_plan is not None else identity.run_id,
+        )
+        digest_path = f"{day}/digest.json"
+        if (
+            clusters is None and story_service is not None and digest_path in hashes
+            and date == datetime.now(UTC).date().isoformat()
+        ):
+            accepted = git.entry(source, digest_path)
+            if accepted is None or hashlib.sha256(
+                git.blob(accepted.oid, fetches=True)
+            ).hexdigest() != hashes[digest_path]:
+                raise IntegrityError("live digest lacks its story-clusters receipt", (digest_path,))
+        if clusters is not None:
+            path, row = clusters
+            prepared_cutoff = row.active.cutoff
+            previous = git.entry(source, path)
             if previous is not None:
                 previous_hash = hashlib.sha256(git.blob(previous.oid, fetches=True)).hexdigest()
-                if previous_hash != hashes[grouping]:
+                if previous_hash != hashes[path]:
                     raise IntegrityError(
-                        "grouping would replace committed raw evidence", (grouping,)
+                        "story-clusters would replace committed raw evidence", (path,)
                     )
-                del hashes[grouping]
+                del hashes[path]
             else:
-                grouping_mutable = (grouping,)
+                clusters_mutable = (path,)
         selected_top_stories = digest_assemble.top_stories_candidate(repo, date, identity, hashes)
         if selected_top_stories is not None:
             previous = git.entry(source, selected_top_stories)
@@ -324,7 +390,7 @@ def request_for(
         hashes,
         source=source,
         permissions=authority,
-        mutable=(*mutable, *grouping_mutable, *top_stories_mutable, *selection_run_mutable),
+        mutable=(*mutable, *clusters_mutable, *top_stories_mutable, *selection_run_mutable),
         code_source=head,
     )
     request = PublicationRequest(
@@ -347,7 +413,7 @@ def request_for(
             request, preparation_scopes=(
                 *mutable,
                 digest_assemble.count_scope(date),
-                digest_assemble.grouping_scope(date),
+                digest_assemble.story_clusters_scope(date),
                 digest_assemble.top_stories_scope(date),
                 digest_assemble.selection_run_scope(date),
             )
@@ -359,6 +425,8 @@ def request_for(
             settings=settings,
             source_plan=source_plan,
             source_commit=source_commit,
+            story_service=story_service,
+            prepared_cutoff=prepared_cutoff,
         )
         from idhazh.stages import common
 
@@ -409,6 +477,7 @@ def land(
     date: str,
     source_plan: RunPlan | None = None,
     source_commit: str | None = None,
+    story_service: StoryClustering | None = None,
 ) -> PublicationResult:
     return deliver(
         repo,
@@ -418,6 +487,7 @@ def land(
             date=date,
             source_plan=source_plan,
             source_commit=source_commit,
+            story_service=story_service,
         ),
     )
 
@@ -511,7 +581,7 @@ def published_inputs(
     git.git("update-ref", "refs/worktree/publication-input-state", tip)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, story_service: StoryClustering | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args and args[0] == "published-inputs":
         parser = argparse.ArgumentParser(
@@ -523,7 +593,9 @@ def main(argv: list[str] | None = None) -> int:
         published_inputs(Path.cwd(), tip)
         return 0
     if args and args[0] == "run":
-        return run(args[1:])
+        if len(args) > 1 and args[1] == "assemble" and story_service is None:
+            raise ValueError("Digest publication requires the job-owned story services")
+        return run(args[1:], story_service=story_service)
     if args and args[0] == "measure":
         return measure(args[1:])
     if args and args[0] == "close-serving":
@@ -536,8 +608,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--shard", default="0")
     parsed = parser.parse_args(args)
     try:
+        if parsed.job == "assemble" and story_service is None:
+            raise ValueError("Digest publication requires the job-owned story services")
         return land(
             repo=Path.cwd(), identity=identify(args, job=parsed.job), date=parsed.date,
+            story_service=story_service,
         ).exit_code
     except (OSError, ValueError, RuntimeError) as error:
         print(f"publication integrity refused: {error}", file=sys.stderr)

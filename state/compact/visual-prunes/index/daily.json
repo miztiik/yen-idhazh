@@ -67,7 +67,8 @@
     {"bytes": 9518,"covers": "2026-12-01","rows": 1},
     {"bytes": 9518,"covers": "2026-12-02","rows": 1},
     {"bytes": 9518,"covers": "2026-12-04","rows": 1},
-    {"bytes": 9518,"covers": "2026-12-05","rows": 1}
+    {"bytes": 9518,"covers": "2026-12-05","rows": 1},
+    {"bytes": 9518,"covers": "2026-12-06","rows": 1}
   ],
   "ledger": "visual-prunes",
   "period": "daily",

@@ -24,7 +24,7 @@
 	import Cards from '$lib/console/model/Cards.svelte';
 	import Query from '$lib/console/model/Query.svelte';
 	import Panels from '$lib/console/model/Panels.svelte';
-	import StoryGrouping from '$lib/console/model/StoryGrouping.svelte';
+	import StoryClusters from '$lib/console/model/StoryClusters.svelte';
 	import TopStoriesCoverage from '$lib/console/model/TopStoriesCoverage.svelte';
 	import TopStoriesReasons from '$lib/console/model/TopStoriesReasons.svelte';
 	import TopStoriesCuts from '$lib/console/model/TopStoriesCuts.svelte';
@@ -135,7 +135,7 @@
 		const ticket = ++groupingRevision;
 		const session = readSession();
 		groupingReach = null;
-		const refreshed = await routeReach([queries.storyGroupingQuery.ledger]);
+		const refreshed = await routeReach([queries.storyClustersQuery.ledger]);
 		if (ticket !== groupingRevision || session !== readSession()) return;
 		// A temporary source failure must not move this mounted window into the past.
 		if (refreshed.through !== null && (groupingThrough === null || refreshed.through > groupingThrough)) {
@@ -239,7 +239,7 @@
 							retry={0} height={knobs.chart_height} width={knobs.chart_width} name={id}
 							onAnswer={(name, answer) => { answers[name] = answer; }}>
 							{#snippet evidence(answer, range)}
-								<StoryGrouping {answer} {range} chart={data.chart} />
+								<StoryClusters {answer} {range} chart={data.chart} />
 							{/snippet}
 						</Query>
 					{:else if id === 'top-stories-coverage'}

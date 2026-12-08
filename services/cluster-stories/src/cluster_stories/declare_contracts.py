@@ -8,6 +8,7 @@ from idhazh.contracts.eval_row import ConfidenceBand
 from idhazh.contracts.item_health import TimeSource
 from idhazh.contracts.knobs.content_similarity_judge import DrawConfig
 from idhazh.contracts.knobs.placement import SameStoryConfig
+from idhazh.contracts.story_cluster_identity import CandidateClusterIds, ResolveClusterIdsRequest
 from idhazh.contracts.story_similarity_diagnostics import ScorePoolHistogram
 from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDrawSampling, DrawSlice
 from local_api_host.contracts import HostSettings
@@ -19,7 +20,6 @@ from cluster_stories.declare_encoder_client_contracts import (
     EncoderIdentity,
     TextSkipCode,
 )
-from cluster_stories.declare_uuid_contracts import CandidateClusterIds, ResolveClusterIdsRequest
 
 # These exact routes identify the wire family, independently of a recipe or release.
 API_PREFIX: Final = "/api/2026-12-06"

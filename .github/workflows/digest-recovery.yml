@@ -24,10 +24,14 @@ jobs:
   assemble:
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/publication-runtime
+      - name: Install the encoder's machine runtime without recording
+        uses: ./.github/actions/machine-apis
+        with:
+          publication_runtime_ready: 'true'
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -47,12 +51,17 @@ jobs:
         run: |
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd services/top-stories
+      - uses: ./.github/actions/prepare-story-services
+        id: story_services
+        with:
+          digest_python: 'true'
       - name: Recover assembly through the normal publication checks
         id: recover
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.source_run }}
           CHECK_ONLY: ${{ inputs.check_only }}
+          STORY_PRESET: ${{ steps.story_services.outputs.preset }}
         run: |
           set -euo pipefail
           MODE=()
@@ -61,7 +70,9 @@ jobs:
           fi
           bun run --no-install services/top-stories/src/run-top-stories-task.ts \
             "${{ github.run_id }}" "${{ github.run_attempt }}" -- \
-            python backend/utilities/digest_recover.py "$SOURCE_RUN" "${MODE[@]}"
+            bun run --no-install services/text-encoder/src/run-text-encoder-task.ts -- \
+            --preset "$STORY_PRESET" -- \
+            python -m cluster_stories.run_digest_task recover "$SOURCE_RUN" "${MODE[@]}"
       - name: Retain recovery evidence
         if: always()
         uses: actions/upload-artifact@v7

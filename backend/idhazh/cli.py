@@ -69,6 +69,7 @@ from idhazh.gardener import cli as gardener_cli
 from idhazh.ledger import published_columns
 from idhazh.publication_checks import PublicationCheckError
 from idhazh.publication_checks import runner as publication_runner
+from idhazh.similarity.assemble_story_clusters import AssemblyClustering
 from idhazh.stages import (
     assemble as assemble_stage,
 )
@@ -239,6 +240,7 @@ def _planned(date: str, execution: int | None, *, run_id: str | None = None) -> 
 
 def main(
     argv: Sequence[str] | None = None, *, native_host: HostHardwareRow | None = None,
+    clustering: AssemblyClustering | None = None,
 ) -> int:
     crash_trace.install()
     words = list(sys.argv[1:]) if argv is None else list(argv)
@@ -468,12 +470,12 @@ def main(
                 "trial run: every ledger goes to state/<tier>/%s and no published series reads it",
                 Path(*trial_segments).as_posix(),
             )
-        return _dispatch(parser, args, settings, native_host=native_host)
+        return _dispatch(parser, args, settings, native_host=native_host, clustering=clustering)
 
 
 def _dispatch(
     parser: argparse.ArgumentParser, args: argparse.Namespace, settings: config.Settings,
-    *, native_host: HostHardwareRow | None = None,
+    *, native_host: HostHardwareRow | None = None, clustering: AssemblyClustering | None = None,
 ) -> int:
     if args.stage == "derived-paths":
         # Above everything, including the config-dependent verbs: it reads one
@@ -645,6 +647,7 @@ def _dispatch(
             settings=settings,
             commit_sha=args.commit,
             runner=args.runner,
+            clustering=clustering,
         )
 
     return 0

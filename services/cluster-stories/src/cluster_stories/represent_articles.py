@@ -1,10 +1,18 @@
 """How is one bounded article window encoded through the owned HTTP contract?"""
 
 import time
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from cluster_stories.declare_contracts import ArticleWindow, Placement, Recipe, Settings, Skip
+from cluster_stories.declare_contracts import (
+    Article,
+    ArticleWindow,
+    Placement,
+    Recipe,
+    Settings,
+    Skip,
+)
 from cluster_stories.declare_encoder_client_contracts import EncodeTextsRequest, TextResult, Vector
 from cluster_stories.read_encoder import EncoderClient
 
@@ -15,6 +23,45 @@ class RepresentedWindow:
     full_vectors: dict[str, tuple[float, ...]]
     title_vectors: dict[str, tuple[float, ...]]
     skips: tuple[Skip, ...]
+
+
+def article_skip(
+    article: Article, cutoff: datetime, recipe: Recipe, settings: Settings
+) -> Skip | None:
+    if not any(character.isalnum() for character in article.summary):
+        return Skip(item_id=article.item_id, code="EMPTY_TEXT")
+    if len(article.title) + len(article.summary) > settings.max_article_chars:
+        return Skip(item_id=article.item_id, code="TEXT_TOO_LARGE")
+    if article.published_at is None:
+        return Skip(item_id=article.item_id, code="MISSING_TIME")
+    appeared = datetime.fromisoformat(article.published_at.replace("Z", "+00:00"))
+    if not cutoff - timedelta(hours=recipe.window_hours) <= appeared <= cutoff:
+        return Skip(item_id=article.item_id, code="OUT_OF_WINDOW")
+    return None
+
+
+def encode_batches(texts: Sequence[str], encoder: EncoderClient) -> Iterator[EncodeTextsRequest]:
+    """Bound worst-case padded-free work and wire bytes without splitting a text."""
+    budget = encoder.budget
+    if budget is None:
+        raise ValueError("Encoder request budget has not been configured")
+    max_count = min(encoder.max_texts, budget.max_work_tokens // encoder.expected.max_tokens)
+    if max_count == 0:
+        raise ValueError("Encoder request budget cannot fit one complete context")
+    pending: list[str] = []
+    byte_limit = budget.max_body_bytes
+    for text in texts:
+        request = EncodeTextsRequest(texts=(*pending, text))
+        if len(pending) == max_count or len(request.model_dump_json().encode()) > byte_limit:
+            if pending:
+                yield EncodeTextsRequest(texts=tuple(pending))
+            request = EncodeTextsRequest(texts=(text,))
+            if len(request.model_dump_json().encode()) > byte_limit:
+                raise ValueError("One complete text exceeds the encoder request body bound")
+            pending.clear()
+        pending.append(text)
+    if pending:
+        yield EncodeTextsRequest(texts=tuple(pending))
 
 
 def represent_articles(
@@ -33,22 +80,9 @@ def represent_articles(
     eligible: list[Placement] = []
     skipped: list[Skip] = []
     for placement in request.articles:
-        article = placement.article
-        code: str | None = None
-        if not any(character.isalnum() for character in article.summary):
-            code = "EMPTY_TEXT"
-        elif len(article.title) + len(article.summary) > settings.max_article_chars:
-            code = "TEXT_TOO_LARGE"
-        elif article.published_at is None:
-            code = "MISSING_TIME"
-        else:
-            appeared = datetime.fromisoformat(article.published_at.replace("Z", "+00:00"))
-            if not (
-                request.cutoff - timedelta(hours=recipe.window_hours) <= appeared <= request.cutoff
-            ):
-                code = "OUT_OF_WINDOW"
-        if code is not None:
-            skipped.append(Skip.model_validate({"item_id": article.item_id, "code": code}))
+        skip = article_skip(placement.article, request.cutoff, recipe, settings)
+        if skip is not None:
+            skipped.append(skip)
         else:
             eligible.append(placement)
     texts = [f"{one.article.title}. {one.article.summary}" for one in eligible]
@@ -57,16 +91,16 @@ def represent_articles(
     if len(texts) > settings.max_work_texts:
         raise ValueError("Article representation exceeds the configured work bound")
     results: list[TextResult] = []
-    batch_size, timeout_ms = encoder.max_texts, encoder.binding.request_timeout_ms
-    for start in range(0, len(texts), batch_size):
+    timeout_ms = encoder.binding.request_timeout_ms
+    for request_batch in encode_batches(texts, encoder):
         remaining_ms = (
             (deadline - time.monotonic()) * 1000 if deadline is not None else timeout_ms
         )
         if remaining_ms <= 0:
             raise TimeoutError("Article work exceeded its configured deadline")
         result = encoder.encode(
-            EncodeTextsRequest(texts=tuple(texts[start : start + batch_size])),
-            timeout_ms=remaining_ms,
+            request_batch,
+            timeout_ms=min(remaining_ms, timeout_ms),
         )
         results.extend(result.results)
     full: dict[str, tuple[float, ...]] = {}

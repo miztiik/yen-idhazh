@@ -66,7 +66,8 @@
     {"bytes": 6760,"covers": "2026-12-02","rows": 7},
     {"bytes": 6806,"covers": "2026-12-03","rows": 8},
     {"bytes": 6701,"covers": "2026-12-04","rows": 6},
-    {"bytes": 6817,"covers": "2026-12-05","rows": 8}
+    {"bytes": 6817,"covers": "2026-12-05","rows": 8},
+    {"bytes": 6891,"covers": "2026-12-06","rows": 9}
   ],
   "ledger": "run-shards",
   "period": "daily",

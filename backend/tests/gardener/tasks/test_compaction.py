@@ -58,7 +58,7 @@ from idhazh.contracts.ledger_index import (
     EntryState,
 )
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.ledgers import LedgersConfig
+from idhazh.contracts.ledgers import LedgerLifecycleStatus, LedgersConfig
 from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.gardener import event_log, report, schedule
@@ -869,12 +869,13 @@ def test_a_late_re_run_re_opens_its_month_and_the_month_holds_each_key_once_as_s
 
 def test_grouping_keeps_the_latest_accepted_revision_through_a_reopened_month(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     root = tmp_path / "checkout"
     which, task = LedgerName.STORY_GROUPING, "compact-story-grouping"
     first, second = "2026-08-20", "2026-08-22"
 
-    def file(day: str, revision: int, folded: int, *, run: int) -> None:
+    def file(day: str, revision: int, folded: int, *, run: int) -> Path:
         identity = WriterIdentity(
             run_id=f"{day}-{run}", attempt=1, job=ServerJob.ASSEMBLE, shard=0,
             producer="stages.assemble", git_sha="a" * 40,
@@ -888,16 +889,25 @@ def test_grouping_keeps_the_latest_accepted_revision_through_a_reopened_month(
             items_published=2, items_grouping_eligible=2, items_folded=folded,
             groups_with_folds=folded, largest_group_size=folded + 1 if folded else 0,
         )
-        (written,) = ledger.persist(state(root), [row], ledger=which, covers=day, identity=identity)
-        assert written.is_file()
+        with monkeypatch.context() as historical:
+            historical.setattr(paths.family_of(which), "lifecycle_status", LedgerLifecycleStatus.ACTIVE)
+            (written,) = ledger.persist(
+                state(root), [row], ledger=which, covers=day, identity=identity,
+            )
+        assert ledger.persist(state(root), [row], ledger=which, covers=day, identity=identity) == []
+        return written
 
     file(first, 1, 0, run=1)
     file(second, 1, 0, run=2)
+    late = file(first, 2, 1, run=3)
+    late_bytes = late.read_bytes()
+    late.unlink()
     compact(root, date(2026, 8, 24), task=task)
     for _ in range(2):
         compact(root, date(2026, 10, 20), task=task, max_periods_per_run=100)
     assert mark(root, Period.MONTHLY, which) == "2026-08"
-    file(first, 2, 1, run=3)
+    late.parent.mkdir(parents=True, exist_ok=True)
+    late.write_bytes(late_bytes)
     compact(root, date(2026, 10, 22), task=task, max_periods_per_run=100)
 
     rows = ledger.load_days(

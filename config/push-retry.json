@@ -1,6 +1,7 @@
 {
   "deadline_seconds": {
     "default": 300,
+    "assemble": 900,
     "work": 120
   },
   "base_step_seconds": 1,

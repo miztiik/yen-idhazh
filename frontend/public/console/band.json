@@ -10,17 +10,17 @@
         "score_moved": false
       }
     ],
-    "compared_from": "2026-09-09"
+    "compared_from": "2026-09-10"
   },
   "compaction_lag_days": 0,
-  "covers_through": "2026-12-07",
-  "generated_at": "2026-12-07T22:41:04Z",
+  "covers_through": "2026-12-08",
+  "generated_at": "2026-12-08T14:02:37Z",
   "routes": [
-    {"carries": "The model spent 12 h 30 m of this.","description": "Did the runs work, and what each stage cost.","href": "/console/","id": "pipelines","label": "Pipelines","severity": 3,"worst": "2 runs failed"},
-    {"carries": "This day ran in 5 runs, 1.59x apart on read speed.","description": "What the model wrote, how long it took, and what it got wrong.","href": "/console/model/","id": "model","label": "Summaries","severity": 3,"worst": "102 items failed"},
-    {"carries": "280 articles on this day.","description": "The hardware the model ran on, and how much it varied between runs.","href": "/console/machine/","id": "machine","label": "Hardware","severity": 0,"worst": null},
+    {"carries": "The model spent 15 h 49 m of this.","description": "Did the runs work, and what each stage cost.","href": "/console/","id": "pipelines","label": "Pipelines","severity": 3,"worst": "2 runs failed"},
+    {"carries": "This day ran in 6 runs, 1.44x apart on read speed.","description": "What the model wrote, how long it took, and what it got wrong.","href": "/console/model/","id": "model","label": "Summaries","severity": 3,"worst": "133 items failed"},
+    {"carries": "317 articles on this day.","description": "The hardware the model ran on, and how much it varied between runs.","href": "/console/machine/","id": "machine","label": "Hardware","severity": 0,"worst": null},
     {"carries": "Summary measurements and writing costs are on Summaries.","description": "Which stories the day merged, and how close the merge line sits to pairs a person marked apart.","href": "/console/judgement/","id": "judgement","label": "Judgement","severity": 0,"worst": null},
-    {"carries": "46 feeds rested over these 604 runs.","description": "Who supplied the day, and how far each feed is discounted.","href": "/console/voices/","id": "voices","label": "Voices","severity": 2,"worst": "8 feeds discounted to the floor"},
+    {"carries": "47 feeds rested over these 604 runs.","description": "Who supplied the day, and how far each feed is discounted.","href": "/console/voices/","id": "voices","label": "Voices","severity": 2,"worst": "8 feeds discounted to the floor"},
     {"carries": "Every published ledger the other routes draw from, open to a question of your own.","description": "What the ledgers hold, and whatever you ask of them.","href": "/console/data-explorer/","id": "data-explorer","label": "Data explorer","severity": 0,"worst": null}
   ],
   "rows_uncompacted": 0,
@@ -272,25 +272,26 @@
     "compared_from": "2026-09-14"
   },
   "size": {
-    "articles_to_cap": 462747,
-    "bytes": 96681889,
-    "cap_fraction": 0.09004202578216791,
-    "left_mb": 931.7969655990601,
+    "articles_to_cap": 462294,
+    "bytes": 97639121,
+    "cap_fraction": 0.09093351755291224,
+    "left_mb": 930.8840780258179,
     "measured_days": 88,
-    "sentence": "92.2 MB of the 1 GB limit - room for about 463,000 more articles."
+    "sentence": "93.1 MB of the 1 GB limit - room for about 462,000 more articles."
   },
   "verdict": {
-    "date": "2026-12-07",
+    "date": "2026-12-08",
     "health": "red",
     "more_runs": 0,
     "runs": [
       {"health": "red","label": "Run 1 failed"},
-      {"health": "red","label": "Run 2 failed"},
+      {"health": "amber","label": "Run 2 is worth a look"},
       {"health": "amber","label": "Run 3 is worth a look"},
-      {"health": "amber","label": "Run 4 is worth a look"},
-      {"health": "amber","label": "Run 5 is worth a look"}
+      {"health": "red","label": "Run 4 failed"},
+      {"health": "amber","label": "Run 5 is worth a look"},
+      {"health": "amber","label": "Run 6 is worth a look"}
     ],
-    "sentence": "2026-12-07 ran 5 runs and published 280 of 382 planned items. 102 items failed."
+    "sentence": "2026-12-08 ran 6 runs and published 347 of 480 planned items. 133 items failed."
   },
   "version": "2026-10-11T21:00",
   "worst": {

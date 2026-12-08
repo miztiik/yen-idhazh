@@ -34,9 +34,13 @@ is a separate per-request clock.
 ### Design rationale: planning and collection keep separate total deadlines
 
 The repository-authored `config/llm_council_job_timeouts.json` sets
-`planning_timeout_minutes` and `collection_timeout_minutes`. Both default to
-30 minutes for the entire job, including checkout and installation, not just
-the application step. Judging shards read their
+`planning_timeout_minutes` and `collection_timeout_minutes`. Both are 30
+minutes and cover checkout and installation. One encoder and cluster startup,
+two permitted draw requests and bounded cleanup can consume almost 27
+minutes at their individual limits, leaving about 3 minutes for setup and
+other preparation. Those are ceilings, not observed runner timings; a cold
+run still has to fit the existing job deadline.
+Judging shards read their
 [own deadline](#the-clock-a-unit-stops-on-and-the-upload-that-runs-either-way)
 from `config/llm_council.json`; it is not the planning or collection budget.
 

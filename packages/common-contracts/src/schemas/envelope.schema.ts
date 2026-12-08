@@ -17,7 +17,7 @@ export const LedgerNameSchema = z.enum([
   "traces", "day-metrics", "digest-fragments",
   "gardener", "run-plan", "run-shards", "council-run-records",
   "discovered-articles", "selected-articles", "rejected-articles", "feed-health-state", "plan-runs",
-  "pages-publications", "live-telemetry-runs", "story-grouping",
+  "pages-publications", "live-telemetry-runs", "story-grouping", "story-clusters",
   "canary-runs", "canary-verdicts", "selected-top-stories", "selection-runs",
 ]);
 export const TierSchema = z.enum(["raw", "compact"]);

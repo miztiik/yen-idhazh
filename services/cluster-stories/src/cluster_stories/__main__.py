@@ -18,7 +18,7 @@ from cluster_stories.create_app import create_app
 from cluster_stories.declare_contracts import EventData
 from cluster_stories.emit_events import emit_event
 from cluster_stories.load_settings import identify_recipe, load_recipe, load_settings
-from cluster_stories.read_encoder import EncoderClient, read_encoder_binding
+from cluster_stories.read_encoder import EncoderClient, read_encoder_binding, read_encoder_budget
 from cluster_stories.reserve_event_stream import reserve_event_stream
 
 
@@ -39,7 +39,7 @@ def main(event_stream: TextIO) -> None:
         settings,
         recipe,
         identity,
-        EncoderClient(binding),
+        EncoderClient(binding, budget=read_encoder_budget(args.root)),
         os.environ.pop("CLUSTER_STORIES_LEASE"),
     )
     listener = settings.host.listener

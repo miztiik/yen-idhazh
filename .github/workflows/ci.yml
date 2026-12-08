@@ -193,7 +193,14 @@ jobs:
           uv sync --frozen --project services/cluster-stories
           bun run services/text-encoder/src/run-text-encoder-task.ts -- -- \
             uv run --frozen --project services/cluster-stories pytest \
-              -c services/cluster-stories/pyproject.toml services/cluster-stories/tests/test_api.py
+              -c services/cluster-stories/pyproject.toml \
+              services/cluster-stories/tests/test_api.py \
+              services/cluster-stories/tests/test_publication_race.py
+
+      - uses: ./.github/actions/council-runtime
+
+      - name: Check Council preparation through the native encoder
+        run: bun run --cwd tools/council-caller test:owned
 
   cluster-stories:
     needs: scope
@@ -219,7 +226,7 @@ jobs:
         run: |
           uv run --frozen ruff check src tests
           uv run --frozen mypy src
-          uv run --frozen pytest tests/test_encoder_binding.py tests/test_cluster_window.py tests/test_uuid_lifecycle.py
+          uv run --frozen pytest tests/test_encoder_binding.py tests/test_cluster_window.py tests/test_uuid_lifecycle.py tests/test_council_draw.py
 
   site:
     needs: scope

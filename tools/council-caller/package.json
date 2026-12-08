@@ -6,7 +6,8 @@
   "description": "Dispatch and verify Council work, then settle and submit one verified delivery batch.",
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "bun test --timeout 300000"
+    "test": "bun test --timeout 300000 --path-ignore-patterns '**/council-similarity-handoff.test.ts'",
+    "test:owned": "bun test --timeout 300000 test/council-similarity-handoff.test.ts"
   },
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",

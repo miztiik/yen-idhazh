@@ -126,9 +126,15 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset({"assemble"}),
     ),
     LedgerName.STORY_GROUPING: LedgerStaging(
-        writer="Digest assembly publication, after validation of the candidate digest",
-        symbol="idhazh.telemetry.publish.story_grouping.record",
-        job_labels=frozenset({"assemble"}),
+        writer="Retired; the historical rows are readable and the gardener still packs them",
+        symbol=None,
+        job_labels=frozenset(),
+    ),
+    LedgerName.STORY_CLUSTERS: LedgerStaging(
+        writer="Digest publisher binds accepted cluster state to the exact Assembly digest",
+        symbol="idhazh.telemetry.publish.story_clusters.record",
+        # The publisher must verify the row as part of the digest, not as a generic raw write.
+        job_labels=frozenset(),
     ),
     LedgerName.TOP_STORIES_SELECTED_TOP_STORIES: LedgerStaging(
         writer="Digest assembly publication, after Top stories selection of the candidate digest",
