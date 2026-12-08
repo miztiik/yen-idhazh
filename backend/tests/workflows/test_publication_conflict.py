@@ -210,15 +210,16 @@ console.log(JSON.stringify({ rank: `selected-articles-${DIGEST_SELECTED_ARTICLES
     legacy: RunPlan | None = None
     if same_day:
         feed = settings.sources.feeds[0]
+        legacy_vertical = "world"
         legacy_item = PlannedItem(
-            item_id=rank.item_id(feed.vertical, url_key), url_key=url_key, canonical_url=url,
+            item_id=rank.item_id(legacy_vertical, url_key), url_key=url_key, canonical_url=url,
             source_url=url, source_id=feed.id, tier=feed.tier, rank_score=1.0,
-            title="Legacy agency report", vertical=feed.vertical,
+            title="Legacy agency report", vertical=legacy_vertical,
         )
         legacy = RunPlan(
             version=RunPlan.schema_version(), run_id=f"{day}-9", date=day, generated_at=now,
             shards=1, items=[legacy_item], verticals=[
-                VerticalPlan(id=feed.vertical, considered=1, planned=1, eligible_feeds=1)
+                VerticalPlan(id=legacy_vertical, considered=1, planned=1, eligible_feeds=1)
             ],
         )
         with monkeypatch.context() as legacy_checkout:
