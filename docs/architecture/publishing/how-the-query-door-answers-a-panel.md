@@ -1,6 +1,6 @@
 # How the query door answers a panel
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-08
 
 The query door is the one module a console panel calls to read a committed
 ledger: `slice()` for rows and `ledgerReach()` for how far a ledger reaches, both
@@ -74,7 +74,7 @@ of four nothings without inspecting an error:
 
 | # | Answer | When |
 | --- | --- | --- |
-| 1 | `ok`, with the rows | At least one row matched. The rows are what the files hold, sorted by the requested columns left to right; the door never merges two rows, because the compaction already wrote one row per record |
+| 1 | `ok`, with the rows | At least one row matched. The rows are what the files hold, returned in file order without a full-width sort; the door never merges two rows, because the compaction already wrote one row per record |
 | 2 | `quiet` | Every day asked for is covered and nothing matched, or the whole span lies after the newest day compacted or before the ledger began. A filter that matches nothing is `quiet`, never an empty `ok` |
 | 3 | `missing` | The ledger has no `daily.json`: it is not packed yet ([what the site holds](#what-the-site-holds-for-the-door)). A panel reads only published ledgers. Its fault is `not-packed` |
 | 4 | `unreachable`, at a day | The first day the door could not answer, and the console says why. A file the ledger should hold and does not is named as one of four faults ([below](#when-a-file-is-missing)); the other causes are a named file that arrived at the wrong length or could not be fetched, an index this build will not act on, and an engine that could not run the query |
@@ -176,11 +176,14 @@ exception to either check.
 A staged index uses `cache: 'no-cache'`: the browser checks with the host on
 each new read session, even if its saved copy is still fresh. The host can
 confirm an unchanged index without resending its body. The page then keeps
-that answer (next section). Remote archive and live snapshot reads still bypass
-the HTTP cache. A staged data file is asked for with `?v=<rows>-<bytes>` from its
-entry: a compact file is written once, so the browser may keep it for as long as
-that version names it. A year file read by byte range is asked for at that
-address with one more part, `read`, which no earlier read used.
+that answer (next section). Remote compact index JSON files (`daily.json`,
+`monthly.json`, `yearly.json`) and live snapshot reads (`state/live/`) use
+`cache: 'no-store'` because both are mutable. A staged or remote archive data
+file is asked for with `?v=<rows>-<bytes>` from its entry: a compact file is
+written once, so `compactBytes()` requests it with `cache: 'default'` and the
+browser HTTP cache may keep it for as long as that version names it. A year
+file read by byte range is asked for at that address with one more part,
+`read`, which no earlier read used.
 
 ### The packed-to-live handoff
 
@@ -211,7 +214,14 @@ still use their own registered source and do not use this handoff.
    the site nor the manifest claims compaction.
 
 Reach reads only indexes. It describes the dates the panel can ask for, not
-the files it has received. A slice prices distinct remote files at their full
+the files it has received. `panelHandoff` memoizes each ledger's resolved
+handoff promise for the life of the read session so concurrent and subsequent
+`reach()`, `slice()` and `tokenDeviations()` calls on the same ledger share one
+validated resolution instead of re-decoding and re-validating daily, monthly,
+yearly and live indexes on every panel read. Rejected promises and blocked or
+failed resolutions are evicted after settlement so transient failures remain
+retryable; `refreshPanelLive()` and `startAfresh()` recreate `panelHandoff` to
+reset the cache. A slice prices distinct remote files at their full
 indexed sizes against the existing explorer file and byte limits before
 fetching any. If the combined recent archive and live reads do not fit, it
 drops the live files first; if the archive alone does not fit, it keeps only
@@ -244,6 +254,13 @@ that validates ledger names and supplies their path prefixes.
   each read has the engine open it at an address of its own, and the engine drops
   it when the read ends, answered or not. A file of the wrong length is neither
   registered nor kept, and a file that is not there is kept as absent.
+- **Each held file's Parquet column set is cached per `(path, version)` in the
+  keeper.** `presentColumns()` in `slice-query.ts` reads top-level column names
+  for uncached files in one batched `parquet_schema(...)` query and stores each
+  file's `ReadonlySet<string>` on its keeper, sharing in-flight lookups across
+  concurrent slices without letting one failed batch poison a healthy sibling.
+  Repeated and overlapping slices skip schema inspection altogether; `release()`
+  clears the cache alongside registered file names.
 - **The engine starts beside the selected data fetches**, after the indexes have
   passed validation and selected non-empty files. Quiet spans, missing indexes
   and holes start no engine. A failed data fetch can overlap startup, but its
@@ -734,8 +751,24 @@ that column as null. A column no file in the span holds reads as null in every
 row, which is the same answer, and the console names the column, because a name
 nobody wrote would otherwise look exactly like a reading nobody took.
 
-**Rows are sorted by every requested column.** The same files then give the same
-rows in the same order whichever engine read them and however it split the work.
+**Rows stay in file order without `ORDER BY ALL`.** Compacted files are already
+ordered by day and `filesFor()` / `panelHandoff` list files chronologically, and
+panel reducers sort their own plotted keys. Sorting every slice across all
+requested columns added full-width sort work to every DuckDB-Wasm query with no
+consumer needing it.
+
+**Cached per-file schemas replace per-slice `DESCRIBE`.** Multiple panels on a
+console route read the same held Parquet files with different column subsets.
+Caching top-level column sets per `(path, version)` in `pageKeeper` (read in one
+`parquet_schema(...)` batch for unseen files) removes a separate schema query
+from every repeat slice while keeping absent-column null projection and console
+warnings intact.
+
+**Versioned archive Parquet files use standard HTTP caching.** Compact archive
+files are immutable once written and addressed with `?v=<rows>-<bytes>`, so
+`compactBytes()` sends `cache: 'default'` on `.parquet` data reads to reuse the
+browser HTTP cache while keeping `cache: 'no-store'` on mutable compact index
+JSON files and `liveBytes()` snapshots.
 
 **An integer comes back as a `number`, or not at all.** The engine hands a 64-bit
 integer back as a `BigInt`; one outside the range a `number` holds exactly is

@@ -60,10 +60,12 @@ export function fetchedBytes(prefix: string, fetcher: Fetcher): ByteSource {
 	};
 }
 
-/** A compact session never exposes repository addresses to the engine or reuses HTTP data. */
+/** A compact session never exposes repository addresses to the engine; mutable indexes
+ *  bypass the HTTP cache while immutable versioned data files use standard HTTP caching. */
 export function compactBytes(prefix: string, fetcher: Fetcher): ByteSource {
-	const source = fetchedBytes(prefix, (url, init) => fetcher(url, { ...init, cache: 'no-store' }));
-	return { index: source.index, data: source.data };
+	const indexes = fetchedBytes(prefix, (url, init) => fetcher(url, { ...init, cache: 'no-store' }));
+	const data = fetchedBytes(prefix, (url, init) => fetcher(url, { ...init, cache: 'default' }));
+	return { index: indexes.index, data: data.data };
 }
 
 /** An empty archive fixture disables live reads unless it supplies its own live source. */
