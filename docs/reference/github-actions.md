@@ -82,18 +82,24 @@ been cancelled, the job uploads `selected-articles.json` and
 `parsed-articles.jsonl` together as `planner-article-text-<run-id>-<attempt>` for
 14 days, even if metadata delivery failed. An empty parsed export is a valid
 zero-byte file. Anyone with access to the run's artifacts can read the files.
-Neither file is committed or logged. Starting at the workflow's
-`DIGEST_SELECTED_FROM_UTC`, `plan` and `work` consume the existing archive by
-its exact upload ID. The Python plan records the selected member checksum,
+Neither file is committed or logged. The selected-input workflow revision
+makes `plan` and `work` consume the existing archive by its exact upload ID.
+The Python plan records the selected member checksum,
 producer attempt and revision; it preserves the planner's winner order and
 applies the existing native shard width. Before model startup each worker
 verifies and consumes only its assigned shard. A verified empty shard skips
 model startup. Missing or unequal input fails; rerun all jobs if a
 failed-jobs-only retry lacks this attempt's selection. The diagnostic parsed
 export does not feed workers, and assembly and recovery do not read the archive.
+A manual date must name the producer's UTC day; use retained recovery for an
+older edition.
 
-Let legacy jobs drain before the cutover day opens and roll back only on an
-unopened UTC day. Both native plan variants remain readable. On the first
+The merge switches new runs, not a date setting. Legacy runs retain their
+original independent plan job. Merge after those runs have drained, on an
+unopened UTC day before its first scheduled slot.
+Skip that window if legacy work is queued or the edition has a plan.
+Roll back by changing the workflow on another unopened UTC day. Both native
+plan variants remain readable. On the first
 ordinary scheduled selected run, match the producer and member checksum to
 the plan, confirm the worker Article evidence, and verify the landed
 publication receipt before removing legacy acquisition.

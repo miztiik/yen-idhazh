@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       date:
-        description: 'Digest date (YYYY-MM-DD). Defaults to today, UTC.'
+        description: 'Require this planner UTC date (YYYY-MM-DD). Blank uses the producing day.'
         default: ''
       shards:
         description: 'Total work-shard jobs'
@@ -50,8 +50,6 @@ permissions:
 env:
   # Runner-local health probe; inference uses model_server.base_url from config.
   MODEL_SERVER_PROBE: 'http://127.0.0.1:8080'
-  # Change intake only at the start of an unopened UTC edition.
-  DIGEST_SELECTED_FROM_UTC: '2026-12-10'
 
 jobs:
   plan:
@@ -91,21 +89,15 @@ jobs:
           PLANNER_MEMBER_SHA256: ${{ needs.plan-feed-ingestion.outputs.selected_sha256 }}
         run: |
           set -euo pipefail
-          DATE="${DISPATCH_DATE:-${PLANNER_DATE:-$(date -u +%F)}}"
-          # Reject malformed dates before they become published paths.
-          if ! [[ "$DATE" =~ ^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$ ]]; then
-            echo "date must be YYYY-MM-DD, and it becomes the day's address" >&2
+          DATE="${DISPATCH_DATE:-$PLANNER_DATE}"
+          if [[ ! "$DATE" =~ ^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$ \
+              || "$PLANNER_DATE" != "$DATE" || "$PLANNER_ARTIFACT_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" \
+              || ! "$PLANNER_ARTIFACT_ID" =~ ^[1-9][0-9]*$ || ! "$PLANNER_MEMBER_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Digest needs the selected artifact for its UTC day and current attempt; rerun all jobs if it is unavailable." >&2
             exit 1
           fi
-          if [[ "$DATE" > "$DIGEST_SELECTED_FROM_UTC" || "$DATE" == "$DIGEST_SELECTED_FROM_UTC" ]]; then
-            if [[ "$PLANNER_DATE" != "$DATE" || "$PLANNER_ARTIFACT_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" \
-                || ! "$PLANNER_ARTIFACT_ID" =~ ^[1-9][0-9]*$ || ! "$PLANNER_MEMBER_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
-              echo "Digest needs the selected artifact for its UTC day and current attempt; rerun all jobs if it is unavailable." >&2
-              exit 1
-            fi
-            echo "selected_artifact_id=$PLANNER_ARTIFACT_ID" >> "$GITHUB_OUTPUT"
-            echo "selected_sha256=$PLANNER_MEMBER_SHA256" >> "$GITHUB_OUTPUT"
-          fi
+          echo "selected_artifact_id=$PLANNER_ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+          echo "selected_sha256=$PLANNER_MEMBER_SHA256" >> "$GITHUB_OUTPUT"
           # Scheduled runs have no inputs; compare faithfulness as a string.
           FAITH="${{ inputs.faithfulness }}"
           [ -n "$FAITH" ] || FAITH=true
@@ -123,7 +115,6 @@ jobs:
           echo "faithfulness=$FAITH" >> "$GITHUB_OUTPUT"
 
       - name: Read the producing attempt's selected member
-        if: steps.decide.outputs.selected_artifact_id != ''
         uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ steps.decide.outputs.selected_artifact_id }}
@@ -190,18 +181,14 @@ jobs:
           if [ -n "${DISPATCH_SHARDS:-}" ]; then
             SHARD_ARGS=(--shards "$DISPATCH_SHARDS")
           fi
-          SELECTED_ARGS=()
-          if [ -n "$SELECTED_SHA256" ]; then
-            SELECTED_ARGS=(--selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json"
-              --selected-sha256 "$SELECTED_SHA256")
-          fi
           TASK=(python backend/utilities/digest_publish.py run plan \
             --date "${{ steps.decide.outputs.date }}" \
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
+            --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json" \
+            --selected-sha256 "$SELECTED_SHA256" \
             "${LIMIT[@]}" \
-            "${SHARD_ARGS[@]}" \
-            "${SELECTED_ARGS[@]}")
+            "${SHARD_ARGS[@]}")
           python backend/utilities/digest_publish.py measure "${TASK[@]}"
 
       # Size workers after planning; a dispatch count overrides the configured size.
@@ -218,9 +205,8 @@ jobs:
           echo "shards=$SHARDS" >> "$GITHUB_OUTPUT"
           echo "matrix=$(seq 0 $((SHARDS - 1)) | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
 
-      # Persist seen and health records even if workers fail later.
       # A failed push must not prevent the plan artifact from reaching workers.
-      - name: Commit what the plan saw
+      - name: Commit the native plan
         continue-on-error: true
         env:
           COMMIT_MESSAGE: "plan: ${{ steps.decide.outputs.date }}"
@@ -242,7 +228,6 @@ jobs:
   plan-feed-ingestion:
     runs-on: ubuntu-latest
     timeout-minutes: 360
-    # Before the selected-input date, this job remains diagnostic.
     continue-on-error: true
     outputs:
       date: ${{ steps.collect.outputs.date }}
@@ -304,8 +289,8 @@ jobs:
         id: collect
         env:
           PERSIST_ARTICLE_TEXT: 'true'
-          DIGEST_DISPATCH_DATE: ${{ inputs.date }}
-          DIGEST_DISPATCH_ARTICLE_LIMIT: ${{ inputs.article_limit }}
+          BOUND_DIGEST_WORK: 'true'
+          ARTICLE_LIMIT: ${{ inputs.article_limit }}
         run: bun run services/feed-ingest-plan/scripts/run-feed-ingest-plan.ts
 
       - name: Commit planner ledgers
@@ -453,7 +438,6 @@ jobs:
           path: ${{ needs.plan.outputs.plan_dir }}/
 
       - name: Read the same selected artifact as the plan
-        if: needs.plan.outputs.selected_artifact_id != ''
         uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.plan.outputs.selected_artifact_id }}
@@ -482,7 +466,6 @@ jobs:
 
       - name: Verify the selected shard before model startup
         id: selected-input
-        if: needs.plan.outputs.selected_artifact_id != ''
         run: |
           set -euo pipefail
           count=$(python -m idhazh work --verify-selected-input \
@@ -540,7 +523,6 @@ jobs:
         env:
           LLAMA_CPP_BUILD: ${{ needs.plan.outputs.llama_cpp_build }}
           MODEL_SERVER_OUTCOME: ${{ steps.model_server.outcome }}
-          SELECTED_ARTIFACT_ID: ${{ needs.plan.outputs.selected_artifact_id }}
         run: |
           set -euo pipefail
           SERVER_ARGS=()
@@ -548,18 +530,14 @@ jobs:
           if [ "$RESOLVED" = "on" ] && [ "$MODEL_SERVER_OUTCOME" = "success" ]; then
             SERVER_ARGS=(--server-pid "$(cat llama-server.pid)")
           fi
-          SELECTED_ARGS=()
-          if [ -n "$SELECTED_ARTIFACT_ID" ]; then
-            SELECTED_ARGS=(--selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json")
-          fi
           TASK=(python backend/utilities/digest_publish.py run work \
             --date "${{ needs.plan.outputs.date }}" \
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
             --shard ${{ matrix.shard }} \
             --shards ${{ needs.plan.outputs.shards }} \
+            --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json" \
             "${SERVER_ARGS[@]}" \
-            "${SELECTED_ARGS[@]}" \
             ${{ needs.plan.outputs.faithfulness == 'false' && '--no-faithfulness' || '' }})
           python backend/utilities/digest_publish.py measure "${TASK[@]}"
 

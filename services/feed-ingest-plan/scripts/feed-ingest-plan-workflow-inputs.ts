@@ -1,7 +1,7 @@
 /** Prepare bounded history, effective settings and execution evidence for one workflow invocation. */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CommitShaSchema, createRootContext, DateStampSchema, JobNameSchema, PositiveCountSchema } from "@idhazh/common-contracts";
+import { CommitShaSchema, createRootContext, JobNameSchema, PositiveCountSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { loadPlanInputs } from "../src/load-plan-inputs";
 import { parseCliRequest } from "../src/api/plan-request";
@@ -15,6 +15,7 @@ import { createPlannerStartup } from "./feed-ingest-plan-supervisor";
 
 const WorkflowJobEnvironmentSchema = z.object({ GITHUB_JOB: JobNameSchema });
 const WorkflowArticleTextSchema = z.object({ PERSIST_ARTICLE_TEXT: z.enum(["true", "false"]).optional() });
+const WorkflowDigestWorkSchema = z.object({ BOUND_DIGEST_WORK: z.literal("true").optional() });
 
 export function readWorkflowJob(environment: Record<string, string | undefined>) {
   return WorkflowJobEnvironmentSchema.parse(environment).GITHUB_JOB;
@@ -43,14 +44,8 @@ export function readWorkflowRequest(environment: Record<string, string | undefin
 }
 
 export async function preparePlannerWorkflow(root: string, environment: Record<string, string | undefined>) {
-  const captured = new Date();
-  const date = captured.toISOString().slice(0, 10);
-  const cutover = DateStampSchema.optional().parse(environment.DIGEST_SELECTED_FROM_UTC);
-  const dispatchDate = environment.DIGEST_DISPATCH_DATE || date;
-  const digest = cutover !== undefined && dispatchDate >= cutover;
-  const { request, policy_overrides: policyOverrides } = readWorkflowRequest(digest
-    ? { ...environment, ARTICLE_LIMIT: environment.DIGEST_DISPATCH_ARTICLE_LIMIT }
-    : environment);
+  const { request, policy_overrides: policyOverrides } = readWorkflowRequest(environment);
+  const { BOUND_DIGEST_WORK } = WorkflowDigestWorkSchema.parse(environment);
   const dumpRawDocuments = environment.DUMP_RAW_DOCUMENT_CONTENTS === undefined ? undefined
     : parseRawDocumentDumpControl(environment.DUMP_RAW_DOCUMENT_CONTENTS);
   const { RUNNER_TEMP, GITHUB_OUTPUT, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT } = environment;
@@ -60,7 +55,7 @@ export async function preparePlannerWorkflow(root: string, environment: Record<s
   const directory = join(RUNNER_TEMP, "feed-ingest-plan");
   const inputs = await loadPlanInputs(root);
   inputs.harvest = { ...inputs.harvest, config: resolveRunPolicy(inputs.harvest.config, policyOverrides) };
-  if (digest) {
+  if (BOUND_DIGEST_WORK === "true") {
     const { run } = z.object({ run: z.object({ safety_ceiling_per_run: PositiveCountSchema }) })
       .parse(await Bun.file(join(root, inputs.settings.inputs.extraction)).json());
     request.article_limit = Math.min(run.safety_ceiling_per_run,
@@ -72,6 +67,8 @@ export async function preparePlannerWorkflow(root: string, environment: Record<s
     ...(dumpRawDocuments === undefined ? {} : { dump_raw_document_contents: dumpRawDocuments }),
   });
   inputs.outputRoot = join(directory, "state");
+  const captured = new Date();
+  const date = captured.toISOString().slice(0, 10);
   const context = createRootContext();
   await mkdir(directory, { recursive: true });
   const { persist_article_text: _export, ...planningControls } = request;
