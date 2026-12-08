@@ -1,0 +1,163 @@
+/** Exercise Council's real leased HTTP draw and the lifetime of its native children. */
+import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { cp, link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { z } from "zod";
+import { ClusterHealth, DRAW_PATH, HEALTH_PATH } from "../src/declare-cluster-draw";
+import { loadClusterEncoderTask } from "../src/load-cluster-encoder-task";
+import { openClusterDraw } from "../src/open-cluster-draw";
+import { ownClusterDrawProcess } from "../src/own-cluster-draw-process";
+import { readClusterDrawPlan } from "../src/read-cluster-draw-plan";
+
+const checkout = resolve(import.meta.dir, "../../..");
+const request = {
+  date: "2026-12-06", run_id: "2026-12-08-1000", attempt: 1, cutoff: "2026-12-06T23:59:59Z",
+  articles: [], lower_threshold: 0.7, gaps: [],
+};
+async function unusedPort() {
+  const held = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response(null, { status: 403 }) });
+  const port = held.port!;
+  await held.stop(true);
+  return port;
+}
+async function isolatedRoot() {
+  const variable = join(checkout, "backend", "var");
+  await mkdir(variable, { recursive: true });
+  const root = await mkdtemp(join(variable, "draw-http-test-"));
+  try {
+    const plan = await readClusterDrawPlan(checkout);
+    for (const file of ["config/hono-server.json", "config/text-encoder/settings.json",
+      "config/cluster-stories/settings.json", plan.recipeFile, plan.presetFile]) {
+      await mkdir(dirname(join(root, file)), { recursive: true });
+      await cp(join(checkout, file), join(root, file));
+    }
+    const hono = await Bun.file(join(root, "config", "hono-server.json")).json();
+    hono.listeners["text-encoder"].port = await unusedPort();
+    await writeFile(join(root, "config", "hono-server.json"), JSON.stringify(hono));
+    const settings = await Bun.file(join(root, "config", "cluster-stories", "settings.json")).json();
+    settings.host.listener.port = await unusedPort();
+    await writeFile(join(root, "config", "cluster-stories", "settings.json"), JSON.stringify(settings));
+    await symlink(join(checkout, "services"), join(root, "services"), process.platform === "win32" ? "junction" : "dir");
+    const raw = await readFile(join(root, plan.presetFile));
+    const preset = z.object({ assets: z.array(z.object({ path: z.string() })) }).parse(JSON.parse(raw.toString("utf8")));
+    const stamp = createHash("sha256").update(raw).digest("hex");
+    for (const { path } of preset.assets) {
+      const relative = join("backend", "var", "text-encoder", stamp, path);
+      await mkdir(dirname(join(root, relative)), { recursive: true });
+      await link(join(checkout, relative), join(root, relative));
+    }
+    return { root, plan: await readClusterDrawPlan(root) };
+  } catch (error) {
+    await rm(root, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+test("the native HTTP draw retains its recipe across dates, refuses invalid input and closes its listener", async () => {
+  const { root, plan } = await isolatedRoot();
+  const owner = openClusterDraw(root, plan, new AbortController().signal);
+  try {
+    const cluster = await owner.connection();
+    const first = await cluster.draw(request, new AbortController().signal);
+    expect(first.recipe).toEqual(cluster.recipe.recipe);
+    expect(first.histogram.stamp).toBe(cluster.recipe.recipe.recipe_sha256);
+    expect(first.pairs).toEqual([]);
+    const invalid = { ...request, extra: true };
+    await expect(cluster.draw(invalid, new AbortController().signal)).rejects.toThrow();
+    const cancelled = AbortSignal.abort(new Error("cancelled draw"));
+    await expect(cluster.draw(request, cancelled)).rejects.toThrow("cancelled draw");
+    const next = { ...request, date: "2026-12-07", cutoff: "2026-12-07T23:59:59Z" };
+    const second = await cluster.draw(next, new AbortController().signal);
+    expect(second.recipe).toEqual(first.recipe);
+    expect(second.sampling.date).toBe(next.date);
+    expect((await fetch(new URL(HEALTH_PATH, plan.origin))).status).toBe(403);
+  } finally {
+    try { await owner.close(); }
+    finally { await rm(root, { recursive: true, force: true }); }
+  }
+  await expect(fetch(new URL(HEALTH_PATH, plan.origin))).rejects.toThrow();
+});
+
+test("a foreign lease is never adopted and the cluster is reaped before its encoder", async () => {
+  const { root, plan } = await isolatedRoot();
+  let clusterPid: number | undefined;
+  try {
+    const runTextEncoderTask = await loadClusterEncoderTask(root);
+    const code = await runTextEncoderTask({ root, preset: plan.presetFile, command: [] }, async (binding, directory, signal) => {
+      const child = ownClusterDrawProcess(root, plan, binding, directory);
+      try {
+        await child.ready(signal);
+        const health = ClusterHealth.parse(await (await fetch(new URL(HEALTH_PATH, plan.origin), {
+          headers: child.headers,
+        })).json());
+        clusterPid = health.pid;
+        const foreign = ownClusterDrawProcess(root, plan, binding, directory);
+        try { await expect(foreign.ready(signal)).rejects.toThrow(); }
+        finally { await foreign.close(); }
+        const invalid = await fetch(new URL(DRAW_PATH, plan.origin), {
+          method: "POST", headers: { ...child.headers, "content-type": "application/json" },
+          body: JSON.stringify({ ...request, model: "foreign" }),
+        });
+        expect(invalid.status).toBe(422);
+        expect(await invalid.json()).toMatchObject({ status: "refused", code: "INVALID_REQUEST" });
+        const healthy = await fetch(new URL(HEALTH_PATH, plan.origin), { headers: child.headers });
+        expect(healthy.status).toBe(200);
+      } finally { await child.close(); }
+      expect(() => process.kill(clusterPid!, 0)).toThrow();
+      {
+        const stalled = ownClusterDrawProcess(root, { ...plan, clusterShutdownMs: 1 }, binding, directory);
+        try {
+          await stalled.ready(signal);
+          const health = ClusterHealth.parse(await (await fetch(new URL(HEALTH_PATH, plan.origin), {
+            headers: stalled.headers,
+          })).json());
+          if (process.platform === "win32") {
+            const suspend = Bun.spawn([join(root, "services", "cluster-stories", ".venv", "Scripts", "python.exe"),
+              "-c", "import psutil,sys; psutil.Process(int(sys.argv[1])).suspend()", String(health.pid)],
+            { stdin: "ignore", stdout: "ignore", stderr: "inherit" });
+            expect(await suspend.exited).toBe(0);
+          } else process.kill(health.pid, "SIGSTOP");
+          await expect(stalled.close()).rejects.toThrow("shutdown exceeded");
+          expect(() => process.kill(health.pid, 0)).toThrow();
+        } finally { await Promise.allSettled([stalled.close()]); }
+      }
+      expect((await fetch(new URL("/api/2026-12-08/get-text-encoder-health", binding.origin), {
+        headers: { "x-text-encoder-lease": binding.lease },
+      })).status).toBe(200);
+      return 0;
+    });
+    expect(code).toBe(0);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("parent cancellation closes the owned cluster instead of leaving a reusable draw", async () => {
+  const { root, plan } = await isolatedRoot();
+  const cancellation = new AbortController();
+  const owner = openClusterDraw(root, plan, cancellation.signal);
+  try {
+    const cluster = await owner.connection();
+    cancellation.abort(new Error("cancel Council preparation"));
+    await expect(owner.close()).rejects.toThrow();
+    await expect(cluster.draw(request, new AbortController().signal)).rejects.toThrow();
+    await expect(fetch(new URL(HEALTH_PATH, plan.origin))).rejects.toThrow();
+  } finally {
+    await Promise.allSettled([owner.close()]);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a recipe changed after admission remains fatal even when startup cleanup succeeds", async () => {
+  const { root, plan } = await isolatedRoot();
+  const recipe = join(root, plan.recipeFile);
+  await writeFile(recipe, `${await readFile(recipe, "utf8")}\n`);
+  const owner = openClusterDraw(root, plan, new AbortController().signal);
+  try {
+    await expect(owner.connection()).rejects.toThrow("ENCODER_TASK_FAILED");
+    await expect(owner.close()).rejects.toThrow("ENCODER_TASK_FAILED");
+    await expect(fetch(new URL(HEALTH_PATH, plan.origin))).rejects.toThrow();
+  } finally {
+    await Promise.allSettled([owner.close()]);
+    await rm(root, { recursive: true, force: true });
+  }
+});

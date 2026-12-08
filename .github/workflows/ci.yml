@@ -27,6 +27,7 @@ jobs:
           filter: blob:none
           sparse-checkout: |
             .github/actions
+            backend/idhazh/llm
             config
             packages/common-contracts
             packages/data-delivery
@@ -200,7 +201,9 @@ jobs:
       - uses: ./.github/actions/council-runtime
 
       - name: Check Council preparation through the native encoder
-        run: bun run --cwd tools/council-caller test:owned
+        run: |
+          bun run --cwd services/content-similarity-judge test:owned
+          bun run --cwd tools/council-caller test:owned
 
   cluster-stories:
     needs: scope
@@ -226,7 +229,7 @@ jobs:
         run: |
           uv run --frozen ruff check src tests
           uv run --frozen mypy src
-          uv run --frozen pytest tests/test_encoder_binding.py tests/test_cluster_window.py tests/test_uuid_lifecycle.py tests/test_council_draw.py
+          uv run --frozen pytest tests/test_encoder_binding.py tests/test_cluster_window.py tests/test_uuid_lifecycle.py
 
   site:
     needs: scope
