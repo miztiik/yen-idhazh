@@ -74,7 +74,7 @@ def ask(checkout: Path, *, force: bool = False) -> subprocess.CompletedProcess[s
     if force:
         env["FORCE"] = "true"
     return subprocess.run(
-        [sys.executable, str(SQUASH_DUE_MODULE)],
+        [sys.executable, "-I", "-S", str(SQUASH_DUE_MODULE)],
         cwd=checkout,
         env=env,
         capture_output=True,

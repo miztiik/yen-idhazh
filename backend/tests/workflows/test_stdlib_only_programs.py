@@ -13,12 +13,13 @@ decides whether to publish on a bare checkout, before any install.
 The gardener's programs import the package's crash printer as they start, to
 print a crash without its text, so the printer is held to the same, and so is
 the package's `__init__.py`, which Python runs first. The printer's one named
-dependency is the shared event writer, also checked here.
+dependency is the shared event writer. The Pages and history decisions share
+the corpus location reader. Both helpers are checked here.
 
 Module scope only. A name imported inside a function is resolved when that
 function runs, and the squash program imports `idhazh` in the one function that
-reads its declaration. A relative import names a module of ours, so it counts as
-outside the standard library unless it is the printer's checked shared writer.
+reads its declaration. A repository import is allowed only for a named helper
+whose imports are also checked.
 """
 
 from __future__ import annotations
@@ -43,9 +44,7 @@ from ._harness import (
 
 pytestmark = pytest.mark.workflow
 
-#: Every program held to this, and the three files Python runs when the gardener's
-#: programs import the printer as they start, named one by one. A sixth program
-#: a broken job reaches for is declared here or it is held to nothing.
+#: Every program and its pre-install repository helpers are named one by one.
 STANDALONE_PROGRAMS: Final = (
     TAKE_STATE_MODULE,
     SQUASH_DUE_MODULE,
@@ -55,7 +54,13 @@ STANDALONE_PROGRAMS: Final = (
     CRASH_TRACE_MODULE,
     CRASH_TRACE_MODULE.with_name("event_lines.py"),
     PACKAGE_INIT_MODULE,
+    PACKAGE_INIT_MODULE.with_name("corpus_location.py"),
 )
+CHECKED_LOCAL_IMPORT: Final = {
+    CRASH_TRACE_MODULE: "idhazh.event_lines",
+    PUBLISH_DECISION_MODULE: "idhazh.corpus_location",
+    SQUASH_DUE_MODULE: "idhazh.corpus_location",
+}
 
 
 def _imports_at_module_scope(source: str, filename: str) -> list[str]:
@@ -80,7 +85,7 @@ def test_a_program_a_broken_job_runs_imports_only_the_standard_library(program: 
         for name in _imports_at_module_scope(read_text(program), program.name)
         if name != "__future__"
         and name.split(".")[0] not in sys.stdlib_module_names
-        and not (program == CRASH_TRACE_MODULE and name == "idhazh.event_lines")
+        and name != CHECKED_LOCAL_IMPORT.get(program)
     )
     assert not outside, (
         f"{program.name} resolves {', '.join(outside)} at import time, so it dies "

@@ -62,7 +62,7 @@ def decision(workspace: Path, **step_env: str) -> dict[str, str]:
     env = {name: value for name, value in os.environ.items() if name not in STEP_NAMES}
     env.update(step_env)
     result = subprocess.run(
-        [sys.executable, str(PUBLISH_DECISION_MODULE)],
+        [sys.executable, "-I", "-S", str(PUBLISH_DECISION_MODULE)],
         cwd=workspace,
         env=env,
         check=True,
