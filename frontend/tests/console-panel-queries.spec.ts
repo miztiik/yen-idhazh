@@ -38,7 +38,9 @@ import { councilActivity, councilJudges, councilHistory, councilPartCounts } fro
 import { compactActivity, gardenerWait } from '../src/lib/console/operations/gardener-activity';
 import { gardenerOutcomes, gardenerReports } from '../src/lib/console/operations/gardener-reports';
 import type { CompactWriteTrack } from '../src/lib/data/compact-file-writes';
-import { corpusProgress, parseCorpusRuns } from '../src/lib/console/operations/corpus-run-rows';
+import { corpusProgress, nextScheduledSlot, parseCorpusRuns } from '../src/lib/console/operations/corpus-run-rows';
+import { deriveCorpusView, yieldPartsOf } from '../src/lib/console/operations/corpus-charts';
+import { parseDailyCronMinutes } from '../src/lib/server/config';
 
 const PRESETS = [3, 7, 30] as const;
 
@@ -59,6 +61,57 @@ test('corpus progress takes the greatest verified replacement count and keeps ze
 	expect(next.stored?.rows_after).toBe(5000);
 	expect(corpusProgress(parseCorpusRuns([{ ...run, rows_after: 0, month_replaced_after: 0 }]).runs,
 		{ start: run.date, end: run.date }).progress?.month_replaced_after).toBe(0);
+});
+
+test('corpus chart derivation partitions intake yield, collapses wide windows to daily grain, and computes next scheduled slot', () => {
+	const base = {
+		date: '2026-12-06', digest_date: '2026-12-06', run_id: '2026-12-06-1', attempt: 1,
+		observed_at_utc: '2026-12-06T21:25:50Z', trigger: 'scheduled', status: 'applied', input_coverage: 'read',
+		rows_before: 0, rows_after: 59, new_rows: 55, evicted_rows: 0, stored_bytes: 220880,
+		rotation_month: '2026-12', capacity_rows: 5000, month_target_rows: 500, month_replaced_after: 0,
+		observed_items: 80, eligible_articles: 59, invalid_items: 0,
+		fetch_failed_items: 6, extract_failed_items: 14, quality_rejected_items: 1, truncated_candidates: 0
+	};
+	const failed = {
+		...base, date: '2026-12-07', run_id: '2026-12-07-2', observed_at_utc: '2026-12-07T02:38:00Z',
+		status: 'failed', input_coverage: 'not_read', fault_reason: 'write_failed',
+		rows_before: null, rows_after: null, new_rows: null, evicted_rows: null, stored_bytes: null,
+		rotation_month: null, capacity_rows: null, month_target_rows: null, month_replaced_after: null,
+		observed_items: null, eligible_articles: null, invalid_items: null,
+		fetch_failed_items: null, extract_failed_items: null, quality_rejected_items: null, truncated_candidates: null
+	};
+	const parsed = parseCorpusRuns([base, { ...base, attempt: 2, observed_at_utc: '2026-12-06T22:37:17Z', new_rows: 45, observed_items: 67, fetch_failed_items: 6, extract_failed_items: 13, quality_rejected_items: 0 }, failed]);
+	expect(yieldPartsOf(base)).toEqual({ obs: 80, admitted: 55, held: 4, quality: 1, extract: 14, fetch: 6, invalid: 0 });
+	expect(yieldPartsOf(failed)).toBeNull();
+
+	const byRun = deriveCorpusView({
+		runs: parsed.runs, calendar: ['2026-12-06', '2026-12-07'], unavailableDays: [],
+		requestedGrain: 'run', plotWidth: 700, minBarSlotPx: 5
+	});
+	expect(byRun.effectiveGrain).toBe('run');
+	expect(byRun.items).toHaveLength(3);
+	expect(byRun.hasInvalid).toBe(false);
+	expect(byRun.hasZeroObs).toBe(true);
+	expect(byRun.totals).toEqual({ total: 3, updated: 2, unchanged: 0, contended: 0, failed: 1 });
+
+	const byDay = deriveCorpusView({
+		runs: parsed.runs, calendar: ['2026-12-06', '2026-12-07'], unavailableDays: [],
+		requestedGrain: 'day', plotWidth: 700, minBarSlotPx: 5
+	});
+	expect(byDay.items).toHaveLength(2);
+	expect(byDay.items[0]!.newRows).toBe(100);
+	expect(byDay.items[0]!.parts?.obs).toBe(147);
+
+	const wideDays = Array.from({ length: 30 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`);
+	expect(deriveCorpusView({
+		runs: [], calendar: wideDays, unavailableDays: [],
+		requestedGrain: 'run', plotWidth: 700, minBarSlotPx: 5
+	}).autoCollapsed).toBe(true);
+
+	const slots = parseDailyCronMinutes("  schedule:\n    - cron: '20 2 * * *'\n    - cron: '20 20 * * *'\n");
+	expect(slots).toEqual([140, 1220]);
+	expect(nextScheduledSlot(Date.parse('2026-12-07T19:00:00Z'), slots)).toBe('7 Dec 20:20 UTC');
+	expect(nextScheduledSlot(Date.parse('2026-12-07T21:00:00Z'), slots)).toBe('8 Dec 02:20 UTC');
 });
 
 test('Council keeps judge widths, older digests and retries separate on the UTC execution axis', () => {

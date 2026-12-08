@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-07
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -13,16 +13,16 @@ backend/idhazh/contracts/*.py <- Pydantic source for native Python payloads.
  |
  +--> Contract.json_schema() <- computed on demand; nothing writes it to disk.
 
-packages/common-contracts/src/schemas/*.ts <- Zod source for planner payloads.
+packages/common-contracts/src/schemas/*.ts <- Zod source for planner and digest content-label shapes.
  |
  +--> z.toJSONSchema() <- computed on demand; no Python planner copy exists.
 
 frontend modules <- small hand copies of named payloads, each held in step by tests.
 ```
 
-Change a native Python payload in its Pydantic model and a planner payload in
-its Zod schema. Where the frontend copies a shape, change that copy in the same
-commit and run the two binding tests.
+Change a native Python payload in its Pydantic model and a native TypeScript
+shape in its Zod schema. Where the frontend copies a shape, change that copy
+in the same commit and run the two binding tests.
 
 **A contract produces its own schema.** `Contract.json_schema()` is `model_json_schema()` plus this project's canonicalisation - the `$id`, the `$schema` dialect, the version stamp and the changelog. A reader outside Python is handed one when it asks.
 
@@ -34,6 +34,19 @@ demand. Python does not read planner rows or stage payloads, and has no planner
 model or comparison copy. The Python gardener keeps its scheduler and delegates
 planner file validation and compaction to the TypeScript writer; generic
 compact-index and non-planner ledger contracts retain their Pydantic owners.
+
+[`digest-content-labels.schema.ts`](../../../packages/common-contracts/src/schemas/digest-content-labels.schema.ts)
+owns the new digest content-label shapes. Import it directly from
+`@idhazh/common-contracts/schemas/digest-content-labels` to compose these fields.
+An article requires `section_id` (one slug or explicit null) and `tags` (a list
+of distinct slugs, possibly empty). The served-day `sections` list holds
+distinct `{id, count}` entries keyed by slug, each with a positive integer
+count. It can be empty, and null memberships do not count. This is a served
+projection, not a second set of counts stored in the native day.
+The [taxonomy](../../concepts/taxonomy.md#every-id-is-an-open-slug-and-the-vocabulary-is-this-file)
+owns the vocabulary. The enclosing digest readers and projections own legacy
+normalization and membership reconciliation. No live reader or writer uses
+the new declarations yet.
 
 Transient evaluation API contracts live only in
 the `hhem/contracts/`, `unieval/contracts/`, `serve_http/contracts/` and

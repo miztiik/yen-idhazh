@@ -1,6 +1,6 @@
 # Freshness and Identity
 
-**Last Updated**: 2026-11-02
+**Last Updated**: 2026-12-07
 
 How often the pipeline runs, what makes an article worth today's slot, what stops the same article being published twice, and how an item keeps its name across the runs of one day. This page owns the decisions the planning step makes before any model loads.
 
@@ -235,11 +235,14 @@ the other says we tried today and could not - and an operator reading
 
 ## An item's name comes from its address
 
-`item_id` is `<vertical>-<id>`, derived from the URL key and nothing else.
+The current Python planner writes `item_id` as `<vertical>-<id>`: the suffix
+comes from the URL key and the prefix is the assigned vertical. The separate
+[TypeScript digest ID codec](../contracts/identity.md#typescript-resource-addresses)
+does not change that writer or the full-key publication dedupe rule.
 
 It used to be the rank position. That broke the moment a day had more than one run: run 2 re-ranked the same stories, every id shifted, and an article that moved one place arrived as a new item and published twice. Deriving the id from the address means a later run recognises the work the earlier one already did.
 
-**The id was ten decimal digits until 2026-09-12 and is sixteen Crockford base32 symbols after it.** Ten decimal digits is 33 bits of the address, which collides often enough that a collision had to be resolved - and the only way to resolve one is to step the loser past whatever else the run already planned. That made a collided id depend on the day's pool rather than on the address alone, which is the same failure the address-derived id exists to prevent, reintroduced by the fix for a rarer one. Sixteen base32 symbols carry exactly 80 bits, so there is nothing to resolve and nothing to look at.
+**The suffix was ten decimal digits until 2026-09-12 and is sixteen Crockford base32 symbols after it.** Ten decimal digits is 33 bits of the address, which collides often enough that a collision had to be resolved - and the only way to resolve one is to step the loser past whatever else the run already planned. That made a collided id depend on the day's pool rather than on the address alone, which is the same failure the address-derived id exists to prevent, reintroduced by the fix for a rarer one. Sixteen base32 symbols carry exactly 80 bits, and the suffix is derived without inspecting the day's pool.
 
 **Old ids are never rewritten.** A published day is frozen, so both shapes are live and `ITEM_ID_PATTERN` accepts both for as long as one of those days survives. Nothing sorts ids across days: the two shapes do not order against each other.
 

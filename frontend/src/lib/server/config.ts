@@ -1165,3 +1165,38 @@ export function readerPaletteCounts(): ReaderPaletteCounts {
 		sourceSwatches: dark?.source_ramp?.count ?? READER_PALETTE_COUNT_DEFAULTS.sourceSwatches
 	};
 }
+
+export interface OperationsCorpusConfig {
+	readonly capacity_rows: number;
+	readonly monthly_refresh_percent: number;
+	readonly schedule_slots_utc_min: readonly number[];
+}
+
+/** Parse daily UTC cron slots (`MM HH * * *`) from the Content refresh workflow. */
+export function parseDailyCronMinutes(workflowText: string): number[] {
+	const slots = new Set<number>();
+	const pattern = /^\s*-\s*cron:\s*['"](\d{1,2})\s+(\d{1,2})\s+\*\s+\*\s+\*['"]/gm;
+	for (const match of workflowText.matchAll(pattern)) {
+		const minute = Number(match[1]);
+		const hour = Number(match[2]);
+		if (Number.isInteger(minute) && minute >= 0 && minute < 60 && Number.isInteger(hour) && hour >= 0 && hour < 24) {
+			slots.add(hour * 60 + minute);
+		}
+	}
+	return [...slots].sort((a, b) => a - b);
+}
+
+/** Configured corpus capacity, monthly refresh share, and scheduled UTC harvest slots. */
+export function operationsCorpusConfig(): OperationsCorpusConfig {
+	const policy = readJson<{ capacity_rows?: unknown; monthly_refresh_percent?: unknown }>(
+		'config', 'corpus-harvester', 'harvest-corpus.json'
+	);
+	const capacity = typeof policy?.capacity_rows === 'number' && Number.isSafeInteger(policy.capacity_rows) && policy.capacity_rows > 0
+		? policy.capacity_rows : 5000;
+	const refresh = typeof policy?.monthly_refresh_percent === 'number' && Number.isSafeInteger(policy.monthly_refresh_percent) &&
+		policy.monthly_refresh_percent >= 0 && policy.monthly_refresh_percent <= 100
+		? policy.monthly_refresh_percent : 10;
+	const workflowPath = join(REPO_ROOT, '.github', 'workflows', 'digest.yml');
+	const slots = existsSync(workflowPath) ? parseDailyCronMinutes(readFileSync(workflowPath, 'utf8')) : [];
+	return { capacity_rows: capacity, monthly_refresh_percent: refresh, schedule_slots_utc_min: slots };
+}

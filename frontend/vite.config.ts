@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 import council from '../config/llm_council.json';
 import { assetBaseUrl, encoderSource } from './asset-base.js';
-import { assistConfig, chartConfig, consoleConfig, engineExtensionRepository, explorerConfig, frameConfig, iconsConfig, ledgerArchiveBaseUrl, ledgerLiveBaseUrl, ledgerLiveMaxTailDays, readerPaletteCounts, routeConsoles, uiConfig } from './src/lib/server/config';
+import { assistConfig, chartConfig, consoleConfig, engineExtensionRepository, explorerConfig, frameConfig, iconsConfig, ledgerArchiveBaseUrl, ledgerLiveBaseUrl, ledgerLiveMaxTailDays, operationsCorpusConfig, readerPaletteCounts, routeConsoles, uiConfig } from './src/lib/server/config';
 import { queryEngineAssetModule } from './scripts/query-engine-assets';
 
 const chart = chartConfig();
@@ -68,6 +68,7 @@ export default defineConfig({
 		__LIVE_MAX_TAIL_DAYS__: JSON.stringify(ledgerLiveMaxTailDays()),
 		__CONSOLE__: JSON.stringify({ shared: consoleConfig(), routes: routeConsoles(), hover_readout: chart.hover_readout }),
 		__OPERATIONS_CHART__: JSON.stringify({ tick_density: chart.tick_density, readout_max_share: chart.readout_max_share }),
+		__OPERATIONS_CORPUS__: JSON.stringify(operationsCorpusConfig()),
 		__OPERATIONS_JUDGE_NAMES__: JSON.stringify(council.judge_names),
 		__EXPLORER_CONFIG__: JSON.stringify(explorerConfig()),
 		__FRAME_CONFIG__: JSON.stringify(frameConfig()),
