@@ -94,7 +94,7 @@ export type Holding =
 	| { engine: QueryEngine; names: string[]; fetched: boolean[]; done(): Promise<void> }
 	| { failed: number; shortfall: FileShortfall };
 
-/** What one page keeps, and the three things a caller asks of it. */
+/** What one page keeps, and the operations a caller asks of it. */
 export interface PageKeeper {
 	/** The immutable ledger registry this page reads. */
 	readonly catalog: LedgerCatalog;
@@ -105,6 +105,10 @@ export interface PageKeeper {
 	 *  range for this call alone. Rejects when the engine cannot start or cannot
 	 *  take a file. */
 	hold(files: readonly WantedFile[], rangeOnly?: boolean): Promise<Holding>;
+	/** Cached top-level Parquet column names for `file`, an in-flight lookup (resolving to `null` if its batch failed), or `undefined`. */
+	cachedColumns(file: WantedFile): ReadonlySet<string> | Promise<ReadonlySet<string> | null> | undefined;
+	/** Cache an in-flight column-set lookup for `file` keyed by `(path, version)`; failures are evicted rather than kept. */
+	rememberColumns(file: WantedFile, pending: Promise<ReadonlySet<string>>): void;
 	/** Drops every file this keeper keeps registered. A build-time call does this when it ends; the Data explorer page also does it when Refresh starts afresh. */
 	release(): Promise<void>;
 	/** Whole-file bytes this keeper currently holds in the engine. Byte-range files are not kept. */
@@ -135,18 +139,44 @@ export function pageKeeper(source: ByteSource, openEngine: EngineOpener, catalog
 	const absent = new Set<string>();
 	/** The name the engine holds each registered file under, and each registration in flight. */
 	const names = new Map<string, Promise<Registration>>();
+	/** Settled top-level Parquet column sets by file key, plus in-flight lookups shared across concurrent slices. */
+	const columns = new Map<string, ReadonlySet<string>>();
+	const describing = new Map<string, Promise<ReadonlySet<string> | null>>();
 	/** Whole files the engine keeps for this page, by key. */
 	const heldLengths = new Map<string, number>();
 	/** Every line this keeper has printed. */
 	const told = new Set<string>();
 	let registeredWith: QueryEngine | null = null;
+	const fileKey = (file: WantedFile): string => `${file.path}?v=${file.version}`;
+
+	function cachedColumns(file: WantedFile): ReadonlySet<string> | Promise<ReadonlySet<string> | null> | undefined {
+		const key = fileKey(file);
+		return columns.get(key) ?? describing.get(key);
+	}
+
+	function rememberColumns(file: WantedFile, pending: Promise<ReadonlySet<string>>): void {
+		const key = fileKey(file);
+		if (columns.has(key) || describing.has(key)) {
+			void pending.catch(() => undefined);
+			return;
+		}
+		const tracked: Promise<ReadonlySet<string> | null> = pending.then(
+			(found) => {
+				if (describing.get(key) === tracked) columns.set(key, found);
+				return found;
+			},
+			() => null
+		);
+		describing.set(key, tracked);
+		void tracked.finally(() => forget(describing, key, tracked));
+	}
 
 	function freshIndexes(): RenewableIndexes {
 		for (const key of absent) arrivals.delete(key);
 		absent.clear();
 		const indexes = new Map<string, Promise<Uint8Array | null>>();
 		return {
-			catalog, hold, heldBytes, warn, freshIndexes,
+			catalog, hold, cachedColumns, rememberColumns, heldBytes, warn, freshIndexes,
 			index(path) {
 				const kept = indexes.get(path);
 				if (kept !== undefined) return kept;
@@ -245,7 +275,7 @@ export function pageKeeper(source: ByteSource, openEngine: EngineOpener, catalog
 	}
 
 	async function hold(files: readonly WantedFile[], rangeOnly = false): Promise<Holding> {
-		const keys = files.map((file) => `${file.path}?v=${file.version}`);
+		const keys = files.map(fileKey);
 		const addresses = files.map((file) =>
 			file.byRange && source.address !== undefined ? source.address(file.path, file.version) : null
 		);
@@ -323,6 +353,8 @@ export function pageKeeper(source: ByteSource, openEngine: EngineOpener, catalog
 		arrivals.clear();
 		absent.clear();
 		names.clear();
+		columns.clear();
+		describing.clear();
 		heldLengths.clear();
 		const held = settled.flatMap((one) => (one.status === 'fulfilled' && 'name' in one.value ? [one.value.name] : []));
 		if (registeredWith !== null && held.length > 0) await registeredWith.drop(held);

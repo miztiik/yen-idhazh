@@ -74,7 +74,7 @@ import { COMPACT_INDEX_STAMP, COMPACT_PERIODS, compactPeriods, readIndex, type C
 import type { FileShortfall, Holding, PageKeeper, WantedFile } from './page-keeper';
 import type { PanelFile, PanelSpanPlan } from './panel-handoff';
 import { appendSpan, filesFor, firstNamed, newestNamed, type ChosenFile } from './slice';
-import { rowsFor, type OwnedParquet } from './slice-query';
+import { presentColumns, rowsFor, type OwnedParquet } from './slice-query';
 import { checkedTokenDeviationOptions, type TokenDeviationOptions } from './token-deviation-query';
 import type { LedgerCatalog } from './ledger-catalog';
 import {
@@ -302,12 +302,16 @@ export async function readSlice(
 			return unreachable(file.firstDay, explainShortfall(wantedCompact[held.failed], held.shortfall));
 		}
 		compactHeld = held;
+		const present = await presentColumns(
+			held.engine,
+			wantedCompact.map((file, at) => ({ keeper, file, name: held.names[at]! }))
+		);
 		rows = await rowsFor(held.engine, held.names, { ...request, from: first }, until, (message) =>
 			keeper.warn(`${LOG_PREFIX} ${ledger}: ${message}`),
 			tokenHistory === undefined ? undefined : {
 				options: tokenHistory,
 				complete: first === request.from && until === request.to && lostDays.length === 0 && Object.keys(setAside).length === 0
-			}, ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined);
+			}, ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined, present);
 	} catch (error) {
 		return unreachable(first, `the query engine could not answer (${reason(error)})`);
 	} finally {
@@ -360,9 +364,13 @@ export async function readPanelSlice(
 					spans[0]?.from === request.from && spans.at(-1)?.to === request.to
 			};
 		}
+		const present = await presentColumns(
+			inputs[0].held.engine,
+			inputs.map((one) => ({ keeper: one.file.keeper, file: one.file.wanted, name: one.input.name }))
+		);
 		return rowsFor(
 			inputs[0].held.engine, inputs.map((one) => one.input), request, request.to, log, assessment,
-			ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined
+			ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined, present
 		);
 	}
 	let rows: Row[];

@@ -112,10 +112,30 @@ export function panelHandoff(stagedKeeper: PageKeeper, sources: PanelSources): {
 	tokenDeviations(from: DateStamp, to: DateStamp, options: TokenDeviationOptions): Promise<SliceResult>;
 } {
 	const { live: liveKeeper, retryLive, archive: openArchive, maxTailDays, maxFiles, maxBytes } = sources;
+	type Resolved = {
+		reach: LedgerReach;
+		span(request: DaySpan): PanelSpanPlan;
+		cacheable: boolean;
+	};
+	const resolved = new Map<LedgerName, Promise<Resolved>>();
 
-	async function resolve(ledger: LedgerName, live: PageKeeper): Promise<{
-		reach: LedgerReach; span(request: DaySpan): PanelSpanPlan;
-	}> {
+	function resolveFor(ledger: LedgerName, live: PageKeeper): Promise<Resolved> {
+		const kept = resolved.get(ledger);
+		if (kept !== undefined) return kept;
+		const pending = resolve(ledger, live);
+		resolved.set(ledger, pending);
+		pending.then(
+			(value) => {
+				if (!value.cacheable && resolved.get(ledger) === pending) resolved.delete(ledger);
+			},
+			() => {
+				if (resolved.get(ledger) === pending) resolved.delete(ledger);
+			}
+		);
+		return pending;
+	}
+
+	async function resolve(ledger: LedgerName, live: PageKeeper): Promise<Resolved> {
 		function warn(source: PanelSource | 'archive/live', detail: string): void {
 			stagedKeeper.warn(`${LOG_PREFIX} ${ledger}: ${source} ${detail}`);
 		}
@@ -124,6 +144,7 @@ export function panelHandoff(stagedKeeper: PageKeeper, sources: PanelSources): {
 			warn('staged', staged.failure);
 			return {
 				reach: { state: 'unreachable' },
+				cacheable: false,
 				span: (request) => ({
 					...emptyPlan(false),
 					issues: [{ from: request.from, to: request.to, source: 'staged', reason: 'index-unavailable' }]
@@ -204,6 +225,7 @@ export function panelHandoff(stagedKeeper: PageKeeper, sources: PanelSources): {
 
 		return {
 			reach,
+			cacheable: blocked === undefined,
 			span(request) {
 				const plan = emptyPlan(notPacked, index?.generated_at_utc ?? null);
 				function clip(from: DateStamp, to: DateStamp): DaySpan | null {
@@ -271,7 +293,7 @@ export function panelHandoff(stagedKeeper: PageKeeper, sources: PanelSources): {
 	async function slice(ledger: LedgerName, options: SliceOptions, tokenHistory?: TokenDeviationOptions) {
 		if (liveKeeper === undefined || !hasLiveLedger(stagedKeeper.catalog, ledger)) return readSlice(stagedKeeper, ledger, options, tokenHistory);
 		const request = checkedRequest(options);
-		const handoff = await resolve(ledger, liveKeeper);
+		const handoff = await resolveFor(ledger, liveKeeper);
 		const plan = handoff.span(request);
 		const answer = await readPanelSlice(stagedKeeper, ledger, request, plan, tokenHistory);
 		if (answer.coverage?.issues.some(({ source, reason }) =>
@@ -285,7 +307,7 @@ export function panelHandoff(stagedKeeper: PageKeeper, sources: PanelSources): {
 	return {
 		async reach(ledger) {
 			if (liveKeeper === undefined || !hasLiveLedger(stagedKeeper.catalog, ledger)) return readReach(stagedKeeper, ledger);
-			return (await resolve(ledger, liveKeeper)).reach;
+			return (await resolveFor(ledger, liveKeeper)).reach;
 		},
 		slice: (ledger, options) => slice(ledger, options),
 		async tokenDeviations(from, to, options) {

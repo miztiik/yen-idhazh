@@ -24,6 +24,7 @@
  * Imports nothing tied to one environment, so a Node test loads it as it is.
  */
 
+import type { PageKeeper, WantedFile } from './page-keeper';
 import type { DateStamp, DaySpan, Predicate, Row, SliceOptions } from './slice-shapes';
 import { tokenDeviationStatement, type TokenDeviationOptions } from './token-deviation-query';
 
@@ -132,13 +133,94 @@ function selectRows(
 		.join(', ');
 	const day = placed === null ? 'NULL' : quoted(placed);
 	const where = [`${day} >= ?`, `${day} <= ?`, ...request.where.map((p) => clause(p, present, params))];
-	// Sorted by every requested column, left to right, so the same files give the
-	// same rows in the same order whichever engine read them and however it split
-	// the work.
-	return { sql: `SELECT ${select} FROM ${relation.sql} WHERE ${where.join(' AND ')} ORDER BY ALL`, params };
+	return { sql: `SELECT ${select} FROM ${relation.sql} WHERE ${where.join(' AND ')}`, params };
 }
 
 export type OwnedParquet = { name: string; spans: readonly DaySpan[] };
+export type HeldParquet = { keeper: PageKeeper; file: WantedFile; name: string };
+
+/** Extract each Parquet file's top-level column names from `parquet_schema(...)` rows. */
+function topLevelColumnsByFile(rows: readonly Record<string, unknown>[]): Map<string, ReadonlySet<string>> {
+	const columnsByFile = new Map<string, Set<string>>();
+	const stacks = new Map<string, number[]>();
+	for (const row of rows) {
+		const file = String(row.file_name);
+		const name = String(row.name);
+		const children = row.num_children == null ? 0 : Number(row.num_children);
+		let stack = stacks.get(file);
+		if (stack === undefined) {
+			columnsByFile.set(file, new Set());
+			stacks.set(file, children > 0 ? [children] : []);
+			continue;
+		}
+		if (stack.length === 0) continue;
+		const topLevel = stack.length === 1;
+		stack[stack.length - 1] -= 1;
+		if (topLevel) columnsByFile.get(file)!.add(name);
+		if (children > 0) {
+			stack.push(children);
+		} else {
+			while (stack.length > 0 && stack[stack.length - 1] === 0) stack.pop();
+		}
+	}
+	return columnsByFile;
+}
+
+async function readParquetColumns(
+	engine: QueryEngine,
+	names: readonly string[]
+): Promise<Map<string, ReadonlySet<string>>> {
+	const rows = await engine.rows(
+		`SELECT file_name, name, num_children FROM parquet_schema(${listOf(names)})`,
+		[]
+	);
+	return topLevelColumnsByFile(rows);
+}
+
+/** Resolve the union of present top-level columns across held files, reading only uncached schemas. */
+export async function presentColumns(
+	engine: QueryEngine,
+	entries: readonly HeldParquet[]
+): Promise<ReadonlySet<string>> {
+	const present = new Set<string>();
+	const waiting: { entry: HeldParquet; pending: Promise<ReadonlySet<string> | null> }[] = [];
+	const uncached: HeldParquet[] = [];
+	for (const entry of entries) {
+		const cached = entry.keeper.cachedColumns(entry.file);
+		if (cached === undefined) {
+			uncached.push(entry);
+		} else if (cached instanceof Promise) {
+			waiting.push({ entry, pending: cached });
+		} else {
+			for (const column of cached) present.add(column);
+		}
+	}
+	if (waiting.length > 0) {
+		const settled = await Promise.all(waiting.map(({ pending }) => pending));
+		for (const [at, cols] of settled.entries()) {
+			if (cols === null) uncached.push(waiting[at]!.entry);
+			else for (const column of cols) present.add(column);
+		}
+	}
+	if (uncached.length > 0) {
+		const names = [...new Set(uncached.map((entry) => entry.name))];
+		const batch = readParquetColumns(engine, names);
+		for (const entry of uncached) {
+			entry.keeper.rememberColumns(entry.file, batch.then((byName) => {
+				const cols = byName.get(entry.name);
+				if (cols === undefined) throw new Error(`parquet_schema returned no schema for ${entry.name}`);
+				return cols;
+			}));
+		}
+		const byName = await batch;
+		for (const entry of uncached) {
+			const cols = byName.get(entry.name);
+			if (cols === undefined) throw new Error(`parquet_schema returned no schema for ${entry.name}`);
+			for (const column of cols) present.add(column);
+		}
+	}
+	return present;
+}
 
 /** Cut each file at its indexed boundary before unioning. An archive month can
  * contain days already owned by staged files. */
@@ -177,11 +259,18 @@ export async function rowsFor(
 	until: DateStamp,
 	warn: (message: string) => void,
 	tokenHistory?: { options: TokenDeviationOptions; complete: boolean },
-	jsonColumn?: 'recovered'
+	jsonColumn?: 'recovered',
+	knownPresent?: ReadonlySet<string>
 ): Promise<Row[]> {
-	const files = listOf(inputs.map((input) => typeof input === 'string' ? input : input.name));
-	const described = await engine.rows(`DESCRIBE SELECT * FROM ${source(files)}`, []);
-	const present = new Set(described.map((row) => String(row.column_name)));
+	const fileNames = inputs.map((input) => typeof input === 'string' ? input : input.name);
+	const files = listOf(fileNames);
+	let present: ReadonlySet<string>;
+	if (knownPresent !== undefined) {
+		present = knownPresent;
+	} else {
+		const described = await engine.rows(`DESCRIBE SELECT * FROM ${source(files)}`, []);
+		present = new Set(described.map((row) => String(row.column_name)));
+	}
 	const owned = inputs.some((input) => typeof input !== 'string');
 	const named = new Set([...request.columns, ...request.where.map((p) => p.column)]);
 	for (const column of named) {

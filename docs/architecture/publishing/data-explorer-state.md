@@ -1,6 +1,6 @@
 # What the Data explorer keeps and shares
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-08
 
 Which data the Data explorer reads, keeps in this browser and carries in a shared address.
 
@@ -41,8 +41,9 @@ owns the configured date reach, file and byte limits, and explicit repository
 errors. `Refresh registry` in the source disclosure releases the page's immutable catalog, cached compact and live
 indexes (`state/live/index.json`), registered compact and live files, and owned views
 through `startAfresh()`, then fetches the registry again. Old results cannot
-update the new session. All explorer HTTP reads use no-store, including
-same-size changed Parquet after Refresh. It keeps the draft and dates and does
+update the new session. Registry, compact index and live HTTP reads use
+`cache: 'no-store'`, while immutable versioned compact Parquet files
+(`?v=<rows>-<bytes>`) use `cache: 'default'`. It keeps the draft and dates and does
 not run the question. The
 [written-question reader](how-the-query-door-answers-a-written-question.md)
 owns compact and live selection, limits and explicit source failures. No
