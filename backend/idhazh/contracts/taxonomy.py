@@ -282,7 +282,7 @@ class Taxonomy(Contract):
                 "absent article_kinds, sentiments, stance_axes, source_tiers, and "
                 "default_entity_tier keep earlier taxonomy files without registries readable; "
                 "live configuration no longer accepts publisher-kind rules; "
-                "earlier verticals and lenses keys still read, but writers use sections and tags"
+                "earlier records keep verticals and lenses; current records use sections and tags"
             )
         }
     )
@@ -431,7 +431,9 @@ class Taxonomy(Contract):
             "sentiments",
             "stance_axes",
         } - self.model_fields_set
-        return records_json(self.model_dump(mode="json", by_alias=True, exclude=historical_fields))
+        return records_json(self.model_dump(
+            mode="json", by_alias=self.version >= "2026-12-08", exclude=historical_fields
+        ))
 
     def active_article_kinds(self) -> list[ArticleKindDef]:
         return [item for item in self.article_kinds if item.status is LifecycleStatus.ACTIVE]

@@ -8,6 +8,11 @@ import { buildRows, serveToPage } from './support/ledger-lifecycle';
 test('Voices keeps its failures-only preview usable without article rows or JavaScript', async ({ page, browser }) => {
 	await page.addInitScript(() => Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' }));
 	await page.goto('/console/voices/');
+	const savedHealth = page.locator('[data-console-panel-id="source-health"]');
+	await expect(savedHealth.getByRole('heading', { name: 'Saved source health and yield' })).toBeVisible();
+	await expect(savedHealth.getByRole('link', { name: 'Data Explorer' })).toHaveAttribute(
+		'href', /\/console\/data-explorer\/$/
+	);
 	const failures = page.locator('[data-console-panel-id="feeds-failed"]');
 	await expect(failures.getByRole('heading', { name: 'Feed failures', exact: true })).toBeVisible();
 	await expect(failures.getByText('No article fetches were recorded in this span; showing feed reads only.')).toBeVisible();
