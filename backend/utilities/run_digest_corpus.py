@@ -19,19 +19,24 @@ from idhazh.contracts.article_corpus import (
     CorpusObservation,
 )
 from idhazh.contracts.corpus_handoff import CorpusHandoff
+from idhazh.corpus_location import MANIFEST_NAME, SETTINGS_FILE, require_corpus_root
 from idhazh.telemetry import task_probe
 from utilities import digest_performance
 from utilities.prepare_corpus_publication import HANDOFF, bounded
 from utilities.publication_git import Repository
 from utilities.publication_inputs import materialize
 from utilities.publication_request import IntegrityError, safe_file
-from utilities.read_article_corpus import MANIFEST, CorpusReadLimits, part_path, read_snapshot
+from utilities.read_article_corpus import CorpusReadLimits, part_path, read_snapshot
 
 LOG = logging.getLogger(__name__)
+NATIVE_TASK = (
+    Path(__file__).resolve().parents[2] / "services/harvest-corpus/src/run-digest-corpus-task.ts"
+)
 
 
 def invoke(repo: Path, handoff: CorpusHandoff) -> int:
-    settings = json.loads((repo / "config/corpus-harvester/harvest-corpus.json").read_bytes())
+    settings = json.loads((repo / "config" / SETTINGS_FILE).read_bytes())
+    dataset_root = require_corpus_root(settings)
     limits = CorpusReadLimits.model_validate(settings)
     if handoff.input_fault is not None:
         observation = CorpusObservation(
@@ -66,10 +71,11 @@ def invoke(repo: Path, handoff: CorpusHandoff) -> int:
                     raise IntegrityError("downloaded corpus Article changed before handoff")
         git = Repository(repo)
         source = git.fetch()
-        entry = git.entry(source, MANIFEST)
+        manifest_path = f"{dataset_root}/{MANIFEST_NAME}"
+        entry = git.entry(source, manifest_path)
         if entry is None or entry.mode != "100644":
             raise IntegrityError("native corpus requires its committed manifest")
-        git.parents_safe(source, MANIFEST)
+        git.parents_safe(source, manifest_path)
         if int(git.git("cat-file", "-s", entry.oid, fetches=True)) > limits.max_snapshot_bytes:
             raise IntegrityError("corpus manifest exceeds its configured bound")
         manifest_bytes = git.blob(entry.oid, fetches=True)
@@ -80,8 +86,8 @@ def invoke(repo: Path, handoff: CorpusHandoff) -> int:
             part.bytes > limits.max_part_bytes for part in manifest.parts
         ):
             raise IntegrityError("corpus snapshot exceeds its configured bounds")
-        for part in manifest.parts:
-            path = part_path(part.sha256)
+        parts = tuple(f"{dataset_root}/{part_path(part.sha256)}" for part in manifest.parts)
+        for part, path in zip(manifest.parts, parts, strict=True):
             git.parents_safe(source, path)
             held = git.entry(source, path)
             if held is None or held.mode != "100644":
@@ -92,12 +98,13 @@ def invoke(repo: Path, handoff: CorpusHandoff) -> int:
         materialize(
             git,
             source,
-            (MANIFEST, *(part_path(part.sha256) for part in manifest.parts)),
+            (manifest_path, *parts),
             repo / snapshot_root,
         )
+        snapshot = f"{snapshot_root}/{dataset_root}"
         read_snapshot(
             manifest_bytes,
-            lambda path, limit: bounded(repo / snapshot_root, path, limit),
+            lambda path, limit: bounded(repo / snapshot, path, limit),
             limits,
         )
         handoff = handoff.model_copy(update={"source_tip": source})
@@ -109,7 +116,7 @@ def invoke(repo: Path, handoff: CorpusHandoff) -> int:
             bun,
             "run",
             "--no-install",
-            "services/harvest-corpus/src/run-digest-corpus-task.ts",
+            str(NATIVE_TASK),
             "--run",
             handoff.identity.run_id,
             "--attempt",
@@ -121,7 +128,7 @@ def invoke(repo: Path, handoff: CorpusHandoff) -> int:
             "--trigger",
             handoff.trigger,
             "--snapshot",
-            f"{snapshot_root}/corpus",
+            snapshot,
             "--scratch",
             handoff.scratch_root,
         ]
@@ -144,7 +151,7 @@ def invoke(repo: Path, handoff: CorpusHandoff) -> int:
 
 
 def run(repo: Path) -> int:
-    settings = json.loads((repo / "config/corpus-harvester/harvest-corpus.json").read_bytes())
+    settings = json.loads((repo / "config" / SETTINGS_FILE).read_bytes())
     limits = CorpusReadLimits.model_validate(settings)
     handoff = CorpusHandoff.model_validate_json(bounded(repo, HANDOFF, limits.max_snapshot_bytes))
     identity, day = handoff.identity, handoff.digest_date

@@ -529,9 +529,9 @@ The shapes, and where each one lives once written:
 | `RunManifest` | `run-manifest` | `.../<DD>/run.json`, append-only per date |
 | `DigestDay` | `digest-day` | `.../<DD>/digest.json` and each `run-<N>.json` |
 | `SearchIndex` | `search-index` | `frontend/public/assist/index/<YYYY-MM>.json`, with its vectors in a sibling `.bin` |
-| `ArticleCorpusRow` | `article-corpus-row` | one line of a manifest-named `corpus/active/<sha256>.jsonl` part |
-| `ArticleCorpusSnapshot` | `article-corpus-snapshot` | `corpus/corpus.meta.json` |
-| `CorpusSquashCheckpoint` | `corpus-squash-checkpoint` | `corpus/corpus-squash.meta.json` |
+| `ArticleCorpusRow` | `article-corpus-row` | one line of a manifest-named `<dataset_root>/active/<sha256>.jsonl` part |
+| `ArticleCorpusSnapshot` | `article-corpus-snapshot` | `<dataset_root>/corpus.meta.json` |
+| `CorpusSquashCheckpoint` | `corpus-squash-checkpoint` | `<dataset_root>/corpus-squash.meta.json` |
 | `LiveIndex` | `live-index` | `state/live/index.json` on the ephemeral `live-telemetry` orphan branch, listing settled daily Parquet files strictly after each ledger's compact coverage ([../publishing/live-telemetry.md](../publishing/live-telemetry.md)) |
 
 `state/` holds row-ledger contracts and whole-document contracts. Which ledgers a later run reads back, and what each answers, is [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md).

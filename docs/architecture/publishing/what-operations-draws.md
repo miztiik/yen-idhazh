@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-08
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, corpus harvest receipts, reported
 Council work, and retained Gardener writes under one UTC interval without
@@ -76,7 +76,9 @@ configured capacity and monthly refresh bounds from
   assessed files (`observed_items`) to 100% stacked columns with rounded tops
   across Admitted, Already held / capped, Quality rejected, Extract failed,
   Fetch failed, and optional Invalid files (omitted from the key whenever zero
-  across the window). Unread or zero-input attempts draw a dashed baseline mark
+  across the window). Already held / capped includes clean articles passed
+  over by [corpus selection](../../reference/harvest-corpus-api.md#input-and-eligibility).
+  Unread or zero-input attempts draw a dashed baseline mark
   rather than a fake 0% or 100% bar.
 
 The switch does not change the ledger query. The browser uses the shared
@@ -179,3 +181,8 @@ could not be found or read, so that task deferred its work. It does not mean
 the job failed. Cleanup is a detail of inspected task
 reports: preview counts are not removals, and numbers for compaction input
 replacement are not retention deletion totals.
+
+## See also
+
+- [Harvest corpus API](../../reference/harvest-corpus-api.md) - how corpus runs select articles and report outcomes.
+- [Console charts](../../concepts/console-design/how-a-console-chart-gets-its-data.md) - how panels read and display available data.

@@ -2,12 +2,25 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Final
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from idhazh.corpus_location import (
+    ACTIVE_DIR,
+    CHECKPOINT_NAME,
+    MANIFEST_NAME,
+    SETTINGS_FILE,
+    require_corpus_root,
+)
 
 # These are fixed repository ownership boundaries; unknown entries are code.
 TREE_MODE: Final = "040000"
@@ -27,17 +40,17 @@ NON_CODE_ENTRIES: Final = {
         "AGENTS.md": FILE_MODE,
     },
     "frontend": {"public": TREE_MODE},
-    "corpus": {
-        "active": TREE_MODE,
-        "corpus.meta.json": FILE_MODE,
-        "corpus-squash.meta.json": FILE_MODE,
-    },
     ".github": {
         "agents": TREE_MODE,
         "instructions": TREE_MODE,
         "prompts": TREE_MODE,
         "skills": TREE_MODE,
     },
+}
+CORPUS_ENTRIES: Final = {
+    ACTIVE_DIR: TREE_MODE,
+    MANIFEST_NAME: FILE_MODE,
+    CHECKPOINT_NAME: FILE_MODE,
 }
 COMMIT_ID: Final = re.compile(r"[0-9a-f]{40}")
 
@@ -106,24 +119,42 @@ def same_code(anchor: str, tip: str) -> bool:
     changes = _tree_changes(f"{anchor}^{{tree}}", f"{tip}^{{tree}}", NON_CODE_ENTRIES[""])
     if changes is None:
         return False
-    for path in ("frontend", "corpus", ".github"):
-        if path not in changes:
-            continue
-        older, newer = changes[path]
-        if older == "0" * 40 or newer == "0" * 40:
-            empty_tree = subprocess.run(
-                ["git", "mktree"], input="", capture_output=True, text=True, check=True
-            ).stdout.strip()
-            older = empty_tree if older == "0" * 40 else older
-            newer = empty_tree if newer == "0" * 40 else newer
-        if _tree_changes(older, newer, NON_CODE_ENTRIES[path]) is None:
+    for path in ("frontend", ".github"):
+        if path in changes and _tree_changes(*changes[path], NON_CODE_ENTRIES[path]) is None:
             return False
+    if "corpus" in changes:
+        return _corpus_data_only(*changes["corpus"], tip)
     return True
+
+
+def _corpus_data_only(older: str, newer: str, tip: str) -> bool:
+    config = subprocess.run(
+        ["git", "show", f"{tip}:config/{SETTINGS_FILE.as_posix()}"],
+        capture_output=True,
+        check=False,
+    )
+    try:
+        if config.returncode:
+            raise ValueError("the corpus config is absent")
+        dataset = require_corpus_root(json.loads(config.stdout)).split("/")[1]
+    except ValueError:
+        print("Corpus changes cannot be classified without a valid dataset_root", file=sys.stderr)
+        return False
+    changes = _tree_changes(older, newer, {dataset: TREE_MODE})
+    return changes is not None and (
+        dataset not in changes or _tree_changes(*changes[dataset], CORPUS_ENTRIES) is not None
+    )
 
 
 def _tree_changes(
     older: str, newer: str, allowed: dict[str, str]
 ) -> dict[str, tuple[str, str]] | None:
+    if older == "0" * 40 or newer == "0" * 40:
+        empty_tree = subprocess.run(
+            ["git", "mktree"], input="", capture_output=True, text=True, check=True
+        ).stdout.strip()
+        older = empty_tree if older == "0" * 40 else older
+        newer = empty_tree if newer == "0" * 40 else newer
     # One shallow tree comparison emits at most one entry per allowed name;
     # the first unknown name is enough to refuse the comparison.
     limit = 2 * max(len(older), len(newer)) + max(map(len, allowed)) + 32

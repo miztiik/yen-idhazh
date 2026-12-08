@@ -221,6 +221,9 @@ const output = Object.fromEntries(Object.entries(schemas).map(([name, schema]) =
   }),
 }]));
 output.settings = await loadCorpusSettings();
+output.dataset_roots = cases.dataset_roots.map(dataset_root =>
+  CorpusSettingsSchema.safeParse({ ...output.settings, dataset_root }).success
+);
 output.request = [{}, {max_items:1}, {max_items:0}, {path:'private'}, {max_items:1.5}]
   .map(value => corpus.HarvestCorpusRequestSchema.safeParse(value).success);
 output.faults = corpus.CorpusFaultReasonSchema.options.map(code => {
@@ -229,7 +232,7 @@ output.faults = corpus.CorpusFaultReasonSchema.options.map(code => {
 });
 process.stdout.write(JSON.stringify(output));
 """
-    cases = contract_cases() | {"SavedArticle": article_cases()}
+    cases = contract_cases() | {"SavedArticle": article_cases(), "dataset_roots": DATASET_ROOTS}
     completed = subprocess.run(
         [bun, "-e", script], cwd=REPO_ROOT / "services" / "harvest-corpus",
         input=json.dumps(cases), text=True, encoding="utf-8", capture_output=True, check=True,
@@ -297,3 +300,22 @@ def test_operator_settings_requests_and_safe_faults(bindings: dict[str, Any]) ->
     faults = bindings["faults"]
     assert len({fault["code"] for fault in faults}) == 9
     assert all(fault["isError"] and fault["message"] == "Corpus operation refused" for fault in faults)
+
+
+DATASET_ROOTS = [
+    "corpus/other-articles", "corpus", "corpus/../elsewhere", "corpus/nested/parts",
+    "corpus\\windows", "/corpus/absolute", "corpus/trailing\n", None,
+]
+
+
+def test_native_and_python_agree_on_the_configured_dataset_root(bindings: dict[str, Any]) -> None:
+    from idhazh.corpus_location import require_corpus_root
+
+    assert bindings["dataset_roots"] == [True, False, False, False, False, False, False, False]
+    for candidate, accepted in zip(DATASET_ROOTS, bindings["dataset_roots"], strict=True):
+        settings = {"dataset_root": candidate}
+        if accepted:
+            assert require_corpus_root(settings) == candidate
+        else:
+            with pytest.raises(ValueError, match="dataset_root"):
+                require_corpus_root(settings)

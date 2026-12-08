@@ -15,6 +15,7 @@ from idhazh.contracts.article_corpus import ArticleCorpusSeal
 from idhazh.contracts.corpus_handoff import CorpusHandoff
 from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.ledger_name import LedgerName
+from idhazh.corpus_location import MANIFEST_NAME, SETTINGS_FILE, require_corpus_root
 from utilities.publication_git import Repository
 from utilities.publication_inputs import ledger_window, materialize
 from utilities.publication_request import (
@@ -25,7 +26,7 @@ from utilities.publication_request import (
     Write,
     safe_file,
 )
-from utilities.read_article_corpus import MANIFEST, CorpusReadLimits, part_path, read_snapshot
+from utilities.read_article_corpus import CorpusReadLimits, part_path, read_snapshot
 
 HANDOFF = "backend/var/corpus-handoff.json"
 LOG = logging.getLogger(__name__)
@@ -54,8 +55,10 @@ def preparation(
     def prepare(base: str) -> OptionalPublication | None:
         if not (repo / HANDOFF).is_file():
             return None
-        settings = json.loads((repo / "config/corpus-harvester/harvest-corpus.json").read_bytes())
+        settings = json.loads((repo / "config" / SETTINGS_FILE).read_bytes())
         limits = CorpusReadLimits.model_validate(settings)
+        dataset_root = require_corpus_root(settings)
+        manifest_path = f"{dataset_root}/{MANIFEST_NAME}"
         handoff = CorpusHandoff.model_validate_json(
             bounded(repo, HANDOFF, limits.max_snapshot_bytes)
         )
@@ -99,12 +102,12 @@ def preparation(
         deletions: dict[str, Delete] = {}
         values = observation.model_dump(exclude={"git_sha"})
         values["date"] = day
-        baseline_entry = git.entry(handoff.source_tip, MANIFEST)
+        baseline_entry = git.entry(handoff.source_tip, manifest_path)
         baseline = None
         if seal.baseline_manifest_sha256 is not None:
             if baseline_entry is None or baseline_entry.mode != "100644":
                 raise IntegrityError("corpus baseline manifest is absent or not plain")
-            git.parents_safe(handoff.source_tip, MANIFEST)
+            git.parents_safe(handoff.source_tip, manifest_path)
             if (
                 int(git.git("cat-file", "-s", baseline_entry.oid, fetches=True))
                 > limits.max_snapshot_bytes
@@ -113,6 +116,7 @@ def preparation(
             baseline_bytes = git.blob(baseline_entry.oid, fetches=True)
 
             def source_read(path: str, limit: int) -> bytes:
+                path = f"{dataset_root}/{path}"
                 git.parents_safe(handoff.source_tip, path)
                 entry = git.entry(handoff.source_tip, path)
                 if entry is None or entry.mode != "100644":
@@ -171,7 +175,10 @@ def preparation(
                 for name, expected in expected_readings.items()
             ):
                 raise IntegrityError("unchanged receipt readings differ from its verified snapshot")
-            affected = (MANIFEST, *(part_path(part.sha256) for part in manifest.parts))
+            affected = (
+                manifest_path,
+                *(f"{dataset_root}/{part_path(part.sha256)}" for part in manifest.parts),
+            )
             for path in affected:
                 git.parents_safe(base, path)
             if any(
@@ -183,7 +190,10 @@ def preparation(
         if seal.update is not None:
             assert baseline is not None
             update = seal.update
-            affected = (MANIFEST, *(part_path(part.sha256) for part in baseline.manifest.parts))
+            affected = (
+                manifest_path,
+                *(f"{dataset_root}/{part_path(part.sha256)}" for part in baseline.manifest.parts),
+            )
             unchanged = all(
                 git.entry(base, path) == git.entry(handoff.source_tip, path) for path in affected
             )
@@ -196,7 +206,7 @@ def preparation(
             else:
                 proposed_bytes = bounded(
                     repo,
-                    f"{handoff.scratch_root}/corpus/corpus.meta.json",
+                    f"{handoff.scratch_root}/corpus/{MANIFEST_NAME}",
                     limits.max_snapshot_bytes,
                 )
                 if hashlib.sha256(proposed_bytes).hexdigest() != update.manifest_sha256:
@@ -208,7 +218,7 @@ def preparation(
                     if digest in write_keys:
                         return bounded(
                             repo,
-                            f"{handoff.scratch_root}/corpus/active/{digest}.jsonl",
+                            f"{handoff.scratch_root}/corpus/{path}",
                             limit,
                         )
                     return source_read(path, limit)
@@ -275,19 +285,20 @@ def preparation(
                     )
                 ):
                     raise IntegrityError("applied receipt does not describe the verified corpus")
-                completed = {MANIFEST: proposed_bytes}
+                completed = {manifest_path: proposed_bytes}
                 for digest in update.write_part_sha256s:
-                    path = part_path(digest)
+                    relative_part = part_path(digest)
+                    path = f"{dataset_root}/{relative_part}"
                     if git.entry(base, path) is not None:
                         raise IntegrityError("new corpus part already exists")
-                    completed[path] = proposed_read(path, limits.max_part_bytes)
+                    completed[path] = proposed_read(relative_part, limits.max_part_bytes)
                 for path, data in completed.items():
                     target = safe_file(root, path, exists=False)
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(data)
                     writes[path] = Write(hashlib.sha256(data).hexdigest(), git.entry(base, path))
                 for digest in update.delete_part_sha256s:
-                    path = part_path(digest)
+                    path = f"{dataset_root}/{part_path(digest)}"
                     entry = git.entry(base, path)
                     if entry is None:
                         raise IntegrityError("obsolete corpus part has no verified source")

@@ -1,5 +1,6 @@
 {
-  "version": "2026-12-06",
+  "version": "2026-12-08",
+  "dataset_root": "corpus/harvested-articles",
   "capacity_rows": 5000,
   "monthly_refresh_percent": 10,
   "max_items_per_run": 100,
@@ -13,5 +14,10 @@
   "logging": {
     "level": "INFO",
     "max_event_bytes": 8192
+  },
+  "selection": {
+    "max_per_publisher": 1,
+    "length_spread_percent": 50,
+    "length_order": ["medium", "short", "medium", "long"]
   }
 }

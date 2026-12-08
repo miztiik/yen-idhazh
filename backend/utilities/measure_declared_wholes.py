@@ -88,14 +88,15 @@ measured rate is an upper bound on the true rate (Andre, 2026-09-13).
 The input is one named corpus snapshot
 ---------------------------------
 
-`--corpus` is required. This reads that file and discovers no other corpus,
+`--corpus` overrides the configured article manifest. This reads that file and
+discovers no other corpus,
 day or shard. The reported rate describes that input only.
 
 Usage, from the root of a checkout::
 
-    python backend/utilities/measure_declared_wholes.py --corpus corpus/corpus.meta.json
-    python backend/utilities/measure_declared_wholes.py --corpus corpus/corpus.meta.json --sweep
-    python backend/utilities/measure_declared_wholes.py --corpus corpus/corpus.meta.json --json
+    python backend/utilities/measure_declared_wholes.py
+    python backend/utilities/measure_declared_wholes.py --sweep
+    python backend/utilities/measure_declared_wholes.py --json
 
 Exit code 1 when there is no corpus to read, so a shell can tell "nothing to
 read" from "read it, here are the numbers".
@@ -116,12 +117,12 @@ from itertools import combinations
 from pathlib import Path
 from typing import Any, Final
 
+from idhazh.corpus_location import MANIFEST_NAME, load_corpus_root
 from utilities.read_local_article_corpus import read_local_snapshot
 
 REPO_ROOT: Final = Path(__file__).resolve().parents[2]
 
 #: Relative and POSIX-separated, because it is quoted in a report (CLAUDE.md section 2).
-CORPUS_RELPATH: Final = "corpus/corpus.meta.json"
 
 #: Five parts or fewer, because beyond that an angle is unreadable and `pie` is
 #: refused anyway (`docs/architecture/publishing/visuals.md`).
@@ -518,9 +519,13 @@ def report(
     read_seconds = time.perf_counter() - started
     measured = [groups_of(quants) for quants in per_article]
     null = [groups_of(quants) for quants in deal_out(per_article, seed)]
+    source = path.resolve()
+    label = source.name
+    if source.is_relative_to(REPO_ROOT):
+        label = source.relative_to(REPO_ROOT).as_posix()
 
     result: dict[str, Any] = {
-        "corpus": CORPUS_RELPATH,
+        "corpus": label,
         "bytes": corpus.stored_bytes,
         "articles": len(articles),
         "quantities": sum(len(q) for q in per_article),
@@ -608,7 +613,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Count how often an article states a whole its parts add up to."
     )
-    parser.add_argument("--corpus", type=Path, required=True)
+    parser.add_argument("--corpus", type=Path, help="override the configured corpus manifest")
     parser.add_argument("--seed", type=int, default=20260913, help="makes the null reproducible")
     parser.add_argument("--window", type=int, default=WINDOW, help="0 means the whole article")
     parser.add_argument("--tolerance", type=float, default=TOLERANCE, help="0 means exact")
@@ -617,13 +622,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
-    if not args.corpus.exists():
-        print(f"no corpus at {args.corpus}", file=sys.stderr)
+    corpus = args.corpus or REPO_ROOT / load_corpus_root(REPO_ROOT / "config") / MANIFEST_NAME
+    if not corpus.exists():
+        print(f"corpus manifest is missing: {corpus.name}", file=sys.stderr)
         return 1
 
     windows = SWEEP_WINDOWS if args.sweep else (args.window,)
     result = report(
-        args.corpus,
+        corpus,
         seed=args.seed,
         examples=args.examples,
         windows=windows,

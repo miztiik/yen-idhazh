@@ -186,9 +186,9 @@ is the count of month shards a console read opens, and no read opens a visual
 
 | Artefact | Policy | Age | Why that policy |
 | --- | --- | --- | --- |
-| `corpus/active/<sha256>.jsonl` | Delete (eviction) | `capacity_rows` and monthly replacement allowance in `config/corpus-harvester/harvest-corpus.json` | clean article parts named by the snapshot, never discovered from the tree |
-| `corpus/corpus.meta.json` | Keep | none | the verified article snapshot and its frozen monthly replacement policy |
-| `corpus/corpus-squash.meta.json` | Keep | none | Gardener's separate UTC history-cleanup checkpoint |
+| `<dataset_root>/active/<sha256>.jsonl` | Delete (eviction) | `capacity_rows` and monthly replacement allowance in `config/corpus-harvester/harvest-corpus.json` | clean article parts named by the snapshot, never discovered from the tree |
+| `<dataset_root>/corpus.meta.json` | Keep | none | the verified article snapshot and its frozen monthly replacement policy |
+| `<dataset_root>/corpus-squash.meta.json` | Keep | none | Gardener's separate UTC history-cleanup checkpoint |
 
 The bytes those rows add to **git history** are a separate problem with a separate
 answer, and `CLAUDE.md` section 8 owns it: history is append-only, so bounding the

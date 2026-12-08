@@ -17,9 +17,9 @@ config/*.json text eol=lf
 
 # Clean article parts are addressed by their exact LF bytes. A merge may not
 # splice two snapshots or change a part whose digest names its content.
-corpus/active/*.jsonl text eol=lf -merge
-corpus/corpus.meta.json text eol=lf -merge
-corpus/corpus-squash.meta.json text eol=lf -merge
+corpus/*/active/*.jsonl text eol=lf -merge
+corpus/*/corpus.meta.json text eol=lf -merge
+corpus/*/corpus-squash.meta.json text eol=lf -merge
 
 # Test fixtures are byte-exact inputs. A golden summary, a canary payload, or a
 # captured page is compared against a fresh pipeline run, so any end-of-line

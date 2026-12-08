@@ -4,16 +4,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from idhazh.corpus_location import SETTINGS_FILE
 from utilities.publication_request import IntegrityError
 from utilities.read_article_corpus import CorpusReadLimits, VerifiedCorpus, read_snapshot
 
-CONFIG = Path(__file__).resolve().parents[2] / "config" / "corpus-harvester" / "harvest-corpus.json"
+CONFIG = Path(__file__).resolve().parents[2] / "config" / SETTINGS_FILE
 
 
 def read_local_snapshot(manifest: Path, *, config_path: Path = CONFIG) -> VerifiedCorpus:
     limits = CorpusReadLimits.model_validate_json(config_path.read_bytes())
+
     def read(path: str, limit: int) -> bytes:
-        local = manifest.parent / Path(path).relative_to("corpus")
+        local = manifest.parent / path
         with local.open("rb") as source:
             data = source.read(limit + 1)
         if len(data) > limit:

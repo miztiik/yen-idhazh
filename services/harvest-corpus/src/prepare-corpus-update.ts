@@ -4,6 +4,8 @@ import type { CorpusRow, CorpusSnapshot } from "./declare-corpus-contracts";
 import type { CorpusSettings } from "./load-corpus-settings";
 import { hashBytes } from "./read-corpus-snapshot";
 import type { VerifiedCorpus, VerifiedPart } from "./read-corpus-snapshot";
+import { selectCorpusArticles } from "./select-corpus-articles";
+import type { CorpusCandidate } from "./select-corpus-articles";
 
 export type CorpusPreparation = {
   status: "prepared" | "unchanged" | "no_eligible_articles" | "monthly_limit_reached" | "no_older_articles";
@@ -40,9 +42,10 @@ function appendParts(rows: CorpusRow[], maxBytes: number): VerifiedPart[] {
 }
 
 export function prepareCorpusUpdate(input: {
-  baseline: VerifiedCorpus; candidates: CorpusRow[]; settings: CorpusSettings; month: string; signal: AbortSignal;
+  baseline: VerifiedCorpus; candidates: CorpusCandidate[]; publishersByFeed: ReadonlyMap<string, string | null>;
+  settings: CorpusSettings; month: string; signal: AbortSignal;
 }): CorpusPreparation {
-  const { baseline, candidates, settings, month, signal } = input;
+  const { baseline, candidates, publishersByFeed, settings, month, signal } = input;
   const before = baseline.snapshot;
   if (settings.capacity_rows < before.rows) throw new CorpusFault("snapshot_limit");
   const sameMonth = before.rotation_month === month;
@@ -53,18 +56,18 @@ export function prepareCorpusUpdate(input: {
   const refresh = sameMonth ? before.month_refresh_percent! : settings.monthly_refresh_percent;
   const allowance = Math.max(0, Math.floor(capacity * refresh / 100) - evicted.length);
   const held = new Set([...baseline.parts.flatMap(part => part.rows.map(row => row.url_key)), ...evicted]);
-  const eligible = new Map<string, CorpusRow>();
-  for (const row of candidates) {
+  const eligible = candidates.filter(({ row }) => {
     signal.throwIfAborted();
-    if (!held.has(row.url_key)) eligible.set(row.url_key, row);
-  }
+    return !held.has(row.url_key);
+  });
   const vacancies = settings.capacity_rows - before.rows;
-  const additions = [...eligible.values()]
-    .sort((a, b) => Date.parse(a.captured_at) - Date.parse(b.captured_at) || a.url_key.localeCompare(b.url_key))
-    .slice(0, vacancies + Math.min(opening, allowance));
+  const limit = vacancies + Math.min(opening, allowance);
+  const additions = limit === 0 ? [] : selectCorpusArticles({
+    candidates: eligible, publishersByFeed, policy: settings.selection, limit,
+  });
   if (additions.length === 0) {
     const status = candidates.length === 0 ? "no_eligible_articles"
-      : eligible.size === 0 ? "unchanged"
+      : eligible.length === 0 || limit > 0 ? "unchanged"
       : allowance === 0 ? "monthly_limit_reached" : "no_older_articles";
     return { status, snapshot: before, parts: baseline.parts, writeParts: [], deleteParts: [], newRows: 0, evictedRows: 0 };
   }

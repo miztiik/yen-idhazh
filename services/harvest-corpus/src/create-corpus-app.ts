@@ -13,6 +13,7 @@ import { runCorpusOperation } from "./run-corpus-operation";
 
 // This date identifies the HTTP protocol independently of saved payload dates.
 export const CORPUS_API_PREFIX = "/api/2026-12-06";
+export const PREPARE_CORPUS_UPDATE_PATH = `${CORPUS_API_PREFIX}/prepare-corpus-update`;
 export const HARVEST_CORPUS_PATH = `${CORPUS_API_PREFIX}/harvest-corpus`;
 export const CORPUS_HEALTH_PATH = `${CORPUS_API_PREFIX}/get-corpus-health`;
 export const CORPUS_SCHEMA_PATH = `${CORPUS_API_PREFIX}/get-corpus-schema`;
@@ -32,7 +33,7 @@ export function createCorpusApp(input: {
   app.all(CORPUS_SCHEMA_PATH, c => c.req.method === "GET"
     ? c.json({ request: z.toJSONSchema(HarvestCorpusRequestSchema), result: z.toJSONSchema(CorpusSealSchema) }, 200, { "Cache-Control": "no-store" })
     : c.json({ code: "METHOD_NOT_ALLOWED" }, 405, { Allow: "GET" }));
-  app.all(HARVEST_CORPUS_PATH, async c => {
+  app.on("ALL", [PREPARE_CORPUS_UPDATE_PATH, HARVEST_CORPUS_PATH], async c => {
     if (c.req.method !== "POST") return c.json({ code: "METHOD_NOT_ALLOWED" }, 405, { Allow: "POST" });
     const parent = readTraceContext({
       traceparent: c.req.header("traceparent"), tracestate: c.req.header("tracestate"),

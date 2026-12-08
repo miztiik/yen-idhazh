@@ -2,19 +2,17 @@
 
 The history job runs this on a shallow checkout, before any install, so it is the
 standard library alone: importing `idhazh` here would cost the cheap path a Python
-setup it does not need. It reads two committed files and writes nothing:
+setup it does not need. It reads only named committed files and writes nothing:
 
     python3 backend/utilities/corpus_squash_due.py     key=value lines for $GITHUB_OUTPUT
 
-`every_days` and `window.value` come from `config/gardener/corpus-squash.json`, the
-squash's own declaration, and the day it last ran from `corpus/corpus-squash.meta.json`.
-What that file says decides the answer:
+`every_days` and `window.value` come from the squash's own declaration. The
+harvester configuration locates the checkpoint that records the last run:
 
 | What the file says | The answer |
 | --- | --- |
-| There is no file | Due. The squash has never run |
 | `last_run` is a day, or null | Due once `every_days` have passed that day. Null never ran |
-| Anything else | Exit non-zero and print no `due` |
+| Missing file or anything else | Exit non-zero and print no `due` |
 
 **A stamp this cannot read is not "due".** The two ways to be wrong are different
 sizes. A false "due" rewrites `main` every day: every clone has to be fetched
@@ -40,6 +38,11 @@ import re
 import sys
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from idhazh.corpus_location import load_corpus_root, require_checkpoint
 
 FORCE_ENV = "FORCE"
 
@@ -88,7 +91,7 @@ def _a_day(key: str, value: object) -> date | None:
     if value is None:
         return None
     if not isinstance(value, str) or not DAY.fullmatch(value):
-        raise ValueError(f"{key} is {value!r}, which is not a YYYY-MM-DD day")
+        raise ValueError(f"{key} must be a YYYY-MM-DD day")
     return date.fromisoformat(value)
 
 
@@ -105,23 +108,11 @@ def last_run(meta: object) -> date | None:
     return _a_day(LAST_RUN_KEY, meta[LAST_RUN_KEY])
 
 
-def read_last_run(path: Path) -> date | None:
-    """The day the squash last ran, from its separate checkpoint. No file is never."""
-    try:
-        text = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return None
-    return last_run(json.loads(text))
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--config-root", type=Path, default=Path("config"))
-    parser.add_argument(
-        "--corpus-checkpoint", type=Path, default=Path("corpus/corpus-squash.meta.json")
-    )
     args = parser.parse_args(argv)
 
     declared = _declaration(args.config_root)
@@ -131,10 +122,13 @@ def main(argv: list[str] | None = None) -> int:
 
     today = datetime.now(tz=UTC).date()
     try:
-        last = read_last_run(args.corpus_checkpoint)
-    except ValueError as unread:
+        repo = Path.cwd()
+        checkpoint = require_checkpoint(repo, load_corpus_root(repo / "config"))
+        last = last_run(json.loads(checkpoint.read_bytes()))
+    except (OSError, ValueError) as unread:
+        detail = str(unread) if isinstance(unread, ValueError) else type(unread).__name__
         raise SystemExit(
-            f"{args.corpus_checkpoint.as_posix()} cannot be read: {unread}. No answer is "
+            f"Corpus history checkpoint cannot be read: {detail}. No answer is "
             "printed, so the job stops before it can rewrite history on a guess."
         ) from unread
 
@@ -157,7 +151,6 @@ def main(argv: list[str] | None = None) -> int:
 if __name__ == "__main__":
     # A crash prints where it broke, never what it said. Nothing installs the
     # package here, so the printer is imported from this checkout's `backend/`.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from idhazh import crash_trace
 
     crash_trace.install()

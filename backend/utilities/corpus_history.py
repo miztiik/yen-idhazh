@@ -53,7 +53,7 @@ waits `push_retry_delay_seconds`, fetches `main`, puts this checkout's `main`
 on it, and runs steps 2 to 6 on the new tip, so the other run's commits are
 replayed with every other commit after the boundary. The task's context - the
 run id and the attempt - is made once for the run, and every pass records into
-the same file, `corpus/corpus-squash.meta.json`, written from the new tip's copy so a
+the configured collection's history checkpoint, written from the new tip's copy so a
 change another run made to it is kept. Both numbers are in
 `config/gardener/corpus-squash.json`. After the last refused push the run is
 left unrecorded, and the squash is due again the next day - one wake, not one

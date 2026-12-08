@@ -359,8 +359,8 @@ jobs:
           path: gardener-history
           fetch-depth: 1
 
-      # Reads two committed files and writes nothing. The record of the run that
-      # closes the loop is written by the program further down. A stamp it cannot
+      # Reads the committed configuration and checkpoint and writes nothing.
+      # The program further down writes the next stamp. A stamp it cannot
       # read ends the job here, before the full clone: it prints no `due`.
       - id: due
         working-directory: gardener-history

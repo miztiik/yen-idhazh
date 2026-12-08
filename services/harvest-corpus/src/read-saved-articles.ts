@@ -9,8 +9,10 @@ import {
 } from "@idhazh/common-contracts";
 import { DigestContentLabelsSchema } from "@idhazh/common-contracts/schemas/digest-content-labels";
 import { CORPUS_VERSION, CorpusFault, CorpusRowSchema } from "./declare-corpus-contracts";
-import type { CorpusRow, CorpusStartup } from "./declare-corpus-contracts";
+import type { CorpusStartup } from "./declare-corpus-contracts";
 import type { CorpusSettings } from "./load-corpus-settings";
+import { compareCorpusCaptures } from "./select-corpus-articles";
+import type { CorpusCandidate } from "./select-corpus-articles";
 
 const exact = (value: string) => value === value.trim();
 const SchemaVersionSchema = SharedSchemaVersionSchema.refine(exact);
@@ -161,7 +163,7 @@ type IntakeCounts = {
 };
 export type SavedArticleIntake = {
   coverage: "read" | "partial" | "unknown" | "not_read";
-  candidates: CorpusRow[];
+  candidates: CorpusCandidate[];
   counts: IntakeCounts;
   noInput: boolean;
 };
@@ -270,7 +272,7 @@ export async function readSavedArticles(input: {
     }
   }
 
-  const candidates: CorpusRow[] = [];
+  const candidates: CorpusCandidate[] = [];
   let readBytes = 0;
   for (const metadata of readable) {
     cancelled(signal);
@@ -329,7 +331,7 @@ export async function readSavedArticles(input: {
           text: article.text,
           truncated: article.truncated,
         });
-        if (row.success) candidates.push(row.data);
+        if (row.success) candidates.push({ row: row.data, sourceId: article.source_id, wordCount: article.word_count });
         else counts.invalid_items++;
       }
     } catch (error) {
@@ -339,15 +341,14 @@ export async function readSavedArticles(input: {
     }
   }
   cancelled(signal);
-  candidates.sort((left, right) => left.captured_at < right.captured_at ? -1
-    : left.captured_at > right.captured_at ? 1 : left.url_key < right.url_key ? -1 : left.url_key > right.url_key ? 1 : 0);
+  candidates.sort((left, right) => compareCorpusCaptures(left.row, right.row));
   const keys = new Set<string>();
-  const distinct = candidates.filter(row => {
+  const distinct = candidates.filter(({ row }) => {
     if (keys.has(row.url_key)) return false;
     keys.add(row.url_key);
     return true;
   });
   counts.eligible_articles = distinct.length;
-  counts.truncated_candidates = distinct.filter(row => row.truncated).length;
+  counts.truncated_candidates = distinct.filter(({ row }) => row.truncated).length;
   return { coverage: partial ? "partial" : "read", candidates: distinct, counts, noInput: false };
 }
