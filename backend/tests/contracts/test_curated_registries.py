@@ -72,7 +72,7 @@ def test_a_controlled_registry_survives_a_read_and_a_rewrite(
 
     rewritten = CURATED[name].from_json(json.dumps(authored)).to_json()
     assert json.loads(rewritten) == expected, f"{name} lost a chosen key, value or list order"
-    assert CURATED[name].from_json(rewritten).model_dump(mode="json") == expected, (
+    assert CURATED[name].from_json(rewritten).model_dump(mode="json", by_alias=True) == expected, (
         f"{name} changed values on the next read"
     )
     if name == "sources.json":
