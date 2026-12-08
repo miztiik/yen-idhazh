@@ -66,7 +66,11 @@ def cosine_int8(
     leaving that as a claim.
     """
     dot = sum(map(mul, left, right))
-    return float(dot / (left_norm * right_norm))
+    cosine = float(dot / (left_norm * right_norm))
+    if not math.isfinite(cosine):
+        raise ValueError("Pair cosine must be finite")
+    # A rounded norm can put an exact endpoint just outside the cosine range.
+    return max(-1.0, min(1.0, cosine))
 
 
 def _cosine_centroids(left: _Cluster, right: _Cluster) -> float:

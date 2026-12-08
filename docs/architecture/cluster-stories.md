@@ -40,6 +40,8 @@ another model. The service returns no vectors.
 `backend/idhazh/similarity/group_story_window.py` owns the moved pair vetoes
 and guarded centroid. Stored int8 vectors remain the scheduled input;
 the API supplies checked in-memory float vectors to the same arithmetic.
+Pair cosines are bounded at the mathematical endpoints before the draw,
+so rounding cannot make identical vectors fail the response contract.
 Full membership includes earlier placements before outlet deduplication
 and capped reader links. Lead signals keep their existing meaning.
 
