@@ -558,8 +558,6 @@ remain unchanged; [delivery](../publishing/committing.md) owns the handoff.
 
 That is not "pre-creating an empty module for later" (`CLAUDE.md` section 10). The file is the ledger, and its header is the contract's own column list; what is being avoided is a failure mode in the step that commits it.
 
-The article corpus starts with an empty `ArticleCorpusSnapshot`, no parts and no month policy. Its separate `CorpusSquashCheckpoint` carries only the verified previous history-cleanup day. The old training rows and holdout are retired, not migrated into clean article storage.
-
 `state/feed-retirements.csv` was the third, committed as a header and no rows on 2026-09-02 - one commit before the plan stage started writing it - and keyed on `endpoint_key` alone, so what makes two of its rows one record was declared with the shape rather than with its first writer. It moved under `state/raw/` on 2026-09-28 still holding no row, and its reader now keeps the first row of each `endpoint_key` as it reads ([persistence.md](persistence.md#reading-a-raw-ledger)).
 
 `state/content-similarity-judge/holdout-pairs.csv` was the fourth. It was committed as a header on 2026-09-18 and held marks from 2026-09-19, so a fresh clone got the marks rather than an empty file. Each harvest now files its marks through the ledger door under the day they were made, and the earlier marks were copied onto the door before the file was retired.
@@ -577,7 +575,13 @@ this migration only while a committed band still carries `months`.
 
 ### Short-lived evidence and committed corpus have different compatibility rules
 
-`EvidenceItem` is short-lived workflow evidence whose shape changes require a fresh run. Clean article rows and snapshots are committed contracts: incompatible changes require a read-side migration. The Python training format is retired at the drained-job cutover; it is not an accepted article format. History cadence belongs only to `CorpusSquashCheckpoint`, whose UTC `last_run` is read both by its native contract and the standard-library due check. The latter refuses a missing key or invalid date instead of guessing that cleanup is due.
+`EvidenceItem` is short-lived workflow evidence whose shape changes require a
+fresh run. Clean article rows and snapshots are committed contracts:
+incompatible changes require a read-side migration. The retired Python
+training format is not an accepted article format. History cadence belongs
+only to `CorpusSquashCheckpoint`, whose UTC `last_run` is read both by its
+native contract and the standard-library due check. The latter refuses a
+missing key or invalid date instead of guessing that cleanup is due.
 
 ### A shard-grain fact is its own contract, not a field on the run manifest
 

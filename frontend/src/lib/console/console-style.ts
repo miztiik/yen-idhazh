@@ -84,7 +84,9 @@ export interface ConsoleStyleConfig {
 		small: ConsoleType;
 		body: ConsoleType;
 		control: ConsoleType;
+		subpanel_title: ConsoleType;
 		panel_title: ConsoleType;
+		group_title: ConsoleType;
 		page_title: ConsoleType;
 		value: ConsoleType;
 		chart_title: ConsoleType;
@@ -194,14 +196,16 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 	},
 	typography: {
 		ui_face: 'inter', heading_face: 'inter', data_face: 'inter',
-		chart_title_face: 'system-serif', chart_description_face: 'system-sans',
+		chart_title_face: 'inter', chart_description_face: 'inter',
 		small: { size_rem: 0.75, leading_rem: 1, weight: 400, tracking_em: 0 },
 		body: { size_rem: 0.875, leading_rem: 1.25, weight: 400, tracking_em: 0 },
 		control: { size_rem: 0.875, leading_rem: 1.25, weight: 500, tracking_em: 0 },
-		panel_title: { size_rem: 1, leading_rem: 1.5, weight: 600, tracking_em: -0.01 },
-		page_title: { size_rem: 1.5, leading_rem: 2, weight: 600, tracking_em: -0.02 },
+		subpanel_title: { size_rem: 0.9375, leading_rem: 1.3, weight: 400, tracking_em: -0.005 },
+		panel_title: { size_rem: 1.0625, leading_rem: 1.4, weight: 400, tracking_em: -0.01 },
+		group_title: { size_rem: 1.25, leading_rem: 1.6, weight: 400, tracking_em: -0.015 },
+		page_title: { size_rem: 1.75, leading_rem: 2.15, weight: 400, tracking_em: -0.02 },
 		value: { size_rem: 1.75, leading_rem: 2, weight: 600, tracking_em: -0.02 },
-		chart_title: { size_rem: 1.55, leading_rem: 1.8, weight: 700, tracking_em: -0.02 },
+		chart_title: { size_rem: 1.0625, leading_rem: 1.4, weight: 400, tracking_em: -0.01 },
 		chart_description: { size_rem: 1, leading_rem: 1.5, weight: 400, tracking_em: 0 }
 	},
 	layout: {
@@ -235,7 +239,9 @@ export function resolveConsoleStyle(input: ConsoleStyleInput = {}): ConsoleStyle
 			small: { ...defaults.typography.small, ...type?.small },
 			body: { ...defaults.typography.body, ...type?.body },
 			control: { ...defaults.typography.control, ...type?.control },
+			subpanel_title: { ...defaults.typography.subpanel_title, ...type?.subpanel_title },
 			panel_title: { ...defaults.typography.panel_title, ...type?.panel_title },
+			group_title: { ...defaults.typography.group_title, ...type?.group_title },
 			page_title: { ...defaults.typography.page_title, ...type?.page_title },
 			value: { ...defaults.typography.value, ...type?.value },
 			chart_title: { ...defaults.typography.chart_title, ...type?.chart_title },

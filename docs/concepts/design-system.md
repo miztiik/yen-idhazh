@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-08
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -28,8 +28,18 @@ Inline styles are for genuinely dynamic values such as coordinates or computed w
 
 The console's `console_style` family is generated over the entire operator page,
 including its canvas and header, before paint. It supplies neutral light/dark
-surfaces, actions, six paired type roles, compact controls and panel spacing.
-These overrides are Console-only. Ordinary single-measure charts use clear blue
+surfaces, actions, paired type roles, compact controls and panel spacing.
+These overrides are Console-only. The site wordmark reads a dedicated
+`--font-wordmark` token declared on `:root` (`InterVariable`, weight `300`), so
+Console heading settings never alter the brand face. Console headings use
+self-hosted `InterVariable` at weight `400` in a strict monotonic scale with no
+Georgia serif fallback: `page_title` H1 (`1.75rem` / `2.15rem`), `group_title`
+H2 (`1.25rem` / `1.6rem`), `panel_title` and `chart_title` H3 (`1.0625rem` /
+`1.4rem`), and `subpanel_title` H4 (`0.9375rem` / `1.3rem`). Utility return
+controls (`BackToTop` and group anchors) use neutral monochrome circular
+`go-top` chevron controls rather than accent green, and the theme switch swaps
+between `theme-light` (sun) in dark mode and `theme-dark` (moon) in light mode
+to name the destination theme. Ordinary single-measure charts use clear blue
 for their marks and readings, not the first category colour. Named quantities
 keep their colour when the plot palette changes. Fetch is cyan, Extract is
 navy or muted periwinkle, Summarize is berry, Analyze is charcoal or silver,
@@ -284,7 +294,7 @@ Use the existing Lucide-derived icon system by id. Keep glyphs monochrome and in
 The Voices glyph uses paired speech bubbles to represent multiple publication
 sources, not a radio signal or a network connection.
 
-Icons belong in controls, chrome and declared classifications. Do not invent a story type with a decorative headline icon. The archive link and empty-day panel use the calendar-check glyph (`archive`) to match the Archive page's date control; story timestamps print plain UTC text without an inline warning glyph. Console destinations select generated `IconId` values, and `icons.spec.ts` checks that each destination renders SVG geometry. `icons.stroke_px` sets the line width in screen pixels, and `Icon.svelte` converts it to Lucide's 24-unit grid for each icon size. Susan picked 1.5 px from the comparison sheet: at 1.25 px, six 13 px lines in the dark theme were no brighter than secondary text and eight more sat just above it; at 1.5 px, no line is that dim. At density 3, a 1.5 px icon line is 1.50 px beside a weight-600 label stroke of 1.68 px, so the icon does not outweigh its label.
+Icons belong in controls, chrome and declared classifications. Do not invent a story type with a decorative headline icon. The archive link and empty-day panel use the calendar-check glyph (`archive`) to match the Archive page's date control; story timestamps print plain UTC text without an inline warning glyph. Console destinations select generated `IconId` values, and `icons.spec.ts` checks that each destination renders SVG geometry. `icons.stroke_px` sets the line width in screen pixels (`1.5 px`), and `Icon.svelte` converts it to Lucide's 24-unit grid for each icon size (`14 px` for inline info and compact controls, `16 px` for rail and standard buttons, `24 px` for route headers). Pass the target `size` prop to `Icon` instead of CSS-stretching a `16 px` SVG so stroke thickness stays constant at `1.5 px` across all sizes. Inline help triggers (`ChartMethod`) use `<Icon id="info" size={14} />` inside an `inline-flex` button so the mark sits vertically centered beside panel titles. At density 3, a 1.5 px icon line is 1.50 px beside a weight-600 label stroke of 1.68 px, so the icon does not outweigh its label.
 
 ## Charts render in the browser
 

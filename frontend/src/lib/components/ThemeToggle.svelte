@@ -1,11 +1,10 @@
 <script lang="ts">
-	/** Two themes, one button, and the glyph never flips.
+	/** Switch between light and dark themes, showing the destination glyph.
 	 *
-	 * The page is the state indicator - a reader can see which theme they are
-	 * in - so an icon that changed with the theme would be a second and weaker
-	 * copy of that. The moon names the control; the label names the action.
-	 * There is no `aria-pressed` for the same reason: this is a switch between
-	 * two states, not a thing that is on or off.
+	 * The sun offers the light theme while dark is active, and the moon offers
+	 * the dark theme while light is active, matching the action label. There is
+	 * no `aria-pressed` because this is a two-state theme switch rather than a
+	 * pressed mode.
 	 */
 	import { apply, storedChoice, syncBrowserChrome } from '$lib/theme';
 	import type { ThemeChoice } from '$lib/theme';
@@ -36,7 +35,7 @@
 	aria-label={choice === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
 	data-theme-toggle
 >
-	<Icon id="theme-dark" />
+	<Icon id={choice === 'dark' ? 'theme-light' : 'theme-dark'} />
 	<span class="theme-word">{choice === 'dark' ? 'Light theme' : 'Dark theme'}</span>
 </button>
 

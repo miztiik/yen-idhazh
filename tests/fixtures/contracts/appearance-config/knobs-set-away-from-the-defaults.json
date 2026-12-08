@@ -266,8 +266,10 @@
       "small": {"size_rem": 0.875, "leading_rem": 1.125, "weight": 500, "tracking_em": 0.01},
       "body": {"size_rem": 1, "leading_rem": 1.5, "weight": 500, "tracking_em": 0.01},
       "control": {"size_rem": 1, "leading_rem": 1.5, "weight": 600, "tracking_em": 0.01},
+      "subpanel_title": {"size_rem": 1, "leading_rem": 1.35, "weight": 500, "tracking_em": 0},
       "panel_title": {"size_rem": 1.125, "leading_rem": 1.75, "weight": 500, "tracking_em": 0},
-      "page_title": {"size_rem": 1.75, "leading_rem": 2.25, "weight": 500, "tracking_em": -0.01},
+      "group_title": {"size_rem": 1.375, "leading_rem": 1.75, "weight": 500, "tracking_em": -0.01},
+      "page_title": {"size_rem": 2, "leading_rem": 2.5, "weight": 500, "tracking_em": -0.01},
       "value": {"size_rem": 2, "leading_rem": 2.5, "weight": 500, "tracking_em": -0.01}
     },
     "layout": {
@@ -505,5 +507,5 @@
     "movement_good_light": "#2f6f5e",
     "surface_tint_alpha": 0.07
   },
-  "version": "2026-12-07"
+  "version": "2026-12-08"
 }
