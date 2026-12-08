@@ -155,11 +155,12 @@ of two rolls is a file holding rows the roll already threw out. It is not under
 `backend/var/`, because that is gitignored reproducible run output and an article
 window has to survive a fresh checkout.
 
-`corpus/corpus.meta.json` names the verified, LF content-addressed parts under
-`corpus/active/`. The harvester's [API reference](harvest-corpus-api.md) owns
-admission and monthly replacement. `corpus/corpus-squash.meta.json` is the
-separate Gardener-only history checkpoint. Frozen examples and reference
-datasets remain independent of both.
+`corpus/harvested-articles/` is the configured root of the live collection.
+Its `corpus.meta.json` names the verified, LF content-addressed parts under
+`active/`. Its `corpus-squash.meta.json` is the separate Gardener-only history
+checkpoint. Frozen examples and reference datasets are siblings, not part of
+this collection. The [API reference](harvest-corpus-api.md) owns the location,
+admission and monthly replacement rules.
 
 The Pages workflow uploads `frontend/build` and nothing else, so `state/` cannot
 reach a reader even by accident. Ordinary panels use their staged compact

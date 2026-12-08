@@ -237,12 +237,14 @@ unstamped, and the squash is due again at the next wake. The person's ruling,
 2026-09-29.
 
 **History cadence is separate from article replacement.** The due check reads
-`corpus/corpus-squash.meta.json`, validated by `CorpusSquashCheckpoint` when
-Gardener writes it. It carries only a version and nullable UTC `last_run`.
-Missing files and null mean never run; malformed dates or missing keys refuse
-the cheap due check. Gardener alone dates it after replay and before the leased
-push; a failed push leaves no successful stamp. The article snapshot and
-manifest-named parts are not rewritten by the record task.
+`corpus-squash.meta.json` in the [configured corpus directory](../../reference/harvest-corpus-api.md).
+`CorpusSquashCheckpoint` validates it when Gardener writes it. It carries only
+a version and nullable UTC `last_run`. An explicit null means never run.
+A missing checkpoint, malformed date or missing key refuses the cheap due
+check rather than risking a history rewrite on a misconfigured location.
+Gardener alone dates it after replay and before the leased push; a failed
+push leaves no successful stamp. The record task does not rewrite the article
+snapshot or its named parts.
 
 The drained-job format cutover starts clean article storage empty and transfers
 only the verified history-cleanup day, 2026-11-29, from the previous committed

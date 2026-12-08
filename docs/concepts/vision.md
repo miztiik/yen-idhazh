@@ -63,7 +63,7 @@ reasons to weaken the product contract
 ## What it is not
 
 - **Not a news reader or a feed.** No accounts, no personalisation, no notifications, no infinite scroll.
-- **Not a republisher.** The pipeline publishes a link and our own summary. **An article body is never served to a reader** - no page renders one, and no committed payload the site reads carries one. Clean articles live in manifest-named `corpus/active/<sha256>.jsonl` parts, outside Pages inputs. No reader-facing page may read those bodies. The scheduled history cleanup remains separate from monthly replacement. Frozen examples and independent reference datasets keep their own contracts. `EvidenceItem` holds source text in gitignored workflow evidence for review.
+- **Not a republisher.** The pipeline publishes a link and our own summary. **An article body is never served to a reader** - no page renders one, and no committed payload the site reads carries one. Clean articles live in the [committed article collection](../reference/repository-layout.md), outside Pages inputs. No reader-facing page may read those bodies. The scheduled history cleanup remains separate from monthly replacement. Frozen examples and independent reference datasets keep their own contracts. `EvidenceItem` holds source text in gitignored workflow evidence for review.
 - **Not a service.** There is no backend in production. `backend/` is a producer that runs in CI and on a developer machine.
 - **Not model-agnostic by accident.** The model is chosen against a measured budget and a measured quality bar, and swapping it is a contract-level decision.
 

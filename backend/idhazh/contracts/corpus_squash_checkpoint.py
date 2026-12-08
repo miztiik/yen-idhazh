@@ -10,7 +10,6 @@ from pydantic import ConfigDict, Field, field_validator
 from idhazh.contracts.base import ChangelogEntry, Contract, DateStamp
 
 LAST_RUN_KEY: Final = "last_run"
-CHECKPOINT_RELPATH: Final = "corpus/corpus-squash.meta.json"
 
 
 class CorpusSquashCheckpoint(Contract):

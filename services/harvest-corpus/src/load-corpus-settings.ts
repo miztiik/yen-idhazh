@@ -1,16 +1,17 @@
-/** Which operator-owned resource bounds govern one corpus harvest? */
+/** Which operator-owned settings govern one corpus harvest? */
 import { constants } from "node:buffer";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { PositiveCountSchema } from "@idhazh/common-contracts";
 
-export const CORPUS_SETTINGS_VERSION = "2026-12-06" as const;
+export const CORPUS_SETTINGS_VERSION = "2026-12-08" as const;
 const REPOSITORY_ROOT = new URL("../../../", import.meta.url);
 const BytesSchema = PositiveCountSchema.max(constants.MAX_LENGTH - 1);
 const TimeoutSchema = PositiveCountSchema.max(2 ** 31 - 1);
 
 export const CorpusSettingsSchema = z.strictObject({
   version: z.literal(CORPUS_SETTINGS_VERSION),
+  dataset_root: z.string().regex(/^corpus\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/),
   capacity_rows: PositiveCountSchema,
   monthly_refresh_percent: z.int().min(0).max(100),
   max_items_per_run: PositiveCountSchema,
@@ -28,7 +29,10 @@ export const CorpusSettingsSchema = z.strictObject({
 }).meta({
   version: CORPUS_SETTINGS_VERSION,
   readCompatibility: "current_only; operational controls change with their reader",
-  changelog: [{ version: CORPUS_SETTINGS_VERSION, change: "Declare corpus harvest resource and logging bounds." }],
+  changelog: [
+    { version: CORPUS_SETTINGS_VERSION, change: "Declare the committed directory for harvested articles." },
+    { version: "2026-12-06", change: "Declare corpus harvest resource and logging bounds." },
+  ],
 });
 export type CorpusSettings = z.infer<typeof CorpusSettingsSchema>;
 

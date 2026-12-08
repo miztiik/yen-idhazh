@@ -133,6 +133,17 @@ Dedicated settings live in
 [harvest-corpus.json](../../config/corpus-harvester/harvest-corpus.json).
 Defaults are safety proposals, not measured runner requirements.
 
+`dataset_root` names the committed collection: one lower-case folder directly
+under `corpus/`. The digest reads and writes its manifest and active parts
+there. The API still writes only to private scratch; an HTTP request cannot
+choose the repository destination. Gardener reads and writes its separate
+history checkpoint in the same folder.
+
+To change the directory, let existing digest and history jobs finish first.
+Move the manifest, its named parts and the history checkpoint unchanged in
+the same commit as the setting. Do not initialize a fresh collection or reset
+the cleanup date. The new readers require the files at the configured location.
+
 Table B - Dedicated bounds
 
 | Id | Setting | Default and consequence |

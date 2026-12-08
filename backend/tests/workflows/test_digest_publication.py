@@ -49,7 +49,13 @@ from idhazh.render.write import asset_relpath
 from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
 from idhazh.telemetry import machine_api, machine_evidence
-from utilities import digest_assemble, digest_performance, digest_publish, publication_evidence
+from utilities import (
+    digest_assemble,
+    digest_performance,
+    digest_publish,
+    publication_evidence,
+    run_digest_corpus,
+)
 from utilities.digest_recovery_download import Artifact
 from utilities.download_digest_items import WorkJob, current_artifact, stage_articles
 from utilities.prepare_corpus_publication import HANDOFF
@@ -59,7 +65,13 @@ from utilities.publication_identity import git_identity_env, load_publication_id
 from utilities.publication_inputs import materialize
 from utilities.publication_request import IntegrityError, PublicationRequest, Write
 from utilities.publish_to_repo import Status, _optional_candidate, _verify_preparation
-from utilities.read_article_corpus import MANIFEST, part_path
+
+DATASET = "corpus/test-articles"
+MANIFEST = f"{DATASET}/corpus.meta.json"
+
+
+def part_path(digest: str) -> str:
+    return f"{DATASET}/active/{digest}.jsonl"
 
 
 def native_corpus_request(repo: Path, *, run: int, input_kind: str = "article") -> PublicationRequest:
@@ -71,13 +83,8 @@ def native_corpus_request(repo: Path, *, run: int, input_kind: str = "article") 
         producer="utilities.digest_publish", git_sha=source,
     )
     scratch = f"backend/var/corpus-test-{run}"
-    snapshot = f"{scratch}-baseline"
-    manifest = ArticleCorpusSnapshot.model_validate_json((repo / MANIFEST).read_bytes())
-    materialize(
-        Repository(repo), source, (MANIFEST, *(part_path(part.sha256) for part in manifest.parts)),
-        repo / snapshot,
-    )
     input_root = f"{scratch}-input" if input_kind in {"article", "invalid-input"} else None
+    hashes = {}
     if input_kind == "article":
         assert input_root is not None
         url = f"https://example.test/article-{run}"
@@ -89,32 +96,27 @@ def native_corpus_request(repo: Path, *, run: int, input_kind: str = "article") 
             fetched_at=f"{day}T12:00:00Z", text=f"Saved sanitized article number {run}.",
             status=ArticleStatus.OK, extractor_version="test", sanitizer_version="test",
         )
-        write(repo / input_root / f"{article.item_id}.article.json", article.to_json())
+        name = f"{article.item_id}.article.json"
+        article_file = repo / input_root / name
+        write(article_file, article.to_json())
+        hashes[name] = hashlib.sha256(article_file.read_bytes()).hexdigest()
     elif input_kind == "invalid-input":
         write(repo / str(input_root) / "foreign-layout.json", "{}")
-    bun = shutil.which("bun")
-    assert bun is not None
-    command = [
-        bun, "run", "--no-install",
-        str(REPO_ROOT / "services/harvest-corpus/src/run-digest-corpus-task.ts"),
-        "--run", identity.run_id, "--attempt", "1", "--commit", source, "--date", day,
-        "--trigger", "manual", "--snapshot", f"{snapshot}/corpus", "--scratch", scratch,
-    ]
-    if input_root:
-        command.extend(("--input", input_root))
-    done = subprocess.run(command, cwd=repo, capture_output=True, timeout=60)
-    assert done.returncode == (2 if input_kind == "invalid-input" else 0), (
-        done.stderr.decode(errors="replace")
+    handoff = CorpusHandoff(
+        version="2026-12-06", identity=identity, digest_date=day, trigger="manual",
+        source_tip=source, input_root=input_root, input_hashes=hashes, scratch_root=scratch,
     )
+    write(repo / HANDOFF, handoff.to_json())
+    assert run_digest_corpus.invoke(repo, handoff) == (1 if input_kind == "invalid-input" else 0)
     seal = repo / scratch / "seal.json"
     if input_kind == "bad-seal":
         seal.write_text("{}", encoding="utf-8")
-    handoff = CorpusHandoff(
-        version="2026-12-06", identity=identity, digest_date=day, trigger="manual",
-        source_tip=source, input_root=input_root, input_hashes={}, scratch_root=scratch,
-        seal_sha256=hashlib.sha256(seal.read_bytes()).hexdigest(),
-    )
-    write(repo / HANDOFF, handoff.to_json())
+        completed = CorpusHandoff.model_validate_json((repo / HANDOFF).read_bytes())
+        write(
+            repo / HANDOFF,
+            completed.model_copy(update={"seal_sha256": hashlib.sha256(seal.read_bytes()).hexdigest()})
+            .to_json(),
+        )
     digest = DigestDay(
         version=DigestDay.schema_version(), date=day, generated_at=f"{day}T12:00:00Z",
         partial=False, items_planned=0,
@@ -151,13 +153,14 @@ def corpus_origin(tmp_path: Path) -> tuple[Path, Path]:
         opening_rows_remaining=200, evicted_keys_this_month=[],
     )
     settings = json.loads((CONFIG_DIR / "corpus-harvester/harvest-corpus.json").read_bytes())
-    settings.update(capacity_rows=200, monthly_refresh_percent=10)
+    settings.update(dataset_root=DATASET, capacity_rows=200, monthly_refresh_percent=10)
     server = json.loads((CONFIG_DIR / "hono-server.json").read_bytes())
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         server["listeners"]["corpus"]["port"] = listener.getsockname()[1]
     return an_origin(tmp_path, {
         MANIFEST: manifest.to_json(), part_path(key): data,
+        f"{DATASET}/corpus-squash.meta.json": '{"version":"2026-12-06","last_run":null}\n',
         "config/corpus-harvester/harvest-corpus.json": json.dumps(settings),
         "config/hono-server.json": json.dumps(server),
         "config/push-retry.json": (CONFIG_DIR / "push-retry.json").read_text(encoding="utf-8"),
@@ -181,6 +184,10 @@ def test_native_corpus_group_is_optional_and_lands_atomically(
     entry = remote.entry("main", MANIFEST)
     assert entry is not None
     landed = ArticleCorpusSnapshot.model_validate_json(remote.blob(entry.oid))
+    assert remote.entry("main", "corpus/corpus.meta.json") is None
+    assert remote.entry("main", f"{DATASET}/corpus-squash.meta.json") == remote.entry(
+        request.source_tip, f"{DATASET}/corpus-squash.meta.json",
+    )
     assert len(landed.evicted_keys_this_month) == (1 if input_kind == "article" else 0)
     output = tmp_path / "observed"
     day = datetime.now(UTC).date().isoformat()
@@ -306,10 +313,12 @@ def test_accepted_digest_survives_a_corpus_only_advance_before_verification(
         request.source_tip, effective, entries,
         commit_env=git_identity_env(load_publication_identity(first)),
     )
+    # Let the second preparation read the first candidate without landing it on the raced origin.
+    preparation_origin = tmp_path / "preparation.git"
+    git(tmp_path, "init", "--quiet", "--bare", "-b", "main", str(preparation_origin))
+    git(first, "push", "--quiet", str(preparation_origin), f"{candidate}:refs/heads/main")
     second = tmp_path / "second"
-    git(tmp_path, "clone", "--quiet", str(origin), str(second))
-    git(second, "fetch", "--quiet", str(first), candidate)
-    git(second, "checkout", "--quiet", "--detach", "FETCH_HEAD")
+    git(tmp_path, "clone", "--quiet", str(preparation_origin), str(second))
     second_request = native_corpus_request(second, run=72)
     second_request = dataclasses.replace(second_request, writes={}, write_permissions=())
     second_git = Repository(second)
@@ -321,7 +330,7 @@ def test_accepted_digest_survives_a_corpus_only_advance_before_verification(
         commit_env=git_identity_env(load_publication_identity(second)),
     )
     tree = git(second, "rev-parse", f"{successor}^{{tree}}").strip()
-    git(second, "push", "--quiet", "origin", f"{successor}:refs/heads/corpus-successor")
+    git(second, "push", "--quiet", str(origin), f"{successor}:refs/heads/corpus-successor")
     # A real accepted push is followed by a corpus-only commit before Git returns.
     script = (
         "#!/bin/sh\n"

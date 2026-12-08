@@ -225,7 +225,7 @@ matrix.
 | `every_days` | `30` | How many whole days apart two squashes may run |
 | `push_attempts` | `3` | How many pushes one run makes in all. Git refuses a push when `main` moved after the run read it, and each refusal is followed by the whole squash again on the new tip. After the last refusal the run is not recorded, so the squash is due again at the next daily wake |
 | `push_retry_delay_seconds` | `60` | How long a run waits after a refused push before it fetches `main` and squashes again |
-| `owns` | `["corpus"]` | The one file the task writes, `corpus/corpus-squash.meta.json`, sits under it |
+| `owns` | `["corpus"]` | Permission ceiling; the task writes only `corpus-squash.meta.json` in the configured article collection |
 | `dry_run` | `false` | The squash has run live since 2026-08-28 by maintainer decision (`CLAUDE.md` section 8), so the declaration transcribes a live squash rather than starting one |
 
 History cadence and retention belong only to this declaration. The UTC

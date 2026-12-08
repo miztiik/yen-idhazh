@@ -11,9 +11,8 @@ from pydantic import ConfigDict, PositiveInt
 
 from idhazh.contracts.article_corpus import ArticleCorpusRow, ArticleCorpusSnapshot
 from idhazh.contracts.base import Model
+from idhazh.corpus_location import ACTIVE_DIR
 from utilities.publication_request import IntegrityError
-
-MANIFEST = "corpus/corpus.meta.json"
 
 
 class CorpusReadLimits(Model):
@@ -41,7 +40,7 @@ class VerifiedCorpus:
 
 
 def part_path(digest: str) -> str:
-    return f"corpus/active/{digest}.jsonl"
+    return f"{ACTIVE_DIR}/{digest}.jsonl"
 
 
 def read_snapshot(
