@@ -21,6 +21,7 @@ from cluster_stories.declare_contracts import (
     Article,
     ArticleWindow,
     ClusterStoriesRequest,
+    ClusterStoriesResult,
     Placement,
 )
 from cluster_stories.load_settings import (
@@ -29,7 +30,7 @@ from cluster_stories.load_settings import (
     load_settings,
     resolve_config,
 )
-from cluster_stories.own_services import ClusterOwnershipError, own_services
+from cluster_stories.own_services import ClusterClient, ClusterOwnershipError, own_services
 from cluster_stories.represent_articles import article_skip
 
 
@@ -82,6 +83,22 @@ class DigestClusterService:
     def max_lifecycle_entries(self) -> int:
         return self.settings.max_lifecycle_entries
 
+    def _query(
+        self, client: ClusterClient, request: ClusterStoriesRequest, deadline: float | None,
+    ) -> ClusterStoriesResult:
+        timeout_ms = float(self.settings.request_timeout_ms)
+        if deadline is not None:
+            timeout_ms = min(timeout_ms, (deadline - time.monotonic()) * 1000)
+        if timeout_ms <= 0:
+            raise TimeoutError("No publication time remains for the cluster request")
+        return client.cluster(request, timeout_ms=timeout_ms)
+
+    def _exchange(
+        self, request: ClusterStoriesRequest, deadline: float | None,
+    ) -> ClusterStoriesResult:
+        with own_services(self.root, self.settings_file, self.assets, deadline=deadline) as client:
+            return self._query(client, request, deadline)
+
     def cluster(
         self,
         base: AssemblyStoryBase,
@@ -123,15 +140,7 @@ class DigestClusterService:
                 ) / 1000
                 if deadline <= time.monotonic():
                     raise TimeoutError("No publication time remains to start cluster services")
-            with own_services(
-                self.root, self.settings_file, self.assets, deadline=deadline
-            ) as client:
-                timeout_ms = float(self.settings.request_timeout_ms)
-                if deadline is not None:
-                    timeout_ms = min(timeout_ms, (deadline - time.monotonic()) * 1000)
-                if timeout_ms <= 0:
-                    raise TimeoutError("No publication time remains for the cluster request")
-                result = client.cluster(request, timeout_ms=timeout_ms)
+            result = self._exchange(request, deadline)
         except ValidationError:
             raise ClusterOwnershipError("Assembly received invalid cluster evidence") from None
 
