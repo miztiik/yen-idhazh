@@ -583,7 +583,7 @@ def test_query_registry_tracks_the_current_host_schema() -> None:
 @pytest.mark.parametrize(
     ("model", "expected"),
     (
-        (ItemHealthRow, "159311883436c42d3e5c380495e8caf6db9b60bf4bd4274a18e6dc063837238c"),
+        (ItemHealthRow, "c997d8f84043ac3d9175d5282055d56a5640eec3fb835f89e5351ba04bd7d386"),
         (HostFingerprintRow, "5b01720740946d5ff37c2045ee201642e6072e5bc1c9d476f2b15c06c227f1b2"),
     ),
 )

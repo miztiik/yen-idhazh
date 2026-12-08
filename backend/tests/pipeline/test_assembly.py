@@ -13,7 +13,7 @@ from pytest import MonkeyPatch
 from support.paths import CONFIG_DIR, REPO_ROOT, read_text
 from support.server import RecordedEndpoint
 
-from idhazh import assemble, cli, completed_writes, config
+from idhazh import assemble, cli, completed_writes, config, rank
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import ServerJob, derive_output_digest
 from idhazh.contracts.digest_day import DigestDay, DigestRunRef
@@ -136,6 +136,12 @@ def test_verified_selection_reaches_native_work_and_retained_assembly(
     assert [(item.section_id, item.tags) for item in day.items] == [
         (item.section_id, item.tags) for item in retained
     ]
+    binding = run_plan.selected_input
+    assert binding is not None
+    manifest = RunManifest.read(assemble.day_dir(common.PUBLIC_ROOT, run_plan.date) / "run.json")
+    (record,) = manifest.runs
+    assert record.commit_sha == binding.producer_sha
+    assert record.rank_version == binding.rank_version != rank.RANK_VERSION
     path = assemble.fragment_path(common.STATE_ROOT, date=run_plan.date, run_id=run_plan.run_id)
     sealed = path.read_bytes()
     scratch = tmp_path / "recovery"
@@ -209,6 +215,7 @@ def test_an_item_without_an_eval_is_explicitly_unscored(
     ]
     manifest = RunManifest.read(assemble.day_dir(common.PUBLIC_ROOT, run_plan.date) / "run.json")
     assert manifest.runs[-1].scorer_version is None
+    assert manifest.runs[-1].rank_version == rank.RANK_VERSION
 
 
 def test_fresh_publication_uses_an_old_rows_hhem_not_its_mixed_band(
