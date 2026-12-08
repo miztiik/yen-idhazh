@@ -1,6 +1,6 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-08
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
@@ -161,7 +161,7 @@ articles share a card; they remain published and shareable. The count is not
 a quality verdict. The daily readout also gives published and assessed counts
 and the number of story groups.
 
-The browser slices the `story-grouping` ledger through the shared reader and
+The browser slices the `story-clusters` ledger through the shared reader and
 adds one lead per group to the recorded folds. The largest group already
 includes its lead. The window share divides grouped articles by assessed
 articles on observed dates; assessed-versus-published coverage stays visible.

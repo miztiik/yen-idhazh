@@ -1,6 +1,6 @@
 # Which console surfaces follow the window, and which say why not
 
-**Last Updated**: 2026-12-02
+**Last Updated**: 2026-12-08
 
 One control at the top of the console sets the span for the whole page. This page
 is the control, and the list of every surface that does not simply follow it -
@@ -91,7 +91,7 @@ visible beside the affected readings.
 
 Summaries' grouping and Top stories requests each use the later of the newest
 published digest date included in the site and their own shared-reader reach
-(`story-grouping` for Digest grouping; the latest of `selection-runs` and
+(`story-clusters` for Digest grouping; the latest of `selection-runs` and
 `selected-top-stories` for Top stories). A new accepted day can arrive without a
 rebuild. Once the mounted view knows a later date, an unavailable recent source
 leaves a gap instead of moving the selected window back. Each plot keeps the

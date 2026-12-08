@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-07
+**Last Updated**: 2026-12-08
 
 Start here when a workflow delivers generated files. Python jobs use
 [`backend/utilities/publish_to_repo.py`](../../../backend/utilities/publish_to_repo.py)
@@ -196,6 +196,8 @@ Normal digest publication and recovery both use the `assemble` writer key:
 their retry budget is 15 minutes within a 30-minute job. That budget covers
 rebuilding against the winner, candidate creation, push and verification.
 Other writers keep their existing deadlines.
+Digest rebuilds can [repeat full-text encoding](../cluster-stories.md#retry-cost-and-vector-reuse)
+within that same budget.
 An optional limit counts actual pushes, not preparation/fetch iterations.
 Candidates have one parent: the fetched main used to build them. Ordinary
 non-force pushes name the candidate SHA and main explicitly, with `--no-thin`.

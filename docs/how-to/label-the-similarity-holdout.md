@@ -1,6 +1,6 @@
 # Label the Similarity Holdout
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-12-08
 
 Read pairs of articles the merge line has to decide between, and record whether
 each pair is one news event or two. The marks are saved through the ledger door
@@ -15,7 +15,7 @@ This page is how a mark gets made.
 
 ## What the holdout is for
 
-The merge line is one number a person sets, `assemble.same_story.floor_min`, and
+The merge line is the selected cluster recipe's `policy.floor_min`, and
 nothing in the pipeline moves it. A number still has to be checked against
 something, and the judge's own verdicts cannot do it: if the judge drifts, its
 verdicts drift with it and agree with themselves. The holdout is the outside
@@ -41,12 +41,24 @@ The sheet is built from **drawn pairs**, not from the published days directly. A
 drawn pair carries the two articles' address keys and the score the pass gave
 them, which is what lets the sheet sort by distance from the line.
 
-In an isolated checkout with the locked Council runtime installed and the
-published day available, run the TypeScript planner for one UTC date. It reads
-the selected checkout revision, creates a draw in private scratch, and calls
-no model. No settlement or Git publication is needed.
+In an isolated checkout with the locked Council and machine runtimes installed
+and the published day available, prepare the cluster runtime and its pinned
+[encoder assets](../architecture/text-encoder.md#install-and-prepare). Then
+run the TypeScript planner for one UTC date. It creates a draw in private
+scratch through the owned cluster and text encoder APIs. It does not run
+the verdict model, settle evidence or publish to Git.
 
 ```powershell
+uv sync --project .\services\cluster-stories --frozen --no-dev
+if ($LASTEXITCODE) { throw 'Could not install the cluster runtime' }
+$preset = uv run --project .\services\cluster-stories --no-sync python -m cluster_stories.select_encoder_preset
+if ($LASTEXITCODE) { throw 'Could not resolve the cluster recipe' }
+bun install --frozen-lockfile --cwd services\text-encoder
+if ($LASTEXITCODE) { throw 'Could not install the encoder runtime' }
+bun run .\services\text-encoder\scripts\prepare-assets.ts --preset $preset
+if ($LASTEXITCODE) { throw 'Could not prepare the pinned encoder assets' }
+$env:IDHAZH_COUNCIL_ENCODER_READY = 'true'
+
 $caller = 'tools/council-caller/src/plan-council-run.ts'
 $env:GITHUB_RUN_ID = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds().ToString()
 $env:GITHUB_RUN_ATTEMPT = '1'
@@ -74,8 +86,9 @@ saves only marks that match those named pairs.
 ## Draw a sheet
 
 Read-only apart from the two files it writes. It calls no model and opens no
-socket. This example uses the former 0.94 floor for the September sheet. For
-a new sheet, take `--line` from the current `assemble.same_story.floor_min`.
+socket. This example uses the recorded 0.94 floor for the September sheet.
+For a new sheet, take `--line` from the draw's saved `merge_floor`, not from
+the current recipe if it differs from the one that produced the draw.
 
 ```powershell
 python backend/utilities/sample_sheet.py --draw-root backend/var/council --line 0.94 `
@@ -88,7 +101,7 @@ python backend/utilities/sample_sheet.py --draw-root backend/var/council --line 
 | `--draw` | required, repeatable | CSV path relative to `--draw-root`. |
 | `--day` | required, repeatable | Published UTC day to read, `YYYY-MM-DD`. Name both sides of a pair across midnight. |
 | `--labels` | required with `--harvest`, repeatable | JSON label batch relative to `--out`. |
-| `--line` | required | The merge line the bands are measured against: `assemble.same_story.floor_min`. |
+| `--line` | required | The merge floor recorded in the named draw's sampling declaration. |
 | `--digest-root` | `frontend/public/digest` | Where the published days are, so a pair's two articles can be resolved to a title and a summary. |
 | `--out` | `test-results/similarity-pairs-to-label` | Where `pairs.json` and `pairs.md` are written. Refused inside `frontend/public/` or `frontend/build/`, because the sheet quotes untrusted text and a published one would put it on the site. |
 | `--corridor` | `0.02` | How wide either side of the line counts as "just". |
