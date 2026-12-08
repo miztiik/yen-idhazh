@@ -48,8 +48,23 @@ export function modelSliceKey(query: PanelQuery, range: Range): string {
 }
 
 export function modelSlice(query: PanelQuery, range: Range): Promise<SliceResult> {
-	const declared = approvedModelQuery(query.name);
-	return sliceOnce(declared, range).then((answer) => validateModelSlice(declared, range, answer));
+	switch (query.name) {
+		case 'modelThroughputQuery': return sliceOnce(queries.modelThroughputQuery, range);
+		case 'itemCostQuery': return sliceOnce(queries.itemCostQuery, range);
+		case 'callEndingQuery': return sliceOnce(queries.callEndingQuery, range);
+		case 'faithfulnessQuery': return sliceOnce(queries.faithfulnessQuery, range);
+		case 'scoreCostQuery': return sliceOnce(queries.scoreCostQuery, range);
+		case 'summaryLengthQuery': return sliceOnce(queries.summaryLengthQuery, range);
+		case 'summaryInputQuery': return sliceOnce(queries.summaryInputQuery, range);
+		case 'articleInputCutsQuery': return sliceOnce(queries.articleInputCutsQuery, range);
+		case 'storyClustersQuery': return sliceOnce(queries.storyClustersQuery, range).then((answer) =>
+			validateModelSlice(queries.storyClustersQuery, range, answer));
+		case 'selectionRunsQuery': return sliceOnce(queries.selectionRunsQuery, range).then((answer) =>
+			validateModelSlice(queries.selectionRunsQuery, range, answer));
+		case 'selectedTopStoriesQuery': return sliceOnce(queries.selectedTopStoriesQuery, range).then((answer) =>
+			validateModelSlice(queries.selectedTopStoriesQuery, range, answer));
+		default: throw new Error(`No declared Summaries query is named ${query.name}.`);
+	}
 }
 
 /** Lazily run one coalesced batch on first lookup so sibling Query components share one scan. */

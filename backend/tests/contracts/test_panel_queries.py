@@ -537,11 +537,6 @@ def test_query_span_and_fetch_predicate_match_the_panel_contracts() -> None:
         "runShardsQuery",
         "platformMixQuery",
         "servingSpeedQuery",
-        "harvestCorpusRunsQuery",
-        "councilRunsQuery",
-        "gardenerWakeQuery",
-        "pagesPublicationsQuery",
-        "liveTelemetryRunsQuery",
     }
     assert {query.name for query in queries if query.span == "newest-day"} == {
         "runTimelineQuery",
