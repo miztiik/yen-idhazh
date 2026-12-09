@@ -131,9 +131,9 @@ def require_selected_candidate(
             raise IntegrityError("retained selected fragment has no accepted edition run")
         present_ids = {item.item_id for item in edition.items}
         remaining = {item_id: key for item_id, key in pending.items() if item_id not in present_ids}
-        if len(edition.items) + len(pending) > settings.app.run.safety_ceiling_per_day:
+        if len(edition.items) + len(remaining) > settings.app.run.safety_ceiling_per_day:
             raise IntegrityError("selected candidate exceeds the day's work ceiling")
-    if not pending:
+    if not remaining:
         return
     window = settings.app.collect.published_window_days
     if window == UNBOUNDED_WINDOW:
@@ -145,7 +145,7 @@ def require_selected_candidate(
         evidence = ledger_window(LedgerName.PUBLISHED, through=plan.date, days=window + 1)
     materialize(git, base, evidence, scratch)
     published = ledger.load_published(scratch / "state", today=plan.date, within_days=window)
-    if not set(pending.values()).isdisjoint(published):
+    if not set(remaining.values()).isdisjoint(published):
         raise IntegrityError("selected candidate contains an already published address")
 
 
