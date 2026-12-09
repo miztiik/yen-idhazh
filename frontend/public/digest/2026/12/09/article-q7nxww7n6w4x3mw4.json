@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Donation amount (USD)",
+    "y": "Celebrity"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-q7nxww7n6w4x3mw4",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$60,000","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$25,000","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "$100,000","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1677-1684","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "60000"},
+    {"derived": null,"element_id": "quantity-2105-2112","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "25000"},
+    {"derived": null,"element_id": "quantity-2377-2385","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "100000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Reported Celebrity Donations to Chef's Family",
+  "type": "bar",
+  "version": "2026-11-25"
+}

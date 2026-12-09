@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Product or item",
+    "y": "Price (USD)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-8qpbwdbgcyqvf2aj",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Velotric Breeze 1 Cruiser e-bike new low","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "EcoFlow 800W Alternator Charger new low","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Segway E3 Pro Electric Scooter price","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Birdfy Bird Cam 2 camera low","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Worx Aerocart yard cart price","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-121-125","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "150"},
+    {"derived": null,"element_id": "quantity-335-339","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "$","value": "209"},
+    {"derived": null,"element_id": "quantity-399-403","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "520"},
+    {"derived": null,"element_id": "quantity-525-529","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "$","value": "100"},
+    {"derived": null,"element_id": "quantity-590-594","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "$","value": "156"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "New low prices in midweek Green Deals roundup",
+  "type": "bar",
+  "version": "2026-11-25"
+}
