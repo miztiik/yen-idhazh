@@ -10,7 +10,7 @@ from typing import Final
 
 from pydantic import TypeAdapter, ValidationError
 
-from idhazh import config, ledger, run_context
+from idhazh import assemble, config, ledger, run_context
 from idhazh.contracts.base import ItemId, ServerJob
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.ledger_name import LedgerName
@@ -18,7 +18,7 @@ from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.taxonomy import LifecycleStatus
 from idhazh.fan_out import shard_count
 from idhazh.stages import common
-from idhazh.stages.common import LOG
+from idhazh.stages.common import LOG, _load_day, _load_manifest
 
 #: The plan runs once for the whole day, so its writer files are shard 0 of one.
 #: A number rather than nothing, because every writer's identity names a shard
@@ -161,9 +161,16 @@ def _persist_plan(state: Path, plan: RunPlan, identity: WriterIdentity) -> None:
     )
 
 
-def _run_id(date: str, execution: int) -> str:
-    """Use the same run address when writing and reading a workflow's plan."""
-    return f"{date}-{execution}"
+def _next_run_n(date: str) -> int:
+    """Number a local fingerprint when the caller names no run or execution."""
+    target = assemble.day_dir(common.PUBLIC_ROOT, date)
+    manifest = _load_manifest(target / "run.json", day=_load_day(target / "digest.json"))
+    return manifest.runs[-1].n + 1 if manifest else 1
+
+
+def _run_id(date: str, execution: int | None) -> str:
+    """Use the execution's address in workflows; only local capture uses the fallback."""
+    return f"{date}-{execution if execution is not None else _next_run_n(date)}"
 
 
 def plan_writer(run_id: str, commit_sha: str) -> WriterIdentity:
