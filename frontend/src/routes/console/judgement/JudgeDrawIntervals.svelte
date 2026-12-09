@@ -84,11 +84,6 @@
 	<div use:observeWidth={(width) => measured = width} data-panel-question="Where was the nightly draw and what came back?"
 		data-model-rule="no" data-model-rule-name={name} data-model-rule-none="The draw does not compare summary settings.">
 		<p data-lede>Each upright spans the saved score range. The crossbar grows with the draw size and is split by outcome.</p>
-		<ul class="legend" aria-label="Interval plot legend">
-			{#each outcomes as outcome (outcome.label)}
-				<li><span data-judge-swatch={outcome.token} style:background="var({outcome.token})" aria-hidden="true"></span>{outcome.label}</li>
-			{/each}
-		</ul>
 		<p data-comparison="Sampling references against learned changes.">Dashed lower and solid upper lines are sampling references. Open diamonds mark changes to the learned bounds after review.</p>
 		{#if answer === 'pending'}
 			<Reserved panelState="loading" height={knobs.chart_height} width={knobs.chart_width}
@@ -98,6 +93,11 @@
 		{:else if drawing !== null}
 			{#if drawing.axis.focus !== null}<p>Scores below {value(drawing.axis.focus)} use a compressed scale.</p>{/if}
 			<ScoreIntervals {drawing} {selected} {facts} {tokens} format={value} maxShare={chart.readout_max_share} {onPick} />
+			<ul class="legend" aria-label="Interval plot legend">
+				{#each outcomes as outcome (outcome.label)}
+					<li><span data-judge-swatch={outcome.token} style:background="var({outcome.token})" aria-hidden="true"></span>{outcome.label}</li>
+				{/each}
+			</ul>
 		{:else}
 			<p>{note(selected)}</p>
 		{/if}

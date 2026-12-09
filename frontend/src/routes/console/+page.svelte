@@ -5,6 +5,7 @@
 	import { consoleKnobs, routeConsole, routeKnobs } from '$lib/console/route-console';
 	import { routeReach, retryAsks, type PanelQuery, type Range, type RouteReach } from '$lib/console/queries/window';
 	import { coalesceLedgerQueries, type CoalescedAsk } from '$lib/console/coalesce-ledger-queries';
+	import { createDaySelection } from '$lib/console/sync-day-selection.svelte';
 	import { pipelinesRecord } from '$lib/console/pipelines/record-window';
 	import { recordWindowBounds } from '$lib/console/waiting';
 	import { rangeBounds } from '$lib/console/window-coverage';
@@ -57,6 +58,7 @@
 	type Answer = SliceResult | LedgerReach | 'pending';
 	const choice = useWindowChoice();
 	const telemetryGeneration = useTelemetryGeneration();
+	const publishingSelection = createDaySelection<string>();
 	const windowDays = $derived(choice.days);
 	let mounted = $state(false);
 	let visibleGroups = $state.raw<ReadonlySet<string>>(new Set([configured.panel_groups[0].id]));
@@ -193,6 +195,7 @@
 	$effect(() => {
 		const days = windowDays;
 		telemetryGeneration();
+		publishingSelection.clear();
 		if (mounted) untrack(() => { void ask(activeAsks, false, days); });
 	});
 	$effect(() => {
@@ -326,7 +329,7 @@
 					</div>
 				{:else if id === 'at-a-glance'}
 					<AtAGlance days={data.charts} publishedItems={data.publishedItems} window={viewport}
-						{knobs} chart={data.chart} requestedDays={windowDays} />
+						{knobs} chart={data.chart} requestedDays={windowDays} daySelection={publishingSelection} />
 				{:else if id === 'run-health'}
 					<RunHealth yieldDays={data.runYieldDays} grid={data.grid} window={viewport} days={windowDays} floorPct={data.floorPct}
 						height={knobs.chart_height} width={knobs.chart_width} tickDensity={data.chart.tick_density} readoutMaxShare={data.chart.readout_max_share} />
@@ -380,7 +383,8 @@
 								nativeState={panelState(queries.failureMixQuery)} rulesState={panelState(queries.failedRuleQuery)}
 								rulesWindow={queryWindow(queries.failedRuleQuery)}
 								ruleCoverage={coverage(queries.failedRuleQuery)} commonCoverage={coverage(queries.failureMixQuery) ?? nativeWindow}
-								calendar={calendar(queries.failureMixQuery)} {knobs} chart={data.chart} rule={queryRule(queries.failureMixQuery)} />
+								calendar={calendar(queries.failureMixQuery)} {knobs} chart={data.chart} rule={queryRule(queries.failureMixQuery)}
+								daySelection={publishingSelection} />
 							{#each [...new Set(notes)] as note}<p data-record-note>{note}</p>{/each}
 						{:else if panelQueries[id] !== undefined}
 							{@const query = panelQueries[id]}

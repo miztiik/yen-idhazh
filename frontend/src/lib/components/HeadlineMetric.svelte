@@ -1,0 +1,160 @@
+<script lang="ts">
+	/** Render a zero-layout-shift headline numeral with day-over-day movement pill and pin chip. */
+	import { computeDayDelta, type DailySeriesPoint } from '$lib/console/compute-day-delta';
+	import type { MovementPolarity } from '$lib/charts/theme';
+	import { dayMonth } from '$lib/format';
+	import PinChip from '$lib/components/PinChip.svelte';
+
+	let {
+		series,
+		index,
+		polarity = 'no-agreed-direction',
+		pinnedDay = null,
+		onClearPin,
+		formatValue = (value: number) => String(value),
+		formatDay = (iso: string) => dayMonth(iso),
+		emptyText = '-'
+	}: {
+		series: readonly DailySeriesPoint[];
+		index: number;
+		polarity?: MovementPolarity;
+		pinnedDay?: string | null;
+		onClearPin?: () => void;
+		formatValue?: (value: number) => string;
+		formatDay?: (iso: string) => string;
+		emptyText?: string;
+	} = $props();
+
+	const delta = $derived(computeDayDelta(series, index, polarity));
+	const numeral = $derived(delta.value === null ? emptyText : formatValue(delta.value));
+	const badgeText = $derived.by(() => {
+		if (delta.value === null) return 'No reading';
+		if (delta.previousDay === null) return 'Start of window';
+		if (delta.previous === null) return 'No prior day';
+		if (delta.previous === 0) return 'Prior 0';
+		if (delta.deltaPct === null) return 'Flat';
+		if (delta.deltaPct === 0) return '0%';
+		const rounded = Math.round(delta.deltaPct);
+		if (rounded === 0) return delta.deltaPct > 0 ? '+<1%' : '-<1%';
+		return `${rounded > 0 ? '+' : ''}${rounded}%`;
+	});
+	const vsText = $derived.by(() => {
+		if (delta.previousDay === null) return 'first day in window';
+		const priorDayLabel = formatDay(delta.previousDay);
+		if (delta.previous === null) return `vs ${priorDayLabel} (no reading)`;
+		return `vs ${priorDayLabel} (${formatValue(delta.previous)})`;
+	});
+	const currentDayLabel = $derived(delta.currentDay === null ? null : formatDay(delta.currentDay));
+</script>
+
+<div class="headline-metric" data-headline-metric data-headline-pinned={pinnedDay ?? undefined}>
+	<div class="headline-primary">
+		<span class="headline-num" data-kpi-value data-headline-value>{numeral}</span>
+		<span
+			class="delta-badge"
+			data-movement-verdict={delta.verdict}
+			data-delta-direction={delta.direction}
+			data-polarity={polarity}
+		>
+			{#if delta.direction === 'up' || delta.direction === 'down'}
+				<span class="delta-arrow {delta.direction}" aria-hidden="true"></span>
+			{/if}
+			{badgeText}
+		</span>
+	</div>
+	<div class="headline-meta">
+		{#if pinnedDay !== null && onClearPin !== undefined}
+			<PinChip label={formatDay(pinnedDay)} onClear={onClearPin} />
+			<span class="delta-context">
+				{#if currentDayLabel !== null && delta.currentDay !== pinnedDay}{currentDayLabel} UTC &middot;{' '}{/if}{vsText}
+			</span>
+		{:else}
+			<span class="delta-context">
+				{#if currentDayLabel !== null}{currentDayLabel} UTC &middot;{' '}{/if}{vsText}
+			</span>
+		{/if}
+	</div>
+</div>
+
+<style>
+	.headline-metric {
+		display: grid;
+		grid-template-rows: 2.15rem 1.35rem;
+		gap: 0.2rem;
+		min-inline-size: 0;
+	}
+	.headline-primary {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		min-inline-size: 0;
+		white-space: nowrap;
+	}
+	.headline-num {
+		display: inline-block;
+		font-family: var(--font-data);
+		font-variant-numeric: tabular-nums;
+		font-size: var(--console-value-size, 1.75rem);
+		line-height: 1;
+		font-weight: 500;
+		letter-spacing: -0.025em;
+		color: var(--color-text);
+		text-box-trim: trim-both;
+		text-box-edge: cap alphabetic;
+	}
+	.delta-badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.28rem;
+		padding: 0.2rem 0.52rem;
+		border-radius: var(--radius-full);
+		font-family: var(--font-data);
+		font-variant-numeric: tabular-nums;
+		font-size: var(--console-small-size, var(--text-xs));
+		line-height: 1;
+		font-weight: 500;
+		white-space: nowrap;
+	}
+	.delta-badge[data-movement-verdict='good'] {
+		color: var(--movement-good);
+		background: color-mix(in srgb, var(--movement-good) 14%, transparent);
+	}
+	.delta-badge[data-movement-verdict='bad'] {
+		color: var(--movement-bad);
+		background: color-mix(in srgb, var(--movement-bad) 14%, transparent);
+	}
+	.delta-badge[data-movement-verdict='neutral'] {
+		color: var(--color-text-secondary);
+		background: var(--console-sub-active-bg, var(--tint-neutral));
+	}
+	.delta-arrow {
+		display: inline-block;
+		inline-size: 0;
+		block-size: 0;
+		border-inline: 0.24em solid transparent;
+	}
+	.delta-arrow.up {
+		border-block-end: 0.36em solid currentColor;
+	}
+	.delta-arrow.down {
+		border-block-start: 0.36em solid currentColor;
+	}
+	.headline-meta {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		min-inline-size: 0;
+		white-space: nowrap;
+		overflow: hidden;
+	}
+	.delta-context {
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font-family: var(--font-data);
+		font-variant-numeric: tabular-nums;
+		font-size: var(--console-small-size, var(--text-xs));
+		line-height: 1.2;
+		color: var(--color-text-tertiary);
+	}
+</style>

@@ -4,6 +4,7 @@
 	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
 	import TrendDots from '$lib/charts/TrendDots.svelte';
 	import { AXIS_LABEL_GAP_PX } from '$lib/charts/frame';
+	import { lockReadoutHeight } from '$lib/charts/lock-readout-height';
 	import { pointerReadout, readoutMarks } from '$lib/charts/readout';
 	import { ruleDeclaration } from '$lib/charts/d3/model-rule';
 	import type { RunSeriesGeometry } from '$lib/charts/d3/runSeries';
@@ -22,12 +23,18 @@
 		onPick?: (index: number) => void;
 	} = $props();
 	let selected = $state<number | null>(null);
-	let readoutRoom = $state({ width: 0, height: 0 });
 	const marks = $derived(readoutMarks(geometry?.columns ?? []));
 	const reading = $derived(selected ?? picked);
 	const showing = $derived(reading !== null && reading < marks.length ? reading : geometry?.readout.resting ?? null);
 	const hasValues = $derived(geometry?.lines.some((trace) => trace.points.length > 0) ?? false);
 	const declaration = $derived(geometry === null ? null : ruleDeclaration(geometry.rule));
+	const selectionBandWidth = $derived.by(() => {
+		if (geometry === null || geometry.columns.length === 0) return 0;
+		const step = geometry.columns.length > 1
+			? geometry.frame.innerWidth / (geometry.columns.length - 1)
+			: geometry.frame.innerWidth;
+		return Math.min(28, Math.max(10, step * 0.5));
+	});
 	const samples = $derived.by(() => {
 		const levels = new Map<string, number>();
 		const traces = (geometry?.lines ?? []).map((trace) => ({
@@ -44,16 +51,6 @@
 			}))
 		}));
 	});
-
-	/** A shorter reading must not clamp a bottom-of-page viewport and clear its hover. */
-	function keepReadoutRoom(node: HTMLDivElement) {
-		const observer = new ResizeObserver(() => {
-			const { width, height } = node.getBoundingClientRect();
-			readoutRoom = { width, height: width === readoutRoom.width ? Math.max(readoutRoom.height, height) : height };
-		});
-		observer.observe(node);
-		return { destroy: () => observer.disconnect() };
-	}
 </script>
 
 {#if geometry === null}
@@ -67,6 +64,16 @@
 		<svg class="run-series" viewBox="0 0 {box.width} {box.height}" width={box.width} height={box.height}
 			role="img" aria-label={label} tabindex="0" data-chart-type="runSeries" data-chart-name={name}
 			use:pointerReadout={{ marks, width: box.width, selected, resting: showing, hover: { name, readout: geometry.readout }, onSelect: (index) => (selected = index), onPick }}>
+			<ChartCrosshair
+				x={reading === null ? null : geometry.columns[reading]}
+				top={box.top}
+				bottom={box.bottom}
+				bandWidth={selectionBandWidth}
+				bandLeft={box.left}
+				bandRight={box.right}
+				pinned={selected === null && picked !== null}
+				layer="band"
+			/>
 			{#each hasValues ? geometry.axis.ticks : [] as tick (tick.value)}
 				<line x1={box.left} x2={box.right} y1={tick.at} y2={tick.at} stroke="var(--chart-grid)" />
 				{#if tick.text}
@@ -95,8 +102,15 @@
 					stroke="var(--color-text-tertiary)" class="boundary" class:checker={boundary.kind === 'checker'}
 					data-model-rule-line={boundary.date} data-model-rule-kind={boundary.kind} />
 			{/each}
-			<ChartCrosshair x={reading === null ? null : geometry.columns[reading]} top={box.top} bottom={box.bottom}
-				attributes={{ 'data-run-guide': '' }} />
+			<ChartCrosshair
+				x={reading === null ? null : geometry.columns[reading]}
+				top={box.top}
+				bottom={box.bottom}
+				bandWidth={selectionBandWidth}
+				pinned={selected === null && picked !== null}
+				layer="line"
+				attributes={{ 'data-run-guide': '' }}
+			/>
 			{#each samples as trace (trace.label)}
 				<TrendDots points={trace.points} paint={`var(${trace.token})`}
 					open={(point) => trace.open || point.tier > 0} tier={(point) => point.tier} showRing={(point) => point.outermost}
@@ -114,15 +128,13 @@
 				{/each}
 			{/each}
 		</svg>
-		<div style:min-block-size="{readoutRoom.height}px">
-			<div class="readout-room" use:keepReadoutRoom>
-				<ChartReadout readout={geometry.readout} at={reading} {name} maxShare={readoutMaxShare}
-					restingNote=", the newest run" touchHint={onPick === undefined}
-					hint={onPick === undefined
-						? 'Point or tap a run. Left/Right step; Home/End jump; Escape returns to the newest run.'
-						: 'Tap or click a run, or use Left/Right to inspect it. Home/End jump to the first/last run.'}
-					hintOne={onPick === undefined ? '' : 'Tap or click the plot, or choose the run below to inspect it.'} />
-			</div>
+		<div class="readout-room" use:lockReadoutHeight>
+			<ChartReadout readout={geometry.readout} at={reading} {name} maxShare={readoutMaxShare}
+				restingNote=", the newest run" touchHint={onPick === undefined}
+				hint={onPick === undefined
+					? 'Point or tap a run. Left/Right step; Home/End jump; Escape returns to the newest run.'
+					: 'Tap or click a run, or use Left/Right to inspect it. Home/End jump to the first/last run.'}
+				hintOne={onPick === undefined ? '' : 'Tap or click the plot, or choose the run below to inspect it.'} />
 		</div>
 		{#if 'changes' in geometry.rule && geometry.rule.note !== null}
 			<p data-model-rule-empty={geometry.rule.changes.length === 0 ? name : undefined}
@@ -132,7 +144,8 @@
 {/if}
 
 <style>
-	.run-series { display: block; max-inline-size: 100%; block-size: auto; }
+	.run-series { display: block; max-inline-size: 100%; block-size: auto; cursor: crosshair; }
+	.run-series:focus:not(:focus-visible) { outline: none; }
 	.run-series:focus-visible { outline: var(--console-chart-line-width) solid var(--color-focus); outline-offset: var(--space-1); }
 	.trace.dashed, .boundary { stroke-dasharray: calc(var(--console-chart-line-width) * 4) calc(var(--console-chart-line-width) * 2); }
 	.boundary.checker { stroke-dasharray: var(--console-chart-line-width) calc(var(--console-chart-line-width) * 2); }

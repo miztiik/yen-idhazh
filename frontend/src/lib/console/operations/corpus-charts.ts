@@ -270,18 +270,6 @@ export function dayTickIndices(dayCount: number, plotWidth: number, density: num
 	return out;
 }
 
-/** Curved top radius for tall stacked bars (flat square corners for short marks). */
-export function topRadiusFor(width: number, height: number, maxRadius = 4): number {
-	if (height < 6 || width < 4) return 0;
-	return Math.min(maxRadius, width / 2, height / 2);
-}
-
-/** SVG outline path with rounded top corners and a flat square baseline. */
-export function topRoundPath(x: number, y: number, w: number, h: number, r: number): string {
-	if (r <= 0) return `M${x},${y + h}V${y}H${x + w}V${y + h}Z`;
-	return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
-}
-
 export function corpusItemHeading(item: CorpusPlotItem): string {
 	return item.kind === 'run'
 		? `${dayMonth(item.day)} ${clockUtc(item.observedAt)}`

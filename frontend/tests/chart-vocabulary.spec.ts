@@ -937,7 +937,10 @@ test.describe('drawn by Svelte, rendered on the server', () => {
 			],
 			{ frame: box, stacked: true, density: 6, valueTicks: 4, padding: 0.2 }
 		);
-		expect(draw.DateSeries({ ...sized, geometry: stacked, empty }).match(/<rect/g)).toHaveLength(2);
+		const stackedHtml = draw.DateSeries({ ...sized, geometry: stacked, empty });
+		expect(stackedHtml.match(/data-series-bar=/g)).toHaveLength(2);
+		expect(stackedHtml.match(/<rect\b[^>]*data-series-bar=/g)).toHaveLength(1);
+		expect(stackedHtml.match(/<path\b[^>]*class="round-stack-top"[^>]*data-series-bar=/g)).toHaveLength(1);
 
 		// No tooltip on a mark: the strip it is handed is the hover, under the plot.
 		const hover = readoutOf({

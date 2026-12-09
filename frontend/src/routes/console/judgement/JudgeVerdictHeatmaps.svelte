@@ -101,17 +101,19 @@
 						<h4>{view.title}</h4>
 						<p>{view.note}</p>
 						{#if view.key === 'entropy'}
+							<p>Color shows how mixed the answers were, not which answer was more common. Changes are not proof of judge drift.</p>
+						{/if}
+						<DiagnosticGrid drawing={view.drawing} name={`judge-${view.key}-heatmap`} label={view.title}
+							corner="Score band" maxShare={chart.readout_max_share} onPick={(index) => onPick(dates[index])} />
+						{#if view.key === 'entropy'}
 							<div class="key">
 								<span>0 bits (one group)</span>
 								<span class="ramp entropy" style:--from={entropyLow} style:--middle={entropyMiddle} style:--to={entropyHigh} aria-hidden="true"></span>
 								<span>{number(MAX_ENTROPY_BITS, { si: false })} bits (even mix)</span>
 							</div>
-							<p>Color shows how mixed the answers were, not which answer was more common. Changes are not proof of judge drift.</p>
 						{:else}
 							<div class="key"><span>0%</span><span class="ramp" style:--from={faint(tone(view.key))} style:--to={tone(view.key)} aria-hidden="true"></span><span>100%</span></div>
 						{/if}
-						<DiagnosticGrid drawing={view.drawing} name={`judge-${view.key}-heatmap`} label={view.title}
-							corner="Score band" maxShare={chart.readout_max_share} onPick={(index) => onPick(dates[index])} />
 					</section>
 				{/if}
 			{/each}

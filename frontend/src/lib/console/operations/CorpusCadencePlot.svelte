@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** Draw daily Corpus harvester run blocks synchronized with the panel's green day selection. */
 	import { onDestroy } from 'svelte';
+	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
 	import { absentHatch } from '$lib/charts/d3/ordered-colour';
 	import { CHART_HOVER_EVENT, type ChartHover } from '$lib/charts/readout-hover';
 	import { readoutView } from '$lib/charts/readout-view';
@@ -18,6 +19,7 @@
 	let {
 		view,
 		selection,
+		pinned = false,
 		width,
 		density,
 		rules,
@@ -30,6 +32,7 @@
 	}: {
 		view: CorpusView;
 		selection: CorpusSelection | null;
+		pinned?: boolean;
 		width: number;
 		density: number;
 		rules: OperationsBlockRules;
@@ -201,9 +204,16 @@
 	</defs>
 
 	{#if selectedDayIndex >= 0}
-		{@const sx = LEFT + selectedDayIndex * slotWidth}
-		<rect x={sx} y={TOP} width={slotWidth} height={BOTTOM - TOP} fill="var(--console-selected)" data-day-selected="true" pointer-events="none" />
-		<line x1={sx + slotWidth / 2} y1={TOP} x2={sx + slotWidth / 2} y2={BOTTOM} class="day-guide" pointer-events="none" />
+		<ChartCrosshair
+			x={LEFT + (selectedDayIndex + 0.5) * slotWidth}
+			top={TOP}
+			bottom={BOTTOM}
+			bandWidth={slotWidth}
+			bandLeft={LEFT}
+			bandRight={right}
+			{pinned}
+			bandAttributes={{ 'data-day-selected': 'true' }}
+		/>
 	{/if}
 
 	<line x1={LEFT} y1={BOTTOM + 0.5} x2={right} y2={BOTTOM + 0.5} stroke="var(--chart-axis)" stroke-width="1" />
@@ -257,9 +267,8 @@
 </svg>
 
 <style>
-	.plot { display: block; inline-size: 100%; block-size: auto; user-select: none; touch-action: pan-y pinch-zoom; }
+	.plot { display: block; inline-size: 100%; block-size: auto; user-select: none; touch-action: pan-y pinch-zoom; cursor: crosshair; }
 	.plot:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-	.day-guide { stroke: var(--color-accent); stroke-width: 1; stroke-opacity: 0.55; shape-rendering: crispEdges; }
 	.selected-outline { fill: none; stroke: var(--color-text); stroke-width: 1.5; pointer-events: none; }
 	.axis text { fill: var(--color-text-secondary); font-size: var(--console-small-size); font-variant-numeric: tabular-nums; }
 	.axis text.selected { fill: var(--color-text); font-weight: var(--console-panel-title-weight); }

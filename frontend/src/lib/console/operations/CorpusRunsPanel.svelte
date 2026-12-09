@@ -4,8 +4,10 @@
 	import { daysInWindow, type TimeWindow } from '$lib/charts/viewport';
 	import ChartMethod from '$lib/components/ChartMethod.svelte';
 	import Panel from '$lib/components/Panel.svelte';
+	import PinChip from '$lib/components/PinChip.svelte';
 	import { evidenceOf, rowsOf, stateOf, unavailableDaysOf } from '$lib/console/voices/record';
 	import type { RunDayGrain } from '$lib/console/project-run-day-series';
+	import { createDaySelection, type SelectionStep } from '$lib/console/sync-day-selection.svelte';
 	import { partialCoverage } from '$lib/data/slice-shapes';
 	import { dayMonth, longDate } from '$lib/format';
 	import { numberFormatter } from '$lib/number-format';
@@ -55,8 +57,9 @@
 	let leftWidth = $state<number | null>(null);
 	let rightWidth = $state<number | null>(null);
 	let requestedGrain = $state<RunDayGrain>('run');
-	let hovered = $state<CorpusSelection | null>(null);
-	let pinned = $state<CorpusSelection | null>(null);
+	const daySelection = createDaySelection<CorpusSelection>({
+		same: (left, right) => left.day === right.day && left.item?.key === right.item?.key
+	});
 
 	const incomplete = $derived(
 		reading.answer === 'pending' ||
@@ -89,18 +92,15 @@
 	}));
 
 	const activeSelection = $derived.by<CorpusSelection | null>(() => {
-		if (hovered !== null) {
-			const matched = hovered.item === null ? null : view.items.find((it) => it.key === hovered!.item!.key) ?? null;
-			return { day: hovered.day, item: matched };
-		}
-		if (pinned !== null) {
-			const matched = pinned.item === null ? null : view.items.find((it) => it.key === pinned!.item!.key) ?? null;
-			return { day: pinned.day, item: matched };
+		const chosen = daySelection.active;
+		if (chosen !== null) {
+			const matched = chosen.item === null ? null : view.items.find((it) => it.key === chosen.item!.key) ?? null;
+			return { day: chosen.day, item: matched };
 		}
 		const newest = view.items.at(-1) ?? null;
 		return newest === null ? null : { day: newest.day, item: newest };
 	});
-	const isPinned = $derived(hovered === null && pinned !== null);
+	const isPinned = $derived(daySelection.isPinned);
 
 	const formatter = numberFormatter(useNumberFormat());
 	const formatInt = (value: number) => formatter(value, { exact: true });
@@ -136,36 +136,27 @@
 	const hasVerifiedStored = $derived(view.items.some((item) => item.rowsAfter !== null));
 	const hasVerifiedReplaced = $derived(latestVerifiedReplaced !== null);
 
-	function handlePin(next: CorpusSelection) {
-		const same = pinned !== null && pinned.day === next.day && pinned.item?.key === next.item?.key;
-		pinned = same ? null : next;
-		hovered = null;
+	function handleHover(next: CorpusSelection | null) {
+		daySelection.hover(next);
 	}
 
-	function handleStep(direction: 'prev' | 'next' | 'first' | 'last') {
-		if (view.items.length === 0) return;
-		const currentKey = pinned?.item?.key ?? activeSelection?.item?.key ?? null;
-		const index = currentKey === null ? view.items.length - 1 : view.items.findIndex((item) => item.key === currentKey);
-		const current = index < 0 ? view.items.length - 1 : index;
-		const nextIndex = direction === 'first' ? 0
-			: direction === 'last' ? view.items.length - 1
-			: direction === 'prev' ? Math.max(0, current - 1)
-			: Math.min(view.items.length - 1, current + 1);
-		const target = view.items[nextIndex]!;
-		pinned = { day: target.day, item: target };
-		hovered = null;
+	function handlePin(next: CorpusSelection) {
+		daySelection.pin(next);
+	}
+
+	function handleStep(direction: SelectionStep) {
+		const items = view.items.map((item) => ({ day: item.day, item }));
+		daySelection.step(items, direction, activeSelection);
 	}
 
 	function handleClear() {
-		pinned = null;
-		hovered = null;
+		daySelection.clear();
 	}
 
 	$effect(() => {
 		void viewport?.start;
 		void viewport?.end;
-		pinned = null;
-		hovered = null;
+		daySelection.clear();
 	});
 
 	$effect(() => {
@@ -282,12 +273,13 @@
 				<CorpusCadencePlot
 					{view}
 					selection={activeSelection}
+					pinned={isPinned}
 					width={fullPlotWidth}
 					density={chart.tick_density}
 					{rules}
 					{formatInt}
 					{formatPct}
-					onHover={(next) => (hovered = next)}
+					onHover={handleHover}
 					onPin={handlePin}
 					onStep={handleStep}
 					onClear={handleClear}
@@ -301,12 +293,12 @@
 					{#if activeSelection === null}
 						<span>No run selected</span>
 					{:else if activeSelection.item === null}
-						{#if isPinned}<span class="pin-tag">Pinned</span>{/if}
+						{#if isPinned}<PinChip label={dayMonth(activeSelection.day)} onClear={handleClear} />{/if}
 						<strong>{longDate(activeSelection.day)} UTC</strong>
 						<span>{view.unavailable.has(activeSelection.day) ? 'Evidence unavailable' : 'No harvest runs recorded'}</span>
 					{:else}
 						{@const item = activeSelection.item}
-						{#if isPinned}<span class="pin-tag">Pinned</span>{/if}
+						{#if isPinned}<PinChip label={dayMonth(activeSelection.day)} onClear={handleClear} />{/if}
 						<strong>{corpusItemHeading(item)}</strong>
 						<span>{outcome(item.status)}</span>
 						{#if item.kind === 'run'}
@@ -362,6 +354,7 @@
 							kind="stored"
 							{view}
 							selection={activeSelection}
+							pinned={isPinned}
 							width={storedPlotWidth}
 							density={chart.tick_density}
 							defaultCapacity={corpusConfig.capacity_rows}
@@ -369,7 +362,7 @@
 							{storedSummary}
 							{formatInt}
 							{formatPct}
-							onHover={(next) => (hovered = next)}
+							onHover={handleHover}
 							onPin={handlePin}
 							onStep={handleStep}
 							onClear={handleClear}
@@ -382,7 +375,7 @@
 						<p class="readout" data-corpus-stored-readout>
 							{#if activeSelection?.item}
 								{@const item = activeSelection.item}
-								{#if isPinned}<span class="pin-tag">Pinned</span>{/if}
+								{#if isPinned}<PinChip label={dayMonth(activeSelection.day)} onClear={handleClear} />{/if}
 								<strong>{corpusItemHeading(item)}</strong>
 								{#if item.rowsAfter !== null && item.capacityRows !== null}
 									<span>{formatInt(item.rowsAfter)} / {formatInt(item.capacityRows)} ({formatPct((item.rowsAfter / item.capacityRows) * 100)}%)</span>
@@ -442,6 +435,7 @@
 							kind="replaced"
 							{view}
 							selection={activeSelection}
+							pinned={isPinned}
 							width={replacedPlotWidth}
 							density={chart.tick_density}
 							defaultCapacity={corpusConfig.capacity_rows}
@@ -449,7 +443,7 @@
 							{storedSummary}
 							{formatInt}
 							{formatPct}
-							onHover={(next) => (hovered = next)}
+							onHover={handleHover}
 							onPin={handlePin}
 							onStep={handleStep}
 							onClear={handleClear}
@@ -465,7 +459,7 @@
 						<p class="readout" data-corpus-replaced-readout>
 							{#if activeSelection?.item}
 								{@const item = activeSelection.item}
-								{#if isPinned}<span class="pin-tag">Pinned</span>{/if}
+								{#if isPinned}<PinChip label={dayMonth(activeSelection.day)} onClear={handleClear} />{/if}
 								<strong>{corpusItemHeading(item)}</strong>
 								{#if item.monthReplacedAfter !== null && item.monthTargetRows !== null}
 									<span>Older articles replaced {item.evictedRows === null ? 'Unknown' : formatInt(item.evictedRows)}</span>
@@ -497,6 +491,7 @@
 					kind="yield"
 					{view}
 					selection={activeSelection}
+					pinned={isPinned}
 					width={fullPlotWidth}
 					density={chart.tick_density}
 					defaultCapacity={corpusConfig.capacity_rows}
@@ -504,7 +499,7 @@
 					{storedSummary}
 					{formatInt}
 					{formatPct}
-					onHover={(next) => (hovered = next)}
+					onHover={handleHover}
 					onPin={handlePin}
 					onStep={handleStep}
 					onClear={handleClear}
@@ -517,7 +512,7 @@
 				<p class="readout" data-corpus-yield-readout>
 					{#if activeSelection?.item}
 						{@const item = activeSelection.item}
-						{#if isPinned}<span class="pin-tag">Pinned</span>{/if}
+						{#if isPinned}<PinChip label={dayMonth(activeSelection.day)} onClear={handleClear} />{/if}
 						<strong>{corpusItemHeading(item)}</strong>
 						{#if item.parts}
 							{@const p = item.parts}
@@ -661,16 +656,8 @@
 		font-size: var(--console-small-size);
 	}
 	.strip { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); font-variant-numeric: tabular-nums; }
-	.readout { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); min-inline-size: 0; }
+	.readout { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-inline-size: 0; }
 	.readout strong { color: var(--color-text); font-weight: var(--console-panel-title-weight); }
-	.pin-tag {
-		padding: 0 var(--space-1);
-		border-radius: calc(var(--console-control-radius) / 2);
-		border: 1px solid var(--color-rule-strong);
-		background: var(--color-surface-sunken);
-		color: var(--color-text);
-		font-weight: var(--console-panel-title-weight);
-	}
 	.key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); padding: 0; list-style: none; }
 	.key li { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
 	.sw { display: inline-block; inline-size: var(--space-2); block-size: var(--space-2); flex: none; }

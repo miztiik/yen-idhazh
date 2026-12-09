@@ -29,6 +29,8 @@
 		movement = null,
 		polarity = 'no-agreed-direction',
 		track = null,
+		headline = null,
+		headerMeta = null,
 		trend = null,
 		windowed = null,
 		windowDays = null,
@@ -57,6 +59,10 @@
 		 * the caption is required, because a bar with no named limit says only
 		 * that a bar exists. */
 		track?: { fraction: number; caption: string } | null;
+		/** Optional shared HeadlineMetric slot replacing the plain static numeral. */
+		headline?: Snippet | null;
+		/** Optional quiet meta text aligned on the label row (for example a window total). */
+		headerMeta?: string | null;
 		/** A trend drawn as markup, in the card's own trend slot. It carries its
 		 * own readout strip and declares it. */
 		trend?: Snippet | null;
@@ -89,8 +95,15 @@
 	data-model-rule-from={ruleRange?.from}
 	data-model-rule-to={ruleRange?.to}
 >
-	<p class="kpi-label" data-kpi-label>{label}</p>
-	<p class="kpi-value tabular-nums" class:lede data-kpi-value data-lede={lede ? '' : undefined}>{value}</p>
+	<div class="kpi-head">
+		<p class="kpi-label" data-kpi-label>{label}</p>
+		{#if headerMeta}<span class="kpi-header-meta tabular-nums">{headerMeta}</span>{/if}
+	</div>
+	{#if headline}
+		{@render headline()}
+	{:else}
+		<p class="kpi-value tabular-nums" class:lede data-kpi-value data-lede={lede ? '' : undefined}>{value}</p>
+	{/if}
 	{#if track}
 		<div
 			class="kpi-track"
@@ -144,10 +157,24 @@
 		min-inline-size: 0;
 	}
 
+	.kpi-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--space-2);
+	}
+
 	.kpi-label {
 		margin: 0;
 		font-size: var(--text-xs);
 		color: var(--color-text-tertiary);
+	}
+
+	.kpi-header-meta {
+		font-family: var(--font-data);
+		font-size: var(--text-xs);
+		color: var(--color-text-tertiary);
+		white-space: nowrap;
 	}
 
 	.kpi-value {

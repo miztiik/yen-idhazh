@@ -34,6 +34,7 @@
 	 */
 	import { readoutCapStyle, type Readout, type ReadoutFacts } from '$lib/charts/readout';
 	import { readoutView } from '$lib/charts/readout-view';
+	import { lockReadoutHeight } from '$lib/charts/lock-readout-height';
 
 	let {
 		readout,
@@ -98,6 +99,7 @@
 		data-readout-shape={view.shape}
 		data-readout-selected={view.shape === 'columns' && !view.resting ? '' : undefined}
 		aria-live="polite"
+		use:lockReadoutHeight
 	>
 		<!-- Multi-series readings keep their own heading line. A compact card
 		     keeps date and reading together, wrapping only when needed. -->
@@ -159,7 +161,7 @@
 		font-weight: var(--console-small-weight, 400);
 		letter-spacing: var(--console-small-tracking, normal);
 	}
-	.chart-readout { padding-block-start: var(--console-control-gap, var(--space-2)); border-block-start: 1px solid var(--color-rule); }
+	.chart-readout { padding-block-start: var(--console-control-gap, var(--space-2)); border-block-start: 1px solid var(--color-rule); align-content: flex-start; }
 	[data-readout-selected] > dt { color: var(--color-text); }
 	.tap-hint { display: none; }
 	@media (hover: none) and (pointer: coarse) {

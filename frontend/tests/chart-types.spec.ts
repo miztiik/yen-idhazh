@@ -438,11 +438,18 @@ test('work reconciliation leaves stage heights intact and draws overlap beside, 
 	expect(geometry?.reconciliation?.marks[1].y).toBe(box.bottom);
 	const html = await draw('DateSeries', { ...common, geometry });
 	const columnBars = geometry!.bars.filter((bar) => bar.date === '2026-09-01');
-	const drawnBars = [...html.matchAll(/<rect\b[^>]*data-series-bar=[^>]*>/g)].map((match) => match[0]);
+	const drawnBars = [...html.matchAll(/<(?:rect|path)\b[^>]*data-series-bar=[^>]*>/g)].map((match) => match[0]);
 	expect(drawnBars).toHaveLength(geometry!.bars.length);
-	for (const bar of drawnBars) expect(bar).not.toMatch(/chart-bar|\b(?:rx|ry|clip-path)\s*[:=]/);
+	const roundedTops = drawnBars.filter((bar) => bar.includes('class="round-stack-top"'));
+	expect(roundedTops).toHaveLength(1);
+	expect(roundedTops[0]).toMatch(/^<path\b[^>]*d="[^"]*Q[^"]*"/);
+	for (const bar of drawnBars.filter((entry) => !entry.includes('class="round-stack-top"'))) {
+		expect(bar).toMatch(/^<rect\b/);
+		expect(bar).not.toMatch(/chart-bar|\b(?:rx|ry|clip-path)\s*[:=]/);
+	}
+	const squareHtml = await draw('DateSeries', { ...common, geometry, roundStackTops: false });
 	for (const bar of columnBars) {
-		expect(html).toContain(`x="${bar.x}" y="${bar.y}" width="${bar.width}" height="${bar.height}"`);
+		expect(squareHtml).toContain(`x="${bar.x}" y="${bar.y}" width="${bar.width}" height="${bar.height}"`);
 	}
 	expect(html).toContain('data-stack-overlap="2026-09-01"');
 	expect(html).toContain('data-work-value="5"');

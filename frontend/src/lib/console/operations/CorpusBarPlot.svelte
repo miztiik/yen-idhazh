@@ -1,8 +1,10 @@
 <script lang="ts">
 	/** Draw synchronized UTC bar plots for Corpus storage, monthly thermal replacement, and 100% intake yield. */
 	import { onDestroy } from 'svelte';
+	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
 	import { CHART_HOVER_EVENT, type ChartHover } from '$lib/charts/readout-hover';
 	import { readoutView } from '$lib/charts/readout-view';
+	import { roundBarTopPath, roundBarTopRadius } from '$lib/charts/round-bar-top';
 	import { thermalPaint } from '$lib/charts/thermal-ramp';
 	import { dayMonth } from '$lib/format';
 	import {
@@ -10,8 +12,6 @@
 		corpusHoverFacts,
 		dayTickIndices,
 		itemRectX,
-		topRadiusFor,
-		topRoundPath,
 		type CorpusPlotItem,
 		type CorpusSelection,
 		type CorpusView
@@ -21,6 +21,7 @@
 		kind,
 		view,
 		selection,
+		pinned = false,
 		width,
 		density,
 		defaultCapacity,
@@ -36,6 +37,7 @@
 		kind: 'stored' | 'replaced' | 'yield';
 		view: CorpusView;
 		selection: CorpusSelection | null;
+		pinned?: boolean;
 		width: number;
 		density: number;
 		defaultCapacity: number;
@@ -255,7 +257,7 @@
 			{#if kind === 'stored' && entry.item.rowsAfter !== null}
 				{@const topY = yOf(entry.item.rowsAfter)}
 				{@const h = Math.max(1.5, BOTTOM - topY)}
-				{@const r = topRadiusFor(entry.w, h)}
+				{@const r = roundBarTopRadius(entry.w, h)}
 				{#if r > 0}
 					<clipPath id="{uid}-clip-{index}">
 						<rect x={entry.x} y={topY} width={entry.w} height={h + r} rx={r} ry={r} />
@@ -264,14 +266,14 @@
 			{:else if kind === 'replaced' && entry.item.monthReplacedAfter !== null && entry.item.monthReplacedAfter > 0}
 				{@const topY = yOf(entry.item.monthReplacedAfter)}
 				{@const h = Math.max(2, BOTTOM - topY)}
-				{@const r = topRadiusFor(entry.w, h)}
+				{@const r = roundBarTopRadius(entry.w, h)}
 				{#if r > 0}
 					<clipPath id="{uid}-clip-{index}">
 						<rect x={entry.x} y={topY} width={entry.w} height={h + r} rx={r} ry={r} />
 					</clipPath>
 				{/if}
 			{:else if kind === 'yield' && entry.item.parts !== null}
-				{@const r = topRadiusFor(entry.w, plotHeight)}
+				{@const r = roundBarTopRadius(entry.w, plotHeight)}
 				{#if r > 0}
 					<clipPath id="{uid}-clip-{index}">
 						<rect x={entry.x} y={TOP} width={entry.w} height={plotHeight + r} rx={r} ry={r} />
@@ -286,9 +288,16 @@
 	{/if}
 
 	{#if selectedDayIndex >= 0}
-		{@const sx = LEFT + selectedDayIndex * slotWidth}
-		<rect x={sx} y={TOP} width={slotWidth} height={plotHeight} fill="var(--console-selected)" data-day-selected="true" pointer-events="none" />
-		<line x1={sx + slotWidth / 2} y1={TOP} x2={sx + slotWidth / 2} y2={BOTTOM} class="day-guide" pointer-events="none" />
+		<ChartCrosshair
+			x={LEFT + (selectedDayIndex + 0.5) * slotWidth}
+			top={TOP}
+			bottom={BOTTOM}
+			bandWidth={slotWidth}
+			bandLeft={LEFT}
+			bandRight={right}
+			{pinned}
+			bandAttributes={{ 'data-day-selected': 'true' }}
+		/>
 	{/if}
 
 	{#each monthResets as reset (reset.day)}
@@ -322,7 +331,7 @@
 		{#if kind === 'stored' && item.rowsAfter !== null}
 			{@const totalY = yOf(item.rowsAfter)}
 			{@const totalH = Math.max(1.5, BOTTOM - totalY)}
-			{@const r = topRadiusFor(entry.w, totalH)}
+			{@const r = roundBarTopRadius(entry.w, totalH)}
 			{@const admitted = Math.max(0, item.newRows ?? 0)}
 			{@const heldBefore = Math.max(0, item.rowsAfter - admitted)}
 			{@const heldY = yOf(heldBefore)}
@@ -341,7 +350,7 @@
 				{/if}
 			</g>
 			{#if isSel}
-				<path d={topRoundPath(entry.x - 0.75, totalY - 0.75, entry.w + 1.5, totalH + 1.5, r > 0 ? r + 0.5 : 0)} class="selected-outline" />
+				<path d={roundBarTopPath(entry.x - 0.75, totalY - 0.75, entry.w + 1.5, totalH + 1.5, r > 0 ? r + 0.5 : 0)} class="selected-outline" />
 			{/if}
 			{#if item.key === lastStoredKey && (item.rowsAfter / storageCap) * 100 < 35}
 				{@const tx = Math.min(right - 36, Math.max(LEFT + 36, entry.x + entry.w / 2))}
@@ -359,7 +368,7 @@
 			{:else}
 				{@const topY = yOf(cum)}
 				{@const barH = Math.max(2, BOTTOM - topY)}
-				{@const r = topRadiusFor(entry.w, barH)}
+				{@const r = roundBarTopRadius(entry.w, barH)}
 				{@const evicted = Math.max(0, item.evictedRows ?? 0)}
 				{@const share = Math.min(1, Math.max(0, cum / Math.max(1, item.monthTargetRows)))}
 				{@const fullCol = thermalPaint(share)}
@@ -381,7 +390,7 @@
 					{/if}
 				</g>
 				{#if isSel}
-					<path d={topRoundPath(entry.x - 0.75, topY - 0.75, entry.w + 1.5, barH + 1.5, r > 0 ? r + 0.5 : 0)} class="selected-outline" />
+					<path d={roundBarTopPath(entry.x - 0.75, topY - 0.75, entry.w + 1.5, barH + 1.5, r > 0 ? r + 0.5 : 0)} class="selected-outline" />
 				{/if}
 			{/if}
 		{:else if kind === 'yield'}
@@ -391,7 +400,7 @@
 					<rect x={entry.x - 1} y={BOTTOM - 6} width={entry.w + 2} height="6" class="selected-outline" />
 				{/if}
 			{:else}
-				{@const r = topRadiusFor(entry.w, plotHeight)}
+				{@const r = roundBarTopRadius(entry.w, plotHeight)}
 				{@const segs = yieldSegments(item)}
 				<g clip-path={r > 0 ? `url(#${uid}-clip-${index})` : undefined} data-corpus-yield-bar={item.key}>
 					{#each segs as seg (seg.key)}
@@ -402,7 +411,7 @@
 					{/each}
 				</g>
 				{#if isSel}
-					<path d={topRoundPath(entry.x - 0.75, TOP - 0.75, entry.w + 1.5, plotHeight + 1.5, r > 0 ? r + 0.5 : 0)} class="selected-outline" />
+					<path d={roundBarTopPath(entry.x - 0.75, TOP - 0.75, entry.w + 1.5, plotHeight + 1.5, r > 0 ? r + 0.5 : 0)} class="selected-outline" />
 				{/if}
 			{/if}
 		{/if}
@@ -427,10 +436,9 @@
 </svg>
 
 <style>
-	.plot { display: block; inline-size: 100%; block-size: auto; user-select: none; touch-action: pan-y pinch-zoom; }
+	.plot { display: block; inline-size: 100%; block-size: auto; user-select: none; touch-action: pan-y pinch-zoom; cursor: crosshair; }
 	.plot:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 	.reservoir { fill: color-mix(in srgb, var(--color-surface-sunken) 48%, transparent); }
-	.day-guide { stroke: var(--color-accent); stroke-width: 1; stroke-opacity: 0.55; shape-rendering: crispEdges; }
 	.grid-line { stroke: var(--chart-grid); stroke-width: 1; shape-rendering: crispEdges; }
 	.axis-line { stroke: var(--chart-axis); stroke-width: 1; shape-rendering: crispEdges; }
 	.ceiling-line { stroke: var(--color-rule-strong); stroke-width: 1; stroke-dasharray: 5 4; shape-rendering: crispEdges; }

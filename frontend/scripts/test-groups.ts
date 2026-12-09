@@ -12,7 +12,7 @@ const FILES: Record<FrontendGroup, readonly string[]> = {
 		'appearance-config', 'archive-calendar', 'archive-scope', 'asset-base',
 		'assist-guard', 'chart-types', 'chart-vocabulary', 'charts', 'classifiers', 'console',
 		'console-article-cost', 'console-band', 'console-canary-host-halves',
-		'console-chart-days', 'console-charts-rule', 'console-chrome', 'console-coverage',
+		'console-chart-days', 'console-chart-utilities', 'console-charts-rule', 'console-chrome', 'console-coverage',
 		'console-cuts-by-run',
 		'console-data-explorer', 'console-data-explorer-address', 'console-data-explorer-cells',
 		'console-data-explorer-examples', 'console-data-explorer-gaps',
