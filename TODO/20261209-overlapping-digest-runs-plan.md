@@ -41,7 +41,7 @@ Table C - Delivery
 
 | Id | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| C1 | 1 | Publish only what the day lacks | - | A | PENDING | - | - | - |
+| C1 | 1 | Publish only what the day lacks | - | A | DONE | stunning-broccoli | - | App session c206315b-88fc-43b2-ae82-109af367f733 |
 | C2 | 2 | Skip articles another run selected within the publish timeout | 1 | B | PENDING | - | - | - |
 | C3 | 3 | Do not retry failed articles on the same UTC day | 2 | C | PENDING | - | - | - |
 | C4 | 4 | Remove what the change made obsolete and retire this plan | 3 | D | PENDING | - | - | - |

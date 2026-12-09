@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-09
 
 Start here when a workflow delivers generated files. Python jobs use
 [`backend/utilities/publish_to_repo.py`](../../../backend/utilities/publish_to_repo.py)
@@ -137,14 +137,18 @@ For selected input, the native plan binds the member checksum, producing
 attempt and revision, config digest, and ordered items. The existing digest
 publisher checks the completed fragment against the candidate's exact base on
 first admission and on a changed tip. The base digest and manifest must be
-paired and name the same date. An overlapping item or run, another publication
-of the same URL key, or an exhausted day ceiling refuses delivery. A day can
+paired and name the same date. Items whose IDs the edition already holds are
+dropped by the existing merge; the gate checks the day ceiling and published
+URL keys only for the remaining items. With no remaining items it does not
+read the published ledger. A run present without its retained fragment, or a
+retained fragment whose run is absent, refuses delivery. A day can
 hold both Python-planned and TypeScript-planned runs: each keeps its rank
 version, and the published items keep their IDs. If a fragment finished
 before a run that published first, the manifest follows the rebuilt day's
 run IDs, not the old block positions. A safe retry only regenerates derived
-files. Retained assembly can reuse a byte-equal fragment already
-represented in the edition. It does not open the private selection again or
+files. Retained assembly can reuse a byte-equal fragment when every fragment
+item is in the edition at the same source address and every item attributed
+to that run is in the fragment. It does not open the private selection again or
 replace the legacy global source-health view.
 
 Assembly recovery performs no corpus operation. It uses the same adapter and fresh-main preparation with an
@@ -403,6 +407,14 @@ Machine recording is a separate adoption step. Follow
 enable the expensive memory copy. Only jobs selected by its config knob copy.
 
 ## Design rationale
+
+Overlapping runs can select the same item before either publishes. The gate
+therefore admits what the existing merge can safely keep instead of refusing
+the whole candidate. A retry uses membership containment rather than equality:
+the retained fragment can include items the merge dropped, while the edition
+attributes only the items that run introduced. Producer binding, completed
+fragment bytes, plan membership, paired base files and every other refusal
+remain checked.
 
 The data delivery API request exists only during one call, so its Zod schema and
 inferred types live beside the delivery code rather than in the persisted
