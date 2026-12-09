@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** Give each Operations workflow tab the same UTC dates while querying only the active view. */
 	import { goto } from '$app/navigation';
+	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import ConsoleRouteFrame from '$lib/components/ConsoleRouteFrame.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
@@ -16,8 +17,14 @@
 	import { useOperationReads } from '$lib/console/operations/operation-reads.svelte';
 	import { writeInstant } from '$lib/console/operations/gardener-activity';
 	import { operationsBlockRules } from '$lib/console/operations/status-block-rules';
-	import { OPERATIONS_TABS, panelsForOperationsTab, resolveOperationsTab } from '$lib/console/operations/tabs';
-	import CouncilRunsPanel from './CouncilRunsPanel.svelte';
+	import {
+		OPERATIONS_TABS,
+		operationsTabHref,
+		panelsForOperationsTab,
+		resolveOperationsTab,
+		resolveOperationsTabFromLocation
+	} from '$lib/console/operations/tabs';
+	import CouncilRunsPanel from '../CouncilRunsPanel.svelte';
 
 	let { data } = $props();
 	const knobs = consoleKnobs();
@@ -27,7 +34,12 @@
 	const choice = useWindowChoice();
 	const utcDay = useConsoleUtcDay();
 	const days = $derived(choice.days);
-	const activeTab = $derived(resolveOperationsTab(page.url.searchParams.get('tab')));
+	const paramTab = $derived(page.params.tab);
+	const queryTab = $derived(page.url.searchParams.get('tab'));
+	const activeTab = $derived(resolveOperationsTabFromLocation(paramTab, queryTab));
+	const tabs = $derived(
+		OPERATIONS_TABS.map((tab) => ({ ...tab, href: operationsTabHref(tab.id, base) }))
+	);
 	const viewport = $derived.by(() => {
 		const today = utcDay();
 		return today === null ? null : windowOfDays(today, days, knobs.today_anchor);
@@ -79,12 +91,25 @@
 		];
 	});
 
+	$effect(() => {
+		const hasLegacyQuery = page.url.searchParams.has('tab');
+		const invalidParam = paramTab !== undefined && paramTab !== activeTab;
+		if (!hasLegacyQuery && !invalidParam) return;
+		const nextUrl = new URL(page.url);
+		nextUrl.searchParams.delete('tab');
+		void goto(`${operationsTabHref(activeTab, base)}${nextUrl.search}${nextUrl.hash}`, {
+			replaceState: true,
+			noScroll: true,
+			keepFocus: true
+		});
+	});
+
 	function selectTab(next: string) {
 		const resolved = resolveOperationsTab(next);
-		if (resolved === activeTab) return;
-		const url = new URL(page.url);
-		url.searchParams.set('tab', resolved);
-		void goto(`${url.pathname}${url.search}${url.hash}`, {
+		if (resolved === activeTab && page.params.tab === resolved && !page.url.searchParams.has('tab')) return;
+		const nextUrl = new URL(page.url);
+		nextUrl.searchParams.delete('tab');
+		void goto(`${operationsTabHref(resolved, base)}${nextUrl.search}${nextUrl.hash}`, {
 			replaceState: false,
 			noScroll: true,
 			keepFocus: true
@@ -105,7 +130,7 @@
 	{sourceStatus}
 	ready={viewport !== null}
 	onWindowChange={choice.select}
-	tabs={OPERATIONS_TABS}
+	{tabs}
 	{activeTab}
 	tabsLabel="Operations sections"
 	onTabSelect={selectTab}

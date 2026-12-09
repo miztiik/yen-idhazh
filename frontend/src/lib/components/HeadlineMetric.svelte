@@ -62,7 +62,7 @@
 			{badgeText}
 		</span>
 	</div>
-	<div class="headline-meta">
+	<div class="headline-meta" data-steady-slot>
 		{#if pinnedDay !== null && onClearPin !== undefined}
 			<PinChip label={formatDay(pinnedDay)} onClear={onClearPin} />
 			<span class="delta-context">
@@ -107,6 +107,7 @@
 		align-items: center;
 		gap: 0.28rem;
 		padding: 0.2rem 0.52rem;
+		border: 1px solid transparent;
 		border-radius: var(--radius-full);
 		font-family: var(--font-data);
 		font-variant-numeric: tabular-nums;
@@ -116,12 +117,14 @@
 		white-space: nowrap;
 	}
 	.delta-badge[data-movement-verdict='good'] {
-		color: var(--movement-good);
-		background: color-mix(in srgb, var(--movement-good) 14%, transparent);
+		color: var(--headline-delta-good, var(--movement-good));
+		background: var(--headline-delta-good-bg, color-mix(in srgb, var(--movement-good) 14%, transparent));
+		border-color: var(--headline-delta-good-border, transparent);
 	}
 	.delta-badge[data-movement-verdict='bad'] {
-		color: var(--movement-bad);
-		background: color-mix(in srgb, var(--movement-bad) 14%, transparent);
+		color: var(--headline-delta-bad, var(--movement-bad));
+		background: var(--headline-delta-bad-bg, color-mix(in srgb, var(--movement-bad) 14%, transparent));
+		border-color: var(--headline-delta-bad-border, transparent);
 	}
 	.delta-badge[data-movement-verdict='neutral'] {
 		color: var(--color-text-secondary);

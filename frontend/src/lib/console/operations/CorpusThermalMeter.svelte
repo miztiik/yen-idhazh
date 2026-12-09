@@ -34,12 +34,20 @@
 		<span>{when}{monthText}</span>
 		<strong>{formatPct(goalShare * 100)}% of monthly goal ({formatInt(replaced)} / {formatInt(target)})</strong>
 	</p>
-	<div class="track" aria-hidden="true">
-		<span class="ramp" style:background={THERMAL_STRIP}></span>
+	<div
+		class="track"
+		role="meter"
+		aria-label="Monthly replacement goal progress"
+		aria-valuemin={0}
+		aria-valuemax={target}
+		aria-valuenow={replaced}
+		aria-valuetext={`${formatPct(goalShare * 100)}% of monthly goal (${formatInt(replaced)} of ${formatInt(target)})`}
+	>
+		<span class="ramp" style:background={THERMAL_STRIP} aria-hidden="true"></span>
 		{#if goalShare > 0}
-			<span class="ramp fill" style:background={THERMAL_STRIP} style:--unfilled={percentOf(1 - goalShare)}></span>
+			<span class="ramp fill" style:background={THERMAL_STRIP} style:--unfilled={percentOf(1 - goalShare)} aria-hidden="true"></span>
 		{/if}
-		<span class="marker" style:--at={percentOf(goalShare)}></span>
+		<span class="marker" data-thermal-knob style:--at={percentOf(goalShare)} aria-hidden="true"></span>
 	</div>
 	<p class="scale">
 		<span>0% Cold (untouched)</span>
@@ -71,35 +79,54 @@
 	.reading strong { color: var(--color-text); font-weight: var(--console-panel-title-weight); }
 	.track {
 		position: relative;
-		block-size: var(--space-2);
-		margin-block-start: calc(var(--space-1) / 2);
-		border-radius: var(--console-control-radius);
+		block-size: 10px;
+		margin-block: 6px;
+		border-radius: var(--radius-full);
 		background: var(--color-surface-sunken);
+		box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+	}
+	:global([data-theme='light']) .track {
+		box-shadow: inset 0 1px 3px rgba(37, 37, 31, 0.2), inset 0 0 0 1px rgba(37, 37, 31, 0.08);
 	}
 	.ramp {
 		position: absolute;
 		inset: 0;
 		border-radius: inherit;
-		opacity: 0.26;
+		opacity: 0.28;
 	}
 	.fill {
-		clip-path: inset(0 var(--unfilled) 0 0);
+		clip-path: inset(0 var(--unfilled) 0 0 round var(--radius-full));
 		opacity: 1;
 	}
 	.marker {
 		position: absolute;
-		inset-block: calc(-1 * var(--console-chart-line-width));
-		left: var(--at);
-		transform: translateX(-50%);
-		inline-size: calc(var(--space-1) + var(--console-chart-line-width));
+		top: 50%;
+		left: clamp(10px, var(--at), calc(100% - 10px));
+		transform: translate(-50%, -50%);
+		display: grid;
+		place-items: center;
+		inline-size: 20px;
+		block-size: 20px;
 		box-sizing: border-box;
-		border: var(--console-chart-axis-width) solid var(--color-text);
-		border-radius: calc(var(--console-control-radius) / 2);
-		background: var(--color-surface-raised);
+		border-radius: var(--radius-full);
+		background: var(--console-knob-bg, linear-gradient(180deg, #f3f1ec 0%, #dedbd3 100%));
+		box-shadow: var(--console-knob-shadow, 0 2px 6px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.75));
+		transition: left var(--dur-base, 200ms) cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	.marker::after {
+		content: '';
+		inline-size: 7px;
+		block-size: 7px;
+		border-radius: var(--radius-full);
+		background: rgba(0, 0, 0, 0.16);
+		box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.18);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.marker { transition: none; }
 	}
 	@media (forced-colors: active) {
 		.track { outline: 1px solid CanvasText; }
 		.fill { background: CanvasText; forced-color-adjust: none; }
-		.marker { background: CanvasText; border-color: Canvas; forced-color-adjust: none; }
+		.marker { background: CanvasText; border: 1px solid Canvas; forced-color-adjust: none; }
 	}
 </style>

@@ -99,6 +99,8 @@ Use status fill tokens for solid marks and band tokens for text. The fill's cont
 
 Declare polarity with the measure: lower-is-better, higher-is-better or no-agreed-direction. Zero and directionless changes are neutral. Print the sign and explain a neutral direction where needed. Movement colours are distinct from confidence colours: slower does not mean invalid.
 
+`HeadlineMetric` percentage delta pills use dedicated high-legibility operator tokens (`console_style.colors.{light,dark}.headline_delta_good` and `headline_delta_bad`, emitting `--headline-delta-good*` and `--headline-delta-bad*`) so small day-over-day pills read clearly on both themes while preserving `lower-is-better` polarity (fewer failures down-arrow is green). These tokens are scoped strictly to `HeadlineMetric` delta pills and never repaint chart bars, series lines, or ordinary movement text.
+
 ### The source swatch is a fill, and its floor is 1.5:1
 
 Filled means unread; hollow means read. Keep every source swatch visible against the item surface at 1.5:1 or above. The source is also named in words, so hue alone carries no identity requirement.
@@ -141,11 +143,31 @@ Reading topic and search controls flow with the page at every width. Their
 variable-height topics and query actions must not obscure the stories. Other
 sticky controls occupy one band at the width where they stick. Console
 navigation uses a persistent labelled left rail, or a labelled native menu
-below its breakpoint. Its title, compact window control and preset line may
-share one measured sticky band; use the native days select where radio tiles
-would wrap. The brand scrolls away rather than adding a second fixed layer.
-This does not permit
-sideways scrolling on reading pages.
+below its breakpoint. Its text-only title, compact sliding window groove, and
+theme toggle share one measured sticky bar on desktop and tablet; below `640px`
+the full-width five-button Span-Depth sliding groove wraps cleanly into a
+second row inside the same sticky bar with zero horizontal overflow, replacing
+the former native `<select>`. The brand scrolls away rather than adding a
+second fixed layer. This does not permit sideways scrolling on reading pages.
+
+### Tactile sliding grooves and `SteadySlot`
+
+Shared console radio selectors (`WindowControl` and Corpus's `By run / By day`
+grain toggle) use a recessed capsule groove (`border-radius: var(--radius-full)`,
+Span-Depth cool ramp across `1D -> 90D`) with a single GPU-composited matte
+white sliding thumb (`transform: translateX(calc(var(--active-idx) * 100%))`,
+`220ms cubic-bezier(0.22, 1, 0.36, 1)`, disabled under reduced motion) and
+high-contrast ink in both light and dark themes. Dismissible selection chips
+(`PinChip`, marked `data-pin-chip`) keep full pillbox ends (`--radius-full`)
+and a 45-degree outline-only pushpin with a lighter handle and visibly heavier
+needle.
+
+To eliminate vertical jump when hovering, stepping, or pinning a chart reading,
+console panels use the **`SteadySlot`** pattern: a dedicated fixed-height
+pin/metadata row (`.steady-slot` / `data-steady-slot`, single-line height
+reserved whether pinned or unpinned) paired with `lockReadoutHeight` on the
+readout strip beneath it so container-width-locked high-water height prevents
+subsequent bands from shifting.
 
 ### The reading page spends its width in four named zones
 
@@ -277,16 +299,25 @@ Judge useful first-screen content and access to facts, not total page height. A 
 
 ## Motion vocabulary
 
-Use `fadeIn` for arriving content, `shimmer` for the console's reserved loading box, and `toastIn` for a notice. Animate transform, opacity or paint-only properties, not layout.
+Use `fadeIn` for arriving content, Horizon Beam (`shimmer` driving a shared
+GPU `transform: translateX(...)` on a `2.5px` top-edge wordmark-gradient beam
+inside `Reserved.svelte`) for the console's reserved loading box, the `220ms`
+GPU thumb slide for capsule radio grooves, and `toastIn` for a notice. Animate
+transform, opacity or paint-only properties, not layout.
 
 Reader chart shells stay static. The browser test inventories running animations on
 the shared reader page, before and after loading its item stream and after navigation;
 it also repeats the check with reduced motion. It must not gain one animation per
 reader visual or chart type.
 
-Reduced motion removes movement and shimmer gradients; setting a duration to zero is insufficient if it leaves an interaction transform or a frozen bright band. Do not remove transforms that position an element rather than animate it.
+Reduced motion removes movement, thumb slide transitions, and animated sweeps;
+`Reserved.svelte` settles to a calm static full-width wordmark-gradient bar and
+responsive CSS ghost bar silhouettes with zero active animations. Setting a
+duration to zero is insufficient if it leaves an interaction transform or a
+frozen mid-sweep band. Do not remove transforms that position an element rather
+than animate it.
 
-Do not use spinners. Keep existing reading content available while more arrives; show a slow or failed fetch as a concise state with retry. Console panels reserve their own room and may use a loading skeleton. Show progress numbers only when a real measurement supplies them.
+Do not use spinners. Keep existing reading content available while more arrives; show a slow or failed fetch as a concise state with retry. Console panels reserve their own room with responsive CSS axes and ghost silhouettes rather than stretched fixed-width placeholder SVGs. Show progress numbers only when a real measurement supplies them.
 
 ## A machine's state is a sentence, never a dot
 
@@ -299,7 +330,7 @@ Use the existing Lucide-derived icon system by id. Keep glyphs monochrome and in
 The Voices glyph uses paired speech bubbles to represent multiple publication
 sources, not a radio signal or a network connection.
 
-Icons belong in controls, chrome and declared classifications. Do not invent a story type with a decorative headline icon. The archive link and empty-day panel use the calendar-check glyph (`archive`) to match the Archive page's date control; story timestamps print plain UTC text without an inline warning glyph. Console destinations select generated `IconId` values, and `icons.spec.ts` checks that each destination renders SVG geometry. `icons.stroke_px` sets the line width in screen pixels (`1.5 px`), and `Icon.svelte` converts it to Lucide's 24-unit grid for each icon size (`14 px` for inline info and compact controls, `16 px` for rail and standard buttons, `24 px` for route headers). Pass the target `size` prop to `Icon` instead of CSS-stretching a `16 px` SVG so stroke thickness stays constant at `1.5 px` across all sizes. Inline help triggers (`ChartMethod`) use `<Icon id="info" size={14} />` inside an `inline-flex` button so the mark sits vertically centered beside panel titles. At density 3, a 1.5 px icon line is 1.50 px beside a weight-600 label stroke of 1.68 px, so the icon does not outweigh its label.
+Icons belong in controls, chrome and declared classifications. Do not invent a story type with a decorative headline icon. The archive link and empty-day panel use the calendar-check glyph (`archive`) to match the Archive page's date control; story timestamps print plain UTC text without an inline warning glyph. Console destinations in the left navigation rail select generated `IconId` values (`workflow` for Pipelines, `activity` for Operations, `console` for Hardware, `summaries` for Summaries, `judgement` for Judgement, `voices` for Voices, `ledgers` for Data explorer), while Operations sub-tabs pair labels with `15px` icons (`zap`, `layers`, `council`, `gardener-compact`). `icons.spec.ts` checks that each destination and tab glyph renders SVG geometry. `icons.stroke_px` sets the line width in screen pixels (`1.5 px`), and `Icon.svelte` converts it to Lucide's 24-unit grid for each icon size (`14 px` for inline info and compact controls, `15 px` for route tabs, `16 px` for rail and standard buttons). The `pin` glyph applies per-path viewBox stroke weights (`1.5` handle, `2.8` needle, zero fill) inside its rotated 45-degree group so the needle stays visibly heavier than the outline handle. Pass the target `size` prop to `Icon` instead of CSS-stretching a `16 px` SVG so stroke thickness stays constant across all sizes. Inline help triggers (`ChartMethod`) use `<Icon id="info" size={14} />` inside an `inline-flex` button so the mark sits vertically centered beside panel titles. At density 3, a 1.5 px icon line is 1.50 px beside a weight-600 label stroke of 1.68 px, so the icon does not outweigh its label.
 
 ## Charts render in the browser
 

@@ -252,6 +252,8 @@ test.describe('shared visual utility markup contracts', () => {
 		expect(chipHtml).toContain('data-pin-chip');
 		expect(chipHtml).toContain('aria-label="Unpin 03 Dec"');
 		expect(chipHtml).toContain('rotate(45 12 12)');
+		expect(chipHtml).toContain('stroke-width="2.8"');
+		expect(chipHtml).toContain('stroke-width="1.5"');
 
 		const metricSeries: DailySeriesPoint[] = [
 			{ day: '2026-12-02', value: 100 },
@@ -267,6 +269,7 @@ test.describe('shared visual utility markup contracts', () => {
 			}
 		}).body;
 		expect(pinnedHtml).toContain('data-headline-metric');
+		expect(pinnedHtml).toContain('data-steady-slot');
 		expect(pinnedHtml).toContain('>120</span>');
 		expect(pinnedHtml).toContain('data-movement-verdict="good"');
 		expect(pinnedHtml).toContain('+20%');

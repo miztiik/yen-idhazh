@@ -42,9 +42,7 @@ export async function hydrated(page: Page) {
 }
 
 export async function setWindow(page: Page, days: number) {
-	const select = page.locator('[data-window-select]');
-	if (await select.isVisible()) await select.selectOption(String(days));
-	else await page.locator(`[data-window-preset="${days}"]`).click();
+	await page.locator(`[data-window-preset="${days}"]`).click();
 	await expect(page.locator('[data-window-control]')).toHaveAttribute(
 		'data-window-days',
 		String(days)

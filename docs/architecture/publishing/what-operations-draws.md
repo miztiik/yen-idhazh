@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-09
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, corpus harvest receipts, reported
 Council work, and retained Gardener writes under one UTC interval without
@@ -48,10 +48,14 @@ contract is `backend/idhazh/contracts/harvest_corpus_run.py`. Preparing an
 update or publishing a digest is not evidence that the corpus changed.
 
 The panel draws three synchronized UTC bands over the selected window, with a
-top-right `By run` / `By day` grain switch (collapsing automatically to daily
-totals when wide windows crowd per-run slots) and an inline help popover reading
-configured capacity and monthly refresh bounds from
-`config/corpus-harvester/harvest-corpus.json`:
+top-right recessed sliding capsule `By run` / `By day` grain toggle (using a
+`2px` per-bar slot floor on `<= 14D` spans so `1D`, `7D`, and `14D` remain
+interactive on `390px` phones while auto-collapsing to daily totals at `>= 30D`
+or under extreme crowding) and an inline help popover reading configured
+capacity and monthly refresh bounds from
+`config/corpus-harvester/harvest-corpus.json`. During initial load before any
+receipt arrives, the panel renders the shared Horizon Beam `<Reserved>` frame
+rather than flashing empty Band 1-3 shells showing `Unknown / Unknown`:
 
 - **Band 1 (Run cadence):** Shows the latest recorded outcome, its original UTC
   observation time, the next scheduled UTC slot parsed from
@@ -66,9 +70,11 @@ configured capacity and monthly refresh bounds from
   ceiling, splitting held rows from newly admitted rows and retaining the
   latest confirmed observation time. The right card draws cumulative
   `month_replaced_after` against the mounted UTC month's replacement goal,
-  coloring each bar along the shared thermal ramp (cold blue at 0% to hot red
-  at 100% of the monthly goal) with active-run evictions highlighted at the top
-  and a matching thermal progress meter beneath it. While vacancies remain, the
+  coloring each bar along the unchanged six-stop thermal ramp (cold blue at 0%
+  to hot red at 100% of the monthly goal) with active-run evictions highlighted
+  at the top and a matching thermal progress meter beneath it (`10px` recessed
+  pill track with a floating `20px` matte circular knob and `7px` inner dimple
+  carrying full ARIA `meter` semantics). While vacancies remain, the
   card explicitly labels the filling phase rather than presenting zero
   evictions as a fault. An earlier month's progress stays labelled with that
   month while the current month remains unknown until a receipt confirms it.
@@ -90,7 +96,10 @@ per run in either mode.
 Hovering, clicking, or stepping with the keyboard moves one synchronized green
 selection band (`--console-selected`) and vertical guide across all four charts
 together, updating each band's standing readout, the thermal meter, and the
-console's single hover tooltip. Null remains unknown; a verified zero remains
+console's single hover tooltip. Every band's readout uses **`SteadySlot`** (a
+dedicated fixed-height pin/heading row holding `PinChip` plus
+`lockReadoutHeight` on the readout line) so pinning or stepping produces zero
+vertical layout shift on Band 2 and below. Null remains unknown; a verified zero remains
 zero. An absent ledger is no receipt, not an empty corpus. Partial coverage or
 a failed refresh preserves dated confirmed readings within the bounded read and
 explicitly states they are not current totals. Retry remains part of the
@@ -99,21 +108,23 @@ route's shared retry.
 ## Horizontal tabs, route readiness, and active-tab-only reads
 
 Operations groups its five configured panels into four horizontal underline tabs
-(`RouteTabs.svelte`, driven by `?tab=<id>` query parameters with zero new static
-routes):
+(`RouteTabs.svelte`, rendered as clean full-path links with `15px` icons under
+`/console/operations/[[tab]]/`, backed by static fallback entry documents for
+each tab so direct loads and reloads return HTTP `200` on GitHub Pages):
 
-- `publication` (**Pages & Live**, default): `pages-publication` and `live-telemetry`.
-- `corpus` (**Corpus**): `corpus-harvester`.
-- `council` (**Council**): `council-runs`.
-- `gardener` (**Gardener**): `gardener-activity`.
+- `/console/operations/publication/` (**Pages & Live**, default for `/console/operations/`, icon `zap`): `pages-publication` and `live-telemetry`.
+- `/console/operations/corpus/` (**Corpus**, icon `layers`): `corpus-harvester`.
+- `/console/operations/council/` (**Council**, icon `council`): `council-runs`.
+- `/console/operations/gardener/` (**Gardener**, icon `gardener-compact`): `gardener-activity`.
 
-Direct links such as `/console/operations/?tab=gardener` open straight on that
-tab, browser Back/Forward moves cleanly between visited tabs, and the unified
+Direct links such as `/console/operations/gardener/` open straight on that tab,
+legacy `?tab=<id>` bookmarks redirect cleanly to the corresponding full path,
+browser Back/Forward moves cleanly between visited tabs, and the text-only
 sticky top bar reports the active tab label beside `Operations` on wide screens.
 **Only the active tab mounts and executes reads** (`operation-reads.svelte.ts`):
-for example, Gardener's compact pack footer checks run only when `?tab=gardener`
-is active, and switching back to an already-loaded tab at the same or narrower
-window reuses settled in-memory readings without re-fetching.
+for example, Gardener's compact pack footer checks run only when the Gardener
+tab is active, and switching back to an already-loaded tab at the same or
+narrower window reuses settled in-memory readings without re-fetching.
 
 Operations reserves the headings and chart space before its UTC clock is ready.
 It uses the [shared chart loading status](../../concepts/console-design/how-a-console-chart-gets-its-data.md#6-a-panel-degrades-it-never-white-screens)

@@ -65,10 +65,8 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(footer.locator('[data-theme-toggle]')).toHaveCount(0);
 	await expect(page.locator('[data-console-nav] small')).toHaveCount(0);
 	const selectedGlyph = page.locator('[data-console-tab="machine"] [data-route-glyph]');
-	await expect(page.locator('#console-route-title [data-route-glyph]')).toHaveAttribute(
-		'data-route-glyph', (await selectedGlyph.getAttribute('data-route-glyph'))!);
-	expect((await page.locator('#console-route-title svg').boundingBox())!.width).toBeGreaterThan(
-		(await selectedGlyph.locator('svg').boundingBox())!.width);
+	await expect(selectedGlyph.locator('svg')).toBeVisible();
+	await expect(page.locator('#console-route-title svg')).toHaveCount(0);
 	await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#151513');
 	const firstComparison = page.locator('[data-console-panel-id="slower-machines"] [data-lede]');
 	await expect(firstComparison).toBeVisible();
@@ -163,6 +161,7 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 		.toBe(true);
 	await newestJobs.getByRole('button', { name: 'Close the list' }).click();
 	const tokens = page.locator('[data-console-panel-id="read-against-written"]');
+	await tokens.scrollIntoViewIfNeeded();
 	const plot = tokens.locator('[data-chart-type="runSeries"]');
 	await expect(plot).toBeVisible();
 	await expect.poll(() => plot.evaluate((node) => {
@@ -349,7 +348,8 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await context.screenshot({ path: test.info().outputPath('summary-context-narrow.png') });
 	await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-	await page.locator('[data-window-select]').selectOption('7');
+	await expect(page.locator('[data-window-select]')).toHaveCount(0);
+	await page.locator('[data-window-preset="7"]').click();
 	await settled(page);
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
 	await tokens.scrollIntoViewIfNeeded();
@@ -357,7 +357,7 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	expect((await page.locator('.console-toolbar').boundingBox())!.y).toBeCloseTo(0, 0);
 	const dates = page.locator('[data-console-data-dates] > summary');
 	await expect(dates).not.toBeInViewport();
-	await expect(page.locator('[data-window-select]')).toBeInViewport();
+	await expect(page.locator('[data-window-control] [data-sliding-groove]')).toBeInViewport();
 	await expect(page.locator('[data-console-window-line]')).toHaveText('7 days (UTC)');
 	await dates.scrollIntoViewIfNeeded();
 	await dates.focus();
@@ -619,7 +619,7 @@ test('actual prerendered Hardware contains words and reserved frames, never ledg
 		await expect(page.locator('[data-console-panel-id]')).toHaveCount(PANELS.length);
 		await expect(page.locator('[data-console-panel-id] > header').getByRole('heading', { level: 3 })).toHaveCount(PANELS.length);
 		await expect(page.locator('[data-panel-query][data-machine-panel-state="loading"]')).toHaveCount(PANELS.length);
-		await expect(page.locator('[data-panel-query] svg')).toHaveCount(PANELS.length);
+		await expect(page.locator('[data-panel-query] [data-reserved-frame]')).toHaveCount(PANELS.length);
 		await expect(page.locator('[data-panel-query] svg rect:not([data-reserved-ground]), [data-panel-query] svg path')).toHaveCount(0);
 		await expect(page.locator('[data-console-standing]')).toHaveText('Loading chart data.');
 		const dates = page.locator('.console-route-content + [data-console-data-dates]');

@@ -311,6 +311,14 @@ column - four series or one - and the rules are not negotiable per chart:
  at build time, the prerendered document carries that column's numbers in words.
  Browser-query panels use the same resting-column rule when records arrive.
  The panel keeps the strip's room as it fills.
+- **Zero vertical jump on hover, step, or pin (`SteadySlot`).** Reserve
+  selection and pin metadata in a dedicated fixed-height single-line row
+  (`.steady-slot` / `data-steady-slot`) outside wrapping readout prose so
+  mounting or clearing `PinChip` never adds a line, and attach
+  `lockReadoutHeight` (`frontend/src/lib/charts/lock-readout-height.ts`) to the
+  readout strip below it so each container width retains its high-water block
+  size across readings (resetting cleanly on viewport resize). `HeadlineMetric`,
+  `ChartReadout`, `RunSeries`, and `CorpusRunsPanel` follow this pattern.
 - **A strip of one column names no resting column and no keys.** At the 1-day
  window, and wherever one column is all a chart drew, the heading is the column
  alone, `15 Jun 2030` and never `15 Jun 2030, the newest day`, and the hint line

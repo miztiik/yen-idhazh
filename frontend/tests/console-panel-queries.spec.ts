@@ -111,6 +111,42 @@ test('corpus chart derivation partitions intake yield, collapses wide windows to
 		requestedGrain: 'run', plotWidth: 700, minBarSlotPx: 5
 	}).autoCollapsed).toBe(true);
 
+	// Narrow 390px mobile plot (~270px) stays interactive for 14D with 4 runs/day,
+	// auto-collapsing at >=30D or when crowding drops below the 2px per-bar floor.
+	const mobile14 = Array.from({ length: 14 }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`);
+	const fourRunsOnDay = [1, 2, 3, 4].map((attempt) => ({
+		...base, date: '2026-12-06', run_id: `2026-12-06-${attempt}`, attempt,
+		observed_at_utc: `2026-12-06T0${attempt}:00:00Z`
+	}));
+	const mobileView14 = deriveCorpusView({
+		runs: parseCorpusRuns(fourRunsOnDay).runs, calendar: mobile14, unavailableDays: [],
+		requestedGrain: 'run', plotWidth: 270, minBarSlotPx: 5
+	});
+	expect(mobileView14.autoCollapsed).toBe(false);
+	expect(mobileView14.effectiveGrain).toBe('run');
+
+	const eightRunsOnDay = Array.from({ length: 8 }, (_, i) => ({
+		...base, date: '2026-12-08', run_id: `2026-12-08-${i + 1}`, attempt: i + 1,
+		observed_at_utc: `2026-12-08T${String(i).padStart(2, '0')}:00:00Z`
+	}));
+	const mobileView14Busy = deriveCorpusView({
+		runs: parseCorpusRuns(eightRunsOnDay).runs, calendar: mobile14, unavailableDays: [],
+		requestedGrain: 'run', plotWidth: 268, minBarSlotPx: 5
+	});
+	expect(mobileView14Busy.autoCollapsed).toBe(false);
+	expect(mobileView14Busy.effectiveGrain).toBe('run');
+
+	const tenRunsOnDay = Array.from({ length: 10 }, (_, i) => ({
+		...base, date: '2026-12-06', run_id: `2026-12-06-${i + 1}`, attempt: i + 1,
+		observed_at_utc: `2026-12-06T${String(i).padStart(2, '0')}:00:00Z`
+	}));
+	const mobileCrowded = deriveCorpusView({
+		runs: parseCorpusRuns(tenRunsOnDay).runs, calendar: mobile14, unavailableDays: [],
+		requestedGrain: 'run', plotWidth: 270, minBarSlotPx: 5
+	});
+	expect(mobileCrowded.autoCollapsed).toBe(true);
+	expect(mobileCrowded.effectiveGrain).toBe('day');
+
 	const slots = parseDailyCronMinutes("  schedule:\n    - cron: '20 2 * * *'\n    - cron: '20 20 * * *'\n");
 	expect(slots).toEqual([140, 1220]);
 	expect(nextScheduledSlot(Date.parse('2026-12-07T19:00:00Z'), slots)).toBe('7 Dec 20:20 UTC');

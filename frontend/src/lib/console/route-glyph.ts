@@ -3,8 +3,8 @@ import type { ConsoleDestinationId } from './console-destinations';
 import type { IconId } from '../icons/generated';
 
 export const ROUTE_GLYPHS = {
-	pipelines: 'shape-flow',
-	operations: 'operations',
+	pipelines: 'workflow',
+	operations: 'activity',
 	model: 'summaries',
 	machine: 'console',
 	judgement: 'judgement',

@@ -201,12 +201,21 @@ body {
 	font-weight: var(--console-control-weight);
 	letter-spacing: var(--console-control-tracking);
 }
-[data-surface='operator'] :is(button, select):not([data-run-square], [data-console-top], [data-theme-toggle], [data-route-tab], [data-console-rail-toggle]) {
+[data-surface='operator'] :is(button, select):not([data-run-square], [data-console-top], [data-theme-toggle], [data-route-tab], [data-console-rail-toggle], [data-pin-chip], [data-sliding-option]) {
 	border-radius: var(--console-control-radius);
 }
-[data-surface='operator'] button:hover:not(:disabled, [data-console-top], [data-chart-method], [data-theme-toggle], [data-route-tab], [data-console-rail-toggle]) {
+[data-surface='operator'] button:hover:not(:disabled, [data-console-top], [data-chart-method], [data-theme-toggle], [data-route-tab], [data-console-rail-toggle], [data-pin-chip], [data-sliding-option]) {
 	color: var(--color-accent-strong);
 	border-color: var(--color-accent);
+}
+[data-surface='operator'] .steady-slot {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	block-size: 1.5rem;
+	min-inline-size: 0;
+	white-space: nowrap;
+	overflow: hidden;
 }
 [data-surface='operator'] :is(button, input, select):focus-visible {
 	outline-color: var(--color-focus);
@@ -542,8 +551,8 @@ html:has([data-surface='operator']) { scroll-padding-block-start: calc(var(--con
 	animation: shimmer var(--dur-shimmer) linear infinite;
 }
 
-[data-shimmer='on'] .loading,
-[data-shimmer='on'].loading {
+[data-shimmer='on'] .loading:not([data-reserved]),
+[data-shimmer='on'].loading:not([data-reserved]) {
 	background-image: linear-gradient(
 		90deg,
 		transparent 0%,
@@ -555,9 +564,15 @@ html:has([data-surface='operator']) { scroll-padding-block-start: calc(var(--con
 	background-position: var(--console-shimmer-position) 0;
 }
 
+/* Horizon Beam: every reserved panel shares one GPU-composited top-edge sweep. */
+[data-shimmer='on'] [data-horizon-beam] {
+	opacity: 1;
+	transform: translateX(var(--console-shimmer-position));
+}
+
 @keyframes shimmer {
 	from { --console-shimmer-position: -100%; }
-	to { --console-shimmer-position: 100%; }
+	to { --console-shimmer-position: 265%; }
 }
 
 @keyframes toastIn {
@@ -609,6 +624,13 @@ html:has([data-surface='operator']) { scroll-padding-block-start: calc(var(--con
 	[data-shimmer='on'] .loading,
 	[data-shimmer='on'].loading {
 		background-image: none !important;
+		animation: none !important;
+	}
+
+	[data-shimmer='on'] [data-horizon-beam] {
+		inline-size: 100% !important;
+		opacity: 0.55 !important;
+		transform: none !important;
 		animation: none !important;
 	}
 }

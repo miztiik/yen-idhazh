@@ -1,6 +1,6 @@
 # What sits above every console route
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-09
 
 How the console keeps navigation, the selected window, theme control, and dated
 evidence in reach without putting a screen of repeated status ahead of the first
@@ -16,16 +16,18 @@ the page scrolls (`data-scrolled="true"`) so content never bleeds behind the
 bar. Reading routes (`/`, `/[date]/`, `/archive/`) keep their existing
 `SiteHeader` untouched.
 
-- **Leading identity:** The homepage `--font-wordmark` (`Yen Idhazh`, linking to
-  `/`), a subtle `/` separator, the route's glyph (`size={20}`) beside
-  `<h1 id="console-route-title">`, and - on tabbed routes such as Operations -
-  `/ <Tab label>` (hidden below `640px`, where the tab strip sits directly
-  beneath the bar).
+- **Leading identity:** Text-only hierarchy carrying the homepage `--font-wordmark`
+  (`Yen Idhazh`, linking to `/`), a subtle `/` separator, `<h1 id="console-route-title">`
+  (no route icon inside the sticky bar; route glyphs live in the left rail),
+  and - on tabbed routes such as Operations - `/ <Tab label>` (hidden below
+  `640px`, where the tab strip sits directly beneath the bar).
 - **Trailing controls:** Compact `N days (UTC)` indicator (hidden below
-  `640px`), `WindowControl` (segmented radio pills on desktop and tablet, a
-  labelled native `<select>` below `640px`, omitted on Data explorer), and a
-  compact circular Sun/Moon `ThemeToggle` button. The console footer keeps only
-  `Back to digest` and `Source code`; theme switching no longer requires
+  `640px`), `WindowControl` (a recessed Span-Depth sliding capsule groove with
+  a single GPU-composited matte white thumb across `1D`..`90D`, wrapping cleanly
+  into a full-width second row inside the sticky bar below `640px` with zero
+  `<select>` fallback and zero horizontal overflow, omitted on Data explorer),
+  and a compact circular Sun/Moon `ThemeToggle` button. The console footer keeps
+  only `Back to digest` and `Source code`; theme switching no longer requires
   scrolling to the footer.
 
 The sticky bar's measured height sets `--console-toolbar-height` and supplies
@@ -75,10 +77,16 @@ tabs, and `RouteStatus` through `ConsoleRouteFrame.svelte`.
 
 - **Horizontal underline tabs (`RouteTabs.svelte`):** Heavy multi-workflow
   routes such as Operations divide sibling views into an accessible
-  `role="tablist"` horizontal underline strip driven by `?tab=<id>` query
-  parameters (zero new static routes; direct links and Back/Forward work on
-  GitHub Pages). Only the active tab's panel(s) mount and query, and the strip
-  scrolls horizontally on narrow phones with zero page overflow.
+  `role="tablist"` horizontal underline strip of full-path links with `15px`
+  tab icons (`/console/operations/<tab>/`, backed by static client-entry HTML
+  files on GitHub Pages so direct navigation and reloads return HTTP `200`,
+  with a graceful redirect for legacy `?tab=<id>` bookmarks). Only the active
+  tab's panel(s) mount and query, and the strip scrolls horizontally on narrow
+  phones with zero page overflow.
+- **Flush top alignment:** Empty `RouteStatus` paragraphs collapse (`0px`
+  height and margin) and `.panel-group:first-of-type` removes its top margin at
+  all viewport widths, so Pipelines and Operations align flush with the top of
+  the left navigation rail with zero dead vertical gap.
 - **Unified `Panel.svelte`:** One state-aware `Panel.svelte` owns ready,
   loading, quiet, missing, unreachable, and refused states, reserved dimensions,
   retry controls, coverage notes, and metadata attributes. The former
@@ -193,11 +201,11 @@ window controls reachable without scrolling to the footer. Making the desktop
 rail collapsible to an icon-only strip reclaims chart width on dense multi-panel
 views without hiding destinations, while keeping mobile navigation on a native
 `<details>` disclosure avoids custom drawer scripts. Click-locked scroll-spy
-keeps on-page section tracking truthful on short viewports. Horizontal `?tab=`
-views split independent workflows like Operations into focused workspaces so
-unselected panels never mount or fetch. Unifying `Panel.svelte` and
-`ConsoleRouteFrame.svelte` removes parallel wrapper frames while giving both
-light and dark themes clear surface elevation.
+keeps on-page section tracking truthful on short viewports. Full-path horizontal
+tab views split independent workflows like Operations into focused workspaces
+with clean URLs so unselected panels never mount or fetch. Unifying
+`Panel.svelte` and `ConsoleRouteFrame.svelte` removes parallel wrapper frames
+while giving both light and dark themes clear surface elevation.
 
 Neutral surfaces separate grouping from status; typography, shared hover
 tooltips and non-hover readings carry the comparison. The operator-only generated style

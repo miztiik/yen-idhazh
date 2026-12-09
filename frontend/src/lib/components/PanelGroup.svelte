@@ -114,6 +114,9 @@
 		position: relative;
 		margin-top: var(--console-group-gap);
 	}
+	.panel-group:first-of-type {
+		margin-block-start: 0;
+	}
 	.panel-grid { display: grid; gap: var(--console-panel-gap); min-inline-size: 0; }
 	.panel-grid > :global(*) { min-inline-size: 0; }
 	.panel-grid :global(.panel-block) { margin-top: 0; }
@@ -164,7 +167,6 @@
 		color: var(--color-text);
 	}
 	@media (max-width: 1023px) {
-		.panel-group:first-of-type { margin-block-start: var(--console-control-gap); }
 		.group-title { margin-block-end: var(--console-control-padding-block); padding-block-end: var(--console-control-padding-block); }
 	}
 </style>

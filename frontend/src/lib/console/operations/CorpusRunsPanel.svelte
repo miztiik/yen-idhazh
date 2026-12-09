@@ -1,10 +1,12 @@
 <script lang="ts">
 	/** Show harvest cadence, verified storage, monthly replacement, and intake yield on one UTC timeline. */
 	import { chartWidth, observeWidth } from '$lib/charts/frame';
+	import { lockReadoutHeight } from '$lib/charts/lock-readout-height';
 	import { daysInWindow, type TimeWindow } from '$lib/charts/viewport';
 	import ChartMethod from '$lib/components/ChartMethod.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import PinChip from '$lib/components/PinChip.svelte';
+	import Reserved from '$lib/components/Reserved.svelte';
 	import { evidenceOf, rowsOf, stateOf, unavailableDaysOf } from '$lib/console/voices/record';
 	import type { RunDayGrain } from '$lib/console/project-run-day-series';
 	import { createDaySelection, type SelectionStep } from '$lib/console/sync-day-selection.svelte';
@@ -191,8 +193,17 @@
 	{#snippet actions()}
 		<div class="grain-controls">
 			{#if view.autoCollapsed}<span class="grain-note">Daily totals for this window</span>{/if}
-			<div class="segmented" role="radiogroup" aria-label="Corpus chart grain">
-				<label>
+			<div
+				class="segmented"
+				class:disabled={view.autoCollapsed}
+				role="radiogroup"
+				aria-label="Corpus chart grain"
+				data-sliding-groove
+				style:--count={2}
+				style:--active-idx={view.effectiveGrain === 'run' ? 0 : 1}
+			>
+				<span class="sliding-thumb" data-sliding-thumb aria-hidden="true"></span>
+				<label data-sliding-option data-selected={view.effectiveGrain === 'run'}>
 					<input
 						type="radio"
 						name="corpus-grain"
@@ -201,9 +212,9 @@
 						disabled={view.autoCollapsed}
 						onchange={() => { requestedGrain = 'run'; handleClear(); }}
 					/>
-					By run
+					<span>By run</span>
 				</label>
-				<label>
+				<label data-sliding-option data-selected={view.effectiveGrain === 'day'}>
 					<input
 						type="radio"
 						name="corpus-grain"
@@ -212,7 +223,7 @@
 						disabled={view.autoCollapsed}
 						onchange={() => { requestedGrain = 'day'; handleClear(); }}
 					/>
-					By day
+					<span>By day</span>
 				</label>
 			</div>
 		</div>
@@ -228,8 +239,18 @@
 		data-model-rule-none="These are stored article counts and harvest outcomes, not model setting changes."
 		use:observeWidth={(next) => (wideWidth = next)}
 	>
-		{#if panelState === 'loading'}<p role="status" class="note">Loading corpus harvest receipts.</p>{/if}
-
+		{#if panelState === 'loading' && parsed.runs.length === 0}
+			<Reserved
+				panelState="loading"
+				height={knobs.chart_height}
+				width={knobs.chart_width}
+				name="corpus-harvester"
+				label="Corpus harvester"
+				record
+			>
+				<span></span>
+			</Reserved>
+		{:else}
 		{#if incomplete && parsed.runs.length > 0}
 			<p class="warning-banner">Evidence incomplete. Showing dated last confirmed readings, not current totals.</p>
 		{:else if panelState === 'missing'}
@@ -289,26 +310,34 @@
 			{/if}
 
 			<div class="strip">
-				<p class="readout" data-corpus-cadence-readout>
-					{#if activeSelection === null}
-						<span>No run selected</span>
-					{:else if activeSelection.item === null}
-						{#if isPinned}<PinChip label={dayMonth(activeSelection.day)} onClear={handleClear} />{/if}
-						<strong>{longDate(activeSelection.day)} UTC</strong>
-						<span>{view.unavailable.has(activeSelection.day) ? 'Evidence unavailable' : 'No harvest runs recorded'}</span>
-					{:else}
-						{@const item = activeSelection.item}
-						{#if isPinned}<PinChip label={dayMonth(activeSelection.day)} onClear={handleClear} />{/if}
-						<strong>{corpusItemHeading(item)}</strong>
-						<span>{outcome(item.status)}</span>
-						{#if item.kind === 'run'}
-							<span>- attempt {item.attempt}, {item.trigger}</span>
+				<div class="steady-readout" data-corpus-cadence-readout>
+					<div class="steady-slot" data-steady-slot>
+						{#if isPinned && activeSelection}<PinChip label={dayMonth(activeSelection.day)} onClear={handleClear} />{/if}
+						{#if activeSelection === null}
+							<span class="steady-heading">No run selected</span>
+						{:else if activeSelection.item === null}
+							<strong class="steady-heading">{longDate(activeSelection.day)} UTC</strong>
+						{:else}
+							<strong class="steady-heading">{corpusItemHeading(activeSelection.item)}</strong>
 						{/if}
-						{#if item.faultReason}
-							<span>- {fault(item.faultReason)}</span>
+					</div>
+					<p class="readout" use:lockReadoutHeight>
+						{#if activeSelection === null}
+							<span>&nbsp;</span>
+						{:else if activeSelection.item === null}
+							<span>{view.unavailable.has(activeSelection.day) ? 'Evidence unavailable' : 'No harvest runs recorded'}</span>
+						{:else}
+							{@const item = activeSelection.item}
+							<span>{outcome(item.status)}</span>
+							{#if item.kind === 'run'}
+								<span>- attempt {item.attempt}, {item.trigger}</span>
+							{/if}
+							{#if item.faultReason}
+								<span>- {fault(item.faultReason)}</span>
+							{/if}
 						{/if}
-					{/if}
-				</p>
+					</p>
+				</div>
 				<ul class="key" aria-label="Run outcome key">
 					<li><OutcomeSwatch paint={corpusBucketStyle.updated} /> Updated</li>
 					<li><OutcomeSwatch paint={corpusBucketStyle.unchanged} /> No change / capped</li>
@@ -372,22 +401,29 @@
 					{/if}
 
 					<div class="strip">
-						<p class="readout" data-corpus-stored-readout>
-							{#if activeSelection?.item}
-								{@const item = activeSelection.item}
-								{#if isPinned}<PinChip label={dayMonth(activeSelection.day)} onClear={handleClear} />{/if}
-								<strong>{corpusItemHeading(item)}</strong>
-								{#if item.rowsAfter !== null && item.capacityRows !== null}
-									<span>{formatInt(item.rowsAfter)} / {formatInt(item.capacityRows)} ({formatPct((item.rowsAfter / item.capacityRows) * 100)}%)</span>
-									<span>- {item.newRows === null ? 'Articles admitted Unknown' : `+${formatInt(item.newRows)} admitted`}</span>
-								{:else}
-									<span>Storage count not verified - Articles admitted Unknown</span>
+						<div class="steady-readout" data-corpus-stored-readout>
+							<div class="steady-slot" data-steady-slot>
+								{#if isPinned && activeSelection}<PinChip label={dayMonth(activeSelection.day)} onClear={handleClear} />{/if}
+								{#if activeSelection?.item}
+									<strong class="steady-heading">{corpusItemHeading(activeSelection.item)}</strong>
+								{:else if activeSelection}
+									<strong class="steady-heading">{longDate(activeSelection.day)} UTC</strong>
 								{/if}
-							{:else if activeSelection}
-								<strong>{longDate(activeSelection.day)} UTC</strong>
-								<span>{view.unavailable.has(activeSelection.day) ? 'Evidence unavailable' : 'No harvest runs recorded'}</span>
-							{/if}
-						</p>
+							</div>
+							<p class="readout" use:lockReadoutHeight>
+								{#if activeSelection?.item}
+									{@const item = activeSelection.item}
+									{#if item.rowsAfter !== null && item.capacityRows !== null}
+										<span>{formatInt(item.rowsAfter)} / {formatInt(item.capacityRows)} ({formatPct((item.rowsAfter / item.capacityRows) * 100)}%)</span>
+										<span>- {item.newRows === null ? 'Articles admitted Unknown' : `+${formatInt(item.newRows)} admitted`}</span>
+									{:else}
+										<span>Storage count not verified - Articles admitted Unknown</span>
+									{/if}
+								{:else if activeSelection}
+									<span>{view.unavailable.has(activeSelection.day) ? 'Evidence unavailable' : 'No harvest runs recorded'}</span>
+								{/if}
+							</p>
+						</div>
 						<ul class="key" aria-label="Articles stored key">
 							<li><i class="sw" style:background="var(--chart-measure)" aria-hidden="true"></i> Held</li>
 							<li><i class="sw" style:background="var(--chart-published)" aria-hidden="true"></i> Newly admitted</li>
@@ -456,22 +492,29 @@
 					{/if}
 
 					<div class="strip">
-						<p class="readout" data-corpus-replaced-readout>
-							{#if activeSelection?.item}
-								{@const item = activeSelection.item}
-								{#if isPinned}<PinChip label={dayMonth(activeSelection.day)} onClear={handleClear} />{/if}
-								<strong>{corpusItemHeading(item)}</strong>
-								{#if item.monthReplacedAfter !== null && item.monthTargetRows !== null}
-									<span>Older articles replaced {item.evictedRows === null ? 'Unknown' : formatInt(item.evictedRows)}</span>
-									<span>- Month cumulative: {formatInt(item.monthReplacedAfter)} / {formatInt(item.monthTargetRows)}</span>
-								{:else}
-									<span>Replacement count not verified on this attempt</span>
+						<div class="steady-readout" data-corpus-replaced-readout>
+							<div class="steady-slot" data-steady-slot>
+								{#if isPinned && activeSelection}<PinChip label={dayMonth(activeSelection.day)} onClear={handleClear} />{/if}
+								{#if activeSelection?.item}
+									<strong class="steady-heading">{corpusItemHeading(activeSelection.item)}</strong>
+								{:else if activeSelection}
+									<strong class="steady-heading">{longDate(activeSelection.day)} UTC</strong>
 								{/if}
-							{:else if activeSelection}
-								<strong>{longDate(activeSelection.day)} UTC</strong>
-								<span>{view.unavailable.has(activeSelection.day) ? 'Evidence unavailable' : 'No harvest runs recorded'}</span>
-							{/if}
-						</p>
+							</div>
+							<p class="readout" use:lockReadoutHeight>
+								{#if activeSelection?.item}
+									{@const item = activeSelection.item}
+									{#if item.monthReplacedAfter !== null && item.monthTargetRows !== null}
+										<span>Older articles replaced {item.evictedRows === null ? 'Unknown' : formatInt(item.evictedRows)}</span>
+										<span>- Month cumulative: {formatInt(item.monthReplacedAfter)} / {formatInt(item.monthTargetRows)}</span>
+									{:else}
+										<span>Replacement count not verified on this attempt</span>
+									{/if}
+								{:else if activeSelection}
+									<span>{view.unavailable.has(activeSelection.day) ? 'Evidence unavailable' : 'No harvest runs recorded'}</span>
+								{/if}
+							</p>
+						</div>
 					</div>
 				</article>
 			</div>
@@ -509,31 +552,38 @@
 			{/if}
 
 			<div class="strip">
-				<p class="readout" data-corpus-yield-readout>
-					{#if activeSelection?.item}
-						{@const item = activeSelection.item}
-						{#if isPinned}<PinChip label={dayMonth(activeSelection.day)} onClear={handleClear} />{/if}
-						<strong>{corpusItemHeading(item)}</strong>
-						{#if item.parts}
-							{@const p = item.parts}
-							<span><strong>{formatInt(p.obs)}</strong> assessed:</span>
-							<span>Admitted {formatInt(p.admitted)} ({formatPct((p.admitted / p.obs) * 100)}%)</span>
-							<span>/ Held {formatInt(p.held)} ({formatPct((p.held / p.obs) * 100)}%)</span>
-							<span>/ Fetch {formatInt(p.fetch)} ({formatPct((p.fetch / p.obs) * 100)}%)</span>
-							<span>/ Extract {formatInt(p.extract)} ({formatPct((p.extract / p.obs) * 100)}%)</span>
-							<span>/ Quality {formatInt(p.quality)} ({formatPct((p.quality / p.obs) * 100)}%)</span>
-							{#if p.invalid > 0}<span>/ Invalid {formatInt(p.invalid)} ({formatPct((p.invalid / p.obs) * 100)}%)</span>{/if}
-							{#if item.truncatedCandidates !== null && item.truncatedCandidates > 0}
-								<span>/ Truncated {formatInt(item.truncatedCandidates)}</span>
-							{/if}
-						{:else}
-							<span>Input not read ({item.faultReason ? fault(item.faultReason) : outcome(item.status)})</span>
+				<div class="steady-readout" data-corpus-yield-readout>
+					<div class="steady-slot" data-steady-slot>
+						{#if isPinned && activeSelection}<PinChip label={dayMonth(activeSelection.day)} onClear={handleClear} />{/if}
+						{#if activeSelection?.item}
+							<strong class="steady-heading">{corpusItemHeading(activeSelection.item)}</strong>
+						{:else if activeSelection}
+							<strong class="steady-heading">{longDate(activeSelection.day)} UTC</strong>
 						{/if}
-					{:else if activeSelection}
-						<strong>{longDate(activeSelection.day)} UTC</strong>
-						<span>{view.unavailable.has(activeSelection.day) ? 'Evidence unavailable' : 'No harvest runs recorded'}</span>
-					{/if}
-				</p>
+					</div>
+					<p class="readout" use:lockReadoutHeight>
+						{#if activeSelection?.item}
+							{@const item = activeSelection.item}
+							{#if item.parts}
+								{@const p = item.parts}
+								<span><strong>{formatInt(p.obs)}</strong> assessed:</span>
+								<span>Admitted {formatInt(p.admitted)} ({formatPct((p.admitted / p.obs) * 100)}%)</span>
+								<span>/ Held {formatInt(p.held)} ({formatPct((p.held / p.obs) * 100)}%)</span>
+								<span>/ Fetch {formatInt(p.fetch)} ({formatPct((p.fetch / p.obs) * 100)}%)</span>
+								<span>/ Extract {formatInt(p.extract)} ({formatPct((p.extract / p.obs) * 100)}%)</span>
+								<span>/ Quality {formatInt(p.quality)} ({formatPct((p.quality / p.obs) * 100)}%)</span>
+								{#if p.invalid > 0}<span>/ Invalid {formatInt(p.invalid)} ({formatPct((p.invalid / p.obs) * 100)}%)</span>{/if}
+								{#if item.truncatedCandidates !== null && item.truncatedCandidates > 0}
+									<span>/ Truncated {formatInt(item.truncatedCandidates)}</span>
+								{/if}
+							{:else}
+								<span>Input not read ({item.faultReason ? fault(item.faultReason) : outcome(item.status)})</span>
+							{/if}
+						{:else if activeSelection}
+							<span>{view.unavailable.has(activeSelection.day) ? 'Evidence unavailable' : 'No harvest runs recorded'}</span>
+						{/if}
+					</p>
+				</div>
 				<ul class="key" aria-label="Intake yield key">
 					{#each CORPUS_YIELD_SERIES.filter((s) => !s.optional || view.hasInvalid) as series (series.key)}
 						<li><i class="sw" style:background={`var(${series.token})`} aria-hidden="true"></i> {series.label}</li>
@@ -547,6 +597,7 @@
 
 		{#if parsed.ignored}<p class="note">Some corpus receipts could not be read.</p>{/if}
 		{#each notes as note (note)}<p class="note">{note}</p>{/each}
+		{/if}
 	</div>
 </Panel>
 
@@ -556,27 +607,64 @@
 	.grain-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 	.grain-note { color: var(--color-text-tertiary); font-size: var(--console-small-size); }
 	.segmented {
-		display: inline-flex;
-		border: 1px solid var(--color-rule-strong);
-		border-radius: var(--console-control-radius);
-		background: var(--color-surface);
-		overflow: hidden;
+		--pad: 3px;
+		position: relative;
+		display: inline-grid;
+		grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+		align-items: stretch;
+		padding: var(--pad);
+		border-radius: var(--radius-full);
+		background: var(--console-groove-bg, linear-gradient(90deg, #171a1f 0%, #1c2433 50%, #24334d 100%));
+		box-shadow: var(--console-groove-shadow, inset 0 2px 5px rgba(0, 0, 0, 0.78), inset 0 1px 2px rgba(0, 0, 0, 0.65));
+		border: 1px solid color-mix(in srgb, var(--color-rule-strong) 45%, transparent);
+	}
+	:global([data-theme='light']) .segmented {
+		background: var(--console-groove-bg, linear-gradient(90deg, #e5eaf3 0%, #d4dff0 50%, #becfe8 100%));
+		box-shadow: var(--console-groove-shadow, inset 0 2px 5px rgba(37, 37, 31, 0.22), inset 0 1px 2px rgba(37, 37, 31, 0.14));
+	}
+	.segmented.disabled { opacity: 0.65; }
+	.segmented .sliding-thumb {
+		position: absolute;
+		inset-block: var(--pad);
+		inset-inline-start: var(--pad);
+		width: calc((100% - 2 * var(--pad)) / var(--count));
+		border-radius: var(--radius-full);
+		background: var(--console-knob-bg, linear-gradient(180deg, #f3f1ec 0%, #dedbd3 100%));
+		box-shadow: var(--console-knob-shadow, 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 1px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.75));
+		transform: translateX(calc(var(--active-idx) * 100%));
+		transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+		pointer-events: none;
+		z-index: 0;
 	}
 	.segmented label {
 		position: relative;
+		z-index: 1;
 		display: inline-flex;
 		align-items: center;
-		padding: var(--console-control-padding-block) var(--console-control-padding-inline);
+		justify-content: center;
+		min-block-size: 1.85rem;
+		padding: 0.22rem 0.72rem;
+		border-radius: var(--radius-full);
 		font-size: var(--console-small-size);
-		font-weight: var(--console-control-weight);
-		color: var(--color-text-secondary);
+		font-weight: 500;
+		color: var(--console-groove-ink, #d0d8e6);
+		white-space: nowrap;
 		cursor: pointer;
+		user-select: none;
+		transition: color 180ms var(--ease-standard, ease);
 	}
-	.segmented label + label { border-inline-start: 1px solid var(--color-rule); }
-	.segmented label:has(input:checked) { background: var(--color-text); color: var(--color-surface); }
-	.segmented label:has(input:disabled) { opacity: 0.55; cursor: default; }
-	.segmented label:has(input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+	:global([data-theme='light']) .segmented label { color: var(--console-groove-ink, #2a3342); }
+	.segmented label[data-selected='true'] { color: var(--console-knob-ink, #181815); font-weight: 600; }
+	.segmented label:has(input:disabled) { cursor: default; }
+	.segmented label:has(input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 1px; }
 	.segmented input { position: absolute; opacity: 0; pointer-events: none; }
+	@media (max-width: 639px) {
+		.segmented label { min-block-size: 2.5rem; padding: 0.35rem 0.9rem; font-size: 0.8125rem; }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.segmented .sliding-thumb,
+		.segmented label { transition: none; }
+	}
 
 	.warning-banner {
 		padding: var(--space-2) var(--space-3);
@@ -655,8 +743,10 @@
 		color: var(--color-text-secondary);
 		font-size: var(--console-small-size);
 	}
-	.strip { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); font-variant-numeric: tabular-nums; }
-	.readout { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-inline-size: 0; }
+	.strip { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); font-variant-numeric: tabular-nums; }
+	.steady-readout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.15rem; min-inline-size: 0; }
+	.steady-heading { color: var(--color-text); font-weight: var(--console-panel-title-weight); overflow: hidden; text-overflow: ellipsis; }
+	.readout { display: flex; flex-wrap: wrap; align-items: baseline; align-content: flex-start; gap: 0.15rem var(--space-2); min-inline-size: 0; }
 	.readout strong { color: var(--color-text); font-weight: var(--console-panel-title-weight); }
 	.key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); padding: 0; list-style: none; }
 	.key li { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }

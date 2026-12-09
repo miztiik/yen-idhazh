@@ -132,7 +132,7 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	expect(packRequests).toBe(0);
 
 	await page.locator('[data-route-tab="council"]').click();
-	await expect(page).toHaveURL(/\?tab=council$/);
+	await expect(page).toHaveURL(/\/console\/operations\/council\/$/);
 	await expect(page.locator('[data-console-active-tab]')).toHaveText('Council');
 	const pending = page.locator('[data-gardener-pending]');
 	const councilReserved = page.locator('[data-reserved="council-activity"]');
@@ -171,7 +171,7 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	await expect(page.getByRole('region', { name: 'Work reported by Example Judge' })).toBeVisible();
 
 	await page.locator('[data-route-tab="gardener"]').click();
-	await expect(page).toHaveURL(/\?tab=gardener$/);
+	await expect(page).toHaveURL(/\/console\/operations\/gardener\/$/);
 	await expect(page.locator('[data-console-active-tab]')).toHaveText('Gardener');
 	await expect(pending).toContainText('monthly pack check');
 	await expect(reserved).toContainText('Loading chart data');
@@ -489,7 +489,9 @@ test('corpus receipts keep dated counts through a failed read and never relabel 
 		return route.fallback();
 	});
 	await page.clock.setFixedTime(`${DAY}T12:00:00Z`);
+	// Legacy ?tab=corpus bookmark redirects cleanly to full path.
 	await page.goto('/console/operations/?tab=corpus');
+	await expect(page).toHaveURL(/\/console\/operations\/corpus\/$/);
 	await expect(page.locator('[data-route-tab="corpus"]')).toHaveAttribute('aria-selected', 'true');
 	await expect(page.locator('[data-console-active-tab]')).toHaveText('Corpus');
 	const panel = page.locator('[data-console-panel-id="corpus-harvester"]');

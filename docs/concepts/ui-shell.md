@@ -1,6 +1,6 @@
 # UI Shell
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-09
 
 **Known noncompliance:** Existing prerendering does not meet [Telemetry Intent](telemetry-intent.md) and will be removed as existing pages migrate. All new designs, charts and visuals must render in the browser; none may be prerendered.
 
@@ -62,17 +62,18 @@ for panel titles and "the visual planner" for that actor.
   under Reading options at the end of the list. The reader's icon-only Back
   to top is available mid-scroll and docks with the list controls.
 - **Data loading:** validate fetched and cached payloads at the same boundary. A malformed payload must not leave a blank page. Publication checks still run before publishing; a successful static build is not proof that every day is valid.
-- **Page states:** shared loading, empty, missing and degraded behavior. Console routes compose their window slot, optional horizontal `?tab=` tabs (`RouteTabs.svelte`), and route status through `ConsoleRouteFrame.svelte`, and render ready and degraded panel states through one unified `Panel.svelte`.
+- **Page states:** shared loading, empty, missing and degraded behavior. Console routes compose their window slot, optional horizontal full-path tabs (`RouteTabs.svelte`), and route status through `ConsoleRouteFrame.svelte`, and render ready and degraded panel states through one unified `Panel.svelte`.
 - **Local logging:** the browser console records which payload failed and why. No remote log collector or reader tracking.
 - **Reader preferences:** read marks, theme choice, and the desktop console navigation rail's collapsed state use `localStorage`, never cookies. Bound reading history and tolerate unavailable or full storage.
 
 The operator layout keeps the window choice in memory across console routes.
 A new mount opens on the configured default. The
 [console shell](../architecture/publishing/what-sits-above-every-console-route.md)
-owns its unified opaque sticky top bar (homepage wordmark, route title, optional
-tab breadcrumb, window selector, and compact Sun/Moon theme switch), collapsible
-desktop glyph rail with click-safe scroll-spy, mobile `<details>` menu, and
-neutral circular back-to-top behavior.
+owns its unified opaque sticky top bar (homepage wordmark, text-only route
+title, optional tab breadcrumb, Span-Depth sliding window selector across both
+desktop and mobile, and compact Sun/Moon theme switch), collapsible desktop
+glyph rail with click-safe scroll-spy, mobile `<details>` menu, and neutral
+circular back-to-top behavior.
 
 A storage permission or quota refusal must not stop page hydration, the theme
 control, or the desktop rail toggle. Keep the current choice usable for this
@@ -88,7 +89,7 @@ Loaded content is the normal case. Design these five additional states:
 
 1. **Empty:** the payload exists but has no items. Say so.
 2. **Missing:** the host returns 404 or 410 for the requested day. Offer the archive.
-3. **Waiting:** the request is pending. A reading page names the wait after `ui.payload_slow_ms`, without a spinner, skeleton or progress bar. Console panels reserve their dimensions immediately and shimmer only after `console.shimmer_after_ms`.
+3. **Waiting:** the request is pending. A reading page names the wait after `ui.payload_slow_ms`, without a spinner, skeleton or progress bar. Console panels reserve their dimensions immediately with responsive CSS ghost silhouettes and activate the shared top-edge Horizon Beam sweep after `console.shimmer_after_ms`.
 4. **Unreachable:** another fetch failure occurred. Keep existing content, name the failed request, offer retry and list days available offline.
 5. **Degraded:** keep truncated or missing-visual items readable inline. Reader
    pages show no summary-quality warning or quality glyph; quality evaluation

@@ -139,6 +139,36 @@ async function consoleColors(style, mode, theme, choice) {
 		'judge-entropy-middle': 'var(--judge-unclear)',
 		'operation-written': colors.operation_written, 'operation-deferred': colors.operation_deferred,
 		'operation-failed': colors.operation_failed,
+		'headline-delta-good': colors.headline_delta_good,
+		'headline-delta-good-bg': mode === 'dark'
+			? (colors.headline_delta_good === '#38d954' ? 'rgba(34, 197, 68, 0.17)' : `color-mix(in srgb, ${colors.headline_delta_good} 17%, transparent)`)
+			: (colors.headline_delta_good === '#148329' ? 'rgba(26, 168, 52, 0.13)' : `color-mix(in srgb, ${colors.headline_delta_good} 13%, transparent)`),
+		'headline-delta-good-border': mode === 'dark'
+			? (colors.headline_delta_good === '#38d954' ? 'rgba(56, 217, 84, 0.42)' : `color-mix(in srgb, ${colors.headline_delta_good} 42%, transparent)`)
+			: (colors.headline_delta_good === '#148329' ? 'rgba(26, 168, 52, 0.38)' : `color-mix(in srgb, ${colors.headline_delta_good} 38%, transparent)`),
+		'headline-delta-bad': colors.headline_delta_bad,
+		'headline-delta-bad-bg': mode === 'dark'
+			? (colors.headline_delta_bad === '#ff5a52' ? 'rgba(239, 68, 60, 0.17)' : `color-mix(in srgb, ${colors.headline_delta_bad} 17%, transparent)`)
+			: (colors.headline_delta_bad === '#c81e1e' ? 'rgba(220, 38, 38, 0.11)' : `color-mix(in srgb, ${colors.headline_delta_bad} 11%, transparent)`),
+		'headline-delta-bad-border': mode === 'dark'
+			? (colors.headline_delta_bad === '#ff5a52' ? 'rgba(255, 90, 82, 0.42)' : `color-mix(in srgb, ${colors.headline_delta_bad} 42%, transparent)`)
+			: (colors.headline_delta_bad === '#c81e1e' ? 'rgba(220, 38, 38, 0.35)' : `color-mix(in srgb, ${colors.headline_delta_bad} 35%, transparent)`),
+		'console-groove-bg': mode === 'dark'
+			? 'linear-gradient(90deg, #171a1f 0%, #1c2433 50%, #24334d 100%)'
+			: 'linear-gradient(90deg, #e5eaf3 0%, #d4dff0 50%, #becfe8 100%)',
+		'console-groove-ink': mode === 'dark' ? '#d0d8e6' : '#2a3342',
+		'console-groove-shadow': !theme.elevation_enabled ? 'none'
+			: mode === 'dark'
+				? 'inset 0 2px 5px rgba(0, 0, 0, 0.78), inset 0 1px 2px rgba(0, 0, 0, 0.65)'
+				: 'inset 0 2px 5px rgba(37, 37, 31, 0.22), inset 0 1px 2px rgba(37, 37, 31, 0.14)',
+		'console-knob-bg': mode === 'dark'
+			? 'linear-gradient(180deg, #f3f1ec 0%, #dedbd3 100%)'
+			: 'linear-gradient(180deg, #ffffff 0%, #f3f1eb 100%)',
+		'console-knob-ink': '#181815',
+		'console-knob-shadow': !theme.elevation_enabled ? 'none'
+			: mode === 'dark'
+				? '0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 1px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.75)'
+				: '0 1px 3px rgba(37, 37, 31, 0.24), 0 1px 1px rgba(37, 37, 31, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.95)',
 		'chart-marker': colors.text_secondary, 'chart-readout-bg': colors.inset, 'chart-readout-text': colors.text,
 		'item-edge': colors.rule,
 		'shadow-sm': panelShadow(depth.panel, mode, theme.elevation_enabled),
