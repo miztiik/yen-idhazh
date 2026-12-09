@@ -9,7 +9,8 @@ import { verifySimilarityDrawDeal } from "./verify-similarity-draw-deal";
 import { similarityCsv, similarityPoolBytes, similaritySamplingBytes } from "./write-similarity-preparation-bytes";
 
 export function renderClusterDraw({ request, key, result, cell, trial, cosineWeight, versions, feedback }: {
-  request: ClusterDrawRequest; key: DrawAttempt; result: ClusterDrawResult; cell: CouncilCell; trial: boolean;
+  request: { articles: readonly { article: Pick<ClusterDrawRequest["articles"][number]["article"], "item_id" | "source_url"> }[] };
+  key: DrawAttempt; result: ClusterDrawResult; cell: CouncilCell; trial: boolean;
   cosineWeight: number; versions: string; feedback: DrawAttempt | undefined;
 }) {
   const addresses = new Map(request.articles.map(({ article }) => [article.item_id, shaText(article.source_url)]));

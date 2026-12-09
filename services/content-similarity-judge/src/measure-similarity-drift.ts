@@ -4,7 +4,7 @@ import { readDiagnostic, ScoreDriftBaseline } from "./declare-similarity-diagnos
 import { compareInvocations } from "./declare-similarity-history";
 import { compareText, ScorePoolHistogram, type ScorePool } from "./declare-similarity-preparation";
 import type { SimilarityThresholdRow } from "./declare-similarity-threshold-row";
-import { ratioToFloat } from "./exact-similarity-ratio";
+import { ratioToFloat } from "@idhazh/common-contracts/story-draw/ratio";
 import { accurateSum } from "./reduce-similarity-numbers";
 import type { ReviewDiagnosticKnobs } from "./read-similarity-preparation-settings";
 import { lookbackDays } from "./select-threshold-evidence";

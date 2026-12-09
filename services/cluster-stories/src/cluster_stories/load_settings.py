@@ -6,6 +6,8 @@ from pathlib import Path
 from cluster_stories.declare_contracts import Recipe, RecipeIdentity, Settings
 from cluster_stories.declare_encoder_client_contracts import EncoderIdentity
 
+CLUSTER_SETTINGS = "config/cluster-stories/settings.json"
+
 
 def load_settings(path: Path) -> Settings:
     return Settings.model_validate_json(path.read_bytes())

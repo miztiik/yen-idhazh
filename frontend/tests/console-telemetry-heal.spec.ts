@@ -43,6 +43,7 @@ test('a failed packed file load heals on a later widen', async ({ page }) => {
 	await expect.poll(() => asked).toBe(before + 1);
 	await settled(page);
 	expect(asked).toBe(before + 1);
+	await page.locator('#where-the-time-went').scrollIntoViewIfNeeded();
 	await expect(page.locator('[data-duration-cohort]')).toContainText('3 of 3 recorded item clocks');
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '90');
 });

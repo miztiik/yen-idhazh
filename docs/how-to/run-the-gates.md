@@ -874,9 +874,15 @@ bun run services/text-encoder/scripts/prepare-assets.ts
 bun run --cwd services/text-encoder test:owned
 ```
 
-The real cluster consumer check runs through the same owned encoder:
+Install the locked cluster service and Council runtime before comparing both
+implementations against the same owned encoder. The comparison includes the
+Council artifacts and the real Python client's assembly, publication and
+Recovery stages against a disposable local origin:
 
 ```bash
+bun install --frozen-lockfile --cwd services/cluster-stories
+bun run --cwd services/cluster-stories check
+bun run --cwd services/cluster-stories test
 uv sync --frozen --project services/cluster-stories
 bun run services/text-encoder/src/run-text-encoder-task.ts -- -- \
   uv run --frozen --project services/cluster-stories pytest \
@@ -888,6 +894,10 @@ bun run services/text-encoder/src/run-text-encoder-task.ts -- -- \
 With the [Council runtime](../../.github/actions/council-runtime/action.yml)
 installed, `bun run --cwd tools/council-caller test:owned` also takes a small
 native draw through preparation and replay of saved judge responses.
+`bun run --cwd services/content-similarity-judge test:owned` checks the real
+leased draw route, input refusal, foreign-listener rejection and verified
+cluster-before-encoder cleanup. Both use the same prepared native artifacts;
+ordinary similarity tests do not start a model.
 
 These are transport, native execution and receipt checks. They do not dispatch
 publication or compare model quality.

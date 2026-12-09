@@ -3,7 +3,9 @@
 	import { useTelemetryGeneration, useWindowChoice } from '$lib/console/window-slot';
 	import { buildRecordNotes, datedSourceNotes } from '$lib/console/source-notes';
 	import { consoleKnobs, routeConsole, routeKnobs } from '$lib/console/route-console';
-	import { routeReach, retryAsks, tallyAsks, type RouteReach } from '$lib/console/queries/window';
+	import { rangeFor, routeReach, retryAsks, tallyAsks, type PanelQuery, type Range, type RouteReach } from '$lib/console/queries/window';
+	import type { CoalescedAsk } from '$lib/console/coalesce-ledger-queries';
+	import { createCoalescedModelReader, modelSliceKey } from '$lib/console/model/slice';
 	import { retryReach } from '$lib/console/pipelines/record-window';
 	import type { LedgerReach, SliceResult } from '$lib/data/ledger';
 	import { partialCoverage } from '$lib/data/slice-shapes';
@@ -49,14 +51,27 @@
 	let topStoriesRevision = 0;
 	let nativeRevision = 0;
 	let ready = $state(false);
+	let visibleGroups = $state.raw<ReadonlySet<string>>(new Set([configured.panel_groups[0].id]));
 	let retry = $state(0);
 	let answers = $state<Record<string, SliceResult | LedgerReach | 'pending'>>({});
-	const ids = $derived(configured.panel_groups.flatMap((group) => group.panels));
-	const doorIds = $derived(ids.filter((id) => id in panelQueries));
-	const allAnswers = $derived(doorIds.map((id) => {
+	const groupingGroupId = configured.panel_groups.find((group) => group.panels.includes('merged-stories'))?.id ?? '';
+	const topStoriesGroupId = configured.panel_groups.find((group) => group.panels.includes('top-stories-coverage'))?.id ?? '';
+	const groupingVisible = $derived(visibleGroups.has(groupingGroupId));
+	const topStoriesVisible = $derived(visibleGroups.has(topStoriesGroupId));
+	const visibleDoorIds = $derived(
+		configured.panel_groups
+			.filter((group) => visibleGroups.has(group.id))
+			.flatMap((group) => group.panels)
+			.filter((id) => id in panelQueries)
+	);
+	const allAnswers = $derived(visibleDoorIds.map((id) => {
 		const answer = answers[id] ?? 'pending';
 		return isPartial(answer) ? { state: 'unreachable' as const } : answer;
 	}));
+	function revealGroup(id: string) {
+		if (visibleGroups.has(id)) return;
+		visibleGroups = new Set([...visibleGroups, id]);
+	}
 	const tally = $derived(tallyAsks(allAnswers));
 	const first = $derived(reach === null ? null : Object.values(reach.ledgers).flatMap((r) => r?.state === 'ok' ? [r.first] : []).sort()[0] ?? null);
 	const record = $derived({ asked: windowDays, first, through: reach?.through ?? null });
@@ -96,6 +111,56 @@
 		...buildRecordNotes('Article cards', data.cardReads.article, cardCoverage),
 		...buildRecordNotes('Score cards', data.cardReads.score, cardCoverage)
 	]);
+	const sliceReader = $derived.by(() => {
+		void retry;
+		const currentVisible = visibleDoorIds;
+		const currentReach = reach;
+		const currentItemCostReach = itemCostReach;
+		const currentSummaryInputRange = summaryInputRange;
+		const currentGroupingRange = groupingRange;
+		const currentTopStoriesRange = topStoriesRange;
+		const currentWindowDays = windowDays;
+		return createCoalescedModelReader(() => {
+			const planned: CoalescedAsk[] = [];
+			const add = (query: PanelQuery, range: Range) => {
+				planned.push({ id: modelSliceKey(query, range), query, range });
+			};
+			const settled = untrack(() => answers);
+			for (const id of currentVisible) {
+				const existing = settled[id];
+				if (existing !== undefined && existing !== 'pending') continue;
+				if (id === 'summary-input') {
+					if (currentSummaryInputRange === undefined || currentReach === null) continue;
+					for (const query of panelQueries[id]) {
+						const ledger = currentReach.ledgers[query.ledger];
+						if (ledger === undefined || ledger.state !== 'ok') continue;
+						if (ledger.first > currentSummaryInputRange.to || ledger.through < currentSummaryInputRange.from) continue;
+						add(query, {
+							...currentSummaryInputRange,
+							from: ledger.first > currentSummaryInputRange.from ? ledger.first : currentSummaryInputRange.from,
+							to: ledger.through < currentSummaryInputRange.to ? ledger.through : currentSummaryInputRange.to
+						});
+					}
+				} else if (id === 'merged-stories') {
+					if (currentGroupingRange !== undefined) {
+						for (const query of panelQueries[id]) add(query, currentGroupingRange);
+					}
+				} else if (isTopStoriesPanel(id)) {
+					if (currentTopStoriesRange !== undefined) {
+						for (const query of panelQueries[id]) add(query, currentTopStoriesRange);
+					}
+				} else {
+					const targetReach = id === 'item-cost' ? currentItemCostReach : currentReach;
+					if (targetReach === null) continue;
+					for (const query of panelQueries[id]) {
+						const selected = rangeFor(query, currentWindowDays, targetReach, knobs.window_presets);
+						if ('from' in selected) add(query, selected);
+					}
+				}
+			}
+			return planned;
+		});
+	});
 	onMount(() => {
 		ready = true;
 		return () => { itemCostRevision += 1; nativeRevision += 1; groupingRevision += 1; topStoriesRevision += 1; };
@@ -104,9 +169,19 @@
 		telemetryGeneration();
 		if (!ready) return;
 		reach = null;
+		groupingReach = null;
+		topStoriesReach = null;
 		void refresh();
-		void refreshGrouping();
-		void refreshTopStories();
+	});
+	$effect(() => {
+		telemetryGeneration();
+		if (!ready || !groupingVisible) return;
+		untrack(() => { void refreshGrouping(); });
+	});
+	$effect(() => {
+		telemetryGeneration();
+		if (!ready || !topStoriesVisible) return;
+		untrack(() => { void refreshTopStories(); });
 	});
 	$effect(() => {
 		const days = windowDays;
@@ -169,7 +244,7 @@
 		return (TOP_STORIES_PANELS as readonly string[]).includes(id);
 	}
 	function retryFailed() {
-		const failed = doorIds.filter((id) => {
+		const failed = visibleDoorIds.filter((id) => {
 			const answer = answers[id] ?? 'pending';
 			return isPartial(answer) || (answer !== 'pending' &&
 				(answer.state === 'unreachable' ||
@@ -206,8 +281,9 @@
 	</div>
 	<RecordNotes notes={data.recordNotes[String(windowDays)] ?? []} />
 	<p>In the model and quality charts, a dashed line marks a day the recorded model setup changed: its settings, prompt, chat template, runtime or weights. A dotted line in the faithfulness plot marks a day its scorer changed.</p>
-	{#each configured.panel_groups as group (group.id)}
-		<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
+	{#each configured.panel_groups as group, groupIndex (group.id)}
+		{@const groupActive = visibleGroups.has(group.id)}
+		<PanelGroup id={group.id} title={group.title} panels={group.panels.length} defer={groupIndex > 0} onVisible={() => revealGroup(group.id)}>
 			{#each group.panels as id (id)}
 				<Panel {id} title={titles[id]} verdict={id === 'model-cards'}
 					wide={id === 'merged-stories' || id === 'top-stories-coverage' || id === 'summary-input'}
@@ -225,7 +301,8 @@
 							rule={cardRule} chart={data.chart} {windowDays} />
 					{:else if id === 'summary-input'}
 						<Query queries={panelQueries[id]} {reach} common={nativeWindow}
-							requested={summaryInputRange} wholeWindow preset={windowDays} presets={knobs.window_presets}
+							requested={summaryInputRange} wholeWindow active={groupActive} readSlice={sliceReader}
+							preset={windowDays} presets={knobs.window_presets}
 							{retry} height={knobs.chart_height} width={knobs.chart_width} name={id}
 							onAnswer={(name, answer) => { answers[name] = answer; }}>
 							{#snippet evidence(_answer, range, allAnswers)}
@@ -235,7 +312,8 @@
 						</Query>
 					{:else if id === 'merged-stories'}
 						<Query queries={panelQueries[id]} reach={groupingReach} common={publishedWindow}
-							requested={groupingRange} preset={windowDays} presets={knobs.window_presets}
+							requested={groupingRange} active={groupActive} readSlice={sliceReader}
+							preset={windowDays} presets={knobs.window_presets}
 							retry={0} height={knobs.chart_height} width={knobs.chart_width} name={id}
 							onAnswer={(name, answer) => { answers[name] = answer; }}>
 							{#snippet evidence(answer, range)}
@@ -244,7 +322,8 @@
 						</Query>
 					{:else if id === 'top-stories-coverage'}
 						<Query queries={panelQueries[id]} reach={topStoriesReach} common={publishedWindow}
-							requested={topStoriesRange} preset={windowDays} presets={knobs.window_presets}
+							requested={topStoriesRange} active={groupActive} readSlice={sliceReader}
+							preset={windowDays} presets={knobs.window_presets}
 							retry={0} height={knobs.chart_height} width={knobs.chart_width} name={id}
 							onAnswer={(name, answer) => { answers[name] = answer; }}>
 							{#snippet evidence(answer, range)}
@@ -254,7 +333,8 @@
 						</Query>
 					{:else if id === 'top-stories-reasons'}
 						<Query queries={panelQueries[id]} reach={topStoriesReach} common={publishedWindow}
-							requested={topStoriesRange} preset={windowDays} presets={knobs.window_presets}
+							requested={topStoriesRange} active={groupActive} readSlice={sliceReader}
+							preset={windowDays} presets={knobs.window_presets}
 							retry={0} height={knobs.chart_height} width={knobs.chart_width} name={id}
 							onAnswer={(name, answer) => { answers[name] = answer; }}>
 							{#snippet evidence(answer, range, allAnswers)}
@@ -264,7 +344,8 @@
 						</Query>
 					{:else if id === 'top-stories-cuts'}
 						<Query queries={panelQueries[id]} reach={topStoriesReach} common={publishedWindow}
-							requested={topStoriesRange} preset={windowDays} presets={knobs.window_presets}
+							requested={topStoriesRange} active={groupActive} readSlice={sliceReader}
+							preset={windowDays} presets={knobs.window_presets}
 							retry={0} height={knobs.chart_height} width={knobs.chart_width} name={id}
 							onAnswer={(name, answer) => { answers[name] = answer; }}>
 							{#snippet evidence(answer, range)}
@@ -273,7 +354,9 @@
 						</Query>
 					{:else if id in panelQueries}
 						{#if id === 'faithfulness'}<a href={data.faithfulnessReference}>How each of these measures is scored</a>{/if}
-						<Query queries={panelQueries[id]} reach={id === 'item-cost' ? itemCostReach : reach} common={nativeWindow} preset={windowDays} presets={knobs.window_presets}
+						<Query queries={panelQueries[id]} reach={id === 'item-cost' ? itemCostReach : reach} common={nativeWindow}
+							active={groupActive} readSlice={sliceReader}
+							preset={windowDays} presets={knobs.window_presets}
 							retry={id === 'item-cost' ? 0 : retry} height={knobs.chart_height} width={knobs.chart_width} name={id}
 							onAnswer={(name, answer) => { answers[name] = answer; }}>
 							{#snippet children(rows, range)}

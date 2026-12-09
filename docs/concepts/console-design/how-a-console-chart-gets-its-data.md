@@ -1,6 +1,6 @@
 # How a console chart gets its data
 
-**Last Updated**: 2026-11-17
+**Last Updated**: 2026-12-08
 
 Seven rules about where a panel's bytes come from, and what a panel may never do to
 get them. **They are settled by what the formats do, not by a benchmark**, and none
@@ -102,7 +102,8 @@ browser memory across route navigation. Each complete query declaration holds
 at most one range per configured window preset, evicting the least recently used
 range. Concurrent identical asks share a promise; different columns or predicates
 cannot reuse an incompatible answer. Failed reads are not retained, and explicit
-retry clears the selected query's ranges. Reloading starts a fresh session.
+retry clears the selected query's ranges (including any coalesced scan that
+covered it). Reloading starts a fresh session.
 The query door
 still owns fetched files, index validation and the signed engine add-on.
 An unavailable reach names no invented day and starts no slice.
@@ -111,6 +112,26 @@ version. The public item and host shapes retain their existing stamps.
 Explicit Refresh starts a new opaque read session. The panel memo drops its
 answers on the next ask, even when the selected days have not changed; an older
 reply cannot discard or replace the new session's answer.
+
+When one route asks several panels for compatible slices of the same ledger
+(matching ledger name, effective UTC `[from, to]` bounds, and structured `where`
+predicates), `coalesceLedgerQueries` (`frontend/src/lib/console/coalesce-ledger-queries.ts`)
+combines their explicit `columns` lists into one deduplicated column-union scan
+and projects each panel's exact requested column subset in memory, preserving
+`state`, `first`, `through`, `lostDays`, `setAside` and `coverage`. This avoids
+scanning the same Parquet files repeatedly through the single-threaded browser
+engine while still never issuing `SELECT *` and never merging incompatible
+predicates or date spans.
+
+Multi-group Console routes also defer below-the-fold `PanelGroup` sections via
+`IntersectionObserver` (`rootMargin: '300px 0px'`), keeping group headings,
+anchors, and reserved panel frames in the document for SSR, hash navigation,
+and zero layout shift while deferring below-the-fold group-exclusive queries
+and heavy chart mounts until the group nears the viewport or is targeted by a
+hash anchor. Initial route reads scope to the active UTC window rather than the
+widest preset whenever correctness does not require a wider baseline, widening
+lazily only when the reader picks a longer window (or on tabbed routes, only
+for the active view).
 
 ### 6. A panel degrades; it never white-screens
 

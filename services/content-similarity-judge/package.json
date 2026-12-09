@@ -16,7 +16,8 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "bun test --timeout 30000 test"
+    "test": "bun test --timeout 30000 --path-ignore-patterns '**/owned-cluster-draw.test.ts' test",
+    "test:owned": "bun test --timeout 300000 test/owned-cluster-draw.test.ts"
   },
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",

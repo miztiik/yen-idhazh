@@ -15,9 +15,9 @@ import type { EncoderRecorder, TaskOutcome } from "./record-encoder-task";
 import { collectEncoderWork, superviseTextEncoder } from "./supervise-text-encoder";
 
 export async function runTextEncoderTask(
-  options: ReturnType<typeof readEncoderOptions>,
+  options: ReturnType<typeof readEncoderOptions> & { signal?: AbortSignal },
   execute?: (binding: EncoderBinding, directory: string, signal: AbortSignal) => Promise<number>,
-) {
+): Promise<number> {
   const config = await loadEncoderConfig(options);
   const { supervision } = await loadHonoSettings(config.root, ENCODER_GROUP);
   const runCommand = execute ?? (async (_binding, directory, signal) => {
@@ -74,6 +74,8 @@ export async function runTextEncoderTask(
   };
   const interrupt = () => stop(130);
   const terminate = () => stop(143);
+  options.signal?.addEventListener("abort", interrupt, { once: true });
+  if (options.signal?.aborted) interrupt();
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", terminate);
   const invoke = async (recorder?: EncoderRecorder) => {
@@ -126,6 +128,7 @@ export async function runTextEncoderTask(
   } finally {
     process.off("SIGINT", interrupt);
     process.off("SIGTERM", terminate);
+    options.signal?.removeEventListener("abort", interrupt);
   }
 }
 

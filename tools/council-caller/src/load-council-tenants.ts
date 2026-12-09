@@ -110,17 +110,17 @@ export async function loadCouncilTenants(input: {
       const plan = await readClusterDrawPlan(root, configRoot);
       const judge = await loadSimilarityPreparation(root, configRoot, readLedger, plan.pairBudget);
       judge.checkFit(roster.shards, roster.shardSeconds);
-      let bridge: ReturnType<typeof openClusterDraw> | undefined;
+      let cluster: ReturnType<typeof openClusterDraw> | undefined;
       hosts.push({
         ...judge, name, worker, width: roster.shards, paths,
         prepare: input => judge.prepare({
           ...input,
           connect: () => {
             if (!input.encoderReady) throw new Error("Council draw requires the prepared native encoder");
-            return (bridge ??= openClusterDraw(root, plan, input.signal)).connection();
+            return (cluster ??= openClusterDraw(root, plan, input.signal)).connection();
           },
         }),
-        closePreparation: async () => { await bridge?.close(); },
+        closePreparation: async () => { await cluster?.close(); },
         checkPlanningFit: (dates, minutes) => requireClusterPlanningFit(plan, dates, minutes),
       });
     }

@@ -1,16 +1,21 @@
 """Do real owned sockets serve membership and the canonical draw without publication?"""
 
 import json
+import socket
+import subprocess
 from dataclasses import replace
 from datetime import UTC, date, datetime
+from http.client import HTTPResponse
 from pathlib import Path
 from typing import get_args
 
+import httpx
 import psutil
 import pytest
 from fastapi.testclient import TestClient
 from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.story_cluster_identity import AcceptedActiveSlice, ResolveClusterIdsRequest
+from idhazh.rank import item_id
 from pydantic import BaseModel
 
 from cluster_stories.cluster_window import cluster_window
@@ -46,6 +51,7 @@ from cluster_stories.declare_encoder_client_contracts import (
 from cluster_stories.draw_story_pairs import draw_story_pairs
 from cluster_stories.load_settings import identify_recipe, load_recipe, load_settings
 from cluster_stories.own_services import own_cluster
+from cluster_stories.propose_cluster_state import propose_cluster_state
 from cluster_stories.read_encoder import (
     EncoderClient,
     EncoderOwnershipError,
@@ -82,8 +88,8 @@ def request() -> ClusterStoriesRequest:
         Article.model_validate_json(
             json.dumps(
                 {
-                    "item_id": f"world-{index:02}",
-                    "vertical": "world",
+                    **({"item_id": item_id("article", derive_url_key("https://example.test/0"))}
+                       if index == 0 else {"item_id": f"world-{index:02}", "vertical": "world"}),
                     "title": "Central bank raises rate" if index < 2 else "Flood closes airport",
                     "summary": "The monetary committee approved a rate increase."
                     if index < 2
@@ -91,7 +97,9 @@ def request() -> ClusterStoriesRequest:
                     "source_url": f"https://example.test/{index}",
                     "source_id": f"feed-{index}",
                     "source_name": f"Newsroom {index}",
-                    "published_at": "2026-12-06T12:00:00Z",
+                    "published_at": (
+                        "2026-12-05T14:00:00Z" if index == 1 else "2026-12-06T12:00:00Z"
+                    ),
                     "time_source": "feed",
                     "band": "high",
                     "truncated": False,
@@ -105,12 +113,17 @@ def request() -> ClusterStoriesRequest:
     return ClusterStoriesRequest(
         date=date(2026, 12, 6),
         cutoff=NOW,
-        articles=tuple(Placement(day=date(2026, 12, 6), article=one) for one in articles),
+        articles=tuple(
+            Placement(day=date(2026, 12, 5 if index == 1 else 6), article=one)
+            for index, one in enumerate(articles)
+        ),
         uuid=ResolveClusterIdsRequest(
             accepted_base="accepted-base",
             source_delivery="delivery",
             cutoff=NOW,
-            admitted_fresh_keys=tuple(derive_url_key(one.source_url) for one in articles),
+            admitted_fresh_keys=tuple(
+                derive_url_key(one.source_url) for index, one in enumerate(articles) if index != 1
+            ),
             accepted=AcceptedActiveSlice(cutoff=NOW, clusters=()),
         ),
     )
@@ -140,10 +153,16 @@ def test_real_owned_exchange_membership_draw_parity_and_cluster_only_cleanup(
         with own_cluster(ROOT, settings_file, encoder_binding, stderr=stream) as client:
             health = json.loads(client.read(HEALTH_PATH))
             result = client.cluster(source)
-            assert sorted(len(one.member_item_ids) for one in result.clusters) == [1, 2]
+            current, legacy, _ = (one.article.item_id for one in source.articles)
+            cluster = next(one for one in result.clusters if one.anchor_item_id == current)
+            assert cluster.member_item_ids == (current,)
+            assert cluster.full_member_item_ids == (current, legacy)
             represented = represent_articles(source, recipe, settings, caller)
             assert result.recipe == identify_recipe(recipe, caller.expected)
             assert result.clusters == cluster_window(source, represented, recipe)
+            candidate = propose_cluster_state(source, result.clusters, recipe, settings)
+            assert result.candidate == candidate
+            assert result.skips == represented.skips
             assert result.candidate.accepted_base == "accepted-base"
             assert len(result.candidate.active.clusters) == 2
             accepted = source.model_copy(
@@ -168,10 +187,87 @@ def test_real_owned_exchange_membership_draw_parity_and_cluster_only_cleanup(
             assert set(schema["paths"]) == {CLUSTER_PATH, DRAW_PATH, HEALTH_PATH}
             expected = draw_story_pairs(draw, represented, recipe, result.recipe)
             assert drawn == expected
+            subprocess.run(
+                ["bun", "services/content-similarity-judge/test/compare-owned-draw-artifacts.ts"],
+                input=json.dumps({
+                    "window": [{"article": {
+                        "item_id": one.article.item_id, "source_url": one.article.source_url,
+                    }} for one in source.articles],
+                    "reference": expected.model_dump(mode="json"),
+                    "candidate": drawn.model_dump(mode="json"),
+                    "cosine_weight": recipe.policy.cosine_weight,
+                    "versions": {settings.recipe_file: recipe.version},
+                }),
+                text=True,
+                check=True,
+                cwd=ROOT,
+                timeout=30,
+            )
+            invalid = draw.model_dump(mode="json")
+            invalid["articles"][1]["article"]["vertical"] = "local"
+            reference = create_app(settings, recipe, result.recipe, caller, client.lease)
+            with (
+                TestClient(
+                    reference, base_url=client.base_url, headers={LEASE_HEADER: client.lease},
+                ) as old,
+                httpx.Client(
+                    base_url=client.base_url, headers={LEASE_HEADER: client.lease}, trust_env=False,
+                ) as new,
+            ):
+                before, after = (host.post(DRAW_PATH, json=invalid) for host in (old, new))
+                assert before.status_code == after.status_code == 422
+                assert before.json() == after.json()
+                assert after.json()["code"] == "INVALID_REQUEST"
         stream.seek(0)
         events = [ClusterEvent.model_validate_json(line) for line in stream.read().splitlines()]
         assert events[-1].data.phase == "stopped"
     assert not psutil.pid_exists(health["pid"])
+    assert encoder.check_health().pid == encoder.binding.pid
+
+
+def test_native_http_refusals_and_input_deadline(
+    settings_file: Path, encoder_binding: Path, encoder: EncoderClient,
+) -> None:
+    settings = load_settings(settings_file)
+    listener = settings.host.listener.model_copy(update={"body_read_timeout_ms": 100})
+    settings = settings.model_copy(update={"host": settings.host.model_copy(
+        update={"listener": listener},
+    )})
+    settings_file.write_text(settings.model_dump_json(), encoding="utf-8")
+    with own_cluster(ROOT, settings_file, encoder_binding) as cluster:
+        headers = {LEASE_HEADER: cluster.lease, "content-type": "application/json"}
+        with httpx.Client(base_url=cluster.base_url, headers=headers, trust_env=False) as client:
+            for route, method, extra, body, code, status in (
+                (HEALTH_PATH, "GET", {"origin": cluster.base_url}, None, "ORIGIN_FORBIDDEN", 403),
+                (HEALTH_PATH, "GET", {"host": "foreign.test"}, None, "HOST_FORBIDDEN", 403),
+                (HEALTH_PATH, "GET", {LEASE_HEADER: "foreign"}, None, "LEASE_FORBIDDEN", 403),
+                (HEALTH_PATH + "/", "GET", {}, None, "NOT_FOUND", 404),
+                (CLUSTER_PATH, "GET", {}, None, "METHOD_NOT_ALLOWED", 405),
+                (DRAW_PATH, "POST", {"content-encoding": "gzip"}, b"{}", "UNSUPPORTED_MEDIA", 422),
+                (DRAW_PATH, "POST", {"content-type": "application/json; charset=latin-1"},
+                 b"{}", "UNSUPPORTED_MEDIA", 422),
+                (DRAW_PATH, "POST", {}, b"\xff", "UNSUPPORTED_MEDIA", 422),
+                (DRAW_PATH, "POST", {}, b"{}", "INVALID_REQUEST", 422),
+                (DRAW_PATH, "POST", {}, b"x" * (settings.host.listener.max_body_bytes + 1),
+                 "BODY_TOO_LARGE", 413),
+            ):
+                reply = client.request(method, route, headers=extra, content=body)
+                assert reply.status_code == status
+                assert reply.json() == {
+                    "version": "2026-12-06", "status": "refused", "code": code,
+                }
+                assert reply.headers["cache-control"] == "no-store"
+        with socket.create_connection((listener.host, listener.port), timeout=2) as upload:
+            upload.sendall((
+                f"POST {DRAW_PATH} HTTP/1.1\r\nHost: {listener.host}:{listener.port}\r\n"
+                f"{LEASE_HEADER}: {cluster.lease}\r\nContent-Type: application/json\r\n"
+                "Transfer-Encoding: chunked\r\n\r\n1\r\n{\r\n"
+            ).encode("ascii"))
+            with HTTPResponse(upload) as reply:
+                reply.begin()
+                assert reply.status == 422
+                assert json.loads(reply.read())["code"] == "INPUT_TIMEOUT"
+        assert json.loads(cluster.read(HEALTH_PATH))["status"] == "ready"
     assert encoder.check_health().pid == encoder.binding.pid
 
 

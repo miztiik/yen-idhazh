@@ -13,6 +13,8 @@ export interface PanelQuery {
 	readonly span: 'window' | 'newest-day' | 'widest';
 	/** Read the preceding filed day for charts keyed on actual completion UTC. */
 	readonly previousFiledDay?: boolean;
+	/** Member queries combined into this explicit-column union scan, for selective retry invalidation. */
+	readonly coalescedFrom?: readonly PanelQuery[];
 }
 
 export interface RouteReach {
@@ -101,7 +103,7 @@ interface HeldSlice {
 /** Keep a bounded set of recent windows per declared query for this read session. */
 export function createQueryWindow(door: PanelDoor, rangeLimit = 1): QueryWindow {
 	positiveDays(rangeLimit, 'rangeLimit');
-	const held = new Map<string, { session: symbol | undefined; windows: Map<string, HeldSlice> }>();
+	const held = new Map<string, { session: symbol | undefined; windows: Map<string, HeldSlice>; members: readonly string[] }>();
 	const identity = (query: PanelQuery) => JSON.stringify([query.name, query.ledger, query.columns, query.where ?? []]);
 	const sliceKey = (range: Range) => JSON.stringify([range.readFrom ?? range.from, range.to]);
 	function keptWindows(query: PanelQuery, key: string) {
@@ -154,13 +156,19 @@ export function createQueryWindow(door: PanelDoor, rangeLimit = 1): QueryWindow 
 				)
 			};
 			windows.set(window, entry);
-			held.set(key, { session: door.currentSession?.(query.ledger), windows });
+			const members = (query.coalescedFrom ?? [query]).map(identity);
+			held.set(key, { session: door.currentSession?.(query.ledger), windows, members });
 			while (windows.size > rangeLimit) windows.delete(windows.keys().next().value!);
 			return entry.promise;
 		},
 		retryAsks(queries) {
 			if (queries === undefined) held.clear();
-			else for (const query of queries) held.delete(identity(query));
+			else {
+				const targets = new Set(queries.map(identity));
+				for (const [key, entry] of held) {
+					if (targets.has(key) || entry.members.some((member) => targets.has(member))) held.delete(key);
+				}
+			}
 		}
 	};
 }

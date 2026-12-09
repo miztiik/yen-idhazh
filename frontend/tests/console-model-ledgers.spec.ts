@@ -34,6 +34,10 @@ test('the integrated Summaries route reads the native record and keeps all panel
 	await expect(page.locator('[data-console-panel-id="model-change"], [data-model-query="model-change"], [href="#model-change"]')).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'What the model change moved', exact: true })).toHaveCount(0);
 	await expect(page.locator('[data-candle]')).not.toHaveCount(0);
+	await expect(page.locator('#digest-grouping')).toHaveAttribute('data-console-group-deferred', 'true');
+	await expect(page.locator('#top-stories')).toHaveAttribute('data-console-group-deferred', 'true');
+	expect(requests.filter((path) => path.includes('/story-clusters/') || path.includes('/selection-runs/'))).toEqual([]);
+	await page.locator('#how-the-summaries-held-up').scrollIntoViewIfNeeded();
 	await expect(page.locator('[data-run-length]')).not.toHaveCount(0);
 	await expect(page.locator('[data-histogram="item-writing"]')).toHaveCount(1);
 	await expect(page.locator('[data-chart-name="faithfulness"]')).not.toHaveCount(0);
@@ -42,6 +46,7 @@ test('the integrated Summaries route reads the native record and keeps all panel
 	await expect(page.locator('[data-console-panel-id="faithfulness"] [data-model-match-note]'))
 		.toHaveText('For a flagged summary: Automated check found a possible mismatch. Read the original.');
 	const input = page.locator('#summary-input');
+	await input.scrollIntoViewIfNeeded();
 	const inputWords = input.locator('[data-chart-name="summary-input-words"]');
 	await expect(inputWords.locator('[data-input-box]')).not.toHaveCount(0);
 	await expect(inputWords.locator('[data-series-line], [data-series-reading]')).toHaveCount(0);
@@ -109,11 +114,14 @@ test('the integrated Summaries route reads the native record and keeps all panel
 	expect(days.length).toBeGreaterThan(0);
 	expect(days.every((day) => day >= '2026-08-14' && day <= '2026-08-20')).toBe(true);
 	const grouping = page.locator('#merged-stories');
+	await grouping.scrollIntoViewIfNeeded();
+	await expect(page.locator('#digest-grouping')).not.toHaveAttribute('data-console-group-deferred', 'true');
 	const zero = grouping.locator('[data-series-point][data-series-day="2026-08-20"]');
 	await expect(zero).toHaveCount(2);
 	await expect(grouping.locator('[data-series-bar], [data-series-zero]')).toHaveCount(0);
 	await expect(grouping.locator('[data-grouping-total]')).toContainText('0 of 8 assessed articles were in story groups');
 	await expect(grouping.locator('[data-grouping-coverage]')).toContainText('1 of 7 dates with observations');
+	await page.locator('#top-stories').scrollIntoViewIfNeeded();
 	await expect(page.locator('#top-stories-coverage [data-top-stories-coverage-lede]'))
 		.toContainText('3 top stories selected across 1 day; 1 of 2 eligible multi-outlet clusters led (50%).');
 	await expect(page.locator('#top-stories-reasons [data-top-stories-reasons-lede]'))
@@ -229,6 +237,7 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 
 	await page.goto('/console/model/');
 	await page.locator('[data-window-preset="7"]').click();
+	for (const group of await page.locator('[data-console-group]').all()) await group.scrollIntoViewIfNeeded();
 	const query = (id: string) => page.locator(`[data-model-query="${id}"]`);
 	const grouping = query('merged-stories');
 	const groupingTotal = grouping.locator('[data-grouping-total]');
@@ -335,6 +344,7 @@ for (const state of ['quiet', 'missing', 'unreachable'] as const) {
 		}
 
 		await page.goto('/console/model/');
+		for (const group of await page.locator('[data-console-group]').all()) await group.scrollIntoViewIfNeeded();
 		await expect(page.locator('[data-console-panels="model"]')).toHaveAttribute('data-route-state', state);
 		await expect(page.locator('[data-console-standing]')).toContainText('Native record:');
 		for (const id of nativePanels) {
@@ -373,6 +383,7 @@ test('a quiet native window still names lost days and unread files', async ({ pa
 		await serveToPage(context, root, ledger);
 	}
 	await page.goto('/console/model/');
+	for (const group of await page.locator('[data-console-group]').all()) await group.scrollIntoViewIfNeeded();
 	await expect(page.locator('[data-console-panels="model"]')).toHaveAttribute('data-route-state', 'quiet');
 	for (const id of nativePanels) {
 		const panel = page.locator(`[data-console-panel-id="${id}"]`);

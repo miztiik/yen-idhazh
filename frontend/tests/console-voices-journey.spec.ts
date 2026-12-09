@@ -95,6 +95,7 @@ test('Voices advances article panels without moving the paired feed comparison o
 	await expect(failures.getByText('Article fetches on 22 Aug 2026 UTC are awaiting feed reads. The last observed feed read was on 20 Aug 2026 UTC.')).toBeVisible();
 	await expect(panel('fetch-time').locator('[data-lede]')).toContainText('live-source is slowest');
 	await expect(panel('source-cuts').locator('[data-lede]')).toContainText('live-source lost text');
+	await panel('why-chosen').scrollIntoViewIfNeeded();
 	await expect(panel('why-chosen').getByText('live-candidate', { exact: true }).first()).toBeVisible();
 
 	const dates = page.locator('[data-console-data-dates]');

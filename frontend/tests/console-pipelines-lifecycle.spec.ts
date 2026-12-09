@@ -31,6 +31,7 @@ test('denied session storage does not prevent native loads', async ({ page }) =>
 	await settled(page);
 	await setWindow(page, 7);
 	await settled(page);
+	await page.locator('#where-the-time-went').scrollIntoViewIfNeeded();
 	await expect(page.locator('[data-duration-cohort]')).toContainText('7 of 14 recorded item clocks');
 	await expect(page.locator('[data-console-panel="What one more article costs"]')).toBeVisible();
 	expect(errors).toEqual([]);
@@ -65,6 +66,7 @@ test('a late wide response cannot replace a short request or fabricate a short r
 	release();
 	await arrived;
 	await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+	await page.locator('#where-the-time-went').scrollIntoViewIfNeeded();
 	await expect(page.locator('[data-duration-cohort]')).toContainText('1 of 2 recorded item clocks');
 	const staged = dates.locator('[data-source-kind="staged"]').filter({ hasText: 'item-health' });
 	await expect(staged).toHaveAttribute('data-range-from', THROUGH);
@@ -81,6 +83,9 @@ test('removed visual diagnostics neither mount nor ask for evaluator data', asyn
 	});
 	await page.goto('/console/');
 	await hydrated(page);
+	await settled(page);
+	expect(evaluatorRequests).toEqual([]);
+	await page.locator('#where-the-time-went').scrollIntoViewIfNeeded();
 	await settled(page);
 	for (const id of ['pipeline-funnel', 'downgrade-funnel', 'extraction', 'visual-written-types']) {
 		await expect(page.locator(`[data-console-panel-id="${id}"]`)).toHaveCount(0);
@@ -120,6 +125,8 @@ test('article timing panels follow the newest item record despite lagging host/c
 	await serveToPage(page.context(), state, 'run-shards');
 	await page.goto('/console/');
 	await hydrated(page);
+	await settled(page);
+	await page.locator('#where-the-time-went').scrollIntoViewIfNeeded();
 	await settled(page);
 	await expect(page.locator('[data-run-timeline]')).toHaveAttribute('data-run-timeline', `${THROUGH}-1`);
 	await expect(page.locator('[data-timeline-coverage]')).toContainText('2 shards with article records.');
