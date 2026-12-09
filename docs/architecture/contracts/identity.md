@@ -1,6 +1,6 @@
 # Identity contracts
 
-**Last Updated**: 2026-12-07
+**Last Updated**: 2026-12-17
 
 How files, work units, content, event occurrences and operations retain distinct identities.
 
@@ -24,7 +24,7 @@ Table A - distinct identities
 | A7 | Python protocol identifiers | The owning Python contract's UUID rules | Foreign caller, execution and operation identities; see section 6. |
 | A8 | Native TypeScript `candidate_id` | A fresh lowercase hyphenated UUIDv4 | One captured article input, not its URL, event or operation. |
 | A9 | Native TypeScript `document_id` | The full SHA-256 resource address key | A fetched feed or article document, without calling a feed an article. |
-| A10 | Public digest `item_id` | [TypeScript first-publication codec](#typescript-resource-addresses); live writers still use [Python publication encoding](../sources/item-health.md) | Reader-facing item and its anchor; use full `url_key` for historical joins. |
+| A10 | Public digest `item_id` | [TypeScript first-publication codec](#typescript-resource-addresses); older IDs are read as recorded | Reader-facing item and its anchor; use full `url_key` for historical joins. |
 
 Choose the identifier's role first. Do not replace these roles with one UUID
 scheme or identify new captures by the stable address hash.
@@ -253,8 +253,8 @@ The short public `item_id` is not a planner `article_id`.
 validates the full URL key, then encodes its first 80 bits as sixteen lowercase
 Crockford base32 symbols after the fixed `article-` prefix. The prefix names the
 protocol, not a section, feed or source label, so refiling cannot move the link.
-The codec is available for first publication but no live writer calls it.
-Use the full key to bind an item to its article. Saved IDs and links stay as recorded.
+Current digest selection uses this codec. Use the full key to bind an item to
+its article. Saved IDs and links stay as recorded.
 
 ### TypeScript captured article inputs
 

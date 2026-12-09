@@ -586,8 +586,7 @@ def _ordered(candidates: Sequence[LeadCandidate]) -> list[LeadCandidate]:
     then the item id ascending. The id is derived from the address, so it
     cannot be gamed and two builds of one day cannot disagree.
 
-    Sorts are stable, so these compose least-significant first - the same shape
-    `rank._ordered` uses on the published order itself.
+    Sorts are stable, so these compose least-significant first.
     """
     ordered = sorted(candidates, key=lambda entry: entry.item.item_id)
     ordered.sort(key=lambda entry: entry.item.published_at or "", reverse=True)

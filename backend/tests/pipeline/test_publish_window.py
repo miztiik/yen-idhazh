@@ -559,10 +559,8 @@ def test_replaying_a_day_the_worker_already_recorded_appends_no_duplicate(
 ) -> None:
     """A run cancelled after its workers is re-run, and the day reads the same rows.
 
-    Nothing published in between, so `_next_run_n` hands the replay the same run
-    id - which is exactly what makes its rows the same rows. The replay files
-    the same work unit again, so the reader keeps its later file in place of
-    the first rather than beside it.
+    The replay reads the same saved plan and files the same work unit again,
+    so the reader keeps its later file in place of the first rather than beside it.
     """
     run_plan = plan()
     settings = config.load(CONFIG_DIR)

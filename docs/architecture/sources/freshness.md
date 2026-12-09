@@ -1,10 +1,10 @@
 # Freshness and Identity
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-17
 
 How often the pipeline runs, what makes an article worth today's slot, what stops the same article being published twice, and how an item keeps its name across the runs of one day. This page owns the decisions the planning step makes before any model loads.
 
-The separate TypeScript feed-ingest planner records discovery in
+The production TypeScript feed-ingest planner records discovery in
 `discovered-articles` and reads its configured
 `discovered_articles.lookback_days`; it does not use this pipeline's native
 `seen` ledger. See [planner feed history](planner-feed-history.md) and
@@ -13,8 +13,9 @@ Its separate [selection rules](feed-curation.md#fixed-score-preparation)
 use one global known-age ceiling, 36 hours by default or one run override.
 The saved UTC batch clock determines age from trusted publication or captured
 first sight. Unknown age stays eligible with null timing and zero recency;
-the cutoff is policy, not proof of freshness. The native pipeline rules below
-do not configure that planner.
+the cutoff is policy, not proof of freshness. The Python age, feed limits and
+`seen` ledger described below explain saved runs; they do not configure current
+selection. Publication still records which addresses reached the digest.
 
 ## The run schedule
 
@@ -45,9 +46,8 @@ item's identity does not depend on its rank - see below.
 
 ## Age is a gate first and a weight second
 
-An article older than the configured `max_age_hours` in
-[`config/idhazh.json`](../../../config/idhazh.json) is not added. It is not
-ranked, not summarized, and never reaches a reader.
+The legacy Python planner refused articles older than `max_age_hours` before
+ranking them. Its configured window explains saved runs, not current intake.
 
 Inside that window age still moves the score:
 
@@ -65,18 +65,23 @@ The gate reads the date the run believes, not the date the feed printed - so a f
 
 For RSS, only a timestamp on the item can date that article. A channel
 publication or build timestamp describes the feed, not its individual stories,
-so both the Python digest and TypeScript planner leave an undated item without a
-source date. They then use their existing first-sighting timing for freshness.
+so an undated item has no source date. The TypeScript planner uses its own
+first-sighting evidence for freshness.
 
 ## An undated article still has an age
 
-Plenty of feeds carry no publish date, and the ones that omit it omit it consistently. For those the only honest age is the first time we saw the address, so the planning step writes one down.
+The legacy Python planner used first sight when the feed carried no publish
+date. The saved `seen` rows are that producer's evidence, not input to the
+TypeScript planner.
 
-Each plan job files the addresses it saw for the first time - the URL key, the timestamp, and the run that saw it - as one raw file through the ledger door, under `state/raw/seen/<YYYY>/<MM>/<DD>/` ([../contracts/persistence.md](../contracts/persistence.md)). No run edits a row another run filed, and a second attempt at one plan job replaces its first attempt's file rather than adding to it. A row carries no address, because `ledger.load_seen` reads the key and the timestamp and nothing else - the address was 49.1 percent of the file for no reader, and it came off on 2026-08-31 for the reason `PublishedRow` shed its own on 2026-08-26. An address seen for the first time is treated as new, which is the truth as far as we can check it. Every run after that reads its real first-sighting.
+Each old plan filed the URL key, first-sighting timestamp and run ID under
+`state/raw/seen/<YYYY>/<MM>/<DD>/`. A later attempt replaced its own record,
+not another run's record. Those rows record first sight, not publication.
 
 **Which day a row is filed under is the run's digest date, not `first_seen_at`.** `ledger.append_seen` is handed the run's date and files under it, and a run id is `<date>-<n>`, so the first ten characters of `first_seen_run` name the same day. `first_seen_at` is a wall clock taken at the top of the planning stage, and it crosses midnight independently of the run it belongs to. The migration to day files used the run id for that reason, and the move to the ledger door kept every row under the day its CSV file named.
 
-**An undated article is therefore never refused for age on the day we find it, and is always refused a day later.** Dropping it on sight would silently retire every feed that omits a date, which is a different decision from refusing a back catalogue, and it is not the one taken here.
+The old age rule did not reject an undated article on first sight. Dropping it
+on sight would have discarded every article from a feed that omits dates.
 
 A day is the unit and the lookback is `seen_window_days` (90): `ledger.load_seen` reads the days `day_partition.days_in_window` names and no others. An address older than the window is not worth a lookup - it is past the gate several times over. What keeps those days is the ledger's compaction, `config/gardener/compact-seen.json`. It packs each finished day, keeps day files for 45 days after their month ends and month files for 2 months after that, so it reaches back at least 104 days. The gardener loader refuses a compaction that reaches back fewer days than `seen_window_days` reads. The 2-month window only reports what it would delete until a person turns it live.
 
@@ -96,7 +101,9 @@ The placeholder then reads as two thousand years old, so the age gate refuses it
 
 ### The item says which of the two clocks answered
 
-`rank.appeared_at` returns the time **and** the clock that produced it, and both travel to the reader. Three answers: `feed`, `first_seen`, and `unknown` where neither had a time. The label leaves the function with the value rather than being derived again downstream, because once the two are in one field nothing can tell them apart - a stamp we wrote and a stamp a publisher wrote are the same kind of string.
+Saved items can record the time **and** its clock: `feed`, `first_seen`, or
+`unknown` where neither supplied a time. The consumer must not infer a clock
+from the stamp alone.
 
 This is the fix for a real hazard, not tidiness. Both fallbacks above - an undated article and a date too far ahead - replace the publisher's time with ours **silently**. A page that prints the time without the label is repeating our own clock as though it were the source's, which is the same class of mistake as forwarding a feed's future stamp. What the published field means and what an absent one means is [../publishing/what-a-published-item-says-about-itself.md](../publishing/what-a-published-item-says-about-itself.md#an-item-says-why-it-is-here-and-whose-clock-its-time-is).
 
@@ -228,29 +235,29 @@ final would throw away an article for being briefly unlucky.
 The window is the day, not the address's lifetime. A metered paywall resets, a
 site is redesigned, a 404 becomes a 200. Tomorrow asks again.
 
-The two sets are kept apart in `rank.plan_vertical` rather than merged into one
-drop list. They are different facts - one says we already gave this to a reader,
-the other says we tried today and could not - and an operator reading
-`considered` has to be able to tell which one cost a slot.
+The planner distinguishes a published address from a settled failure. One
+means the reader already received it; the other means acquisition stopped
+without a published article.
 
 ## An item's name comes from its address
 
-The current Python planner writes `item_id` as `<vertical>-<id>`: the suffix
-comes from the URL key and the prefix is the assigned vertical. The separate
-[TypeScript digest ID codec](../contracts/identity.md#typescript-resource-addresses)
-does not change that writer or the full-key publication dedupe rule.
+The [TypeScript digest ID codec](../contracts/identity.md#typescript-resource-addresses)
+derives `article-` IDs from the URL key. The edition still checks published
+addresses by full key. Older Python plans used a vertical prefix; those IDs
+are read as recorded, not converted to the current format.
 
 It used to be the rank position. That broke the moment a day had more than one run: run 2 re-ranked the same stories, every id shifted, and an article that moved one place arrived as a new item and published twice. Deriving the id from the address means a later run recognises the work the earlier one already did.
 
 **The suffix was ten decimal digits until 2026-09-12 and is sixteen Crockford base32 symbols after it.** Ten decimal digits is 33 bits of the address, which collides often enough that a collision had to be resolved - and the only way to resolve one is to step the loser past whatever else the run already planned. That made a collided id depend on the day's pool rather than on the address alone, which is the same failure the address-derived id exists to prevent, reintroduced by the fix for a rarer one. Sixteen base32 symbols carry exactly 80 bits, and the suffix is derived without inspecting the day's pool.
 
-**Old ids are never rewritten.** A published day is frozen, so both shapes are live and `ITEM_ID_PATTERN` accepts both for as long as one of those days survives. Nothing sorts ids across days: the two shapes do not order against each other.
+**Old IDs are never rewritten.** The reader accepts the supported legacy and
+current shapes. Sorting or rewriting across formats would break saved links.
 
 ## What sizes a run
 
-Content selection has no separate editorial daily or per-vertical cap. The
-per-source and day-share limits are configured in
-[`config/idhazh.json`](../../../config/idhazh.json).
+[TypeScript selection](feed-curation.md#fixed-score-preparation) owns current
+ranking. Content refresh applies the operator's run-wide limit and the existing
+workflow safety bounds, not the retired feed-share or per-vertical quotas.
 
 **`run.safety_ceiling_per_run` sizes a run, and its name says otherwise.** A
 guard sitting inside the working range is a cap, whatever it is called:
@@ -285,6 +292,9 @@ What it counts is what earlier runs of this date actually put in front of a read
 The configured day ceiling protects the whole day's output while the per-run ceiling protects each worker. The limits only refuse excess items; they do not choose content. **Lowering the day ceiling is an editorial decision about how long a day should be**, and it is the maintainer's to make, not this page's.
 
 ## How much of a day one publication may be
+
+These are historical Python quotas. Current content selection does not use
+`max_per_source` or `collect.max_source_share_per_day`.
 
 `max_per_source` counts a desk in a run. A feed is configured against exactly
 one vertical, so a feed's ceiling for a whole day is that count times the
@@ -331,6 +341,9 @@ number lower is the maintainer's call and needs a run measured at it first
 
 ## A feed that publishes badly stops scoring as though it did not
 
+This describes the old Python authority term. For current reliability
+evidence, use [planner feed history](planner-feed-history.md).
+
 `authority` was the source's tier scaled by that feed's hand-set `weight`, and nothing else. So a feed that failed its reads, or returned 200 and parsed to nothing, kept the full authority of its tier - it scored as though it had published. A second factor now scales it: the feed's **reliability**, derived from its own recent record rather than set by hand.
 
 Reliability is `productive / evidence-bearing` over a trailing window, clamped to `[reliability_floor, 1.0]`:
@@ -349,15 +362,23 @@ A feed with no evidence-bearing read in the window - brand new, or only ever res
 
 ## The same story at two addresses is planned once
 
+The Python plan-stage comparison described here is retired.
+[Candidate screening](feed-screening.md) owns current intake;
+[story grouping](../publishing/autotune-content-similarity.md) owns grouping
+across published items.
+
 The exact-address collapse joins two feeds carrying the identical URL. It does nothing for one story told by two outlets, which is two addresses and two `url_key`s - the CBC and the Guardian on one announcement are one story to a reader and two rows to the plan.
 
 A semantic pass at the plan stage records these. After the day's desks are planned and the exact-address duplicates are collapsed, every planned story is embedded on the runner's own ONNX encoder - its headline and up to 200 characters of the feed's lead. Walking the day in descending rank, a story whose vector sits within `collect.dedup_similarity_min` (0.94) of a higher-ranked story **from a different source** is recorded as a duplicate of it. The walk is honest about a cut it has not made: a story already recorded as a would-cut is not itself offered as a match for a later one, so the count is what enforcing would remove rather than an over-count.
 
 Two rules bound what it touches. **A feed's own near-identical repeats are not its business** - a same-source pair is left to `max_per_source`, which already bounds one feed inside one desk. **A desk's only story is never a duplicate**, whatever it resembles: a single-carrier story scores lowest by construction, so a pass that cut the weakest would cut the exclusive story first.
 
-It ships **record-only**. `collect.dedup_enforce` is false, so the pass writes each would-collapse pair to the run log against the story it matched and removes nothing - a day's duplicate rate is measured before any cut is turned on. Turning the flag on cuts the lower-ranked telling of each pair, before the safety ceiling and with nothing else changed, so enforcing is a config edit rather than a code change. A record pass never stops a run: an encoder that will not load costs the run its duplicate record, never its plan.
+Record-only runs logged the would-collapse pairs without removing them. The
+retired Python flag does not control current selection or grouping.
 
 ## One outlet never runs the identical piece twice
+
+This was a separate check in the retired Python planner.
 
 The address collapse joins two feeds carrying the identical URL. One newsroom republishing its own piece at a second address is a different shape and that pass cannot see it: two addresses, two `url_key`s, one masthead saying one thing twice. The semantic pass above cannot see it either - it refuses a same-source pair by design, and rightly, because a feed's own near-identical repeats are `max_per_source`'s business.
 
@@ -490,19 +511,16 @@ file write. The proposal's 59 is about half the slow-host estimate and a quarter
 of the fast-host one, so the knob would have been set from a number the
 configuration change had already moved.
 
-**The real cause is named here and fixed nowhere.** `rank.plan_vertical` orders
-candidates and then admits all of them - `_take` refuses only what the
-configured `max_per_source` limit refuses. **There is no score floor anywhere in the
-pipeline.** The other bounds are `run.safety_ceiling_per_run` and
-`run.safety_ceiling_per_day`, and both are guardrails that refuse without
-choosing: the plan job on
+The retired Python planner ordered eligible candidates without a score floor.
+Its per-source and run limits were counts; they did not choose what was worth
+reading. The plan job on
 2026-08-25 logged `safety ceiling reached planned=221 ceiling=200`, so what
 decided the size of that run was the crash guard and not the score
 ([../../reference/pipeline-cost.md](../../reference/pipeline-cost.md)). A budget
 truncates an ordered list at a second arbitrary point. A score floor rejects an
 item for not being worth reading, which is the question actually being asked.
-**The trigger:** a floor needs an instrument that can say what a score is worth,
-so it waits on the retrieval eval. Until that lands the number would be a guess,
+At the time, a floor needed a way to measure what a score was worth.
+Without that evidence, a number would have been a guess,
 and guessing it is what this refusal is about.
 
 ## Rejected alternatives

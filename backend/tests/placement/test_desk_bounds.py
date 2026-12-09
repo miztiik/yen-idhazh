@@ -162,8 +162,7 @@ def test_a_thin_day_is_spread_rather_than_drained() -> None:
 
     Five desks at a floor of six need thirty stories, and a quarter of a
     twenty-story day is five. A desk may always hold its floor whatever its
-    share says, which is the arithmetic `rank.day_source_ceiling` already uses
-    for the per-feed case, and it is what stops the two rules disagreeing.
+    share says. That is what stops the two rules disagreeing.
 
     Thirty stories, six per desk's feeds, every one read onto `ai`. The ceiling
     brings `ai` down to its share of ten, the floor takes the four desks it

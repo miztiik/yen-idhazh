@@ -1,6 +1,6 @@
 # What a published item says about itself
 
-**Last Updated**: 2026-09-28
+**Last Updated**: 2026-12-17
 
 Beyond its words, a published story carries five fields saying why it is on the
 page and whose clock its time came off, plus two saying whether another source
@@ -10,14 +10,17 @@ sits and what a reader's address looks like is [layout.md](layout.md).
 
 ## An item says why it is here, and whose clock its time is
 
-The planning step scores every story before a single model loads ([../sources/discovery.md](../sources/discovery.md#ranking-is-arithmetic-not-judgement)), and until 2026-08-31 the whole of that arithmetic was thrown away at the end of the plan job. The published item now carries five fields. **Nothing new is computed for them**: four were the score's own terms when they landed, and the fifth is a choice `rank.appeared_at` was already making and discarding one line later. **Two of the four have since stopped being terms**, and both are still published - `on_front_page` since 2026-09-13, and `carried_by` still buys a place but a much smaller one.
+Items carry facts from the run that selected them. The table below describes
+[saved Python ranking evidence](../sources/discovery.md#ranking-is-arithmetic-not-judgement).
+Current selection comes from the TypeScript planner; it does not fill
+missing historical fields or recompute the older scores.
 
 | Field | What it says | What it is not | What it buys in the order |
 | --- | --- | --- | --- |
 | `carried_by` | How many feeds carried **this one address** today. | Not "also covered by N sources". Two outlets writing their own piece produce two addresses and both read 1. The honest cross-outlet version is a different measurement. | A flat `collect.carriage_step`, 0.25, **once**, at two carriers or more. Three carriers buy the same as two, and six buy the same as two. The count is published and only the fact is paid for. |
 | `watchlist_hit` | The story names an entity on the watchlist. | Not an importance grade. It is one bonus term of several. | `collect.watchlist_bonus`, 0.5 - the fourth and smallest of the four ranked terms. |
 | `on_front_page` | An aggregator voted for it. | A vote, never a discovery - a salience feed never puts a new address in the pool. | **Nothing, since 2026-09-13.** It fired on 8 of 5,682 published stories while being worth more than a tier step, so it was retired as a term and kept as a fact. |
-| `rank_score` | What the planning step scored the story at. Comparable across the whole day, because every desk uses one scale. | Not a quality score and not a confidence band. `band` is the quality signal and it is measured somewhere else entirely ([../../concepts/evaluation.md](../../concepts/evaluation.md)). | It **is** the order. Which shape of arithmetic produced it is `RunRecord.rank_version`. |
+| `rank_score` | The score recorded by the original selection. `RunRecord.rank_version` identifies its calculation. | Not a quality score or confidence band, and not proof that different ranking versions use the same scale. | It helps order the original run's items and is one input to lead selection. |
 | `time_source` | Which clock `published_at` came from: `feed`, `first_seen`, or `unknown`. | Not a second timestamp. There is one time on the item and this says whose it is. | Nothing directly. `published_at` feeds the recency term and this says whose clock it came off. |
 
 **`carried_by` bought a great deal more until 2026-09-13, and what it bought was a claim the page refuses in words.** The term multiplied a story's authority by `1 + repetition_weight * (carried_by - 1)`, so two feeds doubled it and three tripled it, with no ceiling. Because the field counts feeds carrying **one address** it measures syndication rather than agreement, so what the ranker was paying for was the same wire copy arriving twice - while [../../concepts/digest.md](../../concepts/digest.md) already refused to print "three sources covered this" on the grounds that the number does not support the claim. Measured 2026-09-13 over the 13 committed days that carry `rank_score`: a second feed carries 5.7 percent of the stream and those stories held 20.8 percent of the head; at a flat step they hold 7.7 percent. **The field is written and read exactly as before** - no payload schema moved - and only what the ranker pays for it changed.
@@ -45,7 +48,8 @@ The item prints digits only, from 2026-09-06: a clock, and a date in front of it
 
 Three things follow from that table and each one moved the design.
 
-**The absent case is the archive, not an edge case.** Two items in five predate the field. A story there carries a stamp `rank.appeared_at` chose the same way it chooses one today - only the label was thrown away - so the honest render is the stamp with no claim attached. Printing it as a feed time would be a claim the run never recorded; refusing to print it would delete a fact from 3,733 stories and leave ten of the first twelve committed days with no time on them at all.
+**A stored stamp without a clock label is still useful.** Render the time as
+recorded, without claiming it came from the publisher or from first sight.
 
 **`unknown` has never happened** - 0 of 8,922 - so the branch is carried by the canary day, which plants one story of every state on purpose. A branch no fixture reaches ships with no test at all, and this one decides whether a story with no time still renders.
 

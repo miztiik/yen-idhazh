@@ -1,6 +1,6 @@
 # Measure a classifier
 
-**Last Updated**: 2026-11-15
+**Last Updated**: 2026-12-17
 
 How `corpus/reference-dataset-1/` is built, why it is built that way, and what a
 person does with it. It exists so that an accuracy figure for the article
@@ -108,9 +108,8 @@ reads only the frozen set and the capped fine-tuning window.
 Stated here and on the set's own datasheet, because a number that does not carry
 its caveats gets quoted without them.
 
-- **It is what the pipeline published**, not what the feeds carried. `rank.py`
-  selects up to `run.safety_ceiling_per_run` items a run out of a larger
-  candidate pool, so the set inherits every judgement in the selection score.
+- **It is what the pipeline published**, not what the feeds carried. The set
+  inherits the selection rules of the historical runs that produced it.
 - **The fine-tuning window at the original draw was subtracted.** Its historical
   selection rules differed from today's retained extraction and compression
   checks, so the frozen remainder is not evidence about the current selection

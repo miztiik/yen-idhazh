@@ -1,4 +1,4 @@
-"""Do configured source tiers drive scoring without changing published rank?"""
+"""Do configured source tiers bind to the selected plan without changing its rank?"""
 
 from __future__ import annotations
 
@@ -8,17 +8,11 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
-from support.paths import CONTRACT_FIXTURES_DIR
 
-from idhazh import assemble
 from idhazh.config import load
-from idhazh.contracts.article import Article
 from idhazh.contracts.base import derive_url_key
-from idhazh.contracts.eval_row import ConfidenceBand
 from idhazh.contracts.sources import Sources
-from idhazh.contracts.summary import Summary
-from idhazh.discover import Candidate
-from idhazh.rank import authority_terms, plan_vertical
+from idhazh.stages.plan import selected_plan_from
 
 from ._fixtures import copy_config
 
@@ -56,63 +50,35 @@ def extended_config(tmp_path: Path) -> Path:
     return root
 
 
-def test_configured_tier_reaches_planning_and_publication(tmp_path: Path) -> None:
+def test_configured_tier_binds_to_selected_rank_without_recomputing_it(tmp_path: Path) -> None:
     root = extended_config(tmp_path)
     settings = load(root)
     feed = settings.sources.feeds[0]
-    tier = next(entry for entry in settings.taxonomy.source_tiers if entry.id == feed.tier)
-    candidate = Candidate(
-        canonical_url="https://example.test/registry",
-        source_url="https://example.test/registry",
-        url_key=derive_url_key("https://example.test/registry"),
-        source_id=feed.id,
-        tier=feed.tier,
-        title="An independent review",
-        published_at="2026-10-20T06:00:00Z",
-        weight=feed.weight,
-    )
-    expected_tier_weight = tier.weight
-    assert authority_terms(candidate, settings.app.collect).tier_score == expected_tier_weight
-    historical = Article.from_json(
-        (CONTRACT_FIXTURES_DIR / "article/ok.json").read_text(encoding="utf-8")
-    )
-    assert historical.vertical is not None
-    vertical = settings.taxonomy.vertical(historical.vertical)
-    assert vertical is not None
-    planned = plan_vertical(
-        vertical,
-        [candidate],
-        config=settings.app.collect,
-        eligible_feeds=1,
-        now="2026-10-20T07:00:00Z",
-    ).items[0]
-    assert planned.tier == feed.tier
-    assert planned.tier_score == expected_tier_weight
-    article = historical.model_copy(
-        update={
+    url = "https://example.test/registry"
+    score = 1.25
+    selected = {
+        "date": "2026-10-20",
+        "run_id": "2026-10-20-42",
+        "generated_at": "2026-10-20T07:00:00Z",
+        "selected_input": {
+            "producer_sha": "a" * 40,
+            "attempt": 1,
+            "artifact_sha256": "b" * 64,
+            "config_sha256": "c" * 64,
+            "rank_version": "selected-test",
+        },
+        "items": [{
+            "item_id": "article-0000000000000000",
+            "url_key": derive_url_key(url),
+            "canonical_url": url,
             "source_id": feed.id,
-            "tier": feed.tier,
-            "item_id": planned.item_id,
-        }
-    )
-    summary = Summary.from_json(
-        (CONTRACT_FIXTURES_DIR / "summary/ok.json").read_text(encoding="utf-8")
-    ).model_copy(update={"item_id": planned.item_id})
-    item = assemble.to_digest_item(
-        article=article,
-        summary=summary,
-        band=ConfidenceBand.HIGH,
-        source_name=feed.title,
-        run_n=1,
-        planned=planned,
-    )
-    assert "source_kind" not in item.model_dump(mode="json")
-    assert item.rank_score == planned.rank_score
-    changed = read(root, "taxonomy.json")
-    changed["source_tiers"][-1]["weight"] = 0.2
-    write(root, "taxonomy.json", changed)
-    assert authority_terms(candidate, load(root).app.collect).tier_score == 0.2
-    assert planned.tier_score == 0.8
+            "rank_score": score,
+        }],
+    }
+    (planned,) = selected_plan_from(selected, settings=settings, shards=None).items
+    assert planned.tier == feed.tier
+    assert planned.rank_score == score
+    assert planned.tier_score is None
 
 
 @pytest.mark.parametrize(

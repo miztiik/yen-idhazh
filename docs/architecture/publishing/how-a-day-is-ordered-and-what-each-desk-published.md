@@ -1,6 +1,6 @@
 # How a day is ordered, and what each desk published
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-17
 
 Two orders run over one day and they answer different questions: the stream is
 every story in the order each run added it, and the leading block is the day's
@@ -20,8 +20,8 @@ leads and whether or not a group folded it.
 ```mermaid
 %%{init: {"theme": "base", "htmlLabels": false, "themeVariables": {"background": "#ffffff", "primaryColor": "#f8fafc", "primaryTextColor": "#1f2937", "primaryBorderColor": "#64748b", "lineColor": "#64748b", "textColor": "#1f2937", "clusterBkg": "#f1f5f9", "clusterBorder": "#64748b", "titleColor": "#1f2937", "edgeLabelBackground": "#f8fafc", "fontSize": "14px"}}}%%
 flowchart TD
-  subgraph plan["plan - before the article is read"]
-    signals["source tier, feed weight, feed reliability,<br/>carriage, watchlist, lens, age"] --> rank["rank.score<br/>writes rank_score, once, and never again"]
+  subgraph plan["plan - before summarization"]
+    signals["TypeScript planner selection"] --> rank["Native work plan<br/>records the selected order and score"]
   end
   subgraph assemble["assemble - after each scheduled read"]
     rank --> fold["cluster-stories API (loopback)<br/>guarded-centroid clustering<br/>with lead-eligible anchors and cluster signals"]

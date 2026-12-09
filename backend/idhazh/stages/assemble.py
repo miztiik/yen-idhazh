@@ -647,13 +647,9 @@ def _published_rows(day: DigestDay, plan: RunPlan) -> list[PublishedRow]:
 
     That join is also the filter, and it is load-bearing: `ledger.append_published`
     files every row it is handed, so nothing downstream would collapse a
-    repeat. A day carries yesterday's items forward, and re-recording them would
-    move their published date every morning. They do not survive the join
-    because `rank.plan_vertical` has already dropped every address
-    `load_published` returned, and an item id comes from its address - so a
-    carried item's id is absent from this run's plan and it is skipped. The
-    filter reads as "everything the day holds" and behaves as "what this run
-    added", and the two only agree while those upstream facts hold.
+    repeat. An edition carries its earlier items forward. A carried item's ID
+    is absent from a selection that excluded published addresses, so the join
+    files what this run added rather than shifting an earlier publication date.
     """
     addresses = {item.item_id: item for item in plan.items}
     rows: list[PublishedRow] = []
