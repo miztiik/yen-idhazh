@@ -227,6 +227,7 @@
         "chart_thermal_ice": "#3b8ddd", "chart_thermal_blue": "#2c70cf",
         "chart_thermal_violet": "#754fc0", "chart_thermal_yellow": "#dba52d",
         "operation_written": "#287a58", "operation_deferred": "#a66e14", "operation_failed": "#c74459",
+        "headline_delta_good": "#167a2c", "headline_delta_bad": "#b82222",
         "categorical": ["#366b9b", "#7e54a1", "#17809a", "#a4437d", "#5a69b0", "#2a749f", "#9a5bac", "#787369"]
       },
       "dark": {
@@ -252,6 +253,7 @@
         "chart_thermal_ice": "#9bceff", "chart_thermal_blue": "#68a5ed",
         "chart_thermal_violet": "#b291e2", "chart_thermal_yellow": "#ebc748",
         "operation_written": "#52c99e", "operation_deferred": "#e2aa47", "operation_failed": "#ed7785",
+        "headline_delta_good": "#40d45a", "headline_delta_bad": "#f5645c",
         "categorical": ["#8cbde6", "#bfa3e0", "#73c7da", "#e7a2ca", "#a5b2e9", "#84c0dd", "#cfa5e1", "#b1ab9f"]
       }
     },

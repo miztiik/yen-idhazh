@@ -62,6 +62,8 @@ const ADDRESS_ALLOWED: readonly ReviewedSink[] = [
 		origin: 'Explorer answerLink, only the fixed #data-explorer-rows fragment or empty string.' },
 	{ file: 'src/lib/components/ConsoleNav.svelte', attribute: 'href', value: 'href="#{group.id}"',
 		origin: 'Authored console panel group id, internal fragment only.' },
+	{ file: 'src/lib/components/RouteTabs.svelte', attribute: 'href', value: 'href={tab.href}',
+		origin: 'Closed Operations tab paths built by operationsTabHref(tab.id, base), never ledger cells.' },
 	{ file: 'src/routes/console/data-explorer/+page.svelte', attribute: 'href', value: 'href={`${data.docsBase}/blob/main/docs/how-to/query-a-ledger-from-the-console.md`}',
 		origin: 'Page docsBase is authored ui.repo_url; suffix is a fixed documentation path.' },
 	{ file: 'src/routes/console/data-explorer/+page.svelte', attribute: 'href', value: 'href={answerLink}',
