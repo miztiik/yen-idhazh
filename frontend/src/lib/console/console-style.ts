@@ -94,6 +94,7 @@ export interface ConsoleStyleConfig {
 	};
 	layout: {
 		rail_width_rem: number;
+		rail_collapsed_width_rem: number;
 		header_min_height_rem: number;
 		rail_padding_rem: number;
 		rail_gap_rem: number;
@@ -142,9 +143,9 @@ export type ConsoleStyleInput = {
 export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 	colors: {
 		light: {
-			canvas: '#f2f1ed', inset: '#e9e7e1', surface: '#fffefa', raised: '#ffffff',
-			text: '#25251f', text_secondary: '#625e55', text_tertiary: '#746f64',
-			rule: '#dad6cb', rule_strong: '#b6afa0', accent: '#276419',
+			canvas: '#eceae4', inset: '#e4e1d9', surface: '#fffefa', raised: '#ffffff',
+			text: '#25251f', text_secondary: '#5d5950', text_tertiary: '#757065',
+			rule: '#d6d1c5', rule_strong: '#aca595', accent: '#276419',
 			accent_hover: '#1b4612', on_accent: '#ffffff', focus: '#8e0152',
 			selected: '#e6f5d0', chart_axis: '#b6afa0', chart_grid: '#dad6cb',
 			chart_measure: '#086bd1', chart_published: '#007a64', chart_type_proposed: '#24539c',
@@ -165,9 +166,9 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			categorical: ['#126e81', '#1746a2', '#9f1853', '#343a3f', '#2773ad', '#8b538e', '#243d72', '#6a7078']
 		},
 		dark: {
-			canvas: '#191917', inset: '#151513', surface: '#22221f', raised: '#2b2b27',
-			text: '#f0ede5', text_secondary: '#c1bcb1', text_tertiary: '#a39c8f',
-			rule: '#393932', rule_strong: '#565348', accent: '#b8e186',
+			canvas: '#151513', inset: '#11110f', surface: '#21211e', raised: '#2b2b27',
+			text: '#f0ede5', text_secondary: '#c1bcb1', text_tertiary: '#969084',
+			rule: '#34342e', rule_strong: '#58554a', accent: '#b8e186',
 			accent_hover: '#e6f5d0', on_accent: '#122722', focus: '#de77ae',
 			selected: '#1b4612', chart_axis: '#565348', chart_grid: '#393932',
 			chart_measure: '#6eaeff', chart_published: '#4dd8b2', chart_type_proposed: '#8bb8ff',
@@ -209,7 +210,7 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 		chart_description: { size_rem: 1, leading_rem: 1.5, weight: 400, tracking_em: 0 }
 	},
 	layout: {
-		rail_width_rem: 12, header_min_height_rem: 3.5,
+		rail_width_rem: 12.75, rail_collapsed_width_rem: 3.35, header_min_height_rem: 3.25,
 		rail_padding_rem: 1, rail_gap_rem: 0.5, content_gap_rem: 1.5,
 		control_min_height_rem: 2.75, control_padding_inline_rem: 0.75,
 		control_padding_block_rem: 0.25, control_gap_rem: 0.5,
@@ -217,8 +218,8 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 	},
 	radii: { control_rem: 0.25, panel_rem: 0.5 },
 	elevation: {
-		light: { panel: { y_px: 1, blur_px: 2, alpha: 0.06 }, floating: { y_px: 6, blur_px: 16, alpha: 0.12 } },
-		dark: { panel: { y_px: 0, blur_px: 0, alpha: 0 }, floating: { y_px: 0, blur_px: 0, alpha: 0 } }
+		light: { panel: { y_px: 1, blur_px: 4, alpha: 0.09 }, floating: { y_px: 8, blur_px: 20, alpha: 0.16 } },
+		dark: { panel: { y_px: 2, blur_px: 8, alpha: 0.42 }, floating: { y_px: 10, blur_px: 26, alpha: 0.54 } }
 	},
 	chart: { axis_width_px: 1, grid_width_px: 1, line_width_px: 2, grid_opacity: 1, grid_dash_px: null, linecap: 'round' }
 };

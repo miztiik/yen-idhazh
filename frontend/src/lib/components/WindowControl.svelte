@@ -58,7 +58,7 @@
 		<select class="window-native" aria-label="Days shown" disabled={!ready} value={days ?? ''}
 			onchange={(event) => onChange(Number(event.currentTarget.value))} data-window-select>
 			{#if days === null}<option value="" disabled>Custom span</option>{/if}
-			{#each presets as preset}<option value={preset}>{plural(preset, 'day', 'days')}</option>{/each}
+			{#each presets as preset}<option value={preset}>{preset}d UTC</option>{/each}
 		</select>
 	{/if}
 </fieldset>
@@ -70,13 +70,37 @@
 		padding: 0;
 		border: 0;
 	}
+	[data-window-compact='true'] :global(.choice-tiles) {
+		flex-wrap: nowrap;
+		gap: 0;
+		border: 1px solid var(--color-rule-strong);
+		border-radius: var(--console-control-radius);
+		background: var(--color-surface);
+		overflow: hidden;
+	}
+	[data-window-compact='true'] :global(.choice-tile) {
+		min-block-size: 2rem;
+		min-inline-size: 2.15rem;
+		padding: 0.25rem 0.5rem;
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+	}
+	[data-window-compact='true'] :global(.choice-tile + .choice-tile) {
+		border-inline-start: 1px solid var(--color-rule);
+	}
+	[data-window-compact='true'] :global(.choice-tile[data-selected='true']) {
+		background: var(--console-selected-bg, var(--console-selected));
+	}
 	.window-native {
 		display: none;
-		min-block-size: var(--console-control-min-height);
-		padding-inline: var(--console-control-gap);
+		min-block-size: 2.1rem;
+		padding-inline: 0.45rem;
 		border: 1px solid var(--color-rule-strong);
+		border-radius: var(--console-control-radius);
 		background: var(--color-surface);
 		color: var(--color-text);
+		font-size: var(--console-small-size);
 	}
 	@media (max-width: 639px) {
 		[data-window-compact='true'] .window-presets { display: none; }

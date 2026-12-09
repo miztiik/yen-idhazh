@@ -248,7 +248,7 @@ test('integrated actual canary smoke: narrow viewport, with cross-page navigatio
 	await page.locator('[data-console-rail] > details > summary').click();
 	await page.locator('[data-console-tab="model"]').click();
 	await expect(page.locator('[data-console-route="model"]')).toBeVisible();
-	await expect(page.locator('[data-console-window-line]')).toHaveText('Window: 1 day (UTC)');
+	await expect(page.locator('[data-console-window-line]')).toHaveText('1 day (UTC)');
 	await expect(page.locator('[data-console-band], [data-console-route-issue], [data-console-carry]')).toHaveCount(0);
 	await page.goBack();
 	await settled(page);

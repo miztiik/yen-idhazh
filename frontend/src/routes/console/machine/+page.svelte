@@ -2,11 +2,11 @@
 	import { onMount, untrack } from 'svelte';
 	import { useTelemetryGeneration, useWindowChoice } from '$lib/console/window-slot';
 	import { panelSourceNotes } from '$lib/console/source-notes';
+	import ConsoleRouteFrame from '$lib/components/ConsoleRouteFrame.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
 	import Panel from '$lib/components/Panel.svelte';
-	import WindowControlSource from '$lib/components/WindowControlSource.svelte';
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
-	import RouteStatus from '$lib/components/RouteStatus.svelte';
+	import { countDays } from '$lib/console/span-words';
 	import { consoleKnobs, readWriteMetricDefault, routeConsole, routeKnobs, tokenDeviationRules } from '$lib/console/route-console';
 	import { routeReach, rangeFor, retryAsks, tallyAsks, windowRange, type Range, type PanelQuery, type RouteReach } from '$lib/console/queries/window';
 	import { coalesceLedgerQueries, type CoalescedAsk } from '$lib/console/coalesce-ledger-queries';
@@ -27,7 +27,6 @@
 	import { daysInWindow } from '$lib/charts/viewport';
 	import { rangeBounds, sameBounds, utcSpan } from '$lib/console/window-coverage';
 	import { datesOf, evidenceOf, stateOf } from '$lib/console/voices/record';
-	import RecordFrame from '$lib/console/machine/RecordFrame.svelte';
 	import MachineCharts from '$lib/console/machine/MachineCharts.svelte';
 	import ContextHeadroomPanel from '$lib/console/machine/ContextHeadroomPanel.svelte';
 	import ArticleCostPanel from '$lib/console/machine/ArticleCostPanel.svelte';
@@ -492,11 +491,11 @@
 	{/if}
 {/snippet}
 
-<RouteStatus route="machine" answers={routeAnswers} days={windowDays} through={reaches.item?.through ?? reaches.host?.through ?? null}
+<ConsoleRouteFrame route="machine" days={windowDays} {presets} {ready} {sourceNotes} sourceStatus={sourceGaps}
+	onWindowChange={show} busy={routeAnswers.includes('pending')} answers={routeAnswers}
+	through={reaches.item?.through ?? reaches.host?.through ?? null}
 	shimmerAfterMs={shared.shimmer_after_ms} onRetry={retry} settledSuffix={countSuffix}>
 <div data-machine-start={countRange?.from ?? ''} data-machine-end={countRange?.to ?? ''} data-machine-run-count={countedRuns}>
-	<WindowControlSource route="machine" days={windowDays} {presets} {ready} {sourceNotes} sourceStatus={sourceGaps}
-		onChange={show} busy={routeAnswers.includes('pending')} />
 	{#if countUnavailable}
 		<p class="partial-evidence" data-machine-count-standing>Run count unavailable for the selected dates.</p>
 	{:else if countSuffix && routeState !== 'ok' && routeState !== 'loading'}
@@ -529,22 +528,26 @@
 		<PanelGroup id={group.id} title={group.title} panels={group.panels.length} defer={groupIndex > 0} onVisible={() => revealGroup(group.id)}>
 			{#each group.panels as id (id)}
 				{@const resolvedState = panelState(id)}
-				<RecordFrame {id} title={titles[id]} state={groupActive ? resolvedState : resolvedState === 'ok' ? 'loading' : resolvedState} height={cfg.chart.height_px} width={cfg.chart.width_px} {retry}
-					windowed={id === 'slower-on-same-work' || id === 'memory-held' || id === 'closest-to-memory' ? { name: id, days: windowDays } : undefined}>
-					{#snippet coverage()}
-						{#if groupActive}
-						{#if id === 'prompt-reuse' && promptAnswer !== 'pending' && promptAnswer.state === 'quiet'}
-							{@render promptEvidence()}
-						{/if}
-						{#if id !== 'prompt-reuse' && id !== 'article-cost' && PANEL_QUERIES[id].some(({ name }) => gaps(name).length > 0)}
-							<p class="partial-evidence"><strong>Partial record.</strong> {partialRecord}</p>
-						{/if}
-						{@const spans = panelCoverage(id)}
-						{#each spans as entry (entry.source)}
-							<WindowCoverage span={entry.span} common={itemWindow} source={spans.length > 1 ? entry.source : undefined} />
-						{/each}
-						{/if}
-					{/snippet}
+				{@const frameState = groupActive ? resolvedState : resolvedState === 'ok' ? 'loading' : resolvedState}
+				{@const windowed = id === 'slower-on-same-work' || id === 'memory-held' || id === 'closest-to-memory' ? { name: id, days: windowDays } : undefined}
+				{#snippet panelCoverageBlock()}
+					{#if groupActive}
+					{#if id === 'prompt-reuse' && promptAnswer !== 'pending' && promptAnswer.state === 'quiet'}
+						{@render promptEvidence()}
+					{/if}
+					{#if id !== 'prompt-reuse' && id !== 'article-cost' && PANEL_QUERIES[id].some(({ name }) => gaps(name).length > 0)}
+						<p class="partial-evidence"><strong>Partial record.</strong> {partialRecord}</p>
+					{/if}
+					{@const spans = panelCoverage(id)}
+					{#each spans as entry (entry.source)}
+						<WindowCoverage span={entry.span} common={itemWindow} source={spans.length > 1 ? entry.source : undefined} />
+					{/each}
+					{/if}
+				{/snippet}
+				<div data-machine-panel-state={frameState} data-readout-fetched data-panel-query={id}
+					data-windowed={windowed?.name} data-window-days={windowed?.days}
+					aria-label={windowed === undefined ? undefined : `${titles[id]}, selected window ${countDays(windowed.days)}`}>
+					{#if frameState === 'ok'}
 					{#if groupActive}
 					{#if id === 'platform-mix'}
 						<PlatformMixPanel {ramp} start={open.start} end={open.end} {windowDays} {lost} {jobs} recording={cfg.recording}
@@ -593,12 +596,18 @@
 							chart={cfg.chart} {knobs} />
 					{/if}
 					{/if}
-				</RecordFrame>
+					{@render panelCoverageBlock()}
+					{:else}
+						<Panel {id} title={titles[id]} heading="h3" state={frameState} {retry}
+							reserved={{ height: cfg.chart.height_px, width: cfg.chart.width_px, name: id, label: titles[id], record: true }}
+							coverage={panelCoverageBlock} />
+					{/if}
+				</div>
 			{/each}
 		</PanelGroup>
 	{/each}
 </div>
-</RouteStatus>
+</ConsoleRouteFrame>
 
 <style>
 	.machine-evidence {

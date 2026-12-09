@@ -100,7 +100,7 @@ test('a reader loads real ledgers, queries them, and draws the answer', async ({
 	});
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await openExplorer(page, PINNED);
-	await expect(page.locator('[data-console-window-line]')).toHaveText('Window: 14 days (UTC)');
+	await expect(page.locator('[data-console-window-line]')).toHaveText('14 days (UTC)');
 	await chooseExplorerQuestion(
 		page,
 		['selected-articles', 'host-fingerprint'],
@@ -153,7 +153,7 @@ test('a reader loads real ledgers, queries them, and draws the answer', async ({
 		document.querySelector('[data-workbench-region="answer"]')!.getBoundingClientRect().bottom
 	), 'the result must finish before the footer begins').toBeGreaterThanOrEqual(0);
 	const themeBefore = await page.locator('html').getAttribute('data-theme');
-	await page.locator('[data-site-footer] [data-theme-toggle]').click();
+	await page.locator('[data-console-topbar] [data-theme-toggle]').click();
 	await expect(page.locator('html')).toHaveAttribute('data-theme', themeBefore === 'light' ? 'dark' : 'light');
 
 	await page.getByRole('tab', { name: 'Chart' }).click();

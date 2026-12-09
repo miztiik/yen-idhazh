@@ -273,7 +273,7 @@
       "value": {"size_rem": 2, "leading_rem": 2.5, "weight": 500, "tracking_em": -0.01}
     },
     "layout": {
-      "rail_width_rem": 13, "header_min_height_rem": 4,
+      "rail_width_rem": 13, "rail_collapsed_width_rem": 3.5, "header_min_height_rem": 4,
       "rail_padding_rem": 1.25, "rail_gap_rem": 0.75, "content_gap_rem": 1.75,
       "control_min_height_rem": 3, "control_padding_inline_rem": 1,
       "control_padding_block_rem": 0.5, "control_gap_rem": 0.75,

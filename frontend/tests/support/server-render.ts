@@ -37,7 +37,12 @@ export function renderConfigured(
 }
 
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const TREND_MARKS = ['ChartCrosshair', 'TrendDots'] as const;
+const SHARED_COMPONENTS = [
+	['$lib/charts/ChartCrosshair.svelte', 'src/lib/charts/ChartCrosshair.svelte', 'ChartCrosshair'],
+	['$lib/charts/TrendDots.svelte', 'src/lib/charts/TrendDots.svelte', 'TrendDots'],
+	['$lib/components/Reserved.svelte', 'src/lib/components/Reserved.svelte', 'Reserved'],
+	['$lib/charts/d3/EmptyState.svelte', 'src/lib/charts/d3/EmptyState.svelte', 'EmptyState']
+] as const;
 
 /** One import a compiled module names, and the compiled copy it names instead. */
 export type Rewrite = readonly [from: string, to: string];
@@ -66,11 +71,11 @@ export function serverCompiler(directory: string): ServerCompile {
 		const module = path.join(directory, `${name}.server.mjs`);
 		let code = result.js.code;
 		for (const [from, to] of rewrite) code = code.split(`'${from}'`).join(`'${to}'`);
-		for (const mark of TREND_MARKS) {
-			const imported = `'$lib/charts/${mark}.svelte'`;
+		for (const [specifier, sourceFile, depName] of SHARED_COMPONENTS) {
+			const imported = `'${specifier}'`;
 			if (!code.includes(imported)) continue;
-			if (!css.has(mark)) await compiled(`src/lib/charts/${mark}.svelte`, mark, []);
-			code = code.replace(imported, `'./${mark}.server.mjs'`);
+			if (!css.has(depName)) await compiled(sourceFile, depName, []);
+			code = code.split(imported).join(`'./${depName}.server.mjs'`);
 		}
 		writeFileSync(module, code, 'utf8');
 		css.set(name, result.css?.code ?? '');

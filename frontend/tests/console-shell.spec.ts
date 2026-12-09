@@ -1,5 +1,12 @@
 import { expect, test } from './support/door-page';
 import { completenessOf, completenessSentence, untilNextUtcDay } from '../src/lib/console/completeness';
+import { computeActiveSection } from '../src/lib/console/track-active-section';
+import {
+    OPERATIONS_TABS,
+    operationsTabLabel,
+    panelsForOperationsTab,
+    resolveOperationsTab
+} from '../src/lib/console/operations/tabs';
 const DAY_MS = 86400000;
 test.describe('how complete the record is, as arithmetic', () => {
     // 18:23:02 UTC on Sunday 27 September 2026.
@@ -42,5 +49,126 @@ test.describe('how complete the record is, as arithmetic', () => {
     test('the page looks again at the next 00:00 UTC and not before', () => {
         expect(untilNextUtcDay(at)).toBe(midnight + DAY_MS - at);
         expect(untilNextUtcDay(midnight)).toBe(DAY_MS);
+    });
+});
+
+test.describe('computeActiveSection scroll-spy stays deterministic', () => {
+    const sections = [
+        { id: 'how-publishing-went', top: 80 },
+        { id: 'where-the-time-went', top: 520 },
+        { id: 'what-reached-the-digest', top: 1080 }
+    ];
+
+    test('returns null when there are no sections', () => {
+        expect(computeActiveSection({
+            sections: [],
+            thresholdPx: 96,
+            viewportHeight: 900,
+            scrollY: 0,
+            documentHeight: 1200
+        })).toBeNull();
+    });
+
+    test('keeps the first section at scroll top even when the whole document fits in the viewport', () => {
+        expect(computeActiveSection({
+            sections: [
+                { id: 'first', top: 72 },
+                { id: 'last', top: 240 }
+            ],
+            thresholdPx: 96,
+            viewportHeight: 900,
+            scrollY: 0,
+            documentHeight: 600
+        })).toBe('first');
+    });
+
+    test('tracks the last section whose heading crossed the threshold', () => {
+        expect(computeActiveSection({
+            sections: [
+                { id: 'how-publishing-went', top: -420 },
+                { id: 'where-the-time-went', top: 64 },
+                { id: 'what-reached-the-digest', top: 640 }
+            ],
+            thresholdPx: 96,
+            viewportHeight: 900,
+            scrollY: 500,
+            documentHeight: 2200
+        })).toBe('where-the-time-went');
+    });
+
+    test('honours click-lock on a middle section even near document bottom', () => {
+        expect(computeActiveSection({
+            sections: [
+                { id: 'how-publishing-went', top: -700 },
+                { id: 'where-the-time-went', top: 90 },
+                { id: 'what-reached-the-digest', top: 260 }
+            ],
+            thresholdPx: 96,
+            viewportHeight: 900,
+            scrollY: 700,
+            documentHeight: 1600,
+            lockedId: 'where-the-time-went'
+        })).toBe('where-the-time-went');
+    });
+
+    test('ignores an unknown click-lock id and falls back to viewport position', () => {
+        expect(computeActiveSection({
+            sections,
+            thresholdPx: 96,
+            viewportHeight: 900,
+            scrollY: 0,
+            documentHeight: 2000,
+            lockedId: 'missing-group'
+        })).toBe('how-publishing-went');
+    });
+
+    test('does not jump to the bottom section on a short page when its heading is still low in the viewport', () => {
+        expect(computeActiveSection({
+            sections: [
+                { id: 'how-publishing-went', top: -500 },
+                { id: 'where-the-time-went', top: 88 },
+                { id: 'what-reached-the-digest', top: 520 }
+            ],
+            thresholdPx: 96,
+            viewportHeight: 900,
+            scrollY: 600,
+            documentHeight: 1500
+        })).toBe('where-the-time-went');
+    });
+
+    test('highlights the bottom section once scrolled to the end with its heading in the upper viewport', () => {
+        expect(computeActiveSection({
+            sections: [
+                { id: 'how-publishing-went', top: -900 },
+                { id: 'where-the-time-went', top: -220 },
+                { id: 'what-reached-the-digest', top: 320 }
+            ],
+            thresholdPx: 96,
+            viewportHeight: 900,
+            scrollY: 1100,
+            documentHeight: 2000
+        })).toBe('what-reached-the-digest');
+    });
+});
+
+test.describe('Operations horizontal tab mapping', () => {
+    test('defaults missing or unknown ?tab= values to publication', () => {
+        expect(resolveOperationsTab(null)).toBe('publication');
+        expect(resolveOperationsTab('')).toBe('publication');
+        expect(resolveOperationsTab('unknown-tab')).toBe('publication');
+        expect(resolveOperationsTab('gardener')).toBe('gardener');
+        expect(operationsTabLabel('publication')).toBe('Pages & Live');
+        expect(operationsTabLabel('gardener')).toBe('Gardener');
+    });
+
+    test('partitions all five configured Operations panels cleanly across the four tabs', () => {
+        const configured = ['pages-publication', 'live-telemetry', 'corpus-harvester', 'council-runs', 'gardener-activity'];
+        const partitioned = OPERATIONS_TABS.flatMap((tab) => panelsForOperationsTab(configured, tab.id));
+        expect(partitioned).toEqual(configured);
+        expect(new Set(partitioned).size).toBe(configured.length);
+        expect(panelsForOperationsTab(configured, 'publication')).toEqual(['pages-publication', 'live-telemetry']);
+        expect(panelsForOperationsTab(configured, 'corpus')).toEqual(['corpus-harvester']);
+        expect(panelsForOperationsTab(configured, 'council')).toEqual(['council-runs']);
+        expect(panelsForOperationsTab(configured, 'gardener')).toEqual(['gardener-activity']);
     });
 });

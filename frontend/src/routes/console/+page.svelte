@@ -21,11 +21,10 @@
 	import { readSession } from '$lib/data/read-session';
 	import { partialCoverage } from '$lib/data/slice-shapes';
 	import type { PanelState } from '$lib/console/waiting';
+	import ConsoleRouteFrame from '$lib/components/ConsoleRouteFrame.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
-	import RouteStatus from '$lib/components/RouteStatus.svelte';
-	import WindowControlSource from '$lib/components/WindowControlSource.svelte';
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
 	import AtAGlance from '$lib/console/pipelines/AtAGlance.svelte';
 	import RunHealth from '$lib/console/pipelines/RunHealth.svelte';
@@ -36,7 +35,6 @@
 	import TimeCost from '$lib/console/TimeCost.svelte';
 	import TailTrendPanel from '$lib/console/pipelines/TailTrendPanel.svelte';
 	import QueueWaitHistory from '$lib/console/pipelines/QueueWaitHistory.svelte';
-	import RecordFrame from '$lib/console/machine/RecordFrame.svelte';
 	import RunTimeline from '$lib/console/pipelines/RunTimeline.svelte';
 	import ShardRates from '$lib/console/pipelines/ShardRates.svelte';
 	import SlowestArticles from '$lib/console/pipelines/SlowestArticles.svelte';
@@ -294,10 +292,9 @@
 		<p class="evidence" data-pipelines-partial><strong>Partial record.</strong> {(provisional ? 'Includes live snapshot readings. ' : '') + gaps.join(' ')}</p>
 	{/if}
 {/snippet}
-<WindowControlSource route="pipelines" days={windowDays} presets={knobs.window_presets} ready={mounted} {busy} {sourceNotes} onChange={show} />
-<RouteStatus route="pipelines" answers={routeAnswers} days={windowDays} through={recordReady ? reach?.through : null}
-	recordScope="Native record"
-	shimmerAfterMs={knobs.shimmer_after_ms} onRetry={retry}>
+<ConsoleRouteFrame route="pipelines" days={windowDays} presets={knobs.window_presets} ready={mounted} {busy} {sourceNotes}
+	onWindowChange={show} answers={routeAnswers} through={recordReady ? reach?.through : null}
+	recordScope="Native record" shimmerAfterMs={knobs.shimmer_after_ms} onRetry={retry}>
 	{#each configured.panel_groups as group, groupIndex (group.id)}
 		{@const groupActive = visibleGroups.has(group.id)}
 		<PanelGroup id={group.id} title={group.title} panels={group.panels.length} defer={groupIndex > 0} onVisible={() => revealGroup(group.id)}>
@@ -306,18 +303,26 @@
 					{@const answer = answers[queries.tailTrendQuery.name]}
 					{@const range = ranges[queries.tailTrendQuery.name]}
 					{@const covered = coverage(queries.tailTrendQuery)}
+					{@const tailState = groupActive ? (answer === 'pending' ? 'loading' : answer.state) : 'loading'}
 					{#snippet tailEvidence()}{@render partialRecord([queries.tailTrendQuery])}{/snippet}
+					{#snippet tailCoverage()}{#if groupActive}<WindowCoverage span={covered} common={nativeWindow} />{/if}{/snippet}
 					<div>
 						{#if groupActive && answer !== 'pending' && answer.state !== 'ok'}{@render tailEvidence()}{/if}
-						<RecordFrame {id} title={titles[id]} heading="h2" state={groupActive ? (answer === 'pending' ? 'loading' : answer.state) : 'loading'}
-							height={knobs.chart_height} width={knobs.chart_width} {retry}
-							windowed={{ name: 'machine-latency', days: windowDays }}>
-							{#snippet coverage()}{#if groupActive}<WindowCoverage span={covered} common={nativeWindow} />{/if}{/snippet}
-							{#if groupActive && range !== undefined}
-								<TailTrendPanel rows={rows(queries.tailTrendQuery)} {range} shell={data} chart={data.chart}
-									{windowDays} floor={knobs.min_attempts_for_rate} evidence={tailEvidence} />
+						<div data-machine-panel-state={tailState} data-readout-fetched data-panel-query={id}
+							data-windowed="machine-latency" data-window-days={windowDays}
+							aria-label={`${titles[id]}, selected window ${countDays(windowDays)}`}>
+							{#if tailState === 'ok'}
+								{#if groupActive && range !== undefined}
+									<TailTrendPanel rows={rows(queries.tailTrendQuery)} {range} shell={data} chart={data.chart}
+										{windowDays} floor={knobs.min_attempts_for_rate} evidence={tailEvidence} />
+								{/if}
+								{@render tailCoverage()}
+							{:else}
+								<Panel {id} title={titles[id]} heading="h2" state={tailState} {retry}
+									reserved={{ height: knobs.chart_height, width: knobs.chart_width, name: id, label: titles[id], record: true }}
+									coverage={tailCoverage} />
 							{/if}
-						</RecordFrame>
+						</div>
 					</div>
 				{:else if id === 'at-a-glance'}
 					<AtAGlance days={data.charts} publishedItems={data.publishedItems} window={viewport}
@@ -410,7 +415,7 @@
 			{/each}
 		</PanelGroup>
 	{/each}
-</RouteStatus>
+</ConsoleRouteFrame>
 
 <style>
 	.evidence { margin-block: var(--space-2); color: var(--color-text-secondary); font-size: var(--text-sm); line-height: var(--leading-sm); }

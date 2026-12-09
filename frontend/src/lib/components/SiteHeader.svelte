@@ -15,12 +15,6 @@
 </header>
 
 <style>
-	:global(.frame:has([data-surface='operator'])) .site-header {
-		min-block-size: var(--console-header-min-height);
-		gap: var(--console-control-gap);
-		padding-block: var(--console-control-padding-block);
-		border-block-end: 1px solid var(--color-rule);
-	}
 	/* Identity, and the one place on the site a gradient appears above the
 	   fold. It encodes nothing, so it is decoration and unconstrained - the
 	   colour rule binds a tint that tells a reader something. It never goes

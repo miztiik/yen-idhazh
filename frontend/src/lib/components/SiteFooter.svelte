@@ -1,8 +1,7 @@
 <script lang="ts">
-	/** Which shared destinations and local display control finish a page? */
+	/** Which shared destinations finish a page? */
 	import Icon from '$lib/icons/Icon.svelte';
 	import { base } from '$app/paths';
-	import ThemeToggle from './ThemeToggle.svelte';
 
 	let {
 		repoUrl,
@@ -51,7 +50,6 @@
 				</div>
 			{/if}
 		</nav>
-		{#if operator}<div class="footer-theme"><ThemeToggle /></div>{/if}
 	</div>
 </footer>
 
@@ -79,7 +77,6 @@
 		padding-block: var(--console-panel-gap);
 		padding-inline: calc(var(--gutter) + var(--space-4));
 	}
-	.footer-theme { margin-inline-start: auto; }
 	.footer-nav {
 		display: flex;
 		flex-direction: column;

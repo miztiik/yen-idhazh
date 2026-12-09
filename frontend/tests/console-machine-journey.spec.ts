@@ -61,15 +61,15 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(footer.getByRole('link')).toHaveText(['Back to digest', 'Source code']);
 	expect(await footer.getByRole('link', { name: 'Back to digest' }).evaluate((link: HTMLAnchorElement) => link.href))
 		.toBe(new URL('/', page.url()).href);
-	await expect(page.locator('[data-site-header] [data-theme-toggle]')).toHaveCount(0);
-	await expect(footer.locator('[data-theme-toggle]')).toHaveCount(1);
+	await expect(page.locator('[data-console-topbar] [data-theme-toggle]')).toHaveCount(1);
+	await expect(footer.locator('[data-theme-toggle]')).toHaveCount(0);
 	await expect(page.locator('[data-console-nav] small')).toHaveCount(0);
 	const selectedGlyph = page.locator('[data-console-tab="machine"] [data-route-glyph]');
 	await expect(page.locator('#console-route-title [data-route-glyph]')).toHaveAttribute(
 		'data-route-glyph', (await selectedGlyph.getAttribute('data-route-glyph'))!);
 	expect((await page.locator('#console-route-title svg').boundingBox())!.width).toBeGreaterThan(
 		(await selectedGlyph.locator('svg').boundingBox())!.width);
-	await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#191917');
+	await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#151513');
 	const firstComparison = page.locator('[data-console-panel-id="slower-machines"] [data-lede]');
 	await expect(firstComparison).toBeVisible();
 	expect(await firstComparison.evaluate((node) => node.getBoundingClientRect().bottom)).toBeLessThan(900);
@@ -335,12 +335,10 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(page.getByText('Console menu', { exact: true })).toBeVisible();
 	await expect(page.locator('[data-console-nav]')).not.toBeVisible();
 	await page.getByRole('button', { name: 'Switch to the light theme' }).click();
-	await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(242, 241, 237)');
+	await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(236, 234, 228)');
 	await expect(thermalStop).not.toHaveCSS('stop-color', darkThermal);
-	await expect(page.locator('[data-site-footer] [data-theme-toggle]')).toBeVisible();
+	await expect(page.locator('[data-console-topbar] [data-theme-toggle]')).toBeVisible();
 	await page.screenshot({ path: test.info().outputPath('console-footer-narrow-light.png') });
-	await page.locator('[data-console-top]').click();
-	await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 	await page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
 	expect(await firstComparison.evaluate((node) => node.getBoundingClientRect().bottom)).toBeLessThan(844);
 	await page.screenshot({ path: test.info().outputPath('hardware-narrow-light.png') });
@@ -358,8 +356,8 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	expect((await page.locator('.console-toolbar').boundingBox())!.y).toBeCloseTo(0, 0);
 	const dates = page.locator('[data-console-data-dates] > summary');
 	await expect(dates).not.toBeInViewport();
-	await expect(page.locator('[data-console-window-line]')).toBeInViewport();
-	await expect(page.locator('[data-console-window-line]')).toHaveText('Window: 7 days (UTC)');
+	await expect(page.locator('[data-window-select]')).toBeInViewport();
+	await expect(page.locator('[data-console-window-line]')).toHaveText('7 days (UTC)');
 	await dates.scrollIntoViewIfNeeded();
 	await dates.focus();
 	await page.keyboard.press('Enter');

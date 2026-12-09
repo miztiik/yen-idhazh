@@ -1,4 +1,4 @@
-/** Keep the independent Operations reads under one route status and retry. */
+/** Keep the independent Operations reads under one route status and retry, scoped to the active tab. */
 import { onMount, untrack } from 'svelte';
 import { COMPACT_PERIODS, type Period } from '../../data/compact-index';
 import type { CompactWriteRequest, CompactWriteTrack } from '../../data/compact-file-writes';
@@ -16,6 +16,7 @@ import {
 import { heldSlice, rangeFor, retryAsks, routeReach, sliceOnce, type Range } from '../queries/window';
 import type { Answer } from '../voices/record';
 import { useTelemetryGeneration } from '../window-slot';
+import type { OperationsTabId } from './tabs';
 
 export interface OperationReading { answer: Answer; range: Range | null }
 const pending: OperationReading = { answer: 'pending', range: null };
@@ -24,6 +25,7 @@ interface PackReading {
 	state: 'ok' | 'unreachable';
 	track: CompactWriteTrack;
 }
+type ReportSlot = 'pages' | 'liveTelemetry' | 'council' | 'gardener' | 'corpus';
 type ReportQuery =
 	| typeof councilRunsQuery
 	| typeof gardenerWakeQuery
@@ -42,8 +44,13 @@ function needsRetry(answer: Answer): boolean {
 	return answer !== 'pending' && (answer.state === 'unreachable' || ('coverage' in answer && partialCoverage(answer.coverage)));
 }
 
+function standingOf(answer: Answer): QueryStanding {
+	return needsRetry(answer) ? { state: 'unreachable' } : answer;
+}
+
 export interface OperationReadOptions extends Omit<CompactWriteRequest, 'days'> {
 	days: () => number;
+	activeTab: () => OperationsTabId;
 }
 
 export function useOperationReads(request: OperationReadOptions) {
@@ -56,9 +63,9 @@ export function useOperationReads(request: OperationReadOptions) {
 	let packs = $state.raw<Partial<Record<Period, PackReading>>>({});
 	let retryingPacks = $state(false);
 	let mounted = $state(false);
-	let reportLoadedDays: number | null = null;
+	const slotLoadedDays: Partial<Record<ReportSlot, number>> = {};
+	const slotLoadedGen: Partial<Record<ReportSlot, number>> = {};
 	let packLoadedDays: number | null = null;
-	let lastReportGen = -1;
 	let lastPackGen = -1;
 	let packTicket = 0;
 	const reportTickets = new Map<string, number>();
@@ -69,11 +76,13 @@ export function useOperationReads(request: OperationReadOptions) {
 		return reading ? [[period, reading.track] as const] : [];
 	})));
 	const writeAnswers = $derived(COMPACT_PERIODS.map((period): QueryStanding => packs[period] ?? 'pending'));
-	const answers = $derived([
-		...[pages.answer, liveTelemetry.answer, council.answer, gardener.answer, corpus.answer].map((answer): QueryStanding =>
-			needsRetry(answer) ? { state: 'unreachable' } : answer),
-		...writeAnswers
-	]);
+	const answers = $derived.by((): QueryStanding[] => {
+		const tab = request.activeTab();
+		if (tab === 'publication') return [standingOf(pages.answer), standingOf(liveTelemetry.answer)];
+		if (tab === 'corpus') return [standingOf(corpus.answer)];
+		if (tab === 'council') return [standingOf(council.answer)];
+		return [standingOf(gardener.answer), ...writeAnswers];
+	});
 	const busy = $derived(answers.includes('pending'));
 
 	function readReport(query: ReportQuery, days: number, publish: (next: OperationReading) => void) {
@@ -159,6 +168,14 @@ export function useOperationReads(request: OperationReadOptions) {
 				next.range !== null && String(row.date) >= next.range.from && String(row.date) <= next.range.to) } };
 		}
 	});
+	const slotReaders: Record<ReportSlot, (days: number) => void> = {
+		pages: readPages,
+		liveTelemetry: readLiveTelemetry,
+		council: readCouncil,
+		gardener: readGardener,
+		corpus: readCorpus
+	};
+
 	onMount(() => {
 		mounted = true;
 		return () => { mounted = false; };
@@ -166,23 +183,29 @@ export function useOperationReads(request: OperationReadOptions) {
 	$effect(() => {
 		const gen = telemetryGeneration();
 		const activeDays = request.days();
+		const tab = request.activeTab();
 		if (!mounted) return;
-		const refreshed = gen !== lastReportGen;
-		if (!refreshed && reportLoadedDays !== null && activeDays <= reportLoadedDays) return;
-		lastReportGen = gen;
-		reportLoadedDays = activeDays;
+		const slots: readonly ReportSlot[] =
+			tab === 'publication' ? ['pages', 'liveTelemetry']
+				: tab === 'corpus' ? ['corpus']
+					: tab === 'council' ? ['council']
+						: ['gardener'];
 		untrack(() => {
-			readPages(activeDays);
-			readLiveTelemetry(activeDays);
-			readCouncil(activeDays);
-			readGardener(activeDays);
-			readCorpus(activeDays);
+			for (const slot of slots) {
+				const refreshed = slotLoadedGen[slot] !== gen;
+				const loaded = slotLoadedDays[slot];
+				if (!refreshed && loaded !== undefined && activeDays <= loaded) continue;
+				slotLoadedGen[slot] = gen;
+				slotLoadedDays[slot] = activeDays;
+				slotReaders[slot](activeDays);
+			}
 		});
 	});
 	$effect(() => {
 		const gen = packedGeneration();
 		const activeDays = request.days();
-		if (!mounted) return;
+		const tab = request.activeTab();
+		if (!mounted || tab !== 'gardener') return;
 		const refreshed = gen !== lastPackGen;
 		if (!refreshed && packLoadedDays !== null && activeDays <= packLoadedDays) return;
 		const widening = !refreshed && packLoadedDays !== null;
@@ -207,28 +230,34 @@ export function useOperationReads(request: OperationReadOptions) {
 			readPacks(COMPACT_PERIODS.filter((period) => tracks[period]?.issues.some((issue) => issue.retryable)), days, true);
 		},
 		retry() {
-			const days = reportLoadedDays ?? request.days();
-			if (needsRetry(pages.answer)) {
-				retryAsks([pagesPublicationsQuery]);
-				readPages(days);
+			const tab = request.activeTab();
+			const fallbackDays = request.days();
+			if (tab === 'publication') {
+				if (needsRetry(pages.answer)) {
+					retryAsks([pagesPublicationsQuery]);
+					readPages(slotLoadedDays.pages ?? fallbackDays);
+				}
+				if (needsRetry(liveTelemetry.answer)) {
+					retryAsks([liveTelemetryRunsQuery]);
+					readLiveTelemetry(slotLoadedDays.liveTelemetry ?? fallbackDays);
+				}
+			} else if (tab === 'corpus') {
+				if (needsRetry(corpus.answer)) {
+					retryAsks([harvestCorpusRunsQuery]);
+					readCorpus(slotLoadedDays.corpus ?? fallbackDays);
+				}
+			} else if (tab === 'council') {
+				if (needsRetry(council.answer)) {
+					retryAsks([councilRunsQuery]);
+					readCouncil(slotLoadedDays.council ?? fallbackDays);
+				}
+			} else {
+				if (needsRetry(gardener.answer)) {
+					retryAsks([gardenerWakeQuery]);
+					readGardener(slotLoadedDays.gardener ?? fallbackDays);
+				}
+				readPacks(COMPACT_PERIODS.filter((period) => packs[period]?.state === 'unreachable'), packLoadedDays ?? fallbackDays, true);
 			}
-			if (needsRetry(liveTelemetry.answer)) {
-				retryAsks([liveTelemetryRunsQuery]);
-				readLiveTelemetry(days);
-			}
-			if (needsRetry(council.answer)) {
-				retryAsks([councilRunsQuery]);
-				readCouncil(days);
-			}
-			if (needsRetry(gardener.answer)) {
-				retryAsks([gardenerWakeQuery]);
-				readGardener(days);
-			}
-			if (needsRetry(corpus.answer)) {
-				retryAsks([harvestCorpusRunsQuery]);
-				readCorpus(days);
-			}
-			readPacks(COMPACT_PERIODS.filter((period) => packs[period]?.state === 'unreachable'), packLoadedDays ?? request.days(), true);
 		}
 	};
 }

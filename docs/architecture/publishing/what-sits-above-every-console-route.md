@@ -1,55 +1,97 @@
 # What sits above every console route
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-08
 
-How the console keeps navigation, the selected window and dated evidence in reach
-without putting a screen of repeated status ahead of the first useful reading.
-[Console delivery](console.md) owns the panels and their data sources.
+How the console keeps navigation, the selected window, theme control, and dated
+evidence in reach without putting a screen of repeated status ahead of the first
+useful reading. [Console delivery](console.md) owns the panels and their data
+sources.
 
-## One labelled navigation, not top tabs
+## Unified opaque sticky top bar
 
-From `frame.breakpoints_px[1]`, a persistent left rail lists every route and the
-active route's named group anchors. Links pair existing glyphs with readable
-route labels, not metadata prose or health colors. The selected route has an
-outline and tinted surface; the same glyph appears larger beside its page
-title. Descriptions remain each link's `title`. All destinations are real
-anchors with their existing URLs. Recorded run failures belong to the run-health
-comparison, not repeated route and global banners.
+Every operator route renders one compact, 100% opaque sticky top bar
+(`header_min_height_rem`, default `3.25rem`, `background: var(--color-bg)`,
+`border-bottom: 1px solid var(--color-rule)`). A subtle drop shadow appears once
+the page scrolls (`data-scrolled="true"`) so content never bleeds behind the
+bar. Reading routes (`/`, `/[date]/`, `/archive/`) keep their existing
+`SiteHeader` untouched.
 
-Below that breakpoint, the same links sit in a native `Console menu` disclosure.
-It closes after navigation. Without JavaScript it starts open, so every route
-and group remains reachable. There is one navigation tree, not duplicate hidden
-menus. Group headings retain their `Top` links to a normal-flow `#console-top`
-anchor before the sticky title, so a link still returns to the route's start
-after the title sticks.
+- **Leading identity:** The homepage `--font-wordmark` (`Yen Idhazh`, linking to
+  `/`), a subtle `/` separator, the route's glyph (`size={20}`) beside
+  `<h1 id="console-route-title">`, and - on tabbed routes such as Operations -
+  `/ <Tab label>` (hidden below `640px`, where the tab strip sits directly
+  beneath the bar).
+- **Trailing controls:** Compact `N days (UTC)` indicator (hidden below
+  `640px`), `WindowControl` (segmented radio pills on desktop and tablet, a
+  labelled native `<select>` below `640px`, omitted on Data explorer), and a
+  compact circular Sun/Moon `ThemeToggle` button. The console footer keeps only
+  `Back to digest` and `Source code`; theme switching no longer requires
+  scrolling to the footer.
 
-The shared site header uses the homepage's actual wordmark, linking to the
-digest, without a second Console label. It scrolls away in normal page flow:
-there is no animated shrink or compensating spacer. Reading routes keep their
-existing header. No font or icon asset is added.
+The sticky bar's measured height sets `--console-toolbar-height` and supplies
+the document's `scroll-padding-block-start` and anchor scroll margin, so
+in-page `#group-id` jumps and Back-to-Top never tuck the first heading beneath
+the bar.
 
-The theme control sits to the right of the [console's footer links](../../concepts/ui-shell.md#what-the-shell-provides-once).
-It wraps to a right-aligned line when needed. The footer follows the actual
-workbench content rather than overlapping it.
+## Collapsible desktop rail, scroll-spy, and mobile menu
 
-## Route identity and the window lead the evidence
+From `frame.breakpoints_px[1]` (`1024px`), a sticky left rail sits directly
+below the top bar and lists every Console destination plus the active route's
+named `panel_groups` anchors. Links pair existing `16px` glyphs with readable
+route labels, not metadata prose or health colors. All destinations are real
+anchors with their existing URLs.
 
-The content column starts with the active route's visible heading and the days
-control. The title, window control and one `Window: N days (UTC)` line form
-one sticky band. The line names a preset, not a common data endpoint. Below
-the first breakpoint, a labelled native days select replaces the radio tiles,
-keeping the frozen band compact. Its measured height supplies the document's
-scroll padding so anchors and focused controls are not covered. The explorer
-keeps its window and Run controls in the editor. Its title and back-to-top
-corner stick on narrow page-scrolling layouts; its full-height wide workbench
-keeps the title in flow.
+- **Bottom-Ghost collapse toggle (desktop only):** A borderless toggle sits at
+  the foot of the rail beneath a `1px` top rule, using `panel-left-close` /
+  `panel-left-open` and a `"Collapse"` label. There is no keyboard shortcut for
+  toggling the rail. Expanded, its icon aligns on the exact vertical axis of
+  the route icons above (`rail_width_rem`, default `12.75rem`); collapsed
+  (`rail_collapsed_width_rem`, default `3.35rem`), icons center symmetrically
+  and labels and group anchors hide. The collapsed state persists in
+  `localStorage` with a storage-refusal guard. Chart containers coalesce resize
+  updates per animation frame through `observeWidth` so rail transitions reflow
+  smoothly.
+- **Deterministic scroll-spy (`computeActiveSection`):** Active route group
+  links in `ConsoleNav.svelte` track scroll position via
+  `frontend/src/lib/console/track-active-section.ts`, highlighting the active
+  section with a subtle neutral/accent wash and a `2px` left accent bar. Clicking
+  a group link locks the highlight during smooth scroll (released early on
+  `wheel` or `touchmove`), and short-page bottom checks prevent a middle section
+  from jumping to the last section prematurely.
+- **Mobile (`< 1024px`):** The same links sit inside a native `<details>`
+  `"Console menu"` disclosure that closes after navigation and starts open
+  without JavaScript. The desktop collapse control hides on narrow viewports.
 
-A back-to-top button appears once the brand has scrolled away. On wide screens
-it floats at the foot of the navigation rail, outside chart readings, and lifts
-above the measured footer when that enters view. On narrower screens it uses a
-reserved corner of the sticky title band instead of covering charts. It focuses
-the page heading and scrolls the document itself, with no smooth movement when
-motion is disabled or reduced motion is requested.
+Group headings carry a neutral monochrome circular Back-to-Top link (`go-top`)
+pointing to `#console-top`. A matching floating Back-to-Top button appears once
+the top scroll sentinel leaves the viewport, lifts above the measured footer
+when it enters view, focuses `#console-route-title`, and scrolls to `y = 0`
+without smooth motion when motion is disabled or reduced motion is requested.
+
+## Shared route frame, horizontal tabs, and unified panel elevation
+
+Console routes compose their shared `WindowControlSource`, optional horizontal
+tabs, and `RouteStatus` through `ConsoleRouteFrame.svelte`.
+
+- **Horizontal underline tabs (`RouteTabs.svelte`):** Heavy multi-workflow
+  routes such as Operations divide sibling views into an accessible
+  `role="tablist"` horizontal underline strip driven by `?tab=<id>` query
+  parameters (zero new static routes; direct links and Back/Forward work on
+  GitHub Pages). Only the active tab's panel(s) mount and query, and the strip
+  scrolls horizontally on narrow phones with zero page overflow.
+- **Unified `Panel.svelte`:** One state-aware `Panel.svelte` owns ready,
+  loading, quiet, missing, unreachable, and refused states, reserved dimensions,
+  retry controls, coverage notes, and metadata attributes. The former
+  `VoicesPanel.svelte`, `voices/RecordFrame.svelte`, and
+  `machine/RecordFrame.svelte` wrappers are retired.
+- **Light and Dark panel elevation:** Both themes establish clear figure-ground
+  separation from `config/appearance.json` (`console_style.colors` and
+  `console_style.elevation`): dark mode pairs `#151513` canvas and `#21211e`
+  surfaces with a crisp border, subtle top specular hairline
+  (`inset 0 1px 0 rgba(255, 255, 255, 0.06)`), and ambient drop shadow; light
+  mode pairs warm `#eceae4` canvas and `#fffefa` surfaces with a hairline border
+  and soft layered shadow. Setting `theme.elevation_enabled: false` removes all
+  shadows cleanly.
 
 Hardware places its recording disclosure immediately below the run count. The
 closed summary flags gaps or measurement being off, names excluded runs and
@@ -145,13 +187,17 @@ document.
 
 ## Design rationale
 
-The rail keeps labelled destinations reachable without a wide top strip.
-Keeping a stable preset in the toolbar and actual source dates together after
-the readings distinguishes selection, coverage and completion. Removing
-repeated summaries trades immediate global alerts for space to compare the
-actual readings. Letting the brand scroll away avoids a second fixed header
-and layout jumps. The native phone select trades simultaneous preset visibility
-for more space for the page title and reading.
+Consolidating the wordmark, route title, window selector, and theme switch into
+one opaque sticky top bar eliminates two-row header clutter and keeps theme and
+window controls reachable without scrolling to the footer. Making the desktop
+rail collapsible to an icon-only strip reclaims chart width on dense multi-panel
+views without hiding destinations, while keeping mobile navigation on a native
+`<details>` disclosure avoids custom drawer scripts. Click-locked scroll-spy
+keeps on-page section tracking truthful on short viewports. Horizontal `?tab=`
+views split independent workflows like Operations into focused workspaces so
+unselected panels never mount or fetch. Unifying `Panel.svelte` and
+`ConsoleRouteFrame.svelte` removes parallel wrapper frames while giving both
+light and dark themes clear surface elevation.
 
 Neutral surfaces separate grouping from status; typography, shared hover
 tooltips and non-hover readings carry the comparison. The operator-only generated style

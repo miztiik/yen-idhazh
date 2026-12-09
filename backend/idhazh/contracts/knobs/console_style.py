@@ -22,21 +22,21 @@ Stroke = Annotated[float, Field(strict=True, ge=0.5, le=2, allow_inf_nan=False)]
 Dash = Annotated[float, Field(strict=True, ge=0.5, le=16, allow_inf_nan=False)]
 ShadowOffset = Annotated[float, Field(strict=True, ge=0, le=16, allow_inf_nan=False)]
 ShadowBlur = Annotated[float, Field(strict=True, ge=0, le=32, allow_inf_nan=False)]
-ShadowAlpha = Annotated[float, Field(strict=True, ge=0, le=0.2, allow_inf_nan=False)]
+ShadowAlpha = Annotated[float, Field(strict=True, ge=0, le=0.6, allow_inf_nan=False)]
 
 
 class ConsoleColors(Model):
     """Neutral surfaces, interface colors and a separate chart palette."""
 
-    canvas: Color = "#f2f1ed"
-    inset: Color = "#e9e7e1"
+    canvas: Color = "#eceae4"
+    inset: Color = "#e4e1d9"
     surface: Color = "#fffefa"
     raised: Color = "#ffffff"
     text: Color = "#25251f"
-    text_secondary: Color = "#625e55"
-    text_tertiary: Color = "#746f64"
-    rule: Color = "#dad6cb"
-    rule_strong: Color = "#b6afa0"
+    text_secondary: Color = "#5d5950"
+    text_tertiary: Color = "#757065"
+    rule: Color = "#d6d1c5"
+    rule_strong: Color = "#aca595"
     accent: Color = "#276419"
     accent_hover: Color = "#1b4612"
     on_accent: Color = "#ffffff"
@@ -111,15 +111,15 @@ class ConsoleColors(Model):
 class DarkConsoleColors(ConsoleColors):
     """The same roles on deliberately chosen dark surfaces."""
 
-    canvas: Color = "#191917"
-    inset: Color = "#151513"
-    surface: Color = "#22221f"
+    canvas: Color = "#151513"
+    inset: Color = "#11110f"
+    surface: Color = "#21211e"
     raised: Color = "#2b2b27"
     text: Color = "#f0ede5"
     text_secondary: Color = "#c1bcb1"
-    text_tertiary: Color = "#a39c8f"
-    rule: Color = "#393932"
-    rule_strong: Color = "#565348"
+    text_tertiary: Color = "#969084"
+    rule: Color = "#34342e"
+    rule_strong: Color = "#58554a"
     accent: Color = "#b8e186"
     accent_hover: Color = "#e6f5d0"
     on_accent: Color = "#122722"
@@ -278,8 +278,11 @@ class ConsoleTypography(Model):
 class ConsoleLayout(Model):
     """The rail, controls and panels keep bounded room."""
 
-    rail_width_rem: float = Field(default=12, strict=True, ge=8, le=18, allow_inf_nan=False)
-    header_min_height_rem: float = Field(default=3.5, strict=True, ge=3, le=5, allow_inf_nan=False)
+    rail_width_rem: float = Field(default=12.75, strict=True, ge=8, le=18, allow_inf_nan=False)
+    rail_collapsed_width_rem: float = Field(
+        default=3.35, strict=True, ge=2.75, le=5, allow_inf_nan=False
+    )
+    header_min_height_rem: float = Field(default=3.25, strict=True, ge=3, le=5, allow_inf_nan=False)
     rail_padding_rem: Space = 1
     rail_gap_rem: Space = 0.5
     content_gap_rem: Space = 1.5
@@ -308,14 +311,26 @@ class ConsoleShadow(Model):
 
 class ConsolePanelShadow(ConsoleShadow):
     y_px: ShadowOffset = 1
-    blur_px: ShadowBlur = 2
-    alpha: ShadowAlpha = 0.06
+    blur_px: ShadowBlur = 4
+    alpha: ShadowAlpha = 0.09
 
 
 class ConsoleFloatingShadow(ConsoleShadow):
-    y_px: ShadowOffset = 6
-    blur_px: ShadowBlur = 16
-    alpha: ShadowAlpha = 0.12
+    y_px: ShadowOffset = 8
+    blur_px: ShadowBlur = 20
+    alpha: ShadowAlpha = 0.16
+
+
+class ConsoleDarkPanelShadow(ConsoleShadow):
+    y_px: ShadowOffset = 2
+    blur_px: ShadowBlur = 8
+    alpha: ShadowAlpha = 0.42
+
+
+class ConsoleDarkFloatingShadow(ConsoleShadow):
+    y_px: ShadowOffset = 10
+    blur_px: ShadowBlur = 26
+    alpha: ShadowAlpha = 0.54
 
 
 class ConsoleLightElevation(Model):
@@ -324,8 +339,8 @@ class ConsoleLightElevation(Model):
 
 
 class ConsoleDarkElevation(Model):
-    panel: ConsoleShadow = Field(default_factory=ConsoleShadow)
-    floating: ConsoleShadow = Field(default_factory=ConsoleShadow)
+    panel: ConsoleDarkPanelShadow = Field(default_factory=ConsoleDarkPanelShadow)
+    floating: ConsoleDarkFloatingShadow = Field(default_factory=ConsoleDarkFloatingShadow)
 
 
 class ConsoleElevation(Model):

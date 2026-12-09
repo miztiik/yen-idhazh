@@ -55,8 +55,8 @@
 	     page on every wrong address the site has (measured 2026-08-31 over
 	     three of them). The guard is on `data.ui` rather than on `data`, because
 	     the object arrives and only its contents are missing. -->
-	{#if data?.ui}
-		<SiteHeader title={data.ui.site_title} showTheme={!operator} />
+	{#if data?.ui && !operator}
+		<SiteHeader title={data.ui.site_title} showTheme />
 	{/if}
 	<main class="frame-content">
 		{@render children()}

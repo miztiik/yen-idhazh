@@ -799,11 +799,30 @@ export function observeWidth(
 	node: HTMLElement,
 	onWidth: (width: number) => void
 ): { destroy: () => void } {
-	const report = () => onWidth(node.getBoundingClientRect().width);
-	const observer = new ResizeObserver(report);
+	let frameId = 0;
+	let last = -1;
+	const deliver = () => {
+		const next = node.getBoundingClientRect().width;
+		if (next === last) return;
+		last = next;
+		onWidth(next);
+	};
+	const schedule = () => {
+		if (frameId !== 0) return;
+		frameId = requestAnimationFrame(() => {
+			frameId = 0;
+			deliver();
+		});
+	};
+	const observer = new ResizeObserver(schedule);
 	observer.observe(node);
-	report();
-	return { destroy: () => observer.disconnect() };
+	deliver();
+	return {
+		destroy: () => {
+			if (frameId !== 0) cancelAnimationFrame(frameId);
+			observer.disconnect();
+		}
+	};
 }
 
 /** The plot insets an engine-drawn chart leaves around its categories. */

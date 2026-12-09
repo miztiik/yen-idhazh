@@ -30,6 +30,8 @@ export interface WindowSource {
 	readonly sourceNotes?: readonly SourceNote[];
 	readonly sourceStatus?: string;
 	readonly sourceError?: string;
+	/** Optional horizontal tab label shown in the top bar breadcrumb on tabbed routes. */
+	readonly activeTabLabel?: string | null;
 	/** The Explorer refreshes its own registry, never the panel reader. */
 	readonly refresh?: SourceRefresh;
 	onChange(days: number): void;

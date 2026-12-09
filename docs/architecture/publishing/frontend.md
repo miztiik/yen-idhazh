@@ -1,6 +1,6 @@
 # Published Frontend
 
-**Last Updated**: 2026-11-11
+**Last Updated**: 2026-12-08
 
 What a build writes, what a reader's browser fetches, and where each part of the
 reader's surface is written up. This page holds the shell: the documents a build
@@ -25,7 +25,12 @@ Six pages, one question each. Arrive at the one holding your question and stop.
 | [the-on-device-encoder-and-its-vectors.md](the-on-device-encoder-and-its-vectors.md) | Which encoder wrote these vectors, where does a browser get it, and what makes two vectors comparable |
 
 The operator's surface is a different reader with a different budget, and it is
-[console.md](console.md). Pipelines draws recorded visual refusals as
+[console.md](console.md). Operator routes share one opaque sticky top bar, a
+collapsible desktop rail, `ConsoleRouteFrame.svelte`, optional horizontal
+`RouteTabs.svelte`, and one state-aware `Panel.svelte` (retiring the former
+`VoicesPanel` and `RecordFrame` wrappers; see
+[what-sits-above-every-console-route.md](what-sits-above-every-console-route.md)).
+Pipelines draws recorded visual refusals as
 [daily lines](what-the-pipelines-route-draws.md#visual-refusal-lines-read-the-unpublished-attempt-record-at-build-time);
 their private input and incomplete-data rules stay separate from publication counts.
 
@@ -144,13 +149,22 @@ What is deliberately *not* built is a slot system for moving components left and
 
 Class strategy, not media query. **Dark is the base and light is the override.** `:root` in `frontend/src/styles/tokens.css` carries the dark values, so a document with no `data-theme` attribute - no script yet, or no script at all - paints dark on its first frame. `[data-theme="light"]` comes after it in the file and wins on source order, because both selectors match at the same specificity.
 
-Two themes, and one control with two states: a moon button that flips between them. The glyph never changes - the page is the state indicator, and an icon that changed with the theme would be a second and weaker copy of it - so the `aria-label` names the action (`Switch to the light theme`) and there is no `aria-pressed`. A choice is always stored as `light` or `dark`; the default is never encoded as the absence of a key, or the day the default moves every reader who chose it moves with it without being asked.
+Two themes, and one control with two states: a Sun/Moon button that shows the
+destination glyph (`theme-light` sun while dark is active, `theme-dark` moon
+while light is active) and flips between them. The `aria-label` names the action
+(`Switch to the light theme` / `Switch to the dark theme`) and there is no
+`aria-pressed`. Reading routes place the switch in `SiteHeader`; operator routes
+place a compact circular version in the unified opaque sticky top bar
+([what-sits-above-every-console-route.md](what-sits-above-every-console-route.md)).
+A choice is always stored as `light` or `dark`; the default is never encoded as
+the absence of a key, or the day the default moves every reader who chose it
+moves with it without being asked.
 
 A seven-line inline script applies a stored `light` before first paint. It is the one inline script this site carries, and it now exists only for that reader: everyone else is already dark from the stylesheet, so the script has nothing to correct. Its failure branch sets `dark`.
 
 **A theme is exactly one `[data-theme="x"]` block supplying the token names in `frontend/src/styles/tokens.css` and nothing else.** The mechanism ships; two themes ship. A third means re-picking three band colours, eight source swatches and a focus colour and carrying them forever for a reader nobody has met.
 
-`system` was a third toggle state until 2026-08-31. It was removed with `ThemeChoice.SYSTEM`, `watchSystem` and the sun glyph, on the maintainer's decision that the site starts dark. What a reader loses is a theme that follows their device at sunset; what they get is a control with one obvious action instead of three. `config/appearance.json` still names the default in `digest.theme_default`, and a config that still says `system` reads as `dark` (`CLAUDE.md` section 11).
+`system` was a third toggle state until 2026-08-31. It was removed with `ThemeChoice.SYSTEM` and `watchSystem` on the decision that the site starts dark. What a reader loses is a theme that follows their device at sunset; what they get is a control with one obvious action instead of three. `config/appearance.json` still names the default in `digest.theme_default`, and a config that still says `system` reads as `dark` (`CLAUDE.md` section 11).
 
 The browser's own chrome follows the page. `app.html` ships one unconditional `theme-color` tag holding the base theme's background, because an installed window reads it at launch before any script has run and the page is dark whatever the system prefers - a media-scoped pair would be wrong for every reader whose system says light and who has chosen nothing. `apply` in `$lib/theme` rewrites that same tag from the resolved `--color-bg`, so a reader who picked light does not sit under dark chrome.
 
