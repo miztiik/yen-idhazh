@@ -105,7 +105,11 @@ def require_selected_candidate(
     edition_path, manifest_path = scratch / digest_file, scratch / manifest_file
     if edition_path.is_file() != manifest_path.is_file():
         raise IntegrityError("selected candidate has an incomplete base edition")
-    if edition_path.is_file():
+    remaining = pending
+    if not edition_path.is_file():
+        if held is not None:
+            raise IntegrityError("retained selected fragment has no base edition")
+    else:
         edition = DigestDay.read(edition_path)
         manifest = RunManifest.read(manifest_path)
         if edition.date != plan.date or manifest.date != plan.date:
@@ -117,19 +121,19 @@ def require_selected_candidate(
                 item.item_id: item.source_url for item in edition.items
                 if item.introduced_by_run == own.n
             }
-            if expected == accepted:
+            present = {item.item_id: item.source_url for item in edition.items}
+            if accepted.items() <= expected.items() <= present.items():
                 return
             raise IntegrityError("retained fragment differs from accepted edition membership")
-        if (
-            own is not None or held is not None
-            or any(item.item_id in pending for item in edition.items)
-        ):
-            raise IntegrityError("selected candidate overlaps an existing edition item or run")
-        if len(edition.items) + len(pending) > settings.app.run.safety_ceiling_per_day:
+        if own is not None:
+            raise IntegrityError("selected candidate run has no retained fragment")
+        if held is not None:
+            raise IntegrityError("retained selected fragment has no accepted edition run")
+        present_ids = {item.item_id for item in edition.items}
+        remaining = {item_id: key for item_id, key in pending.items() if item_id not in present_ids}
+        if len(edition.items) + len(remaining) > settings.app.run.safety_ceiling_per_day:
             raise IntegrityError("selected candidate exceeds the day's work ceiling")
-    elif held is not None:
-        raise IntegrityError("retained selected fragment has no base edition")
-    if not pending:
+    if not remaining:
         return
     window = settings.app.collect.published_window_days
     if window == UNBOUNDED_WINDOW:
@@ -141,7 +145,7 @@ def require_selected_candidate(
         evidence = ledger_window(LedgerName.PUBLISHED, through=plan.date, days=window + 1)
     materialize(git, base, evidence, scratch)
     published = ledger.load_published(scratch / "state", today=plan.date, within_days=window)
-    if not set(pending.values()).isdisjoint(published):
+    if not set(remaining.values()).isdisjoint(published):
         raise IntegrityError("selected candidate contains an already published address")
 
 

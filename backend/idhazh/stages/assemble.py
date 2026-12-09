@@ -645,11 +645,10 @@ def _published_rows(day: DigestDay, plan: RunPlan) -> list[PublishedRow]:
     joined here rather than widening the published payload with anything the
     skip read does not open.
 
-    That join is also the filter, and it is load-bearing: `ledger.append_published`
-    files every row it is handed, so nothing downstream would collapse a
-    repeat. An edition carries its earlier items forward. A carried item's ID
-    is absent from a selection that excluded published addresses, so the join
-    files what this run added rather than shifting an earlier publication date.
+    The join excludes carried items absent from this plan. Overlapping runs
+    can plan the same item before either publishes, so an item the merge drops
+    is filed again under the same date. Published readers keep the earliest
+    row for an address, so the repeat never shifts its publication date.
     """
     addresses = {item.item_id: item for item in plan.items}
     rows: list[PublishedRow] = []
