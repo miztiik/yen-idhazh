@@ -67,7 +67,8 @@
     {"bytes": 20009,"covers": "2026-12-03","rows": 1261},
     {"bytes": 21418,"covers": "2026-12-04","rows": 1029},
     {"bytes": 21356,"covers": "2026-12-05","rows": 1584},
-    {"bytes": 21587,"covers": "2026-12-06","rows": 1782}
+    {"bytes": 21587,"covers": "2026-12-06","rows": 1782},
+    {"bytes": 21049,"covers": "2026-12-07","rows": 990}
   ],
   "ledger": "feed-health",
   "period": "daily",

@@ -35,7 +35,8 @@
     {"covers": "2026-12-03","state": "empty"},
     {"covers": "2026-12-04","state": "empty"},
     {"covers": "2026-12-05","state": "empty"},
-    {"covers": "2026-12-06","state": "empty"}
+    {"covers": "2026-12-06","state": "empty"},
+    {"covers": "2026-12-07","state": "empty"}
   ],
   "entries": [],
   "ledger": "host-fingerprint",
