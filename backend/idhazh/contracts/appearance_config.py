@@ -635,14 +635,8 @@ class AppearanceConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-08",
-            change=(
-                "Add Console heading roles, collapsible rail width, "
-                "and light/dark panel elevation defaults."
-            ),
-            why=(
-                "Older appearance files inherit the new heading, rail, "
-                "and elevation defaults without breaking validation."
-            ),
+            change="Add Console heading roles, collapsible rail width, and panel elevation.",
+            why="Older appearance files inherit new heading, rail, and elevation defaults.",
         ),
         ChangelogEntry(
             version="2026-12-07",

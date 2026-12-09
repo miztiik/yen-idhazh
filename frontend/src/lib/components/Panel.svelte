@@ -3,7 +3,7 @@
 	import type { Snippet } from 'svelte';
 	import EmptyState from '$lib/charts/d3/EmptyState.svelte';
 	import { recordEmptyState } from '$lib/charts/d3/empty';
-	import Reserved from './Reserved.svelte';
+	import Reserved from '$lib/components/Reserved.svelte';
 
 	export type PanelRecordState =
 		| 'ready'

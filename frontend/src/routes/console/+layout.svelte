@@ -189,7 +189,7 @@
 	<span class="console-label-measure" aria-hidden="true" use:measureChartLabels={(value) => { labels = value; }}>0123456789</span>
 	<header class="console-topbar console-toolbar" data-site-header data-console-topbar data-scrolled={scrolled ? 'true' : 'false'} bind:this={toolbar}>
 		<div class="topbar-left">
-			<a href={base || '/'} class="wordmark">{siteTitle}</a>
+			<a href="{base}/" class="wordmark">{siteTitle}</a>
 			<span class="crumb-sep" aria-hidden="true">/</span>
 			<h1 id="console-route-title" tabindex="-1" bind:this={heading}>
 				<span class="page-glyph" data-route-glyph={ROUTE_GLYPHS[active]}><Icon id={ROUTE_GLYPHS[active]} size={20} /></span>
