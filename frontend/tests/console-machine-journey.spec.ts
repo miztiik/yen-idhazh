@@ -312,14 +312,15 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	const memoryPlot = memory.locator('svg[data-chart-name="closest-to-memory"]');
 	const memoryBar = memoryPlot.locator('[data-series-bar="Held RAM"]').first();
 	await expect(memoryBar).toHaveCSS('fill', /^url\(/);
-	await expect(memoryBar).toHaveCSS('clip-path', /round/);
+	await expect(memoryBar).toHaveClass(/round-stack-top/);
+	await expect(memoryBar).toHaveAttribute('d', /Q/);
 	const thermalStop = memoryPlot.locator('linearGradient stop').first();
 	const darkThermal = await thermalStop.evaluate((mark) => getComputedStyle(mark).stopColor);
 	await expect(memory.locator('[data-memory-limit]')).toHaveAttribute('data-memory-limit', '16');
 	await expect(memory.locator('[data-readout-row="Min. available"]')).toContainText('GiB');
 	const gap = await memoryBar.evaluate((bar) => {
 		const mark = bar.closest('svg')!.querySelector(`[data-memory-capacity="${bar.getAttribute('data-series-day')}"]`)!;
-		return Number(bar.getAttribute('y')) - Number(mark.getAttribute('y1'));
+		return (bar as SVGGraphicsElement).getBBox().y - Number(mark.getAttribute('y1'));
 	});
 	expect(gap).toBeGreaterThan(0);
 	const reuse = page.locator('[data-console-panel-id="prompt-reuse"]');
@@ -466,8 +467,9 @@ test('Hardware draws newer live item readings without moving the host or run-cou
 	await expect(memory.locator('[data-readout-row="Held RAM (unsplit)"]')).toContainText('6 GiB');
 	await expect(memory.locator('[data-resident="model"]')).toContainText('2 GiB');
 	await memoryPlot.hover({ position: await memoryPlot.evaluate((plot, date) => {
-		const mark = plot.querySelector(`[data-series-day="${date}"]`)!;
-		return { x: Number(mark.getAttribute('x')) + Number(mark.getAttribute('width')) / 2, y: 30 };
+		const mark = plot.querySelector(`[data-series-day="${date}"]`) as SVGGraphicsElement;
+		const box = mark.getBBox();
+		return { x: box.x + box.width / 2, y: 30 };
 	}, live) });
 	await expect(page.locator('[data-chart-tooltip="memory-held"]')).toContainText('live-hardware-2');
 	await page.locator('[data-window-preset="7"]').click();

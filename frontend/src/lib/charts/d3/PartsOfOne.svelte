@@ -62,13 +62,6 @@
 		data-readout-records={readout === null ? undefined : records.length}
 		data-readout-none={readout === null ? 'This kept parts chart keeps its key without a separate reading strip; agreed with Susan' : undefined}
 	>
-		{#if readout === null}
-		<ul class="parts-key" aria-label="{label} - the parts, in order">
-			{#each geometry.key as part (part.label)}
-				<li><span class="swatch" style="background: var({part.token})"></span>{part.label}</li>
-			{/each}
-		</ul>
-		{/if}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<ol class="parts-rows" aria-label={label} tabindex={readout === null ? undefined : 0} use:markReadout={{ count: records.length, walk: 'list', hover: { name, readout: records }, onSelect: (index) => selected = index }}>
 			{#each geometry.rows as row, index (row.label)}
@@ -102,6 +95,12 @@
 		</ol>
 		{#if readout !== null}
 			<ChartReadout readout={records[selected ?? 0] ?? null} {name} maxShare={readoutMaxShare} resting={selected === null} hint="Point at a row to read it. Up and Down step through the rows, Escape returns to the first." />
+		{:else}
+			<ul class="parts-key" aria-label="{label} - the parts, in order">
+				{#each geometry.key as part (part.label)}
+					<li><span class="swatch" style="background: var({part.token})"></span>{part.label}</li>
+				{/each}
+			</ul>
 		{/if}
 	</div>
 {/if}

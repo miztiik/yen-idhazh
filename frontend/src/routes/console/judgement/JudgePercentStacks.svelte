@@ -41,11 +41,6 @@
 </script>
 
 <div class="stack-ends" aria-hidden="true"><span>0%</span><span>100%</span></div>
-<ul class="stack-key" aria-label="Score range outcomes">
-	{#each settings as { label, token } (label)}
-		<li><span data-judge-swatch={token} style:background="var({token})" aria-hidden="true"></span>{label}</li>
-	{/each}
-</ul>
 <PartsOfOne {geometry} {readout} empty={null} name="judge-percent-stacks" label="Share of drawn pairs by answer and score range"
 	{width} {height} readoutMaxShare={chart.readout_max_share} separateSegments showTotal={false}>
 	{#snippet rowTotal(index)}
@@ -59,13 +54,11 @@
 </PartsOfOne>
 
 <style>
-	.stack-ends, .stack-key {
+	.stack-ends {
 		display: flex;
+		justify-content: space-between;
 		color: var(--color-text-secondary);
 		font-size: var(--console-small-size);
 		margin-block-end: var(--space-2);
 	}
-	.stack-ends { justify-content: space-between; }
-	.stack-key { flex-wrap: wrap; padding: 0; gap: var(--space-1) var(--space-3); list-style: none; }
-	.stack-key span { display: inline-block; inline-size: var(--space-3); block-size: var(--space-3); margin-inline-end: var(--space-1); }
 </style>

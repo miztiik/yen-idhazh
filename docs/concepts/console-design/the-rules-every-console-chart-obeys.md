@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-09
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -284,17 +284,23 @@ column - four series or one - and the rules are not negotiable per chart:
  selection behavior. Its card title already identifies the marks, so it
  prints no colour key. At a glance uses this presentation; multi-series
  readouts keep their own heading line and keys.
-- **Lines at rest; outlined dots and one vertical guide on inspection.**
+- **Lines at rest; outlined dots, vertical-only guide and Operations green
+  selection on inspection.**
  Repeated dots compete with the trend, especially in a dense window. Connect
  adjacent readings, never across a missing slot. Keep a dot at rest when no
  segment carries the reading or when the dot itself carries a fact, such as a
  measured zero on a log scale or an incomplete reply. Point-only plots keep
  their marks. Threshold and settings lines are references and carry no sample
  dots. Hover, keyboard and completed tap select the same column without
- requiring a hit on a dot. Show its measured points in their series colours and
- keep coincident values at their true coordinates. The standing readout lists
- every series and does not activate a dot on its own. Related plots can mark
- the one day they highlight together. Missing readings get no dot.
+ requiring a hit on a dot, using `ChartCrosshair` for a strictly vertical-only
+ `1px` inspection hairline (never a horizontal crosshair) paired with the
+ Operations botanical green column selection band (`--console-selected`
+ translucent whisper on hover; fuller `--console-selected` band and
+ `--color-accent` hairline on pin) and `cursor: crosshair`. Show its measured
+ points in their series colours and keep coincident values at their true
+ coordinates. The standing readout lists every series and does not activate a
+ dot on its own. Related plots can mark the one day they highlight together.
+ Missing readings get no dot.
  An inspected cumulative curve marks the containing bin's upper edge,
  never its synthetic start.
 - **Reachable by keyboard.** Left and Right step, Home and End jump, Escape
@@ -353,12 +359,15 @@ so marks and hit positions use the same width.
 
 ## A chart with no standing strip says why, and no chart draws a key twice
 
-The strip **is** the legend. It prints each series in the colour that series is
-drawn in, at the column the reader is on, so a standing key beside it would draw
-the same pair a second time - and one fact drawn twice is how two of them drift.
-The native components use
+The strip **is** the legend, and every legend sits strictly **below** its plot.
+It prints each series in the colour that series is drawn in, at the column the
+reader is on, so a standing key above or beside it would draw the same pair a
+second time - and one fact drawn twice is how two of them drift. The native
+components use
 [../../../frontend/src/lib/components/ChartReadout.svelte](../../../frontend/src/lib/components/ChartReadout.svelte)
-for that key and draw no second legend.
+for that key and draw no second legend. Standalone keys (such as `PartsOfOne`
+when no readout strip is supplied, or colour-ramp/outcome keys) sit below their
+chart rather than above it.
 
 **Write short series names in the strip.** Use "Half scored above", not
 "Half of them scored above this article's own faithfulness score". The strip
@@ -442,6 +451,24 @@ must draw it, without an in-chart swatch or native tooltip. The strip must
 include the named mark's words and figures and print a day as `27 Sep 2026`,
 not `2026-09-27`. A `none` reason names where the full facts are printed; an
 attribute alone tells a reader nothing.
+
+## Shared Console utilities
+
+Reuse these narrow primitives across Console routes and panels instead of
+reimplementing local copies:
+
+| Primitive | Module | Responsibility |
+| --- | --- | --- |
+| `projectRunDaySeries` | `frontend/src/lib/console/project-run-day-series.ts` | Project runs into per-run or auto-collapsed UTC daily series without altering run order. |
+| `ChartMethod` | `frontend/src/lib/components/ChartMethod.svelte` | Vertically middle-aligned `(i)` methodology popover trigger using `<Icon id="info" size={14} />`. |
+| `ChartCrosshair` | `frontend/src/lib/charts/ChartCrosshair.svelte` | Strictly vertical-only `1px` inspection hairline plus optional Operations `--console-selected` botanical green column selection band (whisper on hover; fuller band + `--color-accent` hairline on pin). |
+| `ChartTooltip` | `frontend/src/lib/console/ChartTooltip.svelte` | Single shared viewport-fitted hover tooltip carrying series legend colour swatches. |
+| `createDaySelection` | `frontend/src/lib/console/sync-day-selection.svelte.ts` | Reactive hover, click-to-pin, step and clear selection state synced across sibling panels in a group. |
+| `PinChip` | `frontend/src/lib/components/PinChip.svelte` | Dismissible `[pin Date x]` pill tinted with `--console-selected` / `--color-accent` for `HeadlineMetric` and standalone pinnable panels. |
+| `HeadlineMetric` | `frontend/src/lib/components/HeadlineMetric.svelte` | Fixed 2-row (`2.15rem 1.35rem`) zero-layout-shift headline numeral + optically middle-aligned `%` movement pill (`--movement-good` / `--movement-bad` / neutral, never `--band-*`) + `PinChip` slot. |
+| `computeDayDelta` | `frontend/src/lib/console/compute-day-delta.ts` | Pure O(1) day-over-day (`N` vs `N-1`) delta and polarity verdict over already-loaded daily series; handles start-of-window, prior zero and missing days with zero extra queries. |
+| `roundBarTopRadius`, `roundBarTopPath` | `frontend/src/lib/charts/round-bar-top.ts` | Clamped `6px` SVG upper-corner rounding (`min(radiusPx, barWidth / 2, segHeight)`, `0` below threshold) with flat square baselines for stacked bar tops. |
+| `lockReadoutHeight` | `frontend/src/lib/charts/lock-readout-height.ts` | High-water `min-block-size` Svelte action per container width preventing vertical readout jumps when scrubbing across 1/2/3-digit readings. |
 
 ## Design rationale
 

@@ -18,6 +18,7 @@
 	 */
 	import { columnPick, pointerReadout, readoutMarks, type Readout } from '$lib/charts/readout';
 	import type { HoverReadout } from '$lib/charts/readout-hover';
+	import { roundBarTopPath, roundBarTopRadius } from '$lib/charts/round-bar-top';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
 	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
 	import TrendDots from '$lib/charts/TrendDots.svelte';
@@ -44,11 +45,12 @@
 		lede = false,
 		hatch = null,
 		hover = undefined,
+		inspected = null,
 		picked = null,
 		tintPicked = false,
 		plotBackground,
 		plotMarks,
-		roundStackTops = false,
+		roundStackTops = true,
 		markInspectedPoints = false,
 		markPickedPoints = false,
 		sharedReadout = false,
@@ -77,6 +79,8 @@
 		hatch?: AbsentHatch | null;
 		/** A smaller projection for pointer hover; the full non-hover reading stays available. */
 		hover?: HoverReadout;
+		/** An externally hovered day column shared across sibling plots in a group. */
+		inspected?: number | null;
 		/** The day a caller holds open, highlighted on the plot. */
 		picked?: number | null;
 		tintPicked?: boolean;
@@ -113,8 +117,6 @@
 	const LINE = 2;
 	/** The line of ground drawn where two stacked segments meet. */
 	const JOIN = 1;
-	/** How far the outline of a day held open stands off its bar. */
-	const HELD = 2;
 
 	/** The day a pointer or a key has picked, or null for the resting one. */
 	let selected = $state<number | null>(null);
@@ -136,20 +138,28 @@
 	});
 	/** A day held open is the strip's resting day until it is closed, so a tap
 	 * that opened a list leaves that day's numbers under the plot. */
-	const shown = $derived(selected ?? picked);
-	const pointColumn = $derived(markPickedPoints ? shown : markInspectedPoints ? selected : null);
-	const tracker = $derived(tintPicked ? selected : shown);
+	const activeHover = $derived(selected ?? inspected);
+	const shown = $derived(activeHover ?? picked);
+	const pointColumn = $derived(markPickedPoints ? shown : markInspectedPoints ? activeHover : null);
+	const tracker = $derived(tintPicked ? activeHover : shown);
 	const marks = $derived(supplied === null ? [] : readoutMarks(geometry?.columns ?? []));
 	const showing = $derived(shown ?? supplied?.resting ?? null);
 	const pattern = $derived(`${name}-hatch`);
-	const roundedTops = $derived.by(() => {
-		const tops = new Map<string, number>();
+	const selectionBandWidth = $derived(
+		geometry === null ? 0
+			: geometry.stacked || geometry.overlaid ? geometry.step
+			: Math.min(28, Math.max(10, geometry.step * 0.5))
+	);
+	const roundedTopBars = $derived.by(() => {
+		const tops = new Map<string, { bar: SeriesBar; y: number }>();
 		if (roundStackTops && geometry?.stacked) {
 			for (const bar of geometry.bars) {
-				if (!bar.outline && bar.value > 0) tops.set(bar.date, Math.min(bar.y, tops.get(bar.date) ?? Infinity));
+				if (bar.outline || bar.value <= 0) continue;
+				const prev = tops.get(bar.date);
+				if (prev === undefined || bar.y < prev.y) tops.set(bar.date, { bar, y: bar.y });
 			}
 		}
-		return tops;
+		return new Set([...tops.values()].map((entry) => entry.bar));
 	});
 	const declaration = $derived(geometry === null ? null : ruleDeclaration(geometry.rule));
 	const guides = $derived.by(() => {
@@ -214,12 +224,30 @@
 				</defs>
 			{/if}
 			{@render plotBackground?.(geometry)}
-			{#if tintPicked && picked !== null && geometry.columns[picked] !== undefined && (!markInspectedPoints || selected === null)}
-				{@const center = geometry.columns[picked]}
-				{@const start = Math.max(box.left, center - geometry.step / 2)}
-				{@const end = Math.min(box.right, center + geometry.step / 2)}
-				<rect x={start} y={box.top} width={end - start} height={box.innerHeight} fill="var(--console-selected)"
-					data-date-series-held={picked} aria-hidden="true" pointer-events="none" />
+			{#if picked !== null && geometry.columns[picked] !== undefined && (!markInspectedPoints || activeHover === null)}
+				<ChartCrosshair
+					x={geometry.columns[picked]}
+					top={box.top}
+					bottom={box.bottom}
+					bandWidth={selectionBandWidth}
+					bandLeft={box.left}
+					bandRight={box.right}
+					pinned
+					layer="band"
+					bandAttributes={{ 'data-date-series-held': String(picked) }}
+				/>
+			{/if}
+			{#if activeHover !== null && activeHover !== picked && geometry.columns[activeHover] !== undefined}
+				<ChartCrosshair
+					x={geometry.columns[activeHover]}
+					top={box.top}
+					bottom={box.bottom}
+					bandWidth={selectionBandWidth}
+					bandLeft={box.left}
+					bandRight={box.right}
+					layer="band"
+					bandAttributes={geometry.overlaid ? { 'data-date-series-column-highlight': '' } : undefined}
+				/>
 			{/if}
 			{#each geometry.axis.ticks as tick (tick.value)}
 				<line x1={box.left} x2={box.right} y1={tick.at} y2={tick.at} stroke="var(--chart-grid)" />
@@ -249,24 +277,13 @@
 						y={box.bottom + TICK + box.labels.fontSize}
 						data-day-axis
 						text-anchor={tick.anchor}
-						fill="var(--color-text-tertiary)"
-						font-weight={tintPicked && tick.index === picked ? 'var(--console-control-weight)' : undefined}
+						fill={tick.index === shown ? 'var(--color-text)' : 'var(--color-text-tertiary)'}
+						font-weight={tick.index === shown ? 'var(--console-control-weight)' : undefined}
 						font-size={box.labels.fontSize}>{tick.text}</text
 					>
 				{/if}
 			{/each}
 
-			{#if geometry.overlaid && selected !== null && geometry.columns[selected] !== undefined}
-				<rect
-					x={geometry.columns[selected] - geometry.step / 2}
-					y={box.top}
-					width={geometry.step}
-					height={box.bottom - box.top}
-					fill="var(--tint-neutral)"
-					data-date-series-column-highlight
-					pointer-events="none"
-				/>
-			{/if}
 			{#each geometry.lines.filter((series) => series.spread) as series (series.label)}
 				<path d={series.spread} fill={spreadPaint(series.token)} data-series-spread={series.label} />
 			{/each}
@@ -317,6 +334,15 @@
 							<line x1={bar.x} x2={bar.x + bar.width} y1={bar.y} y2={bar.y}
 								stroke={bar.fill} stroke-width={LINE} stroke-linecap="butt"
 								data-series-zero={bar.date} data-readout-key={bar.label} />
+						{:else if roundedTopBars.has(bar) && roundBarTopRadius(bar.width, bar.height) > 0}
+							<path
+								d={roundBarTopPath(bar.x, bar.y, bar.width, bar.height)}
+								style:fill={bar.hatched && hatch !== null ? `url(#${pattern})` : bar.fill}
+								class="round-stack-top"
+								data-series-bar={bar.label}
+								data-series-day={bar.date}
+								data-readout-key={bar.label}
+							/>
 						{:else}
 							<rect
 								x={bar.x}
@@ -324,7 +350,6 @@
 								width={bar.width}
 								height={bar.height}
 								style:fill={bar.hatched && hatch !== null ? `url(#${pattern})` : bar.fill}
-								class:round-stack-top={roundedTops.get(bar.date) === bar.y}
 								data-series-bar={bar.label}
 								data-series-day={bar.date}
 								data-readout-key={bar.label}
@@ -399,21 +424,15 @@
 					data-model-rule-line={boundary.date} data-model-rule-kind={boundary.kind} />
 			{/each}
 
-			{#if !tintPicked && picked !== null && geometry.columns[picked] !== undefined}
-				<rect
-					x={geometry.columns[picked] - geometry.bandwidth / 2 - HELD}
-					y={box.top - HELD}
-					width={geometry.bandwidth + HELD * 2}
-					height={box.bottom - box.top + HELD}
-					fill="none"
-					stroke="var(--color-text)"
-					stroke-width="1"
-					data-date-series-held={picked}
-					pointer-events="none"
-				/>
-			{/if}
-			<ChartCrosshair x={tracker === null ? null : geometry.columns[tracker]} top={box.top} bottom={box.bottom}
-				attributes={{ 'data-date-series-guide': '' }} />
+			<ChartCrosshair
+				x={tracker === null ? null : geometry.columns[tracker]}
+				top={box.top}
+				bottom={box.bottom}
+				bandWidth={selectionBandWidth}
+				pinned={activeHover === null && picked !== null}
+				layer="line"
+				attributes={{ 'data-date-series-guide': '' }}
+			/>
 			<g class="trends" data-lede={!geometry.stacked && !geometry.overlaid && lede ? '' : undefined}>
 				{#each geometry.lines as series, index (series.label)}
 					{@const stops = series.strokeStops ?? []}
@@ -448,7 +467,7 @@
 					{/if}
 				{/each}
 				{#each geometry.lines.filter((series) => !series.guide && series.marker !== 'none') as series (series.label)}
-					{@const activeDay = selected === null ? null : geometry.dates[selected]}
+					{@const activeDay = activeHover === null ? null : geometry.dates[activeHover]}
 					<TrendDots points={series.points} paint={`var(${series.token})`} open={series.marker === 'open'}
 						active={(point) => point.date === activeDay}
 						attributes={(point) => ({ 'data-series-day': point.date, 'data-series-point': series.label,
@@ -510,7 +529,6 @@
 
 <style>
 	.inspection-points :global(circle) { pointer-events: none; }
-	.round-stack-top { clip-path: inset(0 round var(--console-control-radius) var(--console-control-radius) 0 0) fill-box; }
 	.date-series .trends .trace-keyline {
 		stroke-width: calc(var(--console-chart-line-width) + 2 * var(--console-chart-axis-width));
 		pointer-events: none;
@@ -528,8 +546,10 @@
 		display: block;
 		max-inline-size: 100%;
 		block-size: auto;
+		cursor: crosshair;
 	}
 
+	.date-series:focus:not(:focus-visible) { outline: none; }
 	.date-series:focus-visible {
 		outline: 2px solid var(--color-focus);
 		outline-offset: 2px;

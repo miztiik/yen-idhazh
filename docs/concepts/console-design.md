@@ -1,6 +1,6 @@
 # Console Design
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-09
 
 How a figure on the operator console is worded, coloured, ranked and drawn. This
 page rules the words and the states; four pages under it rule the drawing. It is
@@ -378,13 +378,23 @@ each card's missing-data qualifications beside its reading. Cards keep settings
 history; scorer changes stay with the faithfulness plot. Retired diagnostics
 leave the declarations, readers and queries rather than remaining hidden.
 
-**At a glance is two named counts, not a narrated comparison.** Keep the total
-first and the dated bars second. Both cards use the ordinary measurement ink
-and equal visual weight under an unboxed heading. Each card already
-names its series, so its readout has no colour key: date, measure and exact count
-share one wrapping row below the plot. The tooltip keeps the same named reading.
-Do not restore the sentence explaining that articles and visuals cover the same
-days; the common axis and window already say that.
+**At a glance is two named counts, not a narrated comparison.** Keep the
+headline metric first and the dated bars second. Both cards use the ordinary
+measurement ink and equal visual weight under an unboxed heading. Each card
+already names its series, so its readout has no colour key: date, measure and
+exact count share one wrapping row below the plot. The tooltip keeps the same
+named reading, and grouped hover/click-to-pin selection synchronizes across
+sibling publishing panels via `createDaySelection`. Do not restore the sentence
+explaining that articles and visuals cover the same days; the common axis and
+window already say that.
+
+## Shared Console utilities
+
+Every Console panel reuses the canonical interaction, layout and chart
+primitives rather than rebuilding local copies of selection state, delta
+arithmetic, pin chips, headline numerals, bar rounding, height locking or
+inspection guides. The full utility inventory and chart-craft rules live in
+[console-design/the-rules-every-console-chart-obeys.md](console-design/the-rules-every-console-chart-obeys.md#shared-console-utilities).
 
 **Long routes expose their questions in the rail.** Named `panel_groups` in
 `config/console/<route>.json` supply the left-rail links and the matching

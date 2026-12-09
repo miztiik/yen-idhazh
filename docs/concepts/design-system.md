@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-09
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -160,11 +160,16 @@ root font size changes.
 
 ### A chart's column is set by what the chart was drawn at
 
-Console histogram bins and time-series columns have square corners, flat tops
-and straight baselines, including stacked daily columns and compact count
-charts. Their geometry shows measured intervals, counts and additive parts;
-pill-shaped caps remove part of that drawing and obscure its boundaries.
-Rounding is not a blanket rule for filled marks.
+Console histogram bins (continuous intervals) and compact single-series count
+bars keep square corners, flat tops and straight baselines. Stacked daily
+columns (`DateSeries` with `roundStackTops = true` by default and
+`CorpusBarPlot`) round only the upper corners of the topmost non-zero segment
+per column through `roundBarTopPath` in `frontend/src/lib/charts/round-bar-top.ts`
+(default `6px` radius clamped to `min(radiusPx, barWidth / 2, segHeight)`,
+returning `0` below `4px` bar width or `2px` segment height so thin 30d/90d
+columns stay sharp). Baselines remain flat and square, and joins between
+stacked segments remain straight with surface-coloured separators. Legends sit
+strictly below their chart and are never duplicated above a readout strip.
 
 Horizontal comparison bars keep pill ends using the configured `--radius-full`.
 Shared `chart-bar` and `chart-bar-stack` styles round each complete filled

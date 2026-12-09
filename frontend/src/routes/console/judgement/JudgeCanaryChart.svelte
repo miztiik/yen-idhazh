@@ -103,11 +103,6 @@
 					Match rate (0%-100%) above each daily answer mix. Blocks show all expected pairs, including invalid or missing replies.
 					Open points mark incomplete replies. Dashed dividers mark a new saved set.
 				</p>
-				<ul class="legend" aria-label="Canary answer bands">
-					{#each shownBands as band (band)}
-						<li><span data-judge-swatch={bands[band].token} style:background="var({bands[band].token})" aria-hidden="true"></span>{bands[band].label}</li>
-					{/each}
-				</ul>
 			</div>
 			<div class="timelines">
 				{#each drawing.timelines as timeline, category (timeline.expected)}
@@ -164,6 +159,11 @@
 					</section>
 				{/each}
 			</div>
+			<ul class="legend" aria-label="Canary answer bands">
+				{#each shownBands as band (band)}
+					<li><span data-judge-swatch={bands[band].token} style:background="var({bands[band].token})" aria-hidden="true"></span>{bands[band].label}</li>
+				{/each}
+			</ul>
 			<ChartReadout {readout} at={inspectedAt >= 0 ? inspectedAt : null} {name} maxShare={chart.readout_max_share}
 				restingNote=" (selected digest)" hint="Left and Right inspect dates. Click, tap or press Enter to select a digest."
 				hintOne="Click, tap or press Enter to select this digest." />
