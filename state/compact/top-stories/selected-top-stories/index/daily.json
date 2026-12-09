@@ -2,7 +2,8 @@
   "coverage": [],
   "entries": [
     {"bytes": 14359,"covers": "2026-12-05","rows": 15},
-    {"bytes": 17023,"covers": "2026-12-06","rows": 45}
+    {"bytes": 17023,"covers": "2026-12-06","rows": 45},
+    {"bytes": 16076,"covers": "2026-12-07","rows": 25}
   ],
   "ledger": "selected-top-stories",
   "period": "daily",
