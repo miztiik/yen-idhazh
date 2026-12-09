@@ -1,12 +1,28 @@
 # Feed Health and Quarantine
 
-**Last Updated**: 2026-10-29
-What every feed did on every run, where that record lives, and how a run decides on its own to stop asking a dead source. Nothing on this page ever edits `config/sources.json`: a person owns the source list, and a run owns the evidence about it.
+**Last Updated**: 2026-12-08
+Where to read current source outcomes and what the former Python instrument recorded.
 
-The isolated TypeScript planner uses these native health rows for rest and
-reliability. Its permanent retirement authority is the curated source registry.
-The [history input contract](planner-feed-history.md) records that maintainer ruling,
-saved-time uncertainty and native health-input coverage.
+## Current source evidence
+
+The TypeScript planner writes `feed-health-state`, available in Data Explorer
+through its registered compact data. Use its [ledger contract](../../reference/feed-planner-ledgers.md#c-feed-health-state)
+for the recorded outcomes and [feed availability](feed-availability.md) for
+the conditions that can rest or retire a feed. A missing observation is not
+permission and cannot prove retirement. A curated retirement keeps the source
+ID and endpoint in `config/sources.json` for historical readers.
+
+The Sources view on Voices is a saved Python snapshot, not a new account of
+the planner's requests. It keeps its run and actual yield/reliability windows.
+Historical folds omit a catalog cohort when none is recorded. A normal run or
+retained replay neither refreshes the snapshot nor files an automatic
+retirement from it. `counterfactual-scores` likewise remains readable in Data
+Explorer, but the former ranking comparison does not get new rows.
+
+## Historical Python instrument
+
+The following rules explain records already written by the former Python
+path. They do not control the production planner.
 
 ## From item outcome to feed rest or retirement
 
@@ -214,58 +230,11 @@ ms), beside the 2.5 ms the rest decision already spends. The plan job spends
 minutes asking feeds, and each retired address removes one of those requests from
 every run for good.
 
-## The feed floor counts the addresses we may ask
+## The historical feed floor
 
-A vertical below `collect.vertical_feed_floors` publishes nothing at all - the desk does not thin
-out, it goes silent. From 2026-09-02 the count it is compared against is
-`eligible_feeds`, and four different things take an address out of it:
-
-| Not counted | Because |
-| --- | --- |
-| A curated tombstone | A person removed the source. Enforced by the shape of the config rather than by a filter. |
-| A retired endpoint | The server says the address is gone. |
-| A robots refusal | The publisher's stated policy is no. |
-| Permission we could not establish | Unknown fails closed, so the address is never asked. |
-
-**A resting or failing endpoint is still counted**, and that is the load-bearing
-half. A rest lifts itself, so dropping a resting endpoint would let one afternoon
-of outages take a desk dark - and the desk's problem then is that today went
-badly, not that it is under-sourced. The floor asks how many independent sources
-a desk has, which is a question about lawful diversity rather than about today's
-socket results.
-
-**An address nobody has recorded permission for is counted.** Absent is unknown
-and never a refusal; every row written before 2026-09-02 carries an empty cell,
-and reading those as refusals would take every desk under its floor on the day
-the rule landed.
-
-Measured on this developer checkout, 2026-09-02, over the committed config and
-ledger: the two counts are identical on every desk, because no committed row
-records a permission or a retirement yet. Reading committed files is
-deterministic, so the spread is zero.
-
-| Desk | Floor | Feeds a curator left active | Feeds we may ask | Margin |
-| --- | --- | --- | --- | --- |
-| `ai` | 35 | 43 | 43 | 8 |
-| `energy` | 21 | 27 | 27 | 6 |
-| `business-economy` | 21 | 25 | 25 | 4 |
-| `world` | 21 | 25 | 25 | 4 |
-| `india` | 21 | 24 | 24 | 3 |
-
-The margins are what the change costs if it is wrong, and they are thin on
-purpose: `india` is three refusals away from going dark, and going dark is what
-the floor is for. Five feeds' newest committed row is a robots refusal today -
-`anthropic-engineering`, `anthropic-research`, `axios-business`, `cbc-world` and
-`cnbc-top` - and two of the five sit on `ai`, so even if every one of them
-records a typed refusal on the next run, no desk moves under its floor.
-`stages/plan._plan_desks` is what says so when one does: an active desk under its
-floor writes a `WARNING` naming the desk, its askable count and the floor. The
-run reports it rather than a test gating on it, because a floor is crossed by an
-outage or a retirement and neither is a commit (`CLAUDE.md` section 13).
-
-The plan payload carries both numbers per desk, and the run manifest carries
-them too - `below_feed_floor` on its own says a desk went dark and neither
-number that decided it, and the manifest is the only committed record of a plan.
+Old plans retain the number of eligible endpoints, the applicable floor and the
+resulting shortfall exactly as recorded. The current planner does not use that
+count for intake; a section is decided from article content.
 
 ## Six knobs name the questions the one knob used to answer
 

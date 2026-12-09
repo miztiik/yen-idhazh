@@ -1,12 +1,4 @@
-"""What does a run plan record about the feeds a desk could ask and the floor it asked against?
-
-Whether today's config and health leave every desk above its floor is not asked
-here. A floor is crossed by a source outage, a retirement or a curator's edit,
-and none of those is a commit - so the check went red on pull requests that
-touched neither (`CLAUDE.md` section 13). The run reports it instead:
-`stages/plan._plan_desks` warns by name when an active desk goes silent, and
-`test_plan.py` holds it to that.
-"""
+"""Check saved plan evidence and the rules binding work to the right inputs."""
 
 from __future__ import annotations
 
@@ -15,25 +7,14 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
-from support.paths import CONFIG_DIR, FIXTURES_DIR, read_text
+from support.paths import FIXTURES_DIR, read_text
 
 from idhazh.contracts.run_manifest import VerticalCount
 from idhazh.contracts.run_plan import PUBLISHED_AGE_BANDS, PublishedAgeBand, RunPlan, VerticalPlan
-from idhazh.contracts.sources import Sources
-from idhazh.contracts.taxonomy import Taxonomy
 
 from ._fixtures import desk
 
 pytestmark = pytest.mark.contract
-
-
-def test_every_configured_feed_names_a_declared_vertical() -> None:
-    """Retired feeds too - a tombstone still labels published items by vertical."""
-    taxonomy = Taxonomy.from_json(read_text(CONFIG_DIR / "taxonomy.json"))
-    sources = Sources.from_json(read_text(CONFIG_DIR / "sources.json"))
-    declared = {vertical.id for vertical in taxonomy.verticals}
-    for feed in sources.known_feeds():
-        assert feed.vertical in declared, f"feed {feed.id} names an undeclared vertical"
 
 
 def test_a_plan_that_spells_live_feeds_still_reads() -> None:

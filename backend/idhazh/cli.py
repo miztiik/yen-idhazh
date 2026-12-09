@@ -4,15 +4,13 @@ Each stage takes a file and writes a file, which is the whole reason the
 pipeline can be sharded across disposable machines and re-run cheaply. A stage
 that only works as part of the whole is a stage nobody can debug.
 
-    idhazh plan       read feeds, rank, record      -> state/raw/digest/run-plan/
-    idhazh work       fetch, extract, summarize, score -> run/<date>/items/*
+    idhazh plan       record a verified selection -> state/raw/digest/run-plan/
+    idhazh work       summarize and score          -> run/<date>/items/*
     idhazh record     commit what one shard settled -> state/
     idhazh assemble   collect what finished        -> frontend/public/... + state/
 
-`idhazh run` is the three in order, which is what a developer wants and what
-the daily workflow calls. `record` is not among the three: the daily workflow
-runs it inside the worker job so a run that dies before it publishes still
-keeps what it measured.
+The daily workflow runs `record` inside the worker job so a run that dies
+before it publishes still keeps what it measured.
 
     idhazh backfill-vectors   re-encode named closed days whose vectors are short
     idhazh derived-paths      print the committed paths a rebuild owns
@@ -59,6 +57,7 @@ from idhazh.command_logging import configure_command_logging
 from idhazh.contracts.base import WORK_JOB, ServerJob
 from idhazh.contracts.host_fingerprint import HostHardwareRow
 from idhazh.contracts.knobs.observability import ObservabilityConfig
+from idhazh.contracts.pipeline_tests import TRIAL_STATE_PREFIX
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.embed import Embedder
 from idhazh.evals import sampling
@@ -160,7 +159,6 @@ STAGES: Final[tuple[str, ...]] = (
     "record",
     "fingerprint",
     "assemble",
-    "run",
     "backfill-vectors",
     "derived-paths",
     "site-weight",
@@ -294,11 +292,8 @@ def main(
         help=(
             "The identity of this execution, which becomes the run id after the date. "
             "CI passes the GitHub run id: GitHub allocates it, it is unique across "
-            "every run of every workflow here, and no second execution can compute "
-            "it. Left out, the run counts off the last committed manifest, which two "
-            "overlapping runs were able to read the same answer from. A stage after "
-            "the plan reads the plan of the run this names; left out, it reads the "
-            "newest plan of the day, which may be another run's."
+            "every run of every workflow here. Required for plan and work. "
+            "Other stages can read a named plan or the newest saved plan for the day."
         ),
     )
     parser.add_argument(
@@ -329,16 +324,6 @@ def main(
         "--runner",
         default="local",
         help="Where the run happened. A laptop number is not a gate.",
-    )
-    parser.add_argument(
-        "--cap",
-        type=int,
-        default=None,
-        help=(
-            "Take at most this many stories from each vertical when planning. For "
-            "validation only: how big a day is is what a reader wants, not what a "
-            "measurement needs."
-        ),
     )
     parser.add_argument(
         "--article-limit",
@@ -420,19 +405,19 @@ def main(
         ),
     )
     args = parser.parse_args(argv)
-    if args.selected_articles is not None and (
-        args.stage not in {"plan", "work"} or args.execution is None
-    ):
-        parser.error("--selected-articles requires an explicit plan or work execution")
+    if args.stage in {"plan", "work"} and args.execution is None:
+        parser.error("plan and work require --execution")
+    if args.selected_articles is not None and args.stage not in {"plan", "work"}:
+        parser.error("--selected-articles belongs to plan or work")
+    if args.stage == "plan" and args.selected_articles is None:
+        parser.error("plan requires the planner's verified --selected-articles member")
     if (args.selected_sha256 is not None) != (
         args.stage == "plan" and args.selected_articles is not None
     ):
         parser.error("--selected-sha256 belongs to recording a selected plan")
-    if args.selected_articles is not None and args.cap is not None:
-        parser.error("selected input does not use a legacy vertical cap")
     if args.verify_selected_input and (args.stage != "work" or args.selected_articles is None):
         parser.error("--verify-selected-input requires selected work")
-    if args.stage in {"plan", "run"} and args.shards is not None and args.shards < 1:
+    if args.stage in {"plan", "work"} and args.shards is not None and args.shards < 1:
         parser.error("--shards must be at least 1")
     if args.stage != "plan" and args.shards is None:
         args.shards = 1
@@ -529,11 +514,6 @@ def _dispatch(
             return 2
 
     date = args.date or _today()
-    # A legacy full run shares one crawler permission cache. Selected work never dials sources.
-    read_url = (
-        common.live_fetcher(settings)
-        if args.stage in {"plan", "run"} and args.selected_articles is None else None
-    )
 
     if args.stage == "backfill-vectors":
         return backfill_vectors.stage_backfill_vectors(
@@ -553,41 +533,30 @@ def _dispatch(
         print(plan.shards)
         return 0
 
-    if args.stage in ("plan", "run"):
-        if args.selected_articles is not None:
-            plan = plan_stage.stage_selected_plan(
-                date, settings=settings, commit_sha=args.commit, execution=args.execution,
-                member=args.selected_articles, member_sha256=args.selected_sha256,
-                article_limit=args.article_limit, shards=args.shards,
-            )
-        else:
-            plan = plan_stage.stage_plan(
-                date,
-                settings=settings,
-                commit_sha=args.commit,
-                fetcher=read_url,
-                cap=args.cap,
-                article_limit=args.article_limit,
-                execution=args.execution,
-                shards=args.shards,
-            )
-        if plan.selected_input is None:
-            common.LOG.info(
-                "planned date=%s items=%s feeds=%s", date, len(plan.items), plan.feeds_read
-            )
-        else:
-            common.LOG.info(
-                "planned selected input date=%s attempt=%s items=%s member_sha256=%s",
-                date, plan.selected_input.attempt, len(plan.items),
-                plan.selected_input.artifact_sha256,
-            )
+    if args.stage == "plan":
+        plan = plan_stage.stage_selected_plan(
+            date, settings=settings, commit_sha=args.commit, execution=args.execution,
+            member=args.selected_articles, member_sha256=args.selected_sha256,
+            article_limit=args.article_limit, shards=args.shards,
+        )
+        assert plan.selected_input is not None
+        common.LOG.info(
+            "planned selected input date=%s attempt=%s items=%s member_sha256=%s",
+            date, plan.selected_input.attempt, len(plan.items), plan.selected_input.artifact_sha256,
+        )
+        return 0
 
-    if args.stage in ("work", "run"):
+    if args.stage == "work":
         work_plan = _planned(date, args.execution, run_id=args.run_id)
-        if (work_plan.selected_input is None) != (args.selected_articles is None):
+        if work_plan.selected_input is not None and args.selected_articles is None:
             parser.error("work must use the exact input variant of its native plan")
-        if read_url is None and work_plan.selected_input is None:
-            read_url = common.live_fetcher(settings)
+        if work_plan.selected_input is None and (
+            args.selected_articles is not None
+            or not work_plan.fixed_input
+            or settings.app.run.trial_state_dirname != TRIAL_STATE_PREFIX
+            or settings.app.run.trial_case_dirname is None
+        ):
+            parser.error("work needs a verified selection or an isolated named pipeline test plan")
         prepared = None if args.selected_articles is None else work.read_prepared_selection(
             work_plan, settings=settings, commit_sha=args.commit, member=args.selected_articles,
             shard=args.shard, shards=args.shards,
@@ -609,11 +578,11 @@ def _dispatch(
             ),
             shard=args.shard,
             shards=args.shards,
-            fetcher=read_url,
             prepared=prepared,
             server_pid=args.server_pid,
             native_host=native_host,
         )
+        return 0
 
     if args.stage == "record":
         record.stage_record(
@@ -640,7 +609,7 @@ def _dispatch(
         )
         return 0
 
-    if args.stage in ("assemble", "run"):
+    if args.stage == "assemble":
         assemble_plan = _planned(date, args.execution, run_id=args.run_id)
         assemble_stage.stage_assemble(
             assemble_plan,

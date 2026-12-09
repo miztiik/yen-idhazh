@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	let { id, title, question, comparison, reason, days = null, snapshot = 'newest run', scriptless = null, children }: {
 		id: string; title: string; question: string; comparison: string; reason: string; days?: number | null;
-		snapshot?: 'newest run' | 'newest day'; scriptless?: Snippet | null; children: Snippet;
+		snapshot?: 'newest run' | 'newest day' | 'saved legacy run'; scriptless?: Snippet | null; children: Snippet;
 	} = $props();
 </script>
 <section class="voices-panel" data-console-panel-id={id} data-console-panel={title} data-panel-question={question}

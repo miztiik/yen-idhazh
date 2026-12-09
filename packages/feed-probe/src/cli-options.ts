@@ -16,7 +16,6 @@ export type FeedProbeCliOptions = {
   trace: string | null;
   logLevel: FeedProbeLogLevel;
   fromConfig: SourceSelectionMode | null;
-  vertical: string | null;
   ids: string[];
   json: boolean;
   jsonLines: boolean;
@@ -37,7 +36,6 @@ export function feedProbeCliUsage(): string {
     "  --trace <relative.jsonl>   Trace path (default backend/var/probes/<UTC-stamp>.jsonl)",
     "  --log-level <level>        INFO, DEBUG, WARN, or ERROR",
     "  --from-config <mode>       Select feeds, retired, or all",
-    "  --vertical <slug>          Filter configured feeds by vertical",
     "  --id <slug>                Select a configured feed; repeatable",
     "  --json                     Print a strict JSON summary",
     "  --json-lines               Print one strict JSON report per feed",
@@ -83,7 +81,6 @@ export function parseFeedProbeCliArguments(args: readonly string[]): FeedProbeCl
     trace: null,
     logLevel: "INFO",
     fromConfig: null,
-    vertical: null,
     ids: [],
     json: false,
     jsonLines: false,
@@ -144,16 +141,6 @@ export function parseFeedProbeCliArguments(args: readonly string[]): FeedProbeCl
         return { kind: "error", message: "--from-config must be feeds, retired, or all" };
       }
       options.fromConfig = valueResult.value as SourceSelectionMode;
-      continue;
-    }
-
-    if (current === "--vertical" || current.startsWith("--vertical=")) {
-      const valueResult = readValue(args, index, "--vertical");
-      if ("error" in valueResult) return { kind: "error", message: valueResult.error };
-      index = valueResult.next;
-      const parsed = SlugSchema.safeParse(valueResult.value);
-      if (!parsed.success) return { kind: "error", message: "--vertical must be a valid slug" };
-      options.vertical = parsed.data;
       continue;
     }
 

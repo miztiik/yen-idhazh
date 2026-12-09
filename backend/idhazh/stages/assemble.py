@@ -36,7 +36,6 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_manifest import ModelRole, ModelUse, RunManifest
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.seen import PublishedRow
-from idhazh.contracts.source_health_view import SourceHealthView
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind
 from idhazh.embed import Embedder
@@ -57,9 +56,8 @@ from idhazh.stages.common import (
     _load_manifest,
     _run_dir,
 )
-from idhazh.telemetry import run_shards, source_health
+from idhazh.telemetry import run_shards
 from idhazh.telemetry.publish import day_metrics, dispatch, story_clusters, top_stories
-from idhazh.telemetry.publish import source_health as source_health_publish
 
 #: The shard element of this job's segment names. `assemble` runs once for the
 #: whole day rather than fanning out, so it is shard 0 of one - the same answer
@@ -230,6 +228,8 @@ def stage_assemble(
     the work jobs that filed a row: a denominator taken from those rows could
     not disagree with them, and disagreeing is the only thing the cell is for.
     """
+    if plan.fixed_input:
+        raise ValueError("a named pipeline test plan cannot publish a digest")
     if plan.selected_input is not None and plan.selected_input.producer_sha != commit_sha:
         raise ValueError("selected assembly must retain the producing revision")
     publication.read_inventory(common.PUBLIC_ROOT.parent)
@@ -617,28 +617,8 @@ def stage_assemble(
         # The day this run assembled. It is the newest day the record can cover,
         # because this run is the one writing it.
         covers_through=plan.date,
-        include_source_health=plan.selected_input is None and writer_identity is None,
+        include_source_health=False,
     )
-    yield_alarm = None if instrument.sources is None else source_health_publish.yield_alarm(
-        instrument.sources,
-        alarm_point=settings.app.collect.source_yield_alarm_point,
-        min_decisions=settings.app.collect.source_yield_alarm_min_decisions,
-    )
-    if yield_alarm is not None:
-        # Same shape as the site-budget alarm below: an Actions workflow command,
-        # so a person sees it on the run summary. The console has carried these
-        # counts all along and nobody read them, which is why this speaks.
-        print(f"::warning title=Sources answering but not reading::{yield_alarm}")
-        LOG.warning("%s", yield_alarm)
-    if not regenerate_only and instrument.sources is not None:
-        _retire_low_yield_sources(
-            instrument.sources,
-            plan=plan,
-            run_id=run_id,
-            settings=settings,
-            commit_sha=commit_sha,
-            writer_identity=identity,
-        )
     _report_nothing_published(day, plan)
     LOG.info(
         "published date=%s items=%s partial=%s eval_rows=%s addresses=%s item_health_rows=%s "
@@ -656,68 +636,6 @@ def stage_assemble(
     )
     return day
 
-
-def _retire_low_yield_sources(
-    view: SourceHealthView,
-    *,
-    plan: RunPlan,
-    run_id: str,
-    settings: config.Settings,
-    commit_sha: str,
-    writer_identity: WriterIdentity | None = None,
-) -> int:
-    """File a retirement for every source that has held under the mark long enough.
-
-    **Behind `collect.source_quality_auto_retire`, default off.** A countdown
-    nobody has watched fire is a countdown nobody has checked, so the first
-    release draws the dwell on `/console/voices/` and files nothing. The flag
-    carries its removal condition on the line that declares it (Guardrail #6).
-
-    It runs after the console view is published rather than before, and reads
-    that view's own rows. The console and the retirement then rest on one
-    reading of the record: a person watching `retires in 2 days` sees exactly
-    the number that fires.
-
-    Nothing here edits `config/sources.json`. Retirement is filed against the
-    endpoint, so a curator who disagrees edits that feed's URL and the address
-    is asked again with a clean record.
-    """
-    if not settings.app.collect.source_quality_auto_retire:
-        return 0
-    feeds = source_health_publish.active_feeds(
-        settings.sources, [vertical.id for vertical in settings.taxonomy.verticals]
-    )
-    filed = source_health.low_yield_retirements(
-        feeds,
-        view=view,
-        already={row.endpoint_key for row in ledger.load_retirements(common.STATE_ROOT)},
-        date=plan.date,
-        run_id=run_id,
-    )
-    if not filed:
-        return 0
-    landed = source_health.file_retirements(
-        common.STATE_ROOT,
-        filed,
-        writer_identity
-        or WriterIdentity(
-            run_id=run_id,
-            attempt=run_context.run_attempt(),
-            job=ServerJob.ASSEMBLE,
-            shard=ASSEMBLE_SHARD,
-            producer=PRODUCER,
-            git_sha=commit_sha,
-        ),
-    )
-    knobs = settings.app.collect
-    print(
-        "::warning title=Sources retired on their own yield::"
-        f"{len(filed)} source(s) stayed under {knobs.source_yield_alarm_point:.0%} for "
-        f"{knobs.source_quality_dwell_days} days running and will not be asked again: "
-        f"{', '.join(row.feed_id for row in filed)}. Edit that feed's URL in "
-        "config/sources.json to ask it again."
-    )
-    return len(landed)
 
 
 def _published_rows(day: DigestDay, plan: RunPlan) -> list[PublishedRow]:

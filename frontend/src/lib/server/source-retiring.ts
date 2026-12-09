@@ -164,7 +164,7 @@ function countdownReadout(
 	];
 	if (row.daysUnder > 0) {
 		said.push(`Under the mark for ${row.daysUnder} ${dayWord(row.daysUnder)} running - ${row.daysUnder} of ${dwellDays}.`);
-		if (row.retiresOn && !row.retired) said.push(`Retires on ${row.retiresOn} if it stays there.`);
+		if (row.retiresOn && !row.retired) said.push(`The saved run projected ${row.retiresOn} if yield stayed below the threshold.`);
 	}
 	return said.join(' ');
 }

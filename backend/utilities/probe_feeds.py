@@ -38,7 +38,7 @@ Usage, from the root of a checkout:
 
     # Everything currently live, or one vertical of it.
     python backend/utilities/probe_feeds.py --from-config feeds
-    python backend/utilities/probe_feeds.py --from-config feeds --vertical ai
+    python backend/utilities/probe_feeds.py --from-config feeds --id <feed-id>
 
     # Re-test a tombstone before un-retiring it.
     python backend/utilities/probe_feeds.py --from-config retired --id openai-news
@@ -71,7 +71,6 @@ import feedparser
 
 from idhazh import assemble, config, discover, extract, telemetry
 from idhazh.contracts.article import ArticleStatus
-from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.feed_health import FetchOutcome, RobotsOutcome
 from idhazh.contracts.item_health import FailureCode
 from idhazh.contracts.run_plan import PlannedItem
@@ -79,6 +78,7 @@ from idhazh.contracts.sources import FeedDef, SalienceFeedDef, Sources
 from idhazh.fetch import FetchResult
 from idhazh.stages import common
 from idhazh.stages.common import Fetcher
+from idhazh.stages.plan import derive_fixed_item_ids
 
 LOG: Final = logging.getLogger("idhazh.probe_feeds")
 
@@ -86,11 +86,6 @@ LOG: Final = logging.getLogger("idhazh.probe_feeds")
 #: which is gitignored: a probe is a question somebody asked once, not a record
 #: of the pipeline, so it does not belong in the committed trace window.
 DEFAULT_TRACE_DIR: Final = Path("backend/var/probes")
-
-#: Vertical and tier stand in for the config row an ad-hoc address does not have
-#: yet. Neither changes the verdict - they exist because `PlannedItem` needs an
-#: address of the form `<vertical>-NN` and `Candidate` carries a tier.
-ADHOC_VERTICAL: Final = "ai"
 
 #: Host labels that name no publisher, dropped when an address is turned into a
 #: readable id.
@@ -167,7 +162,6 @@ class ProbeRow:
 
     id: str
     url: str
-    vertical: str
     probed_at: str
     robots: str | None = None
     feed: Phase = field(default_factory=Phase)
@@ -233,7 +227,6 @@ def probe_feed(
     row = ProbeRow(
         id=feed.id,
         url=feed.url,
-        vertical=feed.vertical,
         probed_at=datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
     )
     with tracer.trace(f"probe-{feed.id}"):
@@ -268,12 +261,17 @@ def probe_feed(
             row.verdict = NOT_A_FEED
             return row
 
-        for index, candidate in enumerate(candidates[:articles], start=1):
+        sample = candidates[:articles]
+        ids = derive_fixed_item_ids(
+            [candidate.url_key for candidate in sample],
+            maximum=articles,
+            timeout=settings.app.extract.request_timeout_seconds,
+        )
+        for candidate, item_id in zip(sample, ids, strict=True):
             row.articles.append(
                 _probe_article(
                     candidate,
-                    feed=feed,
-                    index=index,
+                    item_id=item_id,
                     fetcher=fetcher,
                     settings=settings,
                     tracer=tracer,
@@ -294,21 +292,18 @@ def probe_feed(
 def _probe_article(
     candidate: discover.Candidate,
     *,
-    feed: FeedDef,
-    index: int,
+    item_id: str,
     fetcher: Fetcher,
     settings: config.Settings,
     tracer: telemetry.Tracer,
 ) -> ArticleProbe:
     """One page behind the feed, through the real extractor."""
     item = PlannedItem(
-        item_id=f"{feed.vertical}-{index:02d}",
-        url_key=derive_url_key(candidate.canonical_url),
-        source_url=candidate.source_url,
+        item_id=item_id,
+        url_key=candidate.url_key,
         canonical_url=candidate.canonical_url,
-        source_id=feed.id,
-        tier=feed.tier,
-        vertical=feed.vertical,
+        source_id=candidate.source_id,
+        tier=candidate.tier,
         title=candidate.title,
         rank_score=0.0,
     )
@@ -441,7 +436,6 @@ def targets(args: argparse.Namespace, settings: config.Settings) -> list[FeedDef
         return [
             FeedDef(
                 id=adhoc_id(url, taken),
-                vertical=args.vertical or ADHOC_VERTICAL,
                 title=url,
                 url=url,
                 tier=settings.taxonomy.entity_tier_default(),
@@ -455,8 +449,6 @@ def targets(args: argparse.Namespace, settings: config.Settings) -> list[FeedDef
         chosen.extend(sources.feeds)
     if args.from_config in {"retired", "all"}:
         chosen.extend(sources.retired)
-    if args.vertical:
-        chosen = [feed for feed in chosen if feed.vertical == args.vertical]
     if args.id:
         wanted = set(args.id)
         chosen = [feed for feed in chosen if feed.id in wanted]
@@ -545,7 +537,6 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         choices=("feeds", "retired", "all"),
         help="Probe what config/sources.json already holds instead of an address.",
     )
-    parser.add_argument("--vertical", help="Only this vertical.")
     parser.add_argument("--id", action="append", help="Only this feed id. Repeatable.")
     parser.add_argument(
         "--articles",

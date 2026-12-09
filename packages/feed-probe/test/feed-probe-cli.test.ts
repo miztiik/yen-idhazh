@@ -189,10 +189,9 @@ test("URL mode rejects normalized catalog duplicates before probing", async () =
   expect(stderr.join("\n")).toContain("Duplicate catalog target");
 });
 
-test("source selection filters feeds by vertical and ID", async () => {
+test("source selection preserves identity and refuses a retired feed in active-list mode", async () => {
   const parsed = parseFeedProbeCliArguments([
     "--from-config", "feeds",
-    "--vertical", "ai",
     "--id", "alpha-ai",
   ]);
   expect(parsed.kind).toBe("options");
@@ -203,7 +202,6 @@ test("source selection filters feeds by vertical and ID", async () => {
     publisher_id: "alpha-publisher",
     url: "https://fixture.test/feed.xml",
     status: "active",
-    vertical: "ai",
   }]);
 
   const retired = parseFeedProbeCliArguments(["--from-config", "retired", "--id", "legacy-india"]);
@@ -211,6 +209,8 @@ test("source selection filters feeds by vertical and ID", async () => {
   if (retired.kind !== "options") return;
   const retiredTargets = await resolveFeedProbeTargets(retired.options, sourceCatalog);
   expect(retiredTargets[0]?.feed_id).toBe("legacy-india");
+  await expect(resolveFeedProbeTargets({ ...retired.options, fromConfig: "feeds" }, sourceCatalog))
+    .rejects.toThrow("No targets matched");
 
   const noTargets = parseFeedProbeCliArguments([]);
   expect(noTargets.kind).toBe("options");
@@ -232,7 +232,7 @@ test("catalog validation preserves defaults, classifications, lifecycle, bounds 
     ...entry, added_on: null, publisher_id: null,
     retired_on: null, retirement_reason: null, tier: 1, title: "Configured feed", weight: 1,
   }]);
-  const classified = { ...entry, tier: 3, weight: 0, publisher_id: "recorded-publisher", vertical: "science" };
+  const classified = { ...entry, tier: 3, weight: 0, publisher_id: "recorded-publisher" };
   const retired = { ...entry, id: "retired-feed", url: "https://retired.example/rss", status: "retired" };
   expect(parseSourceCatalog({ feeds: [classified], retired: [retired] }).sources)
     .toMatchObject([classified, retired]);

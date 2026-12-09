@@ -274,27 +274,6 @@ def test_a_retired_family_is_skipped_exactly_like_a_paused_one(
 # --- a paused family costs only its own rows -----------------------------------------
 
 
-def test_the_plan_stage_with_seen_paused_still_lands_feed_health_and_counterfactual_scores(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    """The oracle's second case: one paused family does not stop the stage's other writes."""
-    from test_plan import COMMUNITY, LAB, TRADE, plan
-
-    state = tmp_path / "state"
-    _pause(monkeypatch, _family_of(LedgerName.SEEN))
-
-    with caplog.at_level(logging.WARNING, logger="idhazh"):
-        built = plan([LAB, TRADE, COMMUNITY], state=state)
-
-    assert built.items, "the stage planned nothing, so this proves nothing"
-    assert not ledger.raw_root(state, LedgerName.SEEN).exists()
-    assert ledger.list_raw_files(state, LedgerName.FEED_HEALTH)
-    assert ledger.list_raw_files(state, LedgerName.COUNTERFACTUAL_SCORES)
-    skipped = [r.getMessage() for r in caplog.records if SKIPPED in r.getMessage()]
-    assert len(skipped) == 1
-    assert skipped[0].startswith(f"{SKIPPED} ledger=seen family=seen status=paused rows=")
-
-
 # --- a new row is gated whatever job writes it; the compact tier is not ---------------
 
 

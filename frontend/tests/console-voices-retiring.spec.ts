@@ -149,12 +149,12 @@ test('a live countdown reads its days and its date without colour', () => {
         [
             'falling',
             11,
-            '12 published of 45 offered, over 20 complete days. Under the mark for 3 days running - 3 of 14. Retires on 2030-06-26 if it stays there.'
+            '12 published of 45 offered, over 20 complete days. Under the mark for 3 days running - 3 of 14. The saved run projected 2030-06-26 if yield stayed below the threshold.'
         ],
         [
             'sliding',
             13,
-            '15 published of 40 offered, over 20 complete days. Under the mark for 1 day running - 1 of 14. Retires on 2030-06-28 if it stays there.'
+            '15 published of 40 offered, over 20 complete days. Under the mark for 1 day running - 1 of 14. The saved run projected 2030-06-28 if yield stayed below the threshold.'
         ]
     ]);
     expect(strip?.unjudged.map((row) => [row.sourceId, row.readout])).toEqual([

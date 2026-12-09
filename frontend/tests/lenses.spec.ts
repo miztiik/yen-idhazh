@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { MAX_LENS_CHIPS, lensLabel, shownLenses } from '../src/lib/payload/lenses';
 import taxonomy from '../../config/taxonomy.json' with { type: 'json' };
 
-const lensIds = taxonomy.lenses.map((lens) => lens.id);
+const lensIds = taxonomy.tags.map((lens) => lens.id);
 const unregisteredId = (existing: readonly string[]) => {
     let id = 'unregistered-lens';
     while (existing.includes(id)) id += '-x';
@@ -12,7 +12,7 @@ const unregisteredId = (existing: readonly string[]) => {
 
 test.describe('the chips, without a browser', () => {
     test('configured names follow the taxonomy and unknown ids remain visible', () => {
-        expect(Object.fromEntries(taxonomy.lenses.map((lens) => [lens.id, lens.display_name])))
+        expect(Object.fromEntries(taxonomy.tags.map((lens) => [lens.id, lens.display_name])))
             .toEqual(expect.objectContaining(Object.fromEntries(lensIds.map((id) => [id, lensLabel(id)]))));
         const unknown = unregisteredId(lensIds);
         expect(shownLenses([unknown, ...lensIds])).toEqual([...lensIds, unknown].slice(0, MAX_LENS_CHIPS));

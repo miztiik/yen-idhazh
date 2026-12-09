@@ -106,6 +106,15 @@ jobs:
       - name: Install
         run: pip install -e .
 
+      - uses: oven-sh/setup-bun@v2
+        if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
+        with:
+          bun-version: '1.3.13'
+
+      - name: Install digest item identity codec
+        if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
+        run: bun install --frozen-lockfile --cwd packages/common-contracts
+
       # The build every runner installs, read once off the file that decides it
       # and handed to each runner as a job output: the model block keys its
       # cache on it, and the work stage stamps it as the build that decoded the

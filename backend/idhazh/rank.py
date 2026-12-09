@@ -580,14 +580,8 @@ def plan_vertical(
 ) -> DeskPlan:
     """Rank one vertical's candidates and take what its feeds actually offered.
 
-    Supply, the score and `max_per_source` set the size. A vertical below its
-    feed floor is still counted - it is being built in the open - but it plans
-    nothing, so an under-sourced desk never reaches a reader.
-
-    `eligible_feeds` is how many of the desk's addresses this run may lawfully
-    ask, counted by `source_health.eligible`. A resting or failing endpoint is
-    in it and a retired or robots-refused one is not: the floor is about how
-    many independent sources the desk has, not about how many answered today.
+    Supply, the score and `max_per_source` set the size. This legacy ranking
+    helper receives the count directly; it does not admit or fetch sources.
 
     An address that reached a committed digest is dropped before anything is
     counted. A freshness rule cannot do that job on its own: an article
@@ -642,18 +636,12 @@ def plan_vertical(
         for url_key, carried in merge(candidates).items()
         if url_key not in dropped
     }
-    feed_floor = config.vertical_feed_floor(vertical.id)
-    below_floor = feed_floor is not None and eligible_feeds < feed_floor
     summary = VerticalPlan(
         id=vertical.id,
         considered=len(grouped),
         planned=0,
         eligible_feeds=eligible_feeds,
-        feed_floor=feed_floor,
-        below_feed_floor=below_floor,
     )
-    if below_floor:
-        return DeskPlan(summary, [], [])
 
     scored: list[Ranked] = []
     stale = 0

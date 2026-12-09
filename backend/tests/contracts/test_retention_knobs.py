@@ -27,7 +27,7 @@ from idhazh.contracts.knobs.models import ModelsConfig
 from idhazh.contracts.knobs.observability import ObservabilityConfig
 from idhazh.retention import oldest_month_kept
 
-from ._fixtures import APP_CONFIG_EVERY_KNOB_DIFFERS, committed_models_raw
+from ._fixtures import committed_models_raw
 
 pytestmark = pytest.mark.contract
 
@@ -98,28 +98,6 @@ def test_a_cleanup_knob_left_in_the_app_config_is_sent_to_its_declaration(
     with pytest.raises(ValidationError, match=re.escape(f"{block}.{knob} is now")) as refusal:
         AppConfig.model_validate(payload)
     assert file in str(refusal.value)
-
-
-def test_the_rest_rule_reads_the_knob_the_committed_config_spells() -> None:
-    """The rename cost the pipeline nothing, and this is where that is checked.
-
-    `discover.resting` took `collect.quarantine_after_failures` until
-    2026-09-03. The committed file carried 5 under both names and the tuned
-    fixture carried 3 under both, so moving the reader could not move a
-    decision - and that is the difference between a rename and a change of
-    behaviour.
-    """
-    raw = json.loads(read_text(CONFIG_DIR / "idhazh.json"))
-    committed = AppConfig.model_validate(raw).collect
-    tuned = AppConfig.from_json(read_text(APP_CONFIG_EVERY_KNOB_DIFFERS)).collect
-    assert (
-        committed.availability_strikes_before_rest
-        == raw["collect"]["availability_strikes_before_rest"]
-    )
-    assert tuned.availability_strikes_before_rest == 3
-
-    source = read_text(REPO_ROOT / "backend" / "idhazh" / "stages" / "plan.py")
-    assert "after_failures=collect.availability_strikes_before_rest" in source
 
 
 def test_the_router_exposes_no_name_a_stage_owns() -> None:

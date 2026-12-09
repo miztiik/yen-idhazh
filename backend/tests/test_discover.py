@@ -28,13 +28,12 @@ from idhazh.contracts.feed_health import FeedHealthRow, FetchOutcome, RobotsOutc
 from idhazh.contracts.item_health import TimeSource
 from idhazh.contracts.run_plan import PlannedItem
 from idhazh.contracts.sources import FeedDef
-from idhazh.contracts.taxonomy import LifecycleStatus, SourceTierDefinition, VerticalDef
+from idhazh.contracts.taxonomy import SourceTierDefinition, VerticalDef
 from idhazh.discover import (
     Candidate,
     candidates_from_feed,
     canonicalise,
     clean_title,
-    live,
     resting,
     salience_urls,
     settled,
@@ -62,28 +61,24 @@ COLLIDING_POOLS = FIXTURES_DIR / "discover" / "two-candidate-pools.json"
 
 LAB = FeedDef(
     id="lab-blog",
-    vertical="ai",
     title="Example Lab",
     url="https://blog.example-lab.org/feed",
     tier=1,
 )
 TRADE = FeedDef(
     id="trade-press",
-    vertical="ai",
     title="Example Trade Press",
     url="https://trade.example-press.net/feed",
     tier=2,
 )
 COMMUNITY = FeedDef(
     id="community",
-    vertical="ai",
     title="Example Community",
     url="https://community.example.org/feed",
     tier=3,
 )
 PROLIFIC = FeedDef(
     id="prolific-wire",
-    vertical="ai",
     title="Example Prolific Wire",
     url="https://prolific.example-wire.net/feed",
     tier=2,
@@ -212,10 +207,10 @@ def test_a_broken_feed_yields_nothing_rather_than_failing_the_run() -> None:
     assert candidates_from_feed(LAB, body("broken.xml")) == []
 
 
-def test_a_feed_carries_its_own_tier_and_vertical() -> None:
+def test_a_feed_carries_its_own_tier_and_identity() -> None:
     found = candidates_from_feed(COMMUNITY, body("community.atom"))
     assert {candidate.tier for candidate in found} == {3}
-    assert {candidate.vertical for candidate in found} == {"ai"}
+    assert {candidate.source_id for candidate in found} == {COMMUNITY.id}
 
 
 def test_a_published_date_becomes_a_utc_timestamp() -> None:
@@ -374,7 +369,6 @@ def offered(url: str) -> Candidate:
         source_url=url,
         url_key=derive_url_key(canonical),
         source_id="cnn-world",
-        vertical="world",
         tier=2,
         title="Experts: this is the best cash back card of 2022",
         published_at=NOW,
@@ -433,25 +427,6 @@ def test_the_committed_config_blocks_the_pages_that_got_through() -> None:
         markers=settings.app.collect.blocked_url_markers,
     )
     assert len(blocked) == 3
-
-
-def test_a_draft_feed_is_not_read() -> None:
-    """Draft is the one status `live` still has to reason about.
-
-    A retired feed cannot reach this function at all - `Sources` keeps it in a
-    separate list and the plan stage never loops that list. Testing the retired
-    case here would still pass, because `live` takes a plain list rather than a
-    `Sources`, and it would be guarding a branch that no longer exists.
-    """
-    draft = FeedDef(
-        id="soon",
-        vertical="ai",
-        title="Soon",
-        url="https://soon.example/feed",
-        tier=2,
-        status=LifecycleStatus.DRAFT,
-    )
-    assert live([LAB, draft], "ai") == [LAB]
 
 
 # --- Quarantine: a rest, never a retirement ---------------------------------
@@ -1033,19 +1008,6 @@ def test_the_committed_share_bounds_the_largest_day_this_project_has_published()
     )
 
 
-def test_a_vertical_below_its_feed_floor_plans_nothing() -> None:
-    summary, items, _ = plan_vertical(
-        AI,
-        all_candidates(),
-        config=collect_config(vertical_feed_floors={"ai": 3}),
-        eligible_feeds=2,
-        now=NOW,
-    )
-    assert summary.below_feed_floor
-    assert items == []
-    assert summary.considered > 0, "it is still counted - the desk is being built in the open"
-
-
 def test_a_published_address_is_never_planned_again() -> None:
     """The first of the three gates that make an item's words final.
 
@@ -1093,7 +1055,6 @@ def _colliding_pool(fixture: dict[str, Any], name: str) -> list[Candidate]:
                 source_url=url,
                 url_key=derive_url_key(url),
                 source_id=entry["source_id"],
-                vertical=fixture["vertical"],
                 tier=int(entry["tier"]),
                 title=entry["title"],
                 published_at=entry["published_at"],

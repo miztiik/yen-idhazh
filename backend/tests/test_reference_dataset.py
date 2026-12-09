@@ -651,7 +651,7 @@ def test_equivalent_addresses_keep_both_rows_and_share_one_identity(tmp_path: Pa
     assert meta["import_totals"]["equivalent_urls"] == 1
 
 
-def test_a_host_two_verticals_share_claims_neither(tmp_path: Path) -> None:
+def test_a_host_two_feeds_share_claims_neither(tmp_path: Path) -> None:
     dataset, _meta = imported(tmp_path)
     rows = json.loads((dataset / builder.MANIFEST_FILENAME).read_text(encoding="utf-8"))
     shared = next(row for row in rows if row["host"] == "globaltimes.cn")
@@ -659,12 +659,12 @@ def test_a_host_two_verticals_share_claims_neither(tmp_path: Path) -> None:
     assert shared["vertical"] is None
 
 
-def test_a_declared_host_carries_its_feed_and_vertical(tmp_path: Path) -> None:
+def test_a_declared_host_carries_its_feed_without_a_label(tmp_path: Path) -> None:
     dataset, _meta = imported(tmp_path)
     rows = json.loads((dataset / builder.MANIFEST_FILENAME).read_text(encoding="utf-8"))
     declared = next(row for row in rows if row["host"] == "bbc.co.uk")
     assert declared["source_id"] == "bbc-world"
-    assert declared["vertical"] == "world"
+    assert declared["vertical"] is None
 
 
 def test_the_manifest_stores_the_publisher_map_it_froze(tmp_path: Path) -> None:

@@ -523,6 +523,11 @@ class ReferenceManifestRow(Contract):
     __schema_stem__: ClassVar[str] = "reference-dataset-manifest"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-08",
+            change="Keep unambiguous feed identity without inferring an article label.",
+            why="A host can suggest a carrying feed but cannot decide a story's subject.",
+        ),
+        ChangelogEntry(
             version="2026-09-13",
             change="Initial shape: the input position, the three addresses and the registrar.",
             why="The import needs a declared row before it writes one.",
@@ -554,14 +559,13 @@ class ReferenceManifestRow(Contract):
         default=None,
         description=(
             "Which feed in `config/sources.json` this host is, when exactly one is. Null "
-            "is 'we do not know', and a host shared by feeds in two verticals stays null."
+            "is 'we do not know', including when more than one feed shares a host."
         ),
     )
     vertical: Slug | None = Field(
         default=None,
         description=(
-            "Source context from the feed's declaration, never a reading of the article. "
-            "Null rather than a word invented for the taxonomy."
+            "Historical source context, kept on old rows. New imports leave it null."
         ),
     )
 

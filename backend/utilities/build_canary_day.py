@@ -1282,12 +1282,11 @@ def _feed_defs() -> list[FeedDef]:
     return [
         FeedDef(
             id=feed_id,
-            vertical=vertical,
             title=title,
             url=f"https://{feed_id}.example.com/feed.xml",
             tier=2,
         )
-        for feed_id, title, vertical in CANARY_FEEDS
+        for feed_id, title, _vertical in CANARY_FEEDS
     ]
 
 

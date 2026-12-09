@@ -50,7 +50,7 @@ def test_a_curated_registry_survives_a_read_and_a_rewrite(name: str) -> None:
     ("name", "records", "index", "default_field"),
     [
         pytest.param("sources.json", "feeds", 1, "weight", id="sources.json"),
-        pytest.param("taxonomy.json", "verticals", 1, "floor", id="taxonomy.json"),
+        pytest.param("taxonomy.json", "sections", 1, "floor", id="taxonomy.json"),
         pytest.param("watchlist.json", "entities", 0, "kind", id="watchlist.json"),
     ],
 )
@@ -59,6 +59,12 @@ def test_a_controlled_registry_survives_a_read_and_a_rewrite(
 ) -> None:
     """Native readers preserve chosen values and order, including an omitted default."""
     expected = json.loads(read_text(FIXTURES_DIR / "curated-registries" / name))
+    if name == "sources.json":
+        for feed in [*expected["feeds"], *expected["retired"]]:
+            del feed["vertical"]
+    if name == "taxonomy.json":
+        expected["sections"] = expected.pop("verticals")
+        expected["tags"] = expected.pop("lenses")
     expected["version"] = CURATED[name].schema_version()
     authored = deepcopy(expected)
     del authored["version"]
@@ -66,7 +72,7 @@ def test_a_controlled_registry_survives_a_read_and_a_rewrite(
 
     rewritten = CURATED[name].from_json(json.dumps(authored)).to_json()
     assert json.loads(rewritten) == expected, f"{name} lost a chosen key, value or list order"
-    assert CURATED[name].from_json(rewritten).model_dump(mode="json") == expected, (
+    assert CURATED[name].from_json(rewritten).model_dump(mode="json", by_alias=True) == expected, (
         f"{name} changed values on the next read"
     )
     if name == "sources.json":

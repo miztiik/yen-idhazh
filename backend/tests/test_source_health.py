@@ -28,7 +28,6 @@ from idhazh.contracts.feed_retirement import FeedRetirementRow, RetirementCause
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.sources import FeedDef
-from idhazh.contracts.taxonomy import LifecycleStatus
 from idhazh.telemetry import source_health
 
 DATE = "2026-09-02"
@@ -39,14 +38,12 @@ OTHER_KEY = derive_endpoint_key(OTHER_URL)
 
 TRADE = FeedDef(
     id="trade-press",
-    vertical="ai",
     title="Example Trade Press",
     url=FEED_URL,
     tier=2,
 )
 LAB = FeedDef(
     id="lab-blog",
-    vertical="ai",
     title="Example Lab",
     url=OTHER_URL,
     tier=1,
@@ -312,67 +309,6 @@ def test_editing_the_configured_url_starts_a_clean_record() -> None:
     assert filed == []
     assert source_health.retired([moved], {KEY}) == frozenset()
     assert source_health.retired([TRADE], {KEY}) == {"trade-press"}
-
-
-# --- the feed floor counts what we may ask -----------------------------------
-
-
-def eligible_ids(feeds: list[FeedDef], **kwargs: object) -> list[str]:
-    kept = source_health.eligible(feeds, "ai", **kwargs)  # type: ignore[arg-type]
-    return [feed.id for feed in kept]
-
-
-def test_a_desk_with_no_record_at_all_counts_every_active_feed() -> None:
-    """A fresh clone has no history, and every configured address is askable."""
-    assert eligible_ids([TRADE, LAB], retired_keys=set(), records={}) == [
-        "trade-press",
-        "lab-blog",
-    ]
-
-
-def test_a_curated_tombstone_is_not_counted() -> None:
-    """A person's decision, enforced by the shape of the config rather than here."""
-    dead = LAB.model_copy(
-        update={"status": LifecycleStatus.RETIRED, "retired_on": "2026-08-01"}
-    )
-    assert eligible_ids([TRADE, dead], retired_keys=set(), records={}) == ["trade-press"]
-
-
-def test_a_retired_endpoint_is_not_counted() -> None:
-    assert eligible_ids([TRADE, LAB], retired_keys={KEY}, records={}) == ["lab-blog"]
-
-
-@pytest.mark.parametrize("answer", [RobotsOutcome.DENIED, RobotsOutcome.UNREACHABLE])
-def test_an_address_we_may_not_ask_is_not_counted(answer: RobotsOutcome) -> None:
-    """The floor measures lawful source diversity, so it counts what we may ask.
-
-    A source we are never going to request pads the number that exists to stop a
-    thin desk reaching a reader, which is exactly how that number stops working.
-    """
-    records = records_after(row(1, FetchOutcome.ROBOTS_DENIED, robots=answer))
-    assert eligible_ids([TRADE, LAB], retired_keys=set(), records=records) == ["lab-blog"]
-
-
-def test_a_resting_or_failing_endpoint_is_still_counted() -> None:
-    """The load-bearing half of the rule, and the one that keeps a bad day survivable.
-
-    A rest lifts itself. Dropping a resting endpoint from the floor would let
-    one afternoon of outages take a desk dark, and the desk's problem then is
-    that today went badly rather than that it is under-sourced.
-    """
-    records = records_after(
-        row(1, FetchOutcome.TRANSIENT, status=503),
-        row(2, FetchOutcome.SKIPPED),
-    )
-    assert eligible_ids([TRADE, LAB], retired_keys=set(), records=records) == [
-        "trade-press",
-        "lab-blog",
-    ]
-
-
-def test_another_desks_feed_is_not_counted() -> None:
-    energy = TRADE.model_copy(update={"id": "energy-wire", "vertical": "energy"})
-    assert eligible_ids([energy, LAB], retired_keys=set(), records={}) == ["lab-blog"]
 
 
 # --- feed_reliability: the clamp bounds --------------------------------------

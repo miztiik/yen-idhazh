@@ -372,14 +372,15 @@ class RunPlan(Contract):
     model_config = ConfigDict(
         json_schema_extra={
             "readCompatibility": (
-                "Plans without a selected input retain their feed facts, order and readers."
+                "Historical plans retain their feed facts and order. Only named trials "
+                "may record fixed_input; a production plan needs its selected input binding."
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-08",
-            change="Bind selected digest inputs to the original member and producer.",
+            change="Bind selected digest inputs and distinguish named fixed-input trials.",
             why="Work and recovery must use the same selection without reopening offers.",
         ),
         ChangelogEntry(
@@ -442,6 +443,10 @@ class RunPlan(Contract):
     verticals: list[VerticalPlan] = Field(default_factory=list)
     items: list[PlannedItem] = Field(default_factory=list)
     selected_input: SelectedInputBinding | None = None
+    fixed_input: bool | None = Field(
+        default=None, strict=True, exclude_if=lambda value: value is None,
+        description="True only for a private pipeline test plan drawn from named articles.",
+    )
     shards: int | None = Field(
         default=None,
         ge=1,
@@ -480,14 +485,19 @@ class RunPlan(Contract):
         if len({item.item_id for item in self.items}) != len(self.items):
             raise ValueError("item ids must be distinct")
 
-        if self.selected_input is not None:
+        if self.selected_input is not None or self.fixed_input:
             if (
-                self.run_id[:10] != self.date or self.shards is None
+                (self.fixed_input and self.selected_input is not None)
+                or self.run_id[:10] != self.date
+                or (self.selected_input is not None and self.shards is None)
                 or self.stale or self.verticals
                 or self.dropped_published is not None
+                or (self.fixed_input and (
+                    not self.items or self.feeds_read or self.feeds_failed or self.feeds_skipped
+                ))
                 or any(item.vertical is not None for item in self.items)
             ):
-                raise ValueError("selected plan requires its own UTC day, order and bound")
+                raise ValueError("current plan requires its own UTC day and a single input variant")
             return self
 
         seen: dict[str, float] = {}
