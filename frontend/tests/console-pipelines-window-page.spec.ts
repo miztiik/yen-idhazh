@@ -124,7 +124,7 @@ test('the timing key follows the painted marks, not the unplotted call details',
 	const theme = page.locator('html');
 	const first = await theme.getAttribute('data-theme');
 	const initial = await comparePaint();
-	await page.locator('[data-site-footer] [data-theme-toggle]').click();
+	await page.locator('[data-console-topbar] [data-theme-toggle]').click();
 	await expect(theme).toHaveAttribute('data-theme', first === 'light' ? 'dark' : 'light');
 	const switched = await comparePaint();
 	for (const marks of [initial, switched]) {

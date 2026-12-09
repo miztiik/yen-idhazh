@@ -1,8 +1,8 @@
 <script lang="ts">
 	/** Hold one digest across the judge panels and read only that attempt's details. */
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount } from 'svelte';
+	import ConsoleRouteFrame from '$lib/components/ConsoleRouteFrame.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
-	import RouteStatus from '$lib/components/RouteStatus.svelte';
 	import { daysInWindow } from '$lib/charts/viewport';
 	import { judgeCanaries } from '$lib/console/judge-canaries';
 	import {
@@ -31,14 +31,15 @@
 	import JudgeVisualTrial from './JudgeVisualTrial.svelte';
 	import PairScoreDrift from './PairScoreDrift.svelte';
 
-	let { windowDays, group, rules, knobs, chart, assemblyFloor, windowControl }: {
+	let { windowDays, presets, onWindowChange, group, rules, knobs, chart, assemblyFloor }: {
 		windowDays: number;
+		presets: readonly number[];
+		onWindowChange: (days: number) => void;
 		group: ConsolePanelGroup;
 		rules: ReturnType<typeof judgeObservationRules>;
 		knobs: ConsoleConfig;
 		chart: ChartConfig;
 		assemblyFloor: number;
-		windowControl: Snippet<[ready: boolean, busy: boolean, sourceStatus: string | undefined]>;
 	} = $props();
 
 	let ready = $state(false);
@@ -181,9 +182,9 @@
 	}
 </script>
 
-<RouteStatus route="judgement" {answers} days={windowDays} {through} recordScope={group.title}
+<ConsoleRouteFrame route="judgement" days={windowDays} {presets} {ready} busy={answers.includes('pending')}
+	sourceStatus={sourceStatus()} {onWindowChange} {answers} {through} recordScope={group.title}
 	shimmerAfterMs={knobs.shimmer_after_ms} onRetry={retry}>
-	{@render windowControl(ready, answers.includes('pending'), sourceStatus())}
 	<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
 		<div class="digest-control">
 			<label>
@@ -228,7 +229,7 @@
 		{/if}
 		<JudgeDigestDetails {selected} {identity} {detail} {dayNote} {chart} canaries={legacyCanaries} />
 	</PanelGroup>
-</RouteStatus>
+</ConsoleRouteFrame>
 
 <style>
 	.digest-control {

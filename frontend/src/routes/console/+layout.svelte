@@ -1,9 +1,11 @@
 <script lang="ts">
 	/** Keep route identity, navigation, evidence and one shared window beside the readings. */
 	import { onMount, tick } from 'svelte';
+	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import ConsoleNav from '$lib/components/ConsoleNav.svelte';
 	import ConsoleSources from '$lib/components/ConsoleSources.svelte';
+	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import WindowControl from '$lib/components/WindowControl.svelte';
 	import ChartTooltip from '$lib/console/ChartTooltip.svelte';
 	import BackToTop from '$lib/components/BackToTop.svelte';
@@ -22,11 +24,14 @@
 	import { plural } from '$lib/format';
 	import { liveBaseUrl } from '$lib/data/fetched-bytes';
 
+	const RAIL_STORAGE_KEY = 'idhazh:console-rail-collapsed';
+
 	let { data, children } = $props();
 	// svelte-ignore state_referenced_locally
 	provideNumberFormat(data.number_format);
 	const configured = consoleKnobs();
 	const hoverEnabled = consoleHoverReadout();
+	const siteTitle = $derived(data.ui?.site_title ?? 'Yen Idhazh');
 	const routes = $derived(consoleDestinations(data.routes));
 	const route = $derived(routes.find((entry) => entry.href.replace(/\/$/, '') === page.route.id) ?? routes[0]);
 	const active = $derived(route.id);
@@ -36,6 +41,8 @@
 
 	let chosen = $state(configured.default_window_days);
 	let now = $state<number | null>(null);
+	let railCollapsed = $state(false);
+	let scrolled = $state(false);
 	const preference = createWindowPreference(configured.default_window_days, configured.window_presets, (days) => { chosen = days; });
 	let handed = $state.raw<WindowSource | null>(null);
 	let panelNotes = $state.raw<readonly RouteSourceNotes[]>([]);
@@ -76,6 +83,17 @@
 	$effect(() => {
 		if (!startingRefresh && attempt !== null && (active !== attempt.route || !windowSource.busy)) attempt = null;
 	});
+
+	function toggleRail() {
+		railCollapsed = !railCollapsed;
+		try {
+			if (typeof localStorage !== 'undefined') {
+				localStorage.setItem(RAIL_STORAGE_KEY, String(railCollapsed));
+			}
+		} catch (error) {
+			console.warn('[console] Navigation rail preference could not be saved.', error);
+		}
+	}
 
 	async function refreshTelemetry(kind: RefreshKind) {
 		const routeId = active;
@@ -124,6 +142,19 @@
 	let heading = $state<HTMLHeadingElement | null>(null);
 	let toolbar = $state<HTMLElement | null>(null);
 	onMount(() => {
+		try {
+			if (typeof localStorage !== 'undefined') {
+				railCollapsed = localStorage.getItem(RAIL_STORAGE_KEY) === 'true';
+			}
+		} catch (error) {
+			console.warn('[console] Navigation rail preference could not be read.', error);
+		}
+		const onScroll = () => { scrolled = window.scrollY > 8; };
+		onScroll();
+		window.addEventListener('scroll', onScroll, { passive: true });
+		return () => window.removeEventListener('scroll', onScroll);
+	});
+	onMount(() => {
 		if (toolbar === null) return;
 		const node = toolbar;
 		const root = document.documentElement;
@@ -154,94 +185,180 @@
 	const completeness = $derived(completenessOf(data.band.finishedAt, now, configured.completeness_grace_days));
 </script>
 
-<section class="console-shell" data-surface="operator" data-console-route={active} data-console-chrome={chrome}>
+<div class="console-frame" data-surface="operator" data-console-route={active} data-console-chrome={chrome}>
 	<span class="console-label-measure" aria-hidden="true" use:measureChartLabels={(value) => { labels = value; }}>0123456789</span>
-	<ConsoleNav {routes} {active} groups={contents} />
-	<div class="console-main">
-		<span id="console-top" class="console-top-anchor" aria-hidden="true"></span>
-		<div class="console-toolbar" bind:this={toolbar}>
-		<header class="console-route-head">
+	<header class="console-topbar console-toolbar" data-site-header data-console-topbar data-scrolled={scrolled ? 'true' : 'false'} bind:this={toolbar}>
+		<div class="topbar-left">
+			<a href={base || '/'} class="wordmark">{siteTitle}</a>
+			<span class="crumb-sep" aria-hidden="true">/</span>
 			<h1 id="console-route-title" tabindex="-1" bind:this={heading}>
-				<span class="page-glyph" data-route-glyph={ROUTE_GLYPHS[active]}><Icon id={ROUTE_GLYPHS[active]} size={24} /></span>
-				{route.label}
+				<span class="page-glyph" data-route-glyph={ROUTE_GLYPHS[active]}><Icon id={ROUTE_GLYPHS[active]} size={20} /></span>
+				<span class="route-title-text">{route.label}</span>
 			</h1>
+			{#if windowSource.activeTabLabel}
+				<span class="crumb-sep topbar-subtab-sep" aria-hidden="true">/</span>
+				<span class="topbar-subtab" data-console-active-tab>{windowSource.activeTabLabel}</span>
+			{/if}
+		</div>
+		<div class="topbar-right">
+			<span class="utc-chip" id="console-window-line" data-console-window-line>{plural(chosen, 'day', 'days')} (UTC)</span>
 			{#if !explorer}
 				<WindowControl days={windowSource.days} presets={windowSource.presets}
 					busy={windowSource.busy} ready={windowSource.ready} onChange={windowSource.onChange} statusId="console-window-line" compact />
 			{/if}
-			<BackToTop {heading} />
-		</header>
-		<p class="console-window-line" id="console-window-line" data-console-window-line>Window: {plural(chosen, 'day', 'days')} (UTC)</p>
+			<ThemeToggle compact />
 		</div>
-		{#if !explorer}
-			<noscript><p class="console-noscript" data-console-noscript>Published-record charts need JavaScript. Their headings and reserved frames remain below.</p></noscript>
-			{#if completeness.kind !== 'complete'}
-				<p class="console-completeness" data-console-completeness={completeness.kind}>{completenessSentence(completeness)}</p>
+	</header>
+	<span id="console-top" class="console-top-anchor" data-console-scroll-sentinel aria-hidden="true"></span>
+	<section class="console-shell" data-rail-collapsed={railCollapsed ? 'true' : 'false'}>
+		<ConsoleNav {routes} {active} groups={contents} collapsed={railCollapsed} onToggleCollapse={toggleRail} />
+		<div class="console-main">
+			{#if !explorer}
+				<noscript><p class="console-noscript" data-console-noscript>Published-record charts need JavaScript. Their headings and reserved frames remain below.</p></noscript>
+				{#if completeness.kind !== 'complete'}
+					<p class="console-completeness" data-console-completeness={completeness.kind}>{completenessSentence(completeness)}</p>
+				{/if}
 			{/if}
-		{/if}
-		<div class="console-route-content">{@render children()}</div>
-		<ConsoleSources notes={sourceNotes} status={sourceStatus} {refresh} {liveRefresh}
-			liveStatus={liveNotice === active ? 'Live snapshot unchanged. Readings were not reloaded.' : undefined}
-			error={windowSource.sourceError ?? (refreshError?.route === active ? refreshError.message : undefined)} />
-	</div>
-	<ChartTooltip enabled={hoverEnabled} />
-</section>
+			<div class="console-route-content">{@render children()}</div>
+			<ConsoleSources notes={sourceNotes} status={sourceStatus} {refresh} {liveRefresh}
+				liveStatus={liveNotice === active ? 'Live snapshot unchanged. Readings were not reloaded.' : undefined}
+				error={windowSource.sourceError ?? (refreshError?.route === active ? refreshError.message : undefined)} />
+		</div>
+		<ChartTooltip enabled={hoverEnabled} />
+	</section>
+	<BackToTop {heading} />
+</div>
 
 <style>
-	.console-shell {
-		display: grid;
-		gap: var(--console-content-gap);
-		padding-block: var(--console-panel-gap) var(--console-group-gap);
+	.console-frame {
 		font-family: var(--font-reading);
 		font-size: var(--console-body-size);
 		line-height: var(--console-body-leading);
 		font-weight: var(--console-body-weight);
 		letter-spacing: var(--console-body-tracking);
 	}
-	.console-main, .console-route-content { min-inline-size: 0; }
-	.console-main, .console-route-content { isolation: isolate; }
-	.console-top-anchor { display: block; block-size: 0; }
-	.console-toolbar {
+	.console-topbar {
 		position: sticky;
 		inset-block-start: 0;
-		z-index: 1;
-		padding-block: var(--console-control-gap);
-		border-block-end: 1px solid var(--color-rule);
-		background: var(--color-bg);
-	}
-	[data-console-chrome='workbench'] .console-route-head { grid-template-columns: minmax(0, 1fr) auto; }
-	.console-window-line {
-		margin: var(--console-control-padding-block) 0 0;
-		color: var(--color-text-secondary);
-		font-size: var(--console-small-size);
-		line-height: var(--console-small-leading);
-	}
-	.console-route-head {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto auto;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--console-control-gap) var(--console-panel-gap);
-	}
-	h1 {
+		z-index: 30;
 		display: flex;
 		align-items: center;
-		gap: var(--console-control-gap);
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: var(--console-page-title-size);
-		line-height: var(--console-page-title-leading);
-		font-weight: var(--console-page-title-weight);
-		letter-spacing: var(--console-page-title-tracking);
+		justify-content: space-between;
+		gap: 0.75rem;
+		min-block-size: var(--console-header-min-height);
+		margin-inline: calc(-1 * var(--gutter));
+		padding: 0.4rem var(--gutter);
+		background: var(--color-bg);
+		border-block-end: 1px solid var(--color-rule);
+		transition: box-shadow var(--dur-fast) var(--ease-standard);
 	}
-	.page-glyph { display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--color-accent); }
+	.console-topbar[data-scrolled='true'] {
+		box-shadow: var(--console-topbar-shadow, var(--shadow-sm));
+	}
+	.topbar-left {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-inline-size: 0;
+		overflow: hidden;
+	}
+	.wordmark {
+		display: inline-block;
+		flex: none;
+		font-family: var(--font-wordmark, var(--font-display));
+		font-size: 1.35rem;
+		font-weight: 300;
+		line-height: 1.1;
+		letter-spacing: 0.05em;
+		text-decoration: none;
+		white-space: nowrap;
+		background: var(--gradient-wordmark);
+		background-size: 100%;
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+	}
+	@supports not (background-clip: text) {
+		.wordmark {
+			background: none;
+			color: var(--color-text);
+		}
+	}
+	.crumb-sep {
+		flex: none;
+		color: var(--color-rule-strong);
+		font-weight: 300;
+		font-size: 1.1rem;
+		user-select: none;
+	}
+	h1 {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		margin: 0;
+		min-inline-size: 0;
+		font-family: var(--font-display);
+		font-size: var(--console-group-title-size);
+		line-height: var(--console-group-title-leading);
+		font-weight: var(--console-group-title-weight);
+		letter-spacing: var(--console-group-title-tracking);
+		white-space: nowrap;
+	}
+	.route-title-text {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.page-glyph {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+		color: var(--color-text-secondary);
+	}
+	.topbar-subtab {
+		font-family: var(--font-display);
+		font-size: var(--console-panel-title-size);
+		line-height: var(--console-panel-title-leading);
+		font-weight: var(--console-panel-title-weight);
+		color: var(--color-text-secondary);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.topbar-right {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex: none;
+	}
+	.utc-chip {
+		color: var(--color-text-tertiary);
+		font-size: var(--console-small-size);
+		line-height: var(--console-small-leading);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.console-top-anchor {
+		display: block;
+		block-size: 1px;
+		margin-block-end: -1px;
+		pointer-events: none;
+	}
+	.console-shell {
+		display: grid;
+		gap: var(--console-content-gap);
+		padding-block: var(--console-panel-gap) var(--console-group-gap);
+		transition: grid-template-columns var(--dur-fast) var(--ease-standard);
+	}
+	.console-main, .console-route-content { min-inline-size: 0; }
+	.console-main, .console-route-content { isolation: isolate; }
 	.console-completeness, .console-noscript {
 		margin: 0;
 		color: var(--color-text-secondary);
 		font-size: var(--console-small-size);
 		line-height: var(--console-small-leading);
 	}
-	.console-completeness { margin-block-start: var(--console-control-gap); }
+	.console-completeness { margin-block-end: var(--console-control-gap); }
 	.console-noscript { padding-block: var(--console-panel-gap); }
 	.console-label-measure {
 		position: absolute;
@@ -256,16 +373,47 @@
 	}
 	@media (max-width: 1023px) {
 		.console-shell { gap: var(--console-control-gap); padding-block-start: var(--console-control-gap); }
-		@media (max-width: 639px) {
-			h1 { font-size: var(--console-group-title-size); line-height: var(--console-group-title-leading); }
-		}
+	}
+	@media (max-width: 639px) {
+		.console-topbar { gap: 0.35rem; }
+		.topbar-left { gap: 0.28rem; }
+		.topbar-right { gap: 0.3rem; }
+		.wordmark { font-size: 1.05rem; letter-spacing: 0.03em; }
+		.crumb-sep { font-size: 0.95rem; }
+		h1 { font-size: 0.95rem; line-height: 1.25rem; gap: 0.25rem; }
+		.page-glyph { display: none; }
+		.utc-chip, .topbar-subtab, .topbar-subtab-sep { display: none; }
 	}
 	@media (min-width: 1024px) {
-		.console-shell { grid-template-columns: var(--console-rail-width) minmax(0, 1fr); align-items: start; }
-		.console-shell[data-console-chrome='workbench'] { flex: 1 1 0; min-block-size: min-content; align-items: stretch; }
-		[data-console-chrome='workbench'] .console-main { display: flex; flex-direction: column; min-block-size: min-content; }
-		[data-console-chrome='workbench'] .console-toolbar { position: static; border: 0; }
-		[data-console-chrome='workbench'] .console-route-content { display: flex; flex-direction: column; flex: 1 1 0; min-block-size: min-content; }
-		[data-console-chrome='workbench'] .console-route-head { padding-block-end: var(--console-control-gap); }
+		.console-shell {
+			grid-template-columns: var(--console-rail-width) minmax(0, 1fr);
+			align-items: start;
+		}
+		.console-shell[data-rail-collapsed='true'] {
+			grid-template-columns: var(--console-rail-collapsed-width) minmax(0, 1fr);
+		}
+		.console-frame[data-console-chrome='workbench'] {
+			display: flex;
+			flex-direction: column;
+			flex: 1 1 0;
+			min-block-size: min-content;
+		}
+		.console-frame[data-console-chrome='workbench'] .console-topbar { flex: none; }
+		.console-frame[data-console-chrome='workbench'] .console-shell {
+			flex: 1 1 0;
+			min-block-size: min-content;
+			align-items: stretch;
+		}
+		[data-console-chrome='workbench'] .console-main {
+			display: flex;
+			flex-direction: column;
+			min-block-size: min-content;
+		}
+		[data-console-chrome='workbench'] .console-route-content {
+			display: flex;
+			flex-direction: column;
+			flex: 1 1 0;
+			min-block-size: min-content;
+		}
 	}
 </style>

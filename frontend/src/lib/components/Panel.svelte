@@ -1,6 +1,28 @@
 <script lang="ts">
-	/** Group one console question and its evidence on a neutral surface. */
+	/** Group one console question and its evidence on a neutral surface with shared panel states. */
 	import type { Snippet } from 'svelte';
+	import EmptyState from '$lib/charts/d3/EmptyState.svelte';
+	import { recordEmptyState } from '$lib/charts/d3/empty';
+	import Reserved from './Reserved.svelte';
+
+	export type PanelRecordState =
+		| 'ready'
+		| 'ok'
+		| 'loading'
+		| 'quiet'
+		| 'missing'
+		| 'unreachable'
+		| 'refused';
+
+	export interface PanelReserved {
+		readonly width: number;
+		readonly height: number;
+		readonly name?: string;
+		readonly label?: string;
+		readonly kind?: string;
+		readonly record?: boolean;
+		readonly emptyStyle?: 'reserved' | 'empty';
+	}
 
 	let {
 		title,
@@ -12,6 +34,16 @@
 		wide = false,
 		heading = 'h2',
 		verdict = false,
+		question = null,
+		comparison = null,
+		modelRule = null,
+		windowed = null,
+		state = 'ready',
+		retry = null,
+		coverage = null,
+		partialNotes = [],
+		reserved = null,
+		scriptless = null,
 		actions = null,
 		chartHeading = false,
 		titleHelp = null,
@@ -37,13 +69,36 @@
 		 * first, so an operator reads whether to trust the readings before he
 		 * reads ten of them. */
 		verdict?: boolean;
+		question?: string | null;
+		comparison?: string | null;
+		modelRule?: { readonly name: string; readonly reason: string } | null;
+		windowed?: { readonly name: string; readonly days: number } | null;
+		state?: PanelRecordState;
+		retry?: (() => void) | null;
+		coverage?: Snippet | null;
+		partialNotes?: readonly string[];
+		reserved?: PanelReserved | null;
+		scriptless?: Snippet | null;
 		/** Optional controls that act on the panel as a whole. */
 		actions?: Snippet | null;
 		/** The shared chart title and description typography. */
 		chartHeading?: boolean;
 		titleHelp?: Snippet | null;
-		children: Snippet;
+		children?: Snippet;
 	} = $props();
+
+	const normalizedState = $derived(state === 'ok' ? 'ready' : state);
+	const resolvedNote = $derived(
+		note ??
+			(reserved !== null && reserved.emptyStyle !== 'empty' && normalizedState !== 'ready'
+				? normalizedState === 'loading'
+					? 'Loading the published record for this comparison.'
+					: 'The published record has no usable answer for this comparison.'
+				: null)
+	);
+	const resolvedQuestion = $derived(question ?? (verdict ? 'is it working' : undefined));
+	const reservedName = $derived(reserved?.name ?? id ?? '');
+	const reservedLabel = $derived(reserved?.label ?? title);
 </script>
 
 {#snippet headingText()}
@@ -61,7 +116,14 @@
 	data-tone={tone}
 	data-chart-heading={chartHeading ? '' : undefined}
 	data-panel-verdict={verdict ? 'route' : undefined}
-	data-panel-question={verdict ? 'is it working' : undefined}
+	data-panel-question={resolvedQuestion}
+	data-comparison={comparison ?? undefined}
+	data-model-rule={modelRule ? 'no' : undefined}
+	data-model-rule-name={modelRule?.name}
+	data-model-rule-none={modelRule?.reason}
+	data-windowed={windowed?.name}
+	data-window-days={windowed?.days}
+	data-panel-record-state={normalizedState !== 'ready' ? normalizedState : undefined}
 	class:wide
 >
 	<header class="panel-head">
@@ -75,11 +137,73 @@
 				{@render actions()}
 			</div>
 		{/if}
-		{#if note}<p class="panel-note">{note}</p>{/if}
+		{#if resolvedNote}<p class="panel-note">{resolvedNote}</p>{/if}
 	</header>
 	<div class="panel-body">
-		{@render children()}
+		{#if normalizedState === 'ready' || reserved === null}
+			{@render children?.()}
+			{#each partialNotes as item}<p class="notes">{item}</p>{/each}
+			{@render coverage?.()}
+		{:else if reserved.emptyStyle === 'empty'}
+			{#if normalizedState === 'loading'}
+				<Reserved
+					panelState="loading"
+					width={reserved.width}
+					height={reserved.height}
+					name={reservedName}
+					label={reservedLabel}
+					record={reserved.record ?? true}
+				>
+					{#snippet children()}{/snippet}
+				</Reserved>
+			{:else}
+				<div
+					class="panel-record-frame"
+					data-chart-type={reserved.kind}
+					data-chart-name={reservedName}
+					data-readout-none="No recorded mark is available to read; agreed with Susan"
+					data-lede
+				>
+					<EmptyState
+						drawing={normalizedState === 'refused'
+							? recordEmptyState('refused', 'The record refused this question.')
+							: recordEmptyState(normalizedState)}
+						width={reserved.width}
+						height={reserved.height}
+						name={reservedName}
+						label={reservedLabel}
+					/>
+				</div>
+			{/if}
+			{#each partialNotes as item}<p class="notes">{item}</p>{/each}
+			{@render coverage?.()}
+		{:else}
+			<div
+				data-readout-none="The requested record has no drawing yet; agreed with Susan"
+				data-empty-state={normalizedState === 'loading' ? undefined : normalizedState}
+				data-model-rule-name={`machine-${reservedName}`}
+				data-model-rule="no"
+				data-model-rule-none="No record is available for this comparison yet."
+			>
+				<Reserved
+					panelState={normalizedState}
+					height={reserved.height}
+					width={reserved.width}
+					name={reservedName}
+					label={reservedLabel}
+					record={reserved.record ?? true}
+				>
+					{#snippet children()}{/snippet}
+				</Reserved>
+				{#if normalizedState === 'unreachable' && retry}
+					<button type="button" class="panel-retry" onclick={retry}>Try this record again</button>
+				{/if}
+			</div>
+			{#if normalizedState === 'quiet'}{@render coverage?.()}{/if}
+			{#each partialNotes as item}<p class="notes">{item}</p>{/each}
+		{/if}
 	</div>
+	{#if scriptless}{@render scriptless()}{/if}
 </section>
 
 <style>
@@ -90,7 +214,14 @@
 		border: 1px solid var(--color-rule);
 		border-radius: var(--console-panel-radius);
 		background: var(--color-surface);
-		box-shadow: var(--shadow-sm);
+		box-shadow: var(--shadow-panel);
+		transition:
+			box-shadow var(--dur-fast) var(--ease-standard),
+			border-color var(--dur-fast) var(--ease-standard);
+	}
+
+	.panel-block:hover {
+		box-shadow: var(--console-panel-shadow-hover, var(--shadow-panel));
 	}
 
 	.panel-head {
@@ -143,6 +274,68 @@
 		line-height: var(--console-chart-description-leading);
 	}
 
+	.panel-body {
+		min-inline-size: 0;
+	}
+
+	.panel-record-frame :global(.empty-sentence) {
+		font-size: var(--text-xl);
+		line-height: var(--leading-lg);
+	}
+
+	.panel-retry {
+		margin-block-start: var(--space-2);
+		padding: var(--console-control-padding-block) var(--console-control-padding-inline);
+		border: 1px solid var(--color-rule-strong);
+		border-radius: var(--console-control-radius);
+		background: var(--color-surface);
+		color: var(--color-text);
+		cursor: pointer;
+	}
+
+	.panel-block[data-comparison] .panel-body :global([data-lede]) {
+		margin: 0 0 var(--space-3);
+		font-size: var(--text-xl);
+		line-height: var(--leading-lg);
+		color: var(--color-text);
+	}
+
+	.panel-block[data-comparison] .panel-body :global(.evidence) {
+		padding-block: var(--space-3);
+		min-inline-size: 0;
+	}
+
+	.panel-block[data-comparison] .panel-body :global(.notes),
+	.panel-body > .notes {
+		font-size: var(--text-sm);
+		color: var(--color-text-secondary);
+		margin-block: var(--space-2);
+		overflow-wrap: anywhere;
+	}
+
+	.panel-block[data-comparison] .panel-body :global(table) {
+		inline-size: 100%;
+		font-size: var(--text-sm);
+		border-collapse: collapse;
+	}
+
+	.panel-block[data-comparison] .panel-body :global(th),
+	.panel-block[data-comparison] .panel-body :global(td) {
+		text-align: start;
+		padding: var(--space-2);
+		border-block-end: 1px solid var(--color-rule);
+		overflow-wrap: anywhere;
+	}
+
+	.panel-block[data-comparison] .panel-body :global(th) {
+		color: var(--color-text-secondary);
+		font-weight: normal;
+	}
+
+	.panel-block[data-comparison] .panel-body :global([data-ranked-list]) {
+		inline-size: 100%;
+	}
+
 	.panel-actions {
 		display: flex;
 		flex-wrap: wrap;
@@ -172,6 +365,10 @@
 		border-radius: 0;
 		box-shadow: none;
 		background: transparent;
+	}
+
+	:global([data-console-chrome='workbench']) .panel-block:hover {
+		box-shadow: none;
 	}
 
 	:global([data-console-chrome='workbench']) .panel-body {

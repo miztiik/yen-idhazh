@@ -187,7 +187,7 @@ test('Hardware native readers and representative boundaries remain in the closed
 	assert.equal(groupForSpec('console-machine-journey.spec.ts'), 'console');
 	assert.deepEqual(selectPaths(['frontend/tests/console-machine-journey.spec.ts']).groups, ['console']);
 
-	for (const name of ['records.ts', 'MachineCharts.svelte', 'RecordFrame.svelte']) {
+	for (const name of ['records.ts', 'MachineCharts.svelte', 'PlatformMixPanel.svelte']) {
 		for (const separator of ['/', '\\']) {
 			const path = ['frontend', 'src', 'lib', 'console', 'machine', name].join(separator);
 			assert.deepEqual(selectPaths([path]).groups, ['logic', 'console', 'publishing'], path);

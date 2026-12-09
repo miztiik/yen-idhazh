@@ -11,6 +11,8 @@
 	import Icon from '$lib/icons/Icon.svelte';
 	import { onMount } from 'svelte';
 
+	let { compact = false }: { compact?: boolean } = $props();
+
 	// Dark until the stored choice is read, which matches what the document is
 	// already painting.
 	let choice = $state<ThemeChoice>('dark');
@@ -31,26 +33,39 @@
 <button
 	type="button"
 	onclick={toggle}
-	class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-rule text-text-tertiary transition-colors hover:text-accent"
+	class={compact
+		? 'theme-toggle-compact'
+		: 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-rule text-text-tertiary transition-colors hover:text-accent'}
 	aria-label={choice === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
+	title={choice === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
 	data-theme-toggle
 >
-	<Icon id={choice === 'dark' ? 'theme-light' : 'theme-dark'} />
-	<span class="theme-word">{choice === 'dark' ? 'Light theme' : 'Dark theme'}</span>
+	<Icon id={choice === 'dark' ? 'theme-light' : 'theme-dark'} size={compact ? 16 : 16} />
 </button>
 
 <style>
-	.theme-word { display: none; }
-	:global(.frame:has([data-surface='operator'])) button {
-		gap: var(--console-control-gap);
-		min-block-size: var(--console-control-min-height);
-		padding: var(--console-control-padding-block) var(--console-control-padding-inline);
-		border-radius: var(--console-control-radius);
+	.theme-toggle-compact {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+		inline-size: 2rem;
+		block-size: 2rem;
+		padding: 0;
+		border: 1px solid var(--color-rule-strong);
+		border-radius: var(--radius-full);
 		background: var(--color-surface);
 		color: var(--color-text-secondary);
-		font-size: var(--console-control-size);
-		line-height: var(--console-control-leading);
-		font-weight: var(--console-control-weight);
+		cursor: pointer;
+		transition:
+			border-color var(--dur-fast) var(--ease-standard),
+			color var(--dur-fast) var(--ease-standard),
+			background var(--dur-fast) var(--ease-standard);
 	}
-	:global(.frame:has([data-surface='operator'])) .theme-word { display: inline; }
+
+	.theme-toggle-compact:hover {
+		border-color: var(--color-text-tertiary);
+		background: var(--color-surface-raised);
+		color: var(--color-text);
+	}
 </style>

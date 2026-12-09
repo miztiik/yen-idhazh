@@ -16,9 +16,8 @@
 	import { nameSpan } from '$lib/console/span-words';
 	import { formatNumber } from '$lib/number-format';
 	import { recordWindowBounds } from '$lib/console/waiting';
+	import ConsoleRouteFrame from '$lib/components/ConsoleRouteFrame.svelte';
 	import RecordNotes from '$lib/console/RecordNotes.svelte';
-	import RouteStatus from '$lib/components/RouteStatus.svelte';
-	import WindowControlSource from '$lib/components/WindowControlSource.svelte';
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
@@ -268,11 +267,9 @@
 	<title>Summaries &mdash; Console &mdash; {data.ui.site_title}</title>
 </svelte:head>
 
-<WindowControlSource route="model" days={windowDays} presets={knobs.window_presets} {ready} {sourceNotes} busy={tally.state === 'loading'}
-	onChange={show} />
-<RouteStatus route="model" answers={allAnswers} days={windowDays} through={reach?.through ?? null}
-	recordScope="Native record"
-	shimmerAfterMs={knobs.shimmer_after_ms} onRetry={retryFailed}>
+<ConsoleRouteFrame route="model" days={windowDays} presets={knobs.window_presets} {ready} {sourceNotes} busy={tally.state === 'loading'}
+	onWindowChange={show} answers={allAnswers} through={reach?.through ?? null}
+	recordScope="Native record" shimmerAfterMs={knobs.shimmer_after_ms} onRetry={retryFailed}>
 	<div data-recording-lines>
 		{#if measurementOff != null}<p data-recording="off">{measurementOff}</p>{/if}
 		{#if recording?.sampled != null}<p data-recording="sampled">{recording.sampled}</p>{/if}
@@ -370,7 +367,7 @@
 			{/each}
 		</PanelGroup>
 	{/each}
-</RouteStatus>
+</ConsoleRouteFrame>
 
 {#snippet summaryInputMethod()}
 	<ChartMethod label="How to read input length and compression">

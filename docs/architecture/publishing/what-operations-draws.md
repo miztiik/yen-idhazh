@@ -96,26 +96,42 @@ a failed refresh preserves dated confirmed readings within the bounded read and
 explicitly states they are not current totals. Retry remains part of the
 route's shared retry.
 
-## Route readiness and loading
+## Horizontal tabs, route readiness, and active-tab-only reads
+
+Operations groups its five configured panels into four horizontal underline tabs
+(`RouteTabs.svelte`, driven by `?tab=<id>` query parameters with zero new static
+routes):
+
+- `publication` (**Pages & Live**, default): `pages-publication` and `live-telemetry`.
+- `corpus` (**Corpus**): `corpus-harvester`.
+- `council` (**Council**): `council-runs`.
+- `gardener` (**Gardener**): `gardener-activity`.
+
+Direct links such as `/console/operations/?tab=gardener` open straight on that
+tab, browser Back/Forward moves cleanly between visited tabs, and the unified
+sticky top bar reports the active tab label beside `Operations` on wide screens.
+**Only the active tab mounts and executes reads** (`operation-reads.svelte.ts`):
+for example, Gardener's compact pack footer checks run only when `?tab=gardener`
+is active, and switching back to an already-loaded tab at the same or narrower
+window reuses settled in-memory readings without re-fetching.
 
 Operations reserves the headings and chart space before its UTC clock is ready.
 It uses the [shared chart loading status](../../concepts/console-design/how-a-console-chart-gets-its-data.md#6-a-panel-degrades-it-never-white-screens)
-as the report reads and the pack checks settle. An empty yearly check
-does not end the wait for daily packs or task reports. A verified receipt or
-readable report can appear while the other parts are still pending. The
-remaining checks are named beside the calendar; a check that has not answered
-does not draw a no-write mark. Retry asks only for the failed parts.
-Changing the visible window to a narrower preset reuses the already-loaded
-bounded reads without issuing new fetches. Initial report and daily pack reads
-scope to the active UTC window (from the first indexed coverage or the selected
-window bound, whichever is later), and widen lazily when the reader selects a
-longer preset, reusing cached daily files and pack footers already held in
-memory. The panels draw only recorded execution days within the selected UTC
-window. **Data sources** follows the panels and
-names the served staged, bridged and provisional dates and any Council or
-Gardener report gaps. These are source dates, not the dates of the chart marks:
-Council files by digest date; Gardener, Pages publication, and Live telemetry
-file by UTC execution day.
+as the active tab's report reads and pack checks settle. On Gardener, an empty
+yearly check does not end the wait for daily packs or task reports; a verified
+receipt or readable report can appear while the other parts are still pending,
+and remaining checks are named beside the calendar without drawing a no-write
+mark. Retry asks only for the active tab's failed parts. Changing the visible
+window to a narrower preset reuses the already-loaded bounded reads without
+issuing new fetches. Initial report and daily pack reads scope to the active UTC
+window (from the first indexed coverage or the selected window bound, whichever
+is later), and widen lazily when the reader selects a longer preset, reusing
+cached daily files and pack footers already held in memory. The panels draw only
+recorded execution days within the selected UTC window. **Data sources** follows
+the panels and names the active tab's served staged, bridged and provisional
+dates and any Council or Gardener report gaps. These are source dates, not the
+dates of the chart marks: Council files by digest date; Gardener, Pages
+publication, and Live telemetry file by UTC execution day.
 
 ## LLM Council and reports by judge
 

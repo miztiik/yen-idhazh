@@ -228,3 +228,19 @@ def test_default_console_typography_is_monotonic_inter_400_and_migrates_old_conf
             defaults.chart_title,
         )
     )
+
+
+def test_console_elevation_and_collapsed_rail_tokens_follow_config() -> None:
+    rendered = frontend({})
+    css = str(rendered["css"])
+    _, operator = css.split("/* The selector includes the outer canvas", 1)
+    dark, light = operator.split("[data-theme='light'] {", 1)
+    assert "--console-rail-collapsed-width: 3.35rem;" in operator
+    assert "inset 0 1px 0 rgba(255, 255, 255, 0.06)" in dark
+    assert "--console-topbar-shadow:" in dark
+    assert "--console-panel-shadow-hover:" in light
+    flat = str(frontend({}, theme={"elevation_enabled": False})["css"])
+    _, flat_operator = flat.split("/* The selector includes the outer canvas", 1)
+    assert "--shadow-panel: none;" in flat_operator
+    assert "--console-topbar-shadow: none;" in flat_operator
+    assert "inset 0 1px 0" not in flat_operator

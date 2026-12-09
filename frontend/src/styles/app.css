@@ -201,10 +201,10 @@ body {
 	font-weight: var(--console-control-weight);
 	letter-spacing: var(--console-control-tracking);
 }
-[data-surface='operator'] :is(button, select):not([data-run-square], [data-console-top]) {
+[data-surface='operator'] :is(button, select):not([data-run-square], [data-console-top], [data-theme-toggle], [data-route-tab], [data-console-rail-toggle]) {
 	border-radius: var(--console-control-radius);
 }
-[data-surface='operator'] button:hover:not(:disabled, [data-console-top], [data-chart-method]) {
+[data-surface='operator'] button:hover:not(:disabled, [data-console-top], [data-chart-method], [data-theme-toggle], [data-route-tab], [data-console-rail-toggle]) {
 	color: var(--color-accent-strong);
 	border-color: var(--color-accent);
 }
@@ -273,9 +273,9 @@ body {
 	--frame-content-width: none;
 }
 
-html:has([data-surface='operator']) { scroll-padding-block-start: var(--console-toolbar-height, 0px); }
+html:has([data-surface='operator']) { scroll-padding-block-start: calc(var(--console-toolbar-height, 0px) + var(--console-panel-gap, 1rem)); }
 [data-surface='operator'] :is([id], [tabindex], a, button, input, select) {
-	scroll-margin-block-start: var(--console-control-gap);
+	scroll-margin-block-start: calc(var(--console-toolbar-height, 0px) + var(--console-panel-gap, 1rem));
 }
 
 /* From the wide breakpoint the frame is exactly the window's height, and the

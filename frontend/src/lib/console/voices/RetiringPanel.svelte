@@ -1,23 +1,24 @@
 <script lang="ts">
 	import type { Retiring } from '../../server/source-retiring';
 	import type { retirementDrawing } from './retiring';
+	import Panel from '../../components/Panel.svelte';
 	import TargetBar from '../../components/TargetBar.svelte';
 	import ChartReadout from '../../components/ChartReadout.svelte';
 	import { markReadout } from '../../charts/readout';
-	import VoicesPanel from './VoicesPanel.svelte';
-	import RecordFrame from './RecordFrame.svelte';
 	let { strip, drawing, cap, readoutMaxShare, width, height }: {
 		strip: Retiring | null; drawing: ReturnType<typeof retirementDrawing>; cap: number; readoutMaxShare: number; width: number; height: number;
 	} = $props();
 	let selected = $state<number | null>(null);
+	const empty = $derived(strip !== null && strip.rows.length + strip.hidden + strip.unjudged.length + strip.unjudgedHidden + strip.clear === 0);
+	const panelState = $derived(strip === null ? 'missing' : empty ? 'quiet' : 'ready');
 </script>
-<VoicesPanel id="retiring" title="Sources close to retiring themselves" question="what happened"
-	comparison="distance against the retirement rule" reason="distance from the run's retirement rule, not a model trend">
-	{#if strip === null}
-		<div data-retiring="absent"><RecordFrame panelState="missing" {width} {height} name="retiring" label="Sources close to retiring" kind="rankedList">{#snippet children()}{/snippet}</RecordFrame></div>
-	{:else if strip.rows.length + strip.hidden + strip.unjudged.length + strip.unjudgedHidden + strip.clear === 0}
-		<div data-retiring-empty><RecordFrame panelState="quiet" {width} {height} name="retiring" label="Sources close to retiring" kind="rankedList">{#snippet children()}{/snippet}</RecordFrame></div>
-	{:else}
+<Panel id="retiring" title="Sources close to retiring themselves" heading="h3" question="what happened"
+	comparison="distance against the retirement rule"
+	note="Comparison: distance against the retirement rule - newest run."
+	modelRule={{ name: 'retiring', reason: "distance from the run's retirement rule, not a model trend" }}
+	state={panelState}
+	reserved={{ width, height, name: 'retiring', label: 'Sources close to retiring', kind: 'rankedList', emptyStyle: 'empty' }}>
+	{#if strip !== null && !empty}
 		<p data-lede>{strip.rows.length + strip.hidden} sources are close to retiring themselves.</p>
 		<p class="notes" data-retiring-lead data-window-exempt="retiring">Run {strip.runId} counted this distance. A source under {Math.round(strip.alarmPoint * 100)}% every day for {strip.dwellDays} days running stops being asked. This does not follow the window control.</p>
 		{#if !strip.autoRetire}<p class="notes" data-retiring-watching>Nothing retires on this reading yet - this panel is watching only.</p>{/if}
@@ -76,7 +77,7 @@
 			{/if}
 		</div>
 	{/if}
-</VoicesPanel>
+</Panel>
 <style>
 	.source-rows { list-style: none; padding: 0; margin: 0; }
 	.source-rows li { padding-block: var(--space-3); border-block-end: 1px solid var(--color-rule); }

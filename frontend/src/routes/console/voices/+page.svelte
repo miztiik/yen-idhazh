@@ -18,8 +18,7 @@
 	import { fetchTime } from '$lib/console/voices/fetch-time';
 	import { sourceCuts } from '$lib/console/voices/source-cuts';
 	import { whyChosen } from '$lib/console/voices/why-chosen';
-	import RouteStatus from '$lib/components/RouteStatus.svelte';
-	import WindowControlSource from '$lib/components/WindowControlSource.svelte';
+	import ConsoleRouteFrame from '$lib/components/ConsoleRouteFrame.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
 	import SourceHealthPanel from '$lib/console/voices/SourceHealthPanel.svelte';
 	import FeedsFailedPanel from '$lib/console/voices/FeedsFailedPanel.svelte';
@@ -227,8 +226,8 @@
 </script>
 
 <svelte:head><title>Voices &mdash; Console &mdash; {data.ui.site_title}</title></svelte:head>
-<RouteStatus route="voices" {answers} days={windowDays} through={reach?.through ?? null} shimmerAfterMs={console.shimmer_after_ms} onRetry={() => void ask(true)}>
-	<WindowControlSource route="voices" days={windowDays} presets={console.window_presets} {busy} {ready} {sourceNotes} onChange={show}/>
+<ConsoleRouteFrame route="voices" days={windowDays} presets={console.window_presets} {busy} {ready} {sourceNotes}
+	onWindowChange={show} {answers} through={reach?.through ?? null} shimmerAfterMs={console.shimmer_after_ms} onRetry={() => void ask(true)}>
 	<PanelGroup id={config.panel_groups[0].id} title={config.panel_groups[0].title} panels={config.panel_groups[0].panels.length}>
 		<SourceHealthPanel {census} width={console.chart_width} height={console.chart_height}/>
 		<FeedsFailedPanel days={windowDays} view={failed} {fallback} {articleState} {waiting}
@@ -241,4 +240,4 @@
 		<RankingDiscountPanel {discount} width={console.chart_width} height={console.chart_height}/>
 		<WhyChosenPanel view={chosen} panelState={group1Visible ? stateOf(chosenAnswer) : 'loading'} width={console.chart_width} height={console.chart_height} readoutMaxShare={data.chart.readout_max_share} notes={group1Visible ? evidenceOf(chosenAnswer, chosenSpan) : []}/>
 	</PanelGroup>
-</RouteStatus>
+</ConsoleRouteFrame>

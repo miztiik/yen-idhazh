@@ -1,8 +1,9 @@
 <script lang="ts">
-	/** Give Council and Gardener the same UTC dates without joining their evidence. */
+	/** Give each Operations workflow tab the same UTC dates while querying only the active view. */
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import ConsoleRouteFrame from '$lib/components/ConsoleRouteFrame.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
-	import RouteStatus from '$lib/components/RouteStatus.svelte';
-	import WindowControlSource from '$lib/components/WindowControlSource.svelte';
 	import { windowOfDays } from '$lib/charts/viewport';
 	import { consoleKnobs, routeConsole } from '$lib/console/route-console';
 	import { datedSourceNotes, panelSourceNotes } from '$lib/console/source-notes';
@@ -15,6 +16,7 @@
 	import { useOperationReads } from '$lib/console/operations/operation-reads.svelte';
 	import { writeInstant } from '$lib/console/operations/gardener-activity';
 	import { operationsBlockRules } from '$lib/console/operations/status-block-rules';
+	import { OPERATIONS_TABS, panelsForOperationsTab, resolveOperationsTab } from '$lib/console/operations/tabs';
 	import CouncilRunsPanel from './CouncilRunsPanel.svelte';
 
 	let { data } = $props();
@@ -25,58 +27,115 @@
 	const choice = useWindowChoice();
 	const utcDay = useConsoleUtcDay();
 	const days = $derived(choice.days);
+	const activeTab = $derived(resolveOperationsTab(page.url.searchParams.get('tab')));
 	const viewport = $derived.by(() => {
 		const today = utcDay();
 		return today === null ? null : windowOfDays(today, days, knobs.today_anchor);
 	});
 	const chart = __OPERATIONS_CHART__;
 	const reads = useOperationReads({
-		days: () => days, presets: knobs.window_presets,
-		maxFiles: __EXPLORER_CONFIG__.max_files, maxBytes: __EXPLORER_CONFIG__.max_fetch_bytes
+		days: () => days,
+		activeTab: () => activeTab,
+		presets: knobs.window_presets,
+		maxFiles: __EXPLORER_CONFIG__.max_files,
+		maxBytes: __EXPLORER_CONFIG__.max_fetch_bytes
 	});
 	const councilSource = 'Council digest reports';
 	const gardenerSource = 'Gardener task reports';
 	const councilGaps = $derived(evidenceOf(reads.council.answer, reads.council.range));
-	const sourceStatus = $derived(([
-		[councilSource, councilGaps],
-		[gardenerSource, evidenceOf(reads.gardener.answer, reads.gardener.range)]
-	] as const).flatMap(([label, notes]) => notes.length ? [`${label}: ${notes.join(' ')}`] : []).join(' ') || undefined);
-	const sourceNotes = $derived([
-		...panelSourceNotes('Pages publication reports', reads.pages.answer, reads.pages.range),
-		...panelSourceNotes('Live telemetry run reports', reads.liveTelemetry.answer, reads.liveTelemetry.range),
-		...panelSourceNotes('Corpus harvest receipts', reads.corpus.answer, reads.corpus.range),
-		...panelSourceNotes(councilSource, reads.council.answer, reads.council.range),
-		...panelSourceNotes(gardenerSource, reads.gardener.answer, reads.gardener.range),
-		...(viewport === null ? [] : datedSourceNotes('staged', 'Verified pack writes', Object.values(reads.tracks)
-			.flatMap((track) => track.writes.map((write) => writeInstant(write).slice(0, 10))), viewport))
-	]);
+	const gardenerGaps = $derived(evidenceOf(reads.gardener.answer, reads.gardener.range));
+	const sourceStatus = $derived.by(() => {
+		const notes =
+			activeTab === 'council' && councilGaps.length > 0
+				? [`${councilSource}: ${councilGaps.join(' ')}`]
+				: activeTab === 'gardener' && gardenerGaps.length > 0
+					? [`${gardenerSource}: ${gardenerGaps.join(' ')}`]
+					: [];
+		return notes.join(' ') || undefined;
+	});
+	const sourceNotes = $derived.by(() => {
+		if (activeTab === 'publication') {
+			return [
+				...panelSourceNotes('Pages publication reports', reads.pages.answer, reads.pages.range),
+				...panelSourceNotes('Live telemetry run reports', reads.liveTelemetry.answer, reads.liveTelemetry.range)
+			];
+		}
+		if (activeTab === 'corpus') {
+			return panelSourceNotes('Corpus harvest receipts', reads.corpus.answer, reads.corpus.range);
+		}
+		if (activeTab === 'council') {
+			return panelSourceNotes(councilSource, reads.council.answer, reads.council.range);
+		}
+		return [
+			...panelSourceNotes(gardenerSource, reads.gardener.answer, reads.gardener.range),
+			...(viewport === null
+				? []
+				: datedSourceNotes(
+						'staged',
+						'Verified pack writes',
+						Object.values(reads.tracks).flatMap((track) => track.writes.map((write) => writeInstant(write).slice(0, 10))),
+						viewport
+					))
+		];
+	});
+
+	function selectTab(next: string) {
+		const resolved = resolveOperationsTab(next);
+		if (resolved === activeTab) return;
+		const url = new URL(page.url);
+		url.searchParams.set('tab', resolved);
+		void goto(`${url.pathname}${url.search}${url.hash}`, {
+			replaceState: false,
+			noScroll: true,
+			keepFocus: true
+		});
+	}
 </script>
 
 <svelte:head>
 	<title>Operations &mdash; Console &mdash; {data.ui.site_title}</title>
 </svelte:head>
 
-<WindowControlSource route="operations" {days} presets={knobs.window_presets}
-	busy={reads.busy} {sourceNotes} {sourceStatus} ready={viewport !== null}
-	onChange={choice.select} />
-<RouteStatus route="operations" answers={reads.answers} {days} shimmerAfterMs={knobs.shimmer_after_ms} onRetry={reads.retry}
-	clientOnly retryWhileLoading>
-	{#each panel_groups as group (group.id)}
-		<PanelGroup id={group.id} title={group.title} panels={group.panels.length}>
-			{#each group.panels as id (id)}
-				{#if id === 'pages-publication'}
-					<PagesPublicationPanel {viewport} {days} {knobs} {chart} rules={blockRules} reading={reads.pages} />
-				{:else if id === 'live-telemetry'}
-					<LiveTelemetryPanel {viewport} {days} {knobs} {chart} rules={blockRules} reading={reads.liveTelemetry} />
-				{:else if id === 'council-runs'}
-					<CouncilRunsPanel {viewport} {knobs} {chart} reading={reads.council} partial={councilGaps.length > 0} />
-				{:else if id === 'corpus-harvester'}
-					<CorpusRunsPanel {viewport} {days} {knobs} {chart} rules={blockRules} reading={reads.corpus} confirmed={reads.corpusConfirmed} />
-				{:else if id === 'gardener-activity'}
-					<GardenerActivity {viewport} {days} {knobs} {chart} tracks={reads.tracks} reading={reads.gardener}
-						retryingPacks={reads.retryingPacks} onRetryPacks={reads.retryPacks} />
-				{/if}
-			{/each}
-		</PanelGroup>
-	{/each}
-</RouteStatus>
+<ConsoleRouteFrame
+	route="operations"
+	{days}
+	presets={knobs.window_presets}
+	busy={reads.busy}
+	{sourceNotes}
+	{sourceStatus}
+	ready={viewport !== null}
+	onWindowChange={choice.select}
+	tabs={OPERATIONS_TABS}
+	{activeTab}
+	tabsLabel="Operations sections"
+	onTabSelect={selectTab}
+	answers={reads.answers}
+	shimmerAfterMs={knobs.shimmer_after_ms}
+	onRetry={reads.retry}
+	clientOnly
+	retryWhileLoading
+>
+	<div role="tabpanel" aria-labelledby="route-tab-{activeTab}" data-operations-tabpanel={activeTab}>
+		{#each panel_groups as group (group.id)}
+			{@const visiblePanels = panelsForOperationsTab(group.panels, activeTab)}
+			{#if visiblePanels.length > 0}
+				<PanelGroup id={group.id} title={group.title} panels={visiblePanels.length}>
+					{#each visiblePanels as id (id)}
+						{#if id === 'pages-publication'}
+							<PagesPublicationPanel {viewport} {days} {knobs} {chart} rules={blockRules} reading={reads.pages} />
+						{:else if id === 'live-telemetry'}
+							<LiveTelemetryPanel {viewport} {days} {knobs} {chart} rules={blockRules} reading={reads.liveTelemetry} />
+						{:else if id === 'council-runs'}
+							<CouncilRunsPanel {viewport} {knobs} {chart} reading={reads.council} partial={councilGaps.length > 0} />
+						{:else if id === 'corpus-harvester'}
+							<CorpusRunsPanel {viewport} {days} {knobs} {chart} rules={blockRules} reading={reads.corpus} confirmed={reads.corpusConfirmed} />
+						{:else if id === 'gardener-activity'}
+							<GardenerActivity {viewport} {days} {knobs} {chart} tracks={reads.tracks} reading={reads.gardener}
+								retryingPacks={reads.retryingPacks} onRetryPacks={reads.retryPacks} />
+						{/if}
+					{/each}
+				</PanelGroup>
+			{/if}
+		{/each}
+	</div>
+</ConsoleRouteFrame>

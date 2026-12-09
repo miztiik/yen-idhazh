@@ -1,6 +1,6 @@
 # UI Shell
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-08
 
 **Known noncompliance:** Existing prerendering does not meet [Telemetry Intent](telemetry-intent.md) and will be removed as existing pages migrate. All new designs, charts and visuals must render in the browser; none may be prerendered.
 
@@ -52,8 +52,8 @@ for panel titles and "the visual planner" for that actor.
 - **Page frame:** shared header, navigation, footer and spacing. The same footer
   band groups edition and project links on reading pages, in the same order
   when stacked on phones. Only the home page links to the previous published
-  edition when known. The console footer offers Back to digest, Source code
-  and the theme control, not reader search or a link to itself. The archive
+  edition when known. The console footer offers Back to digest and Source code,
+  not reader search, a link to itself, or a duplicate theme toggle. The archive
   omits the band so its single search surface ends with its stories.
 - **Story continuation:** Show more stories and the displayed count belong to
   the list before the footer. Only a fully shown, unfiltered edition gets an
@@ -62,20 +62,22 @@ for panel titles and "the visual planner" for that actor.
   under Reading options at the end of the list. The reader's icon-only Back
   to top is available mid-scroll and docks with the list controls.
 - **Data loading:** validate fetched and cached payloads at the same boundary. A malformed payload must not leave a blank page. Publication checks still run before publishing; a successful static build is not proof that every day is valid.
-- **Page states:** shared loading, empty, missing and degraded behavior.
+- **Page states:** shared loading, empty, missing and degraded behavior. Console routes compose their window slot, optional horizontal `?tab=` tabs (`RouteTabs.svelte`), and route status through `ConsoleRouteFrame.svelte`, and render ready and degraded panel states through one unified `Panel.svelte`.
 - **Local logging:** the browser console records which payload failed and why. No remote log collector or reader tracking.
-- **Reader preferences:** read marks and theme choice use `localStorage`, never cookies. Bound reading history and tolerate unavailable or full storage.
+- **Reader preferences:** read marks, theme choice, and the desktop console navigation rail's collapsed state use `localStorage`, never cookies. Bound reading history and tolerate unavailable or full storage.
 
 The operator layout keeps the window choice in memory across console routes.
 A new mount opens on the configured default. The
 [console shell](../architecture/publishing/what-sits-above-every-console-route.md)
-owns its labelled glyph rail, homepage wordmark, sticky title and preset line,
-footer theme control and back-to-top behavior.
+owns its unified opaque sticky top bar (homepage wordmark, route title, optional
+tab breadcrumb, window selector, and compact Sun/Moon theme switch), collapsible
+desktop glyph rail with click-safe scroll-spy, mobile `<details>` menu, and
+neutral circular back-to-top behavior.
 
-A storage permission or quota refusal must not stop page hydration or the
-theme control. Keep the current theme usable for this page, and report the
-unsaved preference in the local browser console. Other unexpected errors are
-not storage refusals and must remain visible.
+A storage permission or quota refusal must not stop page hydration, the theme
+control, or the desktop rail toggle. Keep the current choice usable for this
+page, and report the unsaved preference in the local browser console. Other
+unexpected errors are not storage refusals and must remain visible.
 
 Browser chrome follows the resolved page background after client navigation as
 well as a theme change. The console palette must not remain on a reading route.

@@ -127,22 +127,27 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 		expect(shell).not.toContain(`data-chart-name="${panel}"`);
 	}
 	await page.goto('/console/operations/', { waitUntil: 'domcontentloaded' });
+	await expect(page.locator('[data-route-tab="publication"]')).toHaveAttribute('aria-selected', 'true');
+	await expect(page.locator('[data-console-active-tab]')).toHaveText('Pages & Live');
+	expect(packRequests).toBe(0);
+
+	await page.locator('[data-route-tab="council"]').click();
+	await expect(page).toHaveURL(/\?tab=council$/);
+	await expect(page.locator('[data-console-active-tab]')).toHaveText('Council');
 	const pending = page.locator('[data-gardener-pending]');
 	const councilReserved = page.locator('[data-reserved="council-activity"]');
 	const reserved = page.locator('[data-reserved="gardener-writes"]');
 	const overview = page.locator('[data-chart-name="council-activity"]');
 	const receipt = page.locator('[data-monthly-write]');
 	const standing = page.locator('[data-console-panels="operations"]');
-	await expect(pending).toContainText('monthly pack check');
 	await expect(councilReserved).toContainText('Loading chart data');
-	await expect(reserved).toContainText('Loading chart data');
+	await expect(reserved).toHaveCount(0);
 	await expect(standing).toHaveAttribute('data-shimmer', 'on');
-	await expect(reserved).toHaveCSS('background-image', 'none');
+	await expect(councilReserved).toHaveCSS('background-image', 'none');
 
 	council.release();
 	const retry = page.getByRole('button', { name: 'Fetch the record again' });
 	await expect(retry).toBeVisible();
-	await expect(reserved).toBeVisible();
 	councilAvailable = true;
 	await retry.click();
 	await expect(overview).toBeVisible();
@@ -164,7 +169,13 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	await expect(overview.locator('[data-tile-state="failed"]')).toBeVisible();
 	await expect(overview.locator('[data-tile-state="written"]')).toHaveCount(0);
 	await expect(page.getByRole('region', { name: 'Work reported by Example Judge' })).toBeVisible();
-	await expect(reserved).toBeVisible();
+
+	await page.locator('[data-route-tab="gardener"]').click();
+	await expect(page).toHaveURL(/\?tab=gardener$/);
+	await expect(page.locator('[data-console-active-tab]')).toHaveText('Gardener');
+	await expect(pending).toContainText('monthly pack check');
+	await expect(reserved).toContainText('Loading chart data');
+	await expect(reserved).toHaveCSS('background-image', 'none');
 
 	packPlan.release();
 	await expect(pending).toContainText('task reports');
@@ -174,7 +185,6 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	monthly.release();
 	await expect(receipt).toContainText('Latest monthly write');
 	await expect(pending).toContainText('task reports');
-	await expect(overview).toBeVisible();
 	task.release();
 	await expect(standing).not.toHaveAttribute('data-route-state', 'loading');
 	await expect(page.locator('[data-chart-name="gardener-writes"] [data-tile-state="deferred"]')).toBeVisible();
@@ -194,7 +204,7 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	const dates = page.locator('[data-console-data-dates]');
 	const reportsRead = dates.locator(`[data-source-kind="staged"][data-range-to="${DAY}"]`);
 	await expect(reportsRead).toHaveCount(1);
-	await expect(reportsRead).toContainText('Council digest reports, Gardener task reports, Verified pack writes');
+	await expect(reportsRead).toContainText('Gardener task reports, Verified pack writes');
 
 	await page.getByRole('link', { name: 'Pipelines', exact: true }).click();
 	await expect(page.locator('[data-console-route="pipelines"]')).toBeVisible();
@@ -215,7 +225,7 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 		return { finish() { running = false; return [...busyPaint]; } };
 	});
 	await page.getByRole('link', { name: 'Operations', exact: true }).click();
-	await expect(overview).toBeVisible();
+	await page.locator('[data-route-tab="gardener"]').click();
 	await expect(receipt).toBeVisible();
 	await expect(standing).not.toHaveAttribute('data-route-state', 'loading');
 	expect(await painted.evaluate((watch) => watch.finish())).toEqual([]);
@@ -225,7 +235,7 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	await dates.getByRole('button', { name: 'Refresh telemetry' }).click();
 	await expect.poll(() => packRequests).toBeGreaterThan(before);
 	await expect(standing).not.toHaveAttribute('data-route-state', 'loading');
-	await expect(reportsRead).toContainText('Council digest reports, Gardener task reports, Verified pack writes');
+	await expect(reportsRead).toContainText('Gardener task reports, Verified pack writes');
 });
 
 test('live Operations reports use execution days without making a pack receipt', async ({ context, page }, info) => {
@@ -324,11 +334,6 @@ test('live Operations reports use execution days without making a pack receipt',
 	await page.clock.setFixedTime(generated);
 	await page.goto('/console/operations/');
 	await page.locator('[data-window-preset="1"]').click();
-	const council = page.locator('[data-chart-name="council-activity"]');
-	const gardener = page.locator('[data-chart-name="gardener-writes"]');
-	await expect(council.locator('[data-tile-state="reported"]')).toHaveCount(1);
-	await expect(council.locator('[data-tile-state="failed"]')).toHaveCount(0);
-	await expect(gardener.locator('[data-tile-state="deferred"]')).toBeVisible();
 	const pages = page.locator('[data-pages-totals]');
 	const liveRuns = page.locator('[data-live-totals]');
 	await expect(pages).toContainText('1 deployed / 4 runs');
@@ -352,18 +357,27 @@ test('live Operations reports use execution days without making a pack receipt',
 	await expect(live.locator('[data-readout-row="Selected run"]')).toContainText('4 ledgers packed (2 changed, workflow dispatch)');
 	await live.locator('details summary').click();
 	await expect(live.locator('details li').filter({ hasText: '11:01 UTC' })).toContainText('/ Pushed / 4 ledgers');
-	await expect(page.getByText(`${pathFor('gardener', earlier)} has invalid write metadata`, { exact: false })).toHaveCount(1);
-	await expect(gardener.locator('[data-tile-state="written"]')).toHaveCount(0);
-
 	const sources = page.locator('.console-route-content + [data-console-data-dates]');
 	await sources.locator('summary').press('Enter');
-	await expect(sources.locator(`[data-source-kind="live"][data-range-to="${earlier}"]`)).toContainText('Council digest reports');
 	await expect(sources.locator(`[data-source-kind="live"][data-range-to="${DAY}"]`))
-		.toContainText('Gardener task reports, Live telemetry run reports, Pages publication reports');
+		.toContainText('Live telemetry run reports, Pages publication reports');
+	await expect(sources.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
+
+	await page.locator('[data-route-tab="gardener"]').click();
+	const gardener = page.locator('[data-chart-name="gardener-writes"]');
+	await expect(gardener.locator('[data-tile-state="deferred"]')).toBeVisible();
+	await expect(page.getByText(`${pathFor('gardener', earlier)} has invalid write metadata`, { exact: false })).toHaveCount(1);
+	await expect(gardener.locator('[data-tile-state="written"]')).toHaveCount(0);
+	await expect(sources.locator(`[data-source-kind="live"][data-range-to="${DAY}"]`)).toContainText('Gardener task reports');
+
+	await page.locator('[data-route-tab="council"]').click();
+	const council = page.locator('[data-chart-name="council-activity"]');
+	await expect(council.locator('[data-tile-state="reported"]')).toHaveCount(1);
+	await expect(council.locator('[data-tile-state="failed"]')).toHaveCount(0);
+	await expect(sources.locator(`[data-source-kind="live"][data-range-to="${earlier}"]`)).toContainText('Council digest reports');
 	const gap = 'Council digest reports: Live snapshot unavailable for 28 Sep 2026 UTC: the file could not be read.';
 	await expect(sources.locator('[data-source-status]')).toContainText(gap);
 	await expect(page.locator('.console-route-content')).not.toContainText('Live snapshot unavailable');
-	await expect(sources.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
 
 	const before = liveAttempts.length;
 	await page.locator('[data-window-preset="7"]').click();
@@ -374,8 +388,6 @@ test('live Operations reports use execution days without making a pack receipt',
 	await expect(council.locator('[data-tile-state="reported"]')).toHaveCount(2);
 	await expect(sources.locator('[data-source-status]')).toHaveCount(0);
 	expect(liveAttempts.slice(before)).toEqual([failedPath]);
-	await expect(gardener.locator('[data-tile-state="deferred"]')).toBeVisible();
-	await expect(gardener.locator('[data-tile-state="written"]')).toHaveCount(0);
 
 	const refresh = sources.getByRole('button', { name: 'Refresh live telemetry', exact: true });
 	async function refreshLive() {
@@ -421,8 +433,10 @@ test('live Operations reports use execution days without making a pack receipt',
 		refreshLive()
 	]);
 	await expect(sources.locator('[data-source-status]')).toContainText(gap);
-	await expect(gardener.locator('[data-tile-state="deferred"]')).toBeVisible();
-	expect(new Set(liveAttempts.slice(warm))).toEqual(new Set(liveFiles.keys()));
+	expect(new Set(liveAttempts.slice(warm))).toEqual(new Set([
+		`council-run-records/${dayPath(earlier)}`,
+		failedPath
+	]));
 	liveFiles.set(failedPath, replacement);
 	await refreshLive();
 	await expect(council.locator('[data-tile-state="failed"]')).toHaveCount(2);
@@ -475,7 +489,9 @@ test('corpus receipts keep dated counts through a failed read and never relabel 
 		return route.fallback();
 	});
 	await page.clock.setFixedTime(`${DAY}T12:00:00Z`);
-	await page.goto('/console/operations/');
+	await page.goto('/console/operations/?tab=corpus');
+	await expect(page.locator('[data-route-tab="corpus"]')).toHaveAttribute('aria-selected', 'true');
+	await expect(page.locator('[data-console-active-tab]')).toHaveText('Corpus');
 	const panel = page.locator('[data-console-panel-id="corpus-harvester"]');
 	await expect(panel.getByRole('heading', { name: 'Corpus harvester', exact: true })).toBeVisible();
 	await expect(panel.locator('[data-corpus-outcome]')).toContainText('Corpus update failed');

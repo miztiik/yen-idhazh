@@ -13,6 +13,7 @@
 		sourceNotes = [],
 		sourceStatus,
 		sourceError,
+		activeTabLabel = null,
 		refresh,
 		onChange
 	}: {
@@ -25,6 +26,7 @@
 		sourceNotes?: readonly SourceNote[];
 		sourceStatus?: string;
 		sourceError?: string;
+		activeTabLabel?: string | null;
 		refresh?: SourceRefresh;
 		onChange: (days: number) => void;
 	} = $props();
@@ -53,6 +55,9 @@
 		},
 		get sourceError() {
 			return sourceError;
+		},
+		get activeTabLabel() {
+			return activeTabLabel;
 		},
 		get refresh() {
 			return refresh;

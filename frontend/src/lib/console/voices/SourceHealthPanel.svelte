@@ -1,17 +1,16 @@
 <script lang="ts">
 	import type { sourceHealth } from './source-health';
-	import VoicesPanel from './VoicesPanel.svelte';
+	import Panel from '../../components/Panel.svelte';
 	import RankedList from '../../components/RankedList.svelte';
-	import RecordFrame from './RecordFrame.svelte';
 	let { census, width, height }: { census: ReturnType<typeof sourceHealth>; width: number; height: number } = $props();
+	const panelState = $derived(census === null ? 'missing' : census.view.sources.length === 0 ? 'quiet' : 'ready');
 </script>
-<VoicesPanel id="source-health" title="Sources we may ask, and what they yield" question="what happened"
-	comparison="each source's yield against the best source's" reason="permissions and one run's census are not a model trend">
-	{#if census === null}
-		<div data-source-health="absent"><RecordFrame panelState="missing" {width} {height} name="source-health" label="Source census" kind="rankedList">{#snippet children()}{/snippet}</RecordFrame></div>
-	{:else if census.view.sources.length === 0}
-		<div data-source-health="empty"><RecordFrame panelState="quiet" {width} {height} name="source-health" label="Source census" kind="rankedList">{#snippet children()}{/snippet}</RecordFrame></div>
-	{:else}
+<Panel id="source-health" title="Sources we may ask, and what they yield" heading="h3" question="what happened"
+	comparison="each source's yield against the best source's"
+	note="Comparison: each source's yield against the best source's - newest run."
+	modelRule={{ name: 'source-health', reason: "permissions and one run's census are not a model trend" }}
+	state={panelState} reserved={{ width, height, name: 'source-health', label: 'Source census', kind: 'rankedList', emptyStyle: 'empty' }}>
+	{#if census !== null && census.view.sources.length > 0}
 		<p data-lede data-source-health-lead data-source-health-sources={census.view.sources.length} data-source-health-withheld={census.withheld}>{census.headline}</p>
 		<p class="notes" data-window-exempt="source-health">Permission, answering, retirement and yield are four separate facts. They come from run {census.view.run_id}, not the window control. Yield spans {census.view.complete_dates} complete days, {census.view.first_date ?? 'no first day recorded'} to {census.view.last_date ?? 'no last day recorded'}.</p>
 		<div class="evidence" data-source-health="states">
@@ -45,4 +44,4 @@
 		</div>
 		<p class="notes" data-source-health-basis>An offer is one planned address on a complete day, counted once however many runs tried it. Today is not counted. Source-owned failures are shown beside offered and published, never subtracted from either. {#if !census.view.yield_readable}The record is under the {census.view.min_complete_days} complete days a yield judgement needs; these are counts, not a rate.{/if}</p>
 	{/if}
-</VoicesPanel>
+</Panel>

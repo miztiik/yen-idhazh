@@ -61,6 +61,34 @@ function shadow(value, enabled) {
 		: 'none';
 }
 
+/** @param {ConsoleShadow} value @param {'light' | 'dark'} mode @param {boolean} enabled */
+function panelShadow(value, mode, enabled) {
+	if (!enabled || value.alpha <= 0) return 'none';
+	if (mode === 'dark') {
+		const ambient = Number((value.alpha * 0.75).toFixed(3));
+		return `0 ${value.y_px}px ${value.blur_px}px rgba(0, 0, 0, ${value.alpha}), 0 1px 2px rgba(0, 0, 0, ${ambient}), inset 0 1px 0 rgba(255, 255, 255, 0.06)`;
+	}
+	const spread = Number((value.alpha * 0.85).toFixed(3));
+	return `0 ${value.y_px}px ${value.blur_px}px rgba(0, 0, 0, ${value.alpha}), 0 ${Math.max(4, value.y_px * 4)}px ${Math.max(12, value.blur_px * 3)}px -4px rgba(0, 0, 0, ${spread})`;
+}
+
+/** @param {ConsoleShadow} value @param {'light' | 'dark'} mode @param {boolean} enabled */
+function panelHoverShadow(value, mode, enabled) {
+	if (!enabled || value.alpha <= 0) return 'none';
+	const lift = Number(Math.min(0.65, value.alpha * 1.25).toFixed(3));
+	if (mode === 'dark') {
+		return `0 ${value.y_px + 2}px ${value.blur_px + 6}px rgba(0, 0, 0, ${lift}), inset 0 1px 0 rgba(255, 255, 255, 0.09)`;
+	}
+	return `0 ${value.y_px + 1}px ${value.blur_px + 2}px rgba(0, 0, 0, ${lift}), 0 ${Math.max(8, value.y_px * 8)}px ${Math.max(18, value.blur_px * 4)}px -6px rgba(0, 0, 0, ${value.alpha})`;
+}
+
+/** @param {ConsoleShadow} value @param {boolean} enabled */
+function topbarShadow(value, enabled) {
+	return enabled && value.alpha > 0
+		? `0 ${Math.max(2, value.y_px + 1)}px ${Math.max(8, value.blur_px + 2)}px rgba(0, 0, 0, ${value.alpha})`
+		: 'none';
+}
+
 /**
  * @param {ConsoleStyleConfig} style
  * @param {'light' | 'dark'} mode
@@ -113,8 +141,12 @@ async function consoleColors(style, mode, theme, choice) {
 		'operation-failed': colors.operation_failed,
 		'chart-marker': colors.text_secondary, 'chart-readout-bg': colors.inset, 'chart-readout-text': colors.text,
 		'item-edge': colors.rule,
-		'shadow-sm': shadow(depth.panel, theme.elevation_enabled),
-		'shadow-panel': shadow(depth.panel, theme.elevation_enabled),
+		'shadow-sm': panelShadow(depth.panel, mode, theme.elevation_enabled),
+		'shadow-panel': panelShadow(depth.panel, mode, theme.elevation_enabled),
+		'console-panel-shadow-hover': panelHoverShadow(depth.panel, mode, theme.elevation_enabled),
+		'console-topbar-shadow': topbarShadow(depth.panel, theme.elevation_enabled),
+		'console-sub-active-bg': `color-mix(in srgb, ${colors.text} 8%, transparent)`,
+		'console-selected-bg': `color-mix(in srgb, ${colors.accent} 12%, transparent)`,
 		'shadow-md': shadow(depth.floating, theme.elevation_enabled),
 		'shadow-lg': shadow(depth.floating, theme.elevation_enabled),
 		'shadow-focus': `0 0 0 var(--console-chart-line-width) ${colors.focus}`,
