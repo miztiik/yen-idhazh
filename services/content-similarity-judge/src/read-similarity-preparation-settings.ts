@@ -1,34 +1,20 @@
 /** Read the named settings that control the similarity draw and its nightly review. */
 import { SelectedModelSchema, SlugSchema } from "@idhazh/common-contracts";
+import { DrawKnobs as StoryDrawKnobs, GRID_NOISE } from "@idhazh/common-contracts/story-draw/contract";
 import { GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtime";
 import { readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { z } from "zod";
-import { BUCKETS, MAX_SCORE_BINS, Score, UtcDay } from "./declare-similarity-preparation";
+import { MAX_SCORE_BINS, Score, UtcDay } from "./declare-similarity-preparation";
 import { decodeUtf8, readSimilaritySystemPrompt, SimilarityAppSchema, SimilarityJudgeSchema } from "./read-similarity-config";
 import { similarityBoundedReading, similarityReadingStamp } from "./derive-similarity-reading";
 
 export const JUDGE_FILE = "judges/content-similarity-judge.json";
 export const CANARY_FILE = "judges/content-similarity-canaries.json";
-export const GRID_NOISE = 1e-9;
+export { GRID_NOISE };
 const PositiveCount = z.int().positive();
-const UnitPositive = z.number().gt(0).max(1);
 const Share = z.number().gt(0).lt(1);
 const Positive = z.number().positive();
-export const DrawKnobs = z.object({
-  pair_budget: PositiveCount,
-  slice_width: UnitPositive,
-  thin_band_half_width: UnitPositive,
-  coarse_slice_width: UnitPositive,
-  bucket_weights: z.record(z.enum(BUCKETS), PositiveCount),
-  lower_slice_edge_ratio: UnitPositive.nullable().default(null),
-  upper_slice_edge_ratio: UnitPositive.nullable().default(null),
-  slice_overflow_factor: z.number().min(1).default(1),
-  min_pairs_per_slice: PositiveCount.default(1),
-  thresholds_lookback_days: PositiveCount,
-}).refine(draw => [1, draw.thin_band_half_width, draw.coarse_slice_width].every(width => {
-  const ticks = width / draw.slice_width;
-  return ticks >= 1 - GRID_NOISE && Number.isSafeInteger(Math.round(ticks)) && Math.abs(ticks - Math.round(ticks)) <= GRID_NOISE;
-}), "Similarity widths must be whole thin slices");
+export const DrawKnobs = StoryDrawKnobs.strip();
 export type DrawKnobs = z.infer<typeof DrawKnobs>;
 
 const BoundStarts = z.object({

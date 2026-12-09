@@ -1,13 +1,11 @@
 """Which native encoder payloads must the cluster caller verify?"""
 
-import math
-from typing import Annotated, Final, Literal, Self
+from typing import Annotated, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # These literals identify the native encoder protocol, not a cluster recipe.
 API_PREFIX: Final = "/api/2026-12-08"
-ENCODE_PATH: Final = f"{API_PREFIX}/encode-texts"
 HEALTH_PATH: Final = f"{API_PREFIX}/get-text-encoder-health"
 SCHEMA_PATH: Final = f"{API_PREFIX}/get-text-encoder-schema"
 LEASE_HEADER: Final = "x-text-encoder-lease"
@@ -15,7 +13,6 @@ PRESET_FILE_PATTERN: Final = r"^config/text-encoder/presets/[a-z0-9-]+\.json$"
 _ORIGIN_PATTERN: Final = r"^http://(?:127\.0\.0\.1|\[::1\]):[1-9][0-9]{0,4}$"
 _MAX_SAFE_INTEGER: Final = (1 << 53) - 1
 PositiveInteger = Annotated[int, Field(gt=0, le=_MAX_SAFE_INTEGER)]
-Count = Annotated[int, Field(ge=0, le=_MAX_SAFE_INTEGER)]
 
 
 class Contract(BaseModel):
@@ -56,80 +53,7 @@ class EncoderBinding(Contract):
         return value
 
 
-class EncoderBudget(BaseModel):
-    """Read only limits shared with the job's committed native encoder settings."""
-
-    model_config = ConfigDict(extra="ignore", frozen=True, strict=True)
-    max_work_tokens: PositiveInteger
-    max_body_bytes: PositiveInteger
-
-
-class EncodeTextsRequest(Contract):
-    texts: tuple[str, ...] = Field(min_length=1)
-
-    @field_validator("texts")
-    @classmethod
-    def require_utf8_text(cls, values: tuple[str, ...]) -> tuple[str, ...]:
-        try:
-            for value in values:
-                value.encode("utf-8")
-        except UnicodeEncodeError:
-            raise ValueError("Encoder text must be valid UTF-8") from None
-        return values
-
-
-class Vector(Contract):
-    status: Literal["encoded"]
-    tokens_in: PositiveInteger
-    vector: tuple[float, ...] = Field(min_length=1)
-
-    @field_validator("vector")
-    @classmethod
-    def require_finite_vector(cls, value: tuple[float, ...]) -> tuple[float, ...]:
-        if not all(math.isfinite(number) for number in value) or not any(value):
-            raise ValueError("Vectors must be finite and nonzero")
-        return value
-
-
 TextSkipCode = Literal["EMPTY_TEXT", "TEXT_TOO_LARGE", "TOKEN_LIMIT", "WORK_LIMIT"]
-
-
-class Skip(Contract):
-    status: Literal["skipped"]
-    code: TextSkipCode
-    tokens_in: Count
-
-
-TextResult = Annotated[Vector | Skip, Field(discriminator="status")]
-
-
-class Work(Contract):
-    tokens_in: Count
-    successful_texts: Count
-    forwards: Count
-    model_seconds: float = Field(ge=0, allow_inf_nan=False)
-    elapsed_ms: float = Field(ge=0, allow_inf_nan=False)
-    skips: Count
-
-
-class EncodeTextsResult(Contract):
-    version: Literal["2026-12-08"]
-    encoder: EncoderIdentity
-    results: tuple[TextResult, ...] = Field(min_length=1)
-    work: Work
-
-    @model_validator(mode="after")
-    def require_accounted_work(self) -> Self:
-        encoded = [item for item in self.results if isinstance(item, Vector)]
-        if (
-            any(len(item.vector) != self.encoder.dimensions for item in encoded)
-            or self.work.tokens_in != sum(item.tokens_in for item in encoded)
-            or self.work.successful_texts != len(encoded)
-            or self.work.skips != len(self.results) - len(encoded)
-            or self.work.forwards != len(encoded)
-        ):
-            raise ValueError("Result vectors and successful work must reconcile")
-        return self
 
 
 ErrorCode = Literal[

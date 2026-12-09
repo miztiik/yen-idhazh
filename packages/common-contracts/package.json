@@ -13,7 +13,11 @@
     "./read-cloud-event": "./src/read-cloud-event.ts",
     "./create-operation-context": "./src/create-operation-context.ts",
     "./propagate-trace-context": "./src/propagate-trace-context.ts",
-    "./observation-order": "./src/observation-order.ts"
+    "./observation-order": "./src/observation-order.ts",
+    "./python-float": "./src/spell-python-float.ts",
+    "./story-draw/contract": "./src/story-draw/declare-story-draw.ts",
+    "./story-draw/grid": "./src/story-draw/cut-story-draw-grid.ts",
+    "./story-draw/ratio": "./src/story-draw/exact-story-draw-ratio.ts"
   },
   "scripts": {
     "check": "tsc --noEmit",

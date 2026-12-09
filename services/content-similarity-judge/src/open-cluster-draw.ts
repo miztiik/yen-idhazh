@@ -56,8 +56,13 @@ export function openClusterDraw(root: string, plan: ClusterDrawPlan, signal: Abo
           try {
             response = await fetch(new URL(DRAW_PATH, plan.origin), {
               method: "POST", headers: { ...child.headers, "content-type": "application/json" },
-              body, signal: cancellation, redirect: "error",
+              body, signal: cancellation, redirect: "error", proxy: "",
             });
+            if (response.headers.get("cache-control") !== "no-store"
+              || (response.headers.get("content-encoding") ?? "identity") !== "identity") {
+              await response.body?.cancel();
+              throw new Error("Council draw response transport was refused");
+            }
             data = await readOwnedResponse(response, plan.responseBytes);
           } catch (error) {
             stopped = true;

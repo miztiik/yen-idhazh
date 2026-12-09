@@ -96,17 +96,11 @@ The nightly workflow runs preparation, judging and settlement through the
 
 - **Pick** ([prepare-similarity.ts](../../../services/content-similarity-judge/src/prepare-similarity.ts))
   reads the published day and the dates reached by the recipe window, ending at
-  the last second of the reviewed UTC day. The job starts the native encoder
-  only when preparation finds a published day. Bun supplies its private binding
-  to the owned [cluster API](../cluster-stories.md) for the selected dates and
-  calls its existing leased draw route directly, without a Python draw bridge.
-  The caller verifies the health identity, bounds each HTTP response and stops
-  the cluster before the encoder. The cluster API
-  encodes headline and summary and returns sampled placements, the histogram and
-  slice evidence, not stored vectors or the whole pair pool. Bun hashes the
-  canonical addresses, deals the selected pairs to shards and writes the usual
-  draw CSV and exact sampling declaration. The declaration names a prior
-  settlement only if its gap changed allocation.
+  the last second of the reviewed UTC day. If the published day exists,
+  preparation calls the [owned Bun draw route](../cluster-stories.md#one-policy-two-callers).
+  It hashes the sampled canonical addresses, deals the selected pairs to
+  shards and writes the draw CSV and exact sampling declaration. The
+  declaration names a prior settlement only if its gap changed allocation.
 - **Judge** ([score-prepared-pairs.ts](../../../services/content-similarity-judge/src/score-prepared-pairs.ts))
   runs on each shard. It judges the known-answer pairs its shard was dealt, reads the rows
   its shard owns, writes the verdict file as it goes, and ships a reading of its own
@@ -192,7 +186,8 @@ of falling back to an apparently empty history ([why](#design-rationale)).
 
 ## The slices
 
-The lower threshold rounds down to the `draw.slice_width` grid. If the learned value
+The [shared Bun grid](../../../packages/common-contracts/src/story-draw/cut-story-draw-grid.ts)
+rounds the lower threshold down to a multiple of `draw.slice_width`. If the learned value
 is a floating-point rounding error below a grid line, that line is also its recorded
 sampling reference; other off-grid lower values stay unrounded on the pair rows. The
 learned value in history is not rewritten. The upper band has its
@@ -221,7 +216,7 @@ shared headline scores outright. At an off-grid floor of 0.855, for example, the
 of the middle stays at 0.76.
 
 Multi-slice buckets (`lower_thin`, `middle_coarse`, `upper_thin`) auto-coarsen from their
-planned budget `B` (`DrawConfig.bucket_budgets()`) and `draw.min_pairs_per_slice`:
+[planned budget `B`](#how-many-pairs-each-slice-gives) and `draw.min_pairs_per_slice`:
 
 - When a bucket's span is zero (for example, `middle_coarse` when the bands touch),
   it emits zero slices.
@@ -242,11 +237,11 @@ planned budget `B` (`DrawConfig.bucket_budgets()`) and `draw.min_pairs_per_slice
 
 ## How many pairs each slice gives
 
-[`draw_allocation.py`](../../../backend/idhazh/similarity/draw_allocation.py) takes the
-night's pairs in each slice and the budget, and gives each slice a whole number.
+The [shared Bun allocator](../../../packages/common-contracts/src/story-draw/allocate-story-draw.ts)
+uses the night's pair counts and the budget to give each slice a whole number.
 
 1. **All five buckets split `draw.pair_budget` by largest remainder.**
-   `DrawConfig.bucket_budgets()` splits `draw.pair_budget` in proportion to the five
+   `bucketBudgets()` splits `draw.pair_budget` in proportion to the five
    relative weights in `draw.bucket_weights` (`fully_dissimilar`, `lower_thin`,
    `middle_coarse`, `upper_thin`, `fully_similar`), breaking remainder ties by descending
    weight and then score order. At 150 pairs with weights 5, 20, 10, 60 and 5, the five
@@ -628,8 +623,10 @@ shows. They would also hand the few pairs from the lightly sampled ends the loud
 in a fit about the scores beside a threshold. Weights are used only for the totals of the
 two lightly sampled ends below.
 
-The fit is Newton's method with the step halved until the surface does not fall: two
-parameters, a concave surface, at most 50 steps, in pure Python with no added dependency.
+Settlement fits the curve in
+[fit-threshold-curve.ts](../../../services/content-similarity-judge/src/fit-threshold-curve.ts)
+without an added dependency. Newton's method halves a step until the fit no
+longer worsens, with two parameters and at most 50 steps on a concave surface.
 A window whose answers are all alike has no maximum, because the curve keeps sliding
 away, and a steepness that is not above zero says nothing about where a share is crossed.
 Both are reported as no curve, and the threshold is held as `fit_failed` with its curve,
@@ -1174,9 +1171,9 @@ rest still count for what it holds.
 Reassigning unspent pairs from sparse upper or middle buckets into `lower_thin` spent
 model time padding already-dense lower scores just to hit `draw.pair_budget`, while
 hardcoded minimum and maximum counts on the ends failed to scale when `draw.pair_budget`
-moved. Splitting `draw.pair_budget` proportionally across all five buckets via one
-helper (`DrawConfig.bucket_budgets()`), leaving unspent bucket capacity unused, capping
-each slice at `ceil((B / k) * draw.slice_overflow_factor)`, and auto-coarsening funded
+moved. Sharing the bucket budgets between the grid and allocator, leaving unspent
+bucket capacity unused, capping each slice at `ceil((B / k) * draw.slice_overflow_factor)`,
+and auto-coarsening funded
 multi-slice buckets from `draw.min_pairs_per_slice` make every ceiling and slice count
 scale from config with no fixed pair floor or crash at small budgets.
 

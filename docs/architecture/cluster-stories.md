@@ -3,9 +3,8 @@
 **Last Updated**: 2026-12-08
 
 How does a job compute event groups without giving the model ownership of
-published state? The cluster service runs the guarded centroid policy and
-the canonical nightly draw through the common Python host. It proposes
-state; Assembly alone may accept it.
+published state? One Bun listener serves both guarded membership and the
+canonical nightly draw. It proposes state; Assembly alone may accept it.
 
 ## Execution boundary
 
@@ -18,22 +17,22 @@ startup; requests cannot choose a destination, model, executable or file.
 The cluster package installs no inference stack. Prepare the encoder's
 verified artifacts and use its native task owner to start a cluster command.
 
-The TypeScript task owner starts the encoder and supplies a private binding
-before the cluster caller starts its listener. The caller checks that the
-binding matches its recipe and the encoder's live PID and identity. Cleanup
-stops the cluster child before the encoder, including exceptional exits.
+The TypeScript task owner starts the encoder and supplies a private binding.
+The cluster listener verifies the preset bytes, the encoder's leased health
+and its declared batch bound before serving work. The caller checks the
+cluster lease, direct child PID, normalized recipe hash and encoder identity.
+Cleanup reaps that child before the encoder, including exceptional exits.
 Both listeners bind loopback, reject browser origins and foreign hosts,
 disable redirects and cache nothing. Typed CloudEvents carry only counts,
 timings, refusal codes and trace relationships, never text, vectors, input
 identities or leases. Encoder requests inherit the cluster operation's trace.
 
-Council's Bun caller uses the existing native encoder task callback to own
-the Python cluster child directly. It admits the child's leased health
-identity, then posts request data to the existing dated draw route; no draw
-text crosses a process command line, URL or stdin/stdout bridge. The cluster's
-stdin remains only a parent-lifetime pipe. Closing it and verifying child exit
-precedes encoder shutdown. A failed operation or failed forced cleanup stays
-an error. Digest and recovery retain their existing Python caller.
+Council calls the draw route from its native encoder task. Digest assembly,
+publication and Recovery use the membership route through the Python HTTP
+client, which validates the candidate before Assembly can accept it. The
+cluster's stdin only signals parent lifetime. Article text crosses only in a
+validated request body, not in arguments, URLs or logs. A failed operation or
+forced cleanup stays an error.
 
 Requests contain a finite article window and one trusted UTC cutoff.
 The window preserves the original item IDs and keeps the newest placement
@@ -48,17 +47,18 @@ another model. The service returns no vectors.
 
 ## One policy, two callers
 
-`backend/idhazh/similarity/group_story_window.py` owns the moved pair vetoes
-and guarded centroid. The API supplies checked in-memory float vectors.
+`services/cluster-stories/src/score-story-window.ts` supplies both routes
+with the same admitted window, pair vetoes and float-vector cosine.
+Headline matching uses pinned Unicode 15.0 rules regardless of the runner.
+The membership operation adds the guarded centroid policy.
 The small stored vectors still serve browser search, not published grouping.
 Pair cosines are bounded at the mathematical endpoints before the draw,
 so rounding cannot make identical vectors fail the response contract.
 Full membership includes earlier placements before outlet deduplication
 and capped reader links. Lead signals keep their existing meaning.
 
-`backend/idhazh/similarity/draw_story_window.py` owns canonical-pair
-deduplication, histogram and selection. The API returns only sampled pairs
-and their slice provenance. Bun's nightly preparation owns the native
+The draw operation deduplicates canonical pairs and returns only a histogram,
+sampled pairs and their slice provenance. Bun's nightly preparation owns the native
 pair, histogram and manifest files, but takes the sample from this API.
 The selected recipe supplies the upper floor; the caller supplies the lower
 threshold and compatible feedback from the same scorer. Council never
@@ -74,7 +74,7 @@ canonical keys and a validated accepted active slice. The service derives
 canonical groups from full computed membership. Repeated placements count
 once, with item ID breaking a placement tie.
 
-`resolve_cluster_ids.py` proposes deterministic UUIDv5 assignments,
+The cluster resolver proposes deterministic UUIDv5 assignments,
 active evidence and lifecycle changes. Only fresh admissions extend clocks.
 Replay keeps clocks; expiry excludes an identity at its deadline.
 One-to-one shared-key matching preserves an identity across anchor changes
@@ -91,9 +91,10 @@ UUID. The [`story-clusters` ledger](contracts/ledger-registry.md#cluster-observa
 holds the active slice and same-day lifecycle together.
 There is no service state file, publication writer or accepted-state cache.
 
-The API and the shared policy must return the same memberships for the same
-inputs and recipe. Different encoders can produce different memberships;
-this check does not assert better event matches.
+The [owned-listener checks](../how-to/run-the-gates.md#native-text-encoder)
+exercise both routes with the pinned encoder. They check the Python client's
+membership and publication handoff against a disposable origin, and Council's
+draw and generated files separately.
 
 ## Retry cost and vector reuse
 
@@ -119,13 +120,10 @@ The API and nightly draw share the membership scorer so their pair rules
 do not drift. The encoder runs in a separate owned process so Assembly
 does not load the inference stack, and the browser receives neither service
 nor clustering vectors.
-Council reuses the native task helpers and their existing runtime dependencies
-instead of wrapping the HTTP service in a second Python request protocol.
-This changes transport ownership, not the recipe hash, scoring or draw files.
-Process identity probes run asynchronously within the configured force-exit
-bound so lifecycle and cancellation handlers can run during ownership checks.
-The native task is loaded only for a draw, leaving sparse judging and collection
-installs independent of encoder source, dependencies and model assets.
+The worker thread keeps the HTTP listener responsive during scoring without
+adding another process or keeping state between requests. The native service
+and encoder are loaded only for a draw, leaving sparse judging and collection
+independent of their runtimes and model assets.
 An ordinary refused startup is filed once as failed preparation; successful
 cleanup does not repeat it or prevent an independent judge from preparing.
 Cancellation, ownership-integrity and cleanup failures remain fatal.

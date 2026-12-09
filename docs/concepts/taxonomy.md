@@ -1,120 +1,33 @@
 # Taxonomy
 
-**Last Updated**: 2026-12-07
+**Last Updated**: 2026-12-08
 
-Source authority tiers are separate from article labels. Their
-configuration and history rules live in
-[../architecture/sources/source-classification.md](../architecture/sources/source-classification.md).
+A section says what a story is mainly about; tags identify other subjects that
+matter to the story. The source catalog decides neither. Source tiers and
+stable feed identity are covered by
+[source classification](../architecture/sources/source-classification.md).
 
-The words this project puts on a story, and which word answers which question.
+## Current article labels
 
-> A **vertical** says which feed carried the story. A **desk** says where the
-> day published it. A **lens** says what else it is about. An **event** says
-> what happened. An **article kind** says what format the piece is, **sentiment**
-> says whether the news is favorable or unfavorable for the main subject, and
-> **stance axes** record explicit arguments on five independent political
-> questions.
+`config/taxonomy.json` owns the `sections` and `tags` vocabularies. The worker
+uses article evidence to pick at most one section and any earned tags from the
+active vocabularies. An article with no section remains in All Stories and
+keeps its tags. [Classification](classification.md) owns the decision and the
+reader's treatment of these labels.
 
-That sentence is the whole page in short. The rest says who decides each word,
-what changing one costs, and what a model is told each word means.
+Events record what happened, separately from section and tags. They remain in
+internal records and are stripped from the published payload. Article kind,
+sentiment and stance have their own vocabulary and do not change a source ID
+or a section assignment.
 
-| Word | How many an item | Who decides | What it changes | Where the list lives |
-| --- | --- | --- | --- | --- |
-| Vertical | exactly one | the feed that carried the item (`FeedDef.vertical`) | the item's address, and whether that vertical's feeds are asked at all | `verticals` in [`../../config/taxonomy.json`](../../config/taxonomy.json) |
-| Desk | exactly one | local semantic classifier, falling back to vertical | the heading, the pill and the topic route a reader finds the story under | the same list |
-| Lens | zero or more | local semantic classifier with curated phrase fallback | a rank bonus, and a chip on the item | `lenses` in the same file |
-| Event | zero or more | local semantic classifier with curated phrase fallback | nothing a reader sees | `events` in the same file |
-| Article kind | zero or one | digest model classification, gated against config | format label and whether political stances open (`opens_stance_gate` is true on all active kinds) | `article_kinds` in the same file |
-| Sentiment | zero or one | digest model classification | main-subject outcome label (`positive`, `negative`, `neutral`; `mixed` retired 2026-11-29) | `sentiments` in the same file |
-| Stance axes | five independent axes | digest model classification, gated via `stance_gate_opens()` | directional stance labels or `not-applicable` per axis, kept across all active story formats | `stance_axes` in the same file |
+## Reading older articles
 
-## A vertical is a partition, and it is the only one
-
-Every item has exactly one vertical and it is not optional. A feed declares its
-vertical in [`../../config/sources.json`](../../config/sources.json), and every
-article that feed carries inherits it. Two things then hang off that one word:
-
-- **The item's address.** `Article` refuses an `item_id` that does not begin
-  `<vertical>-`, so the vertical is part of the identity rather than a label
-  beside it. That is also why the vertical can never be repointed at a reading
-  of the article: repointing it would reject, at read time, every item whose
-  desk moved.
-- **Whether that vertical's feeds are asked at all.** `collect.vertical_feed_floors`
-  is a policy floor on how many of its addresses a run may lawfully ask - 35 for
-  `ai` and 21 for the four currently mapped desks, in the committed config today.
-  Below the floor it **plans nothing**
-  rather than thinning out: `rank.plan_vertical` returns an empty list, the run
-  succeeds, the digest publishes, and that section is simply absent.
-
-A lens and an event carry none of that. Neither has a feed list, neither is in
-an address, and neither decides whether anything runs. That is the difference
-worth holding: **the vertical is a place, and the other two are remarks.**
-
-## A desk is where the day published the story
-
-The vertical is the feed's word about itself. The desk is where the story is
-read: it decides the heading, the pill, and the `/<date>/<desk>/` route.
-
-**They are two fields and one vocabulary.** `DigestItem.desk` sits beside
-`DigestItem.vertical`, and both take an id out of the same `verticals` list. A
-null desk is the ordinary state and means nothing has read the article; a page
-falls back to the vertical, and a null is never read as a desk of its own.
-Nothing fills the field today - the run that will is a later row.
-
-**A story may have one more claim, and it is a claim rather than a filing.**
-`DigestItem.secondary_desk` is the one other desk the same reading named, and it
-takes an id out of the same list again. It is where the day sends a story whose
-desk is over its ceiling, and after such a move the two swap, so the story keeps
-its claim on the desk it left. It never equals the desk the day filed the story
-under, so a story names at most two desks. No page draws it yet and both counts
-below still answer for the desk a story is filed under
-([placement.md](placement.md#what-the-number-on-a-pill-promises)).
-
-**Two counts, because the two words count different things.**
-`DigestVerticalRef.count` is stories whose carrying feed declares this vertical,
-and `desk_count` is stories the day publishes under the name. A page draws
-`desk_count` and falls back to `count`; the three shortfall fields -
-`considered`, `too_old`, `below_feed_floor` - stay beside `count`, because
-collection is per feed and a feed declares a vertical rather than a desk. Every
-day published before 2026-09-12 carries neither `desk` nor `desk_count`, which
-is exactly the fallback case.
-
-**A desk under its own floor is not a place a story may be moved to.** The floor
-counts feeds, so a vertical below it plans nothing and renders nothing. A story
-relabelled onto that name would render under a heading the same day's payload
-flags as having planned nothing, so `rank.desk_of` sends it back to the word its
-feed declared. The rule in one line: **the floor is about supply, and supply is
-collected per feed.**
-
-## A lens is a question asked of items already collected
-
-A lens costs no extra request. It is a theme that cuts across the desks - China,
-chips, trade - and an item carries as many as its words earn.
-
-A lens is assigned when one of its curated terms appears in the item's words as
-a whole-word phrase, case-folded ([`../../backend/idhazh/tag.py`](../../backend/idhazh/tag.py)).
-Nothing is derived from the id or the display name, and that clause is
-load-bearing: deriving terms from the id was measured on 2026-08-26 over 1,889
-published items and moved lens coverage from 8.8 percent to 88.2 percent,
-because `ai` sits inside `said`, `remains` and `chair`. One unstated choice moved
-the answer tenfold and turned a filter into noise.
-
-`LensDef.weight` is the one thing a lens can do besides label: it adds to a
-story's rank when one of its terms is in the headline. Zero is the default and
-the answer for most lenses. A weighted lens must be an **under-carried** theme -
-the bonus rescues a story one outlet has and nobody has repeated, and on a theme
-every wire already carries it only compounds a lead repetition gave.
-
-## An event is what happened, and no reader sees one
-
-An event is matched exactly as a lens is and carries no weight. `release`,
-`funding`, `incident` and the other six say what kind of thing occurred.
-
-**Nothing renders one.** `FORBIDDEN_FIELDS` in
-`frontend/src/lib/payload/project.ts` strips `events` out of the published day
-payload, so the vocabulary is matched, stored and versioned and reaches no page.
-That is a known cost carried on purpose rather than an oversight, and it is
-written here so nobody rediscovers it as a bug.
+An older edition keeps its recorded `desk` or falls back to its recorded
+`vertical`, and keeps its recorded `lenses`. A saved ID can contain a legacy
+vertical prefix; a new ID derives only from the canonical URL key. The catalog
+has one current spelling for each vocabulary. Python reads the current keys
+through its existing attributes for older readers and accepts the old input
+spellings at the taxonomy contract. No archived edition is relabeled.
 
 ## The definition text is the label
 
@@ -193,10 +106,8 @@ climate desk and lens (11), and four more nobody has built yet. Roughly one
 article in five had been filed on a desk that named nothing about it, mostly
 absorbed by `business-economy` as a shrug.
 
-The two desks are active and the climate lens remains a draft. A desk's status
-is separate from its collection floor: an active desk with feeds must have an
-entry in `collect.vertical_feed_floors`, while a draft needs none. The config
-loader refuses an active desk with feeds and no floor.
+The two sections are active and the climate tag remains a draft. An active
+section needs an authored definition, not a dedicated feed list.
 
 **The eight tie-breaks below are the interesting part, and every one of them came
 from a labeller who hit it and could not resolve it from the definitions alone.**
@@ -246,8 +157,8 @@ not, and nobody has.
 | --- | --- |
 | A definition sentence | A config edit. The next classification work run encodes the current configured text |
 | A display name | A config edit. The id is what payloads carry, so nothing is orphaned |
-| A vertical | A config edit, **and an icon**. Every vertical needs `frontend/src/lib/icons/svg/topic-<id>.svg`, because a topic pill builds its icon id from the config - `frontend/tests/icons.spec.ts` resolves the set against this file and fails naming any id nothing draws. Adding `science` and `climate` on 2026-09-14 turned that test red, which is the test working |
-| A lens id or an event id | A config edit: since 2026-09-12 these are open slugs too. A lens needs its display name in `frontend/src/lib/payload/lenses.ts`, which a contract test checks in both directions |
+| A section | A config edit, **and an icon**. Every section needs `frontend/src/lib/icons/svg/topic-<id>.svg`, because a topic pill builds its icon id from the config - `frontend/tests/icons.spec.ts` resolves the set against this file and fails naming any id nothing draws. Adding `science` and `climate` on 2026-09-14 turned that test red, which is the test working |
+| A tag or event ID | A config edit; the renderer reads tag names directly from the taxonomy |
 | Retiring any of them | `status` and `retired_on` in config. The id stays, and so does its name |
 | Deleting one outright | A config edit, and every published day that carries the id starts showing the id itself in place of the name. Retire instead |
 | Any of the above that reaches an **active** group | The next classification work run encodes current selected entries in memory. There is no committed label-vector file to rebuild. Retired entries are excluded by the configured exact-match filters |
@@ -270,14 +181,6 @@ returns keys of the mapping it is handed, and the only mapping the pipeline
 hands it is built here - so a hostile page can win itself a word we already
 publish and can never mint one (Guardrail #11). The Python type was a second copy of
 that guarantee, and a second copy is what drifts.
-
-**Sections and tags reuse the existing vocabulary.** A section names what the
-story chiefly explains, reports or argues. A tag names a secondary subject
-only when it materially changes what the reader learns. The live catalog still
-uses `verticals` and `lenses`; moving the section vocabulary to `sections`
-keeps the same ids, display names and lifecycle, not a second list. New
-assignments use only active entries, while readers preserve recorded slugs
-even after retirement. Label ids come from the catalog, not URLs or schema enums.
 
 **What the open type buys is that a frozen day still reads.** A closed type
 refuses a payload whose word this file has since stopped carrying, so the only
@@ -303,10 +206,10 @@ relabelling the item.
 
 ## Design rationale
 
-**A new desk needs enough feeds to avoid becoming a one-source page.** Science
-and climate use a feed floor of 6, matching the existing per-desk daily floor.
-The source catalog added 39 feeds on 2026-12-04: science moved from 0 to 6 feeds
-and can plan, while climate moved from 0 to 1 and stays silent until it reaches 6.
+**The topic belongs to the article.** A shared feed can carry unrelated subjects,
+so tying section coverage to a feed list suppressed good articles on a thin
+section and mislabeled articles elsewhere. Source access remains a separate
+decision. Saved source floors only explain the editions that recorded them.
 
 **The closed enum was a second copy of the vocabulary, and it was the expensive
 one.** `LensId` and `EventType` were `StrEnum`s until 2026-09-12, which made the
@@ -357,8 +260,8 @@ and every watched entity to carry an alias.
 
 - [glossary.md](glossary.md) - the other half of the vocabulary: the words for the machinery that runs, rather than the words put on a story.
 - [classification.md](classification.md) - what a label on an article is, where each one comes from, and what a reader sees.
-- [../architecture/publishing/autotune-desk-assignment.md](../architecture/publishing/autotune-desk-assignment.md) - **every definition, floor, ceiling and feed minimum here is a person's judgement, and nothing measures whether it still draws the line a reader would.** That page is where a fitted boundary would be argued; it is a stub today.
-- [feed.md](feed.md) - what a feed is, and where it declares its vertical.
+- [../architecture/publishing/autotune-desk-assignment.md](../architecture/publishing/autotune-desk-assignment.md) - how to evaluate a change to the section boundaries.
+- [feed.md](feed.md) - what a feed is.
 - [digest.md](digest.md) - what a published day holds.
 - [config.md](config.md) - every tunable knob, including the ones named here.
 - [../architecture/sources/discovery.md](../architecture/sources/discovery.md) - how a vertical's feeds are chosen and weighted.

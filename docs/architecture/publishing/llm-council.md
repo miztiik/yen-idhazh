@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-12-07
+**Last Updated**: 2026-12-08
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -114,18 +114,13 @@ scoring error cannot produce a successful manifest or cause a retry.
 Content Similarity's worker scores only the named prepared draw. It
 reads both orders and the known-answer pairs with the startup-pinned model and
 returns the existing verdict and instrument CSV files with measured receipts.
-The judge's local TypeScript preparation reads the published day's text and
-threshold history, not saved vectors. When a published day exists, Bun owns
-the pinned native encoder and Python cluster listener and calls the existing
-leased `POST /api/2026-12-06/draw-story-pairs` route directly. Health verifies
-the owned child and encoder identity before a draw; EOF closes the cluster
-before the encoder stops. There is no Python stdin/stdout draw bridge.
-The cluster API returns sampled pairs and slice evidence, never vectors.
-Headline matching
-keeps the publisher's Unicode 15.0 assignments and case folding regardless of
-the runner's Unicode version label. The similarity judge's TypeScript
-settlement calculates the thresholds from the same named evidence. Guardrails keeps its existing
-prepared and standalone scoring operations.
+TypeScript preparation reads the published day's text and threshold history,
+not saved vectors. If that day exists, it calls the leased draw route of the
+[owned Bun cluster listener](../cluster-stories.md#execution-boundary).
+Only Council draw setup installs the listener and encoder and verifies their
+assets.
+TypeScript settlement calculates the thresholds from the same named evidence.
+Guardrails keeps its prepared and standalone scoring operations.
 
 The handoff checks run the TypeScript callers on named UTC inputs, check the
 expected preparation and grades, and replay saved native exchanges. The

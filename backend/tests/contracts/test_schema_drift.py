@@ -54,14 +54,16 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
                 "publishers": [],
                 "feeds": [
                     {
-                        **feed, "added_on": None, "publisher_id": None,
+                        **{key: value for key, value in feed.items() if key != "vertical"},
+                        "added_on": None, "publisher_id": None,
                         "retirement_reason": None,
                     }
                     for feed in original["feeds"]
                 ],
                 "retired": [
                     {
-                        **feed, "added_on": None, "publisher_id": None,
+                        **{key: value for key, value in feed.items() if key != "vertical"},
+                        "added_on": None, "publisher_id": None,
                         "retirement_reason": None,
                     }
                     for feed in original["retired"]
@@ -203,6 +205,10 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
             evaluation = dict(expected["evaluation"])
             expected = {
                 **expected,
+                "collect": {
+                    key: value for key, value in expected["collect"].items()
+                    if key != "vertical_feed_floors"
+                },
                 "evaluation": evaluation,
                 "drift": {
                     key: value for key, value in expected["drift"].items()

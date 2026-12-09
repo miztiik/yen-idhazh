@@ -2,9 +2,10 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { cp, link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { createConnection, type Socket } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
-import { ClusterHealth, DRAW_PATH, HEALTH_PATH } from "../src/declare-cluster-draw";
+import { ClusterHealth, DRAW_PATH, HEALTH_PATH, LEASE_HEADER } from "../src/declare-cluster-draw";
 import { loadClusterEncoderTask } from "../src/load-cluster-encoder-task";
 import { openClusterDraw } from "../src/open-cluster-draw";
 import { ownClusterDrawProcess } from "../src/own-cluster-draw-process";
@@ -107,20 +108,65 @@ test("a foreign lease is never adopted and the cluster is reaped before its enco
       expect(() => process.kill(clusterPid!, 0)).toThrow();
       {
         const stalled = ownClusterDrawProcess(root, { ...plan, clusterShutdownMs: 1 }, binding, directory);
+        let upload: Socket | undefined;
         try {
           await stalled.ready(signal);
           const health = ClusterHealth.parse(await (await fetch(new URL(HEALTH_PATH, plan.origin), {
             headers: stalled.headers,
           })).json());
-          if (process.platform === "win32") {
-            const suspend = Bun.spawn([join(root, "services", "cluster-stories", ".venv", "Scripts", "python.exe"),
-              "-c", "import psutil,sys; psutil.Process(int(sys.argv[1])).suspend()", String(health.pid)],
-            { stdin: "ignore", stdout: "ignore", stderr: "inherit" });
-            expect(await suspend.exited).toBe(0);
-          } else process.kill(health.pid, "SIGSTOP");
+          const address = new URL(plan.origin);
+          upload = createConnection({ host: address.hostname, port: Number(address.port) });
+          const connection = upload;
+          await new Promise<void>((resolve, reject) => {
+            connection.once("connect", resolve);
+            connection.on("error", reject);
+          });
+          connection.write(`POST ${DRAW_PATH} HTTP/1.1\r\nHost: ${address.host}\r\n`
+            + `${LEASE_HEADER}: ${stalled.headers[LEASE_HEADER]}\r\nContent-Type: application/json\r\n`
+            + "Transfer-Encoding: chunked\r\n\r\n1\r\n{\r\n");
+          const deadline = AbortSignal.timeout(1_000);
+          for (;;) {
+            const busy = await fetch(new URL(DRAW_PATH, plan.origin), {
+              method: "POST", headers: { ...stalled.headers, "content-type": "application/json" },
+              body: "{}", signal: deadline,
+            });
+            const reply = await busy.json();
+            if (busy.status === 503) {
+              expect(reply).toMatchObject({ status: "refused", code: "BUSY" });
+              break;
+            }
+            expect(busy.status).toBe(422);
+            await Bun.sleep(10);
+          }
           await expect(stalled.close()).rejects.toThrow("shutdown exceeded");
           expect(() => process.kill(health.pid, 0)).toThrow();
-        } finally { await Promise.allSettled([stalled.close()]); }
+        } finally {
+          upload?.destroy();
+          await Promise.allSettled([stalled.close()]);
+        }
+      }
+      {
+        const path = join(root, "config", "cluster-stories", "settings.json");
+        const settings = await Bun.file(path).json();
+        await writeFile(path, JSON.stringify({ ...settings, request_timeout_ms: 1 }));
+        const limited = ownClusterDrawProcess(root, await readClusterDrawPlan(root), binding, directory);
+        try {
+          await limited.ready(signal);
+          const reply = await fetch(new URL(DRAW_PATH, plan.origin), {
+            method: "POST", headers: { ...limited.headers, "content-type": "application/json" },
+            body: JSON.stringify({ ...request, articles: [{ day: request.date, article: {
+              item_id: "world-01", vertical: "world", source_url: "https://wire.test/one",
+              source_id: "wire", source_name: "Wire", title: "Harbor berth reopens",
+              summary: "Passengers boarded the ferry after repairs.",
+              published_at: "2026-12-06T12:00:00Z", time_source: "feed",
+              band: "high", truncated: false, rank_score: 1, introduced_by_run: 1,
+            } }] }),
+          });
+          expect(reply.status).toBe(503);
+          expect(await reply.json()).toMatchObject({ status: "refused", code: "ENCODER_FAILED" });
+          const health = await fetch(new URL(HEALTH_PATH, plan.origin), { headers: limited.headers });
+          expect(ClusterHealth.parse(await health.json()).status).toBe("failed");
+        } finally { await limited.close(); }
       }
       expect((await fetch(new URL("/api/2026-12-08/get-text-encoder-health", binding.origin), {
         headers: { "x-text-encoder-lease": binding.lease },

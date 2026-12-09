@@ -22,6 +22,7 @@
 		readonly kind?: string;
 		readonly record?: boolean;
 		readonly emptyStyle?: 'reserved' | 'empty';
+		readonly missingNote?: string;
 	}
 
 	let {
@@ -43,6 +44,7 @@
 		coverage = null,
 		partialNotes = [],
 		reserved = null,
+		intro = null,
 		scriptless = null,
 		actions = null,
 		chartHeading = false,
@@ -78,6 +80,7 @@
 		coverage?: Snippet | null;
 		partialNotes?: readonly string[];
 		reserved?: PanelReserved | null;
+		intro?: Snippet | null;
 		scriptless?: Snippet | null;
 		/** Optional controls that act on the panel as a whole. */
 		actions?: Snippet | null;
@@ -140,6 +143,7 @@
 		{#if resolvedNote}<p class="panel-note">{resolvedNote}</p>{/if}
 	</header>
 	<div class="panel-body">
+		{#if intro}{@render intro()}{/if}
 		{#if normalizedState === 'ready' || reserved === null}
 			{@render children?.()}
 			{#each partialNotes as item}<p class="notes">{item}</p>{/each}
@@ -167,7 +171,9 @@
 					<EmptyState
 						drawing={normalizedState === 'refused'
 							? recordEmptyState('refused', 'The record refused this question.')
-							: recordEmptyState(normalizedState)}
+							: normalizedState === 'missing' && reserved.missingNote
+								? recordEmptyState('missing', reserved.missingNote)
+								: recordEmptyState(normalizedState)}
 						width={reserved.width}
 						height={reserved.height}
 						name={reservedName}

@@ -38,6 +38,13 @@ export function hasUrlCredentials(url: URL): boolean {
 const DIGEST_ITEM_ID_PREFIX = "article-";
 const DIGEST_ITEM_ID_HASH_BITS = 80;
 const CROCKFORD_BASE32_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
+const DIGEST_ITEM_TOKEN = /^[0-9a-hjkmnp-tv-z]{16}$/;
+
+export function hasClusterPlacementAddress({ item_id, vertical }: { item_id: string; vertical?: string | null | undefined }) {
+  return vertical == null
+    ? item_id.startsWith(DIGEST_ITEM_ID_PREFIX) && DIGEST_ITEM_TOKEN.test(item_id.slice(DIGEST_ITEM_ID_PREFIX.length))
+    : item_id.startsWith(`${vertical}-`);
+}
 
 export function deriveUrlKey(canonicalUrl: string): string {
   return createHash("sha256").update(canonicalUrl, "utf8").digest("hex");

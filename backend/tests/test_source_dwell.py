@@ -31,7 +31,6 @@ FEEDS = [
     FeedDef(
         id="quiet-wire",
         title="Quiet Wire",
-        vertical="ai",
         url="https://quiet.test/f",
         tier=2,
     )

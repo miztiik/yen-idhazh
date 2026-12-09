@@ -4,7 +4,7 @@ import { hasCurrentLabels } from './project';
 import type { DigestViewItem } from './types';
 
 export const LENS_NAMES: Readonly<Record<string, string>> = Object.fromEntries(
-	taxonomy.lenses.map((lens) => [lens.id, lens.display_name] as const)
+	taxonomy.tags.map((tag) => [tag.id, tag.display_name] as const)
 );
 
 /** How many chips one item may show.

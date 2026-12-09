@@ -99,7 +99,6 @@ def publish_all(
         folded.append(
             source_health.publish(
                 sources=settings.sources,
-                taxonomy=settings.taxonomy,
                 collect=settings.app.collect,
                 date=date,
                 run_id=run_id,

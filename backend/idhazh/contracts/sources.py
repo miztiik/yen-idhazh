@@ -1,23 +1,10 @@
-"""The curated feed lists (`config/sources.json`).
-
-A vertical carries a feed list. A lens and an entity never do - a lens is a tag
-applied after the fetch, and an entity's feeds live in `config/watchlist.json`.
-
-A link aggregator is a vote, not a source: it contributes rank to a URL already
-in the pool and never discovers, because a site with no subject taxonomy cannot
-be asked for a subject. That is why salience feeds are a separate list.
-
-Retired feeds are a third list for the same kind of reason. `feeds` is the list
-the Collect stage loops, so anything in it costs a request every run and reaches
-a reader; `retired` is a tombstone shelf, read by nobody who fetches and by
-everybody who has to put a name on an id.
-"""
+"""Which feed identities and endpoints the curated catalog records."""
 
 from __future__ import annotations
 
-from typing import ClassVar, Self
+from typing import Any, ClassVar, Self
 
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from idhazh.contracts.base import (
     ChangelogEntry,
@@ -36,14 +23,13 @@ from idhazh.contracts.taxonomy import (
 
 
 class FeedDef(Lifecycled):
-    """One RSS/Atom feed, attached to exactly one vertical."""
+    """One RSS/Atom feed and its editorial source identity."""
 
     id: Slug
     added_on: DateStamp | None = Field(
         default=None,
         description="UTC date the feed first entered the catalog; null means unknown.",
     )
-    vertical: Slug
     title: str = Field(min_length=1)
     url: Url
     tier: SourceTier
@@ -112,7 +98,20 @@ class Sources(Contract):
     """`config/sources.json` - what the Collect stage consults."""
 
     __schema_stem__: ClassVar[str] = "sources"
+    model_config = ConfigDict(
+        json_schema_extra={
+            "readCompatibility": (
+                "Catalogs dated before 2026-12-08 may record an obsolete feed vertical; "
+                "it is discarded. Source identities and lifecycle facts are retained."
+            ),
+        },
+    )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-08",
+            change="Remove the article subject assignment from active and retired feeds.",
+            why="The article supplies the subject; the catalog supplies the source identity.",
+        ),
         ChangelogEntry(
             version="2026-12-03",
             change="Remove feed-level form and kind from active and retired feeds.",
@@ -127,11 +126,6 @@ class Sources(Contract):
             version="2026-10-24T20:04",
             change="Add publisher definitions and nullable feed references.",
             why="New observations can retain reviewed identity while legacy values remain unknown.",
-        ),
-        ChangelogEntry(
-            version="2026-10-20",
-            change="Source classification accepts open kind and numeric tier identifiers.",
-            why="Registry membership can change without invalidating recorded payloads.",
         ),
         ChangelogEntry(
             version="2026-08-21",
@@ -161,13 +155,27 @@ class Sources(Contract):
         return [*self.feeds, *self.retired]
 
     def to_json(self) -> str:
-        """One feed a line - see `records_json`.
-
-        A person curates this file and a reviewer reads the diff, and a feed's
-        fields only mean anything together: the id says nothing without the
-        vertical, the tier nothing without the title.
-        """
+        """Keep each feed identity and its endpoint on one reviewable line."""
         return records_json(self.model_dump(mode="json"))
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_historical_assignment(cls, data: Any) -> Any:
+        if not isinstance(data, dict) or not isinstance(version := data.get("version"), str):
+            return data
+        if version >= "2026-12-08":
+            return data
+        return {
+            **data,
+            **{
+                name: [
+                    {key: value for key, value in row.items() if key != "vertical"}
+                    if isinstance(row, dict) else row
+                    for row in data[name]
+                ]
+                for name in ("feeds", "retired") if isinstance(data.get(name), list)
+            },
+        }
 
     @model_validator(mode="after")
     def _each_list_holds_what_it_says(self) -> Self:

@@ -130,11 +130,18 @@ class AppConfig(Contract):
                 "tokens remain readable but never enable production choices; "
                 "retired console.doubt_rows and drift.extractiveness_rise are discarded; "
                 "retired finetune and evaluation training-only settings are discarded "
-                "from configurations dated before 2026-12-06"
+                "from configurations dated before 2026-12-06; "
+                "the retired collect.vertical_feed_floors is discarded from configurations "
+                "dated before 2026-12-08"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-08",
+            change="Remove the retired feed-floor setting.",
+            why="The production planner selects articles without a feed-to-section assignment.",
+        ),
         ChangelogEntry(
             version="2026-12-06",
             change="Retire training-corpus settings; keep independent reference dataset floors.",
@@ -149,11 +156,6 @@ class AppConfig(Contract):
             version="2026-12-03",
             change="Remove the master host-collection switch.",
             why="Task recording and optional resource sampling have separate controls.",
-        ),
-        ChangelogEntry(
-            version="2026-12-02",
-            change="Replace member_floor_min with agglomerative guard, median, and title knobs.",
-            why="Agglomerative clustering separates median cohesion, guards, and title checks.",
         ),
         ChangelogEntry(
             version="2026-09-28",
@@ -247,6 +249,17 @@ class AppConfig(Contract):
                     ),
                 }
             return migrated
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_feed_floors(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-08"
+            and isinstance(collect := data.get("collect"), dict)
+        ):
+            return {**data, "collect": without_retired_keys(collect, "vertical_feed_floors")}
         return data
 
     @model_validator(mode="after")

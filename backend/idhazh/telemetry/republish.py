@@ -58,4 +58,5 @@ def republish_day(
         day=day,
         manifest=manifest,
         settings=settings,
+        include_source_health=False,
     )

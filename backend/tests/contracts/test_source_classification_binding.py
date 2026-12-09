@@ -15,6 +15,7 @@ from idhazh.config import load
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.eval_row import ConfidenceBand
+from idhazh.contracts.sources import Sources
 from idhazh.contracts.summary import Summary
 from idhazh.discover import Candidate
 from idhazh.rank import authority_terms, plan_vertical
@@ -65,7 +66,6 @@ def test_configured_tier_reaches_planning_and_publication(tmp_path: Path) -> Non
         source_url="https://example.test/registry",
         url_key=derive_url_key("https://example.test/registry"),
         source_id=feed.id,
-        vertical=feed.vertical,
         tier=feed.tier,
         title="An independent review",
         published_at="2026-10-20T06:00:00Z",
@@ -73,27 +73,26 @@ def test_configured_tier_reaches_planning_and_publication(tmp_path: Path) -> Non
     )
     expected_tier_weight = tier.weight
     assert authority_terms(candidate, settings.app.collect).tier_score == expected_tier_weight
-    vertical = settings.taxonomy.vertical(feed.vertical)
+    historical = Article.from_json(
+        (CONTRACT_FIXTURES_DIR / "article/ok.json").read_text(encoding="utf-8")
+    )
+    assert historical.vertical is not None
+    vertical = settings.taxonomy.vertical(historical.vertical)
     assert vertical is not None
-    feed_floor = settings.app.collect.vertical_feed_floor(feed.vertical)
-    assert feed_floor is not None
     planned = plan_vertical(
         vertical,
         [candidate],
         config=settings.app.collect,
-        eligible_feeds=feed_floor,
+        eligible_feeds=1,
         now="2026-10-20T07:00:00Z",
     ).items[0]
     assert planned.tier == feed.tier
     assert planned.tier_score == expected_tier_weight
-    article = Article.from_json(
-        (CONTRACT_FIXTURES_DIR / "article/ok.json").read_text(encoding="utf-8")
-    ).model_copy(
+    article = historical.model_copy(
         update={
             "source_id": feed.id,
             "tier": feed.tier,
             "item_id": planned.item_id,
-            "vertical": feed.vertical,
         }
     )
     summary = Summary.from_json(
@@ -126,8 +125,7 @@ def test_configured_tier_reaches_planning_and_publication(tmp_path: Path) -> Non
         "nonfinite-weight",
         "invalid-property",
         "conflicting-legacy-weight",
-        "missing-feed-floor",
-        "unknown-feed-floor",
+        "obsolete-feed-floor",
     ],
 )
 def test_invalid_registry_refuses_loading_by_name(tmp_path: Path, change: str) -> None:
@@ -154,13 +152,9 @@ def test_invalid_registry_refuses_loading_by_name(tmp_path: Path, change: str) -
             "community": 0.3,
         }
         write(root, "idhazh.json", app)
-    elif change == "missing-feed-floor":
+    elif change == "obsolete-feed-floor":
         app = read(root, "idhazh.json")
-        del app["collect"]["vertical_feed_floors"]["ai"]
-        write(root, "idhazh.json", app)
-    elif change == "unknown-feed-floor":
-        app = read(root, "idhazh.json")
-        app["collect"]["vertical_feed_floors"]["unknown-desk"] = 21
+        app["collect"]["vertical_feed_floors"] = {"ai": 1}
         write(root, "idhazh.json", app)
     write(root, "taxonomy.json", taxonomy)
     expected_error = {
@@ -171,11 +165,28 @@ def test_invalid_registry_refuses_loading_by_name(tmp_path: Path, change: str) -
         "nonfinite-weight": "finite",
         "invalid-property": "invented_rule",
         "conflicting-legacy-weight": "conflicts",
-        "missing-feed-floor": "collect.vertical_feed_floors is missing active vertical ai",
-        "unknown-feed-floor": "collect.vertical_feed_floors names unknown vertical unknown-desk",
+        "obsolete-feed-floor": "collect.vertical_feed_floors",
     }[change]
     with pytest.raises((ValueError, ValidationError), match=expected_error):
         load(root)
+
+
+def test_old_catalog_keeps_the_retired_identity_and_endpoint() -> None:
+    sources = Sources.model_validate({
+        "version": "2026-12-03",
+        "feeds": [],
+        "salience": [],
+        "retired": [{
+            "id": "saved-wire", "url": "https://example.test/feed", "title": "Saved wire",
+            "status": "retired", "retired_on": "2026-12-01", "tier": 2, "vertical": "ai",
+        }],
+    })
+    [feed] = sources.known_feeds()
+    assert (feed.id, feed.url, feed.tier, feed.retired_on) == (
+        "saved-wire", "https://example.test/feed", 2, "2026-12-01",
+    )
+    assert not sources.feeds
+    assert Sources.from_json(sources.to_json()).retired == [feed]
 
 
 def test_configured_defaults_apply_only_to_authored_config(tmp_path: Path) -> None:

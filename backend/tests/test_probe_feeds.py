@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from idhazh import config
 from idhazh.contracts.article import ArticleStatus
+from idhazh.contracts.feed_health import FetchOutcome, RobotsOutcome
 from idhazh.contracts.item_health import FailureCode
 from idhazh.contracts.sources import Sources
+from idhazh.fetch import FetchResult
+from idhazh.stages.common import silent_tracer
 from utilities import probe_feeds
 
 
@@ -38,7 +42,6 @@ def source_catalog(feed_url: str, feed_id: str) -> Sources:
                     "retired_on": None,
                     "status": "active",
                     "tier": 3,
-                    "vertical": "business-economy",
                     "weight": 1.0,
                     "id": feed_id,
                     "title": "Sample Feed",
@@ -160,3 +163,28 @@ def test_new_feed_url_and_id_have_no_duplicate() -> None:
         )
         is None
     )
+
+
+def test_a_named_feed_probe_extracts_without_a_catalog_label() -> None:
+    feed_url = "https://example.test/feed"
+    article_url = "https://example.test/story"
+    [feed] = source_catalog(feed_url, "sample-wire").feeds
+    replies = {
+        feed_url: FetchResult(
+            outcome=FetchOutcome.OK, status=200, robots=RobotsOutcome.ALLOWED,
+            body=(
+                f"<rss version='2.0'><channel><title>Wire</title>"
+                f"<item><title>Source headline</title><link>{article_url}</link></item>"
+                "</channel></rss>"
+            ).encode(),
+        ),
+        article_url: FetchResult(outcome=FetchOutcome.ROBOTS_DENIED, robots=RobotsOutcome.DENIED),
+    }
+    row = probe_feeds.probe_feed(
+        feed, fetcher=replies.__getitem__, settings=config.load(), tracer=silent_tracer(),
+        articles=1,
+    )
+    assert row.id == feed.id
+    assert row.robots == RobotsOutcome.ALLOWED
+    [article] = row.articles
+    assert (article.url, article.verdict) == (article_url, FailureCode.ROBOTS_DENIED)

@@ -183,53 +183,41 @@ jobs:
           bun run --cwd services/text-encoder check
           bun run --cwd services/text-encoder test
 
+      - name: Check the frozen TypeScript cluster service
+        run: |
+          bun install --frozen-lockfile --cwd services/cluster-stories
+          bun run --cwd services/cluster-stories check
+          bun run --cwd services/cluster-stories test
+
+      - name: Check the locked Python Digest and Recovery client
+        working-directory: services/cluster-stories
+        run: |
+          uv lock --locked
+          uv sync --frozen
+          uv run --frozen ruff check src tests
+          uv run --frozen mypy src
+          uv run --frozen pytest tests/test_encoder_binding.py tests/test_digest_window.py
+
       - name: Prepare the pinned FP32 text artifacts
         run: bun run services/text-encoder/scripts/prepare-assets.ts
 
       - name: Check real owned encoding and Task Performance
         run: bun run --cwd services/text-encoder test:owned
 
-      - name: Exercise the cluster HTTP reader against the owned encoder
+      - uses: ./.github/actions/council-runtime
+
+      - name: Exercise owned membership and local Digest publication and recovery
         run: |
-          uv sync --frozen --project services/cluster-stories
           bun run services/text-encoder/src/run-text-encoder-task.ts -- -- \
             uv run --frozen --project services/cluster-stories pytest \
               -c services/cluster-stories/pyproject.toml \
-              services/cluster-stories/tests/test_api.py \
+              services/cluster-stories/tests/test_owned_client.py \
               services/cluster-stories/tests/test_publication_race.py
-
-      - uses: ./.github/actions/council-runtime
 
       - name: Check Council preparation through the native encoder
         run: |
           bun run --cwd services/content-similarity-judge test:owned
           bun run --cwd tools/council-caller test:owned
-
-  cluster-stories:
-    needs: scope
-    if: needs.scope.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: services/cluster-stories
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      - uses: astral-sh/setup-uv@v7
-      - name: Verify the frozen cluster environment
-        run: |
-          uv lock --locked
-          uv sync --frozen
-      - name: Check the guarded story policy
-        run: |
-          uv run --frozen ruff check src tests
-          uv run --frozen mypy src
-          uv run --frozen pytest tests/test_encoder_binding.py tests/test_cluster_window.py tests/test_uuid_lifecycle.py
 
   site:
     needs: scope

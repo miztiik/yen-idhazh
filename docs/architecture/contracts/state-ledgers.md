@@ -94,8 +94,8 @@ job hands that day's folder of plans to the work and assemble jobs as the
 from, which is older than the plan. Every later step names its run with
 `--execution` and reads that run's plan: two runs of one day can overlap, so
 the newest plan of the day can be the other run's. Without `--execution` a
-stage reads the newest plan of the day, which is right only where one process
-planned alone, as `idhazh run` does.
+read-only stage can read the newest saved plan of the day. Do not rely on that
+fallback when runs can overlap.
 
 **Run-plan cutover.** Before deploying the layout that removes `source_form`,
 stop new digest and recovery dispatches and drain old runs, including any

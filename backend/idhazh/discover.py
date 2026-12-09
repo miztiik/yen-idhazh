@@ -23,7 +23,7 @@ import feedparser
 from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.feed_health import FeedHealthRow, supersedes
 from idhazh.contracts.sources import FeedDef
-from idhazh.contracts.taxonomy import LifecycleStatus, SourceTier
+from idhazh.contracts.taxonomy import SourceTier
 from idhazh.health_order import availability_evidence
 from idhazh.sanitize import sanitize
 from idhazh.url_transport import InvalidTransportUrlError, encode_url_for_transport
@@ -167,7 +167,6 @@ class Candidate:
     source_url: str
     url_key: str
     source_id: str
-    vertical: str
     tier: SourceTier
     title: str | None
     published_at: str | None
@@ -204,7 +203,6 @@ def candidates_from_feed(feed: FeedDef, body: str | bytes) -> list[Candidate]:
                 source_url=link,
                 url_key=derive_url_key(canonical),
                 source_id=feed.id,
-                vertical=feed.vertical,
                 tier=feed.tier,
                 title=clean_title(getattr(entry, "title", None)),
                 published_at=_published_at(entry),
@@ -252,20 +250,6 @@ def salience_urls(body: str | bytes) -> set[str]:
         for entry in parsed.entries
         if (link := (getattr(entry, "link", "") or "").strip()).lower().startswith("http")
     }
-
-
-def live(feeds: list[FeedDef], vertical_id: str) -> list[FeedDef]:
-    """Feeds a vertical may actually read: this vertical's, and not still a draft.
-
-    A retired feed never reaches here. It lives in `Sources.retired`, which the
-    plan stage does not loop, so retirement is enforced by the shape of the
-    config rather than by a filter every caller has to remember to apply.
-    """
-    return [
-        feed
-        for feed in feeds
-        if feed.vertical == vertical_id and feed.status is LifecycleStatus.ACTIVE
-    ]
 
 
 def settled(history: Iterable[FeedHealthRow]) -> list[FeedHealthRow]:

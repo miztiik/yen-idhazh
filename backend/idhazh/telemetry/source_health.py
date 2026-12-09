@@ -46,7 +46,7 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.recorded_instant import instant_bounds
 from idhazh.contracts.source_health_view import SourceHealthView
 from idhazh.contracts.sources import FeedDef
-from idhazh.discover import live, settled
+from idhazh.discover import settled
 from idhazh.health_order import latest_observations, observation_groups
 from idhazh.ledger import load_health
 
@@ -298,44 +298,6 @@ def retired(feeds: Iterable[FeedDef], keys: Collection[str]) -> frozenset[str]:
     different key and is asked again, which is exactly what editing it means.
     """
     return frozenset(feed.id for feed in feeds if derive_endpoint_key(feed.url) in keys)
-
-
-def eligible(
-    feeds: Sequence[FeedDef],
-    vertical_id: str,
-    *,
-    retired_keys: Collection[str],
-    records: Mapping[str, EndpointRecord],
-) -> list[FeedDef]:
-    """This desk's feeds whose address we may lawfully ask.
-
-    The feed floor asks how many independent sources a desk has, so it counts
-    the addresses we are allowed to ask rather than the ones that answered
-    today. Four things take a feed out of the count and each is a different
-    fact:
-
-    - **a curated tombstone**, which is a person's decision and is enforced by
-      `discover.live` rather than by a filter here.
-    - **a retired endpoint**, which is a server saying the address is gone.
-    - **a robots refusal**, which is a publisher's stated policy.
-    - **permission we could not establish**, which fails closed, so the address
-      is never asked.
-
-    A resting or failing endpoint stays in the count, and that is the load-
-    bearing half. Dropping it would let one bad afternoon take a desk under its
-    floor and dark - and the desk's problem then is that today went badly, not
-    that it is under-sourced. The floor measures lawful source diversity.
-    """
-    kept: list[FeedDef] = []
-    for feed in live(list(feeds), vertical_id):
-        key = derive_endpoint_key(feed.url)
-        if key in retired_keys:
-            continue
-        record = records.get(key)
-        if record is not None and not record.permitted:
-            continue
-        kept.append(feed)
-    return kept
 
 
 def feed_reliability(rows: Iterable[FeedHealthRow], *, floor: float) -> float:

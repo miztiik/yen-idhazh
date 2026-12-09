@@ -425,9 +425,9 @@ test(journey, async ({ page }) => {
 		const dayAsset = new URL(`/digest/${date.replaceAll('-', '/')}/digest.json`, page.url()).href;
 		const original: DigestView = await (await page.request.get(dayAsset)).json();
 		const old = original.items.find((item) => item.item_id === plainItemId)!;
-		const section = taxonomy.verticals.find((entry) =>
+		const section = taxonomy.sections.find((entry) =>
 			entry.status === 'active' && entry.id !== sectionIdOf(old))!;
-		const tag = taxonomy.lenses.find((entry) =>
+		const tag = taxonomy.tags.find((entry) =>
 			entry.status === 'active' && entry.display_name.includes(' '))!;
 		const correctedTitle = 'A corrected afternoon edition';
 		const changedItems = original.items.map(({ vertical, desk, lenses, ...item }) => ({

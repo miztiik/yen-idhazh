@@ -28,11 +28,11 @@ const DEFAULT_COUNTS: ReaderPaletteCounts = {
 const KNOWN_SENTIMENTS = new Set(['positive', 'negative', 'neutral']);
 
 const VERTICAL_INDEX: Readonly<Record<string, number>> = Object.fromEntries(
-	taxonomy.verticals.map((entry, index) => [entry.id, index])
+	taxonomy.sections.map((entry, index) => [entry.id, index])
 );
 
 const LENS_INDEX: Readonly<Record<string, number>> = Object.fromEntries(
-	taxonomy.lenses.filter((entry) => entry.status !== 'retired').map((entry, index) => [entry.id, index])
+	taxonomy.tags.filter((entry) => entry.status !== 'retired').map((entry, index) => [entry.id, index])
 );
 
 const STANCE_AXIS_INDEX: Readonly<Record<string, number>> = Object.fromEntries(

@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-12-08
 Set up a machine, then run every check `CLAUDE.md` section 9 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -874,14 +874,23 @@ bun run services/text-encoder/scripts/prepare-assets.ts
 bun run --cwd services/text-encoder test:owned
 ```
 
-The real cluster consumer check runs through the same owned encoder:
+Check the locked Bun cluster implementation and the Python Digest and Recovery
+client. Then run the real membership and publication tests under the owned
+encoder. Recovery and publication use a disposable local origin:
 
 ```bash
+bun install --frozen-lockfile --cwd services/cluster-stories
+bun run --cwd services/cluster-stories check
+bun run --cwd services/cluster-stories test
+uv lock --locked --project services/cluster-stories
 uv sync --frozen --project services/cluster-stories
+uv run --frozen --directory services/cluster-stories ruff check src tests
+uv run --frozen --directory services/cluster-stories mypy src
+uv run --frozen --directory services/cluster-stories pytest tests/test_encoder_binding.py tests/test_digest_window.py
 bun run services/text-encoder/src/run-text-encoder-task.ts -- -- \
   uv run --frozen --project services/cluster-stories pytest \
     -c services/cluster-stories/pyproject.toml \
-    services/cluster-stories/tests/test_api.py \
+    services/cluster-stories/tests/test_owned_client.py \
     services/cluster-stories/tests/test_publication_race.py
 ```
 

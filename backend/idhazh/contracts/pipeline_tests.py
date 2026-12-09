@@ -20,8 +20,8 @@ different articles and the seed says which - and the draw is made once, before
 any test case starts, so every test case reads the same articles.
 
 **A candidate names a feed and not a vertical.** The feed is already in
-`config/sources.json` with its vertical, its tier and its form, so repeating
-those here would be a second copy that drifts. What this file adds is one
+`config/sources.json` with its stable identity and tier, so repeating those
+here would be a second copy that drifts. What this file adds is one
 address per feed that the pipeline has really fetched and summarized.
 
 An address goes stale. A page is moved or withdrawn, and a draw that lands on it
@@ -73,9 +73,8 @@ class PipelineTestCandidate(Model):
     )
     source_id: Slug = Field(
         description=(
-            "The feed in `config/sources.json` that carried it. Everything else the "
-            "run needs about the address - the vertical, the tier, the form - is read "
-            "off that feed, so it is declared once and this file cannot disagree."
+            "The active feed in `config/sources.json` that carried it. The draw reads "
+            "its tier from the catalog, which does not assign an article subject."
         )
     )
     title: Headline = Field(

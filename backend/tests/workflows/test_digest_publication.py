@@ -161,7 +161,7 @@ def corpus_origin(tmp_path: Path) -> tuple[Path, Path]:
     sources = Sources(
         version=Sources.schema_version(),
         feeds=[FeedDef(
-            id="feed", vertical="world", title="Test feed", tier=1, status=LifecycleStatus.ACTIVE,
+            id="feed", title="Test feed", tier=1, status=LifecycleStatus.ACTIVE,
             url="https://example.test/feed", publisher_id="publisher",
         )],
         salience=[],

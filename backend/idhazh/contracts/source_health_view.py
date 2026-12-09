@@ -46,7 +46,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Annotated, ClassVar, Final, Self
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import ConfigDict, Field, StringConstraints, model_validator
 
 from idhazh.contracts.base import (
     ChangelogEntry,
@@ -188,7 +188,10 @@ class SourceHealthRow(Model):
 
     source_id: Slug
     title: SourceTitle
-    vertical: Slug
+    vertical: Slug | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+        description="Saved legacy cohort, absent when the catalog no longer assigns one.",
+    )
     permission: SourcePermission
     availability: SourceAvailability
     # There is deliberately no failure count here. The console already draws
@@ -342,7 +345,17 @@ class SourceHealthView(Contract):
         return records_json(self.model_dump(mode="json"), record_lists=frozenset({"sources"}))
 
     __schema_stem__: ClassVar[str] = "source-health-view"
+    model_config = ConfigDict(
+        json_schema_extra={
+            "readCompatibility": "Saved source cohorts remain readable; new folds omit them.",
+        },
+    )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-08",
+            change="Make the old catalog cohort optional on source health rows.",
+            why="A source's health evidence does not describe the subject of its articles.",
+        ),
         ChangelogEntry(
             version="2026-10-23T18:50",
             change="Permission and availability can be unavailable when saved order is unproven.",
@@ -360,8 +373,8 @@ class SourceHealthView(Contract):
         ),
         ChangelogEntry(
             version="2026-09-03T09:00",
-            change="Initial shape: the run that wrote it and the window it read.",
-            why="Permission, availability, retirement and yield were derived in four places.",
+            change="Earlier changes are in this file's git history.",
+            why="A changelog says what moved lately; git is the archive.",
         ),
     )
 

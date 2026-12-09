@@ -31,7 +31,7 @@ flowchart TD
 
 The [selected recipe](../cluster-stories.md#execution-boundary) sets
 `policy.floor_min`, the normal merge floor. The shared
-[membership policy](../../../backend/idhazh/similarity/group_story_window.py)
+[membership policy](../cluster-stories.md#one-policy-two-callers)
 scores two different canonical URLs by cosine between their full-input
 vectors. A matching reduced headline scores 1 instead. When two headlines
 reduce to the same words and carry the same number of figures, a disagreement

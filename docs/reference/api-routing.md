@@ -349,8 +349,9 @@ reply. The collector still owns threshold review and publication.
 ## Current cluster-stories family
 
 The independent job-local cluster service uses the fixed HTTP date `2026-12-06`.
-Its native route constants and strict schemas live in
-`services/cluster-stories/src/cluster_stories/declare_contracts.py`.
+Bun owns the routes and schemas under `services/cluster-stories/src/`.
+Digest and Recovery call membership through the Python HTTP client. Council
+calls the separate draw route from Bun.
 
 Table M - Cluster-stories operations
 

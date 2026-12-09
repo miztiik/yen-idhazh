@@ -490,7 +490,6 @@ def test_rank_carriage_outranks_a_qualifying_shared_subject_in_the_block() -> No
                 source_url=url,
                 url_key=derive_url_key(url),
                 source_id=source_id,
-                vertical=vertical,
                 tier=1,
                 title=title,
                 published_at=NOW,
@@ -501,9 +500,7 @@ def test_rank_carriage_outranks_a_qualifying_shared_subject_in_the_block() -> No
         planned = plan_vertical(
             VerticalDef(id=vertical, display_name=DESKS[vertical]),
             candidates,
-            config=app.collect.model_copy(
-                update={"vertical_feed_floors": {vertical: 1}}
-            ),
+            config=app.collect,
             eligible_feeds=len(source_ids),
             now=NOW,
         ).items

@@ -1,4 +1,4 @@
-"""Write the browser-safe source-health view once per run.
+"""Fold the legacy source-health record into a browser-safe snapshot.
 
 Four private ledgers answer four different questions about one address, and
 until this module existed the console could re-derive two of them in TypeScript
@@ -45,8 +45,8 @@ from idhazh.contracts.source_health_view import (
     SourcePermission,
 )
 from idhazh.contracts.sources import FeedDef, Sources
-from idhazh.contracts.taxonomy import Taxonomy
-from idhazh.discover import live, resting, settled
+from idhazh.contracts.taxonomy import LifecycleStatus
+from idhazh.discover import resting, settled
 from idhazh.health_order import availability_evidence, observation_groups
 from idhazh.telemetry.source_health import endpoint_records, feed_reliability
 
@@ -79,19 +79,12 @@ def public_relpath() -> str:
     return f"frontend/public/{PUBLIC_FILENAME}"
 
 
-def active_feeds(sources: Sources, verticals: Iterable[str]) -> list[FeedDef]:
-    """Every address a curator left active, in the order a page will read them.
-
-    Per desk through `discover.live`, which is the same filter the plan loops,
-    so this counts exactly the addresses a run would ask. A feed naming a desk
-    the taxonomy does not declare is unreachable by the plan and is therefore
-    not an address we may ask - which is why the desk list is an argument rather
-    than something derived from the feeds themselves.
-    """
-    found: list[FeedDef] = []
-    for vertical in verticals:
-        found.extend(live(list(sources.feeds), vertical))
-    return sorted(found, key=lambda feed: feed.id)
+def active_feeds(sources: Sources) -> list[FeedDef]:
+    """List configured active sources, not a verdict on permission to ask."""
+    return sorted(
+        (feed for feed in sources.feeds if feed.status is LifecycleStatus.ACTIVE),
+        key=lambda feed: feed.id,
+    )
 
 
 def _availability(
@@ -288,10 +281,11 @@ def build(
     factors = _reliability_evidence(health, date=date, window=collect.reliability_window_days)
 
     keep = collect.source_yield_min_complete_days
-    dates = _complete_dates(items, today=date, keep=keep)
+    legacy_items = [item for item in items if item.vertical is not None]
+    dates = _complete_dates(legacy_items, today=date, keep=keep)
     inside = set(dates)
     census = _Census()
-    for item in items:
+    for item in legacy_items:
         if item.date in inside:
             census.add(item)
     # The strip is the newest part of the same axis the totals read, so it opens
@@ -322,7 +316,6 @@ def build(
             SourceHealthRow(
                 source_id=feed.id,
                 title=feed.title,
-                vertical=feed.vertical,
                 permission=permission,
                 availability=_availability(
                     by_feed.get(feed.id, []), resting_ids=resting_ids, feed_id=feed.id,
@@ -530,7 +523,6 @@ def _recent_item_health(state_root: Path, *, today: str, keep: int) -> list[Item
 def publish(
     *,
     sources: Sources,
-    taxonomy: Taxonomy,
     collect: CollectConfig,
     date: str,
     run_id: str,
@@ -561,7 +553,7 @@ def publish(
         within_days=max(ledger.HEALTH_WINDOW_DAYS, collect.reliability_window_days),
     )
     view = build(
-        feeds=active_feeds(sources, [vertical.id for vertical in taxonomy.verticals]),
+        feeds=active_feeds(sources),
         collect=collect,
         health=health.rows,
         items=_recent_item_health(
@@ -637,7 +629,6 @@ def main() -> None:
     settings = config.load()
     publish(
         sources=settings.sources,
-        taxonomy=settings.taxonomy,
         collect=settings.app.collect,
         date=args.date,
         run_id=args.run_id,
