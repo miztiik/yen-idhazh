@@ -1,6 +1,6 @@
 # The Ledger Door: Parquet and JSON Lines Under state/raw and state/compact
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-17
 
 How a contract payload reaches disk under `state/raw/` and `state/compact/`, how it comes back, and how the parquet engine is swapped. The door is `backend/idhazh/ledger/persist.py`; everything a producer needs is two calls, `ledger.persist` and `ledger.load`. The registry and the lifecycle statuses are [ledger-registry.md](ledger-registry.md), what each ledger answers is [state-ledgers.md](state-ledgers.md), and the shape of a contract is [schemas.md](schemas.md).
 
@@ -115,8 +115,8 @@ proof limits are described in [feed-partitioning.md](../sources/feed-partitionin
 
 ## Planner files without generic identities
 
-Only the four current planner siblings use the TypeScript-owned
-`PlannerFileEnvelope` and `PlannerStoredRow`. Format-specific typed readers
+The registered planner ledgers use the TypeScript-owned `PlannerFileEnvelope`
+and `PlannerStoredRow`. Format-specific typed readers
 share the private I/O decoder. Python's generic readers retain their original
 envelope and row types and refuse planner rows; the published-file check and
 gardener dispatch planner files to the TypeScript reader and writer by
@@ -147,6 +147,11 @@ for every other family. A caller that requires an original file envelope
 must verify its type rather than assume a planner file has generic identity.
 See [the field reference](../../reference/feed-planner-ledgers.md) for the
 planner rows, artifact and explicit completion rules.
+
+The selected text artifact is not a ledger. The native `digest/run-plan`
+ledger stores its verified binding and ordered item projection, not the
+selected text. The old `counterfactual-scores` ledger remains registered for
+historical and compact reads; the current planner writes no new rows to it.
 
 ## The two identifiers
 

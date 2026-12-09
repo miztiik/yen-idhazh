@@ -431,10 +431,8 @@ class ItemOutcome(StrEnum):
 class TimeSource(StrEnum):
     """Which clock the time on an item came from.
 
-    `rank.appeared_at` prefers the feed's own date and falls back to when we
-    first saw the address. Both answers used to land in one field, so nothing
-    downstream could tell them apart - and the fallback is the one a reader
-    would want flagged, because it is our clock and not the publisher's.
+    A usable feed date is the publisher's clock. First sight is ours. Keep the
+    label with the value so a reader never mistakes one for the other.
     """
 
     #: The feed's own publish date.

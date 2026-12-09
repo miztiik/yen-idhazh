@@ -1,8 +1,7 @@
 """Where a story goes in the day, once the score has said how good it is.
 
-`rank.py` scores one story against the others on its own desk. This decides what
-the whole day looks like given every story's score: one order over every item the
-day carries, and a frame over the head of it that a person sets in `config/`.
+This decides what a legacy day's placement looks like given its recorded
+scores: one order over every item, with a frame over the head set in `config/`.
 
 The frame exists because nobody reads this digest before it publishes and it
 publishes five times a day. A standing editorial decision can therefore only
@@ -12,10 +11,7 @@ the head one feed may repeat.
 
 **A cap displaces; it never shortens.** A story a cap holds out of the head
 keeps its place in the day, lower down - the slot it gives up goes to the best
-story that fits. `rank._take` follows the same rule for the day ceiling and this
-is that rule applied to an order rather than to a selection. The day a reader
-gets is never one story shorter for the frame, because a reader cannot see what
-was left out.
+story that fits. The frame changes the order, not the stories a reader gets.
 
 The same rule governs the desk floor and the desk ceiling below. They change
 which desk a story is filed under and nothing else: no story is admitted, none
@@ -101,10 +97,9 @@ def stream_order(items: Sequence[DigestItem]) -> list[DigestItem]:
     """Every story the day carries, best first, with no frame over it.
 
     Score, then the story's own time, then its address. Sorts are stable, so
-    these compose least-significant first - the same shape `rank._ordered` uses,
-    for the same reason: on a day where the scores sit close together an
-    alphabetical tie-break would quietly hand the head to whichever host sorts
-    first.
+    these compose least-significant first. On a day where the scores sit close
+    together, using only an alphabetical tie-break would hand the head to
+    whichever address sorts first.
 
     A story with no score sorts last rather than at zero. `rank_score` is null on
     every day published before the field landed, and reading that as a score of
@@ -162,8 +157,7 @@ def _allowance(bounds: Mapping[str, DeskBounds], desk: str, *, day: int) -> int:
     Never below the desk's own floor. A ceiling that cut a desk under the floor
     would be two rules contradicting each other on any small day - five desks at
     a floor of six need thirty stories, and a quarter of a twenty-story day is
-    five - and the arithmetic that resolves it is the one
-    `rank.day_source_ceiling` already uses for the per-feed case. It also means
+    five. Choosing the larger allowance resolves that conflict and means
     the ceiling switches itself off on a day too thin to backfill, at the exact
     point where it would have cut a desk below the breadth the floor guarantees,
     rather than at a day size somebody guessed. Ruled by Editor, 2026-09-13.

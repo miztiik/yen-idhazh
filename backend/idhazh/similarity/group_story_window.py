@@ -410,8 +410,7 @@ class _DayScoring:
         """Whether this pair is close enough in time to be one story.
 
         Only ever asked of a pair that crosses a day boundary. A story nothing
-        dated cannot be placed in time, so it is refused rather than guessed -
-        the same answer `rank.too_old` gives, for the same reason.
+        dated cannot be placed in time, so the pair is refused rather than guessed.
         """
         at, other = self.appeared.get(left), self.appeared.get(right)
         if at is None or other is None:

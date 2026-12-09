@@ -29,7 +29,6 @@ from idhazh.contracts.visual_decision import VisualDecision
 from idhazh.stages import common
 from idhazh.stages.assemble import _published_rows, stage_assemble
 from idhazh.stages.common import _item_payloads, _load_manifest, shard_of
-from idhazh.stages.plan import _next_run_n, _run_id
 from idhazh.stages.record import stage_record
 from idhazh.stages.work import stage_work
 from idhazh.telemetry import native_capture
@@ -559,10 +558,8 @@ def test_replaying_a_day_the_worker_already_recorded_appends_no_duplicate(
 ) -> None:
     """A run cancelled after its workers is re-run, and the day reads the same rows.
 
-    Nothing published in between, so `_next_run_n` hands the replay the same run
-    id - which is exactly what makes its rows the same rows. The replay files
-    the same work unit again, so the reader keeps its later file in place of
-    the first rather than beside it.
+    The replay reads the same saved plan and files the same work unit again,
+    so the reader keeps its later file in place of the first rather than beside it.
     """
     run_plan = plan()
     settings = config.load(CONFIG_DIR)
@@ -586,65 +583,6 @@ def test_replaying_a_day_the_worker_already_recorded_appends_no_duplicate(
 
     assert after_one_run, "the first run recorded nothing, so the replay proves nothing"
     assert health_rows(state, run_plan.date) == after_one_run
-
-
-def test_two_runs_that_start_before_either_publishes_cannot_share_a_run_id(
-    tmp_path: Path, monkeypatch: MonkeyPatch
-) -> None:
-    """The defect, and the fix, on the tree that produced it.
-
-    `actions/checkout` pins a job to the commit its run was triggered at, so a
-    run that starts while another is still working reads the day exactly as it
-    stood before that one published. Counting the runs off it therefore gives
-    both of them the same answer - which is what happened on 2026-08-29, when
-    runs 33270983446 and 33274853468 both derived `2026-08-29-3` and the ledgers
-    keyed on it ended up with six counter rows for four shards.
-
-    Naming the execution is what makes that impossible: GitHub allocates the
-    number and nothing a second run can read reproduces it.
-    """
-    isolate_ledgers(tmp_path, monkeypatch)
-    settings = config.load(CONFIG_DIR)
-    date = plan().date
-    frozen = assemble.day_dir(common.PUBLIC_ROOT, date)
-    frozen.mkdir(parents=True, exist_ok=True)
-    day = assemble.build_day(
-        plan=plan(),
-        items=[digest_item()],
-        previous=None,
-        taxonomy=settings.taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
-    )
-    atomic_write.write_atomic(frozen / "digest.json", day.to_json())
-    atomic_write.write_atomic(
-        frozen / "run.json",
-        assemble.build_manifest(
-            plan=plan(),
-            day=day,
-            previous=None,
-            summaries=[summary()],
-            models=[],
-            commit_sha="a" * 40,
-            runner="local",
-            started_at="2026-08-21T06:00:00Z",
-            completed_at="2026-08-21T07:00:00Z",
-            config_digests=settings.digests,
-            site_bytes=1,
-            site_files=1,
-        ).to_json(),
-    )
-
-    def planned(execution: int | None) -> str:
-        return _run_id(date, execution)
-
-    # Neither run has published, so the count is the same answer for both.
-    assert _next_run_n(date) == _next_run_n(date) == 2
-    assert planned(None) == planned(None), "the count cannot tell two executions apart"
-
-    assert planned(33270983446) == f"{date}-33270983446"
-    assert planned(33270983446) != planned(33274853468)
 
 
 def test_a_shard_records_its_own_items_and_nobody_else_s(

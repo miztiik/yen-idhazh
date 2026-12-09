@@ -1,6 +1,6 @@
 # Source Discovery
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-17
 How a feed enters the catalog and how its identity survives a change in source or article labels.
 
 ## Live acquisition
@@ -103,56 +103,16 @@ to catch what has not happened yet is a marker nobody can defend.
 
 ## Ranking is arithmetic, not judgement
 
-The day is decided before any model loads, by a score with four terms and one tie-break:
+Current runs use [TypeScript screening and ranking](feed-curation.md#fixed-score-preparation).
+The digest keeps the verified selection order instead of ranking the articles
+again.
 
-```
-(tier weight * feed weight * reliability)
- + carriage_step        if more than one feed carried this address
- + watchlist_bonus
- + max(LensDef.weight over the story's lenses)
- + recency_weight * 0.5 ^ (hours old / recency_half_life_hours)
-```
-
-The authority of the source - its tier, scaled by that feed's own hand-set weight and again by the reliability its recent record earned - plus a step if more than one of our feeds carried the same address, plus a bonus for naming a watchlist entity, plus the heaviest theme it matched, plus a bonus for being recent. A story the best-trusted source carried is the day's story.
-
-**Carriage is a step and never a multiplier.** `collect.carriage_step` fires once, at two carriers, and never grows, because three carriers is not three times the story. A multiplier on that first line does two wrong things at once: it compounds without bound, so a story on six feeds takes the day, and it pays in proportion to what the story already had - the same signal buying more on an institution than on a community feed, so the more a story needed the help the less it got.
-
-`backend/tests/test_rank.py` asserts each term moves the order on its own, and that a field the score does not read moves nothing.
-
-### The terms, in the order an editor set them
-
-A score that only admitted stories needed its terms to point the right way. The same number also decides the order a reader meets ([../../concepts/placement.md](../../concepts/placement.md)), so the terms are ranked, and the ranking is the editor's. Each row's bound is the most that term can move one story, which is the only comparison available between a multiplier and an addition. `backend/tests/test_rank.py::test_the_terms_rank_in_the_order_the_editor_set` reads all four off `config/`, so a weight edit moves the bound rather than leaving this table stale.
-
-| # | Term | The most it may move a story | Today |
-| ---: | --- | --- | ---: |
-| 1 | authority, times the feed's own weight | the tier span, `institution` minus `community` | 0.7 |
-| 2 | decayed recency | `recency_weight` | 0.6 |
-| 3 | the feed's reliability | `(1 - reliability_floor)` times the best tier | 0.5 |
-| 4 | a watchlist subject | `watchlist_bonus` | 0.5 |
-
-Two terms are not in that ranking and each has a different reason. **Carriage** is a tie-break rather than a ranked term: it is bounded from both sides rather than ranked against the four, and `backend/tests/test_rank.py::test_the_carriage_step_cannot_outrank_one_tier_step` reads both walls off `config/`. It may not reach the smallest gap between two tier weights - 0.3 today - or it would promote a community story past a trade-press one, and it may not fall to `ui.lead_shared_subject_weight` - 0.2 today - or a subject that recurs across a week would outrank a story two independent feeds carried today. It sits at **0.25**, the middle of what those two rules leave, and the middle is the point: both bounds are themselves estimates a person can edit, so a step pressed against either inverts a written rule the day somebody nudges the other. **The lens** is ranked by nothing here because the weight that pays it is per lens in `config/taxonomy.json`; the heaviest today is 0.3, which sits between rows 3 and 4.
-
-**The four rows above are not the four lines of the formula**, and the difference is deliberate. The ranking splits the formula's first line in two - the authority a tier sets, and the reliability a feed's own record earns - because a person sets those from different config keys and tunes them apart. It then leaves out the two the paragraph above names.
-
-**Row 1 is the term that decides the head.** Flatten every tier to 1.0 and almost every head slot changes hands. Institution feeds supply a small share of the stream and hold several times that share of the head; community feeds have never held any of it, and **a weight that has never put a story in the head is not yet distinguishable from zero there** - which is the reading that would overturn the community tier's 0.3.
-
-**Every number above is an estimate and each says what would overturn it** (Guardrail #10). All four carry their current reading in the field description on `CollectConfig`, which is where a config key's comment lives in this project - `config/idhazh.json` is JSON and holds no comments.
-
-**A term may reorder; it may never admit.** No weight, at any value, can pull a story past a gate it failed: `too_old` runs before anything is scored, and `max_per_source` and the day ceiling are counts rather than thresholds on the score. `backend/tests/test_rank.py::test_no_weight_can_admit_a_story_the_age_gate_refused` is that promise, driven with every bonus at once against a stale story.
-
-Three details in that carry weight:
-
-- **Authority is the best tier that carried the story, not the average.** One institution saying it makes it true however many aggregators repeated it, and averaging would let volume dilute provenance.
-- **Recency is a bonus, not a filter.** It decays by half every `recency_half_life_hours` and never removes anything from the pool. Why that is a decay rather than a cutoff is [freshness.md](freshness.md).
-- **Ties break on the canonical address.** Without a deterministic tie-break, two runs over identical feeds can publish different orders, and a re-run over the same feeds has to produce the same plan.
-
-The consequence worth stating plainly: the planning step loads no weights, finishes in seconds, and produces the identical list on every re-run. That is what makes the expensive work shardable afterwards and a re-run cheap.
-
-**Three of those terms and the score itself reach the reader.** `carried_by`, `watchlist_hit`, `on_front_page` and `rank_score` are published unchanged - this stage computes nothing extra for them - and what each one means on the item, and what an absent one means, is [../publishing/what-a-published-item-says-about-itself.md](../publishing/what-a-published-item-says-about-itself.md#an-item-says-why-it-is-here-and-whose-clock-its-time-is). `on_front_page` is a published fact and not a term, so a reader can still be told another desk led with a story that our own arithmetic placed on its own merits.
-
-**The plan records every term, not just the total.** `PlannedItem` carries `authority_score`, `tier_score`, `feed_weight`, `feed_reliability`, `carriage_step`, `watchlist_bonus`, `lens_bonus` and `recency_bonus` beside `rank_score`, so an operator asking why a story ran gets the part of the score that carried it rather than only that it scored 1.84. `rank.score_terms` returns all eight from the one pass of arithmetic `score` already ran, so a term cannot disagree with the total it is part of, and the three authority factors all come from the single carrier that won the maximum rather than from different feeds. What each field holds, and what a null one means on a plan an earlier run wrote, is on [`backend/idhazh/contracts/run_plan.py`](../../../backend/idhazh/contracts/run_plan.py).
-
-**The run manifest records which shape produced the order.** `rank.RANK_VERSION` is bumped whenever the scoring shape changes and lands in `RunRecord.rank_version`. A bump nothing records is a bump nobody can read, so the field and the constant have to ship together. It is null on a manifest written before the field existed, which reads as unknown.
+Legacy `PlannedItem` scores combined the best carrier's authority, a flat
+carriage step, watchlist and lens bonuses, and decayed recency. Each term is
+read as recorded; null means the old producer did not record it.
+`RunRecord.rank_version` identifies the run's scoring version. The
+[published item reference](../publishing/what-a-published-item-says-about-itself.md)
+explains what those facts mean for a reader.
 
 ### A second order over the same day: the leading stories
 
@@ -165,9 +125,8 @@ the block *is* for a reader is
 [../../concepts/digest.md](../../concepts/digest.md#the-days-leading-stories).
 
 It is chosen across the whole day rather than off the head of the published
-order, because that head is not a ranking: the plan extends one list per desk, so
-the first stories on the page are the top of whichever desk sorted first in run
-1. That is an accident of assembly, not a judgement about the news.
+order. The stream preserves each run's block; its first stories are not a
+fresh ranking of the whole edition.
 
 The arithmetic is one line:
 
@@ -292,16 +251,11 @@ Rejected alternatives:
 
 #### Why a shared subject is worth less than a second carrier
 
-**A signal is priced by how often it fires: the commoner one has to be worth
-less.** A shared subject at the cluster floor fires several times as often as a
-second feed carrying one address, so `ui.lead_shared_subject_weight` sits under
-`collect.carriage_step`. The rule, not the arithmetic, is what is load-bearing -
-a subject that recurs across a week may not outrank a story two independent feeds
-carried today.
-
-`backend/tests/test_rank.py::test_the_carriage_step_cannot_outrank_one_tier_step`
-holds it, reading both numbers off the config rather than spelling them, so an
-edit to the step moves the bound with it.
+For legacy items the lead selector reads the already recorded carriage
+advantage in `rank_score`. A shared-subject bonus can reorder close scores,
+but does not erase a larger recorded difference. The
+[leading stories tests](../../../backend/tests/test_leading_stories.py)
+exercise that case using saved-score inputs, not the retired ranker.
 
 **The firing rate prices a signal; it does not by itself set the weight.** What a
 weight buys has to be read against the gaps in a real day's scores, because the
@@ -427,7 +381,7 @@ The lifecycle rules exist because the alternative was discovered the expensive w
 | Taking the leading block from the first N of the published order | It ships the accident instead of the edit. That head is the top of whichever desk sorted first in run 1, which is a property of how the plan is assembled and not a judgement about the news. |
 | A heat score for the leading block, computed in the browser | Read-time re-ranking makes a shared link show the recipient a different page from the one the sender saw, and the number behind it would be one nobody measured (Guardrail #10). Carmack, 2026-08-31. |
 | `Front page at <source>.` as a lead's sentence | False. `on_front_page` says a salience feed voted, and more than one aggregator can be a salience feed - so naming the front page is wrong whenever the other one voted. |
-| `Three sources covered this.` as a lead's sentence | `rank.merge` groups by canonical URL, so `carried_by` counts syndication of one address. Two outlets writing their own pieces produce two addresses and both read 1. The shipped sentence says how the report reached us, which is what the number means. |
+| `Three sources covered this.` as a lead's sentence | Historical `carried_by` counts syndication of one address, not independent reporting on one story. The shipped sentence says how the report reached us. |
 | An `events`-based consequence proxy in the lead score | `events` names the kind of event and never its size - a seed round and a multi-billion acquisition both read `funding`. It would make every acquisition outrank every research paper, which is a rule about grammar rather than about importance. |
 | Asking the summarizer for the lens, event and entity tags | A tag decides what a reader is shown under a filter, so a page that picks its own tags writes its own index entry - fetched text steering a control (Guardrail #11). It also adds decode tokens to the one stage that already dominates the run. A deterministic matcher costs no model time and returns the same answer on every re-run, which is the property the rest of this page's arithmetic already has. Andre, consulted 2026-08-26. |
 | A per-feed weight only, with no tier | The tier is the reusable half: it is a fact about a kind of source, and a new feed inherits it without anyone inventing a number. |

@@ -1,6 +1,6 @@
 # Feed planner ledgers
 
-**Last Updated**: 2026-11-25
+**Last Updated**: 2026-12-17
 
 Which data does each feed planner ledger retain?
 
@@ -12,8 +12,10 @@ Which data does each feed planner ledger retain?
 - `feed-health-state`
 - `plan-runs`
 
-Selected text is written to a separate workflow artifact for the summarizer.
-It is not stored in committed selected rows.
+Selected text is written to a separate workflow artifact, not to the
+committed `selected-articles` ledger. The [Content refresh plan and workers](github-actions.md#content-refresh)
+use the exact producing attempt's selected member. The companion parsed
+export is diagnostic, not a substitute for the selection.
 
 The [article identity contract](../architecture/contracts/identity.md#typescript-resource-addresses)
 maps public API `article_id` to native `url_key`. Discovery, selected and

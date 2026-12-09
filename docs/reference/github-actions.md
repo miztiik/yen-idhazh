@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-17
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -82,8 +82,8 @@ been cancelled, the job uploads `selected-articles.json` and
 `parsed-articles.jsonl` together as `planner-article-text-<run-id>-<attempt>` for
 14 days, even if metadata delivery failed. An empty parsed export is a valid
 zero-byte file. Anyone with access to the run's artifacts can read the files.
-Neither file is committed or logged. The selected-input workflow revision
-makes `plan` and `work` consume the existing archive by its exact upload ID.
+Neither file is committed or logged. `plan` and `work` consume the archive by
+its exact upload ID.
 The Python plan records the selected member checksum,
 producer attempt and revision; it preserves the planner's winner order and
 applies the existing native shard width. Before model startup each worker
@@ -94,14 +94,11 @@ export does not feed workers, and assembly and recovery do not read the archive.
 A manual date must name the producer's UTC day; use retained recovery for an
 older edition.
 
-The workflow revision switches new runs on `main` immediately, even if the
-UTC day already has Python plans or published items. In-flight runs keep
-their original plan job. Roll back by changing the workflow for new runs,
-not by changing the date; both native plan variants remain readable. On the
-next successful manual or scheduled publish using the TypeScript selection,
-match the producing attempt, revision and member checksum to the plan,
-confirm the verified worker Articles, and check the landed publication receipt
-before removing legacy acquisition.
+New runs use TypeScript selection even if the UTC edition already has
+Python-selected items. In-flight runs and retained replay keep their original
+plans; both formats remain readable. Changing the date is not a switch.
+Legacy acquisition has been removed: rolling back to it would require the
+compatible former workflow, code and catalog together, not a planner flag.
 
 The independent `run-model-canaries` job checks whether today's raw
 `state/raw/model-guardrails/canary-runs/` folder already holds a complete run

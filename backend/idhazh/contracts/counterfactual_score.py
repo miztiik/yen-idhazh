@@ -1,41 +1,9 @@
-"""What a run's ranker would have done if one lens had been weighted differently.
+"""Validate saved comparisons from the retired Python lens-ranking producer.
 
-The counterfactual-scores ledger, filed through the ledger door under
-`state/raw/counterfactual-scores/`. One row per candidate a run
-scored, written by the plan stage after the day's items are settled. The row
-records two numbers for one story: the score it got at the lens weights in
-`config/taxonomy.json`, and the score it would have got at a candidate weight.
-It changes nothing. The run takes what the committed weights told it to take,
-and this ledger is the note it leaves behind about the question it did not act on.
-
-**The refused candidates are the reason the file exists.** A story a run
-published leaves a payload, a summary and a published row, so its score can be
-looked up afterwards for as long as the day is kept. A story the run scored and
-did not take leaves nothing at all - the candidate list is rebuilt from the
-feeds on every run, and yesterday's feeds no longer carry yesterday's stories.
-So the question "would a heavier lens weight have bought a different day" can
-only ever be answered from data written at the time the day was planned. After
-the fact there is nothing left to compute it from, and a counterfactual built
-from the published half alone can only ever delete an item from a day, never
-displace one into it - which is the half of a weight change that matters.
-
-**Both scores come from one call each over the same candidates.** `rank.score`
-is called twice with two lens weights rather than once with arithmetic applied
-after, so there is one scoring path and the two answers cannot drift apart. The
-lens term is added flatly today and a subtraction would agree with the second
-call exactly - but that is a fact about this month's arithmetic, not a promise,
-and a subtraction would keep returning a number after it stopped being true.
-
-**The pool is bounded, and the bound is in config rather than here.** Every
-candidate a run scores would be several thousand rows a day, and this collection
-is appended to forever, so it is capped at the items the run took plus the
-highest-scoring refused candidates on each desk
-(`collect.lens_weights.counterfactual_refused_per_desk`). A refused candidate
-far down its desk would not have crossed the cut under any weight this probe
-asks about, so its row is bytes with no question in them. What is kept is
-bounded per run rather than per day or per archive, so the cost of a run does
-not rise as the archive grows (CLAUDE.md Guardrail #12), and a trailing window
-is all any reader opens.
+The old plan recorded scores at two lens weights for selected candidates and a
+bounded set of high-scoring refusals. Those refusals cannot be reconstructed
+from a published day. Current selection writes no new comparison rows, but
+stored and compacted rows still carry the original scores and multiplier.
 """
 
 from __future__ import annotations
@@ -52,7 +20,7 @@ from idhazh.contracts.base import (
 )
 
 #: What two scores rounded to six decimal places may disagree by before the
-#: disagreement is arithmetic rather than rounding. `rank.score` rounds its
+#: disagreement is arithmetic rather than rounding. The legacy ranker rounded its
 #: total, so each of the two scores carries up to 5e-7 of rounding and the
 #: difference of the lens terms carries another - 1.5e-6 in the worst case, and
 #: this is that with room to spare. Any wider and the check stops catching a row
@@ -121,13 +89,13 @@ class CounterfactualScoreRow(Contract):
     )
     score_committed: float = Field(
         description=(
-            "What `rank.score` returned at the committed weights. This is the score "
+            "What the legacy ranker returned at the committed weights. This is the score "
             "that decided the day."
         )
     )
     score_counterfactual: float = Field(
         description=(
-            "What `rank.score` returned at the candidate weight, over the same "
+            "What the legacy ranker returned at the candidate weight, over the same "
             "candidates in the same call shape. It decided nothing."
         )
     )

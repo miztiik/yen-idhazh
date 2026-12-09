@@ -1,32 +1,23 @@
 # Placement
 
-**Last Updated**: 2026-10-27
+**Last Updated**: 2026-12-17
 
-How admitted stories are ordered and filed in a published day. [Discovery](../architecture/sources/discovery.md#ranking-is-arithmetic-not-judgement) owns the selection score; [placement.py](../../backend/idhazh/placement.py) applies the page's ordering and desk rules.
+How admitted stories are ordered and filed in a published day.
 
 ## Why this story is above that one
 
-Selection scores use feed trust and reliability, repeated carriage of the same link, watchlist matches, subject weights and freshness. Ranking runs before the article is fetched, so these are selection signals rather than a model's judgment of the article.
-
-Repeated carriage earns one fixed addition, not a multiplier. Several feeds carrying one link do not establish independent reporting. A story uses its highest matching lens weight, not the sum. A lens is a weighted subject; a desk is the section in which the reader finds the story.
-
-Admission and order are separate. Only `collect.max_age_hours` in the table below refuses an old candidate. Placement does not remove an admitted story because it aged.
+The [TypeScript planner](../architecture/sources/feed-curation.md#fixed-score-preparation)
+owns current selection. Placement does not admit or remove articles. It keeps
+the verified order for current items and applies the
+[legacy placement rules](../../backend/idhazh/placement.py) to old run blocks
+using their recorded scores.
 
 ### The numeric controls and where they live
 
-The table names the live controls. Their values stay in configuration and are
-not copied here.
+These are lead-order controls, not admission rules.
 
 | What it measures | Where the number lives |
 | --- | --- |
-| Trust assigned to each source tier | `taxonomy.source_tiers[].weight` |
-| What one more feed carrying the same link is worth | `collect.carriage_step` |
-| Naming a company or person we follow | `collect.watchlist_bonus` |
-| How far freshness may move a score | `collect.recency_weight` |
-| The hours in which that freshness halves | `collect.recency_half_life_hours` |
-| The age past which a story may not be added at all | `collect.max_age_hours` |
-| The lowest a feed's record may drag it | `collect.reliability_floor` |
-| The days of record that reliability reads | `collect.reliability_window_days` |
 | A subject several sources named, in the leading block | `ui.lead_shared_subject_weight` |
 | Sources that have to name it before it counts | `ui.lead_cluster_floor` |
 | How much of a lead's score the selection number is | `ui.lead_rank_weight` |
@@ -35,23 +26,11 @@ not copied here.
 | Hours past that at which it reaches the share below | `placement.freshness_scale_hours` |
 | Score share retained at that age | `placement.freshness_decay_at_scale` |
 
-Per-feed weights live in `config/sources.json`; per-lens weights live in `config/taxonomy.json`. The scoring code reads their current values when it ranks a story. Reliability comes from recent feed outcomes, stays between its configured floor and 1.0, and treats a feed with no recent record as fully reliable.
-
-## A worked example
-
-This example uses the fixed clock 2026-09-13 at 12:00 UTC.
-
-| Story | How its number is built | Score |
-| --- | --- | ---: |
-| A trade-press scoop on a watchlist company | trust 0.6, one feed, plus 0.8 of bonuses, plus 0.58 for being one hour old | 1.977334 |
-| A ministry statement a wire service also carried | trust 1.0, plus 0.25 because a second feed carried it, plus 0.48 for being six hours old | 1.72622 |
-| A community post on a feed we turned down | trust 0.3, cut to 0.12 by the feed's own weight and its record, plus 0.28 for being twenty hours old | 0.397762 |
-
-The first story's subject and freshness bonuses outweigh the second story's stronger source. This example explains the arithmetic; it does not establish that the first story is editorially better.
-
 ## One order inside what a run added
 
-Sort each run's new stories by `rank_score` descending, then story time, then address. A missing score sorts last rather than becoming zero. Use stable ordering and deterministic tie-breaks.
+For a legacy run, sort its stories by recorded `rank_score` descending, then
+story time, then address. A missing score sorts last rather than becoming zero.
+For a current run, keep the order delivered by the verified selection.
 
 Keep run blocks in publication order. `introduced_by_run` must never decrease down the day's items. Sorting the whole day would move stories a reader had already read, so sorting and head constraints apply within each run's block.
 
@@ -81,8 +60,7 @@ zero; it has no finite cutoff. A missing date or a future date receives 1.0.
 Setting `freshness_decay_at_scale` to 1.0 disables the curve exactly.
 
 Age multiplies the weighted leading score; it is not an added bonus. It changes
-neither grouping nor the fixed story stream. The separate plan-time recency
-bonus decides which candidates earn a slot before extraction.
+neither grouping nor the fixed story stream.
 [test_freshness_curve.py](../../backend/tests/placement/test_freshness_curve.py)
 checks the shoulder, the derived width and the disabled case;
 [test_leading_stories.py](../../backend/tests/test_leading_stories.py) checks
@@ -90,7 +68,7 @@ that later assembly can change the leads without changing the stored rank scores
 
 ## The frame, and the three things it may never do
 
-The frame spreads the first stories across desks and feeds.
+On legacy runs the frame spreads the first stories across desks and feeds.
 
 | Knob | Value | Meaning |
 | --- | ---: | --- |

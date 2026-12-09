@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-17
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -30,10 +30,20 @@ The planner TypeScript contracts are the named exception in `CLAUDE.md`
 Guardrail #3. Zod schemas under `packages/common-contracts/src/schemas/` own
 planner configuration, events, requests, private receipts, stage payloads and
 the five planner ledgers. They produce JSON Schema, versions and changelogs on
-demand. Python does not read planner rows or stage payloads, and has no planner
-model or comparison copy. The Python gardener keeps its scheduler and delegates
-planner file validation and compaction to the TypeScript writer; generic
-compact-index and non-planner ledger contracts retain their Pydantic owners.
+demand. Python neither reads planner ledgers nor declares their types. The
+gardener delegates planner file validation and compaction to TypeScript;
+generic compact-index and non-planner ledger contracts retain their Pydantic
+owners.
+
+For Content refresh, the TypeScript codec validates the exact selected member
+and exports the ordered native work input. Python validates and persists the
+projection as `RunPlan`, including `SelectedInputBinding`: the producing
+attempt, Git revision, checksums and ranking version. Workers bind the same
+selection to the saved plan before model startup. The TypeScript ledger
+retains signed scores; the codec adds the verified artifact offset for the
+native nonnegative score without changing selected order. Saved Python plans
+retain their own order and source facts; no reader reranks them or converts
+them to the current format.
 
 [`digest-content-labels.schema.ts`](../../../packages/common-contracts/src/schemas/digest-content-labels.schema.ts)
 owns the new digest content-label shapes. Import it directly from
@@ -45,8 +55,9 @@ count. It can be empty, and null memberships do not count. This is a served
 projection, not a second set of counts stored in the native day.
 The [taxonomy](../../concepts/taxonomy.md#every-id-is-an-open-slug-and-the-vocabulary-is-this-file)
 owns the vocabulary. The enclosing digest readers and projections own legacy
-normalization and membership reconciliation. No live reader or writer uses
-the new declarations yet.
+normalization and membership reconciliation. The current worker label exchange
+and served digest use these declarations; historical labels remain readable
+under the [classification rules](../../concepts/classification.md).
 
 Transient evaluation API contracts live only in
 the `hhem/contracts/`, `unieval/contracts/`, `serve_http/contracts/` and
@@ -884,11 +895,12 @@ an earlier run's plan look larger than it was.
 
 ## Design rationale
 
-The planner cutover replaces its old formats atomically. Native declaration,
-readback and compaction support are required because Python still packs this
-family. A Python planner-event copy is not required: only TypeScript consumes
-the progress stream. Shared persisted payloads retain their native authority
-and named binding checks. Production Python ranking is unchanged.
+Keep the TypeScript planner and the native work plan independently valid so
+recovery can read a saved plan without the live planner. This is the best
+design we know today, not a permanent limit. Evaluate a proposed improvement
+by what it changes and costs. When it holds up, update behavior, contracts,
+docs and compatibility together. Supported API versions remain binding, and
+platform and trust limits still apply.
 
 **The generated layer went on 2026-09-23, and the hand copy plus two tests replaced it.** Until that date `python -m idhazh.contracts.export` wrote 66 JSON Schemas and 66 TypeScript modules, and CI regenerated both and failed on any diff. What it bought was real - a Python model, a JSON Schema and a TypeScript interface cannot be kept in step by hand, and the failure is always the same one: two of the three agree and the third was edited in a hurry. What it cost was the reviewer's attention: one commit in ten touched those two trees, so about one review in ten opened on 1,573,101 bytes of regenerated diff, and six names in two frontend modules were the whole of what any of it served. Sixty-one of the sixty-six schemas were read by nothing but the gate that checked they had been generated. The replacement is narrower and says the same thing: the copy is small, it is hand-written, and three named tests fail when it falls behind. Authority: Fowler.
 

@@ -1,6 +1,6 @@
 # Feed planning operator APIs
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-12-17
 
 How do local requests fetch, parse, select, partition and persist content?
 These are build-time operator APIs, not a server for the static site.
@@ -472,7 +472,7 @@ flowchart TD
   PARTITION --> READY
   READY --> PERSIST["POST /persist-selected-articles"]
   PERSIST --> METADATA[("Body-free selected ledger")]
-  PERSIST --> TEXT["Separate selected full-text JSON artifact<br/>summarization is a later consumer"]
+  PERSIST --> TEXT["Separate selected full-text JSON artifact<br/>input to the Content refresh plan and workers"]
   READY --> HEALTH["POST /update-feed-health<br/>record actual work and current availability"]
   HEALTH --> HEALTH_LEDGER[("feed-health-state")]
   PERSIST --> FINAL["POST /finalize-feed-collection<br/>settled status, failure cause and timings"]
@@ -515,6 +515,14 @@ feed, publication and settled item-health evidence. The
 [ledger reference](../../reference/feed-planner-ledgers.md) defines each saved
 ledger. A completed `/plan-feed-ingestion` run writes the same ledger and artifact families;
 a partial run records only the work it finished.
+
+[Content refresh](../../reference/github-actions.md#content-refresh) uses
+this same planning route with its run-wide article limit. The TypeScript
+planner chooses the articles once. The plan and work jobs verify the exact
+selected member through the private codec; workers do not call the feed API
+to select or fetch those articles again. This handoff adds no public route.
+The [contract design rationale](../contracts/schemas.md#design-rationale)
+explains what an improvement must preserve.
 
 ## Design rationale
 

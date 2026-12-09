@@ -1,6 +1,6 @@
 # Item Health
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-17
 
 What every planned item did on every run, where that record lives, and which
 failures count against a source. This is item-grain evidence. Feed health is
@@ -766,18 +766,11 @@ a wrong code stays. A reclassification is a new row under a later `run_id`, and
 a reader that wants "the latest verdict per item" has to say so. Nothing in the
 pipeline does that today.
 
-**`item_id` is stable, and since 2026-09-12 it carries no caveat.** `rank.item_id`
-derives it from the address - `<vertical>-<sixteen Crockford base32 symbols>` off
-the `url_key` - so a later run of the same day recognises the work an earlier one
-did. It was a rank position once, which renumbered every story on run 2 and
-published anything that moved a place twice. It was ten decimal digits until
-2026-09-12, and 33 bits collided often enough that a collision had to be
-resolved: the loser stepped forward past whatever else the run had already
-planned, so a colliding id depended on the day's pool rather than on the address
-alone. Eighty bits do not collide, so nothing steps. **Rows written before
-2026-09-12 keep the decimal id and were not rewritten**, so an id does not join
-across that date. `url_key` is one shape for every row ever written. Join on
-`url_key`.
+**`item_id` stays as recorded.** Current IDs come from the
+[TypeScript URL-key codec](../contracts/identity.md#typescript-resource-addresses).
+Older rows keep their original vertical-prefixed IDs. Join archived evidence
+by the recorded `url_key` rather than assuming the item ID is the same across
+ID formats.
 
 **The failed share is not the source failure rate.** 324 of the 1200 committed
 rows are `failed`, but twelve of the nineteen codes those rows carry never count

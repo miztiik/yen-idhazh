@@ -1,6 +1,6 @@
 # Retained article verification
 
-**Last Updated**: 2026-11-25
+**Last Updated**: 2026-12-17
 
 Which inputs and native artifacts establish a fixed-input production-call
 observation without publishing or fetching an article again.
@@ -52,7 +52,11 @@ Only the selected eligible `Article` bytes and their original native plan are
 copied into the replay input tree. Old summaries, decisions, captures and
 worker provenance are not imported as new results. There is no source-page
 fetch, re-extraction, history scan, saved case manifest or replay result format.
-Expired or incomplete retained inputs are errors, not an invitation to refetch.
+Both legacy and selected-input native plans remain readable. A current plan's
+selection binding records what the original worker verified; replay requires
+that saved plan and its Articles, not the planner's text archive or another
+selection. Expired or incomplete retained inputs are errors, not an invitation
+to refetch.
 
 The source plan retains the source execution, attempt and producer commit.
 Preparation logs the validated platform source metadata. Fresh calls separately
