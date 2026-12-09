@@ -1,4 +1,4 @@
-/** Lock a readout strip's high-water block size per container width to prevent vertical layout shift. */
+/** SteadySlot height-lock helper: preserve a readout strip's high-water block size per container width. */
 
 export interface ReadoutHeightLock {
 	readonly width: number;

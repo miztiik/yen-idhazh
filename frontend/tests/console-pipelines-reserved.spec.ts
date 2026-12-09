@@ -117,7 +117,8 @@ async function holdMonths(page: Page) {
  */
 const FETCHED_PANELS = ['What is failing, by stage', "Where an item's time went",
 	'Time per item by stage', 'What one summary cost',
-	'Model processing time by run', 'Article timings by recorded shard',
+	'Model processing time by run', 'Parked queue wait by run',
+	'Article timings by recorded shard',
 	'Longest article work in the latest recorded run', 'Article age at processing start'];
 
 /** The one the waiting and retry rows drive. Either would do; one is named so
@@ -269,15 +270,19 @@ test('THE ORACLE: the reserved chart box is the box the chart takes', async ({ p
 	await settled(page);
 	await page.screenshot();
 
-	// The reserved box is gone and the chart is in its place. What has to hold is
-	// the room: the chart starts where the box started, at the same width, inside
-	// the same panel.
+	// The reserved box is gone and the chart (preceded by its HeadlineMetric when present)
+	// occupies the exact same horizontal column and starting slot inside the panel.
 	await expect(reserved).toHaveCount(0);
 	const settledPanel = ((await panel.boundingBox()) as { y: number }).y;
+	const headline = panel.locator('[data-headline-metric]').first();
+	const firstBlock = (await headline.count()) > 0
+		? await headline.boundingBox()
+		: await panel.locator('svg[data-chart-type="dateSeries"]').first().boundingBox();
 	const replaced = await panel.locator('svg[data-chart-type="dateSeries"]').first().boundingBox();
 	expect(waiting, 'nothing was reserved').not.toBeNull();
-	expect(replaced, 'nothing replaced the reserved box').not.toBeNull();
-	expect(Math.round((replaced as { y: number }).y - settledPanel)).toBe(
+	expect(firstBlock, 'nothing replaced the reserved box').not.toBeNull();
+	expect(replaced, 'nothing drew the chart').not.toBeNull();
+	expect(Math.round((firstBlock as { y: number }).y - settledPanel)).toBe(
 		Math.round((waiting as { y: number }).y - waitingPanel)
 	);
 	expect(Math.round((replaced as { x: number }).x)).toBe(Math.round((waiting as { x: number }).x));
@@ -288,7 +293,7 @@ test('THE ORACLE: the reserved chart box is the box the chart takes', async ({ p
 
 const RESERVED = 'failure-mix';
 
-test('a waiting plot draws its axis frame and its ticks, and prints no number', async ({
+test('a waiting plot draws its Horizon Beam frame and ghost silhouette, and prints no number', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
@@ -296,17 +301,18 @@ test('a waiting plot draws its axis frame and its ticks, and prints no number', 
 	await page.goto('/console/');
 	await hydrated(page);
 
+	const box = page.locator(`[data-reserved="${RESERVED}"]`);
 	const frame = page.locator(`[data-reserved-frame="${RESERVED}"]`);
 	await expect(frame).toHaveAttribute('data-reserved-ticks', '6');
-	// Two axes plus six ticks each way.
-	expect(await frame.locator('line').count()).toBe(14);
+	await expect(box.locator('[data-horizon-beam]')).toBeAttached();
+	expect(await box.locator('[data-horizon-ghosts] > span').count()).toBe(10);
 	// A tick LABEL needs a value and there is no value, so an invented one is the
 	// one thing a waiting plot may not print.
 	expect(await frame.locator('text').count(), 'a waiting plot printed a number').toBe(0);
-	await expect(page.locator(`[data-reserved="${RESERVED}"]`)).toHaveAttribute('aria-busy', 'true');
+	await expect(box).toHaveAttribute('aria-busy', 'true');
 });
 
-test('THE ORACLE: every shimmering block is on one timeline', async ({ page }) => {
+test('THE ORACLE: every Horizon Beam sweep is on one timeline', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await holdMonths(page);
 	await page.goto('/console/');
@@ -321,28 +327,31 @@ test('THE ORACLE: every shimmering block is on one timeline', async ({ page }) =
 	);
 	await page.screenshot();
 
-	const blocks = page.locator('[data-shimmer="on"] .loading');
-	await expect(blocks.first()).toHaveCSS('background-image', /linear-gradient/);
-	const positions = await blocks.evaluateAll((nodes) => {
+	const beams = page.locator('[data-shimmer="on"] [data-horizon-beam]');
+	await expect(beams.first()).toHaveCSS('background-image', /linear-gradient/);
+	const phases = await beams.evaluateAll((nodes) => {
 		const first = nodes[0];
 		if (!first?.parentElement) throw new Error('No waiting frame to inspect.');
 		const late = first.cloneNode(true) as Element;
 		first.parentElement.append(late);
-		const positions = [...nodes, late].map((node) => getComputedStyle(node).backgroundPositionX);
+		const values = [...nodes, late].map((node) =>
+			getComputedStyle(node).getPropertyValue('--console-shimmer-position').trim()
+		);
 		late.remove();
-		return positions;
+		return values;
 	});
-	expect(positions.length, 'not enough waiting frames').toBeGreaterThan(5);
+	expect(phases.length, 'not enough waiting frames').toBeGreaterThan(5);
 	expect(
-		new Set(positions).size,
-		`blocks drew their sweep at ${[...new Set(positions)].join(', ')} - out of phase`
+		new Set(phases).size,
+		`beams drew their sweep at ${[...new Set(phases)].join(', ')} - out of phase`
 	).toBe(1);
-	await expect.poll(() => blocks.first().evaluate((node) =>
-		getComputedStyle(node).backgroundPositionX
-	), { message: 'the shared sweep did not move' }).not.toBe(positions[0]);
+	const initialTransform = await beams.first().evaluate((node) => getComputedStyle(node).transform);
+	await expect.poll(() => beams.first().evaluate((node) =>
+		getComputedStyle(node).transform
+	), { message: 'the shared sweep did not move' }).not.toBe(initialTransform);
 });
 
-test('under reduced motion waiting frames keep loading words and axes without a frozen gradient', async ({
+test('under reduced motion waiting frames keep loading words and calm static Horizon Beam with zero animations', async ({
 	page
 }) => {
 	await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -354,10 +363,17 @@ test('under reduced motion waiting frames keep loading words and axes without a 
 	await expect(block).toBeVisible();
 	const look = await block.evaluate((node) => {
 		const style = getComputedStyle(node);
-		return { image: style.backgroundImage, running: node.getAnimations().length };
+		const beam = node.querySelector('[data-horizon-beam]');
+		const beamStyle = beam ? getComputedStyle(beam) : null;
+		return {
+			image: style.backgroundImage,
+			running: node.getAnimations().length + (beam ? beam.getAnimations().length : 0),
+			beamTransform: beamStyle?.transform ?? null
+		};
 	});
 	expect(look.image).toBe('none');
 	expect(look.running).toBe(0);
+	expect(look.beamTransform).toBe('none');
 	await expect(block.locator('[data-reserved-frame]')).toBeVisible();
 	await expect(block).toContainText('Loading chart data...');
 
@@ -376,14 +392,17 @@ test('under reduced motion waiting frames keep loading words and axes without a 
 
 	const nativeLook = await native.evaluate((node) => {
 		const style = getComputedStyle(node);
+		const beam = node.querySelector('[data-horizon-beam]');
+		const beamStyle = beam ? getComputedStyle(beam) : null;
 		return {
 			image: style.backgroundImage,
-			colour: style.backgroundColor,
-			running: node.getAnimations().length
+			running: node.getAnimations().length + (beam ? beam.getAnimations().length : 0),
+			beamTransform: beamStyle?.transform ?? null
 		};
 	});
-	expect(nativeLook.image, 'a gradient survived reduced motion and is frozen mid-sweep').toBe('none');
+	expect(nativeLook.image, 'a background shimmer gradient survived reduced motion').toBe('none');
 	expect(nativeLook.running, 'an animation is still attached under reduced motion').toBe(0);
+	expect(nativeLook.beamTransform, 'the Horizon Beam must sit static under reduced motion').toBe('none');
 	await expect(native.locator('[data-reserved-frame]')).toBeVisible();
 	await expect(native).toContainText('Loading chart data...');
 });

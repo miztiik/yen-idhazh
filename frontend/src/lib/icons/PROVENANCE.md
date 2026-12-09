@@ -1,6 +1,6 @@
 # Icon provenance
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-09
 
 ## Source
 
@@ -48,16 +48,21 @@ The reading page's return control uses `go-top` from Lucide
 The shared footer uses `previous-edition` from `chevron-left`, `archive` from
 `calendar-check` (SHA-256 `397142a6dac44158ef3dee0c575c2a81527c416a1222d87ee2ec870c96a3d110`),
 and `source-code` from `code-xml` in the same version.
-The Operations destination uses `operations` from Lucide `chart-gantt`, unmodified.
+The Pipelines destination uses `workflow` from Lucide `workflow` (ISC / Feather MIT, unmodified from v0.544.0) and the Operations destination uses `activity` from Lucide `activity` (ISC / Feather MIT, unmodified from v0.544.0). Operations sub-tabs use `zap` from Lucide `zap` (Pages & Live, unmodified from v0.544.0), `layers` from Lucide `layers` (Corpus, unmodified from v0.544.0), `council`, and `gardener-compact`.
 The `council` glyph is original project artwork with no upstream source. Its
 three figures identify the Council panel and use the same box and stroke as the
 rest of the set.
+The `gardener-compact` glyph is original project artwork with no upstream
+source. It draws horizontal inward compaction around a centre rule using open
+non-touching chevrons with no filled triangles, inside the same 24-unit box and
+`currentColor` stroke.
 Console controls and disclosure buttons add five Lucide 0.544.0 icons:
 `info` from Lucide `info` (unmodified), `theme-light` from Lucide `sun`
 (unmodified), `panel-left-close` from Lucide `panel-left-close` (unmodified),
 `panel-left-open` from Lucide `panel-left-open` (unmodified), and `pin` from
 Lucide `pin` rotated 45 degrees around `(12, 12)` inside the shared 24-unit
-viewBox.
+viewBox with a lighter outline handle (`stroke-width="1.5"`) and visibly
+heavier needle (`stroke-width="2.8"`) with zero fill.
 
 ## How a new icon is added
 

@@ -623,7 +623,7 @@ class AppearanceConfig(Contract):
                 "retired Hardware-specific pressure palettes and room stops are discarded; "
                 "Hardware token flow, timing colors, and Summaries chart type and paint roles; "
                 "absent group_title and subpanel_title typography roles, rail_collapsed_width_rem, "
-                "and dark elevation defaults inherit declared defaults; "
+                "dark elevation defaults, and headline_delta colors inherit declared defaults; "
                 "absent story comparison color and reader_palette settings use declared defaults; "
                 "style arrays replace whole; numeric console frame "
                 "maxima retain their caps and null selects the full window; "
@@ -633,6 +633,11 @@ class AppearanceConfig(Contract):
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-09",
+            change="Add Console headline delta good/bad colors for HeadlineMetric pills.",
+            why="Older appearance files inherit headline delta defaults without repainting charts.",
+        ),
         ChangelogEntry(
             version="2026-12-08",
             change="Add Console heading roles, collapsible rail width, and panel elevation.",
@@ -647,11 +652,6 @@ class AppearanceConfig(Contract):
             version="2026-12-06",
             change="Add flow, timing and Judgement colors and a Hardware prompt room scale.",
             why="Older files inherit the colors and room stops without changing recorded data.",
-        ),
-        ChangelogEntry(
-            version="2026-12-05",
-            change="Update Console plot colors and add digest multi-outlet lead knobs.",
-            why="Older appearance files inherit new paint roles and multi-outlet defaults.",
         ),
         ChangelogEntry(
             version="2026-09-30",

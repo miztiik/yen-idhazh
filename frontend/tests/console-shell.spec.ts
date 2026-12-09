@@ -3,9 +3,11 @@ import { completenessOf, completenessSentence, untilNextUtcDay } from '../src/li
 import { computeActiveSection } from '../src/lib/console/track-active-section';
 import {
     OPERATIONS_TABS,
+    operationsTabHref,
     operationsTabLabel,
     panelsForOperationsTab,
-    resolveOperationsTab
+    resolveOperationsTab,
+    resolveOperationsTabFromLocation
 } from '../src/lib/console/operations/tabs';
 const DAY_MS = 86400000;
 test.describe('how complete the record is, as arithmetic', () => {
@@ -152,13 +154,24 @@ test.describe('computeActiveSection scroll-spy stays deterministic', () => {
 });
 
 test.describe('Operations horizontal tab mapping', () => {
-    test('defaults missing or unknown ?tab= values to publication', () => {
+    test('resolves full-path segments, legacy ?tab= fallbacks, and clean hrefs', () => {
         expect(resolveOperationsTab(null)).toBe('publication');
         expect(resolveOperationsTab('')).toBe('publication');
         expect(resolveOperationsTab('unknown-tab')).toBe('publication');
         expect(resolveOperationsTab('gardener')).toBe('gardener');
+        expect(resolveOperationsTabFromLocation('corpus', 'gardener')).toBe('corpus');
+        expect(resolveOperationsTabFromLocation(undefined, 'council')).toBe('council');
+        expect(resolveOperationsTabFromLocation('', null)).toBe('publication');
+        expect(operationsTabHref('corpus')).toBe('/console/operations/corpus/');
+        expect(operationsTabHref('gardener', '/yen-idhazh')).toBe('/yen-idhazh/console/operations/gardener/');
         expect(operationsTabLabel('publication')).toBe('Pages & Live');
         expect(operationsTabLabel('gardener')).toBe('Gardener');
+        expect(OPERATIONS_TABS.map((tab) => [tab.id, tab.icon])).toEqual([
+            ['publication', 'zap'],
+            ['corpus', 'layers'],
+            ['council', 'council'],
+            ['gardener', 'gardener-compact']
+        ]);
     });
 
     test('partitions all five configured Operations panels cleanly across the four tabs', () => {

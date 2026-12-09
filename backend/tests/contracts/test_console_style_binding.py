@@ -244,3 +244,19 @@ def test_console_elevation_and_collapsed_rail_tokens_follow_config() -> None:
     assert "--shadow-panel: none;" in flat_operator
     assert "--console-topbar-shadow: none;" in flat_operator
     assert "inset 0 1px 0" not in flat_operator
+
+
+def test_headline_delta_colors_emit_in_operator_scope_only_and_inherit_on_old_configs() -> None:
+    legacy = AppearanceConfig.model_validate({"version": "2026-12-08"}).console_style.colors
+    assert legacy.light.headline_delta_good == "#148329"
+    assert legacy.light.headline_delta_bad == "#c81e1e"
+    assert legacy.dark.headline_delta_good == "#38d954"
+    assert legacy.dark.headline_delta_bad == "#ff5a52"
+    rendered = frontend({})
+    css = str(rendered["css"])
+    reader, operator = css.split("/* The selector includes the outer canvas", 1)
+    assert "--headline-delta-" not in reader
+    assert "--headline-delta-good: #38d954;" in operator
+    assert "--headline-delta-bad: #ff5a52;" in operator
+    assert "--headline-delta-good: #148329;" in operator
+    assert "--headline-delta-bad: #c81e1e;" in operator

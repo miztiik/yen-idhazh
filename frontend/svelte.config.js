@@ -51,15 +51,22 @@ const version = process.env.BUILD_VERSION ? { name: process.env.BUILD_VERSION } 
 
 const staticAdapter = adapter({ fallback: '404.html', strict: false });
 
+const OPERATIONS_TABS = ['publication', 'corpus', 'council', 'gardener'];
+
 /** @type {import('@sveltejs/kit').Adapter} */
 const clientEntryAdapter = {
 	name: 'static-client-entry',
 	async adapt(builder) {
 		await staticAdapter.adapt(builder);
 		// Known browser-only destinations need an entry document, not the host's 404.
-		const entry = 'build/console/operations/index.html';
-		builder.mkdirp(dirname(entry));
-		await builder.generateFallback(entry);
+		const entries = [
+			'build/console/operations/index.html',
+			...OPERATIONS_TABS.map((tab) => `build/console/operations/${tab}/index.html`)
+		];
+		for (const entry of entries) {
+			builder.mkdirp(dirname(entry));
+			await builder.generateFallback(entry);
+		}
 	}
 };
 

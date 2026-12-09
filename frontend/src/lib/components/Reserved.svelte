@@ -51,6 +51,7 @@
 	} = $props();
 
 	const skeleton = $derived(skeletonFrame(width, height));
+	const ghostHeights = $derived(skeleton.bars.slice(0, 10));
 	const sharedWait = getContext<(() => boolean) | undefined>(chartWaitVisible) ?? (() => true);
 	let localWait = $state(false);
 	let localShimmer = $state(false);
@@ -87,54 +88,26 @@
 			: settledWord === null ? `${label} - its rows did not arrive, and the sentence above the panels says which months` : `${label} - ${settledWord}`}
 		aria-busy={panelState === 'loading'}
 	>
-		<!-- The frame, and only the frame. Ticks are marks; a tick LABEL needs a
-		     value, and there is no value here. -->
-		<svg
+		{#if panelState === 'loading'}
+			<div class="horizon-track" data-horizon-track aria-hidden="true">
+				<span class="horizon-beam" data-horizon-beam></span>
+			</div>
+		{/if}
+		<!-- Responsive CSS frame and loading silhouette: crisp 1px axes at every viewport width with no invented values. -->
+		<div
 			class="reserved-frame"
-			viewBox="0 0 {width} {height}"
-			preserveAspectRatio="none"
 			aria-hidden="true"
-			focusable="false"
 			data-reserved-frame={name}
 			data-reserved-ticks={skeleton.xTicks.length}
 		>
-			<line
-				x1={skeleton.box.left}
-				y1={skeleton.box.top}
-				x2={skeleton.box.left}
-				y2={skeleton.box.bottom}
-				stroke="var(--chart-axis)"
-				stroke-width="1"
-			/>
-			<line
-				x1={skeleton.box.left}
-				y1={skeleton.box.bottom}
-				x2={skeleton.box.right}
-				y2={skeleton.box.bottom}
-				stroke="var(--chart-axis)"
-				stroke-width="1"
-			/>
-			{#each skeleton.xTicks as at (at)}
-				<line
-					x1={at}
-					y1={skeleton.box.bottom}
-					x2={at}
-					y2={skeleton.box.bottom + 4}
-					stroke="var(--chart-axis)"
-					stroke-width="1"
-				/>
-			{/each}
-			{#each skeleton.yTicks as at (at)}
-				<line
-					x1={skeleton.box.left - 4}
-					y1={at}
-					x2={skeleton.box.left}
-					y2={at}
-					stroke="var(--chart-axis)"
-					stroke-width="1"
-				/>
-			{/each}
-		</svg>
+			{#if panelState === 'loading'}
+				<div class="horizon-ghosts" data-horizon-ghosts>
+					{#each ghostHeights as share, index (index)}
+						<span class="horizon-col" style:--col-h={`${Math.round(share * 100)}%`}></span>
+					{/each}
+				</div>
+			{/if}
+		</div>
 
 		{#if settledWord !== null}
 			<p class="record-state">{settledWord}</p>
@@ -155,38 +128,81 @@
 		color: var(--color-text-secondary);
 		font-size: var(--text-sm);
 		text-align: center;
+		z-index: 2;
 	}
-	/* No tint of its own. The axis frame is the only thing this box says, and a
-	   tint under it costs exactly that: measured 2026-09-09 over the committed
-	   token values, `--chart-axis` reads 2.76:1 dark and 2.38:1 light on a tinted
-	   box, against 3.2:1 and 2.58:1 on the panel itself - which is where every
-	   real chart on this page draws its axis. So the waiting frame is exactly as
-	   legible as the chart it stands in for, neither louder nor quieter. */
+
 	.reserved {
 		position: relative;
 		inline-size: 100%;
 		border-radius: var(--radius-md);
+		border: 1px solid color-mix(in srgb, var(--color-rule) 75%, transparent);
+		background: color-mix(in srgb, var(--color-surface-sunken) 40%, transparent);
+		overflow: hidden;
 	}
 
 	.reserved.loading {
-		background-color: transparent;
-		/* Every loading frame uses the same inherited sweep phase. */
-		--shimmer-band: var(--color-rule-strong);
+		background-color: color-mix(in srgb, var(--color-surface-sunken) 45%, transparent);
+		background-image: none;
 	}
 
 	/* A failed fetch is the only one of the four that is a fault, so it is the
-	   only one that takes a hue. A quiet window and a real gap are normal, and a
-	   page that tints normal things like faults teaches its operator to stop
-	   reading the tint. */
+	   only one that takes a hue. */
 	.reserved[data-tone='warn'] {
 		background: var(--tint-warn);
 	}
 
+	.horizon-track {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline: 0;
+		block-size: 2.5px;
+		background: color-mix(in srgb, var(--color-rule) 65%, transparent);
+		overflow: hidden;
+		z-index: 3;
+	}
+
+	.horizon-beam {
+		display: block;
+		inline-size: 38%;
+		block-size: 100%;
+		border-radius: var(--radius-full);
+		background: var(--gradient-wordmark);
+		opacity: 0;
+		will-change: transform;
+	}
+
 	.reserved-frame {
 		position: absolute;
-		inset: 0;
+		inset: 1.15rem 1rem 1.35rem 1.75rem;
+		border-inline-start: 1px solid var(--chart-axis);
+		border-block-end: 1px solid var(--chart-axis);
+		display: flex;
+		align-items: flex-end;
+		padding: 0.75rem 0.65rem 0;
+		z-index: 1;
+	}
+
+	.horizon-ghosts {
+		display: grid;
+		grid-template-columns: repeat(10, minmax(0, 1fr));
+		align-items: end;
+		gap: clamp(4px, 1.8%, 12px);
 		inline-size: 100%;
 		block-size: 100%;
 	}
 
+	.horizon-col {
+		display: block;
+		block-size: var(--col-h);
+		border-radius: 4px 4px 0 0;
+		background: var(--color-rule-strong);
+		opacity: 0.22;
+	}
+
+	@media (max-width: 639px) {
+		.reserved-frame {
+			inset: 0.9rem 0.65rem 1rem 1rem;
+			padding: 0.5rem 0.4rem 0;
+		}
+	}
 </style>

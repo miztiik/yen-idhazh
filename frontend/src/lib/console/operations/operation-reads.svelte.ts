@@ -85,18 +85,31 @@ export function useOperationReads(request: OperationReadOptions) {
 	});
 	const busy = $derived(answers.includes('pending'));
 
-	function readReport(query: ReportQuery, days: number, publish: (next: OperationReading) => void) {
+	function sameSpan(a: Range | null, b: Range): boolean {
+		return a !== null && (a.readFrom ?? a.from) === (b.readFrom ?? b.from) && a.to === b.to;
+	}
+
+	function readReport(
+		query: ReportQuery,
+		days: number,
+		publish: (next: OperationReading) => void,
+		existing?: OperationReading
+	) {
 		const session = readSession(query.ledger);
 		const ticket = (reportTickets.get(query.name) ?? 0) + 1;
 		reportTickets.set(query.name, ticket);
 		const current = () => mounted && session === readSession(query.ledger) && reportTickets.get(query.name) === ticket;
-		publish(pending);
+		if (existing === undefined || existing.answer === 'pending') publish(pending);
 		async function read(): Promise<OperationReading | null> {
 			const reach = await routeReach([query.ledger]);
 			if (!current()) return null;
 			const requestRange = rangeFor(query, days, reach, request.presets);
 			if ('from' in requestRange) {
+				if (existing !== undefined && existing.answer !== 'pending' && sameSpan(existing.range, requestRange)) {
+					return { range: requestRange, answer: existing.answer };
+				}
 				const held = heldSlice(query, requestRange);
+				if (held === null) publish(pending);
 				return { range: requestRange, answer: held ?? await reportReaders[query.name](requestRange) };
 			}
 			return { range: null, answer: requestRange };
@@ -153,11 +166,11 @@ export function useOperationReads(request: OperationReadOptions) {
 		});
 	}
 
-	const readPages = (days: number) => readReport(pagesPublicationsQuery, days, (next) => { pages = next; });
-	const readLiveTelemetry = (days: number) => readReport(liveTelemetryRunsQuery, days, (next) => { liveTelemetry = next; });
-	const readCouncil = (days: number) => readReport(councilRunsQuery, days, (next) => { council = next; });
-	const readGardener = (days: number) => readReport(gardenerWakeQuery, days, (next) => { gardener = next; });
-	const readCorpus = (days: number) => readReport(harvestCorpusRunsQuery, days, (next) => {
+	const readPages = (days: number, reuse = false) => readReport(pagesPublicationsQuery, days, (next) => { pages = next; }, reuse ? pages : undefined);
+	const readLiveTelemetry = (days: number, reuse = false) => readReport(liveTelemetryRunsQuery, days, (next) => { liveTelemetry = next; }, reuse ? liveTelemetry : undefined);
+	const readCouncil = (days: number, reuse = false) => readReport(councilRunsQuery, days, (next) => { council = next; }, reuse ? council : undefined);
+	const readGardener = (days: number, reuse = false) => readReport(gardenerWakeQuery, days, (next) => { gardener = next; }, reuse ? gardener : undefined);
+	const readCorpus = (days: number, reuse = false) => readReport(harvestCorpusRunsQuery, days, (next) => {
 		corpus = next;
 		if (next.answer !== 'pending' && next.answer.state === 'ok' && 'rows' in next.answer) {
 			const held = needsRetry(next.answer) && corpusConfirmed.answer !== 'pending' &&
@@ -167,8 +180,8 @@ export function useOperationReads(request: OperationReadOptions) {
 			corpusConfirmed = { ...next, answer: { ...next.answer, rows: [...rows.values()].filter((row) =>
 				next.range !== null && String(row.date) >= next.range.from && String(row.date) <= next.range.to) } };
 		}
-	});
-	const slotReaders: Record<ReportSlot, (days: number) => void> = {
+	}, reuse ? corpus : undefined);
+	const slotReaders: Record<ReportSlot, (days: number, reuse?: boolean) => void> = {
 		pages: readPages,
 		liveTelemetry: readLiveTelemetry,
 		council: readCouncil,
@@ -197,7 +210,7 @@ export function useOperationReads(request: OperationReadOptions) {
 				if (!refreshed && loaded !== undefined && activeDays <= loaded) continue;
 				slotLoadedGen[slot] = gen;
 				slotLoadedDays[slot] = activeDays;
-				slotReaders[slot](activeDays);
+				slotReaders[slot](activeDays, !refreshed);
 			}
 		});
 	});

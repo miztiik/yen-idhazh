@@ -9,8 +9,6 @@
 	import WindowControl from '$lib/components/WindowControl.svelte';
 	import ChartTooltip from '$lib/console/ChartTooltip.svelte';
 	import BackToTop from '$lib/components/BackToTop.svelte';
-	import Icon from '$lib/icons/Icon.svelte';
-	import { ROUTE_GLYPHS } from '$lib/console/route-glyph';
 	import { consoleDestinations } from '$lib/console/console-destinations';
 	import { dayKey } from '$lib/charts/viewport';
 	import { consoleChromeOf } from '$lib/console/chrome';
@@ -33,7 +31,12 @@
 	const hoverEnabled = consoleHoverReadout();
 	const siteTitle = $derived(data.ui?.site_title ?? 'Yen Idhazh');
 	const routes = $derived(consoleDestinations(data.routes));
-	const route = $derived(routes.find((entry) => entry.href.replace(/\/$/, '') === page.route.id) ?? routes[0]);
+	const route = $derived(
+		routes.find((entry) => {
+			const stem = entry.href.replace(/\/$/, '');
+			return page.route.id === stem || (stem !== '/console' && page.route.id?.startsWith(`${stem}/`) === true);
+		}) ?? routes[0]
+	);
 	const active = $derived(route.id);
 	const contents = $derived(routeConsole(active).panel_groups.filter((group) => group.title !== ''));
 	const chrome = $derived(consoleChromeOf(page.data));
@@ -192,7 +195,6 @@
 			<a href="{base}/" class="wordmark">{siteTitle}</a>
 			<span class="crumb-sep" aria-hidden="true">/</span>
 			<h1 id="console-route-title" tabindex="-1" bind:this={heading}>
-				<span class="page-glyph" data-route-glyph={ROUTE_GLYPHS[active]}><Icon id={ROUTE_GLYPHS[active]} size={20} /></span>
 				<span class="route-title-text">{route.label}</span>
 			</h1>
 			{#if windowSource.activeTabLabel}
@@ -200,12 +202,16 @@
 				<span class="topbar-subtab" data-console-active-tab>{windowSource.activeTabLabel}</span>
 			{/if}
 		</div>
-		<div class="topbar-right">
-			<span class="utc-chip" id="console-window-line" data-console-window-line>{plural(chosen, 'day', 'days')} (UTC)</span>
-			{#if !explorer}
+		{#if !explorer}
+			<div class="topbar-window">
+				<span class="utc-chip" id="console-window-line" data-console-window-line>{plural(chosen, 'day', 'days')} (UTC)</span>
 				<WindowControl days={windowSource.days} presets={windowSource.presets}
 					busy={windowSource.busy} ready={windowSource.ready} onChange={windowSource.onChange} statusId="console-window-line" compact />
-			{/if}
+			</div>
+		{:else}
+			<span class="utc-chip" id="console-window-line" data-console-window-line>{plural(chosen, 'day', 'days')} (UTC)</span>
+		{/if}
+		<div class="topbar-actions">
 			<ThemeToggle compact />
 		</div>
 	</header>
@@ -259,6 +265,7 @@
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
+		margin-inline-end: auto;
 		min-inline-size: 0;
 		overflow: hidden;
 	}
@@ -308,13 +315,6 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.page-glyph {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		flex: none;
-		color: var(--color-text-secondary);
-	}
 	.topbar-subtab {
 		font-family: var(--font-display);
 		font-size: var(--console-panel-title-size);
@@ -325,10 +325,15 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.topbar-right {
+	.topbar-window {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
+		flex: none;
+	}
+	.topbar-actions {
+		display: flex;
+		align-items: center;
 		flex: none;
 	}
 	.utc-chip {
@@ -375,13 +380,18 @@
 		.console-shell { gap: var(--console-control-gap); padding-block-start: var(--console-control-gap); }
 	}
 	@media (max-width: 639px) {
-		.console-topbar { gap: 0.35rem; }
-		.topbar-left { gap: 0.28rem; }
-		.topbar-right { gap: 0.3rem; }
+		.console-topbar {
+			flex-wrap: wrap;
+			row-gap: 0.45rem;
+			column-gap: 0.4rem;
+			padding-block: 0.45rem;
+		}
+		.topbar-left { order: 1; flex: 1 1 auto; gap: 0.28rem; margin-inline-end: 0; }
+		.topbar-actions { order: 2; }
+		.topbar-window { order: 3; flex: 1 0 100%; width: 100%; }
 		.wordmark { font-size: 1.05rem; letter-spacing: 0.03em; }
 		.crumb-sep { font-size: 0.95rem; }
-		h1 { font-size: 0.95rem; line-height: 1.25rem; gap: 0.25rem; }
-		.page-glyph { display: none; }
+		h1 { font-size: 0.95rem; line-height: 1.25rem; }
 		.utc-chip, .topbar-subtab, .topbar-subtab-sep { display: none; }
 	}
 	@media (min-width: 1024px) {

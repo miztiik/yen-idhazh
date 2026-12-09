@@ -1,8 +1,13 @@
 <script lang="ts">
 	/** Switch same-route console views with an accessible horizontal underline tab bar. */
+	import Icon from '$lib/icons/Icon.svelte';
+	import type { IconId } from '$lib/icons/generated';
+
 	export interface RouteTabItem {
 		readonly id: string;
 		readonly label: string;
+		readonly icon?: IconId;
+		readonly href?: string;
 	}
 
 	let {
@@ -17,13 +22,19 @@
 		onSelect: (id: string) => void;
 	} = $props();
 
-	let buttons = $state<(HTMLButtonElement | null)[]>([]);
+	let tabEls = $state<(HTMLElement | null)[]>([]);
 
 	function move(index: number) {
 		const target = tabs[index];
 		if (!target) return;
 		onSelect(target.id);
-		buttons[index]?.focus();
+		tabEls[index]?.focus();
+	}
+
+	function handleLinkClick(event: MouseEvent, id: string) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+		event.preventDefault();
+		onSelect(id);
 	}
 
 	function handleKey(event: KeyboardEvent, index: number) {
@@ -46,20 +57,43 @@
 
 <div class="route-tabs" role="tablist" aria-label={label} data-route-tabs>
 	{#each tabs as tab, index (tab.id)}
-		<button
-			type="button"
-			class="route-tab"
-			role="tab"
-			id="route-tab-{tab.id}"
-			aria-selected={tab.id === active}
-			tabindex={tab.id === active ? 0 : -1}
-			data-route-tab={tab.id}
-			bind:this={buttons[index]}
-			onclick={() => onSelect(tab.id)}
-			onkeydown={(event) => handleKey(event, index)}
-		>
-			{tab.label}
-		</button>
+		{#if tab.href}
+			<a
+				href={tab.href}
+				class="route-tab"
+				role="tab"
+				id="route-tab-{tab.id}"
+				aria-selected={tab.id === active}
+				tabindex={tab.id === active ? 0 : -1}
+				data-route-tab={tab.id}
+				bind:this={tabEls[index]}
+				onclick={(event) => handleLinkClick(event, tab.id)}
+				onkeydown={(event) => handleKey(event, index)}
+			>
+				{#if tab.icon}
+					<span class="tab-glyph" data-tab-glyph={tab.icon} aria-hidden="true"><Icon id={tab.icon} size={15} /></span>
+				{/if}
+				<span>{tab.label}</span>
+			</a>
+		{:else}
+			<button
+				type="button"
+				class="route-tab"
+				role="tab"
+				id="route-tab-{tab.id}"
+				aria-selected={tab.id === active}
+				tabindex={tab.id === active ? 0 : -1}
+				data-route-tab={tab.id}
+				bind:this={tabEls[index]}
+				onclick={() => onSelect(tab.id)}
+				onkeydown={(event) => handleKey(event, index)}
+			>
+				{#if tab.icon}
+					<span class="tab-glyph" data-tab-glyph={tab.icon} aria-hidden="true"><Icon id={tab.icon} size={15} /></span>
+				{/if}
+				<span>{tab.label}</span>
+			</button>
+		{/if}
 	{/each}
 </div>
 
@@ -81,6 +115,9 @@
 
 	.route-tab {
 		position: relative;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
 		flex: none;
 		min-block-size: var(--console-control-min-height);
 		padding: var(--console-control-padding-block) var(--console-panel-padding);
@@ -92,11 +129,24 @@
 		font-size: var(--console-control-size);
 		line-height: var(--console-control-leading);
 		font-weight: 400;
+		text-decoration: none;
 		white-space: nowrap;
 		cursor: pointer;
 		transition:
 			color var(--dur-fast) var(--ease-standard),
 			background var(--dur-fast) var(--ease-standard);
+	}
+
+	.tab-glyph {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		line-height: 0;
+		flex: none;
+	}
+
+	.tab-glyph :global(.icon) {
+		vertical-align: 0;
 	}
 
 	.route-tab:hover {
@@ -120,6 +170,7 @@
 
 	@media (max-width: 639px) {
 		.route-tab {
+			gap: 0.32rem;
 			padding: var(--console-control-padding-block) 0.65rem;
 			font-size: 0.8125rem;
 		}

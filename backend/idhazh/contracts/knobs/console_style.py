@@ -80,6 +80,8 @@ class ConsoleColors(Model):
     operation_written: Color = "#258e64"
     operation_deferred: Color = "#b8780d"
     operation_failed: Color = "#d7485d"
+    headline_delta_good: Color = "#148329"
+    headline_delta_bad: Color = "#c81e1e"
     categorical: list[Color] = Field(
         default_factory=lambda: [
             "#126e81",
@@ -159,6 +161,8 @@ class DarkConsoleColors(ConsoleColors):
     operation_written: Color = "#48c99b"
     operation_deferred: Color = "#f2b54b"
     operation_failed: Color = "#ff677b"
+    headline_delta_good: Color = "#38d954"
+    headline_delta_bad: Color = "#ff5a52"
     categorical: list[Color] = Field(
         default_factory=lambda: [
             "#6ac4d3",

@@ -3,6 +3,7 @@
   "source": "Lucide and original project artwork",
   "licence": "ISC for upstream icons; see PROVENANCE.md",
   "icons": [
+    "activity",
     "archive",
     "band-high",
     "band-low",
@@ -15,13 +16,14 @@
     "docs",
     "external",
     "forget",
+    "gardener-compact",
     "go-top",
     "history",
     "info",
     "judgement",
+    "layers",
     "ledgers",
     "list-refresh",
-    "operations",
     "panel-left-close",
     "panel-left-open",
     "pin",
@@ -52,6 +54,8 @@
     "topic-india",
     "topic-science",
     "topic-world",
-    "voices"
+    "voices",
+    "workflow",
+    "zap"
   ]
 }
