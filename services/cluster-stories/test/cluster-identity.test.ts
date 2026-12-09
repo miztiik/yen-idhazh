@@ -151,6 +151,23 @@ test("settles one heir per UUID, keeps inherited clocks, and expires at equality
   }]);
 });
 
+test("does not merge an accepted UUID that still has an heir in another group", () => {
+  const request = evidence({
+    admitted_fresh_keys: ["new"],
+    accepted: {
+      cutoff: CUTOFF,
+      clusters: [
+        activeCluster(A, [["a", CUTOFF], ["b", CUTOFF], ["x", CUTOFF]], CUTOFF, EXPIRY),
+        activeCluster(B, [["c", CUTOFF], ["d", CUTOFF]], CUTOFF, EXPIRY),
+      ],
+    },
+  });
+  const groups = [["a", "c", "d"], ["b", "x", "new"]].map(canonical_keys => ({ canonical_keys }));
+  const result = resolveClusterIds(request, groups, INACTIVITY_HOURS);
+  expect(result.groups.map(group => group.cluster_id)).toEqual([B, A]);
+  expect(result.lifecycle).not.toContainEqual(expect.objectContaining({ state: "merged" }));
+});
+
 test("refuses missing evidence and rounds configured inactivity like timedelta", () => {
   const request = evidence({ admitted_fresh_keys: ["new"] });
   expect(() => resolveClusterIds(

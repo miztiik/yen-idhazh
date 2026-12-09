@@ -15,14 +15,11 @@ import httpx
 
 from cluster_stories.declare_contracts import (
     CLUSTER_PATH,
-    DRAW_PATH,
     HEALTH_PATH,
     LEASE_HEADER,
     SCHEMA_PATH,
     ClusterStoriesRequest,
     ClusterStoriesResult,
-    DrawStoryPairsRequest,
-    DrawStoryPairsResult,
     Health,
     RecipeIdentity,
     Refusal,
@@ -46,7 +43,7 @@ class ClusterClient:
     async def _read(
         self,
         path: str,
-        request: ClusterStoriesRequest | DrawStoryPairsRequest | None,
+        request: ClusterStoriesRequest | None,
         timeout_ms: float,
     ) -> bytes:
         content = request.model_dump_json().encode() if request is not None else None
@@ -86,11 +83,11 @@ class ClusterClient:
     def read(
         self,
         path: str,
-        request: ClusterStoriesRequest | DrawStoryPairsRequest | None = None,
+        request: ClusterStoriesRequest | None = None,
         *,
         timeout_ms: float | None = None,
     ) -> bytes:
-        if path not in (CLUSTER_PATH, DRAW_PATH, HEALTH_PATH, SCHEMA_PATH):
+        if path not in (CLUSTER_PATH, HEALTH_PATH, SCHEMA_PATH):
             raise ClusterOwnershipError("Cluster client only admits native paths")
         return asyncio.run(
             self._read(
@@ -115,17 +112,6 @@ class ClusterClient:
             != tuple(sorted(request.uuid.admitted_fresh_keys))
         ):
             raise ClusterOwnershipError("Cluster reply differs from its admitted request")
-        return result
-
-    def draw(self, request: DrawStoryPairsRequest) -> DrawStoryPairsResult:
-        result = DrawStoryPairsResult.model_validate_json(self.read(DRAW_PATH, request))
-        if (
-            result.recipe != self.expected
-            or result.sampling.date != request.date.isoformat()
-            or result.sampling.run_id != request.run_id
-            or result.sampling.attempt != request.attempt
-        ):
-            raise ClusterOwnershipError("Draw reply differs from its admitted request")
         return result
 
 

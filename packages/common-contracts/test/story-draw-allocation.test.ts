@@ -1,7 +1,30 @@
-/** Equal decimal gaps and reserved upper draws must allocate the same way as Python. */
+/** Bound each bucket and slice without losing existing feedback rules. */
 import { expect, test } from "bun:test";
 import { allocateStoryDraw, cutStoryDrawGrid } from "../src/story-draw/cut-story-draw-grid";
 import { DrawKnobs } from "../src/story-draw/declare-story-draw";
+
+test.each([
+  ["a sparse tail", 2, [20, 20, 20, 20], 10],
+  ["empty thin slices", 0, [1, 20, 0, 0], 4],
+] as const)("stays within bucket and slice limits with %s", (_, tail, thinPools, thinDraws) => {
+  const draw = DrawKnobs.parse({
+    pair_budget: 50, slice_width: 0.01, thin_band_half_width: 0.02, coarse_slice_width: 0.04,
+    bucket_weights: { fully_dissimilar: 1, lower_thin: 1, middle_coarse: 1, upper_thin: 1, fully_similar: 1 },
+    slice_overflow_factor: 1, min_pairs_per_slice: 2, thresholds_lookback_days: 14,
+  });
+  const grid = cutStoryDrawGrid(0.70, 0.85, draw);
+  let thinIndex = 0;
+  const pools = grid.slices.map(({ bucket }) =>
+    bucket === "fully_dissimilar" ? tail : bucket === "lower_thin" ? thinPools[thinIndex++]! : 0);
+  const { takes } = allocateStoryDraw(grid, pools, draw, []);
+  const lowerTakes = takes.filter((_, i) => grid.slices[i]!.bucket === "lower_thin");
+  // Equal weights give the four lower slices ten draws together: at most three per slice.
+  expect(lowerTakes).toHaveLength(thinPools.length);
+  expect(Math.max(...lowerTakes)).toBeLessThanOrEqual(3);
+  expect(takes.every((count, i) => count <= pools[i]!)).toBe(true);
+  expect(lowerTakes.reduce((sum, count) => sum + count, 0)).toBe(thinDraws);
+  expect(takes.reduce((sum, count) => sum + count, 0)).toBe(thinDraws + tail);
+});
 
 test("breaks exact midpoint ties toward the lower slice without donating a reserved target", () => {
   const draw = DrawKnobs.parse({

@@ -1,4 +1,4 @@
-"""Which committed recipe and encoder identity may this listener execute?"""
+"""Which committed recipe and encoder identity must the Digest client verify?"""
 
 import hashlib
 from pathlib import Path

@@ -16,6 +16,7 @@ from idhazh.similarity.assemble_story_clusters import (
 from idhazh.similarity.group_story_window import EarlierDay, StoryClusterSummary
 from pydantic import ValidationError
 
+from cluster_stories.check_article_admission import article_skip
 from cluster_stories.declare_contracts import (
     Article,
     ArticleWindow,
@@ -29,7 +30,6 @@ from cluster_stories.load_settings import (
 )
 from cluster_stories.own_services import ClusterOwnershipError, own_cluster
 from cluster_stories.read_encoder import read_encoder_binding
-from cluster_stories.represent_articles import article_skip
 
 
 def article_window(
