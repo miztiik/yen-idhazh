@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Metric",
+    "y": "Percentage change or share"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-x0374v1pfcxsd65r",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Total new vehicle sales growth year-on-year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "EV share of all-source sales","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Prior EV share in November","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "EV unit sales growth year-on-year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-535-546","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "3.1"},
+    {"derived": null,"element_id": "quantity-668-680","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "24.8"},
+    {"derived": null,"element_id": "quantity-726-737","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "9.1"},
+    {"derived": null,"element_id": "quantity-787-800","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "189.6"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Australia's EV market growth in December",
+  "type": "dot",
+  "version": "2026-11-25"
+}
