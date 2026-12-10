@@ -34,6 +34,7 @@ const stat = (cpu: number) => {
 };
 await Bun.write(join(worker, "stat"), stat(2));
 await Bun.write(join(procRoot, "stat"), "cpu 2 0 2 2 0 0 0 0 0 0\n");
+await Bun.write(join(procRoot, "meminfo"), "MemTotal: 16000 kB\nMemAvailable: 4000 kB\n");
 const settings = await loadTaskPerformanceSettings(new URL("../../../config/idhazh.json", import.meta.url));
 const handler = createSampleHandler(configureJobProfiles(probes, settings.observability.memory_profiling_enabled),
   { platform: "linux", procRoot });

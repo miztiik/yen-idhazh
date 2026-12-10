@@ -21,7 +21,8 @@ TaskPerformanceKind = Literal["workflow-task", "model-serving", "judge"]
 TaskPerformanceOutcome = Literal["success", "error", "cancelled"]
 LEGACY_TASK_PERFORMANCE_VERSION: Final = "2026-11-25"
 GENERATION_TASK_PERFORMANCE_VERSION: Final = "2026-11-28"
-TASK_PERFORMANCE_VERSION: Final = "2026-11-30"
+COUNCIL_TASK_PERFORMANCE_VERSION: Final = "2026-11-30"
+TASK_PERFORMANCE_VERSION: Final = "2026-12-10"
 
 
 class TaskPerformanceRow(Contract):
@@ -31,7 +32,12 @@ class TaskPerformanceRow(Contract):
     __require_explicit_version__: ClassVar[bool] = True
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
-            version="2026-11-30",
+            version=TASK_PERFORMANCE_VERSION,
+            change="Record visible machine RAM from the sample with the lowest available RAM.",
+            why="The minimum needs a capacity measured at the same point to show remaining room.",
+        ),
+        ChangelogEntry(
+            version=COUNCIL_TASK_PERFORMANCE_VERSION,
             change="Record server context peaks and judge throughput and CPU throttling.",
             why="Task elapsed time alone cannot identify model-window or CPU constraints.",
         ),
@@ -47,7 +53,7 @@ class TaskPerformanceRow(Contract):
         ),
     )
 
-    version: Literal["2026-11-25", "2026-11-28", "2026-11-30"]
+    version: Literal["2026-11-25", "2026-11-28", "2026-11-30", "2026-12-10"]
     date: DateStamp = Field(description="Trusted UTC accounting day used to file the row.")
     run_id: RunId
     pipeline_name: PipelineName
@@ -63,16 +69,23 @@ class TaskPerformanceRow(Contract):
     )
     elapsed_ms: _Reading | None = None
     machine_cpu_busy_pct: _Percent | None = Field(
-        default=None, description="Whole-interval CPU busy percentage."
+        default=None, description="Machine-wide user plus system CPU share over the interval."
     )
     machine_cpu_steal_pct: _Percent | None = Field(
-        default=None, description="Whole-interval CPU steal percentage."
+        default=None, description="Machine-wide CPU steal percentage over the interval."
     )
-    machine_memory_available_min_kib: _Count | None = None
+    machine_memory_available_min_kib: _Count | None = Field(
+        default=None, description="Lowest observed machine available RAM in KiB."
+    )
+    machine_memory_total_kib: Annotated[_Count, Field(gt=0)] | None = Field(
+        default=None, description="Runner-visible RAM in KiB from the same sample as the minimum."
+    )
     worker_rss_peak_kib: _Count | None = Field(
         default=None, description="Maximum sampled worker RSS in KiB."
     )
-    worker_cpu_time_ms: _Reading | None = None
+    worker_cpu_time_ms: _Reading | None = Field(
+        default=None, description="Measured user and kernel CPU milliseconds of the worker PID."
+    )
     model_load_ms: _Reading | None = None
     server_prompt_seconds: _Reading | None = None
     server_prompt_tokens: _Count | None = None
@@ -111,6 +124,14 @@ class TaskPerformanceRow(Contract):
             raise ValueError("finished_at must be at or after started_at")
         if self.task_kind != "workflow-task" and self.subject_id is None:
             raise ValueError("model-serving and judge tasks require subject_id")
+        if self.machine_memory_total_kib is not None:
+            if self.version < TASK_PERFORMANCE_VERSION:
+                raise ValueError("legacy task rows cannot report sampled machine RAM total")
+            if (
+                self.machine_memory_available_min_kib is None
+                or self.machine_memory_available_min_kib > self.machine_memory_total_kib
+            ):
+                raise ValueError("sampled RAM total requires a compatible available minimum")
 
         generation = (self.server_generation_tokens, self.server_generation_seconds)
         if (generation[0] is None) != (generation[1] is None):
@@ -123,7 +144,7 @@ class TaskPerformanceRow(Contract):
         judging = (self.drawn_pairs_per_minute, *throttling)
         if self.task_kind != "judge" and any(value is not None for value in judging):
             raise ValueError("only judge tasks can report drawn-pair measurements")
-        if self.version != TASK_PERFORMANCE_VERSION and any(
+        if self.version < COUNCIL_TASK_PERFORMANCE_VERSION and any(
             value is not None for value in (self.server_context_peak_tokens, *judging)
         ):
             raise ValueError("legacy task rows cannot report Council performance measurements")

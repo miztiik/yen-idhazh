@@ -3,7 +3,8 @@ import { z } from "zod";
 import { CountSchema, JobNameSchema, NonNegativeSchema, PositiveCountSchema, RunIdSchema, UnitIdSchema, reject } from "./primitives";
 import { AccountingDaySchema, RecordedInstantSchema } from "./recorded-instant.schema";
 
-export const TASK_PERFORMANCE_VERSION = "2026-11-30" as const;
+export const TASK_PERFORMANCE_VERSION = "2026-12-10" as const;
+export const COUNCIL_TASK_PERFORMANCE_VERSION = "2026-11-30" as const;
 export const GENERATION_TASK_PERFORMANCE_VERSION = "2026-11-28" as const;
 export const LEGACY_TASK_PERFORMANCE_VERSION = "2026-11-25" as const;
 export const TaskPerformanceKindSchema = z.enum(["workflow-task", "model-serving", "judge"]);
@@ -14,13 +15,13 @@ const reading = NonNegativeSchema.nullable().default(null);
 const percent = NonNegativeSchema.max(100).nullable().default(null);
 const count = CountSchema.nullable().default(null);
 
-const taskPerformanceCells = z.strictObject({
-  version: z.enum([LEGACY_TASK_PERFORMANCE_VERSION, GENERATION_TASK_PERFORMANCE_VERSION, TASK_PERFORMANCE_VERSION]),
-  date: AccountingDaySchema,
+export const TaskPerformanceIdentitySchema = z.strictObject({
   run_id: RunIdSchema,
   pipeline_name: JobNameSchema,
   task_name: JobNameSchema,
   shard: CountSchema,
+});
+const measurementCells = z.strictObject({
   task_kind: TaskPerformanceKindSchema,
   outcome: TaskPerformanceOutcomeSchema,
   subject_id: JobNameSchema.nullable().default(null),
@@ -31,6 +32,7 @@ const taskPerformanceCells = z.strictObject({
   machine_cpu_busy_pct: percent,
   machine_cpu_steal_pct: percent,
   machine_memory_available_min_kib: count,
+  machine_memory_total_kib: PositiveCountSchema.nullable().default(null),
   worker_rss_peak_kib: count,
   worker_cpu_time_ms: reading,
   model_load_ms: reading,
@@ -48,20 +50,19 @@ const taskPerformanceCells = z.strictObject({
   cgroup_throttled_usec: count,
 });
 
-export type TaskPerformanceRow = z.infer<typeof taskPerformanceCells>;
-
-function checkTaskPerformance(row: TaskPerformanceRow, ctx: z.RefinementCtx): void {
+function checkMeasurement(row: z.infer<typeof measurementCells>, ctx: z.RefinementCtx): void {
   if (row.started_at !== null && row.finished_at !== null && Date.parse(row.finished_at) < Date.parse(row.started_at)) {
     reject(ctx, "finished_at must be at or after started_at", ["finished_at"]);
   }
   if (row.task_kind !== "workflow-task" && row.subject_id === null) {
     reject(ctx, "model-serving and judge tasks require subject_id", ["subject_id"]);
   }
+  if (row.machine_memory_total_kib !== null
+    && (row.machine_memory_available_min_kib === null || row.machine_memory_available_min_kib > row.machine_memory_total_kib)) {
+    reject(ctx, "sampled RAM total requires a compatible available minimum", ["machine_memory_total_kib"]);
+  }
   if ((row.server_generation_tokens === null) !== (row.server_generation_seconds === null)) {
     reject(ctx, "server generation totals must be reported together");
-  }
-  if (row.version === LEGACY_TASK_PERFORMANCE_VERSION && row.server_generation_tokens !== null) {
-    reject(ctx, "legacy task rows cannot report server generation totals");
   }
   if ((row.cgroup_nr_throttled === null) !== (row.cgroup_throttled_usec === null)) {
     reject(ctx, "cgroup throttling deltas must be reported together");
@@ -69,9 +70,6 @@ function checkTaskPerformance(row: TaskPerformanceRow, ctx: z.RefinementCtx): vo
   const judging = [row.drawn_pairs_per_minute, row.cgroup_nr_throttled, row.cgroup_throttled_usec];
   if (row.task_kind !== "judge" && judging.some(value => value !== null)) {
     reject(ctx, "only judge tasks can report drawn-pair measurements");
-  }
-  if (row.version !== TASK_PERFORMANCE_VERSION && [row.server_context_peak_tokens, ...judging].some(value => value !== null)) {
-    reject(ctx, "legacy task rows cannot report Council performance measurements");
   }
   const serving = [
     row.model_load_ms, row.server_prompt_seconds, row.server_prompt_tokens,
@@ -87,29 +85,71 @@ function checkTaskPerformance(row: TaskPerformanceRow, ctx: z.RefinementCtx): vo
   }
 }
 
+export const TaskPerformanceMeasurementSchema = measurementCells.superRefine(checkMeasurement);
+const taskPerformanceCells = z.strictObject({
+  version: z.enum([
+    LEGACY_TASK_PERFORMANCE_VERSION, GENERATION_TASK_PERFORMANCE_VERSION,
+    COUNCIL_TASK_PERFORMANCE_VERSION, TASK_PERFORMANCE_VERSION,
+  ]),
+  date: AccountingDaySchema,
+  ...TaskPerformanceIdentitySchema.shape,
+  ...measurementCells.shape,
+});
+export type TaskPerformanceRow = z.infer<typeof taskPerformanceCells>;
+
+function checkTaskPerformance(row: TaskPerformanceRow, ctx: z.RefinementCtx): void {
+  checkMeasurement(row, ctx);
+  if (row.version === LEGACY_TASK_PERFORMANCE_VERSION && row.server_generation_tokens !== null) {
+    reject(ctx, "legacy task rows cannot report server generation totals");
+  }
+  if (row.version < COUNCIL_TASK_PERFORMANCE_VERSION && [
+    row.server_context_peak_tokens, row.drawn_pairs_per_minute, row.cgroup_nr_throttled, row.cgroup_throttled_usec,
+  ].some(value => value !== null)) {
+    reject(ctx, "legacy task rows cannot report Council performance measurements");
+  }
+  if (row.version < TASK_PERFORMANCE_VERSION && row.machine_memory_total_kib !== null) {
+    reject(ctx, "legacy task rows cannot report sampled machine RAM total", ["machine_memory_total_kib"]);
+  }
+}
+
 export const TaskPerformanceRowSchema = taskPerformanceCells.superRefine(checkTaskPerformance);
 export const CurrentTaskPerformanceRowSchema = TaskPerformanceRowSchema.safeExtend({
   version: z.literal(TASK_PERFORMANCE_VERSION),
 });
 // Raw retries verify the original physical columns before comparing evidence.
-const unobserved = {
+const preMemoryCells = taskPerformanceCells.omit({ machine_memory_total_kib: true });
+const unobservedMemory = { machine_memory_total_kib: null } as const;
+const CouncilTaskPerformanceRowSchema = preMemoryCells
+  .extend({ version: z.literal(COUNCIL_TASK_PERFORMANCE_VERSION) })
+  .superRefine((row, ctx) => checkTaskPerformance({ ...row, ...unobservedMemory }, ctx));
+const unobservedCouncil = {
+  ...unobservedMemory,
   server_context_peak_tokens: null, drawn_pairs_per_minute: null,
   cgroup_nr_throttled: null, cgroup_throttled_usec: null,
 } as const;
-const preCouncilCells = taskPerformanceCells.omit({
+const preCouncilCells = preMemoryCells.omit({
   server_context_peak_tokens: true, drawn_pairs_per_minute: true,
   cgroup_nr_throttled: true, cgroup_throttled_usec: true,
 });
 export const GenerationTaskPerformanceRowSchema = preCouncilCells
   .extend({ version: z.literal(GENERATION_TASK_PERFORMANCE_VERSION) })
-  .superRefine((row, ctx) => checkTaskPerformance({ ...row, ...unobserved }, ctx));
+  .superRefine((row, ctx) => checkTaskPerformance({ ...row, ...unobservedCouncil }, ctx));
 export const LegacyTaskPerformanceRowSchema = preCouncilCells
   .omit({ server_generation_tokens: true, server_generation_seconds: true })
   .extend({ version: z.literal(LEGACY_TASK_PERFORMANCE_VERSION) })
   .superRefine((row, ctx) => checkTaskPerformance({
-    ...row, ...unobserved, server_generation_tokens: null, server_generation_seconds: null,
+    ...row, ...unobservedCouncil, server_generation_tokens: null, server_generation_seconds: null,
   }, ctx));
 
+export const StoredTaskPerformanceRowSchema = z.discriminatedUnion("version", [
+  CurrentTaskPerformanceRowSchema, CouncilTaskPerformanceRowSchema,
+  GenerationTaskPerformanceRowSchema, LegacyTaskPerformanceRowSchema,
+]);
+export const CurrentTaskPerformanceRowContract = {
+  schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION,
+};
+export const TaskPerformanceRawContracts = StoredTaskPerformanceRowSchema.options.map(schema => ({
+  schema, schemaVersion: schema.shape.version.value,
+}));
 export type CurrentTaskPerformanceRow = z.infer<typeof CurrentTaskPerformanceRowSchema>;
-export type StoredTaskPerformanceRow = CurrentTaskPerformanceRow
-  | z.infer<typeof GenerationTaskPerformanceRowSchema> | z.infer<typeof LegacyTaskPerformanceRowSchema>;
+export type StoredTaskPerformanceRow = z.infer<typeof StoredTaskPerformanceRowSchema>;

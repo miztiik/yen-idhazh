@@ -11,6 +11,7 @@ import { TaskProfileSchema } from "./profile-schema";
 import type { CollectorInput, OwnedProcess, TaskEndReason, TaskOutcome, TaskProfile, TaskSample, TaskUnavailableReason } from "./profile-schema";
 
 type Point = { at: number; cpu: Observation<CpuCounters>; sample: TaskSample };
+type LowestMemory = { available: number; total: Observation<number, TaskUnavailableReason> };
 
 export class TaskCollector {
   private readonly scratch: Buffer;
@@ -24,7 +25,7 @@ export class TaskCollector {
   private fullWindowCount = 0;
   private busyMin: number | null = null;
   private busyMax: number | null = null;
-  private availableMin: number | null = null;
+  private lowestMemory: LowestMemory | undefined;
   private resetAt: number | null = null;
   private closed: TaskProfile | undefined;
 
@@ -100,8 +101,14 @@ export class TaskCollector {
       this.busyMax = this.busyMax === null ? busy : Math.max(this.busyMax, busy);
       if (sample.cpu_window.full_window) this.fullWindowCount++;
     }
-    if (memory_kb.available !== null) {
-      this.availableMin = this.availableMin === null ? memory_kb.available : Math.min(this.availableMin, memory_kb.available);
+    const { available, total } = memory_kb;
+    if (available !== null && (this.lowestMemory === undefined || available < this.lowestMemory.available)) {
+      this.lowestMemory = {
+        available,
+        total: total !== null && total > 0 && total >= available
+          ? { value: total, reason: null }
+          : { value: null, reason: unavailable["memory_kb.total"] ?? "invalid_data" },
+      };
     }
     return point;
   }
@@ -117,7 +124,14 @@ export class TaskCollector {
     const faults = calculateCounterDifference(this.opening.sample.vmstat_major_faults, end.sample.vmstat_major_faults,
       this.opening.sample.unavailable.vmstat_major_faults ?? end.sample.unavailable.vmstat_major_faults ?? "missing_field");
     if (faults.reason !== null) unavailable.machine_major_faults_delta = faults.reason;
-    if (this.availableMin === null) unavailable.machine_available_min_kb = end.sample.unavailable["memory_kb.available"] ?? "missing_field";
+    const lowest = this.lowestMemory;
+    if (lowest === undefined) {
+      const reason = end.sample.unavailable["memory_kb.available"] ?? "missing_field";
+      unavailable.machine_available_min_kb = reason;
+      unavailable.machine_total_at_available_min_kb = reason;
+    } else if (lowest.total.reason !== null) {
+      unavailable.machine_total_at_available_min_kb = lowest.total.reason;
+    }
     if (this.busyMin === null) {
       unavailable.sampled_busy_min_percent = end.sample.cpu_window.cpu.reason ?? "no_ticks";
       unavailable.sampled_busy_max_percent = unavailable.sampled_busy_min_percent;
@@ -133,7 +147,9 @@ export class TaskCollector {
       sample_count: this.sampleCount, periodic_sample_count: this.periodicCount, full_window_count: this.fullWindowCount,
       cpu: this.resetAt !== null ? { value: null, reason: "counter_reset" } : calculateCpuPercentages(this.opening.cpu, end.cpu),
       sampled_busy_min_percent: this.busyMin, sampled_busy_max_percent: this.busyMax,
-      machine_available_min_kb: this.availableMin, machine_major_faults_delta: faults.value,
+      machine_available_min_kb: lowest?.available ?? null,
+      machine_total_at_available_min_kb: lowest?.total.value ?? null,
+      machine_major_faults_delta: faults.value,
       processes: { worker: this.worker.summarize(), server: this.server.summarize() },
       unavailable, samples: this.samples,
     });

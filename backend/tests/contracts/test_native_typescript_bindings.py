@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from support.paths import REPO_ROOT
 
 from idhazh.contracts.task_performance import (
+    COUNCIL_TASK_PERFORMANCE_VERSION,
     GENERATION_TASK_PERFORMANCE_VERSION,
     LEGACY_TASK_PERFORMANCE_VERSION,
     TaskPerformanceRow,
@@ -35,6 +36,8 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
     generation_serving = serving | generation | {"version": GENERATION_TASK_PERFORMANCE_VERSION}
     peak = {"server_context_peak_tokens": 1927}
     judging = {"drawn_pairs_per_minute": 1.5, "cgroup_nr_throttled": 0, "cgroup_throttled_usec": 0}
+    council = {"version": COUNCIL_TASK_PERFORMANCE_VERSION}
+    ram = {"machine_memory_available_min_kib": 0, "machine_memory_total_kib": 8192}
     return {
         "phase with measurements missing": (phase, True),
         "judge with a measured zero": (judge | {"model_calls": 0}, True),
@@ -49,6 +52,7 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
         "historical generation layout": (generation_serving, True),
         "context without a speed": (serving | peak, True),
         "context on historical generation": (generation_serving | peak, False),
+        "context on the Council layout": (serving | peak | council, True),
         "context on a judge": (judge | peak, False),
         "drawn-pair instrumentation": (judge | judging, True),
         "incomplete cgroup deltas": (judge | judging | {"cgroup_throttled_usec": None}, False),
@@ -72,6 +76,14 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
         "serving cell on a phase": (phase | {"server_prompt_seconds": 0}, False),
         "phase cell on serving": (serving | {"model_load_ms": 1, "tokens_out": 0}, False),
         "CPU percentage past its bound": (phase | {"machine_cpu_busy_pct": 100.1}, False),
+        "zero available with measured total": (phase | ram, True),
+        "historical minimum with no matching total": (
+            phase | council | {"machine_memory_available_min_kib": 0}, True,
+        ),
+        "historical version with new RAM evidence": (phase | council | ram, False),
+        "capacity without an observed minimum": (phase | {"machine_memory_total_kib": 8192}, False),
+        "zero reported capacity": (phase | ram | {"machine_memory_total_kib": 0}, False),
+        "available exceeds capacity": (phase | ram | {"machine_memory_available_min_kib": 8193}, False),
         "unsafe integer reading": (phase | {"worker_rss_peak_kib": 1 << 53}, False),
         "negative CPU time": (phase | {"worker_cpu_time_ms": -1}, False),
         "payload stamps a writer identity": (phase | {"attempt": 1}, False),

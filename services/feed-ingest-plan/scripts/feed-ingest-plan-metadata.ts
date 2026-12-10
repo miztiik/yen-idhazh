@@ -4,10 +4,11 @@ import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
-  CurrentTaskPerformanceRowSchema, TASK_PERFORMANCE_VERSION, DateStampSchema, HostFingerprintRowSchema, HOST_FINGERPRINT_PRODUCER,
+  DateStampSchema, HostFingerprintRowSchema, HOST_FINGERPRINT_PRODUCER,
   HOST_HARDWARE_VERSION, HostHardwareRowSchema, JobNameSchema, PlannerLedgerNameSchema, WriterIdentitySchema,
+  TaskPerformanceRawContracts,
 } from "../../../packages/common-contracts/src/index";
-import type { HostFingerprintRow, HostHardwareRow } from "../../../packages/common-contracts/src/index";
+import type { HostFingerprintRow, HostHardwareRow, StoredTaskPerformanceRow } from "../../../packages/common-contracts/src/index";
 import type { LedgerRegistration, LedgerRowContract } from "../../../packages/ledger-file-writer/src/index";
 import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
 import { readLedgerParquet } from "../src/read-ledger-history/read-parquet";
@@ -114,9 +115,7 @@ export async function verifyMetadataFile(root: string, path: string, registratio
   const named = identifyMetadataPath(path, registrations);
   const file = await resolveMetadataFile(root, path);
   if (named.ledger === "task-performance") {
-    const actual = await readLedgerParquet(file, named.ledger, {
-      schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION,
-    });
+    const actual = await readLedgerParquet<StoredTaskPerformanceRow>(file, named.ledger, TaskPerformanceRawContracts);
     const writer = plannerTaskWriter(expected);
     const row = actual.rows[0]?.row;
     if (actual.envelope.tier !== "raw" || actual.envelope.covers !== named.covers

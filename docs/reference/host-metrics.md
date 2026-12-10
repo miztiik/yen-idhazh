@@ -386,9 +386,16 @@ rebinds a reused PID. Machine idle time is shared unused time, not guaranteed
 task growth capacity: these one-core process percentages do not claim a share
 of a verified target affinity or CPU quota.
 
-With machine RAM enabled, total, free and available RAM use the existing probe.
-The result also contains sampled minimum available RAM and the endpoint
-difference in machine major page faults. Independently enabled process RAM
+With machine RAM enabled, one `/proc/meminfo` read supplies each sample.
+Host Probes keeps the first observation with the lowest `MemAvailable` and
+the `MemTotal` from that same sample, even after the sample leaves bounded
+history. Task Performance files both in KiB: `machine_memory_available_min_kib`
+and `machine_memory_total_kib`. The latter measures RAM visible to the runner,
+not a process allocation, cgroup limit or opening fingerprint. If capacity is
+missing or invalid at that minimum, the minimum still stands and total is null;
+the closing sample cannot supply a substitute. Council's verified task receipts
+show the pair when known. The profile also retains the endpoint difference
+in machine major page faults. Independently enabled process RAM
 names the calling PID by default. An optional additional server requires an
 operator-supplied PID and its kernel start ticks; there is no process search.
 Start ticks are checked before
@@ -440,9 +447,10 @@ sampled observations, never an assured whole-run minimum. Its percentage is
 unavailable if the corresponding total was not retained.
 
 Generic profile results retain explicit unavailable reasons, never zero
-substitutes. They do not add native host fields, durable request fields or
-ledger rows. The manual planner report shows the host fingerprint separately;
-it does not report process or machine RAM samples.
+substitutes. Only their summarized readings are filed through Task Performance;
+profiles do not add native host fields or ledger rows. The manual planner
+report shows the host fingerprint separately; it does not report process or
+machine RAM samples.
 
 ## Digest item windows and shard memory
 

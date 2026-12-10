@@ -623,6 +623,9 @@ def test_native_digest_work_and_serving_land_together_without_widening_authority
         ), outcome="success",
     )
     assert measured == work.row.model_dump(include=set(measured))
+    assert (measured["machine_memory_available_min_kib"], measured["machine_memory_total_kib"]) == (
+        4000, 16000,
+    )
     for reply in (work, serving):
         expected = digest_performance.task_file(job, reply.row.task_name, day)
         proof = machine_evidence.verify_file(private, f"state/{reply.files[0].path}", expected)

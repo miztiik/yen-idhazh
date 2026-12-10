@@ -2,8 +2,8 @@
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { CurrentTaskPerformanceRowSchema, JudgeCostsSchema, JudgeWorkRatesSchema, TASK_PERFORMANCE_VERSION } from "@idhazh/common-contracts";
-import type { PreparedCosts, WriterIdentity } from "@idhazh/common-contracts";
+import { JudgeCostsSchema, JudgeWorkRatesSchema, TaskPerformanceRawContracts } from "@idhazh/common-contracts";
+import type { PreparedCosts, StoredTaskPerformanceRow, WriterIdentity } from "@idhazh/common-contracts";
 import { summarizeClosedTaskProfile } from "@idhazh/host-probes";
 import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
 import { loadConfig } from "@idhazh/host-probes/config";
@@ -102,13 +102,13 @@ export async function openCouncilTaskRecorder(input: CouncilTaskRecording) {
     }, signal));
     if (response.status !== "written") return;
     const [expected] = response.files;
-    const file = await readMachineFile({
+    const file = await readMachineFile<StoredTaskPerformanceRow>({
       root, registry, state: limits.stateRoot, path: expected.path, date, writer, ledger,
-      contract: { schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION },
+      contract: TaskPerformanceRawContracts,
     });
     if (!isDeepStrictEqual(file.receipt, expected) || file.row.host_unit_id !== hostUnitId
       || file.row.task_kind !== kind || file.row.subject_id !== subject || file.row.outcome !== reading.outcome
-      || !isDeepStrictEqual(file.row, CurrentTaskPerformanceRowSchema.parse(response.row))) {
+      || !isDeepStrictEqual(file.row, response.row)) {
       throw new Error("Council task measurement does not match its receipt and host");
     }
     await retainCouncilMachineFile({ root, store, date, writer, file, ledger });

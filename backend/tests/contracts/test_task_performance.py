@@ -16,12 +16,12 @@ from support.paths import CONFIG_DIR, REPO_ROOT
 from idhazh import config, ledger
 from idhazh.contracts import AppConfig
 from idhazh.contracts.base import ServerJob
-from idhazh.contracts.file_envelope import Period
+from idhazh.contracts.file_envelope import Compression, Period
 from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.ledger_index import CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
-from idhazh.contracts.task_performance import TaskPerformanceRow
+from idhazh.contracts.task_performance import COUNCIL_TASK_PERFORMANCE_VERSION, TaskPerformanceRow
 from idhazh.gardener.context import TaskContext
 from idhazh.gardener.file_listing import FileListing
 from idhazh.gardener.period_inputs import paths_for_task
@@ -108,24 +108,35 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
         "task_kind": "workflow-task", "task_name": "work", "elapsed_ms": 10.5, "model_calls": 0,
         "started_at": f"{DAY}T23:59:59.990Z", "finished_at": "2027-01-01T00:00:00.001Z",
         "worker_rss_peak_kib": 2048,
+        "machine_memory_available_min_kib": 4096, "machine_memory_total_kib": 16384,
     }
     serving = common | {
+        "version": COUNCIL_TASK_PERFORMANCE_VERSION,
         "task_kind": "model-serving", "task_name": "serve-summary", "subject_id": "summary",
-        "server_prompt_tokens": 0,
+        "server_context_peak_tokens": 3072, "server_prompt_tokens": 0,
     }
     phase_path, serving_path = write_raw(state, 1, phase, serving)
     expected_schema = parquet.schema_of(file_columns(TaskPerformanceRow))
-    for path in (phase_path, serving_path):
-        assert parquet.read_footer_schema(path)[1].equals(expected_schema)
+    assert parquet.read_footer_schema(phase_path)[1].equals(expected_schema)
+    assert "machine_memory_total_kib" not in parquet.read_footer_schema(serving_path)[1].names
+    for path, row in ((phase_path, phase), (serving_path, serving)):
         envelope = ledger.read_envelope(path)
         assert envelope.writer == "idhazh_typescript.ledger.parquet"
-        assert envelope.row_schema_version == TaskPerformanceRow.schema_version()
+        assert envelope.row_schema_version == row["version"]
     initial = ledger.load_stored([phase_path, serving_path], model=TaskPerformanceRow)
     assert [held.row for held in initial] == [
         TaskPerformanceRow.model_validate(phase), TaskPerformanceRow.model_validate(serving),
     ]
     assert initial[0].identity.unit_id != initial[1].identity.unit_id
     assert len(ledger.load_days(state, LEDGER, [DAY], model=TaskPerformanceRow)) == 2
+    metadata, cells = parquet.read(phase_path.read_bytes())
+    cells[0]["machine_memory_total_kib"] += 1
+    damaged = tmp_path / phase_path.name
+    damaged.write_bytes(parquet.render(
+        file_columns(TaskPerformanceRow), cells, envelope=metadata, compression=Compression.SNAPPY,
+    ))
+    with pytest.raises(ValueError, match="task performance does not match its content digest"):
+        ledger.load_stored([damaged], model=TaskPerformanceRow)
 
     pack(date(2027, 1, 2))
     assert ledger.compact_file(state, LEDGER, Period.DAILY, DAY) is not None
@@ -144,6 +155,9 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
     packed = ledger.load_stored([month], model=TaskPerformanceRow)
     assert len(packed) == 2
     assert {held.row.task_name: held.identity.attempt for held in packed} == {"work": 2, "serve-summary": 1}
+    assert {held.row.task_name: held.row.version for held in packed} == {
+        "work": TaskPerformanceRow.schema_version(), "serve-summary": COUNCIL_TASK_PERFORMANCE_VERSION,
+    }
     current = ledger.load_days(state, LEDGER, [DAY], model=TaskPerformanceRow)
     assert len(current) == 2
     assert {row.task_name: row for row in current} == {
@@ -155,6 +169,7 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
     pack(date(2027, 4, 6))
     year = ledger.compact_file(state, LEDGER, Period.YEARLY, "2026")
     assert year is not None and year.is_file() and not month.exists()
+    assert ledger.load_stored([year], model=TaskPerformanceRow) == packed
     pack(date(2029, 12, 31))
     assert year.is_file()
     pack(date(2030, 1, 1))
