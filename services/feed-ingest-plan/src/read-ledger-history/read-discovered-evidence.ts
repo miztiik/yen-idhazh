@@ -14,7 +14,6 @@ import type { StageLogger } from "../logging/structured-logger";
 import { readPlannerDay, createPlannerHistoryCache, readHistoryJson } from "./read-planner-history";
 import { readPlannerParquet } from "./read-planner-parquet";
 import { mapPool } from "../harvest-feeds/harvest-pool";
-import { defaultDayInput } from "./named-days";
 import { classifyPlannerHistoryGap } from "./planner-history-gap";
 import { LedgerHistoryReadError } from "./ledger-history-error";
 
@@ -77,7 +76,7 @@ export async function readDiscoveredEvidence(input: {
   const named = parseDiscoveredDays(input.discovered_days);
   if (named.some(day => !required.includes(day.day))) throw new Error("Discovery day lies outside its configured UTC window");
   const byDay = new Map(named.map(day => [day.day, day]));
-  const inventory = required.map(day => byDay.get(day) ?? defaultDayInput(input.registration.prefix, day));
+  const inventory = required.map(day => byDay.get(day) ?? { day });
   const cache = createPlannerHistoryCache<DiscoveredArticleRow>();
   const [files, days, coverageGaps] = await Promise.all([
     mapPool(input.discovered_files, input.concurrency, async name => {
