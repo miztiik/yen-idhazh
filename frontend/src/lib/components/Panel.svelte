@@ -1,9 +1,11 @@
 <script lang="ts">
 	/** Group one console question and its evidence on a neutral surface with shared panel states. */
-	import type { Snippet } from 'svelte';
+	import { setContext, type Snippet } from 'svelte';
 	import EmptyState from '$lib/charts/d3/EmptyState.svelte';
 	import { recordEmptyState } from '$lib/charts/d3/empty';
+	import HorizonBeam from '$lib/components/HorizonBeam.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
+	import { panelHorizonActive } from '$lib/console/waiting';
 
 	export type PanelRecordState =
 		| 'ready'
@@ -40,6 +42,7 @@
 		modelRule = null,
 		windowed = null,
 		state = 'ready',
+		loading = false,
 		retry = null,
 		coverage = null,
 		partialNotes = [],
@@ -76,6 +79,8 @@
 		modelRule?: { readonly name: string; readonly reason: string } | null;
 		windowed?: { readonly name: string; readonly days: number } | null;
 		state?: PanelRecordState;
+		/** Keep the panel's top-edge HorizonBeam sweeping while initial or partial reads are active. */
+		loading?: boolean;
 		retry?: (() => void) | null;
 		coverage?: Snippet | null;
 		partialNotes?: readonly string[];
@@ -91,6 +96,8 @@
 	} = $props();
 
 	const normalizedState = $derived(state === 'ok' ? 'ready' : state);
+	const panelLoading = $derived(loading || normalizedState === 'loading');
+	setContext(panelHorizonActive, () => panelLoading);
 	const resolvedNote = $derived(
 		note ??
 			(reserved !== null && reserved.emptyStyle !== 'empty' && normalizedState !== 'ready'
@@ -127,14 +134,18 @@
 	data-windowed={windowed?.name}
 	data-window-days={windowed?.days}
 	data-panel-record-state={normalizedState !== 'ready' ? normalizedState : undefined}
+	data-panel-loading={panelLoading ? 'true' : undefined}
 	class:wide
 >
+	<HorizonBeam active={panelLoading} placement="top" thicknessPx={3} />
 	<header class="panel-head">
-		{#if titleHelp}
-			<div class="panel-title-row">{@render headingText()}{@render titleHelp()}</div>
-		{:else}
-			{@render headingText()}
-		{/if}
+		<div class="panel-head-title">
+			{#if titleHelp}
+				<div class="panel-title-row">{@render headingText()}{@render titleHelp()}</div>
+			{:else}
+				{@render headingText()}
+			{/if}
+		</div>
 		{#if actions}
 			<div class="panel-actions">
 				{@render actions()}
@@ -214,6 +225,8 @@
 
 <style>
 	.panel-block {
+		position: relative;
+		overflow: hidden;
 		min-inline-size: 0;
 		margin-top: var(--console-panel-gap);
 		padding: var(--console-panel-padding);
@@ -231,11 +244,17 @@
 	}
 
 	.panel-head {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: start;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
 		gap: var(--console-control-gap) var(--console-panel-gap);
 		margin-bottom: var(--console-panel-gap);
+	}
+
+	.panel-head-title {
+		min-inline-size: 0;
+		flex: 1 1 auto;
 	}
 
 	.panel-title {
@@ -268,10 +287,10 @@
 
 	.panel-note {
 		margin: 0;
+		flex: 1 0 100%;
 		font-size: var(--console-small-size);
 		line-height: var(--console-small-leading);
 		color: var(--color-text-secondary);
-		grid-column: 1 / -1;
 	}
 
 	[data-chart-heading] .panel-note {
@@ -345,17 +364,16 @@
 	.panel-actions {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
 		justify-content: flex-end;
 		gap: var(--space-2);
+		flex: none;
+		margin-inline-start: auto;
 	}
 
-	@media (max-width: 1023px) {
+	@media (max-width: 639px) {
 		.panel-head {
-			grid-template-columns: minmax(0, 1fr);
-		}
-
-		.panel-actions {
-			justify-content: flex-start;
+			column-gap: var(--console-control-gap);
 		}
 	}
 
@@ -365,6 +383,7 @@
 	   own, and its body fills whatever share of the window the page gives it. */
 	:global([data-console-chrome='workbench']) .panel-block {
 		display: grid;
+		overflow: visible;
 		margin-top: 0;
 		padding: 0;
 		border: 0;

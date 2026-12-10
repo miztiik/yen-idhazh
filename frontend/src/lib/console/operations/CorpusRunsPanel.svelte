@@ -7,6 +7,7 @@
 	import Panel from '$lib/components/Panel.svelte';
 	import PinChip from '$lib/components/PinChip.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
+	import SlidingGroove from '$lib/components/SlidingGroove.svelte';
 	import { evidenceOf, rowsOf, stateOf, unavailableDaysOf } from '$lib/console/voices/record';
 	import type { RunDayGrain } from '$lib/console/project-run-day-series';
 	import { createDaySelection, type SelectionStep } from '$lib/console/sync-day-selection.svelte';
@@ -164,12 +165,22 @@
 	$effect(() => {
 		if (parsed.ignored) console.warn(`[operations] ${parsed.ignored} invalid corpus harvest receipts were skipped.`);
 	});
+	const grainOptions = [
+		{ value: 'run' as const, label: 'By run' },
+		{ value: 'day' as const, label: 'By day' }
+	];
+	const panelNote = $derived(
+		view.autoCollapsed
+			? 'Harvest cadence, verified article storage, monthly replacement progress, and intake yield, in UTC - daily totals for this window'
+			: 'Harvest cadence, verified article storage, monthly replacement progress, and intake yield, in UTC'
+	);
 </script>
 
 <Panel
 	id="corpus-harvester"
 	title="Corpus harvester"
-	note="Harvest cadence, verified article storage, monthly replacement progress, and intake yield, in UTC"
+	note={panelNote}
+	loading={panelState === 'loading'}
 	chartHeading
 	wide
 >
@@ -192,40 +203,14 @@
 
 	{#snippet actions()}
 		<div class="grain-controls">
-			{#if view.autoCollapsed}<span class="grain-note">Daily totals for this window</span>{/if}
-			<div
-				class="segmented"
-				class:disabled={view.autoCollapsed}
-				role="radiogroup"
-				aria-label="Corpus chart grain"
-				data-sliding-groove
-				style:--count={2}
-				style:--active-idx={view.effectiveGrain === 'run' ? 0 : 1}
-			>
-				<span class="sliding-thumb" data-sliding-thumb aria-hidden="true"></span>
-				<label data-sliding-option data-selected={view.effectiveGrain === 'run'}>
-					<input
-						type="radio"
-						name="corpus-grain"
-						value="run"
-						checked={view.effectiveGrain === 'run'}
-						disabled={view.autoCollapsed}
-						onchange={() => { requestedGrain = 'run'; handleClear(); }}
-					/>
-					<span>By run</span>
-				</label>
-				<label data-sliding-option data-selected={view.effectiveGrain === 'day'}>
-					<input
-						type="radio"
-						name="corpus-grain"
-						value="day"
-						checked={view.effectiveGrain === 'day'}
-						disabled={view.autoCollapsed}
-						onchange={() => { requestedGrain = 'day'; handleClear(); }}
-					/>
-					<span>By day</span>
-				</label>
-			</div>
+			<SlidingGroove
+				options={grainOptions}
+				value={view.effectiveGrain}
+				name="corpus-grain"
+				ariaLabel="Corpus chart grain"
+				disabled={view.autoCollapsed}
+				onChange={(next) => { requestedGrain = next; handleClear(); }}
+			/>
 		</div>
 	{/snippet}
 
@@ -604,67 +589,7 @@
 <style>
 	.corpus-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); overflow-wrap: anywhere; }
 	p, h3, dl, dd, ul { margin: 0; }
-	.grain-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-	.grain-note { color: var(--color-text-tertiary); font-size: var(--console-small-size); }
-	.segmented {
-		--pad: 3px;
-		position: relative;
-		display: inline-grid;
-		grid-template-columns: repeat(var(--count), minmax(0, 1fr));
-		align-items: stretch;
-		padding: var(--pad);
-		border-radius: var(--radius-full);
-		background: var(--console-groove-bg, linear-gradient(90deg, #171a1f 0%, #1c2433 50%, #24334d 100%));
-		box-shadow: var(--console-groove-shadow, inset 0 2px 5px rgba(0, 0, 0, 0.78), inset 0 1px 2px rgba(0, 0, 0, 0.65));
-		border: 1px solid color-mix(in srgb, var(--color-rule-strong) 45%, transparent);
-	}
-	:global([data-theme='light']) .segmented {
-		background: var(--console-groove-bg, linear-gradient(90deg, #e5eaf3 0%, #d4dff0 50%, #becfe8 100%));
-		box-shadow: var(--console-groove-shadow, inset 0 2px 5px rgba(37, 37, 31, 0.22), inset 0 1px 2px rgba(37, 37, 31, 0.14));
-	}
-	.segmented.disabled { opacity: 0.65; }
-	.segmented .sliding-thumb {
-		position: absolute;
-		inset-block: var(--pad);
-		inset-inline-start: var(--pad);
-		width: calc((100% - 2 * var(--pad)) / var(--count));
-		border-radius: var(--radius-full);
-		background: var(--console-knob-bg, linear-gradient(180deg, #f3f1ec 0%, #dedbd3 100%));
-		box-shadow: var(--console-knob-shadow, 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 1px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.75));
-		transform: translateX(calc(var(--active-idx) * 100%));
-		transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
-		pointer-events: none;
-		z-index: 0;
-	}
-	.segmented label {
-		position: relative;
-		z-index: 1;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-block-size: 1.85rem;
-		padding: 0.22rem 0.72rem;
-		border-radius: var(--radius-full);
-		font-size: var(--console-small-size);
-		font-weight: 500;
-		color: var(--console-groove-ink, #d0d8e6);
-		white-space: nowrap;
-		cursor: pointer;
-		user-select: none;
-		transition: color 180ms var(--ease-standard, ease);
-	}
-	:global([data-theme='light']) .segmented label { color: var(--console-groove-ink, #2a3342); }
-	.segmented label[data-selected='true'] { color: var(--console-knob-ink, #181815); font-weight: 600; }
-	.segmented label:has(input:disabled) { cursor: default; }
-	.segmented label:has(input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 1px; }
-	.segmented input { position: absolute; opacity: 0; pointer-events: none; }
-	@media (max-width: 639px) {
-		.segmented label { min-block-size: 2.5rem; padding: 0.35rem 0.9rem; font-size: 0.8125rem; }
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.segmented .sliding-thumb,
-		.segmented label { transition: none; }
-	}
+	.grain-controls { display: flex; flex-wrap: nowrap; align-items: center; }
 
 	.warning-banner {
 		padding: var(--space-2) var(--space-3);

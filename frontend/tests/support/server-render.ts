@@ -44,6 +44,8 @@ const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const SHARED_COMPONENTS: readonly (readonly [string, string, string, readonly Rewrite[]])[] = [
 	['$lib/charts/ChartCrosshair.svelte', 'src/lib/charts/ChartCrosshair.svelte', 'ChartCrosshair', []],
 	['$lib/charts/TrendDots.svelte', 'src/lib/charts/TrendDots.svelte', 'TrendDots', []],
+	['$lib/components/HorizonBeam.svelte', 'src/lib/components/HorizonBeam.svelte', 'HorizonBeam', []],
+	['$lib/components/SlidingGroove.svelte', 'src/lib/components/SlidingGroove.svelte', 'SlidingGroove', []],
 	['$lib/components/Reserved.svelte', 'src/lib/components/Reserved.svelte', 'Reserved', []],
 	['$lib/charts/d3/EmptyState.svelte', 'src/lib/charts/d3/EmptyState.svelte', 'EmptyState', []],
 	['$lib/components/HeadlineMetric.svelte', 'src/lib/components/HeadlineMetric.svelte', 'HeadlineMetric', []],

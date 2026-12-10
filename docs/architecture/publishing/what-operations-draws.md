@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2026-12-09
+**Last Updated**: 2026-12-10
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, corpus harvest receipts, reported
 Council work, and retained Gardener writes under one UTC interval without
@@ -48,14 +48,16 @@ contract is `backend/idhazh/contracts/harvest_corpus_run.py`. Preparing an
 update or publishing a digest is not evidence that the corpus changed.
 
 The panel draws three synchronized UTC bands over the selected window, with a
-top-right recessed sliding capsule `By run` / `By day` grain toggle (using a
-`2px` per-bar slot floor on `<= 14D` spans so `1D`, `7D`, and `14D` remain
-interactive on `390px` phones while auto-collapsing to daily totals at `>= 30D`
-or under extreme crowding) and an inline help popover reading configured
-capacity and monthly refresh bounds from
-`config/corpus-harvester/harvest-corpus.json`. During initial load before any
-receipt arrives, the panel renders the shared Horizon Beam `<Reserved>` frame
-rather than flashing empty Band 1-3 shells showing `Unknown / Unknown`:
+neutral `StoneGroove` (`SlidingGroove.svelte`) `By run` / `By day` grain toggle
+sitting inline beside the `Corpus harvester (i)` heading even on `390px` phones
+(using a `2px` per-bar slot floor on `<= 14D` spans so `1D`, `7D`, and `14D`
+remain interactive on phones while auto-collapsing to daily totals at `>= 30D`
+or under extreme crowding, with the daily-totals qualification carried on the
+panel subtitle) and an inline help popover reading configured capacity and
+monthly refresh bounds from `config/corpus-harvester/harvest-corpus.json`.
+During initial load before any receipt arrives, the panel sets `loading` on
+`Panel.svelte` (`HorizonBeam`) and renders `<Reserved>` rather than flashing
+empty Band 1-3 shells showing `Unknown / Unknown`:
 
 - **Band 1 (Run cadence):** Shows the latest recorded outcome, its original UTC
   observation time, the next scheduled UTC slot parsed from
@@ -71,10 +73,12 @@ rather than flashing empty Band 1-3 shells showing `Unknown / Unknown`:
   latest confirmed observation time. The right card draws cumulative
   `month_replaced_after` against the mounted UTC month's replacement goal,
   coloring each bar along the unchanged six-stop thermal ramp (cold blue at 0%
-  to hot red at 100% of the monthly goal) with active-run evictions highlighted
-  at the top and a matching thermal progress meter beneath it (`10px` recessed
-  pill track with a floating `20px` matte circular knob and `7px` inner dimple
-  carrying full ARIA `meter` semantics). While vacancies remain, the
+  to hot red at 100% of   the monthly goal) with active-run evictions highlighted at the top and a
+  matching thermal progress meter beneath it (`10px` recessed pill track with a
+  floating `20px` crisp matte light-stone circular knob and `7px` inner dimple
+  carrying full ARIA `meter` semantics, intentionally decoupled from the dark
+  graphite `StoneGroove` thumb so it stays high-contrast over colored thermal
+  fills). While vacancies remain, the
   card explicitly labels the filling phase rather than presenting zero
   evictions as a fault. An earlier month's progress stays labelled with that
   month while the current month remains unknown until a receipt confirms it.
@@ -130,9 +134,14 @@ Operations reserves the headings and chart space before its UTC clock is ready.
 It uses the [shared chart loading status](../../concepts/console-design/how-a-console-chart-gets-its-data.md#6-a-panel-degrades-it-never-white-screens)
 as the active tab's report reads and pack checks settle. On Gardener, an empty
 yearly check does not end the wait for daily packs or task reports; a verified
-receipt or readable report can appear while the other parts are still pending,
-and remaining checks are named beside the calendar without drawing a no-write
-mark. Retry asks only for the active tab's failed parts. Changing the visible
+receipt or readable report can appear while the other parts are still pending.
+`GardenerActivity.svelte` passes `loading={pending || waiting.parts.length > 0}`
+to `Panel.svelte` so the panel's single `3px` top-edge `HorizonBeam` runs
+continuously from initial wait through all remaining `daily`/`monthly`/`yearly`
+pack checks with zero flash or reset, while a fixed-height `SteadySlot`
+(`1.5rem`, `0px` shift on clear) reports remaining progress beside the calendar
+without drawing a no-write mark. Retry asks only for the active tab's failed
+parts. Changing the visible
 window to a narrower preset reuses the already-loaded bounded reads without
 issuing new fetches. Initial report and daily pack reads scope to the active UTC
 window (from the first indexed coverage or the selected window bound, whichever

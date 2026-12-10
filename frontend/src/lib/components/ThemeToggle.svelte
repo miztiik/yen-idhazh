@@ -45,6 +45,7 @@
 
 <style>
 	.theme-toggle-compact {
+		position: relative;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -61,6 +62,12 @@
 			border-color var(--dur-fast) var(--ease-standard),
 			color var(--dur-fast) var(--ease-standard),
 			background var(--dur-fast) var(--ease-standard);
+	}
+
+	.theme-toggle-compact::after {
+		content: '';
+		position: absolute;
+		inset: -6px;
 	}
 
 	.theme-toggle-compact:hover {

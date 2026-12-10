@@ -201,10 +201,10 @@ body {
 	font-weight: var(--console-control-weight);
 	letter-spacing: var(--console-control-tracking);
 }
-[data-surface='operator'] :is(button, select):not([data-run-square], [data-console-top], [data-theme-toggle], [data-route-tab], [data-console-rail-toggle], [data-pin-chip], [data-sliding-option]) {
+[data-surface='operator'] :is(button, select):not([data-run-square], [data-console-top], [data-theme-toggle], [data-route-tab], [data-console-rail-toggle], [data-pin-chip], [data-sliding-option], [data-mobile-route-trigger], [data-mobile-window-trigger], [data-route-sheet-close]) {
 	border-radius: var(--console-control-radius);
 }
-[data-surface='operator'] button:hover:not(:disabled, [data-console-top], [data-chart-method], [data-theme-toggle], [data-route-tab], [data-console-rail-toggle], [data-pin-chip], [data-sliding-option]) {
+[data-surface='operator'] button:hover:not(:disabled, [data-console-top], [data-chart-method], [data-theme-toggle], [data-route-tab], [data-console-rail-toggle], [data-pin-chip], [data-sliding-option], [data-mobile-route-trigger], [data-mobile-window-trigger], [data-route-sheet-close]) {
 	color: var(--color-accent-strong);
 	border-color: var(--color-accent);
 }
@@ -535,22 +535,9 @@ html:has([data-surface='operator']) { scroll-padding-block-start: calc(var(--con
 	--shimmer-band: var(--color-text-tertiary);
 }
 
-/* ONE timeline for every reserved block on the surface, and hanging the switch
-   on an ancestor is the whole reason it is one. A dozen blocks each starting
-   its own sweep at the moment it happened to mount reads as a dozen broken
-   things; a dozen starting in the same frame reads as one page waiting.
-   The switch also arrives late - `console.shimmer_after_ms` - so a fetch that
-   lands first never animates at all. */
-@property --console-shimmer-position {
-	syntax: '<percentage>';
-	inherits: true;
-	initial-value: -100%;
-}
-
-[data-shimmer='on'] {
-	animation: shimmer var(--dur-shimmer) linear infinite;
-}
-
+/* Legacy non-reserved loading blocks keep a delayed neutral sweep without
+   inheriting a main-thread custom property. Reserved chart frames and console
+   panels use the GPU-composited HorizonBeam component directly. */
 [data-shimmer='on'] .loading:not([data-reserved]),
 [data-shimmer='on'].loading:not([data-reserved]) {
 	background-image: linear-gradient(
@@ -561,18 +548,12 @@ html:has([data-surface='operator']) { scroll-padding-block-start: calc(var(--con
 	);
 	background-size: 200% 100%;
 	background-repeat: no-repeat;
-	background-position: var(--console-shimmer-position) 0;
+	animation: loading-shimmer var(--dur-shimmer) linear infinite;
 }
 
-/* Horizon Beam: every reserved panel shares one GPU-composited top-edge sweep. */
-[data-shimmer='on'] [data-horizon-beam] {
-	opacity: 1;
-	transform: translateX(var(--console-shimmer-position));
-}
-
-@keyframes shimmer {
-	from { --console-shimmer-position: -100%; }
-	to { --console-shimmer-position: 265%; }
+@keyframes loading-shimmer {
+	from { background-position: -100% 0; }
+	to { background-position: 200% 0; }
 }
 
 @keyframes toastIn {
@@ -624,13 +605,6 @@ html:has([data-surface='operator']) { scroll-padding-block-start: calc(var(--con
 	[data-shimmer='on'] .loading,
 	[data-shimmer='on'].loading {
 		background-image: none !important;
-		animation: none !important;
-	}
-
-	[data-shimmer='on'] [data-horizon-beam] {
-		inline-size: 100% !important;
-		opacity: 0.55 !important;
-		transform: none !important;
 		animation: none !important;
 	}
 }

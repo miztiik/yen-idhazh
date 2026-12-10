@@ -42,7 +42,13 @@ export async function hydrated(page: Page) {
 }
 
 export async function setWindow(page: Page, days: number) {
+	const mobileTrigger = page.locator('[data-mobile-window-trigger]');
+	if (await mobileTrigger.isVisible()) {
+		await mobileTrigger.click();
+		await expect(page.locator('[data-mobile-window-popover]')).toBeVisible();
+	}
 	await page.locator(`[data-window-preset="${days}"]`).click();
+	await expect(page.locator('[data-mobile-window-popover]')).toHaveCount(0);
 	await expect(page.locator('[data-window-control]')).toHaveAttribute(
 		'data-window-days',
 		String(days)

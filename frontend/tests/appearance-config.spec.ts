@@ -361,6 +361,12 @@ test.describe('the committed appearance file', () => {
 		expect(operator).not.toContain('InterVariable');
 		expect(operator).not.toContain('rgba(0, 0, 0,');
 		expect(operator).toContain('--shadow-sm: none;');
+		expect(operator).toContain('--console-groove-bg: #11110f;');
+		expect(operator).toContain('--console-groove-border: #2c2c27;');
+		expect(operator).toContain('--console-groove-bg: #e2dfd6;');
+		expect(operator).toContain('--console-groove-border: #d0cabe;');
+		expect(operator).not.toContain('#becfe8');
+		expect(operator).not.toContain('#24334d');
 		expect(css).toContain('--font-display: var(--font-reading);');
 	});
 

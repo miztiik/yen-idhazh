@@ -28,6 +28,10 @@ const GRANDFATHERED: readonly ReviewedSink[] = [
 const ADDRESS_ALLOWED: readonly ReviewedSink[] = [
 	{ file: 'src/lib/components/ConsoleNav.svelte', attribute: 'href', value: 'href="{base}{route.href}"',
 		origin: 'The fixed browser destination inventory and published band routes.' },
+	{ file: 'src/lib/components/ConsoleRouteSheet.svelte', attribute: 'href', value: 'href="{base}{route.href}"',
+		origin: 'The fixed browser destination inventory and published band routes.' },
+	{ file: 'src/lib/components/ConsoleRouteSheet.svelte', attribute: 'href', value: 'href="#{group.id}"',
+		origin: 'Authored console panel group id, internal fragment only.' },
 	{ file: 'src/lib/components/DigestItem.svelte', attribute: 'href', value: 'href={day.href}',
 		origin: 'Public reader day permalink from FoundStories, made from index date and recomputed item identity.' },
 	{ file: 'src/lib/components/FilterBar.svelte', attribute: 'href', value: 'href={verticalHref(base, datePrefix, vertical.id)}',

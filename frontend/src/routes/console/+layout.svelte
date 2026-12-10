@@ -4,11 +4,15 @@
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import ConsoleNav from '$lib/components/ConsoleNav.svelte';
+	import ConsoleRouteSheet from '$lib/components/ConsoleRouteSheet.svelte';
 	import ConsoleSources from '$lib/components/ConsoleSources.svelte';
+	import ConsoleWindowPopover from '$lib/components/ConsoleWindowPopover.svelte';
+	import HorizonBeam from '$lib/components/HorizonBeam.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import WindowControl from '$lib/components/WindowControl.svelte';
 	import ChartTooltip from '$lib/console/ChartTooltip.svelte';
 	import BackToTop from '$lib/components/BackToTop.svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { consoleDestinations } from '$lib/console/console-destinations';
 	import { dayKey } from '$lib/charts/viewport';
 	import { consoleChromeOf } from '$lib/console/chrome';
@@ -46,6 +50,11 @@
 	let now = $state<number | null>(null);
 	let railCollapsed = $state(false);
 	let scrolled = $state(false);
+	let isBelowDesktop = $state(false);
+	let routeSheetOpen = $state(false);
+	let windowPopoverOpen = $state(false);
+	let routeTrigger = $state<HTMLButtonElement | null>(null);
+	let windowTrigger = $state<HTMLButtonElement | null>(null);
 	const preference = createWindowPreference(configured.default_window_days, configured.window_presets, (days) => { chosen = days; });
 	let handed = $state.raw<WindowSource | null>(null);
 	let panelNotes = $state.raw<readonly RouteSourceNotes[]>([]);
@@ -85,6 +94,32 @@
 	} : undefined);
 	$effect(() => {
 		if (!startingRefresh && attempt !== null && (active !== attempt.route || !windowSource.busy)) attempt = null;
+	});
+
+	function openRouteSheet() {
+		windowPopoverOpen = false;
+		routeSheetOpen = !routeSheetOpen;
+	}
+
+	function closeRouteSheet(options?: { restoreFocus?: boolean }) {
+		routeSheetOpen = false;
+		if (options?.restoreFocus) routeTrigger?.focus();
+	}
+
+	function toggleWindowPopover() {
+		routeSheetOpen = false;
+		windowPopoverOpen = !windowPopoverOpen;
+	}
+
+	function closeWindowPopover(options?: { restoreFocus?: boolean }) {
+		windowPopoverOpen = false;
+		if (options?.restoreFocus) windowTrigger?.focus();
+	}
+
+	$effect(() => {
+		void active;
+		routeSheetOpen = false;
+		windowPopoverOpen = false;
 	});
 
 	function toggleRail() {
@@ -155,7 +190,24 @@
 		const onScroll = () => { scrolled = window.scrollY > 8; };
 		onScroll();
 		window.addEventListener('scroll', onScroll, { passive: true });
-		return () => window.removeEventListener('scroll', onScroll);
+		const desktopQuery = window.matchMedia('(max-width: 1023px)');
+		const phoneQuery = window.matchMedia('(max-width: 639px)');
+		const syncDesktop = () => {
+			isBelowDesktop = desktopQuery.matches;
+			if (!desktopQuery.matches) routeSheetOpen = false;
+		};
+		const syncPhone = () => {
+			if (!phoneQuery.matches) windowPopoverOpen = false;
+		};
+		syncDesktop();
+		syncPhone();
+		desktopQuery.addEventListener('change', syncDesktop);
+		phoneQuery.addEventListener('change', syncPhone);
+		return () => {
+			window.removeEventListener('scroll', onScroll);
+			desktopQuery.removeEventListener('change', syncDesktop);
+			phoneQuery.removeEventListener('change', syncPhone);
+		};
 	});
 	onMount(() => {
 		if (toolbar === null) return;
@@ -194,9 +246,23 @@
 		<div class="topbar-left">
 			<a href="{base}/" class="wordmark">{siteTitle}</a>
 			<span class="crumb-sep" aria-hidden="true">/</span>
-			<h1 id="console-route-title" tabindex="-1" bind:this={heading}>
+			<h1 id="console-route-title" class="route-heading" tabindex="-1" bind:this={heading}>
 				<span class="route-title-text">{route.label}</span>
 			</h1>
+			<button
+				type="button"
+				class="topbar-pill route-pill"
+				data-mobile-route-trigger
+				aria-haspopup="dialog"
+				aria-expanded={routeSheetOpen}
+				aria-controls="console-route-sheet"
+				aria-label={`Route: ${route.label}. Open console navigation`}
+				bind:this={routeTrigger}
+				onclick={openRouteSheet}
+			>
+				<span class="pill-label">{route.label}</span>
+				<span class="pill-chevron" aria-hidden="true"><Icon id="choice-list" size={13} /></span>
+			</button>
 			{#if windowSource.activeTabLabel}
 				<span class="crumb-sep topbar-subtab-sep" aria-hidden="true">/</span>
 				<span class="topbar-subtab" data-console-active-tab>{windowSource.activeTabLabel}</span>
@@ -205,19 +271,79 @@
 		{#if !explorer}
 			<div class="topbar-window">
 				<span class="utc-chip" id="console-window-line" data-console-window-line>{plural(chosen, 'day', 'days')} (UTC)</span>
-				<WindowControl days={windowSource.days} presets={windowSource.presets}
-					busy={windowSource.busy} ready={windowSource.ready} onChange={windowSource.onChange} statusId="console-window-line" compact />
+				{#if !windowPopoverOpen}
+					<WindowControl days={windowSource.days} presets={windowSource.presets}
+						busy={windowSource.busy} ready={windowSource.ready} onChange={windowSource.onChange} statusId="console-window-line" compact />
+				{/if}
 			</div>
 		{:else}
 			<span class="utc-chip" id="console-window-line" data-console-window-line>{plural(chosen, 'day', 'days')} (UTC)</span>
 		{/if}
 		<div class="topbar-actions">
+			{#if !explorer}
+				<button
+					type="button"
+					class="topbar-pill window-pill"
+					data-mobile-window-trigger
+					data-window-days={windowSource.days}
+					data-window-busy={windowSource.busy ? 'true' : 'false'}
+					aria-haspopup="dialog"
+					aria-expanded={windowPopoverOpen}
+					aria-controls="console-window-popover"
+					aria-label={`Time window: ${plural(chosen, 'day', 'days')} (UTC). Change time window`}
+					disabled={!windowSource.ready}
+					bind:this={windowTrigger}
+					onclick={toggleWindowPopover}
+				>
+					<span class="tabular-nums">{chosen}D</span>
+					<span class="pill-chevron" aria-hidden="true"><Icon id="choice-list" size={13} /></span>
+				</button>
+			{/if}
 			<ThemeToggle compact />
 		</div>
+		<HorizonBeam active={windowSource.busy} placement="bottom" thicknessPx={2} reducedOpacity={0.55} />
 	</header>
+	{#if !explorer}
+		<ConsoleWindowPopover
+			open={windowPopoverOpen}
+			days={windowSource.days}
+			presets={windowSource.presets}
+			busy={windowSource.busy}
+			ready={windowSource.ready}
+			onSelect={windowSource.onChange}
+			onClose={closeWindowPopover}
+		/>
+	{/if}
+	<ConsoleRouteSheet
+		open={routeSheetOpen}
+		{routes}
+		{active}
+		groups={contents}
+		onClose={closeRouteSheet}
+	/>
+	<noscript>
+		<style>
+			@media (max-width: 1023px) {
+				[data-console-rail] { display: block !important; }
+				[data-mobile-route-trigger], [data-mobile-window-trigger] { display: none !important; }
+				#console-route-title {
+					position: static !important;
+					width: auto !important;
+					height: auto !important;
+					margin: 0 !important;
+					overflow: visible !important;
+					clip: auto !important;
+					clip-path: none !important;
+					white-space: nowrap !important;
+				}
+			}
+		</style>
+	</noscript>
 	<span id="console-top" class="console-top-anchor" data-console-scroll-sentinel aria-hidden="true"></span>
 	<section class="console-shell" data-rail-collapsed={railCollapsed ? 'true' : 'false'}>
-		<ConsoleNav {routes} {active} groups={contents} collapsed={railCollapsed} onToggleCollapse={toggleRail} />
+		{#if !isBelowDesktop}
+			<ConsoleNav {routes} {active} groups={contents} collapsed={railCollapsed} onToggleCollapse={toggleRail} />
+		{/if}
 		<div class="console-main">
 			{#if !explorer}
 				<noscript><p class="console-noscript" data-console-noscript>Published-record charts need JavaScript. Their headings and reserved frames remain below.</p></noscript>
@@ -334,7 +460,61 @@
 	.topbar-actions {
 		display: flex;
 		align-items: center;
+		gap: 0.4rem;
 		flex: none;
+	}
+	.topbar-pill {
+		position: relative;
+		display: none;
+		align-items: center;
+		gap: 0.25rem;
+		block-size: 2rem;
+		min-inline-size: 0;
+		padding: 0 0.55rem 0 0.65rem;
+		border: 1px solid var(--color-rule);
+		border-radius: var(--radius-full);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font-size: 0.8125rem;
+		line-height: 1;
+		font-weight: 500;
+		white-space: nowrap;
+		cursor: pointer;
+		transition:
+			border-color var(--dur-fast) var(--ease-standard),
+			background var(--dur-fast) var(--ease-standard);
+	}
+	.topbar-pill::after {
+		content: '';
+		position: absolute;
+		inset: -6px -4px;
+	}
+	.topbar-pill:hover:not(:disabled) {
+		border-color: var(--color-rule-strong);
+		background: var(--color-surface-raised);
+	}
+	.topbar-pill:disabled {
+		opacity: 0.6;
+		cursor: default;
+	}
+	.pill-label {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		max-inline-size: 11rem;
+	}
+	.pill-chevron {
+		display: inline-flex;
+		align-items: center;
+		flex: none;
+		color: var(--color-text-secondary);
+		transition: transform var(--dur-fast) var(--ease-standard);
+	}
+	.topbar-pill[aria-expanded='true'] .pill-chevron {
+		transform: rotate(180deg);
+	}
+	.window-pill {
+		font-family: var(--font-data);
+		padding: 0 0.45rem 0 0.6rem;
 	}
 	.utc-chip {
 		color: var(--color-text-tertiary);
@@ -378,21 +558,32 @@
 	}
 	@media (max-width: 1023px) {
 		.console-shell { gap: var(--console-control-gap); padding-block-start: var(--console-control-gap); }
+		.console-shell :global([data-console-rail]) { display: none; }
+		.route-heading {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			padding: 0;
+			margin: -1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+		.route-pill { display: inline-flex; }
 	}
 	@media (max-width: 639px) {
 		.console-topbar {
-			flex-wrap: wrap;
-			row-gap: 0.45rem;
-			column-gap: 0.4rem;
-			padding-block: 0.45rem;
+			flex-wrap: nowrap;
+			gap: 0.4rem;
+			min-block-size: 3rem;
+			padding: 0.375rem var(--gutter);
 		}
-		.topbar-left { order: 1; flex: 1 1 auto; gap: 0.28rem; margin-inline-end: 0; }
-		.topbar-actions { order: 2; }
-		.topbar-window { order: 3; flex: 1 0 100%; width: 100%; }
-		.wordmark { font-size: 1.05rem; letter-spacing: 0.03em; }
-		.crumb-sep { font-size: 0.95rem; }
-		h1 { font-size: 0.95rem; line-height: 1.25rem; }
-		.utc-chip, .topbar-subtab, .topbar-subtab-sep { display: none; }
+		.topbar-left { flex: 1 1 auto; gap: 0.3rem; margin-inline-end: 0; }
+		.wordmark { font-size: 0.97rem; letter-spacing: 0.02em; }
+		.crumb-sep { font-size: 0.9rem; }
+		.pill-label { max-inline-size: min(8.75rem, 36vw); }
+		.topbar-window, .utc-chip, .topbar-subtab, .topbar-subtab-sep { display: none; }
+		.window-pill { display: inline-flex; }
 	}
 	@media (min-width: 1024px) {
 		.console-shell {

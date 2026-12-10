@@ -173,6 +173,9 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	await page.locator('[data-route-tab="gardener"]').click();
 	await expect(page).toHaveURL(/\/console\/operations\/gardener\/$/);
 	await expect(page.locator('[data-console-active-tab]')).toHaveText('Gardener');
+	const gardenerPanel = page.locator('[data-console-panel-id="gardener-activity"]');
+	await expect(gardenerPanel).toHaveAttribute('data-panel-loading', 'true');
+	await expect(gardenerPanel.locator('[data-horizon-beam]')).toHaveCount(1);
 	await expect(pending).toContainText('monthly pack check');
 	await expect(reserved).toContainText('Loading chart data');
 	await expect(reserved).toHaveCSS('background-image', 'none');
@@ -185,8 +188,14 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	monthly.release();
 	await expect(receipt).toContainText('Latest monthly write');
 	await expect(pending).toContainText('task reports');
+	await expect(gardenerPanel).toHaveAttribute('data-panel-loading', 'true');
+	await expect(gardenerPanel.locator('[data-horizon-beam]')).toHaveCount(1);
+	const receiptTopWhilePending = await receipt.evaluate((node) => Math.round(node.getBoundingClientRect().top + window.scrollY));
 	task.release();
 	await expect(standing).not.toHaveAttribute('data-route-state', 'loading');
+	await expect(gardenerPanel).not.toHaveAttribute('data-panel-loading', 'true');
+	const receiptTopSettled = await receipt.evaluate((node) => Math.round(node.getBoundingClientRect().top + window.scrollY));
+	expect(receiptTopSettled, 'Gardener SteadySlot prevents vertical shift when status clears').toBe(receiptTopWhilePending);
 	await expect(page.locator('[data-chart-name="gardener-writes"] [data-tile-state="deferred"]')).toBeVisible();
 	const help = page.locator('summary[aria-label="About Limit reached"]');
 	await expect(help).toBeVisible();
@@ -534,4 +543,107 @@ test('corpus receipts keep dated counts through a failed read and never relabel 
 	await expect(panel.locator('[data-corpus-outcome]')).toContainText('Corpus outcome unknown');
 	await expect(panel.locator('[data-corpus-stored]')).toContainText('Unknown / Unknown capacity');
 	await expect(panel).not.toContainText('0 / 5,000');
+});
+
+test('mobile Operations A1 chrome fits 48px bar, 4 zero-clip tabs, inline Corpus header, StoneGroove popover and route sheet at 390x844', async ({ page }, info) => {
+	const mobileDay = '2026-08-20';
+	const root = info.outputPath('mobile-operations-chrome');
+	await buildRows(root, 'harvest-corpus-runs', [{
+		covers: mobileDay,
+		rows: [{
+			version: '2026-12-06', date: mobileDay, run_id: `${mobileDay}-1`, attempt: 1, digest_date: mobileDay,
+			observed_at_utc: `${mobileDay}T09:00:00Z`, trigger: 'scheduled', status: 'applied', input_coverage: 'read',
+			fault_reason: null, rows_before: 4950, rows_after: 5000, new_rows: 50, evicted_rows: 20,
+			newest_captured_at: `${mobileDay}T08:00:00Z`, stored_bytes: 10000, rotation_month: '2026-08',
+			capacity_rows: 5000, monthly_refresh_percent: 10, month_target_rows: 500, month_replaced_after: 20,
+			observed_items: 50, eligible_articles: 50, invalid_items: 0, fetch_failed_items: 0,
+			extract_failed_items: 0, quality_rejected_items: 0, truncated_candidates: 0
+		}]
+	}]);
+	const corpusIndex = await readFile(join(root, 'compact', 'harvest-corpus-runs', 'index', 'daily.json'), 'utf8');
+	const corpusPack = await readFile(join(root, 'compact', ...pathFor('harvest-corpus-runs', mobileDay).split('/')));
+	await page.addInitScript(() => {
+		Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' });
+		Object.defineProperty(globalThis, '__LIVE_BASE_URL__', { value: '' });
+	});
+	await page.route((url) => url.pathname.includes('/state/compact/'), (route) => {
+		const relative = new URL(route.request().url()).pathname.split('/state/compact/')[1];
+		const indexed = /^(.*)\/index\/(daily|monthly|yearly)\.json$/.exec(relative);
+		if (indexed) {
+			const [, name, grain] = indexed;
+			return route.fulfill({
+				contentType: 'application/json',
+				body: name === 'harvest-corpus-runs' && grain === 'daily'
+					? corpusIndex
+					: JSON.stringify(compactIndex(name, grain as typeof COMPACT_PERIODS[number], []))
+			});
+		}
+		if (relative === pathFor('harvest-corpus-runs', mobileDay)) return servePack(route, corpusPack);
+		return route.fulfill({ status: 404 });
+	});
+	await page.clock.setFixedTime(`${mobileDay}T12:00:00Z`);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/console/operations/corpus/');
+	await expect(page.locator('[data-console-panels="operations"]')).toHaveAttribute('data-route-state', 'ok');
+
+	const topbar = page.locator('[data-console-topbar]');
+	const topbarBox = await topbar.boundingBox();
+	expect(topbarBox).not.toBeNull();
+	expect(Math.round(topbarBox!.height)).toBeLessThanOrEqual(49);
+	await expect(page.getByText('Console menu', { exact: true })).toHaveCount(0);
+
+	const firstPanelTop = await page.locator('[data-console-panel]').first().evaluate(
+		(node) => Math.round(node.getBoundingClientRect().top + window.scrollY)
+	);
+	expect(firstPanelTop, 'mobile Operations chrome above Panel 1').toBeLessThanOrEqual(112);
+
+	const tabs = page.locator('[data-route-tabs]');
+	const tabGeometry = await tabs.evaluate((bar) => ({
+		overflows: bar.scrollWidth > bar.clientWidth + 1,
+		items: [...bar.querySelectorAll('[data-route-tab]')].map((el) => {
+			const rect = el.getBoundingClientRect();
+			return { id: el.getAttribute('data-route-tab'), left: rect.left, right: rect.right, height: rect.height };
+		})
+	}));
+	expect(tabGeometry.overflows).toBe(false);
+	expect(tabGeometry.items).toHaveLength(4);
+	for (const item of tabGeometry.items) {
+		expect(item.left).toBeGreaterThanOrEqual(0);
+		expect(item.right).toBeLessThanOrEqual(390);
+		expect(item.height).toBeGreaterThanOrEqual(39);
+	}
+
+	const corpusPanel = page.locator('[data-console-panel-id="corpus-harvester"]');
+	const headerBoxes = await corpusPanel.evaluate((node) => {
+		const title = node.querySelector('.panel-title-row')!.getBoundingClientRect();
+		const actions = node.querySelector('.panel-actions')!.getBoundingClientRect();
+		const groove = node.querySelector('[data-sliding-groove]')!;
+		return {
+			sameRow: title.top < actions.bottom && actions.top < title.bottom,
+			grooveBg: getComputedStyle(groove).backgroundImage,
+			grooveColor: getComputedStyle(groove).backgroundColor
+		};
+	});
+	expect(headerBoxes.sameRow, 'Corpus title and By run / By day toggle stay inline on 390px').toBe(true);
+	expect(headerBoxes.grooveBg).toBe('none');
+	expect(headerBoxes.grooveColor).toBe('rgb(17, 17, 15)');
+
+	await page.locator('[data-mobile-window-trigger]').click();
+	const popover = page.locator('[data-mobile-window-popover]');
+	await expect(popover).toBeVisible();
+	await expect(popover.locator('[data-sliding-groove]')).toHaveCSS('background-image', 'none');
+	await page.locator('[data-window-preset="7"]').click();
+	await expect(popover).toHaveCount(0);
+	await expect(page.locator('[data-mobile-window-trigger]')).toContainText('7D');
+
+	await page.locator('[data-mobile-route-trigger]').click();
+	const sheet = page.locator('[data-console-route-sheet]');
+	await expect(sheet).toBeVisible();
+	await expect(sheet).toHaveAttribute('role', 'dialog');
+	await expect(sheet).toHaveAttribute('aria-modal', 'true');
+	await page.keyboard.press('Escape');
+	await expect(sheet).toHaveCount(0);
+	await expect(page.locator('[data-mobile-route-trigger]')).toBeFocused();
+
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

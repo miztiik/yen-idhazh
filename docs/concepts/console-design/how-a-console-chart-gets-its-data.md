@@ -1,6 +1,6 @@
 # How a console chart gets its data
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-10
 
 Seven rules about where a panel's bytes come from, and what a panel may never do to
 get them. **They are settled by what the formats do, not by a benchmark**, and none
@@ -165,19 +165,17 @@ part even while another part waits. Do not print a guessed size, time or
 percentage. When a part can draw without its pending siblings, draw it.
 
 The standing's state tally is pure. It imports no query engine, and completing
-one answer does not restart the route's wait while another is pending. All
-reserved frames share one inherited, animated sweep position from the route,
-including frames mounted after the wait began, without drawing placeholder bars.
-The sweep starts after the configured delay. With reduced motion they keep a
-still frame and the loading words. Immutable query answers are held as shallow
-reactive state: mounting a chart does not proxy every ledger cell.
-
-The operator sweep uses existing neutral inks, not the faint surface-wash
-token: `--color-rule-strong` over a transparent ledger frame and
-`--color-text-tertiary` over other loading blocks. This makes the
-wait visible in both themes without inventing progress, data or a status hue.
-The route still owns the one delayed animation switch, reserved dimensions stay
-fixed, and reduced motion removes the gradient entirely.
+one answer does not restart the route's wait while another is pending. Active
+panels and standalone reserved frames render the reusable GPU-composited
+`HorizonBeam` (`frontend/src/lib/components/HorizonBeam.svelte`, animating
+`transform: translate3d(...)` directly on the compositor thread so browser
+Parquet decoding never freezes progress feedback) after a `120ms` debounce and
+fade out over `180ms` on settle, with zero layout shift and double-beam
+suppression when a parent `Panel` already owns the loading beam. With reduced
+motion they keep a still frame, the loading words, and a calm static full-width
+wordmark bar (`0.65` panel opacity, `0.55` topbar opacity) with zero running
+animations. Immutable query answers are held as shallow reactive state:
+mounting a chart does not proxy every ledger cell.
 
 The packed canary exercises older hardware and model readings beside native
 hardware and serving rows. It checks that Speed chooses an exact linked

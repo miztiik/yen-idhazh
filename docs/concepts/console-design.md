@@ -1,6 +1,6 @@
 # Console Design
 
-**Last Updated**: 2026-12-09
+**Last Updated**: 2026-12-10
 
 How a figure on the operator console is worded, coloured, ranked and drawn. This
 page rules the words and the states; four pages under it rule the drawing. It is
@@ -388,12 +388,26 @@ sibling publishing panels via `createDaySelection`. Do not restore the sentence
 explaining that articles and visuals cover the same days; the common axis and
 window already say that.
 
+## Console Design Pattern Catalog
+
+Every Console route and panel reuses the seven shared architectural and UI
+pattern families below instead of rebuilding local copies of queries, chrome,
+loading indicators, controls, or chart readouts. Detailed rules live in each
+linked subsystem document.
+
+| Pattern | Owning modules | Reusable contract | Detailed reference |
+| --- | --- | --- | --- |
+| **Query Door & Cache** | `frontend/src/lib/console/queries/window.ts` (`panelHandoff` memoization), `frontend/src/lib/data/page-keeper.ts` (schema cache), `frontend/src/lib/data/fetched-bytes.ts` (`cache: 'default'` on versioned `.parquet`), `frontend/src/lib/console/coalesce-ledger-queries.ts` (`coalesceLedgerQueries`), `frontend/src/lib/components/PanelGroup.svelte` (`IntersectionObserver` lazy groups), `frontend/src/lib/console/operations/operation-reads.svelte.ts` (active-tab-only reads) | Bounded column-explicit ledger scans, shared column-union coalescing, lazy below-the-fold mounting, and active-tab-only fetching with in-memory reuse across route navigation. | [how-the-query-door-answers-a-panel.md](../architecture/publishing/how-the-query-door-answers-a-panel.md), [how-a-console-chart-gets-its-data.md](console-design/how-a-console-chart-gets-its-data.md) |
+| **Unified Shell & Compact Mobile Chrome (Option A1)** | `frontend/src/routes/console/+layout.svelte`, `frontend/src/lib/components/ConsoleRouteFrame.svelte`, `frontend/src/lib/components/Panel.svelte`, `frontend/src/lib/components/RouteTabs.svelte`, `frontend/src/lib/components/ConsoleNav.svelte`, `frontend/src/lib/console/track-active-section.ts`, `frontend/src/lib/components/ConsoleRouteSheet.svelte`, `frontend/src/lib/components/ConsoleWindowPopover.svelte` | Single-row opaque sticky bar (`52px` desktop, `48px` mobile `<640px`), collapsible Bottom-Ghost desktop rail with click-locked scroll-spy (`>=1024px`), thumb-zone `[Route v]` bottom sheet (`<1024px`), `[<N>D v]` floating window popover (`<640px`), zero-clip 4-tab mobile fit, full-path `/console/operations/<tab>/` links, inline mobile panel headers, and `<noscript>` native fallback. | [what-sits-above-every-console-route.md](../architecture/publishing/what-sits-above-every-console-route.md), [ui-shell.md](ui-shell.md) |
+| **`HorizonBeam`** | `frontend/src/lib/components/HorizonBeam.svelte`, wired in `Panel.svelte` (`loading` prop and `state="loading"`), `Reserved.svelte` (standalone waits with double-beam suppression), `GardenerActivity.svelte` (continuous partial-pack wait), and `console/+layout.svelte` (sticky topbar `2px` bottom edge) | Pure GPU-composited `@keyframes horizon-sweep` (`translate3d`) feathered wordmark-gradient beam, `120ms` appearance debounce, `180ms` opacity fade-out, `0px` layout shift, and calm full-width static bar under `prefers-reduced-motion: reduce`. | [how-a-console-chart-gets-its-data.md](console-design/how-a-console-chart-gets-its-data.md#6-a-panel-degrades-it-never-white-screens), [design-system.md](design-system.md#stonegroove-horizonbeam-and-steadyslot) |
+| **`SteadySlot`** | `.steady-slot` / `data-steady-slot` in `frontend/src/styles/app.css`, paired with `lockReadoutHeight` in `frontend/src/lib/charts/lock-readout-height.ts` | Fixed-height (`1.5rem`) reservation for dynamic pin chips, partial-load status counters (`GardenerActivity`), headline metrics, and high-water locked chart readouts so hovering, pinning, or settling produces `0px` vertical shift. | [design-system.md](design-system.md#stonegroove-horizonbeam-and-steadyslot), [the-rules-every-console-chart-obeys.md](console-design/the-rules-every-console-chart-obeys.md#shared-console-utilities) |
+| **`StoneGroove`** | `frontend/src/lib/components/SlidingGroove.svelte`, tokens in `frontend/scripts/build-frame-css.mjs`, used by `WindowControl.svelte` and `CorpusRunsPanel.svelte` | Calm warm neutral recessed stone (light `#e2dfd6` / white thumb) and obsidian (dark `#11110f` / matte graphite thumb) capsule radio groove with one GPU-composited `translate3d` sliding thumb, high-contrast ink, and zero blue chroma. | [design-system.md](design-system.md#stonegroove-horizonbeam-and-steadyslot) |
+| **Console Typography, Elevation & Iconography** | `frontend/src/lib/console/console-style.ts`, `frontend/scripts/build-frame-css.mjs`, `BackToTop.svelte`, `ThemeToggle.svelte`, `PinChip.svelte`, `HeadlineMetric.svelte`, `frontend/src/lib/icons/generated.ts` | Dedicated `--font-wordmark` (Inter 300), monotonic Inter 400 H1-H4 scale (`1.75 / 1.25 / 1.0625 / 0.9375rem`), light/dark panel elevation, neutral circular `BackToTop`, Sun/Moon `ThemeToggle`, `workflow` / `activity` / `zap` / `layers` / `council` / `gardener-compact` icons, outline pillbox `PinChip`, and vibrant green/red `HeadlineMetric` `%` pills only. | [design-system.md](design-system.md#design-tokens) |
+| **Shared Chart & Inspection Kit** | `projectRunDaySeries`, `createDaySelection`, `PinChip.svelte`, `HeadlineMetric.svelte`, `computeDayDelta`, `roundBarTopPath`, `ChartCrosshair.svelte`, `ChartMethod.svelte`, `ChartTooltip.svelte`, `CorpusThermalMeter.svelte` | Per-run or UTC-daily series projection, synchronized hover/pin/step selection, `6px` clamped rounded stacked bar tops, vertical-only crosshair + green `--console-selected` band, `(i)` methodology popovers, and the floating light-stone circular knob on the 6-stop `THERMAL_STRIP`. | [the-rules-every-console-chart-obeys.md](console-design/the-rules-every-console-chart-obeys.md#shared-console-utilities), [what-operations-draws.md](../architecture/publishing/what-operations-draws.md) |
+
 ## Shared Console utilities
 
-Every Console panel reuses the canonical interaction, layout and chart
-primitives rather than rebuilding local copies of selection state, delta
-arithmetic, pin chips, headline numerals, bar rounding, height locking or
-inspection guides. The full utility inventory and chart-craft rules live in
+The complete per-chart utility table and drawing rules live in
 [console-design/the-rules-every-console-chart-obeys.md](console-design/the-rules-every-console-chart-obeys.md#shared-console-utilities).
 
 **Long routes expose their questions in the rail.** Named `panel_groups` in
@@ -405,7 +419,8 @@ repeats its title and adds a rail link to nowhere new. Hardware and Voices retai
 their existing groups.
 Keep panel order, ids, readings and judged membership unchanged. The Data
 explorer is one workbench, not a stack of independent panels to split up.
-The same group links remain available in the existing narrow navigation.
+The same group links remain available inside the `<1024px` bottom sheet and its
+no-script `<details>` fallback.
 
 ## Design rationale
 

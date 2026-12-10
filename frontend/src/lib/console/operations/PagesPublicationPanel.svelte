@@ -83,7 +83,7 @@
 	});
 </script>
 
-<Panel id="pages-publication" title="Pages publication" note="Site builds and deploys by UTC day" wide>
+<Panel id="pages-publication" title="Pages publication" note="Site builds and deploys by UTC day" loading={panelState === 'loading'} wide>
 	<div
 		class="pages-panel"
 		data-readout-fetched
