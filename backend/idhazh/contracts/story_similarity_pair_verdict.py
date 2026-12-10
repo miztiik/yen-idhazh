@@ -71,6 +71,7 @@ from idhazh.contracts.base import (
 # This date identifies emitted-evidence semantics, not an operator setting.
 JUDGE_POLICY_VERSION: Final[DateStamp] = "2026-11-05"
 BOUNDED_JUDGE_POLICY_VERSION: Final[DateStamp] = "2026-11-30"
+CHAT_JUDGE_POLICY_VERSION: Final[DateStamp] = "2026-12-10"
 
 #: How far a stored number may sit from the one its own columns give: a score from its two
 #: terms, a slice edge from the score it holds, a chance from its two counts, a gap from its
@@ -90,6 +91,8 @@ class ReadingRefusalReason(StrEnum):
     """Why a completed model response is not a valid judge reading."""
 
     INVALID_LITERAL = "invalid_literal"
+    INVALID_FINISH = "invalid_finish"
+    REFUSAL = "refusal"
     MISSING_EMISSION = "missing_emission"
     INVALID_EMISSION = "invalid_emission"
     AMBIGUOUS_EMISSION = "ambiguous_emission"
@@ -99,10 +102,8 @@ class ReadingRefusalReason(StrEnum):
 class SameStoryVerdict(StrEnum):
     """The three words a judge may answer with, and nothing else.
 
-    Upper case on the wire deliberately. The grammar handed to the decoder emits
-    these spellings, and the three differ at the first generated token - which is
-    what makes `first_token_margin` a reading about this pair rather than about
-    where the three words happen to agree.
+    Upper case on the wire deliberately: the chat grammar emits these spellings
+    and the validator accepts only these literals, with one optional leading space.
     """
 
     YES = "YES"
@@ -217,6 +218,11 @@ class StorySimilarityPairVerdict(Contract):
 
     __schema_stem__: ClassVar[str] = "story-similarity-pair-verdict"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-10",
+            change="Chat literal validation replaces native proof; token diagnostics stay absent.",
+            why="Policy dates distinguish historical native evidence from chat literal validation.",
+        ),
         ChangelogEntry(
             version="2026-11-30",
             change="Record completed pairs' sent and generated token totals.",
@@ -397,6 +403,7 @@ class StorySimilarityPairVerdict(Contract):
         ge=0.0,
         le=1.0,
         description=(
+            "Historical native diagnostic, absent under chat policy. "
             "The gap between the two likeliest VERDICTS at the first generated position of "
             "the file-order call, over the mass the grammar admits there. Each returned "
             "token is summed into the verdict its text opens, a token opening more than one "
@@ -446,15 +453,15 @@ class StorySimilarityPairVerdict(Contract):
     grammar_applied: bool | None = Field(
         default=None,
         description=(
-            "Whether BOTH calls of this pair opened inside the grammar. The grain here is "
-            "a pair, so one call that came back outside it makes this false. Empty until a "
-            "judge has read the pair: a pair nothing decoded is a different fact from a "
-            "decode the grammar did not hold."
+            "Whether BOTH readings passed the recorded policy. Chat policy validates a "
+            "strict literal, normal finish and no refusal; historical native policies "
+            "validate selected-token evidence. Empty until a judge has read the pair."
         ),
     )
     first_token_probabilities: FirstTokenWindow | None = Field(
         default=None,
         description=(
+            "Historical native diagnostic, absent under chat policy. "
             "What the decoder said it could have written at the first verdict position "
             "in FILE-ORDER. `first_token_margin` is renormalised out of this "
             "window, so the window is what lets that number be re-derived rather than "
@@ -473,7 +480,7 @@ class StorySimilarityPairVerdict(Contract):
     judge_policy_version: DateStamp | None = Field(
         default=None,
         description=(
-            "UTC date identifying how the judge's emitted evidence is read; empty on an "
+            "UTC date identifying how the judge's response is validated; empty on an "
             "unjudged pair."
         ),
     )
@@ -629,6 +636,11 @@ class StorySimilarityPairVerdict(Contract):
         way twice; that the answer is "I cannot tell" is a count the night keeps rather than
         a reading it throws away.
         """
+        # Older policies keep their original diagnostics and validation semantics.
+        if self.judge_policy_version == CHAT_JUDGE_POLICY_VERSION and (
+            self.first_token_margin is not None or self.first_token_probabilities is not None
+        ):
+            raise ValueError("chat verdicts do not carry native token diagnostics")
         stamp = (
             self.judge_model,
             self.prompt_digest,

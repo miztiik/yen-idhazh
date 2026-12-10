@@ -40,7 +40,6 @@ from idhazh.contracts.content_similarity_judge_evaluation import (
 from idhazh.contracts.knobs.content_similarity_judge import ContentSimilarityEvaluationConfig
 from idhazh.contracts.knobs.models import ModelRef
 from idhazh.contracts.story_similarity_pair_verdict import SameStoryVerdict
-from idhazh.llm.server import one_reply, parse_completion
 from idhazh.similarity import bounded_thinking, judge, prompt
 
 LOG: Final = logging.getLogger("idhazh")
@@ -119,44 +118,18 @@ def _reading_matches(
         prompt_files=settings.app.prompt_files, config_dir=settings.config_dir
     )
     requests = [json.loads(body) for body in reading.request_json]
-    if any(
-        not isinstance(body.get("prompt"), str)
-        or body["prompt"].count(expected_user) != 1
-        or expected_system not in body["prompt"]
-        for body in requests
-    ):
+    if len(requests) != 1 or len(reading.raw_response) != 1:
         return False
-    answer = requests[-1]
     if reading.thinking_spans != int(entry.thinks):
         return False
-    if decode.bounded is not None:
-        expected = decode.bounded.request(
-            rendered=answer["prompt"], entry=entry, sampling=decode.sampling,
-        )
-        if len(requests) != 1 or reading.request_json[0] != json.dumps(expected):
-            return False
-        reply = bounded_thinking.transport_reply(reading.raw_response[0])
-        if reading.usage_reported != reply.usage_reported:
-            return False
-    else:
-        if (
-            answer.get("grammar") != decode.grammar
-            or any(answer.get(key) != value for key, value in decode.sampling.items())
-        ):
-            return False
-        replies = [
-            parse_completion(raw, reasoning_delimiters=entry.reasoning_delimiters)
-            for raw in reading.raw_response
-        ]
-        reply = replies[-1]
-        if entry.thinks:
-            reply = one_reply(thought=replies[0], answer=reply)
-            if (
-                entry.thinking_close is None
-                or answer["prompt"]
-                != requests[0]["prompt"] + replies[0].content + entry.thinking_close
-            ):
-                return False
+    expected = decode.request(
+        system=expected_system, user=expected_user, markers=bounded_thinking.chat_markers(entry),
+    )
+    if reading.request_json[0] != json.dumps(expected):
+        return False
+    reply = bounded_thinking.transport_reply(reading.raw_response[0])
+    if reading.usage_reported != reply.usage_reported:
+        return False
     decision = judge.decision_of(reply, decode=decode)
     return (
         reading.verdict == decision.verdict
@@ -164,10 +137,8 @@ def _reading_matches(
         and reading.grammar_applied == (decision.verdict is not None)
         and reading.prompt_tokens == reply.prompt_tokens
         and reading.completion_tokens == reply.completion_tokens
-        and reading.first_token_margin == judge.margin_of(decision.choices)
-        and reading.first_token_window == (
-            judge.first_token_window(decision.choices) or None
-        )
+        and reading.first_token_margin is None
+        and reading.first_token_window is None
     )
 
 

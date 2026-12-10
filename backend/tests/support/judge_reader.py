@@ -1,4 +1,4 @@
-"""Drive the real model reader through an in-memory native completion transport."""
+"""Drive the model reader through an in-memory completion transport."""
 
 from __future__ import annotations
 
@@ -38,6 +38,20 @@ def native_reply(
         "completion_probabilities": positions,
         "tokens_evaluated": prompt_tokens,
         "tokens_predicted": completion_tokens,
+    }).encode("utf-8")
+
+
+def chat_reply(
+    content: str, *, prompt_tokens: int = 7, completion_tokens: int = 2,
+    reasoning: str = "", finish_reason: str | None = "stop",
+) -> bytes:
+    """A minimal chat response; native_reply remains for historical parser tests."""
+    return json.dumps({
+        "choices": [{
+            "message": {"role": "assistant", "content": content, "reasoning_content": reasoning},
+            "finish_reason": finish_reason,
+        }],
+        "usage": {"prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens},
     }).encode("utf-8")
 
 

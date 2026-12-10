@@ -1,23 +1,9 @@
-"""What did the model say about this pair, read twice, and how sure was it?
+"""Do two normally completed chat readings give the same strict literal verdict?
 
-One pair, two readings. The second is the first with the two summaries swapped, and
-a pair whose answer changes when the arguments change has said nothing about the
-two stories - it has said something about where they sat on the page. So `usable`
-means the two readings agree, and a disagreement is never retried: a third
-reading with no rule for breaking the tie is a coin toss wearing a number.
-
-**There is no prose path here, on purpose.** The grammar is the control, and a
-reply that did not come out of it never becomes a verdict. A parser that could
-read `I think these are the same story` back into a YES would restore the whole
-class of failure the grammar was put there to remove, and it would restore it on
-exactly the days something had already gone wrong with the decoder.
-
-**A reply the grammar cannot have written is written down rather than thrown.**
-The reading keeps its clock, its tokens and its window, and carries a null
-verdict with the grammar flag false. A shard that died on the first such reply
-left every pair after it absent, and absence on this ledger already means "never
-drawn" - so the one thing an operator most needs to tell apart, a decoder that
-came loose from a day nothing judged, was the one thing the record could not say.
+Each order uses one chat request. The server closes reasoning before applying
+the verdict grammar. A normal finish, no refusal and an exact legal literal
+validate a reading; native token evidence is neither requested nor inferred.
+Refusals retain their actual costs and never skip the other order.
 """
 
 from __future__ import annotations
@@ -25,31 +11,22 @@ from __future__ import annotations
 import json
 import logging
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from math import exp
 from typing import Any, Final
 from urllib.error import URLError
 
 from idhazh import config
-from idhazh.contracts.base import DateStamp, fit_field
+from idhazh.contracts.base import DateStamp
 from idhazh.contracts.knobs.models import ModelEntry
 from idhazh.contracts.story_similarity_pair_verdict import (
-    BOUNDED_JUDGE_POLICY_VERSION,
-    JUDGE_POLICY_VERSION,
+    CHAT_JUDGE_POLICY_VERSION,
     ReadingRefusalReason,
     SameStoryVerdict,
-    StorySimilarityPairVerdict,
 )
 from idhazh.llm.server import (
     Completion,
-    TokenChoice,
     TurnMarkers,
-    answer_span,
-    grammar_completion_payload,
-    one_reply,
-    render_prompt,
-    thinking_span,
 )
 from idhazh.similarity import bounded_thinking, prompt
 
@@ -62,14 +39,7 @@ Client = Callable[[dict[str, Any]], Completion]
 
 
 class GrammarNotAppliedError(RuntimeError):
-    """The reply did not come out of the grammar, so it is not a verdict.
-
-    Raised by the two checks that read a reply and caught by `read_once`, which
-    records the refusal on the reading. Loud on the row rather than loud in the
-    process: a constrained decode that quietly stopped being constrained writes
-    rows that look exactly like good ones, and every count downstream is then a
-    mixture of two measurements with nothing on the row to separate them.
-    """
+    """The response is not a literal admitted by the requested grammar."""
 
     def __init__(
         self, message: str, reason: ReadingRefusalReason = ReadingRefusalReason.INVALID_LITERAL
@@ -82,32 +52,26 @@ class GrammarNotAppliedError(RuntimeError):
 class Reading:
     """One call, one order, one verdict - or the record of why there is none."""
 
-    #: Null where the reply did not come out of the grammar. A reading that read
-    #: nothing still cost a call and still has a window worth keeping, so the
-    #: failure is a value here rather than a missing row.
+    #: A refused reading still reports the cost of the completed call.
     verdict: SameStoryVerdict | None
     first_token_margin: float | None
     decode_seconds: float
     prompt_tokens: int
     #: What the model wrote back, as the server counted it, including reasoning.
-    #: `one_reply` sums the two requests of a historical split reading.
     completion_tokens: int
-    #: Whether THIS call opened inside the grammar. Both checks have to pass: the
-    #: word that arrived has to be one the grammar admits, and actual emitted
-    #: prefixes must identify that word.
+    #: Historical column name: under chat policy this means validated literal
+    #: plus normal finish and no refusal, not selected-token proof.
     grammar_applied: bool = True
-    #: The decoder's own alternatives at the answer's opening, already fitted to
-    #: the column that holds them. Empty where the server reported none.
+    #: Historical native diagnostics; chat readings leave them absent.
     first_token_window: str = ""
     #: How many reasoning spans ran in front of the answer - 0 cold, 1 under a
     #: thinking envelope, whether the span has a request of its own or not.
     thinking_spans: int = 0
-    #: Split-mode thought, held for the duration of this call. Bounded thought
-    #: is never carried out of the decoder as a reading (Guardrail #11).
+    #: Historical split thought; chat reasoning is never propagated here.
     thinking: str = ""
     refusal_reason: ReadingRefusalReason | None = None
     usage_reported: bool = False
-    policy_version: DateStamp = JUDGE_POLICY_VERSION
+    policy_version: DateStamp = CHAT_JUDGE_POLICY_VERSION
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,83 +135,6 @@ def verdict_of(text: str) -> SameStoryVerdict:
         ) from None
 
 
-def margin_of(choices: Sequence[TokenChoice]) -> float | None:
-    """The gap between the two likeliest VERDICTS, over the mass the grammar admits.
-
-    Three steps, and each one answers a way the raw top-two gap was wrong.
-
-    **Bucketed by prefix.** A window holds tokens, and a token is the opening of
-    a legal reply rather than a legal reply. `NO` and ` NO` are one verdict said
-    twice, and a rule that subtracts them reports a near-zero gap on a reply the
-    model was certain about. Each token is summed into the verdict its stripped
-    text opens.
-
-    **Unattributable tokens are dropped.** A lone space and a lone empty token
-    are prefixes of every legal reply, so neither says which verdict the model
-    was reaching for. Counting one into all three adds the same mass three times
-    and moves no gap it should move.
-
-    **Renormalised over what is left.** The window is the model's own
-    distribution and not the grammar's - measured, 18 of 25 returned tokens were
-    illegal here and they carry mass of their own
-    (`docs/reference/benchmarks/what-the-margin-rule-changes.md`). Dividing by
-    the legal mass is what turns the number into a gap between the answers the
-    caller allowed rather than a gap inside the whole vocabulary.
-
-    None where fewer than two verdicts got any mass at all - a window that named
-    one verdict, a window of nothing but illegal tokens, and a server that was
-    never asked for alternatives all land here. A 1.0 would read as the model
-    agreeing completely with the grammar, which is the opposite of what a window
-    that could not say means, and a 0.0 would read as the one thing this column
-    exists to catch.
-    """
-    mass = dict.fromkeys(SameStoryVerdict, 0.0)
-    for choice in choices:
-        opened = prompt.verdicts_opened_by(choice.token)
-        if len(opened) != 1:
-            continue
-        mass[next(iter(opened))] += exp(choice.logprob)
-    legal = sum(mass.values())
-    ranked = sorted((share for share in mass.values() if share > 0.0), reverse=True)
-    if len(ranked) < 2:
-        return None
-    return max(0.0, min(1.0, (ranked[0] - ranked[1]) / legal))
-
-
-def first_token_window(choices: Sequence[TokenChoice]) -> str:
-    """The decoder's own alternatives at the answer's opening, as one cell.
-
-    Each entry is the token's text and its log probability, in the order the
-    server returned them, so `margin_of` can be re-run over a row written months
-    ago: that rule buckets a token by the text it opens and weighs it by the
-    exponential of its log probability, and a window carrying either half alone
-    could not be replayed through it.
-
-    **The log probability is stored as the server reported it.** Exponentiating
-    here would throw away the precision the margin is computed at: a token at
-    -9.5 is 0.000075, which rounds to nothing at any width this column can hold,
-    while the log probability rounds to itself.
-
-    Empty where the server reported no alternatives, which is the same silence
-    `first_token_margin` answers null for.
-
-    The token text is model-written, so it is fitted to the column's own
-    character class and length and lands as a quoted CSV value - never a key,
-    never a name, never a path (Guardrail #11). A window long enough to be cut by
-    that fit stops being readable as JSON and stays readable as evidence, which
-    is the better of the two losses.
-    """
-    if not choices:
-        return ""
-    window = [[choice.token, round(choice.logprob, 6)] for choice in choices]
-    return fit_field(
-        json.dumps(window, ensure_ascii=True, separators=(",", ":")),
-        model=StorySimilarityPairVerdict,
-        field="first_token_probabilities",
-        absent="[]",
-    )
-
-
 def entry_of(settings: config.Settings) -> ModelEntry:
     """Use the served entry from the judge's explicitly loaded preset."""
     if settings.explicit_models_file is None:
@@ -265,41 +152,30 @@ class Decode:
 
     @property
     def grammar(self) -> str:
-        return prompt.grammar() if self.bounded is None else self.bounded.grammar
+        return prompt.grammar()
 
     @property
     def policy_version(self) -> DateStamp:
-        return JUDGE_POLICY_VERSION if self.bounded is None else BOUNDED_JUDGE_POLICY_VERSION
+        return CHAT_JUDGE_POLICY_VERSION
 
     def request(self, *, system: str, user: str, markers: TurnMarkers) -> dict[str, Any]:
         if self.bounded is not None:
-            self.bounded.require_thinking_opening(markers)
             return self.bounded.request(
-                rendered=render_prompt(system=system, user=user, markers=markers),
-                entry=self.entry,
-                sampling=self.sampling,
+                system=system, user=user, entry=self.entry, sampling=self.sampling,
             )
-        return grammar_completion_payload(
-            model_id=self.entry.id,
-            system=system,
-            user=user,
-            grammar=self.grammar,
-            server=self.entry.server,
-            sampling=self.sampling,
-            markers=markers,
-            max_answer_tokens=prompt.REPLY_TOKENS,
-            first_token_alternatives=len(prompt.first_token_prefixes()),
+        return bounded_thinking.chat_request(
+            system=system, user=user, entry=self.entry, sampling=self.sampling,
         )
 
 
 def decode_of(settings: config.Settings) -> Decode:
-    """Take the judge temperature and grammar from the same declared policy as the request."""
+    """Read the chat judge's temperature and reasoning budget from its configuration."""
     from idhazh.content_similarity_judge import settings as judge_settings
 
     tuning = judge_settings.load(settings.config_dir)
     entry = entry_of(settings)
     bounded = None
-    if tuning.bounded_thinking is not None and judge_settings.uses_configured_model(settings):
+    if tuning.bounded_thinking is not None:
         bounded = bounded_thinking.Envelope.from_entry(tuning.bounded_thinking, entry)
     return Decode(entry, entry.sampling | {"temperature": tuning.judge_temperature}, bounded)
 
@@ -324,17 +200,7 @@ def decode_settings(settings: config.Settings) -> Mapping[str, Any]:
 def decode_body(
     settings: config.Settings, *, system: str, user: str, markers: TurnMarkers
 ) -> dict[str, Any]:
-    """The request body one judging call posts, built once and read two ways.
-
-    The decode runs it and a test asserts on it. What the stamp reads is
-    `decode_settings`, one level up, so neither can drift from what goes out.
-
-    The alternatives window is sized to what the grammar admits at the answer's
-    opening - every non-empty prefix of a legal reply - rather than to the three
-    verdict words. Sized to the words it holds one verdict spelled two ways and
-    nothing else, and `margin_of` then has one verdict to rank and answers null.
-    Measured on 2026-09-21: at the old width every reply returned exactly that.
-    """
+    """Build the exact chat request used by production and replay."""
     return decode_of(settings).request(system=system, user=user, markers=markers)
 
 
@@ -342,21 +208,30 @@ def decode_body(
 class Decision:
     verdict: SameStoryVerdict | None
     reason: ReadingRefusalReason | None
-    choices: tuple[TokenChoice, ...]
 
 
 def decision_of(reply: Completion, *, decode: Decode) -> Decision:
-    """Interpret live and replayed selected emission with the same closed rules."""
-    choices = reply.first_token_choices if decode.bounded is None else ()
+    """Validate live and replayed chat literals without native-token diagnostics."""
     try:
-        if decode.bounded is not None:
-            word, window = decode.bounded.verdict_reply(reply.raw_response)
-            return Decision(verdict_of(word), None, window)
-        verdict = verdict_of(reply.content)
-        _the_emission_opened_the_word_that_came_back(reply, verdict)
-        return Decision(verdict, None, choices)
-    except (GrammarNotAppliedError, bounded_thinking.EvidenceRefusedError) as refused:
-        return Decision(None, refused.reason, choices)
+        if reply.finish_reason != "stop":
+            return Decision(None, ReadingRefusalReason.INVALID_FINISH)
+        if reply.raw_response is not None:
+            payload = json.loads(reply.raw_response)
+            choices = payload.get("choices")
+            if (
+                not isinstance(choices, list) or len(choices) != 1
+                or not isinstance(choices[0], dict)
+                or not isinstance(choices[0].get("message"), dict)
+                or choices[0]["message"].get("role") != "assistant"
+            ):
+                return Decision(None, ReadingRefusalReason.INVALID_LITERAL)
+            if choices[0]["message"].get("refusal") is not None:
+                return Decision(None, ReadingRefusalReason.REFUSAL)
+        return Decision(verdict_of(reply.content), None)
+    except GrammarNotAppliedError as refused:
+        return Decision(None, refused.reason)
+    except (ValueError, AttributeError, TypeError):
+        return Decision(None, ReadingRefusalReason.INVALID_LITERAL)
 
 
 def read_once(
@@ -367,26 +242,8 @@ def read_once(
     settings: config.Settings,
     markers: TurnMarkers,
 ) -> Reading:
-    """One order's constrained verdict, or a refusal with its actual costs.
-
-    **It takes the two summaries and nothing else.** A summary is all the judge ever
-    reads of a story, so a pair that has no published item behind it - one of the
-    known-answer pairs, whose text lives in config - goes through this same function
-    and builds the same request, rather than through a second path that could drift.
-
-    The model is the served entry of this judge's explicitly selected preset.
-
-    A bounded reading uses one request, with no route back to the historical
-    split policy. A cold reading has no reasoning span.
-
-    **A reply the grammar cannot have written comes back as a null verdict**,
-    with `grammar_applied` false and everything else the call really cost. The
-    reason is logged here because this is the only place that still holds it: the
-    row records THAT the decode came loose, and an operator asking WHICH of the
-    two checks caught it reads the run's own log.
-    """
+    """Read summaries in one order, retaining costs even when validation refuses."""
     decode = decode_of(settings)
-    entry = decode.entry
     answer = decode.request(
         system=prompt.system_turn(
             prompt_files=settings.app.prompt_files, config_dir=settings.config_dir
@@ -395,39 +252,20 @@ def read_once(
         markers=markers,
     )
     started = time.perf_counter()
-    if decode.bounded is not None:
-        reply = client(answer)
-        thinking, spans = "", 1
-    elif entry.thinks:
-        thought = client(
-            thinking_span(
-                answer,
-                markers=markers,
-                temperature=entry.sampling.get("temperature"),
-            )
-        )
-        reply = one_reply(
-            thought=thought,
-            answer=client(
-                answer_span(answer, thought=thought.content, markers=markers)
-            ),
-        )
-        thinking, spans = thought.content, 1
-    else:
-        reply = client(answer)
-        thinking, spans = "", 0
+    reply = client(answer)
+    thinking, spans = "", int(decode.entry.thinks)
     elapsed = time.perf_counter() - started
     decision = decision_of(reply, decode=decode)
     if decision.reason is not None:
         LOG.warning("judge reading refused reason=%s", decision.reason.value)
     return Reading(
         verdict=decision.verdict,
-        first_token_margin=margin_of(decision.choices),
+        first_token_margin=None,
         decode_seconds=elapsed,
         prompt_tokens=reply.prompt_tokens,
         completion_tokens=reply.completion_tokens,
         grammar_applied=decision.verdict is not None,
-        first_token_window=first_token_window(decision.choices),
+        first_token_window="",
         thinking_spans=spans,
         thinking=thinking,
         refusal_reason=decision.reason,
@@ -544,49 +382,4 @@ def judge_pair(
         first_token_window=forward.first_token_window,
         thinking_spans=forward.thinking_spans,
         usage_reported=meter.usage_reported,
-    )
-
-
-def _the_emission_opened_the_word_that_came_back(
-    reply: Completion, verdict: SameStoryVerdict
-) -> None:
-    """Consume selected prefixes until they identify the literal answer."""
-    emitted = reply.emitted_tokens
-    if emitted is None:
-        reason = ReadingRefusalReason.MISSING_EMISSION
-        if reply.raw_response is not None:
-            try:
-                payload = json.loads(reply.raw_response)
-            except json.JSONDecodeError:
-                payload = None
-            if not isinstance(payload, dict) or payload.get("completion_probabilities") is not None:
-                reason = ReadingRefusalReason.INVALID_EMISSION
-        raise GrammarNotAppliedError("selected emission evidence is unavailable", reason)
-    if not emitted:
-        raise GrammarNotAppliedError(
-            "selected emission evidence is empty", ReadingRefusalReason.INVALID_EMISSION
-        )
-    prefix = ""
-    for token in emitted:
-        try:
-            matches_bytes = bool(token.text) and token.bytes == tuple(token.text.encode("utf-8"))
-        except UnicodeEncodeError:
-            matches_bytes = False
-        if not matches_bytes:
-            raise GrammarNotAppliedError(
-                "selected token text and bytes are invalid",
-                ReadingRefusalReason.INVALID_EMISSION,
-            )
-        prefix += token.text
-        opened = prompt.verdicts_opened_by(prefix)
-        if not opened or verdict not in opened:
-            raise GrammarNotAppliedError(
-                "selected emission contradicts the literal answer",
-                ReadingRefusalReason.MISMATCHED_EMISSION,
-            )
-        if len(opened) == 1:
-            return
-    raise GrammarNotAppliedError(
-        "selected emission does not identify a verdict",
-        ReadingRefusalReason.AMBIGUOUS_EMISSION,
     )

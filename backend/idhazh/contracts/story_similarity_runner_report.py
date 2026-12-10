@@ -55,6 +55,7 @@ from idhazh.contracts.base import (
 )
 from idhazh.contracts.story_similarity_pair_verdict import (
     BOUNDED_JUDGE_POLICY_VERSION,
+    CHAT_JUDGE_POLICY_VERSION,
     JUDGE_POLICY_VERSION,
     JudgeModelId,
 )
@@ -66,6 +67,11 @@ class StorySimilarityRunnerReport(Contract):
 
     __schema_stem__: ClassVar[str] = "story-similarity-runner-report"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-10",
+            change="Validate chat-policy rates while leaving native token diagnostics absent.",
+            why="Historical native runner rows retain their original policy interpretation.",
+        ),
         ChangelogEntry(
             version="2026-11-30",
             change="Include timeouts in abandoned counts and clocks, and report their count.",
@@ -182,6 +188,7 @@ class StorySimilarityRunnerReport(Contract):
         ge=0,
         le=1,
         description=(
+            "Historical native diagnostic, absent under chat policy. "
             "The median gap at the deciding position, over the three verdict openings. "
             "Not comparable to another judge's reading: a flat distribution means the "
             "grammar chose here, and a legitimate middle score for a judge whose "
@@ -232,6 +239,11 @@ class StorySimilarityRunnerReport(Contract):
         nobody can reproduce - every rate read off it would then be a share of a
         denominator that means nothing.
         """
+        if (
+            self.judge_policy_version == CHAT_JUDGE_POLICY_VERSION
+            and self.first_token_margin_median is not None
+        ):
+            raise ValueError("chat runner reports do not carry native token diagnostics")
         accounted = (
             self.pairs_valid + self.pairs_refused + self.pairs_unreadable + self.pairs_abandoned
         )
@@ -248,7 +260,9 @@ class StorySimilarityRunnerReport(Contract):
                 f"pairs_agreed is {self.pairs_agreed} over {self.pairs_valid} valid. A pair "
                 "agrees only if both of its readings arrived."
             )
-        if self.judge_policy_version in (JUDGE_POLICY_VERSION, BOUNDED_JUDGE_POLICY_VERSION):
+        if self.judge_policy_version in (
+            JUDGE_POLICY_VERSION, BOUNDED_JUDGE_POLICY_VERSION, CHAT_JUDGE_POLICY_VERSION,
+        ):
             expected = (
                 (self.pairs_valid - self.pairs_agreed) / self.pairs_valid
                 if self.pairs_valid else None

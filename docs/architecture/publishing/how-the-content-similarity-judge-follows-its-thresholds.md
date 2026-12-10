@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-10
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -91,7 +91,7 @@ flowchart TD
 ```
 
 The nightly workflow runs preparation, judging and settlement through the
-[native Council caller](llm-council.md). It also deals
+[Council caller](llm-council.md). It also deals
 [known-answer pairs](#the-known-answer-pairs) to the judging shards.
 
 - **Pick** ([prepare-similarity.ts](../../../services/content-similarity-judge/src/prepare-similarity.ts))
@@ -385,52 +385,41 @@ is never read a third time, because a third reading with no rule for breaking th
 a coin toss wearing a number. The row is still filed with both verdicts, so a disagreement is
 a fact somebody can count: the night's `disagreement_rate` does.
 
-**Bounded thinking uses one completion request per order.** The output grammar
-limits the number of reasoning tokens, requires a verified closing sequence,
-then allows only the verdict. The judge reads the probabilities at the first
-verdict token and does not file the reasoning. The cap and closing tokens are
-declared in [the judge's config](../../../config/judges/content-similarity-judge.json);
-the judge refuses a mismatch with the model's tokenizer before reading a pair.
-It does not retry or fall back to a split decode when a bounded reading is refused.
+**Bounded thinking uses one `/v1/chat/completions` request per order.**
+The caller supplies system and user messages and the preset's thinking keyword.
+The server renders its own template and closes thought when
+`bounded_thinking.max_reasoning_tokens` is reached. The total output allowance
+adds room for the preset's closing frame, the longest verdict and the end token.
+Only the answer is constrained by the three-word grammar. There are no closing
+token IDs, tokenizer proofs, template probes or caller-rendered prompt.
 
-**A reading is valid only with the literal answer and the decoder's own emission.** The
-literal is exactly YES, NO or UNCLEAR, optionally preceded by one space. The selected token
-ids, text and bytes come from each native probability position and not from the ranked
-`top_logprobs` alternatives, and selected prefixes are consumed until they identify the
-literal verdict. Missing, malformed, empty, ambiguous or contradictory emission evidence
-refuses that reading, with one closed reason on the reading and in its log line:
-`invalid_literal`, `missing_emission`, `invalid_emission`, `ambiguous_emission` or
-`mismatched_emission`. There is no ranking fallback, no retokenisation and no retry. Both
-orders still run and keep their costs, even when the first is refused.
+**A reading is valid only with one normally finished assistant answer.**
+Its content must be exactly YES, NO or UNCLEAR, optionally preceded by one space.
+Length stops, refusals, multiple choices, missing answers and explanatory prose
+are not verdicts. Reasoning text and chat logprobs cannot supply or repair an
+answer. Both orders still run and keep their costs when the first is refused.
+There is no retry or fallback to the retired native decoder.
 
 **A refused reading is evidence, not an absent pair.** The runner records each order's verdict
 independently, leaves a refused order null, sets `grammar_applied` and `readings_agree` false
 for the pair, and reads the next pair. One valid order survives beside a refusal in the other,
 and two refusals never become agreement. The shared
 [model reader](../../../backend/idhazh/content_similarity_judge/model_reader.py) keeps
-production endpoint resolution, template checks and tokenizer checks, and replay supplies
-concrete responses at that same boundary.
+production endpoint resolution, request construction and verdict validation;
+replay supplies concrete responses at that same boundary.
 
-**`first_token_margin` is the gap between the two likeliest verdicts, over the mass the
-grammar admits.** The judge asks the decoder what else it could have written where the verdict
-opens, and the window is the 25 non-empty prefixes the grammar admits. A token is the opening
-of a legal reply and not a legal reply, so `NO` and ` NO` are one verdict said twice, and
-subtracting the top two entries would report a near-zero gap on a reply the model was certain
-about. So each token is summed into the verdict its text opens; a token that opens none or
-several (a lone space, an empty token) is dropped; and the rest is divided by the legal mass,
-because the window is the model's own distribution and not the grammar's (18 of 25 returned
-tokens were illegal in the measurement). The margin is empty where fewer than two verdicts got
-any mass: 1.0 would read as full agreement with the grammar and 0.0 as the one thing the
-column exists to catch. The window is stored as `first_token_probabilities`, each log
-probability as the server reported it, so the margin can be recomputed from any row. The
-measurement is in
-[what-the-margin-rule-changes.md](../../reference/benchmarks/what-the-margin-rule-changes.md).
+**Native token diagnostics are historical only.** New chat readings leave
+`first_token_margin` and `first_token_probabilities` empty, including runner and
+known-answer diagnostics. Chat logprobs are not evidence of the retired native
+verdict position. Historical rows and their recorded diagnostics remain readable;
+the [old margin measurement](../../reference/benchmarks/what-the-margin-rule-changes.md)
+describes that earlier instrument, not the current caller.
 
 **What an answer means has its own identity, apart from the prompt.** The policy versions
 in [the pair contract](../../../backend/idhazh/contracts/story_similarity_pair_verdict.py) are
 protocol dates for how a reading becomes evidence, not settings. Judged pair rows and
 the night's row carry it as `judge_policy_version`; a draw row nothing has judged carries
-null. It is one of the six values of the meaning stamp, so a change to it leaves older pairs
+null. Chat readings use policy `2026-12-10`. It is one of the six values of the meaning stamp, so a change to it leaves older pairs
 out of the evidence and the window restarts by itself. No prompt edit is used to reset the
 evidence.
 
@@ -441,25 +430,6 @@ for template, reasoning and sampling settings, while its own `judge_temperature`
 still sets the verdict temperature. The same model reads known-answer and drawn
 pairs and is recorded as `judge_model`. Give different weights distinct model
 IDs so their evidence is not pooled. See [model selection and rollback](../../concepts/config/model-file.md#council-selects-its-own-preset).
-
-**Three risks in how the judge reads its first answer token were checked against the code on
-2026-10-12, and one is still open.**
-
-- **A prompt that ends in a space - open.** A rendered prompt that ends in a space starts the
-  answer from a position the model rarely sees, so the first-token probabilities move and the
-  reply still parses. The prompt ends on the reply opening read off the model's own template
-  (`render_prompt` in [server.py](../../../backend/idhazh/llm/server.py)), and nothing
-  refuses an opening that ends in a space. The grammar's optional leading space and the prefix
-  bucketing decide which verdict a token counts for; they do not undo the shift. The smallest
-  fix is to refuse such an opening when the markers are derived, before any pair is judged.
-- **Token ids built from a string - closed.** The margin credits each returned token to a
-  verdict by its text, and no token id is built, so a vocabulary that splits a word
-  differently changes nothing the margin reads.
-- **Thinking left on - closed by the design.** The judge sends its own prompt bytes, and the
-  reply opening is read off the template rendered with the thinking keyword off, so a template
-  cannot turn reasoning on behind it. Reasoning runs only through the declared two-span path,
-  and the verdict is read off the answer. Closing that path for every judge call was proposed
-  and not taken, because it would remove the second model entry above.
 
 ## The known-answer pairs
 
@@ -1045,7 +1015,7 @@ nothing below 0.88 had been judged.
 | `draw.slice_overflow_factor` | 1.5 | Multiplier on each bucket's average per-slice share (`ceil((B / k) * factor)`) capping sibling absorption inside a bucket |
 | `draw.min_pairs_per_slice` | 3 | Target minimum planned pairs per slice in funded multi-slice buckets; smaller budgets coarsen slice steps while retaining the centers as edges when two slices fit |
 | `draw.thresholds_lookback_days` | 14 | How old the newest threshold-history row may be |
-| `request_timeout_minutes` | 30 (preset if omitted) | Wait per inference POST, including a reasoning or verdict request. Template and tokenizer probes keep the preset's wait |
+| `request_timeout_minutes` | 30 (preset if omitted) | Wait per chat inference POST, bounded further by the shard deadline |
 | `diagnostics.cutoff` | 0.87 | Score compared with the sampled judge answers; does not change the draw or publication |
 | `diagnostics.score_bins` | 40 | Equal-width bins over the full pre-draw score pool |
 | `diagnostics.score_baseline_days`, `diagnostics.score_baseline_lookback_days` | 7, 28 | Comparable digest dates required for drift, and the most earlier days considered |
@@ -1151,6 +1121,17 @@ to a wrong known answer, accuracy evidence from people, and a re-run that judges
 lacks.
 
 ## Design rationale
+
+The chat route keeps template rendering and thought closure in the server that
+has the model's tokenizer. The caller retains the useful controls: a configured
+reasoning budget with answer room, a constrained answer and strict finish and
+literal checks. Retiring native token-position proof also retires its diagnostic;
+an unavailable measurement is not replaced with a different measurement under
+the same name. The new policy stamp excludes historical native readings from
+chat threshold fitting without rewriting their ledger rows.
+Previously followed threshold values remain the starting positions; curve
+steepness history and consecutive-night gaps must match the current model and
+reading policy before they can influence a new fit or move.
 
 **The judge owns how long it waits for inference.** Qwen started normally but a
 completion exceeded the preset's 22.1-minute read timeout. The judge allows 30

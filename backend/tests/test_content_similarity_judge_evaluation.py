@@ -21,7 +21,7 @@ import pytest
 from scipy.stats import bootstrap
 from sklearn.metrics import precision_recall_fscore_support
 from support.bounded_judge import bounded_markers, bounded_reply, bounded_settings, wire
-from support.judge_reader import ProtocolReplies, native_reply
+from support.judge_reader import ProtocolReplies, chat_reply
 from support.models import a_markers
 from support.paths import CONFIG_DIR
 
@@ -64,7 +64,7 @@ from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.knobs.content_similarity_judge import ContentSimilarityEvaluationConfig
 from idhazh.contracts.knobs.models import ModelsConfig
 from idhazh.contracts.story_similarity_pair_verdict import (
-    BOUNDED_JUDGE_POLICY_VERSION,
+    CHAT_JUDGE_POLICY_VERSION,
     JUDGE_POLICY_VERSION,
     ReadingRefusalReason,
     SameStoryVerdict,
@@ -164,7 +164,7 @@ def labels(
 def memory_run(
     frozen: EvaluationSet, settings: config.Settings, *responses: bytes,
 ) -> tuple[EvaluationRun, ProtocolReplies]:
-    boundary = ProtocolReplies(*(responses or (native_reply("YES"),)))
+    boundary = ProtocolReplies(*(responses or (chat_reply("YES"),)))
     entry = settings.models.summarizer
     reader = ModelReader(
         boundary, a_markers(thinking_close=entry.thinking_close, thinking_kwarg=entry.thinking_kwarg)
@@ -209,7 +209,8 @@ def test_capture_and_saved_evidence_validation_share_the_selected_prompt_root(
         prompt_files=selected.app.prompt_files, config_dir=tmp_path
     )
     assert run.prompt_digest != prompt.prompt_digest()
-    assert all("Configured comparison instructions." in body["prompt"] for body in boundary.decodes)
+    assert all("Configured comparison instructions." in body["messages"][0]["content"]
+               for body in boundary.decodes)
     report = score(frozen, labels(frozen), run, settings=selected, tuning=tuning())
     assert "provenance_mismatch" not in report.blockers
 
@@ -322,7 +323,7 @@ def test_unknown_source_inconsistent_copy_and_reversed_duplicate_are_rejected() 
 def test_exact_production_request_bytes_and_both_orders(settings: config.Settings) -> None:
     frozen = evaluation()
     run, captured = memory_run(frozen, settings)
-    production = ProtocolReplies(native_reply("YES"))
+    production = ProtocolReplies(chat_reply("YES"))
     case = frozen.cases[0]
     production.reader.read_pair(case.left.summary, case.right.summary, settings=settings)
     expected = [json.dumps(body).encode() for body in production.decodes]
@@ -330,8 +331,8 @@ def test_exact_production_request_bytes_and_both_orders(settings: config.Setting
               if reading is not None for body in reading.request_json]
     assert actual == expected
     assert captured.decodes == production.decodes
-    assert prompt.user_turn(case.left, case.right) in captured.decodes[0]["prompt"]
-    assert prompt.user_turn(case.right, case.left) in captured.decodes[1]["prompt"]
+    assert prompt.user_turn(case.left, case.right) == captured.decodes[0]["messages"][1]["content"]
+    assert prompt.user_turn(case.right, case.left) == captured.decodes[1]["messages"][1]["content"]
     report = score(frozen, labels(frozen), run, settings=settings, tuning=tuning())
     assert report.state == "measured"
 
@@ -350,7 +351,7 @@ def test_capture_preserves_forward_when_reverse_transport_fails(
             self.calls += 1
             if self.calls == 2:
                 raise ConnectionError("controlled transport stopped")
-            return ProtocolReplies(native_reply("YES"))(body)
+            return ProtocolReplies(chat_reply("YES"))(body)
 
     boundary = Transport()
     reader = ModelReader(boundary, a_markers())
@@ -374,7 +375,7 @@ def test_capture_preserves_forward_when_reverse_transport_fails(
     assert boundary.calls == 2
     assert kept.state == "incomplete" and kept.finished_at is None
     assert kept.cases[0].forward is not None and kept.cases[0].reverse is None
-    assert kept.cases[0].forward.raw_response == (native_reply("YES").decode(),)
+    assert kept.cases[0].forward.raw_response == (chat_reply("YES").decode(),)
     assert kept.cases[0].forward.prompt_tokens == 7
     report = score(frozen, labels(frozen), kept, settings=settings, tuning=tuning())
     assert report.state == "blocked" and "incomplete_capture" in report.blockers
@@ -384,7 +385,7 @@ def test_capture_preserves_forward_when_reverse_transport_fails(
 
 def test_completed_refusal_keeps_costs_and_does_not_skip_reverse(settings: config.Settings) -> None:
     frozen = evaluation()
-    run, boundary = memory_run(frozen, settings, native_reply("not a literal"), native_reply("YES"))
+    run, boundary = memory_run(frozen, settings, chat_reply("not a literal"), chat_reply("YES"))
     assert len(boundary.decodes) == 2
     reading = run.cases[0].forward
     assert reading is not None
@@ -396,7 +397,7 @@ def test_completed_refusal_keeps_costs_and_does_not_skip_reverse(settings: confi
     assert report.streams[0].class_metrics[SameStoryVerdict.YES].recall == 0.0
 
 
-def test_two_span_capture_retains_every_request_response_and_real_token_cost(
+def test_historical_split_capture_remains_readable_but_is_not_current_chat_evidence(
     settings: config.Settings,
 ) -> None:
     frozen = evaluation()
@@ -406,27 +407,35 @@ def test_two_span_capture_retains_every_request_response_and_real_token_cost(
     }
     thinking = dataclasses.replace(settings, models=ModelsConfig.model_validate(model_data))
     boundary = ProtocolReplies(
-        native_reply("A reasoning span."), native_reply("YES"),
-        native_reply("Another reasoning span."), native_reply("YES"),
+        chat_reply("YES", reasoning="A reasoning span."),
+        chat_reply("YES", reasoning="Another reasoning span."),
     )
     reader = ModelReader(boundary, a_markers(thinking_close="</think>"))
     case = frozen.cases[0]
     reading = capture_reading(case, reverse=False, reader=reader, settings=thinking)
     reverse = capture_reading(case, reverse=True, reader=reader, settings=thinking)
-    assert len(reading.request_json) == len(reading.raw_response) == 2
+    assert len(reading.request_json) == len(reading.raw_response) == 1
     assert reading.thinking_spans == 1
-    assert reading.completion_tokens == 4 and reading.prompt_tokens == 7
-    assert "A reasoning span.</think>" in json.loads(reading.request_json[1])["prompt"]
+    assert reading.completion_tokens == 2 and reading.prompt_tokens == 7
     declared = start_run(
         frozen, split="confirmation", settings=thinking, reader=reader,
         host=host(), git_sha="a" * 40, started_at=NOW,
     )
+    legacy_readings = [
+        item.model_copy(update={
+            "request_json": ('{"prompt":"historical thought request"}', *item.request_json),
+            "raw_response": ('{"content":"historical thought"}', *item.raw_response),
+            "usage_reported": None,
+        })
+        for item in (reading, reverse)
+    ]
     run = EvaluationRun.model_validate(declared.model_dump() | {
         "version": "2026-11-05",
+        "judge_policy_version": JUDGE_POLICY_VERSION,
         "state": "captured", "finished_at": NOW,
         "cases": [EvaluationCaseRun(
             case_id=case.case_id, input_sha256=case.input_sha256,
-            forward=reading, reverse=reverse,
+            forward=legacy_readings[0], reverse=legacy_readings[1],
         )],
     })
     historical = EvaluationRun.from_json(run.to_json())
@@ -435,9 +444,9 @@ def test_two_span_capture_retains_every_request_response_and_real_token_cost(
     assert "usage_reported" not in historical.to_json()
     assert score(
         frozen, labels(frozen), historical, settings=thinking, tuning=tuning(),
-    ).state == "measured"
-    collapsed = reading.model_copy(update={
-        "request_json": reading.request_json[:1], "raw_response": reading.raw_response[:1],
+    ).state == "blocked"
+    collapsed = legacy_readings[0].model_copy(update={
+        "request_json": reading.request_json, "raw_response": reading.raw_response,
     })
     with pytest.raises(ValueError, match="request cardinality"):
         EvaluationRun.model_validate(run.model_dump() | {
@@ -451,7 +460,7 @@ def test_bounded_capture_records_one_actual_request_and_replays_its_policy(tmp_p
     body = judge.decode_body(settings, system="Rules", user="Pair", markers=markers)
     forward = bounded_reply(body, sent=11, verdict=("YES",))
     reverse = bounded_reply(body, sent=19, verdict=("YES",))
-    del reverse["tokens_predicted"]
+    del reverse["usage"]["completion_tokens"]
     reader = ProtocolReplies(wire(forward), wire(reverse), parse=bounded_thinking.transport_reply)
     frozen = evaluation()
     run, path = capture(
@@ -459,7 +468,7 @@ def test_bounded_capture_records_one_actual_request_and_replays_its_policy(tmp_p
         host=host(), git_sha="a" * 40, output_root=tmp_path / "capture", now=lambda: NOW,
     )
     saved = EvaluationRun.read(path)
-    assert saved == run and saved.judge_policy_version == BOUNDED_JUDGE_POLICY_VERSION
+    assert saved == run and saved.judge_policy_version == CHAT_JUDGE_POLICY_VERSION
     assert saved.grammar_digest == derive_text_digest(body["grammar"])
     row = saved.cases[0]
     assert row.forward is not None and row.reverse is not None
@@ -468,14 +477,14 @@ def test_bounded_capture_records_one_actual_request_and_replays_its_policy(tmp_p
         assert order.thinking_spans == 1
         assert order.request_json == (json.dumps(reader.decodes[index]),)
         assert order.raw_response == (wire(raw).decode(),)
-        assert order.prompt_tokens == raw["tokens_evaluated"]
+        assert order.prompt_tokens == raw["usage"]["prompt_tokens"]
     assert row.forward.usage_reported is True and row.reverse.usage_reported is False
-    assert row.forward.completion_tokens == forward["tokens_predicted"]
+    assert row.forward.completion_tokens == forward["usage"]["completion_tokens"]
     assert score(frozen, labels(frozen), saved, settings=settings, tuning=tuning()).state == "measured"
 
     flags = row.forward.request_json[0]
     changed = row.forward.model_copy(update={
-        "request_json": (json.dumps(json.loads(flags) | {"n_predict": body["n_predict"] + 1}),),
+        "request_json": (json.dumps(json.loads(flags) | {"max_tokens": body["max_tokens"] + 1}),),
     })
     altered = saved.model_copy(update={"cases": (row.model_copy(update={"forward": changed}),)})
     report = score(frozen, labels(frozen), altered, settings=settings, tuning=tuning())
@@ -488,10 +497,10 @@ def test_all_outcomes_stay_in_recall_denominators(settings: config.Settings) -> 
     frozen = evaluation(4)
     run, _ = memory_run(
         frozen, settings,
-        native_reply("YES"), native_reply("YES"),
-        native_reply("YES"), native_reply("NO"),
-        native_reply("not a literal"), native_reply("YES"),
-        native_reply("UNCLEAR"), native_reply("UNCLEAR"),
+        chat_reply("YES"), chat_reply("YES"),
+        chat_reply("YES"), chat_reply("NO"),
+        chat_reply("not a literal"), chat_reply("YES"),
+        chat_reply("UNCLEAR"), chat_reply("UNCLEAR"),
     )
     report = score(
         frozen, labels(frozen, ["YES", "YES", "YES", "UNCLEAR"]), run,
@@ -585,7 +594,7 @@ def test_stale_or_altered_capture_cannot_be_measured(kind: str, settings: config
             assert reading is not None
             field, value = (
                 ("request_json", (json.dumps({"prompt": "not the case", "grammar": prompt.grammar()}),))
-                if kind == "request" else ("raw_response", (native_reply("NO").decode(),))
+                if kind == "request" else ("raw_response", (chat_reply("NO").decode(),))
             )
             changed = row.model_copy(update={"forward": reading.model_copy(update={field: value})})
         run = run.model_copy(update={"cases": (changed,)})
@@ -638,8 +647,8 @@ def test_event_group_intervals_use_scipy_and_reporting_settings(settings: config
     frozen = evaluation(4)
     run, _ = memory_run(
         frozen, settings,
-        native_reply("YES"), native_reply("YES"), native_reply("NO"), native_reply("NO"),
-        native_reply("YES"), native_reply("YES"), native_reply("NO"), native_reply("NO"),
+        chat_reply("YES"), chat_reply("YES"), chat_reply("NO"), chat_reply("NO"),
+        chat_reply("YES"), chat_reply("YES"), chat_reply("NO"), chat_reply("NO"),
     )
     marks = labels(frozen)
     options = tuning(confidence_level=0.5, resamples=99, resample_seed=4)

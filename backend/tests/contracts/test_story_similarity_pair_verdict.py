@@ -18,7 +18,11 @@ import pytest
 from pydantic import ValidationError
 from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
-from idhazh.contracts.story_similarity_pair_verdict import PairBucket, StorySimilarityPairVerdict
+from idhazh.contracts.story_similarity_pair_verdict import (
+    CHAT_JUDGE_POLICY_VERSION,
+    PairBucket,
+    StorySimilarityPairVerdict,
+)
 
 pytestmark = pytest.mark.contract
 
@@ -182,6 +186,24 @@ def test_a_pair_whose_reading_was_refused_is_still_a_row() -> None:
     )
 
     assert row.verdict is None and row.judge_model is not None and not row.readings_agree
+
+
+def test_chat_rows_have_no_native_diagnostics_without_rewriting_historical_rows() -> None:
+    historical = StorySimilarityPairVerdict.model_validate(a_verdict())
+    assert historical.first_token_margin is not None
+    assert StorySimilarityPairVerdict.from_csv_row(historical.csv_row()) == historical
+    chat = historical.model_dump() | {
+        "version": StorySimilarityPairVerdict.schema_version(),
+        "judge_policy_version": CHAT_JUDGE_POLICY_VERSION,
+        "first_token_margin": None, "first_token_probabilities": None,
+    }
+    row = StorySimilarityPairVerdict.model_validate(chat)
+    assert StorySimilarityPairVerdict.from_csv_row(row.csv_row()) == row
+    for diagnostic in ("first_token_margin", "first_token_probabilities"):
+        with pytest.raises(ValidationError, match="native token diagnostics"):
+            StorySimilarityPairVerdict.model_validate(
+                chat | {diagnostic: getattr(historical, diagnostic)},
+            )
 
 
 @pytest.mark.parametrize(

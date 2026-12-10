@@ -28,10 +28,6 @@ GRID_NOISE: Final = 1e-9
 #: 0.12000000000000011, and a gap of exactly 0.12 is not under 0.12.
 _SCORE_NOISE: Final = 1e-9
 
-# Above this limit the pinned runtime treats an upper grammar repetition bound
-# as unlimited (llama.cpp b12359, src/llama-grammar.cpp).
-GRAMMAR_REPETITION_LIMIT: Final = 2000
-TokenId = Annotated[int, Field(strict=True, ge=0)]
 SliceEdgeRatio = Annotated[float, Field(strict=True, gt=0.0, le=1.0, allow_inf_nan=False)]
 
 
@@ -462,18 +458,9 @@ class ContentSimilarityDiagnosticsConfig(Model):
 
 
 class BoundedThinkingConfig(Model):
-    """The token envelope a thinking judge must prove against its live tokenizer."""
+    """The reasoning budget enforced by the chat server before its literal answer."""
 
-    max_reasoning_tokens: int = Field(strict=True, gt=0, le=GRAMMAR_REPETITION_LIMIT)
-    end_token_ids: tuple[TokenId, ...] = Field(
-        min_length=1, description="The closing token followed by the post-close framing tokens.",
-    )
-
-    @model_validator(mode="after")
-    def _boundary_can_only_close_once(self) -> Self:
-        if self.end_token_ids[0] in self.end_token_ids[1:]:
-            raise ValueError("the closing token cannot also appear in post-close framing")
-        return self
+    max_reasoning_tokens: int = Field(strict=True, gt=0)
 
 
 class ContentSimilarityJudgeConfig(Model):
@@ -504,7 +491,7 @@ class ContentSimilarityJudgeConfig(Model):
         exclude_if=lambda value: value is None,
         description=(
             "One request per order with bounded reasoning and a constrained verdict. "
-            "Omission retains the original decode policy for this config."
+            "The chat server closes thought; omission uses the preset's output budget."
         ),
     )
     request_timeout_minutes: float | None = Field(
@@ -515,7 +502,7 @@ class ContentSimilarityJudgeConfig(Model):
         exclude_if=lambda value: value is None,
         description=(
             "Wait per judge inference POST. Omission uses the model preset's timeout; "
-            "template and tokenizer probes always use the preset."
+            "no template or tokenizer probes are needed."
         ),
     )
     version: DateStamp = Field(

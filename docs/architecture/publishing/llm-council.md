@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-10
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -114,6 +114,11 @@ scoring error cannot produce a successful manifest or cause a retry.
 Content Similarity's worker scores only the named prepared draw. It
 reads both orders and the known-answer pairs with the startup-pinned model and
 returns the existing verdict and instrument CSV files with measured receipts.
+It sends `/v1/chat/completions` messages with a configured reasoning budget and
+a strict three-word answer grammar. The server handles template rendering and
+thought closure; the caller checks normal finish and the exact answer.
+Closing-token proofs and native first-token diagnostics are retired. Historical
+rows remain readable and the chat policy stamp keeps their evidence separate.
 TypeScript preparation reads the published day's text and threshold history,
 not saved vectors. If that day exists, it calls the leased draw route of the
 [owned Bun cluster listener](../cluster-stories.md#execution-boundary).
@@ -122,15 +127,13 @@ assets.
 TypeScript settlement calculates the thresholds from the same named evidence.
 Guardrails keeps its prepared and standalone scoring operations.
 
-The handoff checks run the TypeScript callers on named UTC inputs, check the
-expected preparation and grades, and replay saved native exchanges. The
-checks decode the landed rows,
-verify their owner and judged day, and compare landed Git bytes with the
-verified batch on a disposable file-only origin. Request digests detect a
-change in rendered prompts, grammar, token choices or sampler controls. The
-recording uses the pinned build and weights and contains no request prompts.
-It checks both orders, token counts and canary feedback, not production speed
-or judge quality.
+The handoff checks run TypeScript callers on named UTC inputs and verify
+preparation receipts, slice dealing and changed-input refusal. In-memory chat
+checks cover both input orders, reasoning and answer allowances, exact literals
+and finish/refusal admission. Settlement checks cover the returned cohort,
+historical rows and meaning-compatible fitting; shared delivery checks compare
+landed Git bytes with verified batches on a disposable file-only origin.
+The obsolete native scoring recording is not treated as chat evidence.
 
 ## Preparation authorizes work, not selection alone
 
@@ -694,7 +697,7 @@ A judge that runs no model files a row with no model columns, and the council's
 record is unchanged.
 
 **Why the separation is not a matter of taste.** A first draft put a judge's
-funnel and its first-token margin on the council's own row. That margin means
+funnel and its historical native first-token margin on the council's own row. That margin meant
 "the grammar chose and the model did not" for a judge whose emitted token is the
 answer, and "a legitimate middle score" for a judge whose spread of scores is the
 answer. One column, two instruments, and any total taken over it adds them
