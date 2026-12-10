@@ -69,6 +69,9 @@ export function prepareArticle(offered: OfferedArticle, inputs: HarvestInputs, c
   if (failureCode !== undefined) return reject("SETTLED_FAILURE", {
     matched_url_key: identity.url_key, failure_code: failureCode,
   });
+  if (context.exclusions?.selected_by_another_run?.has(identity.url_key)) return reject("SELECTED_BY_ANOTHER_RUN", {
+    matched_url_key: identity.url_key,
+  });
   const media = matchMediaArticle(entry.link, identity.canonical_url, entry.media_types ?? [], inputs.config);
   if (media !== null) return reject("MEDIA_CONTENT", media);
   if (article.title) {
