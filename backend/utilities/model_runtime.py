@@ -50,32 +50,16 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from utilities import model_refs
+from utilities.runtime_release import RuntimeRelease, resolve_runtime_release
 
 if TYPE_CHECKING:
     from idhazh.contracts.task_performance import TaskPerformanceOutcome
-
-#: The pin: which llama.cpp build, which asset of that release, and the digest
-#: of the archive that asset is. One home, because it used to be written in six
-#: places that had to change together - five workflow `env:` blocks and nothing
-#: that read them against each other. Miss one on an upgrade and a case runs on
-#: a build production does not run, which is a measurement about a binary
-#: nobody ships (Guardrail #10).
-#:
-#: The digest is the release API's own `digest` for that asset. It was confirmed
-#: on 2026-11-13 by downloading the 23,311,084-byte archive and hashing it.
-PIN_FILE: Final = Path("config/llama-cpp-pin.json")
-
-#: What a cache key names the build as, and the key a step publishes it under.
-PIN_OUTPUT_KEY: Final = "llama_cpp_build"
 
 #: Where the runtime lands. It is a cache path beside the weights, so the two
 #: restore together and a job never holds a binary without the bytes it decodes.
 BIN_DIR: Final = Path("backend/bin")
 
 SERVER_BINARY: Final = BIN_DIR / "llama-server"
-
-#: The release this project installs from, named once.
-RELEASE_API: Final = "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags"
 
 #: Where a model file is fetched from. `?download=true` asks the hub for the
 #: bytes rather than the page about them, and the revision is a commit rather
@@ -144,20 +128,10 @@ RETRIABLE_ERRORS: Final = (
 )
 
 
-def _pin() -> dict[str, str]:
-    """The three pinned values, refused by name rather than read as whatever is there."""
-    declared = json.loads(PIN_FILE.read_text(encoding="utf-8"))
-    values = {}
-    for key, rule, says in (
-        ("build", model_refs.SEGMENT_RE, "not one path segment"),
-        ("asset", model_refs.SEGMENT_RE, "not one path segment"),
-        ("sha256", model_refs.SHA256_RE, "not a 64-character digest"),
-    ):
-        value = str(declared.get(key, ""))
-        if not rule.fullmatch(value):
-            raise SystemExit(f"{PIN_FILE.as_posix()}: {key}:\n  {says}: {value!r}")
-        values[key] = value
-    return values
+def describe_runtime_release() -> None:
+    release = resolve_runtime_release(READ_TIMEOUT_SECONDS)
+    _say(f"llama_cpp_build={release.build}")
+    _say(f"llama_cpp_release={release.to_json()}")
 
 
 def _elapsed(started: float) -> float:
@@ -273,33 +247,6 @@ def _digest_of(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _asset_url(build: str, asset: str) -> str:
-    """Where the release API says that asset is.
-
-    Authenticated, and it is the one place in this module that sets a header:
-    every shard asks at once and anonymous `api.github.com` allows sixty
-    requests an hour, which a ceiling of eight shards on a cold cache would
-    spend on retries.
-    """
-    token = os.environ.get("GITHUB_TOKEN", "")
-    if not token:
-        raise SystemExit("GITHUB_TOKEN must be set to look the pinned release up")
-    ask = urllib.request.Request(
-        f"{RELEASE_API}/{build}", headers={"Authorization": f"Bearer {token}"}
-    )
-    with urllib.request.urlopen(ask, timeout=READ_TIMEOUT_SECONDS) as response:
-        release = json.load(response)
-    assets = {
-        str(one.get("name")): str(one.get("browser_download_url")) for one in release["assets"]
-    }
-    if asset not in assets:
-        raise SystemExit(
-            f"the pinned llama.cpp asset is not in release {build}: {asset!r}\n"
-            f"  the release carries: {sorted(assets)}"
-        )
-    return assets[asset]
-
-
 def _unpacked_server(root: Path) -> Path:
     """The directory holding `llama-server`, found by walking every entry.
 
@@ -315,21 +262,28 @@ def _unpacked_server(root: Path) -> Path:
 
 
 def install_runtime() -> None:
-    """Put the pinned llama.cpp build on this runner, and nothing else."""
-    pin = _pin()
-    url = _asset_url(pin["build"], pin["asset"])
+    """Install the run's selection, or resolve once for a standalone invocation."""
+    declared = os.environ.get("LLAMA_CPP_RELEASE")
+    release = (
+        RuntimeRelease.from_json(declared) if declared is not None
+        else resolve_runtime_release(READ_TIMEOUT_SECONDS)
+    )
+    if os.environ.get("LLAMA_CPP_BUILD", release.build) != release.build:
+        raise ValueError("runtime build differs from the selected release")
     with tempfile.TemporaryDirectory() as scratch:
         work = Path(scratch)
         started = time.monotonic()
-        archive, size = _download(url, work / "llama.tar.gz")
-        _say(f"llama.cpp {pin['build']}: {size} bytes in {_elapsed(started):.1f}s")
+        archive, size = _download(release.url, work / "llama.tar.gz")
+        _say(f"llama.cpp {release.build}: {size} bytes in {_elapsed(started):.1f}s")
 
         found = _digest_of(archive)
-        if found != pin["sha256"]:
+        if release.sha256 is not None and found != release.sha256:
             raise SystemExit(
-                f"{pin['asset']} hashes {found}\n"
-                f"  and {PIN_FILE.as_posix()} declares {pin['sha256']}"
+                f"{release.asset} hashes {found}\n"
+                f"  and the release metadata declares {release.sha256}"
             )
+        if release.sha256 is None:
+            _say(f"::warning::{release.asset}: upstream published no SHA-256; downloaded {found}")
         unpacked = work / "llama"
         with tarfile.open(archive) as tar:
             # Named rather than defaulted: CI pins 3.12, where the default is
@@ -353,7 +307,7 @@ def install_runtime() -> None:
     )
     if broken:
         raise SystemExit(f"the install left links pointing at nothing: {broken}")
-    _say(f"llama.cpp {pin['build']} installed into {BIN_DIR.as_posix()}")
+    _say(f"llama.cpp {release.build} installed into {BIN_DIR.as_posix()}")
 
 
 def _declared(config_root: Path, models_file: str | None = None) -> list[model_refs.ModelFile]:
@@ -752,8 +706,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return verb
 
-    verbs.add_parser("print-pinned-build", help="Say which llama.cpp build this run installs.")
-    verbs.add_parser("install-runtime", help="Put the pinned llama.cpp build on this runner.")
+    verbs.add_parser("select-runtime", help="Select the newest published Ubuntu x64 CPU archive.")
+    verbs.add_parser("install-runtime", help="Put the selected llama.cpp build on this runner.")
     download = rooted("download-model-files", "Fetch every file the model declares.")
     verify = rooted("verify-model-files", "Check every declared file against the declared digest.")
     for asset_command in (download, verify):
@@ -769,7 +723,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     ran: dict[str, Callable[[], None]] = {
-        "print-pinned-build": lambda: _say(f"{PIN_OUTPUT_KEY}={_pin()['build']}"),
+        "select-runtime": describe_runtime_release,
         "install-runtime": install_runtime,
         "download-model-files": lambda: download_model_files(
             args.config_root, models_file=args.models_file,

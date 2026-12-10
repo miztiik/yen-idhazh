@@ -68,9 +68,7 @@ concurrency:
   group: pipeline-tests-${{ inputs.candidate_models_file || 'configured-model' }}
   cancel-in-progress: false
 
-# No llama.cpp pin here. It is `config/llama-cpp-pin.json`, which the pin step
-# reads, so this workflow cannot spell a build the binary it unpacks disagrees
-# with.
+# Planning selects one official CPU archive for all runners in the dispatch.
 env:
   MODEL_SERVER_PROBE: 'http://127.0.0.1:8080'
 
@@ -86,6 +84,7 @@ jobs:
       item_ids: ${{ steps.plan.outputs.item_ids }}
       models_file: ${{ steps.models.outputs.candidate_models_file }}
       llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+      llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
       jobs: ${{ steps.jobs.outputs.jobs }}
       retained_plan_file: ${{ steps.retained.outputs.plan_file }}
       retained_source_attempt: ${{ steps.retained.outputs.source_attempt }}
@@ -115,15 +114,14 @@ jobs:
         if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
         run: bun install --frozen-lockfile --cwd packages/common-contracts
 
-      # The build every runner installs, read once off the file that decides it
-      # and handed to each runner as a job output: the model block keys its
-      # cache on it, and the work stage stamps it as the build that decoded the
-      # run - so the two cannot name different binaries.
+      # One release selection reaches every runner and its runtime stamp.
       - id: runtime
         name: Say which llama.cpp build this run installs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          python3 backend/utilities/model_runtime.py print-pinned-build \
+          python3 backend/utilities/model_runtime.py select-runtime \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       # The draw, made ONCE, before any runner starts. `github.run_id` is
@@ -311,9 +309,9 @@ jobs:
       - uses: ./.github/actions/model-server
         id: model_server
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
           probe_url: ${{ env.MODEL_SERVER_PROBE }}
           llama_cpp_build: ${{ needs.plan.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ needs.plan.outputs.llama_cpp_release }}
           config_root: backend/var/test-cases/${{ matrix.test_case }}/config
           entry_proof: digest
 
@@ -438,9 +436,9 @@ jobs:
 
       - uses: ./.github/actions/model-server
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
           probe_url: ${{ env.MODEL_SERVER_PROBE }}
           llama_cpp_build: ${{ needs.plan.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ needs.plan.outputs.llama_cpp_release }}
           entry_proof: digest
 
       - name: Run fresh native call pairs

@@ -163,9 +163,7 @@ test("prepared Similarity scoring retains native requests, both orders and costs
   try {
     const oracle = await prepareSimilarityOracle({ directory, nativeOrigin: native.origin });
     const { root, slots, workerEnv } = oracle;
-    const cfg = await Bun.file(join(root, "config/llama-cpp-pin.json")).json();
     const selection = JSON.parse(workerEnv.COUNCIL_SELECTION!);
-    expect(recording.build).toBe(cfg.build);
     expect(recording.model_sha256).toBe(selection.judges[0].model.weights_sha256);
     const prepared = await oracle.preparation();
     expect(prepared.receipt).toMatchObject({ state: "ready", date: DAY, run_id: RUN, shards: 1 });

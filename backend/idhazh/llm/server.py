@@ -63,9 +63,8 @@ LOG: Final = logging.getLogger("idhazh")
 # and both honour a top-level `json_schema`. On the native route that field is
 # the route's own; on the compatibility route it survives a layer whose job is
 # to rewrite this body, and that layer already drops `response_format`. The
-# build is pinned in `config/llama-cpp-pin.json`, so a build that started
-# stripping it arrives as a diff a person reads rather than as constrained
-# decoding turning off for every item at once.
+# shared entry check proves constrained decoding before any article runs;
+# the release identity is recorded with each run.
 _COMPLETION_PATH: Final = "/completions"
 
 # The route an item is posted to, written once so nothing spells it twice.

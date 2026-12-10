@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { z } from "zod";
 import { readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { councilText } from "./council-invocation";
-import { readCouncilRuntimePin } from "./read-council-runtime-pin";
 import { measureCouncilBounds } from "./run-council-machine-task";
 import { errorName } from "./write-council-events";
 
@@ -13,7 +12,7 @@ const JobBounds = z.object({
   collection_timeout_minutes: z.int().positive(),
 });
 const ShardBound = z.object({ shard_timeout_minutes: z.int().positive() });
-const Input = z.enum(["bounds", "shard-bound", "runtime-pin"]);
+const Input = z.enum(["bounds", "shard-bound"]);
 
 async function readBounds(configRoot: string, path: string, names: readonly string[]): Promise<unknown> {
   const text = councilText(await readCouncilFile(configRoot, path));
@@ -38,8 +37,6 @@ export async function readCouncilJobInputs(input: {
       return measureCouncilBounds({ ...input, execute: () => readPlanningBounds(configRoot) });
     case "shard-bound":
       return ShardBound.parse(await readBounds(configRoot, "llm_council.json", Object.keys(ShardBound.shape)));
-    case "runtime-pin":
-      return { llama_cpp_build: (await readCouncilRuntimePin(configRoot)).build };
   }
 }
 

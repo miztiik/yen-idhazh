@@ -437,7 +437,7 @@ and [weight rules](site-weight.md).
 ## See also
 
 - [ci-dispatch-inputs.md](ci-dispatch-inputs.md) - accepted inputs and validation.
-- [ci-model-runtime.md](ci-model-runtime.md) - runtime pins, downloads and model checks.
+- [ci-model-runtime.md](ci-model-runtime.md) - runtime selection, downloads and model checks.
 - [ci-environment.md](ci-environment.md) - repository settings and platform limits.
 - [../architecture/publishing/idhazh-gardener.md](../architecture/publishing/idhazh-gardener.md) - maintenance tasks and history rewrites.
 - [../architecture/publishing/live-telemetry.md](../architecture/publishing/live-telemetry.md) - intraday uncompacted live telemetry snapshots and orphan branch publisher.
