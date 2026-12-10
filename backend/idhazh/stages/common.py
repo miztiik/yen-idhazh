@@ -496,7 +496,7 @@ def _extraction_health(
     """What the candidate pass got out of one article, for its census row.
 
     Both writers of the item-health ledger call it, and they have to: the `work`
-    job records a row the moment an item settles, hours before the `visuals` job
+    job records rows when its shard finishes, before the `visuals` job
     runs, and `ledger.ITEM_HEALTH_RULE` keeps the row that names its job. A cell
     only assemble could fill would be empty for every item a shard had already
     recorded.

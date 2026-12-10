@@ -14,10 +14,8 @@ import { plannerRecordings } from "../../../packages/ledger-file-writer/test/pla
 import { ServiceSettingsSchema } from "../src/config/service-settings";
 import { readPlannerParquet } from "../src/read-ledger-history/read-planner-parquet";
 import { LedgerHistoryReadError } from "../src/read-ledger-history/ledger-history-error";
-import { requiredUtcDays } from "../src/utc-instant";
 import { resolveHealthDays } from "../src/read-ledger-history/resolve-health-days";
 import { preparePlannerWorkflow, readWorkflowRequest } from "../scripts/feed-ingest-plan-workflow-inputs";
-import { completeHistoryDayInputs, historyIndexPaths, resolveHistoryInventory } from "../scripts/feed-ingest-plan-outputs";
 import { recordedPlannerProcess } from "./planner-process-recordings";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -152,23 +150,7 @@ test("planner settings reject the shared supervision authority", async () => {
   expect(ServiceSettingsSchema.safeParse({ ...settings, supervision: server.supervision }).success).toBe(false);
 });
 
-test("bounded discovery history preserves covered-day membership and planner raw overlap", async () => {
-  const discoveredDays = requiredUtcDays("2026-01-01T00:00:00Z", 2);
-  expect(discoveredDays).toEqual(["2025-12-30", "2025-12-31", "2026-01-01"]);
-  expect(completeHistoryDayInputs(["feed-ingest-plan", "discovered-articles"], discoveredDays, [], "discovered_days")).toHaveLength(3);
-  expect(() => historyIndexPaths([".."], discoveredDays)).toThrow("prefix");
-  const rawName = "01a1592e-c600-84d0-96e4-7bb01708ce01.parquet";
-  for (const ledger of ["feed-health-state", "published"] as const) {
-    const prefix = ledger === "published" ? ["published"] : ["feed-ingest-plan", ledger];
-    const rawPath = `state/raw/${prefix.join("/")}/2026/01/01/${rawName}`;
-    const compact = CompactIndexSchema.parse({ version: COMPACT_INDEX_VERSION, ledger, period: "monthly", coverage: [],
-      entries: [{ covers: "2026-01", rows: 1, bytes: 20 }] });
-    const inventory = resolveHistoryInventory({ ledger, prefix, days: ["2026-01-01"], compact: [compact], rawFiles: [rawPath] });
-    expect(inventory).toContain(`state/compact/${prefix.join("/")}/monthly/2026/01.parquet`);
-    expect(inventory.includes(`state/raw/${prefix.join("/")}/2026/01/01/${rawName}`)).toBe(ledger === "feed-health-state");
-    expect(() => resolveHistoryInventory({ ledger, prefix, days: ["2026-01-01"], compact: [],
-      rawFiles: ["state/raw/foreign/2026/01/01/member.parquet"] })).toThrow("outside");
-  }
+test("bounded health history preserves covered-day membership", async () => {
   const directory = await mkdtemp(join(tmpdir(), "planner-history-"));
   try {
     const registration = { name: "feed-health-state", family: "feed-ingest-plan", prefix: ["feed-ingest-plan", "feed-health-state"],

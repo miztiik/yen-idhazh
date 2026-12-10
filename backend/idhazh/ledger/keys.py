@@ -64,7 +64,7 @@ FEED_HEALTH_KEY: Final = ("run_id", "feed_id")
 
 #: What makes two item-health rows the same record. One row per planned item per
 #: run, which is what the ledger has always meant - written down here because two
-#: stages now write it. The worker commits a row as soon as its item settles, and
+#: stages now write it. The shard's record stage files rows when the shard finishes, and
 #: assemble writes the whole day's census afterwards, so both see the same item
 #: under the same run and the second one has nothing new to say.
 ITEM_HEALTH_KEY: Final = ("date", "run_id", "item_id")
@@ -249,7 +249,7 @@ def _item_health_rule(later: dict[str, str], kept: dict[str, str]) -> bool:
     """A row that names the machine which ran the item beats one that does not.
 
     `ITEM_HEALTH_KEY` carries no machine cell, and two jobs write a row for the
-    same item: a work shard as the item settles, and assemble over the whole day
+    same item: a work shard when it finishes, and assemble over the whole day
     afterwards. For an item a shard sealed a record for the two rows agree cell
     for cell (`telemetry.census_row` prefers the sealed row on both sides), so
     this decides nothing. For an item no shard sealed one, the shard's rebuild

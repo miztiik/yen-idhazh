@@ -8,10 +8,10 @@ Every writer here that records new rows asks `lifecycle.accepts_new_rows` first,
 and writes nothing into a paused or retired family; `append_seen` and
 `append_published` ask through `persist`, which asks for every pipeline write.
 
-Seven readers here read a ledger that lives under `state/raw/` and
+Six readers here read a ledger that lives under `state/raw/` and
 `state/compact/` - `load_seen`, `load_published`,
-`load_health`, `load_retirements`, `load_visual_prunes`, and the two item-health
-readers `load_settled_failures` and `load_source_counts` - and all seven read it
+`load_health`, `load_retirements`, `load_visual_prunes`, and the item-health
+reader `load_source_counts` - and all six read it
 through `ledger/ledger_files.py`, which reads the yearly files, then the monthly
 files, then the daily files, then the raw days no compact index names, each date
 from exactly one of them. Two of their writers are here, `append_seen` and
@@ -21,7 +21,7 @@ its rows to `persist` itself.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -156,36 +156,6 @@ def _keep_the_earliest(published: dict[str, str], rows: Iterable[PublishedRow]) 
     for row in rows:
         if row.url_key not in published or row.published_on < published[row.url_key]:
             published[row.url_key] = row.published_on
-
-
-def load_settled_failures(state_dir: Path, date: str, *, codes: Collection[str]) -> set[str]:
-    """Addresses that failed today for a reason today cannot change.
-
-    The published ledger stops a repeat of a *success*. It cannot stop a repeat
-    of a failure, because a failure is never published - so every later run of
-    the same day planned the same paywall again and got the same paywall.
-    Measured over 2026-08-24 to 2026-08-29, 403 such repeats bought 2 items.
-
-    Only `date` is read, and only the codes the caller names. A rate limit or a
-    reset connection is a different answer at 18:20 than it was at 02:20, so
-    those codes are left out of the config list and their addresses come back.
-
-    An empty `codes` returns nothing, which is exactly the behaviour this
-    replaced - a run configured that way plans a failed address again.
-    """
-    if not codes:
-        return set()
-    wanted = set(codes)
-    return {
-        row.url_key
-        for row in ledger_files.load_days(
-            state_dir, LedgerName.ITEM_HEALTH, [date], model=ItemHealthRow
-        )
-        if row.date == date
-        and row.outcome != ItemOutcome.OK
-        and row.code is not None
-        and row.code in wanted
-    }
 
 
 def load_source_counts(state_dir: Path, date: str) -> dict[str, int]:

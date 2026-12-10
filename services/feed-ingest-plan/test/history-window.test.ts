@@ -14,7 +14,6 @@ import { projectFeedHealthFields } from "../src/read-ledger-history/read-feed-he
 import { endpointKey, readFeedHistory as readPlanningHistory } from "../src/read-ledger-history/read-feed-history";
 import { readRequestHistory } from "../src/read-ledger-history/read-request-history";
 import { compactRows, registration, writeRows } from "./partition-fixtures";
-import { defaultDayInput } from "../src/read-ledger-history/named-days";
 
 const now = "2026-10-21T12:00:00Z";
 async function readFeedHistory(input: Parameters<typeof readPlanningHistory>[0]) {
@@ -271,7 +270,7 @@ test("native history reads only named current-family days and rejects unbounded 
     const daily = await readFeedHistory({
       ...request, root: dailyRoot, health_days: [...dailyInputs,
         ...closedRequestDays(now, 7).filter(day => day !== recent.date).map(day => ({
-          ...defaultDayInput(registration("feed-health-state").prefix, day),
+          day,
           raw_files: [],
         }))], lifecycle_window_days: 2,
       policy: { ...setup.policy, reliability_window_days: 2 },

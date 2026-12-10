@@ -15,7 +15,6 @@ import { readExclusionEvidence } from "./read-exclusion-evidence";
 import { readSelectedByAnotherRun } from "./read-selected-by-another-run";
 import { resolveHealthDays } from "./resolve-health-days";
 import { closedRequestDays } from "./request-summary";
-import { defaultDayInput } from "./named-days";
 import { requiredUtcDays } from "../utc-instant";
 
 export type CurrentHealthWork = { context: RunContext; rows: readonly FeedHealthStateRow[] };
@@ -92,7 +91,7 @@ export async function readRunHistory(inputs: PlanInputs, context: RunContext) {
   const [health, requests, discovered, exclusions, selectedByAnotherRun] = await Promise.all([
     planning,
     planning.then(() => readHealthCapture({ ...healthInput, current_rows: [] }, requestDays.map(day =>
-      healthInput.health_days.find(value => value.day === day) ?? defaultDayInput(healthInput.health.prefix, day)), cache)),
+      healthInput.health_days.find(value => value.day === day) ?? { day }), cache)),
     readDiscoveredEvidence({
       root: inputs.root, now, registration: inputs.registrations.discovered_articles,
       discovered_files: inputs.settings.inputs.discovered_files, discovered_days: inputs.settings.inputs.discovered_days,

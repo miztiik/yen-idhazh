@@ -127,7 +127,6 @@ from idhazh.ledger.rows import (
     load_published,
     load_retirements,
     load_seen,
-    load_settled_failures,
     load_source_counts,
     load_visual_prunes,
 )
@@ -255,7 +254,6 @@ __all__ = [  # noqa: RUF022
     "load_published",
     "load_retirements",
     "load_seen",
-    "load_settled_failures",
     "load_source_counts",
     "load_visual_prunes",
 ]
