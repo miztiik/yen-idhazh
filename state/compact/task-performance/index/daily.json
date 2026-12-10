@@ -17,7 +17,8 @@
     {"bytes": 27658,"covers": "2026-12-04","rows": 170},
     {"bytes": 30752,"covers": "2026-12-05","rows": 210},
     {"bytes": 33513,"covers": "2026-12-06","rows": 246},
-    {"bytes": 27131,"covers": "2026-12-07","rows": 162}
+    {"bytes": 27131,"covers": "2026-12-07","rows": 162},
+    {"bytes": 36179,"covers": "2026-12-08","rows": 277}
   ],
   "ledger": "task-performance",
   "period": "daily",

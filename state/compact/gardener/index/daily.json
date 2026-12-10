@@ -69,7 +69,8 @@
     {"bytes": 13272,"covers": "2026-12-04","rows": 35},
     {"bytes": 13236,"covers": "2026-12-05","rows": 36},
     {"bytes": 13177,"covers": "2026-12-06","rows": 40},
-    {"bytes": 13213,"covers": "2026-12-07","rows": 41}
+    {"bytes": 13213,"covers": "2026-12-07","rows": 41},
+    {"bytes": 13298,"covers": "2026-12-08","rows": 41}
   ],
   "ledger": "gardener",
   "period": "daily",
