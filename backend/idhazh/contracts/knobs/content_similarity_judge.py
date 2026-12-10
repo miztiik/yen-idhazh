@@ -458,7 +458,7 @@ class ContentSimilarityDiagnosticsConfig(Model):
 
 
 class BoundedThinkingConfig(Model):
-    """The reasoning budget enforced by the chat server before its literal answer."""
+    """The reasoning budget enforced by the chat server before its JSON verdict."""
 
     max_reasoning_tokens: int = Field(strict=True, gt=0)
 

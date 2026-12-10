@@ -87,8 +87,9 @@ This utility never starts a server or downloads weights. Its only destination
 is `model_server.base_url` in the selected committed config; there is no
 destination or model override argument. Capture uses the production chat
 reader, request builder, parser and evidence policy, including both orders and
-the configured reasoning budget. The server renders the template and closes
-thought; capture performs no tokenizer or closing-token proof.
+the configured reasoning budget and strict JSON verdict response schema.
+The server renders the template and closes thought before the constrained
+answer; capture performs no tokenizer or closing-token proof.
 
 Supply a named JSON row describing the actual model host, not the caller or
 another run's machine. Run the

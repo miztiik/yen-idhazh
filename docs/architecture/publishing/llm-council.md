@@ -115,8 +115,9 @@ Content Similarity's worker scores only the named prepared draw. It
 reads both orders and the known-answer pairs with the startup-pinned model and
 returns the existing verdict and instrument CSV files with measured receipts.
 It sends `/v1/chat/completions` messages with a configured reasoning budget and
-a strict three-word answer grammar. The server handles template rendering and
-thought closure; the caller checks normal finish and the exact answer.
+a strict JSON response schema containing only a YES, NO or UNCLEAR verdict.
+The server handles template rendering and thought closure; the caller checks
+normal finish and the exact answer object.
 Closing-token proofs and native first-token diagnostics are retired. Historical
 rows remain readable and the chat policy stamp keeps their evidence separate.
 TypeScript preparation reads the published day's text and threshold history,
@@ -129,7 +130,7 @@ Guardrails keeps its prepared and standalone scoring operations.
 
 The handoff checks run TypeScript callers on named UTC inputs and verify
 preparation receipts, slice dealing and changed-input refusal. In-memory chat
-checks cover both input orders, reasoning and answer allowances, exact literals
+checks cover both input orders, reasoning and JSON answer allowances, strict objects
 and finish/refusal admission. Settlement checks cover the returned cohort,
 historical rows and meaning-compatible fitting; shared delivery checks compare
 landed Git bytes with verified batches on a disposable file-only origin.

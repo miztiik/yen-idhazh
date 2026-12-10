@@ -45,10 +45,11 @@ def chat_reply(
     content: str, *, prompt_tokens: int = 7, completion_tokens: int = 2,
     reasoning: str = "", finish_reason: str | None = "stop",
 ) -> bytes:
-    """A minimal chat response; native_reply remains for historical parser tests."""
+    """A JSON verdict response; native_reply remains for historical parser tests."""
     return json.dumps({
         "choices": [{
-            "message": {"role": "assistant", "content": content, "reasoning_content": reasoning},
+            "message": {"role": "assistant", "content": json.dumps({"verdict": content}),
+                        "reasoning_content": reasoning},
             "finish_reason": finish_reason,
         }],
         "usage": {"prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens},

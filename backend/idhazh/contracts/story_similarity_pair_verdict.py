@@ -51,6 +51,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    WithJsonSchema,
     model_validator,
 )
 
@@ -61,6 +62,7 @@ from idhazh.contracts.base import (
     ChangelogEntry,
     Contract,
     DateStamp,
+    Model,
     RunId,
     Sha256,
     Slug,
@@ -100,15 +102,34 @@ class ReadingRefusalReason(StrEnum):
 
 
 class SameStoryVerdict(StrEnum):
-    """The three words a judge may answer with, and nothing else.
+    """The three verdict values a JSON answer may carry.
 
-    Upper case on the wire deliberately: the chat grammar emits these spellings
-    and the validator accepts only these literals, with one optional leading space.
+    Upper case on the wire deliberately: the JSON verdict field accepts exactly
+    these spellings, without trimming or extracting an answer from prose.
     """
 
     YES = "YES"
     NO = "NO"
     UNCLEAR = "UNCLEAR"
+
+
+class ChatJudgeVerdict(Model):
+    """The complete structured answer produced after the server closes reasoning."""
+
+    verdict: Annotated[
+        SameStoryVerdict,
+        WithJsonSchema({
+            "type": "string", "enum": [verdict.value for verdict in SameStoryVerdict],
+        }),
+    ]
+
+    @classmethod
+    def response_schema(cls) -> dict[str, Any]:
+        schema = cls.model_json_schema()
+        schema.pop("title", None)
+        schema.pop("description", None)
+        schema["properties"]["verdict"].pop("title", None)
+        return schema
 
 
 #: Recorded model identities use the config's slug format, not its current
@@ -220,8 +241,8 @@ class StorySimilarityPairVerdict(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-10",
-            change="Chat literal validation replaces native proof; token diagnostics stay absent.",
-            why="Policy dates distinguish historical native evidence from chat literal validation.",
+            change="Chat JSON verdict validation replaces native proof; diagnostics stay absent.",
+            why="Policy dates distinguish historical native evidence from chat JSON validation.",
         ),
         ChangelogEntry(
             version="2026-11-30",
@@ -454,8 +475,9 @@ class StorySimilarityPairVerdict(Contract):
         default=None,
         description=(
             "Whether BOTH readings passed the recorded policy. Chat policy validates a "
-            "strict literal, normal finish and no refusal; historical native policies "
-            "validate selected-token evidence. Empty until a judge has read the pair."
+            "closed JSON verdict object, normal finish and no refusal or tool calls; "
+            "native policies validate selected-token evidence. "
+            "Empty until a judge has read the pair."
         ),
     )
     first_token_probabilities: FirstTokenWindow | None = Field(

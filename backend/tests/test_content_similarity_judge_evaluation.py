@@ -45,7 +45,7 @@ from idhazh.content_similarity_judge.run_evaluation import (
     start_run,
 )
 from idhazh.content_similarity_judge.score_evaluation import score, score_files
-from idhazh.contracts.base import derive_text_digest
+from idhazh.contracts.base import compact_json, derive_text_digest
 from idhazh.contracts.content_similarity_judge_evaluation import (
     EvaluationAnnotation,
     EvaluationCase,
@@ -469,7 +469,8 @@ def test_bounded_capture_records_one_actual_request_and_replays_its_policy(tmp_p
     )
     saved = EvaluationRun.read(path)
     assert saved == run and saved.judge_policy_version == CHAT_JUDGE_POLICY_VERSION
-    assert saved.grammar_digest == derive_text_digest(body["grammar"])
+    schema = body["response_format"]["json_schema"]["schema"]
+    assert saved.grammar_digest == derive_text_digest(compact_json(schema).removesuffix("\n"))
     row = saved.cases[0]
     assert row.forward is not None and row.reverse is not None
     assert len(reader.decodes) == 2
@@ -593,7 +594,9 @@ def test_stale_or_altered_capture_cannot_be_measured(kind: str, settings: config
             reading = row.forward
             assert reading is not None
             field, value = (
-                ("request_json", (json.dumps({"prompt": "not the case", "grammar": prompt.grammar()}),))
+                ("request_json", (json.dumps({
+                    "messages": [], "response_format": {"type": "json_object"},
+                }),))
                 if kind == "request" else ("raw_response", (chat_reply("NO").decode(),))
             )
             changed = row.model_copy(update={"forward": reading.model_copy(update={field: value})})

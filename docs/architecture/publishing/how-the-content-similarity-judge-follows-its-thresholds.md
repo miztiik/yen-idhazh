@@ -359,8 +359,8 @@ review sums them onto the night's `threshold-history` row.
 
 ## How the judge reads a pair
 
-The judge answers one closed question about two summaries, in one of three words, under a
-grammar: do these two report on the exact same event, YES, NO or UNCLEAR. It is never asked
+The judge answers one closed question about two summaries with a JSON verdict
+of YES, NO or UNCLEAR: do these two report on the exact same event. It is never asked
 whether a summary is good. A quality verdict has no place to go on a row filed by the pair's
 score, and mixing the two would put one model's opinion about writing inside the answers that
 place a threshold. How a published summary is judged is a different loop with a different
@@ -389,12 +389,15 @@ a fact somebody can count: the night's `disagreement_rate` does.
 The caller supplies system and user messages and the preset's thinking keyword.
 The server renders its own template and closes thought when
 `bounded_thinking.max_reasoning_tokens` is reached. The total output allowance
-adds room for the preset's closing frame, the longest verdict and the end token.
-Only the answer is constrained by the three-word grammar. There are no closing
+adds room for the preset's closing frame, the longest formatted verdict object
+and the end token. A strict JSON `response_format` requires an object containing
+only `verdict`, with the three permitted values. The server composes its reasoning
+parser with that answer schema. There are no closing
 token IDs, tokenizer proofs, template probes or caller-rendered prompt.
 
 **A reading is valid only with one normally finished assistant answer.**
-Its content must be exactly YES, NO or UNCLEAR, optionally preceded by one space.
+Its content must parse as a JSON object with only a `verdict` key whose value
+is exactly YES, NO or UNCLEAR.
 Length stops, refusals, multiple choices, missing answers and explanatory prose
 are not verdicts. Reasoning text and chat logprobs cannot supply or repair an
 answer. Both orders still run and keep their costs when the first is refused.
@@ -1125,7 +1128,10 @@ lacks.
 The chat route keeps template rendering and thought closure in the server that
 has the model's tokenizer. The caller retains the useful controls: a configured
 reasoning budget with answer room, a constrained answer and strict finish and
-literal checks. Retiring native token-position proof also retires its diagnostic;
+object checks. The pinned server composes reasoning with JSON response schemas,
+whereas a bare word grammar constrains thought too and can prevent its closing
+token. The grammar identity hashes the canonical JSON answer schema, not a raw
+word grammar. Retiring native token-position proof also retires its diagnostic;
 an unavailable measurement is not replaced with a different measurement under
 the same name. The new policy stamp excludes historical native readings from
 chat threshold fitting without rewriting their ledger rows.

@@ -1,5 +1,6 @@
 """Does one chat request per order reserve answer room without native evidence?"""
 
+import json
 from functools import partial
 from pathlib import Path
 
@@ -42,17 +43,26 @@ def test_chat_requests_preserve_order_disagreement_cost_and_policy(tmp_path: Pat
     closing = settings.models.summarizer.thinking_close or ""
     for (left, right), body in zip(((LEFT, RIGHT), (RIGHT, LEFT)), replies.decodes, strict=True):
         assert body["messages"][1]["content"] == prompt.render_user_turn(left, right)
-        assert body["grammar"] == prompt.grammar()
+        assert body["response_format"] == {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "similarity_verdict", "strict": True, "schema": prompt.VERDICT_SCHEMA,
+            },
+        }
         assert body["reasoning_budget_tokens"] == 4096
         assert body["reasoning_budget_message"] == ""
         assert body["max_tokens"] == (
-            4096 + len(closing.encode("utf-8")) + max(map(len, prompt.LEGAL_REPLIES)) + 1
+            4096 + len(closing.encode("utf-8"))
+            + max(
+                len(json.dumps({"verdict": word.value}, indent=2).encode("utf-8"))
+                for word in SameStoryVerdict
+            ) + 1
         )
         assert body["chat_template_kwargs"] == markers.template_kwargs()
         assert body["temperature"] == 0.0
         assert not {
             "prompt", "n_predict", "n_probs", "logprobs", "top_logprobs",
-            "return_tokens", "preserved_tokens", "stop", "response_format",
+            "return_tokens", "preserved_tokens", "stop", "grammar",
         } & body.keys()
     stamp = stamps.judge_inputs(settings)
     assert stamp.judge_policy_version == CHAT_JUDGE_POLICY_VERSION
@@ -65,6 +75,12 @@ def test_chat_requests_preserve_order_disagreement_cost_and_policy(tmp_path: Pat
         ("prose", ReadingRefusalReason.INVALID_LITERAL),
         ("inline-thought", ReadingRefusalReason.INVALID_LITERAL),
         ("newline", ReadingRefusalReason.INVALID_LITERAL),
+        ("extra-field", ReadingRefusalReason.INVALID_LITERAL),
+        ("invalid-enum", ReadingRefusalReason.INVALID_LITERAL),
+        ("missing-field", ReadingRefusalReason.INVALID_LITERAL),
+        ("malformed-json", ReadingRefusalReason.INVALID_LITERAL),
+        ("tool-call", ReadingRefusalReason.INVALID_LITERAL),
+        ("function-call", ReadingRefusalReason.INVALID_LITERAL),
         ("length", ReadingRefusalReason.INVALID_FINISH),
         ("missing-finish", ReadingRefusalReason.INVALID_FINISH),
         ("refusal", ReadingRefusalReason.REFUSAL),
@@ -87,6 +103,18 @@ def test_invalid_chat_reading_keeps_costs_and_still_reads_reverse(
         choice["message"]["content"] = "<think>They agree</think>YES"
     elif defect == "newline":
         choice["message"]["content"] = "YES\n"
+    elif defect == "extra-field":
+        choice["message"]["content"] = '{"verdict":"YES","explanation":"They agree"}'
+    elif defect == "invalid-enum":
+        choice["message"]["content"] = '{"verdict":"yes"}'
+    elif defect == "missing-field":
+        choice["message"]["content"] = "{}"
+    elif defect == "malformed-json":
+        choice["message"]["content"] = '{"verdict":"YES"'
+    elif defect == "tool-call":
+        choice["message"]["tool_calls"] = [{"type": "function", "function": {"name": "judge"}}]
+    elif defect == "function-call":
+        choice["message"]["function_call"] = {"name": "judge"}
     elif defect == "length":
         choice["finish_reason"] = "length"
     elif defect == "missing-finish":

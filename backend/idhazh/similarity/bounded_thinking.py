@@ -1,4 +1,4 @@
-"""How does the chat server close reasoning while leaving room for a literal verdict?"""
+"""How does the chat server close reasoning while leaving room for a JSON verdict?"""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from typing import Any
 
 from idhazh.contracts.knobs.content_similarity_judge import BoundedThinkingConfig
 from idhazh.contracts.knobs.models import ModelEntry
+from idhazh.contracts.story_similarity_pair_verdict import SameStoryVerdict
 from idhazh.llm.server import (
     Completion,
     SystemPlacement,
@@ -52,7 +53,10 @@ class Envelope:
         # positions; the reasoning budget does not spend the answer's reserve.
         return (
             self.config.max_reasoning_tokens + self.closing_bytes
-            + max(map(len, prompt.LEGAL_REPLIES)) + 1
+            + max(
+                len(json.dumps({"verdict": verdict.value}, indent=2).encode("utf-8"))
+                for verdict in SameStoryVerdict
+            ) + 1
         )
 
     def request(
@@ -69,25 +73,20 @@ def chat_request(
     *, system: str, user: str, entry: ModelEntry, sampling: Mapping[str, Any],
     reasoning_budget_tokens: int | None = None,
 ) -> dict[str, Any]:
-    """Use the shared chat builder, with a grammar for bare rather than JSON strings."""
+    """Use the shared chat builder's schema control after server-managed reasoning."""
     diagnostics = sampling.keys() & {
         "logprobs", "top_logprobs", "n_probs", "return_tokens", "preserved_tokens",
         "grammar_lazy", "grammar_triggers",
     }
     if diagnostics:
         raise ValueError(f"chat judging does not accept {', '.join(sorted(diagnostics))}")
-    payload = request_payload(
+    return request_payload(
         model_id=entry.id, system=system, user=user,
-        output_schema={"type": "string"},
+        output_schema=prompt.VERDICT_SCHEMA, schema_name="similarity_verdict",
         sampling=sampling, markers=chat_markers(entry),
         cache_prompt=caches_the_prompt(entry.server),
         reasoning_budget_tokens=reasoning_budget_tokens,
     )
-    # llama-server applies its chat grammar after its own reasoning closure.
-    # A JSON-schema enum would require quotes, which are not verdict literals.
-    del payload["response_format"]
-    payload["grammar"] = prompt.grammar()
-    return payload
 
 
 def _reported_count(value: object) -> int | None:

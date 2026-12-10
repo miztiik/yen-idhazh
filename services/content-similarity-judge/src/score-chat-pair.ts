@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { assertNoAmbientProxy } from "@idhazh/model-guardrails/model-runtime";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
-import { readChatVerdict } from "./read-chat-verdict";
+import { readChatVerdict, VERDICT_JSON_SCHEMA } from "./read-chat-verdict";
 import type { SimilarityConfig } from "./read-similarity-config";
 import { similarityBoundedReading, similarityReadingStamp, similarityUserTurn } from "./derive-similarity-reading";
 
@@ -10,7 +10,7 @@ const CHAT_RESPONSE_BYTES = 1_048_576;
 const ObjectReply = z.record(z.string(), z.unknown());
 const Count = z.int().nonnegative();
 const ConflictingControls = new Set([
-  "grammar_triggers", "response_format", "json_schema", "logprobs", "top_logprobs", "max_completion_tokens", "n_cmpl",
+  "grammar", "grammar_triggers", "response_format", "json_schema", "logprobs", "top_logprobs", "max_completion_tokens", "n_cmpl",
   "response_fields", "reasoning_control", "reasoning_budget_tokens", "reasoning_budget_start_tag",
   "reasoning_budget_end_tag", "reasoning_budget_end_tags", "reasoning_budget_message",
   "logit_bias", "ignore_eos", "samplers", "n_predict", "prompt", "messages", "chat_template_kwargs",
@@ -36,7 +36,9 @@ export function similarityChatRequest(config: SimilarityConfig, left: string, ri
   const controls = {
     model: model.id, max_tokens: envelope.limit, n: 1, stream: false,
     cache_prompt: !Object.hasOwn({ ...model.server, ...judge.server_overrides }, "--no-cache-prompt"),
-    grammar: envelope.grammar, stop: [],
+    response_format: { type: "json_schema", json_schema: {
+      name: "similarity_verdict", strict: true, schema: VERDICT_JSON_SCHEMA,
+    } }, stop: [],
     reasoning_budget_tokens: envelope.budget, reasoning_budget_message: "",
     chat_template_kwargs: { ...model.chat_template_kwargs, [model.thinking_kwarg!]: true },
     messages: [

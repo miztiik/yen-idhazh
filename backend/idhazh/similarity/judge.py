@@ -1,7 +1,7 @@
-"""Do two normally completed chat readings give the same strict literal verdict?
+"""Do two normally completed chat readings give the same structured verdict?
 
 Each order uses one chat request. The server closes reasoning before applying
-the verdict grammar. A normal finish, no refusal and an exact legal literal
+the verdict schema. A normal finish, no refusal or tool calls and a closed JSON object
 validate a reading; native token evidence is neither requested nor inferred.
 Refusals retain their actual costs and never skip the other order.
 """
@@ -21,6 +21,7 @@ from idhazh.contracts.base import DateStamp
 from idhazh.contracts.knobs.models import ModelEntry
 from idhazh.contracts.story_similarity_pair_verdict import (
     CHAT_JUDGE_POLICY_VERSION,
+    ChatJudgeVerdict,
     ReadingRefusalReason,
     SameStoryVerdict,
 )
@@ -39,7 +40,7 @@ Client = Callable[[dict[str, Any]], Completion]
 
 
 class GrammarNotAppliedError(RuntimeError):
-    """The response is not a literal admitted by the requested grammar."""
+    """The response does not validate against the requested verdict schema."""
 
     def __init__(
         self, message: str, reason: ReadingRefusalReason = ReadingRefusalReason.INVALID_LITERAL
@@ -59,7 +60,7 @@ class Reading:
     prompt_tokens: int
     #: What the model wrote back, as the server counted it, including reasoning.
     completion_tokens: int
-    #: Historical column name: under chat policy this means validated literal
+    #: Historical column name: under chat policy this means validated JSON
     #: plus normal finish and no refusal, not selected-token proof.
     grammar_applied: bool = True
     #: Historical native diagnostics; chat readings leave them absent.
@@ -116,22 +117,12 @@ class Judged:
 
 
 def verdict_of(text: str) -> SameStoryVerdict:
-    """The three words, exact match, and one leading space spent on the way.
-
-    The space is spent because the grammar admits it: `root ::= " "? (...)`. It
-    is the only thing spent. A `.strip()` here would accept a reply with a
-    newline and two spaces around it, which is a reply no grammar of three
-    literals can produce - so accepting it would be accepting evidence that the
-    grammar was not applied.
-    """
-    word = text[1:] if text.startswith(" ") else text
+    """Validate the complete JSON object, never extract or repair a bare answer."""
     try:
-        return SameStoryVerdict(word)
+        return ChatJudgeVerdict.model_validate_json(text).verdict
     except ValueError:
         raise GrammarNotAppliedError(
-            f"the judge answered {text!r}, and the grammar admits only "
-            f"{', '.join(verdict.value for verdict in SameStoryVerdict)}. The decode was "
-            "not constrained, so nothing this shard wrote can be read as a verdict"
+            "the judge did not return the required closed JSON verdict object"
         ) from None
 
 
@@ -211,7 +202,7 @@ class Decision:
 
 
 def decision_of(reply: Completion, *, decode: Decode) -> Decision:
-    """Validate live and replayed chat literals without native-token diagnostics."""
+    """Validate live and replayed chat objects without native-token diagnostics."""
     try:
         if reply.finish_reason != "stop":
             return Decision(None, ReadingRefusalReason.INVALID_FINISH)
@@ -227,6 +218,11 @@ def decision_of(reply: Completion, *, decode: Decode) -> Decision:
                 return Decision(None, ReadingRefusalReason.INVALID_LITERAL)
             if choices[0]["message"].get("refusal") is not None:
                 return Decision(None, ReadingRefusalReason.REFUSAL)
+            if (
+                choices[0]["message"].get("tool_calls") not in (None, [])
+                or choices[0]["message"].get("function_call") is not None
+            ):
+                return Decision(None, ReadingRefusalReason.INVALID_LITERAL)
         return Decision(verdict_of(reply.content), None)
     except GrammarNotAppliedError as refused:
         return Decision(None, refused.reason)

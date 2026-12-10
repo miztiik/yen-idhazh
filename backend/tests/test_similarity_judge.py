@@ -1,4 +1,4 @@
-"""Does the chat judge validate exact literals and compare both article orders?"""
+"""Does the chat judge validate closed JSON verdicts and compare both article orders?"""
 
 import dataclasses
 import json
@@ -26,11 +26,15 @@ def test_prompt_digest_covers_all_instruction_text_but_not_article_text() -> Non
     assert prompt.grammar_digest() == derive_text_digest(prompt.grammar())
 
 
-def test_grammar_preserves_historical_literal_spelling() -> None:
-    assert prompt.grammar() == 'root ::= " "? ("YES" | "NO" | "UNCLEAR")'
-    assert set(prompt.LEGAL_REPLIES) == {
-        "YES", "NO", "UNCLEAR", " YES", " NO", " UNCLEAR",
+def test_schema_identity_matches_the_structured_verdict_contract() -> None:
+    schema = {
+        "type": "object",
+        "properties": {"verdict": {"type": "string", "enum": ["YES", "NO", "UNCLEAR"]}},
+        "required": ["verdict"],
+        "additionalProperties": False,
     }
+    assert prompt.VERDICT_SCHEMA == schema
+    assert prompt.grammar() == json.dumps(schema, sort_keys=True, separators=(",", ":"))
 
 
 def test_article_instructions_stay_inside_untrusted_blocks() -> None:
@@ -58,7 +62,7 @@ def test_agreement_requires_two_valid_readings(
     assert result.usable is usable
     assert result.calls == len(replies.decodes) == 2
     assert result.grammar_applied is (
-        forward in prompt.LEGAL_REPLIES and reverse in prompt.LEGAL_REPLIES
+        forward in SameStoryVerdict and reverse in SameStoryVerdict
     )
     assert result.prompt_tokens == 14 and result.completion_tokens == 4
     assert replies.decodes[0]["messages"][1]["content"] == prompt.render_user_turn(
@@ -96,13 +100,17 @@ def test_judging_changes_its_own_temperature_not_the_preset(tmp_path: Path) -> N
     assert settings.models.summarizer.sampling == before
 
 
-@pytest.mark.parametrize("literal", prompt.LEGAL_REPLIES)
-def test_literal_parser_accepts_only_the_grammar_language(literal: str) -> None:
-    assert judge.verdict_of(literal) is SameStoryVerdict(literal.lstrip())
+@pytest.mark.parametrize("verdict", SameStoryVerdict)
+def test_parser_accepts_each_exact_json_verdict(verdict: SameStoryVerdict) -> None:
+    assert judge.verdict_of(json.dumps({"verdict": verdict.value}, indent=2)) is verdict
 
 
-@pytest.mark.parametrize("prose", ["yes", "  YES", "YES ", "YES\n", '"YES"', "YES because", ""])
-def test_literal_parser_does_not_trim_or_extract(prose: str) -> None:
+@pytest.mark.parametrize("prose", [
+    "YES", "yes", "  YES", "YES ", "YES\n", '"YES"', "YES because", "",
+    '{"verdict":"YES","extra":true}', '{"verdict":" YES"}', '{"verdict":"YES\\n"}',
+    '{"verdict":1}', '{"verdict":null}', '{"verdict":["YES"]}', '["YES"]', "{}",
+])
+def test_parser_does_not_coerce_or_extract_a_verdict(prose: str) -> None:
     with pytest.raises(judge.GrammarNotAppliedError):
         judge.verdict_of(prose)
 

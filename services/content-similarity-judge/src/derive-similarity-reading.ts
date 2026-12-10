@@ -1,10 +1,12 @@
 /** Describe the judge's comparable reading without opening a model connection. */
 import { untrustedBlock } from "@idhazh/model-guardrails/sanitize";
 import type { SimilarityConfig } from "./read-similarity-config";
-import { REPLIES, VERDICT_GRAMMAR } from "./read-chat-verdict";
+import { VERDICT_JSON_SCHEMA } from "./read-chat-verdict";
+import { VerdictSchema } from "./read-similarity-config";
+import { canonicalSimilarityJson } from "./canonical-similarity-json";
 import { shaText } from "./similarity-digests";
 
-const REASK = "Do these two report on the exact same event? Answer YES, NO or UNCLEAR.";
+const REASK = "Do these two report on the exact same event? Return a JSON object with verdict YES, NO or UNCLEAR.";
 export const similarityUserTurn = (left: string, right: string) =>
   `First:\n${untrustedBlock(left)}\n\nSecond:\n${untrustedBlock(right)}\n\n${REASK}`;
 
@@ -22,16 +24,17 @@ export function similarityBoundedReading(
     || /[^\x00-\x7f]/.test(framing)) {
     throw new Error("Similarity closing frame does not match the selected decoder");
   }
-  // ASCII bytes bound answer and closing-frame tokens without depending on tokenizer IDs.
-  return { budget, grammar: VERDICT_GRAMMAR,
-    limit: budget + Buffer.byteLength(model.thinking_close) + Math.max(...REPLIES.map(reply => reply.length)) + 1 };
+  const answerBytes = Math.max(...VerdictSchema.options.map(verdict =>
+    Buffer.byteLength(JSON.stringify({ verdict }, null, 2))));
+  return { budget, grammar: canonicalSimilarityJson(VERDICT_JSON_SCHEMA, false),
+    limit: budget + Buffer.byteLength(model.thinking_close) + answerBytes + 1 };
 }
 
 export function similarityReadingStamp(system: string, modelId: string, temperature: number, grammar?: string) {
   return {
     judge_model: modelId, judge_temperature: temperature,
     prompt_digest: shaText(`${system}\n${similarityUserTurn("", "")}`),
-    grammar_digest: shaText(grammar ?? VERDICT_GRAMMAR),
+    grammar_digest: shaText(grammar ?? canonicalSimilarityJson(VERDICT_JSON_SCHEMA, false)),
     judge_policy_version: "2026-12-10",
   };
 }

@@ -43,7 +43,7 @@ def bounded_reply(
     return {
         "choices": [{
             "finish_reason": "stop",
-            "message": {"role": "assistant", "content": "".join(verdict),
+            "message": {"role": "assistant", "content": json.dumps({"verdict": "".join(verdict)}),
                         "reasoning_content": "".join(thought)},
         }],
         "usage": {"prompt_tokens": sent, "completion_tokens": len(thought) + len(verdict)},
