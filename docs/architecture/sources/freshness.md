@@ -212,7 +212,7 @@ is a tool run rather than a grep. The
 [item troubleshooting guide](../../how-to/troubleshoot-one-url.md) explains
 how to inspect CI records for a processed item.
 
-## A failure that cannot change today is remembered too
+## A failed article is not retried on the same UTC day
 
 The published ledger stops a repeat of a **success**. It cannot stop a repeat of
 a **failure**, because a failure is never published - so every later run of the
@@ -226,15 +226,19 @@ their 160 slots re-reading a locked door.
 So the planning step now reads today's rows of the item-health ledger - one
 day's files, so the read costs one day whatever the archive holds - and drops any
 address that failed today
-with a code in `collect.settled_failure_codes`. The `work` job commits that
-ledger the moment an item settles, so the next run of the day sees it.
+with a code in `collect.settled_failure_codes`. The shard's `record` stage files
+its rows when the shard finishes, and the shard's commit step commits them
+once. A later run sees only the evidence already in its checkout. The default
+read names the raw day directory, not an `index.json` that no raw day contains.
 
-**The list is the codes that will not change before tomorrow**, and that is the
-whole rule: a robots refusal, a 404, a paywall, a page with no prose. Absent from
-the list, and therefore retried, are `http_rate_limited`, `network_error`,
-`http_server_error`, `model_unreachable` and `context_exceeded` - a rate limit
-answers differently in a later run than it did in an earlier run, and a run that treated it as
-final would throw away an article for being briefly unlucky.
+The committed list contains every item-health failure code the planner can
+act on, including capacity and infrastructure failures such as `not_attempted`,
+`shard_out_of_time`, `model_unreachable`, `model_timed_out`, `network_error`,
+`http_server_error`, `http_rate_limited` and `unknown`. The planner excludes
+`robots_denied`, `robots_unreachable` and `summary_too_short` from its failure
+vocabulary; those codes do not settle an article. Removing a code from the
+configured list allows later runs to retry it. An empty list disables this
+exclusion.
 
 The window is the day, not the address's lifetime. A metered paywall resets, a
 site is redesigned, a 404 becomes a 200. Tomorrow asks again.
@@ -393,6 +397,12 @@ So a third check sits between them, and it is deterministic: no encoder, no thre
 It runs straight after the address collapse and before everything else, so the second copy is never fetched, never summarised and never costs a slot under the safety ceiling. The strongest telling survives, on the same order the address collapse sorts on: rank first, then vertical, item id and feed id, so a re-run of one day drops the same copy every time. An item with no headline, or a headline that reduces to nothing, is never equal to anything - including another item with no headline.
 
 ## Design rationale
+
+Same-day failure memory avoids spending later runs on articles already tried,
+even when the failure describes capacity or infrastructure rather than the
+article. This gives up articles that a later attempt could recover. The policy
+lives in the configured code list so that trade-off can change without a code
+edit; the read stays bounded to the run's UTC day and tomorrow asks again.
 
 The early slot was chosen instead of a late-night slot. Both add an attempt and
 cost runner time, but the early slot puts the work near the start of the UTC

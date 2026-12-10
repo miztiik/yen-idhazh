@@ -1,6 +1,6 @@
 # Isolated feed harvesting
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-12-10
 
 How do configured feeds become sanitized article candidates?
 This build-time path leaves production Python discovery and extraction
@@ -261,10 +261,9 @@ extraction and content admission.
 Validated work facts feed the run's
 [batched health counters](../contracts/feed-ingest-feedback.md#completed-unit-persistence).
 Actual work-day clocks are separate from the saved age clock.
-Shared Python item-health inputs retain their original format. At the native
-input boundary, `robots_denied` and `robots_unreachable` are inapplicable and
-cannot exclude an article. Other configured same-day earlier failures still
-exclude it; a file containing an inapplicable reason remains usable.
+Shared Python item-health inputs retain their original format. The
+[native history projection](planner-feed-history.md) defines which failure
+codes can exclude an article without rejecting files that hold other codes.
 
 On a pool failure, already-running siblings settle before the caller returns.
 Completed feed work and article failures remain available for partial-run
