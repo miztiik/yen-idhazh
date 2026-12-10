@@ -58,6 +58,9 @@ export const ServiceSettingsSchema = z.strictObject({
     extraction: RelativePathSchema, registrations: RelativePathSchema,
     output_root: RelativePathSchema, discovered_files: z.array(RelativePathSchema).default([]),
     published_url_lookback_days: NonNegativeSchema.optional(),
+    selected_articles_publish_timeout_hours: NonNegativeSchema.max(12).default(4).describe(
+      "Hours from another run's UTC planning start to hold its selected articles; zero disables the hold.",
+    ),
     artifact_root: ArtifactRootSchema.default("backend/var/feed-ingest-plan"),
     health_period_limit: PositiveCountSchema.default(32),
     feed_health_input_gap: z.boolean().default(false),

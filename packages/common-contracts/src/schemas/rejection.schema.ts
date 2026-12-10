@@ -11,7 +11,7 @@ import { TraceIdSchema } from "./operation-metadata.schema";
 
 export const DropReasonSchema = z.enum([
   "SOURCE_INACTIVE", "FETCH_FAILED", "FETCH_FAILED_HTTP", "FETCH_TIMEOUT", "EXTRACT_FAILED", "EXTRACT_EMPTY",
-  "ALREADY_PUBLISHED", "SETTLED_FAILURE", "BLOCKED_URL_MARKER", "PAYWALL_OR_BLOCKED", "FEED_PARSE_FAILED",
+  "ALREADY_PUBLISHED", "SETTLED_FAILURE", "SELECTED_BY_ANOTHER_RUN", "BLOCKED_URL_MARKER", "PAYWALL_OR_BLOCKED", "FEED_PARSE_FAILED",
   "FEED_EMPTY", "MISSING_REQUIRED_FIELDS", "CATEGORY_EXCLUDED",
   "MEDIA_CONTENT", "PRESS_RELEASE", "LINK_HEAVY",
   "REJECTED_SCREENING_MIN_WORDS", "REJECTED_SCREENING_AGE_CEILING",
@@ -50,6 +50,7 @@ export const REASON_STAGES: Readonly<Record<DropReason, readonly RejectionStage[
   FETCH_TIMEOUT: ["harvest-feeds"], EXTRACT_FAILED: ["harvest-feeds"], EXTRACT_EMPTY: ["harvest-feeds"],
   FEED_PARSE_FAILED: ["harvest-feeds"], FEED_EMPTY: ["harvest-feeds"], MISSING_REQUIRED_FIELDS: ["harvest-feeds"],
   ALREADY_PUBLISHED: ["harvest-feeds", "screen-article-candidates"],
+  SELECTED_BY_ANOTHER_RUN: ["harvest-feeds", "screen-article-candidates"],
   SETTLED_FAILURE: ["harvest-feeds", "screen-article-candidates"], BLOCKED_URL_MARKER: ["harvest-feeds", "screen-article-candidates"],
   PAYWALL_OR_BLOCKED: ["screen-article-candidates"], CATEGORY_EXCLUDED: ["screen-article-candidates"],
   MEDIA_CONTENT: ["harvest-feeds", "screen-article-candidates"],
@@ -64,12 +65,13 @@ export const REQUIRED_DETAILS: Readonly<Partial<Record<DropReason, readonly (key
   REJECTED_SCREENING_MIN_WORDS: ["words_found", "words_required"],
   REJECTED_SCREENING_AGE_CEILING: ["age_hours", "max_age_hours"],
   ALREADY_PUBLISHED: ["matched_url_key", "published_on", "history_window_days"],
+  SELECTED_BY_ANOTHER_RUN: ["matched_url_key"],
   SETTLED_FAILURE: ["matched_url_key", "failure_code"], BLOCKED_URL_MARKER: ["matched_url_key", "matched_url_marker"],
   MEDIA_CONTENT: ["media_match"],
   PRESS_RELEASE: ["content_evidence", "sample_chars_limit"],
   LINK_HEAVY: ["content_evidence", "max_link_density", "max_list_items", "words_found", "list_word_limit"],
 };
-export const CANDIDATE_REJECTION_VERSION = "2026-11-04";
+export const CANDIDATE_REJECTION_VERSION = "2026-12-10";
 export const CandidateRejectionRecordSchema = z.strictObject({
   version: z.literal(CANDIDATE_REJECTION_VERSION).default(CANDIDATE_REJECTION_VERSION), date: DateStampSchema, traceId: TraceIdSchema,
   feed_id: SlugSchema, feed_url: UrlSchema, subject: z.enum(["feed", "article"]),
@@ -85,7 +87,7 @@ export const CandidateRejectionRecordSchema = z.strictObject({
     if (!article && value[field] !== null) reject(ctx, `Feed exclusions have no ${field}`, [field]);
     const missingTitle = field === "title" && [
       "FETCH_FAILED", "FETCH_FAILED_HTTP", "FETCH_TIMEOUT", "EXTRACT_FAILED", "EXTRACT_EMPTY",
-      "ALREADY_PUBLISHED", "SETTLED_FAILURE", "BLOCKED_URL_MARKER", "MEDIA_CONTENT",
+      "ALREADY_PUBLISHED", "SETTLED_FAILURE", "SELECTED_BY_ANOTHER_RUN", "BLOCKED_URL_MARKER", "MEDIA_CONTENT",
     ].includes(value.drop_reason);
     if (article && value[field] === null && value.drop_reason !== "MISSING_REQUIRED_FIELDS" && !missingTitle) {
       reject(ctx, `Article exclusion requires ${field}`, [field]);
@@ -113,10 +115,10 @@ export const CandidateRejectionRecordSchema = z.strictObject({
 }).meta({
   version: CANDIDATE_REJECTION_VERSION,
   changelog: [
-    { version: CANDIDATE_REJECTION_VERSION, change: "Require the captured UUIDv4 identity for every article refusal." },
+    { version: CANDIDATE_REJECTION_VERSION, change: "Add the time-limited selected-by-another-run exclusion." },
+    { version: "2026-11-04", change: "Require the captured UUIDv4 identity for every article refusal." },
     { version: "2026-11-03", change: "Associate rejections with their producing execution." },
     { version: "2026-11-02", change: "Remove robots evidence and inapplicable settled-failure reasons." },
-    { version: "2026-11-02", change: "Replace tier and allocation refusals with the global known-age ceiling." },
     { version: "2026-10-28", change: "Earlier changes are in git." },
   ],
 });

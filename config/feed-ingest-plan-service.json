@@ -28,6 +28,7 @@
     "output_root": "state",
     "artifact_root": "backend/var/feed-ingest-plan",
     "published_url_lookback_days": 7,
+    "selected_articles_publish_timeout_hours": 4,
     "health_period_limit": 32,
     "feed_health_input_gap": false
   }
