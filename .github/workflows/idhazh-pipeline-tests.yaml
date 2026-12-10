@@ -57,6 +57,10 @@ on:
         description: 'Explicit unique native item IDs, comma-separated and bounded by pipeline-tests.articles_a_dispatch. Required with retained_source_run.'
         type: string
         default: ''
+      compare_load_modes:
+        description: 'One-off, artifact-only comparison on one runner, using a saved article prompt.'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -75,7 +79,88 @@ env:
   MODEL_SERVER_PROBE: 'http://127.0.0.1:8080'
 
 jobs:
+  compare-load-modes:
+    if: inputs.compare_load_modes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install
+        run: pip install -e .
+
+      - name: Download the single retained comparison input
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: '47121510635'
+          artifact-ids: '15730543595'
+          path: ${{ runner.temp }}/load-mode-input
+          merge-multiple: true
+
+      - id: assets
+        name: Read the pinned model and runtime
+        run: |
+          set -euo pipefail
+          python3 backend/utilities/model_runtime.py print-pinned-build >> "$GITHUB_OUTPUT"
+          python3 backend/utilities/model_refs.py describe-pinned-model >> "$GITHUB_OUTPUT"
+
+      - id: cached
+        name: Restore the existing cache without writing to it
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            backend/models
+            backend/bin
+          key: llm-${{ steps.assets.outputs.summarizer_cache_key }}-${{ steps.assets.outputs.llama_cpp_build }}-v5
+
+      - name: Download pinned assets on a cache miss
+        if: steps.cached.outputs.cache-hit != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 backend/utilities/model_runtime.py install-runtime
+          python3 backend/utilities/model_runtime.py download-model-files
+
+      - name: Verify the pinned weights
+        run: python3 backend/utilities/model_runtime.py verify-model-files
+
+      - name: Compare one fixed request per load mode
+        timeout-minutes: 10
+        env:
+          PYTHONPATH: backend
+          WEIGHTS: ${{ steps.assets.outputs.summarizer_weights_path }}
+          BUILD: ${{ steps.assets.outputs.llama_cpp_build }}
+        run: |
+          set -euo pipefail
+          ITEM=world-kn3bcjvcs7c4e9g2
+          CAPTURE="$RUNNER_TEMP/load-mode-input/outputs/$ITEM/captures/$ITEM.summary.json"
+          python3 .github/scripts/compare-model-load.py \
+            --capture "$CAPTURE" --weights "$WEIGHTS" --build "$BUILD" \
+            --max-new-tokens 256 --ready-seconds 60 --request-seconds 210 \
+            --output "$RUNNER_TEMP/load-mode-results/comparison.json"
+
+      - name: Upload only numeric comparison evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: load-mode-comparison
+          path: ${{ runner.temp }}/load-mode-results/comparison.json
+          if-no-files-found: warn
+          retention-days: 7
+
   plan:
+    if: ${{ !inputs.compare_load_modes }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -231,7 +316,7 @@ jobs:
 
   test-case:
     needs: plan
-    if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
+    if: ${{ !inputs.compare_load_modes && inputs.retained_source_run == '' && inputs.retained_item_ids == '' }}
     name: ${{ matrix.test_case }} runner ${{ matrix.runner }}
     runs-on: ubuntu-latest
     # Said here rather than inherited. The `commit` job takes the write, and a
@@ -400,7 +485,7 @@ jobs:
 
   retained:
     needs: plan
-    if: inputs.retained_source_run != '' || inputs.retained_item_ids != ''
+    if: ${{ !inputs.compare_load_modes && (inputs.retained_source_run != '' || inputs.retained_item_ids != '') }}
     name: Retained production calls
     runs-on: ubuntu-latest
     permissions:
