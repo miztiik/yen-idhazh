@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Foundry company (rank)",
+    "y": "Quarter-over-quarter revenue growth"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-mp4j85x6afht83z2",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "+16.2% QoQ to $46.7B","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "+5.2% QoQ to $3.43B","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "+6.1% QoQ to $3.19B","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "+6.7% QoQ to $2.32B","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "+6.3% QoQ to $1.9B","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1725-1730","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "16.2"},
+    {"derived": null,"element_id": "quantity-2057-2061","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "5.2"},
+    {"derived": null,"element_id": "quantity-2453-2457","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "6.1"},
+    {"derived": null,"element_id": "quantity-2799-2803","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "6.7"},
+    {"derived": null,"element_id": "quantity-3179-3183","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "6.3"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Top Ten Foundries' Q3 Revenue Growth by Company",
+  "type": "bar",
+  "version": "2026-11-25"
+}
