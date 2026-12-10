@@ -57,10 +57,6 @@ on:
         description: 'Explicit unique native item IDs, comma-separated and bounded by pipeline-tests.articles_a_dispatch. Required with retained_source_run.'
         type: string
         default: ''
-      compare_load_modes:
-        description: 'One-off, artifact-only comparison on one saved Digest batch.'
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -69,7 +65,7 @@ permissions:
 # question asked twice, so the second waits for the first; two models are two
 # questions, so they run side by side.
 concurrency:
-  group: ${{ inputs.compare_load_modes && format('load-mode-comparison-{0}', github.run_id) || format('pipeline-tests-{0}', inputs.candidate_models_file || 'configured-model') }}
+  group: pipeline-tests-${{ inputs.candidate_models_file || 'configured-model' }}
   cancel-in-progress: false
 
 # No llama.cpp pin here. It is `config/llama-cpp-pin.json`, which the pin step
@@ -79,141 +75,7 @@ env:
   MODEL_SERVER_PROBE: 'http://127.0.0.1:8080'
 
 jobs:
-  compare-load-modes:
-    if: inputs.compare_load_modes && github.run_attempt == 1
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      matrix:
-        hardware: [amd, intel-amx]
-    permissions:
-      contents: read
-      actions: read
-    env:
-      SOURCE_RUN: '48598443835'
-      SOURCE_ATTEMPT: '1'
-      SOURCE_COMMIT: fb103e773ec114df7980485d5d1f262e5fc68f7e
-      SOURCE_SHARD: '5'
-      SOURCE_ARTICLES: '10'
-    steps:
-      - id: host
-        name: Check the CPU before loading any articles or models
-        env:
-          HARDWARE: ${{ matrix.hardware }}
-        run: |
-          set -euo pipefail
-          VENDOR=$(awk '/^vendor_id/ { print $3; exit }' /proc/cpuinfo)
-          CPU=$(awk -F ': ' '/^model name/ { print $2; exit }' /proc/cpuinfo)
-          if [[ "$HARDWARE" == amd && "$VENDOR" == AuthenticAMD ]] \
-            || { [[ "$HARDWARE" == intel-amx && "$VENDOR" == GenuineIntel ]] && grep -qE '^flags.*\<amx_tile\>' /proc/cpuinfo; }; then
-            echo 'eligible=true' >> "$GITHUB_OUTPUT"
-            echo "$HARDWARE: running on $CPU" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo 'eligible=false' >> "$GITHUB_OUTPUT"
-            echo "$HARDWARE: not run; host was $CPU and did not match." >> "$GITHUB_STEP_SUMMARY"
-            echo "::notice title=No matching CPU::$HARDWARE was not run on $CPU"
-          fi
-
-      - uses: actions/checkout@v6
-        if: steps.host.outputs.eligible == 'true'
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-
-      - uses: actions/setup-python@v7
-        if: steps.host.outputs.eligible == 'true'
-        with:
-          python-version: '3.12'
-
-      - name: Install
-        if: steps.host.outputs.eligible == 'true'
-        run: pip install -e .
-
-      - name: Download the exact saved plan and worker input
-        if: steps.host.outputs.eligible == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          run-id: ${{ env.SOURCE_RUN }}
-          artifact-ids: '16432700177,16438916449'
-          path: ${{ runner.temp }}/load-mode-input
-
-      - id: assets
-        name: Read the pinned model and runtime
-        if: steps.host.outputs.eligible == 'true'
-        run: |
-          set -euo pipefail
-          python3 backend/utilities/model_runtime.py print-pinned-build >> "$GITHUB_OUTPUT"
-          python3 backend/utilities/model_refs.py describe-pinned-model >> "$GITHUB_OUTPUT"
-
-      - id: cached
-        name: Restore the existing cache without writing to it
-        if: steps.host.outputs.eligible == 'true'
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            backend/models
-            backend/bin
-          key: llm-${{ steps.assets.outputs.summarizer_cache_key }}-${{ steps.assets.outputs.llama_cpp_build }}-v5
-
-      - name: Download pinned assets on a cache miss
-        if: steps.host.outputs.eligible == 'true' && steps.cached.outputs.cache-hit != 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          python3 backend/utilities/model_runtime.py install-runtime
-          python3 backend/utilities/model_runtime.py download-model-files
-
-      - name: Verify the pinned weights
-        if: steps.host.outputs.eligible == 'true'
-        run: python3 backend/utilities/model_runtime.py verify-model-files
-
-      - name: Start the production text-analysis service
-        if: steps.host.outputs.eligible == 'true'
-        uses: ./.github/actions/text-analysis-service
-        with:
-          mode: start
-
-      - name: Replay the same ten articles once per load mode
-        if: steps.host.outputs.eligible == 'true'
-        timeout-minutes: 174
-        env:
-          PYTHONPATH: backend
-          WEIGHTS: ${{ steps.assets.outputs.summarizer_weights_path }}
-          BUILD: ${{ steps.assets.outputs.llama_cpp_build }}
-          HARDWARE: ${{ matrix.hardware }}
-        run: |
-          set -euo pipefail
-          HOST=$(jq -er '.listener.host' config/text-analysis/settings.json)
-          PORT=$(jq -er '.listener.port' config/text-analysis/settings.json)
-          curl --disable --noproxy '*' --fail --silent --show-error --max-time 5 \
-            "http://$HOST:$PORT/api/2026-11-08/get-spacy-health" > /dev/null
-          python3 .github/scripts/compare-model-load.py \
-            --input "$RUNNER_TEMP/load-mode-input" --weights "$WEIGHTS" --build "$BUILD" \
-            --source-run "$SOURCE_RUN" --source-attempt "$SOURCE_ATTEMPT" --source-commit "$SOURCE_COMMIT" \
-            --source-shard "$SOURCE_SHARD" --article-count "$SOURCE_ARTICLES" --hardware "$HARDWARE" \
-            --ready-seconds 60 --pair-minutes 172 \
-            --output "$RUNNER_TEMP/load-mode-results/comparison.json"
-
-      - name: Upload only numeric comparison evidence
-        if: always() && steps.host.outputs.eligible == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: load-mode-comparison-${{ matrix.hardware }}
-          path: ${{ runner.temp }}/load-mode-results/comparison.json
-          if-no-files-found: warn
-          retention-days: 7
-
-      - name: Stop the production text-analysis service
-        if: always() && steps.host.outputs.eligible == 'true'
-        uses: ./.github/actions/text-analysis-service
-        with:
-          mode: stop
-
   plan:
-    if: ${{ !inputs.compare_load_modes }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -369,7 +231,7 @@ jobs:
 
   test-case:
     needs: plan
-    if: ${{ !inputs.compare_load_modes && inputs.retained_source_run == '' && inputs.retained_item_ids == '' }}
+    if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
     name: ${{ matrix.test_case }} runner ${{ matrix.runner }}
     runs-on: ubuntu-latest
     # Said here rather than inherited. The `commit` job takes the write, and a
@@ -538,7 +400,7 @@ jobs:
 
   retained:
     needs: plan
-    if: ${{ !inputs.compare_load_modes && (inputs.retained_source_run != '' || inputs.retained_item_ids != '') }}
+    if: inputs.retained_source_run != '' || inputs.retained_item_ids != ''
     name: Retained production calls
     runs-on: ubuntu-latest
     permissions:
