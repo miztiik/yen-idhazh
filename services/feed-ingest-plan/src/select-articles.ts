@@ -55,6 +55,7 @@ export async function selectArticles(batch: ParsedFeedBatch, inputs: PlanInputs,
       published_window_days: inputs.clock_config.collect.published_window_days,
       published_on: Object.fromEntries(publishedOn), settled_failure_codes: Object.fromEntries(failureCodes),
       matched_published_keys: publishedKeys, matched_failure_keys: failureKeys,
+      selected_by_another_run: exclusions.selected_by_another_run,
     },
   });
   const curation = curateArticles({

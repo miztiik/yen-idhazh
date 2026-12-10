@@ -12,6 +12,7 @@ import { readHealthCapture } from "./read-health-capture";
 import { createPlannerHistoryCache, readHistoryJson } from "./read-planner-history";
 import { readDiscoveredEvidence } from "./read-discovered-evidence";
 import { readExclusionEvidence } from "./read-exclusion-evidence";
+import { readSelectedByAnotherRun } from "./read-selected-by-another-run";
 import { resolveHealthDays } from "./resolve-health-days";
 import { closedRequestDays } from "./request-summary";
 import { defaultDayInput } from "./named-days";
@@ -88,7 +89,7 @@ export async function readRunHistory(inputs: PlanInputs, context: RunContext) {
   const requestDays = [...new Set(dates.flatMap(day =>
     closedRequestDays(`${day}T00:00:00Z`, healthInput.request_report_closed_days)))].sort();
   const planning = readPlanningHistory(inputs, now, current, cache);
-  const [health, requests, discovered, exclusions] = await Promise.all([
+  const [health, requests, discovered, exclusions, selectedByAnotherRun] = await Promise.all([
     planning,
     planning.then(() => readHealthCapture({ ...healthInput, current_rows: [] }, requestDays.map(day =>
       healthInput.health_days.find(value => value.day === day) ?? defaultDayInput(healthInput.health.prefix, day)), cache)),
@@ -109,10 +110,13 @@ export async function readRunHistory(inputs: PlanInputs, context: RunContext) {
       settledFailureDays: inputs.settings.inputs.settled_failure_days.filter(value => value.day === day),
       concurrency: inputs.harvest.config.harvest.concurrency,
     }))),
+    readSelectedByAnotherRun(inputs, context.now, context.run_id, createStageLogger(context, inputs.event_source)),
   ]);
   return {
     run_id: context.run_id, attempt: context.writer.attempt, health, requests, discovered,
-    exclusions: new Map(dates.map((day, index) => [day, exclusions[index]!])),
+    exclusions: new Map(dates.map((day, index) => [day, {
+      ...exclusions[index]!, selected_by_another_run: selectedByAnotherRun,
+    }])),
   };
 }
 export type RunHistory = Awaited<ReturnType<typeof readRunHistory>>;

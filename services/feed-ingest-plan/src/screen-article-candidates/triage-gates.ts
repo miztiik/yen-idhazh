@@ -55,6 +55,8 @@ export async function screenArticleCandidates(
       rejection = { drop_reason: "SETTLED_FAILURE", details: {
         matched_url_key: exclusions?.matched_failure_keys?.[candidate.url_key] ?? candidate.url_key, failure_code: failureCode,
       } };
+    } else if (exclusions?.selected_by_another_run?.has(candidate.url_key)) {
+      rejection = { drop_reason: "SELECTED_BY_ANOTHER_RUN", details: { matched_url_key: candidate.url_key } };
     } else if (observation?.paywall === true || blockedStatus) {
       rejection = { drop_reason: "PAYWALL_OR_BLOCKED", details: { http_status: observation?.http_status ?? null } };
     } else if (findBlockedCategory(candidate.categories, planning.config.harvest.blocked_categories) !== null) {

@@ -1,6 +1,6 @@
 # Feed planner ledgers
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-10
 
 Which data does each feed planner ledger retain?
 
@@ -297,6 +297,7 @@ spend.
 | L1 | Lifecycle/rest | `feedback.lifecycle_window_days = 31` represented UTC days | Select named represented days for lifecycle evidence |
 | L2 | Feed-read reliability | `collect.reliability_window_days = 30` represented days; `collect.reliability_floor = 0.5` | Measure productive feed reads and apply the configured floor |
 | L3 | Request-spend report | `feedback.request_report_closed_days = 7` closed UTC calendar days | Sum observed feed and article requests; not a waste score or ranking penalty |
+| L4 | Other runs' selected articles | `inputs.selected_articles_publish_timeout_hours = 4` elapsed hours | [Temporarily skip another run's selections](../architecture/sources/planner-feed-history.md#curated-retirement-and-external-outcomes); never count them as published |
 
 The windows use UTC and serve different calculations. Unknown or missing
 evidence remains incomplete; saved reliability values are not added as daily

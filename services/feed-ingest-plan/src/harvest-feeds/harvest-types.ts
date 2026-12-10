@@ -53,6 +53,7 @@ export type HarvestContext = OperationMetadata & {
     published_window_days: number;
     published_on: ReadonlyMap<string, string>;
     settled_failure_codes: ReadonlyMap<string, PlannerItemFailureCode>;
+    selected_by_another_run?: ReadonlySet<string>;
   };
   clock?: () => Date;
   observation_clock?: () => Date;
