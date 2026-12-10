@@ -108,7 +108,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/lib/data': [
 		'ask-reader.ts', 'compact-file-writes.ts', 'compact-index.ts', 'compact-write-footer.ts', 'configured-catalog.ts', 'engine.ts', 'fetched-bytes.ts', 'host-fingerprint.ts', 'ledger-catalog.ts', 'ledger-columns.ts',
 		'ledger-reach.ts', 'ledger.ts', 'live-index.ts', 'live-overlay.ts', 'page-keeper.ts', 'read-session.ts', 'site-window.ts',
-		'slice-query.ts', 'slice-reader.ts', 'slice-shapes.ts', 'slice.ts', 'statement.ts'
+		'serving-metric-columns.ts', 'slice-query.ts', 'slice-reader.ts', 'slice-shapes.ts', 'slice.ts', 'statement.ts'
 	],
 	'src/lib/icons': ['generated.ts', 'Icon.svelte'],
 	'src/lib/payload': ['desks.ts', 'drawing.ts', 'lenses.ts', 'project.ts', 'types.ts'],

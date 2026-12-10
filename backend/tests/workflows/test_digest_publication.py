@@ -681,7 +681,7 @@ def test_native_digest_work_and_serving_land_together_without_widening_authority
         assert stored.row.host_unit_id == host_unit
     assert work.row.elapsed_ms is not None
     assert serving.row.elapsed_ms is None and serving.row.model_load_ms is None
-    assert (serving.row.server_prompt_tokens, serving.row.server_prompt_seconds) == (139, 2.25)
+    assert (serving.row.prompt_tokens_total, serving.row.prompt_seconds_total) == (139, 2.25)
 
 
 def test_an_opening_only_assemble_can_publish_without_a_digest_plan(

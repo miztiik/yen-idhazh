@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   GENERATION_TASK_PERFORMANCE_VERSION, GenerationTaskPerformanceRowSchema,
-  LEGACY_TASK_PERFORMANCE_VERSION, LegacyTaskPerformanceRowSchema, TASK_PERFORMANCE_VERSION,
+  LEGACY_TASK_PERFORMANCE_VERSION, LegacyTaskPerformanceRowSchema, ReadTaskPerformanceRowSchema, TASK_PERFORMANCE_VERSION,
 } from "@idhazh/common-contracts";
 import { FINGERPRINT_PATH } from "@idhazh/host-fingerprints/api";
 import { FingerprintResponseSchema } from "@idhazh/host-fingerprints/response";
@@ -29,7 +29,7 @@ import { parseProcessStat, readProcessIdentity } from "../src/task-profile/proce
 import { summarizeClosedTaskProfile } from "../src/task-profile/summarize-closed-profile";
 
 const DAY = "2026-12-31";
-const PATH = "/api/2026-11-26/record-task-performance";
+const PATH = "/api/2026-12-10/record-task-performance";
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const execution = {
   run_id: `${DAY}-8`, attempt: 2, pipeline_name: "digest", shard: 1, git_sha: "a".repeat(40),
@@ -39,7 +39,7 @@ const work = {
   writer: { ...execution, task_name: "work" },
   measurement: { task_kind: "workflow-task", outcome: "success", elapsed_ms: 10.5, model_calls: 0 },
 };
-const generation = { server_generation_tokens: 43, server_generation_seconds: 1.25 };
+const generation = { "llamacpp:tokens_predicted_total": 43, "llamacpp:tokens_predicted_seconds_total": 1.25 };
 const settings = {
   observability: { memory_profiling_enabled: true },
   ledger: { format: "parquet", compression_raw: "snappy", compression_compact: "zstd" },
@@ -72,13 +72,20 @@ async function writeLegacyServing(outputRoot: string, generationLayout = false) 
   const task_name = generationLayout ? "serve-existing-generation" : "serve-existing";
   const schema = generationLayout ? GenerationTaskPerformanceRowSchema : LegacyTaskPerformanceRowSchema;
   const schemaVersion = generationLayout ? GENERATION_TASK_PERFORMANCE_VERSION : LEGACY_TASK_PERFORMANCE_VERSION;
-  const measurement = {
+  const labels = {
     task_kind: "model-serving", outcome: "success", subject_id: "summary",
-    server_prompt_tokens: 120, server_prompt_seconds: 0.5,
+  };
+  const measurement = {
+    ...labels, "llamacpp:prompt_tokens_total": 120, "llamacpp:prompt_seconds_total": 0.5,
     ...(generationLayout ? generation : {}),
   };
+  const legacy = {
+    ...labels,
+    server_prompt_tokens: 120, server_prompt_seconds: 0.5,
+    ...(generationLayout ? { server_generation_tokens: 43, server_generation_seconds: 1.25 } : {}),
+  };
   const row = schema.parse({
-    version: schemaVersion, date: DAY, task_name, ...measurement,
+    version: schemaVersion, date: DAY, task_name, ...legacy,
     run_id: execution.run_id, pipeline_name: execution.pipeline_name, shard: execution.shard,
   });
   const ledger = "task-performance" as const;
@@ -120,11 +127,11 @@ test("Task Performance refuses foreign commands and fails closed on damaged evid
       command({ ...work, outputRoot: "PRIVATE_DESTINATION" }),
       command({ ...work, measurement: { ...work.measurement, run_id: execution.run_id, samples: [] } }),
       command({ ...work, measurement: { ...work.measurement, version: TASK_PERFORMANCE_VERSION } }),
-      command({ ...work, measurement: { ...work.measurement, server_prompt_seconds: 4 } }),
+      command({ ...work, measurement: { ...work.measurement, "llamacpp:prompt_seconds_total": 4 } }),
       command({ ...work, measurement: { ...work.measurement, ...generation } }),
       command({ ...work, measurement: {
         task_kind: "model-serving", outcome: "success", subject_id: "summary",
-        model_load_ms: 1, server_generation_tokens: generation.server_generation_tokens,
+        model_load_ms: 1, "llamacpp:tokens_predicted_total": generation["llamacpp:tokens_predicted_total"],
       } }),
       command({ ...work, measurement: { ...work.measurement, elapsed_ms: "10.5" } }),
       new Request(`http://localhost${PATH}`, {
@@ -201,7 +208,7 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
     ...work, writer: { ...work.writer, task_name: "serve-summarizer" },
     measurement: {
       task_kind: "model-serving", outcome: "success", subject_id: "summary", model_load_ms: 125.5, ...generation,
-      server_context_peak_tokens: 913,
+      "llamacpp:n_tokens_max": 913,
     },
   };
   const judging = { ...work, writer: { ...work.writer, task_name: "judge-test" }, measurement: {
@@ -298,14 +305,14 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
       expect(await readFile(firstPath)).toEqual(originalBytes);
       expect(await written(await record(serving))).toEqual(sibling);
       expect((await record({ ...serving, measurement: {
-        ...serving.measurement, server_generation_seconds: generation.server_generation_seconds + 1,
+        ...serving.measurement, "llamacpp:tokens_predicted_seconds_total": generation["llamacpp:tokens_predicted_seconds_total"] + 1,
       } })).status).toBe(409);
       const historical = await written(await record({ ...legacy.request, measurement: {
-        ...legacy.request.measurement, server_generation_tokens: null, server_generation_seconds: null,
+        ...legacy.request.measurement, "llamacpp:tokens_predicted_total": null, "llamacpp:tokens_predicted_seconds_total": null,
       } }));
-      expect(historical).toEqual({ status: "written", row: legacy.row, files: [legacy.file] });
+      expect(historical).toEqual({ status: "written", row: ReadTaskPerformanceRowSchema.parse(legacy.row), files: [legacy.file] });
       const historicalGeneration = await written(await record(former.request));
-      expect(historicalGeneration).toEqual({ status: "written", row: former.row, files: [former.file] });
+      expect(historicalGeneration).toEqual({ status: "written", row: ReadTaskPerformanceRowSchema.parse(former.row), files: [former.file] });
       expect((await record({ ...legacy.request, measurement: { ...legacy.request.measurement, ...generation } })).status)
         .toBe(409);
       expect(await readFile(legacyPath)).toEqual(legacyBytes);

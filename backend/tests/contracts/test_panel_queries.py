@@ -52,10 +52,17 @@ from idhazh.contracts.story_similarity_pair_verdict import (
 from idhazh.contracts.story_similarity_threshold_history_row import (
     StorySimilarityThresholdHistoryRow,
 )
-from idhazh.contracts.task_performance import TaskPerformanceRow
+from idhazh.contracts.task_performance import LEGACY_SERVING_COLUMNS, TaskPerformanceRow
 
 pytestmark = pytest.mark.contract
 LEGACY_HOST_INPUT_COLUMNS: Final = ("cores", "threads", "mhz_max", "mhz_at_probe")
+
+
+def test_frontend_serving_column_copy_matches_the_native_contract() -> None:
+    source = read_text(REPO_ROOT / "frontend/src/lib/data/serving-metric-columns.ts")
+    native = dict(re.findall(r"(\w+): '(llamacpp:\w+)'", source))
+    older = dict(re.findall(r"(\w+): SERVING_SERIES\.(\w+)", source))
+    assert {key: native[value] for key, value in older.items()} == LEGACY_SERVING_COLUMNS
 
 #: Fixed input inventory, in the registry's ownership order.
 QUERY_MODULES: Final = (
@@ -175,8 +182,8 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     ),
     "servingSpeedQuery": (
         "host_unit_id", "run_id", "attempt", "pipeline_name", "task_name", "task_kind",
-        "server_prompt_tokens", "server_prompt_seconds",
-        "server_generation_tokens", "server_generation_seconds",
+        "llamacpp:prompt_tokens_total", "llamacpp:prompt_seconds_total",
+        "llamacpp:tokens_predicted_total", "llamacpp:tokens_predicted_seconds_total",
     ),
     "slowestArticlesQuery": (
         "run_id", "item_id", "source_id", "machine_shard", "item_total_ms", "fetch_ms",
@@ -278,7 +285,12 @@ def declarations(text: str, module: str) -> tuple[QueryDeclaration, ...]:
         assert fields["name"] == name, f"{module}/{name}: name must be its exported identifier"
         columns = re.search(r"\bcolumns:\s*\[([^\]]*)\]", body)
         assert columns is not None, f"{module}/{name}: columns must be a literal array"
-        assert re.fullmatch(r"\s*'[a-z_][a-z0-9_]*'(?:\s*,\s*'[a-z_][a-z0-9_]*')*\s*,?\s*", columns[1]), (
+        column_name = r"[a-z_][a-z0-9_]*"
+        if fields["ledger"] == "task-performance":
+            native_names = "|".join(map(re.escape, LEGACY_SERVING_COLUMNS.values()))
+            column_name = f"(?:{column_name}|{native_names})"
+        literal = f"'{column_name}'"
+        assert re.fullmatch(rf"\s*{literal}(?:\s*,\s*{literal})*\s*,?\s*", columns[1]), (
             f"{module}/{name}: columns must contain only string literals"
         )
         names = tuple(re.findall(r"'([^']+)'", columns[1]))
@@ -333,7 +345,7 @@ def row_columns() -> dict[str, tuple[str, ...]]:
         "selected-top-stories": tuple(SelectedTopStoryRow.model_fields),
         "item-health": (*ItemHealthRow.csv_columns(), "attempt"),
         "host-fingerprint": (*HostFingerprintRow.csv_columns(), "attempt", "unit_id"),
-        "task-performance": (*TaskPerformanceRow.model_fields, "attempt"),
+        "task-performance": (*TaskPerformanceRow.json_schema()["properties"], "attempt"),
         "summary-quality-evals": EvalRow.csv_columns(),
         # The compact ledger keeps the winning writer's envelope attempt next to the row.
         "threshold-history": (*StorySimilarityThresholdHistoryRow.model_fields, "attempt"),
