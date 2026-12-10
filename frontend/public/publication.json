@@ -127,9 +127,9 @@
     {"bytes": 1804729,"items": 0,"path": "assist/index/2026-10.json","root": "public"},
     {"bytes": 4460160,"items": 0,"path": "assist/index/2026-11.bin","root": "public"},
     {"bytes": 2028066,"items": 0,"path": "assist/index/2026-11.json","root": "public"},
-    {"bytes": 1391616,"items": 0,"path": "assist/index/2026-12.bin","root": "public"},
-    {"bytes": 620556,"items": 0,"path": "assist/index/2026-12.json","root": "public"},
-    {"bytes": 8028,"items": 0,"path": "console/band.json","root": "public"},
+    {"bytes": 1421568,"items": 0,"path": "assist/index/2026-12.bin","root": "public"},
+    {"bytes": 632528,"items": 0,"path": "assist/index/2026-12.json","root": "public"},
+    {"bytes": 8091,"items": 0,"path": "console/band.json","root": "public"},
     {"bytes": 11547,"items": 4,"path": "digest/2026/08/21/digest.json","root": "public"},
     {"bytes": 4583,"items": 0,"path": "digest/2026/08/21/run.json","root": "public"},
     {"bytes": 27985,"items": 10,"path": "digest/2026/08/22/digest.json","root": "public"},
@@ -750,8 +750,8 @@
     {"bytes": 1414,"items": 0,"path": "digest/2026/12/09/article-qx3f1jq63ttcppnx.json","root": "public"},
     {"bytes": 1767,"items": 0,"path": "digest/2026/12/09/article-ze4r86v0jf3teszj.json","root": "public"},
     {"bytes": 1427,"items": 0,"path": "digest/2026/12/09/article-zv8yhyymrqq95tx9.json","root": "public"},
-    {"bytes": 977807,"items": 312,"path": "digest/2026/12/09/digest.json","root": "public"},
-    {"bytes": 23238,"items": 0,"path": "digest/2026/12/09/run.json","root": "public"},
+    {"bytes": 1215495,"items": 390,"path": "digest/2026/12/09/digest.json","root": "public"},
+    {"bytes": 29031,"items": 0,"path": "digest/2026/12/09/run.json","root": "public"},
     {"bytes": 293320,"items": 0,"path": "source-health.json","root": "public"},
     {"bytes": 5985,"items": 0,"path": "compact/run-shards/daily/2026/10/01.parquet","root": "state"},
     {"bytes": 5986,"items": 0,"path": "compact/run-shards/daily/2026/10/02.parquet","root": "state"},
@@ -1268,7 +1268,7 @@
     {"bytes": 5626,"items": 0,"path": "raw/run-shards/2026/10/11/01a12c0c-ffa5-8f85-9fd8-de8fc15684f8.parquet","root": "state"},
     {"bytes": 5682,"items": 0,"path": "raw/run-shards/2026/10/11/01a12d2f-f6c6-8e13-968b-e5d8f66aa6c4.parquet","root": "state"}
   ],
-  "total_bytes": 121243691,
-  "total_items": 39624,
+  "total_bytes": 121529159,
+  "total_items": 39702,
   "version": "2026-10-03T13:33"
 }
