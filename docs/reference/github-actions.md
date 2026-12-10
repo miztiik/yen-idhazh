@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-10
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -112,8 +112,11 @@ ever blocking digest publication (`continue-on-error: true`). See
 
 Assemble after worker failures if planning succeeded and the run was not cancelled.
 Keep successful items and commit failure records; annotate a planned run that
-publishes nothing. Overlapping runs use distinct writer identities and the
-[commit protocol](../architecture/publishing/committing.md), not a shared queue.
+publishes nothing. Overlapping runs use distinct writer identities: the
+[planner history](../architecture/sources/planner-feed-history.md#curated-retirement-and-external-outcomes)
+temporarily skips another run's selections, and the
+[commit protocol](../architecture/publishing/committing.md) drops items already
+held by the day's edition, without a shared queue.
 
 Each work shard also starts the local [text-analysis service](../architecture/text-analysis/text-analysis-api.md)
 before its model server, so the work stage can call it over loopback. The shared

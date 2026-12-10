@@ -1,6 +1,6 @@
 # Running the isolated feed planner
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-10
 
 How do the API and CLI execute one real feed plan?
 Both compose the same units. The production Python news pipeline, digest
@@ -15,6 +15,9 @@ flag defaults off until production use is approved.
 Its `inputs.published_url_lookback_days` value overrides only the planner's
 published-URL exclusion window; the global value remains unchanged for other
 consumers. The local seven-day window is not the article-age limit.
+Beside it, `inputs.selected_articles_publish_timeout_hours` controls the
+[temporary hold on another run's selections](planner-feed-history.md#curated-retirement-and-external-outcomes),
+independently of publication and article age.
 `listener.max_body_bytes` limits incoming API request bodies.
 `extract.max_body_bytes` limits fetched article response bytes.
 `listener.parser_concurrency` controls the shared feed XML and article HTML
@@ -211,7 +214,8 @@ subtraction. If the original execution clock is unavailable, total duration
 is null. A restart does not resume a standalone chain.
 
 The [shared history load](planner-feed-history.md) captures saved health,
-discovery, publication-URL exclusions and settled failures before fetching. It retains that
+discovery, publication-URL exclusions, settled failures and other runs'
+time-limited selections before fetching. It retains that
 input in the live execution state, then applies actual current work before
 selection and finish. Its complete measured cost belongs in `plan-runs`, without
 per-candidate history reads or a separate persisted summary cache. The same

@@ -1,6 +1,6 @@
 # Freshness and Identity
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-10
 
 How often the pipeline runs, what makes an article worth today's slot, what stops the same article being published twice, and how an item keeps its name across the runs of one day. This page owns the decisions the planning step makes before any model loads.
 
@@ -36,9 +36,13 @@ that broke late in the evening can be read near the start of the next UTC day.
 The workflow keeps scheduled runs off the hour to reduce scheduler contention.
 
 Scheduled runs can overlap when start delays and runtimes cross. Nothing queues
-a content refresh run behind another, because every row each run commits lands
-under that run's own name and the read settles them
-([../publishing/committing.md](../publishing/committing.md#the-caller-owns-recovery-policy)).
+a content refresh run behind another. The planner
+[temporarily skips another run's selected articles](planner-feed-history.md#curated-retirement-and-external-outcomes)
+before fetching their pages. When planning phases still overlap or a checkout
+predates that selection, the
+[publish gate](../publishing/committing.md) drops items the day's edition
+already holds and publishes what remains. Each run keeps its own writer
+identity; no shared queue is added.
 
 Scheduled runs for the same UTC date append to one dated digest rather than
 replacing it, so the day grows through the day. That is only safe because an

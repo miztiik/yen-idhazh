@@ -1,6 +1,6 @@
 # Feed history used by the TypeScript planner
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-10
 
 Which saved observations can change feed rest and measured reliability?
 The isolated planner reads required `feed-health-state` fields from intact
@@ -55,7 +55,8 @@ logical feed check or pad days outside named evidence. Known-empty daily
 entries remain outside lifecycle/reliability membership.
 
 One execution loads and validates health, discovery, publication exclusions,
-and settled failures before its first source request.
+settled failures and time-limited selections by other runs before its first
+source request.
 It retains those records in its live document state. Directory membership and
 native file reads are shared within that capture. Later stages use the retained
 records; edits, additions and removals on disk cannot change their decisions.
@@ -189,7 +190,18 @@ or modify the separate Python retirement machinery.
 
 Publication-URL exclusions and settled-failure checks use genuine external
 published and item-health evidence captured before fetching. Selected articles
-are not publication evidence. Selection does not read publisher-exposure
+are not publication evidence. They temporarily exclude an article when another
+run's planning start is within `inputs.selected_articles_publish_timeout_hours`
+of this run's captured UTC clock. The service setting defaults to 4 hours,
+accepts 0 through 12, and 0 disables the read and skip. `selected-articles`
+joins `plan-runs` on `(run_id, attempt)` across the UTC day at the window's
+start and the current UTC day, reading each ledger once per distinct day
+through the existing planner day reader. This run's own ID, including its
+other attempts, is ignored; a selection without its matching run row holds
+nothing. Outcomes do not extend the timeout. Missing or refused files retain
+the day reader's logged gaps; unexpected errors fail planning.
+Harvest and screening skip held keys as `SELECTED_BY_ANOTHER_RUN`, without
+feed-failure attribution. Selection does not read publisher-exposure
 counts or selected-metadata linkage. Curated publisher identity remains
 metadata; current-run diversity counts use feed IDs and canonical website
 keys, as [curation](feed-curation.md#current-score-and-exact-choice) defines.
@@ -198,6 +210,14 @@ ignores `robots_denied` and `robots_unreachable` without rejecting their files;
 other configured same-day earlier failures still exclude an article.
 
 ## Design rationale
+
+Selection is time-limited so a run that dies cannot hide its articles for the
+rest of the day or the publication lookback. The run's planning start is the
+clock because it is already recorded and shared by every selected row of an
+attempt; time spent planning reduces the remaining hold after commit. A later
+run can still duplicate work when the two planning phases overlap or its
+checkout predates the selection commit. The
+[publish gate](../publishing/committing.md) handles that overlap without a lock.
 
 Retaining validated records gives every stage the same input without copying
 files or adding another saved catalog. Other runs can publish later without
