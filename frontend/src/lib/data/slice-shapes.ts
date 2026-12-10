@@ -13,7 +13,7 @@
  * Imports nothing tied to one environment, so a Node test loads it as it is.
  */
 
-import { SERVING_COLUMN_NAMES } from './serving-metric-columns';
+import { SERVING_COLUMN_NAMES } from './serving-metric-columns.ts';
 
 /** A UTC day, `YYYY-MM-DD`. */
 export type DateStamp = string;
