@@ -160,14 +160,14 @@ def _matches_older_type(
         held = {field.name: field for field in stored}
         if names != [field.name for field in logical.fields if field.name in held]:
             return False
-        for field in logical.fields:
-            if field.name not in held:
-                if not field.nullable:
+        for declared_field in logical.fields:
+            if declared_field.name not in held:
+                if not declared_field.nullable:
                     return False
                 continue
-            actual_field = held[field.name]
-            if actual_field.nullable != field.nullable or not _matches_older_type(
-                field.type, expected.field(field.name).type, actual_field.type,
+            actual_field = held[declared_field.name]
+            if actual_field.nullable != declared_field.nullable or not _matches_older_type(
+                declared_field.type, expected.field(declared_field.name).type, actual_field.type,
             ):
                 return False
         return True
