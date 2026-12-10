@@ -94,8 +94,7 @@ Sometimes a clock would answer a different question from the one asked. Then the
 answer is a cheaper cover, not a shorter memory. Two shapes, both in service
 today.
 
-**One run, or one date.** `ledger.load_settled_failures` and
-`ledger.load_source_counts` take a date and read that one day through
+**One run, or one date.** `ledger.load_source_counts` takes a date and reads that one day through
 `ledger.load_days`. An audit that asks about one run reads the host-fingerprint
 ledger the same way, because a run id already names its date.
 `corpus.scored_from_items` reads one run's own items directory. These are bounded
@@ -202,7 +201,6 @@ reads are here and not how many. These are `backend/`'s;
 | Read | What it opens | Its cover |
 | --- | --- | --- |
 | `ledger.persist` on `LedgerName.COUNTERFACTUAL_SCORES` | one raw file of `state/raw/counterfactual-scores/` | one date, and inside it the run's own bounded pool - every item the run took plus `lens_weights.counterfactual_refused_per_desk` refused candidates a desk. A run's write costs the same on a five-year archive as on a fresh clone |
-| `ledger.load_settled_failures` | one item-health day, through `ledger.load_days` | one date |
 | `ledger.load_source_counts` | one item-health day, through `ledger.load_days` | one date |
 | `ledger.held_days`, `ledger.held_months` | the compact indexes of one door ledger and the names of its raw day folders, never a data file | the days and months the ledger holds. It grows by one name a raw day until a compaction packs it, and by one index entry a packed day, month or year. `source_health._recent_item_health` and the `telemetry-aggregate` task ask it which days or months exist. `idhazh telemetry prune` on a door ledger asks it how many days lie outside its range, and reads the same indexes through `ledger.find_holding_files` to find the files that hold the range |
 | `corpus.scored_from_items` | one run's items directory | one run |
