@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-12-09
+**Last Updated**: 2026-12-10
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -142,30 +142,51 @@ Wrap variable-width labels and use a configured disclosure count for overflow. D
 Reading topic and search controls flow with the page at every width. Their
 variable-height topics and query actions must not obscure the stories. Other
 sticky controls occupy one band at the width where they stick. Console
-navigation uses a persistent labelled left rail, or a labelled native menu
-below its breakpoint. Its text-only title, compact sliding window groove, and
-theme toggle share one measured sticky bar on desktop and tablet; below `640px`
-the full-width five-button Span-Depth sliding groove wraps cleanly into a
-second row inside the same sticky bar with zero horizontal overflow, replacing
-the former native `<select>`. The brand scrolls away rather than adding a
-second fixed layer. This does not permit sideways scrolling on reading pages.
+navigation uses a persistent collapsible left rail on desktop (`>=1024px`),
+and a thumb-zone route bottom sheet (`<1024px`, with a `<noscript>` native
+`<details>` fallback) opened from the sticky bar. Its wordmark, route identity
+or pill trigger, `StoneGroove` window control (inline `>=640px`, or `[<N>D v]`
+pill opening a floating popover below `640px`), and theme toggle share one
+measured single-row sticky bar (`52px` desktop, `48px` mobile) with zero second
+sticky row and zero horizontal overflow. This does not permit sideways
+scrolling on reading pages.
 
-### Tactile sliding grooves and `SteadySlot`
+### `StoneGroove`, `HorizonBeam`, and `SteadySlot`
 
 Shared console radio selectors (`WindowControl` and Corpus's `By run / By day`
-grain toggle) use a recessed capsule groove (`border-radius: var(--radius-full)`,
-Span-Depth cool ramp across `1D -> 90D`) with a single GPU-composited matte
-white sliding thumb (`transform: translateX(calc(var(--active-idx) * 100%))`,
-`220ms cubic-bezier(0.22, 1, 0.36, 1)`, disabled under reduced motion) and
-high-contrast ink in both light and dark themes. Dismissible selection chips
-(`PinChip`, marked `data-pin-chip`) keep full pillbox ends (`--radius-full`)
-and a 45-degree outline-only pushpin with a lighter handle and visibly heavier
-needle.
+grain toggle) reuse **`SlidingGroove.svelte`** (`StoneGroove`): a calm warm
+neutral recessed capsule groove (`border-radius: var(--radius-full)`, zero blue
+chroma) paired with one GPU-composited sliding thumb
+(`transform: translate3d(calc(var(--active-idx) * 100%), 0, 0)`,
+`220ms cubic-bezier(0.22, 1, 0.36, 1)`, disabled under reduced motion):
 
-To eliminate vertical jump when hovering, stepping, or pinning a chart reading,
-console panels use the **`SteadySlot`** pattern: a dedicated fixed-height
-pin/metadata row (`.steady-slot` / `data-steady-slot`, single-line height
-reserved whether pinned or unpinned) paired with `lockReadoutHeight` on the
+- **Light theme:** warm stone track (`#e2dfd6`, border `#d0cabe`, ink `#434038`)
+  with a crisp matte white thumb (`linear-gradient(180deg, #ffffff 0%, #f9f7f2 100%)`,
+  ink `#1c1c17`).
+- **Dark theme:** recessed obsidian track (`#11110f`, border `#2c2c27`, ink `#a8a296`)
+  with a matte graphite thumb (`linear-gradient(180deg, #32322d 0%, #282824 100%)`,
+  top specular hairline, ink `#f5f2ea`).
+
+`CorpusThermalMeter` keeps its own crisp light-stone circular knob over the
+six-stop `THERMAL_STRIP` so it remains high-contrast over colored thermal fills
+in both themes. Dismissible selection chips (`PinChip`, marked `data-pin-chip`)
+keep full pillbox ends (`--radius-full`) and a 45-degree outline-only pushpin
+with a lighter handle and visibly heavier needle.
+
+Loading and partial-read progress reuse **`HorizonBeam.svelte`**: a
+GPU-composited `@keyframes horizon-sweep` (`translate3d(-100%, 0, 0)` ->
+`translate3d(395%, 0, 0)`, `1.35s cubic-bezier(0.4, 0, 0.2, 1)`) feathered
+`var(--gradient-wordmark)` beam mounted flush on `Panel.svelte` (`3px` top
+edge), standalone `Reserved.svelte` frames (`3px` top edge when no parent panel
+beam is active), and the sticky Console topbar (`2px` bottom edge during window
+changes). It debounces appearance by `120ms`, fades out over `180ms` on settle,
+causes `0px` layout shift, and renders a calm static full-width bar under
+`prefers-reduced-motion: reduce` (`0.65` panel opacity, `0.55` topbar opacity).
+
+To eliminate vertical jump when hovering, stepping, pinning, or clearing a
+partial-load counter, console panels use the **`SteadySlot`** pattern: a
+dedicated fixed-height row (`.steady-slot` / `data-steady-slot`, `1.5rem`
+reserved whether empty or populated) paired with `lockReadoutHeight` on the
 readout strip beneath it so container-width-locked high-water height prevents
 subsequent bands from shifting.
 

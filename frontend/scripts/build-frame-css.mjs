@@ -153,22 +153,21 @@ async function consoleColors(style, mode, theme, choice) {
 		'headline-delta-bad-border': mode === 'dark'
 			? (colors.headline_delta_bad === '#ff5a52' ? 'rgba(255, 90, 82, 0.42)' : `color-mix(in srgb, ${colors.headline_delta_bad} 42%, transparent)`)
 			: (colors.headline_delta_bad === '#c81e1e' ? 'rgba(220, 38, 38, 0.35)' : `color-mix(in srgb, ${colors.headline_delta_bad} 35%, transparent)`),
-		'console-groove-bg': mode === 'dark'
-			? 'linear-gradient(90deg, #171a1f 0%, #1c2433 50%, #24334d 100%)'
-			: 'linear-gradient(90deg, #e5eaf3 0%, #d4dff0 50%, #becfe8 100%)',
-		'console-groove-ink': mode === 'dark' ? '#d0d8e6' : '#2a3342',
+		'console-groove-bg': mode === 'dark' ? '#11110f' : '#e2dfd6',
+		'console-groove-border': mode === 'dark' ? '#2c2c27' : '#d0cabe',
+		'console-groove-ink': mode === 'dark' ? '#a8a296' : '#434038',
 		'console-groove-shadow': !theme.elevation_enabled ? 'none'
 			: mode === 'dark'
-				? 'inset 0 2px 5px rgba(0, 0, 0, 0.78), inset 0 1px 2px rgba(0, 0, 0, 0.65)'
-				: 'inset 0 2px 5px rgba(37, 37, 31, 0.22), inset 0 1px 2px rgba(37, 37, 31, 0.14)',
+				? 'inset 0 2px 4px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(0, 0, 0, 0.45)'
+				: 'inset 0 1.5px 3px rgba(37, 37, 31, 0.14), inset 0 1px 1px rgba(37, 37, 31, 0.08)',
 		'console-knob-bg': mode === 'dark'
-			? 'linear-gradient(180deg, #f3f1ec 0%, #dedbd3 100%)'
-			: 'linear-gradient(180deg, #ffffff 0%, #f3f1eb 100%)',
-		'console-knob-ink': '#181815',
+			? 'linear-gradient(180deg, #32322d 0%, #282824 100%)'
+			: 'linear-gradient(180deg, #ffffff 0%, #f9f7f2 100%)',
+		'console-knob-ink': mode === 'dark' ? '#f5f2ea' : '#1c1c17',
 		'console-knob-shadow': !theme.elevation_enabled ? 'none'
 			: mode === 'dark'
-				? '0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 1px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.75)'
-				: '0 1px 3px rgba(37, 37, 31, 0.24), 0 1px 1px rgba(37, 37, 31, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.95)',
+				? '0 1px 3px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(240, 237, 229, 0.12), inset 0 1px 0 rgba(240, 237, 229, 0.14)'
+				: '0 1px 2px rgba(37, 37, 31, 0.14), 0 0 0 1px rgba(37, 37, 31, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
 		'chart-marker': colors.text_secondary, 'chart-readout-bg': colors.inset, 'chart-readout-text': colors.text,
 		'item-edge': colors.rule,
 		'shadow-sm': panelShadow(depth.panel, mode, theme.elevation_enabled),

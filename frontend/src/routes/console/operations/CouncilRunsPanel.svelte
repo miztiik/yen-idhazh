@@ -33,7 +33,7 @@
 	});
 </script>
 
-<Panel id="council-runs" {title} note="Reported steps by UTC execution day" wide>
+<Panel id="council-runs" {title} note="Reported steps by UTC execution day" loading={panelState === 'loading'} wide>
 	{#snippet glyph()}<Icon id="council" />{/snippet}
 	<div data-readout-fetched data-panel-question="Which judges reported their parts and combined results?"
 		data-model-rule-name="council-runs" data-model-rule="no"

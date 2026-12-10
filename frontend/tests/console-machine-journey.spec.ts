@@ -332,8 +332,10 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 		'No visual planning call recorded both prompt and cached tokens in this window.');
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.evaluate(() => window.scrollTo(0, 0));
-	await expect(page.getByText('Console menu', { exact: true })).toBeVisible();
-	await expect(page.locator('[data-console-nav]')).not.toBeVisible();
+	await expect(page.getByText('Console menu', { exact: true })).toHaveCount(0);
+	await expect(page.locator('[data-mobile-route-trigger]')).toBeVisible();
+	await expect(page.locator('[data-mobile-window-trigger]')).toBeVisible();
+	await expect(page.locator('[data-console-nav]')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Switch to the light theme' }).click();
 	await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(236, 234, 228)');
 	await expect(thermalStop).not.toHaveCSS('stop-color', darkThermal);
@@ -349,15 +351,20 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
 	await expect(page.locator('[data-window-select]')).toHaveCount(0);
+	await page.locator('[data-mobile-window-trigger]').click();
+	await expect(page.locator('[data-mobile-window-popover]')).toBeVisible();
+	await expect(page.locator('[data-window-control] [data-sliding-groove]')).toBeInViewport();
 	await page.locator('[data-window-preset="7"]').click();
 	await settled(page);
+	await expect(page.locator('[data-mobile-window-popover]')).toHaveCount(0);
+	await expect(page.locator('[data-mobile-window-trigger]')).toContainText('7D');
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
 	await tokens.scrollIntoViewIfNeeded();
 	await expect(page.locator('.console-toolbar')).toBeInViewport();
 	expect((await page.locator('.console-toolbar').boundingBox())!.y).toBeCloseTo(0, 0);
+	expect((await page.locator('.console-toolbar').boundingBox())!.height).toBeLessThanOrEqual(49);
 	const dates = page.locator('[data-console-data-dates] > summary');
 	await expect(dates).not.toBeInViewport();
-	await expect(page.locator('[data-window-control] [data-sliding-groove]')).toBeInViewport();
 	await expect(page.locator('[data-console-window-line]')).toHaveText('7 days (UTC)');
 	await dates.scrollIntoViewIfNeeded();
 	await dates.focus();
@@ -368,7 +375,8 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await page.screenshot({ path: test.info().outputPath('console-sticky-narrow-light.png') });
 	await page.locator('[data-console-top]').click();
 	await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-	await page.getByText('Console menu', { exact: true }).click();
+	await page.locator('[data-mobile-route-trigger]').click();
+	await expect(page.locator('[data-console-route-sheet]')).toBeVisible();
 	await page.locator('[data-console-tab="pipelines"]').click();
 	await expect(page.locator('[data-console-panels="pipelines"]')).toBeVisible();
 	const slowest = page.locator('[data-console-panel-id="slowest-articles"]');
@@ -377,7 +385,8 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	await expect(page.locator('[data-slowest-run]')).toBeVisible();
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
 	const beforeHardwareReturn = [...nativeRequests];
-	await page.getByText('Console menu', { exact: true }).click();
+	await page.locator('[data-mobile-route-trigger]').click();
+	await expect(page.locator('[data-console-route-sheet]')).toBeVisible();
 	await page.locator('[data-console-tab="machine"]').click();
 	await settled(page);
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');

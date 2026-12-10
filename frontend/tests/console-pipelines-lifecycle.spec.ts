@@ -245,7 +245,17 @@ test('integrated actual canary smoke: narrow viewport, with cross-page navigatio
 	}
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 	expect(overflow, 'the route overflows its real viewport').toBe(false);
-	await page.locator('[data-console-rail] > details > summary').click();
+	const mobileChrome = await page.evaluate(() => {
+		const content = document.querySelector('.console-route-content')!.getBoundingClientRect();
+		const completeness = document.querySelector('[data-console-completeness]');
+		const bannerHeight = completeness
+			? completeness.getBoundingClientRect().height + parseFloat(getComputedStyle(completeness).marginBottom)
+			: 0;
+		return Math.round(content.top + window.scrollY - bannerHeight);
+	});
+	expect(mobileChrome, 'mobile Pipelines chrome above route content stays compact').toBeLessThanOrEqual(64);
+	await page.locator('[data-mobile-route-trigger]').click();
+	await expect(page.locator('[data-console-route-sheet]')).toBeVisible();
 	await page.locator('[data-console-tab="model"]').click();
 	await expect(page.locator('[data-console-route="model"]')).toBeVisible();
 	await expect(page.locator('[data-console-window-line]')).toHaveText('1 day (UTC)');
@@ -307,6 +317,7 @@ test.describe('queue wait history', () => {
 		await setWindow(page, 7);
 		await settled(page);
 		const panel = page.locator('[data-console-panel-id="queue-wait"]');
+		await panel.scrollIntoViewIfNeeded();
 		const plot = panel.locator('[data-chart-name="queue-wait"]');
 		const readout = panel.locator('[data-readout="queue-wait"]');
 		const inspector = panel.locator('[data-queue-wait-run]');

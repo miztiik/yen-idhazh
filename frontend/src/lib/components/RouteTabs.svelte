@@ -55,7 +55,7 @@
 	}
 </script>
 
-<div class="route-tabs" role="tablist" aria-label={label} data-route-tabs>
+<div class="route-tabs" role="tablist" aria-label={label} data-route-tabs data-tab-count={tabs.length}>
 	{#each tabs as tab, index (tab.id)}
 		{#if tab.href}
 			<a
@@ -169,10 +169,38 @@
 	}
 
 	@media (max-width: 639px) {
+		.route-tabs {
+			margin-block-end: var(--console-control-gap);
+		}
+
+		.route-tabs[data-tab-count='4'] {
+			display: grid;
+			grid-template-columns: auto repeat(3, minmax(0, 1fr));
+			gap: 0;
+			overflow-x: visible;
+		}
+
 		.route-tab {
-			gap: 0.32rem;
-			padding: var(--console-control-padding-block) 0.65rem;
-			font-size: 0.8125rem;
+			justify-content: center;
+			min-inline-size: 0;
+			min-block-size: 2.5rem;
+			gap: 0.25rem;
+			padding: 0.25rem 0.35rem;
+			font-size: 0.78125rem;
+			line-height: 1.15;
+		}
+
+		.tab-glyph :global(.icon) {
+			inline-size: 13px;
+			block-size: 13px;
+		}
+	}
+
+	@media (max-width: 379px) {
+		.route-tab {
+			gap: 0.18rem;
+			padding: 0.25rem 0.2rem;
+			font-size: 0.73rem;
 		}
 	}
 </style>

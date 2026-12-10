@@ -1,6 +1,6 @@
 # What sits above every console route
 
-**Last Updated**: 2026-12-09
+**Last Updated**: 2026-12-10
 
 How the console keeps navigation, the selected window, theme control, and dated
 evidence in reach without putting a screen of repeated status ahead of the first
@@ -9,33 +9,39 @@ sources.
 
 ## Unified opaque sticky top bar
 
-Every operator route renders one compact, 100% opaque sticky top bar
-(`header_min_height_rem`, default `3.25rem`, `background: var(--color-bg)`,
+Every operator route renders one compact, 100% opaque single-row sticky top bar
+(`header_min_height_rem`, default `3.25rem` / `52px` on desktop and tablet;
+`3rem` / `48px` on phones `<640px`, `background: var(--color-bg)`,
 `border-bottom: 1px solid var(--color-rule)`). A subtle drop shadow appears once
 the page scrolls (`data-scrolled="true"`) so content never bleeds behind the
-bar. Reading routes (`/`, `/[date]/`, `/archive/`) keep their existing
-`SiteHeader` untouched.
+bar, and a `2px` bottom-edge **`HorizonBeam`** (`HorizonBeam.svelte`,
+`placement="bottom"`) sweeps whenever `windowSource.busy` is active so mid-scroll
+window changes give immediate `0px`-height feedback. Reading routes (`/`,
+`/[date]/`, `/archive/`) keep their existing `SiteHeader` untouched.
 
-- **Leading identity:** Text-only hierarchy carrying the homepage `--font-wordmark`
-  (`Yen Idhazh`, linking to `/`), a subtle `/` separator, `<h1 id="console-route-title">`
-  (no route icon inside the sticky bar; route glyphs live in the left rail),
-  and - on tabbed routes such as Operations - `/ <Tab label>` (hidden below
-  `640px`, where the tab strip sits directly beneath the bar).
-- **Trailing controls:** Compact `N days (UTC)` indicator (hidden below
-  `640px`), `WindowControl` (a recessed Span-Depth sliding capsule groove with
-  a single GPU-composited matte white thumb across `1D`..`90D`, wrapping cleanly
-  into a full-width second row inside the sticky bar below `640px` with zero
-  `<select>` fallback and zero horizontal overflow, omitted on Data explorer),
-  and a compact circular Sun/Moon `ThemeToggle` button. The console footer keeps
-  only `Back to digest` and `Source code`; theme switching no longer requires
-  scrolling to the footer.
+- **Desktop (`>=1024px`):** Leading identity shows the `--font-wordmark`
+  (`Yen Idhazh`, linking to `/`), `/`, `<h1 id="console-route-title">`
+  (text-only, no icon), and optional `/ <Tab label>` on tabbed routes. Trailing
+  controls hold `N days (UTC)`, the inline neutral `StoneGroove`
+  `WindowControl` (`SlidingGroove.svelte`, omitted on Data explorer), and the
+  compact circular Sun/Moon `ThemeToggle`.
+- **Tablet (`640px` to `1023px`):** Replaces the inline heading with the
+  `[<Route> v]` pill trigger (`32px` visual height, `44px` hit area) opening
+  the Route + `On this page` bottom sheet, while keeping the inline neutral
+  `StoneGroove` `WindowControl` and `ThemeToggle` on one row.
+- **Phone (`<640px`, Option A1 compact chrome):** Single `48px` sticky row only
+  with zero second row and zero horizontal overflow down to `360px`: compact
+  `Yen Idhazh` wordmark (`0.97rem`, weight 300) + `/` + `[<Route> v]` pill on
+  the left; `[<N>D v]` pill (when not on Data explorer, tabular numerals) +
+  `32px` circular `ThemeToggle` (`44px` hit areas via `::after`) on the right.
+  The console footer keeps only `Back to digest` and `Source code`.
 
 The sticky bar's measured height sets `--console-toolbar-height` and supplies
 the document's `scroll-padding-block-start` and anchor scroll margin, so
 in-page `#group-id` jumps and Back-to-Top never tuck the first heading beneath
 the bar.
 
-## Collapsible desktop rail, scroll-spy, and mobile menu
+## Collapsible desktop rail, scroll-spy, mobile bottom sheet, and window popover
 
 From `frame.breakpoints_px[1]` (`1024px`), a sticky left rail sits directly
 below the top bar and lists every Console destination plus the active route's
@@ -60,9 +66,22 @@ anchors with their existing URLs.
   a group link locks the highlight during smooth scroll (released early on
   `wheel` or `touchmove`), and short-page bottom checks prevent a middle section
   from jumping to the last section prematurely.
-- **Mobile (`< 1024px`):** The same links sit inside a native `<details>`
-  `"Console menu"` disclosure that closes after navigation and starts open
-  without JavaScript. The desktop collapse control hides on narrow viewports.
+- **Thumb-zone Route + `On this page` Bottom Sheet (`<1024px`, `ConsoleRouteSheet.svelte`):**
+  JS-enabled mobile and tablet viewports remove the standalone in-flow menu
+  card, reclaiming ~70px above the first panel. Tapping `[<Route> v]` opens an
+  accessible bottom sheet (`role="dialog"`, `aria-modal="true"`,
+  `max-block-size: 72dvh`, rounded `1rem 1rem 0 0` top corners, grab handle,
+  backdrop scrim) containing all 7 Console routes and the active route's
+  `On this page` section anchors. It closes on link click, `Done`, `Escape`, or
+  backdrop tap, restoring focus to the trigger. A `<noscript>` rule reveals the
+  native `<details>` menu when JavaScript is disabled.
+- **Floating Window Popover (`<640px`, `ConsoleWindowPopover.svelte`):**
+  Tapping `[<N>D v]` opens a compact floating dialog immediately beneath the
+  `48px` sticky bar showing `Time window`, `N days (UTC)`, and the full-width
+  5-preset neutral `StoneGroove` (`1D / 7D / 14D / 30D / 90D`). Selecting a
+  preset updates the window and closes cleanly after the thumb glide (`0ms`
+  under reduced motion); `Escape` or outside tap dismisses immediately and
+  restores focus to the trigger.
 
 Group headings carry a neutral monochrome circular Back-to-Top link (`go-top`)
 pointing to `#console-top`. A matching floating Back-to-Top button appears once
@@ -78,19 +97,27 @@ tabs, and `RouteStatus` through `ConsoleRouteFrame.svelte`.
 - **Horizontal underline tabs (`RouteTabs.svelte`):** Heavy multi-workflow
   routes such as Operations divide sibling views into an accessible
   `role="tablist"` horizontal underline strip of full-path links with `15px`
-  tab icons (`/console/operations/<tab>/`, backed by static client-entry HTML
-  files on GitHub Pages so direct navigation and reloads return HTTP `200`,
+  desktop icons (`/console/operations/<tab>/`, backed by static client-entry
+  HTML files on GitHub Pages so direct navigation and reloads return HTTP `200`,
   with a graceful redirect for legacy `?tab=<id>` bookmarks). Only the active
-  tab's panel(s) mount and query, and the strip scrolls horizontally on narrow
-  phones with zero page overflow.
-- **Flush top alignment:** Empty `RouteStatus` paragraphs collapse (`0px`
-  height and margin) and `.panel-group:first-of-type` removes its top margin at
-  all viewport widths, so Pipelines and Operations align flush with the top of
-  the left navigation rail with zero dead vertical gap.
-- **Unified `Panel.svelte`:** One state-aware `Panel.svelte` owns ready,
-  loading, quiet, missing, unreachable, and refused states, reserved dimensions,
-  retry controls, coverage notes, and metadata attributes. The former
-  `VoicesPanel.svelte`, `voices/RecordFrame.svelte`, and
+  tab's panel(s) mount and query. Below `640px`, a 4-tab bar switches to a
+  zero-clip fit grid (`auto repeat(3, minmax(0, 1fr))`, `13px` icons,
+  `12.5px` labels, `40px` tap height) so all four Operations tabs remain 100%
+  visible inside `390px` phones without sideways scrolling or clipping.
+- **Flush top alignment and inline mobile headers:** Empty `RouteStatus`
+  paragraphs collapse (`0px` height and margin) and `.panel-group:first-of-type`
+  removes its top margin at all viewport widths, keeping chrome above Panel 1
+  at ~56px on Pipelines mobile and ~105px on Operations mobile. `Panel.svelte`
+  uses a flexible header row so compact panel actions (such as Corpus's
+  `By run / By day` `StoneGroove`) sit inline beside the panel title at `390px`
+  while longer headers wrap cleanly.
+- **Unified `Panel.svelte` and `HorizonBeam`:** One state-aware `Panel.svelte`
+  owns ready, loading, quiet, missing, unreachable, and refused states,
+  reserved dimensions, retry controls, coverage notes, metadata attributes, and
+  a built-in `loading` prop rendering a flush `3px` top-edge **`HorizonBeam`**
+  (clipped by `--console-panel-radius`, `0px` layout shift, suppressing inner
+  `Reserved.svelte` beams via context so panels never draw double beams). The
+  former `VoicesPanel.svelte`, `voices/RecordFrame.svelte`, and
   `machine/RecordFrame.svelte` wrappers are retired.
 - **Light and Dark panel elevation:** Both themes establish clear figure-ground
   separation from `config/appearance.json` (`console_style.colors` and
@@ -196,15 +223,19 @@ document.
 ## Design rationale
 
 Consolidating the wordmark, route title, window selector, and theme switch into
-one opaque sticky top bar eliminates two-row header clutter and keeps theme and
-window controls reachable without scrolling to the footer. Making the desktop
-rail collapsible to an icon-only strip reclaims chart width on dense multi-panel
-views without hiding destinations, while keeping mobile navigation on a native
-`<details>` disclosure avoids custom drawer scripts. Click-locked scroll-spy
-keeps on-page section tracking truthful on short viewports. Full-path horizontal
-tab views split independent workflows like Operations into focused workspaces
-with clean URLs so unselected panels never mount or fetch. Unifying
-`Panel.svelte` and `ConsoleRouteFrame.svelte` removes parallel wrapper frames
+one opaque single-row sticky top bar eliminates two-row header clutter and keeps
+theme and window controls reachable without scrolling to the footer. On phones
+(`<640px`), moving the 5-preset window selector into a floating popover behind
+`[<N>D v]` and moving `<1024px` route navigation into a thumb-zone bottom sheet
+behind `[<Route> v]` (with a `<noscript>` native `<details>` fallback) reclaims
+~130-145px above Panel 1 while keeping every touch target at `44px`. Making the
+desktop rail collapsible to an icon-only strip reclaims chart width on dense
+multi-panel views without hiding destinations. Click-locked scroll-spy keeps
+on-page section tracking truthful on short viewports. Full-path horizontal tab
+views split independent workflows like Operations into focused workspaces with
+clean URLs so unselected panels never mount or fetch, and fit all four tabs on
+a `390px` phone without clipping. Unifying `Panel.svelte` (with built-in
+`HorizonBeam`) and `ConsoleRouteFrame.svelte` removes parallel wrapper frames
 while giving both light and dark themes clear surface elevation.
 
 Neutral surfaces separate grouping from status; typography, shared hover

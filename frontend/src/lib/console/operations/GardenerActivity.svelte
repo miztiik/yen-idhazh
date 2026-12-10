@@ -31,16 +31,29 @@
 	const errors = $derived(COMPACT_PERIODS.flatMap((period) => tracks[period]?.issues ?? []));
 	const waiting = $derived(gardenerWait(tracks, reading.answer, view));
 	const pending = $derived(view === null || waiting.reserve);
+	const panelLoading = $derived(pending || waiting.parts.length > 0);
+	const readyPacks = $derived(COMPACT_PERIODS.filter((period) => tracks[period] !== undefined).length);
+	const waitingPacks = $derived(COMPACT_PERIODS.filter((period) => tracks[period] === undefined));
+	const progressLine = $derived.by(() => {
+		if (waiting.parts.length === 0) return null;
+		if (pending) return `Waiting for ${waiting.parts.join(', ')}.`;
+		if (waitingPacks.length > 0) {
+			return `Checking packs (${readyPacks} of ${COMPACT_PERIODS.length} ready): ${waiting.parts.join(', ')}...`;
+		}
+		return `${chartWaitText('reading')}: ${waiting.parts.join(', ')}...`;
+	});
 	const taskState = $derived(reading.answer === 'pending' ? 'pending' : reading.answer.state);
 </script>
 
-<Panel id="gardener-activity" title="Gardener" wide>
+<Panel id="gardener-activity" title="Gardener" wide loading={panelLoading}>
 	<div class="maintenance" data-panel-question="When were the indexed packs written?"
 		data-model-rule-name="gardener-activity" data-model-rule="no"
 		data-model-rule-none="The record shows dated maintenance writes, not model settings.">
-		{#if waiting.parts.length > 0 && waitVisible()}
-		<p class="note" data-gardener-pending>{pending ? 'Waiting for ' : `${chartWaitText('reading')}: `}{waiting.parts.join(', ')}.</p>
-		{/if}
+		<div class="steady-slot gardener-status" data-steady-slot>
+			{#if progressLine !== null && waitVisible()}
+				<p class="note" data-gardener-pending>{progressLine}</p>
+			{/if}
+		</div>
 		{#if taskState === 'missing' || taskState === 'unreachable'}
 			<p class="note">Task reports: {STATE_WORDS[taskState]}</p>
 		{/if}
@@ -135,6 +148,8 @@
 
 <style>
 	.maintenance { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); overflow-wrap: anywhere; }
+	.gardener-status { min-inline-size: 0; }
+	.gardener-status .note { overflow: hidden; text-overflow: ellipsis; }
 	.lead { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); }
 	p, dd, dl { margin: 0; }
 	.note, .receipt, details { color: var(--color-text-secondary); font-size: var(--console-small-size); }

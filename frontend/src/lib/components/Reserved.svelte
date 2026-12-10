@@ -17,7 +17,8 @@
 	 */
 	import { getContext, type Snippet } from 'svelte';
 	import { skeletonFrame } from '$lib/charts/skeleton';
-	import { chartWaitText, chartWaitVisible, scheduleChartWait, STATE_WORDS, type ChartLoadPhase, type PanelState } from '$lib/console/waiting';
+	import HorizonBeam from '$lib/components/HorizonBeam.svelte';
+	import { chartWaitText, chartWaitVisible, panelHorizonActive, scheduleChartWait, STATE_WORDS, type ChartLoadPhase, type PanelState } from '$lib/console/waiting';
 
 	let {
 		panelState,
@@ -53,6 +54,7 @@
 	const skeleton = $derived(skeletonFrame(width, height));
 	const ghostHeights = $derived(skeleton.bars.slice(0, 10));
 	const sharedWait = getContext<(() => boolean) | undefined>(chartWaitVisible) ?? (() => true);
+	const parentBeam = getContext<(() => boolean) | undefined>(panelHorizonActive) ?? (() => false);
 	let localWait = $state(false);
 	let localShimmer = $state(false);
 	const waitVisible = () => localShimmerAfterMs === undefined ? sharedWait() : localWait;
@@ -88,11 +90,7 @@
 			: settledWord === null ? `${label} - its rows did not arrive, and the sentence above the panels says which months` : `${label} - ${settledWord}`}
 		aria-busy={panelState === 'loading'}
 	>
-		{#if panelState === 'loading'}
-			<div class="horizon-track" data-horizon-track aria-hidden="true">
-				<span class="horizon-beam" data-horizon-beam></span>
-			</div>
-		{/if}
+		<HorizonBeam active={panelState === 'loading' && !parentBeam()} placement="top" thicknessPx={3} />
 		<!-- Responsive CSS frame and loading silhouette: crisp 1px axes at every viewport width with no invented values. -->
 		<div
 			class="reserved-frame"
@@ -149,26 +147,6 @@
 	   only one that takes a hue. */
 	.reserved[data-tone='warn'] {
 		background: var(--tint-warn);
-	}
-
-	.horizon-track {
-		position: absolute;
-		inset-block-start: 0;
-		inset-inline: 0;
-		block-size: 2.5px;
-		background: color-mix(in srgb, var(--color-rule) 65%, transparent);
-		overflow: hidden;
-		z-index: 3;
-	}
-
-	.horizon-beam {
-		display: block;
-		inline-size: 38%;
-		block-size: 100%;
-		border-radius: var(--radius-full);
-		background: var(--gradient-wordmark);
-		opacity: 0;
-		will-change: transform;
 	}
 
 	.reserved-frame {

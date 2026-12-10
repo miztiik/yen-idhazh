@@ -82,7 +82,7 @@
 	});
 </script>
 
-<Panel id="live-telemetry" title="Live telemetry" note="Intraday ledger snapshots by UTC day" wide>
+<Panel id="live-telemetry" title="Live telemetry" note="Intraday ledger snapshots by UTC day" loading={panelState === 'loading'} wide>
 	<div
 		class="live-panel"
 		data-readout-fetched

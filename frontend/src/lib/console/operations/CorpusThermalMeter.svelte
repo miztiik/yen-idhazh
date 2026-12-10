@@ -109,9 +109,13 @@
 		block-size: 20px;
 		box-sizing: border-box;
 		border-radius: var(--radius-full);
-		background: var(--console-knob-bg, linear-gradient(180deg, #f3f1ec 0%, #dedbd3 100%));
-		box-shadow: var(--console-knob-shadow, 0 2px 6px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.75));
+		background: linear-gradient(180deg, #f3f1ec 0%, #dedbd3 100%);
+		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.75);
 		transition: left var(--dur-base, 200ms) cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	:global([data-theme='light']) .marker {
+		background: linear-gradient(180deg, #ffffff 0%, #f3f1eb 100%);
+		box-shadow: 0 2px 5px rgba(37, 37, 31, 0.28), 0 1px 2px rgba(37, 37, 31, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 	}
 	.marker::after {
 		content: '';

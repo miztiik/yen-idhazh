@@ -1,6 +1,6 @@
 # UI Shell
 
-**Last Updated**: 2026-12-09
+**Last Updated**: 2026-12-10
 
 **Known noncompliance:** Existing prerendering does not meet [Telemetry Intent](telemetry-intent.md) and will be removed as existing pages migrate. All new designs, charts and visuals must render in the browser; none may be prerendered.
 
@@ -69,11 +69,13 @@ for panel titles and "the visual planner" for that actor.
 The operator layout keeps the window choice in memory across console routes.
 A new mount opens on the configured default. The
 [console shell](../architecture/publishing/what-sits-above-every-console-route.md)
-owns its unified opaque sticky top bar (homepage wordmark, text-only route
-title, optional tab breadcrumb, Span-Depth sliding window selector across both
-desktop and mobile, and compact Sun/Moon theme switch), collapsible desktop
-glyph rail with click-safe scroll-spy, mobile `<details>` menu, and neutral
-circular back-to-top behavior.
+owns its unified opaque single-row sticky top bar (homepage wordmark, text-only
+route title on desktop or `[<Route> v]` bottom-sheet trigger below `1024px`,
+optional desktop tab breadcrumb, `StoneGroove` inline window selector on
+desktop/tablet or `[<N>D v]` popover trigger below `640px`, compact Sun/Moon
+theme switch, and bottom-edge `HorizonBeam`), collapsible desktop glyph rail
+with click-safe scroll-spy, `<noscript>` mobile `<details>` fallback, and
+neutral circular back-to-top behavior.
 
 A storage permission or quota refusal must not stop page hydration, the theme
 control, or the desktop rail toggle. Keep the current choice usable for this
@@ -89,7 +91,7 @@ Loaded content is the normal case. Design these five additional states:
 
 1. **Empty:** the payload exists but has no items. Say so.
 2. **Missing:** the host returns 404 or 410 for the requested day. Offer the archive.
-3. **Waiting:** the request is pending. A reading page names the wait after `ui.payload_slow_ms`, without a spinner, skeleton or progress bar. Console panels reserve their dimensions immediately with responsive CSS ghost silhouettes and activate the shared top-edge Horizon Beam sweep after `console.shimmer_after_ms`.
+3. **Waiting:** the request is pending. A reading page names the wait after `ui.payload_slow_ms`, without a spinner, skeleton or progress bar. Console panels reserve their dimensions immediately with responsive CSS ghost silhouettes and sweep the GPU-composited top-edge `HorizonBeam` (`HorizonBeam.svelte`) after a `120ms` debounce (settling to a calm static full-width bar under reduced motion), with a `2px` hairline on the sticky top bar during window refreshes.
 4. **Unreachable:** another fetch failure occurred. Keep existing content, name the failed request, offer retry and list days available offline.
 5. **Degraded:** keep truncated or missing-visual items readable inline. Reader
    pages show no summary-quality warning or quality glyph; quality evaluation

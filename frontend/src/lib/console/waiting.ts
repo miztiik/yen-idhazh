@@ -13,6 +13,7 @@ export type ChartState = PanelState | 'too-few';
 export type ChartLoadPhase = 'reading' | 'preparing';
 
 export const chartWaitVisible = Symbol('console chart wait visibility');
+export const panelHorizonActive = Symbol('console panel horizon beam active');
 
 export function chartWaitText(phase: ChartLoadPhase) {
 	return phase === 'reading' ? 'Loading chart data' : 'Preparing chart data';

@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-12-09
+**Last Updated**: 2026-12-10
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -473,10 +473,12 @@ reimplementing local copies:
 | `ChartTooltip` | `frontend/src/lib/console/ChartTooltip.svelte` | Single shared viewport-fitted hover tooltip carrying series legend colour swatches. |
 | `createDaySelection` | `frontend/src/lib/console/sync-day-selection.svelte.ts` | Reactive hover, click-to-pin, step and clear selection state synced across sibling panels in a group. |
 | `PinChip` | `frontend/src/lib/components/PinChip.svelte` | Dismissible `[pin Date x]` pill tinted with `--console-selected` / `--color-accent` for `HeadlineMetric` and standalone pinnable panels. |
-| `HeadlineMetric` | `frontend/src/lib/components/HeadlineMetric.svelte` | Fixed 2-row (`2.15rem 1.35rem`) zero-layout-shift headline numeral + optically middle-aligned `%` movement pill (`--movement-good` / `--movement-bad` / neutral, never `--band-*`) + `PinChip` slot. |
+| `HeadlineMetric` | `frontend/src/lib/components/HeadlineMetric.svelte` | Fixed 2-row (`2.15rem 1.35rem`) zero-layout-shift headline numeral + optically middle-aligned `%` movement pill (`--headline-delta-good` / `--headline-delta-bad` / neutral, never `--band-*`) + `PinChip` slot. |
 | `computeDayDelta` | `frontend/src/lib/console/compute-day-delta.ts` | Pure O(1) day-over-day (`N` vs `N-1`) delta and polarity verdict over already-loaded daily series; handles start-of-window, prior zero and missing days with zero extra queries. |
 | `roundBarTopRadius`, `roundBarTopPath` | `frontend/src/lib/charts/round-bar-top.ts` | Clamped `6px` SVG upper-corner rounding (`min(radiusPx, barWidth / 2, segHeight)`, `0` below threshold) with flat square baselines for stacked bar tops. |
 | `lockReadoutHeight` | `frontend/src/lib/charts/lock-readout-height.ts` | High-water `min-block-size` Svelte action per container width preventing vertical readout jumps when scrubbing across 1/2/3-digit readings. |
+| `HorizonBeam` | `frontend/src/lib/components/HorizonBeam.svelte` | GPU-composited wordmark-gradient progress beam (`translate3d`, `120ms` debounce, `180ms` fade-out, static reduced-motion fallback) mounted on `Panel`, standalone `Reserved`, and the sticky Console topbar. |
+| `SlidingGroove` | `frontend/src/lib/components/SlidingGroove.svelte` | Neutral recessed `StoneGroove` capsule radio track with a single GPU-composited sliding thumb, shared by `WindowControl` and Corpus `By run / By day`. |
 
 ## Design rationale
 

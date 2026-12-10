@@ -245,6 +245,44 @@ test.describe('shared visual utility markup contracts', () => {
 		const HeadlineMetric = (await import(pathToFileURL(headlineMod).href)).default;
 		const ChartCrosshair = (await import(pathToFileURL(crosshairMod).href)).default;
 		const PartsOfOne = (await import(pathToFileURL(partsMod).href)).default;
+		const horizonMod = await compile('src/lib/components/HorizonBeam.svelte', 'HorizonBeam', []);
+		const grooveMod = await compile('src/lib/components/SlidingGroove.svelte', 'SlidingGroove', []);
+		const HorizonBeam = (await import(pathToFileURL(horizonMod).href)).default;
+		const SlidingGroove = (await import(pathToFileURL(grooveMod).href)).default;
+
+		const activeBeamHtml = renderConfigured(HorizonBeam, {
+			props: { active: true, placement: 'bottom', thicknessPx: 2, reducedOpacity: 0.55 }
+		}).body;
+		expect(activeBeamHtml).toContain('data-horizon-track');
+		expect(activeBeamHtml).toContain('data-horizon-placement="bottom"');
+		expect(activeBeamHtml).toContain('--horizon-thickness: 2px');
+		expect(activeBeamHtml).toContain('--horizon-reduced-opacity: 0.55');
+		expect(activeBeamHtml).toContain('data-horizon-beam');
+
+		const idleBeamHtml = renderConfigured(HorizonBeam, {
+			props: { active: false }
+		}).body;
+		expect(idleBeamHtml).not.toContain('data-horizon-track');
+
+		const grooveHtml = renderConfigured(SlidingGroove, {
+			props: {
+				options: [
+					{ value: 'run', label: 'By run' },
+					{ value: 'day', label: 'By day' }
+				],
+				value: 'day',
+				name: 'grain-contract',
+				ariaLabel: 'Chart grain',
+				onChange: () => undefined
+			}
+		}).body;
+		expect(grooveHtml).toContain('data-sliding-groove');
+		expect(grooveHtml).toContain('role="radiogroup"');
+		expect(grooveHtml).toContain('aria-label="Chart grain"');
+		expect(grooveHtml).toContain('--count: 2');
+		expect(grooveHtml).toContain('--active-idx: 1');
+		expect(grooveHtml).toContain('data-sliding-thumb');
+		expect(grooveHtml).toContain('data-selected="true"');
 
 		const chipHtml = renderConfigured(PinChip, {
 			props: { label: '03 Dec', onClear: () => undefined }

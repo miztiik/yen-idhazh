@@ -312,43 +312,36 @@ test('a waiting plot draws its Horizon Beam frame and ghost silhouette, and prin
 	await expect(box).toHaveAttribute('aria-busy', 'true');
 });
 
-test('THE ORACLE: every Horizon Beam sweep is on one timeline', async ({ page }) => {
+test('THE ORACLE: every active Horizon Beam sweeps smoothly on the GPU compositor', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await holdMonths(page);
 	await page.goto('/console/');
 	await hydrated(page);
 
-	// The switch arrives late on purpose - `console.shimmer_after_ms` - so a
-	// fetch that lands first never animates at all.
-	await expect(page.locator('[data-console-panels="pipelines"]')).toHaveAttribute(
-		'data-shimmer',
-		'on',
-		{ timeout: 5_000 }
-	);
+	const activeTracks = page.locator('[data-horizon-track][data-horizon-state="active"]');
+	await expect(activeTracks.first()).toBeVisible({ timeout: 5_000 });
 	await page.screenshot();
 
-	const beams = page.locator('[data-shimmer="on"] [data-horizon-beam]');
+	const beams = activeTracks.locator('[data-horizon-beam]');
 	await expect(beams.first()).toHaveCSS('background-image', /linear-gradient/);
-	const phases = await beams.evaluateAll((nodes) => {
-		const first = nodes[0];
-		if (!first?.parentElement) throw new Error('No waiting frame to inspect.');
-		const late = first.cloneNode(true) as Element;
-		first.parentElement.append(late);
-		const values = [...nodes, late].map((node) =>
-			getComputedStyle(node).getPropertyValue('--console-shimmer-position').trim()
-		);
-		late.remove();
-		return values;
-	});
-	expect(phases.length, 'not enough waiting frames').toBeGreaterThan(5);
-	expect(
-		new Set(phases).size,
-		`beams drew their sweep at ${[...new Set(phases)].join(', ')} - out of phase`
-	).toBe(1);
+	const info = await beams.evaluateAll((nodes) =>
+		nodes.map((node) => {
+			const style = getComputedStyle(node);
+			return {
+				animationName: style.animationName,
+				running: node.getAnimations().length
+			};
+		})
+	);
+	expect(info.length, 'not enough waiting frames').toBeGreaterThan(5);
+	for (const entry of info) {
+		expect(entry.animationName).toContain('horizon-sweep');
+		expect(entry.running).toBeGreaterThan(0);
+	}
 	const initialTransform = await beams.first().evaluate((node) => getComputedStyle(node).transform);
 	await expect.poll(() => beams.first().evaluate((node) =>
 		getComputedStyle(node).transform
-	), { message: 'the shared sweep did not move' }).not.toBe(initialTransform);
+	), { message: 'the GPU-composited sweep did not move' }).not.toBe(initialTransform);
 });
 
 test('under reduced motion waiting frames keep loading words and calm static Horizon Beam with zero animations', async ({
@@ -361,33 +354,39 @@ test('under reduced motion waiting frames keep loading words and calm static Hor
 	await drawClient(page, legacyCode, 'LegacyReserved', {}, styles);
 	const block = page.locator('[data-shimmer="on"] .loading').first();
 	await expect(block).toBeVisible();
+	await expect(block.locator('[data-horizon-track]')).toHaveAttribute('data-horizon-state', 'active', { timeout: 2_000 });
 	const look = await block.evaluate((node) => {
 		const style = getComputedStyle(node);
 		const beam = node.querySelector('[data-horizon-beam]');
+		const track = node.querySelector('[data-horizon-track]');
 		const beamStyle = beam ? getComputedStyle(beam) : null;
 		return {
 			image: style.backgroundImage,
 			running: node.getAnimations().length + (beam ? beam.getAnimations().length : 0),
-			beamTransform: beamStyle?.transform ?? null
+			beamTransform: beamStyle?.transform ?? null,
+			beamOpacity: beamStyle ? parseFloat(beamStyle.opacity) : 0,
+			fullWidth: beam && track ? Math.abs(beam.getBoundingClientRect().width - track.getBoundingClientRect().width) < 1 : false
 		};
 	});
 	expect(look.image).toBe('none');
 	expect(look.running).toBe(0);
 	expect(look.beamTransform).toBe('none');
+	expect(look.beamOpacity).toBeCloseTo(0.65, 2);
+	expect(look.fullWidth).toBe(true);
 	await expect(block.locator('[data-reserved-frame]')).toBeVisible();
 	await expect(block).toContainText('Loading chart data...');
 
 	await holdMonths(page);
 	await page.goto('/console/');
 	await hydrated(page);
-	await expect(page.locator('[data-console-panels="pipelines"]')).toHaveAttribute(
-		'data-shimmer',
-		'on',
+	await expect(page.locator('[data-horizon-track]').first()).toHaveAttribute(
+		'data-horizon-state',
+		'active',
 		{ timeout: 5_000 }
 	);
 	await page.screenshot();
 
-	const native = page.locator('[data-shimmer="on"] .loading').first();
+	const native = page.locator('[data-console-panels="pipelines"] .loading').first();
 	await expect(native).toBeVisible();
 
 	const nativeLook = await native.evaluate((node) => {
