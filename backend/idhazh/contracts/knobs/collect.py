@@ -191,12 +191,10 @@ class CollectConfig(Model):
             FailureCode.UNSUPPORTED_FORM,
         ),
         description=(
-            "Failure codes that will not change before tomorrow. An address that failed "
-            "today with one of these is not planned again today. A paywall, a robots "
-            "rule and a 404 are the same answer at 02:20 and at 18:20; a rate limit, a "
-            "reset connection and an unreachable model are not, so they are absent and "
-            "a later run retries them. Empty means retry everything, which is what the "
-            "pipeline did before this field existed."
+            "Failure codes that exclude an address from later plans on the same UTC "
+            "day. The committed config sets the policy; removing a code allows that "
+            "code to be retried, and an empty list disables this exclusion. The "
+            "planner ignores codes outside its failure vocabulary."
         ),
     )
     max_per_source: int = Field(

@@ -15,7 +15,7 @@ import type { LedgerDay } from "./read-period";
 import type { ReadLedgerFile } from "./read-parquet";
 import { mapPool } from "../harvest-feeds/harvest-pool";
 
-function defaultInput(base: string, day: string, rawIndex?: string): LedgerDayInput {
+function defaultInput(base: string, day: string): LedgerDayInput {
   return LedgerDayInputSchema.parse({
     day,
     indexes: {
@@ -23,7 +23,6 @@ function defaultInput(base: string, day: string, rawIndex?: string): LedgerDayIn
       monthly: `state/compact/${base}/index/monthly.json`,
       daily: `state/compact/${base}/index/daily.json`,
     },
-    ...(rawIndex === undefined ? {} : { raw_index: rawIndex }),
   });
 }
 
@@ -43,9 +42,7 @@ function namedDays(
     const input = byDay.get(day);
     if (input !== undefined) return { input };
     const rawPath = `state/raw/${base}/${day.replaceAll("-", "/")}`;
-    return name === "published_days"
-      ? { input: defaultInput(base, day), rawDirectory: rawPath }
-      : { input: defaultInput(base, day, `${rawPath}/index.json`) };
+    return { input: defaultInput(base, day), rawDirectory: rawPath };
   });
 }
 
@@ -122,12 +119,13 @@ export async function readExclusionEvidence(input: {
   const settledDays = namedDays(input.itemHealthRegistration.prefix, [now.slice(0, 10)],
     input.settledFailureDays, "settled_failure_days");
   const settledFileCache = new Map<string, Promise<ReadLedgerFile<ItemHealthFailureProjection>>>();
-  const settledHeld = await mapPool(settledDays, input.concurrency ?? settledDays.length, async ({ input: day }) => ({
+  const settledHeld = await mapPool(settledDays, input.concurrency ?? settledDays.length, async ({ input: day, rawDirectory }) => ({
     input: day,
     held: await readLedgerDay({
       ...folderInputs(input.root, day), ledger: "item-health", day: day.day,
       contract: ItemHealthFailureProjectionContract,
       fileCache: settledFileCache, indexCache,
+      ...(rawDirectory === undefined ? {} : { rawDirectory: { root: input.root, path: rawDirectory } }),
     }),
   }));
   const settledCodes = new Map<string, PlannerItemFailureCode>();

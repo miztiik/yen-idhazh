@@ -1,6 +1,6 @@
 # Item Health
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-10
 
 What every planned item did on every run, where that record lives, and which
 failures count against a source. This is item-grain evidence. Feed health is
@@ -20,8 +20,9 @@ growing its own ledger.
 `state/raw/item-health/<YYYY>/<MM>/<DD>/`, packed later under
 `state/compact/item-health/`. One row is written for each planned
 item on each run, whether the item succeeds or fails. Two stages write it: a
-worker commits the rows for its own items as each one settles, and Assemble
-writes the whole day's census afterwards. Each write is a parquet file of its
+shard's `record` stage files its own items when the shard finishes, and the
+shard's commit step commits them once. Assemble writes the whole day's census
+afterwards. Each write is a parquet file of its
 own inside the day, through `ledger.persist`: the ledger door names it, and
 nothing else ever opens that path
 ([../contracts/persistence.md](../contracts/persistence.md)). A worker also
@@ -533,8 +534,9 @@ gone, so no run produces it, and an older row still reads.
 
 `FailureCode` and `FAILURE_CODE_STAGES` declare the code and where it can stop
 an item. Use `SOURCE_NEUTRAL_FAILURE_CODES` when a failure is not chargeable
-to a feed. Use `collect.settled_failure_codes` only when the next run should
-not retry the article that day. A signal that can still publish also needs
+to a feed. `collect.settled_failure_codes` controls the planner's
+[same-day failure memory](freshness.md#a-failed-article-is-not-retried-on-the-same-utc-day),
+including capacity and infrastructure failures. A signal that can still publish also needs
 permission on an `ok` row in `ItemHealthRow._state_is_complete`. Keep the
 shared vocabulary and run diagnostics in step; `backend/tests/test_telemetry.py`
 drives every code through the census.

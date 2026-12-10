@@ -43,7 +43,7 @@ Table C - Delivery
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | C1 | 1 | Publish only what the day lacks | - | A | DONE | stunning-broccoli | - | App session c206315b-88fc-43b2-ae82-109af367f733 |
 | C2 | 2 | Skip articles another run selected within the publish timeout | 1 | B | DONE | ubiquitous-dollop | - | App session 7b1e8d31-41ee-42b4-bd16-df5c8d2dff16 |
-| C3 | 3 | Do not retry failed articles on the same UTC day | 2 | C | PENDING | - | - | - |
+| C3 | 3 | Do not retry failed articles on the same UTC day | 2 | C | DONE | laughing-couscous | - | App session 70cde9e3-77d8-42d5-b5e3-6151633945fe |
 | C4 | 4 | Remove what the change made obsolete and retire this plan | 3 | D | PENDING | - | - | - |
 
 ## 2. Publish only what the day lacks

@@ -206,7 +206,7 @@ counts or selected-metadata linkage. Curated publisher identity remains
 metadata; current-run diversity counts use feed IDs and canonical website
 keys, as [curation](feed-curation.md#current-score-and-exact-choice) defines.
 Shared item-health files retain their Python format. Native input projection
-ignores `robots_denied` and `robots_unreachable` without rejecting their files;
+ignores `robots_denied`, `robots_unreachable` and `summary_too_short` without rejecting their files;
 other configured same-day earlier failures still exclude an article.
 
 ## Design rationale
