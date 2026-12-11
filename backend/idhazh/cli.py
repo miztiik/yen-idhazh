@@ -81,7 +81,6 @@ from idhazh.stages import (
 from idhazh.stages import (
     plan as plan_stage,
 )
-from idhazh.stages.assemble import StoryDayContext
 from idhazh.telemetry import (
     cli as telemetry_cli,
 )
@@ -238,7 +237,7 @@ def _planned(date: str, execution: int | None, *, run_id: str | None = None) -> 
 
 def main(
     argv: Sequence[str] | None = None, *, native_host: HostHardwareRow | None = None,
-    clustering: StoryDayContext | None = None,
+    clustering: assemble_stage.StoryDayContext | None = None,
     work_window: task_probe.ReadyWorkWindow | None = None,
 ) -> int:
     crash_trace.install()
@@ -464,7 +463,8 @@ def main(
 
 def _dispatch(
     parser: argparse.ArgumentParser, args: argparse.Namespace, settings: config.Settings,
-    *, native_host: HostHardwareRow | None = None, clustering: StoryDayContext | None = None,
+    *, native_host: HostHardwareRow | None = None,
+    clustering: assemble_stage.StoryDayContext | None = None,
     work_window: task_probe.ReadyWorkWindow | None = None,
 ) -> int:
     if args.stage == "derived-paths":
