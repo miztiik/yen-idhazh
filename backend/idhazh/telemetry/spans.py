@@ -22,7 +22,6 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, Protocol
 
-from idhazh.contracts.article import Article
 from idhazh.contracts.run_plan import PlannedItem
 from idhazh.contracts.summary import Summary
 
@@ -49,9 +48,9 @@ class SpanName(StrEnum):
 
     Six are the stages a ledger row already splits: `fetch`, `extract`, `analyze`,
     `summarize`, `score` and `visual_planner`. `item` is what they hang under.
-    The other five are the reason this exists at all - `robots` nests inside
-    `fetch`, `tag` nests inside `extract`, and `render_prompt`, `model_call` and
-    `parse_reply` nest inside `summarize` in that order. Each of those is a step
+    The other four are the reason this exists at all - `robots` nests inside
+    `fetch`, and `render_prompt`, `model_call` and `parse_reply` nest inside
+    `summarize` in that order. Each of those is a step
     no column separates and no column should: a column per sub-step is a wider
     ledger for a question asked once a quarter.
     """
@@ -60,7 +59,6 @@ class SpanName(StrEnum):
     FETCH = "fetch"
     ROBOTS = "robots"
     EXTRACT = "extract"
-    TAG = "tag"
     ANALYZE = "analyze"
     SUMMARIZE = "summarize"
     RENDER_PROMPT = "render_prompt"
@@ -94,24 +92,14 @@ class AttrKey(StrEnum):
     ITEM_ID = "item_id"
     URL_KEY = "url_key"
     SOURCE_ID = "source_id"
-    VERTICAL = "vertical"
     OUTCOME = "outcome"
     STATUS = "status"
     FAILURE_CODE = "failure_code"
     HTTP_STATUS = "http_status"
     BODY_BYTES = "body_bytes"
-    BODY_TRUNCATED = "body_truncated"
     ROBOTS_OUTCOME = "robots_outcome"
     ROBOTS_CACHED = "robots_cached"
-    SOURCE_DIGEST = "source_digest"
-    SOURCE_CHARS = "source_chars"
     SOURCE_WORDS = "source_words"
-    SOURCE_WORDS_BEFORE_CAP = "source_words_before_cap"
-    SOURCE_TOKENS = "source_tokens"
-    TRUNCATED = "truncated"
-    LENS_COUNT = "lens_count"
-    ENTITY_COUNT = "entity_count"
-    EVENT_COUNT = "event_count"
     MENTION_COUNT = "mention_count"
     MODEL_ID = "model_id"
     PROMPT_DIGEST = "prompt_digest"
@@ -327,25 +315,6 @@ def item_attributes(span: OpenSpan, item: PlannedItem, *, run_id: str, shard: in
     span.set(AttrKey.ITEM_ID, item.item_id)
     span.set(AttrKey.URL_KEY, item.url_key)
     span.set(AttrKey.SOURCE_ID, item.source_id)
-
-
-def article_attributes(span: OpenSpan, article: Article, *, source_digest: str | None) -> None:
-    """What an extract span records about an article: sizes and digests, no text.
-
-    One function, so the shape cannot drift between the worker's span and a
-    test's. `article.title`, `article.text` and `article.failure_detail` are the
-    three fields on this payload that hold source words, and none of them is
-    reachable from here.
-    """
-    span.set(AttrKey.STATUS, article.status.value)
-    failure = article.failure_code
-    span.set(AttrKey.FAILURE_CODE, None if failure is None else failure.value)
-    span.set(AttrKey.SOURCE_DIGEST, source_digest)
-    span.set(AttrKey.SOURCE_CHARS, len(article.text or ""))
-    span.set(AttrKey.SOURCE_WORDS, article.word_count)
-    span.set(AttrKey.SOURCE_WORDS_BEFORE_CAP, article.source_word_count)
-    span.set(AttrKey.SOURCE_TOKENS, article.token_count)
-    span.set(AttrKey.TRUNCATED, article.truncated)
 
 
 def summary_attributes(span: OpenSpan, summary: Summary) -> None:

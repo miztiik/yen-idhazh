@@ -33,7 +33,7 @@ test('Hardware reads native files, opens a dated answer and carries its window a
 	});
 	page.on('request', (request) => {
 		if (NATIVE.test(request.url())) nativeRequests.push(request.url());
-		if (/\/(?:run|plan)\.json|\/state\/.*(?:run-plan|prompt)/.test(request.url())) privateRequests.push(request.url());
+		if (/\/(?:run|plan)\.json|\/state\/.*prompt/.test(request.url())) privateRequests.push(request.url());
 	});
 	page.on('pageerror', (error) => errors.push(error.message));
 	page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });

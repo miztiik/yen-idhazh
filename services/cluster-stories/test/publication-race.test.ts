@@ -116,6 +116,14 @@ def an_origin(base: Path, seed_files: dict[str, str]) -> tuple[Path, Path]:
     return origin, loser_checkout
 
 
+# A day with section labels is projected for serving by its checkout's own frontend.
+PROJECTOR_FILES = (
+    "frontend/asset-base.js",
+    "frontend/scripts/stage-publication.mjs",
+    "frontend/scripts/staged-publication.mjs",
+    "frontend/src/lib/payload/project.ts",
+)
+
 origin, loser = an_origin(work, {
     "config/push-retry.json": (root / "config/push-retry.json").read_text(encoding="utf-8"),
     "config/data-delivery.json": (root / "config/data-delivery.json").read_text(encoding="utf-8"),
@@ -125,6 +133,7 @@ origin, loser = an_origin(work, {
     "frontend/public/publication.json": PublicationInventory(
         version=PublicationInventory.schema_version(), dates=[],
     ).to_json(),
+    **{name: (root / name).read_text(encoding="utf-8") for name in PROJECTOR_FILES},
 })
 winner = work / "winner"
 git(work, "clone", "--quiet", str(origin), str(winner))
