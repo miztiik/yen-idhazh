@@ -1367,6 +1367,7 @@ def prepare_day(
     cluster_members: Callable[
         [Sequence[DigestItem]], tuple[list[DigestItem], list[StoryClusterSummary]]
     ] | None = None,
+    skip_grouping: bool = False,
 ) -> PreparedDay:
     """Merge fragments, group same-story clusters and apply desk placement once."""
     ordered = sorted(fragments, key=_landing_order)
@@ -1394,19 +1395,22 @@ def prepare_day(
         failed.update(fragment.failed_item_ids)
         planned = max(planned, fragment.items_planned)
 
-    combined, clusters = (
-        cluster_members(combined)
-        if cluster_members is not None
-        else group_same_story(
-            combined,
-            merged,
-            same_story=same_story,
-            group_identical_titles=group_identical_titles,
-            window_hours=same_story_window_hours,
-            earlier=earlier_days,
-            title_vectors=title_vectors,
+    if skip_grouping:
+        clusters: list[StoryClusterSummary] = []
+    else:
+        combined, clusters = (
+            cluster_members(combined)
+            if cluster_members is not None
+            else group_same_story(
+                combined,
+                merged,
+                same_story=same_story,
+                group_identical_titles=group_identical_titles,
+                window_hours=same_story_window_hours,
+                earlier=earlier_days,
+                title_vectors=title_vectors,
+            )
         )
-    )
     frame = placement or PlacementConfig()
     legacy_plan = next(
         (fragment.verticals for fragment in reversed(ordered) if fragment.verticals is not None),

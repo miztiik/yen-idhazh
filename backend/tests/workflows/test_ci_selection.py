@@ -68,7 +68,7 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
         ),
         (
             "pull_request",
-            ["services/cluster-stories/src/cluster_stories/read_encoder.py"],
+            ["services/cluster-stories/src/run-digest-story-task.ts"],
             {
                 "code": "true", "bun": "false", "logic": "true", "tooling": "false",
                 "text_encoder": "true",

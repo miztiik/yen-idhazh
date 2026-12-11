@@ -30,11 +30,7 @@ from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.ledger import paths, staging
 from idhazh.ledger.persist import rows_for_model
 from idhazh.path_classes import DERIVED
-from idhazh.similarity.assemble_story_clusters import (
-    AssemblyClustering,
-    StoryClustering,
-    read_story_base,
-)
+from idhazh.stages.assemble import StoryDayContext, StoryDayPreparer
 from idhazh.telemetry.publish.story_clusters import accepted_days
 from utilities import publication_evidence
 from utilities.publication_git import INVOCATION_DEADLINE, Repository
@@ -339,9 +335,51 @@ def selection_run_scope(date: str) -> str:
     )
 
 
+def materialize_story_base(
+    git: Repository,
+    tree: str,
+    *,
+    date: str,
+    now: datetime,
+    settings: config.Settings,
+    window_hours: float,
+    target: Path,
+    publish: bool,
+) -> None:
+    """Materialize only committed Git-base digests and ledgers for TypeScript story assembly."""
+    target.mkdir(parents=True, exist_ok=True)
+    through = date_type.fromisoformat(date)
+    reach = max(1, int(window_hours // 24) + 2) if window_hours > 0 else 0
+    wanted: list[str] = [
+        "frontend/public/digest/"
+        f"{(through - timedelta(days=offset)).isoformat().replace('-', '/')}/digest.json"
+        for offset in range(1, reach + 1)
+    ]
+    if publish and date <= now.date().isoformat():
+        retained = accepted_days(now.date(), config_dir=settings.config_dir)
+        wanted.extend(
+            ledger_window(
+                LedgerName.STORY_CLUSTERS,
+                through=now.date().isoformat(),
+                days=len(retained),
+            )
+        )
+        window = settings.app.collect.published_window_days
+        if window == UNBOUNDED_WINDOW:
+            wanted.extend(
+                name
+                for name in resolved_inputs(git, tree, date=date, settings=settings)
+                if name.startswith(("state/raw/published/", "state/compact/published/"))
+            )
+        else:
+            wanted.extend(ledger_window(LedgerName.PUBLISHED, through=date, days=window + 1))
+    if wanted:
+        materialize(git, tree, tuple(dict.fromkeys(wanted)), target)
+
+
 def clusters_candidate(
     root: Path, date: str, identity: WriterIdentity, hashes: Mapping[str, str],
-    *, base: str, delivery: str, service: StoryClustering | None,
+    *, base: str, delivery: str, service: StoryDayPreparer | None,
 ) -> tuple[str, StoryClustersRow] | None:
     """Admit only the observation sealed with this digest, base, writer and recipe."""
     scope = story_clusters_scope(date)
@@ -473,7 +511,7 @@ def preparation(
     settings: config.Settings,
     plan: RunPlan,
     source_commit: str | None = None,
-    story_service: StoryClustering | None = None,
+    story_service: StoryDayPreparer | None = None,
     prepared_cutoff: datetime | None = None,
 ) -> Callable[[str, PublicationRequest], PublicationRequest]:
     """Keep immutable worker bytes; regenerate derived coverage on a newer accepted base.
@@ -506,19 +544,29 @@ def preparation(
                     story_window_hours=story_service.window_hours if story_service else None,
                 ), scratch,
             )
-            story_context = (
-                AssemblyClustering(
-                    story_service,
-                    read_story_base(
-                        scratch / "state", config_dir=settings.config_dir, revision=base,
-                        day=date, published_days=settings.app.collect.published_window_days,
-                        now=datetime.now(UTC), prepared_cutoff=prepared_cutoff,
-                        publish=prepared_cutoff is not None,
-                    ),
+            story_context: StoryDayContext | None = None
+            if story_service is not None:
+                now = datetime.now(UTC)
+                story_base_dir = scratch / "story-base"
+                materialize_story_base(
+                    git,
+                    base,
+                    date=date,
+                    now=now,
+                    settings=settings,
+                    window_hours=story_service.window_hours,
+                    target=story_base_dir,
+                    publish=prepared_cutoff is not None,
+                )
+                story_context = StoryDayContext(
+                    preparer=story_service,
+                    accepted_base=base,
+                    base_dir=story_base_dir,
+                    now=now,
+                    prepared_cutoff=prepared_cutoff,
+                    publish=prepared_cutoff is not None,
                     deadline=INVOCATION_DEADLINE.get(),
                 )
-                if story_service is not None else None
-            )
             inventory_file = scratch / INVENTORY
             if inventory_file.is_file():
                 inventory = PublicationInventory.read(inventory_file)

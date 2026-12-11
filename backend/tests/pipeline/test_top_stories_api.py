@@ -287,7 +287,20 @@ def test_real_top_stories_api_promotes_multi_outlet_cluster_and_excludes_folded_
         date=DAY,
         now=NOW,
         items=stamped,
-        story_clusters=clusters,
+        story_clusters=[
+            ask_top_stories.StoryClusterPayload(
+                anchor_item_id=cluster.anchor_item_id,
+                member_item_ids=list(cluster.member_item_ids),
+                faithful_outlets_today=cluster.faithful_outlets_today,
+                total_outlets_today=cluster.total_outlets_today,
+                earlier_outlets_36h=cluster.earlier_outlets_36h,
+                centroid_mean_cosine=cluster.centroid_mean_cosine,
+                centroid_min_cosine=cluster.centroid_min_cosine,
+                unique_summary_count=cluster.unique_summary_count,
+                median_summary_words=cluster.median_summary_words,
+            )
+            for cluster in clusters
+        ],
         watchlist=Watchlist(
             version=Watchlist.schema_version(),
             entities=[EntityDef(id="nvidia", display_name="Nvidia", aliases=["nvidia"])],

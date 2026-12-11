@@ -64,7 +64,7 @@ const ActiveCluster = z.strictObject({
 });
 export type ActiveCluster = z.infer<typeof ActiveCluster>;
 
-const AcceptedActiveSlice = z.strictObject({
+export const AcceptedActiveSlice = z.strictObject({
   version: Version,
   cutoff: UtcInstant,
   clusters: z.array(ActiveCluster),
@@ -81,6 +81,7 @@ const AcceptedActiveSlice = z.strictObject({
     reject(ctx, "Accepted state must be live and not future-dated at its cutoff");
   }
 });
+export type AcceptedActiveSlice = z.infer<typeof AcceptedActiveSlice>;
 
 export const CompleteGroup = z.strictObject({
   canonical_keys: z.array(Identity).min(1),
@@ -120,7 +121,7 @@ const GroupIdentity = z.strictObject({
   index === 0 || compareIdentities(keys[index - 1]!, key) < 0
 ), "Candidate group keys must be sorted and unique");
 
-const LifecycleChange = z.strictObject({
+export const LifecycleChange = z.strictObject({
   cluster_id: ClusterUuid,
   state: z.enum(["active", "expired", "merged"]),
   changed_at: UtcInstant,

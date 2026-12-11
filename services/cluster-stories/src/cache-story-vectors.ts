@@ -4,7 +4,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Sha256Schema } from "@idhazh/common-contracts";
 import { z } from "zod";
-import type { EncoderIdentity } from "../../text-encoder/src/declare-encoder-contracts";
+import type { EncoderIdentity } from "./declare-encoder-client-contracts";
 
 const CACHE_FORMAT_VERSION = "2026-12-11" as const; // Wire stamp isolating vector-cache entry and index format.
 const RENAME_RETRY_DELAYS_MS = [5, 15, 30] as const; // Bounded Windows file-handle release backoff on atomic rename.

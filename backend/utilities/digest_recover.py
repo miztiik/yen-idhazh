@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Final
 
@@ -21,8 +22,7 @@ from idhazh import completed_writes, config, run_context
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.run_plan import RunPlan
-from idhazh.similarity.assemble_story_clusters import StoryClustering
-from idhazh.stages.assemble import stage_assemble
+from idhazh.stages.assemble import StoryDayPreparer, stage_assemble
 from utilities import digest_publish, publication_evidence
 from utilities.digest_recovery_download import SourceRun, download
 from utilities.digest_recovery_inputs import RestoredInputs, restore
@@ -55,27 +55,31 @@ def assemble_outputs(
     source: SourceRun,
     identity: WriterIdentity,
     settings: config.Settings,
-    story_service: StoryClustering | None = None,
+    story_service: StoryDayPreparer | None = None,
     check_only: bool = False,
 ) -> None:
     """Keep content provenance on its source run; identify new writes as recovery execution."""
     with completed_writes.collect() as writes:
         try:
-            clustering = (
-                digest_publish.clustering_for(
+            context_manager = (
+                digest_publish.story_day_context(
                     repo, plan.date, settings, story_service, publish=not check_only,
                 )
-                if story_service is not None else None
+                if story_service is not None
+                else nullcontext(None)
             )
-            stage_assemble(
-                plan,
-                settings=settings,
-                commit_sha=source.head_sha,
-                runner="ubuntu-latest" if os.environ.get("GITHUB_ACTIONS") == "true" else "local",
-                writer_identity=identity,
-                reuse_fragment=True,
-                clustering=clustering,
-            )
+            with context_manager as clustering:
+                stage_assemble(
+                    plan,
+                    settings=settings,
+                    commit_sha=source.head_sha,
+                    runner=(
+                        "ubuntu-latest" if os.environ.get("GITHUB_ACTIONS") == "true" else "local"
+                    ),
+                    writer_identity=identity,
+                    reuse_fragment=True,
+                    clustering=clustering,
+                )
         finally:
             publication_evidence.save(repo, identity, "assemble", writes)
 
@@ -115,7 +119,7 @@ def publish_outputs(
     *,
     source: SourceRun,
     identity: WriterIdentity,
-    story_service: StoryClustering | None = None,
+    story_service: StoryDayPreparer | None = None,
     settings: config.Settings | None = None,
 ) -> PublicationResult:
     """Deliver the checked day through the normal assemble request, marked as a recovery."""
@@ -133,12 +137,13 @@ def publish_outputs(
 
 def main(
     argv: list[str] | None = None, *, fetch: FetchSourceRun = download,
-    story_service: StoryClustering | None = None,
+    story_service: StoryDayPreparer | None = None,
 ) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source_run", help="Completed Content refresh run ID; latest attempt only")
     parser.add_argument("--execution", default=os.environ.get("GITHUB_RUN_ID"), required=False)
     parser.add_argument("--attempt", type=int, default=run_context.run_attempt())
+    parser.add_argument("--story-services-binding", dest="story_services_binding", default=None)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--restore-only",
@@ -152,6 +157,10 @@ def main(
     try:
         if repo.resolve() != config.REPO_ROOT.resolve():
             raise ValueError("run recovery from its own repository root")
+        if story_service is None and args.story_services_binding is not None:
+            story_service = digest_publish.StoryServicesClient.from_binding_file(
+                repo, args.story_services_binding
+            )
         source, archives, failed = fetch(args.source_run)
         (repo / "backend" / "var").mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=repo / "backend" / "var") as temporary:

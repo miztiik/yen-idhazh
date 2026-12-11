@@ -70,7 +70,6 @@ from idhazh.gardener import cli as gardener_cli
 from idhazh.ledger import published_columns
 from idhazh.publication_checks import PublicationCheckError
 from idhazh.publication_checks import runner as publication_runner
-from idhazh.similarity.assemble_story_clusters import AssemblyClustering
 from idhazh.stages import (
     assemble as assemble_stage,
 )
@@ -221,7 +220,7 @@ def _scores_this_run(observability: ObservabilityConfig, *, run_id: str, flag_al
 
 def main(
     argv: Sequence[str] | None = None, *, native_host: HostHardwareRow | None = None,
-    clustering: AssemblyClustering | None = None,
+    clustering: assemble_stage.StoryDayContext | None = None,
     work_window: task_probe.ReadyWorkWindow | None = None,
 ) -> int:
     crash_trace.install()
@@ -428,7 +427,8 @@ def main(
 
 def _dispatch(
     parser: argparse.ArgumentParser, args: argparse.Namespace, settings: config.Settings,
-    *, native_host: HostHardwareRow | None = None, clustering: AssemblyClustering | None = None,
+    *, native_host: HostHardwareRow | None = None,
+    clustering: assemble_stage.StoryDayContext | None = None,
     work_window: task_probe.ReadyWorkWindow | None = None,
 ) -> int:
     if args.stage == "derived-paths":

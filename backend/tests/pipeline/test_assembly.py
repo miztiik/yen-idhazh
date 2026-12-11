@@ -500,3 +500,140 @@ def test_a_shard_out_of_clock_stops_itself_instead_of_being_killed(
     assert all(summary.call_1 is None and summary.call_2 is None for summary in refused), (
         "no item should have been sent to the model on a shard with no clock left"
     )
+
+
+def test_stage_assemble_consumes_typescript_prepared_story_day_and_files_cluster_row(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    from datetime import UTC, datetime
+    from uuid import UUID
+
+    from idhazh.contracts.digest_day import DigestLead, EarlierStory
+    from idhazh.contracts.story_cluster_identity import (
+        AcceptedActiveSlice,
+        AcceptedKey,
+        ActiveCluster,
+        CandidateClusterIds,
+        GroupIdentity,
+        LifecycleChange,
+    )
+    from idhazh.contracts.story_clusters_row import StoryClustersRow
+    from idhazh.stages.assemble import (
+        PreparedStoryDay,
+        ProjectedStoryFields,
+        SettledStoryClusterState,
+        StoryDayContext,
+    )
+
+    run_plan = _saved_completed_item(tmp_path, monkeypatch)
+    base_settings = config.load(CONFIG_DIR)
+    disabled_assemble = base_settings.app.assemble.model_copy(
+        update={
+            "top_stories_api": base_settings.app.assemble.top_stories_api.model_copy(
+                update={"enabled": False}
+            )
+        }
+    )
+    settings = replace(
+        base_settings,
+        app=base_settings.app.model_copy(update={"assemble": disabled_assemble}),
+    )
+    cutoff = datetime.fromisoformat(f"{run_plan.date}T12:00:00Z").astimezone(UTC)
+    item_id = run_plan.items[0].item_id
+    url_key = run_plan.items[0].url_key
+    cluster_uuid = UUID("11111111-2222-5333-8444-555555555555")
+    expires = datetime.fromisoformat(f"{run_plan.date}T23:59:59Z").astimezone(UTC)
+    active = AcceptedActiveSlice(
+        cutoff=cutoff,
+        clusters=(
+            ActiveCluster(
+                cluster_id=cluster_uuid,
+                keys=(AcceptedKey(canonical_key=url_key, first_accepted_at=cutoff),),
+                last_report_at=cutoff,
+                expires_at=expires,
+            ),
+        ),
+    )
+    candidate = CandidateClusterIds(
+        accepted_base="a" * 40,
+        source_delivery=run_plan.run_id,
+        cutoff=cutoff,
+        admitted_fresh_keys=(url_key,),
+        groups=(GroupIdentity(canonical_keys=(url_key,), cluster_id=cluster_uuid),),
+        active=active,
+        lifecycle=(
+            LifecycleChange(
+                cluster_id=cluster_uuid,
+                state="active",
+                changed_at=cutoff,
+                last_report_at=cutoff,
+                expires_at=expires,
+            ),
+        ),
+    )
+
+    class StubStoryPreparer:
+        window_hours = 36.0
+        recipe_sha256 = "b" * 64
+
+        def prepare_story_day(self, **kwargs: object) -> PreparedStoryDay:
+            assert kwargs["fresh_item_ids"] == (item_id,)
+            return PreparedStoryDay(
+                same_story_floor_applied=0.85,
+                projected_items={
+                    item_id: ProjectedStoryFields(
+                        item_id=item_id,
+                        same_story_as=None,
+                        also_covered_by=2,
+                        also_ran_earlier=(
+                            EarlierStory(
+                                date="2026-08-19",
+                                item_id="energy-09",
+                                source_name="Earlier Desk",
+                            ),
+                        ),
+                    )
+                },
+                leads=(DigestLead(item_id=item_id, reason="Covered by three outlets."),),
+                candidate_cluster_state=SettledStoryClusterState(
+                    accepted_base="a" * 40,
+                    source_delivery=run_plan.run_id,
+                    recipe_sha256=self.recipe_sha256,
+                    max_lifecycle_entries=16,
+                    observation_revision=1,
+                    previous=None,
+                    candidate=candidate,
+                    grouping_eligible_item_ids=(item_id,),
+                ),
+                top_stories_observations=None,
+            )
+
+    base_dir = tmp_path / "story-base"
+    base_dir.mkdir()
+    day = stage_assemble(
+        run_plan,
+        settings=settings,
+        commit_sha="a" * 40,
+        runner="fixture",
+        clustering=StoryDayContext(
+            preparer=StubStoryPreparer(),
+            accepted_base="a" * 40,
+            base_dir=base_dir,
+            now=cutoff,
+        ),
+    )
+
+    assert day.items[0].also_covered_by == 2
+    assert day.items[0].same_story_as is None
+    assert len(day.items[0].also_ran_earlier) == 1
+    manifest = RunManifest.read(assemble.day_dir(common.PUBLIC_ROOT, run_plan.date) / "run.json")
+    assert manifest.runs[-1].same_story_floor_applied == 0.85
+    (filed,) = ledger.load_days(
+        common.STATE_ROOT,
+        LedgerName.STORY_CLUSTERS,
+        [run_plan.date],
+        model=StoryClustersRow,
+    )
+    assert filed.observation_revision == 1
+    assert filed.items_grouping_eligible == 1
+    assert filed.active.clusters[0].cluster_id == cluster_uuid
