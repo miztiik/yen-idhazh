@@ -69,7 +69,7 @@ jobs:
         id: runtime
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python backend/utilities/model_runtime.py select-runtime >> "$GITHUB_OUTPUT"
+        run: bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts >> "$GITHUB_OUTPUT"
 
       - name: Configure Linux Swappiness
         run: |

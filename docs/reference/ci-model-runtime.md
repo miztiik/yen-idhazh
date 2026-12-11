@@ -1,6 +1,6 @@
 # The model on a runner
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 How a job gets the inference runtime and the weights, and how it proves it got
 the ones it asked for. Every value here is exact: a selection, a cache key, a digest,
@@ -28,31 +28,38 @@ use the same selection mechanism and shared model-server action. Their optional
 `models_file` input selects a scratch config; blank reads the committed pointer.
 They no longer choose a repository, filename, quantization or server settings.
 
-`select-runtime` reads the official release listing, bounded to its newest
-20 entries, and chooses the newest published release with an Ubuntu x64 CPU
-archive. Drafts and releases without that archive are not candidates.
-Prereleases are not excluded: there is no separate stable-release policy.
-Missing or malformed metadata fails selection; there is no fallback build.
+The selection is `tools/select-runtime-release`, a Bun program with no runtime
+dependency, so a job can run it before it installs anything. It reads the official
+release listing, bounded to its newest 20 entries, and chooses the newest
+published release with an Ubuntu x64 CPU archive. Drafts and releases without that
+archive are not candidates. Prereleases are not excluded: there is no separate
+stable-release policy. Missing or malformed metadata fails selection with a
+non-zero exit and no output; there is no fallback build. The lookup is the only
+request that carries `GITHUB_TOKEN`. Its address is committed rather than read from
+the environment, and a redirect is refused so the token cannot follow one.
 
-The planning job publishes `llama_cpp_build` and `llama_cpp_release`. The latter
-is transient JSON containing `build`, `asset`, and nullable `sha256`, validated by
-`RuntimeRelease` in `backend/utilities/runtime_release.py`. The Council's small
-Zod copy validates the same fields and build/archive relationship. Every shard
-and failed-job retry consumes that same selection through existing job outputs,
-without repeating the metadata lookup. A full rerun selects anew.
-Model-free Council selections and ordinary offline CI do not contact upstream.
+The selecting job runs the program once and publishes its two step outputs,
+`llama_cpp_build` and `llama_cpp_release`. The latter is transient JSON containing
+`build`, `asset`, and nullable `sha256`, which the Python installer validates with
+`RuntimeRelease` in `backend/utilities/runtime_release.py`;
+`backend/tests/contracts/test_runtime_release_binding.py` holds the program's
+output and that reader in step. The Council's small Zod copy validates the same
+fields and build/archive relationship. Every shard and failed-job retry consumes
+that same selection through existing job outputs, without repeating the metadata
+lookup. A full rerun selects anew. Model-free Council selections and ordinary
+offline CI do not contact upstream.
 
 ### Where the model file is read, and how many places that is
 
 Cold jobs resolve the selected files through `backend/utilities/model_refs.py`.
 Runtime callers validate the same selected entry through `idhazh.config.load`.
-`backend/utilities/model_runtime.py` handles release selection, runtime install, download,
-verification, server start and request projection as six verbs of one program.
+`backend/utilities/model_runtime.py` handles runtime install, download,
+verification, server start and request projection as five verbs of one program.
+Runtime selection is the TypeScript program above, not a verb.
 
 | Verb | What it answers |
 | --- | --- |
-| `select-runtime` | select one official CPU archive and publish its identity and optional digest |
-| `install-runtime` | put that selection in `backend/bin`, checking any published digest before unpacking |
+| `install-runtime` | put the handed-over selection in `backend/bin`, checking any published digest before unpacking; a missing selection is an error, never a lookup |
 | `download-model-files` | fetch every file the model declares, in declared order, each proved before it counts |
 | `verify-model-files` | check every declared file against its recorded digest and its declared size |
 | `start-server` | start llama-server against one config root and prove the process survived |
@@ -77,8 +84,8 @@ passes.
 There is no committed runtime build, archive name or archive SHA. The metadata
 lookup alone is authenticated. Installers construct the official archive URL
 from the validated selection and send no token to it. Standalone summary
-evaluation resolves once during asset preparation; an explicitly supplied
-`LLAMA_CPP_RELEASE` reuses an existing selection.
+evaluation runs the same program once during asset preparation; an explicitly
+supplied `LLAMA_CPP_RELEASE` reuses an existing selection.
 
 **A step spells no URL, no filename, no digest and no flag.** It passes a config
 root and, where the platform will not let a program read it, a token. What used
@@ -148,6 +155,14 @@ independently by each shard or only on a cache miss. This makes a new published
 build eligible on the next run without allowing shards or retries to disagree.
 The existing build-bearing cache key and weight verification remain unchanged.
 No live compatibility probe, source build or dependency installer is added.
+
+The selection is a utility script, not a route: it holds no state and needs no
+listener. It is a Bun program in its own package with no runtime dependency,
+rather than a Python verb or a script inside an existing package, because some
+jobs run it before they install any package. A dependency would add an install
+step to those workflows, and a home in a shared package would tie that package's
+checks to it. Its dev dependencies are the compiler and Bun's types that every
+package carries.
 
 **The cache key is computed inside the action, from the model file, not passed
 in by the caller.** Decided 2026-09-22.

@@ -77,6 +77,11 @@ test('the article illustrator and its prompt profiles select the native gate', (
 		assert.equal(answer.bun, true);
 	}
 });
+test('the runtime selection program selects the native gate', () => {
+	const answer = ciAnswer(['tools/select-runtime-release/src/select-runtime-release.ts']);
+	assert.equal(answer.code, true);
+	assert.equal(answer.bun, true);
+});
 
 function tmpdir() {
 	const path = resolve(FRONTEND, '../backend/var/checks/scope-tests');

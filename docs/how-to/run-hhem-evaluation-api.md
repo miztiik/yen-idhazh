@@ -1,6 +1,6 @@
 # Generate and evaluate one summary
 
-**Last Updated**: 2026-11-09
+**Last Updated**: 2026-12-11
 
 How to dispatch `summary-eval-tests.yml` and inspect the generated answer,
 actual HHEM and applicable UniEval scores, machine readings and owned-process cleanup. This procedure
@@ -122,7 +122,7 @@ If preparation fails, inspect `run.json` and the report's Preparation row before
 looking for a generation receipt. The original safe preparation error is kept;
 generation and both evaluators remain not run. Missing server logs are expected before
 server startup. `ASSET_AUTH_MISSING` means the preparation step did not receive
-the platform token needed by the existing pinned-release lookup.
+the platform token needed by the runtime selection's release lookup.
 
 Do not treat a terminal log line as model proof. Inspect the validated
 generation/evaluator results and actual owned-process exits. No task adopts an

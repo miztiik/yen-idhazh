@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-11
 
 Every top-level directory, what it holds, who writes it, and whether a reader
 ever sees it. Read this before adding a directory, or when deciding where a new
@@ -41,6 +41,7 @@ question, and the four answers do not mix.
 | `tools/summary-eval/` | Manual generation/evaluation/reporting caller, native machine bridge, `run.py`, `report.py`, `serve.py`, `summary_eval_pipeline/` contracts/implementation and `summary_eval_tests/`; uses the existing locked evaluator environment, not a separate distribution; [workflow contract](summary-evaluation-workflow.md) | a person | no |
 | `tools/text-analysis-caller/` | Manual text-analysis process supervision, independent native HTTP result collection and Markdown reporting; standard-library-only projections read historical and current saved evidence without loading a provider or later configuration; [operator guide](../how-to/run-spacy-tests.md) | a person | no |
 | `tools/ai-pipeline-experiment/` | The retained generation experiment's saved-event reader and `test/workflow-handoff.test.ts`; its type-only dependency points to the retained writer; [saved-event contract](workflow-pipeline-events.md) | a person | no |
+| `tools/select-runtime-release/` | The Bun program every model workflow runs to pick the published llama.cpp Ubuntu x64 CPU archive, with its tests. No runtime dependency, so a job can run it before it installs anything; [runner runtime](ci-model-runtime.md) | a person | no |
 | `services/summary-generator/` | Independent prepared-text summary API, native request/content helpers and bounded transport; no extraction, classification, machine sampling or report writing; [API contract](summary-generator-api.md) | a person | no |
 | `services/feed-ingest-plan/`, `services/host-probes/`, `services/task-performance/` | Native API implementations: feed owns planning/delivery, probes sample host resources, and task performance records completed measurements | a person | no |
 | `services/serve-pipeline-apis/` | Reusable local listener, health identity, private-pipe lifetime, cancellation, exact-child cleanup, safe diagnostics and typed evidence; no native API dependencies; [listener contract](serve-pipeline-apis.md) | a person | no |
