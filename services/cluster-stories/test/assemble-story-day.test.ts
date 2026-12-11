@@ -1,12 +1,15 @@
 /** Does POST /api/2026-12-10/assemble-story-day enforce base confinement, accepted ledgers, and Top stories? */
 import { createHash } from "node:crypto";
-import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, test } from "bun:test";
-import { createRootContext, deriveDigestItemId, deriveUrlKey } from "@idhazh/common-contracts";
-import { persistLedger } from "@idhazh/ledger-file-writer";
+import {
+  COMPACT_INDEX_VERSION, CompactIndexSchema, createRootContext,
+  deriveDigestItemId, deriveUrlKey, RowIdentitySchema,
+} from "@idhazh/common-contracts";
+import { createUnitId, persistLedger } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
 import { assembleStoryDay, readEarlierDigestDays } from "../src/assemble-story-day";
 import { createClusterApp } from "../src/create-cluster-app";
@@ -19,9 +22,11 @@ import {
   ASSEMBLE_STORY_DAY_PATH, ASSEMBLE_STORY_DAY_VERSION, CLUSTER_PATH,
   DRAW_PATH, HEALTH_PATH, LEASE_HEADER, SCHEMA_PATH,
 } from "../src/declare-cluster-paths";
+import { formatInstantMicros, hoursToMicros, instantMicros } from "../src/cluster-utc";
 import { identifyClusterRecipe, loadClusterRecipe, loadClusterSettings } from "../src/load-cluster-settings";
 import { readEncoderBinding } from "../src/read-cluster-encoder";
 import type { ClusterEncoder } from "../src/read-cluster-encoder";
+import { resolveStoryBase } from "../src/settle-story-clusters-candidate";
 
 const ROOT = join(import.meta.dir, "../../..");
 const SETTINGS_PATH = join(ROOT, "config/cluster-stories/settings.json");
@@ -466,6 +471,467 @@ describe("assemble-story-day route and ownership checks", () => {
       expect(checkOnly.leads).toEqual([]);
     } finally {
       await topStories.stop();
+      await rm(repoDir, { recursive: true, force: true });
+    }
+  });
+
+  test("decodes packed daily, monthly, and yearly compact Parquet partitions for story-clusters and published", async () => {
+    const repoDir = await mkdtemp(join(tmpdir(), "cluster-compact-base-"));
+    try {
+      const configDir = join(repoDir, "config");
+      await cp(join(ROOT, "config"), configDir, { recursive: true });
+
+      const ledgersPath = join(configDir, "ledgers.json");
+      const ledgersJson = JSON.parse(await readFile(ledgersPath, "utf-8")) as {
+        families: Array<{ name: string; onboarded: string }>;
+      };
+      const clusterFamily = ledgersJson.families.find(entry => entry.name === "story-clusters");
+      expect(clusterFamily).toBeDefined();
+      clusterFamily!.onboarded = "2025-12-30";
+      await writeFile(ledgersPath, JSON.stringify(ledgersJson, null, 2));
+
+      const editionDay = "2026-02-02";
+      const baseRel = "backend/var/compact-story-base";
+      const baseAbs = join(repoDir, baseRel);
+      const stateDir = join(baseAbs, "state");
+      await mkdir(stateDir, { recursive: true });
+
+      const compactWriter = {
+        run_id: `${editionDay}-1`,
+        attempt: 1,
+        job: "run-tasks" as const,
+        pipeline_name: null,
+        task_name: null,
+        shard: 0,
+        producer: "gardener.compact",
+        git_sha: "a".repeat(40),
+      };
+      const ledgerSettings = {
+        format: "parquet" as const,
+        compression_raw: "snappy" as const,
+        compression_compact: "zstd" as const,
+      };
+      const publishedRowSchema = z.strictObject({
+        version: z.literal("2026-09-12T18:40"),
+        url_key: z.string(),
+        published_on: z.string(),
+        item_id: z.string(),
+      });
+
+      const makeIdentity = (ledger: "story-clusters" | "published", day: string) => {
+        const unitId = createUnitId({
+          ledger,
+          covers: day,
+          runId: `${day}-1`,
+          job: "assemble",
+          pipelineName: null,
+          taskName: null,
+          shard: 0,
+          producer: "stages.assemble",
+        });
+        return RowIdentitySchema.parse({
+          ledger,
+          covers: day,
+          run_id: `${day}-1`,
+          attempt: 1,
+          job: "assemble",
+          pipeline_name: null,
+          task_name: null,
+          shard: 0,
+          unit_id: unitId,
+        });
+      };
+
+      const settings = await loadClusterSettings(SETTINGS_PATH);
+      const recipe = await loadClusterRecipe(ROOT, settings);
+      const encoder = createDeterministicEncoder();
+      const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: encoder.binding.encoder };
+
+      const makeObservation = (day: string, uuid: string, url: string) => {
+        const cutoff = `${day}T18:00:00Z`;
+        const expiresAt = formatInstantMicros(instantMicros(cutoff) + hoursToMicros(recipe.inactivity_hours));
+        return AcceptedStoryClustersObservation.parse({
+          version: "2026-12-07",
+          date: day,
+          observation_revision: 1,
+          digest_revision: 1,
+          digest_sha256: "1".repeat(64),
+          assembly_git_sha: "a".repeat(40),
+          accepted_base: "a".repeat(40),
+          source_delivery: `${day}-1`,
+          recipe_sha256: "2".repeat(64),
+          items_published: 1,
+          items_grouping_eligible: 1,
+          items_folded: 0,
+          groups_with_folds: 0,
+          largest_group_size: 0,
+          active: {
+            version: "2026-12-06",
+            cutoff,
+            clusters: [{
+              cluster_id: uuid,
+              keys: [{ canonical_key: deriveUrlKey(url), first_accepted_at: cutoff }],
+              last_report_at: cutoff,
+              expires_at: expiresAt,
+            }],
+          },
+          lifecycle: [{
+            cluster_id: uuid,
+            state: "active",
+            changed_at: cutoff,
+            last_report_at: cutoff,
+            expires_at: expiresAt,
+            survivor_id: null,
+          }],
+        });
+      };
+
+      const writeCompactEntry = async (
+        relPath: string,
+        covers: string,
+        rows: number,
+      ) => {
+        const bytes = await readFile(join(stateDir, relPath));
+        return {
+          covers,
+          rows,
+          bytes: bytes.byteLength,
+          file_sha256: createHash("sha256").update(bytes).digest("hex"),
+        };
+      };
+
+      const yearlyCluster = await persistLedger({
+        ledger: "story-clusters",
+        registryEntry: {
+          name: "story-clusters",
+          family: "story-clusters",
+          lifecycle_status: "active",
+          grain: "raw-and-compact",
+          prefix: ["story-clusters"],
+        },
+        outputRoot: stateDir,
+        ledgerSettings,
+        rowContract: { schemaVersion: "2026-12-07", schema: AcceptedStoryClustersObservation },
+        period: { tier: "compact", period: "yearly", covers: "2025", builtFrom: 1 },
+        writerContext: compactWriter,
+        rows: [{
+          identity: makeIdentity("story-clusters", "2025-12-30"),
+          row: makeObservation(
+            "2025-12-30",
+            "11111111-1111-5111-8111-111111111111",
+            "https://example.test/cluster-2025",
+          ),
+        }],
+      });
+      expect(yearlyCluster.status).toBe("written");
+      expect(yearlyCluster.files[0]!.path).toBe("compact/story-clusters/yearly/2025/2025.parquet");
+
+      const monthlyCluster = await persistLedger({
+        ledger: "story-clusters",
+        registryEntry: {
+          name: "story-clusters",
+          family: "story-clusters",
+          lifecycle_status: "active",
+          grain: "raw-and-compact",
+          prefix: ["story-clusters"],
+        },
+        outputRoot: stateDir,
+        ledgerSettings,
+        rowContract: { schemaVersion: "2026-12-07", schema: AcceptedStoryClustersObservation },
+        period: { tier: "compact", period: "monthly", covers: "2026-01", builtFrom: 1 },
+        writerContext: compactWriter,
+        rows: [{
+          identity: makeIdentity("story-clusters", "2026-01-15"),
+          row: makeObservation(
+            "2026-01-15",
+            "22222222-2222-5222-8222-222222222222",
+            "https://example.test/cluster-jan",
+          ),
+        }],
+      });
+      expect(monthlyCluster.status).toBe("written");
+      expect(monthlyCluster.files[0]!.path).toBe("compact/story-clusters/monthly/2026/01.parquet");
+
+      const carryUuid = "33333333-3333-5333-8333-333333333333";
+      const carryUrl = "https://example.test/daily-grid-lead";
+      const dailyCluster = await persistLedger({
+        ledger: "story-clusters",
+        registryEntry: {
+          name: "story-clusters",
+          family: "story-clusters",
+          lifecycle_status: "active",
+          grain: "raw-and-compact",
+          prefix: ["story-clusters"],
+        },
+        outputRoot: stateDir,
+        ledgerSettings,
+        rowContract: { schemaVersion: "2026-12-07", schema: AcceptedStoryClustersObservation },
+        period: { tier: "compact", period: "daily", covers: "2026-02-01", builtFrom: 1 },
+        writerContext: compactWriter,
+        rows: [{
+          identity: makeIdentity("story-clusters", "2026-02-01"),
+          row: makeObservation("2026-02-01", carryUuid, carryUrl),
+        }],
+      });
+      expect(dailyCluster.status).toBe("written");
+      expect(dailyCluster.files[0]!.path).toBe("compact/story-clusters/daily/2026/02/01.parquet");
+
+      const clusterIndexDir = join(stateDir, "compact/story-clusters/index");
+      await mkdir(clusterIndexDir, { recursive: true });
+      for (const [period, entry] of [
+        ["yearly", await writeCompactEntry(yearlyCluster.files[0]!.path, "2025", 1)] as const,
+        ["monthly", await writeCompactEntry(monthlyCluster.files[0]!.path, "2026-01", 1)] as const,
+        ["daily", await writeCompactEntry(dailyCluster.files[0]!.path, "2026-02-01", 1)] as const,
+      ]) {
+        const index = CompactIndexSchema.parse({
+          version: COMPACT_INDEX_VERSION,
+          ledger: "story-clusters",
+          period,
+          entries: [entry],
+          coverage: [],
+        });
+        await writeFile(join(clusterIndexDir, `${period}.json`), JSON.stringify(index, null, 2));
+      }
+
+      const yearlyPubUrl = "https://example.test/published-yearly";
+      const monthlyPubUrl = "https://example.test/published-monthly";
+      const dailyPubUrl = "https://example.test/published-daily";
+
+      const yearlyPub = await persistLedger({
+        ledger: "published",
+        registryEntry: {
+          name: "published",
+          family: "published",
+          lifecycle_status: "active",
+          grain: "raw-and-compact",
+          prefix: ["published"],
+        },
+        outputRoot: stateDir,
+        ledgerSettings,
+        rowContract: { schemaVersion: "2026-09-12T18:40", schema: publishedRowSchema },
+        period: { tier: "compact", period: "yearly", covers: "2025", builtFrom: 1 },
+        writerContext: compactWriter,
+        rows: [{
+          identity: makeIdentity("published", "2025-12-30"),
+          row: {
+            version: "2026-09-12T18:40",
+            url_key: deriveUrlKey(yearlyPubUrl),
+            published_on: "2025-12-30",
+            item_id: "world-01",
+          },
+        }],
+      });
+      expect(yearlyPub.status).toBe("written");
+      expect(yearlyPub.files[0]!.path).toBe("compact/published/yearly/2025/2025.parquet");
+
+      const monthlyPub = await persistLedger({
+        ledger: "published",
+        registryEntry: {
+          name: "published",
+          family: "published",
+          lifecycle_status: "active",
+          grain: "raw-and-compact",
+          prefix: ["published"],
+        },
+        outputRoot: stateDir,
+        ledgerSettings,
+        rowContract: { schemaVersion: "2026-09-12T18:40", schema: publishedRowSchema },
+        period: { tier: "compact", period: "monthly", covers: "2026-01", builtFrom: 1 },
+        writerContext: compactWriter,
+        rows: [{
+          identity: makeIdentity("published", "2026-01-15"),
+          row: {
+            version: "2026-09-12T18:40",
+            url_key: deriveUrlKey(monthlyPubUrl),
+            published_on: "2026-01-15",
+            item_id: "world-02",
+          },
+        }],
+      });
+      expect(monthlyPub.status).toBe("written");
+      expect(monthlyPub.files[0]!.path).toBe("compact/published/monthly/2026/01.parquet");
+
+      const dailyPub = await persistLedger({
+        ledger: "published",
+        registryEntry: {
+          name: "published",
+          family: "published",
+          lifecycle_status: "active",
+          grain: "raw-and-compact",
+          prefix: ["published"],
+        },
+        outputRoot: stateDir,
+        ledgerSettings,
+        rowContract: { schemaVersion: "2026-09-12T18:40", schema: publishedRowSchema },
+        period: { tier: "compact", period: "daily", covers: "2026-02-01", builtFrom: 1 },
+        writerContext: compactWriter,
+        rows: [{
+          identity: makeIdentity("published", "2026-02-01"),
+          row: {
+            version: "2026-09-12T18:40",
+            url_key: deriveUrlKey(dailyPubUrl),
+            published_on: "2026-02-01",
+            item_id: "world-03",
+          },
+        }],
+      });
+      expect(dailyPub.status).toBe("written");
+      expect(dailyPub.files[0]!.path).toBe("compact/published/daily/2026/02/01.parquet");
+
+      const pubIndexDir = join(stateDir, "compact/published/index");
+      await mkdir(pubIndexDir, { recursive: true });
+      for (const [period, entry] of [
+        ["yearly", await writeCompactEntry(yearlyPub.files[0]!.path, "2025", 1)] as const,
+        ["monthly", await writeCompactEntry(monthlyPub.files[0]!.path, "2026-01", 1)] as const,
+        ["daily", await writeCompactEntry(dailyPub.files[0]!.path, "2026-02-01", 1)] as const,
+      ]) {
+        const index = CompactIndexSchema.parse({
+          version: COMPACT_INDEX_VERSION,
+          ledger: "published",
+          period,
+          entries: [entry],
+          coverage: [],
+        });
+        await writeFile(join(pubIndexDir, `${period}.json`), JSON.stringify(index, null, 2));
+      }
+
+      const resolved = await resolveStoryBase({
+        stateDir,
+        configDir,
+        revision: "c".repeat(40),
+        day: editionDay,
+        publishedWindowDays: 35,
+        now: `${editionDay}T12:00:00Z`,
+        preparedCutoff: null,
+        publish: true,
+      });
+      expect(resolved.maySettle).toBe(true);
+      expect(resolved.previous?.date).toBe("2026-02-01");
+      expect(resolved.active.clusters.map(cluster => cluster.cluster_id)).toEqual([carryUuid]);
+      expect([...resolved.priorKeys].sort()).toEqual([
+        deriveUrlKey(yearlyPubUrl),
+        deriveUrlKey(monthlyPubUrl),
+        deriveUrlKey(dailyPubUrl),
+      ].sort());
+
+      const earlierDigestDir = join(baseAbs, "frontend/public/digest/2026/02/01");
+      await mkdir(earlierDigestDir, { recursive: true });
+      await writeFile(
+        join(earlierDigestDir, "digest.json"),
+        JSON.stringify({
+          date: "2026-02-01",
+          items: [{
+            item_id: "world-90",
+            vertical: "world",
+            source_url: carryUrl,
+            source_id: "feed-prev",
+            source_name: "Yesterday Chronicle",
+            title: "Parliament approves grid resilience pact",
+            summary: "Lawmakers advanced the nationwide grid resilience pact in late session.",
+            published_at: "2026-02-01T17:30:00Z",
+            time_source: "feed",
+            band: "high",
+            truncated: false,
+            rank_score: 1.5,
+            introduced_by_run: 1,
+            carried_by: 1,
+          }],
+        }),
+      );
+
+      const freshGridUrl = "https://example.test/fresh-grid-feb2";
+      const candidateItems: AssembleStoryItem[] = [
+        makeStoryItem({
+          item_id: "world-10",
+          source_url: freshGridUrl,
+          published_at: `${editionDay}T10:00:00Z`,
+          source_id: "feed-fresh",
+          source_name: "Grid Wire",
+          title: "Parliament approves grid resilience pact",
+          summary: "Lawmakers approved the nationwide grid resilience pact with cross-party backing.",
+        }),
+        makeStoryItem({
+          item_id: "world-11",
+          source_url: yearlyPubUrl,
+          published_at: `${editionDay}T10:05:00Z`,
+          source_id: "feed-y",
+          source_name: "Yearly Archive Wire",
+          title: "Utility commissions coastal battery array",
+          summary: "Engineers energized a coastal battery installation under the regional schedule.",
+        }),
+        makeStoryItem({
+          item_id: "world-12",
+          source_url: monthlyPubUrl,
+          published_at: `${editionDay}T10:10:00Z`,
+          source_id: "feed-m",
+          source_name: "Monthly Archive Wire",
+          title: "Sovereign compute hub adds capacity",
+          summary: "Operators brought sovereign compute racks online in the northern corridor.",
+        }),
+        makeStoryItem({
+          item_id: "world-13",
+          source_url: dailyPubUrl,
+          published_at: `${editionDay}T10:15:00Z`,
+          source_id: "feed-d",
+          source_name: "Daily Archive Wire",
+          title: "Harbor freight corridor reopens",
+          summary: "Port authorities reopened the eastern harbor freight corridor at dawn.",
+        }),
+      ];
+
+      const assembled = await assembleStoryDay({
+        root: repoDir,
+        request: AssembleStoryDayRequest.parse({
+          version: ASSEMBLE_STORY_DAY_VERSION,
+          date: editionDay,
+          now: `${editionDay}T12:00:00Z`,
+          publish: true,
+          accepted_base: "c".repeat(40),
+          source_delivery: `${editionDay}-1`,
+          base_dir: baseRel,
+          published_window_days: 35,
+          items: candidateItems,
+          fresh_item_ids: candidateItems.map(item => item.item_id),
+          top_stories: null,
+        }),
+        settings,
+        recipe,
+        identity,
+        encoder,
+        operation: createRootContext(),
+        deadline: performance.now() + 30_000,
+        signal: new AbortController().signal,
+        cacheDir: join(repoDir, "backend/var/vector-cache"),
+      });
+
+      const settled = assembled.result.candidate_cluster_state;
+      expect(settled).not.toBeNull();
+      expect(settled!.observation_revision).toBe(1);
+      expect(settled!.candidate.admitted_fresh_keys).toEqual([deriveUrlKey(freshGridUrl)]);
+      expect(settled!.candidate.active.clusters.map(cluster => cluster.cluster_id)).toContain(carryUuid);
+
+      // Unindexed compact leaf file at daily/2026/02/01.parquet is refused by stem check:
+      await writeFile(
+        join(clusterIndexDir, "daily.json"),
+        JSON.stringify(CompactIndexSchema.parse({
+          version: COMPACT_INDEX_VERSION,
+          ledger: "story-clusters",
+          period: "daily",
+          entries: [],
+          coverage: [],
+        }), null, 2),
+      );
+      await expect(resolveStoryBase({
+        stateDir,
+        configDir,
+        revision: "c".repeat(40),
+        day: editionDay,
+        publishedWindowDays: 35,
+        now: `${editionDay}T12:00:00Z`,
+        preparedCutoff: null,
+        publish: true,
+      })).rejects.toThrow("story-clusters 2026-02-01: compact file has no index entry");
+    } finally {
       await rm(repoDir, { recursive: true, force: true });
     }
   });
