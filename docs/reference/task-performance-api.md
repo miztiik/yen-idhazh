@@ -1,5 +1,7 @@
 # Task Performance API
 
+**Last Updated**: 2026-12-11
+
 How does a pipeline task record its elapsed time and resource use?
 
 `services/task-performance` owns the command. The existing loopback machine
@@ -103,3 +105,8 @@ The command refuses browser origins and bounds the JSON body.
 
 The receipt is not publication permission. Callers verify the finished file
 and deliver it through their [ordinary publisher](../architecture/publishing/committing.md#evidence-is-not-permission).
+
+## See also
+
+- [Host Probes API](host-probe-api.md) - profile and close the actual task.
+- [Task Performance contract](../architecture/contracts/schemas.md#task-performance) - read and verify stored layouts.
