@@ -7,10 +7,16 @@ import {
   TaskOutcomeSchema, TaskProfileSchema,
 } from "../task-profile/profile-schema";
 import { ITEM_WINDOW_VERSION, ItemHeartbeatSecondsSchema } from "../task-profile/item-window-schema";
+import { LateProcessSchema, OwnedProcessInventorySchema, ProcessRegistrationSchema } from "../task-profile/owned-process-schema";
 
-export const StartTaskProfileSchema = z.strictObject({
+export { OwnedProcessInventorySchema } from "../task-profile/owned-process-schema";
+export type { OwnedProcessInventory } from "../task-profile/owned-process-schema";
+const StartProfileSchema = z.strictObject({
   identity: TaskIdentitySchema, target: OwnedProcessSchema, server: OwnedProcessSchema.optional(),
 });
+export const StartTaskProfileSchema = StartProfileSchema.extend({ inventory: OwnedProcessInventorySchema.optional() });
+export const RegisterTaskProcessSchema = z.strictObject({ handle: z.uuid(), process: LateProcessSchema });
+export const RegisterTaskProcessResponseSchema = z.strictObject({ status: ProcessRegistrationSchema });
 export const StopTaskProfileSchema = z.strictObject({ handle: z.uuid(), outcome: TaskOutcomeSchema });
 const DisabledSchema = z.strictObject({ status: z.literal("disabled"), reason: z.literal("configured_off") });
 export const StartTaskProfileResponseSchema = z.union([
@@ -33,7 +39,7 @@ export const StopTaskProfileResponseSchema = z.union([
     cache_counters: CacheCountersSchema.nullable().default(null),
   }),
 ]);
-export const StartItemWindowSchema = StartTaskProfileSchema.extend({
+export const StartItemWindowSchema = StartProfileSchema.extend({
   waiting_heartbeat_seconds: ItemHeartbeatSecondsSchema,
   memory_profiling_enabled: z.literal(false).optional(),
 });
@@ -50,6 +56,7 @@ export const StopItemWindowResponseSchema = z.union([
   }),
 ]);
 export type StartTaskProfile = z.infer<typeof StartTaskProfileSchema>;
+export type RegisterTaskProcess = z.infer<typeof RegisterTaskProcessSchema>;
 export type StartItemWindow = z.infer<typeof StartItemWindowSchema>;
 export type StopTaskProfile = z.infer<typeof StopTaskProfileSchema>;
 export type StartTaskProfileResponse = z.infer<typeof StartTaskProfileResponseSchema>;

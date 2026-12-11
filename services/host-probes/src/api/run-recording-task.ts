@@ -7,6 +7,8 @@ import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { TaskPerformanceExecutionSchema } from "@idhazh/task-performance/config";
 import type { TaskPerformanceExecution } from "@idhazh/task-performance/config";
 import { loadConfig } from "../config";
+import { captureProcessPin } from "../task-profile/process-stat";
+import type { OwnedProcess } from "../task-profile/profile-schema";
 import { superviseMachineApiTask } from "./supervise-machine-api-task";
 
 type RecordingScope = {
@@ -16,6 +18,7 @@ type RecordingScope = {
 };
 type OwnedRecording = {
   origin: string; stateRoot: string; timeoutMs: number; maxResponseBytes: number; signal: AbortSignal;
+  pins: { machine_api: OwnedProcess | null; command_supervisor: OwnedProcess | null };
 };
 
 function warn(stage: string, error: unknown) {
@@ -49,10 +52,14 @@ export async function withMachineRecording<T>(input: {
         task_profile_memory_enabled: input.scope.memoryEnabled,
         run,
       },
-      request: (origin, signal) => request = input.request({
+      request: (origin, signal, ready) => request = input.request({
         origin, signal, stateRoot,
         timeoutMs: Math.max(server.supervision.readiness_timeout_ms, probes.task_profile.lifecycle_timeout_ms),
         maxResponseBytes: probes.max_request_body_bytes * (probes.task_profile.max_retained_samples + 1),
+        pins: {
+          machine_api: captureProcessPin(ready.pid, probes.max_proc_bytes),
+          command_supervisor: captureProcessPin(process.pid, probes.max_proc_bytes),
+        },
       }),
     });
   } finally {
@@ -76,6 +83,7 @@ export async function runRecordingTask(input: {
   delete env.IDHAZH_MACHINE_API_STATE_ROOT;
   delete env.IDHAZH_MACHINE_API_TIMEOUT_MS;
   delete env.IDHAZH_MACHINE_API_MAX_RESPONSE_BYTES;
+  delete env.IDHAZH_MACHINE_PROCESS_PINS;
   const cancellation = new AbortController();
   let signalChild: ((signal: NodeJS.Signals) => void) | undefined;
   let commandExit: Promise<number> | undefined;
@@ -112,11 +120,12 @@ export async function runRecordingTask(input: {
       if (scope !== undefined && !cancellation.signal.aborted) {
         return await withMachineRecording({
           root, env, scope, signal: cancellation.signal,
-          request: ({ origin, stateRoot, timeoutMs, maxResponseBytes }) => execute({
+          request: ({ origin, stateRoot, timeoutMs, maxResponseBytes, pins }) => execute({
             IDHAZH_MACHINE_API_ORIGIN: origin,
             IDHAZH_MACHINE_API_STATE_ROOT: stateRoot,
             IDHAZH_MACHINE_API_TIMEOUT_MS: String(timeoutMs),
             IDHAZH_MACHINE_API_MAX_RESPONSE_BYTES: String(maxResponseBytes),
+            IDHAZH_MACHINE_PROCESS_PINS: JSON.stringify(pins),
           }),
         });
       }

@@ -1,5 +1,6 @@
 /** How is one actual task wrapped without sampling a disabled or replayed call? */
 import { Worker } from "node:worker_threads";
+import { MAX_TASK_PROCESSES } from "@idhazh/common-contracts";
 import { createChildContext, createRootContext } from "@idhazh/common-contracts/create-operation-context";
 import type { OperationMetadata } from "@idhazh/common-contracts/schemas/operation-metadata";
 import type { ProbeConfig } from "../config";
@@ -8,12 +9,14 @@ import { CollectorInputSchema, CollectorMessageSchema } from "./profile-schema";
 import type { ClosedProfile, ItemWindowProfile, OwnedProcess, TaskEndReason, TaskIdentity, TaskOutcome, TaskProfile } from "./profile-schema";
 import { resolveClockTicks } from "./clock-ticks";
 import { ProcessPinError, verifyProcessPin } from "./process-stat";
+import type { LateProcess, OwnedProcessInventory, ProcessRegistration } from "./owned-process-schema";
 
 export type TaskProfiling = {
   config: ProbeConfig;
   report: (profile: TaskProfile) => void | Promise<void>;
   target?: OwnedProcess;
   server?: OwnedProcess;
+  inventory?: OwnedProcessInventory;
   parent?: OperationMetadata;
   context?: ProbeContext;
 };
@@ -24,6 +27,7 @@ export type TaskProfileSession<Profile = TaskProfile> = {
   target: OwnedProcess | null;
   expires_at: string | null;
   settled: Promise<TaskProfileResult<Profile>>;
+  register: (process: LateProcess) => Promise<ProcessRegistration>;
   close: (outcome: TaskOutcome, reason?: TaskEndReason) => Promise<Profile>;
 };
 type LifecycleControls = { signal?: AbortSignal; expiresAfterMs?: number };
@@ -79,6 +83,7 @@ async function startCollector<Profile extends ClosedProfile>(
     worker_pid: options.target?.pid ?? process.pid, target: options.target ?? null,
     clock_ticks_per_second, expires_after_ms: controls.expiresAfterMs ?? null,
     server: options.server ?? null, context: options.context ?? {},
+    ...(options.inventory === undefined ? {} : { inventory: options.inventory }),
     ...(itemPollMs === undefined ? {} : { item_poll_ms: itemPollMs }),
   });
   const worker = new Worker(new URL("./collector.worker.ts", import.meta.url), { workerData: input });
@@ -91,8 +96,11 @@ async function startCollector<Profile extends ClosedProfile>(
   let resolveFinished: (result: TaskProfileResult<Profile>) => void;
   const finished = new Promise<TaskProfileResult<Profile>>(resolve => { resolveFinished = resolve; });
   let completionDeadline: number | undefined;
+  let registrationId = 0;
+  const registrations = new Map<number, (status: ProcessRegistration) => void>();
   const finish = (result: TaskProfileResult<Profile>) => {
     completionDeadline ??= performance.now() + input.config.lifecycle_timeout_ms;
+    for (const resolve of registrations.values()) resolve("closed");
     resolveFinished(result);
   };
   let received = false;
@@ -106,6 +114,7 @@ async function startCollector<Profile extends ClosedProfile>(
     if (!message.success) { fail(new Error("Task collector returned invalid metadata")); return; }
     if (message.data.type === "ready") ready({ target: message.data.target, expires_at: message.data.expires_at });
     else if (message.data.type === "rejected") fail(new ProcessPinError(message.data.reason));
+    else if (message.data.type === "registered") registrations.get(message.data.id)?.(message.data.status);
     else {
       try { finish({ profile: project(message.data.profile) }); received = true; }
       catch (error) { fail(new Error("Task collector returned the wrong profile mode", { cause: error })); }
@@ -151,6 +160,19 @@ async function startCollector<Profile extends ClosedProfile>(
   let closing: Promise<Profile> | undefined;
   return {
     operation, ...details, settled,
+    async register(process) {
+      if (closing !== undefined || received) return "closed";
+      if (input.inventory?.accept_late !== true || itemPollMs !== undefined) return "conflict";
+      if (registrations.size >= MAX_TASK_PROCESSES) return "overflow";
+      const id = registrationId++;
+      try {
+        return await withinDeadline(new Promise<ProcessRegistration>((resolve, reject) => {
+          registrations.set(id, resolve);
+          try { worker.postMessage({ type: "register", id, process }); }
+          catch (error) { reject(error); }
+        }), performance.now() + input.config.lifecycle_timeout_ms, "Process registration timed out");
+      } finally { registrations.delete(id); }
+    },
     close(outcome, end_reason = "task_settled") {
       closing ??= (async () => {
         completionDeadline ??= performance.now() + input.config.lifecycle_timeout_ms;
@@ -158,7 +180,7 @@ async function startCollector<Profile extends ClosedProfile>(
           Math.max(0, completionDeadline - performance.now()));
         try {
           if (!received) {
-            try { worker.postMessage({ outcome, end_reason }); }
+            try { worker.postMessage({ type: "close", outcome, end_reason }); }
             catch (error) { fail(new Error("Task profile close command failed", { cause: error })); }
           }
           const result = await settled;

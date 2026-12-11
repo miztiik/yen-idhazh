@@ -5,6 +5,8 @@ import { parseMemoryInfo, parseVmstat } from "../probe/memory-probe";
 import { readProcFile } from "../probe/proc-reader";
 import type { Observation } from "../probe/proc-reader";
 import { calculateCounterDifference } from "./counter-difference";
+import { OwnedProcessCollectors } from "./collect-owned-processes";
+import type { LateProcess, ProcessRegistration } from "./owned-process-schema";
 import { ProcessCollector } from "./process-collector";
 import { ProcessPinError, readProcessIdentity } from "./process-stat";
 import { TaskProfileSchema } from "./profile-schema";
@@ -17,6 +19,7 @@ export class TaskCollector {
   private readonly scratch: Buffer;
   private readonly worker: ProcessCollector;
   private readonly server: ProcessCollector;
+  private readonly inventory: OwnedProcessCollectors | undefined;
   private readonly opening: Point;
   private readonly history: Point[] = [];
   private readonly samples: TaskSample[] = [];
@@ -39,6 +42,8 @@ export class TaskCollector {
     this.worker = new ProcessCollector(input, worker, input.worker_pid, this.scratch);
     this.server = new ProcessCollector(input, input.server === null
       ? { value: null, reason: "not_configured" } : { value: input.server, reason: null }, input.server?.pid ?? null, this.scratch);
+    this.inventory = input.inventory === undefined ? undefined
+      : new OwnedProcessCollectors(input, input.inventory, this.scratch, [this.worker, this.server]);
     this.opening = this.capture("opening");
     if (input.target !== null && this.worker.identityReason !== null) throw new ProcessPinError(this.worker.identityReason);
   }
@@ -88,6 +93,7 @@ export class TaskCollector {
       processes: { worker: this.worker.capture(), server: this.server.capture() },
       unavailable,
     };
+    this.inventory?.capture();
     const point = { at, cpu, sample };
     this.history.push(point);
     if (this.history.length > config.max_retained_samples) this.history.shift();
@@ -115,6 +121,10 @@ export class TaskCollector {
 
   poll(): void {
     if (this.closed === undefined) this.capture("poll");
+  }
+
+  register(process: LateProcess): ProcessRegistration {
+    return this.closed !== undefined ? "closed" : this.inventory?.register(process) ?? "conflict";
   }
 
   close(outcome: TaskOutcome, end_reason: TaskEndReason = "task_settled"): TaskProfile {
@@ -151,6 +161,7 @@ export class TaskCollector {
       machine_total_at_available_min_kb: lowest?.total.value ?? null,
       machine_major_faults_delta: faults.value,
       processes: { worker: this.worker.summarize(), server: this.server.summarize() },
+      ...this.inventory?.summarize(),
       unavailable, samples: this.samples,
     });
     return this.closed;

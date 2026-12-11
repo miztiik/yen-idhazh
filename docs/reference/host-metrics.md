@@ -412,6 +412,26 @@ an explicitly pinned external target. In those results, `processes.worker`
 names the supplied target, not the probe service. The ordinary TypeScript
 wrapper still defaults to the actual calling PID.
 
+For ready work, the launcher supplies one reading per distinct process, not
+one per API route. Digest records the article worker, native model server,
+machine listener, command supervisor, the optional private shard-memory
+probe, text-analysis listener, its resource tracker, and each spawned pool
+worker. The former text-analysis launch
+wrapper is not a second process: the launcher runs the selected interpreter
+directly. The label command has its own pre-ready observation. Its pinned
+child is sampled before input and again before its parent reaps it; a
+retained exit record can supply CPU but not RAM. A lazy pool worker registers
+before its first request, so its CPU comparison starts at that observed
+point, not at an invented zero. A missed endpoint leaves CPU null without
+discarding a valid RSS sample.
+
+Both Council judges record the scoring listener, native model server, shard
+launcher, command supervisor and machine listener. Similarity's clustering
+helper belongs to the earlier draw task, not the ready judge interval.
+The machine listener hosts probing, fingerprinting and task recording in
+one PID. Named process RSS can share pages with other processes and is never
+added to estimate a task's memory charge.
+
 Profiles are locally validated transient metadata, separate from hardware
 rows and request journals. Their business identity retains pipeline, task and
 run only. The profile's top-level operation context identifies its execution,
@@ -495,6 +515,8 @@ roll-call without executable paths or arguments. Job logs report aggregates
 only. The same shard artifact and two-day retention apply; raw
 model counters remain a separate measurement in the artifact. None of these
 sample or roll-call rows enters a ledger or an HTTP response.
+The per-process Task Performance readings replace neither the private
+group charge and peak nor the raw model serving scrape.
 
 `config/host-probes.json` controls `shard_memory`: the 15-second interval
 cannot observe shorter RSS spikes; the 8,192-entry scan limit makes a

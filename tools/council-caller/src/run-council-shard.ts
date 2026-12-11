@@ -10,6 +10,8 @@ import {
   readCouncilBytesWithProof,
 } from "@idhazh/serve-pipeline-apis/council-files";
 import { readDeliveredCouncilReadyReceipt } from "./council-integrity-admission";
+import type { OwnedProcess } from "@idhazh/host-probes/profile";
+import { councilJudgeInventory, councilProcessPins } from "./council-process-inventory";
 import { CouncilIntegrityMismatch, councilIntegrityDiagnostic, writeCouncilIntegrityRefusal } from "./council-integrity-refusal";
 import { loadCouncilCell } from "./load-council-cell";
 import { requireCouncilPlannerDownload } from "./locate-council-downloads";
@@ -34,6 +36,7 @@ export async function runCouncilShard(input: {
   root: string; env: NodeJS.ProcessEnv; signal: AbortSignal; request?: typeof requestGuardrailsWorker;
   cancellation?: AbortSignal;
   assertModelOwnership?: () => void;
+  modelPin?: OwnedProcess;
 }): Promise<number> {
   const { root, env, signal, assertModelOwnership } = input;
   const cancellation = input.cancellation ?? signal;
@@ -72,10 +75,12 @@ export async function runCouncilShard(input: {
   function useReadyWorker<Reply extends PreparedCosts>(
     startup: PreparedCellStartup, worker: ReadyCouncilWorker<Reply>, checkPrepared: () => Promise<unknown>,
     exportReply: (reply: Reply, workSignal: AbortSignal) => Promise<ShardExport>,
+    pins: Awaited<ReturnType<typeof councilProcessPins>>, role: "similarity-api" | "guardrails-api",
   ) {
     const workSignal = worker.signal;
     return measureCouncilJudge({
       root, env, startup, pid: worker.pid, signal: workSignal,
+      ...(pins === undefined ? {} : { owned: councilJudgeInventory(pins, role, worker.pid, input.modelPin) }),
       execute: async progress => {
         try {
           workSignal.throwIfAborted();
@@ -125,6 +130,7 @@ export async function runCouncilShard(input: {
     const checkReceipt = () => readCouncilBytesWithProof(root,
       `${COUNCIL_DIRECTORY}/${slots.invocation}/${slots.receipt}`, original.preparedBytes)
       .catch(error => { throw mismatch(error, "ready-receipt-bytes"); });
+    const pins = await councilProcessPins(root, env);
     if (admitted.worker === "similarity-api") {
       const checkPrepared = async () => {
         await checkReceipt();
@@ -142,7 +148,7 @@ export async function runCouncilShard(input: {
           const verified = await verifySimilarityOutput(root, startup, result, checked)
             .catch(error => { throw mismatch(error, "worker-output-bytes"); });
           return exportVerifiedShard({ root, startup, result, verified, timing, signal: workSignal, assertModelOwnership });
-        }),
+        }, pins, "similarity-api"),
       });
       await appendShardEvents({ root, cell, code, outcome, signal });
       return code;
@@ -163,7 +169,7 @@ export async function runCouncilShard(input: {
         return exportPreparedShard({
           root, startup, result, timing, checked, signal: workSignal, assertModelOwnership,
         }).catch(error => { throw mismatch(error, "worker-output-bytes"); });
-      }),
+      }, pins, "guardrails-api"),
     });
     await appendShardEvents({ root, cell, code, outcome, signal });
     return code;

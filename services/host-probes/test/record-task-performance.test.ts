@@ -17,7 +17,7 @@ import { FingerprintResponseSchema } from "@idhazh/host-fingerprints/response";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
-import { RecordTaskPerformanceResponseSchema, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
+import { RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceResponseSchema, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
 import { fixture as fingerprintFixture } from "../../host-fingerprints/test/fixture";
 import { createMachineApp } from "../src/api/create-machine-app";
 import type { ProbeEvent } from "../src/api/create-probe-event";
@@ -32,7 +32,7 @@ import { parseProcessStat, readProcessIdentity } from "../src/task-profile/proce
 import { summarizeClosedTaskProfile } from "../src/task-profile/summarize-closed-profile";
 
 const DAY = "2026-12-31";
-const PATH = "/api/2026-12-10/record-task-performance";
+const PATH = RECORD_TASK_PERFORMANCE_PATH;
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const execution = {
   run_id: `${DAY}-8`, attempt: 2, pipeline_name: "digest", shard: 1, git_sha: "a".repeat(40),
@@ -72,15 +72,18 @@ async function written(response: Response) {
 }
 
 async function writeHistoricalTask(
-  outputRoot: string, layout: Exclude<StoredTaskPerformanceRow["version"], typeof TASK_PERFORMANCE_VERSION> | "paired-ram",
+  outputRoot: string, layout: Exclude<StoredTaskPerformanceRow["version"], typeof TASK_PERFORMANCE_VERSION>
+    | "paired-ram" | "ready-work" | "pre-sync-inventory",
 ) {
-  const rowContract = layout === "paired-ram" ? MachineRamTaskPerformanceRowContract
-    : TaskPerformanceRawContracts.find(contract => contract.schemaVersion === layout);
-  if (rowContract === undefined) throw new Error("Expected an original-format schema");
-  const version = rowContract.schemaVersion;
+  const ready = layout === "ready-work" || layout === "pre-sync-inventory";
+  const version = layout === "paired-ram" || ready ? TASK_PERFORMANCE_VERSION : layout;
   const task_name = `recorded-${layout}`;
   const serving = { task_kind: "model-serving", outcome: "success", subject_id: "summary" };
-  const measurement = layout === COUNCIL_TASK_PERFORMANCE_VERSION || layout === "paired-ram" ? {
+  const measurement = ready ? {
+    task_kind: "workflow-task", outcome: "success", elapsed_ms: 10, ...workWindow, completed_count: 7,
+    machine_memory_available_min_kib: 4096, machine_memory_total_kib: 8192,
+    ...(layout === "pre-sync-inventory" ? inventory : {}),
+  } : layout === COUNCIL_TASK_PERFORMANCE_VERSION || layout === "paired-ram" ? {
     task_kind: "judge", outcome: "success", subject_id: "summary", elapsed_ms: 10,
     drawn_pairs_per_minute: 3, cgroup_nr_throttled: 0, cgroup_throttled_usec: 0,
     machine_memory_available_min_kib: 4096,
@@ -93,11 +96,15 @@ async function writeHistoricalTask(
   const original = version === LEGACY_TASK_PERFORMANCE_VERSION || version === GENERATION_TASK_PERFORMANCE_VERSION ? {
     ...serving, server_prompt_tokens: 120, server_prompt_seconds: 0.5,
     ...(version === GENERATION_TASK_PERFORMANCE_VERSION ? { server_generation_tokens: 43, server_generation_seconds: 1.25 } : {}),
-  } : measurement;
-  const row = rowContract.schema.parse({
+  } : layout === "pre-sync-inventory" ? { ...measurement, server_prompt_tokens: null } : measurement;
+  const data = {
     version, date: DAY, task_name, ...original,
     run_id: execution.run_id, pipeline_name: execution.pipeline_name, shard: execution.shard,
-  });
+  };
+  const rowContract = layout === "paired-ram" ? MachineRamTaskPerformanceRowContract
+    : TaskPerformanceRawContracts.find(contract => contract.schema.safeParse(data).success);
+  if (rowContract === undefined) throw new Error("Expected an original-format schema");
+  const row = rowContract.schema.parse(data);
   const ledger = "task-performance" as const;
   const writer = { ...execution, task_name };
   const writerContext = { ...writer, job: null, producer: "host-probes" };
@@ -127,7 +134,14 @@ const workWindow = {
   work_window: "ready-work", completed_count: 0,
   started_at: `${DAY}T00:00:00Z`, finished_at: `${DAY}T00:00:00.010Z`,
 };
-test.each([COUNCIL_TASK_PERFORMANCE_VERSION, NATIVE_SERVING_TASK_PERFORMANCE_VERSION, "paired-ram"] as const)(
+const inventory = {
+  process_inventory_coverage: "complete",
+  process_measurements: [{ role: "digest-worker", slot: 0, cpu_time_ms: 10, rss_peak_sampled_kib: null }],
+};
+test.each([
+  COUNCIL_TASK_PERFORMANCE_VERSION, NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
+  "paired-ram", "ready-work", "pre-sync-inventory",
+] as const)(
   "a %s file keeps its original receipt and can coexist with a work-window file", async layout => {
     const outputRoot = await mkdtemp(join(tmpdir(), "idhazh-recorded-task-"));
     const config = await loadConfig();
@@ -136,16 +150,19 @@ test.each([COUNCIL_TASK_PERFORMANCE_VERSION, NATIVE_SERVING_TASK_PERFORMANCE_VER
     try {
       const { request, row, file } = await writeHistoricalTask(outputRoot, layout);
       const current = await written(await recorder.fetch(command({
-        ...work, measurement: { ...work.measurement, ...workWindow },
+        ...work, measurement: { ...work.measurement, ...workWindow, ...inventory },
       })));
-      expect(current.row).toMatchObject({ version: TASK_PERFORMANCE_VERSION, ...workWindow });
+      expect(current.row).toMatchObject({ version: TASK_PERFORMANCE_VERSION, ...workWindow, ...inventory });
       const retry = await written(await recorder.fetch(command({ ...request, measurement: {
-        ...request.measurement, work_window: null, completed_count: null,
+        work_window: null, completed_count: null, process_measurements: null, process_inventory_coverage: null,
+        ...request.measurement,
       } })));
       expect(retry).toEqual({ status: "written", row: ReadTaskPerformanceRowSchema.parse(row), files: [file] });
+      const ready = layout === "ready-work" || layout === "pre-sync-inventory";
       expect(retry.row).toMatchObject({
-        version: row.version, machine_memory_total_kib: layout === "paired-ram" ? 8192 : null,
-        work_window: null, completed_count: null,
+        version: row.version, machine_memory_total_kib: layout === "paired-ram" || ready ? 8192 : null,
+        work_window: ready ? "ready-work" : null, completed_count: ready ? 7 : null,
+        process_measurements: layout === "pre-sync-inventory" ? inventory.process_measurements : null,
       });
       const savedReply = RecordTaskPerformanceResponseSchema.parse({ status: "written", row, files: [file] });
       expect(savedReply).toEqual(retry);
@@ -160,6 +177,11 @@ test.each([COUNCIL_TASK_PERFORMANCE_VERSION, NATIVE_SERVING_TASK_PERFORMANCE_VER
           ...request.measurement, ...workWindow,
         } }))).status).toBe(409);
       }
+      if (layout === "ready-work") {
+        expect((await recorder.fetch(command({ ...request, measurement: {
+          ...request.measurement, ...inventory,
+        } }))).status).toBe(409);
+      }
     } finally {
       await recorder.close();
       await rm(outputRoot, { recursive: true, force: true });
@@ -167,29 +189,31 @@ test.each([COUNCIL_TASK_PERFORMANCE_VERSION, NATIVE_SERVING_TASK_PERFORMANCE_VER
   }, 30000,
 );
 
-test("a same-stamp file with only one work-window column is not an older layout", async () => {
-  const outputRoot = await mkdtemp(join(tmpdir(), "idhazh-partial-task-layout-"));
-  const config = await loadConfig();
-  const recorder = mountTaskPerformance(config.max_request_body_bytes, options(outputRoot), () => {});
-  const { completed_count: _missing, ...columns } = CurrentTaskPerformanceRowSchema.shape;
-  const { attempt: _attempt, git_sha: _revision, ...identity } = work.writer;
-  const schema = z.strictObject(columns);
-  const ledger = "task-performance";
-  try {
-    const raw = await persistLedger({
-      ledger, rowContract: { schema, schemaVersion: TASK_PERFORMANCE_VERSION }, outputRoot,
-      registryEntry: { name: ledger, family: ledger, grain: "raw-and-compact", prefix: [ledger], lifecycle_status: "active" },
-      ledgerSettings: settings.ledger, period: { tier: "raw", covers: DAY },
-      writerContext: { ...work.writer, job: null, producer: "host-probes" },
-      rows: [schema.parse({ ...identity, ...work.measurement, version: TASK_PERFORMANCE_VERSION, date: DAY })],
-    });
-    expect(raw.status).toBe("written");
-    expect((await recorder.fetch(command(work))).status).toBe(500);
-  } finally {
-    await recorder.close();
-    await rm(outputRoot, { recursive: true, force: true });
-  }
-}, 30000);
+test.each(["completed_count", "process_inventory_coverage"] as const)(
+  "a same-stamp file missing only %s is not an older layout", async missing => {
+    const outputRoot = await mkdtemp(join(tmpdir(), "idhazh-partial-task-layout-"));
+    const config = await loadConfig();
+    const recorder = mountTaskPerformance(config.max_request_body_bytes, options(outputRoot), () => {});
+    const { [missing]: _missing, ...columns } = CurrentTaskPerformanceRowSchema.shape;
+    const { attempt: _attempt, git_sha: _revision, ...identity } = work.writer;
+    const schema = z.strictObject(columns);
+    const ledger = "task-performance";
+    try {
+      const raw = await persistLedger({
+        ledger, rowContract: { schema, schemaVersion: TASK_PERFORMANCE_VERSION }, outputRoot,
+        registryEntry: { name: ledger, family: ledger, grain: "raw-and-compact", prefix: [ledger], lifecycle_status: "active" },
+        ledgerSettings: settings.ledger, period: { tier: "raw", covers: DAY },
+        writerContext: { ...work.writer, job: null, producer: "host-probes" },
+        rows: [schema.parse({ ...identity, ...work.measurement, version: TASK_PERFORMANCE_VERSION, date: DAY })],
+      });
+      expect(raw.status).toBe("written");
+      expect((await recorder.fetch(command(work))).status).toBe(500);
+    } finally {
+      await recorder.close();
+      await rm(outputRoot, { recursive: true, force: true });
+    }
+  }, 30000,
+);
 
 test("Task Performance refuses foreign commands and fails closed on damaged evidence", async () => {
   const outputRoot = await mkdtemp(join(tmpdir(), "idhazh-task-recording-"));

@@ -18,8 +18,8 @@ const { rows, registryEntry, ledgerSettings, attempt, ramOnlyTasks } = await Bun
 const paths = [];
 for (const input of rows) {
   const parsed = StoredTaskPerformanceRowSchema.parse(input);
-  const rowContract = ramOnlyTasks.includes(parsed.task_name) ? MachineRamTaskPerformanceRowContract
-    : TaskPerformanceRawContracts.find(contract => contract.schemaVersion === parsed.version);
+  const rowContract = ramOnlyTasks?.includes(parsed.task_name) ? MachineRamTaskPerformanceRowContract
+    : TaskPerformanceRawContracts.find(contract => contract.schema.safeParse(input).success);
   if (rowContract === undefined) throw new Error("expected a versioned raw task schema");
   const row = rowContract.schema.parse(input);
   const result = await persistLedger<StoredTaskPerformanceRow>({

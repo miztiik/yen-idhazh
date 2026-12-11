@@ -5,7 +5,9 @@ import type { OperationMetadata } from "@idhazh/common-contracts";
 import { CommandBodyError, readCommandBody } from "./command-body";
 import type { ProbeRequestDiagnostics } from "./command-body";
 import { createProbeCompletionEvent } from "./create-probe-event";
-import { StartItemWindowSchema, StartTaskProfileSchema, StopTaskProfileSchema } from "./task-command-schema";
+import {
+  RegisterTaskProcessResponseSchema, RegisterTaskProcessSchema, StartItemWindowSchema, StartTaskProfileSchema, StopTaskProfileSchema,
+} from "./task-command-schema";
 import { TaskProfileCommandError } from "./task-profile-manager";
 import type { ProfileMode, TaskProfileManager } from "./task-profile-manager";
 
@@ -33,6 +35,18 @@ export async function postTaskProfile(
   diagnostics.writeEvent(createProbeCompletionEvent({
     context, operation: `${command}-${mode}-profile`,
     outcome: result.status === "disabled" ? "disabled" : "handled",
+  }));
+  return Response.json(result, { headers: { "Cache-Control": "no-store" } });
+}
+
+export async function registerTaskProcess(
+  request: Request, manager: TaskProfileManager, maxBytes: number,
+  diagnostics: ProbeRequestDiagnostics, bodyTimeoutMs?: number,
+): Promise<Response> {
+  const command = RegisterTaskProcessSchema.parse(await readCommandBody(request, maxBytes, diagnostics, bodyTimeoutMs));
+  const result = RegisterTaskProcessResponseSchema.parse(await manager.register(command));
+  diagnostics.writeEvent(createProbeCompletionEvent({
+    context: diagnostics.context, operation: "register-task-process", outcome: "handled",
   }));
   return Response.json(result, { headers: { "Cache-Control": "no-store" } });
 }

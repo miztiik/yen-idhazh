@@ -139,6 +139,11 @@ test("Similarity files a ready-work interval when chat fails after readiness", a
     expect(measured.row).toMatchObject({
       outcome: "error", work_window: "ready-work", completed_count: null,
       started_at: expect.any(String), finished_at: expect.any(String), elapsed_ms: expect.any(Number),
+      worker_cpu_time_ms: null, worker_rss_peak_kib: null,
+      process_measurements: expect.arrayContaining([
+        expect.objectContaining({ role: "similarity-api", slot: 0 }),
+        expect.objectContaining({ role: "machine-api", slot: 0 }),
+      ]),
     });
     expect(await Bun.file(join(root, slots.bundle, slots.invocation, slots.manifest)).exists()).toBe(false);
     const evidence = await Bun.file(join(root, slots.bundle, "similarity-judge", "hono-server-similarity-judge.json")).json();

@@ -16,7 +16,8 @@ const diagnosticContract = {
 const NativeEnvelopeSchema = CloudEventSchema.safeExtend({ source: z.literal(HOST_PROBE_EVENT_SOURCE) });
 const CompletionDataSchema = z.discriminatedUnion("operation", [
   z.strictObject({
-    operation: z.enum(["sample", "start-task-profile", "stop-task-profile", "start-item-profile", "stop-item-profile", "cache-latency"]),
+    operation: z.enum(["sample", "start-task-profile", "stop-task-profile", "start-item-profile", "stop-item-profile",
+      "register-task-process", "cache-latency"]),
     outcome: z.enum(["handled", "disabled"]),
   }),
   z.strictObject({

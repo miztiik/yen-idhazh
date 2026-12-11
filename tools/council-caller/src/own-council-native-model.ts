@@ -152,6 +152,7 @@ export async function withOwnedCouncilNativeModel(input: {
   preambleMs: number; signal: AbortSignal;
   work: (model: {
     signal: AbortSignal; startedAt: string; assertOwned: () => void; scrape: () => Promise<string | null>;
+    pin: { pid: number; start_ticks: string };
   }) => Promise<number>;
 }) {
   const { command, origin, weights, alias, signal } = input;
@@ -207,7 +208,10 @@ export async function withOwnedCouncilNativeModel(input: {
     }
     if (!ready) throw new Error("Native model did not prove readiness within the Council preamble");
     emit("ready");
-    result = await input.work({ signal: workSignal, startedAt, assertOwned, scrape: () => read("/metrics", METRICS_MS) });
+    result = await input.work({
+      signal: workSignal, startedAt, assertOwned, scrape: () => read("/metrics", METRICS_MS),
+      pin: { pid: owned.pid, start_ticks: ticks },
+    });
     if (result === 0) workSignal.throwIfAborted();
     return result;
   } catch (error) {

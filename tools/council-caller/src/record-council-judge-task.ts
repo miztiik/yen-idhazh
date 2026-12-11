@@ -5,7 +5,7 @@ import { COUNCIL_DIRECTORY, councilShardSlots } from "@idhazh/serve-pipeline-api
 import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
 import { PLANNER_BUNDLE } from "./council-preparation-files";
 import { measureProfiledCouncilTask, openCouncilTaskRecorder } from "./record-council-task";
-import type { CouncilTaskProgress, CouncilTaskReading } from "./record-council-task";
+import type { CouncilOwnedProcesses, CouncilTaskProgress, CouncilTaskReading } from "./record-council-task";
 import { COUNCIL_MACHINE_PIPELINE } from "./retain-council-machine-evidence";
 
 function warn(step: string): void {
@@ -20,6 +20,7 @@ export async function measureCouncilJudge<Result>(input: {
   root: string; env: NodeJS.ProcessEnv; startup: PreparedCellStartup; pid: number; signal: AbortSignal;
   execute: (progress: CouncilTaskProgress) => Promise<Result>;
   send?: (request: Request) => Promise<Response> | Response;
+  owned?: CouncilOwnedProcesses;
 }): Promise<Result> {
   const { identity, trial } = input.startup;
   return measureProfiledCouncilTask({

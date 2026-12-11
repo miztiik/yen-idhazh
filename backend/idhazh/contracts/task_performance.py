@@ -7,7 +7,15 @@ from typing import Annotated, ClassVar, Final, Literal, Self
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
-from idhazh.contracts.base import ChangelogEntry, Contract, DateStamp, PipelineName, RunId, TaskName
+from idhazh.contracts.base import (
+    ChangelogEntry,
+    Contract,
+    DateStamp,
+    Model,
+    PipelineName,
+    RunId,
+    TaskName,
+)
 from idhazh.contracts.file_envelope import UnitId
 from idhazh.contracts.recorded_instant import RecordedInstant
 
@@ -25,6 +33,8 @@ COUNCIL_TASK_PERFORMANCE_VERSION: Final = "2026-11-30"
 NATIVE_SERVING_TASK_PERFORMANCE_VERSION: Final = "2026-12-10"
 MACHINE_RAM_TASK_PERFORMANCE_VERSION: Final = "2026-12-11"
 TASK_PERFORMANCE_VERSION: Final = "2026-12-11"
+MAX_TASK_PROCESSES: Final = 16  # Maximum process instances in one task's wire inventory.
+TASK_PROCESS_COLUMNS: Final = ("process_measurements", "process_inventory_coverage")
 
 PROMPT_TOKENS: Final = "llamacpp:prompt_tokens_total"
 PROMPT_SECONDS: Final = "llamacpp:prompt_seconds_total"
@@ -41,6 +51,15 @@ LEGACY_SERVING_COLUMNS: Final = {
 }
 
 
+class TaskProcessReading(Model):
+    """One functional role and instance; never a process ID or lifetime peak."""
+
+    role: Annotated[str, Field(max_length=48, pattern=r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
+    slot: Annotated[_Count, Field(lt=MAX_TASK_PROCESSES)]
+    cpu_time_ms: _Reading | None = None
+    rss_peak_sampled_kib: _Count | None = None
+
+
 class TaskPerformanceRow(Contract):
     """Terminal task measurements; unobserved cells remain null."""
 
@@ -50,8 +69,8 @@ class TaskPerformanceRow(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-11",
-            change="Record paired machine RAM and ready-work intervals with finalized counts.",
-            why="Pair RAM from one sample and exclude startup and teardown from actual work.",
+            change="Record paired RAM, finalized ready work and named process readings.",
+            why="Separate host capacity and individual process measurements from elapsed work.",
         ),
         ChangelogEntry(
             version="2026-12-10",
@@ -136,14 +155,27 @@ class TaskPerformanceRow(Contract):
     completed_count: _Count | None = Field(
         default=None, description="Locally finalized items or verified exported verdicts.",
     )
+    process_measurements: Annotated[
+        tuple[TaskProcessReading, ...], Field(min_length=1, max_length=MAX_TASK_PROCESSES)
+    ] | None = None
+    process_inventory_coverage: Literal["complete", "partial"] | None = Field(
+        default=None, description="Whether the launcher-supplied process inventory was retained.",
+    )
 
     @model_validator(mode="before")
     @classmethod
     def _read_previous_serving_columns(cls, payload: object) -> object:
-        if not isinstance(payload, dict) or payload.get("version") not in (
+        if not isinstance(payload, dict):
+            return payload
+        stamp = payload.get("version")
+        earlier_version = stamp in (
             LEGACY_TASK_PERFORMANCE_VERSION, GENERATION_TASK_PERFORMANCE_VERSION,
             COUNCIL_TASK_PERFORMANCE_VERSION,
-        ):
+        )
+        earlier_same_day = (
+            stamp == TASK_PERFORMANCE_VERSION and LEGACY_SERVING_COLUMNS.keys() <= payload.keys()
+        )
+        if not (earlier_version or earlier_same_day):
             return payload
         if not LEGACY_SERVING_COLUMNS.keys() & payload.keys():
             return payload
@@ -183,6 +215,18 @@ class TaskPerformanceRow(Contract):
                 raise ValueError("ready-work requires a non-serving task and both UTC endpoints")
         elif self.completed_count is not None:
             raise ValueError("completed_count requires a ready-work interval")
+        if (self.process_measurements is None) != (self.process_inventory_coverage is None):
+            raise ValueError("process readings and inventory coverage must be reported together")
+        if self.process_measurements is not None:
+            if (
+                self.work_window is None
+                or self.worker_cpu_time_ms is not None
+                or self.worker_rss_peak_kib is not None
+            ):
+                raise ValueError("named readings require ready-work without flat worker readings")
+            slots = {(row.role, row.slot) for row in self.process_measurements}
+            if len(slots) != len(self.process_measurements):
+                raise ValueError("process slots must be distinct")
         if self.machine_memory_total_kib is not None:
             if self.version < MACHINE_RAM_TASK_PERFORMANCE_VERSION:
                 raise ValueError("legacy task rows cannot report sampled machine RAM total")

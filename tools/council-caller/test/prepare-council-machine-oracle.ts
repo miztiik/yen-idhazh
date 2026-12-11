@@ -51,12 +51,13 @@ export async function withMachineOracle<Result>(input: {
     root, env, scope: {
       execution: { ...scope, accounting_days: [date], runner_job: "judge" }, memoryEnabled: true,
     },
-    request: ({ origin, stateRoot, timeoutMs, maxResponseBytes }) => input.work({
+    request: ({ origin, stateRoot, timeoutMs, maxResponseBytes, pins }) => input.work({
       ...env,
       IDHAZH_MACHINE_API_ORIGIN: origin,
       IDHAZH_MACHINE_API_STATE_ROOT: stateRoot,
       IDHAZH_MACHINE_API_TIMEOUT_MS: String(timeoutMs),
       IDHAZH_MACHINE_API_MAX_RESPONSE_BYTES: String(maxResponseBytes),
+      IDHAZH_MACHINE_PROCESS_PINS: JSON.stringify(pins),
     }),
   });
   const task = await readCouncilTask({

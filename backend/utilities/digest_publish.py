@@ -33,6 +33,7 @@ from idhazh.similarity.assemble_story_clusters import (
     read_story_base,
 )
 from idhazh.telemetry import machine_api, machine_evidence, task_probe
+from idhazh.telemetry.digest_processes import DigestWorkProcesses
 from idhazh.telemetry.publish.story_clusters import accepted_days
 from utilities import digest_performance, machine_task, model_runtime, publication_evidence
 from utilities.publication_conflict import capture_publication_delta, replay_publication_delta
@@ -172,14 +173,21 @@ def run(args: list[str], *, story_service: StoryClustering | None = None) -> int
                     native_host = opening.row
                 elif observability.host_fingerprint:
                     machine_api.warn("Digest work hardware unavailable: no verified opening")
+            recording = task_probe.Recording.for_job(repo, opening)
+            expected = digest_performance.task_file(identity, verb, date)
+            owned = (
+                DigestWorkProcesses(recording.client, repo)
+                if verb == "work" and recording is not None else None
+            )
             measurement = task_probe.profile(
-                task_probe.Recording.for_job(repo, opening),
-                digest_performance.task_file(identity, verb, date),
+                recording, expected,
                 digest_performance.bundle(repo, identity),
-                ready_work=verb == "work",
+                ready_work=verb == "work", owned=owned,
             )
             if verb == "work":
-                work_window = task_probe.ReadyWorkWindow(measurement)
+                work_window = task_probe.ReadyWorkWindow(
+                    measurement, owned=owned, expected=expected,
+                )
             else:
                 profile = measurement
         with (

@@ -71,6 +71,19 @@ The target owns the task profile. Its CPU and RAM appear under
 `processes.worker`; the optional server appears under `processes.server`.
 The probe's own PID is not substituted for the requested target.
 
+For an owned shard, `inventory.processes` adds up to 16 launcher-supplied
+`{role, slot, pin}` entries. A slot identifies one instance within its role.
+Pins and role/slot pairs must be distinct; a null pin reserves an unavailable
+reading. A named target shares its existing sampler. `inventory.incomplete`
+marks an inventory already truncated or missing at the caller.
+
+An inventory with `accept_late: true` admits
+`POST /api/2026-12-11/register-task-process` with the active `handle` and a
+`process` entry for a `text-analysis-worker`. Registration returns `registered`
+only after its opening sample, or `closed`, `conflict`, or `overflow`. An
+identical retry keeps the original sample. Overflow keeps earlier observations
+and marks inventory coverage partial. Item windows do not accept this command.
+
 The identity requires only nonempty pipeline, task and run strings.
 It is business metadata, not a durable replay key.
 Each successful start creates a new, unguessable UUID `handle`.
@@ -137,7 +150,7 @@ A restart loses its handles. CPU/RAM metadata may be returned by this API,
 reported through the existing TypeScript callback or written to structured
 stderr; recording the evidence is a separate command. A ready-work caller
 does not combine an automatic or mismatched close with its own timer. It
-files [timing without resource readings](task-performance-api.md#time-a-task)
+files [timing without that profile's resource readings](task-performance-api.md#time-a-task)
 instead when the recording listener is still available.
 
 ## Item windows

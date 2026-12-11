@@ -48,8 +48,10 @@ an unverified count stays null. An observed deadline or cancellation files
 unobserved process kill does not invent a row.
 
 The caller uses either the verified profile's endpoints, elapsed time and
-resources together or the business window's monotonic timing with CPU and RAM
-unknown. A disabled probe, lost worker, or failed profile does not prevent
+resources together or the business window's monotonic timing with that
+profile's CPU and RAM unknown. Digest's label command has its own pre-ready
+observation from launch to reply; it never shifts the work window. A disabled
+probe, lost worker, or failed profile does not prevent
 recording through a reachable listener. The host link remains the original
 verified opening fingerprint or null. Recording never retries work or
 changes its exit status.
@@ -76,7 +78,10 @@ requires `task_kind`, terminal `outcome` and `elapsed_ms`. Supply
 `machine_memory_total_kib` only with the minimum available RAM from the same
 [Host Probes sample](host-metrics.md#whole-task-typescript-samples). Unknown
 measurements are null, not zero. Memory off refuses non-null RAM readings,
-not elapsed time or CPU. A supplied `host_unit_id` must match a verified
+including in named process readings, not elapsed time or CPU. New ready-work
+rows use `process_measurements` and `process_inventory_coverage` instead of
+flat worker readings. Neither the inventory nor a reader may sum RSS to
+produce a task total. A supplied `host_unit_id` must match a verified
 fingerprint for the same execution. The caller cannot set the destination or
 output identity.
 

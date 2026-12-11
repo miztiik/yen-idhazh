@@ -8,7 +8,7 @@ import { PersistedLedgerFileSchema } from "./ledger-file-receipt";
 import { buildRawDayPath, toRelativePath } from "./ledger-paths";
 import type { LedgerRegistration, LedgerRowContract, PersistedLedgerFile, StoredLedgerRow } from "./ledger-types";
 import { readLedgerParquetEnvelope } from "./parquet/read-ledger-envelope";
-import { checkParquetFields, decodeParquetTable, verifyParquetRows } from "./parquet/read-verified-table";
+import { decodeParquetTable, parquetFieldMismatch, verifyParquetRows } from "./parquet/read-verified-table";
 import { initializeParquetWasm } from "./parquet/wasm-serializer";
 import { validatePeriod, validateRegistration } from "./registration";
 import { buildIdentityCells } from "./row-identity";
@@ -68,16 +68,14 @@ function decodeFile<T extends object>(
     throw rawFailure("file does not match its declared identity, day and schema");
   }
   const table = decodeParquetTable(bytes, rawFailure);
-  const names = new Set(table.schema.fields.map(field => field.name));
   const layouts = versions.map(({ schema }) => {
     const business = describeObjectSchema(schema).fields;
     return { schema, business, columns: appendIdentityColumns(business, envelope.version) };
   });
   const matches = layouts.filter(({ columns }) =>
-    columns.length === names.size && columns.every(column => names.has(column.name)));
+    parquetFieldMismatch(table.schema.fields, columns) === undefined);
   const [layout] = matches;
   if (layout === undefined || matches.length !== 1) throw rawFailure("Arrow columns do not match one declared row layout");
-  checkParquetFields(table.schema.fields, layout.columns, rawFailure);
   const decoded = verifyParquetRows(table, envelope.content_sha256, rawFailure);
   const stamped = buildIdentityCells(ledger, covers, writer, unit_id);
   const rows = decoded.rows.map(cells => {

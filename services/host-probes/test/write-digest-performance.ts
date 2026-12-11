@@ -33,6 +33,7 @@ const stat = (cpu: number) => {
   return `${pid} (digest test) ${cells.join(" ")}\n`;
 };
 await Bun.write(join(worker, "stat"), stat(2));
+await Bun.write(join(worker, "status"), "VmRSS: 512 kB\n");
 await Bun.write(join(procRoot, "stat"), "cpu 2 0 2 2 0 0 0 0 0 0\n");
 await Bun.write(join(procRoot, "meminfo"), "MemTotal: 16000 kB\nMemAvailable: 4000 kB\n");
 const settings = await loadTaskPerformanceSettings(new URL("../../../config/idhazh.json", import.meta.url));
@@ -53,7 +54,10 @@ async function call<T>(path: string, body: unknown, schema: z.ZodType<T>): Promi
 try {
   const identity = { pipeline_name: writer.pipeline_name, task_name: "work", run_id: writer.run_id };
   const opened = await call(START_TASK_PROFILE_PATH, {
-    identity, target: { pid, start_ticks: "42" },
+    identity, target: { pid, start_ticks: "42" }, inventory: { processes: [
+      { role: "digest-worker", slot: 0, pin: { pid, start_ticks: "42" } },
+      { role: "model-server", slot: 0, pin: null },
+    ] },
   }, StartTaskProfileResponseSchema);
   if (opened.status !== "started") throw new Error("The native collector did not open");
   await Bun.write(join(worker, "stat"), stat(5));

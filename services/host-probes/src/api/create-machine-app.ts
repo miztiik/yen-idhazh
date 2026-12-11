@@ -11,7 +11,7 @@ import type { TaskPerformanceExecution } from "@idhazh/task-performance/config";
 import { configureJobProfiles, loadConfig } from "../config";
 import {
   CACHE_LATENCY_PATH, createSampleHandler,
-  SAMPLE_PATH, START_ITEM_WINDOW_PATH, START_TASK_PROFILE_PATH, STOP_ITEM_WINDOW_PATH, STOP_TASK_PROFILE_PATH,
+  REGISTER_TASK_PROCESS_PATH, SAMPLE_PATH, START_ITEM_WINDOW_PATH, START_TASK_PROFILE_PATH, STOP_ITEM_WINDOW_PATH, STOP_TASK_PROFILE_PATH,
 } from "./server";
 import { mountTaskPerformance } from "./mount-task-performance";
 
@@ -75,7 +75,7 @@ export function createMachineApp(input: MachineApiInputs): ApiApplication {
   app.all(FINGERPRINT_PATH, c => fingerprint(c.req.raw));
   app.all(HEALTH_PATH, c => fingerprint(c.req.raw));
   for (const path of [SAMPLE_PATH, START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH, START_ITEM_WINDOW_PATH,
-    STOP_ITEM_WINDOW_PATH, CACHE_LATENCY_PATH]) {
+    STOP_ITEM_WINDOW_PATH, REGISTER_TASK_PROCESS_PATH, CACHE_LATENCY_PATH]) {
     app.all(path, c => probe(c.req.raw));
   }
   app.all(RECORD_TASK_PERFORMANCE_PATH, c => tasks.fetch(c.req.raw));

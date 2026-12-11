@@ -11,6 +11,7 @@ import subprocess
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 from typing import IO, Any, NamedTuple
 
@@ -239,6 +240,7 @@ def read_prepared_selection(
 
 
 _LABEL_COMMAND = "services/feed-ingest-plan/scripts/decide-digest-labels.ts"
+LabelObservation = Callable[[int, float], AbstractContextManager[None]]
 _REPLY_FIELDS = CURRENT_ARTICLE_LABEL_FIELDS | {"item_id"}
 
 
@@ -258,7 +260,9 @@ def _write_label_request(stream: IO[bytes], request: bytes) -> None:
         stream.write(request)
 
 
-def _run_label_command(request: bytes, *, deadline: float, reply_limit: int) -> bytes:
+def _run_label_command(
+    request: bytes, *, deadline: float, reply_limit: int, observe: LabelObservation | None = None,
+) -> bytes:
     _label_time_left(deadline)
     try:
         with (
@@ -273,12 +277,13 @@ def _run_label_command(request: bytes, *, deadline: float, reply_limit: int) -> 
         ):
             assert child.stdin is not None and child.stdout is not None
             try:
-                # A blocked write must not stop the worker from enforcing its deadline.
-                sent = pipes.submit(_write_label_request, child.stdin, request)
-                received = pipes.submit(child.stdout.read, reply_limit + 1)
-                reply = received.result(timeout=_label_time_left(deadline))
-                if len(reply) > reply_limit:
-                    raise ValueError("digest label command exceeded its reply size bound")
+                with observe(child.pid, deadline) if observe is not None else nullcontext():
+                    # Keep the child unreaped until its independent closing observation.
+                    sent = pipes.submit(_write_label_request, child.stdin, request)
+                    received = pipes.submit(child.stdout.read, reply_limit + 1)
+                    reply = received.result(timeout=_label_time_left(deadline))
+                    if len(reply) > reply_limit:
+                        raise ValueError("digest label command exceeded its reply size bound")
                 code = child.wait(timeout=_label_time_left(deadline))
                 if code != 0:
                     raise RuntimeError(f"digest label command exited with status {code}")
@@ -336,6 +341,7 @@ def prepare_current_articles(
     context: classification.ClassificationContext,
     max_items: int,
     deadline: float,
+    observe_label: LabelObservation | None = None,
 ) -> dict[str, Article]:
     """Bind one shard's prepared Articles to its verified selection and label reply."""
     if selected.keys() != prepared.keys() or len(selected) > max_items:
@@ -382,7 +388,9 @@ def prepare_current_articles(
         {"item_id": item_id, "section_id": largest_section, "tags": tags} for item_id in selected
     ]))
     decisions = _bind_label_reply(
-        _run_label_command(request, deadline=deadline, reply_limit=reply_limit),
+        _run_label_command(
+            request, deadline=deadline, reply_limit=reply_limit, observe=observe_label,
+        ),
         item_ids=set(selected), sections=sections, tags=tags,
     )
     return {
@@ -594,6 +602,8 @@ def stage_work(
             work_window.close()
         LOG.info("working shard=%s/%s items=0", shard, shards)
         return
+    if work_window is not None:
+        work_window.expect_model()
     if settings.app.observability.memory_profiling_enabled and server_pid is None:
         LOG.warning(
             "model-server PID not supplied; process memory and page faults are unrecorded"
@@ -637,6 +647,7 @@ def stage_work(
             context=context,
             max_items=(run.safety_ceiling_per_run + shards - 1) // shards,
             deadline=deadline,
+            observe_label=None if work_window is None else work_window.label_command,
         )
         fingerprints = {
             (article.extractor_version, article.sanitizer_version) for article in current.values()

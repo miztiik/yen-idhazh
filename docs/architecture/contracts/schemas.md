@@ -360,8 +360,11 @@ from that native copy. New writes carry the current stamp and use exact
 select its layout; the stored digest is verified before normalizing earlier
 `server_*` names or defaulting absent measurements to null. The `2026-12-10`
 native layout has neither the RAM capacity nor work-window columns. The
-`2026-12-11` stamp has two layouts: the paired-RAM layout and the current
-layout which also stores both work-window columns. No partial layout is valid.
+`2026-12-11` stamp distinguishes paired RAM, full ready-work, and ready-work
+with the process inventory columns. The pre-sync ready-work and inventory
+layouts with `server_*` columns are distinct from their native-series
+counterparts. A new raw file always contains both inventory columns, even
+when null; no partial layout is valid.
 Compaction checks the stored digest before validation; compaction and live
 snapshots write the native names and nullable columns while retaining each
 row's original stamp. Ordinary reads do not rewrite files.
@@ -393,6 +396,16 @@ nonnegative safe integer or null and must be null without a work window.
 The [Task Performance boundary](../../reference/task-performance-api.md#time-a-task)
 defines which finalized items and verdicts are counted. Both fields stay
 null on serving and other unmarked rows.
+
+`process_measurements` is null or a list of up to 16 records with a role,
+its zero-based instance slot, `cpu_time_ms`, and `rss_peak_sampled_kib`.
+Role/slot pairs are distinct. Either metric may be null independently. The
+list carries no PIDs, paths, command lines or process-lifetime readings.
+`process_inventory_coverage` is `complete` or `partial` when the list is
+present and null otherwise. Partial coverage preserves measured processes
+and explicitly unknown instances rather than dropping valid task evidence.
+Named measurements require ready-work and cannot duplicate the old flat
+worker metrics.
 
 Any kind can report machine-wide CPU busy and steal percentages. Worker CPU
 milliseconds measure the sampled worker PID over the interval, excluding its

@@ -2,6 +2,9 @@
 import { z } from "zod";
 import { CountSchema, JobNameSchema, NonNegativeSchema, PositiveCountSchema, RunIdSchema, UnitIdSchema, reject } from "./primitives";
 import { AccountingDaySchema, RecordedInstantSchema } from "./recorded-instant.schema";
+import { TaskProcessCoverageSchema, TaskProcessReadingsSchema } from "./task-process.schema";
+
+export * from "./task-process.schema";
 
 export const TASK_PERFORMANCE_VERSION = "2026-12-11" as const;
 const MACHINE_RAM_TASK_PERFORMANCE_VERSION = "2026-12-11" as const;
@@ -41,7 +44,7 @@ export const TaskPerformanceIdentitySchema = z.strictObject({
   task_name: JobNameSchema,
   shard: CountSchema,
 });
-const measurementCells = z.strictObject({
+const readyWorkMeasurementCells = z.strictObject({
   task_kind: TaskPerformanceKindSchema,
   outcome: TaskPerformanceOutcomeSchema,
   subject_id: JobNameSchema.nullable().default(null),
@@ -71,6 +74,11 @@ const measurementCells = z.strictObject({
   work_window: z.literal("ready-work").nullable().default(null),
   completed_count: count,
 });
+const processCells = {
+  process_measurements: TaskProcessReadingsSchema.nullable().default(null),
+  process_inventory_coverage: TaskProcessCoverageSchema.nullable().default(null),
+};
+const measurementCells = readyWorkMeasurementCells.extend(processCells);
 
 function checkMeasurement(row: z.infer<typeof measurementCells>, ctx: z.RefinementCtx): void {
   if (row.started_at !== null && row.finished_at !== null && Date.parse(row.finished_at) < Date.parse(row.started_at)) {
@@ -85,6 +93,13 @@ function checkMeasurement(row: z.infer<typeof measurementCells>, ctx: z.Refineme
     }
   } else if (row.completed_count !== null) {
     reject(ctx, "completed_count requires a ready-work interval", ["completed_count"]);
+  }
+  if ((row.process_measurements === null) !== (row.process_inventory_coverage === null)) {
+    reject(ctx, "process readings and inventory coverage must be reported together");
+  }
+  if (row.process_measurements !== null && (row.work_window === null
+    || row.worker_cpu_time_ms !== null || row.worker_rss_peak_kib !== null)) {
+    reject(ctx, "named readings require ready-work and replace flat worker readings");
   }
   if (row.machine_memory_total_kib !== null
     && (row.machine_memory_available_min_kib === null || row.machine_memory_available_min_kib > row.machine_memory_total_kib)) {
@@ -115,13 +130,17 @@ function checkMeasurement(row: z.infer<typeof measurementCells>, ctx: z.Refineme
 }
 
 export const TaskPerformanceMeasurementSchema = measurementCells.superRefine(checkMeasurement);
-const taskPerformanceCells = z.strictObject({
+const readyWorkCells = z.strictObject({
+  version: z.literal(TASK_PERFORMANCE_VERSION),
+  date: AccountingDaySchema,
+  ...TaskPerformanceIdentitySchema.shape,
+  ...readyWorkMeasurementCells.shape,
+});
+const taskPerformanceCells = readyWorkCells.extend({
   version: z.enum([
     ...legacyServingVersions, NATIVE_SERVING_TASK_PERFORMANCE_VERSION, TASK_PERFORMANCE_VERSION,
   ]),
-  date: AccountingDaySchema,
-  ...TaskPerformanceIdentitySchema.shape,
-  ...measurementCells.shape,
+  ...processCells,
 });
 export type TaskPerformanceRow = z.infer<typeof taskPerformanceCells>;
 
@@ -149,7 +168,10 @@ export const CurrentTaskPerformanceRowSchema = TaskPerformanceRowSchema.safeExte
 });
 export const ReadTaskPerformanceRowSchema = z.preprocess(value => {
   if (value === null || typeof value !== "object" || Array.isArray(value)
-    || !("version" in value) || !legacyServingVersions.some(version => version === value.version)) return value;
+    || !("version" in value)) return value;
+  const earlierSameDay = value.version === TASK_PERFORMANCE_VERSION
+    && Object.keys(LEGACY_SERVING_COLUMNS).every(key => Object.hasOwn(value, key));
+  if (!earlierSameDay && !legacyServingVersions.some(version => version === value.version)) return value;
   const native: Record<string, unknown> = { ...value };
   for (const [older, current] of Object.entries(LEGACY_SERVING_COLUMNS)) {
     if (!Object.hasOwn(native, older)) continue;
@@ -166,7 +188,15 @@ function checkHistoricalRow(row: unknown, ctx: z.RefinementCtx): void {
     reject(ctx, "historical Task Performance row has invalid measurements");
   }
 }
-const preWorkWindowCells = taskPerformanceCells.omit({ work_window: true, completed_count: true });
+const storedInventory = {
+  process_measurements: TaskProcessReadingsSchema.nullable(),
+  process_inventory_coverage: TaskProcessCoverageSchema.nullable(),
+};
+const CurrentStoredTaskPerformanceRowSchema = CurrentTaskPerformanceRowSchema.safeExtend(storedInventory);
+export const ReadyWorkTaskPerformanceRowContract = {
+  schema: readyWorkCells.superRefine(checkHistoricalRow), schemaVersion: TASK_PERFORMANCE_VERSION,
+};
+const preWorkWindowCells = readyWorkCells.omit({ work_window: true, completed_count: true });
 const MachineRamTaskPerformanceRowSchema = preWorkWindowCells
   .extend({ version: z.literal(MACHINE_RAM_TASK_PERFORMANCE_VERSION) })
   .superRefine(checkHistoricalRow);
@@ -174,16 +204,22 @@ const preMemoryCells = preWorkWindowCells.omit({ machine_memory_total_kib: true 
 const NativeServingTaskPerformanceRowSchema = preMemoryCells
   .extend({ version: z.literal(NATIVE_SERVING_TASK_PERFORMANCE_VERSION) })
   .superRefine(checkHistoricalRow);
-const renamedCells = preMemoryCells.omit({
+const nativeServingKeys = {
   [SERVING_SERIES.promptSeconds]: true, [SERVING_SERIES.promptTokens]: true,
   [SERVING_SERIES.generationTokens]: true, [SERVING_SERIES.generationSeconds]: true, [SERVING_SERIES.contextPeak]: true,
-}).extend({
+} as const;
+const earlierServingCells = {
   server_prompt_seconds: measurementCells.shape[SERVING_SERIES.promptSeconds],
   server_prompt_tokens: measurementCells.shape[SERVING_SERIES.promptTokens],
   server_generation_tokens: measurementCells.shape[SERVING_SERIES.generationTokens],
   server_generation_seconds: measurementCells.shape[SERVING_SERIES.generationSeconds],
   server_context_peak_tokens: measurementCells.shape[SERVING_SERIES.contextPeak],
-});
+};
+// Same-day files written before the serving-name sync have their own physical layouts.
+const earlierReadyWorkCells = readyWorkCells.omit(nativeServingKeys).extend(earlierServingCells);
+const EarlierReadyWorkRowSchema = earlierReadyWorkCells.superRefine(checkHistoricalRow);
+const EarlierOwnedProcessRowSchema = earlierReadyWorkCells.extend(storedInventory).superRefine(checkHistoricalRow);
+const renamedCells = preMemoryCells.omit(nativeServingKeys).extend(earlierServingCells);
 export const CouncilTaskPerformanceRowSchema = renamedCells
   .extend({ version: z.literal(COUNCIL_TASK_PERFORMANCE_VERSION) })
   .superRefine(checkHistoricalRow);
@@ -200,12 +236,14 @@ export const LegacyTaskPerformanceRowSchema = preCouncilCells
   .superRefine(checkHistoricalRow);
 
 const rawTaskPerformanceSchemas = [
-  CurrentTaskPerformanceRowSchema, MachineRamTaskPerformanceRowSchema, NativeServingTaskPerformanceRowSchema,
+  CurrentStoredTaskPerformanceRowSchema, ReadyWorkTaskPerformanceRowContract.schema,
+  EarlierOwnedProcessRowSchema, EarlierReadyWorkRowSchema,
+  MachineRamTaskPerformanceRowSchema, NativeServingTaskPerformanceRowSchema,
   CouncilTaskPerformanceRowSchema, GenerationTaskPerformanceRowSchema, LegacyTaskPerformanceRowSchema,
 ] as const;
 export const StoredTaskPerformanceRowSchema = z.union(rawTaskPerformanceSchemas);
 export const CurrentTaskPerformanceRowContract = {
-  schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION,
+  schema: CurrentStoredTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION,
 };
 export const MachineRamTaskPerformanceRowContract = {
   schema: MachineRamTaskPerformanceRowSchema, schemaVersion: MACHINE_RAM_TASK_PERFORMANCE_VERSION,

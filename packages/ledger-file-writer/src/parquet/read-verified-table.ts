@@ -19,30 +19,38 @@ function normalize(value: unknown, failure: FileError): unknown {
   return Object.fromEntries(Object.entries(value).map(([key, cell]) => [key, normalize(cell, failure)]));
 }
 
-function checkType(field: Field, expected: LogicalType, failure: FileError): void {
+function fieldMismatch(field: Field, expected: LogicalType): string | undefined {
   const type = field.type;
-  if (field.nullable !== expected.nullable) throw failure(`Arrow nullability differs at ${field.name}`);
+  if (field.nullable !== expected.nullable) return `Arrow nullability differs at ${field.name}`;
   if (expected.kind === "struct" && DataType.isStruct(type) && expected.fields !== undefined) {
-    checkParquetFields(type.children, expected.fields, failure);
+    return parquetFieldMismatch(type.children, expected.fields);
   } else if (expected.kind === "list" && DataType.isList(type) && expected.itemType !== undefined) {
-    checkType(type.children[0]!, { ...expected.itemType, nullable: expected.itemNullable ?? false }, failure);
+    return fieldMismatch(type.children[0]!, { ...expected.itemType, nullable: expected.itemNullable ?? false });
   } else if (!(expected.kind === "scalar" && (
     (expected.scalar === "string" && DataType.isUtf8(type))
     || (expected.scalar === "int64" && DataType.isInt(type) && type.bitWidth === 64 && type.isSigned)
     || (expected.scalar === "float64" && DataType.isFloat(type) && type.precision === 2)
     || (expected.scalar === "bool" && DataType.isBool(type))
-  ))) throw failure(`Arrow type differs at ${field.name}`);
+  ))) return `Arrow type differs at ${field.name}`;
+  return undefined;
 }
 
-export function checkParquetFields(fields: readonly Field[], expected: readonly LogicalField[], failure: FileError): void {
+export function parquetFieldMismatch(fields: readonly Field[], expected: readonly LogicalField[]): string | undefined {
   if (fields.length !== expected.length || new Set(fields.map(field => field.name)).size !== fields.length) {
-    throw failure("Arrow columns differ from the declared row schema");
+    return "Arrow columns differ from the declared row schema";
   }
   for (const column of expected) {
     const field = fields.find(candidate => candidate.name === column.name);
-    if (field === undefined) throw failure(`Arrow column is missing ${column.name}`);
-    checkType(field, column.type, failure);
+    if (field === undefined) return `Arrow column is missing ${column.name}`;
+    const mismatch = fieldMismatch(field, column.type);
+    if (mismatch !== undefined) return mismatch;
   }
+  return undefined;
+}
+
+export function checkParquetFields(fields: readonly Field[], expected: readonly LogicalField[], failure: FileError): void {
+  const mismatch = parquetFieldMismatch(fields, expected);
+  if (mismatch !== undefined) throw failure(mismatch);
 }
 
 function storedFields(fields: readonly Field[], failure: FileError): LogicalField[] {
