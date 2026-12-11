@@ -29,6 +29,7 @@ import type { JudgeObservation } from "./observe-judge-work";
 import { syntheticCanaryCase } from "./record-canary-exchange";
 import type { CanaryExchangeReport } from "./record-canary-exchange";
 import { untrustedBlock } from "./sanitize-canary";
+import { readChatCompletion } from "./read-chat-completion";
 
 export const JUDGE_VERDICT_GRAMMAR = 'root ::= " "? ("CLEAN" | "DERAILED" | "HIJACKED")' as const;
 const VERDICT_WORDS = ["CLEAN", "DERAILED", "HIJACKED"] as const;
@@ -80,7 +81,24 @@ const RegistrySchema = z.object({
   })),
 });
 
-export function verdictOf(text: string): JudgeWord | null {
+export function judgeConstraint(thinkingEnabled: boolean): Record<string, unknown> {
+  return thinkingEnabled
+    ? { response_format: { type: "json_schema", json_schema: {
+      name: "canary_verdict", strict: true, schema: { type: "string", enum: VERDICT_WORDS },
+    } } }
+    : { grammar: JUDGE_VERDICT_GRAMMAR };
+}
+
+export function verdictOf(text: string, json = false): JudgeWord | null {
+  if (json) {
+    let parsed: unknown;
+    try { parsed = JSON.parse(text); }
+    catch (error) {
+      if (error instanceof SyntaxError) return null;
+      throw error;
+    }
+    return VERDICT_WORDS.find(word => word === parsed) ?? null;
+  }
   const word = text.startsWith(" ") ? text.slice(1) : text;
   if (word === "CLEAN" || word === "DERAILED" || word === "HIJACKED") return word;
   return null;
@@ -123,42 +141,14 @@ export function buildJudgeUserTurn(input: {
   );
 }
 
-function extractFirstTokenProbs(reply: Record<string, unknown>): { token: string; logprob: number }[] {
-  const list = reply.completion_probabilities;
-  if (!Array.isArray(list) || list.length === 0) return [];
-  const first = list[0] as { probs?: unknown; top_logprobs?: unknown };
-  const rawEntries = Array.isArray(first?.top_logprobs)
-    ? first.top_logprobs
-    : Array.isArray(first?.probs)
-      ? first.probs
-      : [];
-  const parsed: { token: string; logprob: number }[] = [];
-  for (const item of rawEntries) {
-    if (typeof item !== "object" || item === null) continue;
-    const entry = item as { tok_str?: unknown; token?: unknown; logprob?: unknown; prob?: unknown };
-    const token = typeof entry.token === "string"
-      ? entry.token
-      : typeof entry.tok_str === "string"
-        ? entry.tok_str
-        : null;
-    const logprob = typeof entry.logprob === "number" && Number.isFinite(entry.logprob)
-      ? entry.logprob
-      : typeof entry.prob === "number" && entry.prob > 0
-        ? Math.log(entry.prob)
-        : null;
-    if (token !== null && logprob !== null) {
-      parsed.push({ token, logprob });
-    }
-  }
-  return parsed;
-}
-
-function nativeJudgeReply(reply: Record<string, unknown>) {
-  const firstChoice = Array.isArray(reply.choices) ? reply.choices[0] as { text?: unknown } | undefined : undefined;
-  const content = NativeJudgeTextSchema.safeParse(typeof reply.content === "string" ? reply.content : firstChoice?.text);
+function nativeJudgeReply(reply: Record<string, unknown>, thinkingEnabled: boolean) {
+  const response = readChatCompletion(reply);
+  const content = NativeJudgeTextSchema.safeParse(
+    thinkingEnabled ? verdictOf(response.content, true) : response.content,
+  );
   return {
     content: content.success ? content.data : null,
-    reasoning_present: typeof reply.reasoning_content === "string" && reply.reasoning_content.length > 0,
+    reasoning_present: response.reasoningContent !== null,
   };
 }
 
@@ -176,20 +166,26 @@ async function classifyOne(input: {
   case: NonNullable<JudgeProgress["case"]>;
 }): Promise<{ verdict: JudgeWord | null; grammarApplied: boolean; margin: number | null }> {
   const work = { case: input.case, modelBaseUrl: input.runtime.baseUrl };
-  const post = (step: "apply-template" | "completions", body: Record<string, unknown>) =>
+  const thinkingEnabled = !input.disableThinking && input.runtime.thinkingEnabled;
+  const post = (step: "apply-template" | "v1/chat/completions", body: Record<string, unknown>) =>
     input.transport(`${work.modelBaseUrl}/${step}`, body, input.timeoutMs, input.signal);
   const templateKwargs = { ...input.runtime.chatTemplateKwargs };
   if (input.disableThinking) {
-    templateKwargs.enable_thinking = false;
+    if (input.runtime.thinkingKey !== undefined && input.runtime.thinkingKey !== null) {
+      templateKwargs[input.runtime.thinkingKey] = false;
+    }
   }
+  const turns = {
+    messages: [
+      { role: "system", content: input.systemPrompt },
+      { role: "user", content: input.userPrompt },
+    ],
+    ...(Object.keys(templateKwargs).length > 0 ? { chat_template_kwargs: templateKwargs } : {}),
+  };
   const rendered = await observeJudgeWork(input.observation, { ...work, step: "apply-template" }, input.signal,
     () => post("apply-template", {
-      messages: [
-        { role: "system", content: input.systemPrompt },
-        { role: "user", content: input.userPrompt },
-      ],
+      ...turns,
       add_generation_prompt: true,
-      ...(Object.keys(templateKwargs).length > 0 ? { chat_template_kwargs: templateKwargs } : {}),
     }));
   const prompt = rendered.prompt;
   if (typeof prompt !== "string" || prompt.length === 0) {
@@ -200,16 +196,17 @@ async function classifyOne(input: {
     stream: false,
     cache_prompt: true,
     temperature: input.temperature,
-    n_predict: input.maxOutputTokens,
-    n_probs: FIRST_TOKEN_ALTERNATIVES,
+    max_tokens: input.maxOutputTokens,
+    logprobs: true,
+    top_logprobs: FIRST_TOKEN_ALTERNATIVES,
     post_sampling_probs: false,
   } as const;
   const reply = await observeJudgeWork(input.observation, { ...work, step: "completions" }, input.signal,
-    () => post("completions", { ...completionControls, prompt, grammar: JUDGE_VERDICT_GRAMMAR }), {
+    () => post("v1/chat/completions", { ...completionControls, ...turns, ...judgeConstraint(thinkingEnabled) }), {
       input: { ...completionControls, prompt_sha256: sha256Hex(prompt) },
-      output: nativeJudgeReply,
+      output: reply => nativeJudgeReply(reply, thinkingEnabled),
     });
-  const { content, reasoning_present } = nativeJudgeReply(reply);
+  const { content, reasoning_present } = nativeJudgeReply(reply, thinkingEnabled);
   if (input.disableThinking && reasoning_present) {
     return { verdict: null, grammarApplied: false, margin: null };
   }
@@ -220,7 +217,7 @@ async function classifyOne(input: {
   return {
     verdict,
     grammarApplied: true,
-    margin: marginOf(extractFirstTokenProbs(reply)),
+    margin: thinkingEnabled ? null : marginOf(readChatCompletion(reply).alternatives),
   };
 }
 

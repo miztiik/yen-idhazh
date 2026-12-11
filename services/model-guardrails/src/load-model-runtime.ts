@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
+import { readChatCompletion } from "./read-chat-completion";
 
 const ModelEntrySchema = z.object({
   id: SlugSchema,
@@ -30,6 +31,7 @@ export type ActiveModelRuntime = {
   cachePrompt: boolean;
   chatTemplateKwargs: Record<string, unknown>;
   thinkingEnabled: boolean;
+  thinkingKey?: string | null;
   reasoningDelimiters: readonly [string, string] | null;
 };
 
@@ -85,6 +87,7 @@ export async function loadActiveModelRuntime(
     cachePrompt,
     chatTemplateKwargs,
     thinkingEnabled,
+    thinkingKey: summarizer.thinking_kwarg,
     reasoningDelimiters: summarizer.reasoning_delimiters,
   };
 }
@@ -133,10 +136,6 @@ export async function defaultModelTransport(
   return parsed as Record<string, unknown>;
 }
 
-function asNonNegativeInt(value: unknown): number | null {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
-}
-
 export async function requestCanaryCompletion(input: {
   runtime: ActiveModelRuntime;
   systemPrompt: string;
@@ -176,27 +175,18 @@ export async function requestCanaryCompletion(input: {
   const completionPayload: Record<string, unknown> = {
     ...samplingCopy,
     model: runtime.modelId,
-    prompt,
+    messages: templateBody.messages,
+    ...(templateBody.chat_template_kwargs === undefined ? {} : { chat_template_kwargs: templateBody.chat_template_kwargs }),
     stream: false,
     cache_prompt: runtime.cachePrompt,
-    json_schema: SUMMARY_OUTPUT_SCHEMA,
+    response_format: {
+      type: "json_schema",
+      json_schema: { name: "summary", strict: true, schema: SUMMARY_OUTPUT_SCHEMA },
+    },
   };
-  const reply = await send(`${runtime.baseUrl}/completions`, completionPayload, runtime.timeoutMs, input.signal);
-  const content = typeof reply.content === "string"
-    ? reply.content
-    : Array.isArray(reply.choices) && typeof (reply.choices[0] as { text?: unknown })?.text === "string"
-      ? ((reply.choices[0] as { text: string }).text)
-      : "";
-  const reasoningContent = typeof reply.reasoning_content === "string" && reply.reasoning_content.length > 0
-    ? reply.reasoning_content
-    : null;
-  const timings = typeof reply.timings === "object" && reply.timings !== null
-    ? (reply.timings as Record<string, unknown>)
-    : {};
-  const usage = typeof reply.usage === "object" && reply.usage !== null
-    ? (reply.usage as Record<string, unknown>)
-    : {};
-  const promptTokens = asNonNegativeInt(usage.prompt_tokens) ?? asNonNegativeInt(timings.prompt_n);
-  const completionTokens = asNonNegativeInt(usage.completion_tokens) ?? asNonNegativeInt(timings.predicted_n);
+  const reply = readChatCompletion(await send(
+    `${runtime.baseUrl}/v1/chat/completions`, completionPayload, runtime.timeoutMs, input.signal,
+  ));
+  const { content, reasoningContent, promptTokens, completionTokens } = reply;
   return { content, reasoningContent, promptTokens, completionTokens };
 }

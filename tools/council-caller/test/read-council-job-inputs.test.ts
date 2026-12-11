@@ -14,11 +14,10 @@ async function withInputs(run: (root: string, config: string) => Promise<void>) 
   } finally { await rm(root, { recursive: true }); }
 }
 
-test("draw uses the configured shard deadline and verifies all fields of the runtime pin", async () => {
+test("draw uses the configured shard deadline without looking up a runtime", async () => {
   await withInputs(async (root, config) => {
     const input = { root, env: {}, signal: new AbortController().signal };
     const readBound = () => readCouncilJobInputs({ ...input, command: "shard-bound" });
-    const readPin = () => readCouncilJobInputs({ ...input, command: "runtime-pin" });
     const roster = join(config, "llm_council.json");
     await writeFile(roster, '{"shard_timeout_minutes":213}');
     expect(await readBound()).toEqual({ shard_timeout_minutes: 213 });
@@ -28,12 +27,6 @@ test("draw uses the configured shard deadline and verifies all fields of the run
     }
     await writeFile(roster, "{}");
     await expect(readBound()).rejects.toThrow("shard_timeout_minutes");
-    const pin = join(config, "llama-cpp-pin.json");
-    const pinned = { build: "b12345", asset: "runtime.tar.gz", sha256: "a".repeat(64) };
-    await writeFile(pin, JSON.stringify(pinned));
-    expect(await readPin()).toEqual({ llama_cpp_build: pinned.build });
-    await writeFile(pin, JSON.stringify({ ...pinned, sha256: "not-a-digest" }));
-    await expect(readPin()).rejects.toThrow("sha256");
   });
 });
 

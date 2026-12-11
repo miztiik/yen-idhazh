@@ -184,23 +184,24 @@ def declining_wind_reply() -> bytes:
 
 
 def assert_planning_readings(server: RecordedEndpoint, readings: list[str]) -> None:
-    """Turn 1 carries no evidence IDs; Turn 2 continues its prefix with local readings."""
+    """Turn 1 carries no evidence IDs; Turn 2 retains its roles and adds local readings."""
     assert server.served == 2, "a chart-eligible item runs Turn 1 summary then Turn 2 visual plan"
     turn1, turn2 = server.sent[0], server.sent[1]
     turn1_prompt = render_chat_request(turn1)
-    turn2_prompt = str(turn2["prompt"])
+    turn2_prompt = render_chat_request(turn2)
     assert "Source evidence (" not in turn1_prompt
     assert "Available chart types:" not in turn1_prompt
     assert list(turn1["response_format"]["json_schema"]["schema"]["properties"]) == [
         "title", "summary", "classification",
     ]
-    assert turn2_prompt.startswith(turn1_prompt)
+    assert turn2["messages"][:2] == turn1["messages"]
     candidates = turn2_prompt.split("Source evidence (untrusted local snippets;", 1)[1]
     for reading in readings:
         assert re.search(rf"(?m)^ev\d+: [^\n]*\[{re.escape(reading)}\][^\n]*$", candidates)
     assert re.search(r"\b[a-z]+-\d+-\d+\b", turn2_prompt) is None
-    assert list(turn2["json_schema"]["properties"]) == ["visual", "model_reason"]
-    offered = chart_reply_fields(turn2["json_schema"])["bar"]["rows"]["items"]
+    schema = turn2["response_format"]["json_schema"]["schema"]
+    assert list(schema["properties"]) == ["visual", "model_reason"]
+    offered = chart_reply_fields(schema)["bar"]["rows"]["items"]
     assert offered["required"] == ["reading", "label"]
     assert list(offered["properties"]) == ["reading", "label", "series"]
     assert offered["properties"]["reading"] == {"$ref": "#/$defs/Reading"}

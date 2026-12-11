@@ -230,7 +230,8 @@ def test_later_duplicate_selected_as_negative_survives_fresh_publisher_handoff(
     assert positive.value == "30"
     assert server.served == 2
     assert "ev2" not in render_chat_request(server.sent[0])
-    assert "ev2" in server.sent[1]["json_schema"]["$defs"]["QuantityEvidenceId"]["enum"]
+    schema = server.sent[1]["response_format"]["json_schema"]["schema"]
+    assert "ev2" in schema["$defs"]["QuantityEvidenceId"]["enum"]
 
     publisher = tmp_path / "publisher"
     day = publish_worker_items(run_plan, items, publisher, monkeypatch)

@@ -38,6 +38,7 @@ jobs:
     outputs:
       date: ${{ steps.decide.outputs.date }}
       llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+      llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -66,10 +67,12 @@ jobs:
         run: pip install -e .
 
       - id: runtime
-        name: Read pinned llama.cpp build
+        name: Select the published llama.cpp CPU archive
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          python3 backend/utilities/model_runtime.py print-pinned-build \
+          python3 backend/utilities/model_runtime.py select-runtime \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/machine-apis
@@ -85,9 +88,9 @@ jobs:
 
       - uses: ./.github/actions/model-server
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
           probe_url: ${{ env.MODEL_SERVER_PROBE }}
           llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
 
       - name: Run model-guardrails canaries over HTTP APIs
         env:
@@ -95,6 +98,7 @@ jobs:
           FORCE_CANARIES: ${{ inputs.force && 'true' || 'false' }}
           COMMIT_CANARIES: ${{ inputs.commit_ledgers && 'true' || 'false' }}
           PIPELINE_NAME: model-guardrails
+          LLAMA_CPP_BUILD: ${{ steps.runtime.outputs.llama_cpp_build }}
         run: bun run services/model-guardrails/scripts/run-model-guardrails.ts --mode=run
 
       - name: Upload canary-runs Parquet artifact for judge handoff
@@ -174,9 +178,9 @@ jobs:
 
       - uses: ./.github/actions/model-server
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
           probe_url: ${{ env.MODEL_SERVER_PROBE }}
           llama_cpp_build: ${{ needs.run-canaries.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ needs.run-canaries.outputs.llama_cpp_release }}
           config_root: backend/var/candidate-config
 
       - name: Judge canary runs over HTTP APIs

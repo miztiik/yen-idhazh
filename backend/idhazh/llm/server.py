@@ -1,23 +1,10 @@
-"""Talk to a local llama-server over the two routes it answers on.
+"""Send typed chat requests to llama-server and read current or historical replies.
 
-The address is a committed config value and defaults to loopback. Nothing in
-this module starts a server, and nothing here reads the config - every caller
-brings the address it means. Two transports, and which one a caller takes is
-decided by whether the prompt bytes are ours.
-
-**The chat-completions shape** hands the server a message array and lets the
-model's own chat template render the prompt. It is the one wire format every
-local runtime already speaks, so swapping llama.cpp for something else later is
-a URL change rather than a rewrite. One call, one prompt, nothing replayed.
-
-**The rendered-completion shape** hands the server the prompt string itself.
-A call decoded in two spans needs it: a chat template renders the same
-assistant turn differently as a generation prompt and as history, so the second
-span's prompt would stop matching the first one part-way through and the server
-would re-read everything behind the break. Rendering the bytes here makes the
-second prompt literally the first one plus what it wrote plus the closing
-marker, so the prefix holds by construction rather than by a template's
-goodwill.
+The address is a committed config value and defaults to loopback. Every caller
+brings its address; this module neither reads config nor starts a server.
+The runtime renders messages and closes reasoning inside one bounded request.
+Derived markers reconstruct captures and fingerprints, never outbound prompts.
+Historical native reply envelopes remain readable for saved evidence.
 
 Decoding parameters are assembled in exactly one place. A second place to set
 temperature is a second place for an output to move for a reason nobody
@@ -28,15 +15,14 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from enum import StrEnum
 from functools import cache
 from pathlib import Path
 from string import Template
-from types import MappingProxyType
-from typing import Any, Final
+from typing import Any, Final, Literal, TypedDict
 from urllib import request
 from urllib.parse import urlsplit, urlunsplit
 
@@ -50,23 +36,6 @@ from idhazh.open_without_proxy import open_without_proxy
 from idhazh.sanitize import why_a_forged_turn_would_survive
 
 LOG: Final = logging.getLogger("idhazh")
-
-# The route that takes a prompt string. It is a consequence of which builder
-# rendered the payload rather than a dial anybody turns - a chat body posted
-# here is broken, not differently tuned - so it is a constant rather than a
-# config field, and `idhazh.fingerprint` has nothing to classify
-# (Guardrail #6, `CLAUDE.md` section 11).
-#
-# llama-server's own `/completions` rather than the OpenAI-compatible
-# `/v1/completions` beside it. Measured 2026-09-12 on build b10444-5f754ea0e:
-# both routes ignore `response_format` outright and return unconstrained prose,
-# and both honour a top-level `json_schema`. On the native route that field is
-# the route's own; on the compatibility route it survives a layer whose job is
-# to rewrite this body, and that layer already drops `response_format`. The
-# build is pinned in `config/llama-cpp-pin.json`, so a build that started
-# stripping it arrives as a diff a person reads rather than as constrained
-# decoding turning off for every item at once.
-_COMPLETION_PATH: Final = "/completions"
 
 # The route an item is posted to, written once so nothing spells it twice.
 _CHAT_PATH: Final = "/v1/chat/completions"
@@ -94,14 +63,6 @@ _STOP_TYPES: Final[dict[str, str]] = {"limit": "length", "eos": "stop", "word": 
 # builds; this identifier does not, so it is what we match on.
 CONTEXT_EXCEEDED_TYPE: Final = "exceed_context_size_error"
 
-#: What `n_predict` is sent as when a span carries no cap. It is llama.cpp's own
-#: spelling, not a sentinel of ours: `--predict` documents `number of tokens to
-#: predict (default: -1, -1 = infinity)`, recorded in
-#: `idhazh.llm/b12359-llama-server-help.txt`. Omitting the key would
-#: mean the same thing, and saying it is what lets a recorded request body be
-#: read without knowing which flags the server was started with.
-UNCAPPED_N_PREDICT: Final = -1
-
 DEFAULT_MAX_TOKENS: Final = 8192
 
 
@@ -113,26 +74,6 @@ def response_limit(sampling: Mapping[str, Any]) -> int:
     needs the limit asks here instead of deriving a second one.
     """
     return int(sampling.get("max_tokens", DEFAULT_MAX_TOKENS))
-
-#: What span two owns and span one may not inherit. A key here is stripped when
-#: the thinking span is derived from the answer body, and each one is here for
-#: its own reason rather than as a class.
-_ANSWER_ONLY_KEYS: Final[frozenset[str]] = frozenset(
-    {
-        # A schema binds the decode from the first token, and a think opener is
-        # not a legal token under it.
-        "json_schema",
-        # Same fault, one route along and worse: a grammar of a few literals
-        # leaves the model able to write those literals and nothing else, so
-        # span one cannot write a reasoning block at all.
-        "grammar",
-        # The alternatives reading is about the answer's opening token. Carried
-        # into span one it asks the server for a list at every position of a
-        # span nobody reads a distribution off.
-        "n_probs",
-    }
-)
-
 
 def is_context_exceeded(body: str) -> bool:
     """Did the runtime refuse this request because the prompt did not fit?
@@ -296,7 +237,7 @@ def turn_markers_digest(markers: TurnMarkers) -> str:
 
 
 def render_prompt(*, system: str, user: str, markers: TurnMarkers) -> str:
-    """The prompt bytes a rendered completion is sent, from the markers it is made of."""
+    """Reconstruct prompt bytes for captures, measurements and input fingerprints."""
     return markers.conversation(system=system, user=user) + markers.opening()
 
 
@@ -516,7 +457,14 @@ def server_argv(
 
 #: What re-spells or turns off `response_format`, the control the chat builder
 #: below sets. Output limits remain operator-controlled through `max_tokens`.
-CHAT_DISABLERS: Final[frozenset[str]] = frozenset({"json_schema", "grammar", "n_predict"})
+CHAT_DISABLERS: Final[frozenset[str]] = frozenset({
+    "json_schema", "grammar", "n_predict", "grammar_lazy", "grammar_triggers", "response_format",
+})
+
+
+class ChatMessage(TypedDict):
+    role: Literal["system", "user", "assistant"]
+    content: str
 
 
 def request_payload(
@@ -530,6 +478,7 @@ def request_payload(
     schema_name: str = "summary",
     cache_prompt: bool | None = None,
     reasoning_budget_tokens: int | None = None,
+    history: Sequence[ChatMessage] = (),
 ) -> dict[str, Any]:
     """The request body, with the output shape enforced by the decoder.
 
@@ -543,6 +492,8 @@ def request_payload(
     what this argument replaced.
 
     The runtime renders the template and enforces the schema after reasoning.
+    Optional history sits between the system turn and the new user turn; callers
+    supply explicit roles and sanitize any model-generated content reused there.
     `max_tokens` limits the whole reply. Callers that reserve answer space can
     set a smaller `reasoning_budget_tokens`, so the runtime closes reasoning
     without using the rest of the reply budget to think.
@@ -551,6 +502,7 @@ def request_payload(
         "model": model_id,
         "messages": [
             {"role": "system", "content": system},
+            *(dict(message) for message in history),
             {"role": "user", "content": user},
         ],
         "stream": False,
@@ -573,273 +525,17 @@ def request_payload(
     )
 
 
-#: What re-spells or turns off `json_schema`, the control the rendered-completion
-#: builder below sets. `response_format` is here although this route ignores it:
-#: a config key that set it would read as a shape control and bind nothing.
-COMPLETION_DISABLERS: Final[frozenset[str]] = frozenset(
-    {"response_format", "grammar", "grammar_lazy", "grammar_triggers"}
-)
-
-
-def completion_payload(
-    *,
-    model_id: str,
-    system: str,
-    user: str,
-    output_schema: dict[str, Any],
-    server: Mapping[str, Any],
-    sampling: Mapping[str, Any],
-    markers: TurnMarkers,
-    max_answer_tokens: int = DEFAULT_MAX_TOKENS,
-) -> dict[str, Any]:
-    """The request body for a prompt we rendered ourselves.
-
-    `json_schema` is the control that survives an injection, exactly as
-    `response_format` is on the chat route: text inside the user turn can change
-    the words and cannot change the shape. The spelling differs because the
-    route does - `response_format` is accepted and ignored here, which is a
-    silent loss of the only control that matters, so it is never sent.
-
-    An explicit `sampling.max_tokens` overrides the caller's shape-derived
-    budget. Without it, `n_predict` carries that derived budget. Only one
-    output-limit key is sent, including on both spans of a thinking call.
-
-    **This is the answer span, whether or not one is thought in front of it.**
-    Under a thinking envelope `thinking_span` derives span one from this body
-    and `answer_span` puts this body's own shape back on the same slot, so the
-    budget here is never a share of a combined number.
-
-    `cache_prompt` is explicit on every request, and `caches_the_prompt` reads
-    it off the same block the startup flag comes from so the two cannot
-    disagree. The build's own default is not readable off `/props`, so
-    inheriting a default that flipped could re-read every prompt with no log
-    saying why.
-
-    `model` is carried although a single-model server ignores it. It is the one
-    field that says which weights the body was built for, and a payload read out
-    of a log with no model id cannot be attributed to a run.
-    """
-    return with_sampling(
-        {
-            "model": model_id,
-            "prompt": render_prompt(system=system, user=user, markers=markers),
-            **({} if "max_tokens" in sampling else {"n_predict": max_answer_tokens}),
-            "stream": False,
-            "cache_prompt": caches_the_prompt(server),
-            "json_schema": output_schema,
-        },
-        sampling,
-        COMPLETION_DISABLERS,
-    )
-
-
-#: What re-spells or turns off `grammar`, the control the builder below sets.
-#: `grammar_lazy` is the sharpest of them: it leaves `grammar` formally applied
-#: and never engaged, so the control is off with its own key untouched.
-GRAMMAR_DISABLERS: Final[frozenset[str]] = frozenset(
-    {"grammar_lazy", "grammar_triggers", "response_format", "json_schema"}
-)
-
-
-def grammar_completion_payload(
-    *,
-    model_id: str,
-    system: str,
-    user: str,
-    grammar: str,
-    server: Mapping[str, Any],
-    sampling: Mapping[str, Any],
-    markers: TurnMarkers,
-    max_answer_tokens: int = DEFAULT_MAX_TOKENS,
-    first_token_alternatives: int,
-    post_sampling_probs: bool = False,
-) -> dict[str, Any]:
-    """The request body for a reply that is a word rather than a document.
-
-    `grammar` is the control here, and it is the same control `json_schema` is
-    one level up: text inside the user turn can change which word comes back and
-    cannot change that a word is what comes back. The two are never sent
-    together - llama.cpp would have to pick one, and which one it picks is a
-    property of a build nothing here pins.
-
-    `n_probs` asks the server what else it could have written at each position.
-    The caller sizes it from its own grammar's legal opening set and reads the
-    one position it named; what the reading is for is the case where the grammar
-    picked a word the model gave almost no weight to, which is a reply that
-    parses, enters the record, and means nothing.
-
-    **`post_sampling_probs` is stated rather than left to the build.** It
-    decides whether the numbers that come back are the model's own distribution
-    or the distribution after the grammar and the sampler have reshaped it, and
-    the two answer different questions: only the first can say the grammar chose
-    a word the model did not. False is llama.cpp's own default and is what the
-    key says here, so a recorded body names the mode rather than leaving it to a
-    build nothing pins. What the server actually returns under it is measured in
-    `docs/reference/benchmarks/which-probabilities-the-server-returns.md`.
-
-    `cache_prompt` is stated for the reason `completion_payload` states it: the
-    build's own default is not readable off `/props`, and nothing pins the
-    build. Here the shared prefix is the system turn, which a day of pairs pays
-    once instead of once a call.
-    """
-    return with_sampling(
-        {
-            "model": model_id,
-            "prompt": render_prompt(system=system, user=user, markers=markers),
-            **({} if "max_tokens" in sampling else {"n_predict": max_answer_tokens}),
-            "n_probs": first_token_alternatives,
-            "post_sampling_probs": post_sampling_probs,
-            "stream": False,
-            "cache_prompt": caches_the_prompt(server),
-            "grammar": grammar,
-        },
-        sampling,
-        GRAMMAR_DISABLERS,
-    )
-
-
-#: Every route's refused keys, named by the route that sets the control, so
-#: config load can ask all three before a run starts rather than letting the
-#: first item of every shard raise at once. It reads the sets declared beside
-#: each builder and declares none of its own, so a builder that changes its
-#: control changes this with it.
-#:
-#: **What a builder still catches that this cannot.** A sampling key colliding
-#: with a route's own plain body key - `prompt`, `messages`, `stream` - is known
-#: only to the builder that wrote it, so `with_sampling` refuses that one at the
-#: moment the body is built.
-ROUTE_DISABLERS: Final[Mapping[str, frozenset[str]]] = MappingProxyType(
-    {
-        "chat": CHAT_DISABLERS | _ALWAYS_REFUSED,
-        "completion": COMPLETION_DISABLERS | _ALWAYS_REFUSED,
-        "grammar": GRAMMAR_DISABLERS | _ALWAYS_REFUSED,
-    }
-)
-
-
 def refuse_a_sampling_key_a_route_sets(sampling: Mapping[str, Any]) -> str | None:
-    """Which route refuses this block, and why - or null if all three take it.
+    """Which sampling key collides with chat's controls, or null if none does.
 
     Asked once when config loads. The same comparison runs again inside every
-    builder against the body it just wrote, because only a builder knows the
+    request builder against the body it just wrote, because only it knows the
     plain keys it put there.
     """
-    for route, disablers in ROUTE_DISABLERS.items():
-        clash = sorted(sampling.keys() & disablers)
-        if clash:
-            return f"the {route} route sets {', '.join(clash)} itself"
+    clash = sorted(sampling.keys() & (CHAT_DISABLERS | _ALWAYS_REFUSED))
+    if clash:
+        return f"the chat route sets {', '.join(clash)} itself"
     return None
-
-
-def thinking_span(
-    answer: Mapping[str, Any],
-    *,
-    markers: TurnMarkers,
-    temperature: float | None = None,
-) -> dict[str, Any]:
-    """Span one: this call's own prompt, decoded unconstrained and stopped at the marker.
-
-    Derived from the answer body rather than built beside it, so the two spans
-    open on the same string object and the slot the first one filled is the slot
-    the second one continues. A prompt rendered twice is a prefix that holds by
-    agreement between two call sites, which is the property this whole design
-    exists to stop depending on.
-
-    **What comes off is `_ANSWER_ONLY_KEYS`, and the shape control is only the
-    first of them.** A schema or a grammar binds the decode from the first token
-    and a think opener is not a legal token under either, so span one would be
-    held to the answer's shape and could not think at all. `n_probs` comes off
-    with them: it asks for a list of alternatives at every position, and the
-    position anybody reads one at is in span two.
-
-    **A caller that decodes its answer greedily states a thinking temperature.**
-    `temperature` left null carries over whatever the answer body declared,
-    which is what every committed entry wants - each pins 0.2, and a span that
-    stops at a marker is in no danger. A caller that pins 0.0 for a one-word
-    answer is a different case: greedy decoding on a span whose length is
-    uncapped runs until it repeats itself, and the repetition ends only at the
-    marker it is looping instead of writing, or at the window.
-
-    An explicit `max_tokens` is retained for reasoning too. Otherwise,
-    `n_predict` is replaced with the runtime's uncapped value rather than
-    inheriting a budget sized for the answer. The span ends on
-    the entry's own closing marker, the output limit or the window, and
-    llama-server excludes the stop string from what it returns, which is why
-    `answer_span` writes the marker itself rather than trusting the reply to
-    carry it.
-    """
-    close = markers.thinking_close
-    if close is None:
-        raise ValueError(
-            "these markers declare no thinking_close, so there is no span to think in - "
-            "a caller reached for one on an envelope that does not think"
-        )
-    span = {name: value for name, value in answer.items() if name not in _ANSWER_ONLY_KEYS}
-    if "max_tokens" not in answer:
-        span["n_predict"] = UNCAPPED_N_PREDICT
-    span["stop"] = [close]
-    if temperature is not None:
-        span["temperature"] = temperature
-    return span
-
-
-def answer_span(
-    answer: Mapping[str, Any], *, thought: str, markers: TurnMarkers
-) -> dict[str, Any]:
-    """Span two: the same body, with the thinking behind it and the shape back on.
-
-    The prompt is span one's prompt extended by what span one wrote, so the KV
-    slot holds everything in front of it and only the closing marker is new.
-
-    **This is where a grammar is applied, and that is the point of the pair.**
-    Constraining the first token of the whole decode forces an answer where the
-    model meant to start reasoning. The body handed in is the answer body whole,
-    so whichever shape control it declares comes back on here, at the position
-    the answer actually opens at.
-
-    **The thinking goes into this request body and nowhere else.** It is
-    model-written text, so it is trusted exactly as far as a fetched page is: it
-    reaches no reader, no persisted payload and no replayed prompt, and the
-    schema on this span binds the decode from its first token, so nothing
-    written in span one can change what comes back (Guardrail #11).
-
-    The closing marker is written here rather than taken from the reply.
-    llama-server excludes a stop string from the content it returns, so a reply
-    that stopped at the marker does not carry it - and a span that ran to its
-    budget never wrote one at all. Writing it closes both.
-    """
-    close = markers.thinking_close
-    if close is None:
-        raise ValueError(
-            "these markers declare no thinking_close, so nothing may be spliced into this "
-            "prompt - a caller reached for a second span on an envelope that does not think"
-        )
-    return {**answer, "prompt": str(answer["prompt"]) + thought + close}
-
-
-def one_reply(*, thought: Completion, answer: Completion) -> Completion:
-    """Two spans of one call, as the single reply the rest of the pipeline reads.
-
-    **The thinking span contributes its cost and not one character of its
-    content.** What comes out carries span two's words, span two's finish reason
-    and span two's prompt accounting; the token counts and the clocks are the
-    pair's, because one item made one call and a ledger that recorded only the
-    answer would under-report every thinking run.
-
-    `prompt_tokens` and `cached_tokens` are span two's own. Their difference is
-    what span two really had to prefill, which is the one number that settles
-    whether the slot held the thinking or re-read it. The three slot facts ride
-    with them for the same reason and by the same mechanism - `replace` carries
-    what it is not told to change - so a row's slot columns and its cache count
-    describe one span rather than two.
-    """
-    return replace(
-        answer,
-        completion_tokens=thought.completion_tokens + answer.completion_tokens,
-        prefill_ms=thought.prefill_ms + answer.prefill_ms,
-        decode_ms=thought.decode_ms + answer.decode_ms,
-        usage_reported=thought.usage_reported and answer.usage_reported,
-    )
 
 
 def _reported(value: object) -> int | None:
@@ -1132,11 +828,6 @@ def loopback_url(port: int) -> str:
 def props_url(endpoint: str) -> str:
     """The `/props` address on the server a chat-completions endpoint names."""
     return _sibling(endpoint, _PROPS_PATH)
-
-
-def completion_url(endpoint: str) -> str:
-    """The rendered-completion address on the server an endpoint names."""
-    return _sibling(endpoint, _COMPLETION_PATH)
 
 
 def apply_template_url(endpoint: str) -> str:
@@ -1741,17 +1432,16 @@ def prove_the_entry(
     markers = derive_turn_markers(endpoint, entry=model, timeout=timeout)
     schema, only = one_document_schema(output_schema)
     reply = post(
-        completion_payload(
+        request_payload(
             model_id=model.id,
             system=PROBE_SYSTEM,
             user=PROBE_USER,
             output_schema=schema,
-            server=model.server,
-            sampling=model.sampling,
+            sampling={"max_tokens": PROBE_OUTPUT_TOKENS, **model.sampling},
             markers=markers,
-            max_answer_tokens=PROBE_OUTPUT_TOKENS,
+            cache_prompt=caches_the_prompt(model.server),
         ),
-        endpoint=completion_url(endpoint),
+        endpoint=_sibling(endpoint, _CHAT_PATH),
         timeout=timeout,
         reasoning_delimiters=model.reasoning_delimiters,
     )

@@ -67,7 +67,9 @@ jobs:
 
       - name: Read pinned runtime build
         id: runtime
-        run: python backend/utilities/model_runtime.py print-pinned-build >> "$GITHUB_OUTPUT"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python backend/utilities/model_runtime.py select-runtime >> "$GITHUB_OUTPUT"
 
       - name: Configure Linux Swappiness
         run: |
@@ -89,9 +91,9 @@ jobs:
       - name: Start selected model
         uses: ./.github/actions/model-server
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
           probe_url: ${{ steps.request.outputs.probe_url }}
           llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
           config_root: ${{ env.CONFIG_ROOT }}
 
       - name: Start summary-generator API
