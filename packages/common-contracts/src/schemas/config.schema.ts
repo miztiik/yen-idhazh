@@ -117,14 +117,13 @@ export const FeedPartitionConfigSchema = z.strictObject({
     "Assign selected articles to workers. Remove this switch and the bypass path when worker assignment becomes mandatory.",
   ),
   default_strategy: z.enum(["bin-pack", "round-robin", "none"]),
-  default_shards: PositiveCountSchema,
+  shard_size: PositiveCountSchema.describe(
+    "Selected articles one worker carries. A request that names no worker count gets one worker per this many selected articles, within min_shards and max_shards.",
+  ),
   min_shards: PositiveCountSchema,
   max_shards: PositiveCountSchema,
 }).superRefine((value, ctx) => {
   if (value.min_shards > value.max_shards) reject(ctx, "min_shards exceeds max_shards", ["min_shards"]);
-  if (value.default_shards < value.min_shards || value.default_shards > value.max_shards) {
-    reject(ctx, "default_shards must be within min_shards and max_shards", ["default_shards"]);
-  }
 });
 export const FeedSealConfigSchema = z.strictObject({
   compression: z.enum(["snappy", "zstd", "none"]),
@@ -174,11 +173,11 @@ export const FeedIngestConfigSchema = z.strictObject({
 }).meta({
   version: FEED_INGEST_CONFIG_VERSION,
   changelog: [
-    { version: FEED_INGEST_CONFIG_VERSION, change: "Configure the API's prepared article word ceiling." },
+    { version: FEED_INGEST_CONFIG_VERSION, change: "Derive the worker count from the selected articles; replace default_shards with shard_size." },
+    { version: "2026-11-07", change: "Configure the API's prepared article word ceiling." },
     { version: "2026-11-05", change: "Configure optional selected URLs in combined response summaries." },
     { version: "2026-11-04", change: "Remove optional destructive URL cleanup; resource identity is one fixed protocol." },
-    { version: "2026-11-02", change: "Remove article robots policy from target-only ingestion." },
-    { version: "2026-11-01", change: "Earlier changes are in git." },
+    { version: "2026-11-02", change: "Earlier changes are in git." },
   ],
 });
 

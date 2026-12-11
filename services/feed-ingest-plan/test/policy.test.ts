@@ -85,7 +85,7 @@ test("reporting and global portfolio controls cannot change candidate policies",
       },
     },
     feedback: { lifecycle_window_days: 5, request_report_closed_days: 2 },
-    partition: { ...config.partition, default_shards: 2 },
+    partition: { ...config.partition, shard_size: 2 },
   });
   expect(resolvePolicy(loaded)).toEqual(baseline);
   expect(loaded.config.curate_articles.article_limit).toBe(5);

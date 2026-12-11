@@ -1,6 +1,6 @@
 # Running the isolated feed planner
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 How do the API and CLI execute one real feed plan?
 Both compose the same units. The production Python news pipeline, digest
@@ -127,7 +127,9 @@ effective-policy report names the value and configuration/override origin.
 Retired age-array and allocation controls fail validation, not conversion.
 Strategy `none` requires one
 worker; other counts obey configured partition bounds, currently one through
-twenty with four by default. `partition.enabled=false` bypasses worker
+eight. A request that names no count gets one worker per five selected
+articles within those bounds ([partitioning](feed-partitioning.md#allocation-and-persistence)).
+`partition.enabled=false` bypasses worker
 assignment without bypassing article selection.
 
 ## Real composition and identity

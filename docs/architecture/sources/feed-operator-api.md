@@ -1,6 +1,6 @@
 # Feed planning operator APIs
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-11
 
 How do local requests fetch, parse, select, partition and persist content?
 These are build-time operator APIs, not a server for the static site.
@@ -73,7 +73,8 @@ This word ceiling is independent of `extract.max_body_bytes` in
 `config/idhazh.json`, which retains its five-MiB decoded HTML limit, and of any
 downstream model's token or request/response-byte limits.
 
-The current API and authored planner configuration use `2026-11-07`.
+The current API uses `2026-11-07` and the authored planner configuration uses
+`2026-12-11`.
 Older route families and configuration versions are refused rather than
 silently receiving missing evidence or limits. Existing saved candidate and
 quality fields remain readable; historical bodies are not shortened on read.
@@ -286,7 +287,7 @@ Table A
 | Id | Operation | Input and result |
 | --- | --- | --- |
 | A1 | `select-articles` | Accepts a complete global parsed result; returns its own operation metadata, metadata-only articles, grouped exclusions, request report and exact `selection_started_at_utc` and `evaluated_at` UTC timestamps. No fetch, model call or automatic health write. |
-| A2 | `partition-articles` | Accepts a selected result and optional configured strategy/count; returns its own operation metadata, assignments and estimated work without reranking. |
+| A2 | `partition-articles` | Accepts a selected result and optional strategy and worker count; derives the count from the selected articles when none is given. Returns its own operation metadata, assignments and estimated work without reranking. |
 | A3 | `update-feed-health` | Accepts a live document or stage reference and explicit `summarize` or `record` action, defaulting to record; returns its own operation metadata, saved and updated health calculations, partial evidence, request spend, `reliability.window_days` and actual receipts when saved. No availability state file or new addressable health result kind. |
 | A4 | `persist-selected-articles` | Accepts a partitioned result, or a selected result when partitioning is disabled. Saves selected metadata and the selected text artifact. `rejected_files` is the explicit stage's receipt, or `{"status":"deferred"}` for the combined run. Standalone run outcomes stay separate. |
 | A5 | `start-feed-collection` | Starts one collection per caller-preallocated execution trace with validated planning controls. Returns its actual operation metadata, captured UTC business context and configured feed IDs, not article text. |

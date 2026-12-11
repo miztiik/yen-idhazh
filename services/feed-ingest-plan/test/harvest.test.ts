@@ -757,7 +757,7 @@ test("report settings remain available without changing the planning fingerprint
   }
 });
 
-test("planner inputs ignore catalog tiers and labels while feed lifecycle remains effective", async () => {
+test("planner inputs carry the configured tier but ignore catalog labels while feed lifecycle remains effective", async () => {
   const baseline = await inputs();
   const configured = baseline.sources[0]!;
   const label = `planner-test-${configured.id}`;
@@ -773,12 +773,14 @@ test("planner inputs ignore catalog tiers and labels while feed lifecycle remain
     const changed = loadHarvestInputs({
       config: baseline.config, sources: { feeds: [{ ...configured, tier }] }, extraction: baseline.extraction_settings,
     });
-    expect(changed.sources).toEqual(baseline.sources);
-    expect(changed.sources[0]).not.toHaveProperty("tier");
+    expect(changed.sources[0]).toEqual({ ...configured, tier });
     expect(changed).not.toHaveProperty("registry");
-    expect(changed.config_sha256).toBe(baseline.config_sha256);
+    expect(changed.config_sha256).not.toBe(baseline.config_sha256);
     expect(sourceSnapshot(changed.sources[0]!)).toEqual(sourceSnapshot(configured));
   }
+  expect(() => loadHarvestInputs({
+    config: baseline.config, sources: { feeds: [{ ...configured, tier: undefined }] }, extraction: baseline.extraction_settings,
+  })).toThrow("tier");
   const historical = source({ status: "retired", retired_on: "2026-10-20" });
   const loaded = loadHarvestInputs({
     config: baseline.config, sources: { feeds: [historical] }, extraction: baseline.extraction_settings,
