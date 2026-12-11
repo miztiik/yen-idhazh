@@ -21,7 +21,6 @@ from idhazh import (
     config,
     ledger,
     publication,
-    rank,
     run_context,
     telemetry,
 )
@@ -280,10 +279,6 @@ def stage_assemble(
     # second one here would key assemble's rows differently from the shards' and
     # land every item twice.
     run_id = plan.run_id
-    # The names this run collected but will not render. A story relabelled onto
-    # one of them publishes under its feed's vertical instead, so the page and
-    # the operator surface cannot say opposite things about the same name.
-    below_floor_desks = rank.desks_below_floor(plan.verticals)
     digest_items = []
     summaries: list[Summary] = []
     rows = []
@@ -313,7 +308,7 @@ def stage_assemble(
         summary = payload.summary
         if article is None or summary is None:
             continue
-        if plan.selected_input is not None and (
+        if (
             article.vertical is not None or article.item_id != payload.planned.item_id
             or article.url_key != payload.planned.url_key
             or article.canonical_url != payload.planned.canonical_url
@@ -349,7 +344,6 @@ def stage_assemble(
                 run_n=1,
                 decision=decision,
                 planned=payload.planned,
-                below_floor_desks=below_floor_desks,
             )
         )
 
@@ -377,12 +371,6 @@ def stage_assemble(
         else generated_at
     )
     failed_item_ids = [row.item_id for row in item_health_rows if row.outcome is ItemOutcome.FAILED]
-    legacy_statistics = (
-        None if plan.selected_input is not None or (
-            digest_items and all(item.has_content_labels for item in digest_items)
-        )
-        else list(plan.verticals)
-    )
     retained_fragment = (
         DigestRunFragment.read(fragment_file) if reuse_fragment and fragment_file.exists() else None
     )
@@ -395,7 +383,7 @@ def stage_assemble(
         != [item.model_dump(exclude=sealed_fields) for item in digest_items]
         or retained_fragment.items_planned != len(plan.items)
         or retained_fragment.failed_item_ids != failed_item_ids
-        or retained_fragment.verticals != legacy_statistics
+        or retained_fragment.verticals is not None
     ):
         raise ValueError("retained source fragment does not match the saved completed items")
     if retained_fragment is not None:
@@ -413,7 +401,6 @@ def stage_assemble(
                 run_id=run_id,
                 completed_at=landed_at,
                 items=digest_items,
-                verticals=legacy_statistics,
                 items_planned=len(plan.items),
                 failed_item_ids=failed_item_ids,
                 embeddings=assemble.build_embeddings(digest_items, embedder),
@@ -607,10 +594,7 @@ def stage_assemble(
         evaluation_sample_rate=observability.sample_rate,
         evaluation_sampled=sampling.run_is_sampled(run_id, observability.sample_rate),
         scorer_version=instruments[0] if len(instruments) == 1 else None,
-        rank_version=(
-            rank.RANK_VERSION if plan.selected_input is None
-            else plan.selected_input.rank_version
-        ),
+        rank_version=plan.rank_version,
         same_story_floor_applied=(
             story_day.same_story_floor_applied if story_day is not None else None
         ),

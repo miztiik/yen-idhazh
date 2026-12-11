@@ -24,13 +24,10 @@ from idhazh import (
     assemble,
     config,
     elements,
-    extract,
     fetch,
     ledger,
     telemetry,
 )
-from idhazh.classification import ClassificationContext
-from idhazh.classification import assign as classify
 from idhazh.contracts.article import Article
 from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.feed_health import (
@@ -43,9 +40,6 @@ from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.summary import Summary
 from idhazh.contracts.visual_decision import PAYLOAD_SUFFIX
 from idhazh.evals import evidence
-from idhazh.fingerprint import (
-    text_digest,
-)
 from idhazh.llm.server import (
     Completion,
     TurnMarkers,
@@ -199,90 +193,6 @@ def _permitted_reader(settings: config.Settings) -> Fetcher:
         return fetch.fetch(url, config=settings.app.extract, permission=RobotsOutcome.ALLOWED)
 
     return read
-
-
-def shard_of(plan: RunPlan, *, shard: int, shards: int) -> list[PlannedItem]:
-    """One worker's share, by position rather than by hash.
-
-    Round-robin rather than contiguous blocks, so the verticals - and therefore
-    the article lengths - spread evenly instead of one worker drawing every long
-    piece and timing out alone.
-    """
-    if shards <= 1:
-        return list(plan.items)
-    return [item for index, item in enumerate(plan.items) if index % shards == shard]
-
-
-class FetchedItem(NamedTuple):
-    """One item's article, the body it was cut from, and where the time went.
-
-    A shape rather than a widening tuple, because the two stages that want only
-    the article should not have to count placeholders to reach it.
-    """
-
-    article: Article
-    source_text: str
-    fetch_ms: int
-    extract_ms: int
-    #: The fetch's own split - handshake, first byte, robots, retries. Empty on
-    #: a read that reached no socket, which is a state the census can hold.
-    timings: fetch.FetchTimings
-
-
-def _fetch_one(
-    item: PlannedItem,
-    settings: config.Settings,
-    read_url: Fetcher,
-    classification: ClassificationContext,
-    tracer: telemetry.Tracer | None = None,
-) -> FetchedItem:
-    """The article, the body it was cut from, and how long each step took.
-
-    The timings are separated because a slow item is either a slow host or a
-    slow extractor, and only one of those is ours to fix. The untruncated body
-    travels beside the payload rather than inside it: the scorer needs it, and
-    nothing persists it (Guardrail #1).
-
-    The two spans carry the same split and one thing the columns do not: the
-    tagger nests inside the extract span, so a taxonomy that grew a hundred
-    patterns shows up as its own step rather than as the extractor getting
-    slower.
-
-    `timings` is the fetch half broken down further still, and it rides on the
-    result rather than being re-timed here: the handshake and the first byte are
-    facts only the socket knows, and a second stopwatch round this call could
-    only ever restate `fetch_ms`.
-    """
-    trace = tracer if tracer is not None else silent_tracer()
-    started = time.monotonic()
-    with trace.span(telemetry.SpanName.FETCH) as span:
-        result = read_url(item.canonical_url)
-        span.set(telemetry.AttrKey.OUTCOME, result.outcome.value)
-        span.set(telemetry.AttrKey.HTTP_STATUS, result.status)
-        span.set(telemetry.AttrKey.BODY_BYTES, len(result.body))
-        span.set(telemetry.AttrKey.BODY_TRUNCATED, result.body_truncated)
-    fetch_ms = int((time.monotonic() - started) * 1000)
-
-    started = time.monotonic()
-    with trace.span(telemetry.SpanName.EXTRACT) as span:
-        article, source_text = extract.to_article_with_source(
-            item, result, config=settings.app.extract, fetched_at=assemble.utc_now()
-        )
-        with trace.span(telemetry.SpanName.TAG) as tag_span:
-            article = classify(article, classification)
-            tag_span.set(telemetry.AttrKey.LENS_COUNT, len(article.lenses))
-            tag_span.set(telemetry.AttrKey.ENTITY_COUNT, len(article.entities))
-            tag_span.set(telemetry.AttrKey.EVENT_COUNT, len(article.events))
-        telemetry.article_attributes(
-            span, article, source_digest=text_digest(source_text) if source_text else None
-        )
-    return FetchedItem(
-        article=article,
-        source_text=source_text,
-        fetch_ms=fetch_ms,
-        extract_ms=int((time.monotonic() - started) * 1000),
-        timings=result.timings,
-    )
 
 
 def _log_no_reply(

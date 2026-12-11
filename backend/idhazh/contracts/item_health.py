@@ -725,8 +725,8 @@ class ItemHealthRow(Contract):
         default=None,
         ge=0,
         description=(
-            "Which worker of the run took this item's readings, numbered the way "
-            "stages.common.shard_of numbers them. The host-fingerprint ledger carries "
+            "Which worker of the run took this item's readings: the worker the planner "
+            "assigned the article to. The host-fingerprint ledger carries "
             "the same number at the job grain, so a per-shard rate can be read against "
             "the machine that ran it. Null means no worker claimed the row: assemble "
             "writes the day's census from one job and cannot know which machine an item "

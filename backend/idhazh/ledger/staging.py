@@ -214,11 +214,6 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         symbol=None,
         job_labels=frozenset(),
     ),
-    LedgerName.DIGEST_RUN_PLAN: LedgerStaging(
-        writer="Retired; the stored plans are readable until the ledger is deleted",
-        symbol=None,
-        job_labels=frozenset(),
-    ),
     LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS: LedgerStaging(
         writer=(
             "a person, running `backend/utilities/sample_sheet.py --harvest` to file the "

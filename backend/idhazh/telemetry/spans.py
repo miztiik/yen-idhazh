@@ -327,7 +327,6 @@ def item_attributes(span: OpenSpan, item: PlannedItem, *, run_id: str, shard: in
     span.set(AttrKey.ITEM_ID, item.item_id)
     span.set(AttrKey.URL_KEY, item.url_key)
     span.set(AttrKey.SOURCE_ID, item.source_id)
-    span.set(AttrKey.VERTICAL, item.vertical)
 
 
 def article_attributes(span: OpenSpan, article: Article, *, source_digest: str | None) -> None:

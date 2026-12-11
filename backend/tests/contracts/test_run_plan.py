@@ -1,136 +1,83 @@
-"""Check saved plan evidence and the rules binding work to the right inputs."""
+"""Does the in-memory plan refuse a selection the stages could not work on?"""
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
-from support.paths import FIXTURES_DIR, read_text
 
-from idhazh.contracts.run_manifest import VerticalCount
-from idhazh.contracts.run_plan import PUBLISHED_AGE_BANDS, PublishedAgeBand, RunPlan, VerticalPlan
-
-from ._fixtures import desk
+from idhazh.contracts.base import derive_url_key
+from idhazh.contracts.item_health import TimeSource
+from idhazh.contracts.run_plan import PlannedItem, RunPlan
 
 pytestmark = pytest.mark.contract
 
-
-def test_a_plan_that_spells_live_feeds_still_reads() -> None:
-    """The rename landed on 2026-09-02 and the model forbids unknown keys.
-
-    Without the read migration a plan an earlier build wrote would be refused
-    outright rather than degrade, which is a release blocker by section 11.
-    """
-    parsed = VerticalPlan.model_validate(desk())
-    assert parsed.eligible_feeds == 3
+ADDRESS = "https://news.example/story-1"
 
 
-def test_real_historical_vertical_counts_still_read() -> None:
-    """Verticals still read independently of the retired full plan layout."""
-    raw = read_text(FIXTURES_DIR / "superseded" / "run-plan-live-feeds.json")
-    assert '"live_feeds"' in raw and '"eligible_feeds"' not in raw
-
-    verticals = [VerticalPlan.model_validate(row) for row in json.loads(raw)["verticals"]]
-    assert [(desk.id, desk.eligible_feeds) for desk in verticals] == [("ai", 3), ("energy", 4)]
-    assert all(desk.feed_floor is None for desk in verticals), (
-        "no floor is invented for a payload that never carried one"
-    )
-
-
-def test_a_plan_that_never_carried_a_floor_is_given_none() -> None:
-    """Absent reads as unknown, never as a floor of zero.
-
-    A zero would say the desk had no floor to clear, which on a payload that
-    recorded `below_feed_floor` is a claim the payload itself can contradict.
-    """
-    assert VerticalPlan.model_validate(desk()).feed_floor is None
-    assert VerticalPlan.model_validate(desk(below_feed_floor=True, planned=0)).feed_floor is None
-
-
-def test_a_plan_may_not_spell_the_count_twice() -> None:
-    """The migration maps the old name and never merges two answers.
-
-    A payload carrying both is not an old payload; it is a writer nobody has,
-    and quietly preferring one of the two is how a count starts disagreeing
-    with itself.
-    """
-    with pytest.raises(ValidationError):
-        VerticalPlan.model_validate(desk(eligible_feeds=9))
-
-
-def bare_plan(**extra: Any) -> dict[str, Any]:
-    """The smallest plan payload that validates, for the fields under test."""
+def an_item(**overrides: Any) -> dict[str, Any]:
+    """The smallest selected article that validates, for the fields under test."""
     return {
-        "date": "2026-08-21",
-        "run_id": "2026-08-21-1",
-        "generated_at": "2026-08-21T06:00:04Z",
-        **extra,
+        "item_id": "article-0000000000000001", "url_key": derive_url_key(ADDRESS),
+        "canonical_url": ADDRESS, "source_id": "example-feed", "tier": 1, "rank_score": 1.0,
+        **overrides,
     }
 
 
-def test_a_plan_written_before_the_guard_was_counted_reads_as_unknown() -> None:
-    """Null is unknown, never a run where the guard refused nothing.
-
-    A zero would say this run was offered addresses the ledger held and refused
-    none of them, which is a measurement. A payload written before anything
-    counted cannot make it, and inventing one is how an unread number turns into
-    an argument about how wide the cover should be.
-    """
-    built = RunPlan.model_validate(bare_plan())
-    assert built.dropped_published is None
-    assert built.dropped_published_ages is None
+def a_plan(**overrides: Any) -> dict[str, Any]:
+    return {
+        "date": "2026-12-11", "run_id": "2026-12-11-1", "generated_at": "2026-12-11T05:00:00Z",
+        "rank_version": "selected-articles-2026-12-11", "shards": 1, "items": [an_item()],
+        **overrides,
+    }
 
 
-def test_a_plan_written_before_shards_were_recorded_reads_as_unknown() -> None:
-    payload = json.loads(read_text(FIXTURES_DIR / "contracts" / "run-plan" / "one-day.json"))
-    del payload["shards"]
-
-    assert RunPlan.model_validate(payload).shards is None
-    assert RunPlan.model_validate(bare_plan(shards=3)).shards == 3
-
-
-@pytest.mark.parametrize("shards", [0, -1, True, 1.5, "3"])
-def test_a_plan_refuses_an_invalid_shard_count(shards: object) -> None:
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"url_key": derive_url_key("https://news.example/another")},
+        {"item_id": "ai-01"},
+        {"time_source": TimeSource.UNKNOWN, "published_at": "2026-12-11T04:00:00Z"},
+        {"time_source": TimeSource.FEED},
+    ],
+)
+def test_an_item_refuses_an_identity_it_does_not_own_and_a_clock_it_does_not_name(
+    overrides: dict[str, Any],
+) -> None:
     with pytest.raises(ValidationError):
-        RunPlan.model_validate(bare_plan(shards=shards))
+        PlannedItem.model_validate(an_item(**overrides))
 
 
-def test_the_guard_count_and_its_bands_are_recorded_together() -> None:
-    """Either half alone reads as a measurement while being unable to support one."""
-    bands = [band.model_dump(mode="json") for band in PublishedAgeBand.histogram([1, 200])]
+def test_an_item_is_one_selected_article_and_nothing_a_feed_plan_carried() -> None:
+    assert PlannedItem.model_validate(an_item()).item_id == "article-0000000000000001"
+    with pytest.raises(ValidationError, match="extra_forbidden"):
+        PlannedItem.model_validate(an_item(vertical="ai"))
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"run_id": "2026-12-10-1"},
+        {"shards": 0},
+        {"shards": True},
+        {"items": [an_item(), an_item(item_id="article-0000000000000002")]},
+        {"items": [
+            an_item(),
+            an_item(
+                canonical_url="https://news.example/story-2",
+                url_key=derive_url_key("https://news.example/story-2"),
+            ),
+        ]},
+    ],
+)
+def test_a_plan_refuses_a_run_off_its_day_a_bad_worker_count_and_a_repeated_article(
+    overrides: dict[str, Any],
+) -> None:
     with pytest.raises(ValidationError):
-        RunPlan.model_validate(bare_plan(dropped_published=2))
-    with pytest.raises(ValidationError):
-        RunPlan.model_validate(bare_plan(dropped_published_ages=bands))
-    with pytest.raises(ValidationError):
-        RunPlan.model_validate(bare_plan(dropped_published=3, dropped_published_ages=bands))
+        RunPlan.model_validate(a_plan(**overrides))
 
 
-def test_every_declared_band_is_written_and_a_short_histogram_is_refused() -> None:
-    """An absent band and a band holding nothing are different answers.
-
-    Dropping the empty ones would shorten the payload and lose the finding.
-    Measured 2026-09-08 on an Intel Core i7-1265U, over the ledger as it stood at
-    the end of 2026-09-07: its 7,600 rows span 16 published days, 2026-08-23 to
-    2026-09-07, so every band from 30 days on is a measured zero on every run
-    today - and that zero is why nobody can yet say what a finite cover would
-    cost.
-    """
-    bands = PublishedAgeBand.histogram([0, 1, 200])
-    assert [(band.from_days, band.to_days) for band in bands] == list(PUBLISHED_AGE_BANDS)
-    assert [band.addresses for band in bands] == [1, 1, 0, 0, 0, 1, 0]
-
-    short = [band.model_dump(mode="json") for band in bands if band.addresses]
-    with pytest.raises(ValidationError):
-        RunPlan.model_validate(bare_plan(dropped_published=3, dropped_published_ages=short))
-
-
-def test_a_manifest_written_before_the_floor_was_recorded_reads_as_unknown() -> None:
-    """`VerticalCount` never carried either number, so both are null on every
-    manifest committed before today - and null is unknown rather than a desk
-    with no sources."""
-    count = VerticalCount.model_validate({"id": "ai", "planned": 5, "published": 4})
-    assert count.eligible_feeds is None
-    assert count.feed_floor is None
+def test_a_plan_with_nothing_selected_is_a_plan() -> None:
+    """A quiet day dispatches one worker that exits cleanly, never an error."""
+    assert RunPlan.model_validate(a_plan(items=[])).items == []

@@ -41,28 +41,6 @@ class RunConfig(Model):
             "about how long a day should be, and it is the maintainer's."
         ),
     )
-    shard_size: int = Field(
-        default=5,
-        ge=1,
-        description=(
-            "URLs per worker VM. Set by measured model-load amortization, not by "
-            "taste. It does not decide the fan-out on its own and has not since the "
-            "run ceiling came down: the fan-out is "
-            "min(ceil(safety_ceiling_per_run / shard_size), max_parallel), so this "
-            "setting changes the shard size only when it limits that calculation. "
-            "The committed settings are in config/idhazh.json. Re-derived on "
-            "2026-09-14 against the two-span item; a worker carrying more items is "
-            "the opposite of what a longer item wants."
-        ),
-    )
-    max_parallel: int = Field(
-        default=8,
-        ge=1,
-        description=(
-            "The most workers a run may derive for itself. The workflow supports "
-            "the configured width for scheduled runs and bounds the manual choices."
-        ),
-    )
     shard_timeout_minutes: int = Field(
         default=200,
         ge=1,
@@ -150,11 +128,15 @@ class RunConfig(Model):
 #: `settled_fold_after_days` is the fifth. It moved to the gardener's closed-day
 #: fold, and the fold went with the CSV day trees it settled, so nothing
 #: replaces it.
+#: `shard_size` and `max_parallel` are the sixth and seventh. The feed planner
+#: decides how many workers a run dispatches, so both moved to its own file.
 SUPERSEDED_RUN_NAMES: Final[Mapping[str, str]] = MappingProxyType(
     {
         "judge_shard_timeout_minutes": "council.shard_timeout_minutes",
+        "max_parallel": "partition.max_shards in config/feed-ingest-plan.json",
         "route_budget_minutes": "",
         "settled_fold_after_days": "",
+        "shard_size": "partition.shard_size in config/feed-ingest-plan.json",
         "two_calls_per_item": "",
         "visual_planner_budget_minutes": "",
     }

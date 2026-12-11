@@ -46,14 +46,14 @@ from idhazh.contracts.run_manifest import (
     RunManifest,
     RunRecord,
     RunStatus,
-    VerticalCount,
 )
-from idhazh.contracts.run_plan import PlannedItem, RunPlan, VerticalPlan
+from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.search_index import SearchIndex, SearchIndexEntry
 from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.sources import Sources
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.taxonomy import LifecycleStatus, Taxonomy
+from idhazh.contracts.vertical_plan import VerticalPlan
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind
 from idhazh.contracts.watchlist import Watchlist
 from idhazh.embed import (
@@ -174,10 +174,10 @@ def to_digest_item(
     than the field - so it is the normal path and not the error path.
 
     `planned` is the plan row this item was built from, and it is the only place
-    the ranking signal and the clock behind `published_at` still exist by now.
-    Without it all five publish as null, which reads as unknown - a caller that
-    has no plan row must not be able to publish a 0 that means "no feed carried
-    this".
+    the planner's score and the clock behind `published_at` still exist by now.
+    Without it both publish as null, which reads as unknown. The plan row
+    carries no carriage count, watchlist or front-page fact, so `carried_by`,
+    `watchlist_hit` and `on_front_page` publish as null.
 
     `vertical` is the carrying feed's own word and is copied straight across:
     `item_id` is addressed from it, so the address a reader shares never moves.
@@ -234,9 +234,6 @@ def to_digest_item(
         "truncated": article.truncated,
         "introduced_by_run": run_n,
         "visual": to_digest_visual(decision),
-        "carried_by": planned.carried_by if planned is not None else None,
-        "watchlist_hit": planned.watchlist_hit if planned is not None else None,
-        "on_front_page": planned.on_front_page if planned is not None else None,
         "rank_score": planned.rank_score if planned is not None else None,
     })
 
@@ -1076,182 +1073,6 @@ def desk_ref(
     )
 
 
-def build_day(
-    *,
-    plan: RunPlan,
-    items: Sequence[DigestItem],
-    previous: DigestDay | None,
-    taxonomy: Taxonomy,
-    run_n: int,
-    generated_at: str,
-    retention_window_months: int,
-    embeddings: DigestEmbeddings | None = None,
-    item_health_rows: Sequence[ItemHealthRow] | None = None,
-    watchlist: Watchlist | None = None,
-    ui: UiConfig | None = None,
-    placement: PlacementConfig | None = None,
-    same_story: SameStoryConfig | None = None,
-    group_identical_titles: bool = GROUP_IDENTICAL_TITLES,
-    same_story_window_hours: float = 0.0,
-    earlier_days: Sequence[EarlierDay] = (),
-    title_vectors: Mapping[str, Sequence[float]] | None = None,
-) -> DigestDay:
-    """Append this run's items to whatever the day already carried.
-
-    **This is not how the published day is made.** A run files its own block and
-    `assemble_day` builds the day out of every block of the date. What is here is
-    the older one-run-at-a-time shape, kept because the rules below are pinned
-    against it and are the same rules the assembly keeps.
-
-    An item already published keeps its published copy, and this run's copy of it
-    is discarded. The reason is crash consistency rather than the order a reader
-    sees: `stages.assemble.stage_assemble` writes `digest.json` tens of lines before it
-    appends the published ledger, and the plan-time guard reads that ledger. A
-    run that dies between the two leaves a day whose items the guard cannot see,
-    so the next run plans every one of them again - and `already` is what makes
-    that replay cost nothing.
-
-    A run can come back as itself. `stages.assemble.stage_assemble` writes the day, then
-    builds the manifest, then writes it, so a run that dies in that gap leaves a
-    day holding its items and a manifest that never heard of it - and the next
-    run reads the same number off the manifest. Replacing the reference rather
-    than adding a second one is what makes that replay one run, and the count on
-    it is every item the number introduced rather than what this attempt added,
-    because that is what `DigestDay` validates it against.
-
-    Two passes read the finished day here, and the order between them is fixed
-    rather than incidental. The duplicate pass runs first, then the leading
-    block is chosen over what that pass produced. Both run over the whole day
-    and not over this run's items, because a later run can publish the same
-    story an earlier one already did and can add a story the first run could
-    not weigh. Neither moves anything.
-
-    `placement.place` then orders what each run added. It runs last of the
-    three, over the day the other two finished, because the frame it applies is
-    a claim about what a reader meets first and the duplicate pass decides which
-    item of a group a reader meets at all. It is a re-order and never a filter:
-    the day it returns holds exactly the items it was handed.
-
-    **It orders inside a run's block and never across two.** The blocks stay in
-    the order the runs published them, so `introduced_by_run` never decreases
-    down the list - which is what `DigestDay` refuses a payload for, and what
-    stops a story moving under a reader who already read it. The day's best
-    story reaching the top of the page is `leading_stories`' job, over the whole
-    day, and a second order over the same list costs a reader's memory nothing.
-
-    It is also where the desk floor and the desk ceiling run. Both re-file a
-    story onto its second-best desk and neither admits or drops one, so that
-    sentence holds for them too. The desks this run will not render are read off
-    its own plan and passed in, because a desk that planned nothing may not
-    receive a story - a page and an operator surface saying opposite things
-    about one word is the failure `rank.desk_of` already exists to avoid.
-
-    The duplicate pass is a pure function of the items, their vectors and the
-    threshold, so the same day rebuilt reaches the same groups.
-
-    Each desk also carries why it ran what it ran, from this run's plan and
-    whatever an earlier run of the day already said. `desk_ref` owns that rule.
-    """
-    already = {item.item_id for item in (previous.items if previous else [])}
-    fresh = [item for item in items if item.item_id not in already]
-    combined = [*(previous.items if previous else []), *fresh]
-    merged = merge_embeddings(previous.embeddings if previous else None, embeddings)
-    # Group first, lead second. The block is a claim about the day as the reader
-    # will see it, and grouping is what decides which item of a group the default
-    # view draws. Leading first would choose against a day that no longer exists
-    # by the time it renders. See docs/architecture/publishing/layout.md.
-    combined = collapse_same_story(
-        combined,
-        merged,
-        same_story=same_story,
-        group_identical_titles=group_identical_titles,
-        window_hours=same_story_window_hours,
-        earlier=earlier_days,
-        title_vectors=title_vectors,
-    )
-    frame = placement or PlacementConfig()
-    combined = _place_legacy_items(
-        combined,
-        config=frame,
-        bounds=desk_bounds(taxonomy),
-        closed=desks_below_floor(plan.verticals),
-    )
-
-    runs = list(previous.runs) if previous else []
-    runs = [run for run in runs if run.n != run_n]
-    runs.append(
-        DigestRunRef(
-            n=run_n,
-            at=generated_at,
-            items_added=sum(1 for item in combined if item.introduced_by_run == run_n),
-            run_id=plan.run_id,
-            completed_at=generated_at,
-        )
-    )
-    runs.sort(key=lambda run: run.n)
-
-    names = vertical_names(taxonomy)
-    # Every word any story names, because a story can be carried by one
-    # vertical's feed, published under another and still hold a claim on a
-    # third. A ref is owed for each: `count` answers for the feed's word and
-    # `desk_count` for where the day put the story, and a name that is only one
-    # of the three carries a 0 for the others rather than being left out - which
-    # would leave a story naming a topic the day never listed.
-    present = sorted(
-        {item.vertical for item in combined if item.vertical is not None}
-        | {item.desk for item in combined if item.desk}
-        | {item.secondary_desk for item in combined if item.secondary_desk}
-    )
-    this_run = {vertical.id: vertical for vertical in plan.verticals}
-    already_said = {ref.id: ref for ref in (previous.verticals if previous else None) or ()}
-    published = len(combined)
-    failed = (
-        sum(1 for row in item_health_rows if row.outcome is ItemOutcome.FAILED)
-        if item_health_rows is not None
-        else max(len(plan.items) - published, 0)
-    )
-    planned = (
-        max(len(plan.items), published + failed)
-        if item_health_rows is not None
-        else max(len(plan.items), published)
-    )
-
-    return DigestDay(
-        version=DigestDay.schema_version(),
-        date=plan.date,
-        generated_at=generated_at,
-        partial=failed > 0,
-        items_planned=planned,
-        items_failed=failed,
-        retention_window_months=retention_window_months,
-        runs=runs,
-        verticals=[
-            desk_ref(
-                vertical_id,
-                display_name=names.get(vertical_id, vertical_id),
-                count=sum(1 for item in combined if item.vertical == vertical_id),
-                desk_count=sum(
-                    1 for item in combined if (item.desk or item.vertical) == vertical_id
-                ),
-                planned=this_run.get(vertical_id),
-                earlier=already_said.get(vertical_id),
-            )
-            for vertical_id in present
-        ] if present or not any(item.has_content_labels for item in combined) else None,
-        items=combined,
-        leads=leading_stories(
-            combined,
-            date=plan.date,
-            watchlist=watchlist or Watchlist(version=Watchlist.schema_version(), entities=[]),
-            ui=ui or UiConfig(),
-            placement=frame,
-            now=generated_at,
-            desk_names=names,
-        ),
-        embeddings=merged,
-    )
-
-
 def fragment_dir(state_dir: Path, date: str) -> Path:
     """Every block committed for one date, and nothing from any other date.
 
@@ -1558,10 +1379,15 @@ def assemble_day(
     gone, until it reloads.
 
     An item an earlier block already carried is dropped from a later one, so the
-    block that first published a story keeps it. The three passes that follow
-    are `build_day`'s, in `build_day`'s order and for `build_day`'s reasons:
-    group, then lead, then place. When `leads` is supplied, those precomputed
-    leads are attached without re-running local lead selection.
+    block that first published a story keeps it. Three passes then read the
+    finished day, in a fixed order: group, then lead, then place. Grouping comes
+    first because the leading block is a claim about the day as the reader will
+    see it, and grouping decides which item of a group the default view draws.
+    Placement orders what each run added and never moves an item across two
+    blocks, so `introduced_by_run` never decreases down the list - which is what
+    `DigestDay` refuses a payload for, and what stops a story moving under a
+    reader who already read it. When `leads` is supplied, those precomputed leads
+    are attached without re-running local lead selection.
     """
     frame = placement or PlacementConfig()
     prepared = prepare_day(
@@ -1623,7 +1449,7 @@ def build_manifest(
     """What ran, against which model, at which commit - appended, never rewritten.
 
     Appended for a new execution and replaced for one that comes back, which is
-    the rule `build_day` already applies to the day's own run list. A record is
+    the rule the day's own run list follows. A record is
     matched by `run_id`, because that is now the identity of the execution rather
     than a count of what was committed - so an assemble job re-run reads the same
     plan, computes the same id, and settles as one run instead of appending a
@@ -1660,10 +1486,6 @@ def build_manifest(
         decision.decision_ms for decision in (decisions or []) if decision.decision_ms is not None
     ]
     prefiltered = sum(1 for decision in (decisions or []) if not decision.asked_the_model)
-    introduced = [item for item in day.items if item.introduced_by_run == run_n]
-    legacy_statistics = (
-        () if introduced and all(item.has_content_labels for item in introduced) else plan.verticals
-    )
     record = RunRecord(
         run_id=plan.run_id,
         n=run_n,
@@ -1672,7 +1494,6 @@ def build_manifest(
         status=RunStatus.COMPLETED if not day.partial else RunStatus.PARTIAL,
         commit_sha=commit_sha,
         runner=runner,
-        source_list_stale=plan.stale,
         models=list(models),
         shards=shards,
         items_planned=planned,
@@ -1686,21 +1507,6 @@ def build_manifest(
             [item for item in day.items if run_that_wrote(item) == run_n], decisions or []
         ),
         decision_ms=sum(timed) if timed else None,
-        verticals=[
-            VerticalCount(
-                id=vertical.id,
-                planned=vertical.planned,
-                published=sum(
-                    1
-                    for item in introduced
-                    if item.vertical == vertical.id
-                ),
-                below_feed_floor=vertical.below_feed_floor,
-                eligible_feeds=vertical.eligible_feeds,
-                feed_floor=vertical.feed_floor,
-            )
-            for vertical in legacy_statistics
-        ],
         inputs=inputs,
         site_bytes=site_bytes,
         site_files=site_files,

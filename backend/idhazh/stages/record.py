@@ -28,7 +28,6 @@ from idhazh.stages.common import (
     _extraction_health,
     _item_payloads,
     _run_dir,
-    shard_of,
 )
 
 #: The name every file this stage writes carries as its producer: what keeps its
@@ -41,9 +40,8 @@ def stage_record(
     *,
     settings: config.Settings,
     commit_sha: str,
-    shard: int = 0,
-    shards: int = 1,
-    item_ids: Collection[str] | None = None,
+    shard: int,
+    item_ids: Collection[str],
 ) -> tuple[int, int]:
     """Commit what one shard measured, before anything can throw it away.
 
@@ -79,16 +77,10 @@ def stage_record(
 
     Returns the item-health rows and the eval rows that landed.
 
-    `item_ids` names the articles the planner assigned to this shard. Left out, the
-    shard is the plan's items at positions `shard` of `shards`, which is how a plan
-    built without the planner's file is split.
+    `item_ids` names the articles the planner assigned to this shard.
     """
     items_dir = _run_dir(plan.date) / "items"
-    mine = (
-        set(item_ids)
-        if item_ids is not None
-        else {item.item_id for item in shard_of(plan, shard=shard, shards=shards)}
-    )
+    mine = set(item_ids)
     health: list[ItemHealthRow] = []
     rows: list[EvalRow] = []
     rebuilt = 0
@@ -136,7 +128,7 @@ def stage_record(
         "recorded shard=%s/%s run=%s attempt=%s settled=%s rebuilt=%s item_health_rows=%s "
         "eval_rows=%s",
         shard,
-        shards,
+        plan.shards,
         plan.run_id,
         attempt,
         len(health),
