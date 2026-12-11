@@ -17,7 +17,11 @@
   "scripts": {
     "check": "tsc --noEmit",
     "test": "bun test --timeout 30000 --path-ignore-patterns '**/owned-cluster-draw.test.ts' test",
-    "test:owned": "bun test --timeout 300000 test/owned-cluster-draw.test.ts"
+    "test:owned": "bun test --timeout 300000 test/owned-cluster-draw.test.ts",
+    "evaluate-judge": "bun src/evaluate-similarity-judge-cli.ts",
+    "replay-threshold-advice": "bun src/replay-threshold-advice-cli.ts",
+    "measure-judge-call": "bun src/measure-judge-call-cli.ts",
+    "build-holdout-sheet": "bun src/build-holdout-sheet-cli.ts"
   },
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",

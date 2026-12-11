@@ -36,7 +36,7 @@ Table C - Delivery rows
 | Id | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | C1 | 1 | Add TypeScript cluster-quality metrics, forensic regression cases, and vector cache | - | A | IN-FLIGHT | - | - | - |
-| C2 | 2 | Port offline similarity-judge evaluation, replay, and holdout-sheet CLIs to TypeScript | - | A | IN-FLIGHT | - | - | - |
+| C2 | 2 | Port offline similarity-judge evaluation, replay, and holdout-sheet CLIs to TypeScript | - | A | DONE | sturdy-spoon | - | Port offline similarity judge CLIs |
 | C3 | 3 | Port Digest, Recovery, projection, and Top-stories cluster consumer to TypeScript and delete Python client | 1 | B | PENDING | - | - | - |
 | C4 | 4 | Add CSLS hubness margin, event-anchor contradiction guards, diameter bounds, and same-day undated admission | 3 | C | PENDING | - | - | - |
 | C5 | 5 | Add Stage-2 event verification and decision-stratified nightly Judge sampling | 2, 4 | D | PENDING | - | - | - |
@@ -121,7 +121,7 @@ Table F - Decisions
 | Id | Decision | Authority |
 | --- | --- | --- |
 | F1 | Preserve every safety and statistical invariant from `backend/idhazh/content_similarity_judge/`: exact snapshot-byte SHA-256 freezing, `planted_instruction` challenge generation after sanitization validation, strict article and `group_id` non-overlap between `development` and `confirmation` splits, blinded reviewer text files, `model_server.base_url` read exclusively from committed `config/idhazh.json` (Guardrail #11), atomic temp-plus-rename per completed dual-order reading with `incomplete` status on transport abort, and socket-free `score` returning exit code `0` when measured and `2` when blocked on missing/unqualified human labels. | Fowler / Andre |
-| F2 | Reuse `services/content-similarity-judge/src/score-native-pair.ts`, `advise-similarity-bounds.ts`, `replay-similarity-proposal.ts`, and `@idhazh/ledger-file-writer` (`persistLedger` + `openCouncilLedgerReader`) instead of porting a second HTTP reader, logistic fitter, or CSV/Parquet writer. | Fowler |
+| F2 | Reuse `services/content-similarity-judge/src/score-chat-pair.ts`, `advise-similarity-bounds.ts`, `replay-similarity-proposal.ts`, and `@idhazh/ledger-file-writer` (`persistLedger` + `openCouncilLedgerReader`) instead of porting a second HTTP reader, logistic fitter, or CSV/Parquet writer. | Fowler |
 | F3 | Port `sample_sheet.py` into `build-holdout-sheet-cli.ts` with the four `ELIGIBLE`-not-`MERGED` corridor bands (`just-above`, `just-below`, `well-above`, `well-below`), `1e-9` edge tolerance, refusal to write inside `frontend/public/` or `frontend/build/`, and `holdout-pairs` Parquet harvesting stamped `idhazh_typescript.ledger.parquet`. | Fowler |
 
 Table G - Rejected alternatives
