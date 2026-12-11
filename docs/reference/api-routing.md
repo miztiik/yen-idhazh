@@ -244,7 +244,9 @@ Table H - Model-guardrails operations
 | H6 | POST | `/api/2026-12-11/persist-canary-results` | Write one `canary-runs` row per picked canary from what the planner and worker left on disk, and return outcome counts and file receipts. Standalone only, and mounted only when the listener starts with a `canary_results` scope. |
 
 H5 and H6 take a run id and case ids, never a path or text; H6 reads roots fixed
-at listener start. Their typed errors are `{ code, error }` with
+at listener start. A standalone listener always mounts H5, and H6 only when its
+startup carries a `canary_results` scope; a prepared listener mounts neither. Their
+typed errors are `{ code, error }` with
 `METHOD_NOT_ALLOWED`, `INVALID_REQUEST`, `UNKNOWN_CANARY`,
 `CANARY_ADDRESS_UNAVAILABLE`, `GET_CANARIES_FAILED` and
 `PERSIST_CANARY_RESULTS_FAILED`. The

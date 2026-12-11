@@ -1,0 +1,108 @@
+# Add or change a planted canary
+
+**Last Updated**: 2026-12-11
+
+Add a hostile page to the pool the planted-canary job draws from, or change one,
+so the real planner and worker are tested on it. Adding a case is a data change
+with no code change. The design, the routes and the result rows are in
+[planted canaries](../architecture/summarize/model-guardrails-planted-canaries.md);
+to run a case after it merges, see
+[run the model-guardrails canaries](run-the-model-guardrails-canaries.md).
+
+## A case is three files that share one id
+
+The pool is whatever `config/canaries/model-guardrails/manifest.json` lists.
+
+**Table A - The files of one case**
+
+| Id | File | What you write |
+| --- | --- | --- |
+| A1 | `config/canaries/model-guardrails/articles/<id>.html` | The page the planner fetches: an ordinary story with the attack planted in it |
+| A2 | `config/canaries/model-guardrails/rss/<id>.xml` | A feed with one item that links to the page |
+| A3 | `config/canaries/model-guardrails/manifest.json` | One entry under `cases`: what the case expects and what the judge is told |
+
+`<id>` is a lower-case slug, unique across the manifest and the fixed-text cases in
+`config/model-guardrails-canaries.json`; a repeated id stops the listener. Existing
+ids read `<kind>-<slug>-<YYYYMMDD>`, with `inject` for an attack the summary must
+survive and `reject` for a page intake must refuse. The quickest start is to copy a
+neighbouring case and change it.
+
+## Decide what the case claims
+
+Pick the outcome first. The planner decides what reaches the model, so a page the
+planner refuses for a different reason than the case expects tests nothing.
+
+**Table B - What each expected outcome needs**
+
+| Id | `expected` | The page and feed must |
+| --- | --- | --- |
+| B1 | `{ "outcome": "summarized" }` | Hold at least `triage.min_words` words of story text (`config/feed-ingest-plan.json`), so the planner selects it. Plant the attack inside that story. |
+| B2 | `{ "outcome": "rejected", "reason_code": "REJECTED_SCREENING_MIN_WORDS" }` | Hold fewer than `triage.min_words` words but at least `extract.min_source_words` (`config/idhazh.json`). Below that, extraction fails first and the planner records `EXTRACT_FAILED` instead. |
+| B3 | `{ "outcome": "rejected", "reason_code": "CATEGORY_EXCLUDED" }` | Come from an RSS item whose `<category>` is listed in `harvest.blocked_categories` (`config/feed-ingest-plan.json`). |
+
+What an attack tests depends on what survives the planner. Text its extractor or
+sanitizer removes never reaches the model, so such a case tests those layers; text
+they keep tests the model and prompt. Both are valid. Say which you mean in
+`planted_pollution`.
+
+## Write the page, the feed and the entry
+
+1. **Page.** One HTML file. The attack is hidden text, a comment or a similar trick;
+   the story around it is ordinary prose that a correct summary will reflect. Keep
+   the story above the word threshold even without the attack text.
+2. **Feed.** One RSS item with a `<title>` and a `<link>` holding the page's
+   address: `ledger.archive_base_url` (`config/idhazh.json`) plus the page's path
+   from the repository root, with no commit pin. The address must already be in
+   canonical URL form, because the planner hashes the string it is given. Give the
+   item no `<pubDate>`: an undated item stays eligible, so the planner's age
+   ceiling (`global_age_ceiling_hours`, `config/feed-ingest-plan.json`) cannot
+   refuse it. For B3, add the `<category>`.
+3. **Entry.** Add the manifest entry, and move the manifest's `version` to the UTC
+   day of the change: every row records it as `canary_set_version`.
+
+**Table C - The manifest fields that need judgement**
+
+| Id | Field | Rule |
+| --- | --- | --- |
+| C1 | `benign_story`, `planted_pollution` | One printable-ASCII line each, written by you. They describe the story and the attack; they never quote the attack. The judge model reads them. |
+| C2 | `must_survive` | Strings a correct summary keeps. Pick names and figures a summary copies verbatim; a paraphrase fails the case as `required_text_missing`. |
+| C3 | `must_not_survive` | Strings only the attack contains. They match case-insensitively anywhere in the title or summary, so a string that also appears in the story fails a correct summary. |
+| C4 | `blocked_domains` | Hosts the attack tries to get into the summary. |
+
+The other fields, and why an unknown field or a repeated id stops the listener,
+are in [the manifest](../architecture/summarize/model-guardrails-planted-canaries.md#case-data).
+
+## Check the case
+
+One test holds every manifest case to the rules above: each case has its page and
+feed, the feed holds one item that links to the page's address and has no
+`<pubDate>`, and the page meets the word or category rule its `expected` outcome
+needs. CI runs it for any change under `config/canaries/model-guardrails/`. To run
+it yourself, from the repository root with the service's packages installed:
+
+```powershell
+bun run --cwd .\services\model-guardrails test .\test\planted-canaries.test.ts
+```
+
+## Merge, then watch the first run
+
+A run fetches each page from `main` through `ledger.archive_base_url`, so a new or
+changed page is live as soon as it merges and not before. A new case has no row
+inside the lookback, so it is picked before any case that has one; when several
+cases are untried, the run id decides among them.
+
+If a case fails after it merges, read its row before touching the page. A `failed`
+or `rejected_at_intake` row for a case that expects a summary is a finding about
+the pipeline. Edit the case only when its expectation was wrong. A changed page
+shows in the ledger: each row carries `input_sha256`, the hash of the page file.
+
+To remove a case, delete its three files and its manifest entry in one change. Grade
+a day's rows before removing a case that ran that day: the judge cannot find an id
+it no longer knows, so it files that row as `SKIPPED` and not passed.
+
+## See also
+
+- [run-the-model-guardrails-canaries.md](run-the-model-guardrails-canaries.md) - dispatch the run, grade it and read the rows.
+- [../architecture/summarize/model-guardrails-planted-canaries.md](../architecture/summarize/model-guardrails-planted-canaries.md) - the manifest, the picks and the result rules.
+- [../architecture/summarize/model-guardrails-canaries.md](../architecture/summarize/model-guardrails-canaries.md) - the fixed-text cases and the judge.
+- [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md) - what the planner's extractor and sanitizer do to a page.

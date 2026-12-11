@@ -35,12 +35,12 @@ keeps article selection and persistence but bypasses worker assignment.
 The report labels supplied worker counts and strategies as ignored in this mode,
 not as effective overrides.
 The planner owns the worker count. A request that names none gets one worker
-per `partition.shard_size` selected articles, five today, never fewer than
-`min_shards` (one) or more than `max_shards` (eight, the most the digest
-workflow runs). Eighty selected articles give eight workers and five or fewer
-give one; the empty selection of a completed run still gets one worker, so its
-matrix is not empty. A request that names a count still wins within those
-bounds, and a count outside them fails before work. `plan-runs` records the
+per `partition.shard_size` selected articles, never fewer than
+`partition.min_shards` or more than `partition.max_shards`: the selected count
+divided by the shard size, rounded up, then held between the two bounds. The
+empty selection of a completed run still gets the minimum, so its matrix is not
+empty. A request that names a count still wins within those bounds, and a count
+outside them fails before work. `plan-runs` records the
 count the partition used as `dispatch_count`.
 `bin-pack` greedily places larger work on the least-loaded worker;
 `round-robin` distributes in selected order; `none` uses one worker.
@@ -83,7 +83,7 @@ prevents metadata and summarizer text from drifting into different choices.
 
 The worker count follows the selected count because every extra worker pays the
 model-weights restore again, the largest fixed cost in the pipeline, and a
-fixed count paid it four times on a day that needed one worker
+fixed count paid it for every worker a small day did not need
 ([run limits](../../concepts/config/run-limits.md#rejected-alternatives)).
 The planner owns the count and the assignments so a consumer reads one answer
 instead of deriving its own share.

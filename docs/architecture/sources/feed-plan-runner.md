@@ -150,8 +150,8 @@ passes; unknown timing stays eligible with null age and zero recency. The
 effective-policy report names the value and configuration/override origin.
 Retired age-array and allocation controls fail validation, not conversion.
 Strategy `none` requires one
-worker; other counts obey configured partition bounds, currently one through
-eight. A request that names no count gets one worker per five selected
+worker; other counts obey `partition.min_shards` and `partition.max_shards`. A
+request that names no count gets one worker per `partition.shard_size` selected
 articles within those bounds ([partitioning](feed-partitioning.md#allocation-and-persistence)).
 `partition.enabled=false` bypasses worker
 assignment without bypassing article selection.

@@ -76,7 +76,9 @@ scheduled and manually dispatched runs keep the committed default.
 
 The TypeScript planner is the only planner. It selects the day's articles and
 derives the worker count; workers do not plan, and no job re-checks another
-job's work.
+job's work. What each job reads, calls and leaves is laid out in
+[one digest run](../concepts/pipeline-loop.md#one-digest-run-job-by-job); this
+section holds the rules.
 
 The `plan-feed-ingestion` job calls the existing local feed planner API and
 commits the existing [feed planner ledgers](feed-planner-ledgers.md) for the

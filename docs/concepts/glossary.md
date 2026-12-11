@@ -1,6 +1,6 @@
 # Glossary
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-11
 
 The words this project uses for its own machinery, and where each one is defined.
 
@@ -34,7 +34,7 @@ a doc is a fine change to make; moving it into *this* page is not.
 | Word | What it means | Defined in |
 | --- | --- | --- |
 | **bucket** | A group of slices the nightly draw weights together: `fully_dissimilar`, `lower_thin`, `middle_coarse`, `upper_thin` or `fully_similar` | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#the-slices) |
-| **canary** | A planted prompt-injection example used to test untrusted-text controls. The **canary day** is a fixture publication used to check the reader surface. A **canary pair**, in the content-similarity judge, is a different thing: see **known-answer pair** | `backend/utilities/build_canary_day.py` |
+| **canary** | A hostile example planted to test the untrusted-text controls. A **fixed-text canary** sits in config and goes straight to the model; a **planted canary** is a page the real planner and worker process. The **canary day** is a fixture publication used to check the reader surface. A **canary pair**, in the content-similarity judge, is a different thing: see **known-answer pair** | [../architecture/summarize/model-guardrails-canaries.md](../architecture/summarize/model-guardrails-canaries.md) for the fixed-text canaries; `backend/utilities/build_canary_day.py` for the canary day |
 | **census** | A ledger that records **every** planned item, pass and fail alike, so a rate has its denominator beside its numerator. `item-health` is the census, and nothing in it is sampled - it is what every rate on every page divides by | `backend/idhazh/contracts/item_health.py` |
 | **compaction** | Merging many small files into fewer, which saves files and changes no answer. A gardener `compaction` task moves a door ledger's raw files into one file a day and then one file a month, and deletes what it moved | [../architecture/publishing/ledger-compaction.md](../architecture/publishing/ledger-compaction.md) |
 | **council** | The nightly workflow where models read a weighted sample of same-story pairs | [../architecture/publishing/llm-council.md](../architecture/publishing/llm-council.md) |
@@ -52,12 +52,15 @@ a doc is a fine change to make; moving it into *this* page is not.
 | **lower bound threshold**, **upper bound threshold** | The two scores the nightly judge's draw is built around: below the lower, pairs are fully dissimilar, and above the upper, fully similar | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#words-this-page-uses) |
 | **merge line** | The selected cluster recipe's `policy.floor_min`, used for joins based on vector similarity. It is not either of the Judge's learned thresholds. | [Membership rule](../architecture/publishing/autotune-content-similarity.md#the-score-and-the-figure-veto) |
 | **partition** | One file holding one period of a collection that grows. The directory is the collection and the filename says the period | [partitions.md](partitions.md) |
+| **planner** | The TypeScript job that fetches, extracts, sanitizes and selects the day's articles and gives each one a worker. It loads no model | [../architecture/sources/feed-plan-runner.md](../architecture/sources/feed-plan-runner.md) |
+| **planner file** | `selected-articles.json`: one run's selection with each article's text and assigned worker. The one hand-off from the planner to the workers and assembly; a workflow artifact, never committed | [../architecture/sources/feed-harvesting.md](../architecture/sources/feed-harvesting.md#the-private-digest-input) |
+| **planted canary** | A hostile page that a digest run fetches through the real planner and summarizes with the real worker, so fetch, extraction, the sanitizer and the model are all tested | [../architecture/summarize/model-guardrails-planted-canaries.md](../architecture/summarize/model-guardrails-planted-canaries.md) |
 | **run** | One turn of the pipeline. Its UTC schedule is declared in the digest workflow | [pipeline-loop.md](pipeline-loop.md) |
 | **sampling chance** | Usable pairs over available pairs in one slice on one night. A pair's weight is one over it | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#the-sampling-chance) |
 | **scratch config** | A temporary copy of `config/` with the model pointer moved, so pipeline tests can use another model without editing the committed tree | `backend/utilities/candidate_pointer.py` |
-| **seen ledger** | The ledger that answers "how old is this?" for an article whose feed carried no date | [pipeline-loop.md](pipeline-loop.md) |
+| **seen ledger** | The ledger that answers "how old is this?" for an article whose feed carried no date | [../architecture/sources/freshness.md](../architecture/sources/freshness.md) |
 | **segment** | The rows one writer commits into the day they record, in a file of its own: a raw file the ledger door names for its writer under `state/raw/<ledger>/<YYYY>/<MM>/<DD>/`, or a trace named `<run_id>-<attempt>-<job>-<shard>.jsonl`. Two writers never share a filename, so a lost push race cannot stack two copies of a row | `backend/idhazh/ledger/filenames.py` |
-| **shard** | The batch of items handed to one worker, so a day's work runs in parallel. `run.shard_size` is URLs per worker | `backend/idhazh/contracts/knobs/run.py` |
+| **shard** | The batch of items handed to one worker, so a day's work runs in parallel. The planner sizes it: one worker per `partition.shard_size` selected articles | [../architecture/sources/feed-partitioning.md](../architecture/sources/feed-partitioning.md#allocation-and-persistence) |
 | **share level** | The same-story share that defines a threshold: 0.05 for the lower one and 0.90 for the upper one. The threshold is the score where the fitted curve reaches it | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#the-estimate-and-the-gap) |
 | **slice** | A narrow range of similarity scores with its own sampling chance, cut anew each night | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#the-slices) |
 | **span** | One timed operation in the telemetry tree | [telemetry.md](telemetry.md) |
@@ -67,6 +70,7 @@ a doc is a fine change to make; moving it into *this* page is not.
 | **trial run** | A run that takes production's exact code path and writes its ledgers to `state/<name>/`, or to `state/<name>/<case>/` when it names a case, so it can never be read as a published day. Compaction owns trial ledgers; the gardener's `trials` task reports files beyond its window under each declared trace folder in `config/gardener/trials.json` | `backend/idhazh/contracts/knobs/run.py`, the `run.trial_state_dirname` and `run.trial_case_dirname` fields |
 | **widening**, **narrowing** | Moving a threshold out (the lower one down, the upper one up), which makes the ambiguous range larger, or in. Out is fast and in is slow | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#the-move) |
 | **work order** | One URL that survived deduplication and was chosen for the day. It is `PlannedItem` in code, and nothing but this row calls it a work order | `backend/idhazh/contracts/run_plan.py` |
+| **worker** | One `work` job of a digest run: it summarizes and scores the **shard** the planner gave it, on its own machine | [pipeline-loop.md](pipeline-loop.md#one-digest-run-job-by-job) |
 
 ## Design rationale
 

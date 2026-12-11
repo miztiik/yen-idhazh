@@ -12,16 +12,15 @@ Two halves that never call each other. They meet only through committed files.
 ```mermaid
 flowchart LR
  subgraph src["Sources"]
- F1["~138 curated feeds<br/>config/sources.json"]
+ F1["The curated feeds<br/>config/sources.json"]
  end
 
- subgraph ci["backend/ - Content refresh, four UTC runs daily"]
+ subgraph ci["backend/ - Content refresh, on the UTC schedule in digest.yml"]
  direction TB
  P["planner<br/><i>fetch, extract, rank and dedupe</i>"]
- W["work shards<br/><i>summarize, score</i>"]
- R["visuals<br/><i>chart, diagram or none</i>"]
+ W["work shards<br/><i>summarize, score, decide a visual</i>"]
  AS["assemble<br/><i>build the day payload</i>"]
- P --> W --> R --> AS
+ P --> W --> AS
  end
 
  subgraph repo["The repository - the only interface"]
@@ -57,11 +56,13 @@ and the pipeline replayable.
 | --- | --- | --- | --- |
 | planner | feed list | `selected-articles.json`, a workflow artifact that is never committed | Which URLs get worked today, their order and their worker. The TypeScript `plan-feed-ingestion` job; loads no model. |
 | `work` | the planner's file, the articles assigned to one worker | `*.article.json`, `*.summary.json`, `*.eval.json`, `*.health.json` | Summarizing and scoring the articles the planner already fetched and sanitised. |
-| `visuals` | article + summary | `*.visual.json` + an SVG | Whether an item gets a picture, and drawing it. |
+| `work` | the planner's file, the articles assigned to one worker | `*.article.json`, `*.summary.json`, `*.eval.json`, `*.health.json`, `*.visual.json` | Summarizing and scoring the articles the planner already fetched and sanitised, and deciding whether each gets a picture ([visuals](publishing/visuals.md)). |
 | `assemble` | everything above | `digest.json`, `run.json`, ledger rows | The published day. |
 
 Every stage is invocable on its own with a file in and a file out. A stage that
-could only run inside the whole pipeline could not be tested.
+could only run inside the whole pipeline could not be tested. The job-by-job
+layout of one run, with the canary jobs that test it, is in
+[the pipeline loop](../concepts/pipeline-loop.md#one-digest-run-job-by-job).
 
 ## The trust boundary
 
@@ -135,7 +136,7 @@ here rather than left as an unexplained gap in the roadmap.
 
 **Generated images.** `Tongyi-MAI/Z-Image-Turbo` at bfloat16 needs 527 s per
 denoising step and 9.2 GB resident on a 4 vCPU runner, so one 512x512 image costs
-about 79 minutes - longer than the entire `visuals` job's budget. The second
+about 79 minutes of runner time. The second
 candidate, `alpha-vllm/Anima-2.9B`, does not exist on the Hub. No step count or
 resolution reaches a usable number from 527 s per step. Narrative items publish
 with no visual, which is already the common answer

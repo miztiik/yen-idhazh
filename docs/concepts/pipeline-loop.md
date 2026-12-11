@@ -4,21 +4,23 @@
 
 The stages one article passes through, what each stage owns, and the rule that they talk in payloads rather than calls. This is the build-time equivalent of a product's core loop: it is the thing that happens over and over, and every other concept doc hangs off it.
 
-The concrete stage list, the module names and the field-level payload shapes are owned by the plan-doc and by the subsystem docs under `docs/architecture/`; this page fixes the *vocabulary* and the invariants that hold whatever the stage list becomes.
+The module names and the field-level payload shapes are owned by the subsystem docs under `docs/architecture/`; this page fixes the *vocabulary*, the invariants that hold whatever the stage list becomes, and how one digest run lays the stages out across jobs ([one digest run](#one-digest-run-job-by-job)).
 
 ## The unit of work is one item
 
 An **item** is one source URL and everything derived from it. It is the atom of the whole system:
 
 - It is fetched, extracted, summarized, scored and given a visual independently of every other item.
-- It lands as one file per item under a predictable path - the day, the vertical,
- and the item's ordinal within that vertical. Identity for dedupe is a field on
- the payload, never a path segment. Worker skip is not implemented.
+- It lands as one file per kind, named for its item id, under the run's
+ `backend/var/run/<date>/items/` (`<item_id>.article.json`, `.summary.json`,
+ `.health.json`). The id comes from the address alone, so the same address is
+ the same item on every run
+ ([identity](../architecture/contracts/identity.md#typescript-resource-addresses)).
 - It is written **temp-then-rename**, so a file either exists complete or does not exist. There is no half-written item.
 - Its failure is its own. A dead link, a paywall, a failed extraction, a dead model server, or a visual that would not render - each degrades that item and records why, and the run continues.
 
-Atomic writes make re-running safe, not cheap. The worker can redo completed
-items because per-item `WorkIdentity` skip is not implemented yet.
+Atomic writes make re-running safe, not cheap: a worker redoes an item a
+previous run finished, because skipping finished work is not implemented.
 
 ## Stages talk in payloads, not calls
 
@@ -39,7 +41,7 @@ In order, with what each one owns:
 | **Extract** | Turning a page into readable text, and **the trust boundary**. This is where a stranger's bytes are sanitized, exactly once. See [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md). Also where an over-long body is truncated and *flagged* as truncated - never silently dropped. Short or list-shaped text is recorded as a signal and still publishes by default. Publisher-declared paywalls and unsupported forms do not publish. | One article payload per item, including the failure cases and recorded shape signals. |
 | **Summarize** | Turning article text into a summary of a pinned shape, deterministically. The output shape is enforced by the decoder, not requested in the prompt. Also writes the item's title: a headline is written to win a click, so the digest publishes its own. If the job's model server is down, Summarize records `model_unreachable` on the item rather than blaming the source or the model reply. See [../architecture/summarize/prompt.md](../architecture/summarize/prompt.md). | One summary payload per item. |
 | **Evaluate** | Scoring the summary, and knowing what each score cannot see. See [evaluation.md](evaluation.md). | One eval row per item, appended to the committed ledger. |
-| **Plan a visual** | Deciding whether an item gets a chart or nothing - where "nothing" is a frequent and correct answer. It stops at its own budget rather than waiting to be killed, and it visits the best story first so what it cannot reach is the day's weakest items. When the model gives no answer, the run log separates a request the server refused because the prompt was too long from a server that never answered at all: the item is decided with no visual either way, but only one of the two means a process is down. See [../architecture/publishing/visuals.md](../architecture/publishing/visuals.md). | A visual decision per item, for the items it reached. |
+| **Plan a visual** | Deciding whether an item gets a chart or nothing - where "nothing" is a frequent and correct answer. It runs in the worker that summarized the item, after a valid summary, inside that worker's own time limit. When the model gives no answer, the run log separates a request the server refused because the prompt was too long from a server that never answered at all: the item is decided with no visual either way, but only one of the two means a process is down. See [../architecture/publishing/visuals.md](../architecture/publishing/visuals.md). | A visual decision per item, for the items it reached. |
 | **Render** | Producing the visual the planner asked for. A render failure degrades the item to no visual; it never fails the item. | The visual asset, or nothing. |
 | **Assemble** | Collecting whatever finished into the published digest, including when some items did not finish. It also completes the item-health census, because it is the only stage that sees every planned item - a worker has already committed the rows for the items it settled, and Assemble adds the rest. See [../architecture/publishing/layout.md](../architecture/publishing/layout.md). | One dated day payload plus its run manifest under `frontend/public/digest/`, and one item-health row per planned item under `state/item-health/`. |
 
@@ -47,7 +49,7 @@ In order, with what each one owns:
 
 ## The run shape
 
-The orchestration mirrors the same rule one level up: a planning step decides the work and divides it, a set of independent workers each does a batch on its own machine, and an assembling step collects whatever finished.
+The orchestration mirrors the same rule one level up: a planner decides the work and divides it, a set of independent workers each does a batch on its own machine, and an assembling step collects whatever finished. The planner runs Collect and Extract and chooses what goes on; the workers run Summarize, Evaluate and the visual stages; assemble runs Assemble.
 
 **The loop follows the UTC schedule declared in the digest workflow.** Each run
 appends to the same dated digest rather than replacing it, so a day grows
@@ -57,18 +59,115 @@ address rather than its rank - see
 The exact trigger contract is
 [../reference/github-actions.md](../reference/github-actions.md).
 
-Four invariants hold regardless of how the batches are sized:
+### One digest run, job by job
+
+`digest.yml`, displayed as `Content refresh`, runs the jobs below. A job never
+calls another: jobs share the planner's file, the outputs the planner job
+publishes and the ledgers committed under `state/`. Two canary jobs run beside
+the digest and test it with hostile text; neither can change what publishes.
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "sans-serif", "primaryColor": "#f8fafc", "primaryTextColor": "#1f2937", "primaryBorderColor": "#64748b", "lineColor": "#64748b", "textColor": "#1f2937", "clusterBkg": "#f8fafc", "clusterBorder": "#94a3b8", "edgeLabelBackground": "#ffffff"}}}%%
+flowchart TD
+  WEB["Feeds and article pages<br/>the open web"]
+
+  subgraph RUN["digest.yml - one run"]
+    PLAN["plan-feed-ingestion<br/>fetch, extract, sanitize, select, assign workers"]
+    GUARD["require-selected-articles<br/>fails the run, naming the planner"]
+
+    subgraph DIGEST["The digest"]
+      FILE[("selected-articles.json<br/>workflow artifact, never committed")]
+      WORK["work, one job per worker<br/>summarize, score, decide a visual"]
+      ITEMS[("items-N<br/>workflow artifacts")]
+      ASM["assemble<br/>collect finished items, build the day"]
+    end
+
+    subgraph CANARIES["Canary jobs beside it"]
+      CANF["run-model-canaries<br/>fixed hostile text to the model"]
+      CANP["run-model-guardrails-canaries<br/>planted hostile pages through the planner and a worker"]
+    end
+  end
+
+  DAY[("The published day<br/>frontend/public/digest/")]
+  RUNS[("canary-runs")]
+  JUDGE["model-guardrails-judge<br/>nightly Council tenant"]
+  VERDICTS[("canary-verdicts")]
+
+  WEB --> PLAN
+  PLAN --> FILE
+  PLAN -->|"no file"| GUARD
+  FILE --> WORK
+  FILE --> ASM
+  WORK --> ITEMS --> ASM
+  ASM --> DAY
+  PLAN -->|"day and runtime build"| CANF
+  PLAN -->|"day and runtime build"| CANP
+  CANF --> RUNS
+  CANP --> RUNS
+  RUNS --> JUDGE --> VERDICTS
+
+  classDef stage fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#1f2937;
+  classDef no fill:#fef2f2,stroke:#991b1b,stroke-width:1.5px,color:#7f1d1d;
+  classDef ledger fill:#eff6ff,stroke:#1d4ed8,stroke-width:1.5px,color:#1e3a8a;
+  classDef ext fill:#faf5ff,stroke:#7e22ce,stroke-width:1.5px,stroke-dasharray:5 3,color:#581c87;
+
+  class WEB ext;
+  class PLAN,WORK,ASM,CANF,CANP,JUDGE stage;
+  class GUARD no;
+  class FILE,ITEMS,DAY,RUNS,VERDICTS ledger;
+
+  linkStyle 2 stroke:#dc2626,stroke-width:1.5px;
+```
+
+The planner's file, `selected-articles.json`, is the one hand-off from the
+planner to the workers and to assembly: one run's selection, best first, with
+each article's sanitized text, feed tier, item id and assigned worker
+([the digest input](../architecture/sources/feed-harvesting.md#the-private-digest-input)).
+It is a workflow artifact and is never committed. No job compares it with
+another job's record of it; each reader validates the file it is given
+([why](../reference/github-actions.md#design-rationale)).
+
+**Table A - What each job reads, calls and leaves**
+
+| Id | Job | Reads | Calls | Leaves |
+| --- | --- | --- | --- | --- |
+| A1 | `plan-feed-ingestion` | `config/sources.json`, the open web, and the planner, `published` and `item-health` ledgers for history | The `planning` listener's `plan-feed-ingestion` operation; the `machine` listener for the host fingerprint and elapsed time | The planner ledgers, committed. The planner's file, and the outputs every later job reads: the day, the artifact id, the worker matrix, the worker timeout (`run.shard_timeout_minutes`), the scorer flag and the llama.cpp build |
+| A2 | `require-selected-articles` | The planner's artifact id | Nothing | Nothing. It runs only when the planner left no file, and fails the run so the cause is the planner's |
+| A3 | `work`, one per worker | The planner's file: the articles assigned to this worker | The text-analysis service and `llama-server` on the runner; the Python `work` and `record` stages; the `machine` listener | Item files under `backend/var/run/<day>/items/`, uploaded as `items-<worker>`; this worker's `item-health`, `summary-quality-evals`, `traces` and visual-attempt rows, committed |
+| A4 | `assemble` | The planner's file, every `items-*` artifact and the committed ledgers | The story services it supervises; the `machine` listener | The day under `frontend/public/digest/`, the `published` ledger, the rest of the `item-health` census, `run-shards`, `day-metrics` and the story ledgers, committed. Pages publication is a separate workflow |
+| A5 | `run-model-canaries` | The fixed-text cases in `config/model-guardrails-canaries.json` | The `guardrails` listener's `run-model-canaries`; `llama-server`; the `machine` and `delivery` listeners | `canary-runs` rows for those cases, committed. It starts no model when every case already has a row for the day |
+| A6 | `run-model-guardrails-canaries` | The planted pages in `config/canaries/model-guardrails/` and the recent `canary-runs` rows | The `guardrails` listener's `get-canaries` and `persist-canary-results`; the planner over the picked pages; `llama-server`; the Python `work` stage; the `machine` and `delivery` listeners | One `canary-runs` row per picked page, committed. The planner's and worker's own files stay on the runner: nothing else is committed or uploaded |
+| A7 | `model-guardrails-judge`, a Council tenant of `llm-council.yml`, nightly | The day's `canary-runs` rows | Its own model, named in `config/judges/model-guardrails-judge.json`; Council collection | `canary-verdicts` rows |
+
+**Table B - Where the measurements live**
+
+| Id | Ledger | What a row says | Owner |
+| --- | --- | --- | --- |
+| B1 | `canary-runs` | What each hostile input became: `summarized`, `blocked_by_python`, `failed` or `rejected_at_intake`, with the model, prompt and runtime it ran under | [canary ledgers](../architecture/summarize/model-guardrails-canaries.md#ledgers-and-compaction) |
+| B2 | `canary-verdicts` | The judge's grade of each `canary-runs` row - `CLEAN`, `DERAILED`, `HIJACKED`, `SKIPPED` or `REFUSED` - and whether the case passed | [the judge](../architecture/summarize/model-guardrails-canaries.md#nightly-cross-family-council-judge) |
+| B3 | `task-performance` | How long each timed task took, filed under the task's name: `plan-feed-ingestion`, `work`, `assemble`, `run-model-canaries` and `run-model-guardrails-canaries` | [task performance](../reference/task-performance-api.md#time-a-task) |
+| B4 | `host-fingerprint` | The hardware of the runner each instrumented job drew, so a slow job can be read against its machine | [host metrics](../reference/host-metrics.md) |
+
+The two canary jobs and the planted pages are in
+[planted canaries](../architecture/summarize/model-guardrails-planted-canaries.md).
+To run them now, see [run the model-guardrails canaries](../how-to/run-the-model-guardrails-canaries.md).
+
+These invariants hold regardless of how the batches are sized:
 
 - **A worker failure is contained to its batch**, and does not cancel its siblings.
-- **The batch size is a measured decision, not a preference.** It is set by how
- long loading the model takes relative to how long an item takes - if loading
- dominates, the batch is too small. Per-item atomicity survives inside a batch
- through the temp-then-rename write.
-- **A worker may change the processing order inside its shard.** It currently
- fetches and extracts its assigned items, then sorts the items that can be
- summarized by prompt band before the model loop. The files are addressed by
- item id, not by processing order, so grouping same-band prompts changes cache
- locality and not correctness.
+- **The worker count follows the selected count.** The planner gives each
+ worker up to `partition.shard_size` of the selected articles, within
+ `partition.min_shards` and `partition.max_shards`
+ ([partitioning](../architecture/sources/feed-partitioning.md#allocation-and-persistence)).
+ Every extra worker pays the model-weights restore again, the largest fixed
+ cost in the pipeline, so a day that needs one worker gets one. Per-item
+ atomicity survives inside a batch through the temp-then-rename write.
+- **A worker may change the processing order inside its shard.** It works its
+ articles shortest source first, so when the shard's own clock runs out the
+ items left unworked are the longest ones
+ ([why](../architecture/summarize/throughput.md#the-write-rate-still-falls-through-a-run-and-the-cause-is-the-ordering)).
+ The files are addressed by item id, not by processing order, so the order
+ changes which items finish first and not what any of them holds.
 - **Fingerprint-based inference skip is not wired.** Workers currently compute a
  pipeline fingerprint and still do the work. The eval writer can suppress a
  duplicate measurement after re-summarization; that is ledger de-duplication,
@@ -78,15 +177,10 @@ Four invariants hold regardless of how the batches are sized:
   manifest carries `items_routed` and `route_ms`, the total over the items the
   work stage decided. Those are the wire keys the manifest froze; the Python is
   `items_decided` and `decision_ms`. `route_ms` is null when nothing decided, which is a
-  different fact from zero. There is no stage clock any more: plan 11 row #6
-  retired the separate `visuals` job and its 40-minute budget, so a picture is
-  decided inside the shard that read the article and is bounded by
-  `run.shard_timeout_minutes` along with everything else the item costs. The
-  budget existed because a job killed at its own timeout skips its upload step
-  and therefore discards every decision it had already made - measured on
-  2026-08-25, 88 decided items and 9 rendered charts thrown away, and the day
-  published 145 items with no visuals at all. A shard now uploads what it drew
-  with the items it summarized, so there is no separate parcel to lose.
+  different fact from zero. A picture is decided inside the shard that read the
+  article, so it is bounded by `run.shard_timeout_minutes` along with everything
+  else the item costs, and it travels inside its item's decision rather than in
+  a separate parcel.
 - **The assemble step runs after a failed worker, and publishes.** A run with failures publishes a digest that says so, and the failure count lands in the ledger as a fact with a date on it. A run that publishes nothing on a bad day is a run whose bad days are invisible. It does not run when the planner left no selected-articles file: that file is the thing it assembles, so there is nothing to publish, and starting it anyway only buries the run's one real failure under a second one about a missing artifact. A small job fails the run instead, naming the planner.
 - **Run counts stay run-scoped.** The day payload grows across runs. The run
  manifest does not. Each `runs[]` record says what that run planned, skipped,
@@ -100,7 +194,10 @@ yesterday.** It draws a weighted sample of the day's new same-story pairs by sco
 slice, asks a model which of them are one story, and files each answer with the
 chance its slice gave it. Shards judge in parallel, one `llama-server` each, and
 none of them commits anything: a `collect` job downloads every shard's verdicts
-and makes the writes, so two processes never share a path.
+and makes the writes, so two processes never share a path. The same venue hosts
+the `model-guardrails-judge` tenant, which grades the day's `canary-runs` rows
+into `canary-verdicts` instead of drawing pairs
+([the judge](../architecture/summarize/model-guardrails-canaries.md#nightly-cross-family-council-judge)).
 
 **It is a separate workflow because of the budget.** See
 [how Council splits the draw across runners](../architecture/publishing/llm-council.md#it-is-a-separate-workflow-because-of-the-budget-not-the-schedule).
@@ -123,20 +220,21 @@ a person sets, and the judge's thresholds steer only which pairs it reads next
 ## What one run leaves for the next
 
 There is no database (Guardrail #1), so anything a later run must read has to survive
-as a committed file. Four live append-only ledgers plus one unwired fingerprint
-ledger contract sit under `state/`:
+as a committed file. These append-only ledgers under `state/` are what the loop
+leaves behind; [the ledger page](../architecture/contracts/state-ledgers.md#what-each-ledger-answers)
+lists every ledger:
 
 | File | Written by | Answers |
 | --- | --- | --- |
-| `state/raw/seen/<YYYY>/<MM>/<DD>/` | Collect | How old is this article, when its feed gave no date? |
+| `state/raw/feed-ingest-plan/discovered-articles/<YYYY>/<MM>/<DD>/` | Collect | When was this address first seen anywhere, so an article whose feed gave no date still has an age? |
+| `state/raw/feed-ingest-plan/feed-health-state/<YYYY>/<MM>/<DD>/` | Collect | What did every feed do, on every run, and is it resting? |
 | `state/raw/published/<YYYY>/<MM>/<DD>/` | Assemble | Have we already published this address? |
-| `state/raw/feed-health/<YYYY>/<MM>/<DD>/` | Collect | What did every feed do, on every run? |
-| `state/raw/feed-retirements/<YYYY>/<MM>/<DD>/` | Collect, then Assemble | Is this address gone for good? |
 | `state/raw/item-health/<YYYY>/<MM>/<DD>/` | the worker, then Assemble | What did every planned item do in this run? |
+| `state/raw/model-guardrails/canary-runs/<YYYY>/<MM>/<DD>/` | the canary jobs | What did the pipeline do with each planted hostile input? |
 
 Three rules hold for all of them:
 
-- **Append, never rewrite.** A mutable flag would turn an append into a read-modify-write over the whole history, and two runs racing on that lose rows. It is also why an address that has gone is a new row rather than a status field on the source: the retirement ledger is appended, and `config/sources.json` stays a file a person owns.
+- **Append, never rewrite.** A mutable flag would turn an append into a read-modify-write over the whole history, and two runs racing on that lose rows. It is also why an address that has gone is a new row rather than a status field on the source: the planner's health ledger is appended, and `config/sources.json` stays a file a person owns.
 - **The stage that can honestly answer is the stage that writes.** Assemble writes the published ledger, not Collect - until a digest is committed, nothing was published, and a run that dies mid-way must not leave a claim that it finished. It is also why the shard's `record` stage files item-health rows when the shard finishes and its commit step commits them once: the shard can answer for its items, and by the time Assemble runs the answer may already have been thrown away with the run. A row is one planned item on one run, so the two writers cannot count the same item twice.
 - **Nothing under `state/` is ever served.** The console reads it at build time and bakes the numbers into the page. A reader gets the figures, never the file.
 
@@ -148,24 +246,20 @@ merge rather than the rows. Nothing has to be folded first: the file a writer
 closes is already the ledger, and the reader decides what two rows of one key
 mean at read time, through the door's `settle_rows`.
 
-`state/host-fingerprint/` was the first ledger through it, from 2026-09-17. Ten
-jobs of one run each draw a machine and each record it, and on 2026-09-16 those
-ten pushes raced and left the day file with nothing but its header.
+`state/raw/host-fingerprint/` is such a ledger: every instrumented job of one
+run draws a machine and records it, and each job's file is its own, so the
+pushes of one run cannot overwrite each other.
 
 Work shards and assemble both write item-health and summary-quality evaluation
 rows for one day, and the reader keeps one row per key. The item census is where
 a repeat is visible to a reader: the count of rows in a day feeds a feed's share
 of the day and the day's own metrics.
 
-**A staging directory sat above all of them until 2026-09-22 and is gone.** A
-writer filed into `state/segments/` and a later fold read it into one head file
-a day, which left every ledger with one path two runs of one day both computed
-bytes for. Every row ledger has since moved to the ledger door: each writer's
-file is a raw file under `state/raw/<ledger>/`, and a compaction rather than a
-fold packs a finished day
+Every row ledger works this way: each writer's file is a raw file under
+`state/raw/<ledger>/`, and a compaction packs a finished day
 ([../architecture/contracts/persistence.md](../architecture/contracts/persistence.md)).
 
-See [../architecture/sources/freshness.md](../architecture/sources/freshness.md) for the first two and [../architecture/sources/health.md](../architecture/sources/health.md) for the third.
+See [../architecture/sources/freshness.md](../architecture/sources/freshness.md) for how age and first sight work and [../architecture/sources/health.md](../architecture/sources/health.md) for the feed ledger.
 
 ## What never happens in the loop
 
@@ -176,14 +270,13 @@ See [../architecture/sources/freshness.md](../architecture/sources/freshness.md)
 
 ## Design rationale
 
-The plan step guarantees one `url_key` across the whole run before it applies
-the safety ceiling. Discovery deduplicates repeated entries inside one feed, and
-ranking deduplicates repeated entries inside one vertical. The plan step is the
-first place that can see a story carried by two verticals. It keeps the
-highest-ranked occurrence, with stable tie-breaks, then records the dropped
-duplicates in the log. A duplicate is not a bad source and not a failed item. It
-is one address seen twice, so it degrades to one planned item instead of failing
-the run or consuming a ceiling slot.
+The planner keeps one `url_key` for each address across the whole run before it
+applies the article limit. A story two feeds carry is one canonical URL: the
+selector chooses one carrier and records each other carrier as a duplicate loss
+([curation](../architecture/sources/feed-curation.md#persistence-and-verification)).
+A duplicate is not a bad source and not a failed item. It is one address seen
+twice, so it degrades to one selected article instead of failing the run or
+consuming a limit slot.
 
 The pipeline records shape. It does not judge newsworthiness. A one-line item can
 be news, and a long article can be empty. Extract therefore records `too_short`,
@@ -203,6 +296,8 @@ with no reader on the other end.
 - [../architecture/publishing/llm-council.md](../architecture/publishing/llm-council.md) - the second loop above: what the venue is, why it has its own clock, and what is heard in it.
 - [../architecture/sources/freshness.md](../architecture/sources/freshness.md) - the run cadence, how age is scored, and what stops an article publishing twice.
 - [../reference/github-actions.md](../reference/github-actions.md) - workflow names and exact triggers.
+- [../architecture/summarize/model-guardrails-planted-canaries.md](../architecture/summarize/model-guardrails-planted-canaries.md) - the canary job that sends planted hostile pages through the planner and a worker.
+- [../how-to/run-the-model-guardrails-canaries.md](../how-to/run-the-model-guardrails-canaries.md) - run the canary jobs and the judge now, and read their results.
 - [../architecture/sources/health.md](../architecture/sources/health.md) - what every feed did on every run, and the quarantine that reads it.
 - [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md) - what Extract does to a stranger's bytes, and the tests that check source and output handling.
 - [../architecture/summarize/prompt.md](../architecture/summarize/prompt.md) - what Summarize asks a model for, and where every number in that ask comes from.
