@@ -20,23 +20,21 @@ from typing import Final
 
 import pytest
 from gardener._garden import an_origin, git, quiet_git
-from pipeline._builders import article, row, summary
+from pipeline._builders import row
 from retention._trees import health_row
+from support.selected_articles import DAY, article_row, selected_articles, write_selected_articles
 
-from idhazh import ledger
-from idhazh.contracts.article import Article
 from idhazh.contracts.base import ServerJob, canonical_json
 from idhazh.contracts.eval_row import EvalRow
-from idhazh.contracts.file_envelope import Format, WriterIdentity
 from idhazh.contracts.fingerprint import PipelineInputs
 from idhazh.contracts.item_health import ItemHealthRow, ItemStage
-from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.summary import Summary
-from idhazh.ledger import json_lines
+from idhazh.read_selected_articles import SelectedInput, read_selected_input
 from idhazh.stages import common
 from idhazh.telemetry.record import HEALTH_SUFFIX
 from utilities.digest_recovery_download import (
+    SELECTION_KEY,
     PlatformCall,
     SourceRun,
     download,
@@ -45,17 +43,22 @@ from utilities.digest_recovery_download import (
     select_artifacts,
 )
 from utilities.digest_recovery_inputs import (
+    SELECTED_MEMBER,
     RestoredInputs,
-    plan_import,
+    read_selection,
     restore,
-    select_plan,
     unpack,
     worker_files,
 )
 from utilities.digest_recovery_refusal import RecoveryRefusalError, RefusalReason
-from utilities.publication_request import Write
 
-from ._recovery_inputs import saved_inputs, zipped
+from ._recovery_inputs import (
+    PARSED_MEMBER,
+    saved_inputs,
+    worker_article,
+    worker_summary,
+    zipped,
+)
 
 pytestmark = pytest.mark.workflow
 
@@ -69,19 +72,10 @@ REPOSITORY: Final = "example/repository"
 class SoundRun:
     """The sound saved run every case starts from, and the files inside its two archives."""
 
-    plan: RunPlan
+    selected: SelectedInput
     archives: Mapping[str, bytes]
-    plan_files: Mapping[str, bytes]
+    selection_files: Mapping[str, bytes]
     item_files: Mapping[str, bytes]
-
-    @property
-    def plan_name(self) -> str:
-        (name,) = self.plan_files
-        return name
-
-    @property
-    def plan_bytes(self) -> bytes:
-        return self.plan_files[self.plan_name]
 
 
 def read_members(archive: bytes) -> dict[str, bytes]:
@@ -91,11 +85,11 @@ def read_members(archive: bytes) -> dict[str, bytes]:
 
 @pytest.fixture(scope="module")
 def sound(tmp_path_factory: pytest.TempPathFactory) -> SoundRun:
-    saved, _, archives = saved_inputs(tmp_path_factory.mktemp("saved"), SOURCE_COMMIT)
+    selected, _, archives = saved_inputs(tmp_path_factory.mktemp("saved"), SOURCE_COMMIT)
     return SoundRun(
-        saved,
+        selected,
         archives,
-        read_members(archives["plan"]),
+        read_members(archives[SELECTION_KEY]),
         read_members(archives["items-0"]),
     )
 
@@ -112,8 +106,8 @@ def an_empty_directory(tmp_path: Path, name: str) -> Path:
     return directory
 
 
-def item_directory(repo: Path, saved: RunPlan) -> Path:
-    return repo / "backend" / "var" / "run" / saved.date / "items"
+def item_directory(repo: Path, plan: RunPlan) -> Path:
+    return repo / "backend" / "var" / "run" / plan.date / "items"
 
 
 # --- unpack -----------------------------------------------------------------------------------
@@ -188,6 +182,22 @@ def test_unpack_returns_each_plain_flat_file() -> None:
     assert unpack(archive) == {"implicit-mode.json": b"1", "regular-mode.json": b"2"}
 
 
+def test_unpack_reads_only_the_files_it_is_asked_for() -> None:
+    # The unwanted entry's stored bytes are corrupt, so reading it would refuse the archive.
+    archive = flip_stored_byte(
+        build_archive([("wanted.json", b"1"), ("unwanted.json", b"stored payload")]),
+        b"stored payload",
+    )
+    assert unpack(archive, only={"wanted.json"}) == {"wanted.json": b"1"}
+
+
+def test_unpack_still_checks_the_name_of_a_file_it_is_not_asked_for() -> None:
+    archive = build_archive([("wanted.json", b"1"), ("../escape", b"x")])
+    with pytest.raises(RecoveryRefusalError) as caught:
+        unpack(archive, only={"wanted.json"})
+    assert caught.value.reason is UNSAFE_NAME
+
+
 @pytest.mark.parametrize(("archive", "reason"), UNPACK_REFUSALS)
 def test_unpack_refuses_one_unsafe_archive_for_its_own_reason(
     archive: bytes, reason: RefusalReason
@@ -209,6 +219,9 @@ SOURCE_RUN: Final = SourceRun(
     run_started_at="2026-10-31T01:00:00Z",
 )
 
+#: What the planner job names its artifact for SOURCE_RUN: its run id and its attempt.
+PLANNER: Final = "planner-article-text-1-2"
+
 
 def platform_artifact(name: str, **changes: object) -> dict[str, object]:
     return {
@@ -224,45 +237,57 @@ def platform_artifact(name: str, **changes: object) -> dict[str, object]:
 NOT_THIS_ATTEMPT = RefusalReason.ARTIFACT_EXPIRED_FOREIGN_OR_AMBIGUOUS
 
 ARTIFACT_REFUSALS = [
-    pytest.param([platform_artifact("plan", expired=True)], NOT_THIS_ATTEMPT, id="expired"),
+    pytest.param([platform_artifact(PLANNER, expired=True)], NOT_THIS_ATTEMPT, id="expired"),
     pytest.param(
-        [platform_artifact("plan", created_at="2026-10-30T02:00:00Z")],
+        [platform_artifact(PLANNER, created_at="2026-10-30T02:00:00Z")],
         NOT_THIS_ATTEMPT,
         id="created-before-the-source-attempt",
     ),
     pytest.param(
-        [platform_artifact("plan", workflow_run={"id": 2, "head_sha": SOURCE_COMMIT})],
+        [platform_artifact(PLANNER, workflow_run={"id": 2, "head_sha": SOURCE_COMMIT})],
         NOT_THIS_ATTEMPT,
         id="another-run",
     ),
     pytest.param(
-        [platform_artifact("plan", workflow_run={"id": 1, "head_sha": "b" * 40})],
+        [platform_artifact(PLANNER, workflow_run={"id": 1, "head_sha": "b" * 40})],
         NOT_THIS_ATTEMPT,
         id="another-commit",
     ),
-    pytest.param([platform_artifact("plan", digest="")], NOT_THIS_ATTEMPT, id="no-sha256-digest"),
     pytest.param(
-        [platform_artifact("plan"), platform_artifact("plan")], NOT_THIS_ATTEMPT, id="two-plans"
+        [platform_artifact(PLANNER, digest="")], NOT_THIS_ATTEMPT, id="no-sha256-digest"
     ),
-    pytest.param([platform_artifact("items-0")], RefusalReason.NO_PLAN_ARTIFACT, id="no-plan"),
+    pytest.param(
+        [platform_artifact(PLANNER), platform_artifact(PLANNER)],
+        NOT_THIS_ATTEMPT,
+        id="two-planner-artifacts",
+    ),
+    pytest.param(
+        [platform_artifact("items-0")], RefusalReason.NO_PLANNER_ARTIFACT, id="no-planner-artifact"
+    ),
+    pytest.param(
+        [platform_artifact("planner-article-text-1-1")],
+        RefusalReason.NO_PLANNER_ARTIFACT,
+        id="planner-artifact-of-an-earlier-attempt",
+    ),
 ]
 
 
-def test_select_artifacts_keeps_the_plan_and_items_and_skips_other_artifacts() -> None:
+def test_select_artifacts_keys_the_planner_artifact_and_items_and_skips_other_artifacts() -> None:
     captures = platform_artifact(
         "model-captures", expired=True, workflow_run={"id": 9, "head_sha": "c" * 40}
     )
     selected = select_artifacts(
         SOURCE_RUN,
         [
-            platform_artifact("plan", id=4),
+            platform_artifact(PLANNER, id=4),
             platform_artifact("items-0", id=5),
             platform_artifact("items-10", id=6),
+            platform_artifact(SELECTION_KEY, id=7),
             captures,
         ],
     )
     assert {name: artifact.id for name, artifact in selected.items()} == {
-        "plan": 4,
+        SELECTION_KEY: 4,
         "items-0": 5,
         "items-10": 6,
     }
@@ -277,194 +302,41 @@ def test_select_artifacts_refuses_one_broken_listing_for_its_own_reason(
     assert caught.value.reason is reason
 
 
-# --- select_plan ------------------------------------------------------------------------------
+# --- read_selection ---------------------------------------------------------------------------
 
 
-def plan_writer(saved: RunPlan, **changes: object) -> WriterIdentity:
-    return WriterIdentity.model_validate(
-        {
-            "run_id": saved.run_id,
-            "attempt": 1,
-            "job": ServerJob.PLAN,
-            "shard": 0,
-            "producer": "stages.plan",
-            "git_sha": SOURCE_COMMIT,
-        }
-        | changes
-    )
+def a_selected_articles_file(*rows: dict[str, object], **changes: object) -> bytes:
+    return json.dumps(selected_articles(*rows, **changes)).encode()
 
 
-def persist_plan(
-    root: Path, rows: Sequence[RunPlan], writer: WriterIdentity, fmt: Format | None = None
-) -> dict[str, bytes]:
-    written = ledger.persist(
-        root, list(rows), ledger=LedgerName.DIGEST_RUN_PLAN, covers=rows[0].date, identity=writer, fmt=fmt
-    )
-    return {path.name: path.read_bytes() for path in written}
-
-
-def persist_readable_plan(root: Path, saved: RunPlan) -> tuple[str, bytes]:
-    """The sound plan as a JSON-lines file, whose envelope and rows a case can edit as text."""
-    ((name, data),) = persist_plan(root, [saved], plan_writer(saved), Format.JSON).items()
-    return name, data
-
-
-def change_envelope(data: bytes, **changes: str) -> bytes:
-    head, _, rows = data.partition(b"\n")
-    return json_lines.row_line(json.loads(head) | changes).encode() + rows
-
-
-def change_first_row(data: bytes, **changes: object) -> bytes:
-    head, _, rows = data.partition(b"\n")
-    first, _, rest = rows.partition(b"\n")
-    return head + b"\n" + json_lines.row_line(json.loads(first) | changes).encode() + rest
-
-
-def with_run_id(saved: RunPlan, run_id: str) -> RunPlan:
-    return RunPlan.model_validate(saved.model_dump() | {"run_id": run_id})
-
-
-@dataclass(frozen=True)
-class PlanCall:
-    """What select_plan is asked: the plan artifact's files and the attempt they must match."""
-
-    files: Mapping[str, bytes]
-    execution: str = "1"
-    attempt: int = 1
-    commit: str = SOURCE_COMMIT
-
-    def select(self, scratch: Path) -> tuple[RunPlan, str]:
-        return select_plan(
-            self.files,
-            scratch,
-            execution=self.execution,
-            attempt=self.attempt,
-            commit=self.commit,
-        )
-
-
-def a_plan_in_the_compact_tier(sound: SoundRun, root: Path) -> PlanCall:
-    name, data = persist_readable_plan(root, sound.plan)
-    return PlanCall({name: change_envelope(data, tier="compact", period="daily")})
-
-
-def a_file_holding_no_plan(sound: SoundRun, root: Path) -> PlanCall:
-    name, data = persist_readable_plan(root, sound.plan)
-    return PlanCall({name: data.partition(b"\n")[0] + b"\n"})
-
-
-def a_plan_row_dated_another_day(sound: SoundRun, root: Path) -> PlanCall:
-    name, data = persist_readable_plan(root, sound.plan)
-    return PlanCall({name: change_first_row(data, date="2026-08-22")})
-
-
-def two_plans_in_one_file(sound: SoundRun, root: Path) -> PlanCall:
-    rival = with_run_id(sound.plan, f"{sound.plan.date}-2")
-    return PlanCall(persist_plan(root, [sound.plan, rival], plan_writer(sound.plan)))
-
-
-def two_compatible_plan_files(sound: SoundRun, root: Path) -> PlanCall:
-    again = persist_plan(root, [sound.plan], plan_writer(sound.plan, producer="stages.plan-again"))
-    return PlanCall({**sound.plan_files, **again})
-
-
-def a_plan_row_for_another_run(sound: SoundRun, root: Path) -> PlanCall:
-    rival = with_run_id(sound.plan, f"{sound.plan.date}-2")
-    return PlanCall(persist_plan(root, [rival], plan_writer(sound.plan)))
-
-
-def a_plan_without_a_shard_count(sound: SoundRun, root: Path) -> PlanCall:
-    unsharded = RunPlan.model_validate(sound.plan.model_dump() | {"shards": None})
-    return PlanCall(persist_plan(root, [unsharded], plan_writer(sound.plan)))
-
-
-PLAN_REFUSALS = [
-    pytest.param(
-        lambda sound, root: PlanCall({"notes.txt": b"not a ledger file"}),
-        RefusalReason.NON_LEDGER_PLAN_FILE,
-        id="not-a-ledger-file",
-    ),
-    pytest.param(
-        lambda sound, root: PlanCall({"renamed.parquet": sound.plan_bytes}),
-        RefusalReason.PLAN_FILENAME_NOT_FILE_IDENTITY,
-        id="file-renamed",
-    ),
-    pytest.param(a_plan_in_the_compact_tier, RefusalReason.PLAN_NOT_RAW_OUTPUT, id="compact-tier"),
-    pytest.param(
-        lambda sound, root: PlanCall(sound.plan_files, commit="b" * 40),
-        RefusalReason.PLAN_WRITER_MISMATCH,
-        id="written-by-another-commit",
-    ),
-    pytest.param(
-        lambda sound, root: PlanCall(
-            persist_plan(root, [sound.plan], plan_writer(sound.plan, job=ServerJob.WORK))
-        ),
-        RefusalReason.PLAN_WRITER_MISMATCH,
-        id="written-by-another-job",
-    ),
-    pytest.param(
-        lambda sound, root: PlanCall(
-            persist_plan(root, [sound.plan], plan_writer(sound.plan, shard=1))
-        ),
-        RefusalReason.PLAN_WRITER_MISMATCH,
-        id="written-by-another-shard",
-    ),
-    pytest.param(two_plans_in_one_file, RefusalReason.PLAN_FILE_NOT_ONE_PLAN, id="two-plans"),
-    pytest.param(a_file_holding_no_plan, RefusalReason.PLAN_FILE_NOT_ONE_PLAN, id="no-plan-row"),
-    pytest.param(
-        a_plan_row_for_another_run,
-        RefusalReason.PLAN_RUN_DATE_OR_SHARDS_MISMATCH,
-        id="row-for-another-run",
-    ),
-    pytest.param(
-        a_plan_row_dated_another_day,
-        RefusalReason.PLAN_RUN_DATE_OR_SHARDS_MISMATCH,
-        id="row-dated-another-day",
-    ),
-    pytest.param(
-        a_plan_without_a_shard_count,
-        RefusalReason.PLAN_RUN_DATE_OR_SHARDS_MISMATCH,
-        id="no-shard-count",
-    ),
-    pytest.param(
-        lambda sound, root: PlanCall({}),
-        RefusalReason.NO_ONE_SOURCE_ATTEMPT_PLAN,
-        id="no-plan-file",
-    ),
-    pytest.param(
-        lambda sound, root: PlanCall(sound.plan_files, attempt=2),
-        RefusalReason.NO_ONE_SOURCE_ATTEMPT_PLAN,
-        id="plan-of-another-attempt",
-    ),
-    pytest.param(
-        lambda sound, root: PlanCall(sound.plan_files, execution="3"),
-        RefusalReason.NO_ONE_SOURCE_ATTEMPT_PLAN,
-        id="plan-of-another-execution",
-    ),
-    pytest.param(
-        two_compatible_plan_files, RefusalReason.NO_ONE_SOURCE_ATTEMPT_PLAN, id="two-attempt-plans"
-    ),
-]
-
-
-def test_select_plan_returns_the_source_attempts_single_plan(
+def test_read_selection_returns_the_selection_and_ignores_the_diagnostic_export(
     sound: SoundRun, tmp_path: Path
 ) -> None:
-    chosen = PlanCall(sound.plan_files).select(an_empty_directory(tmp_path, "scratch"))
-    assert chosen == (sound.plan, sound.plan_name)
+    assert PARSED_MEMBER in sound.selection_files
+    selected = read_selection(sound.selection_files, an_empty_directory(tmp_path, "scratch"))
+    assert selected == sound.selected
 
 
-@pytest.mark.parametrize(("build", "reason"), PLAN_REFUSALS)
-def test_select_plan_refuses_one_broken_plan_artifact_for_its_own_reason(
-    build: Callable[[SoundRun, Path], PlanCall],
-    reason: RefusalReason,
-    sound: SoundRun,
+def test_read_selection_refuses_an_artifact_without_the_selected_articles_file(
+    sound: SoundRun, tmp_path: Path
+) -> None:
+    only_the_export = {PARSED_MEMBER: sound.selection_files[PARSED_MEMBER]}
+    with pytest.raises(RecoveryRefusalError) as caught:
+        read_selection(only_the_export, an_empty_directory(tmp_path, "scratch"))
+    assert caught.value.reason is RefusalReason.NO_SELECTED_ARTICLES_FILE
+
+
+def test_read_selection_refuses_a_file_the_reader_cannot_use_and_never_echoes_its_text(
     tmp_path: Path,
 ) -> None:
-    call = build(sound, tmp_path / "variant")
+    secret = "A-SENTENCE-THE-OPEN-WEB-WROTE"
+    broken = a_selected_articles_file(article_row(1, text=secret, item_id="not-an-item-id"))
     with pytest.raises(RecoveryRefusalError) as caught:
-        call.select(an_empty_directory(tmp_path, "scratch"))
-    assert caught.value.reason is reason
+        read_selection({SELECTED_MEMBER: broken}, an_empty_directory(tmp_path, "scratch"))
+    assert caught.value.reason is RefusalReason.SELECTED_ARTICLES_UNUSABLE
+    assert caught.value.paths[0] == SELECTED_MEMBER
+    assert "articles.0.item_id" in str(caught.value)
+    assert secret not in str(caught.value)
 
 
 # --- worker_files -----------------------------------------------------------------------------
@@ -492,28 +364,26 @@ def build_pipeline_inputs(**changes: object) -> bytes:
     return canonical_json(inputs.model_dump(mode="json") | changes).encode()
 
 
-def build_article(item: PlannedItem) -> bytes:
-    changes = {
+def build_summary(item: PlannedItem, **changes: object) -> bytes:
+    return Summary.model_validate(worker_summary(item).model_dump() | changes).to_json().encode()
+
+
+def build_eval_row(plan: RunPlan, **changes: object) -> bytes:
+    item = plan.items[0]
+    cells = {
         "item_id": item.item_id,
-        "canonical_url": str(item.canonical_url),
         "url_key": item.url_key,
+        "run_id": plan.run_id,
+        "date": plan.date,
     }
-    return Article.model_validate(article().model_dump() | changes).to_json().encode()
+    return EvalRow.model_validate(row().model_dump() | cells | changes).to_json().encode()
 
 
-def build_summary(**changes: object) -> bytes:
-    return Summary.model_validate(summary().model_dump() | changes).to_json().encode()
-
-
-def build_eval_row(**changes: object) -> bytes:
-    return EvalRow.model_validate(row().model_dump() | changes).to_json().encode()
-
-
-def build_health_row(saved: RunPlan, **changes: object) -> bytes:
-    item = saved.items[0]
-    cells = health_row(day=saved.date, run=1, number=1, stage=ItemStage.PUBLISH).model_dump() | {
-        "date": saved.date,
-        "run_id": saved.run_id,
+def build_health_row(plan: RunPlan, **changes: object) -> bytes:
+    item = plan.items[0]
+    cells = health_row(day=plan.date, run=1, number=1, stage=ItemStage.PUBLISH).model_dump() | {
+        "date": plan.date,
+        "run_id": plan.run_id,
         "item_id": item.item_id,
         "url_key": item.url_key,
         "canonical_url": str(item.canonical_url),
@@ -529,9 +399,13 @@ def build_health_row(saved: RunPlan, **changes: object) -> bytes:
 class Worker:
     """Retained worker output: the files inside each shard's items artifact, by shard number."""
 
-    plan: RunPlan
+    selected: SelectedInput
     shards: Mapping[int, Mapping[str, bytes]]
     failed: frozenset[int] = frozenset()
+
+    @property
+    def plan(self) -> RunPlan:
+        return self.selected.plan
 
     @property
     def first(self) -> PlannedItem:
@@ -552,19 +426,20 @@ class Worker:
 
     def run(self) -> dict[str, bytes]:
         archives = {f"items-{shard}": zipped(dict(files)) for shard, files in self.shards.items()}
-        return worker_files(self.plan, archives, failed_shards=self.failed)
+        return worker_files(self.selected, archives, failed_shards=self.failed)
 
 
-def sound_worker(saved: RunPlan) -> Worker:
-    first = saved.items[0]
+def sound_worker(selected: SelectedInput) -> Worker:
+    plan = selected.plan
+    first = plan.items[0]
     return Worker(
-        saved,
+        selected,
         {
             0: {
-                f"{first.item_id}.article.json": article().to_json().encode(),
-                f"{first.item_id}.summary.json": summary().to_json().encode(),
-                f"{first.item_id}.eval.json": build_eval_row(),
-                f"{first.item_id}{HEALTH_SUFFIX}": build_health_row(saved),
+                f"{first.item_id}.article.json": worker_article(first).to_json().encode(),
+                f"{first.item_id}.summary.json": build_summary(first),
+                f"{first.item_id}.eval.json": build_eval_row(plan),
+                f"{first.item_id}{HEALTH_SUFFIX}": build_health_row(plan),
                 common.INPUTS_PAYLOAD: build_pipeline_inputs(),
             },
             1: {common.INPUTS_PAYLOAD: build_pipeline_inputs()},
@@ -572,12 +447,9 @@ def sound_worker(saved: RunPlan) -> Worker:
     )
 
 
+ANOTHER_RUN: Final = f"{DAY}-9"
+
 WORKER_REFUSALS = [
-    pytest.param(
-        lambda w: replace(w, plan=w.plan.model_copy(update={"shards": None})),
-        RefusalReason.PLAN_HAS_NO_SHARD_COUNT,
-        id="plan-without-a-shard-count",
-    ),
     pytest.param(
         lambda w: replace(w, shards={**w.shards, 5: {}}),
         RefusalReason.UNDISPATCHED_SHARD_ARTIFACT,
@@ -600,31 +472,31 @@ WORKER_REFUSALS = [
     ),
     pytest.param(
         lambda w: w.with_files(
-            0, {w.name(".summary.json"): build_summary(item_id=w.second.item_id)}
+            0, {w.name(".summary.json"): build_summary(w.first, item_id=w.second.item_id)}
         ),
         RefusalReason.PAYLOAD_NAMES_ANOTHER_ITEM,
         id="summary-names-another-item",
     ),
     pytest.param(
         lambda w: w.with_files(
-            0, {w.name(".summary.json"): build_summary(url_key=w.second.url_key)}
+            0, {w.name(".summary.json"): build_summary(w.first, url_key=w.second.url_key)}
         ),
         RefusalReason.PAYLOAD_ADDRESS_MISMATCH,
         id="summary-has-another-address",
     ),
     pytest.param(
-        lambda w: w.with_files(0, {w.name(".eval.json"): build_eval_row(run_id="2026-08-21-9")}),
+        lambda w: w.with_files(0, {w.name(".eval.json"): build_eval_row(w.plan, run_id=ANOTHER_RUN)}),
         RefusalReason.RECORD_FROM_ANOTHER_RUN,
         id="eval-row-from-another-run",
     ),
     pytest.param(
-        lambda w: w.with_files(0, {w.name(".eval.json"): build_eval_row(date="2026-08-20")}),
+        lambda w: w.with_files(0, {w.name(".eval.json"): build_eval_row(w.plan, date="2026-08-20")}),
         RefusalReason.RECORD_FROM_ANOTHER_RUN,
         id="eval-row-from-another-day",
     ),
     pytest.param(
         lambda w: w.with_files(
-            0, {w.name(HEALTH_SUFFIX): build_health_row(w.plan, run_id="2026-08-21-9")}
+            0, {w.name(HEALTH_SUFFIX): build_health_row(w.plan, run_id=ANOTHER_RUN)}
         ),
         RefusalReason.RECORD_FROM_ANOTHER_RUN,
         id="health-row-from-another-run",
@@ -649,7 +521,9 @@ WORKER_REFUSALS = [
         id="file-not-planned",
     ),
     pytest.param(
-        lambda w: w.with_files(0, {w.name(".article.json", w.second): build_article(w.second)}),
+        lambda w: w.with_files(
+            0, {w.name(".article.json", w.second): worker_article(w.second).to_json().encode()}
+        ),
         RefusalReason.UNPLANNED_WORKER_FILE,
         id="item-of-another-shard",
     ),
@@ -667,19 +541,29 @@ WORKER_REFUSALS = [
 
 
 def test_worker_files_return_the_sound_output_of_every_shard(sound: SoundRun) -> None:
-    worker = sound_worker(sound.plan)
+    worker = sound_worker(sound.selected)
     assert worker.run() == worker.shards[0]
 
 
 def test_worker_files_accept_a_failed_shard_that_kept_no_artifact(sound: SoundRun) -> None:
-    worker = sound_worker(sound.plan)
+    worker = sound_worker(sound.selected)
     failed = replace(worker, shards={0: worker.shards[0]}, failed=SHARD_ONE_FAILED)
     assert failed.run() == worker.shards[0]
 
 
-def test_worker_files_accept_a_shard_planned_nothing_that_kept_no_artifact(sound: SoundRun) -> None:
-    worker = sound_worker(sound.plan)
-    three_shards = replace(worker, plan=sound.plan.model_copy(update={"shards": 3}))
+def test_worker_files_accept_a_shard_assigned_nothing_that_kept_no_artifact(
+    sound: SoundRun, tmp_path: Path
+) -> None:
+    # Workers 0 and 2 were given an article each, so worker 1 had nothing to do.
+    file = write_selected_articles(
+        tmp_path / SELECTED_MEMBER,
+        article_row(1, worker=0),
+        article_row(2, worker=2),
+        run_id=sound.selected.plan.run_id,
+    )
+    worker = sound_worker(sound.selected)
+    three_shards = Worker(read_selected_input(file), {0: worker.shards[0], 2: worker.shards[1]})
+    assert three_shards.plan.shards == 3
     assert three_shards.run() == worker.shards[0]
 
 
@@ -687,7 +571,7 @@ def test_worker_files_accept_a_shard_planned_nothing_that_kept_no_artifact(sound
 def test_worker_files_refuse_one_broken_output_for_its_own_reason(
     change: Callable[[Worker], Worker], reason: RefusalReason, sound: SoundRun
 ) -> None:
-    broken = change(sound_worker(sound.plan))
+    broken = change(sound_worker(sound.selected))
     with pytest.raises(RecoveryRefusalError) as caught:
         broken.run()
     assert caught.value.reason is reason
@@ -698,56 +582,40 @@ def test_worker_files_refuse_one_broken_output_for_its_own_reason(
 
 @dataclass(frozen=True)
 class RestoreCall:
-    """What restore is asked: the downloaded archives and the source attempt they must match."""
+    """What restore is asked: the downloaded archives and which workers failed."""
 
     archives: Mapping[str, bytes]
-    execution: str = "1"
-    commit: str = SOURCE_COMMIT
     failed: frozenset[int] = SHARD_ONE_FAILED
 
     def restore(self, repo: Path, scratch: Path) -> RestoredInputs:
-        return restore(
-            repo,
-            scratch,
-            self.archives,
-            execution=self.execution,
-            attempt=1,
-            commit=self.commit,
-            failed_shards=self.failed,
-        )
+        return restore(repo, scratch, self.archives, failed_shards=self.failed)
 
 
 def a_worker_archive_holding(sound: SoundRun, files: Mapping[str, bytes]) -> RestoreCall:
     return RestoreCall({**sound.archives, "items-0": zipped(dict(files))})
 
 
+def only_the_planner_artifact(sound: SoundRun, *, failed: frozenset[int]) -> RestoreCall:
+    return RestoreCall({SELECTION_KEY: sound.archives[SELECTION_KEY]}, failed=failed)
+
+
 RESTORE_REFUSALS = [
     pytest.param(
         lambda sound: RestoreCall({"items-0": sound.archives["items-0"]}),
-        RefusalReason.NO_PLAN_ARTIFACT,
-        id="no-plan-artifact",
+        RefusalReason.NO_PLANNER_ARTIFACT,
+        id="no-planner-artifact",
     ),
     pytest.param(
-        lambda sound: RestoreCall({"plan": sound.archives["plan"]}),
+        lambda sound: only_the_planner_artifact(sound, failed=SHARD_ONE_FAILED),
         RefusalReason.SUCCESSFUL_WORKER_ARTIFACT_MISSING,
         id="successful-worker-without-an-artifact",
     ),
     pytest.param(
         lambda sound: a_worker_archive_holding(
-            sound, {f"{sound.plan.items[0].item_id}.article.json": b"{}"}
+            sound, {f"{sound.selected.plan.items[0].item_id}.article.json": b"{}"}
         ),
         RefusalReason.WORKER_PAYLOAD_INVALID,
         id="article-is-not-valid",
-    ),
-    pytest.param(
-        lambda sound: RestoreCall(sound.archives, execution="3"),
-        RefusalReason.NO_ONE_SOURCE_ATTEMPT_PLAN,
-        id="another-execution",
-    ),
-    pytest.param(
-        lambda sound: RestoreCall(sound.archives, commit="b" * 40),
-        RefusalReason.PLAN_WRITER_MISMATCH,
-        id="another-commit",
     ),
     pytest.param(
         lambda sound: a_worker_archive_holding(sound, {"foreign.summary.json": b"{}"}),
@@ -755,7 +623,7 @@ RESTORE_REFUSALS = [
         id="file-not-planned",
     ),
     pytest.param(
-        lambda sound: RestoreCall({"plan": sound.archives["plan"]}, failed=frozenset({0, 1})),
+        lambda sound: only_the_planner_artifact(sound, failed=frozenset({0, 1})),
         RefusalReason.NO_WORKER_OUTPUT,
         id="every-worker-failed",
     ),
@@ -763,15 +631,15 @@ RESTORE_REFUSALS = [
 
 
 def leave_old_work_in_the_item_directory(repo: Path, sound: SoundRun) -> dict[Path, bytes]:
-    leftover = item_directory(repo, sound.plan) / "leftover.txt"
+    leftover = item_directory(repo, sound.selected.plan) / "leftover.txt"
     leftover.parent.mkdir(parents=True)
     leftover.write_bytes(b"old unfinished work")
     return {leftover: b"old unfinished work"}
 
 
 def stage_an_incoming_item_file(repo: Path, sound: SoundRun) -> dict[Path, bytes]:
-    name = f"{sound.plan.items[0].item_id}.article.json"
-    target = item_directory(repo, sound.plan) / name
+    name = f"{sound.selected.plan.items[0].item_id}.article.json"
+    target = item_directory(repo, sound.selected.plan) / name
     target.parent.mkdir(parents=True)
     # The staged bytes equal the incoming bytes: only the index entry makes the file foreign.
     target.write_bytes(sound.item_files[name])
@@ -780,7 +648,8 @@ def stage_an_incoming_item_file(repo: Path, sound: SoundRun) -> dict[Path, bytes
 
 
 def keep_a_different_local_item_file(repo: Path, sound: SoundRun) -> dict[Path, bytes]:
-    target = item_directory(repo, sound.plan) / f"{sound.plan.items[0].item_id}.article.json"
+    plan = sound.selected.plan
+    target = item_directory(repo, plan) / f"{plan.items[0].item_id}.article.json"
     target.parent.mkdir(parents=True)
     target.write_bytes(b"foreign")
     return {target: b"foreign"}
@@ -803,16 +672,31 @@ CHECKOUT_REFUSALS = [
 ]
 
 
-def test_restore_copies_the_sound_inputs_and_returns_the_source_plan(
+def test_restore_copies_the_workers_files_and_saves_nothing_for_the_plan(
     sound: SoundRun, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo = a_checkout(tmp_path, monkeypatch)
     restored = RestoreCall(sound.archives).restore(repo, an_empty_directory(tmp_path, "scratch"))
-    assert restored.plan == sound.plan
-    assert restored.plan_sha256 == hashlib.sha256(sound.plan_bytes).hexdigest()
-    assert (repo / restored.plan_path).read_bytes() == sound.plan_bytes
+    assert restored.plan == sound.selected.plan
     for name, data in sound.item_files.items():
-        assert (item_directory(repo, sound.plan) / name).read_bytes() == data
+        assert (item_directory(repo, restored.plan) / name).read_bytes() == data
+    assert not (repo / "state").exists()
+
+
+def test_restore_takes_each_workers_files_by_the_planners_assignment_not_the_position(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Worker 0 finished the article at position 1, and worker 1 (which failed) held position 0.
+    selected, _, archives = saved_inputs(tmp_path / "saved", SOURCE_COMMIT, workers=(1, 0))
+    repo = a_checkout(tmp_path, monkeypatch)
+    restored = restore(
+        repo, an_empty_directory(tmp_path, "scratch"), archives, failed_shards=SHARD_ONE_FAILED
+    )
+    finished, failed = selected.plan.items[1], selected.plan.items[0]
+    items = item_directory(repo, restored.plan)
+    assert (items / f"{finished.item_id}.article.json").is_file()
+    assert (items / f"{finished.item_id}.summary.json").is_file()
+    assert not (items / f"{failed.item_id}.article.json").exists()
 
 
 @pytest.mark.parametrize(("build", "reason"), RESTORE_REFUSALS)
@@ -845,132 +729,6 @@ def test_restore_refuses_a_checkout_it_would_overwrite_and_leaves_it_as_found(
         assert path.read_bytes() == data
 
 
-# --- plan_import ------------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class ImportCall:
-    """What plan_import is asked: the restored plan and the source attempt it must still match."""
-
-    restored: RestoredInputs
-    execution: str = "1"
-    attempt: int = 1
-    commit: str = SOURCE_COMMIT
-
-    def authorize(self, repo: Path) -> Write:
-        return plan_import(
-            repo,
-            self.restored,
-            execution=self.execution,
-            attempt=self.attempt,
-            commit=self.commit,
-            baseline=SOURCE_COMMIT,
-        )
-
-
-def place_plan(repo: Path, saved: RunPlan, name: str, data: bytes) -> RestoredInputs:
-    """A restored plan as restore reports it: the file in the checkout, hashed as received."""
-    (repo / name).write_bytes(data)
-    return RestoredInputs(saved, name, hashlib.sha256(data).hexdigest())
-
-
-def a_plan_file_edited_after_restoring(sound: SoundRun, repo: Path, root: Path) -> ImportCall:
-    restored = place_plan(repo, sound.plan, sound.plan_name, sound.plan_bytes)
-    (repo / sound.plan_name).write_bytes(sound.plan_bytes + b"\n")
-    return ImportCall(restored)
-
-
-def a_restored_plan_asked_about(
-    sound: SoundRun,
-    repo: Path,
-    *,
-    execution: str = "1",
-    attempt: int = 1,
-    commit: str = SOURCE_COMMIT,
-) -> ImportCall:
-    restored = place_plan(repo, sound.plan, sound.plan_name, sound.plan_bytes)
-    return ImportCall(restored, execution=execution, attempt=attempt, commit=commit)
-
-
-def a_restored_plan_written_by(
-    sound: SoundRun, repo: Path, root: Path, **writer: object
-) -> ImportCall:
-    ((name, data),) = persist_plan(root, [sound.plan], plan_writer(sound.plan, **writer)).items()
-    return ImportCall(place_plan(repo, sound.plan, name, data))
-
-
-def a_restored_plan_that_differs_from_its_file(
-    sound: SoundRun, repo: Path, root: Path
-) -> ImportCall:
-    other = sound.plan.model_copy(update={"shards": 3})
-    return ImportCall(place_plan(repo, other, sound.plan_name, sound.plan_bytes))
-
-
-IDENTITY_CHANGED = RefusalReason.RESTORED_PLAN_IDENTITY_CHANGED
-
-IMPORT_REFUSALS = [
-    pytest.param(
-        a_plan_file_edited_after_restoring,
-        RefusalReason.RESTORED_PLAN_BYTES_CHANGED,
-        id="file-edited-after-restoring",
-    ),
-    pytest.param(
-        lambda sound, repo, root: a_restored_plan_asked_about(sound, repo, execution="2"),
-        IDENTITY_CHANGED,
-        id="another-execution",
-    ),
-    pytest.param(
-        lambda sound, repo, root: a_restored_plan_asked_about(sound, repo, attempt=2),
-        IDENTITY_CHANGED,
-        id="another-attempt",
-    ),
-    pytest.param(
-        lambda sound, repo, root: a_restored_plan_asked_about(sound, repo, commit="b" * 40),
-        IDENTITY_CHANGED,
-        id="another-commit",
-    ),
-    pytest.param(
-        lambda sound, repo, root: a_restored_plan_written_by(sound, repo, root, job=ServerJob.WORK),
-        IDENTITY_CHANGED,
-        id="written-by-another-job",
-    ),
-    pytest.param(
-        lambda sound, repo, root: a_restored_plan_written_by(sound, repo, root, shard=1),
-        IDENTITY_CHANGED,
-        id="written-by-another-shard",
-    ),
-    pytest.param(
-        a_restored_plan_that_differs_from_its_file, IDENTITY_CHANGED, id="rows-differ-from-the-plan"
-    ),
-]
-
-
-def test_plan_import_authorizes_exactly_the_restored_plan(
-    sound: SoundRun, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    repo = a_checkout(tmp_path, monkeypatch)
-    head = git(repo, "rev-parse", "HEAD").strip()
-    restored = RestoreCall(sound.archives).restore(repo, an_empty_directory(tmp_path, "scratch"))
-    authorized = plan_import(
-        repo, restored, execution="1", attempt=1, commit=SOURCE_COMMIT, baseline=head
-    )
-    assert authorized == Write(restored.plan_sha256, None, immutable=True, baseline_tip=head)
-
-
-@pytest.mark.parametrize(("build", "reason"), IMPORT_REFUSALS)
-def test_plan_import_refuses_a_restored_plan_that_no_longer_matches_for_its_own_reason(
-    build: Callable[[SoundRun, Path, Path], ImportCall],
-    reason: RefusalReason,
-    sound: SoundRun,
-    tmp_path: Path,
-) -> None:
-    repo = an_empty_directory(tmp_path, "repo")
-    call = build(sound, repo, tmp_path / "variant")
-    with pytest.raises(RecoveryRefusalError) as caught:
-        call.authorize(repo)
-    assert caught.value.reason is reason
-
-
 # --- pages, fetch_source and download -----------------------------------------------------------
 
 
@@ -1001,14 +759,16 @@ def recorded_platform(answers: Mapping[str, bytes]) -> PlatformCall:
 
 
 def sound_answers(sound: SoundRun) -> dict[str, bytes]:
-    plan_zip, items_zip = sound.archives["plan"], sound.archives["items-0"]
+    selection_zip, items_zip = sound.archives[SELECTION_KEY], sound.archives["items-0"]
+    # No job is named for planning: the planner's artifact is the input, not a job's success.
     jobs = [
-        {"name": "plan", "conclusion": "success"},
         {"name": "work (0)", "conclusion": "success"},
         {"name": "work (1)", "conclusion": "failure"},
     ]
     artifacts = [
-        platform_artifact("plan", id=4, digest=f"sha256:{hashlib.sha256(plan_zip).hexdigest()}"),
+        platform_artifact(
+            PLANNER, id=4, digest=f"sha256:{hashlib.sha256(selection_zip).hexdigest()}"
+        ),
         platform_artifact(
             "items-0", id=5, digest=f"sha256:{hashlib.sha256(items_zip).hexdigest()}"
         ),
@@ -1017,7 +777,7 @@ def sound_answers(sound: SoundRun) -> dict[str, bytes]:
         "actions/runs/1": record(SOURCE_RUN.model_dump(mode="json")),
         "actions/runs/1/attempts/2/jobs": record({"total_count": len(jobs), "jobs": jobs}),
         "actions/runs/1/artifacts": record({"total_count": 2, "artifacts": artifacts}),
-        "actions/artifacts/4/zip": plan_zip,
+        "actions/artifacts/4/zip": selection_zip,
         "actions/artifacts/5/zip": items_zip,
     }
 
@@ -1027,23 +787,15 @@ def a_run_with_another_id(sound: SoundRun) -> dict[str, bytes]:
     return {**sound_answers(sound), "actions/runs/1": record(other)}
 
 
-def a_run_whose_plan_job_failed(sound: SoundRun) -> dict[str, bytes]:
-    jobs = [{"name": "plan", "conclusion": "failure"}, {"name": "work (0)", "conclusion": "success"}]
+def a_download_that_differs_from_its_digest(sound: SoundRun) -> dict[str, bytes]:
     return {
         **sound_answers(sound),
-        "actions/runs/1/attempts/2/jobs": record({"total_count": len(jobs), "jobs": jobs}),
+        "actions/artifacts/4/zip": sound.archives[SELECTION_KEY] + b"x",
     }
-
-
-def a_download_that_differs_from_its_digest(sound: SoundRun) -> dict[str, bytes]:
-    return {**sound_answers(sound), "actions/artifacts/4/zip": sound.archives["plan"] + b"x"}
 
 
 PLATFORM_REFUSALS = [
     pytest.param(a_run_with_another_id, RefusalReason.ANOTHER_SOURCE_RUN, id="another-source-run"),
-    pytest.param(
-        a_run_whose_plan_job_failed, RefusalReason.NO_SUCCESSFUL_PLAN_JOB, id="plan-job-failed"
-    ),
     pytest.param(
         a_download_that_differs_from_its_digest,
         RefusalReason.CHECKSUM_DIFFERS_FROM_DIGEST,

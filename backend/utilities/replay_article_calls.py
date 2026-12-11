@@ -40,13 +40,15 @@ from idhazh.llm.server import (
     request_timeout_seconds,
     resolve_endpoint,
 )
+from idhazh.read_selected_articles import read_selected_input
 from idhazh.stages.common import INPUTS_PAYLOAD
 from idhazh.stages.summarize_one_item import summarize_one_item
 from idhazh.telemetry import host, native_diagnostics
 from idhazh.telemetry.record import Flags, ItemRecorder, persist
 from idhazh.visual_outcomes import project_visual_outcome
-from utilities.digest_recovery_download import SourceRun, download
-from utilities.digest_recovery_inputs import select_plan, unpack, worker_files
+from utilities.digest_recovery_download import SELECTION_KEY, download
+from utilities.digest_recovery_inputs import SELECTED_MEMBER, read_selection, unpack, worker_files
+from utilities.digest_recovery_refusal import RecoveryRefusalError, RefusalReason
 from utilities.publication_git import Repository
 from utilities.publication_request import IntegrityError, relative, safe_file
 
@@ -83,7 +85,7 @@ def private_file(root: Path, name: str, *, exists: bool = False) -> Path:
 def selected_articles(
     plan: RunPlan, files: Mapping[str, bytes], item_ids: Sequence[str]
 ) -> tuple[Article, ...]:
-    """Keep only eligible native Articles whose identities belong to the saved plan."""
+    """Keep only eligible native Articles whose identities belong to the planner's selection."""
     item_ids = TypeAdapter(list[ItemId]).validate_python(item_ids)
     if not item_ids or len(set(item_ids)) != len(item_ids):
         raise ValueError("retained replay requires an explicit unique item selection")
@@ -106,65 +108,50 @@ def selected_articles(
 def prepare_inputs(
     root: Path,
     *,
-    source: SourceRun,
     archives: Mapping[str, bytes],
     failed_shards: frozenset[int],
     item_ids: Sequence[str],
 ) -> tuple[RunPlan, str]:
-    """Validate native artifacts, then retain only the source plan and selected Article bytes."""
+    """Validate the downloaded artifacts, then save what replay reads.
+
+    That is the planner's file unchanged and the bytes of each selected Article.
+    """
     private_file(root, "unused")
     root.mkdir(parents=True, exist_ok=False)
-    if "plan" not in archives:
-        raise IntegrityError("source run has no retained plan artifact")
-    plans = unpack(archives["plan"])
+    if SELECTION_KEY not in archives:
+        raise RecoveryRefusalError(RefusalReason.NO_PLANNER_ARTIFACT)
+    members = unpack(archives[SELECTION_KEY], only={SELECTED_MEMBER})
     with tempfile.TemporaryDirectory(dir=root) as scratch:
-        plan, name = select_plan(
-            plans,
-            Path(scratch),
-            execution=str(source.id),
-            attempt=source.run_attempt,
-            commit=source.head_sha,
-        )
+        selected = read_selection(members, Path(scratch))
     files = worker_files(
-        plan,
-        {name: data for name, data in archives.items() if name != "plan"},
+        selected,
+        {name: data for name, data in archives.items() if name != SELECTION_KEY},
         failed_shards=failed_shards,
     )
-    selected_articles(plan, files, item_ids)
-    plan_file = f"source/{name}"
-    atomic_write.write_atomic_bytes(private_file(root, plan_file), plans[name])
+    selected_articles(selected.plan, files, item_ids)
+    selection_file = f"source/{SELECTED_MEMBER}"
+    atomic_write.write_atomic_bytes(private_file(root, selection_file), members[SELECTED_MEMBER])
     for item_id in item_ids:
         name = f"{item_id}.article.json"
         atomic_write.write_atomic_bytes(private_file(root, f"inputs/{name}"), files[name])
-    return plan, plan_file
+    return selected.plan, selection_file
 
 
 def load_inputs(
     root: Path,
     *,
-    plan_file: str,
-    execution: str,
-    attempt: int,
-    commit: str,
+    selection_file: str,
     item_ids: Sequence[str],
 ) -> tuple[RunPlan, tuple[Article, ...]]:
-    """Revalidate the selected native inputs before the first model request."""
-    saved = private_file(root, plan_file, exists=True)
-    with tempfile.TemporaryDirectory(dir=root) as scratch:
-        plan, _ = select_plan(
-            {saved.name: saved.read_bytes()},
-            Path(scratch),
-            execution=source_execution(execution),
-            attempt=attempt,
-            commit=commit,
-        )
+    """Reread the saved planner file and the selected Articles before the first model request."""
+    selected = read_selected_input(private_file(root, selection_file, exists=True))
     files = {
         f"{item_id}.article.json": private_file(
             root, f"inputs/{item_id}.article.json", exists=True
         ).read_bytes()
         for item_id in item_ids
     }
-    return plan, selected_articles(plan, files, item_ids)
+    return selected.plan, selected_articles(selected.plan, files, item_ids)
 
 
 def run_calls(
@@ -310,14 +297,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("prepare", "run"))
     parser.add_argument("--root", default=DEFAULT_ROOT)
-    parser.add_argument("--source-run", required=True)
+    parser.add_argument(
+        "--source-run", required=True, help="Content refresh run ID; prepare downloads from it"
+    )
     parser.add_argument(
         "--item-ids", required=True, help="Explicit comma-separated native item IDs"
     )
     parser.add_argument("--candidate-models-file", default="")
-    parser.add_argument("--plan-file")
-    parser.add_argument("--source-attempt", type=int)
-    parser.add_argument("--source-commit")
+    parser.add_argument(
+        "--selection-file",
+        help="run: the planner file prepare saved, as a path below --root",
+    )
     parser.add_argument("--execution", default=os.environ.get("GITHUB_RUN_ID"))
     args = parser.parse_args(argv)
     try:
@@ -335,13 +325,12 @@ def main(argv: list[str] | None = None) -> int:
         private_file(root, "unused")
         if args.command == "prepare":
             source, archives, failed = download(args.source_run)
-            plan, plan_file = prepare_inputs(
-                root, source=source, archives=archives, failed_shards=failed, item_ids=selected
+            plan, selection_file = prepare_inputs(
+                root, archives=archives, failed_shards=failed, item_ids=selected
             )
             LOG.info(source.model_dump_json())
             output = (
-                f"date={plan.date}\nplan_file={plan_file}\n"
-                f"source_attempt={source.run_attempt}\nsource_commit={source.head_sha}\n"
+                f"date={plan.date}\nselection_file={selection_file}\n"
                 f"budget_minutes={policy.budget_minutes}\n"
             )
             print(output, end="")
@@ -349,18 +338,13 @@ def main(argv: list[str] | None = None) -> int:
                 with Path(target).open("a", encoding="utf-8", newline="\n") as handle:
                     handle.write(output)
             return 0
-        if not args.plan_file or not args.source_attempt or not args.source_commit:
-            raise ValueError("run requires the validated native plan and source attempt identity")
+        if not args.selection_file:
+            raise ValueError("run requires the saved planner selection file")
         if not args.execution:
             raise ValueError("run requires a new platform execution ID")
         source_execution(args.execution)
         plan, articles = load_inputs(
-            root,
-            plan_file=args.plan_file,
-            execution=args.source_run,
-            attempt=args.source_attempt,
-            commit=args.source_commit,
-            item_ids=selected,
+            root, selection_file=args.selection_file, item_ids=selected
         )
         identity = WriterIdentity(
             run_id=f"{plan.date}-{args.execution}",

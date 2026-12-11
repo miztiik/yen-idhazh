@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import io
 import json
 import logging
-import zipfile
-from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
@@ -16,20 +13,20 @@ from pipeline._builders import (
     declining_wind_replies,
     drawable_article_fetch,
     finding_the_wind_countries,
-    plan,
     split_two_turn_replies,
     summary,
 )
 from support.paths import CONFIG_DIR
+from support.selected_articles import article_row, write_selected_articles
 from support.server import RecordedEndpoint, render_chat_request
+from workflows._recovery_inputs import selection_archive, worker_summary, zipped
 
-from idhazh import config, extract, ledger
+from idhazh import config, extract
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.fingerprint import PipelineInputs
 from idhazh.contracts.item_health import FailureCode, ItemHealthRow
-from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.visual_decision import (
@@ -38,37 +35,26 @@ from idhazh.contracts.visual_decision import (
     VisualDecision,
     VisualKind,
 )
-from idhazh.ledger.persist import read_registered_envelope
 from idhazh.llm.server import window
+from idhazh.read_selected_articles import read_selected_input
 from idhazh.stages import common
 from idhazh.telemetry.record import HEALTH_SUFFIX
 from utilities import replay_article_calls as replay
-from utilities.digest_recovery_download import SourceRun
+from utilities.digest_recovery_download import SELECTION_KEY
+from utilities.digest_recovery_inputs import SELECTED_MEMBER
 from utilities.publication_request import IntegrityError
 
 pytestmark = [pytest.mark.workflow, pytest.mark.visual]
 
 
-def zipped(files: dict[str, bytes]) -> bytes:
-    stream = io.BytesIO()
-    with zipfile.ZipFile(stream, "w") as archive:
-        for name, payload in files.items():
-            archive.writestr(name, payload)
-    return stream.getvalue()
-
-
 def retained(
     root: Path,
-) -> tuple[RunPlan, SourceRun, dict[str, bytes], tuple[Article, ...]]:
-    saved = plan(item_count=2)
-    counts = Counter(item.vertical for item in saved.items)
-    saved = RunPlan.model_validate(saved.model_dump() | {
-        "shards": 1,
-        "verticals": [
-            vertical.model_dump() | {"planned": counts[vertical.id]}
-            for vertical in saved.verticals
-        ],
-    })
+) -> tuple[RunPlan, Path, dict[str, bytes], tuple[Article, ...]]:
+    """A source run of two selected articles and one worker, as the planner and worker saved it."""
+    file = write_selected_articles(
+        root / "planner" / SELECTED_MEMBER, article_row(1, worker=0), article_row(2, worker=0)
+    )
+    saved = read_selected_input(file).plan
     knobs = config.load(CONFIG_DIR)
     articles = tuple(
         extract.to_article(
@@ -88,41 +74,26 @@ def retained(
             "source_word_count": len(second_text.split()),
         }),
     )
-    writer = WriterIdentity(
-        run_id=saved.run_id, attempt=1, job=ServerJob.PLAN, shard=0,
-        producer="stages.plan", git_sha="a" * 40,
-    )
-    paths = ledger.persist(
-        root / "source-state", [saved], ledger=LedgerName.DIGEST_RUN_PLAN,
-        covers=saved.date, identity=writer,
-    )
     archives = {
-        "plan": zipped({path.name: path.read_bytes() for path in paths}),
+        SELECTION_KEY: selection_archive(file),
         "items-0": zipped({
             **{f"{article.item_id}.article.json": article.to_json().encode()
                for article in articles},
-            f"{saved.items[0].item_id}.summary.json": summary().to_json().encode(),
+            f"{saved.items[0].item_id}.summary.json": worker_summary(saved.items[0])
+            .to_json().encode(),
         }),
     }
-    source = SourceRun(
-        id=1, run_attempt=1, head_sha=writer.git_sha,
-        path=".github/workflows/digest.yml", status="completed", conclusion="success",
-        run_started_at=saved.generated_at,
-    )
-    return saved, source, archives, articles
+    return saved, file, archives, articles
 
 
 def prepared(
-    root: Path, source: SourceRun, archives: dict[str, bytes], item_ids: tuple[str, ...],
+    root: Path, archives: dict[str, bytes], item_ids: tuple[str, ...],
 ) -> tuple[RunPlan, tuple[Article, ...], str]:
-    _, plan_file = replay.prepare_inputs(
-        root, source=source, archives=archives, failed_shards=frozenset(), item_ids=item_ids,
+    _, selection_file = replay.prepare_inputs(
+        root, archives=archives, failed_shards=frozenset(), item_ids=item_ids,
     )
-    saved, articles = replay.load_inputs(
-        root, plan_file=plan_file, execution=str(source.id), attempt=source.run_attempt,
-        commit=source.head_sha, item_ids=item_ids,
-    )
-    return saved, articles, plan_file
+    saved, articles = replay.load_inputs(root, selection_file=selection_file, item_ids=item_ids)
+    return saved, articles, selection_file
 
 
 def settings_at(server: RecordedEndpoint) -> config.Settings:
@@ -152,10 +123,10 @@ def test_invalid_or_overlarge_selection_is_not_an_inference_request(selection: s
 def test_real_item_major_calls_keep_native_assets_captures_and_provenance_private(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
 ) -> None:
-    saved, source, archives, original = retained(tmp_path)
+    saved, planner_file, archives, original = retained(tmp_path)
     root = tmp_path / "replay"
     ids = tuple(article.item_id for article in original)
-    saved, articles, plan_file = prepared(root, source, archives, ids)
+    saved, articles, selection_file = prepared(root, archives, ids)
     monkeypatch.setattr(common, "PUBLIC_ROOT", tmp_path / "forbidden-public" / "digest")
     monkeypatch.setattr(common, "VAR_ROOT", tmp_path / "forbidden-run")
     caplog.set_level(logging.INFO, logger="idhazh")
@@ -172,9 +143,9 @@ def test_real_item_major_calls_keep_native_assets_captures_and_provenance_privat
         assert server.served == 4
         requests = server.sent
 
-    envelope = read_registered_envelope(root / plan_file, ledger=LedgerName.DIGEST_RUN_PLAN)
-    assert envelope.identity.git_sha == source.head_sha != identity.git_sha
+    assert (root / selection_file).read_bytes() == planner_file.read_bytes()
     assert identity.model_dump_json() in caplog.messages
+    published = Path("digest", *saved.date.split("-"))
     for index, article in enumerate(articles):
         assert (root / "inputs" / f"{article.item_id}.article.json").read_bytes() == (
             original[index].to_json().encode()
@@ -213,19 +184,19 @@ def test_real_item_major_calls_keep_native_assets_captures_and_provenance_privat
             assert decision.kind is VisualKind.NONE
             assert decision.none_reason is NoneReason.MODEL_DECLINED
             assert decision.data_path is None
-            assert not (produced / "assets" / "digest" / "2026" / "08" / "21" / f"{article.item_id}.json").exists()
-        assert not (tmp_path / "forbidden-public" / "digest" / "2026" / "08" / "21" / f"{article.item_id}.json").exists()
+            assert not (produced / "assets" / published / f"{article.item_id}.json").exists()
+        assert not (tmp_path / "forbidden-public" / published / f"{article.item_id}.json").exists()
         assert not (tmp_path / "forbidden-run" / saved.date / common.CAPTURES_DIRNAME / f"{article.item_id}.summary.json").exists()
     assert "This update carries no additional figures." not in render_chat_request(requests[0])
     assert "This update carries no additional figures." in render_chat_request(requests[2])
 
 
-@pytest.mark.parametrize("defect", ["missing", "failed", "identity", "escaping"])
+@pytest.mark.parametrize("defect", ["missing", "failed", "identity", "selection", "escaping"])
 def test_invalid_selected_inputs_fail_before_model_work(tmp_path: Path, defect: str) -> None:
-    saved, source, archives, original = retained(tmp_path)
+    saved, _, archives, original = retained(tmp_path)
     root = tmp_path / "replay"
     ids = tuple(article.item_id for article in original)
-    _, _, plan_file = prepared(root, source, archives, ids)
+    _, _, selection_file = prepared(root, archives, ids)
     selected = root / "inputs" / f"{ids[1]}.article.json"
     if defect == "missing":
         selected.unlink()
@@ -236,13 +207,14 @@ def test_invalid_selected_inputs_fail_before_model_work(tmp_path: Path, defect: 
         }).to_json(), encoding="utf-8")
     elif defect == "identity":
         selected.write_text(original[0].to_json(), encoding="utf-8")
+    elif defect == "selection":
+        (root / selection_file).write_text("{ not the planner's file", encoding="utf-8")
     else:
-        plan_file = "../foreign.parquet"
+        selection_file = "../foreign.json"
     with RecordedEndpoint(200, DRAWS_SUMMARIZE_AND_PLAN.read_bytes()) as server:
         with pytest.raises(ValueError):
             loaded, articles = replay.load_inputs(
-                root, plan_file=plan_file, execution=str(source.id), attempt=source.run_attempt,
-                commit=source.head_sha, item_ids=ids,
+                root, selection_file=selection_file, item_ids=ids,
             )
             replay.run_calls(
                 root, plan=loaded, articles=articles, settings=settings_at(server),
@@ -252,18 +224,11 @@ def test_invalid_selected_inputs_fail_before_model_work(tmp_path: Path, defect: 
     assert not (root / "outputs").exists()
 
 
-def test_source_attempt_must_match_and_existing_output_cannot_be_fresh_proof(
-    tmp_path: Path,
-) -> None:
-    saved, source, archives, original = retained(tmp_path)
+def test_existing_output_cannot_be_fresh_proof(tmp_path: Path) -> None:
+    saved, _, archives, original = retained(tmp_path)
     root = tmp_path / "replay"
     ids = tuple(article.item_id for article in original)
-    _, articles, plan_file = prepared(root, source, archives, ids)
-    with pytest.raises(IntegrityError, match="exactly one compatible"):
-        replay.load_inputs(
-            root, plan_file=plan_file, execution=str(source.id), attempt=2,
-            commit=source.head_sha, item_ids=ids,
-        )
+    _, articles, _ = prepared(root, archives, ids)
     (root / "outputs").mkdir()
     with RecordedEndpoint(200, DRAWS_SUMMARIZE_AND_PLAN.read_bytes()) as server:
         with pytest.raises(FileExistsError):
@@ -293,10 +258,10 @@ def test_linked_private_root_cannot_redirect_replay_files(tmp_path: Path) -> Non
 def test_failed_summary_is_retained_and_never_reported_as_legitimate_none(
     tmp_path: Path, failure: str,
 ) -> None:
-    saved, source, archives, original = retained(tmp_path)
+    saved, _, archives, original = retained(tmp_path)
     root = tmp_path / "replay"
     ids = (original[0].item_id,)
-    _, articles, _ = prepared(root, source, archives, ids)
+    _, articles, _ = prepared(root, archives, ids)
     malformed = b'{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}]}'
     with RecordedEndpoint(200, malformed) as server, finding_the_wind_countries(
         settings_at(server)
