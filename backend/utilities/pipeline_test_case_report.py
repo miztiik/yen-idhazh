@@ -75,8 +75,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"these test cases produced nothing: {', '.join(silent)}")
     if missing:
         print(f"a runner of these test cases filed nothing: {'; '.join(missing)}")
-    # An article the draw did not choose means a runner read another plan, so
-    # nothing it reports belongs to this dispatch.
+    # An article the draw did not choose means a runner worked a different
+    # selected-articles file, so nothing it reports belongs to this dispatch.
     if strays:
         raise SystemExit(
             "these test cases recorded articles the draw did not choose: " + "; ".join(strays)

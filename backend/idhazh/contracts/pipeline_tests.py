@@ -81,10 +81,11 @@ class PipelineTestCandidate(Model):
         description=(
             "The page's own headline. A daily run reads this off the feed entry, and a "
             "dispatch has no feed to read - the address is pinned and has long since "
-            "fallen out of its feed's window. So it is declared here, and the plan step "
-            "fills it in exactly where `discover` would have. Required to keep the "
-            "declared benchmark input complete, even though production can summarize "
-            "an article whose source headline is absent."
+            "fallen out of its feed's window. So it is declared here, and the draw "
+            "writes it into the selected-articles file exactly where the planner writes "
+            "a feed's headline. Required to keep the declared benchmark input "
+            "complete, even though production can summarize an article whose source "
+            "headline is absent."
         )
     )
 
@@ -268,9 +269,9 @@ class PipelineTestsConfig(Contract):
     def shards_on(self, test_case: PipelineTestCase, runner: int) -> tuple[int, ...]:
         """Which shards one runner of a test case works, all at once against its server.
 
-        Consecutive shard numbers, so a two-slot runner holds two shards and the
-        production round-robin in `stages.common.shard_of` hands each of them its
-        own articles. A runner past the last shard holds none.
+        Consecutive shard numbers, so a two-slot runner holds two shards. The
+        draw assigns its articles to shards round robin, so each of them has its
+        own. A runner past the last shard holds none.
         """
         first = runner * test_case.slots
         return tuple(range(first, min(first + test_case.slots, self.shard_count())))
