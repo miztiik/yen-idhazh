@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
-  DateStampSchema, LifecycleStatusSchema, NonEmptySchema,
+  DateStampSchema, LifecycleStatusSchema, NonEmptySchema, PositiveCountSchema,
   SlugSchema, SourceSnapshotSchema, UrlSchema,
 } from "@idhazh/common-contracts";
 import type { SourceSnapshot } from "@idhazh/common-contracts";
@@ -25,7 +25,7 @@ const ConfiguredUrlSchema = UrlSchema.refine(value => {
 }, { message: "configured feed URL must be valid and contain no credentials" });
 const SourceConfigSchema = LifecycleSchema.safeExtend({
   id: SlugSchema, url: ConfiguredUrlSchema, title: NonEmptySchema,
-  weight: WeightSchema,
+  weight: WeightSchema, tier: PositiveCountSchema,
   added_on: DateStampSchema.nullable().default(null),
   publisher_id: SlugSchema.nullable().default(null),
   retirement_reason: z.string().min(1).nullable().default(null).refine(

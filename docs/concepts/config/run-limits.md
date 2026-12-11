@@ -1,6 +1,6 @@
 # Guards, alarms and limits
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 Some numbers in `config/` are not there to be tuned. They are there to stop a
 bug running for six hours, to say out loud that something has changed, or to
@@ -17,6 +17,12 @@ planned items; a manual dispatch keeps the operator's `shards` choice. The
 worker matrix and its concurrency cap both read that recorded count. A config
 test ensures `run.max_parallel` does not exceed the largest dispatch choice,
 so a derived count cannot be silently clamped after planning.
+
+The feed planner derives its own count the same way, from `partition.shard_size`
+and `partition.max_shards` in `config/feed-ingest-plan.json`
+([partitioning](../../architecture/sources/feed-partitioning.md#allocation-and-persistence)).
+The digest workflow's matrix reads the count the plan step recorded above, not
+the planner's.
 
 The `work` job reads its own timeout from `run.shard_timeout_minutes` from
 2026-08-27. That knob had no reader while the workflow set the job to 330

@@ -103,7 +103,7 @@ test("only an enabled empty plan publishes an empty JSONL file", async () => {
 });
 
 test("digest selection seals the surviving extraction, not the first offered slot", async () => {
-  const f = await recordedPlan();
+  const f = await recordedPlan([source({ tier: 3 })]);
   const feed = f.inputs.harvest.sources[0]!;
   const bad = "https://news.example/empty-body";
   const good = "https://news.example/story/?edition=other";
@@ -124,6 +124,7 @@ test("digest selection seals the surviving extraction, not the first offered slo
     expect(selection.articles.map(row => row.canonical_url)).toEqual([good]);
     const [chosen] = selection.articles;
     expect(chosen!.article_text).toBeTruthy();
+    expect(chosen).toMatchObject({ tier: 3, item_id: deriveDigestItemId(chosen!.url_key) });
     expect(chosen!.fetched_at).toBe(f.runtime.observation_clock!().toISOString().replace(".000", ""));
     const request = { operation: "work", member, max_items: 1,
       max_body_bytes: f.inputs.harvest.extraction.max_body_bytes,

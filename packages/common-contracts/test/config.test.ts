@@ -162,11 +162,13 @@ if (Bun.argv.includes("--emit-schemas")) {
   });
 
   test("partition enablement defaults on and its configured bounds stay enforced", () => {
-    const bounds = { default_strategy: "bin-pack", default_shards: 4, min_shards: 1, max_shards: 20 };
+    const bounds = { default_strategy: "bin-pack", shard_size: 5, min_shards: 1, max_shards: 8 };
     expect(configs.FeedPartitionConfigSchema.parse(bounds).enabled).toBe(true);
     expect(configs.FeedPartitionConfigSchema.parse({ ...bounds, enabled: false }).enabled).toBe(false);
-    expect(configs.FeedPartitionConfigSchema.parse({ ...bounds, default_shards: 20 }).default_shards).toBe(20);
-    expect(configs.FeedPartitionConfigSchema.safeParse({ ...bounds, default_shards: 21 }).success).toBe(false);
+    expect(configs.FeedPartitionConfigSchema.parse({ ...bounds, shard_size: 1 }).shard_size).toBe(1);
+    for (const patch of [
+      { shard_size: 0 }, { shard_size: 2.5 }, { shard_size: undefined }, { min_shards: 9 }, { default_shards: 4 },
+    ]) expect(configs.FeedPartitionConfigSchema.safeParse({ ...bounds, ...patch }).success).toBe(false);
   });
 
   test.each([
@@ -246,7 +248,6 @@ if (Bun.argv.includes("--emit-schemas")) {
     }).success).toBe(false);
     for (const patch of [
       { partition: { ...config.partition, min_shards: config.partition.max_shards + 1 } },
-      { partition: { ...config.partition, default_shards: config.partition.max_shards + 1 } },
       { harvest: { ...config.harvest, concurrency: "24" } },
       { harvest: { ...config.harvest, tidy_urls: true } },
       { harvest: { ...config.harvest, tidy_urls: false } },

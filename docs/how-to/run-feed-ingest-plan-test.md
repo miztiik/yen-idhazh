@@ -1,6 +1,6 @@
 # Run the isolated feed planner checks
 
-**Last Updated**: 2026-11-08
+**Last Updated**: 2026-12-11
 
 How do you check the TypeScript planner without changing daily publication?
 Use offline cases for validation. The manual workflow performs real feed work
@@ -68,10 +68,12 @@ pipe. It is not an HTTP control. The authored service setting also defaults
 to false. When enabled, only failed downloaded inputs may enter the
 [separate raw-document artifact](../architecture/sources/feed-operator-api.md#failure-only-raw-document-artifact).
 
-`partition.enabled` in `config/feed-ingest-plan.json` defaults to true. Worker
-counts default to four, with configured bounds of one through twenty. When
-partitioning is disabled, selection still runs but worker assignment is
-bypassed. Worker controls cannot change winners or fill missing article slots.
+`partition.enabled` in `config/feed-ingest-plan.json` defaults to true. A blank
+worker count is derived from the selected articles, one worker per five within
+configured bounds of one through eight; a supplied count must fall within those
+bounds. When partitioning is disabled, selection still runs but worker
+assignment is bypassed. Worker controls cannot change winners or fill missing
+article slots.
 The [selection rules](../architecture/sources/feed-curation.md) explain the
 global unique-URL capacity, cached scores and soft diversity adjustments.
 

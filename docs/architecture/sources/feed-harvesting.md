@@ -1,6 +1,6 @@
 # Isolated feed harvesting
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 How do configured feeds become sanitized article candidates?
 This build-time path leaves production Python discovery and extraction
@@ -37,9 +37,12 @@ the same captured input again does not allocate another value.
 Those source facts include nullable curated
 publisher ID, feed URL/title, lifecycle status and configured feed weight.
 They contain no inferred vertical, desk, lens, entity or quality judgment.
+A feed's configured source tier is not a candidate fact and never enters
+selection; the planner reads it from the configured feed and writes it only
+into the [digest input](#the-private-digest-input).
 
 Configuration fingerprints retain only validated inputs used by this planner,
-including effective scoring policy and source weights. The taxonomy registry
+including effective scoring policy, source weights and source tiers. The taxonomy registry
 is not an input. Reporting configuration does not change content identity.
 Missing feed fields do not renumber later entries. Page canonical tags,
 scripts and prose never grant a new fetch destination.
@@ -91,8 +94,10 @@ Unsafe targets remain typed fetch refusals, not media exclusions.
 
 The completed text export still writes `selected-articles.json` in the same
 archive. Its newer private version records the producer revision, effective
-config digest, and each winning occurrence's fetch instant and extractor and
-sanitizer fingerprints. The older artifact remains readable. Committed
+config digest, each winning occurrence's fetch instant and extractor and
+sanitizer fingerprints, and each article's feed `tier` and digest `item_id`.
+The planner owns both values, so a reader needs no feed lookup and no ID
+derivation of its own. The older versions remain readable. Committed
 metadata, downloading, screening and ranking do not change.
 
 The digest invocation uses the planner's existing article-limit request,

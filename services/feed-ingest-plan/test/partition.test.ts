@@ -1,7 +1,7 @@
 /** Does packing preserve chosen content and deterministic worker choices without storage? */
 import { expect, test } from "bun:test";
 import { partitionArticles } from "../src/partition-article-shards/shard-packer";
-import { resolvePartitionRequest } from "../src/partition-article-shards/partition-input";
+import { deriveDispatchCount, resolvePartitionRequest } from "../src/partition-article-shards/partition-input";
 import { fixtureInput } from "./partition-recordings";
 
 test("uneven curated selections have exact greedy assignments and lower spread than round robin", async () => {
@@ -37,14 +37,23 @@ test("equal work, fewer articles, empty selection and none keep exact selected i
 });
 
 test("request-only validation refuses invalid counts before content or harvest is required", () => {
-  const config = { default_strategy: "bin-pack" as const, default_shards: 4, min_shards: 2, max_shards: 8 };
-  expect(resolvePartitionRequest(config)).toEqual({ strategy: "bin-pack", dispatch_count: 4 });
-  expect(resolvePartitionRequest(config, { strategy: "none" })).toEqual({ strategy: "none", dispatch_count: 1 });
-  expect(resolvePartitionRequest(config, { strategy: "none", shards: 1 }).dispatch_count).toBe(1);
+  const config = { default_strategy: "bin-pack" as const, shard_size: 5, min_shards: 2, max_shards: 8 };
+  expect(resolvePartitionRequest(config)).toEqual({ strategy: "bin-pack" });
+  expect(resolvePartitionRequest(config, { strategy: "none" })).toEqual({ strategy: "none", shards: 1 });
+  expect(resolvePartitionRequest(config, { strategy: "none", shards: 1 }).shards).toBe(1);
+  expect(resolvePartitionRequest(config, { shards: 8 }).shards).toBe(8);
   for (const shards of [0, -1, 1, 9, 1.5, NaN, Infinity]) expect(() => resolvePartitionRequest(config, { shards })).toThrow();
   expect(() => resolvePartitionRequest(config, { strategy: "none", shards: 2 })).toThrow("none");
-  expect(() => resolvePartitionRequest({ ...config, default_shards: 9 })).toThrow();
+  expect(() => resolvePartitionRequest({ ...config, shard_size: 0 })).toThrow();
   expect(() => resolvePartitionRequest({ ...config, min_shards: 10 })).toThrow();
+});
+
+test("the worker count follows the selected articles, one per configured size within the bounds", () => {
+  const config = { default_strategy: "bin-pack" as const, shard_size: 5, min_shards: 1, max_shards: 8 };
+  expect([0, 1, 5, 6, 10, 11, 40, 41, 80, 100].map(selected => deriveDispatchCount(config, selected)))
+    .toEqual([1, 1, 1, 2, 2, 3, 8, 8, 8, 8]);
+  expect(deriveDispatchCount({ ...config, min_shards: 2 }, 3)).toBe(2);
+  expect(deriveDispatchCount({ ...config, shard_size: 3 }, 7)).toBe(3);
 });
 
 test("missing content, duplicate URLs and invalid ranks are refused without mutation", async () => {

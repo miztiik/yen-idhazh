@@ -402,6 +402,7 @@ test("real stage responses supply saved timestamps and metadata to orchestration
         expect(partition!.links).toEqual([operationLink(selection!)]);
         expect(result.row.strategy).toBe(partition!.strategy);
         expect(result.row.dispatch_count).toBe(partition!.dispatch_count);
+        expect(partition!.dispatch_count).toBe(2);
       } else {
         expect(partition).toBeUndefined();
         expect(result.row.strategy).toBe("none");

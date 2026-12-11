@@ -6,6 +6,7 @@ import { resolvePlanRequest, PlanError } from "./plan-request";
 import { requireStageConfiguration } from "./selection-operation";
 import { stageStore } from "./stage-store";
 import { partitionArticles } from "../partition-article-shards/shard-packer";
+import { deriveDispatchCount } from "../partition-article-shards/partition-input";
 import { appendDocumentTiming, executionHasArtifact, registerStageExecution } from "./document-state";
 import { resolveRunContext } from "../resolve-run-context";
 import { recordStandaloneRun, rememberCompletedSelection } from "./record-standalone-run";
@@ -24,7 +25,10 @@ export async function executePartition(raw: unknown, inputs: PlanInputs, runtime
     ...(request.strategy === undefined ? {} : { partition_strategy: request.strategy }),
     ...(request.shards === undefined ? {} : { shards: request.shards }),
   }, inputs.harvest.config);
-  const controls = { strategy: resolved.partition_strategy, dispatch_count: resolved.shards };
+  const controls = {
+    strategy: resolved.partition_strategy,
+    dispatch_count: resolved.shards ?? deriveDispatchCount(inputs.harvest.config.partition, selected.articles.length),
+  };
   const keepOriginal = store.claimPartition(selected) && !executionHasArtifact(inputs, selected.context);
   const operation = keepOriginal ? commandContext(runtime, collectionForRun(inputs, selected.context.run_id)?.context, [selected])
     : createRootContext({ links: [operationLink(selected)] });
