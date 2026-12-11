@@ -33,8 +33,13 @@ class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
 
-class Change(Contract):
+class RecipeChange(Contract):
     version: Literal["2026-12-08", "2026-12-06"]
+    change: str = Field(min_length=1)
+
+
+class SettingsChange(Contract):
+    version: Literal["2026-12-11", "2026-12-08", "2026-12-06"]
     change: str = Field(min_length=1)
 
 
@@ -48,7 +53,7 @@ class DrawSettings(DrawConfig):
 
 class Recipe(Contract):
     version: Literal["2026-12-08"]
-    changelog: tuple[Change, ...] = Field(min_length=1, max_length=5)
+    changelog: tuple[RecipeChange, ...] = Field(min_length=1, max_length=5)
     representation: Literal["headline-summary"]
     vector_format: Literal["float"]
     encoder_preset_file: str = Field(pattern=PRESET_FILE_PATTERN)
@@ -68,8 +73,8 @@ class Recipe(Contract):
 
 
 class Settings(Contract):
-    version: Literal["2026-12-08"]
-    changelog: tuple[Change, ...] = Field(min_length=1, max_length=5)
+    version: Literal["2026-12-11"]
+    changelog: tuple[SettingsChange, ...] = Field(min_length=1, max_length=5)
     host: HostSettings
     recipe_file: str = Field(pattern=r"^config/cluster-stories/presets/[a-z0-9-]+\.json$")
     max_articles: int = Field(gt=0)
@@ -79,6 +84,7 @@ class Settings(Contract):
     max_response_bytes: int = Field(gt=0)
     max_active_keys: int = Field(gt=0)
     max_lifecycle_entries: int = Field(gt=0)
+    max_vector_cache_entries: int = Field(ge=0)
     startup_timeout_ms: int = Field(gt=0)
     force_shutdown_timeout_ms: int = Field(gt=0)
     request_timeout_ms: int = Field(gt=0)
@@ -87,6 +93,11 @@ class Settings(Contract):
 
     @model_validator(mode="after")
     def require_routes(self) -> Self:
+        versions = [entry.version for entry in self.changelog]
+        if versions[0] != "2026-12-11" or any(
+            versions[index] >= versions[index - 1] for index in range(1, len(versions))
+        ):
+            raise ValueError("Settings changelog must list unique newest-first dates")
         if (
             self.host.health_path != HEALTH_PATH
             or self.host.schema_path != SCHEMA_PATH
@@ -193,12 +204,37 @@ class Skip(Contract):
     code: Literal[TextSkipCode, "OUT_OF_WINDOW", "MISSING_TIME"]
 
 
+class MergesByTrigger(Contract):
+    headline: int = Field(default=0, ge=0)
+    singleton_cosine: int = Field(default=0, ge=0)
+    centroid_guard: int = Field(default=0, ge=0)
+    title_relax: int = Field(default=0, ge=0)
+
+
+class ClusterTopology(Contract):
+    silhouette_grouped: float | None = Field(default=None, ge=-1, le=1, allow_inf_nan=False)
+    silhouette_all: float | None = Field(default=None, ge=-1, le=1, allow_inf_nan=False)
+    davies_bouldin_index: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    calinski_harabasz_index: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    dbcv_index: float | None = Field(default=None, ge=-1, le=1, allow_inf_nan=False)
+    hubness_skewness_k10: float | None = Field(default=None, allow_inf_nan=False)
+
+
+class ClusterDiagnostics(Contract):
+    encode_elapsed_ms: float = Field(default=0.0, ge=0, allow_inf_nan=False)
+    cluster_elapsed_ms: float = Field(default=0.0, ge=0, allow_inf_nan=False)
+    vector_cache_hits: int = Field(default=0, ge=0)
+    merges_by_trigger: MergesByTrigger = Field(default_factory=MergesByTrigger)
+    topology: ClusterTopology = Field(default_factory=ClusterTopology)
+
+
 class ClusterStoriesResult(Contract):
     version: Literal["2026-12-06"] = SCHEMA_VERSION
     recipe: RecipeIdentity
     clusters: tuple[Cluster, ...]
     candidate: CandidateClusterIds
     skips: tuple[Skip, ...]
+    diagnostics: ClusterDiagnostics = Field(default_factory=ClusterDiagnostics)
 
 
 ErrorCode = Literal[

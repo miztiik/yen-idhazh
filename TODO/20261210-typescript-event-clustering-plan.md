@@ -35,7 +35,7 @@ Table C - Delivery rows
 
 | Id | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| C1 | 1 | Add TypeScript cluster-quality metrics, forensic regression cases, and vector cache | - | A | IN-FLIGHT | - | - | - |
+| C1 | 1 | Add TypeScript cluster-quality metrics, forensic regression cases, and vector cache | - | A | DONE | silver-telegram | - | Cluster quality metrics and vector cache |
 | C2 | 2 | Port offline similarity-judge evaluation, replay, and holdout-sheet CLIs to TypeScript | - | A | IN-FLIGHT | - | - | - |
 | C3 | 3 | Port Digest, Recovery, projection, and Top-stories cluster consumer to TypeScript and delete Python client | 1 | B | PENDING | - | - | - |
 | C4 | 4 | Add CSLS hubness margin, event-anchor contradiction guards, diameter bounds, and same-day undated admission | 3 | C | PENDING | - | - | - |

@@ -1,14 +1,21 @@
 /** Apply the strongest available merge and recheck only its candidate neighbors. */
 import { ClusterDeadlineError } from "./cluster-errors";
-import type { Article } from "./declare-cluster-contracts";
-import { evaluateStoryMerge, mergeStoryMembers } from "./evaluate-story-merge";
+import type { Article, MergesByTrigger, MergeTrigger } from "./declare-cluster-contracts";
+import { evaluateStoryMergeDecision, mergeStoryMembers } from "./evaluate-story-merge";
 import type { StoryMergeCluster } from "./evaluate-story-merge";
 import { compareStoryStrength } from "./order-story-members";
 import { scoreStoryPair } from "./score-story-window";
 import type { StoryPairScore, StoryScoring } from "./score-story-window";
 import { storyNorm, unitStoryVector } from "./score-story-vectors";
 
-type Merge = { score: number; leftId: number; left: Article; rightId: number; right: Article };
+type Merge = {
+  score: number;
+  trigger: MergeTrigger;
+  leftId: number;
+  left: Article;
+  rightId: number;
+  right: Article;
+};
 const compareMerges = (left: Merge, right: Merge) => right.score - left.score
   || compareStoryStrength(left.left, right.left)
   || compareStoryStrength(left.right, right.right)
@@ -63,17 +70,20 @@ function readTitleUnits(scoring: StoryScoring, titles: ReadonlyMap<string, reado
   return units;
 }
 
-export function clusterStoryMembers(
+export function clusterStoryMembersWithTriggers(
   scoring: StoryScoring,
   rawTitleVectors: ReadonlyMap<string, readonly number[]>,
   deadline: number,
-): string[][] {
+): { groups: string[][]; mergesByTrigger: MergesByTrigger } {
   const today = scoring.today.map(({ article }) => article.item_id);
   const earlier = [...scoring.earlierIds].sort();
   const ids = [...today, ...earlier];
   const active = new Map<number, StoryMergeCluster>();
   const adjacent = new Map<number, Set<number>>();
   const heap: Merge[] = [];
+  const mergesByTrigger: MergesByTrigger = {
+    headline: 0, singleton_cosine: 0, centroid_guard: 0, title_relax: 0,
+  };
   const policy = scoring.recipe.policy;
   const titleVectors = readTitleUnits(scoring, rawTitleVectors);
   const candidateFloor = titleVectors.size ? policy.relax_member_min : policy.guard_member_min;
@@ -102,11 +112,12 @@ export function clusterStoryMembers(
 
   function enqueue(leftId: number, rightId: number): void {
     const left = active.get(leftId)!, right = active.get(rightId)!;
-    const score = evaluateStoryMerge(left, right, policy, titleVectors, pair);
-    if (score === null) return;
+    const decision = evaluateStoryMergeDecision(left, right, policy, titleVectors, pair);
+    if (decision === null) return;
+    const { score, trigger } = decision;
     pushMerge(heap, compareStoryStrength(left.strongest, right.strongest) <= 0
-      ? { score, leftId, left: left.strongest, rightId, right: right.strongest }
-      : { score, leftId: rightId, left: right.strongest, rightId: leftId, right: left.strongest });
+      ? { score, trigger, leftId, left: left.strongest, rightId, right: right.strongest }
+      : { score, trigger, leftId: rightId, left: right.strongest, rightId: leftId, right: left.strongest });
   }
 
   for (let leftId = 0; leftId < today.length; leftId++) {
@@ -125,8 +136,9 @@ export function clusterStoryMembers(
 
   while (heap.length) {
     checkStoryClusterDeadline(deadline);
-    const { leftId, rightId } = popMerge(heap);
+    const { leftId, rightId, trigger } = popMerge(heap);
     if (!active.has(leftId) || !active.has(rightId)) continue;
+    mergesByTrigger[trigger]++;
     const mergedId = nextId++;
     active.set(mergedId, mergeStoryMembers(active.get(leftId)!, active.get(rightId)!));
     active.delete(leftId);
@@ -146,5 +158,14 @@ export function clusterStoryMembers(
       enqueue(mergedId, neighbor);
     }
   }
-  return [...active.values()].filter(cluster => cluster.hasToday).map(cluster => cluster.members);
+  const groups = [...active.values()].filter(cluster => cluster.hasToday).map(cluster => cluster.members);
+  return { groups, mergesByTrigger };
+}
+
+export function clusterStoryMembers(
+  scoring: StoryScoring,
+  rawTitleVectors: ReadonlyMap<string, readonly number[]>,
+  deadline: number,
+): string[][] {
+  return clusterStoryMembersWithTriggers(scoring, rawTitleVectors, deadline).groups;
 }
