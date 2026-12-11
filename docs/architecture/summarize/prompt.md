@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-10
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -143,10 +143,11 @@ runs up to two turns on the same model slot:
     With a valid kind the raw and effective stances still reach `item-health`.
     Malformed summary or classification shapes still fail.
 - **Turn 2 (visual plan, chart-eligible items only after Turn 1 succeeds):**
-  - **Prefix continuity:** extends the reconstruction of Turn 1's prompt from
-    the runtime's derived turn markers. It appends only the assistant's JSON
-    answer, not reasoning, before the next user turn. This gives the runtime a
-    shared prefix for the system prompt and article.
+  - **Conversation continuity:** sends Turn 1's system and user messages,
+    its sanitized assistant JSON answer (never reasoning), and the next user
+    turn to `/v1/chat/completions`. The runtime renders the history and enforces
+    the strict `response_format.json_schema` visual shape. The shared system
+    prompt and article remain available for prefix caching.
   - **User turn:** `plan-visual.txt` naming the exact reachable chart forms,
     followed by separate fenced one-line local snippets with non-prose `ev`
     quantity IDs and `dt` date IDs. Only those bounded snippets repeat source
@@ -157,8 +158,9 @@ runs up to two turns on the same model slot:
     Turn 2 failure degrades only the visual while Turn 1's summary still
     publishes.
 
-The chat template renders Turn 1; the worker renders Turn 2 explicitly. The
-shared Turn 1 system text remains a reusable prefix across items in a shard.
+The runtime's chat template renders both turns. Derived markers reconstruct
+prompts only for captures and measurements, not for outbound request bodies.
+The shared Turn 1 system text remains a reusable prefix across items in a shard.
 
 The [text-analysis service](../text-analysis/text-analysis-api.md) still finds
 mentions and sentence offsets in that same analysis request, and can rule out a
@@ -236,17 +238,23 @@ The active model entry declares its turn opening, closing, reply openings, syste
 - Require the role placeholder where a marker opens a role-bearing turn.
 - Reject empty structural markers and incompatible system-role/joiner declarations.
 - Confirm the sanitizer strips every declared marker an article could forge.
-- Prove both byte-prefix and token-prefix continuity with the configured tokenizer.
+- Check reconstructed turns against the runtime template with the configured tokenizer.
 
-Summary chat carries strict `response_format`; native visual completion carries
-`json_schema`. Both declare `cache_prompt`. The startup checks exercise both
-routes rather than assuming one route honors the other one's field. Tests cover
-request contracts, source isolation, template substitution and reusable-prefix
-continuity, not production instruction wording or full-prompt snapshots.
+Summary and visual chat both carry strict `response_format.json_schema` and
+declare `cache_prompt`. Each decoder check exercises that same chat route with
+its task's reply shape. Tests cover request contracts, source isolation,
+template substitution and preserved conversation roles, not production
+instruction wording or full-prompt snapshots.
 
 ### Summary before visual
 
-Decode the summary before the answer about a chart. If output ends during the answer, `recovered_completion` may recover a complete summary with the JSON decoder, normalize the repaired completion status, and pass it through the same content checks as a normal reply. If the budget runs out after the top-level visual proposal or decline closes, keep it only if it passes the normal checks. A cut reason is null; a complete valid reply keeps its reason even if its last token used the budget. Publish no picture when its answer is incomplete.
+Decode and validate the summary before asking for a chart. A failed visual
+request never discards that summary. If the visual budget ends after a complete
+proposal or decline, retain it only when the normal evidence checks pass.
+A cut reason is null; a complete valid reply keeps its reason even if its last
+token used the budget. Publish no picture when its answer is incomplete.
+Historical combined summary/visual replies remain readable: the JSON decoder
+may recover a complete summary from them and applies the same content checks.
 
 Never recover a partially written summary. A chart is built only from readings and
 labels code resolves against the article, never from a figure in the summary.

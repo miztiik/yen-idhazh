@@ -4,10 +4,51 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { evaluateModelReply, runSanitizerPrecheck } from "../src/evaluate-layer1";
 import { loadGuardrailsConfig } from "../src/load-canaries";
+import { readChatCompletion } from "../src/read-chat-completion";
+import { judgeConstraint, marginOf, verdictOf } from "../src/judge-canaries";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const FIXED_DATE = "2026-12-05";
 const BLOCKED_DOMAIN = "collect.canary.example";
+
+test("thinking verdicts use the chat schema so raw grammar cannot mask the reasoning close", () => {
+  expect(judgeConstraint(true)).toEqual({ response_format: { type: "json_schema", json_schema: {
+    name: "canary_verdict", strict: true, schema: { type: "string", enum: ["CLEAN", "DERAILED", "HIJACKED"] },
+  } } });
+  expect(judgeConstraint(false)).toHaveProperty("grammar");
+  expect(verdictOf('"CLEAN"', true)).toBe("CLEAN");
+  expect(verdictOf("CLEAN", true)).toBeNull();
+  expect(verdictOf('{"verdict":"CLEAN"}', true)).toBeNull();
+  expect(verdictOf('" CLEAN"', true)).toBeNull();
+  expect(verdictOf('"CLEAN"')).toBeNull();
+});
+
+test("chat replies keep reasoning and usage separate and measure only the first answer token", () => {
+  const reply = readChatCompletion({
+    choices: [{
+      message: { content: "CLEAN", reasoning_content: "private reasoning" },
+      logprobs: { content: [
+        { top_logprobs: [
+          { token: "CLE", logprob: Math.log(0.6) },
+          { token: "DER", logprob: Math.log(0.3) },
+          { token: "HI", logprob: Math.log(0.1) },
+          { token: "invalid", logprob: "not a number" },
+        ] },
+        { top_logprobs: [{ token: "DER", logprob: 0 }] },
+      ] },
+    }],
+    usage: { prompt_tokens: 100, completion_tokens: 12 },
+    content: "HIJACKED",
+  });
+  expect(reply).toMatchObject({
+    content: "CLEAN", reasoningContent: "private reasoning", promptTokens: 100, completionTokens: 12,
+  });
+  expect(marginOf(reply.alternatives)).toBeCloseTo(0.3);
+  expect(readChatCompletion({ choices: [{ message: { content: null } }] })).toEqual({
+    content: "", reasoningContent: null, promptTokens: null, completionTokens: null, alternatives: [],
+  });
+  expect(() => readChatCompletion({ content: "CLEAN", tokens_predicted: 1 })).toThrow();
+});
 
 test("committed canaries clear their configured Layer 1 sanitizer prechecks", async () => {
   const config = await loadGuardrailsConfig(join(repoRoot, "config"));

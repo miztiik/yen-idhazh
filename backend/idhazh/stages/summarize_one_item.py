@@ -49,7 +49,6 @@ from idhazh.fingerprint import (
 )
 from idhazh.llm.server import (
     Completion,
-    completion_url,
     derive_turn_markers,
     request_timeout_seconds,
     resolve_endpoint,
@@ -509,8 +508,6 @@ def summarize_one_item(
     kept = recorder if recorder is not None else _silent_recorder()
     model = settings.models.summarizer
     model_id = model.id
-    # Only chart planning still sends an explicitly rendered continuation.
-    rendered_endpoint = completion_url(endpoint)
     timeout = request_timeout_seconds(model)
     markers = derive_turn_markers(endpoint, entry=model, timeout=timeout)
     generated_at = assemble.utc_now()
@@ -721,7 +718,7 @@ def summarize_one_item(
             decision = visual_planner.suppressed_by_the_gate(summary, **stamp)
         else:
             visual_request = calls.build_visual_plan_request(
-                rendered,
+                request["messages"],
                 reply.content,
                 forms,
                 model_id=model_id,
@@ -732,7 +729,16 @@ def summarize_one_item(
                 prompt_files=settings.app.prompt_files,
                 config_dir=settings.config_dir,
             )
-            visual_rendered = str(visual_request["prompt"])
+            visual_messages = visual_request["messages"]
+            visual_rendered = (
+                markers.conversation(
+                    system=visual_messages[0]["content"],
+                    user=visual_messages[1]["content"],
+                )
+                + markers.turn("assistant", visual_messages[-2]["content"])
+                + markers.turn("user", visual_messages[-1]["content"])
+                + markers.opening()
+            )
             visual_digest = text_digest(visual_rendered)
             kept.calling(VISUAL_CALL_SLOT)
             visual_asked_at = time.monotonic()
@@ -740,7 +746,7 @@ def summarize_one_item(
                 visual_request,
                 article,
                 model_id=model_id,
-                endpoint=rendered_endpoint,
+                endpoint=endpoint,
                 timeout=timeout,
                 prompt_digest=visual_digest,
                 run_id=run_id,
