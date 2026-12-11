@@ -6,12 +6,12 @@ body of its own (CLAUDE.md section 1a, "A router is the sharpest case").
 
 from __future__ import annotations
 
-import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import date as date_type
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
-from typing import Final
+from typing import Final, Protocol
 
 from idhazh import (
     ask_top_stories,
@@ -26,7 +26,7 @@ from idhazh import (
     telemetry,
 )
 from idhazh.contracts.base import ServerJob
-from idhazh.contracts.digest_day import DigestDay, DigestItem
+from idhazh.contracts.digest_day import DigestDay, DigestItem, DigestLead, EarlierStory
 from idhazh.contracts.digest_run_fragment import DigestRunFragment
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.file_envelope import WriterIdentity
@@ -36,6 +36,8 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_manifest import ModelRole, ModelUse, RunManifest
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.seen import PublishedRow
+from idhazh.contracts.story_cluster_identity import CandidateClusterIds
+from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind
 from idhazh.embed import Embedder
@@ -44,8 +46,6 @@ from idhazh.fingerprint import (
     prose_changed_alone,
 )
 from idhazh.render import write_charts_from_decisions
-from idhazh.similarity.assemble_story_clusters import AssemblyClustering, ClusteredStories
-from idhazh.similarity.group_story_window import project_story_groups
 from idhazh.stages import common
 from idhazh.stages.common import (
     INPUTS_PAYLOAD,
@@ -58,6 +58,81 @@ from idhazh.stages.common import (
 )
 from idhazh.telemetry import run_shards
 from idhazh.telemetry.publish import day_metrics, dispatch, story_clusters, top_stories
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectedStoryFields:
+    """Reader-facing fold and attribution fields computed by the TypeScript cluster service."""
+
+    item_id: str
+    same_story_as: str | None
+    also_covered_by: int | None
+    also_ran_earlier: tuple[EarlierStory, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SettledStoryClusterState:
+    """Candidate UUID state settled by TypeScript against the committed Git base."""
+
+    accepted_base: str
+    source_delivery: str
+    recipe_sha256: str
+    max_lifecycle_entries: int
+    observation_revision: int
+    previous: StoryClustersRow | None
+    candidate: CandidateClusterIds
+    grouping_eligible_item_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedStoryDay:
+    """Generic TypeScript story-day preparation answer consumed by Digest assembly."""
+
+    same_story_floor_applied: float
+    projected_items: Mapping[str, ProjectedStoryFields]
+    leads: tuple[DigestLead, ...]
+    candidate_cluster_state: SettledStoryClusterState | None
+    top_stories_observations: ask_top_stories.TopStoriesSelectionResult | None
+
+
+class StoryDayPreparer(Protocol):
+    """The job owns the TypeScript story services; Python serializes the prepared day."""
+
+    @property
+    def window_hours(self) -> float: ...
+    @property
+    def recipe_sha256(self) -> str: ...
+    def prepare_story_day(
+        self,
+        *,
+        date: str,
+        generated_at: str,
+        now: datetime,
+        prepared_cutoff: datetime | None,
+        publish: bool,
+        accepted_base: str,
+        source_delivery: str,
+        base_dir: Path,
+        published_window_days: int,
+        items: Sequence[DigestItem],
+        fresh_item_ids: Sequence[str],
+        desk_names: Mapping[str, str],
+        settings: config.Settings,
+        deadline: float | None,
+    ) -> PreparedStoryDay: ...
+
+
+@dataclass(frozen=True, slots=True)
+class StoryDayContext:
+    """Committed Git-base context handed to `stage_assemble` for one TypeScript story-day call."""
+
+    preparer: StoryDayPreparer
+    accepted_base: str
+    base_dir: Path
+    now: datetime
+    prepared_cutoff: datetime | None = None
+    publish: bool = True
+    deadline: float | None = None
 
 #: The shard element of this job's segment names. `assemble` runs once for the
 #: whole day rather than fanning out, so it is shard 0 of one - the same answer
@@ -79,44 +154,6 @@ def _index_root() -> Path:
     `main` came to name one item no published day holds.
     """
     return common.PUBLIC_ROOT.parent / "assist" / "index"
-
-
-def _earlier_days(
-    date: str, *, window_hours: float, cutoff: datetime | None = None,
-) -> list[assemble.EarlierDay]:
-    """The published days the same-story window can still reach, newest first.
-
-    **Guardrail #12 declaration.** This read is bounded by the window and never
-    by the archive. The count is `ceil(window_hours / 24)` days - two at the
-    36-hour default - so it is the same work on the thousandth day as on the
-    third, and raising the window is the only thing that can make it more. Each
-    day is one `digest.json` already on disk, opened once.
-
-    A bounded fixture cannot answer the question this read asks, which is the
-    other half of the declaration: the question is whether a story published
-    this morning is the story an EARLIER PUBLISHED DAY already carried, and only
-    that day's own payload holds the vectors to answer it. A day the pass cannot
-    see is a duplicate the reader gets.
-
-    A day that is not on disk is a quiet miss rather than a failure: the
-    archive starts somewhere, and a run near that start reads fewer days than
-    the window allows.
-    """
-    if window_hours <= 0.0:
-        return []
-    today = date_type.fromisoformat(date)
-    reach = (
-        (today - (cutoff - timedelta(hours=window_hours)).date()).days
-        if cutoff is not None else math.ceil(window_hours / 24.0)
-    )
-    found: list[assemble.EarlierDay] = []
-    for back in range(1, reach + 1):
-        stem = (today - timedelta(days=back)).isoformat()
-        day = _load_day(assemble.day_dir(common.PUBLIC_ROOT, stem) / "digest.json")
-        if day is None:
-            continue
-        found.append(assemble.EarlierDay(date=stem, items=day.items, embeddings=day.embeddings))
-    return found
 
 
 def _recorded_inputs(items_dir: Path) -> PipelineInputs | None:
@@ -220,7 +257,7 @@ def stage_assemble(
     writer_identity: WriterIdentity | None = None,
     reuse_fragment: bool = False,
     top_stories_origin: str | None = None,
-    clustering: AssemblyClustering | None = None,
+    clustering: StoryDayContext | None = None,
 ) -> DigestDay:
     """Collect whatever finished, publish it, and append the ledger.
 
@@ -387,6 +424,7 @@ def stage_assemble(
             ).to_json(),
         )
 
+    story_day: PreparedStoryDay | None = None
     if previous_day is not None and assemble.predates_fragments(previous_day):
         # This date was published before runs filed their own blocks, so the
         # blocks that built it do not exist and never will. Assembling from what
@@ -396,38 +434,61 @@ def stage_assemble(
         day = previous_day
     else:
         fragments = assemble.read_fragments(common.STATE_ROOT, plan.date)
-        clustered: ClusteredStories | None = None
-        completed_ids = frozenset(item.item_id for item in digest_items)
-
-        def cluster_members(
-            items: Sequence[DigestItem],
-        ) -> tuple[list[DigestItem], list[assemble.StoryClusterSummary]]:
-            nonlocal clustered
-            if clustering is None:
-                # Local builds without the publishing job have search vectors,
-                # not permission to use them as story-grouping evidence.
-                return list(items), []
-            earlier_days = _earlier_days(
-                plan.date, window_hours=clustering.service.window_hours,
-                cutoff=clustering.base.cutoff,
-            )
-            clustered = clustering.service.cluster(
-                clustering.base, plan.run_id, items, earlier_days, completed_ids,
-                deadline=clustering.deadline,
-            )
-            return (
-                project_story_groups(items, earlier_days, clustered.groups),
-                list(clustered.groups),
-            )
-
+        fresh_ids = tuple(item.item_id for item in digest_items)
         prepared = assemble.prepare_day(
             fragments,
             taxonomy=settings.taxonomy,
             placement=settings.app.placement,
-            cluster_members=cluster_members,
+            skip_grouping=True,
         )
         top_stories_selection: ask_top_stories.TopStoriesSelectionResult | None = None
-        if settings.app.assemble.top_stories_api.enabled:
+        if clustering is not None:
+            story_day = clustering.preparer.prepare_story_day(
+                date=prepared.date,
+                generated_at=prepared.generated_at,
+                now=clustering.now,
+                prepared_cutoff=clustering.prepared_cutoff,
+                publish=clustering.publish,
+                accepted_base=clustering.accepted_base,
+                source_delivery=plan.run_id,
+                base_dir=clustering.base_dir,
+                published_window_days=settings.app.collect.published_window_days,
+                items=prepared.items,
+                fresh_item_ids=fresh_ids,
+                desk_names=prepared.desk_names,
+                settings=settings,
+                deadline=clustering.deadline,
+            )
+            projected_items = tuple(
+                item.model_copy(
+                    update={
+                        "same_story_as": (
+                            projected := story_day.projected_items[item.item_id]
+                        ).same_story_as,
+                        "also_covered_by": projected.also_covered_by,
+                        "also_ran_earlier": projected.also_ran_earlier,
+                    }
+                )
+                for item in prepared.items
+            )
+            prepared = replace(prepared, items=projected_items)
+            if settings.app.assemble.top_stories_api.enabled:
+                if story_day.top_stories_observations is None:
+                    raise RuntimeError("Prepared story day omitted Top stories observations")
+                top_stories_selection = story_day.top_stories_observations
+                _log_api_leads(top_stories_selection)
+                leads = list(story_day.leads)
+            else:
+                leads = assemble.leading_stories(
+                    prepared.items,
+                    date=prepared.date,
+                    watchlist=settings.watchlist,
+                    ui=settings.app.ui,
+                    placement=settings.app.placement,
+                    now=prepared.generated_at,
+                    desk_names=prepared.desk_names,
+                )
+        elif settings.app.assemble.top_stories_api.enabled:
             origin = (
                 top_stories_origin
                 if top_stories_origin is not None
@@ -437,7 +498,7 @@ def stage_assemble(
                 date=prepared.date,
                 now=prepared.generated_at,
                 items=prepared.items,
-                story_clusters=prepared.clusters,
+                story_clusters=(),
                 watchlist=settings.watchlist,
                 desk_names=prepared.desk_names,
                 ui=settings.app.ui,
@@ -465,14 +526,18 @@ def stage_assemble(
         )
         digest_json = day.to_json()
         atomic_write.write_atomic(target / "digest.json", digest_json)
-        if clustering is not None and clustering.base.may_settle and clustered is not None:
+        if story_day is not None and story_day.candidate_cluster_state is not None:
+            settled = story_day.candidate_cluster_state
             story_clusters.record(
-                common.STATE_ROOT, day, digest_json, candidate=clustered.candidate,
-                previous=clustering.base.previous, recipe_sha256=clustering.service.recipe_sha256,
-                identity=identity, max_lifecycle_entries=clustering.service.max_lifecycle_entries,
-                completed_item_ids={
-                    item for group in clustered.groups for item in group.member_item_ids
-                },
+                common.STATE_ROOT,
+                day,
+                digest_json,
+                candidate=settled.candidate,
+                previous=settled.previous,
+                recipe_sha256=settled.recipe_sha256,
+                identity=identity,
+                max_lifecycle_entries=settled.max_lifecycle_entries,
+                completed_item_ids=settled.grouping_eligible_item_ids,
                 reuse_draft=not regenerate_only,
             )
         top_stories.record(
@@ -550,7 +615,9 @@ def stage_assemble(
             rank.RANK_VERSION if plan.selected_input is None
             else plan.selected_input.rank_version
         ),
-        same_story_floor_applied=clustering.service.floor if clustering is not None else None,
+        same_story_floor_applied=(
+            story_day.same_story_floor_applied if story_day is not None else None
+        ),
     )
     _report_prose_change(recorded_inputs, previous_manifest)
     atomic_write.write_atomic(target / "run.json", manifest.to_json())

@@ -1,13 +1,25 @@
 /** Which article windows, identities and results cross the cluster HTTP boundary? */
-import { DigestItemIdSchema, hasClusterPlacementAddress, RunIdSchema, Sha256Schema, SlugSchema, TimestampSchema } from "@idhazh/common-contracts";
+import {
+  CommitShaSchema, CountSchema, DateStampSchema, DigestItemIdSchema, hasClusterPlacementAddress,
+  NonEmptySchema, RecordedInstantSchema, RunIdSchema, Sha256Schema, SlugSchema, TimestampSchema,
+} from "@idhazh/common-contracts";
 import { DrawSamplingSchema, DrawSliceSchema, Score, ScorePoolHistogram, UtcDay } from "@idhazh/common-contracts/story-draw/contract";
 import { z } from "zod";
 import { EncoderIdentitySchema, TextSkipCodeSchema } from "../../text-encoder/src/declare-encoder-contracts";
-import { UtcCutoff } from "./cluster-utc";
-import { CandidateClusterIds, ResolveClusterIdsRequest } from "./declare-cluster-identity";
-import { CLUSTER_VERSION } from "./declare-cluster-paths";
+import {
+  SelectTopStoriesResponseSchema, TopStoriesPolicySchema, WatchlistEntrySchema,
+} from "../../top-stories/src/declare-selection-contracts";
+import type { SelectTopStoriesResponse } from "../../top-stories/src/declare-selection-contracts";
+import { UtcCutoff, UtcInstant, instantMicros } from "./cluster-utc";
+import {
+  AcceptedActiveSlice, CandidateClusterIds, LifecycleChange, ResolveClusterIdsRequest,
+} from "./declare-cluster-identity";
+import { ASSEMBLE_STORY_DAY_VERSION, CLUSTER_VERSION } from "./declare-cluster-paths";
 
 export { Recipe, Settings } from "./declare-cluster-settings";
+export type { SelectTopStoriesResponse };
+export const EARLIER_OUTLETS_MAX = 3 as const;
+export const STORY_CLUSTERS_ROW_VERSION = "2026-12-07" as const;
 const Positive = z.int().positive();
 const Count = z.int().nonnegative();
 const Duration = z.number().finite().nonnegative();
@@ -15,6 +27,12 @@ const Finite = z.number().finite();
 const Utf8 = z.string().refine(text => !/[\uD800-\uDFFF]/u.test(text));
 const SourceUrl = Utf8.refine(value => /^https?:\/\/[^\p{White_Space}"'<>\\]+$/u.test(value)
   && [...value].length <= 2048);
+export const LoopbackOriginSchema = z.string()
+  .regex(/^http:\/\/(?:127\.0\.0\.1|\[::1\]):[1-9][0-9]{0,4}$/)
+  .refine(origin => Number(origin.slice(origin.lastIndexOf(":") + 1)) <= 65535);
+export const SafeVarRelPathSchema = z.string().max(512)
+  .regex(/^backend\/var\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/)
+  .refine(path => path.split("/").every(segment => segment !== "." && segment !== ".."));
 
 export const Article = z.strictObject({
   item_id: DigestItemIdSchema, vertical: SlugSchema.nullable().default(null), source_url: SourceUrl, source_id: SlugSchema,
@@ -101,6 +119,214 @@ export const ClusterStoriesResult = z.strictObject({
 });
 export type ClusterStoriesResult = z.infer<typeof ClusterStoriesResult>;
 
+export const EarlierStoryProjection = z.strictObject({
+  date: UtcDay,
+  item_id: DigestItemIdSchema,
+  source_name: Utf8.min(1),
+});
+export type EarlierStoryProjection = z.infer<typeof EarlierStoryProjection>;
+
+export const ProjectedStoryItem = z.strictObject({
+  item_id: DigestItemIdSchema,
+  same_story_as: DigestItemIdSchema.nullable(),
+  also_covered_by: Count.nullable(),
+  also_ran_earlier: z.array(EarlierStoryProjection).max(EARLIER_OUTLETS_MAX),
+});
+export type ProjectedStoryItem = z.infer<typeof ProjectedStoryItem>;
+
+export const AssembleStoryItem = z.strictObject({
+  item_id: DigestItemIdSchema,
+  vertical: SlugSchema.nullable().default(null),
+  section_id: SlugSchema.nullable().default(null),
+  source_url: SourceUrl,
+  source_id: SlugSchema,
+  source_name: Utf8.min(1),
+  title: Utf8,
+  summary: Utf8,
+  published_at: TimestampSchema.nullable(),
+  time_source: z.enum(["feed", "first_seen", "unknown"]).nullable(),
+  band: z.enum(["high", "medium", "low"]),
+  truncated: z.boolean(),
+  rank_score: Finite.nullable(),
+  introduced_by_run: Positive,
+  carried_by: Count.nullable().default(null),
+  same_story_as: DigestItemIdSchema.nullable().default(null),
+  also_covered_by: Count.nullable().default(null),
+  also_ran_earlier: z.array(EarlierStoryProjection).max(EARLIER_OUTLETS_MAX).default([]),
+}).refine(hasClusterPlacementAddress);
+export type AssembleStoryItem = z.infer<typeof AssembleStoryItem>;
+
+export const TopStoriesSelectionInput = z.strictObject({
+  generated_at: RecordedInstantSchema,
+  watchlist: z.array(WatchlistEntrySchema),
+  desk_names: z.record(NonEmptySchema, NonEmptySchema),
+  policy: TopStoriesPolicySchema,
+  request_timeout_ms: Positive,
+  max_response_bytes: Positive,
+});
+export type TopStoriesSelectionInput = z.infer<typeof TopStoriesSelectionInput>;
+
+export const AssembleStoryDayRequest = z.strictObject({
+  version: z.literal(ASSEMBLE_STORY_DAY_VERSION),
+  date: UtcDay,
+  now: UtcCutoff,
+  prepared_cutoff: UtcCutoff.nullable().default(null),
+  publish: z.boolean(),
+  accepted_base: CommitShaSchema,
+  source_delivery: RunIdSchema,
+  base_dir: SafeVarRelPathSchema,
+  published_window_days: z.int().refine(days => days === -1 || days >= 1),
+  items: z.array(AssembleStoryItem),
+  fresh_item_ids: z.array(DigestItemIdSchema),
+  top_stories: TopStoriesSelectionInput.nullable().default(null),
+}).superRefine((request, ctx) => {
+  const itemIds = new Set<string>();
+  for (const item of request.items) {
+    if (itemIds.has(item.item_id)) {
+      ctx.addIssue({ code: "custom", path: ["items"], message: "items must not repeat item_id" });
+      return;
+    }
+    itemIds.add(item.item_id);
+  }
+  const freshIds = new Set(request.fresh_item_ids);
+  if (freshIds.size !== request.fresh_item_ids.length) {
+    ctx.addIssue({ code: "custom", path: ["fresh_item_ids"], message: "fresh_item_ids must not repeat item_id" });
+    return;
+  }
+  for (const id of freshIds) {
+    if (!itemIds.has(id)) {
+      ctx.addIssue({ code: "custom", path: ["fresh_item_ids"], message: "fresh_item_ids must belong to items" });
+      return;
+    }
+  }
+});
+export type AssembleStoryDayRequest = z.infer<typeof AssembleStoryDayRequest>;
+
+export const AcceptedStoryClustersObservation = z.strictObject({
+  version: z.literal(STORY_CLUSTERS_ROW_VERSION),
+  date: DateStampSchema,
+  observation_revision: Positive,
+  digest_revision: Positive,
+  digest_sha256: Sha256Schema,
+  assembly_git_sha: CommitShaSchema,
+  accepted_base: CommitShaSchema,
+  source_delivery: RunIdSchema,
+  recipe_sha256: Sha256Schema,
+  items_published: CountSchema,
+  items_grouping_eligible: CountSchema,
+  items_folded: CountSchema,
+  groups_with_folds: CountSchema,
+  largest_group_size: CountSchema,
+  active: AcceptedActiveSlice,
+  lifecycle: z.array(LifecycleChange),
+}).superRefine((row, ctx) => {
+  const { items_folded: folded, groups_with_folds: groups, largest_group_size: largest } = row;
+  if (!(folded + groups <= row.items_grouping_eligible && row.items_grouping_eligible <= row.items_published)) {
+    ctx.addIssue({ code: "custom", message: "folded and kept articles must fit the completed and published totals" });
+    return;
+  }
+  if (folded === 0) {
+    if (groups !== 0 || largest !== 0) {
+      ctx.addIssue({ code: "custom", message: "no folds means no group or largest group" });
+      return;
+    }
+  } else {
+    const minLargest = 1 + Math.floor((folded + groups - 1) / groups);
+    const maxLargest = folded - groups + 2;
+    if (!(groups >= 1 && groups <= folded && largest >= minLargest && largest <= maxLargest)) {
+      ctx.addIssue({ code: "custom", message: "the number and size of groups must fit the folded articles" });
+      return;
+    }
+  }
+  if (row.active.cutoff.slice(0, 10) !== row.date) {
+    ctx.addIssue({ code: "custom", message: "the trusted cutoff must fall on the observation's UTC date" });
+    return;
+  }
+  const active = new Map(row.active.clusters.map(cluster => [cluster.cluster_id, cluster]));
+  for (const cluster of active.values()) {
+    if (cluster.keys.some(key => !Sha256Schema.safeParse(key.canonical_key).success)) {
+      ctx.addIssue({ code: "custom", message: "active canonical keys must be derived SHA-256 identities" });
+      return;
+    }
+  }
+  const changes = new Map(row.lifecycle.map(change => [change.cluster_id, change]));
+  if (changes.size !== row.lifecycle.length) {
+    ctx.addIssue({ code: "custom", message: "each UUID has at most one settled lifecycle entry per date" });
+    return;
+  }
+  const cutoffMicros = instantMicros(row.active.cutoff);
+  for (const change of row.lifecycle) {
+    if (instantMicros(change.changed_at) > cutoffMicros) {
+      ctx.addIssue({ code: "custom", message: "lifecycle cannot be future-dated" });
+      return;
+    }
+    const cluster = active.get(change.cluster_id);
+    if ((change.state === "active") !== (cluster !== undefined)) {
+      ctx.addIssue({ code: "custom", message: "lifecycle state must agree with active UUIDs" });
+      return;
+    }
+    if (cluster !== undefined
+      && (change.last_report_at !== cluster.last_report_at || change.expires_at !== cluster.expires_at)) {
+      ctx.addIssue({ code: "custom", message: "lifecycle clocks must agree with active evidence" });
+      return;
+    }
+    if (change.survivor_id !== null && !active.has(change.survivor_id)) {
+      const survivor = changes.get(change.survivor_id);
+      if (survivor === undefined || instantMicros(survivor.changed_at) < instantMicros(change.changed_at)) {
+        ctx.addIssue({ code: "custom", message: "a merged survivor must be live or retired later in this row" });
+        return;
+      }
+    }
+  }
+});
+export type AcceptedStoryClustersObservation = z.infer<typeof AcceptedStoryClustersObservation>;
+
+export const SettledStoryClusterState = z.strictObject({
+  accepted_base: CommitShaSchema,
+  source_delivery: RunIdSchema,
+  recipe_sha256: Sha256Schema,
+  max_lifecycle_entries: Positive,
+  observation_revision: Positive,
+  previous: AcceptedStoryClustersObservation.nullable(),
+  candidate: CandidateClusterIds,
+  grouping_eligible_item_ids: z.array(DigestItemIdSchema),
+  settled_lifecycle: z.array(LifecycleChange),
+});
+export type SettledStoryClusterState = z.infer<typeof SettledStoryClusterState>;
+
+export const PreparedDigestLead = z.strictObject({
+  item_id: DigestItemIdSchema,
+  reason: NonEmptySchema,
+});
+export type PreparedDigestLead = z.infer<typeof PreparedDigestLead>;
+
+export const PreparedStoryDay = z.strictObject({
+  version: z.literal(ASSEMBLE_STORY_DAY_VERSION),
+  recipe: RecipeIdentity,
+  date: UtcDay,
+  same_story_floor_applied: Score,
+  projected_items: z.array(ProjectedStoryItem),
+  leads: z.array(PreparedDigestLead),
+  candidate_cluster_state: SettledStoryClusterState.nullable(),
+  top_stories_observations: SelectTopStoriesResponseSchema.nullable(),
+  diagnostics: ClusterDiagnostics.default(DEFAULT_CLUSTER_DIAGNOSTICS),
+});
+export type PreparedStoryDay = z.infer<typeof PreparedStoryDay>;
+
+export const StoryServicesBinding = z.strictObject({
+  version: z.literal(ASSEMBLE_STORY_DAY_VERSION),
+  cluster_origin: LoopbackOriginSchema,
+  cluster_pid: Positive,
+  lease: z.string().regex(/^(?:[0-9a-f]{2}){16,}$/),
+  recipe_sha256: Sha256Schema,
+  window_hours: z.number().positive(),
+  max_lifecycle_entries: Positive,
+  request_timeout_ms: Positive,
+  max_response_bytes: Positive,
+  top_stories_origin: LoopbackOriginSchema,
+});
+export type StoryServicesBinding = z.infer<typeof StoryServicesBinding>;
+
 export const DrawStoryPairsRequest = z.strictObject({
   ...windowShape, lower_threshold: z.number().min(0).max(1), run_id: RunIdSchema, attempt: Positive,
   gaps: z.array(z.strictObject({ interval: DrawSliceSchema, reference: Score })).max(2),
@@ -121,7 +347,7 @@ export type DrawStoryPairsResult = z.infer<typeof DrawStoryPairsResult>;
 export const ClusterErrorCode = z.enum([
   "HOST_FORBIDDEN", "ORIGIN_FORBIDDEN", "LEASE_FORBIDDEN", "INVALID_REQUEST", "BODY_TOO_LARGE",
   "UNSUPPORTED_MEDIA", "INPUT_TIMEOUT", "NOT_FOUND", "METHOD_NOT_ALLOWED", "BUSY", "ENCODER_FAILED",
-  "RESPONSE_TOO_LARGE", "WORK_LIMIT",
+  "TOP_STORIES_FAILED", "RESPONSE_TOO_LARGE", "WORK_LIMIT",
 ]);
 export type ClusterErrorCode = z.infer<typeof ClusterErrorCode>;
 export const Refusal = z.strictObject({
@@ -130,3 +356,4 @@ export const Refusal = z.strictObject({
 export const Health = z.strictObject({
   version: z.literal(CLUSTER_VERSION), status: z.enum(["ready", "failed"]), pid: Positive, recipe: RecipeIdentity,
 });
+export { UtcInstant };

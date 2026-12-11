@@ -17,19 +17,32 @@ startup; requests cannot choose a destination, model, executable or file.
 The cluster package installs no inference stack. Prepare the encoder's
 verified artifacts and use its native task owner to start a cluster command.
 
-The TypeScript task owner starts the encoder and supplies a private binding.
-The cluster listener verifies the preset bytes, the encoder's leased health
-and its declared batch bound before serving work. The caller checks the
-cluster lease, direct child PID, normalized recipe hash and encoder identity.
-Cleanup reaps that child before the encoder, including exceptional exits.
-Both listeners bind loopback, reject browser origins and foreign hosts,
-disable redirects and cache nothing. Typed CloudEvents carry only counts,
-timings, refusal codes and trace relationships, never text, vectors, input
-identities or leases. Encoder requests inherit the cluster operation's trace.
+The TypeScript task owner (`services/cluster-stories/src/run-digest-story-task.ts`
+and `own-story-services.ts`) supervises the owned `text-encoder`, `top-stories`,
+and `cluster-stories` listeners and supplies a private `0o600` binding file
+under `backend/var/`. The cluster listener verifies the preset bytes, the
+encoder's leased health and its declared batch bound before serving work. The
+supervisor checks the cluster lease, direct child PIDs, normalized recipe hash,
+encoder identity and loopback Top stories readiness, and reaps children in
+reverse startup order on normal or exceptional exits. All listeners bind
+loopback, reject browser origins and foreign hosts, disable redirects and cache
+nothing. Typed CloudEvents carry only counts, timings, refusal codes and trace
+relationships, never text, vectors, input identities or leases. Downstream
+encoder and Top stories requests inherit the cluster operation's trace.
 
-Council calls the draw route from its native encoder task. Digest assembly,
-publication and Recovery use the membership route through the Python HTTP
-client, which validates the candidate before Assembly can accept it. The
+Council calls `/api/2026-12-06/draw-story-pairs` from its native encoder task.
+Digest assembly, conflict rebuilds and Recovery call
+`/api/2026-12-10/assemble-story-day`, which reads committed earlier digests and
+accepted `published` and `story-clusters` state from a confined `backend/var/`
+base directory, computes fresh canonical-URL admissions with pinned Unicode
+15.0 `containsPublishedAlnum`, enforces monotonic UTC cutoffs and check-only or
+backfill clock suppression, runs `clusterWindow`, projects `same_story_as`,
+`also_covered_by` and `also_ran_earlier` (`project-story-groups.ts`, capped at
+`EARLIER_OUTLETS_MAX = 3`), calls `services/top-stories` over loopback
+(`request-top-stories.ts`), settles candidate UUID lifecycle changes
+(`settle-story-clusters-candidate.ts`) and returns a generic `PreparedStoryDay`
+payload. Canary fixture builds invoke `project-story-groups.ts` offline over
+pre-encoded 384-dim browser vectors without starting the 768-dim encoder. The
 cluster's stdin only signals parent lifetime. Article text crosses only in a
 validated request body, not in arguments, URLs or logs. A failed operation or
 forced cleanup stays an error.
@@ -102,9 +115,10 @@ holds the active slice and same-day lifecycle together.
 There is no service state file, publication writer or accepted-state cache.
 
 The [owned-listener checks](../how-to/run-the-gates.md#native-text-encoder)
-exercise both routes with the pinned encoder. They check the Python client's
-membership and publication handoff against a disposable origin, and Council's
-draw and generated files separately.
+exercise the routes with the pinned encoder and Top stories listener. They
+check the TypeScript story-services supervisor, `assemble-story-day` projection
+and loser-rebuild UUID adoption (`publication-race.test.ts`) against a
+disposable origin, and Council's draw and generated files separately.
 
 ## Retry cost and vector reuse
 

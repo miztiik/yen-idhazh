@@ -323,6 +323,7 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['backend/idhazh/contracts/article.py'], true, true, true, false, true],
 		[['services/text-encoder/src/load-encoder-model.ts'], true, false, true, false, true],
 		[['services/cluster-stories/src/serve-cluster-api.ts'], true, false, true, false, true],
+		[['services/cluster-stories/src/run-digest-story-task.ts'], true, false, true, false, true],
 		[['backend/utilities/digest_recover.py'], true, false, true, false, true],
 		[['services/content-similarity-judge/src/own-cluster-draw-process.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/src/load-cluster-encoder-task.ts'], true, true, false, false, true],
