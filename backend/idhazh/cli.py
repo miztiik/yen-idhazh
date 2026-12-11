@@ -527,7 +527,6 @@ def _dispatch(
             settings=settings,
             commit_sha=args.commit,
             shard=args.shard,
-            shards=selected.plan.shards or 1,
             item_ids={article.item_id for article in selected.shard(args.shard)},
         )
         return 0

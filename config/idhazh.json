@@ -363,10 +363,8 @@
     "site_budget_mb": 800
   },
   "run": {
-    "max_parallel": 8,
     "safety_ceiling_per_day": 640,
     "safety_ceiling_per_run": 80,
-    "shard_size": 5,
     "shard_timeout_minutes": 200,
     "shard_wrap_up_minutes": 12,
     "success_floor_pct": 70,

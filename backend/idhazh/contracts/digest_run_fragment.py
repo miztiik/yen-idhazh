@@ -32,7 +32,7 @@ from idhazh.contracts.base import (
     records_json,
 )
 from idhazh.contracts.digest_day import DigestEmbeddings, DigestItem
-from idhazh.contracts.run_plan import VerticalPlan
+from idhazh.contracts.vertical_plan import VerticalPlan
 
 
 class DigestRunFragment(Contract):

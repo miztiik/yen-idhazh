@@ -21,16 +21,15 @@ A window lets the reader name the files it wants and skip the rest. Without one 
 
 | Ledger | Answers | Grain | Read window |
 | --- | --- | --- | --- |
-| `state/raw/seen/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How old is this? - for an article whose feed carried no date. One file per plan job | raw and compact | `collect.seen_window_days` |
+| `state/raw/seen/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How old is this? - for an article whose feed carried no date. Rows already filed; no job files a new one | raw and compact | `collect.seen_window_days` |
 | `state/raw/published/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Have we already run this? One file per assemble job | raw and compact | `collect.published_window_days` |
-| `state/raw/feed-health/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is this source still working? One row per feed per run, one file per plan job | raw and compact | `HEALTH_WINDOW_DAYS` |
+| `state/raw/feed-health/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is this source still working? One row per feed per run, in files already filed; no job files a new one | raw and compact | `HEALTH_WINDOW_DAYS` |
 | `state/raw/item-health/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did every planned item do? One row per planned item per run, one file per writer | raw and compact | the console window, through compact indexes |
 | `state/raw/item-health-summary/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What is left of an item-health month. One row per date and stage, filed through the ledger door | raw and compact | the folded month |
 | `state/raw/feed-retirements/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is this address gone for good? One file per writer, under the day the address was retired | raw and compact | the whole tree |
 | `state/raw/visual-prunes/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is the picture backlog shrinking? One file per run | raw and compact | the whole tree |
 | `state/raw/visual-design-attempts/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did each actual visual-design attempt request and deliver, or why did it refuse? Includes none and render failure | raw and compact, lossless | named UTC days within the configured retention window |
 | `state/raw/gardener/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did each gardener task see, take and leave at one wake? One file per shard | raw and compact | none yet |
-| `state/raw/digest/run-plan/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Retired: the plans the Python plan stage handed to the day's later stages. Nothing writes or reads it; stored files stay as history | raw and compact | none |
 | `state/raw/run-shards/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How many shards did the manifest record for this run? Only date, run identity and nullable count | raw and compact | the widest console window |
 | `state/raw/story-clusters/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which grouping counts and UUID changes did Assembly accept with the digest? See [Cluster observations](ledger-registry.md#cluster-observations) | raw and compact | named UTC dates within configured retention |
 | `state/raw/story-grouping/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Historical grouping counts and provenance, with no UUID, article or pair data | raw and compact, read-only | named UTC dates within configured retention |
@@ -91,8 +90,8 @@ The planner's `selected-articles.json` is how the day's selection reaches the
 stages after it. It is a workflow artifact, never committed, that the work and
 assemble jobs download by its artifact id; a worker takes the articles whose
 `worker_assignment` is its shard. No step names a run to find its plan and none
-reads a stored plan. The run-plan ledger that did this work is retired: nothing
-writes or reads it, and the files it already holds stay in place as history.
+reads a stored plan; the [design rationale](#design-rationale) says why no
+ledger holds a copy.
 
 The council save job files each judged date's run records through the ledger
 door. Each row names the step and part, while the envelope names the save job,
@@ -116,7 +115,7 @@ hosts, shard indexes and current configuration never fill it. Historical
 backfill reads one named daily manifest at a time over explicit inclusive UTC
 bounds. The last numeric record for a run survives a later unknown. The
 `compact-run-shards` task and normal site copy publish packed and unpacked days;
-whole manifests and plans are not added to the published ledger set.
+whole manifests are not added to the published ledger set.
 
 Before filing counts, the writer settles the named day's compact rows and
 pending raw corrections with their original filing provenance. A correction
@@ -131,7 +130,7 @@ indexes; new raw rows wait for compaction. There is no monthly public telemetry
 projection. Backend windowed reads still use `ledger.load_days`
 ([persistence.md](persistence.md#reading-a-whole-ledger)).
 
-`state/raw/feed-retirements/` is read whole because a retirement has no time bound. It files by day anyway, for the reason the section on the two whole-read ledgers gives below. It is also the smallest: a row is written only when a server has reported one address permanently gone on five distinct runs, and none had been written when it moved under `state/raw/` on 2026-09-28.
+`state/raw/feed-retirements/` is read whole because a retirement has no time bound. It files by day anyway, for the reason the section on the two whole-read ledgers gives below. It is also the smallest: a row records an address a server reported permanently gone on five distinct runs, and none had been written when it moved under `state/raw/` on 2026-09-28.
 
 ## The gardener
 
@@ -176,7 +175,7 @@ Callers pass the state directory and never the file name. The layout is one fact
 
 ## Design rationale
 
-**The planner's file is the plan's only home, and no job re-checks it.** The Python plan stage and the run-plan ledger it filed are retired. `selected-articles.json` goes from the planner to the workers and to assembly as a workflow artifact, and each reader validates the file it is given. The ledger copy existed so that jobs which check out the commit their run started from could still read a plan, and so that `--execution` could keep a step from reading another run's plan; a job that downloads one artifact by its id needs neither. A checksum, commit, attempt or stored-plan comparison between jobs could only fail a run whose file is sound, so there is none. The pipeline-tests rig writes the same planner format from the pages it draws, so its runners read a file as a production worker does.
+**The planner's file is the plan's only home, and no job re-checks it.** `selected-articles.json` goes from the planner to the workers and to assembly as a workflow artifact, and each reader validates the file it is given. A ledger copy would serve only a job that cannot download the artifact, and a copy found by run identity could be another run's plan; a job that downloads one artifact by its id needs neither the copy nor the lookup. A checksum, commit, attempt or stored-plan comparison between jobs could only fail a run whose file is sound, so there is none. The pipeline-tests rig writes the same planner format from the pages it draws, so its runners read a file as a production worker does.
 
 ## See also
 

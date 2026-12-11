@@ -359,9 +359,10 @@ preparation digest, cell identity, output slots, and deadline. The request
 echoes the cell and digest and can only shorten the remaining time. It cannot
 choose files, pass summaries, select another model, or grant publication
 rights. The scorer reads the prepared draw and its bounded published-day
-window; the native model's template, tokenizer and completion routes remain
-separate. One admitted request is attempted once, including on an ambiguous
-reply. The collector still owns threshold review and publication.
+window. It sends role messages to `/v1/chat/completions`; the model server
+renders its template and tokenizes the result. One admitted request is
+attempted once, including on an ambiguous reply. The collector still owns
+threshold review and publication.
 
 ## Current cluster-stories family
 
@@ -390,12 +391,14 @@ remain unchanged.
 
 ## Upstream native-protocol exception
 
-The existing llama-server owns `/v1/chat/completions`, `/completions`,
-`/apply-template`, `/props`, `/health`, `/metrics`, `/tokenize` and `/v1/models`.
-These paths implement its external native protocol, not a first-party route
-family. Callers use the native server directly at the committed
-`model_server.base_url`; they do not add evaluator aliases or translate these
-paths into repository-dated operations.
+Inference clients use llama-server's `/v1/chat/completions`. Diagnostics and
+measurements can use `/apply-template` and `/tokenize`; runtime probes use
+`/props`, `/health`, `/metrics` and `/v1/models`. These paths implement an
+external protocol, not a first-party route family. Callers use the native
+server directly at the committed `model_server.base_url`; they do not add
+evaluator aliases or translate these paths into repository-dated operations.
+See the [CI model runtime policy](ci-model-runtime.md) for runtime selection
+and launch.
 
 The exception does not apply to a first-party wrapper or to framework default
 routes. Any other first-party deviation requires a routing decision before

@@ -1,6 +1,6 @@
 # Published Layout
 
-**Last Updated**: 2026-12-09
+**Last Updated**: 2026-12-11
 
 Where the pipeline writes what a reader reads, what a reader's URL looks like,
 and what a day is as scheduled runs add to it. Assemble is the stage that
@@ -137,8 +137,9 @@ false forever after.
 **Recovery reuses a sealed confidence decision.** With `reuse_fragment`, a
 fragment's saved band and reason remain unchanged even when today's confidence
 policy would grade the saved evaluation differently. The comparison still
-requires every other item field, run identity, planned count, failed-item list
-and vertical plan to match. An old item's band cannot be reinterpreted from a
+requires every other item field, run identity, planned count and failed-item
+list to match, and the fragment to hold no vertical plan. An old item's band
+cannot be reinterpreted from a
 new wrapper stamp; [the confidence contract](../../concepts/evaluation.md#the-band-says-what-is-missing-not-how-good-the-item-is)
 defines why confidence diagnostics remain recorded but produce no reader warning.
 
@@ -241,7 +242,7 @@ The stem keeps the question somebody arrives with - where does a file go, what i
 | Filing the run blocks under `frontend/public/` | Everything in that tree is copied verbatim into the deploy, so they would be served, crawlable, and a second whole copy of every story on a site Pages refuses over 1 GB. |
 | A wall-clock `generated_at` on the folded day | Two folds of one set of blocks would emit different bytes, which puts an add/add conflict back on the one file every reader opens. |
 | Deduplicating the state ledgers the way the eval ledger does | A state row is a fact about a run, not a measurement. A feed that answered twice answered twice, and collapsing the two rows turns a count of runs into a count of days - which is the number `discover.resting` reads to decide a quarantine. |
-| A duplicate-run guard in `build_manifest` to match the one in `build_day` | Unreachable. `RunManifest` refuses a `runs` list in which two runs share an ordinal, so the next number cannot already be taken. The branch would never run and no test could reach it. |
+| A duplicate-run guard in `build_manifest` | Unreachable. `RunManifest` refuses a `runs` list in which two runs share an ordinal, so the next number cannot already be taken. The branch would never run and no test could reach it. |
 | Reusing the render-failure state to mark a prune | One field carrying two different facts, which is the band-aid Guardrail #5 forbids. |
 
 ## See also

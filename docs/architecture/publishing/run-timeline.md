@@ -1,6 +1,6 @@
 # The run timeline
 
-**Last Updated**: 2026-12-02
+**Last Updated**: 2026-12-11
 
 What shape does the newest run's clock have, and where do its facts come from?
 
@@ -84,7 +84,7 @@ the existing estimate flag identifies attributed visual-plan time.
 
 ## Design rationale
 
-The worker fetches before processing its ready list, so an article's work can
+The worker prepares its batch before processing its ready list, so an article's work can
 be separated by a parked wait. Adding queue-excluded cost to the original
 start shortens the apparent run; summing stages per shard cannot restore those
 missing intervals. Recorded endpoints and work totals therefore need separate

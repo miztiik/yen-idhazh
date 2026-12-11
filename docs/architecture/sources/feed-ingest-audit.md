@@ -1,6 +1,6 @@
 # Feed planning completion
 
-**Last Updated**: 2026-11-02
+**Last Updated**: 2026-12-11
 
 What saved evidence proves that an isolated planning execution finished?
 The current planner writes its five declared formats and an independent
@@ -80,10 +80,9 @@ Sparse progress proves observed activity only. It does not prove persistence.
 The independent host instruments are optional and never establish planner
 completion. Genuine publication and lead-observer integration remain deferred.
 Generated publication fixtures prove only the observer boundary, not actual
-worker/model cost, publication or lead selection. Production planner and
-worker cutover are not approved: they require a separate decision and staged
-producer/consumer integration proof. The production Python planner, worker
-fetching and digest workflow remain unchanged by isolated planner delivery.
+worker/model cost, publication or lead selection. The planner's
+selected-articles file is the only thing handed to the digest workers
+([Content refresh](../../reference/github-actions.md#content-refresh)).
 
 ## Design rationale
 

@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-09
+**Last Updated**: 2026-12-11
 
 Start here when a workflow delivers generated files. Python jobs use
 [`backend/utilities/publish_to_repo.py`](../../../backend/utilities/publish_to_repo.py)
@@ -82,7 +82,7 @@ Pre-staged files never ride along.
 | --- | --- |
 | Gardener | Reapply exact operations only while every target matches its source; otherwise skip the whole shard, including its record. Never rerun tasks. |
 | Council | Reparent completed immutable bytes; refuse a different committed blob at the same UUID. Mutable tenant files need unchanged baselines. Never merge text or rerun judges. |
-| Digest PLAN/WORK | Preserve raw files and replay only named inventory changes through the existing inventory writer. Imported tip state is a baseline, not generated output. |
+| Digest WORK | Preserve raw files and replay only named inventory changes through the existing inventory writer. Imported tip state is a baseline, not generated output. |
 | Digest ASSEMBLE | Preserve completed raw/fragments/items and regenerate the derived set against fresh named inputs. Group saved summaries through the owned cluster and encoder APIs; never regenerate summaries. |
 
 The rebuilt day determines which chart files to publish. Assembly writes
@@ -128,15 +128,15 @@ only advance cannot turn a delivered digest into a lost publication. Success
 does not assert an unverified current corpus outcome.
 
 A failed digest rebuild publishes no partial derived set. Rebuilding retains
-the original producer's plan/config-derived shard count. The final site build
+the original producer's planner-derived shard count. The final site build
 imports both public files and its raw state, indexes and index-named compact
 heads from one observed published tip. An import validates all named local
 files first and refuses foreign changes.
 
-For selected input, the native plan binds the member checksum, producing
-attempt and revision, config digest, and ordered items. The existing digest
-publisher checks the completed fragment against the candidate's exact base on
-first admission and on a changed tip. The base digest and manifest must be
+For selected input, the plan the planner's file makes lists the ordered items.
+The existing digest publisher checks the completed fragment against that plan
+and the candidate's exact base on first admission and on a changed tip. The
+base digest and manifest must be
 paired and name the same date. Items whose IDs the edition already holds are
 dropped by the existing merge; the gate checks the day ceiling and published
 URL keys only for the remaining items. With no remaining items it does not
@@ -409,7 +409,7 @@ Overlapping runs can select the same item before either publishes. The gate
 therefore admits what the existing merge can safely keep instead of refusing
 the whole candidate. A retry uses membership containment rather than equality:
 the retained fragment can include items the merge dropped, while the edition
-attributes only the items that run introduced. Producer binding, completed
+attributes only the items that run introduced. Completed
 fragment bytes, plan membership, paired base files and every other refusal
 remain checked.
 

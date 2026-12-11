@@ -108,7 +108,7 @@ from idhazh.contracts.run_manifest import (
     RunStatus,
     VerticalCount,
 )
-from idhazh.contracts.run_plan import PlannedItem, RunPlan, VerticalPlan
+from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.search_index import SearchIndex
 from idhazh.contracts.seen import PublishedRow, SeenRow
@@ -145,6 +145,7 @@ from idhazh.contracts.taxonomy import (
     Taxonomy,
     VerticalDef,
 )
+from idhazh.contracts.vertical_plan import VerticalPlan
 from idhazh.contracts.visual import VisualPlan
 from idhazh.contracts.visual_data import VisualData
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind, VisualState
@@ -219,7 +220,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     VisualDecision,
     RunManifest,
     PublishedRow,
-    RunPlan,
     RunShards,
     SearchIndex,
     SeenRow,

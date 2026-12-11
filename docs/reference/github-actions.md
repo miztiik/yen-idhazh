@@ -57,7 +57,8 @@ the list in `.github/scripts/ai-pipeline.ts`. The `url` and `text` modes ignore
 The planner entry `services/feed-ingest-plan/scripts/run-feed-ingest-plan.ts`,
 which `digest.yml` and `feed-ingest-plan-test.yml` run, plans over
 `config/sources.json` unless a step sets `SOURCES_FILE` to one checkout-relative
-file. Neither workflow sets it. The
+file. Only the digest's `run-model-guardrails-canaries` job sets it, to the file
+its pick step writes. The
 [planner runner](../architecture/sources/feed-plan-runner.md#entry-points-and-controls)
 owns the rules.
 
@@ -125,6 +126,19 @@ runs `services/model-guardrails` through `serve-pipeline-apis` (`guardrails:8791
 records elapsed time on `machine:8788`, and commits raw Parquet receipts without
 ever blocking digest publication (`continue-on-error: true`). See
 [model-guardrails-canaries.md](../architecture/summarize/model-guardrails-canaries.md).
+
+The independent `run-model-guardrails-canaries` job also starts after
+`plan-feed-ingestion`, reads its date and runtime build, and runs on every digest
+run: `model_guardrails_canary_limit` says how many hostile pages a run plants and
+`include_model_guardrails_canaries` switches the job's work off. It picks the pages,
+runs the planner entry over them and the Python `work` command on the planner's
+file as the only worker, and files one `canary-runs` row per page. When it picks
+nothing it stops, and when the planner refused every page it skips the model
+server. It commits only those rows and its own telemetry, never a planner or
+worker ledger, and it uploads no artifact, so `work` and `assemble` cannot read
+what it leaves. It never blocks digest publication (`continue-on-error: true`).
+The [planted canaries page](../architecture/summarize/model-guardrails-planted-canaries.md#the-digest-job)
+lists its steps.
 
 Assemble after worker failures if planning succeeded and the run was not cancelled.
 Keep successful items and commit failure records; annotate a planned run that
@@ -398,15 +412,16 @@ that lose the race without names; the committed cases hold one or two.
 
 Optional `retained_source_run` and `retained_item_ids` inputs instead select
 bounded native Articles from one completed Content refresh attempt. This mode
-uses the committed production model and one real call an article, with fresh private
-assets and captures. It runs no experimental case, report, ledger commit or
+uses the committed production model for a summary request and, if admitted,
+a separate visual request, with fresh private assets and captures. It runs no
+experimental case, report, ledger commit or
 publication. The [retained-input reference](retained-article-verification.md)
 defines validation, native outputs and the distinction between source and replay
 provenance. Both inputs empty preserve the random mode.
 
 A successful summary proves execution, not visual generation. The random draw
 need not contain a warranted numeric chart. To establish a
-generation repair, inspect the actual call of each named warranted positive
+generation repair, inspect the actual requests of each named warranted positive
 example and of a legitimate no-visual example, retaining their source inputs,
 code revision, committed model, runner conditions, decisions and named assets.
 Old or authored replies and forced request types are not current generation
@@ -458,6 +473,11 @@ and [weight rules](site-weight.md).
   a lost ledger push, does not stop the day; the artifact id, not the job result,
   says whether there is work, and `require-selected-articles` fails the run when
   there is none.
+- A planted canary runs through the digest's own planner entry and `work` stage, not
+  a copy of either, so a hostile page is tested at fetch, extraction, the sanitizer,
+  screening, selection and the summary. The job keeps the planner's file on its own
+  runner and uploads nothing, so the digest cannot work or publish a planted page;
+  the only things it commits are its result rows and its telemetry.
 - The text-analysis service runs beside the model server in each job that runs
   the work stage - the digest work shards, each pipeline-test runner and the
   retained-input job - not as a job of its own. Article text then goes only to a

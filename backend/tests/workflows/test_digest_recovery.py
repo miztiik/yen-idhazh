@@ -21,19 +21,10 @@ from utilities.digest_recovery_inputs import restore
 from utilities.publication_git import Repository
 from utilities.publish_to_repo import Status
 
-from ._harness import _copy_config
+from ._harness import PROJECTOR_FILES, _copy_config
 from ._recovery_inputs import saved_inputs
 
 pytestmark = pytest.mark.workflow
-
-#: What the publication check runs, from a checkout's frontend, to project a selected day for
-#: serving. The projector imports nothing else when it runs.
-PROJECTOR_FILES = (
-    "frontend/asset-base.js",
-    "frontend/scripts/stage-publication.mjs",
-    "frontend/scripts/staged-publication.mjs",
-    "frontend/src/lib/payload/project.ts",
-)
 
 
 def copy_projector(repo: Path) -> None:

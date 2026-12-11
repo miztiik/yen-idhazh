@@ -1,6 +1,6 @@
 # The model boundary
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 How the summarizer stays generic while the model behind it changes. This page
 owns the shape of the boundary - what crosses it, which side each fact lives
@@ -244,13 +244,11 @@ reading them costs no extra request (measured 2026-09-15 on build
 | `kv_tokens_at_start` | `tokens_cached` | what the slot holds once this prompt is in it - where the next call starts from |
 | `prefix_shared_with_previous` | `timings.cache_n` above zero | whether this call read anything back out of the slot |
 
-**An item makes one call and the row has one set of those columns, so the row
-carries that call's.** Its prompt opens with the system turn every item shares, so
-`cache_n` above zero says the slot still held the previous item's prefix when this
-item arrived, and its slot state is what the slot holds once this item is in it.
-That is the question these three exist to answer. While an item made two calls the
-row carried the first call's instead, because the second call's prompt extended the
-first and its `cache_n` was above zero on every row.
+**The row uses the summary reply for these three columns.** That request opens
+with the system turn each item shares, so a positive cache reading tells an
+operator what the slot reused from a previous item. The optional visual
+request continues the same item and has its own call counters; it does not
+overwrite this reading.
 
 `timings.cache_n` is read once, in `parse_completion`, and both
 `summary_cached_tokens` and `prefix_shared_with_previous` come off that one
@@ -302,8 +300,8 @@ complete, valid pair of cumulative prompt token and time counters from that
 same response supplies `serve-summarizer`. An exited process, missing series
 or invalid pair leaves no serving row when there is no other measurement;
 it does not change the digest outcome.
-The pinned runtime logs when tensor loading starts but does not log its finish
-as a distinct event. Its reported load timer after the first evaluation
+The observed runtime logs tensor loading's start but not its finish as a
+distinct event. Its reported load timer after the first evaluation
 includes later work. Neither it nor the legacy startup markers or readiness
 time supplies an exact weights-load value. The serving row leaves
 `model_load_ms` null without emitting a warning, reserving
@@ -324,7 +322,7 @@ answer only if the server closes reasoning. These are basic startup checks, not 
 construct of the full schema is enforced.
 
 Article-specific choices need a separate full-schema check: compile the actual
-request with the pinned native C++ converter and exercise complete valid and
+request with the selected build's native C++ converter and exercise complete valid and
 invalid objects with the native grammar validator. Include a `none` answer, an
 answer naming a row or a form the request did not offer, and a request with no
 tables, not just one sampled valid reply. The stock validator's explicit validity verdict is the
@@ -334,7 +332,7 @@ observed token masking, inference quality or useful visual selection.
 
 ## Design rationale
 
-**Keep reasoning and the summary in one generation request.** The pinned
+**Keep reasoning and the summary in one generation request.** The chat
 runtime can close reasoning and enforce the answer schema in the same decode.
 The worker reserves room for that answer instead of letting reasoning exhaust
 the combined limit. It never feeds reasoning back as a second prompt. Chart

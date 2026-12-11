@@ -47,7 +47,7 @@ def test_last_numeric_manifest_record_survives_a_later_unknown() -> None:
     ]
 
 
-def test_count_settlement_is_not_run_plan_first_wins(tmp_path: Path) -> None:
+def test_count_settlement_keeps_the_highest_attempt_not_the_first_row(tmp_path: Path) -> None:
     writer = WriterIdentity(
         run_id="2026-10-11-1", attempt=1, job=ServerJob.ASSEMBLE,
         shard=0, producer="test", git_sha="0" * 40,
@@ -63,7 +63,7 @@ def test_count_settlement_is_not_run_plan_first_wins(tmp_path: Path) -> None:
     assert [r.row.shards for r in ledger.settle_rows(files, ("date", "run_id"))] == [3]
     assert [r.row.shards for r in ledger.settle_rows(list(reversed(files)), ("date", "run_id"))] == [3]
     assert ledger.preference_for(("date", "run_id")) is None
-    assert ledger.door_key(LedgerName.DIGEST_RUN_PLAN) == ("date", "run_id")
+    assert ledger.door_key(LedgerName.RUN_SHARDS) == ("date", "run_id")
 
 
 def writer(*, attempt: int = 1, producer: str = "test") -> WriterIdentity:

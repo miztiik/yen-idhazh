@@ -142,13 +142,12 @@ export async function acceptedStoryClusterDays(throughDay: string, configDir: st
 }
 
 function compactStem(stateDir: string, ledger: string, period: Period, covers: string): string {
-  if (period === "yearly") return join(stateDir, "compact", ledger, "yearly", covers, covers);
-  if (period === "monthly") {
-    const [year] = covers.split("-");
-    return join(stateDir, "compact", ledger, "monthly", year!, covers);
-  }
-  const [year, month] = covers.split("-");
-  return join(stateDir, "compact", ledger, "daily", year!, month!, covers);
+  const parts = period === "daily"
+    ? [covers.slice(0, 4), covers.slice(5, 7), covers.slice(8, 10)]
+    : period === "monthly"
+      ? [covers.slice(0, 4), covers.slice(5, 7)]
+      : [covers, covers];
+  return join(stateDir, "compact", ledger, period, ...parts);
 }
 
 async function existingRegularFiles(stem: string): Promise<string[]> {

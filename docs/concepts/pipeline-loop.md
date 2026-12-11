@@ -35,7 +35,7 @@ In order, with what each one owns:
 
 | Stage | Owns | Emits |
 | --- | --- | --- |
-| **Collect** | Which sources are consulted and which candidate links survive the filters, including the address markers that keep a syndicated promotional page out of the pool. Honours `robots.txt`; never touches a paywalled or login-walled source. It also decides which addresses to stop asking: a rest that lifts itself after repeated failures, and the one permanent answer, an address five distinct runs found reporting `410 Gone`. Both are rows under `state/`; neither edits the curated source list. See [../architecture/sources/discovery.md](../architecture/sources/discovery.md) and [../architecture/sources/health.md](../architecture/sources/health.md). | The day's candidate list. |
+| **Collect** | Which sources are consulted and which candidate links survive the filters, including the address markers that keep a syndicated promotional page out of the pool. Honours `robots.txt`; never touches a paywalled or login-walled source. It also decides which feeds to stop asking: a rest that lifts itself after repeated failures, and a retirement after repeated confirmed failures on recovery checks. Both are rows under `state/`; neither edits the curated source list. See [../architecture/sources/discovery.md](../architecture/sources/discovery.md), [../architecture/sources/feed-availability.md](../architecture/sources/feed-availability.md) and [../architecture/sources/health.md](../architecture/sources/health.md). | The day's candidate list. |
 | **Extract** | Turning a page into readable text, and **the trust boundary**. This is where a stranger's bytes are sanitized, exactly once. See [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md). Also where an over-long body is truncated and *flagged* as truncated - never silently dropped. Short or list-shaped text is recorded as a signal and still publishes by default. Publisher-declared paywalls and unsupported forms do not publish. | One article payload per item, including the failure cases and recorded shape signals. |
 | **Summarize** | Turning article text into a summary of a pinned shape, deterministically. The output shape is enforced by the decoder, not requested in the prompt. Also writes the item's title: a headline is written to win a click, so the digest publishes its own. If the job's model server is down, Summarize records `model_unreachable` on the item rather than blaming the source or the model reply. See [../architecture/summarize/prompt.md](../architecture/summarize/prompt.md). | One summary payload per item. |
 | **Evaluate** | Scoring the summary, and knowing what each score cannot see. See [evaluation.md](evaluation.md). | One eval row per item, appended to the committed ledger. |
@@ -43,7 +43,7 @@ In order, with what each one owns:
 | **Render** | Producing the visual the planner asked for. A render failure degrades the item to no visual; it never fails the item. | The visual asset, or nothing. |
 | **Assemble** | Collecting whatever finished into the published digest, including when some items did not finish. It also completes the item-health census, because it is the only stage that sees every planned item - a worker has already committed the rows for the items it settled, and Assemble adds the rest. See [../architecture/publishing/layout.md](../architecture/publishing/layout.md). | One dated day payload plus its run manifest under `frontend/public/digest/`, and one item-health row per planned item under `state/item-health/`. |
 
-**Collect and Assemble are the only stages that see the whole day.** Everything between them sees exactly one item, which is what allows the middle of the pipeline to run as many independent workers.
+**Collect and Assemble are the only stages that see the whole day.** Everything between them sees exactly one item, which is what allows the middle of the pipeline to run as many independent workers. The TypeScript planner runs Collect, and the Extract of each page it fetches, before any worker starts; it hands the workers one selected-articles file ([Content refresh](../reference/github-actions.md#content-refresh)).
 
 ## The run shape
 
@@ -65,7 +65,7 @@ Four invariants hold regardless of how the batches are sized:
  dominates, the batch is too small. Per-item atomicity survives inside a batch
  through the temp-then-rename write.
 - **A worker may change the processing order inside its shard.** It currently
- fetches and extracts its assigned items, then sorts the items that can be
+ takes its assigned items from the planner's file, then sorts the items that can be
  summarized by prompt band before the model loop. The files are addressed by
  item id, not by processing order, so grouping same-band prompts changes cache
  locality and not correctness.
@@ -123,16 +123,14 @@ a person sets, and the judge's thresholds steer only which pairs it reads next
 ## What one run leaves for the next
 
 There is no database (Guardrail #1), so anything a later run must read has to survive
-as a committed file. Four live append-only ledgers plus one unwired fingerprint
-ledger contract sit under `state/`:
+as a committed file. These append-only ledgers sit under `state/`:
 
 | File | Written by | Answers |
 | --- | --- | --- |
-| `state/raw/seen/<YYYY>/<MM>/<DD>/` | Collect | How old is this article, when its feed gave no date? |
+| `state/raw/feed-ingest-plan/<ledger>/<YYYY>/<MM>/<DD>/` | the planner | What did it discover, select and reject, what did each feed do, and what did each run finish? See [the ledger reference](../reference/feed-planner-ledgers.md) |
 | `state/raw/published/<YYYY>/<MM>/<DD>/` | Assemble | Have we already published this address? |
-| `state/raw/feed-health/<YYYY>/<MM>/<DD>/` | Collect | What did every feed do, on every run? |
-| `state/raw/feed-retirements/<YYYY>/<MM>/<DD>/` | Collect, then Assemble | Is this address gone for good? |
 | `state/raw/item-health/<YYYY>/<MM>/<DD>/` | the worker, then Assemble | What did every planned item do in this run? |
+| `state/raw/seen/`, `state/raw/feed-health/` and `state/raw/feed-retirements/`, each under `<YYYY>/<MM>/<DD>/` | no job; the saved rows stay readable | How old was an undated article, what did every feed do, and which addresses were gone for good, as the Python Collect stage recorded them |
 
 Three rules hold for all of them:
 
@@ -165,7 +163,7 @@ file is a raw file under `state/raw/<ledger>/`, and a compaction rather than a
 fold packs a finished day
 ([../architecture/contracts/persistence.md](../architecture/contracts/persistence.md)).
 
-See [../architecture/sources/freshness.md](../architecture/sources/freshness.md) for the first two and [../architecture/sources/health.md](../architecture/sources/health.md) for the third.
+See [../architecture/sources/freshness.md](../architecture/sources/freshness.md) for the published ledger and [../architecture/sources/health.md](../architecture/sources/health.md) for the saved feed record.
 
 ## What never happens in the loop
 
@@ -176,14 +174,14 @@ See [../architecture/sources/freshness.md](../architecture/sources/freshness.md)
 
 ## Design rationale
 
-The plan step guarantees one `url_key` across the whole run before it applies
-the safety ceiling. Discovery deduplicates repeated entries inside one feed, and
-ranking deduplicates repeated entries inside one vertical. The plan step is the
-first place that can see a story carried by two verticals. It keeps the
-highest-ranked occurrence, with stable tie-breaks, then records the dropped
-duplicates in the log. A duplicate is not a bad source and not a failed item. It
-is one address seen twice, so it degrades to one planned item instead of failing
-the run or consuming a ceiling slot.
+The planner guarantees one `url_key` across the whole run before it applies the
+article limit, and the digest refuses a selection that lists one twice. Discovery
+deduplicates repeated entries inside one feed. The planner is the first place that
+can see an address carried by two feeds. It keeps one carrier and records each other
+carrier as a duplicate loss
+([curation](../architecture/sources/feed-curation.md#worked-choices-and-capacity)). A
+duplicate is not a bad source and not a failed item. It is one address seen twice,
+so it degrades to one planned item instead of failing the run or consuming a slot.
 
 The pipeline records shape. It does not judge newsworthiness. A one-line item can
 be news, and a long article can be empty. Extract therefore records `too_short`,

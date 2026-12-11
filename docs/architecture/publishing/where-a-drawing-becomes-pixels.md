@@ -1,6 +1,6 @@
 # Where a drawing becomes pixels
 
-**Last Updated**: 2026-11-22
+**Last Updated**: 2026-12-11
 
 The reader's browser renders numeric charts; the pipeline never draws a chart.
 This page holds that ruling, what it cost and what it
@@ -314,7 +314,7 @@ Table A - Declared types without a direct compiler
 The [text-only proposal rationale](what-a-visual-plan-may-say-and-what-happens-to-one-that-is-refused.md#design-rationale)
 and [diagram boundary](visuals.md#diagrams-deferred) remain relevant.
 Abandonment is distinct from the
-[planner-evidence handoff](../summarize/prompt.md#one-call-writes-the-summary-and-plans-the-visual-and-the-article-is-read-once):
+[planner-evidence handoff](../summarize/prompt.md#one-summary-request-with-a-separate-visual-request-when-needed):
 adding a compiler cannot recover a request that was never asked, declined or
 refused before reaching it.
 

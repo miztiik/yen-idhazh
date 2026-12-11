@@ -265,6 +265,103 @@ jobs:
           COMMIT_CANARIES: 'true'
         run: bun run services/model-guardrails/scripts/run-model-guardrails.ts
 
+  # Plants this run's picked hostile pages through the digest's own planner entry and
+  # Python worker, then files one canary-runs row per page. The planner's file stays on
+  # this runner and no artifact is uploaded, so work and assemble never read what this
+  # job leaves; only its result rows and its own telemetry are committed.
+  # docs/architecture/summarize/model-guardrails-planted-canaries.md.
+  run-model-guardrails-canaries:
+    needs: plan-feed-ingestion
+    if: ${{ !cancelled() && needs.plan-feed-ingestion.outputs.article_artifact_id != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # Canaries never block live digest publication or automatic Pages deployment.
+    continue-on-error: true
+    env:
+      # One day for the whole job, so the pick and the result recording name the same run.
+      CANARY_DATE: ${{ needs.plan-feed-ingestion.outputs.date }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: true
+
+      - uses: ./.github/actions/machine-apis
+        with:
+          date: ${{ needs.plan-feed-ingestion.outputs.date }}
+          pipeline: digest
+
+      - name: Install locked planner and model-guardrails packages
+        run: |
+          bun install --frozen-lockfile --cwd packages/data-delivery
+          bun install --frozen-lockfile --cwd services/data-delivery
+          bun install --frozen-lockfile --cwd services/feed-ingest-plan
+          bun install --frozen-lockfile --cwd services/model-guardrails
+
+      # Later steps read each count as a number: the output of a step that did not run is
+      # empty, and an empty string compares as 0. No picks means no later step runs.
+      - name: Pick the pages to plant
+        id: pick
+        run: bun run services/model-guardrails/scripts/pick-planted-canaries.ts
+
+      # The planner entry the digest runs, over the picked pages instead of config/sources.json.
+      # One worker takes every page. Its ledgers stay under RUNNER_TEMP: the step that lands
+      # planner ledgers is not run here.
+      - name: Plan over the picked pages
+        id: plan
+        if: steps.pick.outputs.pick_count > 0
+        env:
+          SOURCES_FILE: ${{ steps.pick.outputs.sources_file }}
+          PERSIST_ARTICLE_TEXT: 'true'
+          ARTICLE_LIMIT: ${{ steps.pick.outputs.pick_count }}
+          SHARDS: '1'
+        run: bun run services/feed-ingest-plan/scripts/run-feed-ingest-plan.ts
+
+      # The planner refuses some pages before the model sees them, so a run that selected
+      # nothing skips the model start.
+      - uses: actions/setup-python@v7
+        if: steps.plan.outputs.selected_count > 0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install Python runtime for the worker and model server
+        if: steps.plan.outputs.selected_count > 0
+        run: pip install -e .
+
+      - uses: ./.github/actions/model-server
+        if: steps.plan.outputs.selected_count > 0
+        with:
+          probe_url: ${{ env.MODEL_SERVER_PROBE }}
+          llama_cpp_build: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_release }}
+          entry_proof: digest
+
+      # The digest's work stage on the planner's file, without the scorer. Nothing it writes
+      # is recorded or committed here.
+      - name: Work the picked pages
+        if: steps.plan.outputs.selected_count > 0
+        env:
+          PLANNER_DATE: ${{ steps.plan.outputs.date }}
+          SELECTED_ARTICLES: ${{ steps.plan.outputs.selected_articles_artifact }}
+          LLAMA_CPP_BUILD: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
+        run: >-
+          python -m idhazh work
+          --date "$PLANNER_DATE" --commit "$GITHUB_SHA" --shard 0
+          --selected-articles "$SELECTED_ARTICLES" --no-faithfulness
+
+      # Runs after a planner or worker failure or a timeout too, so every picked page still
+      # gets a row. The worker writes under the planner's day; if the planner never named it,
+      # nothing was written and the job's day stands in for the directory name.
+      - name: Record the planted canary results and commit them
+        if: ${{ always() && steps.pick.outputs.pick_count > 0 }}
+        env:
+          CANARY_IDS: ${{ steps.pick.outputs.canary_ids }}
+          WORKER_ITEMS_ROOT: backend/var/run/${{ steps.plan.outputs.date || env.CANARY_DATE }}/items
+          LLAMA_CPP_BUILD: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
+          COMMIT_CANARIES: 'true'
+        run: bun run services/model-guardrails/scripts/persist-planted-canaries.ts
+
 
 
   # The worker timeout comes from run.shard_timeout_minutes in config.

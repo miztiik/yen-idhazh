@@ -16,6 +16,7 @@ from pipeline._builders import (
     drawable_article_fetch,
     finding_the_wind_countries,
     isolate_ledgers,
+    selection_read_from,
     split_two_turn_replies,
 )
 from pipeline._builders import (
@@ -101,7 +102,7 @@ def draw(
 def record(decision: VisualDecision, number: int) -> ItemHealthRow:
     return ItemHealthRow.model_validate(
         json.loads(read_text(CONTRACT_FIXTURES_DIR / "item-health-row/published.json"))
-        | {"item_id": f"energy-{number:02d}", **project_visual_outcome(decision)}
+        | {"item_id": f"article-{number:016d}", **project_visual_outcome(decision)}
     )
 
 
@@ -322,8 +323,9 @@ def test_real_shard_projects_outcomes_before_sealing(
         finding_the_wind_countries(knobs) as read,
         RecordedEndpoint(200, chart_turn1, chart_turn2, decline_turn1, decline_turn2) as server,
     ):
+        run_plan, prepared = selection_read_from(run_plan, drawable_article_fetch, read)
         stage_work(
-            run_plan, settings=read, scorer=None, fetcher=drawable_article_fetch,
+            run_plan, settings=read, scorer=None, prepared=prepared,
             model_endpoint=server.endpoint,
         )
         schema = server.sent[-1]["response_format"]["json_schema"]["schema"]
@@ -332,7 +334,11 @@ def test_real_shard_projects_outcomes_before_sealing(
             kind.value for kind in VisualType
             if can_compile(kind) and kind not in (VisualType.LINE, VisualType.SLOPE)
         ]
-    assert stage_record(run_plan, settings=knobs, commit_sha="a" * 40)[0] == len(run_plan.items)
+    recorded = stage_record(
+        run_plan, settings=knobs, commit_sha="a" * 40, shard=0,
+        item_ids=[item.item_id for item in run_plan.items],
+    )
+    assert recorded[0] == len(run_plan.items)
     rows = ledger.load_days(
         common.STATE_ROOT, LedgerName.ITEM_HEALTH, [run_plan.date], model=ItemHealthRow
     )
@@ -400,9 +406,10 @@ def test_settled_visuals_survive_a_later_summary_write_failure(
         finding_the_wind_countries(settings()) as read,
         RecordedEndpoint(200, turn1_reply, turn2_reply) as server,
     ):
+        run_plan, prepared = selection_read_from(run_plan, drawable_article_fetch, read)
         with pytest.raises(OSError):
             stage_work(
-                run_plan, settings=read, scorer=None, fetcher=drawable_article_fetch,
+                run_plan, settings=read, scorer=None, prepared=prepared,
                 model_endpoint=server.endpoint, commit_sha="a" * 40,
             )
     attempts = ledger.load_days(
@@ -426,8 +433,9 @@ def test_work_without_a_summary_does_not_invent_a_visual_attempt(
         finding_the_wind_countries(settings()) as read,
         a_server_that_refuses_every_completion() as server,
     ):
+        run_plan, prepared = selection_read_from(run_plan, drawable_article_fetch, read)
         stage_work(
-            run_plan, settings=read, scorer=None, fetcher=drawable_article_fetch,
+            run_plan, settings=read, scorer=None, prepared=prepared,
             model_endpoint=server.endpoint,
         )
     assert ledger.load_days(

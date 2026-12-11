@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
 
@@ -34,14 +33,12 @@ from idhazh.contracts.visual_decision import (
     VisualDecision,
     VisualKind,
 )
-from idhazh.fetch import FetchResult, FetchTimings
 from idhazh.llm.server import Completion
 from idhazh.stages.summarize_one_item import _decide_the_visual, _silent_recorder
 from idhazh.telemetry.record import persist, recorded_row
 
 from ._builders import (
     _work_stage,
-    captured_article_fetch,
     declining_wind_replies,
     drawable_article_fetch,
     finding_the_wind_countries,
@@ -146,8 +143,7 @@ def test_the_gap_is_the_item_minus_the_stages_that_named_themselves(
 
     for record in named(caplog, "item.done"):
         named_stages = sum(
-            int(record[cell] or 0)
-            for cell in ("fetch_ms", "extract_ms", "analyze_ms", "summarize_ms", "faithfulness_ms")
+            int(record[cell] or 0) for cell in ("analyze_ms", "summarize_ms", "faithfulness_ms")
         )
         assert abs(record["item_total_ms"] - (named_stages + record["stage_gap_ms"])) <= 1
 
@@ -198,19 +194,10 @@ def test_the_shard_record_totals_the_run_and_names_its_slowest_item(
     assert "title" not in shard[0]["slowest"]
 
 
-def test_the_three_cells_of_the_picture_split_move_together(
+def test_visual_call_records_time_and_tokens_together(
     tmp_path: Path, monkeypatch: MonkeyPatch, caplog: LogCaptureFixture
 ) -> None:
-    """`summary_ms` was the whole call and could not say which half moved.
-
-    A reply with no plan half has nothing to apportion and reports nothing -
-    which is correct, and is why the property asserted is that the three cells
-    are filled together or empty together. A half-filled split is a row where
-    somebody reads a millisecond count with no token count behind it.
-
-    The arithmetic itself is checked in `test_decode_split.py`, against replies
-    built to order rather than against whichever ones this fixture set holds.
-    """
+    """A visual reply records measured time and tokens together, or neither."""
     run_a_shard(tmp_path, monkeypatch, caplog)
 
     done = named(caplog, "item.done")
@@ -242,7 +229,7 @@ def test_a_passing_item_carries_no_failure_detail(
         run_plan, items, server = _work_stage(
             tmp_path / "worker", monkeypatch,
             replies=declining_wind_replies(),
-            fetcher=drawable_article_fetch,
+            pages=drawable_article_fetch,
             run_plan=plan(item_count=1),
             settings=settings,
         )
@@ -304,38 +291,6 @@ def test_a_malformed_chart_answer_keeps_shape_diagnostics_off_the_success_detail
     assert row.failed_rule in decision.rationale
     assert "model-only words" not in caplog.text
     assert "input_value" not in caplog.text
-
-
-def test_the_fetch_split_the_socket_measured_reaches_the_record(
-    tmp_path: Path, monkeypatch: MonkeyPatch, caplog: LogCaptureFixture
-) -> None:
-    """Five cells were declared and nothing filled them, so a slow item was one number.
-
-    The reader hands back a result carrying a split no arithmetic in the stage
-    could invent, so a record that shows these values can only have carried
-    them through from the read.
-    """
-    measured = FetchTimings(
-        fetch_connect_ms=13, fetch_ttfb_ms=29, robots_ms=5, retry_count=2, retry_total_ms=310
-    )
-
-    def reader(url: str) -> FetchResult:
-        return replace(captured_article_fetch(url), timings=measured)
-
-    caplog.set_level(logging.INFO, logger="idhazh")
-    _work_stage(
-        tmp_path,
-        monkeypatch,
-        replies=(summary_turn_reply(SUMMARIZE_AND_PLAN_REPLY.read_bytes()),),
-        fetcher=reader,
-        run_plan=plan(item_count=1),
-    )
-
-    done = named(caplog, "item.done")
-
-    assert done
-    for record in done:
-        assert {cell: record[cell] for cell in measured.cells()} == measured.cells()
 
 
 def test_every_record_is_one_line_and_parses_as_one_object(

@@ -1,6 +1,6 @@
 # What a published item says about itself
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-11
 
 Beyond its words, a published story carries five fields saying why it is on the
 page and whose clock its time came off, plus two saying whether another source
@@ -13,7 +13,9 @@ sits and what a reader's address looks like is [layout.md](layout.md).
 Items carry facts from the run that selected them. The table below describes
 [saved Python ranking evidence](../sources/discovery.md#ranking-is-arithmetic-not-judgement).
 Current selection comes from the TypeScript planner; it does not fill
-missing historical fields or recompute the older scores.
+missing historical fields or recompute the older scores. An item published now
+carries `carried_by`, `watchlist_hit` and `on_front_page` as null, because the
+planner's selection records none of them.
 
 | Field | What it says | What it is not | What it buys in the order |
 | --- | --- | --- | --- |

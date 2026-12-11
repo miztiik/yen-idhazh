@@ -389,26 +389,6 @@ def _shape_cells(error: Exception) -> dict[str, Any]:
     }
 
 
-def _split_cells(split: calls.DecodeSplit | None) -> dict[str, Any]:
-    """The picture's share of the summarize-and-plan call, apportioned.
-
-    The two halves are decoded one after the other and never at once, so the
-    boundary in the bytes is a boundary in time - `calls.split_the_decode` owns
-    the arithmetic and this is where its answer lands on the row.
-
-    `visual_plan_ms_is_estimate` is always True and is written anyway. A column
-    that is filled only when a number is doubtful reads as clean data on every
-    row where somebody forgot it (Guardrail #10).
-    """
-    if split is None:
-        return {}
-    return {
-        "visual_plan_ms": split.plan_ms,
-        "visual_plan_ms_is_estimate": split.is_estimate,
-        "visual_plan_tokens_written": split.plan_tokens,
-    }
-
-
 def _kept_call(
     recorder: ItemRecorder,
     date: str,
@@ -418,7 +398,6 @@ def _kept_call(
     kind: CallKind,
     prompt: str,
     reply: Completion | None,
-    split: calls.DecodeSplit | None = None,
     capture_root: Path | None = None,
 ) -> None:
     """Measure one call's text, keep whichever halves the flags allow, and say so.
@@ -444,7 +423,6 @@ def _kept_call(
         keep_reply=recorder.flags.capture_replies and reply is not None,
         write=atomic_write.write_atomic,
         cost=None if reply is None else _cost(kind, reply),
-        decode_split=None if split is None else split._asdict(),
         finish_reason="" if reply is None else reply.finish_reason or "",
         about=capture.About(
             canonical_url=str(article.canonical_url),
@@ -473,34 +451,21 @@ def summarize_one_item(
 ) -> _ItemResult:
     """Summarize one article, then ask for a chart if the evidence supports one.
 
-    **The table the call is built over comes from the patterns and from the
+    **The chart evidence comes from the patterns and from the
     service.** `mentions` are the labelled spans the text-analysis service found
     in `Article.text`, asked for before this runs; `elements.element_table` turns
     them into the item's names and places and drops the figures they show were
     never figures. A caller with none - the service was down, or this is a replay
-    with no service - gets the table the patterns alone make, and the item still
-    publishes.
+    with no service - gets the table the patterns alone make.
 
-    **An article the call cannot hold is refused before it is sent.**
-    `dag.summary_reply_budget` reserves the answer against `n_ctx` before
-    assigning any room for reasoning. An article over the window still lands as
-    `FailureCode.CONTEXT_EXCEEDED`.
-    Admitting it would cost the picture rather than the item: `--no-context-shift`
-    means the decode stops at the wall on an ordinary HTTP 200,
-    `recovered_completion` salvages the summary, and the item publishes with
-    `window_exhausted` recorded where the picture would have been. Refusing it up
-    front is still the better answer, because the whole decode is paid for before
-    that reason can be written. An item that only fits without the chart
-    instructions is asked for the summary alone.
+    `dag.summary_reply_budget` reserves the answer before reasoning. If the
+    summary request cannot fit, the item records `context_exceeded` without a
+    decode. A malformed or cut summary cannot start the visual request.
 
-    **The reply is read in order.** A closed summary survives a cut in the plan.
-    A closed visual can also survive a cut in the optional explanation. A reply
-    this build cannot read costs the item as `bad_shape`, and one the budget cut
-    inside the summary as `output_truncated`.
-
-    **No call is made for the names.** The first of the two calls this stage used
-    to make read the article only to find them, and the service finds them in
-    seconds and with exact offsets, so the model reads the article once.
+    After a valid summary, the worker sends a separate visual request only
+    when the offered evidence and context admit it. A failed visual request
+    costs only the picture; a complete proposal can survive a cut in its
+    optional reason.
     """
     if settings.app.visuals.downgrade_enabled and published_marks is None:
         raise ValueError("enabled visual downgrade requires the shard's published mark population")

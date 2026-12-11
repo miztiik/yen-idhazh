@@ -132,15 +132,17 @@ class AppConfig(Contract):
                 "retired finetune and evaluation training-only settings are discarded "
                 "from configurations dated before 2026-12-06; "
                 "the retired collect.vertical_feed_floors is discarded from configurations "
-                "dated before 2026-12-08"
+                "dated before 2026-12-08; "
+                "the retired run.shard_size and run.max_parallel are discarded from "
+                "configurations dated before 2026-12-11"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-11",
-            change="Declare the structured event-verification prompt path.",
-            why="Occurrence verification uses its own prompt without changing compare_articles.",
+            change="Remove retired run shard knobs and add prompt_files.verify_story_event.",
+            why="Feed planning owns worker count, and event verification uses its own prompt.",
         ),
         ChangelogEntry(
             version="2026-12-08",
@@ -158,7 +160,7 @@ class AppConfig(Contract):
             why="Absent knobs use their declared defaults.",
         ),
         ChangelogEntry(
-            version="2026-09-28",
+            version="2026-12-03",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),
@@ -260,6 +262,17 @@ class AppConfig(Contract):
             and isinstance(collect := data.get("collect"), dict)
         ):
             return {**data, "collect": without_retired_keys(collect, "vertical_feed_floors")}
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_worker_count_settings(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-11"
+            and isinstance(run := data.get("run"), dict)
+        ):
+            return {**data, "run": without_retired_keys(run, "shard_size", "max_parallel")}
         return data
 
     @model_validator(mode="after")

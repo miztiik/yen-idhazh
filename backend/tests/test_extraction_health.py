@@ -33,7 +33,6 @@ from idhazh.contracts.digest_day import (
     DigestDay,
     DigestItem,
     DigestRunRef,
-    DigestVerticalRef,
     DigestVisual,
 )
 from idhazh.contracts.eval_row import ConfidenceBand
@@ -96,11 +95,9 @@ def _planned(item_id: str, url: str) -> PlannedItem:
     return PlannedItem(
         item_id=item_id,
         url_key=derive_url_key(url),
-        source_url=url,
         canonical_url=url,
         source_id="probe",
         tier=1,
-        vertical="energy",
         rank_score=0.0,
         title="A grid story",
     )
@@ -130,7 +127,7 @@ def _summary(item_id: str) -> Summary:
 
 
 def _item_id(index: int) -> str:
-    return f"energy-{index:02d}"
+    return f"article-{index:016d}"
 
 
 def _run() -> list[tuple[str, Article, ElementClass, bool]]:
@@ -161,13 +158,14 @@ def _day() -> DigestDay:
     items = [
         DigestItem(
             item_id=item_id,
-            vertical="energy",
+            section_id=None,
+            tags=[],
             title="A grid story",
             source_url=f"https://probe.example/{item_id}",
             source_id="probe",
             source_name="Probe",
             summary="A short summary of one grid story.",
-                band=ConfidenceBand.HIGH,
+            band=ConfidenceBand.HIGH,
             visual=(
                 DigestVisual(
                     kind=VisualKind.CHART,
@@ -189,16 +187,6 @@ def _day() -> DigestDay:
         items_planned=len(items),
         items_failed=0,
         runs=[DigestRunRef(n=1, at=f"{DATE}T06:00:00Z", items_added=len(items))],
-        verticals=[
-            DigestVerticalRef(
-                id="energy",
-                display_name="Energy",
-                count=len(items),
-                considered=len(items),
-                too_old=0,
-                below_feed_floor=False,
-            )
-        ],
         items=items,
     )
 
@@ -259,19 +247,19 @@ def _record() -> DayMetrics:
 def test_the_class_is_the_one_a_person_reads_off_the_sentence(
     body: str, expected: ElementClass
 ) -> None:
-    table = elements.element_table(_article(body, item_id="energy-01"), config=ELEMENTS)
+    table = elements.element_table(_article(body, item_id=_item_id(1)), config=ELEMENTS)
     assert elements.classify(table, min_chart_points=MIN_CHART_POINTS) is expected
 
 
 def test_the_chartable_end_really_does_state_three_quantities_of_one_unit() -> None:
     """The counter-oracle. A class read off an empty table proves the table, not the query."""
-    table = elements.element_table(_article(BODIES[0][0], item_id="energy-01"), config=ELEMENTS)
+    table = elements.element_table(_article(BODIES[0][0], item_id=_item_id(1)), config=ELEMENTS)
     units = [element.unit for element in table.elements if element.unit is not None]
     assert units == ["mw", "mw", "mw"]
 
 
 def test_the_narrative_end_really_does_state_no_quantity() -> None:
-    table = elements.element_table(_article(BODIES[2][0], item_id="energy-03"), config=ELEMENTS)
+    table = elements.element_table(_article(BODIES[2][0], item_id=_item_id(3)), config=ELEMENTS)
     assert table.elements == []
 
 

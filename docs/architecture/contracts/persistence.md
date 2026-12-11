@@ -1,6 +1,6 @@
 # The Ledger Door: Parquet and JSON Lines Under state/raw and state/compact
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-11
 
 How a contract payload reaches disk under `state/raw/` and `state/compact/`, how it comes back, and how the parquet engine is swapped. The door is `backend/idhazh/ledger/persist.py`; everything a producer needs is two calls, `ledger.persist` and `ledger.load`. The registry and the lifecycle statuses are [ledger-registry.md](ledger-registry.md), what each ledger answers is [state-ledgers.md](state-ledgers.md), and the shape of a contract is [schemas.md](schemas.md).
 
@@ -149,11 +149,9 @@ See [the field reference](../../reference/feed-planner-ledgers.md) for the
 planner rows, artifact and explicit completion rules.
 
 The selected text artifact is not a ledger, and nothing stores a projection of
-it: the digest workers read it directly from the workflow artifact. The retired
-`digest/run-plan` ledger kept a verified binding and an ordered item projection
-of it, never the selected text. The old `counterfactual-scores` ledger remains
-registered for historical and compact reads; the current planner writes no new
-rows to it.
+it: the digest workers read it directly from the workflow artifact. The old
+`counterfactual-scores` ledger remains registered for historical and compact
+reads; the current planner writes no new rows to it.
 
 ## The two identifiers
 
@@ -190,8 +188,8 @@ rows to it.
 on each stored row as `RunShardsProvenance`. Its latest numeric correction wins
 by that order; a later null cannot erase a count. Daily and reopened-month
 packing retain the original order, not the packing clock. This ledger-specific
-rule does not change `run-plan` settlement, despite their shared business key
-`(date, run_id)`. Missing count provenance is a named read refusal.
+rule does not change how any other ledger settles. Missing count provenance is
+a named read refusal.
 
 **The first row of a key wins, unless the key declares a preference.** Every ledger that reads this way keeps one record per key: a retirement per `endpoint_key`, a cleanup pass per `(date, run_id)`, a gardener task's pass per `(date, run_id, task)`, a census row per `(date, run_id, item_id)`, a measurement per `(url_key, output_digest, scorer_version)`, and a machine row per `(date, run_id, job, shard)`. Two stale checkouts can each file one address, as two work units, and the earlier one is kept. A key that declares a preference in `ledger/keys.py` keeps the later row where the preference says so. Item-health's does: a work shard's `record` stage files its census rows when the shard finishes, its commit step commits them once, and assemble files rows for the whole day afterwards; the row that names the machine that ran the item, `machine_job`, is kept. The hand marks' does too: of two marks of one pair of addresses, the one with the later `marked_on` is kept, and on the same day the one filed later. Either way a row is kept or dropped whole, and a cell only the dropped row filled is named in a warning.
 
@@ -312,23 +310,22 @@ Every ledger whose rows a later run settles files through the door. The table sa
 
 | Ledger | Writer now | Reader now | Files under |
 | --- | --- | --- | --- |
-| feed retirements | `telemetry.source_health.file_retirements`, the one writer, called by the plan stage (`410 Gone`) and the assemble stage (low yield) | `ledger.load_retirements` | the day each address was retired, because the row has no `date` field |
+| feed retirements | `telemetry.source_health.file_retirements`, the one writer; no job calls it now, so the rows already filed are the whole record | `ledger.load_retirements` | the day each address was retired, because the row has no `date` field |
 | visual cleanup record | the gardener's `visual-prune` task, through `ledger.persist` | `ledger.load_visual_prunes` | the day its `date` names |
 | item-health, the census | `stages.record` in each work shard as its items settle, and `stages.assemble` for the whole day afterwards, both through `ledger.persist` | `ledger.load_days` for named days, and `ledger.load_ledger_rows` where the question is the whole history | the day its `date` names |
 | summary-quality-evals, the eval ledger | `evals.writer.file_measurements`, called by the same two stages, through `ledger.persist`; a read keeps one row per measurement a day ([evaluation.md](../../concepts/evaluation.md#the-ledger)) | the same two | the day its `date` names |
 | host-fingerprint, the machine record | Host Fingerprints files the runner's hardware once under the original `telemetry.silicon` producer identity. | the capture caller and the ledger packer | the day its `date` names |
-| counterfactual scores | `stages.plan`, through `ledger.persist` | nothing yet | the day its `date` names |
-| seen addresses | `ledger.append_seen`, called by the plan stage | `ledger.load_seen` | the day the plan stage ran for, because the row has no `date` field |
+| counterfactual scores | none now; the rows already filed stay readable | nothing | the day its `date` names |
+| seen addresses | `ledger.append_seen`; no job calls it now | `ledger.load_seen` | the day it is given, because the row has no `date` field |
 | published items | `ledger.append_published`, called by the assemble stage | `ledger.load_published`, one month at a time when it reads every published day | the digest day it is given, because the row has no `date` field |
-| feed health | `stages.plan`, through `ledger.persist` | `ledger.load_health`, and the Voices page through `feedHealthRows` in `frontend/src/lib/server/ledger-rows.ts` | the day its `date` names |
-| run plans | `stages.plan`, through `ledger.persist` | `stages.common._load_plan`, through `ledger.load_days` for one named UTC day, keeping the plan of the run `--execution` names | the day its `date` names |
+| feed health | none now; the rows already filed stay readable | `ledger.load_health`, and the Voices page through `feedHealthRows` in `frontend/src/lib/server/ledger-rows.ts` | the day its `date` names |
 | council run records | the TypeScript collector's `settle-council-day.ts` in the `save_council_results` job | the Records explorer, through the ledger door | the judged day its `date` names |
 | holdout marks | `backend/utilities/sample_sheet.py --harvest`, a person's command, through `ledger.persist` with job `operator` | Data explorer, for its selected period | the day the marks were made, because the row has no `date` field |
 | story-clusters | Digest Assembly commits the [cluster observation](ledger-registry.md#cluster-observations) with the digest | Assembly for accepted UUIDs; Summaries and Data explorer through the browser query door | the UTC digest date |
 | similarity judge's pair verdicts | `file-similarity-pairs.ts` in the TypeScript collector, under the Council writer identity | the pinned day reader used by Similarity planning and settlement, and the shared ledger reader used by independent threshold replay | the judged day its `date` names |
 | similarity judge's threshold history | `settle-similarity.ts` in the TypeScript collector after pair verdicts, under the same identity | the pinned day reader used by Similarity planning and settlement, and the shared ledger reader used by independent threshold replay | the judged day its `date` names |
 
-Each writer names the commit its run checked out, which is why `idhazh plan`, `record`, and `fingerprint` take `--commit` as `idhazh assemble` always did, and a gardener run takes `--git-sha`. No job has to ask for the parquet engine to reach these ledgers, because pyarrow is part of the base install ([What it costs to install](#what-it-costs-to-install)).
+Each writer names the commit its run checked out, which is why `idhazh record` and `fingerprint` take `--commit` as `idhazh assemble` always did, and a gardener run takes `--git-sha`. No job has to ask for the parquet engine to reach these ledgers, because pyarrow is part of the base install ([What it costs to install](#what-it-costs-to-install)).
 
 The [Council collector](../publishing/llm-council.md#units-judge-and-only-the-collecting-job-writes)
 records the selected commit, workflow attempt, job name and Council run in the

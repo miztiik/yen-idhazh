@@ -27,8 +27,22 @@ CRASH_TRACE_MODULE = REPO_ROOT / "backend" / "idhazh" / "crash_trace.py"
 PACKAGE_INIT_MODULE = REPO_ROOT / "backend" / "idhazh" / "__init__.py"
 PUBLISH_DECISION_MODULE = REPO_ROOT / "backend" / "utilities" / "publish_decision.py"
 
+#: What the publication check runs, from a checkout's frontend, to project a day whose items
+#: carry section labels for serving. The projector imports nothing else when it runs.
+PROJECTOR_FILES = (
+    "frontend/asset-base.js",
+    "frontend/scripts/stage-publication.mjs",
+    "frontend/scripts/staged-publication.mjs",
+    "frontend/src/lib/payload/project.ts",
+)
+
 SUBSTITUTED_DATE = "2026-08-25"
 SUBSTITUTED_EXECUTION = "40000000001"
+
+
+def projector_files() -> dict[str, str]:
+    """The named projector files as an origin's seed, so every clone can project a day."""
+    return {name: read_text(REPO_ROOT / name) for name in PROJECTOR_FILES}
 
 
 def _copy_config(target: Path, *, models_file: str | None = None) -> None:

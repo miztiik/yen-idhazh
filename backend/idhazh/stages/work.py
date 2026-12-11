@@ -70,18 +70,14 @@ from idhazh.llm.server import (
     window,
 )
 from idhazh.read_selected_articles import SelectedInput, whole_seconds
-from idhazh.sanitize import SANITIZER_VERSION
 from idhazh.stages import common
 from idhazh.stages.common import (
     INPUTS_PAYLOAD,
     LOG,
-    Fetcher,
-    _fetch_one,
     _run_dir,
-    shard_of,
 )
 from idhazh.stages.summarize_one_item import summarize_one_item
-from idhazh.telemetry import census, host, visual_attempts
+from idhazh.telemetry import host, visual_attempts
 from idhazh.telemetry.item_heartbeat import ItemHeartbeat
 from idhazh.telemetry.item_window import ItemWindow, item_listener, item_server_pin
 from idhazh.telemetry.machine_api import ProfileIdentity, TaskClose
@@ -132,21 +128,19 @@ def trace_sink(settings: config.Settings, *, run_id: str, shard: int) -> telemet
     )
 
 
-class _FetchedWorkItem(NamedTuple):
+class _PreparedWorkItem(NamedTuple):
     item: PlannedItem
     article: Article
     source_text: str
-    fetch_ms: int | None
-    extract_ms: int | None
     started: float
     original_index: int
-    #: The item's own record, opened when it was fetched and still open. The
-    #: model loop runs in a different order from the fetch loop, so an item's
+    #: The item's own record, opened when the item was taken and still open. The
+    #: model loop runs in a different order from the first loop, so an item's
     #: cells have to travel with the item rather than sitting in a list the
     #: second loop indexes by position.
     recorder: ItemRecorder
     #: The names and places the text-analysis service labelled in this article,
-    #: asked for in the fetch loop and held for the model loop. Empty when the
+    #: asked for in the first loop and held for the model loop. Empty when the
     #: service could not answer, and the item goes on without them.
     mentions: tuple[Mention, ...] = ()
     sentences: tuple[ask_text_analysis.Sentence, ...] = ()
@@ -372,9 +366,9 @@ def prepare_current_articles(
     }
 
 
-def _work_order(work: _FetchedWorkItem) -> tuple[int, int]:
+def _work_order(work: _PreparedWorkItem) -> tuple[int, int]:
     """Shortest source first, so when the shard's own clock runs out the items left
-    unworked are the longest ones. Fetch order settles a tie."""
+    unworked are the longest ones. Taking order settles a tie."""
     return work.article.source_length_words, work.original_index
 
 
@@ -420,33 +414,18 @@ def _shard_cells(
 
 
 def _planned_cells(item: PlannedItem, *, index: int) -> dict[str, Any]:
-    """Which item this is, and every term that put it in the run.
+    """Which item this is and the planner's score that put it in the run.
 
-    The ranker computes these and throws all but the total away, so an item that
-    published for one reason and an item that published for another are
-    indistinguishable afterwards. Carried onto the record they are the answer to
-    "why was this one here at all" - which is the first question asked of an
-    item that cost eight minutes.
+    The record carries the score the planner gave, so an item that cost eight
+    minutes can be asked "why was this one here at all".
     """
     return {
         "item_id": item.item_id,
         "url_key": item.url_key,
         "canonical_url": item.canonical_url,
-        "vertical": item.vertical,
         "source_id": item.source_id,
         "item_index": index,
         "selection_score": item.rank_score,
-        "authority_score": item.authority_score,
-        "tier_score": item.tier_score,
-        "feed_weight": item.feed_weight,
-        "feed_reliability": item.feed_reliability,
-        "lens_bonus": item.lens_bonus,
-        "recency_bonus": item.recency_bonus,
-        "carriage_step": item.carriage_step,
-        "watchlist_bonus": item.watchlist_bonus,
-        "carried_by": item.carried_by,
-        "watchlist_hit": item.watchlist_hit,
-        "on_front_page": item.on_front_page,
         "tier": item.tier,
         "published_at": item.published_at,
         "time_source": item.time_source,
@@ -454,7 +433,7 @@ def _planned_cells(item: PlannedItem, *, index: int) -> dict[str, Any]:
 
 
 def _article_cells(article: Article) -> dict[str, Any]:
-    """What the fetch and the extract settled about the text.
+    """What the planner's fetch and extract settled about the text.
 
     `truncation_cap_tokens` is the article's own `truncated_at_tokens` and never
     the configured cap, because the two disagree the moment the cap moves and
@@ -546,30 +525,21 @@ def stage_work(
     *,
     settings: config.Settings,
     scorer: object | None,
+    prepared: Mapping[str, PreparedArticle],
     shard: int = 0,
-    shards: int = 1,
-    fetcher: Fetcher | None = None,
-    prepared: Mapping[str, PreparedArticle] | None = None,
     model_endpoint: str | None = None,
     server_pid: int | None = None,
     commit_sha: str = "0" * 40,
     native_host: HostHardwareRow | None = None,
     work_window: ReadyWorkWindow | None = None,
 ) -> None:
-    """Work one shard: the planner's prepared articles, or pages the stage fetches itself."""
+    """Work one shard: the articles the planner assigned it, prepared before any model starts."""
     if shard < 0:
         raise ValueError("work shard cannot be negative")
-    if prepared is None:
-        if plan.selected_input is not None:
-            raise ValueError("a selected plan is worked from its prepared shard")
-        if shards < 1 or shard >= shards:
-            raise ValueError("work shard must be inside the selected fanout")
-        mine = shard_of(plan, shard=shard, shards=shards)
-    else:
-        mine = [item for item in plan.items if item.item_id in prepared]
-        if fetcher is not None or len(mine) != len(prepared):
-            raise ValueError("prepared work takes the planned items it names and no fetcher")
-        shards = plan.shards or shards
+    mine = [item for item in plan.items if item.item_id in prepared]
+    if len(mine) != len(prepared):
+        raise ValueError("prepared work takes the planned items it names")
+    shards = plan.shards
     if not mine:
         if work_window is not None:
             work_window.start().completed_count = 0
@@ -599,8 +569,7 @@ def stage_work(
     # Keep the same wrap-up reserve for the label command and the summary loop.
     run = settings.app.run
     deadline = shard_started + max(run.shard_timeout_minutes - run.shard_wrap_up_minutes, 0) * 60
-    if prepared is not None:
-        _label_time_left(deadline)
+    _label_time_left(deadline)
     tracer = telemetry.Tracer(
         sink=trace_sink(settings, run_id=plan.run_id, shard=shard),
         now=assemble.utc_now,
@@ -612,26 +581,20 @@ def stage_work(
         taxonomy=settings.taxonomy,
         watchlist=settings.watchlist,
     )
-    current = None
-    extractor_version, sanitizer_version = extract.EXTRACTOR_VERSION, SANITIZER_VERSION
-    if prepared is not None:
-        current = prepare_current_articles(
-            {item.item_id: item.url_key for item in mine},
-            prepared=prepared,
-            context=context,
-            max_items=run.safety_ceiling_per_run,
-            deadline=deadline,
-            observe_label=None if work_window is None else work_window.label_command,
-        )
-        fingerprints = {
-            (article.extractor_version, article.sanitizer_version) for article in current.values()
-        }
-        if len(fingerprints) != 1:
-            raise ValueError("prepared shard must have one extractor and sanitizer fingerprint")
-        ((extractor_version, sanitizer_version),) = fingerprints
-    read_url = (
-        (fetcher or common.live_fetcher(settings, tracer=tracer)) if prepared is None else None
+    current = prepare_current_articles(
+        {item.item_id: item.url_key for item in mine},
+        prepared=prepared,
+        context=context,
+        max_items=run.safety_ceiling_per_run,
+        deadline=deadline,
+        observe_label=None if work_window is None else work_window.label_command,
     )
+    fingerprints = {
+        (article.extractor_version, article.sanitizer_version) for article in current.values()
+    }
+    if len(fingerprints) != 1:
+        raise ValueError("prepared shard must have one extractor and sanitizer fingerprint")
+    ((extractor_version, sanitizer_version),) = fingerprints
     model = settings.models.summarizer
     observed = props(model_endpoint, timeout=request_timeout_seconds(model))
     markers = derive_turn_markers(
@@ -694,7 +657,7 @@ def stage_work(
     shard_cells = _shard_cells(settings, shard=shard, shard_item_count=len(mine), facts=shard_facts)
     failures: dict[str, int] = {}
     finished: list[ItemHealthRow] = []
-    ready: list[_FetchedWorkItem] = []
+    ready: list[_PreparedWorkItem] = []
     observation = work_window.start() if work_window is not None else TaskClose()
     observation.completed_count = 0
     _write_inputs(items_dir, inputs=inputs)
@@ -709,90 +672,38 @@ def stage_work(
             **_planned_cells(item, index=original_index),
         )
         recorder.start()
-        fetch_ms: int | None
-        extract_ms: int | None
+        article, source_text = current[item.item_id], prepared[item.item_id].source_text
         with (
             tracer.trace(_trace_id(plan.run_id, item)),
             tracer.span(telemetry.SpanName.ITEM) as span,
         ):
             telemetry.item_attributes(span, item, run_id=plan.run_id, shard=shard)
-            if current is None:
-                assert read_url is not None
-                fetched = _fetch_one(item, settings, read_url, context, tracer)
-                article, source_text = fetched.article, fetched.source_text
-                fetch_ms, extract_ms = fetched.fetch_ms, fetched.extract_ms
-                recorder.note(**fetched.timings.cells())
-            else:
-                assert prepared is not None
-                article, source_text = current[item.item_id], prepared[item.item_id].source_text
-                fetch_ms = extract_ms = None
-            # Asked for here, after the article is known to be readable and before
-            # the model is, so a hung service costs this loop and never overlaps a
-            # decode. One call, no retry: a failure of any kind leaves the item
-            # with the names the patterns alone can find, and it publishes.
-            analysis: ask_text_analysis.Answer | None = None
-            if article.status is ArticleStatus.OK:
-                with tracer.span(telemetry.SpanName.ANALYZE) as analyze_span:
-                    analysis = ask_text_analysis.ask_for_mentions(
-                        article,
-                        settings.app.text_analysis,
-                        capture_root=items_dir.parent / common.CAPTURES_DIRNAME,
-                    )
-                    analyze_span.set(telemetry.AttrKey.OUTCOME, analysis.outcome.value)
-                    analyze_span.set(telemetry.AttrKey.HTTP_STATUS, analysis.http_status)
-                    analyze_span.set(telemetry.AttrKey.MENTION_COUNT, len(analysis.mentions))
-        # One reading of the pair, split across the two cells the stage records
-        # separately, so the stage lines and the census row cannot disagree about
-        # which milliseconds belonged to which half. The fetch's own split -
-        # handshake, first byte, robots, retries - rides in beside them, so a
-        # slow item says which of those it was rather than only that it was slow.
-        recorder.note(
-            fetch_ms=fetch_ms,
-            extract_ms=extract_ms,
-            **_article_cells(article),
-        )
-        if analysis is not None:
-            recorder.note(analyze_ms=analysis.elapsed_ms)
-        if fetch_ms is not None and extract_ms is not None:
-            recorder.stage_done(ItemStage.FETCH, fetch_ms)
-            recorder.stage_done(ItemStage.EXTRACT, extract_ms)
+            # Asked for here, before the model is, so a hung service costs this
+            # loop and never overlaps a decode. One call, no retry: a failure of
+            # any kind leaves the item with the names the patterns alone can
+            # find, and it publishes.
+            with tracer.span(telemetry.SpanName.ANALYZE) as analyze_span:
+                analysis = ask_text_analysis.ask_for_mentions(
+                    article,
+                    settings.app.text_analysis,
+                    capture_root=items_dir.parent / common.CAPTURES_DIRNAME,
+                )
+                analyze_span.set(telemetry.AttrKey.OUTCOME, analysis.outcome.value)
+                analyze_span.set(telemetry.AttrKey.HTTP_STATUS, analysis.http_status)
+                analyze_span.set(telemetry.AttrKey.MENTION_COUNT, len(analysis.mentions))
+        recorder.note(analyze_ms=analysis.elapsed_ms, **_article_cells(article))
         atomic_write.write_atomic(items_dir / f"{item.item_id}.article.json", article.to_json())
-        if article.status is not ArticleStatus.OK:
-            LOG.info("item degraded id=%s reason=%s", item.item_id, article.failure_detail)
-            # The census's own reading of this article rather than a second one
-            # here. This branch named `extract` whatever had really failed, so a
-            # fetch code landed on an extract row - a pairing the census row
-            # refuses - and an article with no typed code left the record saying
-            # an item failed for no reason at all.
-            code, stopped_at, http_status, untyped = census.classify_article(article)
-            recorder.note(
-                stage=stopped_at.value,
-                outcome=ItemOutcome.FAILED.value,
-                code=code.value,
-                http_status=http_status,
-                detail=telemetry.detail_cell(article.failure_detail)
-                if article.failure_detail
-                else untyped,
-            )
-            recorded = recorder.done()
-            persist(items_dir, recorded)
-            finished.append(recorded)
-            observation.completed_count = len(finished)
-            failures[code.value] = failures.get(code.value, 0) + 1
-            continue
         ready.append(
-            _FetchedWorkItem(
+            _PreparedWorkItem(
                 item=item,
                 article=article,
                 source_text=source_text,
-                fetch_ms=fetch_ms,
-                extract_ms=extract_ms,
                 started=started,
                 original_index=original_index,
                 recorder=recorder,
-                mentions=() if analysis is None else analysis.mentions,
-                sentences=() if analysis is None else analysis.sentences,
-                analyze_ms=0 if analysis is None else analysis.elapsed_ms,
+                mentions=analysis.mentions,
+                sentences=analysis.sentences,
+                analyze_ms=analysis.elapsed_ms,
             )
         )
 
@@ -823,19 +734,14 @@ def stage_work(
         item = work.item
         article = work.article
         recorder = work.recorder
-        # The gap between the fetch loop finishing this item and the model loop
+        # The gap between the first loop finishing this item and the model loop
         # reaching it. The two loops run in different orders, so this is real
         # time an item spent on a list and it is the only place it is visible.
-        # Its own fetch, extract and analysis are subtracted because all three
-        # are work rather than waiting, and `parked` takes the same number back
-        # out of the item clock so a shard's items do not each count the queue
-        # ahead of them. The analysis stays in the item's time as `analyze_ms`.
-        queue_wait_ms = (
-            int((time.monotonic() - work.started) * 1000)
-            - (work.fetch_ms or 0)
-            - (work.extract_ms or 0)
-            - work.analyze_ms
-        )
+        # Its own analysis is subtracted because it is work rather than waiting,
+        # and `parked` takes the same number back out of the item clock so a
+        # shard's items do not each count the queue ahead of them. The analysis
+        # stays in the item's time as `analyze_ms`.
+        queue_wait_ms = int((time.monotonic() - work.started) * 1000) - work.analyze_ms
         recorder.note(queue_wait_ms=queue_wait_ms)
         recorder.parked(queue_wait_ms)
         watch_context: ItemHeartbeat | ItemWindow
@@ -991,11 +897,9 @@ def stage_work(
             atomic_write.write_atomic(items_dir / f"{item.item_id}.eval.json", row.to_json())
             _write_evidence(row, premise=seen, summary=summary.summary or "")
             LOG.info(
-                "item scored id=%s band=%s fetch=%sms extract=%sms model=%sms score=%sms",
+                "item scored id=%s band=%s model=%sms score=%sms",
                 item.item_id,
                 row.band.value,
-                work.fetch_ms,
-                work.extract_ms,
                 summarize_ms,
                 score_ms,
             )
@@ -1005,7 +909,7 @@ def stage_work(
             finished.append(recorded)
             observation.completed_count = len(finished)
         slowest_item_s = max(slowest_item_s, time.monotonic() - item_started)
-    # Every item that was fetched and never reached by the loop above, because
+    # Every item that was taken and never reached by the loop above, because
     # the worker's clock ran out before it could start work it could finish.
     #
     # The refusal is written as a summary payload as well as a record, because
@@ -1055,19 +959,16 @@ def stage_work(
 
 
 def _write_work_summary(
-    items_dir: Path, work: _FetchedWorkItem, summary: Summary, *, summarize_ms: int | None = None
+    items_dir: Path, work: _PreparedWorkItem, summary: Summary, *, summarize_ms: int | None = None
 ) -> Summary:
-    """Write the native summary without supplying unavailable preparation times."""
-    preparation = {"fetch_ms": work.fetch_ms, "extract_ms": work.extract_ms}
-    updates = {key: value for key, value in preparation.items() if value is not None}
-    updates["duration_ms"] = int((time.monotonic() - work.started) * 1000)
+    """Write the native summary without the fetch and extract times the planner owns."""
+    updates = {"duration_ms": int((time.monotonic() - work.started) * 1000)}
     if summarize_ms is not None:
         updates["summarize_ms"] = summarize_ms
     recorded = summary.model_copy(update=updates)
-    absent_timings = preparation.keys() - updates.keys()
     atomic_write.write_atomic(
         items_dir / f"{work.item.item_id}.summary.json",
-        canonical_json(recorded.model_dump(mode="json", exclude=absent_timings)),
+        canonical_json(recorded.model_dump(mode="json", exclude={"fetch_ms", "extract_ms"})),
     )
     return recorded
 

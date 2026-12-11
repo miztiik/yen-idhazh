@@ -1,4 +1,4 @@
-"""How do the one call's request, its reply readers and its recovery behave?"""
+"""How do the summary and visual requests and their reply readers behave?"""
 
 from __future__ import annotations
 
@@ -35,7 +35,6 @@ from idhazh.classify.calls import (
     build_visual_plan_request,
     parse_summarize_and_plan,
     recover_visual_before_reason_cut,
-    recovered_completion,
     split_turn1_classification,
     summary_system_prompt,
     summary_turn_schema,
@@ -889,99 +888,6 @@ def test_runner_only_recovers_a_chart_when_its_summary_and_visual_pass(
         assert result.decision.none_reason is NoneReason.OUTPUT_BUDGET_CUT
 
 
-class TestARepliedCutByTheBudget:
-    def test_a_reply_cut_in_the_plan_still_carries_its_summary(self) -> None:
-        """E5. The bytes come back on an ordinary 200 and used to be thrown away unread."""
-        body = json.loads(read_text(SUMMARIZE_AND_PLAN_REPLIES / "cut-in-the-plan.json"))
-        cut = Completion(
-            content=body["choices"][0]["message"]["content"], finish_reason="length"
-        )
-
-        recovered = recovered_completion(cut)
-
-        assert recovered is not None
-        assert recovered.finish_reason == "stop"
-        assert json.loads(recovered.content)["title"].startswith("Example Lab")
-
-    def test_a_reply_cut_inside_the_summary_recovers_nothing(self) -> None:
-        """The one case where there is genuinely nothing to publish."""
-        body = json.loads(read_text(SUMMARIZE_AND_PLAN_REPLIES / "cut-in-the-plan.json"))
-        content = body["choices"][0]["message"]["content"]
-        early = content[: content.index(', "summary": ')]
-
-        assert recovered_completion(Completion(content=early, finish_reason="length")) is None
-
-    def test_a_reply_that_finished_is_recast_and_never_repaired(self) -> None:
-        """One path for both replies, and the repair fires only where there was a cut.
-
-        A reply that ran to the end carries the same closed summary object in the
-        same place, so it takes the same recasting - and `finish_reason` is left
-        exactly as the server reported it, because there is nothing to repair. A
-        second path for the ordinary reply is what left the repair out of the
-        live one until 2026-09-15.
-        """
-        body = json.loads(read_text(SUMMARIZE_AND_PLAN_REPLIES / "summary-and-plan.json"))
-        content = body["choices"][0]["message"]["content"]
-
-        recast = recovered_completion(Completion(content=content, finish_reason="stop"))
-        exotic = recovered_completion(Completion(content=content, finish_reason="eos"))
-
-        assert recast is not None and exotic is not None
-        assert recast.finish_reason == "stop"
-        assert exotic.finish_reason == "eos", "a reason this call did not repair is carried"
-        assert "visual" not in json.loads(recast.content), "the plan half is not the summary"
-
-    def test_a_recovered_reply_publishes_through_every_check_the_summarizer_runs(
-        self, article_ok: Article
-    ) -> None:
-        """The recovery hands back a single-call reply, so nothing downstream is relaxed.
-
-        The address check reads the recovered words the same way it reads any
-        others. Recovery stops an item being thrown away unread; it decides
-        nothing about whether it may publish.
-        """
-        body = json.loads(read_text(SUMMARIZE_AND_PLAN_REPLIES / "cut-in-the-plan.json"))
-        cut = Completion(
-            content=body["choices"][0]["message"]["content"], finish_reason="length"
-        )
-        recovered = recovered_completion(cut)
-        assert recovered is not None
-
-        summary = summarize.to_summary(
-            article_ok,
-            recovered,
-            model_id="m",
-            generated_at="2026-09-10T00:00:00Z",
-        )
-
-        assert summary.status is SummaryStatus.OK
-        assert summary.summary and "34 percent" in summary.summary
-
-    def test_a_cut_summary_reply_recovers_and_a_summary_only_reply_does_not_false_match(
-        self, article_ok: Article
-    ) -> None:
-        cut_content = (
-            '{"summary": {"title": "Wind awards", '
-            '"summary": "Lead finding.\\n\\nSupporting evidence."}, '
-            '"visual": {"type": "bar", "rows": ['
-        )
-        recovered = recovered_completion(Completion(content=cut_content, finish_reason="length"))
-        assert recovered is not None
-        assert recovered.finish_reason == "stop"
-
-        summary = summarize.to_summary(
-            article_ok, recovered, model_id="m", generated_at="2026-11-27T00:00:00Z"
-        )
-        assert summary.status is SummaryStatus.OK
-        assert summary.summary == "Lead finding.\n\nSupporting evidence."
-
-        summary_only = json.dumps({
-            "title": "Report",
-            "summary": 'The text mentions "summary": {"a": 1} in prose.',
-        })
-        assert recovered_completion(Completion(content=summary_only, finish_reason="stop")) is None
-
-
 def test_a_recorded_summarize_and_plan_reply_parses_over_a_loopback_socket(
     article_ok: Article,
 ) -> None:
@@ -1418,7 +1324,7 @@ def test_classification_propagates_to_digest_view_and_census(
     """Committed config keeps stances on all announcements; closed config still clears effective stances while keeping raw."""
     from idhazh import assemble
     from idhazh.classify.editorial import apply_stance_gate
-    from idhazh.contracts.base import derive_output_digest
+    from idhazh.contracts.base import derive_output_digest, derive_url_key
     from idhazh.contracts.digest_day import DigestStance
     from idhazh.contracts.digest_view import DigestView
     from idhazh.contracts.eval_row import ConfidenceBand
@@ -1490,13 +1396,10 @@ def test_classification_propagates_to_digest_view_and_census(
         DigestStance(axis=axis, value=value) for axis, value in announcement.stances.items()
     ]
 
-    assert article.vertical is not None
     planned = PlannedItem(
-        item_id=article.item_id,
-        url_key=article.url_key,
+        item_id="article-0000000000000001",
+        url_key=derive_url_key(article.canonical_url),
         canonical_url=article.canonical_url,
-        source_url=article.canonical_url,
-        vertical=article.vertical,
         source_id=article.source_id,
         tier=1,
         rank_score=0.5,

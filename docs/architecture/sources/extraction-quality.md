@@ -1,6 +1,6 @@
 # Measured extraction quality
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-11
 
 Which article-shape signals did the TypeScript parser measure, and what do
 they change? The shared `parseDocument` stage serves both `/parse` and `/plan`.
@@ -24,7 +24,7 @@ shorten prepared candidate text and reports that separate cut through
 `token_count`, `truncated` and
 `truncated_at_tokens` are null: this stage neither runs a tokenizer nor cuts
 the worker's model input. `truncation_cap_tokens` records the configured
-downstream cap, not a claim that it ran. Worker extraction retains ownership
+downstream cap, not a claim that it ran. The worker retains ownership
 of that cut and its token estimate. Stored article input is not shortened to
 simulate it.
 

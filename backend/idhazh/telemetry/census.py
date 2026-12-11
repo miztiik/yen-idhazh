@@ -407,7 +407,7 @@ def _row(
         item_id=planned.item_id,
         url_key=planned.url_key,
         canonical_url=planned.canonical_url,
-        vertical=planned.vertical,
+        vertical=None,
         source_id=planned.source_id,
         stage=stage,
         outcome=outcome,
