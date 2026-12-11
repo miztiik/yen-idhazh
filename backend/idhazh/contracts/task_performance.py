@@ -165,10 +165,17 @@ class TaskPerformanceRow(Contract):
     @model_validator(mode="before")
     @classmethod
     def _read_previous_serving_columns(cls, payload: object) -> object:
-        if not isinstance(payload, dict) or payload.get("version") not in (
+        if not isinstance(payload, dict):
+            return payload
+        stamp = payload.get("version")
+        earlier_version = stamp in (
             LEGACY_TASK_PERFORMANCE_VERSION, GENERATION_TASK_PERFORMANCE_VERSION,
-            COUNCIL_TASK_PERFORMANCE_VERSION, TASK_PERFORMANCE_VERSION,
-        ):
+            COUNCIL_TASK_PERFORMANCE_VERSION,
+        )
+        earlier_same_day = (
+            stamp == TASK_PERFORMANCE_VERSION and LEGACY_SERVING_COLUMNS.keys() <= payload.keys()
+        )
+        if not (earlier_version or earlier_same_day):
             return payload
         if not LEGACY_SERVING_COLUMNS.keys() & payload.keys():
             return payload

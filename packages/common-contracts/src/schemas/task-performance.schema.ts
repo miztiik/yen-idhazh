@@ -168,8 +168,10 @@ export const CurrentTaskPerformanceRowSchema = TaskPerformanceRowSchema.safeExte
 });
 export const ReadTaskPerformanceRowSchema = z.preprocess(value => {
   if (value === null || typeof value !== "object" || Array.isArray(value)
-    || !("version" in value)
-    || (value.version !== TASK_PERFORMANCE_VERSION && !legacyServingVersions.some(version => version === value.version))) return value;
+    || !("version" in value)) return value;
+  const earlierSameDay = value.version === TASK_PERFORMANCE_VERSION
+    && Object.keys(LEGACY_SERVING_COLUMNS).every(key => Object.hasOwn(value, key));
+  if (!earlierSameDay && !legacyServingVersions.some(version => version === value.version)) return value;
   const native: Record<string, unknown> = { ...value };
   for (const [older, current] of Object.entries(LEGACY_SERVING_COLUMNS)) {
     if (!Object.hasOwn(native, older)) continue;

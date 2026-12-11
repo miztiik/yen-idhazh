@@ -162,14 +162,15 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
         ],
         "process_inventory_coverage": "partial",
     }
-    earlier_inventory = phase | {"task_name": "original-inventory", "server_prompt_tokens": None}
+    earlier_inventory = phase | {"task_name": "original-inventory"}
     serving = common | {
         "version": NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
         "task_kind": "model-serving", "task_name": "serve-summary", "subject_id": "summary",
         "llamacpp:n_tokens_max": 3072, "llamacpp:prompt_tokens_total": 0,
     }
     phase_path, serving_path, earlier_path, ready_path, inventory_path = write_raw(
-        state, 1, phase, serving, earlier, ready, earlier_inventory, ram_only_tasks=("plan",),
+        state, 1, phase, serving, earlier, ready, earlier_inventory | {"server_prompt_tokens": None},
+        ram_only_tasks=("plan",),
     )
     expected_schema = parquet.schema_of(file_columns(TaskPerformanceRow))
     assert parquet.read_footer_schema(phase_path)[1].equals(expected_schema)
