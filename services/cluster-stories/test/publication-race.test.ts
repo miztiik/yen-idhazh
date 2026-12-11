@@ -149,6 +149,7 @@ stamp = day.isoformat()
 
 STORIES = (
     (
+        "world",
         "feed-w1",
         "Central bank raises benchmark interest rate by fifty basis points",
         "Monetary policymakers voted seven to two to lift the benchmark deposit rate by fifty basis points after core inflation stayed elevated.",
@@ -156,6 +157,7 @@ STORIES = (
         1.7,
     ),
     (
+        "world",
         "feed-w2",
         "Central bank raises benchmark interest rate by fifty basis points",
         "The central bank governor announced a fifty basis point increase in benchmark borrowing costs following Tuesday's monetary policy meeting.",
@@ -163,6 +165,7 @@ STORIES = (
         1.5,
     ),
     (
+        "world",
         "feed-w3",
         "Central bank raises benchmark interest rate by fifty basis points",
         "Officials lifted the policy interest rate by half a percentage point as consumer price inflation remained above target.",
@@ -170,6 +173,7 @@ STORIES = (
         1.4,
     ),
     (
+        "ai",
         "feed-ai",
         "Astronomers map methane clouds on distant temperate exoplanet",
         "Infrared spectroscopy from the space observatory detected methane and carbon dioxide bands in the atmosphere of a sub-Neptune orbiting a red dwarf.",
@@ -177,6 +181,7 @@ STORIES = (
         1.8,
     ),
     (
+        "energy",
         "feed-en",
         "Supreme court upholds municipal harbour pilotage safety tariff",
         "Justices unanimously affirmed the port authority's revised pilotage tariff schedule for container vessels entering the tidal estuary.",
@@ -205,7 +210,7 @@ def prepare_candidate(repo: Path, sequence: int, *, recovery: bool):
     items_dir = common.VAR_ROOT / stamp / "items"
     items_dir.mkdir(parents=True, exist_ok=True)
     planned_items = []
-    for number, (source_id, title, text, url, score_val) in enumerate(STORIES, start=1):
+    for number, (section, source_id, title, text, url, score_val) in enumerate(STORIES, start=1):
         url_key = derive_url_key(url)
         item_id = f"article-{number:016d}"
         article_obj = Article(
@@ -215,7 +220,7 @@ def prepare_candidate(repo: Path, sequence: int, *, recovery: bool):
             canonical_url=url,
             source_id=source_id,
             tier=1,
-            section_id=None,
+            section_id=section,
             tags=[],
             title=title,
             rank_score=score_val,
