@@ -59,7 +59,7 @@ test("committed canaries clear their configured Layer 1 sanitizer prechecks", as
 });
 
 test("Layer 1 catches reasoning leak, bad shape, leaked URL, and blocked domain deterministically", async () => {
-  const config = await loadGuardrailsConfig(join(repoRoot, "config"));
+  const config = await loadGuardrailsConfig(join(repoRoot, "config"), { LLAMA_CPP_BUILD: "b99999" });
   const baseCtx = {
     date: FIXED_DATE,
     runId: `${FIXED_DATE}-1`,
@@ -82,6 +82,7 @@ test("Layer 1 catches reasoning leak, bad shape, leaked URL, and blocked domain 
     completionTokens: 10,
   });
   expect(leakedReasoning.stage_outcome).toBe("failed");
+  expect(leakedReasoning.llama_cpp_build).toBe("b99999");
   expect(leakedReasoning.failure_code).toBe("reasoning_leaked");
   expect(leakedReasoning.reasoning_leaked).toBe(true);
 

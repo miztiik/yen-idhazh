@@ -2,22 +2,38 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { access, copyFile, mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { bindCouncilModel, verifyCouncilModel } from "../src/bind-council-model";
 import { councilNativeCommand } from "../src/own-council-native-model";
 import {
-  councilModelCacheKey, councilModelFiles, installCouncilRuntimeCache, matchCouncilRuntimePin, verifyCouncilWeights,
+  councilModelCacheKey, councilModelFiles, installCouncilRuntimeCache, verifyCouncilWeights,
   withVerifiedCouncilRuntime,
 } from "../src/prepare-council-model-assets";
-import { readCouncilRuntimePin } from "../src/read-council-runtime-pin";
+import { readCouncilRuntimeRelease } from "../src/read-council-runtime-release";
 import { readCouncilRoster } from "../src/read-council-roster";
 
 const repo = resolve(import.meta.dir, "../../..");
 const digest = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 const signal = new AbortController().signal;
 const tenant = "content-similarity-judge";
+
+test("native installers validate the draw selection rather than a checkout pin", () => {
+  const release = { build: "b99999", asset: "llama-b99999-bin-ubuntu-x64.tar.gz", sha256: null };
+  const env = { LLAMA_CPP_RELEASE: JSON.stringify(release), LLAMA_CPP_BUILD: release.build };
+  expect(readCouncilRuntimeRelease(env)).toEqual(release);
+  expect(readCouncilRuntimeRelease({
+    ...env, LLAMA_CPP_RELEASE: JSON.stringify({ ...release, sha256: "a".repeat(64) }),
+  }).sha256).toBe("a".repeat(64));
+  expect(() => readCouncilRuntimeRelease({ ...env, LLAMA_CPP_BUILD: "b1" })).toThrow("selected release");
+  expect(() => readCouncilRuntimeRelease({})).toThrow("selection");
+  for (const change of [{ asset: "../runtime.tar.gz" }, { sha256: "bad" }, { build: "b1" }]) {
+    expect(() => readCouncilRuntimeRelease({
+      ...env, LLAMA_CPP_RELEASE: JSON.stringify({ ...release, ...change }),
+    })).toThrow();
+  }
+});
 
 async function withRoot(run: (root: string) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), "council-model-"));
@@ -33,7 +49,6 @@ test("the selected preset has the same cache key and native overrides as the sha
   const judge = { tenant, model, status: "active" as const, dates: ["2026-12-05"], shards: 8 };
   const preset = await verifyCouncilModel(repo, config, roster, judge);
   if (preset === null) throw new Error("Fixture must have a model");
-  const pin = await readCouncilRuntimePin(config);
   const argv = councilNativeCommand("/verified/llama-server", ["/verified/weights.gguf"], preset, {
     url: "http://127.0.0.1:8080", host: "127.0.0.1", port: 8080,
   });
@@ -48,9 +63,10 @@ test("the selected preset has the same cache key and native overrides as the sha
   expect(councilNativeCommand("/verified/llama-server", ["/verified/weights.gguf", "/verified/draft/head.gguf"],
     { ...preset, companion_files: [companion] }, { url: "http://127.0.0.1:8080", host: "127.0.0.1", port: 8080 })
     .slice(-4)).toEqual(["--model-draft", "/verified/draft/head.gguf", "--host", "127.0.0.1"]);
-  expect(councilModelCacheKey(councilModelFiles(preset), pin.build))
+  expect(councilModelCacheKey(councilModelFiles(preset), "b12359"))
     .toBe("llm-8d7131420eb5fcbb0ace67e2f006cb5c9192ad7d1a2316324876c32b87d80173-b12359-v5");
-  await expect(matchCouncilRuntimePin(repo, "b1")).rejects.toThrow("differs from the committed runtime pin");
+  expect(councilModelCacheKey(councilModelFiles(preset), "b99999"))
+    .not.toBe(councilModelCacheKey(councilModelFiles(preset), "b12359"));
 });
 
 test("retired presets and preset flags that move the owned listener are refused", async () => {
@@ -61,7 +77,6 @@ test("retired presets and preset flags that move the owned listener are refused"
   const raw = await Bun.file(join(config, selected.models_file)).json();
   await withRoot(async root => {
     await mkdir(join(root, "models"));
-    await copyFile(join(config, "llama-cpp-pin.json"), join(root, "llama-cpp-pin.json"));
     const target = join(root, selected.models_file);
     await writeFile(target, JSON.stringify({ summarizer: { ...raw.summarizer, status: "retired" } }));
     await expect(bindCouncilModel(repo, root, declaration)).rejects.toThrow("preset is retired");

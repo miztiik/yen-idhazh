@@ -46,7 +46,7 @@ permissions:
 
 # Writer identities and commit retries handle overlapping runs.
 
-# Model settings and the runtime pin are read from config, not copied here.
+# Model settings come from config; runtime selection is shared by every shard.
 env:
   # Runner-local health probe; inference uses model_server.base_url from config.
   MODEL_SERVER_PROBE: 'http://127.0.0.1:8080'
@@ -66,6 +66,7 @@ jobs:
       shard_timeout_minutes: ${{ steps.bounds.outputs.shard_timeout_minutes }}
       faithfulness: ${{ steps.decide.outputs.faithfulness }}
       llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+      llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
       selected_artifact_id: ${{ steps.decide.outputs.selected_artifact_id }}
     steps:
       - uses: actions/checkout@v6
@@ -120,12 +121,14 @@ jobs:
           artifact-ids: ${{ steps.decide.outputs.selected_artifact_id }}
           path: ${{ runner.temp }}/digest-selection
 
-      # Share the installed runtime pin with cache keys and run manifests.
+      # Select one archive for every shard, cache key and runtime stamp.
       - id: runtime
         name: Say which llama.cpp build this run installs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          python3 backend/utilities/model_runtime.py print-pinned-build \
+          python3 backend/utilities/model_runtime.py select-runtime \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       # Publish the validated timeout before worker job expressions resolve.
@@ -387,9 +390,9 @@ jobs:
       - uses: ./.github/actions/model-server
         if: steps.check.outputs.needed == 'true'
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
           probe_url: ${{ env.MODEL_SERVER_PROBE }}
           llama_cpp_build: ${{ needs.plan.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ needs.plan.outputs.llama_cpp_release }}
 
       - name: Run model-guardrails canaries and commit raw ledger
         if: steps.check.outputs.needed == 'true'
@@ -488,9 +491,9 @@ jobs:
         id: model_server
         if: steps.selected-input.outputs.has_items != 'false'
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
           probe_url: ${{ env.MODEL_SERVER_PROBE }}
           llama_cpp_build: ${{ needs.plan.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ needs.plan.outputs.llama_cpp_release }}
           observe_serving: 'true'
           entry_proof: digest
 

@@ -46,7 +46,6 @@ def _copy_config(target: Path, *, models_file: str | None = None) -> None:
         "hono-server.json",
         "pipeline-tests.json",
         "push-retry.json",
-        "llama-cpp-pin.json",
         "ledgers.json",
         pointer,
     )

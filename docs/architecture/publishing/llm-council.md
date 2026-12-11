@@ -50,7 +50,10 @@ positive integer literals before publishing either output. The Machine listener
 records the time against the verified opening fingerprint from that runner;
 collection checks the link before admitting either observation. Planning and
 collection decode their respective output with `fromJSON` at job scope. Draw
-uses the same caller to read the shard bound and the committed runtime pin.
+uses the same caller to read the shard bound. Model-running selections resolve
+one official CPU archive through the shared runtime utility; its validated
+release JSON reaches every model cell through job outputs. Model-free selections
+perform no release lookup. See [the runner runtime](../../reference/ci-model-runtime.md).
 No model or tenant runs in `job_bounds`.
 
 Collection still runs after planning or judging fails or is cancelled, provided
@@ -569,7 +572,7 @@ The collecting job starts with a shallow, blobless sparse checkout of `config`,
 `.github`, the Council caller and its named TypeScript dependencies, the native
 help snapshot's owning directory `backend/idhazh/llm`, and Git's root-level
 files. It keeps a sparse index. Collection rechecks the selected model
-overrides against the help snapshot named by the committed native build pin.
+overrides against the named historical help snapshot, independently of release selection.
 After checkout, `GIT_NO_LAZY_FETCH=1` stops Git from downloading missing objects
 implicitly; the collector's pinned reader sets it too. Planning and judging cells
 keep their full checkout, with unchanged model, dependency and cache steps.

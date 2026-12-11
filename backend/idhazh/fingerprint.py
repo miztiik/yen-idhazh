@@ -85,10 +85,10 @@ def file_digest(path: Path) -> str:
 
 
 def runtime_build(environ: Mapping[str, str] | None = None, *, base_url: str) -> str:
-    """The llama.cpp release that decoded the weights, as the job pinned it.
+    """The llama.cpp release that decoded the weights, as the job selected it.
 
-    `config/llama-cpp-pin.json` decides the build, the job that installs
-    it reads that file, and the step running this stage is handed the same
+    The planning job selects the release once, and the job that installs
+    it reads that selection, and the step running this stage is handed the same
     answer as `LLAMA_CPP_BUILD` - so the tag the stamp carries and the bytes
     that ran are named in one place.
 
