@@ -11,6 +11,11 @@ import {
   UrlSchema,
 } from "@idhazh/common-contracts";
 import type { LedgerRegistration } from "@idhazh/ledger-file-writer";
+import { CanarySelectionKnobs } from "./declare-canary-selection-knobs";
+import type { CanaryManifest } from "./declare-canary-manifest";
+import { indexKnownCanaries } from "./index-known-canaries";
+import type { KnownCanary } from "./index-known-canaries";
+import { loadCanaryManifest } from "./load-canary-manifest";
 
 export const CanaryCaseSchema = z.strictObject({
   id: SlugSchema,
@@ -33,6 +38,7 @@ export type CanaryCase = z.infer<typeof CanaryCaseSchema>;
 
 export const ModelGuardrailsCanariesConfigSchema = z.strictObject({
   version: DateStampSchema,
+  ...CanarySelectionKnobs,
   canaries: z.array(CanaryCaseSchema).min(1),
 });
 export type ModelGuardrailsCanariesConfig = z.infer<typeof ModelGuardrailsCanariesConfigSchema>;
@@ -59,6 +65,7 @@ const AppSubsetSchema = z.object({
     format: z.literal("parquet"),
     compression_raw: z.enum(["snappy", "zstd", "none"]),
     compression_compact: z.enum(["snappy", "zstd", "none"]),
+    archive_base_url: z.string().default(""),
   }),
 });
 
@@ -92,6 +99,9 @@ export type LoadedGuardrailsConfig = {
     compression_compact: "snappy" | "zstd" | "none";
   };
   canaryRunsRegistration: LedgerRegistration;
+  archiveBaseUrl: string;
+  manifest: CanaryManifest;
+  knownCanaries: ReadonlyMap<string, KnownCanary>;
 };
 
 export function sha256Hex(text: string): string {
@@ -161,6 +171,7 @@ export async function loadGuardrailsConfig(configRoot: string): Promise<LoadedGu
     prefix: entry.prefix,
     lifecycle_status: family.lifecycle_status,
   };
+  const manifest = await loadCanaryManifest(root);
 
   return {
     configRoot: root,
@@ -172,5 +183,8 @@ export async function loadGuardrailsConfig(configRoot: string): Promise<LoadedGu
     llamaCppBuild: pin.build,
     ledgerSettings: app.ledger,
     canaryRunsRegistration,
+    archiveBaseUrl: app.ledger.archive_base_url,
+    manifest,
+    knownCanaries: indexKnownCanaries(canaries.canaries, manifest.cases),
   };
 }

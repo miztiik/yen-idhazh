@@ -22,8 +22,7 @@ import { JudgeCanariesResponseSchema } from "../src/declare-judge-api";
 import type { JudgeCanariesResponse } from "../src/declare-judge-api";
 import { readJudgeProgress } from "../src/declare-judge-progress";
 import { loadGuardrailsConfig } from "../src/load-canaries";
-import { loadActiveModelRuntime } from "../src/load-model-runtime";
-import { hasRecordedFingerprintForDay } from "../src/run-canaries";
+import { hasRecordedAllCanariesForDay } from "../src/run-canaries";
 import type { RunCanariesResponse } from "../src/run-canaries";
 import { runMachineTelemetry } from "@idhazh/host-probes/machine-telemetry";
 import { verifyGuardrailsDeliveryFiles } from "../src/verify-guardrails-outputs";
@@ -54,11 +53,9 @@ async function checkShouldRun(root: string, date: string, force: boolean): Promi
   if (force) {
     return true;
   }
-  const runtime = await loadActiveModelRuntime(config.configRoot, config.modelsFile, config.baseUrl);
-  const alreadyRecorded = await hasRecordedFingerprintForDay({
+  const alreadyRecorded = await hasRecordedAllCanariesForDay({
     stateRoot: join(root, STATE_ROOT),
     config,
-    runtime,
     date,
   });
   return !alreadyRecorded;

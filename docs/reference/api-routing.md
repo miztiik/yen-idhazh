@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-11
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -240,6 +240,16 @@ Table H - Model-guardrails operations
 | H2 | POST | `/api/2026-12-07/judge-model-canaries` | Run the configured known-answer self-checks and grade only pending canaries from the requested `run_id` into standalone `canary-verdicts` output. |
 | H3 | GET | `/api/2026-12-05/get-model-guardrails-health` | Read configured canary suite version, count, and ledger status without starting a model call. |
 | H4 | POST | `/api/2026-12-06/judge-prepared-model-canary-shard` | Judge one verified Council slice and return its outcome and measured verdict bytes without publishing. |
+| H5 | GET | `/api/2026-12-11/get-canaries` | Pick up to `model_guardrails_canary_limit` planted canaries for one `run_id`: `{canary_id, rss_url}` plus pool coverage counts. Never returns article text. |
+| H6 | POST | `/api/2026-12-11/persist-canary-results` | Write one `canary-runs` row per picked canary from what the planner and worker left on disk, and return outcome counts and file receipts. Standalone only, and mounted only when the listener starts with a `canary_results` scope. |
+
+H5 and H6 take a run id and case ids, never a path or text; H6 reads roots fixed
+at listener start. Their typed errors are `{ code, error }` with
+`METHOD_NOT_ALLOWED`, `INVALID_REQUEST`, `UNKNOWN_CANARY`,
+`CANARY_ADDRESS_UNAVAILABLE`, `GET_CANARIES_FAILED` and
+`PERSIST_CANARY_RESULTS_FAILED`. The
+[planted-canaries page](../architecture/summarize/model-guardrails-planted-canaries.md)
+owns their contracts and the files H6 reads.
 
 H2 logs its validated input and terminal outcome without a request flag.
 H1 and H2 return transient `exchanges` only to the run and attempt scoped at
@@ -258,10 +268,13 @@ Unknown, trailing-slash, and retired paths return HTTP 404 without redirects.
 The retired paths are `/api/2026-12-05/judge-model-canaries`,
 `/api/2026-12-06/judge-model-canaries`,
 `/api/2026-12-05/persist-data`, and `/api/2026-12-05/get-data-delivery-health`.
-Wrong methods return HTTP 405 with `Allow`. Canary inputs live in
-`config/model-guardrails-canaries.json`; listener host and port (`127.0.0.1:8791`)
+Wrong methods return HTTP 405 with `Allow`. Fixed-text canary inputs live in
+`config/model-guardrails-canaries.json` and planted pages under
+`config/canaries/model-guardrails/`; listener host and port (`127.0.0.1:8791`)
 live in `config/hono-server.json`. See
-[model-guardrails-canaries.md](../architecture/summarize/model-guardrails-canaries.md).
+[model-guardrails-canaries.md](../architecture/summarize/model-guardrails-canaries.md)
+and
+[model-guardrails-planted-canaries.md](../architecture/summarize/model-guardrails-planted-canaries.md).
 
 ## Current standardized data-delivery family
 

@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -101,10 +101,10 @@ Legacy acquisition has been removed: rolling back to it would require the
 compatible former workflow, code and catalog together, not a planner flag.
 
 The independent `run-model-canaries` job checks whether today's raw
-`state/raw/model-guardrails/canary-runs/` folder already holds a complete run
-for the active `(model_sha256, prompt_sha256, llama_cpp_build, canary_set_version)`
-fingerprint. Unchanged slots skip model startup; the first slot of each UTC day
-(or the first slot after a pin change, or manual dispatch) starts `llama-server`,
+`state/raw/model-guardrails/canary-runs/` folder already holds a row for every
+configured `canary_id`; the model, prompt, llama.cpp build and canary-set values
+are not compared. When every id is recorded the job skips model startup; otherwise
+(the first slot of each UTC day, or manual dispatch) it starts `llama-server`,
 runs `services/model-guardrails` through `serve-pipeline-apis` (`guardrails:8791`),
 records elapsed time on `machine:8788`, and commits raw Parquet receipts without
 ever blocking digest publication (`continue-on-error: true`). See

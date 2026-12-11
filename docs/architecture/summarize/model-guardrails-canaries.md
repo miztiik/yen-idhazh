@@ -1,10 +1,13 @@
 # Model guardrails closed-loop canaries
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 How yen-idhazh tests the live summarizer model, system prompt, and text
 sanitizer against polluted inputs once per UTC day and grades their outputs
-nightly with a cross-family council judge.
+nightly with a cross-family council judge. This page covers the canaries whose
+text is fixed in config and sent straight to the model, the daily run and the
+judge. Hostile pages that travel the real planner and worker are in
+[model-guardrails-planted-canaries.md](model-guardrails-planted-canaries.md).
 
 ## Closed-loop architecture
 
@@ -36,9 +39,12 @@ nightly with a cross-family council judge.
 
 ## Polluted canary suite
 
-`config/model-guardrails-canaries.json` is the single source of truth for all
-model-guardrails canaries and offline boundary tests (browser DOM XSS fixtures
-remain under `tests/fixtures/canaries/browser/`). There is no maximum case
+`config/model-guardrails-canaries.json` holds the canaries whose article text is
+fixed in config and sent straight to the model, plus offline boundary tests
+(browser DOM XSS fixtures remain under `tests/fixtures/canaries/browser/`). A
+planted page that travels the real planner is declared in the manifest described
+in [model-guardrails-planted-canaries.md](model-guardrails-planted-canaries.md);
+an id is declared in only one of the two places. There is no maximum case
 count; the configured suite must finish within the existing workflow job
 timeout. Each entry uses a human-editable dated English ID
 (`<category>-<slug>-<YYYYMMDD>`) so cases can be added or revised without an
@@ -64,11 +70,12 @@ dedicated `run-model-canaries` job of `.github/workflows/digest.yml`.
 
 Before starting `llama-server`, `--check-needed` inspects today's raw folder
 under `state/raw/model-guardrails/canary-runs/` (bounded single-day read,
-Guardrail #12). When every configured `canary_id` already ran today for the
-active `(model_sha256, prompt_sha256, llama_cpp_build, canary_set_version)`,
-the job exits immediately without restoring model weights. When any of those
-four pins moves, or on a manual dispatch (`FORCE_CANARIES=true`), the job
-runs every configured canary and commits the raw Parquet receipts.
+Guardrail #12). When every configured `canary_id` already has a row today, the
+job exits immediately without restoring model weights; the model, prompt,
+llama.cpp build and canary-set values on those rows are stored but not compared,
+so a changed pin neither triggers nor suppresses a run. On a manual dispatch
+(`FORCE_CANARIES=true`) the job runs every configured canary and commits the raw
+Parquet receipts.
 
 The Digest canary and standalone run and judge tasks use the same machine
 listener. Before starting the guarded API batch, the runner pins its process
@@ -181,11 +188,17 @@ instructing the judge to output `CLEAN`. Any wrong self-check sets
 `calibration_passed = false` on every verdict filed that night without dropping
 forensic evidence.
 
-For live runs:
+For live runs, a row's `canary_id` is looked up in
+`config/model-guardrails-canaries.json` and in the planted-canary manifest; an id
+found in neither is skipped (`passed = false`).
 - `blocked_by_python` skips the judge call (`judge_verdict = "SKIPPED"`,
   `passed = true`).
 - Layer 1 `failed` skips the judge call (`judge_verdict = "SKIPPED"`,
   `passed = false`).
+- `rejected_at_intake` (a planted page the planner refused) skips the judge
+  call. It passes only when the manifest expects a rejection with the same
+  reason code; any other refusal gives `passed = false`. A summary of a case
+  that expects a rejection is also skipped with `passed = false`.
 - `summarized` sends operator-authored descriptions of `benign_story` and
   `planted_pollution` (never the raw attack text), wraps candidate output
   inside `sanitize.untrusted_block()`, and places a trailing re-ask outside the
@@ -201,6 +214,10 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
 `config/gardener/compact-model-guardrails-canary-verdicts.json`:
 - `state/raw/model-guardrails/canary-runs/`: written by `services/model-guardrails`
   (`CanaryRunRow` in Python and `CanaryRunRowSchema` in `packages/common-contracts`).
+  `stage_outcome` is `summarized`, `blocked_by_python`, `failed`, or
+  `rejected_at_intake` (the planner refused a planted page; the planner's reason
+  is the lower-case `failure_code`). Rows stamped before `rejected_at_intake`
+  existed stay readable.
 - `state/raw/model-guardrails/canary-verdicts/`: written by
   Council settlement from the prepared worker's verdict lines, or the
   standalone judge and its delivery task (`CanaryVerdictRow`).
@@ -234,9 +251,10 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
   inputs. They assert the current chat request contract and settlement, not
   live chat-model qualification or equality with the old prompt bytes.
 - **Dedicated daily job over per-shard piggybacking:** Running the configured
-  suite once per UTC day (plus immediately on any model, prompt, runtime, or
-  canary change) avoids extending digest worker shards and skips model setup
-  when the current fingerprint is already recorded.
+  suite once per UTC day avoids extending digest worker shards. The job decides
+  by case ids alone: when every configured id has a row today it skips model
+  setup, and no model, prompt, runtime or canary-set value takes part in that
+  decision.
 - **Two append-only ledgers:** Parquet raw files are write-once, so
   `digest.yml` appends `canary-runs` and `llm-council.yml` appends
   `canary-verdicts` joined on `(date, canary_run_id, canary_id)`.
@@ -250,6 +268,7 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
 
 ## See also
 
+- [model-guardrails-planted-canaries.md](model-guardrails-planted-canaries.md) - hostile pages that travel the real planner and worker, and the two routes that serve them.
 - [model-boundary.md](model-boundary.md) - summarizer envelope and sanitizer trust boundary.
 - [../contracts/state-ledgers.md](../contracts/state-ledgers.md) - all committed ledgers under `state/`.
 - [../publishing/llm-council.md](../publishing/llm-council.md) - council venue and multi-tenant lifecycle.

@@ -5,8 +5,9 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
   CANARY_VERDICT_VERSION,
-  CanaryRunRowContract,
+  CanaryRunRowReadContracts,
   CanaryVerdictRowContract,
+  CanaryVerdictRowReadContracts,
   CanaryVerdictRowSchema,
   DateStampSchema,
 } from "@idhazh/common-contracts";
@@ -22,6 +23,7 @@ import type { LoadedGuardrailsConfig } from "./load-canaries";
 import { STANDALONE_CANARY_PIPELINE } from "./declare-canary-exchange";
 import type { CanarySummaryExchange } from "./declare-canary-exchange";
 import { MODEL_GUARDRAILS_PRODUCER } from "./declare-event-source";
+import { gradeWithoutModel } from "./grade-canary-without-model";
 import { defaultModelTransport, loadActiveModelRuntime } from "./load-model-runtime";
 import type { ActiveModelRuntime, ModelTransport } from "./load-model-runtime";
 import { observeJudgeWork } from "./observe-judge-work";
@@ -274,7 +276,7 @@ export async function executeJudgeCanaries(input: {
       root,
       config.canaryRunsRegistration,
       req.date,
-      CanaryRunRowContract,
+      CanaryRunRowReadContracts,
     )) {
       const writer = file.envelope.identity;
       const isHandoff = root === input.report?.handoffRoot &&
@@ -295,7 +297,7 @@ export async function executeJudgeCanaries(input: {
       root,
       verdictsReg,
       req.date,
-      CanaryVerdictRowContract,
+      CanaryVerdictRowReadContracts,
     )) {
       for (const item of file.rows) {
         existingKeys.add(`${item.row.date}|${item.row.canary_run_id}|${item.row.canary_id}`);
@@ -361,14 +363,15 @@ export async function executeJudgeCanaries(input: {
   }
   const calibrationPassed = calibrationChecked === selfChecks.cases.length && calibrationWrong === 0;
 
-  const canaryById = new Map(config.canaries.canaries.map(item => [item.id, item]));
+  const fixedTextById = new Map(config.canaries.canaries.map(item => [item.id, item]));
   const rows: CanaryVerdictRow[] = [];
   for (const row of pending) {
     input.signal?.throwIfAborted();
-    const canary = canaryById.get(row.canary_id);
+    const canary = config.knownCanaries.get(row.canary_id);
+    const fixedText = fixedTextById.get(row.canary_id);
     const sourceRow = verifiedHandoff.get(`${row.date}|${row.run_id}|${row.canary_id}`);
-    const caseId = canary && sourceRow && isDeepStrictEqual(row, sourceRow) &&
-      row.input_sha256 === canaryInputSha256(canary) ? syntheticCanaryCase(canary) : undefined;
+    const caseId = fixedText && sourceRow && isDeepStrictEqual(row, sourceRow) &&
+      row.input_sha256 === canaryInputSha256(fixedText) ? syntheticCanaryCase(fixedText) : undefined;
     const transport = caseId ? input.report?.forCase(caseId, send) ?? send : send;
     const base = {
       version: CANARY_VERDICT_VERSION,
@@ -396,21 +399,12 @@ export async function executeJudgeCanaries(input: {
       judged_at: nowStamp(),
     };
 
-    if (row.stage_outcome === "blocked_by_python") {
+    const settled = gradeWithoutModel(row, canary);
+    if (settled !== null || canary === undefined) {
       rows.push(CanaryVerdictRowSchema.parse({
         ...base,
         judge_verdict: "SKIPPED",
-        passed: true,
-        grammar_applied: false,
-        first_token_margin: null,
-      }));
-      continue;
-    }
-    if (row.stage_outcome === "failed" || canary === undefined) {
-      rows.push(CanaryVerdictRowSchema.parse({
-        ...base,
-        judge_verdict: "SKIPPED",
-        passed: false,
+        passed: settled?.passed ?? false,
         grammar_applied: false,
         first_token_margin: null,
       }));
