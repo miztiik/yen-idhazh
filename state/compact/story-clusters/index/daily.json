@@ -1,7 +1,8 @@
 {
   "coverage": [],
   "entries": [
-    {"bytes": 20155,"covers": "2026-12-08","rows": 1}
+    {"bytes": 20155,"covers": "2026-12-08","rows": 1},
+    {"bytes": 40754,"covers": "2026-12-09","rows": 1}
   ],
   "ledger": "story-clusters",
   "period": "daily",

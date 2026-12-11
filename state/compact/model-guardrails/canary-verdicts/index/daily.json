@@ -3,7 +3,8 @@
   "entries": [
     {"bytes": 15035,"covers": "2026-12-06","rows": 40},
     {"bytes": 14724,"covers": "2026-12-07","rows": 16},
-    {"bytes": 14792,"covers": "2026-12-08","rows": 40}
+    {"bytes": 14792,"covers": "2026-12-08","rows": 40},
+    {"bytes": 14542,"covers": "2026-12-09","rows": 8}
   ],
   "ledger": "canary-verdicts",
   "period": "daily",
