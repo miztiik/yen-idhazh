@@ -127,8 +127,10 @@ parent-pipe loss close the owned application. Shutdown aborts admitted requests,
 closes profile workers and parser work, and reaps only the owned child.
 Original work failure and cleanup failure remain separate.
 The supervisor also drains the child diagnostic stream before closing its
-mirror. A nonzero shutdown of a live ready child remains a cleanup failure
-even when the caller already failed.
+mirror. A child already observed to exit, including by signal, keeps its
+original exit failure without a duplicate shutdown failure. A nonzero
+shutdown of a live ready child remains a cleanup failure even when the caller
+already failed; separate pipe, diagnostic and reap failures are still reported.
 
 Stopping or restarting one server closes only its own application, workers
 and private pipe. A sibling retains its process identity and completed native

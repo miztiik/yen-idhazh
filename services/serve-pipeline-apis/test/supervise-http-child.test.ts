@@ -254,7 +254,7 @@ test("an owned child exit interrupts output finalization and waits for rollback 
     const output = join(fixture.root, "result.json");
     const order: string[] = [];
     let exitCode: number | undefined;
-    await expect(superviseHttpChild({
+    const error: unknown = await superviseHttpChild({
       ...childInput(fixture), awaitRequestSettlement: true,
       observe: event => {
         order.push(event.phase);
@@ -273,7 +273,9 @@ test("an owned child exit interrupts output finalization and waits for rollback 
           order.push("rolled-back");
         }
       },
-    })).rejects.toMatchObject({ code: "TYPESCRIPT_API_CHILD_EXIT" });
+    }).catch((failure: unknown) => failure);
+    expect(error).toBeInstanceOf(HostFailure);
+    expect(error).toMatchObject({ code: "TYPESCRIPT_API_CHILD_EXIT", cause: undefined });
     expect(order).toEqual(["started", "ready", "rolled-back", "stopping", "stopped"]);
     expect(exitCode).toBeNumber();
     expect(exitCode).not.toBe(0);
