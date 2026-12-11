@@ -56,5 +56,8 @@ export async function verifySimilarityOutput(root: string, startup: SimilaritySt
     || result.outcome === "completed" && abandoned !== timeouts) {
     throw new Error("Runner report does not account for the admitted work");
   }
-  return files.map((file, index) => ({ file, bytes: bytes[index]! }));
+  return {
+    files: files.map((file, index) => ({ file, bytes: bytes[index]! })),
+    completedCount: got.length,
+  };
 }

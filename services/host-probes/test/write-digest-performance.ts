@@ -63,7 +63,7 @@ try {
   if (closed.status !== "stopped") throw new Error("The native collector did not close");
   await Bun.write(input.profile_reply, JSON.stringify(closed));
   const rows = [
-    ["work", { task_kind: "workflow-task", ...summarizeClosedTaskProfile(closed.profile) }],
+    ["work", { task_kind: "workflow-task", work_window: "ready-work", ...summarizeClosedTaskProfile(closed.profile) }],
     ["serve-summarizer", input.serving],
   ] as const;
   for (const [task_name, measurement] of rows) {

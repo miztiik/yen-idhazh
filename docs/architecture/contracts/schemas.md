@@ -356,10 +356,12 @@ strict Zod copy in `packages/common-contracts/src/schemas/task-performance.schem
 uses the same field types, null defaults, vocabularies and explicit versions.
 Task Performance builds its [HTTP command](../../reference/task-performance-api.md#record)
 from that native copy. New writes carry the current stamp and use exact
-`llamacpp:` series names. Raw retries and delivery verify each receipt
-against its original physical layout and digest before normalizing earlier
-`server_*` names and defaulting missing measurements to null. The native
-serving layout from `2026-12-10` has no sampled RAM capacity column.
+`llamacpp:` series names. A raw file's footer stamp and exact column schema
+select its layout; the stored digest is verified before normalizing earlier
+`server_*` names or defaulting absent measurements to null. The `2026-12-10`
+native layout has neither the RAM capacity nor work-window columns. The
+`2026-12-11` stamp has two layouts: the paired-RAM layout and the current
+layout which also stores both work-window columns. No partial layout is valid.
 Compaction checks the stored digest before validation; compaction and live
 snapshots write the native names and nullable columns while retaining each
 row's original stamp. Ordinary reads do not rewrite files.
@@ -384,6 +386,13 @@ for the counters, their capture boundary and how a reader can derive rates.
 Only judge rows can add drawn-pair throughput and the paired cgroup throttling
 deltas; the [interval definition](../../reference/host-metrics.md#council-judging-throughput-and-throttling)
 is separate from whole-task elapsed time.
+
+From `2026-12-11`, `work_window: "ready-work"` requires both UTC endpoints
+and is valid only on workflow and judge rows. `completed_count` is a
+nonnegative safe integer or null and must be null without a work window.
+The [Task Performance boundary](../../reference/task-performance-api.md#time-a-task)
+defines which finalized items and verdicts are counted. Both fields stay
+null on serving and other unmarked rows.
 
 Any kind can report machine-wide CPU busy and steal percentages. Worker CPU
 milliseconds measure the sampled worker PID over the interval, excluding its

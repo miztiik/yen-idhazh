@@ -5,11 +5,14 @@ from __future__ import annotations
 import json
 import logging
 import os
+import signal
 import sys
+import time
 from asyncio import CancelledError
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal
@@ -19,6 +22,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
 from idhazh.contracts.base import DateStamp, Model, PipelineName, RelPath, RunId, Sha256, TaskName
+from idhazh.contracts.call_cost import CallCost
 from idhazh.contracts.file_envelope import UnitId, WriterIdentity
 from idhazh.contracts.host_fingerprint import HOST_HARDWARE_VERSION, HostHardwareRow
 from idhazh.contracts.task_performance import TaskPerformanceOutcome, TaskPerformanceRow
@@ -183,6 +187,31 @@ class MachineApiError(RuntimeError):
 class TaskClose:
     outcome: TaskPerformanceOutcome = "success"
     facts: dict[str, object] = field(default_factory=dict)
+    completed_count: int | None = None
+    model_calls: int = 0
+    tokens_in: int = 0
+    tokens_out: int = 0
+    model_ms: int = 0
+
+    def observe_call(self, cost: CallCost) -> None:
+        self.model_calls += 1
+        self.tokens_in += cost.input_tokens
+        self.tokens_out += cost.output_tokens
+        self.model_ms += cost.prefill_ms + cost.decode_ms
+
+    def ready_facts(self) -> dict[str, object]:
+        return {
+            "work_window": "ready-work",
+            "completed_count": self.completed_count,
+            **({
+                "model_calls": self.model_calls, "tokens_in": self.tokens_in,
+                "tokens_out": self.tokens_out, "model_seconds": self.model_ms / 1000,
+            } if self.model_calls else {}),
+        }
+
+
+def _utc_milliseconds(instant: datetime) -> str:
+    return instant.isoformat(timespec="milliseconds").removesuffix("+00:00") + "Z"
 
 
 class MachineApi:
@@ -293,6 +322,7 @@ class MachineApi:
     @contextmanager
     def profile(
         self, identity: ProfileIdentity, retain: Callable[[Mapping[str, object]], None],
+        *, ready_work: bool = False,
     ) -> Iterator[TaskClose]:
         handle = None
         try:
@@ -300,24 +330,44 @@ class MachineApi:
         except (ValueError, MachineApiError) as error:
             unavailable(identity.task_name, "start", error)
         result = TaskClose()
+        start = (datetime.now(UTC), time.monotonic()) if ready_work else None
         try:
             yield result
         except (CancelledError, KeyboardInterrupt):
             result.outcome = "cancelled"
             raise
         except SystemExit as error:
-            if error.code not in (None, 0):
+            if ready_work and error.code == 128 + signal.SIGTERM:
+                result.outcome = "cancelled"
+            elif error.code not in (None, 0):
                 result.outcome = "error"
             raise
         except BaseException:
             result.outcome = "error"
             raise
         finally:
+            measured: dict[str, object] | None = None
+            if start is not None:
+                utc, tick = start
+                elapsed = time.monotonic() - tick
+                end = utc + timedelta(seconds=elapsed)
+                measured = {
+                    "task_kind": "workflow-task", "outcome": result.outcome,
+                    "started_at": _utc_milliseconds(utc),
+                    "finished_at": _utc_milliseconds(end),
+                    "elapsed_ms": elapsed * 1000,
+                }
             if handle is not None:
                 try:
-                    retain({**self.stop(handle, identity, result.outcome), **result.facts})
+                    measured = self.stop(handle, identity, result.outcome)
                 except (OSError, ValueError, MachineApiError) as error:
                     unavailable(identity.task_name, "close", error)
+            if measured is not None:
+                try:
+                    facts = result.ready_facts() if ready_work else result.facts
+                    retain({**measured, **facts})
+                except (OSError, ValueError, MachineApiError) as error:
+                    unavailable(identity.task_name, "receipt", error)
 
 
 def unavailable(task: str, stage: str, error: Exception) -> None:

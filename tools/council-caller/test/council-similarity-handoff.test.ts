@@ -10,6 +10,7 @@ import { runCouncilShard } from "../src/run-council-shard";
 import { DAY, localCouncil, oracleArchive, output, prepareOracle, ROOT } from "./prepare-council-oracle";
 import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts";
 import { ownedSimilarityArchive, prepareSimilarityOracle } from "./prepare-similarity-oracle";
+import { withMachineOracle } from "./prepare-council-machine-oracle";
 
 test("a refused encoder startup still finishes preparation and preserves a ready sibling", async () => {
   const archive = await oracleArchive();
@@ -91,7 +92,7 @@ test("the configured-width canonical draw deals by slice, not the CSV offset", a
     await writeFile(draw, tampered);
     await writeFile(receipt, JSON.stringify({
       ...prepared.receipt, files: prepared.receipt.files.map((file: { path: string }) =>
-        file.path === slots.draw ? { path: slots.draw, ...measureBytes(tampered) } : file),
+        file.path === slots.draw ? { path: file.path, ...measureBytes(tampered) } : file),
     }));
     await expect(readPreparedPairs(root, cell, false)).rejects.toThrow();
   } finally { await rm(directory.scratch, { recursive: true }); }
@@ -118,5 +119,29 @@ test("the mapped Similarity worker proves a changed local draw without entering 
       identity: { ...cell, preparation_sha256: admitted.receiptSha256 },
       evidence: { cause: "prepared-input-bytes", observed: measureBytes(corrupted) },
     } });
+  } finally { await rm(directory.scratch, { recursive: true }); }
+}, 180_000);
+
+test("Similarity files a ready-work interval when chat fails after readiness", async () => {
+  const directory = await ownedSimilarityArchive();
+  const port = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+  const nativeOrigin = port.url.origin;
+  await port.stop(true);
+  try {
+    const oracle = await prepareSimilarityOracle({ directory, nativeOrigin });
+    const { root, cell, slots, workerEnv } = oracle;
+    oracle.verify();
+    const measured = await withMachineOracle({
+      root, cell, env: workerEnv, trial: false,
+      work: env => runCouncilShard({ root, env, signal: new AbortController().signal }),
+    });
+    expect(measured.result).toBe(1);
+    expect(measured.row).toMatchObject({
+      outcome: "error", work_window: "ready-work", completed_count: null,
+      started_at: expect.any(String), finished_at: expect.any(String), elapsed_ms: expect.any(Number),
+    });
+    expect(await Bun.file(join(root, slots.bundle, slots.invocation, slots.manifest)).exists()).toBe(false);
+    const evidence = await Bun.file(join(root, slots.bundle, "similarity-judge", "hono-server-similarity-judge.json")).json();
+    expect(evidence).toMatchObject({ startup: "ready", shutdown: "stopped" });
   } finally { await rm(directory.scratch, { recursive: true }); }
 }, 180_000);

@@ -5,9 +5,10 @@ import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 import {
-  COUNCIL_TASK_PERFORMANCE_VERSION, GENERATION_TASK_PERFORMANCE_VERSION,
-  LEGACY_TASK_PERFORMANCE_VERSION, NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
+  COUNCIL_TASK_PERFORMANCE_VERSION, CurrentTaskPerformanceRowSchema, GENERATION_TASK_PERFORMANCE_VERSION,
+  LEGACY_TASK_PERFORMANCE_VERSION, MachineRamTaskPerformanceRowContract, NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
   ReadTaskPerformanceRowSchema, TASK_PERFORMANCE_VERSION, TaskPerformanceRawContracts,
 } from "@idhazh/common-contracts";
 import type { StoredTaskPerformanceRow } from "@idhazh/common-contracts";
@@ -71,16 +72,19 @@ async function written(response: Response) {
 }
 
 async function writeHistoricalTask(
-  outputRoot: string, version: Exclude<StoredTaskPerformanceRow["version"], typeof TASK_PERFORMANCE_VERSION>,
+  outputRoot: string, layout: Exclude<StoredTaskPerformanceRow["version"], typeof TASK_PERFORMANCE_VERSION> | "paired-ram",
 ) {
-  const rowContract = TaskPerformanceRawContracts.find(contract => contract.schemaVersion === version);
+  const rowContract = layout === "paired-ram" ? MachineRamTaskPerformanceRowContract
+    : TaskPerformanceRawContracts.find(contract => contract.schemaVersion === layout);
   if (rowContract === undefined) throw new Error("Expected an original-format schema");
-  const task_name = `recorded-${version}`;
+  const version = rowContract.schemaVersion;
+  const task_name = `recorded-${layout}`;
   const serving = { task_kind: "model-serving", outcome: "success", subject_id: "summary" };
-  const measurement = version === COUNCIL_TASK_PERFORMANCE_VERSION ? {
+  const measurement = layout === COUNCIL_TASK_PERFORMANCE_VERSION || layout === "paired-ram" ? {
     task_kind: "judge", outcome: "success", subject_id: "summary", elapsed_ms: 10,
     drawn_pairs_per_minute: 3, cgroup_nr_throttled: 0, cgroup_throttled_usec: 0,
     machine_memory_available_min_kib: 4096,
+    ...(layout === "paired-ram" ? { machine_memory_total_kib: 8192 } : {}),
   } : {
     ...serving, "llamacpp:prompt_tokens_total": 120, "llamacpp:prompt_seconds_total": 0.5,
     ...(version === GENERATION_TASK_PERFORMANCE_VERSION ? generation : {}),
@@ -119,33 +123,73 @@ async function writeHistoricalTask(
   return { request: { date: DAY, writer, measurement }, row, file, pack };
 }
 
-test.each([COUNCIL_TASK_PERFORMANCE_VERSION, NATIVE_SERVING_TASK_PERFORMANCE_VERSION] as const)(
-  "a %s file keeps its receipt for an equal retry, not newly measured RAM", async version => {
+const workWindow = {
+  work_window: "ready-work", completed_count: 0,
+  started_at: `${DAY}T00:00:00Z`, finished_at: `${DAY}T00:00:00.010Z`,
+};
+test.each([COUNCIL_TASK_PERFORMANCE_VERSION, NATIVE_SERVING_TASK_PERFORMANCE_VERSION, "paired-ram"] as const)(
+  "a %s file keeps its original receipt and can coexist with a work-window file", async layout => {
     const outputRoot = await mkdtemp(join(tmpdir(), "idhazh-recorded-task-"));
     const config = await loadConfig();
     const launch = options(outputRoot);
     const recorder = mountTaskPerformance(config.max_request_body_bytes, launch, () => {});
     try {
-      const { request, row, file } = await writeHistoricalTask(outputRoot, version);
+      const { request, row, file } = await writeHistoricalTask(outputRoot, layout);
+      const current = await written(await recorder.fetch(command({
+        ...work, measurement: { ...work.measurement, ...workWindow },
+      })));
+      expect(current.row).toMatchObject({ version: TASK_PERFORMANCE_VERSION, ...workWindow });
       const retry = await written(await recorder.fetch(command({ ...request, measurement: {
-        ...request.measurement, machine_memory_total_kib: null,
+        ...request.measurement, work_window: null, completed_count: null,
       } })));
       expect(retry).toEqual({ status: "written", row: ReadTaskPerformanceRowSchema.parse(row), files: [file] });
-      expect(retry.row).toMatchObject({ version, machine_memory_total_kib: null });
+      expect(retry.row).toMatchObject({
+        version: row.version, machine_memory_total_kib: layout === "paired-ram" ? 8192 : null,
+        work_window: null, completed_count: null,
+      });
       const savedReply = RecordTaskPerformanceResponseSchema.parse({ status: "written", row, files: [file] });
       expect(savedReply).toEqual(retry);
       await verifyTaskPerformanceReceipt({
         outputRoot, registryPath: launch.registryPath, writer: request.writer, row: retry.row, receipt: retry.files[0],
       });
       expect((await recorder.fetch(command({ ...request, measurement: {
-        ...request.measurement, machine_memory_total_kib: 8192,
+        ...request.measurement, machine_memory_total_kib: 16384,
       } }))).status).toBe(409);
+      if (layout !== NATIVE_SERVING_TASK_PERFORMANCE_VERSION) {
+        expect((await recorder.fetch(command({ ...request, measurement: {
+          ...request.measurement, ...workWindow,
+        } }))).status).toBe(409);
+      }
     } finally {
       await recorder.close();
       await rm(outputRoot, { recursive: true, force: true });
     }
   }, 30000,
 );
+
+test("a same-stamp file with only one work-window column is not an older layout", async () => {
+  const outputRoot = await mkdtemp(join(tmpdir(), "idhazh-partial-task-layout-"));
+  const config = await loadConfig();
+  const recorder = mountTaskPerformance(config.max_request_body_bytes, options(outputRoot), () => {});
+  const { completed_count: _missing, ...columns } = CurrentTaskPerformanceRowSchema.shape;
+  const { attempt: _attempt, git_sha: _revision, ...identity } = work.writer;
+  const schema = z.strictObject(columns);
+  const ledger = "task-performance";
+  try {
+    const raw = await persistLedger({
+      ledger, rowContract: { schema, schemaVersion: TASK_PERFORMANCE_VERSION }, outputRoot,
+      registryEntry: { name: ledger, family: ledger, grain: "raw-and-compact", prefix: [ledger], lifecycle_status: "active" },
+      ledgerSettings: settings.ledger, period: { tier: "raw", covers: DAY },
+      writerContext: { ...work.writer, job: null, producer: "host-probes" },
+      rows: [schema.parse({ ...identity, ...work.measurement, version: TASK_PERFORMANCE_VERSION, date: DAY })],
+    });
+    expect(raw.status).toBe("written");
+    expect((await recorder.fetch(command(work))).status).toBe(500);
+  } finally {
+    await recorder.close();
+    await rm(outputRoot, { recursive: true, force: true });
+  }
+}, 30000);
 
 test("Task Performance refuses foreign commands and fails closed on damaged evidence", async () => {
   const outputRoot = await mkdtemp(join(tmpdir(), "idhazh-task-recording-"));

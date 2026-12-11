@@ -70,6 +70,12 @@ from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_shards import RunShards, RunShardsProvenance
 from idhazh.contracts.story_clusters_row import StoryClustersRow
+from idhazh.contracts.task_performance import (
+    MACHINE_RAM_TASK_PERFORMANCE_VERSION,
+    NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
+    TASK_PERFORMANCE_VERSION,
+    TaskPerformanceRow,
+)
 from idhazh.ledger import arrow_schema, filenames, host_storage, json_lines, lifecycle, paths
 from idhazh.ledger.arrow_schema import Column
 from idhazh.ledger.keys import DATE_CELL
@@ -814,6 +820,25 @@ def _refuse_planner_file(metadata: Mapping[bytes, bytes], path: Path) -> None:
         raise ValueError(f"{path.name}: planner file requires its TypeScript reader")
 
 
+@cache
+def _native_task_raw_layouts(version: str) -> tuple[Any, ...]:
+    from idhazh.ledger import parquet
+
+    columns = file_columns(TaskPerformanceRow)
+    if version == TASK_PERFORMANCE_VERSION:
+        layouts = [parquet.schema_of(columns)]
+    else:
+        layouts = []
+    before_work = [col for col in columns if col.name not in {"work_window", "completed_count"}]
+    if version == MACHINE_RAM_TASK_PERFORMANCE_VERSION:
+        layouts.append(parquet.schema_of(before_work))
+    if version == NATIVE_SERVING_TASK_PERFORMANCE_VERSION:
+        layouts.append(parquet.schema_of([
+            col for col in before_work if col.name != "machine_memory_total_kib"
+        ]))
+    return tuple(layouts)
+
+
 def _opened(path: Path) -> tuple[FileEnvelope, list[dict[str, Any]], Any | None]:
     """One file's envelope and its stored rows, read by the container its own bytes name.
 
@@ -836,10 +861,18 @@ def _opened(path: Path) -> tuple[FileEnvelope, list[dict[str, Any]], Any | None]
         raise ValueError(f"{path.name} is neither a parquet nor a JSON-lines ledger file")
     _refuse_planner_file(metadata, path)
     envelope = envelope_from_metadata(metadata).validate_container(container)
-    if envelope.ledger is LedgerName.TASK_PERFORMANCE and (
-        hashlib.sha256(json_lines.rows_bytes(stored)).hexdigest() != envelope.content_sha256
-    ):
-        raise ValueError(f"{path.name}: task performance does not match its content digest")
+    if envelope.ledger is LedgerName.TASK_PERFORMANCE:
+        if envelope.tier is Tier.RAW and schema is not None:
+            layouts = _native_task_raw_layouts(envelope.row_schema_version)
+            if layouts and not any(
+                len(schema) == len(layout)
+                and set(schema.names) == set(layout.names)
+                and all(schema.field(field.name).equals(field) for field in layout)
+                for layout in layouts
+            ):
+                raise ValueError(f"{path.name}: task performance has an undeclared raw layout")
+        if hashlib.sha256(json_lines.rows_bytes(stored)).hexdigest() != envelope.content_sha256:
+            raise ValueError(f"{path.name}: task performance does not match its content digest")
     if envelope.ledger is LedgerName.STORY_CLUSTERS:
         if hashlib.sha256(json_lines.rows_bytes(stored)).hexdigest() != envelope.content_sha256:
             raise ValueError(f"{path.name}: cluster observation does not match its content digest")

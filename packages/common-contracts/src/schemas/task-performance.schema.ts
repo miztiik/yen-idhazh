@@ -3,8 +3,8 @@ import { z } from "zod";
 import { CountSchema, JobNameSchema, NonNegativeSchema, PositiveCountSchema, RunIdSchema, UnitIdSchema, reject } from "./primitives";
 import { AccountingDaySchema, RecordedInstantSchema } from "./recorded-instant.schema";
 
+export const TASK_PERFORMANCE_VERSION = "2026-12-11" as const;
 const MACHINE_RAM_TASK_PERFORMANCE_VERSION = "2026-12-11" as const;
-export const TASK_PERFORMANCE_VERSION = MACHINE_RAM_TASK_PERFORMANCE_VERSION;
 export const NATIVE_SERVING_TASK_PERFORMANCE_VERSION = "2026-12-10" as const;
 export const COUNCIL_TASK_PERFORMANCE_VERSION = "2026-11-30" as const;
 export const GENERATION_TASK_PERFORMANCE_VERSION = "2026-11-28" as const;
@@ -68,6 +68,8 @@ const measurementCells = z.strictObject({
   drawn_pairs_per_minute: reading,
   cgroup_nr_throttled: count,
   cgroup_throttled_usec: count,
+  work_window: z.literal("ready-work").nullable().default(null),
+  completed_count: count,
 });
 
 function checkMeasurement(row: z.infer<typeof measurementCells>, ctx: z.RefinementCtx): void {
@@ -76,6 +78,13 @@ function checkMeasurement(row: z.infer<typeof measurementCells>, ctx: z.Refineme
   }
   if (row.task_kind !== "workflow-task" && row.subject_id === null) {
     reject(ctx, "model-serving and judge tasks require subject_id", ["subject_id"]);
+  }
+  if (row.work_window !== null) {
+    if (row.task_kind === "model-serving" || row.started_at === null || row.finished_at === null) {
+      reject(ctx, "ready-work requires a non-serving task and both UTC endpoints", ["work_window"]);
+    }
+  } else if (row.completed_count !== null) {
+    reject(ctx, "completed_count requires a ready-work interval", ["completed_count"]);
   }
   if (row.machine_memory_total_kib !== null
     && (row.machine_memory_available_min_kib === null || row.machine_memory_available_min_kib > row.machine_memory_total_kib)) {
@@ -129,6 +138,9 @@ function checkTaskPerformance(row: TaskPerformanceRow, ctx: z.RefinementCtx): vo
   if (row.version < MACHINE_RAM_TASK_PERFORMANCE_VERSION && row.machine_memory_total_kib !== null) {
     reject(ctx, "legacy task rows cannot report sampled machine RAM total", ["machine_memory_total_kib"]);
   }
+  if (row.version < TASK_PERFORMANCE_VERSION && row.work_window !== null) {
+    reject(ctx, "legacy task rows cannot report a ready-work interval", ["work_window"]);
+  }
 }
 
 export const TaskPerformanceRowSchema = taskPerformanceCells.superRefine(checkTaskPerformance);
@@ -154,7 +166,11 @@ function checkHistoricalRow(row: unknown, ctx: z.RefinementCtx): void {
     reject(ctx, "historical Task Performance row has invalid measurements");
   }
 }
-const preMemoryCells = taskPerformanceCells.omit({ machine_memory_total_kib: true });
+const preWorkWindowCells = taskPerformanceCells.omit({ work_window: true, completed_count: true });
+const MachineRamTaskPerformanceRowSchema = preWorkWindowCells
+  .extend({ version: z.literal(MACHINE_RAM_TASK_PERFORMANCE_VERSION) })
+  .superRefine(checkHistoricalRow);
+const preMemoryCells = preWorkWindowCells.omit({ machine_memory_total_kib: true });
 const NativeServingTaskPerformanceRowSchema = preMemoryCells
   .extend({ version: z.literal(NATIVE_SERVING_TASK_PERFORMANCE_VERSION) })
   .superRefine(checkHistoricalRow);
@@ -183,14 +199,18 @@ export const LegacyTaskPerformanceRowSchema = preCouncilCells
   .extend({ version: z.literal(LEGACY_TASK_PERFORMANCE_VERSION) })
   .superRefine(checkHistoricalRow);
 
-export const StoredTaskPerformanceRowSchema = z.discriminatedUnion("version", [
-  CurrentTaskPerformanceRowSchema, NativeServingTaskPerformanceRowSchema, CouncilTaskPerformanceRowSchema,
-  GenerationTaskPerformanceRowSchema, LegacyTaskPerformanceRowSchema,
-]);
+const rawTaskPerformanceSchemas = [
+  CurrentTaskPerformanceRowSchema, MachineRamTaskPerformanceRowSchema, NativeServingTaskPerformanceRowSchema,
+  CouncilTaskPerformanceRowSchema, GenerationTaskPerformanceRowSchema, LegacyTaskPerformanceRowSchema,
+] as const;
+export const StoredTaskPerformanceRowSchema = z.union(rawTaskPerformanceSchemas);
 export const CurrentTaskPerformanceRowContract = {
   schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION,
 };
-export const TaskPerformanceRawContracts = StoredTaskPerformanceRowSchema.options.map(schema => ({
+export const MachineRamTaskPerformanceRowContract = {
+  schema: MachineRamTaskPerformanceRowSchema, schemaVersion: MACHINE_RAM_TASK_PERFORMANCE_VERSION,
+};
+export const TaskPerformanceRawContracts = rawTaskPerformanceSchemas.map(schema => ({
   schema, schemaVersion: schema.shape.version.value,
 }));
 export type CurrentTaskPerformanceRow = z.infer<typeof CurrentTaskPerformanceRowSchema>;

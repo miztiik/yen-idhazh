@@ -32,14 +32,27 @@ and supply the Digest workers. The standalone planner uses the same API task
 name under pipeline `feed-ingest-plan`. Saving planning time does not require
 an available CPU counter, RAM measurement, or fingerprint.
 
-Council uses the shared recording command supervisor, not the single-task
-timer. Its draw and settlement listeners admit the opening UTC day and the
-selected work days; the commands still record each tenant and day themselves.
-The TypeScript judge caller files a judge row only after it closes a profile
-for the scoring worker's verified PID and start ticks. Its host link is the
-verified opening fingerprint or null. The native model owner records serving
-counters separately. If the optional listener or profile is unavailable, the
-command still runs once with its own exit status; no task receipt is invented.
+Council launches its recording listener through the shared command
+supervisor. Its draw and settlement listeners admit the opening UTC day and
+the selected work days; the commands record each tenant and day themselves.
+The native model owner records serving counters separately.
+
+Digest `work` and both Council judge callers file a `ready-work` interval.
+The window opens after input admission and model or worker readiness, and
+closes after local results or failure handling, before the receipt, serving
+scrape, teardown or upload. Digest counts finalized attempted items, including
+degraded items but not abandoned ones. Council counts verdict rows in the
+verified export, not calibration calls. A verified empty result is zero;
+an unverified count stays null. An observed deadline or cancellation files
+`cancelled`; an ordinary failure files `error`. A pre-work refusal or an
+unobserved process kill does not invent a row.
+
+The caller uses either the verified profile's endpoints, elapsed time and
+resources together or the business window's monotonic timing with CPU and RAM
+unknown. A disabled probe, lost worker, or failed profile does not prevent
+recording through a reachable listener. The host link remains the original
+verified opening fingerprint or null. Recording never retries work or
+changes its exit status.
 
 The [text encoder](../architecture/text-encoder.md#logs-and-task-performance)
 files workflow task `encode-texts` once after draining the verified child.

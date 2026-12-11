@@ -36,6 +36,7 @@ from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
 from idhazh.stages.work import stage_work
 from idhazh.telemetry.record import HEALTH_SUFFIX
+from idhazh.telemetry.task_probe import ReadyWorkWindow
 
 FULL_TEXT = (
     "Example Lab released a smaller model on Friday, claiming a 34 percent lower cost per "
@@ -483,6 +484,7 @@ def _work_stage(
     server_pid: int | None = None,
     settings: config.Settings | None = None,
     native_host: HostHardwareRow | None = None,
+    work_window: ReadyWorkWindow | None = None,
 ) -> tuple[RunPlan, Path, RecordedEndpoint]:
     """One real work stage over captured pages and recorded replies.
 
@@ -521,6 +523,7 @@ def _work_stage(
             model_endpoint=server.endpoint,
             server_pid=server_pid,
             native_host=native_host,
+            work_window=work_window,
         )
     return run_plan, tmp_path / "run" / run_plan.date / "items", server
 

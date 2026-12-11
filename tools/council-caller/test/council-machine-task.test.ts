@@ -294,7 +294,7 @@ test.skipIf(process.platform !== "linux")("a signal reaches the actual work proc
   });
 });
 
-test.skipIf(process.platform !== "linux").each(["absent", "unverified"] as const)(
+test.each(["absent", "unverified", "lost-worker"] as const)(
   "a failed judge preserves its failure when opening evidence is %s", async opening => {
   await withFixture(async root => {
     const child = Bun.spawn([process.execPath, "-e", `
@@ -314,8 +314,8 @@ test.skipIf(process.platform !== "linux").each(["absent", "unverified"] as const
       model: { models_file: "models/model.json", preset_sha256: "0".repeat(64), model_id: "fixture-model", weights_sha256: "1".repeat(64) },
     });
     const processPin = readProcessIdentity(child.pid, (await loadConfig(join(root, "config", "host-probes.json"))).max_proc_bytes, {});
-    if (processPin.value === null) throw new Error("Actual test worker must be live");
-    const target = { pid: child.pid, start_ticks: processPin.value.start_ticks };
+    if (processPin.value === null && process.platform === "linux") throw new Error("Actual test worker must be live");
+    const target = processPin.value === null ? undefined : { pid: child.pid, start_ticks: processPin.value.start_ticks };
     const workError = new Error("Judge work failed");
     let commands = 0;
     let close: unknown;
@@ -338,11 +338,16 @@ test.skipIf(process.platform !== "linux").each(["absent", "unverified"] as const
               IDHAZH_MACHINE_API_ORIGIN: origin, IDHAZH_MACHINE_API_STATE_ROOT: stateRoot,
               IDHAZH_MACHINE_API_TIMEOUT_MS: String(timeoutMs), IDHAZH_MACHINE_API_MAX_RESPONSE_BYTES: String(maxResponseBytes),
             },
-            execute: async () => {
+            execute: async progress => {
+              progress.outcome = "error";
               commands += 1;
               child.stdin.write("work\n");
               await child.stdin.flush();
               expect(new TextDecoder().decode((await stdout.read()).value)).toMatch(/^5 \d+\n/);
+              if (opening === "lost-worker") {
+                await child.stdin.end();
+                expect(await child.exited).toBe(0);
+              }
               throw workError;
             },
             send: async request => {
@@ -364,10 +369,15 @@ test.skipIf(process.platform !== "linux").each(["absent", "unverified"] as const
         expect(await terminalFile.exists()).toBe(false);
         return;
       }
-      expect(close).toMatchObject({
-        status: "stopped", end_reason: "explicit_stop",
-        profile: { outcome: "error", processes: { worker: { closing: target }, server: { closing: { pid: null } } } },
-      });
+      if (target === undefined) expect(close).toBeUndefined();
+      else if (opening === "lost-worker") {
+        expect(close).toMatchObject({ status: "stopped", end_reason: "owner_exited" });
+      } else {
+        expect(close).toMatchObject({
+          status: "stopped", end_reason: "explicit_stop",
+          profile: { outcome: "error", processes: { worker: { closing: target }, server: { closing: { pid: null } } } },
+        });
+      }
       const terminal = await terminalFile.json();
       const entries = Object.entries(terminal.writes);
       expect(entries).toHaveLength(1);
@@ -380,11 +390,13 @@ test.skipIf(process.platform !== "linux").each(["absent", "unverified"] as const
       expect(path).toBe(`state/${proof.receipt.path}`);
       expect(digest).toBe(measureBytes(bytes).sha256);
       expect(proof.rows[0]?.row).toMatchObject({
-        outcome: "error", host_unit_id: null, worker_cpu_time_ms: expect.any(Number), worker_rss_peak_kib: null,
+        work_window: "ready-work", completed_count: null, outcome: "error", host_unit_id: null,
+        elapsed_ms: expect.any(Number), worker_rss_peak_kib: null,
+        worker_cpu_time_ms: target !== undefined && opening !== "lost-worker" ? expect.any(Number) : null,
         model_calls: null, tokens_in: null, "llamacpp:prompt_tokens_total": null,
       });
     } finally {
-      await child.stdin.end();
+      if (child.exitCode === null) await child.stdin.end();
       await stdout.cancel();
       await child.exited;
     }

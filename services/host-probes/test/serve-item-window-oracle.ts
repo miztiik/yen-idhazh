@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { createMachineApp, loadMachineApiInputs } from "../src/api/create-machine-app";
-import { START_ITEM_WINDOW_PATH } from "../src/api/server";
+import { START_ITEM_WINDOW_PATH, START_TASK_PROFILE_PATH } from "../src/api/server";
 
 const root = Bun.argv[2];
 if (root === undefined) throw new Error("Provide the recorded proc root");
@@ -21,13 +21,14 @@ const server = Bun.serve({
   port: 0, hostname: "127.0.0.1",
   async fetch(request) {
     const result = await app.fetch(request);
-    if (result.ok && new URL(request.url).pathname === START_ITEM_WINDOW_PATH) {
+    const path = new URL(request.url).pathname;
+    if (result.ok && (path === START_ITEM_WINDOW_PATH || path === START_TASK_PROFILE_PATH)) {
       await Promise.all(Object.entries(settled).map(([name, text]) => Bun.write(join(root, name), text)));
     }
     return result;
   },
 });
-await Bun.write(join(root, "origin"), server.url.origin);
+console.log(server.url.origin);
 await Bun.stdin.text();
 await app.close();
 await server.stop(true);

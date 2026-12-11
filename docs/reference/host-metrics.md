@@ -340,12 +340,12 @@ the report callback runs. A callback that does not settle fails closing at
 that deadline; it cannot keep the collector or HTTP shutdown waiting forever.
 An actual-work failure and a reporting failure remain separate errors.
 
-Digest measures the Python `plan`, shard `work`, and `assemble` commands on
-their own runners, after the existing machine listener verifies readiness.
-Checkout, dependency installation, server startup and publication are not part
-of those intervals. The closed profile is recorded through the
-[Task Performance API](task-performance-api.md#record) with the declared accounting day,
-run, attempt, shard and revision.
+Digest profiles the Python `plan` and `assemble` commands on their own
+runners. For Digest shard `work` and the two Council judges, profiling instead
+brackets [admitted work through local output](task-performance-api.md#time-a-task),
+not the enclosing command. The closed profile is recorded with its declared
+accounting day, run, attempt, shard and revision. Checkout, dependency
+installation, server startup and publication are not part of those intervals.
 The memory selection governs PID and machine RAM without disabling task elapsed
 time or CPU. A task may link only to its own execution's verified native
 opening capture; measurement does not take a second fingerprint.
@@ -914,7 +914,8 @@ The same worker samples its Linux cgroup v2 `cpu.stat` at those loop boundaries.
 `cgroup_throttled_usec` records the added throttled microseconds. These are
 group-wide deltas, not per-process CPU time or a share of wall time. Both are
 null if either sample is missing, the cgroup changes, or a counter decreases.
-The existing whole-task CPU busy and steal percentages keep their own interval.
+The loop readings are not whole-work CPU or RAM; those use the ready-work
+interval and bracket verification and local export as well as inference.
 
 ## Identity names
 

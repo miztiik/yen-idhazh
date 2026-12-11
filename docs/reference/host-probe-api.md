@@ -135,7 +135,10 @@ the [cache reference](host-cache-probes.md).
 The transient command's completed handles exist only in this service process.
 A restart loses its handles. CPU/RAM metadata may be returned by this API,
 reported through the existing TypeScript callback or written to structured
-stderr; recording the evidence is a separate command.
+stderr; recording the evidence is a separate command. A ready-work caller
+does not combine an automatic or mismatched close with its own timer. It
+files [timing without resource readings](task-performance-api.md#time-a-task)
+instead when the recording listener is still available.
 
 ## Item windows
 

@@ -24,7 +24,7 @@ GENERATION_TASK_PERFORMANCE_VERSION: Final = "2026-11-28"
 COUNCIL_TASK_PERFORMANCE_VERSION: Final = "2026-11-30"
 NATIVE_SERVING_TASK_PERFORMANCE_VERSION: Final = "2026-12-10"
 MACHINE_RAM_TASK_PERFORMANCE_VERSION: Final = "2026-12-11"
-TASK_PERFORMANCE_VERSION: Final = MACHINE_RAM_TASK_PERFORMANCE_VERSION
+TASK_PERFORMANCE_VERSION: Final = "2026-12-11"
 
 PROMPT_TOKENS: Final = "llamacpp:prompt_tokens_total"
 PROMPT_SECONDS: Final = "llamacpp:prompt_seconds_total"
@@ -50,8 +50,8 @@ class TaskPerformanceRow(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-11",
-            change="Record visible machine RAM from the sample with the lowest available RAM.",
-            why="The minimum needs a capacity measured at the same point to show remaining room.",
+            change="Record paired machine RAM and ready-work intervals with finalized counts.",
+            why="Pair RAM from one sample and exclude startup and teardown from actual work.",
         ),
         ChangelogEntry(
             version="2026-12-10",
@@ -130,6 +130,12 @@ class TaskPerformanceRow(Contract):
     cgroup_throttled_usec: _Count | None = Field(
         default=None, description="Cgroup v2 throttled_usec delta during the drawn-pair loop.",
     )
+    work_window: Literal["ready-work"] | None = Field(
+        default=None, description="Verified readiness through local output finalization.",
+    )
+    completed_count: _Count | None = Field(
+        default=None, description="Locally finalized items or verified exported verdicts.",
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -166,6 +172,17 @@ class TaskPerformanceRow(Contract):
             raise ValueError("finished_at must be at or after started_at")
         if self.task_kind != "workflow-task" and self.subject_id is None:
             raise ValueError("model-serving and judge tasks require subject_id")
+        if self.work_window is not None:
+            if self.version < TASK_PERFORMANCE_VERSION:
+                raise ValueError("legacy task rows cannot report a ready-work interval")
+            if (
+                self.task_kind == "model-serving"
+                or self.started_at is None
+                or self.finished_at is None
+            ):
+                raise ValueError("ready-work requires a non-serving task and both UTC endpoints")
+        elif self.completed_count is not None:
+            raise ValueError("completed_count requires a ready-work interval")
         if self.machine_memory_total_kib is not None:
             if self.version < MACHINE_RAM_TASK_PERFORMANCE_VERSION:
                 raise ValueError("legacy task rows cannot report sampled machine RAM total")
