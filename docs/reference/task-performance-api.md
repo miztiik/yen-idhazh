@@ -49,7 +49,7 @@ accounting day. Standalone encoding without that context writes nothing.
 
 ## Record
 
-`POST /api/2026-11-26/record-task-performance` files one completed
+`POST /api/2026-12-10/record-task-performance` files one completed
 [task row](../architecture/contracts/schemas.md#task-performance) without
 sampling again. The same listener accepts a trusted launch file with
 `--serve --recording-context launch.json`, or a private `task_performance`
@@ -69,11 +69,11 @@ output identity.
 
 `written` returns the validated `row` and its one completed `files` receipt.
 The existing work-unit producer key `host-probes` and saved row versions are
-preserved. An equal retry returns the original row and receipt even after a
-restart, including when an older row has no field for a measurement that
-remains unknown. Supplying a newly observed value for that same task and
-attempt is different evidence and returns 409. A paused or retired ledger
-returns `skipped` with no row or files. Bad input returns 400,
+preserved. An equal retry returns the original receipt and row stamp even
+after a restart. The response uses current field names, with nulls where an
+older row lacks a measurement. Supplying a newly observed value for the same
+task and attempt is different evidence and returns 409. A paused or retired
+ledger returns `skipped` with no row or files. Bad input returns 400,
 a foreign execution returns 403, and persistence failure returns 500.
 The command refuses browser origins and bounds the JSON body.
 

@@ -87,7 +87,7 @@ test('Hardware and the audit prefer one paired observation and keep hosts withou
 		'roots = [Path(sys.argv[1]), Path(sys.argv[2])]',
 		'runs = [reconcile(root, run_id=run) for root in roots for run in sys.argv[3:]]',
 		'late = ledger.load_days(roots[1], LedgerName.TASK_PERFORMANCE, [sys.argv[6][:10]], model=TaskPerformanceRow)',
-		'assert len(late) == 1 and late[0].server_prompt_tokens == 5000',
+		'assert len(late) == 1 and late[0].prompt_tokens_total == 5000',
 		'band = machine_facts(read_host_prompt_totals(roots[0], [sys.argv[3][:10]]))',
 		'print(json.dumps({',
 		'    "audit": [[r.server.tokens, r.server.seconds, r.server.parts] for r in runs],',

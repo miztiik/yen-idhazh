@@ -250,8 +250,51 @@ def test_one_steepness_a_night_comes_from_the_newest_row_of_a_date_inside_the_wi
         a_night("2026-11-20", lower_curve_steepness=88.0, upper_curve_steepness=88.0),
     ]
 
-    lower = steepness_by_night(history, side="lower", night="2026-11-19", window_nights=28)
-    upper = steepness_by_night(history, side="upper", night="2026-11-19", window_nights=28)
+    lower = steepness_by_night(
+        history, side="lower", night="2026-11-19", window_nights=28,
+        judge_model=history[0].judge_model,
+        judge_policy_version=history[0].judge_policy_version,
+    )
+    upper = steepness_by_night(
+        history, side="upper", night="2026-11-19", window_nights=28,
+        judge_model=history[0].judge_model,
+        judge_policy_version=history[0].judge_policy_version,
+    )
 
     assert lower == [20.0, 22.0]
     assert upper == [30.0, 32.0, 33.0]
+
+
+@pytest.mark.parametrize("old_identity", [
+    {"judge_policy_version": "2026-11-30"},
+    {"judge_policy_version": None},
+    {"judge_model": "different-judge"},
+])
+def test_slope_history_never_mixes_models_or_native_and_chat_policies(
+    old_identity: dict[str, str | None],
+) -> None:
+    current_model, current_policy = "chat-judge", "2026-12-10"
+    old_model = old_identity.get("judge_model", current_model)
+    old_policy = old_identity.get("judge_policy_version", current_policy)
+    history = [
+        a_night(
+            "2026-11-10", lower_curve_steepness=99.0,
+            judge_model=old_model, judge_policy_version=old_policy,
+        ),
+        a_night(
+            "2026-11-11", lower_curve_steepness=24.0,
+            judge_model=current_model, judge_policy_version=current_policy,
+        ),
+        a_night(
+            "2026-11-12", run=8, lower_curve_steepness=25.0,
+            judge_model=current_model, judge_policy_version=current_policy,
+        ),
+        a_night(
+            "2026-11-12", run=9, lower_curve_steepness=98.0,
+            judge_model=old_model, judge_policy_version=old_policy,
+        ),
+    ]
+    assert steepness_by_night(
+        history, side="lower", night="2026-11-19", window_nights=28,
+        judge_model=current_model, judge_policy_version=current_policy,
+    ) == [24.0]

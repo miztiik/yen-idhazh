@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Annotated, ClassVar, Final, Literal, Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from idhazh.contracts.base import ChangelogEntry, Contract, DateStamp, PipelineName, RunId, TaskName
 from idhazh.contracts.file_envelope import UnitId
@@ -22,22 +22,44 @@ TaskPerformanceOutcome = Literal["success", "error", "cancelled"]
 LEGACY_TASK_PERFORMANCE_VERSION: Final = "2026-11-25"
 GENERATION_TASK_PERFORMANCE_VERSION: Final = "2026-11-28"
 COUNCIL_TASK_PERFORMANCE_VERSION: Final = "2026-11-30"
-TASK_PERFORMANCE_VERSION: Final = "2026-12-10"
+NATIVE_SERVING_TASK_PERFORMANCE_VERSION: Final = "2026-12-10"
+MACHINE_RAM_TASK_PERFORMANCE_VERSION: Final = "2026-12-11"
+TASK_PERFORMANCE_VERSION: Final = MACHINE_RAM_TASK_PERFORMANCE_VERSION
+
+PROMPT_TOKENS: Final = "llamacpp:prompt_tokens_total"
+PROMPT_SECONDS: Final = "llamacpp:prompt_seconds_total"
+GENERATION_TOKENS: Final = "llamacpp:tokens_predicted_total"
+GENERATION_SECONDS: Final = "llamacpp:tokens_predicted_seconds_total"
+CONTEXT_PEAK: Final = "llamacpp:n_tokens_max"
+
+LEGACY_SERVING_COLUMNS: Final = {
+    "server_prompt_tokens": PROMPT_TOKENS,
+    "server_prompt_seconds": PROMPT_SECONDS,
+    "server_generation_tokens": GENERATION_TOKENS,
+    "server_generation_seconds": GENERATION_SECONDS,
+    "server_context_peak_tokens": CONTEXT_PEAK,
+}
 
 
 class TaskPerformanceRow(Contract):
     """Terminal task measurements; unobserved cells remain null."""
 
+    model_config = ConfigDict(serialize_by_alias=True)
     __schema_stem__: ClassVar[str] = "task-performance-row"
     __require_explicit_version__: ClassVar[bool] = True
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
-            version=TASK_PERFORMANCE_VERSION,
+            version="2026-12-11",
             change="Record visible machine RAM from the sample with the lowest available RAM.",
             why="The minimum needs a capacity measured at the same point to show remaining room.",
         ),
         ChangelogEntry(
-            version=COUNCIL_TASK_PERFORMANCE_VERSION,
+            version="2026-12-10",
+            change="Store serving measurements under their native llama.cpp series names.",
+            why="The same readings should not need a second vocabulary.",
+        ),
+        ChangelogEntry(
+            version="2026-11-30",
             change="Record server context peaks and judge throughput and CPU throttling.",
             why="Task elapsed time alone cannot identify model-window or CPU constraints.",
         ),
@@ -48,12 +70,12 @@ class TaskPerformanceRow(Contract):
         ),
         ChangelogEntry(
             version="2026-11-25",
-            change="Declare terminal task outcomes and their measured costs.",
-            why="Task costs belong outside the hardware fingerprint.",
+            change="Earlier changes are in this file's git history.",
+            why="Git retains the earlier contract history.",
         ),
     )
 
-    version: Literal["2026-11-25", "2026-11-28", "2026-11-30", "2026-12-10"]
+    version: Literal["2026-11-25", "2026-11-28", "2026-11-30", "2026-12-10", "2026-12-11"]
     date: DateStamp = Field(description="Trusted UTC accounting day used to file the row.")
     run_id: RunId
     pipeline_name: PipelineName
@@ -87,16 +109,17 @@ class TaskPerformanceRow(Contract):
         default=None, description="Measured user and kernel CPU milliseconds of the worker PID."
     )
     model_load_ms: _Reading | None = None
-    server_prompt_seconds: _Reading | None = None
-    server_prompt_tokens: _Count | None = None
+    prompt_seconds_total: _Reading | None = Field(default=None, alias=PROMPT_SECONDS)
+    prompt_tokens_total: _Count | None = Field(default=None, alias=PROMPT_TOKENS)
     model_calls: _Count | None = None
     tokens_in: _Count | None = None
     tokens_out: _Count | None = None
     model_seconds: _Reading | None = None
-    server_generation_tokens: _Count | None = None
-    server_generation_seconds: _Reading | None = None
-    server_context_peak_tokens: Annotated[_Count, Field(gt=0)] | None = Field(
-        default=None, description="Largest observed sequence in one server slot, in tokens.",
+    tokens_predicted_total: _Count | None = Field(default=None, alias=GENERATION_TOKENS)
+    tokens_predicted_seconds_total: _Reading | None = Field(default=None, alias=GENERATION_SECONDS)
+    n_tokens_max: Annotated[_Count, Field(gt=0)] | None = Field(
+        default=None, alias=CONTEXT_PEAK,
+        description="Largest observed sequence in one server slot, in tokens.",
     )
     drawn_pairs_per_minute: _Reading | None = Field(
         default=None, description="Completed drawn pairs per minute of the drawn-pair loop.",
@@ -107,6 +130,25 @@ class TaskPerformanceRow(Contract):
     cgroup_throttled_usec: _Count | None = Field(
         default=None, description="Cgroup v2 throttled_usec delta during the drawn-pair loop.",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_previous_serving_columns(cls, payload: object) -> object:
+        if not isinstance(payload, dict) or payload.get("version") not in (
+            LEGACY_TASK_PERFORMANCE_VERSION, GENERATION_TASK_PERFORMANCE_VERSION,
+            COUNCIL_TASK_PERFORMANCE_VERSION,
+        ):
+            return payload
+        if not LEGACY_SERVING_COLUMNS.keys() & payload.keys():
+            return payload
+        native = payload.copy()
+        for old, new in LEGACY_SERVING_COLUMNS.items():
+            if old not in native:
+                continue
+            if new in native:
+                raise ValueError("task performance cannot carry both names for one serving reading")
+            native[new] = native.pop(old)
+        return native
 
     @field_validator("date")
     @classmethod
@@ -125,7 +167,7 @@ class TaskPerformanceRow(Contract):
         if self.task_kind != "workflow-task" and self.subject_id is None:
             raise ValueError("model-serving and judge tasks require subject_id")
         if self.machine_memory_total_kib is not None:
-            if self.version < TASK_PERFORMANCE_VERSION:
+            if self.version < MACHINE_RAM_TASK_PERFORMANCE_VERSION:
                 raise ValueError("legacy task rows cannot report sampled machine RAM total")
             if (
                 self.machine_memory_available_min_kib is None
@@ -133,7 +175,7 @@ class TaskPerformanceRow(Contract):
             ):
                 raise ValueError("sampled RAM total requires a compatible available minimum")
 
-        generation = (self.server_generation_tokens, self.server_generation_seconds)
+        generation = (self.tokens_predicted_total, self.tokens_predicted_seconds_total)
         if (generation[0] is None) != (generation[1] is None):
             raise ValueError("server generation totals must be reported together")
         if self.version == LEGACY_TASK_PERFORMANCE_VERSION and generation[0] is not None:
@@ -145,12 +187,12 @@ class TaskPerformanceRow(Contract):
         if self.task_kind != "judge" and any(value is not None for value in judging):
             raise ValueError("only judge tasks can report drawn-pair measurements")
         if self.version < COUNCIL_TASK_PERFORMANCE_VERSION and any(
-            value is not None for value in (self.server_context_peak_tokens, *judging)
+            value is not None for value in (self.n_tokens_max, *judging)
         ):
             raise ValueError("legacy task rows cannot report Council performance measurements")
         serving = (
-            self.model_load_ms, self.server_prompt_seconds, self.server_prompt_tokens, *generation,
-            self.server_context_peak_tokens,
+            self.model_load_ms, self.prompt_seconds_total, self.prompt_tokens_total, *generation,
+            self.n_tokens_max,
         )
         if self.task_kind == "model-serving":
             phase = (

@@ -39,8 +39,8 @@ def main() -> None:
     (historical,) = ledger.load_stored([historical_path], model=TaskPerformanceRow)
     expected_by_task = {row.task_name: row for row in expected}
     assert historical.row == expected_by_task[historical.row.task_name]
-    assert historical.row.server_generation_tokens is None
-    assert historical.row.server_generation_seconds is None
+    assert historical.row.tokens_predicted_total is None
+    assert historical.row.tokens_predicted_seconds_total is None
     assert historical.row.machine_memory_total_kib is None
     historical_envelope = ledger.read_envelope(historical_path)
     assert historical_envelope.row_schema_version == historical.row.version

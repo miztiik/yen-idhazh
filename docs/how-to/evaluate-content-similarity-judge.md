@@ -1,6 +1,6 @@
 # Evaluate the content-similarity judge offline
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-10
 
 Freeze explicit published comparisons, collect independent annotations, capture
 the unchanged production judge, then score its saved replies without inference.
@@ -85,9 +85,11 @@ Start the operator-controlled model process using the preset named by
 `models_file` in `config/judges/content-similarity-judge.json`.
 This utility never starts a server or downloads weights. Its only destination
 is `model_server.base_url` in the selected committed config; there is no
-destination or model override argument. Capture uses the production tokenizer
-and template checks, reader, request builder, decoder, parser and evidence
-policy, including both orders and any configured reasoning spans.
+destination or model override argument. Capture uses the production chat
+reader, request builder, parser and evidence policy, including both orders and
+the configured reasoning budget and strict JSON verdict response schema.
+The server renders the template and closes thought before the constrained
+answer; capture performs no tokenizer or closing-token proof.
 
 Supply a named JSON row describing the actual model host, not the caller or
 another run's machine. Run the
@@ -152,7 +154,9 @@ percentile intervals by resampling whole event groups,
 not correlated individual pairs. Unsupported intervals remain null with
 `insufficient_groups`, `zero_denominator` or `undefined_resamples`; blocked
 metrics use `blocked`. Margin diagnostics describe recorded readings, not a
-confidence cutoff or a publication decision.
+confidence cutoff or a publication decision. Chat policy readings leave native
+margin diagnostics absent; old native readings retain their historical meaning
+and cannot be relabelled as chat evidence.
 
 The named `config/judges/content-similarity-evaluation.json` defaults to an
 input ceiling of 200 cases, 95% nominal interval coverage, 2,000 group resamples

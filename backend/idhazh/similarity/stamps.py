@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from idhazh import config
 from idhazh.contracts.base import DateStamp, derive_text_digest
 from idhazh.contracts.story_similarity_pair_verdict import (
-    JUDGE_POLICY_VERSION,
+    CHAT_JUDGE_POLICY_VERSION,
     JudgeModelId,
     ScorerModelId,
 )
@@ -53,7 +53,7 @@ class JudgeStamp:
     grammar_digest: str
     judge_temperature: float
     thinks: bool
-    judge_policy_version: DateStamp | None = JUDGE_POLICY_VERSION
+    judge_policy_version: DateStamp | None = CHAT_JUDGE_POLICY_VERSION
 
 
 def scorer_inputs(settings: config.Settings) -> ScorerStamp:

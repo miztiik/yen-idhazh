@@ -11,9 +11,10 @@ CSV cell.
 system turn.** The labels, the fence and the re-ask are ours too, and each one
 can change a verdict, so `prompt_text` is what gets digested.
 
-**Both are taken over the rendered text, never over the file on disk.** A file
-read under another newline convention is different bytes and the same prompt, so
-a digest over the bytes would archive the record for a checkout setting.
+The prompt digest covers rendered text; the grammar-digest column covers the
+canonical JSON response schema. Neither depends on checkout newline settings.
+Native token-opening helpers below remain for historical runtime measurements,
+not for the live chat request or verdict validation.
 
 The user turn is the other half of this file's one question. Two summaries from
 two strangers' web pages meet in one context here, so each one goes inside
@@ -30,10 +31,10 @@ from string import Template
 from typing import Final
 
 from idhazh.config import DEFAULT_CONFIG_DIR
-from idhazh.contracts.base import derive_text_digest
+from idhazh.contracts.base import compact_json, derive_text_digest
 from idhazh.contracts.digest_day import DigestItem
 from idhazh.contracts.knobs.prompts import PromptFilesConfig
-from idhazh.contracts.story_similarity_pair_verdict import SameStoryVerdict
+from idhazh.contracts.story_similarity_pair_verdict import ChatJudgeVerdict, SameStoryVerdict
 from idhazh.load_prompt_text import load_prompt_text
 from idhazh.sanitize import untrusted_block
 
@@ -48,9 +49,12 @@ SECOND_LABEL: Final = "Second:"
 #: control either - a sentence cannot out-argue a better-worded attack. What it
 #: does is cost an injection the last word: text inside either block is followed
 #: by ours before the model starts writing.
-REASK: Final = "Do these two report on the exact same event? Answer YES, NO or UNCLEAR."
+REASK: Final = (
+    "Do these two report on the exact same event? "
+    "Return a JSON object with verdict YES, NO or UNCLEAR."
+)
 
-#: The one opening the grammar spends before a verdict word. It is not
+#: The historical native grammar's optional opening before a verdict word. It is not
 #: politeness: most vocabularies spell ` YES` and `YES` as different tokens, and
 #: many chat templates end the assistant header in a way that makes the
 #: space-prefixed one the model's natural first choice. A grammar admitting only
@@ -58,7 +62,7 @@ REASK: Final = "Do these two report on the exact same event? Answer YES, NO or U
 #: unlikely, the reply would still parse, and nothing downstream could tell.
 OPTIONAL_OPENING: Final = " "
 
-#: Every string the decoder may emit, and the whole of it: each verdict bare and
+#: Historical native replies, not the live JSON language: each verdict bare and
 #: each verdict behind the optional opening. Built from the enum rather than
 #: listed, because the margin rule buckets a window against this tuple and a
 #: second hand-written list is a second thing to keep in step with the grammar.
@@ -68,23 +72,17 @@ LEGAL_REPLIES: Final[tuple[str, ...]] = tuple(
     for verdict in SameStoryVerdict
 )
 
-#: What the decoder may emit, as the GBNF it is held to. Rendered from the same
-#: enum `LEGAL_REPLIES` is, so the grammar and the set a window is read against
-#: cannot drift apart. The exact string is asserted in the test module: it is
-#: digested onto every row and into the record's own stamp, so a respelling that
-#: admits the same words would still archive the record.
-GRAMMAR: Final = 'root ::= " "? ({})'.format(
-    " | ".join(f'"{verdict.value}"' for verdict in SameStoryVerdict)
-)
+# The response schema is derived from the same contract that validates content.
+VERDICT_SCHEMA: Final = ChatJudgeVerdict.response_schema()
 
-#: How many tokens one reply may spend. Derived from the grammar rather than
+#: The historical native probe's answer allowance. Derived from its grammar rather than
 #: chosen: the longest string it admits is a space and `UNCLEAR`, and no
 #: vocabulary spells that in more than four tokens. It is not a dial - a budget
 #: below what the grammar admits truncates a legal reply - so it moves when the
 #: grammar moves and sits beside it (Guardrail #6).
 REPLY_TOKENS: Final = 4
 
-#: Turns a string into the ids a vocabulary reads it as. The judge asks the
+#: Turns a string into the ids a vocabulary reads it as. A native probe asks the
 #: server that is about to decode, because the answer is a property of the
 #: weights rather than of this repository.
 Tokenizer = Callable[[str], Sequence[int]]
@@ -153,8 +151,8 @@ def render_user_turn(left: str, right: str) -> str:
 
 
 def grammar() -> str:
-    """The GBNF the decoder is held to, declared here and nowhere else."""
-    return GRAMMAR
+    """Canonical JSON schema identity for the historical grammar-digest column."""
+    return compact_json(VERDICT_SCHEMA).removesuffix("\n")
 
 
 def blank_user_turn() -> str:

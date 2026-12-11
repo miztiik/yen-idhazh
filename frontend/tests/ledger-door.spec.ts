@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { COMPACT_INDEX_STAMP, compactPeriods, readIndex, type CompactEntry, type Period } from '../src/lib/data/compact-index';
 import { nodeEngine } from '../src/lib/data/engine';
 import { compactBytes, fetchedBytes, type Fetcher } from '../src/lib/data/fetched-bytes';
-import { dropOwnedViews, readAsk, readAskCost } from '../src/lib/data/ask-reader';
+import { createOwnedView, dropOwnedViews, readAsk, readAskCost } from '../src/lib/data/ask-reader';
 import { parseLedgerCatalog } from '../src/lib/data/ledger-catalog';
 import { readReach } from '../src/lib/data/ledger-reach';
 import { pageKeeper, type ByteSource, type EngineOpener, type PageKeeper, type WantedFile } from '../src/lib/data/page-keeper';
@@ -134,6 +134,32 @@ test('the recovery projection carries the native list as JSON using the scalar r
 			{ recovered: '[{"note":"reopened-month","subject":"2026-09"}]' }
 		]);
 	} finally { await db.drop([file]); }
+});
+
+test('both query doors expose one native serving column across old and new files', async ({}, info) => {
+	const db = await nodeEngine(locate, engineExtensionRepository());
+	const native = 'llamacpp:prompt_tokens_total';
+	const files: string[] = [];
+	try {
+		for (const [day, column, tokens] of [
+			['2026-12-09', 'server_prompt_tokens', 0], ['2026-12-10', native, 42]
+		] as const) {
+			const output = info.outputPath(`${day}.parquet`);
+			const safeOutput = output.replaceAll('\\', '/').replaceAll("'", "''");
+			mkdirSync(path.dirname(output), { recursive: true });
+			await db.rows(`COPY (SELECT '${day}' AS "date", ${tokens} AS "${column}") TO '${safeOutput}' (FORMAT PARQUET)`, []);
+			files.push(await db.register(new Uint8Array(readFileSync(output))));
+		}
+		const span = { from: '2026-12-09', to: '2026-12-10', columns: [native], where: [] };
+		const expected = [{ [native]: 0 }, { [native]: 42 }];
+		expect(await rowsFor(db, files, span, span.to, () => {}, undefined, undefined, undefined, 'task-performance'))
+			.toEqual(expected);
+		await createOwnedView(db, 'task-performance', files.map(name => ({ name, window: null })), false);
+		expect(await db.rows('SELECT * EXCLUDE ("date") FROM "task-performance" ORDER BY "date"', [])).toEqual(expected);
+	} finally {
+		await dropOwnedViews(db);
+		await db.drop(files);
+	}
 });
 
 test('native SQL discovery, not saved hints, selects consented compact dependencies', async () => {

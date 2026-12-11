@@ -97,10 +97,13 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
         elif contract.__schema_stem__ == "host-fingerprint-row":
             expected = {"machine_memory_total_mib": None, **original}
         elif contract.__schema_stem__ == "task-performance-row":
+            from idhazh.contracts.task_performance import LEGACY_SERVING_COLUMNS
+
             expected = {
-                "server_generation_tokens": None, "server_generation_seconds": None,
-                "server_context_peak_tokens": None, "drawn_pairs_per_minute": None,
-                "cgroup_nr_throttled": None, "cgroup_throttled_usec": None, **original,
+                "llamacpp:tokens_predicted_total": None, "llamacpp:tokens_predicted_seconds_total": None,
+                "llamacpp:n_tokens_max": None, "drawn_pairs_per_minute": None,
+                "cgroup_nr_throttled": None, "cgroup_throttled_usec": None, "machine_memory_total_kib": None,
+                **{LEGACY_SERVING_COLUMNS.get(key, key): cell for key, cell in original.items()},
             }
         elif contract.__schema_stem__ == "story-similarity-pair-verdict":
             expected = {"tokens_in": None, "tokens_out": None, **original}

@@ -15,6 +15,7 @@ from idhazh.contracts.task_performance import (
     COUNCIL_TASK_PERFORMANCE_VERSION,
     GENERATION_TASK_PERFORMANCE_VERSION,
     LEGACY_TASK_PERFORMANCE_VERSION,
+    NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
     TaskPerformanceRow,
 )
 
@@ -32,23 +33,27 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
     legacy_serving = serving | {
         "version": LEGACY_TASK_PERFORMANCE_VERSION, "server_prompt_tokens": 0,
     }
-    generation = {"server_generation_tokens": 0, "server_generation_seconds": 0.25}
+    generation = {"llamacpp:tokens_predicted_total": 0, "llamacpp:tokens_predicted_seconds_total": 0.25}
     generation_serving = serving | generation | {"version": GENERATION_TASK_PERFORMANCE_VERSION}
-    peak = {"server_context_peak_tokens": 1927}
+    peak = {"llamacpp:n_tokens_max": 1927}
     judging = {"drawn_pairs_per_minute": 1.5, "cgroup_nr_throttled": 0, "cgroup_throttled_usec": 0}
     council = {"version": COUNCIL_TASK_PERFORMANCE_VERSION}
     ram = {"machine_memory_available_min_kib": 0, "machine_memory_total_kib": 8192}
     return {
         "phase with measurements missing": (phase, True),
         "judge with a measured zero": (judge | {"model_calls": 0}, True),
-        "serving with only one observed zero": (serving | {"server_prompt_tokens": 0}, True),
+        "serving with only one observed zero": (serving | {"llamacpp:prompt_tokens_total": 0}, True),
+        "current row rejects legacy columns": (serving | {"server_prompt_tokens": 0}, False),
         "serving generation without a prompt reading": (serving | generation, True),
         "serving without generation in the original format": (legacy_serving, True),
+        "legacy row refuses both names for one reading": (
+            legacy_serving | {"llamacpp:prompt_tokens_total": 0}, False,
+        ),
         "generation not supported in the original format": (legacy_serving | generation, False),
-        "only one generation total": (serving | {"server_generation_tokens": 1}, False),
+        "only one generation total": (serving | {"llamacpp:tokens_predicted_total": 1}, False),
         "generation on a judge": (judge | generation, False),
-        "negative generation time": (serving | generation | {"server_generation_seconds": -1}, False),
-        "unsafe generation count": (serving | generation | {"server_generation_tokens": 1 << 53}, False),
+        "negative generation time": (serving | generation | {"llamacpp:tokens_predicted_seconds_total": -1}, False),
+        "unsafe generation count": (serving | generation | {"llamacpp:tokens_predicted_total": 1 << 53}, False),
         "historical generation layout": (generation_serving, True),
         "context without a speed": (serving | peak, True),
         "context on historical generation": (generation_serving | peak, False),
@@ -73,14 +78,16 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
         "judge without subject": (judge | {"subject_id": None}, False),
         "serving without subject": (serving | {"subject_id": None, "model_load_ms": 1}, False),
         "serving without measurements": (serving, False),
-        "serving cell on a phase": (phase | {"server_prompt_seconds": 0}, False),
+        "serving cell on a phase": (phase | {"llamacpp:prompt_seconds_total": 0}, False),
         "phase cell on serving": (serving | {"model_load_ms": 1, "tokens_out": 0}, False),
         "CPU percentage past its bound": (phase | {"machine_cpu_busy_pct": 100.1}, False),
         "zero available with measured total": (phase | ram, True),
         "historical minimum with no matching total": (
             phase | council | {"machine_memory_available_min_kib": 0}, True,
         ),
-        "historical version with new RAM evidence": (phase | council | ram, False),
+        "historical version with new RAM evidence": (
+            phase | ram | {"version": NATIVE_SERVING_TASK_PERFORMANCE_VERSION}, False,
+        ),
         "capacity without an observed minimum": (phase | {"machine_memory_total_kib": 8192}, False),
         "zero reported capacity": (phase | ram | {"machine_memory_total_kib": 0}, False),
         "available exceeds capacity": (phase | ram | {"machine_memory_available_min_kib": 8193}, False),
@@ -203,7 +210,7 @@ def test_native_typescript_shapes_match_the_python_owned_contracts(
         assert normalized_shape(typescript, typescript) == normalized_shape(native, native)
 
     assert list(typescript_schemas["TaskPerformanceRow"]["properties"]) == list(
-        TaskPerformanceRow.model_fields
+        native_schemas["TaskPerformanceRow"]["properties"]
     )
     assert typescript_schemas["__footer_keys"] == list(file_envelope._KEYS)
     assert set(typescript_schemas["__optional_footer_keys"]) == file_envelope._OPTIONAL_KEYS

@@ -23,7 +23,7 @@ import {
   PublicationEntryInputSchema, PublicationInventoryInputSchema, PUBLICATION_INVENTORY_VERSION,
   RawArticleFreshnessSchema, AdmittedArticleFreshnessSchema, ScreenedCandidateSchema,
   NumericalSelectionInputSchema, NumericalSelectionOutputSchema,
-  FeedOutcomePayloadSchema, TaskPerformanceRowSchema, CanaryRunRowSchema, CanaryVerdictRowSchema,
+  FeedOutcomePayloadSchema, ReadTaskPerformanceRowSchema, TaskPerformanceRowSchema, CanaryRunRowSchema, CanaryVerdictRowSchema,
 } from "../src/index";
 
 export const runtimeSchemas = {
@@ -75,7 +75,7 @@ export const publicationInputSchemas = {
   PublicationInventory: z.toJSONSchema(PublicationInventoryInputSchema, { io: "input" }),
 };
 const taskPerformanceCases = import.meta.main && process.argv.includes("--task-performance-cases")
-  ? z.array(z.unknown()).parse(await Bun.stdin.json()).map((value) => TaskPerformanceRowSchema.safeParse(value).success)
+  ? z.array(z.unknown()).parse(await Bun.stdin.json()).map((value) => ReadTaskPerformanceRowSchema.safeParse(value).success)
   : [];
 if (import.meta.main) process.stdout.write(`${JSON.stringify({
   ...schemas, __footer_keys: footerKeys, __optional_footer_keys: optionalFooterKeys,

@@ -355,13 +355,14 @@ The remaining native copies are bound by
 strict Zod copy in `packages/common-contracts/src/schemas/task-performance.schema.ts`
 uses the same field types, null defaults, vocabularies and explicit versions.
 Task Performance builds its [HTTP command](../../reference/task-performance-api.md#record)
-from that native copy. New writes carry the current stamp. Original raw and
-packed rows retain their original row stamps and read missing generation,
-Council and sampled RAM capacity measurements as null. Raw retries and
-delivery verify a receipt against its original physical layout and digest,
-before filling defaults for evidence comparison or display. Compaction checks
-the stored digest before validation and can pack a mix of row versions with
-nullable columns. Reading or replaying old files does not rewrite them.
+from that native copy. New writes carry the current stamp and use exact
+`llamacpp:` series names. Raw retries and delivery verify each receipt
+against its original physical layout and digest before normalizing earlier
+`server_*` names and defaulting missing measurements to null. The native
+serving layout from `2026-12-10` has no sampled RAM capacity column.
+Compaction checks the stored digest before validation; compaction and live
+snapshots write the native names and nullable columns while retaining each
+row's original stamp. Ordinary reads do not rewrite files.
 
 Every terminal row carries its trusted UTC accounting `date`, `run_id`,
 `pipeline_name`, `task_name`, `shard`, `task_kind` and `outcome`. The kinds are

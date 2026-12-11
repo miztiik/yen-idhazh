@@ -21,13 +21,19 @@ from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.ledger_index import CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
-from idhazh.contracts.task_performance import COUNCIL_TASK_PERFORMANCE_VERSION, TaskPerformanceRow
+from idhazh.contracts.task_performance import (
+    COUNCIL_TASK_PERFORMANCE_VERSION,
+    NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
+    TASK_PERFORMANCE_VERSION,
+    TaskPerformanceRow,
+)
 from idhazh.gardener.context import TaskContext
 from idhazh.gardener.file_listing import FileListing
 from idhazh.gardener.period_inputs import paths_for_task
 from idhazh.gardener.tasks import compaction
 from idhazh.ledger import parquet
 from idhazh.ledger.persist import file_columns
+from utilities.migrate_task_performance_columns import migrate_raw_day
 
 pytestmark = pytest.mark.contract
 
@@ -74,6 +80,35 @@ def write_raw(state: Path, attempt: int, *rows: dict[str, Any]) -> list[Path]:
     return [state.joinpath(*path.split("/")) for path in json.loads(completed.stdout)]
 
 
+def test_raw_migration_reissues_receipts_without_changing_measured_cells(tmp_path: Path) -> None:
+    state = tmp_path / ledger.STATE_DIRNAME
+    original, native = write_raw(state, 2, {
+        "version": COUNCIL_TASK_PERFORMANCE_VERSION, "date": DAY, "run_id": f"{DAY}-8",
+        "pipeline_name": "council", "task_name": "serve-judge", "shard": 2,
+        "task_kind": "model-serving", "outcome": "success", "subject_id": "judge",
+        "server_prompt_tokens": 0, "server_prompt_seconds": 3.25, "server_context_peak_tokens": 1927,
+    }, {
+        "version": NATIVE_SERVING_TASK_PERFORMANCE_VERSION, "date": DAY, "run_id": f"{DAY}-8",
+        "pipeline_name": "council", "task_name": "serve-other", "shard": 2,
+        "task_kind": "model-serving", "outcome": "success", "subject_id": "judge",
+        "llamacpp:prompt_tokens_total": 3, "llamacpp:prompt_seconds_total": 0.5,
+    })
+    native_bytes = native.read_bytes()
+    (prior,) = ledger.load_stored([original], model=TaskPerformanceRow)
+    assert migrate_raw_day(state, DAY, scratch=tmp_path / "scratch") == 1
+    assert not original.exists()
+    (held,) = [file for file in ledger.read_day_files(state, LEDGER, DAY) if file.path != native]
+    assert native.read_bytes() == native_bytes
+    (migrated,) = ledger.load_stored([held.path], model=TaskPerformanceRow)
+    assert migrated.identity == prior.identity
+    assert migrated.row.model_dump(exclude={"version"}) == prior.row.model_dump(exclude={"version"})
+    assert held.envelope.row_schema_version == migrated.row.version == TASK_PERFORMANCE_VERSION
+    schema = parquet.read_footer_schema(held.path)[1]
+    assert {"llamacpp:prompt_tokens_total", "llamacpp:n_tokens_max"} <= set(schema.names)
+    assert "server_prompt_tokens" not in schema.names
+    assert migrate_raw_day(state, DAY, scratch=tmp_path / "scratch") == 0
+
+
 def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_path: Path) -> None:
     state = tmp_path / ledger.STATE_DIRNAME
     task = config.compaction_task(LEDGER)
@@ -111,9 +146,9 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
         "machine_memory_available_min_kib": 4096, "machine_memory_total_kib": 16384,
     }
     serving = common | {
-        "version": COUNCIL_TASK_PERFORMANCE_VERSION,
+        "version": NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
         "task_kind": "model-serving", "task_name": "serve-summary", "subject_id": "summary",
-        "server_context_peak_tokens": 3072, "server_prompt_tokens": 0,
+        "llamacpp:n_tokens_max": 3072, "llamacpp:prompt_tokens_total": 0,
     }
     phase_path, serving_path = write_raw(state, 1, phase, serving)
     expected_schema = parquet.schema_of(file_columns(TaskPerformanceRow))
@@ -156,7 +191,7 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
     assert len(packed) == 2
     assert {held.row.task_name: held.identity.attempt for held in packed} == {"work": 2, "serve-summary": 1}
     assert {held.row.task_name: held.row.version for held in packed} == {
-        "work": TaskPerformanceRow.schema_version(), "serve-summary": COUNCIL_TASK_PERFORMANCE_VERSION,
+        "work": TASK_PERFORMANCE_VERSION, "serve-summary": NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
     }
     current = ledger.load_days(state, LEDGER, [DAY], model=TaskPerformanceRow)
     assert len(current) == 2

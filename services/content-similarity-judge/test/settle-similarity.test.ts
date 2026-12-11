@@ -19,6 +19,9 @@ import { loadSimilaritySettlement } from "../src/settle-similarity";
 import type { SimilaritySettlementInput } from "../src/settle-similarity";
 import { shaText } from "../src/similarity-digests";
 import { capturedWrites, PinnedHistory, ROOT, withScratch } from "./similarity-settlement-fixtures";
+import { SimilarityPairRowSchema } from "../src/declare-similarity-pair-row";
+import { currentPairs, meaningOf } from "../src/select-threshold-evidence";
+import { buildSimilarityThresholdRow } from "../src/build-similarity-threshold-row";
 
 const CONFIG = join(ROOT, "config");
 const QUIET = "2026-11-28";
@@ -156,6 +159,36 @@ test("settlement follows thresholds from the prepared recipe, not a prior stored
   expect(row).toMatchObject({ scorer_model: scorer, lower_threshold_before: judge.thresholds.lower_start,
     lower_usable_pairs_used: 1 });
   expect(pairRows[0]?.scorer_model).toBe(scorer);
+});
+
+test("fitting excludes refused, disagreeing and historical-policy readings", async () => {
+  const { judge } = await readSimilarityReviewSettings(CONFIG);
+  const settle = await nightlySettlement(CONFIG, new PinnedHistory());
+  const cell = asCell("2026-12-10", "2026-12-10-9");
+  const { pairRows, row } = await settle(prepare(cell, [[0.7, "YES"]], 0, judge, judge.thresholds.lower_start, 0.85));
+  const pair = SimilarityPairRowSchema.parse(pairRows[0]);
+  const stamp = meaningOf(pair);
+  expect(currentPairs([pair], stamp)).toEqual([pair]);
+  for (const invalid of [
+    { ...pair, grammar_applied: false },
+    { ...pair, verdict: null, verdict_swapped: null },
+    { ...pair, verdict_swapped: "NO" as const },
+    { ...pair, judge_policy_version: "2026-11-30" },
+  ]) expect(currentPairs([invalid], stamp)).toEqual([]);
+  const history = SimilarityThresholdRowSchema.parse({
+    ...row, judge_policy_version: "2026-11-30",
+    lower_curve_intercept: Math.log(judge.thresholds.lower_share_level / (1 - judge.thresholds.lower_share_level))
+      - 999 * row.lower_threshold_before,
+    lower_curve_steepness: 999, lower_estimate: row.lower_threshold_before, lower_gap: 0,
+  });
+  const next = { ...pair, date: "2026-12-11", run_id: "2026-12-11-9",
+    upper_threshold_in_force: judge.thresholds.upper_start };
+  const reviewed = buildSimilarityThresholdRow({
+    date: next.date, runId: next.run_id, window: [next], draw: [next], readings: [], shards: 1,
+    history: [{ ...history, judge_policy_version: pair.judge_policy_version }, history], versions: pair.config_versions,
+    config: { ...judge, thresholds: { ...judge.thresholds, pull_minimum_nights: 1 } },
+  });
+  expect(reviewed!.lower_pull_centre).toBe(judge.thresholds.pull_start_steepness);
 });
 
 const UPPER: Pair[] = [
